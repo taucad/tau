@@ -54,6 +54,7 @@ import {
   versionLabel,
   versionOf,
 } from '#routes/w.$workspace.$project/revision-vocabulary.js';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 
 /** Whether a revision is one of the autosaves History folds: a turn's base cut is one too (A5). */
 export const isAutosave = (revision: RevisionCard): boolean =>
@@ -97,7 +98,7 @@ function FileComparison({
   compareAgainst,
 }: {
   readonly id: string;
-  readonly revisionId: string;
+  readonly revisionId: RevisionId;
   readonly path: string;
   readonly compareAgainst: 'parent' | 'checkout';
   // oxlint-disable-next-line typescript/no-restricted-types -- required by React
@@ -761,7 +762,7 @@ export type RevisionRowProps = {
   readonly onOpenChange: (isOpen: boolean) => void;
   /** A restore is running: Restore waits. */
   readonly isBusy: boolean;
-  readonly onRestore: (revisionId: string) => void;
+  readonly onRestore: (revisionId: RevisionId) => void;
   /** The newest row shown: the line starts at its marker. */
   readonly isFirst?: boolean;
   /** The oldest row, with nothing hidden after it: the line ends at its marker. */

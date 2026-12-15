@@ -23,10 +23,11 @@ import type {
   AdmissionRevisionStatus,
   ProjectAdmissionPorts,
 } from '#runtime/project-runtime.admission.js';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
 
 /* The projection fields the facts read. */
 const projection = (fields: Partial<AdmissionRevisionStatus>): AdmissionRevisionStatus => ({
-  checkoutId: 'live',
+  checkoutId: testCheckoutId('live'),
   remote: { url: 'https://tau.test/p.git' },
   sync: { chats: 'loading' },
   ...fields,
@@ -217,7 +218,9 @@ const setup = (chunk: Promise<unknown>) => {
 describe('admission facts', () => {
   it('should read a projection as one report with its checkout and its reading', () => {
     expect(
-      revisionAdmissionFacts(projection({ checkoutId: 'c2', readiness: 'entryReady', treeWriteFailed: true })),
+      revisionAdmissionFacts(
+        projection({ checkoutId: testCheckoutId('c2'), readiness: 'entryReady', treeWriteFailed: true }),
+      ),
     ).toEqual({
       checkout: 'c2',
       readiness: 'entryReady',
@@ -241,7 +244,7 @@ describe('admission facts', () => {
     expect(run.admission.getSnapshot().context.history).toBe('empty');
 
     run.registerClient();
-    run.publish(projection({ checkoutId: 'c1', readiness: 'entryReady', sync: { chats: 'ready' } }));
+    run.publish(projection({ checkoutId: testCheckoutId('c1'), readiness: 'entryReady', sync: { chats: 'ready' } }));
     expect(run.admission.getSnapshot().context).toMatchObject({
       checkout: 'c1',
       readiness: 'entryReady',
@@ -258,7 +261,7 @@ describe('admission facts', () => {
     const run = setup(Promise.reject(new Error('Failed to fetch dynamically imported module')));
     await waitFor(run.admission, (snapshot) => snapshot.context.chunk === 'failed');
     run.registerClient();
-    run.publish(projection({ checkoutId: 'c1', readiness: 'entryReady' }));
+    run.publish(projection({ checkoutId: testCheckoutId('c1'), readiness: 'entryReady' }));
     const report = (): void => {
       run.admission.send({
         type: 'admission.urgentCommitted',
@@ -282,7 +285,7 @@ describe('admission facts', () => {
     const run = setup(Promise.resolve());
     await waitFor(run.admission, (snapshot) => snapshot.context.chunk === 'ready');
     run.registerClient();
-    run.publish(projection({ checkoutId: 'c1', readiness: 'entryReady' }));
+    run.publish(projection({ checkoutId: testCheckoutId('c1'), readiness: 'entryReady' }));
     commitAdmissionUrgent(run.admission, urgentKey(selectAdmissionOutputs(run.admission.getSnapshot().context)));
     expect(run.admission.getSnapshot().context.units.viewer).toBe('running');
     return run;
@@ -312,7 +315,7 @@ describe('admission facts', () => {
     run.views.canvas.set({ value: 'presented' });
     await waitFor(run.admission, (snapshot) => snapshot.context.chunk === 'ready');
     run.registerClient();
-    run.publish(projection({ checkoutId: 'c1', readiness: 'entryReady' }));
+    run.publish(projection({ checkoutId: testCheckoutId('c1'), readiness: 'entryReady' }));
     run.admission.send({
       type: 'admission.urgentCommitted',
       outputs: urgentKey(selectAdmissionOutputs(run.admission.getSnapshot().context)),
@@ -364,7 +367,7 @@ describe('admission facts', () => {
     run.views.attachCanvas();
     await waitFor(run.admission, (snapshot) => snapshot.context.chunk === 'failed');
     run.registerClient();
-    run.publish(projection({ checkoutId: 'c1', readiness: 'entryReady' }));
+    run.publish(projection({ checkoutId: testCheckoutId('c1'), readiness: 'entryReady' }));
     run.admission.send({
       type: 'admission.urgentCommitted',
       outputs: urgentKey(selectAdmissionOutputs(run.admission.getSnapshot().context)),

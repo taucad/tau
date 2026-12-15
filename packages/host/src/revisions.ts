@@ -31,6 +31,8 @@ import { NodeFsProvider, watchTree } from '@taucad/filesystem/backend/node';
 import type { TreeWatcher } from '@taucad/filesystem/backend/node';
 import { classify } from '@taucad/filesystem/path-registry';
 import { revisionId, compareRevisionFile, captureRevisionTree, diffRevisionTrees } from '@taucad/revisions/algorithms';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import type { RevisionId } from '@taucad/project-core/revision-id';
 import type { ParameterRecordCodec } from '@taucad/revisions/algorithms';
@@ -70,7 +72,9 @@ import {
   registerProjectOverHttp,
   registrationOrigin,
   RevisionPortError,
+  revisionBranchNameSchema,
   revisionCommitAuthorSchema,
+  revisionRequestIdSchema,
   tauRemoteUrl,
   watchRevisionStream,
   withCommitAuthor,
@@ -94,7 +98,9 @@ import type {
   RevisionCommitAuthor,
   RevisionDiffEntry,
   RevisionEngineDescriptor,
+  RevisionBranchName,
   RevisionLogRequest,
+  RevisionRequestId,
   RevisionPlace,
   RevisionPort,
   RevisionRow,
@@ -403,7 +409,7 @@ export type ProjectRevisions = {
    * here writes: an agent has no branch, merge, restore, discard or sync (I10).
    */
   readonly history: Readonly<{
-    log(request?: RevisionLogRequest): Promise<readonly RevisionRow[]>;
+    log(request?: RevisionHistoryLogRequest): Promise<readonly RevisionRow[]>;
     diff(from: string | undefined, to: string): Promise<readonly RevisionDiffEntry[]>;
     describe(): Promise<RevisionPlace>;
     /** Both sides of a conflicted revision as text; absent `revision` reads the one waiting on this branch. */
@@ -433,7 +439,7 @@ export type ProjectRevisions = {
    */
   placement<Tools>(openTools: TurnPlacementPortOptions<Tools>['openTools']): TurnPlacementAdapter<Tools>;
   /** One content-change event on a checkout, from whatever observes writes. */
-  changed(checkoutId: string, paths: readonly string[]): void;
+  changed(checkoutId: CheckoutId, paths: readonly string[]): void;
   /**
    * What this project's revision root currently says about itself (W13).
    *
@@ -499,7 +505,7 @@ const watchCookiePrefix = '.tau-watch.tau-staged.';
 const liveRoot = Symbol('live checkout');
 
 /** A watched checkout root: the live one, or a linked checkout by id. */
-type WatchKey = string | typeof liveRoot;
+type WatchKey = CheckoutId | typeof liveRoot;
 
 /** What a caller allows each of the close flush's two answered waits: the live checkout, then the `close` cuts. */
 const closeFlushMilliseconds = closeCutMilliseconds;
@@ -555,6 +561,56 @@ const revisionJson = (value: unknown): JsonValue =>
  * other's.
  */
 export const hostDeviceId = `${hostname()}:${userInfo().username}`;
+
+/**
+ * A revision id a caller names, parsed where it arrives (ID3): a value that is not one is refused as a bad request,
+ * the same `INVALID_REVISION_REQUEST` every revision request answers, never thrown as a bare parse error.
+ *
+ * @param value - The id the caller sent.
+ * @param key - The request field it came in, for the message.
+ * @returns The revision id.
+ * @throws {Error} With code `INVALID_REVISION_REQUEST` when `value` is not a revision id.
+ */
+const parsedRevisionId = (value: string, key: string): RevisionId => {
+  const parsed = revisionIdSchema.safeParse(value);
+  if (!parsed.success) {
+    throw Object.assign(new Error(`Revision request ${key} is not a revision id.`), {
+      code: 'INVALID_REVISION_REQUEST',
+    });
+  }
+  return parsed.data;
+};
+
+/* A branch name a caller sends is parsed where it arrives and refused the same way (ID3). */
+const parsedBranchName = (value: string, key: string): RevisionBranchName => {
+  const parsed = revisionBranchNameSchema.safeParse(value);
+  if (!parsed.success) {
+    throw Object.assign(new Error(`Revision request ${key} is not a branch name.`), {
+      code: 'INVALID_REVISION_REQUEST',
+    });
+  }
+  return parsed.data;
+};
+
+/**
+ * What a caller asks one branch's history for: the branch as the caller spelled it, parsed by the history it reaches.
+ *
+ * @public
+ */
+export type RevisionHistoryLogRequest = Readonly<{
+  /** Defaults to the branch the live tree is on; refused with `INVALID_REVISION_REQUEST` when it is not a branch name. */
+  branch?: string | undefined;
+  limit?: number | undefined;
+  from?: string | undefined;
+}>;
+
+const logRequestOf = (request: RevisionHistoryLogRequest | undefined): RevisionLogRequest | undefined => {
+  if (request === undefined) {
+    return undefined;
+  }
+  const { branch, ...rest } = request;
+  return branch === undefined ? rest : { ...rest, branch: parsedBranchName(branch, 'branch') };
+};
 
 /**
  * The store a disk host's project is recorded in (S12, OQ-B8).
@@ -1113,9 +1169,17 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     publishStatus(actor.getSnapshot());
   };
   recutFailedCheckouts = () => {
-    for (const [checkoutId, entry] of Object.entries(actor.getSnapshot().context.checkoutStatus)) {
-      if (entry.status === 'failed') {
-        actor.send({ type: 'cut', requestId: randomUUID(), trigger: 'idle', checkoutId, leaseIds: [] });
+    for (const [key, entry] of Object.entries(actor.getSnapshot().context.checkoutStatus)) {
+      /* The status map is keyed by the checkout ids the root itself recorded, so every key parses. */
+      const checkoutId = checkoutIdSchema.safeParse(key);
+      if (entry.status === 'failed' && checkoutId.success) {
+        actor.send({
+          type: 'cut',
+          requestId: randomUUID(),
+          trigger: 'idle',
+          checkoutId: checkoutId.data,
+          leaseIds: [],
+        });
       }
     }
   };
@@ -1573,16 +1637,6 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     }
     return value;
   };
-  /* A revision id the page names is parsed here, so a value that is not one is refused as a bad request (ID3). */
-  const parsedRevisionId = (value: string, key: string): RevisionId => {
-    const parsed = revisionIdSchema.safeParse(value);
-    if (!parsed.success) {
-      throw Object.assign(new Error(`Revision request ${key} is not a revision id.`), {
-        code: 'INVALID_REVISION_REQUEST',
-      });
-    }
-    return parsed.data;
-  };
   const requiredRevisionId = (request: Record<string, JsonValue>, key: string): RevisionId =>
     parsedRevisionId(requiredText(request, key), key);
   const optionalText = (request: Record<string, JsonValue>, key: string): string | undefined => {
@@ -1601,9 +1655,35 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     const value = optionalText(request, key);
     return value === undefined ? undefined : parsedRevisionId(value, key);
   };
-  /* A verb names its request (RM-R1): the page's own id when it sent one, else one minted here. */
-  const requestIdOf = (request: Record<string, JsonValue>): string =>
-    optionalText(request, 'requestId') ?? randomUUID();
+  /* A checkout the page names is parsed here too, and refused the same way (ID3). */
+  const parsedCheckoutId = (value: string, key: string): CheckoutId => {
+    const parsed = checkoutIdSchema.safeParse(value);
+    if (!parsed.success) {
+      throw Object.assign(new Error(`Revision request ${key} is not a checkout id.`), {
+        code: 'INVALID_REVISION_REQUEST',
+      });
+    }
+    return parsed.data;
+  };
+  const optionalCheckoutId = (request: Record<string, JsonValue>, key: string): CheckoutId | undefined => {
+    const value = optionalText(request, key);
+    return value === undefined || value === '' ? undefined : parsedCheckoutId(value, key);
+  };
+  /* A verb names its request (RM-R1): the caller's own id when it sent one, parsed where it arrives and refused like
+   * any value that is not its kind, else one minted here (ID3). */
+  const requestIdOf = (request: Record<string, JsonValue>): RevisionRequestId => {
+    const named = optionalText(request, 'requestId');
+    if (named === undefined) {
+      return revisionRequestIdSchema.parse(randomUUID());
+    }
+    const parsed = revisionRequestIdSchema.safeParse(named);
+    if (!parsed.success) {
+      throw Object.assign(new Error('Revision request requestId is not a revision request id.'), {
+        code: 'INVALID_REVISION_REQUEST',
+      });
+    }
+    return parsed.data;
+  };
   /**
    * What one `remoteCredential` frame makes this host hold (D4, D16b).
    *
@@ -1640,7 +1720,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         projectId,
         root: checkout.root,
         kind: checkout.kind,
-        branch: status.line.kind === 'branch' ? status.line.name : undefined,
+        branch: status.line.kind === 'branch' ? revisionBranchNameSchema.safeParse(status.line.name).data : undefined,
         baseRevisionId: status.headRevisionId === undefined ? undefined : revisionId(status.headRevisionId),
       }),
       status.headRevisionId === undefined ? undefined : port.readTree(revisionId(status.headRevisionId)),
@@ -1730,7 +1810,9 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         }
         return revisionJson(
           await readRevisionLog(port, {
-            ...(optionalText(request, 'branch') === undefined ? {} : { branch: optionalText(request, 'branch') }),
+            ...(optionalText(request, 'branch') === undefined
+              ? {}
+              : { branch: parsedBranchName(optionalText(request, 'branch') ?? '', 'branch') }),
             ...(optionalText(request, 'from') === undefined ? {} : { from: optionalText(request, 'from') }),
             ...(limit === undefined ? {} : { limit }),
           }),
@@ -1754,7 +1836,9 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         }
         return revisionJson(
           await readRevisionGraph(port, {
-            ...(branches === undefined ? {} : { branches }),
+            ...(branches === undefined
+              ? {}
+              : { branches: branches.map((name, index) => parsedBranchName(name, `branches[${index}]`)) }),
             ...(limit === undefined ? {} : { limit }),
           }),
         );
@@ -1883,13 +1967,17 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         });
         break;
       case 'switch':
-        actor.send({ type: 'switch', requestId: requestIdOf(request), branch: text('branch') });
+        actor.send({
+          type: 'switch',
+          requestId: requestIdOf(request),
+          branch: parsedBranchName(text('branch'), 'branch'),
+        });
         break;
       case 'followChat':
         actor.send({ type: 'followChat', chatId: text('chatId') });
         break;
       case 'pinTo':
-        actor.send({ type: 'pinTo', checkoutId: text('checkoutId') });
+        actor.send({ type: 'pinTo', checkoutId: parsedCheckoutId(text('checkoutId'), 'checkoutId') });
         break;
       case 'createBranch': {
         /* Answered with the checkout the registry made, or its refusal (B7: an answer, never a bound). The branch
@@ -1933,27 +2021,34 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
           }
         }
       }
-      case 'discardBranch':
+      case 'discardBranch': {
+        const checkoutId = optionalCheckoutId(request, 'checkoutId');
         actor.send({
           type: 'branch',
           event: {
             type: 'discard',
             requestId: requestIdOf(request),
-            branch: text('branch'),
-            ...(optionalText(request, 'checkoutId') ? { checkoutId: optionalText(request, 'checkoutId') } : {}),
+            branch: parsedBranchName(text('branch'), 'branch'),
+            ...(checkoutId === undefined ? {} : { checkoutId }),
           },
         });
         break;
+      }
       case 'mergeBranch':
         actor.send({
           type: 'branch',
-          event: { type: 'merge', requestId: requestIdOf(request), branch: text('branch') },
+          event: { type: 'merge', requestId: requestIdOf(request), branch: parsedBranchName(text('branch'), 'branch') },
         });
         break;
       case 'renameBranch':
         actor.send({
           type: 'branch',
-          event: { type: 'rename', requestId: requestIdOf(request), branch: text('branch'), name: text('name') },
+          event: {
+            type: 'rename',
+            requestId: requestIdOf(request),
+            branch: parsedBranchName(text('branch'), 'branch'),
+            name: text('name'),
+          },
         });
         break;
       case 'connectRemote': {
@@ -2175,8 +2270,13 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
 
   const revisions: ProjectRevisions = {
     history: Object.freeze({
-      log: async (request?: RevisionLogRequest) => readRevisionLog(port, request),
-      diff: async (from: string | undefined, to: string) => readRevisionDiff(port, from, to),
+      log: async (request?: RevisionHistoryLogRequest) => readRevisionLog(port, logRequestOf(request)),
+      diff: async (from: string | undefined, to: string) =>
+        readRevisionDiff(
+          port,
+          from === undefined ? undefined : parsedRevisionId(from, 'from'),
+          parsedRevisionId(to, 'to'),
+        ),
       describe: async () => readRevisionPlace(port),
       conflict: async (revision: string | undefined) => {
         const { line, conflicts } = selectRevisionStatus(actor.getSnapshot());
@@ -2316,7 +2416,7 @@ export type RevisionPublishOutcome =
 export type RevisionSaveOutcome =
   | (Readonly<{
       status: 'saved';
-      revisionId: string;
+      revisionId: RevisionId;
       /** Where the files are now, in the pane's words: `main`. */
       line: string;
     }> &
@@ -2344,8 +2444,14 @@ export type RevisionOpenOutcome =
   | Readonly<{
       status: 'opened';
       branch: string | undefined;
-      revisionId: string | undefined;
+      revisionId: RevisionId | undefined;
     }>
+  | Readonly<{ status: 'refused'; reason: string }>;
+
+/** What the save verb's cut answered: the revision it minted, nothing to record, or its refusal. */
+type SaveCutAnswer =
+  | Readonly<{ status: 'minted'; revisionId: RevisionId }>
+  | Readonly<{ status: 'unchanged' }>
   | Readonly<{ status: 'refused'; reason: string }>;
 
 /** The verbs one project's revision graph answers on a disk host. @public */
@@ -2353,7 +2459,7 @@ export type ProjectRevisionVerbs = {
   /** What the engine behind this project is. */
   describeEngine(): Promise<RevisionEngineDescriptor>;
   /** One branch's history, newest first, numbered by its first-parent line. */
-  log(request?: RevisionLogRequest): Promise<readonly RevisionRow[]>;
+  log(request?: RevisionHistoryLogRequest): Promise<readonly RevisionRow[]>;
   /** Which paths changed between two revisions. */
   diff(from: string | undefined, to: string): Promise<readonly RevisionDiffEntry[]>;
   /** Where the live tree is, and every branch this project holds. */
@@ -2749,11 +2855,7 @@ export const openProjectRevisions = async (
       return Object.freeze({ status: 'refused', reason: reason ?? 'This project has no files Tau can record yet.' });
     }
     const requestId = randomUUID();
-    const cut = await answered<
-      | Readonly<{ status: 'minted'; revisionId: string }>
-      | Readonly<{ status: 'unchanged' }>
-      | Readonly<{ status: 'refused'; reason: string }>
-    >(
+    const cut = await answered<SaveCutAnswer>(
       (resolve) => {
         const subscriptions = [
           actor.on('revisionMinted', (event) => {
@@ -2956,8 +3058,13 @@ export const openProjectRevisions = async (
 
   return {
     describeEngine: async () => port.describe(),
-    log: async (request) => readRevisionLog(port, request),
-    diff: async (from, to) => readRevisionDiff(port, from, to),
+    log: async (request) => readRevisionLog(port, logRequestOf(request)),
+    diff: async (from, to) =>
+      readRevisionDiff(
+        port,
+        from === undefined ? undefined : parsedRevisionId(from, 'from'),
+        parsedRevisionId(to, 'to'),
+      ),
     describe: async () => readRevisionPlace(port),
     switchTo,
     discard,

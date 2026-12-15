@@ -11,6 +11,7 @@ import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { revisionId } from '#algorithms/index.js';
 import { sameRevisionStatus, versionedChangePaths } from '#revision-projection.js';
 import type { RevisionStatusProjection } from '#project-revisions.types.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 describe('the projection comparator (P52, W18 DEF-6)', () => {
   /*
@@ -22,7 +23,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
    */
   const base = (): RevisionStatusProjection => ({
     projectId: 'proj_1',
-    checkoutId: 'checkout-1',
+    checkoutId: exampleCheckoutId('checkout-1'),
     checkoutRoot: '/projects/proj_1',
     line: { kind: 'branch', name: 'main' },
     registrySettled: true,
@@ -75,7 +76,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
       {
         name: 'main',
         head: 'rev-1',
-        checkoutId: 'checkout-1',
+        checkoutId: exampleCheckoutId('checkout-1'),
         checkoutRoot: '/projects/proj_1',
         leaseChatIds: ['chat-1'],
       },
@@ -97,7 +98,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
 
   const variations: ReadonlyArray<readonly [string, (status: RevisionStatusProjection) => RevisionStatusProjection]> = [
     ['projectId', (status) => ({ ...status, projectId: 'proj_2' })],
-    ['checkoutId', (status) => ({ ...status, checkoutId: 'checkout-2' })],
+    ['checkoutId', (status) => ({ ...status, checkoutId: exampleCheckoutId('checkout-2') })],
     ['checkoutRoot', (status) => ({ ...status, checkoutRoot: '/checkouts/checkout-2' })],
     ['line.name', (status) => ({ ...status, line: { kind: 'branch', name: 'feature' } })],
     ['line.kind', (status) => ({ ...status, line: { kind: 'unborn', name: 'main' } })],
@@ -209,7 +210,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
       'branches.checkoutId',
       (status) => ({
         ...status,
-        branches: [{ ...status.branches[0]!, checkoutId: 'checkout-2' }],
+        branches: [{ ...status.branches[0]!, checkoutId: exampleCheckoutId('checkout-2') }],
       }),
     ],
     [

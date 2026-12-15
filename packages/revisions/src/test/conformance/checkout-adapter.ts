@@ -19,10 +19,11 @@ import type { SpecView, WalkPath } from '@taucad/formal/graph';
 import { revisionId } from '#algorithms/index.js';
 import type { RevisionId } from '#algorithms/index.js';
 import { checkoutIgnoredEvents } from '#checkout.machine.js';
-import { exampleTreeId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
 import type { CheckoutMachine, CheckoutMachineEvent } from '#checkout.machine.js';
 import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
+import { revisionBranchName } from '#revision-authority.js';
 
 /* The requests of `CheckoutRequests.conformance.cfg`, in TLC's order for its sets. */
 const turnRequests: readonly string[] = ['t1'];
@@ -67,8 +68,8 @@ const startHarness = (machine: CheckoutMachine) => {
     }),
     {
       input: {
-        checkoutId: 'checkout-1',
-        branch: 'main',
+        checkoutId: exampleCheckoutId('checkout-1'),
+        branch: revisionBranchName('main'),
         headRevisionId: revisionOf('main', 1),
         headTreeId: exampleTreeId('tree-main-1'),
       },

@@ -20,7 +20,7 @@
 
 import type { RevisionId } from '#algorithms/index.js';
 import { revisionId } from '#algorithms/index.js';
-import type { RevisionIdentity, RevisionProvenance } from '#revision-authority.js';
+import type { RevisionBranchName, RevisionIdentity, RevisionProvenance } from '#revision-authority.js';
 import { revisionCommitMessage } from '#revision-headers.js';
 import type { RevisionDiffEntry, RevisionLogEntry, RevisionPort } from '#revision-port.js';
 import { generatedSetupPaths } from '#workspace-config.js';
@@ -168,7 +168,7 @@ export type RevisionPlace = Readonly<{
 /** What {@link readRevisionLog} was asked for. @public */
 export type RevisionLogRequest = Readonly<{
   /** Defaults to the branch the live tree is on. */
-  branch?: string | undefined;
+  branch?: RevisionBranchName | undefined;
   /**
    * Newest first; every revision on the branch when absent. A limit bounds the
    * walk itself, not only the rows returned (E6).
@@ -221,7 +221,7 @@ const readGraph = async (
     branch,
     limit,
     from,
-  }: Readonly<{ branch: string | undefined; limit: number | undefined; from: string | undefined }>,
+  }: Readonly<{ branch: RevisionBranchName | undefined; limit: number | undefined; from: string | undefined }>,
 ): Promise<
   Readonly<{ branch: string | undefined; head: RevisionId | undefined; entries: ReadonlyMap<string, RevisionLogEntry> }>
 > => {
@@ -534,10 +534,9 @@ export const rowsOf = async (
  */
 export const readRevisionDiff = async (
   port: RevisionPort,
-  from: string | undefined,
-  to: string,
-): Promise<readonly RevisionDiffEntry[]> =>
-  port.diff({ from: from === undefined ? undefined : revisionId(from), to: revisionId(to) });
+  from: RevisionId | undefined,
+  to: RevisionId,
+): Promise<readonly RevisionDiffEntry[]> => port.diff({ from, to });
 
 /**
  * Read where the live tree is and what else the project holds.

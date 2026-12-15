@@ -21,6 +21,7 @@ import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.j
 import { lanesScenarios, oneBranchRows } from '@taucad/revisions-ui/lib/history-lanes.test-harness';
 import type { LanesScenario } from '@taucad/revisions-ui/lib/history-lanes.test-harness';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
 
 /* eslint-disable @typescript-eslint/naming-convention -- `window.ENV`'s keys are the deployment's own environment variable names. */
 vi.hoisted(() => {
@@ -91,8 +92,20 @@ const settle = async (ms = 300): Promise<void> => {
   });
 };
 
+/*
+ * A checkout id is an opaque word (the revision layer derives sixteen hex characters from the branch), so a branch name
+ * such as the conflict line `conflicts/main/this-device` is spelled with its `/` as `-` to stand in for one.
+ */
+const checkoutIdStandIn = (name: string) => testCheckoutId(`checkout-${name.replaceAll(/[^\w.:-]/gu, '-')}`);
+
 const branchStatus = (name: string, head: string) =>
-  ({ name, head, checkoutId: `checkout-${name}`, checkoutRoot: `/checkouts/${name}`, leaseChatIds: [] }) as const;
+  ({
+    name,
+    head,
+    checkoutId: checkoutIdStandIn(name),
+    checkoutRoot: `/checkouts/${name}`,
+    leaseChatIds: [],
+  }) as const;
 
 /** Script the client with one scenario and render the pane at `width`. */
 const renderPane = async (scenario: LanesScenario | undefined, width: number): Promise<void> => {

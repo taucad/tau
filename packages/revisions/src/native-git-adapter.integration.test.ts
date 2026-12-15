@@ -25,6 +25,7 @@ import {
   generatedIgnorePath,
 } from '#workspace-config.js';
 import { recordedBy } from '#test/identity.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 const execute = promisify(execFile);
 const createdAt = Date.UTC(2026, 7, 28, 12, 0, 0);
@@ -139,9 +140,9 @@ nativeGitIntegration('native Git adapter integration', () => {
       });
       const head = revisionId(receipt.commitId);
       await revisionPort.updateRef({ name: 'main', expectedHead: undefined, head });
-      await revisionPort.setHead('main');
+      await revisionPort.setHead(revisionBranchName('main'));
       await revisionPort.updateRef({ name: 'side', expectedHead: undefined, head });
-      const checkout = await revisionPort.addCheckout!({ branch: 'side' });
+      const checkout = await revisionPort.addCheckout!({ branch: revisionBranchName('side') });
       const canonicalCheckoutRoot = await realpath(checkout.root);
       admittedRoots.add(checkout.root);
       const provider = new NodeFsProviderClient(channel, checkout.root);
@@ -211,12 +212,12 @@ nativeGitIntegration('native Git adapter integration', () => {
 
     const [leftWorkspace, rightWorkspace] = await Promise.all([
       adapter.bindWorkspace({
-        workspaceId: 'workspace-left',
+        workspaceId: exampleCheckoutId('workspace-left'),
         runId: 'run-left',
         baseRevision: base,
       }),
       adapter.bindWorkspace({
-        workspaceId: 'workspace-right',
+        workspaceId: exampleCheckoutId('workspace-right'),
         runId: 'run-right',
         baseRevision: base,
       }),
@@ -244,7 +245,7 @@ nativeGitIntegration('native Git adapter integration', () => {
     const first = createNativeGitAdapter({ repositoryPath, worktreeRoot });
     const second = createNativeGitAdapter({ repositoryPath, worktreeRoot });
     const base = makeRevision({ id: 'ownership-base', entries: [['part.ts', 'base']] });
-    const workspaceId = 'owned-workspace';
+    const workspaceId = exampleCheckoutId('owned-workspace');
     const outcomes = await Promise.allSettled([
       first.bindWorkspace({ workspaceId, runId: 'owner-a', baseRevision: base }),
       second.bindWorkspace({ workspaceId, runId: 'owner-b', baseRevision: base }),
@@ -644,7 +645,7 @@ exec git "$@"
     await first.storeRevision(base);
     const storedResult = await first.storeRevision(result);
     const initial = await first.bindWorkspace({
-      workspaceId: 'restart-workspace',
+      workspaceId: exampleCheckoutId('restart-workspace'),
       runId: 'restart-run',
       baseRevision: base,
     });
@@ -707,7 +708,7 @@ exec git "$@"
     });
     const stored = await adapter.storeRevision(revision);
     const workspace = await adapter.bindWorkspace({
-      workspaceId: 'large-workspace',
+      workspaceId: exampleCheckoutId('large-workspace'),
       runId: 'large-run',
       baseRevision: revision,
     });
@@ -883,7 +884,7 @@ exec git "$@"
     });
     const recorded = revisionId(receipt.commitId);
     await port.updateRef({ name: 'main', expectedHead: undefined, head: recorded });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
 
     // Both are pointers in the tree; only the untracked family earned a line.
     const attributes = await git(repositoryPath, 'show', `${recorded}:.gitattributes`);
@@ -968,13 +969,13 @@ exec git "$@"
     });
     const recorded = revisionId(receipt.commitId);
     await port.updateRef({ name: 'main', expectedHead: undefined, head: recorded });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
 
     const stored = await port.readTree(recorded);
     expect(new TextDecoder().decode(stored?.get('mixed.txt'))).toBe(crlf);
     // The hook would fail the checkout if the pin were dropped.
     await port.updateRef({ name: 'side', expectedHead: undefined, head: recorded });
-    const checkout = await port.addCheckout!({ branch: 'side' });
+    const checkout = await port.addCheckout!({ branch: revisionBranchName('side') });
     expect(await readFile(join(checkout.root, 'mixed.txt'), 'utf8')).toBe(crlf);
   }, 60_000);
 });

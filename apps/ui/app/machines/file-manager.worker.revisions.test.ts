@@ -15,7 +15,13 @@
 import { testChatId } from '#services/agent-ids.fixture.js';
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createIsomorphicGitRevisionPort, lfsObjectPath, lfsPointerFor, RevisionPortError } from '@taucad/revisions';
+import {
+  createIsomorphicGitRevisionPort,
+  lfsObjectPath,
+  lfsPointerFor,
+  revisionBranchName,
+  RevisionPortError,
+} from '@taucad/revisions';
 import type { PublishDraft, Remote, RevisionPort, RevisionStatusProjection } from '@taucad/revisions';
 import { ImmutableRevisionTree, revisionId } from '@taucad/revisions/algorithms';
 import { autoVersionName } from '@taucad/revisions/publish-machine';
@@ -41,6 +47,7 @@ import type {
   WorkerRevisionRequest,
   WorkerRevisionResponse,
 } from '@taucad/revisions-ui/types/revision-worker-protocol';
+import type { RevisionStatusFrame } from '@taucad/revisions-ui/lib/revision-status-frame';
 import type { TurnPlacementAdapter } from '@taucad/revisions/turn-placement';
 import type * as RevisionEffects from '@taucad/revisions/revision-effects';
 import { createFileSystemBridgeProxy } from '@taucad/fs-bridge';
@@ -1637,7 +1644,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     await project.writeFile('tau.json', manifestOf('Placeholder'));
     await project.writeFile('lib/a.scad', 'b();');
     await settle(10);
-    const latest = (): RevisionStatusProjection | undefined =>
+    const latest = (): RevisionStatusFrame | undefined =>
       alpha.frames.findLast((frame) => frame.type === 'status')?.status;
     /* The turn's finish applied `Alpha`'s tau.json into the checkout's own tree: an apply names no manifest. */
     expect(alpha.frames.some((frame) => frame.type === 'status' && frame.status.entryManifest !== undefined)).toBe(
@@ -1646,7 +1653,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
     /* A failed write landed its closure, then failed: its manifest is never named once it has. */
     failNext = true;
-    let atEntryReady: RevisionStatusProjection | undefined;
+    let atEntryReady: RevisionStatusFrame | undefined;
     gate = async () => {
       await vi.waitFor(
         () => {
@@ -1760,10 +1767,10 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     await project.writeFile('tau.json', '{}');
     await project.writeFile('lib/a.scad', 'b();');
     await settle(10);
-    const latest = (): RevisionStatusProjection | undefined =>
+    const latest = (): RevisionStatusFrame | undefined =>
       alpha.frames.findLast((frame) => frame.type === 'status')?.status;
 
-    let inWindow: RevisionStatusProjection | undefined;
+    let inWindow: RevisionStatusFrame | undefined;
     window = async () => {
       /* Told at the failure itself, not by whatever publishes next. */
       await settle(10);
@@ -2099,6 +2106,18 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     expect(await root.compare(head!, 'main.scad', { against: 'checkout' })).toMatchObject({ change: 'unchanged' });
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.every((paths) => paths?.length === 1 && paths[0] === 'main.scad')).toBe(true);
+
+    /* A read naming a value that is not a revision id is refused as the host refuses it (ID3), before the store. */
+    asked.length = 0;
+    const refused = { code: 'INVALID_REVISION_REQUEST' };
+    await expect(root.compare('-not a revision', 'main.scad')).rejects.toMatchObject(refused);
+    await expect(root.compare(head!, 'main.scad', { from: 'a b' })).rejects.toMatchObject(refused);
+    await expect(root.diff('-not a revision')).rejects.toMatchObject(refused);
+    await expect(root.diff(head!, '')).rejects.toMatchObject(refused);
+    await expect(root.divergence(head!, 'a/b')).rejects.toMatchObject(refused);
+    await expect(root.divergence('-x', head!)).rejects.toMatchObject(refused);
+    await expect(root.tag({ name: 'v1', revisionId: '-not a revision' })).rejects.toMatchObject(refused);
+    expect(asked).toEqual([]);
   });
 
   it('should compare a recorded revision against the files as they are now (S38)', async () => {
@@ -2420,7 +2439,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const alpha = await fixture.open('alpha');
     const root = await fixture.root('alpha');
     const linked = await branchOff(alpha, root, 'side');
-    const before = await root.log({ branch: 'side' });
+    const before = await root.log({ branch: revisionBranchName('side') });
     const linkedFiles = fixture.service.createRootedFileSystem(linked.checkoutRoot);
     await linkedFiles.writeFile('main.scad', 'cube(30);');
     fixture.announceAt(linked.checkoutRoot, ['main.scad']);
@@ -2436,7 +2455,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       await settle(4);
     }
 
-    const after = await root.log({ branch: 'side' });
+    const after = await root.log({ branch: revisionBranchName('side') });
     expect(after).toHaveLength(before.length + 1);
     expect(after[0]).toMatchObject({ capture: 'close' });
   });
@@ -2917,7 +2936,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       },
     }));
     const alpha = await fixture.open(cloudAlpha);
-    const statuses = (): RevisionStatusProjection[] =>
+    const statuses = (): RevisionStatusFrame[] =>
       alpha.frames.flatMap((frame) => (frame.type === 'status' ? [frame.status] : []));
     expect(statuses().at(-1)).toMatchObject({ remote: { phase: 'none' }, readiness: 'filled' });
     expect(statuses().at(-1)?.headRevisionId).toBeUndefined();
@@ -3105,6 +3124,71 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       await settle(10);
       expect(await root.log()).toEqual(before);
       expect(await project.readFile('main.scad', 'utf8')).toBe('cube(30);');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  /* ID3: a checkout id or branch name that is not one is refused to the page, by a command's toast and a request's error. */
+  it('should refuse a command or request naming a value that is not a checkout or branch', async () => {
+    const fixture = harness(['alpha']);
+    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    await project.writeFile('main.scad', 'cube(10);');
+    const alpha = await fixture.open('alpha');
+    const root = await fixture.root('alpha');
+    await vi.waitFor(() => {
+      expect(root.status().checkoutId).toBeDefined();
+    });
+    const before = root.status();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    try {
+      alpha.send({ command: 'switch', branch: 'my branch' });
+      alpha.send({ command: 'mergeBranch', branch: 'a..b' });
+      alpha.send({ command: 'renameBranch', branch: 'main~1', name: 'other' });
+      alpha.send({ command: 'discardBranch', branch: 'main', checkoutId: '../outside' });
+      alpha.send({ command: 'pinTo', checkoutId: 'a b' });
+      await vi.waitFor(() => {
+        expect(warn).toHaveBeenCalledTimes(5);
+      });
+      expect(warn.mock.calls.map((call) => String(call[0]))).toStrictEqual([
+        '[revisions] the switch command names no branch, so it is refused',
+        '[revisions] the mergeBranch command names no branch, so it is refused',
+        '[revisions] the renameBranch command names no branch, so it is refused',
+        '[revisions] the discardBranch command names no checkout id, so it is refused',
+        '[revisions] the pinTo command names no checkout id, so it is refused',
+      ]);
+      /* No click silently does nothing: each is answered on the toast channel a refused branch verb answers on. */
+      await vi.waitFor(() => {
+        expect(alpha.frames.filter((frame) => frame.type === 'toast')).toHaveLength(5);
+      });
+      expect(
+        alpha.frames.flatMap((frame) =>
+          frame.type === 'toast' && frame.toast.type === 'error'
+            ? [[frame.toast.subject, frame.toast.operation, frame.toast.branch, frame.toast.code]]
+            : [],
+        ),
+      ).toStrictEqual([
+        ['branch', 'switch', 'my branch', 'BRANCH_NAME_INVALID'],
+        ['branch', 'merge', 'a..b', 'BRANCH_NAME_INVALID'],
+        ['branch', 'rename', 'main~1', 'BRANCH_NAME_INVALID'],
+        ['branch', 'discard', 'main', 'INVALID_REVISION_REQUEST'],
+        ['branch', undefined, undefined, 'INVALID_REVISION_REQUEST'],
+      ]);
+      alpha.send({ command: 'readContent', id: 81, checkoutId: '../outside', path: 'main.scad' });
+      alpha.send({ command: 'materialize', id: 82, checkoutId: 'a b', paths: ['main.scad'] });
+      alpha.send({ command: 'log', id: 83, branch: 'my branch' });
+      await vi.waitFor(() => {
+        expect(alpha.frames.filter((frame) => 'id' in frame && [81, 82, 83].includes(frame.id))).toHaveLength(3);
+      });
+      for (const id of [81, 82, 83]) {
+        expect(alpha.frames.find((frame) => 'id' in frame && frame.id === id)).toMatchObject({
+          type: 'error',
+          code: 'INVALID_REVISION_REQUEST',
+        });
+      }
+      await settle(10);
+      expect(root.status()).toMatchObject({ checkoutId: before.checkoutId, line: before.line });
     } finally {
       warn.mockRestore();
     }

@@ -25,6 +25,8 @@ import {
   waitingSentence,
 } from '#routes/w.$workspace.$project/revision-vocabulary.js';
 import type { RevisionCard } from '@taucad/revisions-ui/hooks/use-revisions';
+import { revisionId } from '@taucad/revisions/algorithms';
+import { revisionBranchName } from '@taucad/revisions';
 
 /**
  * A2: who made an entry is a name or nothing. The label that described an
@@ -142,8 +144,8 @@ describe('the Start version', () => {
   });
 
   it('is titled Start, and a restore of it is Restored V1', () => {
-    const start = card({ revisionId: 'r1', n: 1, start: 'created' });
-    const restore = card({ revisionId: 'r3', n: 3, capture: 'restore', restoredFrom: 'r1' });
+    const start = card({ revisionId: revisionId('r1'), n: 1, start: 'created' });
+    const restore = card({ revisionId: revisionId('r3'), n: 3, capture: 'restore', restoredFrom: 'r1' });
 
     expect(revisionTitle(start, [restore, start])).toBe('Start');
     expect(revisionTitle(restore, [restore, start])).toBe('Restored V1');
@@ -189,16 +191,18 @@ describe('the copy table', () => {
 
   describe('names of things', () => {
     it('names a version V3 · its name, and the first entry V1 · Start', () => {
-      const version = versionOf(card({ revisionId: 'v', versions: [{ number: 3, name: 'Ready for print' }] }));
+      const version = versionOf(
+        card({ revisionId: revisionId('v'), versions: [{ number: 3, name: 'Ready for print' }] }),
+      );
       expect(version === undefined ? undefined : versionPhrase(version)).toBe('V3 · Ready for print');
-      const start = versionOf(card({ revisionId: 's', start: 'created' }));
+      const start = versionOf(card({ revisionId: revisionId('s'), start: 'created' }));
       expect(start === undefined ? undefined : versionPhrase(start)).toBe('V1 · Start');
     });
 
     it('labels the Start entry V1 · Start from its number, even when a version named “v1” sits on it (B6)', () => {
       /* A version's ref is `refs/tags/v<n>` and its name is free text: neither is ever read as the label. */
       const start = card({
-        revisionId: 's',
+        revisionId: revisionId('s'),
         start: 'created',
         tags: ['v1'],
         versions: [{ number: 2, name: 'v1' }],
@@ -210,11 +214,13 @@ describe('the copy table', () => {
     });
 
     it('refers to an entry by its version, its autosave time or its title, never by a number', () => {
-      expect(entryReference(card({ revisionId: 'v', n: 12, versions: [{ number: 2, name: 'Fit check' }] }))).toBe('V2');
-      expect(entryReference(card({ revisionId: 'a', n: 12, capture: 'idle' }))).toBe(
-        `the ${entryTime(card({ revisionId: 'a' }).createdAt)} autosave`,
+      expect(
+        entryReference(card({ revisionId: revisionId('v'), n: 12, versions: [{ number: 2, name: 'Fit check' }] })),
+      ).toBe('V2');
+      expect(entryReference(card({ revisionId: revisionId('a'), n: 12, capture: 'idle' }))).toBe(
+        `the ${entryTime(card({ revisionId: revisionId('a') }).createdAt)} autosave`,
       );
-      expect(entryReference(card({ revisionId: 't', n: 12 }))).toBe('“Add vent slots”');
+      expect(entryReference(card({ revisionId: revisionId('t'), n: 12 }))).toBe('“Add vent slots”');
     });
   });
 
@@ -311,12 +317,12 @@ describe('the copy table', () => {
     it.each([
       [
         'Rev 5 arrived from a member on Tau Cloud',
-        card({ revisionId: 'm', actor: 'Maya' }),
+        card({ revisionId: revisionId('m'), actor: 'Maya' }),
         'Changes from Maya are ready',
       ],
       [
         'Rev 5 arrived from another session',
-        card({ revisionId: 'y', actor: '', isYours: true }),
+        card({ revisionId: revisionId('y'), actor: '', isYours: true }),
         'Changes from your other device are ready',
       ],
       ['A new revision arrived', undefined, 'New changes are ready'],
@@ -349,22 +355,22 @@ describe('the copy table', () => {
     it.each([
       [
         'Restored Rev 2 (a version)',
-        card({ revisionId: 'v', versions: [{ number: 2, name: 'Fit check' }] }),
+        card({ revisionId: revisionId('v'), versions: [{ number: 2, name: 'Fit check' }] }),
         'Restored V2',
       ],
-      ['Restored Rev 1 (the Start version)', card({ revisionId: 's', start: 'created' }), 'Restored V1'],
-      ['Restored Rev 2 (an entry)', card({ revisionId: 'e' }), 'Restored “Add vent slots”'],
+      ['Restored Rev 1 (the Start version)', card({ revisionId: revisionId('s'), start: 'created' }), 'Restored V1'],
+      ['Restored Rev 2 (an entry)', card({ revisionId: revisionId('e') }), 'Restored “Add vent slots”'],
       ['Restored an earlier revision', undefined, 'Restored an earlier point'],
     ] as const)('says “%s” as the table proposes', (_, target, sentence) => {
       expect(restoredSentence(target)).toBe(sentence);
     });
 
     it('says an Undo by the entry it undid', () => {
-      expect(undidSentence(card({ revisionId: 'u', summary: 'Thicker walls for the lid' }))).toBe(
+      expect(undidSentence(card({ revisionId: revisionId('u'), summary: 'Thicker walls for the lid' }))).toBe(
         'Undid “Thicker walls for the lid”',
       );
       expect(undidSentence(undefined)).toBe('Undid an earlier change');
-      expect(undidSentence(card({ revisionId: 'r', summary: 'Restored V1', restoredFrom: 'v1' }))).toBe(
+      expect(undidSentence(card({ revisionId: revisionId('r'), summary: 'Restored V1', restoredFrom: 'v1' }))).toBe(
         'Undid the restore',
       );
     });
@@ -413,9 +419,9 @@ describe('a save waiting on the person’s Git', () => {
   });
 
   it('should give a detached head its way back', () => {
-    expect(selectRevisionFacts(waitingOn({ kind: 'detached', branch: 'main' }), where).sentence).toBe(
-      'Not on a branch · Run git switch main to go back',
-    );
+    expect(
+      selectRevisionFacts(waitingOn({ kind: 'detached', branch: revisionBranchName('main') }), where).sentence,
+    ).toBe('Not on a branch · Run git switch main to go back');
     expect(waitingSentence({ kind: 'detached' })).toBe('Not on a branch · Switch to a branch in Git to keep saving');
   });
 

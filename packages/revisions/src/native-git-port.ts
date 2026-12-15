@@ -39,7 +39,8 @@ import { ResourceQueue } from '@taucad/filesystem';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import type { FileMode } from '@taucad/filesystem';
 import type { RevisionId, RevisionTreeInput } from '#algorithms/index.js';
-import type { RecordedProvenance } from '#revision-authority.js';
+import { isProposableBranchName, revisionBranchNameSchema } from '#revision-authority.js';
+import type { RecordedProvenance, RevisionBranchName } from '#revision-authority.js';
 import { decodeCommit, decodeTag, encodeCommit, encodeTag } from '#git-objects.js';
 import type { DecodedCommit } from '#git-objects.js';
 import { CommandAbortedError, gitCommandActivity, runGitCommand } from '#git-command.js';
@@ -49,7 +50,7 @@ import { parseTransportValue } from '#native-git-adapter.js';
 import { createTreeIdMemo } from '#tree-id-memo.js';
 import type { TreeObject } from '#tree-id-memo.js';
 import { NativeGitError } from '#native-git.types.js';
-import { checkoutIdOfBranch } from '#checkout-id.js';
+import { checkoutIdOfBranch, liveCheckoutId } from '#checkout-id.js';
 import {
   currentRecordDevicesIn,
   noOwnerMarker,
@@ -136,8 +137,8 @@ import {
   hasGeneratedBlock,
   tauRevisionPolicy,
 } from '#workspace-config.js';
-import { treeIdSchema } from '@taucad/project-core/checkout-id';
-import type { TreeId } from '@taucad/project-core/checkout-id';
+import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
 
 /** Where linked checkouts live, and which project they belong to. @public */
 export type NativeGitCheckoutOptions = Readonly<{
@@ -279,7 +280,6 @@ const initialBranch = 'main';
 const gitDirectoryName = '.git';
 /* Paths per `ls-files` when only named paths are asked: well inside any platform's command-line limit. */
 const ignorePathspecBatch = 512;
-const liveCheckoutId = 'live';
 /**
  * The file, in the store's control area, that every command pins as
  * `core.hooksPath`. It is an empty regular file, never a directory, so Git finds
@@ -1903,7 +1903,8 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     return commits;
   };
 
-  const checkoutIdOf = async (branch: string): Promise<string> => checkoutIdOfBranch(await format(), branch);
+  const checkoutIdOf = async (branch: RevisionBranchName): Promise<CheckoutId> =>
+    checkoutIdOfBranch(await format(), branch);
 
   const requireCheckouts = (): NativeGitCheckoutOptions => {
     if (checkouts === undefined) {
@@ -2455,15 +2456,31 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       if (settled !== 'list') {
         continue;
       }
-      const branchName = branch?.startsWith(`${branchRefPrefix}/`)
+      const branchRef = branch?.startsWith(`${branchRefPrefix}/`)
         ? branch.slice(branchRefPrefix.length + 1)
         : undefined;
+      /* A branch name git would refuse is not one this port checked out: a linked worktree on one is set aside like a
+       * tree it did not name, and the live checkout reads as detached (ID3). */
+      const branchName = branchRef === undefined ? undefined : revisionBranchNameSchema.safeParse(branchRef).data;
+      if (linked && branchRef !== undefined && branchName === undefined) {
+        continue;
+      }
+      /* A linked checkout's id derives from its branch (rule 3): its tree's name may carry a suffix that keeps it
+       * apart from another copy's tree of the same branch (OQ6). A detached one keeps the directory's name, and one
+       * whose name is not a checkout id (a tree this port did not name) is set aside, unlisted, like any tree it did
+       * not create (ID3); the other worktrees still list. */
+      const id = linked
+        ? branchName === undefined
+          ? checkoutIdSchema.safeParse(basename(root)).data
+          : // oxlint-disable-next-line no-await-in-loop -- as above
+            await checkoutIdOf(branchName)
+        : liveCheckoutId;
+      if (id === undefined) {
+        continue;
+      }
       collected.push(
         Object.freeze({
-          /* A linked checkout's id derives from its branch (rule 3): its tree's name may carry a suffix that keeps it
-           * apart from another copy's tree of the same branch (OQ6). A detached one keeps the directory's name. */
-          // oxlint-disable-next-line no-await-in-loop -- as above
-          id: linked ? (branchName === undefined ? basename(root) : await checkoutIdOf(branchName)) : liveCheckoutId,
+          id,
           projectId,
           root,
           ...(linked && treesInRoot !== undefined ? { tree: `${treesInRoot}/${basename(root)}` } : {}),
@@ -3457,8 +3474,11 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       }
       const target = textDecoder.decode(result.stdout).trim();
       const symbolic = target.startsWith(symbolicRefPrefix) ? target.slice(symbolicRefPrefix.length).trim() : target;
-      const branch = symbolic.startsWith(`${branchRefPrefix}/`) ? symbolic.slice(branchRefPrefix.length + 1) : '';
-      return branch === '' ? undefined : Object.freeze({ branch, head: await port.readRef(branch) });
+      /* A HEAD naming no branch, or a name git would refuse as one, reads as no branch: the head is detached. */
+      const branch = revisionBranchNameSchema.safeParse(
+        symbolic.startsWith(`${branchRefPrefix}/`) ? symbolic.slice(branchRefPrefix.length + 1) : '',
+      );
+      return branch.success ? Object.freeze({ branch: branch.data, head: await port.readRef(branch.data) }) : undefined;
     },
 
     setHead: async (branch: string): Promise<void> => {
@@ -4024,10 +4044,10 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
           root === undefined ? {} : { env: linkedGitEnvironment() },
         );
         const left = previous.exitCode === 0 ? textDecoder.decode(previous.stdout).trim() : '';
-        return Object.freeze({
-          kind: 'detached',
-          ...(left.startsWith(`${branchRefPrefix}/`) ? { branch: left.slice(branchRefPrefix.length + 1) } : {}),
-        });
+        const back = left.startsWith(`${branchRefPrefix}/`)
+          ? revisionBranchNameSchema.safeParse(left.slice(branchRefPrefix.length + 1)).data
+          : undefined;
+        return Object.freeze({ kind: 'detached', ...(back === undefined ? {} : { branch: back }) });
       }
       return (await exists('index.lock')) ? Object.freeze({ kind: 'locked' }) : undefined;
     },
@@ -4068,7 +4088,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       const names = await readdir(directory).catch((): string[] => []);
       const taken = (name: string): boolean =>
         names.some((entry) => entry === name || entry.startsWith(ownerMarkerPath(name)));
-      let name = id;
+      let name: string = id;
       while (taken(name)) {
         name = `${id}-${randomUUID().slice(0, 8)}`;
       }
@@ -4079,17 +4099,26 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
        * credentials, and a refused download aborts the whole checkout; the
        * host's fill brings those bytes afterwards from the store or the
        * remote (D16). */
+      /* A branch git made whose name `git worktree add` would read as an option (`-wip`) or as the current revision
+       * (`HEAD`, `@`) is checked out by its full ref, detached, and the new tree's HEAD then names the branch. */
+      const byFullRef = head !== undefined && !isProposableBranchName(input.branch);
       const add = async (): Promise<void> => {
         await output(
           [
             'worktree',
             'add',
             ...(head === undefined ? ['-b', input.branch] : []),
+            ...(byFullRef ? ['--detach'] : []),
             root,
-            head === undefined ? base : input.branch,
+            head === undefined ? base : byFullRef ? `${branchRefPrefix}/${input.branch}` : input.branch,
           ],
           { env: withVariable(gitEnvironment(), 'GIT_LFS_SKIP_SMUDGE', '1') },
         );
+        if (byFullRef) {
+          await output(['-C', root, 'symbolic-ref', 'HEAD', `${branchRefPrefix}/${input.branch}`], {
+            env: linkedGitEnvironment(),
+          });
+        }
         /* The index recorded each pointer's size, and Git reads a size that
          * differs as modified without asking the filter, so once the fill writes
          * the bytes `git status` would list every large file. `read-tree` leaves

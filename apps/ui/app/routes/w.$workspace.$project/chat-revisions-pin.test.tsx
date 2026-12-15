@@ -13,6 +13,7 @@ import { render } from '@testing-library/react';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import { WorkbenchCheckoutRoot } from '#routes/w.$workspace.$project/workbench-checkout-root.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
 
 const project = { routeKey: 'p' };
 vi.mock('#hooks/use-project.js', () => ({ useProject: () => project }));
@@ -28,11 +29,17 @@ vi.mock('#hooks/use-revision-status.js', async () => {
   return harness.revisionStatusMock();
 });
 
-const mainRow = { name: 'main', head: undefined, checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] };
+const mainRow = {
+  name: 'main',
+  head: undefined,
+  checkoutId: testCheckoutId('live'),
+  checkoutRoot: '/projects/p',
+  leaseChatIds: [],
+};
 const linkedRow = {
   name: 'bracket-fillet',
   head: undefined,
-  checkoutId: 'co-2',
+  checkoutId: testCheckoutId('co-2'),
   checkoutRoot: '/checkouts/co-2',
   leaseChatIds: [],
 };
@@ -41,8 +48,8 @@ const linkedRow = {
 const reloaded = (projectId: string, branches = [mainRow, linkedRow]): RevisionStatusProjection => ({
   ...revisionStatusHarness.status,
   projectId,
-  checkoutId: 'live',
-  liveCheckoutId: 'live',
+  checkoutId: testCheckoutId('live'),
+  liveCheckoutId: testCheckoutId('live'),
   checkoutRoot: `/projects/${projectId}`,
   line: { kind: 'branch', name: 'main' },
   registrySettled: true,
@@ -53,7 +60,7 @@ const reloaded = (projectId: string, branches = [mainRow, linkedRow]): RevisionS
 /* What `switch { branch: 'bracket-fillet' }` publishes: the workbench pinned at the branch's own checkout. */
 const pinned = (projectId: string): RevisionStatusProjection => ({
   ...reloaded(projectId),
-  checkoutId: 'co-2',
+  checkoutId: testCheckoutId('co-2'),
   checkoutRoot: '/checkouts/co-2',
   line: { kind: 'branch', name: 'bracket-fillet' },
   follow: 'pinned',

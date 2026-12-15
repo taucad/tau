@@ -29,6 +29,7 @@ import type { RevisionPort } from '#revision-port.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
 import { shellWord, writeShellExecutable } from '#test/script-executable.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const author = { name: 'Tau', email: 'tau@example.com' };
 const roots: string[] = [];
@@ -103,7 +104,7 @@ describe.runIf(gitToolchainOnPath)('native-leg latency budgets', () => {
     }
 
     await spawns();
-    const rows = await readRevisionLog(port, { branch: 'main', limit: 50 });
+    const rows = await readRevisionLog(port, { branch: revisionBranchName('main'), limit: 50 });
     const counted = await spawns();
 
     expect(rows).toHaveLength(50);

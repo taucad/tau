@@ -28,11 +28,12 @@ import { lfsPointerFor, readLfsPointer } from '#lfs.js';
 import type { LfsPointer } from '#lfs.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { Checkout } from '#revision-port.js';
+import type { CheckoutId } from '#revision-ids.types.js';
 
 /** What adoption is built over. */
 export type LargeObjectAdoptionDependencies = Readonly<{
   capture: (place: Checkout) => Promise<ImmutableRevisionTree>;
-  withCheckoutFence: <Result>(checkoutId: string, operation: () => Promise<Result>) => Promise<Result>;
+  withCheckoutFence: <Result>(checkoutId: CheckoutId, operation: () => Promise<Result>) => Promise<Result>;
   /** Write `target` over the checkout, refusing with `CHECKOUT_CONFLICT` when it no longer holds `before`. */
   materializeTree: (
     place: Checkout,

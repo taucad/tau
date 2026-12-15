@@ -44,6 +44,7 @@
     "./lib/revision-push-records": "./src/lib/revision-push-records.ts",
     "./lib/revision-pushes": "./src/lib/revision-pushes.ts",
     "./lib/revision-ref-removal": "./src/lib/revision-ref-removal.ts",
+    "./lib/revision-status-frame": "./src/lib/revision-status-frame.ts",
     "./lib/revision-who": "./src/lib/revision-who.ts",
     "./machines/revision-compute": "./src/machines/revision-compute.ts",
     "./services/revision-client-registry": "./src/services/revision-client-registry.ts",

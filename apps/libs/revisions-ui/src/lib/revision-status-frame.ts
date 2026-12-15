@@ -1,0 +1,118 @@
+/**
+ * A revision status projection as it crosses into the page (branded ids ID3): a desktop host sends it as JSON and the
+ * worker as a structured clone, so its ids arrive as text. {@link parseRevisionStatusFrame} gives each its kind, one
+ * field and one row at a time: a value its kind refuses is set aside with a warning, and every other field and row is
+ * kept as it came.
+ */
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import { revisionBranchNameSchema } from '@taucad/revisions';
+import type { RevisionBranchName, RevisionStatusProjection } from '@taucad/revisions';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
+
+/** The id kinds a status frame carries as text in the fields the page parses. */
+type ParsedKind = CheckoutId | RevisionBranchName | RevisionId;
+
+/** `T` with each {@link ParsedKind} in it as text; plain strings and string literal unions are kept. */
+type Textual<T> = T extends ParsedKind
+  ? string
+  : T extends ReadonlyArray<infer Element>
+    ? ReadonlyArray<Textual<Element>>
+    : T extends Readonly<Record<string, unknown>>
+      ? { readonly [Key in keyof T]: Textual<T[Key]> }
+      : T;
+
+/** The fields whose ids the page parses: the checkouts and branches it routes and acts on, and the revisions they name. */
+type ParsedField = 'checkoutId' | 'liveCheckoutId' | 'waiting' | 'headRevisionId' | 'branches' | 'conflicts';
+
+/**
+ * A status projection with the ids the page parses as text: what a host or the worker sends, and what the page parses.
+ * A projection is one, so a worker posts its own as it is.
+ *
+ * @public
+ */
+export type RevisionStatusFrame = Omit<RevisionStatusProjection, ParsedField> &
+  Textual<Pick<RevisionStatusProjection, ParsedField>>;
+
+/** The refused values already warned about, by field; at most {@link warnedLimit}, then it starts again. */
+const warned = new Set<string>();
+const warnedLimit = 256;
+
+/**
+ * Parse one id field: its kind, or `undefined` set aside with a warning (once per field and value).
+ *
+ * @param schema - The id's schema.
+ * @param schema.safeParse - Parses a value.
+ * @param value - The text the frame held, or `undefined` when it held none.
+ * @param field - The field, for the warning.
+ * @returns The id, or `undefined` when there was none or its kind refused it.
+ */
+const idOf = <Kind>(
+  schema: Readonly<{ safeParse: (value: unknown) => { success: true; data: Kind } | { success: false } }>,
+  value: string | undefined,
+  field: string,
+): Kind | undefined => {
+  if (value === undefined) {
+    return undefined;
+  }
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    /* Every frame repeats the projection: a refused value warns once, not once per frame. */
+    const key = `${field}\u0000${value}`;
+    if (!warned.has(key)) {
+      if (warned.size >= warnedLimit) {
+        warned.clear();
+      }
+      warned.add(key);
+      console.warn(`[revisions] a status frame's ${field} is not one, so it is set aside`);
+    }
+    return undefined;
+  }
+  return parsed.data;
+};
+
+/**
+ * Give a status frame's ids their kinds, one field and one row at a time (ID3): a checkout id, branch name or revision
+ * id its kind refuses reads as none, a conflict row whose revision id is refused is set aside, and each is warned
+ * about; nothing else changes.
+ *
+ * @param frame - The projection as it arrived.
+ * @returns The projection the page reads.
+ * @public
+ */
+export const parseRevisionStatusFrame = (frame: RevisionStatusFrame): RevisionStatusProjection => {
+  const { checkoutId, liveCheckoutId, waiting, headRevisionId, branches, conflicts, ...rest } = frame;
+  const waitingBranch =
+    waiting?.branch === undefined ? undefined : idOf(revisionBranchNameSchema, waiting.branch, 'waiting branch');
+  return {
+    ...rest,
+    checkoutId: idOf(checkoutIdSchema, checkoutId, 'checkout id'),
+    ...('liveCheckoutId' in frame
+      ? {
+          liveCheckoutId: idOf(checkoutIdSchema, liveCheckoutId, 'live checkout id'),
+        }
+      : {}),
+    ...(waiting === undefined
+      ? {}
+      : {
+          waiting: {
+            kind: waiting.kind,
+            ...(waitingBranch === undefined ? {} : { branch: waitingBranch }),
+            ...(waiting.runsCommands === undefined ? {} : { runsCommands: waiting.runsCommands }),
+          },
+        }),
+    headRevisionId: idOf(revisionIdSchema, headRevisionId, 'head revision id'),
+    /* A frame is validated only for the project it names, so a frame with no branch or conflict list reads as none. */
+    branches:
+      (branches as RevisionStatusFrame['branches'] | undefined)?.map((branch) => ({
+        ...branch,
+        checkoutId: idOf(checkoutIdSchema, branch.checkoutId, `branch ${branch.name} checkout id`),
+      })) ?? [],
+    conflicts:
+      (conflicts as RevisionStatusFrame['conflicts'] | undefined)?.flatMap((conflict) => {
+        const revisionId = idOf(revisionIdSchema, conflict.revisionId, 'conflict revision id');
+        return revisionId === undefined ? [] : [{ ...conflict, revisionId }];
+      }) ?? [],
+  };
+};

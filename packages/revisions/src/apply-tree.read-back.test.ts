@@ -36,6 +36,8 @@ import type { Checkout } from '#revision-port.js';
 import { blobOid } from '#tree-id-memo.js';
 import { testIdentity } from '#test/identity.js';
 import { generatedGitattributesContent, generatedGitattributesPath, tauRevisionPolicy } from '#workspace-config.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const roots: string[] = [];
 const settles: Array<() => Promise<void>> = [];
@@ -46,11 +48,11 @@ afterEach(async () => {
 });
 
 const liveCheckout: Checkout = {
-  id: 'live',
+  id: exampleCheckoutId('live'),
   projectId: 'project-1',
   root: '',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   baseRevisionId: undefined,
 };
 

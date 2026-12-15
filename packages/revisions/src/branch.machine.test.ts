@@ -12,7 +12,7 @@ import type { FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
-import { exampleTreeId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
 
 /*
  * Path table — `branch.machine` (S47).
@@ -108,7 +108,11 @@ const answerSwitchCut = (
   answer: 'revisionMinted' | 'nothingToSave',
   requestId = 'req-1',
 ): void => {
-  const addressed = { checkoutId: 'live', trigger: 'switch', requestId: `${requestId}/cut` } as const;
+  const addressed = {
+    checkoutId: exampleCheckoutId('live'),
+    trigger: 'switch',
+    requestId: `${requestId}/cut`,
+  } as const;
   actor.send(
     answer === 'revisionMinted'
       ? { type: 'revisionMinted', ...addressed, revisionId: revisionId('rev-saved') }
@@ -164,7 +168,7 @@ describe('branchMachine', () => {
       requestId: 'req-1',
       branch: 'bracket-fillet',
       mode: 'applyToLive',
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       from: 'main',
     });
     await flush();
@@ -208,11 +212,17 @@ describe('branchMachine', () => {
     const { actor, promises, emitted } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'switch', requestId: 'req-1', branch: 'bracket-fillet', checkoutId: 'live', from: 'main' });
+    actor.send({
+      type: 'switch',
+      requestId: 'req-1',
+      branch: 'bracket-fillet',
+      checkoutId: exampleCheckoutId('live'),
+      from: 'main',
+    });
     await flush();
     actor.send({
       type: 'cutFailed',
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'switch',
       requestId: 'req-1/cut',
       reason: 'The disk is full.',
@@ -296,7 +306,7 @@ describe('branchMachine', () => {
     actor.send({
       type: 'checkoutAdded',
       requestId: 'req-1/add',
-      checkoutId: 'checkout-c',
+      checkoutId: exampleCheckoutId('checkout-c'),
       checkoutRoot: '/checkouts/checkout-c',
     });
     expect(emitted).toEqual([
@@ -340,7 +350,12 @@ describe('branchMachine', () => {
     const { actor, promises, parent, emitted } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'isolated-run', checkoutId: 'checkout-live' });
+    actor.send({
+      type: 'create',
+      requestId: 'req-1',
+      name: 'isolated-run',
+      checkoutId: exampleCheckoutId('checkout-live'),
+    });
     await flush();
 
     /* The checkout is the sole minter (F2), so the verb asks the root to cut
@@ -357,7 +372,7 @@ describe('branchMachine', () => {
 
     actor.send({
       type: 'revisionMinted',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       trigger: 'switch',
       requestId: 'req-1/cut',
       revisionId: revisionId('rev-2'),
@@ -372,7 +387,7 @@ describe('branchMachine', () => {
     actor.send({
       type: 'checkoutAdded',
       requestId: 'req-1/add',
-      checkoutId: 'checkout-d',
+      checkoutId: exampleCheckoutId('checkout-d'),
       checkoutRoot: '/checkouts/checkout-d',
     });
     expect(types(emitted)).toEqual(['toast.branch']);
@@ -388,11 +403,16 @@ describe('branchMachine', () => {
       type: 'create',
       requestId: 'req-1',
       name: 'isolated-run',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       head: 'rev-1',
     });
     await flush();
-    actor.send({ type: 'nothingToSave', checkoutId: 'checkout-live', trigger: 'switch', requestId: 'req-1/cut' });
+    actor.send({
+      type: 'nothingToSave',
+      checkoutId: exampleCheckoutId('checkout-live'),
+      trigger: 'switch',
+      requestId: 'req-1/cut',
+    });
 
     expect(parent.events).toContainEqual({
       type: 'addCheckout',
@@ -408,9 +428,19 @@ describe('branchMachine', () => {
     const { actor, promises, parent, emitted } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'isolated-run', checkoutId: 'checkout-live' });
+    actor.send({
+      type: 'create',
+      requestId: 'req-1',
+      name: 'isolated-run',
+      checkoutId: exampleCheckoutId('checkout-live'),
+    });
     await flush();
-    actor.send({ type: 'nothingToSave', checkoutId: 'checkout-live', trigger: 'switch', requestId: 'req-1/cut' });
+    actor.send({
+      type: 'nothingToSave',
+      checkoutId: exampleCheckoutId('checkout-live'),
+      trigger: 'switch',
+      requestId: 'req-1/cut',
+    });
 
     expect(types(parent.events)).not.toContain('addCheckout');
     expect(emitted).toEqual([
@@ -464,11 +494,16 @@ describe('branchMachine', () => {
     const { actor, promises, emitted } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'isolated-run', checkoutId: 'checkout-live' });
+    actor.send({
+      type: 'create',
+      requestId: 'req-1',
+      name: 'isolated-run',
+      checkoutId: exampleCheckoutId('checkout-live'),
+    });
     await flush();
     actor.send({
       type: 'cutFailed',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       trigger: 'switch',
       requestId: 'req-1/cut',
       reason: 'This project has no files open to record.',
@@ -497,11 +532,16 @@ describe('branchMachine', () => {
     const { actor, promises, parent } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'isolated-run', checkoutId: 'checkout-live' });
+    actor.send({
+      type: 'create',
+      requestId: 'req-1',
+      name: 'isolated-run',
+      checkoutId: exampleCheckoutId('checkout-live'),
+    });
     await flush();
     actor.send({
       type: 'revisionMinted',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       trigger: 'save',
       revisionId: revisionId('rev-save'),
     });
@@ -511,7 +551,7 @@ describe('branchMachine', () => {
 
     actor.send({
       type: 'revisionMinted',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       trigger: 'switch',
       requestId: 'req-1/cut',
       revisionId: revisionId('rev-2'),
@@ -533,12 +573,17 @@ describe('branchMachine', () => {
     const { actor, promises, parent } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-2', name: 'isolated-run', checkoutId: 'checkout-live' });
+    actor.send({
+      type: 'create',
+      requestId: 'req-2',
+      name: 'isolated-run',
+      checkoutId: exampleCheckoutId('checkout-live'),
+    });
     await flush();
     actor.send({
       type: 'revisionMinted',
       requestId: 'req-1/cut',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       trigger: 'switch',
       revisionId: revisionId('rev-late'),
     });
@@ -575,9 +620,19 @@ describe('branchMachine', () => {
     const { actor, promises, emitted } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'isolated-run', checkoutId: 'checkout-live' });
+    actor.send({
+      type: 'create',
+      requestId: 'req-1',
+      name: 'isolated-run',
+      checkoutId: exampleCheckoutId('checkout-live'),
+    });
     await flush();
-    actor.send({ type: 'casLost', checkoutId: 'checkout-live', trigger: 'switch', requestId: 'req-1/cut' });
+    actor.send({
+      type: 'casLost',
+      checkoutId: exampleCheckoutId('checkout-live'),
+      trigger: 'switch',
+      requestId: 'req-1/cut',
+    });
 
     expect(emitted).toEqual([
       {
@@ -602,14 +657,14 @@ describe('branchMachine', () => {
     actor.send({
       type: 'checkoutAdded',
       requestId: 'req-0/add',
-      checkoutId: 'checkout-x',
+      checkoutId: exampleCheckoutId('checkout-x'),
       checkoutRoot: '/checkouts/x',
     });
     expect(emitted).toEqual([]);
     actor.send({
       type: 'checkoutAdded',
       requestId: 'req-1/add',
-      checkoutId: 'checkout-c',
+      checkoutId: exampleCheckoutId('checkout-c'),
       checkoutRoot: '/checkouts/checkout-c',
     });
 
@@ -644,7 +699,7 @@ describe('branchMachine', () => {
     actor.send({
       type: 'checkoutAdded',
       requestId: 'req-1/add',
-      checkoutId: 'checkout-c',
+      checkoutId: exampleCheckoutId('checkout-c'),
       checkoutRoot: '/checkouts/checkout-c',
     });
 
@@ -1004,28 +1059,44 @@ describe('branchMachine', () => {
       { type: 'merge', requestId: 'req-1', branch: 'enclosure-v2' },
       { type: 'discard', requestId: 'req-1', branch: 'enclosure-v2' },
       { type: 'create', requestId: 'req-1', name: 'enclosure-v2', from: 'rev-12' },
-      { type: 'create', requestId: 'req-1', name: 'enclosure-v3', checkoutId: 'checkout-live', head: 'rev-1' },
+      {
+        type: 'create',
+        requestId: 'req-1',
+        name: 'enclosure-v3',
+        checkoutId: exampleCheckoutId('checkout-live'),
+        head: 'rev-1',
+      },
       { type: 'rename', requestId: 'req-1', branch: 'enclosure-v2', name: 'enclosure-v4' },
       { type: 'selectBranch', branch: 'main' },
-      { type: 'checkoutAdded', requestId: 'req-1/add', checkoutId: 'checkout-c', checkoutRoot: '/checkouts/c' },
+      {
+        type: 'checkoutAdded',
+        requestId: 'req-1/add',
+        checkoutId: exampleCheckoutId('checkout-c'),
+        checkoutRoot: '/checkouts/c',
+      },
       { type: 'checkoutRemoved', requestId: 'req-1/remove' },
       { type: 'operationFailed', requestId: 'req-1/add', reason: 'That branch already has a checkout.' },
       {
         type: 'revisionMinted',
-        checkoutId: 'checkout-live',
+        checkoutId: exampleCheckoutId('checkout-live'),
         trigger: 'switch',
         requestId: 'req-1/cut',
         revisionId: revisionId('rev-2'),
       },
-      { type: 'nothingToSave', checkoutId: 'checkout-live', trigger: 'switch', requestId: 'req-1/cut' },
+      {
+        type: 'nothingToSave',
+        checkoutId: exampleCheckoutId('checkout-live'),
+        trigger: 'switch',
+        requestId: 'req-1/cut',
+      },
       {
         type: 'cutFailed',
-        checkoutId: 'checkout-live',
+        checkoutId: exampleCheckoutId('checkout-live'),
         trigger: 'switch',
         requestId: 'req-1/cut',
         reason: 'The cut failed.',
       },
-      { type: 'casLost', checkoutId: 'checkout-live', trigger: 'switch', requestId: 'req-1/cut' },
+      { type: 'casLost', checkoutId: exampleCheckoutId('checkout-live'), trigger: 'switch', requestId: 'req-1/cut' },
     ];
     const options = {
       input: { projectId: 'project-1', currentBranch: 'main', parentRef: parent.ref },

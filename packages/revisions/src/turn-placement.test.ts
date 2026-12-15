@@ -28,6 +28,8 @@ import type { TurnAdmissionTiming, TurnPlacementAdapter } from '#turn-placement.
 import type { TurnAttemptKey } from '#turn.types.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { fileHeavyTimeout } from '#test/native-git-harness.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const roots: string[] = [];
 const stops: Array<() => Promise<void>> = [];
@@ -46,9 +48,10 @@ type Project = Readonly<{
   filesystem: RevisionFileSystem;
   port: RevisionPort;
   /** Start a root over the same store, as a host (re)start does, and one placement session over it. */
-  open: (
-    options?: Readonly<{ deviceId?: () => string | undefined; revisionPort?: RevisionPort }>,
-  ) => Readonly<{ revisions: ProjectRevisions; placement: TurnPlacementAdapter<RevisionFileSystem> }>;
+  open: (options?: Readonly<{ deviceId?: () => string | undefined; revisionPort?: RevisionPort }>) => Readonly<{
+    revisions: ProjectRevisions;
+    placement: TurnPlacementAdapter<RevisionFileSystem>;
+  }>;
 }>;
 
 const createProject = async (withAuthority = false): Promise<Project> => {
@@ -619,6 +622,22 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     await expect(project.filesystem.readdir('.tau/runs').catch(() => [])).resolves.toEqual([]);
   });
 
+  it('should refuse a named checkout that is not a checkout id, and read a recorded one as none (ID3)', async () => {
+    const project = await createProject();
+    const { placement } = project.open();
+
+    await expect(placement.admit({ requestId: 'admit:run-1:1', key, checkoutId: '../outside' })).resolves.toMatchObject(
+      {
+        status: 'refused',
+        code: 'CHECKOUT_UNKNOWN',
+      },
+    );
+    await writeChatRecord(project.filesystem, '../outside');
+    const recorded = await placement.admit({ requestId: 'admit:run-1:2', key });
+    expect(recorded).not.toMatchObject({ code: 'CHECKOUT_UNKNOWN' });
+    expect(recorded).toMatchObject({ placement: { checkoutId: 'live' } });
+  });
+
   it('should refuse retryably a checkout id no local branch derives while the project syncs with a remote', async () => {
     const project = await createProject();
     await writeChatRecord(project.filesystem, 'missing-checkout');
@@ -696,7 +715,10 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
 
     const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
 
-    expect(answer).toMatchObject({ status: 'applied', placement: { checkoutId: 'live', mode: 'direct' } });
+    expect(answer).toMatchObject({
+      status: 'applied',
+      placement: { checkoutId: exampleCheckoutId('live'), mode: 'direct' },
+    });
     expect(revisions.actor.getSnapshot().context.checkouts.map((checkout) => checkout.kind)).toEqual(['live']);
   });
 
@@ -709,7 +731,10 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
 
     const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
 
-    expect(answer).toMatchObject({ status: 'applied', placement: { checkoutId: 'live', mode: 'direct' } });
+    expect(answer).toMatchObject({
+      status: 'applied',
+      placement: { checkoutId: exampleCheckoutId('live'), mode: 'direct' },
+    });
   });
 
   /* XD4: a checkout this device removed is never opened again for a chat that still names it; the refusal is final. */
@@ -722,8 +747,10 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const checkoutsOf = () => revisions.actor.getSnapshot().context.checkouts;
     await waitFor(revisions.actor, (snapshot) => snapshot.context.registrySettled);
     revisions.actor.send({ type: 'addCheckout', requestId: 'open-feature', branch: 'feature', from: '' });
-    await waitFor(revisions.actor, () => checkoutsOf().some((checkout) => checkout.branch === 'feature'));
-    const opened = checkoutsOf().find((checkout) => checkout.branch === 'feature')!.id;
+    await waitFor(revisions.actor, () =>
+      checkoutsOf().some((checkout) => checkout.branch === revisionBranchName('feature')),
+    );
+    const opened = checkoutsOf().find((checkout) => checkout.branch === revisionBranchName('feature'))!.id;
     revisions.actor.send({ type: 'removeCheckout', requestId: 'close-feature', id: opened });
     await waitFor(revisions.actor, () => !checkoutsOf().some((checkout) => checkout.id === opened));
     await writeChatRecord(project.filesystem, opened);
@@ -1035,7 +1062,11 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       },
     });
 
-    const answer = await placement.admit({ requestId: 'admit:run-1:1', key, checkoutId: 'checkout-gone' });
+    const answer = await placement.admit({
+      requestId: 'admit:run-1:1',
+      key,
+      checkoutId: exampleCheckoutId('checkout-gone'),
+    });
 
     expect(answer).toMatchObject({ requestId: 'admit:run-1:1', status: 'refused', code: 'CHECKOUT_UNKNOWN' });
     expect(await revisions.turns.leases()).toEqual([]);
@@ -1321,7 +1352,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const answer = await placement.admit({
       requestId: 'admit:run-1:1',
       key,
-      checkoutId: 'checkout-gone',
+      checkoutId: exampleCheckoutId('checkout-gone'),
     });
 
     expect(answer).toMatchObject({ status: 'refused' });
@@ -1417,7 +1448,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const project = await createProject();
     const a = project.open();
     await waitFor(a.revisions.actor, (snapshot) => snapshot.context.registrySettled);
-    const checkoutId = a.revisions.actor.getSnapshot().context.liveCheckoutId ?? '';
+    const checkoutId = a.revisions.actor.getSnapshot().context.liveCheckoutId ?? exampleCheckoutId('live');
     await project.filesystem.mkdir('.tau/runs', { recursive: true });
     await project.filesystem.writeFile(
       '.tau/runs/run-legacy.json',

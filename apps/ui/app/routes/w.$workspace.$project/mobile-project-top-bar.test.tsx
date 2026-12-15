@@ -26,6 +26,7 @@ import type { RecordIssue } from '#workbench-records/record-issues.js';
 import { selectRevisionFacts } from '#routes/w.$workspace.$project/revision-vocabulary.js';
 import type { RevisionWhere } from '#routes/w.$workspace.$project/revision-vocabulary.js';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
 
 let focusedChatId: string | undefined = 'chat-1';
 let panelState: { mobileActiveTab?: string } = {};
@@ -128,11 +129,17 @@ const onBranch = (): void => {
   chats = [{ id: 'chat-1', name: 'Initial design', checkoutId: 'co-2' }];
   revisionStatusHarness.status = status({
     branches: [
-      { name: 'main', head: undefined, checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] },
+      {
+        name: 'main',
+        head: undefined,
+        checkoutId: testCheckoutId('live'),
+        checkoutRoot: '/projects/p',
+        leaseChatIds: [],
+      },
       {
         name: 'planetary-carrier',
         head: undefined,
-        checkoutId: 'co-2',
+        checkoutId: testCheckoutId('co-2'),
         checkoutRoot: '/checkouts/co-2',
         leaseChatIds: ['chat-1'],
       },

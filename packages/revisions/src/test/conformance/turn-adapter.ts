@@ -24,6 +24,7 @@ import {
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { revisionId } from '#algorithms/index.js';
 import type { RevisionId } from '#algorithms/index.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 /** A protocol action label, as `TurnProtocol.tla` writes `act`. */
 export type ActionLabel = readonly [string, ...Array<string | boolean>];
@@ -38,7 +39,7 @@ export const turnInput: TurnMachineInput = { key };
 /** An attempt adopted from a lease record (the spec's `Adopted`). */
 export const adoptedTurnInput: TurnMachineInput = {
   key,
-  adopt: { checkoutId: 'checkout-1', headRevisionId: revisionId('rev-1') },
+  adopt: { checkoutId: exampleCheckoutId('checkout-1'), headRevisionId: revisionId('rev-1') },
 };
 
 export const preparedOutput = (dirty: boolean): Record<string, unknown> => ({
@@ -407,7 +408,9 @@ const runningOf = (snapshot: AnyMachineSnapshot): string[] =>
 export const turnAdapter = (
   machine: TurnMachine,
   input: TurnMachineInput = turnInput,
-): ConformanceAdapter<TurnHarness> & { readonly project: (state: SpecView) => SpecView } => ({
+): ConformanceAdapter<TurnHarness> & {
+  readonly project: (state: SpecView) => SpecView;
+} => ({
   start: () => startHarness(machine, input),
   apply: async (harness, action) => {
     perform(harness, action);

@@ -19,6 +19,7 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import type * as UseFeatureModule from '#flags/use-feature.js';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { treeIdSchema } from '@taucad/project-core/checkout-id';
 
 const projectSnapshot = { context: { project: { name: 'Bracket', assets: { main: { entryPath: 'main.scad' } } } } };
 const projectRef = {
@@ -69,7 +70,7 @@ afterEach(() => {
 });
 
 const card = (over: Partial<RevisionCard> = {}): RevisionCard => ({
-  revisionId: 'rev-2',
+  revisionId: revisionId('rev-2'),
   n: 2,
   createdAt: Date.now() - 60_000,
   summary: 'Thicker base',
@@ -257,7 +258,7 @@ describe('RevisionRow', () => {
 
   it('gives one line of facts: who, the date and time, and a short ID whose glyph copies the full one (B5)', async () => {
     const user = userEvent.setup();
-    const id = 'a'.repeat(40);
+    const id = revisionId('a'.repeat(40));
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     renderRow({ revision: card({ revisionId: id, actor: '', isYours: true, capture: 'save', turnId: undefined }) });
@@ -440,8 +441,14 @@ describe('RevisionRow', () => {
 
   /* A9, RV-D1: a restore is a new row named by what it restored, never a Rewind. */
   it('names a restore row by its provenance, with the Restored glyph', () => {
-    const restored = card({ revisionId: 'rev-5', n: 5, summary: 'Restore', capture: 'restore', restoredFrom: 'rev-3' });
-    const target = card({ revisionId: 'rev-3', n: 3 });
+    const restored = card({
+      revisionId: revisionId('rev-5'),
+      n: 5,
+      summary: 'Restore',
+      capture: 'restore',
+      restoredFrom: 'rev-3',
+    });
+    const target = card({ revisionId: revisionId('rev-3'), n: 3 });
     expect(revisionTitle(restored, [restored, target])).toBe('Restored “Thicker base”');
     renderRow({ revision: restored, title: 'Restored “Thicker base”' });
     expect(screen.getByRole('button', { name: /^Restored “Thicker base” · /u })).toBeInTheDocument();
@@ -514,7 +521,9 @@ describe('RevisionRow', () => {
 
   it('names no stored id with the debug setting off (B5)', async () => {
     const user = userEvent.setup();
-    const [id, tree, parent] = ['a', 'b', 'c'].map((digit) => digit.repeat(40));
+    const id = revisionId('a'.repeat(40));
+    const tree = treeIdSchema.parse('b'.repeat(40));
+    const parent = 'c'.repeat(40);
     renderRow({ revision: card({ revisionId: id, treeId: tree, parent, trailer: 'Tau-Metadata: {"version":2}' }) });
     await openRow(user);
     expect(screen.queryByRole('definition')).toBeNull();
@@ -533,7 +542,7 @@ describe('RevisionRow', () => {
     it('names the ids it is stored under, and the trailer it records (B5)', async () => {
       const user = userEvent.setup();
       const trailer = 'Tau-Metadata: {"version":2}\nTau-Actor: user ada\nTau-Trigger: turn';
-      renderRow({ revision: card({ parent: 'rev-1', treeId: 'a'.repeat(40), trailer }) });
+      renderRow({ revision: card({ parent: 'rev-1', treeId: treeIdSchema.parse('a'.repeat(40)), trailer }) });
       await openRow(user);
       const diagnostics = document.querySelector('dl[aria-label="Diagnostics"]');
       expect(diagnostics).toMatchTextContent(/ID\s*rev-2/u);
@@ -545,7 +554,7 @@ describe('RevisionRow', () => {
 
     it('says a branch’s first entry follows none', async () => {
       const user = userEvent.setup();
-      renderRow({ revision: card({ revisionId: 'rev-1', n: 1 }) });
+      renderRow({ revision: card({ revisionId: revisionId('rev-1'), n: 1 }) });
       await openRow(user);
       expect(document.querySelector('dl[aria-label="Diagnostics"]')).toMatchTextContent(
         /Parent\s*None \(first entry\)/u,
@@ -575,8 +584,8 @@ describe('RevisionMenu', () => {
   it('says which number the version will get, and creates it in the one naming form (B6, round 16)', async () => {
     const user = userEvent.setup();
     const versions = [
-      card({ revisionId: 'rev-4', tags: ['Fit check'], versions: [{ name: 'Fit check', number: 3 }] }),
-      card({ revisionId: 'rev-3', tags: ['First print'], versions: [{ name: 'First print', number: 2 }] }),
+      card({ revisionId: revisionId('rev-4'), tags: ['Fit check'], versions: [{ name: 'Fit check', number: 3 }] }),
+      card({ revisionId: revisionId('rev-3'), tags: ['First print'], versions: [{ name: 'First print', number: 2 }] }),
     ];
     renderMenu(card(), nextVersionNumber(versions));
     const more = screen.getByRole('button', { name: 'More' });

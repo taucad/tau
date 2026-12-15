@@ -5,6 +5,7 @@ import type { RemoteFacet } from '#remote.types.js';
 import type { SyncFacet } from '#sync.types.js';
 import type { RevisionGitOperation } from '#revision-port.js';
 import type { RevisionId } from '#algorithms/index.js';
+import type { CheckoutId } from '#revision-ids.types.js';
 
 /**
  * The coalesced status one project publishes to its UI.
@@ -28,12 +29,12 @@ export type RevisionStatusProjection = Readonly<{
    * back; the page offers it only while this is above 0. Merged by the host as `held` is; absent reads as none.
    */
   unavailableCheckouts?: number;
-  checkoutId: string | undefined;
+  checkoutId: CheckoutId | undefined;
   /**
    * The live checkout — the project directory — whichever checkout the
    * workbench has selected; a branch on any other one is *Linked* (D96).
    */
-  liveCheckoutId?: string | undefined;
+  liveCheckoutId?: CheckoutId | undefined;
   /**
    * Where that checkout's files are — the route every consumer re-roots at
    * when *Switch* moves the workbench (S27).
@@ -218,7 +219,7 @@ export type LargeObjectsFacet = Readonly<{
 
 /** One checkout's fill, as a host is told about it. @public */
 export type LargeObjectsReport = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   /** `undefined` once every placeholder is filled. */
   facet: LargeObjectsFacet | undefined;
   /** Start the transfer again after a failure; a no-op otherwise. */
@@ -257,7 +258,7 @@ export type RevisionBranchFacet = Readonly<{
   /** The revision the branch names, or `undefined` while unborn. */
   head: string | undefined;
   /** The checkout that tracks it; `undefined` when no checkout does. */
-  checkoutId: string | undefined;
+  checkoutId: CheckoutId | undefined;
   /**
    * Where that checkout's files are — `/projects/<id>` for the live tree, and
    * `/checkouts/<id>/<checkoutId>` for a linked one. It is what the workbench re-roots at

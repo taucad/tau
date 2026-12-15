@@ -26,7 +26,8 @@ import type { TurnConflictedEvent, TurnFailedEvent, TurnFinalizedEvent } from '@
 import { isRecord } from '@taucad/utils/schema';
 import { turnIdOf } from '@taucad/project-core/chat-history-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
-import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import { externalToolOutputText } from '#utils/external-tool-output.js';
 import { isAttachmentUrl } from '#utils/attachment.utils.js';
 import { imageUrlsOf } from '#chat-clients/turn-intent.js';
@@ -799,6 +800,22 @@ export const projectAgentHostUserMessage = (message: UserProviderMessage, record
   };
 };
 
+/**
+ * Read the checkout a stored settlement names. A value that is not a checkout id drops only that field, with a warning:
+ * the settlement itself still projects.
+ */
+const settledCheckoutId = (checkoutId: string | undefined): CheckoutId | undefined => {
+  if (checkoutId === undefined) {
+    return undefined;
+  }
+  const parsed = checkoutIdSchema.safeParse(checkoutId);
+  if (!parsed.success) {
+    console.warn('[chat] A settled turn names a checkoutId this build does not read; it is dropped from the turn.');
+    return undefined;
+  }
+  return parsed.data;
+};
+
 /** One host-attested turn outcome. @public */
 export type ProjectedTurnSettlement = TurnConflictedEvent | TurnFailedEvent | TurnFinalizedEvent;
 
@@ -818,10 +835,12 @@ export type ProjectedTurnSettlement = TurnConflictedEvent | TurnFailedEvent | Tu
 export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSettlement | undefined => {
   switch (event.type) {
     case 'turn.finalized': {
-      /* A stored revision or tree id that is not one drops only that field: the card still shows the settled turn. */
+      /* A stored checkout, revision or tree id that is not one drops only that field: the card still shows the settled turn. */
+      const checkout = event.checkoutId === undefined ? undefined : checkoutIdSchema.safeParse(event.checkoutId);
       const revision = event.revisionId === undefined ? undefined : revisionIdSchema.safeParse(event.revisionId);
       const tree = event.treeId === undefined ? undefined : treeIdSchema.safeParse(event.treeId);
       const unreadable = [
+        ...(checkout?.success === false ? ['checkoutId'] : []),
         ...(revision?.success === false ? ['revisionId'] : []),
         ...(tree?.success === false ? ['treeId'] : []),
       ];
@@ -836,7 +855,7 @@ export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSe
         runId: event.runId,
         chatId: event.chatId,
         projectId: event.projectId,
-        checkoutId: event.checkoutId,
+        checkoutId: checkout?.success === true ? checkout.data : undefined,
         ...(revision?.success === true ? { revisionId: revision.data } : {}),
         ...(event.branch === undefined ? {} : { branch: event.branch }),
         changedPaths: event.changedPaths,
@@ -851,7 +870,7 @@ export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSe
         turnId: event.turnId,
         runId: event.runId,
         chatId: event.chatId,
-        checkoutId: event.checkoutId,
+        checkoutId: settledCheckoutId(event.checkoutId),
       };
     }
     case 'turn.failed': {
@@ -860,7 +879,7 @@ export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSe
         turnId: event.turnId,
         runId: event.runId,
         chatId: event.chatId,
-        checkoutId: event.checkoutId,
+        checkoutId: settledCheckoutId(event.checkoutId),
         reason: event.reason,
         ...(event.code === undefined ? {} : { code: event.code }),
       };

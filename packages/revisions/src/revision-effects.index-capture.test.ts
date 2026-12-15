@@ -30,6 +30,8 @@ import type { RevisionActors, RevisionFileSystem } from '#revision-effects.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { diskKeepsExecutableBit, fileHeavyTimeout } from '#test/native-git-harness.js';
 import { generatedGitattributesContent, generatedGitattributesPath, tauRevisionPolicy } from '#workspace-config.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const author = { name: 'Tau', email: 'noreply@tau.new' };
 
@@ -208,7 +210,11 @@ const fixture = async (
     options?.failing === 'listing'
       ? { ...cased, listCheckouts: refused, readHead: refused }
       : options?.failing === 'head'
-        ? { ...cased, readRef: refused, readHead: async () => ({ branch: 'main', head: undefined }) }
+        ? {
+            ...cased,
+            readRef: refused,
+            readHead: async () => ({ branch: revisionBranchName('main'), head: undefined }),
+          }
         : cased;
   /* Memory stamps its files now and cannot be told otherwise: the captures read a clock a minute on,
    * so only what a test writes after a capture is racy at the next. */
@@ -1045,7 +1051,14 @@ describe("a capture declares the checkout's placeholders to its index (D9)", () 
     });
 
     await materializeTree(
-      { id: 'live', projectId: 'project-1', root: '/', kind: 'live', branch: 'main', baseRevisionId: undefined },
+      {
+        id: exampleCheckoutId('live'),
+        projectId: 'project-1',
+        root: '/',
+        kind: 'live',
+        branch: revisionBranchName('main'),
+        baseRevisionId: undefined,
+      },
       new ImmutableRevisionTree([['models/a.step', object]]),
       { before: new ImmutableRevisionTree([['models/a.step', pointerA]]), purpose: 'fill' },
     );

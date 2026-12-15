@@ -3,6 +3,7 @@ import type { RevisionStatusProjection } from '@taucad/revisions';
 import { useProject } from '#hooks/use-project.js';
 import { useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
 import { revisionPinStoragePrefix } from '#lib/working-copy-device-stores.js';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 
 /* Keyed by the route's key, its working copy's (project identity W5, audit row 19): a migrated key is its project id. */
 const storageKey = (workingCopyId: string): string => `${revisionPinStoragePrefix}${workingCopyId}`;
@@ -78,8 +79,10 @@ export function useRevisionPinMemory(): void {
       restoredFor.current = routeKey;
       const remembered = readPin(routeKey);
       if (remembered !== undefined && remembered !== selected) {
-        if (listedIds.split(' ').includes(remembered)) {
-          pinTo(remembered);
+        /* A remembered pin is read as a checkout id; one that does not parse is no listed checkout either. */
+        const checkoutId = checkoutIdSchema.safeParse(remembered).data;
+        if (checkoutId !== undefined && listedIds.split(' ').includes(checkoutId)) {
+          pinTo(checkoutId);
         } else {
           writePin(routeKey, undefined);
         }

@@ -32,6 +32,8 @@ import type { GitHttpBackendFixture, GitHttpBackendOptions } from '#test/git-htt
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
 import { writeNodeExecutable } from '#test/script-executable.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 /* Tau's block, so a cut adds a line for each file over the threshold (D16). */
 const tauAttributes = [generatedGitattributesPath, generatedGitattributesContent(undefined)] as const;
@@ -269,11 +271,11 @@ process.exit(result.status ?? 1);
   it('leaves no pointer text at any path once the placeholder fill completes', async () => {
     const { clone, head, pointer, olderPointer } = await fetchedProject();
     const place: Checkout = {
-      id: 'live',
+      id: exampleCheckoutId('live'),
       projectId: 'p1',
       root: '/p1',
       kind: 'live',
-      branch: 'main',
+      branch: revisionBranchName('main'),
       baseRevisionId: head,
     };
     /* The head names one placeholder; an undo wrote the other, which no revision read here names. */
@@ -324,7 +326,7 @@ process.exit(result.status ?? 1);
       provider: 'github',
       repositoryId: '7',
     });
-    const linked = await clone.addCheckout!({ branch: 'side' });
+    const linked = await clone.addCheckout!({ branch: revisionBranchName('side') });
     const placeholder = await readFile(join(linked.root, 'large.bin'));
     expect(readLfsPointer(new Uint8Array(placeholder))).toMatchObject({ size: bytes.byteLength });
     expect(downloads(tau) + downloads(mirror)).toBe(0);

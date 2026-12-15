@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createNativeGitAdapter } from '#native-git-adapter.js';
 import type { NativeGitError } from '#native-git.types.js';
 import { recordedBy } from '#test/identity.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 const adapter = createNativeGitAdapter({
   repositoryPath: '/unused/tau-native-git-repository',
@@ -48,7 +49,7 @@ describe('native Git argument validation', () => {
   it.each(['', 'a'.repeat(257), 'run\nother', 'run\0other'])('rejects an unsafe run id', async (runId) => {
     await expect(
       adapter.bindWorkspace({
-        workspaceId: 'workspace',
+        workspaceId: exampleCheckoutId('workspace'),
         runId,
         baseRevision: revision,
       }),

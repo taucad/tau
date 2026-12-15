@@ -34,7 +34,7 @@ import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionChildToast } from '#remote.types.js';
 import type { ResolutionSide } from '#resolution.types.js';
-import type { RevisionId } from '#revision-ids.types.js';
+import type { CheckoutId, RevisionId } from '#revision-ids.types.js';
 
 /** One conflicted path, and whether it can be opened as text. @public */
 export type ResolutionPath = Readonly<{
@@ -115,7 +115,7 @@ export type ResolutionMachineEmitted =
   | Readonly<{
       type: 'turnRequested';
       revisionId: RevisionId;
-      checkoutId: string | undefined;
+      checkoutId: CheckoutId | undefined;
       paths: readonly string[];
     }>
   /** The marker text one file was opened with. */
@@ -139,7 +139,7 @@ export type ResolutionLoadActorOutput = Readonly<{
   labels: Readonly<{ ours: string; theirs: string }>;
   paths: readonly ResolutionPath[];
   /** The checkout of the line the decision lands on, for *Ask chat to resolve*. */
-  checkoutId: string | undefined;
+  checkoutId: CheckoutId | undefined;
 }>;
 
 /** Input of the injected actors that act on one conflicted revision: `loadConflict`, `finishMerge` and `seedTurn`. @public */
@@ -173,7 +173,7 @@ export type ResolutionFinishActorOutput = Readonly<{ revisionId: RevisionId; bra
 
 /** What `seedTurn` answers: where a turn asked to resolve this would run. @public */
 export type ResolutionSeedTurnActorOutput = Readonly<{
-  checkoutId: string | undefined;
+  checkoutId: CheckoutId | undefined;
   paths: readonly string[];
 }>;
 

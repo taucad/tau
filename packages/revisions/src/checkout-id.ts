@@ -6,8 +6,11 @@
  * this device has never opened, and the branch it derives from is the portable fact (cross-device handoff XD4).
  */
 
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import { digestHex } from '#object-hash.js';
 import type { ObjectFormat } from '#object-hash.js';
+import type { RevisionBranchName } from '#revision-authority.js';
 
 const textEncoder = new TextEncoder();
 
@@ -18,5 +21,8 @@ const textEncoder = new TextEncoder();
  * @param branch - The branch, spelled short.
  * @returns Sixteen lowercase hexadecimal characters.
  */
-export const checkoutIdOfBranch = (format: ObjectFormat, branch: string): string =>
-  digestHex(format, textEncoder.encode(`tau-checkout\0${branch}`)).slice(0, 16);
+export const checkoutIdOfBranch = (format: ObjectFormat, branch: RevisionBranchName): CheckoutId =>
+  checkoutIdSchema.parse(digestHex(format, textEncoder.encode(`tau-checkout\0${branch}`)).slice(0, 16));
+
+/** The live checkout's id: the one place the project's own tree is, on both git ports. */
+export const liveCheckoutId: CheckoutId = checkoutIdSchema.parse('live');

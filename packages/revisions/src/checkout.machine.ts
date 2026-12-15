@@ -26,7 +26,7 @@ import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionGitOperation } from '#revision-port.js';
 import type { TurnAttemptKey, TurnCutOf } from '#turn.types.js';
-import type { RevisionId, TreeId } from '#revision-ids.types.js';
+import type { CheckoutId, RevisionBranchName, RevisionId, TreeId } from '#revision-ids.types.js';
 
 /** What asked for a cut. @public */
 export type CheckoutCutTrigger = 'turn' | 'save' | 'idle' | 'hidden' | 'close' | 'merge' | 'restore' | 'switch';
@@ -102,9 +102,9 @@ export type CheckoutStatus = 'clean' | 'dirty' | 'minting' | 'waiting' | 'stale'
 
 /** Input accepted when creating the checkoutMachine actor. @public */
 export type CheckoutMachineInput = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   /** The branch this checkout tracks; `undefined` only when the store names none for it. */
-  branch?: string;
+  branch?: RevisionBranchName;
   /** Head revision recorded for the branch, rehydrated from records (I3). */
   headRevisionId?: RevisionId;
   /** Tree object id of that head — the left-hand side of the I5 gate. */
@@ -124,8 +124,8 @@ export type CheckoutMachineInput = Readonly<{
 
 /* The fields of {@link CheckoutMachineContext}, named by the interface below. */
 type CheckoutMachineContextFields = Readonly<{
-  checkoutId: string;
-  branch: string | undefined;
+  checkoutId: CheckoutId;
+  branch: RevisionBranchName | undefined;
   headRevisionId: RevisionId | undefined;
   headTreeId: TreeId | undefined;
   /** Quiet window before an `idle` revision, in milliseconds. */
@@ -215,7 +215,7 @@ export type CheckoutMachineEvent =
 
 /** Who a cut answer is addressed to: an `idle` mint has no requester, so no id. */
 type Addressed = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   trigger: CheckoutCutTrigger;
   requestId?: string;
   turn?: TurnCutOf;
@@ -224,19 +224,19 @@ type Addressed = Readonly<{
 /** Facts checkoutMachine emits for observers and sends to its parent. @public */
 export type CheckoutMachineEmitted =
   /* `branch`: the branch the mint published on, so sync records only its own branch's head (RM-S3). */
-  | (Readonly<{ type: 'revisionMinted'; revisionId: RevisionId; branch: string | undefined }> & Addressed)
+  | (Readonly<{ type: 'revisionMinted'; revisionId: RevisionId; branch: RevisionBranchName | undefined }> & Addressed)
   /* `heldBy`: a trigger-only cut found a lease on this checkout after its capture and wrote nothing (RM-R16).
    * `waitFor`: a leaving cut found a Git operation in progress, and the page cannot wait for it to end. */
   | (Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }> & Addressed)
   | (Readonly<{ type: 'cutFailed'; reason: string }> & Addressed)
   | (Readonly<{ type: 'casLost' }> & Addressed)
-  | Readonly<{ type: 'cutCancelled'; checkoutId: string; requestId: string; turn?: TurnCutOf }>
+  | Readonly<{ type: 'cutCancelled'; checkoutId: CheckoutId; requestId: string; turn?: TurnCutOf }>
   | Readonly<{
       type: 'checkoutStatusChanged';
-      checkoutId: string;
+      checkoutId: CheckoutId;
       status: CheckoutStatus;
       /** The branch the actor last read or minted on; the root takes it from here (RM-R5). */
-      branch: string | undefined;
+      branch: RevisionBranchName | undefined;
       headRevisionId?: RevisionId;
       headTreeId?: TreeId;
       /** While `waiting`: the Git operation that holds the checkout. */
@@ -252,7 +252,7 @@ export type CheckoutMachineEmitted =
  * @public
  */
 export type CheckoutCutActorInput = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   trigger: CheckoutCutTrigger;
   changedPaths?: readonly string[] | undefined;
   /** The write generation the cut takes: every change event up to it is in the cut. */
@@ -261,7 +261,7 @@ export type CheckoutCutActorInput = Readonly<{
 
 /** Input of the injected `captureTree` actor: hash the live tree without holding it (D4). @public */
 export type CheckoutCaptureTreeActorInput = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   changedPaths?: readonly string[] | undefined;
   /**
    * The write generation the comparison covers. A cut over the same one may
@@ -309,7 +309,7 @@ export type CheckoutCutActorOutput =
 
 /** Input of the injected `writeRevision` actor. @public */
 export type CheckoutWriteRevisionActorInput = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   cutId: string;
   treeId: TreeId;
   parents: readonly string[];
@@ -328,9 +328,9 @@ export type CheckoutWriteRevisionActorOutput =
 
 /** Input of the injected `casHead` actor: publish the branch head expected-old (I7). @public */
 export type CheckoutCasHeadActorInput = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   /** The branch the mint is for; the effect refuses when the checkout's branch on disk is another (RM-R6). */
-  branch: string | undefined;
+  branch: RevisionBranchName | undefined;
   expectedHead: string | undefined;
   head: string;
 }>;
@@ -339,13 +339,13 @@ export type CheckoutCasHeadActorInput = Readonly<{
 export type CheckoutCasHeadActorOutput = Readonly<{ status: 'updated' | 'conflicted'; head: string | undefined }>;
 
 /** Input of the injected `fence` actor: the lock this checkout mints under. @public */
-export type CheckoutFenceActorInput = Readonly<{ checkoutId: string }>;
+export type CheckoutFenceActorInput = Readonly<{ checkoutId: CheckoutId }>;
 
 /** Output of the injected `readHead` actor: the three facts the actor owns (RM-R5). @public */
 export type CheckoutHead = Readonly<{
   revisionId: RevisionId | undefined;
   treeId: TreeId | undefined;
-  branch: string | undefined;
+  branch: RevisionBranchName | undefined;
   /** A Git operation in progress in the checkout, which a `waiting` checkout reads to know when to go on. */
   waitFor?: RevisionGitOperation;
 }>;
@@ -420,7 +420,7 @@ const describeFailure = (error: unknown): string =>
 type CheckoutEnqueue = EnqueueObject<CheckoutMachineEvent, CheckoutMachineEmitted>;
 
 type Answer =
-  | Readonly<{ type: 'revisionMinted'; revisionId: RevisionId; branch: string | undefined }>
+  | Readonly<{ type: 'revisionMinted'; revisionId: RevisionId; branch: RevisionBranchName | undefined }>
   | Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }>
   | Readonly<{ type: 'cutFailed'; reason: string }>
   | Readonly<{ type: 'casLost' }>;
@@ -665,7 +665,11 @@ const afterMint = (context: CheckoutMachineContext, wrote: boolean): MintExit =>
 const moved = (context: CheckoutMachineContext) => ({ moveGeneration: context.moveGeneration + 1 });
 
 /* The comparison's capture (D4, I6): only the paths written since the last cut, or all of them when unknown. */
-const captureInput = ({ context }: Readonly<{ context: CheckoutMachineContext }>): CheckoutCaptureTreeActorInput => ({
+const captureInput = ({
+  context,
+}: Readonly<{
+  context: CheckoutMachineContext;
+}>): CheckoutCaptureTreeActorInput => ({
   checkoutId: context.checkoutId,
   changedPaths: context.changedPaths,
   generation: context.writeGeneration,
@@ -677,7 +681,10 @@ type MintPatch = Partial<Omit<CheckoutMachineContext, 'reason'>> & Readonly<{ re
 const leave = (
   exit: MintExit,
   patch: MintPatch = {},
-): Readonly<{ target: 'done'; context: MintPatch & Readonly<{ exit: MintExit }> }> => ({
+): Readonly<{
+  target: 'done';
+  context: MintPatch & Readonly<{ exit: MintExit }>;
+}> => ({
   target: 'done',
   context: { ...patch, exit },
 });

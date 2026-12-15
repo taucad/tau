@@ -24,6 +24,7 @@ import type { Checkout, RevisionPort } from '#revision-port.js';
 import { gitToolchainOnPath, nativeHarness } from '#test/native-git-harness.js';
 import type { NativeGitHarness } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const encoder = new TextEncoder();
 const author = { name: 'Tau', email: 'tau@example.com' };
@@ -103,7 +104,7 @@ const exercise = async (port: RevisionPort, linked: Checkout): Promise<RevisionI
   expect(await port.gitOperation?.(linked.root)).toBeUndefined();
   const listed = await port.listCheckouts!();
   expect(listed.map((checkout) => checkout.kind).toSorted()).toStrictEqual(['linked', 'live']);
-  const extra = await port.addCheckout!({ branch: 'extra', from: head });
+  const extra = await port.addCheckout!({ branch: revisionBranchName('extra'), from: head });
   await port.removeCheckout!(extra.id);
   return head;
 };
@@ -118,7 +119,7 @@ const prepared = async (harness: NativeGitHarness): Promise<Checkout> => {
   const { port } = harness;
   await port.init({ author });
   const base = await mint(port, 'main', { 'a.txt': 'a\n' });
-  return port.addCheckout!({ branch: 'side', from: base });
+  return port.addCheckout!({ branch: revisionBranchName('side'), from: base });
 };
 
 type Forged = Readonly<{ path: string; before: readonly string[]; heads: () => Promise<readonly string[]> }>;

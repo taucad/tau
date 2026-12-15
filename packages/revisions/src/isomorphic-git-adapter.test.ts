@@ -16,6 +16,7 @@ import {
 } from '#workspace-config.js';
 import type { RevisionHttpClient, RevisionHttpRequest, RevisionHttpResponse } from '#http-client.js';
 import { recordedBy } from '#test/identity.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const encoder = new TextEncoder();
 const author = { name: 'Tau', email: 'noreply@tau.new' };
@@ -486,7 +487,7 @@ describe('removing a linked checkout', () => {
       summary: { generated: 'First' },
     });
     await port.updateRef({ name: 'refs/heads/main', expectedHead: undefined, head: revisionId(receipt.commitId) });
-    const linked = await port.addCheckout!({ branch: 'side', from: revisionId(receipt.commitId) });
+    const linked = await port.addCheckout!({ branch: revisionBranchName('side'), from: revisionId(receipt.commitId) });
     /* One file refuses at once; every other deletion takes a while to land, so a
      * removal that refused while its siblings were still running is caught. */
     let refusing = true;

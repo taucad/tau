@@ -51,8 +51,13 @@ import type {
 } from '#types/revision-worker-protocol.js';
 import type { RevisionClient, RevisionCredentialSource, RevisionSessionUser } from '#types/revision-client.types.js';
 import { revisionClients } from '#services/revision-client-registry.js';
+import { parseRevisionStatusFrame } from '#lib/revision-status-frame.js';
+import type { RevisionStatusFrame } from '#lib/revision-status-frame.js';
 import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 
 type ConnectionOperation = 'connect' | 'status' | 'open' | 'subscribe' | 'stream';
 
@@ -192,8 +197,10 @@ const reconnectedOf = (answer: unknown): CheckoutsReconnected => {
 };
 
 const branchCreatedOf = (answer: unknown, name: string): BranchCreated => {
-  const { checkoutId, checkoutRoot } = (answer ?? {}) as { checkoutId?: unknown; checkoutRoot?: unknown };
-  if (typeof checkoutId !== 'string' || typeof checkoutRoot !== 'string') {
+  const { checkoutId: answered, checkoutRoot } = (answer ?? {}) as { checkoutId?: unknown; checkoutRoot?: unknown };
+  /* The host's answer is parsed where it arrives: a checkout id that does not parse names no placement either. */
+  const checkoutId = checkoutIdSchema.safeParse(answered).data;
+  if (checkoutId === undefined || typeof checkoutRoot !== 'string') {
     /* A branch with no checkout named is no placement: `''` used to reach
      * `Chat.checkoutId` and leave the chat nothing to run on (finding 5). */
     throw Object.assign(new Error(describeRevisionFailure('branch', 'BRANCH_UNPLACED', { branch: name }).description), {
@@ -284,20 +291,20 @@ const replacesRecordedRemote = (recorded: RemoteFacet | undefined, pick: RemoteP
 const signedOutGithubReason = 'Sign in to Tau to back up to GitHub.';
 /** The verbs the page sends to its revision root. @public */
 export type RevisionCommands = Readonly<{
-  restore: (revisionId: string) => void;
+  restore: (revisionId: RevisionId) => void;
   /** *Undo restore* (D2). */
   undo: () => void;
   /** *Undo*: reverse this device's newest operation on the line (D15). */
   undoOperation: () => void;
   /** The *Merged* toast's *Undo*: return `<current>` to `before` while `revisionId` is still its head (I11). */
-  undoMerge: (revisionId: string, before: string) => void;
+  undoMerge: (revisionId: RevisionId, before: RevisionId) => void;
   switchTo: (branch: string) => void;
   followChat: (chatId: ChatId) => void;
-  pinTo: (checkoutId: string) => void;
+  pinTo: (checkoutId: CheckoutId) => void;
   /** The *Branches* region's verbs; each one is `branch.machine`'s own event. */
   /** Resolves with the checkout the branch was made on; rejects with its code (P4). */
   createBranch: (name: string, from?: string) => Promise<BranchCreated>;
-  discardBranch: (branch: string, checkoutId?: string) => void;
+  discardBranch: (branch: string, checkoutId?: CheckoutId) => void;
   mergeBranch: (branch: string) => void;
   renameBranch: (branch: string, name: string) => void;
   /**
@@ -306,14 +313,14 @@ export type RevisionCommands = Readonly<{
    * Each names the conflicted revision, because a project can hold more than
    * one conflicted branch and each has its own resolution actor.
    */
-  resolveFile: (revisionId: string, path: string, side: 'mine' | 'theirs') => void;
+  resolveFile: (revisionId: RevisionId, path: string, side: 'mine' | 'theirs') => void;
   /** Ask for the marker text; it arrives on the toast channel as `conflictText`. */
-  openConflictInEditor: (revisionId: string, path: string) => void;
+  openConflictInEditor: (revisionId: RevisionId, path: string) => void;
   /** Hand back the file as the person resolved it. */
-  resolveFileInEditor: (revisionId: string, path: string, content: string) => void;
-  finishResolution: (revisionId: string) => void;
-  abandonResolution: (revisionId: string) => void;
-  askChatToResolve: (revisionId: string) => void;
+  resolveFileInEditor: (revisionId: RevisionId, path: string, content: string) => void;
+  finishResolution: (revisionId: RevisionId) => void;
+  abandonResolution: (revisionId: RevisionId) => void;
+  askChatToResolve: (revisionId: RevisionId) => void;
   /**
    * Pick this project's remote (S34).
    *
@@ -356,7 +363,7 @@ export type RevisionCommands = Readonly<{
   saveRevision: (trigger?: 'save' | 'hidden' | 'close') => Promise<void>;
   /** Make a version of one revision, or with `number` rename that version at its own ref (S31, B6). */
   tag: (
-    input: Readonly<{ name: string; revisionId: string; note?: string; number?: number }>,
+    input: Readonly<{ name: string; revisionId: RevisionId; note?: string; number?: number }>,
   ) => Promise<RevisionTag | undefined>;
   /**
    * Open the Publish dialog on this project's own names (S32, W8).
@@ -366,7 +373,7 @@ export type RevisionCommands = Readonly<{
    * publication there, and only the page knows which API it is signed in to.
    * `revisionId` opens it on an older revision (a History row's *Publish*).
    */
-  publishProject: (tag?: string, revisionId?: string) => void;
+  publishProject: (tag?: string, revisionId?: RevisionId) => void;
   /** Publish the chosen name, with everything only a person decides. */
   confirmPublish: (draft: PublishDraft) => void;
   cancelPublish: () => void;
@@ -536,7 +543,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       }
       const shared = shareStatus(
         status,
-        copyRoutedStatus(value as unknown as RevisionStatusProjection, projectId, input.projectId),
+        copyRoutedStatus(parseRevisionStatusFrame(value as unknown as RevisionStatusFrame), projectId, input.projectId),
       );
       /* Every answer carries the projection, and the stream replays it on subscribing: most repeat the stored one. */
       if (shared === status) {
@@ -1503,7 +1510,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
         return;
       }
       if (data.type === 'status') {
-        const shared = shareStatus(status, data.status);
+        const shared = shareStatus(status, parseRevisionStatusFrame(data.status));
         /* A port that connects is sent the projection it may already hold. */
         if (shared !== status) {
           status = shared;

@@ -60,7 +60,7 @@ import {
   verifyPreparedProjectManifest,
 } from '#project-manifest-conversion.js';
 import { caseCollisions } from '#case-collisions.js';
-import { checkoutIdOfBranch } from '#checkout-id.js';
+import { checkoutIdOfBranch, liveCheckoutId } from '#checkout-id.js';
 import { createChatEffects, storageRefusalOf } from '#chat-effects.js';
 import { revisionTreeId } from '#git-tree-id.js';
 import { createHandles } from '#handle-table.js';
@@ -116,6 +116,7 @@ import { checkoutsMachine } from '#checkouts.machine.js';
 import { branchMachine } from '#branch.machine.js';
 import type {
   BranchActors,
+  BranchApplySwitchActorInput,
   BranchApplySwitchActorOutput,
   BranchCheckActorInput,
   BranchCheckActorOutput,
@@ -123,7 +124,12 @@ import type {
   BranchMergeActorOutput,
   BranchRenameActorOutput,
 } from '#branch.machine.js';
-import type { AddCheckoutActorOutput, CheckoutsActors, ListCheckoutsActorOutput } from '#checkouts.machine.js';
+import type {
+  AddCheckoutActorOutput,
+  CheckoutsActors,
+  ListCheckoutsActorOutput,
+  RemoveCheckoutActorInput,
+} from '#checkouts.machine.js';
 import { chatProjectionConcurrency, settleBounded } from '#chat-projection-pool.js';
 import { chatIdOfRef, chatRefName, chatRefPrefix, projectChats } from '#chat-ref.js';
 import { LfsQuotaError } from '#lfs-client.js';
@@ -215,12 +221,15 @@ import type {
 import type { SyncFacet, SyncQueueEntry, SyncQueueRecord, SyncRefOutcome, VersionRenumbering } from '#sync.types.js';
 import type {
   RestoreActors,
+  RestoreApplyPlanActorInput,
   RestoreApplyPlanActorOutput,
   RestoreComputePlanActorInput,
   RestoreComputePlanActorOutput,
   RestoreFailureCode,
+  RestoreReadUndoableActorInput,
 } from '#restore.machine.js';
-import type { RevisionIdentity, RevisionProvenance } from '#revision-authority.js';
+import { isProposableBranchName, revisionBranchNameSchema } from '#revision-authority.js';
+import type { RevisionBranchName, RevisionIdentity, RevisionProvenance } from '#revision-authority.js';
 import { RevisionPortError, versionTagRef } from '#revision-port.js';
 import { parseStartRecord, startRecordPath, startSummary, startTrigger } from '#start-version.js';
 import type {
@@ -281,7 +290,9 @@ import {
   serializeCompareRecord,
 } from '#compare-record.js';
 import type { CompareObservation, CompareReading, CompareRecord } from '#compare-record.js';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
+import type { CheckoutId } from '#revision-ids.types.js';
 
 /**
  * What a capture asks of the head it inherits modes from: each path's mode and whether the head tracks it.
@@ -354,7 +365,7 @@ export type TurnFinalizedEvent = Readonly<{
   runId: string;
   chatId: string;
   projectId: string;
-  checkoutId: string | undefined;
+  checkoutId: CheckoutId | undefined;
   /** Absent when the turn changed nothing, so nothing was minted (I5). */
   revisionId?: RevisionId;
   /** The branch the checkout tracks, absent when it is detached. */
@@ -373,7 +384,7 @@ export type TurnConflictedEvent = Readonly<{
   turnId: string;
   runId: string;
   chatId: string;
-  checkoutId: string | undefined;
+  checkoutId: CheckoutId | undefined;
 }>;
 
 /** A turn that ran and ended without a revision: no outcome is silent. @public */
@@ -382,7 +393,7 @@ export type TurnFailedEvent = Readonly<{
   turnId: string;
   runId: string;
   chatId: string;
-  checkoutId: string | undefined;
+  checkoutId: CheckoutId | undefined;
   /** The diagnostic a console reads. Never shown to a person (Rule 1, E5). */
   reason: string;
   /**
@@ -506,7 +517,7 @@ export const describeTurnRelease = (
     turnId: string;
     chatId: string;
     runId: string;
-    checkoutId: string | undefined;
+    checkoutId: CheckoutId | undefined;
     outcome: TurnOutcome;
     reason?: string;
     code?: TurnFailureCode;
@@ -571,13 +582,13 @@ export type RevisionActors = Readonly<{
    * object when it is on this device; `pending`, never empty bytes, when it is
    * not (D9). `checkoutId` absent reads the project directory.
    */
-  readContent: (checkoutId: string | undefined, path: string, options?: ContentReadOptions) => Promise<ReadOutcome>;
+  readContent: (checkoutId: CheckoutId | undefined, path: string, options?: ContentReadOptions) => Promise<ReadOutcome>;
   /**
    * Make these paths physical files, fetching their objects first (D9);
    * rejects with a `PendingError` for a path whose object could not be fetched.
    */
   materialize: (
-    checkoutId: string | undefined,
+    checkoutId: CheckoutId | undefined,
     paths: readonly string[],
     options?: Readonly<{ signal?: AbortSignal; stallMilliseconds?: number }>,
   ) => Promise<void>;
@@ -588,7 +599,7 @@ export type RevisionActors = Readonly<{
    * placeholder; rejects with a `PendingError` when the object cannot be had.
    */
   resolvePlaceholder: (
-    checkoutId: string | undefined,
+    checkoutId: CheckoutId | undefined,
     path: string,
     request?: PlaceholderRequest,
   ) => Promise<Uint8Array<ArrayBuffer> | undefined>;
@@ -599,20 +610,20 @@ export type RevisionActors = Readonly<{
    * object. Nothing calls it on its own yet: a checkout of pointers needs the
    * read-through of every consumer first.
    */
-  adoptLargeObjects: (checkoutId: string | undefined) => Promise<LargeObjectAdoption>;
+  adoptLargeObjects: (checkoutId: CheckoutId | undefined) => Promise<LargeObjectAdoption>;
   /**
    * Check the checkout's large objects again now, even if its current write
    * generation was answered: the visible way out of a wait the person can see
    * (Try again). A running fill is replaced by the new check's.
    */
-  checkLargeObjects: (checkoutId: string | undefined) => Promise<void>;
+  checkLargeObjects: (checkoutId: CheckoutId | undefined) => Promise<void>;
   /**
    * The entry closure of the checkout's head (`tau.json` and the files it
    * names), read by the oids its tree names without reading any other blob
    * (D10). `undefined` before the checkout has a head, or on a port that
    * cannot list a tree without reading it.
    */
-  readEntryClosure: (checkoutId: string | undefined) => Promise<EntryClosure | undefined>;
+  readEntryClosure: (checkoutId: CheckoutId | undefined) => Promise<EntryClosure | undefined>;
   /**
    * The record device this host's chat segments sync under (EQ10(a)), or `undefined` on a host that records no chats.
    *
@@ -698,7 +709,7 @@ export type TurnStore = Readonly<{
   }>;
   /** One checkout and its files, or `undefined` when the project has no checkout with that id. */
   open: (
-    checkoutId: string,
+    checkoutId: CheckoutId,
   ) => Promise<
     Readonly<{ checkout: Checkout; filesystem: RevisionFileSystem; versioned: (path: string) => boolean }> | undefined
   >;
@@ -723,7 +734,7 @@ export type TurnStore = Readonly<{
    * device removed that checkout, or saw its branch removed, and has not opened the branch since: the id is refused for
    * good, never opened again. `undefined` when no branch on this device derives the id: a later sync may bring it.
    */
-  branchOf: (checkoutId: string) => Promise<Readonly<{ branch: string; unborn: boolean }> | 'removed' | undefined>;
+  branchOf: (checkoutId: CheckoutId) => Promise<Readonly<{ branch: string; unborn: boolean }> | 'removed' | undefined>;
 }>;
 
 /**
@@ -802,10 +813,10 @@ type ChosenSide = Readonly<{
  */
 class CheckoutHeld extends RevisionPortError {
   public readonly hold: SyncHold['hold'];
-  public readonly checkoutId: string;
+  public readonly checkoutId: CheckoutId;
 
   public constructor(
-    held: Readonly<{ hold: SyncHold['hold']; checkoutId: string; message: string; code?: RevisionPortErrorCode }>,
+    held: Readonly<{ hold: SyncHold['hold']; checkoutId: CheckoutId; message: string; code?: RevisionPortErrorCode }>,
   ) {
     super(held.code ?? 'CHECKOUT_CONFLICT', held.message);
     this.hold = held.hold;
@@ -864,7 +875,7 @@ const lockManager = (): LockManager | undefined =>
 const heldMarks = new Map<string, Promise<void>>();
 const recordSections = new ResourceQueue();
 /** The trunk: a project's live tree starts on it and a turn records onto it. */
-const mainBranch = 'main';
+const mainBranch: RevisionBranchName = revisionBranchNameSchema.parse('main');
 
 /* The generated titles of a turn's two cuts when nothing better names them (A5, Q9). */
 const autosaveTitle = 'Autosave';
@@ -1006,9 +1017,11 @@ const parseLeaseRecord = (name: string, text: string): TurnLease | undefined => 
   ) {
     return undefined;
   }
-  /* A head that is not a revision id makes the record malformed, like any other field. */
+  /* A head that is not a revision id, or a checkout that is not a checkout id, makes the record malformed, like any
+   * other field. */
   const head = headRevisionId === undefined ? undefined : revisionIdSchema.safeParse(headRevisionId);
-  if (head?.success === false) {
+  const checkout = checkoutIdSchema.safeParse(checkoutId);
+  if (head?.success === false || !checkout.success) {
     return undefined;
   }
   let executions: readonly string[] | undefined;
@@ -1024,7 +1037,7 @@ const parseLeaseRecord = (name: string, text: string): TurnLease | undefined => 
     runId,
     turnId,
     chatId,
-    checkoutId,
+    checkoutId: checkout.data,
     attempt,
     startedAt,
     ...(head === undefined ? {} : { headRevisionId: head.data }),
@@ -1038,7 +1051,7 @@ type CutHandle = { tree: ImmutableRevisionTree; treeId: TreeId; owesAttributes?:
 
 /** A restore or undo planned and held until its write. */
 type PlanHandle = {
-  checkoutId: string;
+  checkoutId: CheckoutId;
   revisionId: RevisionId;
   /**
    * An undo: the paths its operation changed, merged onto the head (D10).
@@ -1281,7 +1294,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     ignore: Readonly<{ key: string; listing: ReadonlySet<string>; head: TrackedHead | undefined }> | undefined;
   };
   const checkoutMemos = new Map<string, CheckoutMemos>();
-  const memosOf = (checkoutId: string): CheckoutMemos => {
+  const memosOf = (checkoutId: CheckoutId): CheckoutMemos => {
     const memos = checkoutMemos.get(checkoutId) ?? {
       capture: createCaptureMemo(),
       treeIds: createTreeIdMemo(),
@@ -1569,11 +1582,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    */
   let keepsClosed = false;
   const pendingKeeps = new Map<
-    string,
+    CheckoutId,
     Readonly<{ place: Checkout; compared: Parameters<typeof keepComparison>[2]; timer: ReturnType<typeof setTimeout> }>
   >();
   let keeping: Promise<void> = Promise.resolve();
-  const runKeep = (checkoutId: string): void => {
+  const runKeep = (checkoutId: CheckoutId): void => {
     const pending = pendingKeeps.get(checkoutId);
     if (pending === undefined) {
       return;
@@ -1613,7 +1626,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * keep and its last text are forgotten, and the file is removed once any keep
    * already running has landed, so nothing it answered outlives it.
    */
-  const forgetComparison = async (checkoutId: string): Promise<void> => {
+  const forgetComparison = async (checkoutId: CheckoutId): Promise<void> => {
     heldAnswers.delete(checkoutId);
     const pending = pendingKeeps.get(checkoutId);
     if (pending !== undefined) {
@@ -1758,7 +1771,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       },
     });
 
-  const acquireCheckoutFence = (checkoutId: string): Readonly<{ granted: Promise<void>; release: () => void }> => {
+  const acquireCheckoutFence = (checkoutId: CheckoutId): Readonly<{ granted: Promise<void>; release: () => void }> => {
     const granted = fences.get(checkoutId) ?? Promise.resolve();
     let unlock = (): void => undefined;
     const held = new Promise<void>((resolve) => {
@@ -1777,7 +1790,10 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     };
   };
 
-  const withCheckoutFence = async <Result>(checkoutId: string, operation: () => Promise<Result>): Promise<Result> => {
+  const withCheckoutFence = async <Result>(
+    checkoutId: CheckoutId,
+    operation: () => Promise<Result>,
+  ): Promise<Result> => {
     const fence = acquireCheckoutFence(checkoutId);
     const waitedAt = workerTimings.now();
     await fence.granted;
@@ -1980,7 +1996,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   /* The project directory as a checkout, at the head it names: the one place a port without checkouts has. */
   const liveCheckout = (head: RevisionHead | undefined): Checkout =>
     Object.freeze<Checkout>({
-      id: 'live',
+      id: liveCheckoutId,
       projectId,
       root: `/projects/${routeKey}`,
       kind: 'live',
@@ -2011,9 +2027,18 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return [liveCheckout(await port.readHead())];
   };
 
-  const placeOf = async (checkoutId: string): Promise<Checkout> => {
+  /* The checkout a verb names: one the root selected, or none yet, which nothing can act on. */
+  const namedCheckout = (checkoutId: CheckoutId | undefined): CheckoutId => {
+    if (checkoutId === undefined) {
+      throw new RevisionPortError('CHECKOUT_CONFLICT', 'Those files are not open in this project.');
+    }
+    return checkoutId;
+  };
+
+  const placeOf = async (checkoutId: CheckoutId | undefined): Promise<Checkout> => {
+    const named = namedCheckout(checkoutId);
     const places = await listPlaces();
-    const place = places.find((candidate) => candidate.id === checkoutId);
+    const place = places.find((candidate) => candidate.id === named);
     if (place === undefined) {
       throw new RevisionPortError('CHECKOUT_CONFLICT', 'Those files are not open in this project.');
     }
@@ -2678,7 +2703,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return tree;
   };
   /* The tree id of one checkout's capture, through that checkout's warm memo (E3). */
-  const checkoutTreeId = async (checkoutId: string, tree: ImmutableRevisionTree): Promise<TreeId> => {
+  const checkoutTreeId = async (checkoutId: CheckoutId, tree: ImmutableRevisionTree): Promise<TreeId> => {
     const descriptor = await describePort();
     /* X2 O7: the large files' digests through WebCrypto first, where the realm has it; the clean and the id find them. */
     await prepareLargeObjectHashes(tree, {
@@ -2692,7 +2717,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     );
   };
   /* The head a cut of this checkout would follow — asked only of a store that pointerises. */
-  const recordingParentOf = async (checkoutId: string): Promise<string | undefined> => {
+  const recordingParentOf = async (checkoutId: CheckoutId): Promise<string | undefined> => {
     const descriptor = await describePort();
     return descriptor.largeObjects ? headOf(await placeOf(checkoutId)) : undefined;
   };
@@ -3101,8 +3126,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   /* The one retry waiting per checkout: a failure re-arms it, so retries never multiply into parallel chains. */
   const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   let fillsStopped = false;
-  const generationOf = (checkoutId: string): number => treeWrites.get(checkoutId) ?? 0;
-  const cancelFillRetry = (checkoutId: string): void => {
+  const generationOf = (checkoutId: CheckoutId): number => treeWrites.get(checkoutId) ?? 0;
+  const cancelFillRetry = (checkoutId: CheckoutId): void => {
     const timer = retryTimers.get(checkoutId);
     if (timer !== undefined) {
       clearTimeout(timer);
@@ -3111,11 +3136,11 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     }
   };
   /* A check that answered: the backoff starts over and no retry is still waiting. */
-  const fillAnswered = (checkoutId: string): void => {
+  const fillAnswered = (checkoutId: CheckoutId): void => {
     failedChecks.delete(checkoutId);
     cancelFillRetry(checkoutId);
   };
-  const unanswerFill = (checkoutId: string): void => {
+  const unanswerFill = (checkoutId: CheckoutId): void => {
     if (answeredFills.get(checkoutId) === generationOf(checkoutId)) {
       answeredFills.delete(checkoutId);
     }
@@ -3444,7 +3469,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     },
   });
   /* A checkout by id; the project directory when none is named. */
-  const readPlaceOf = async (checkoutId: string | undefined): Promise<Checkout> => {
+  const readPlaceOf = async (checkoutId: CheckoutId | undefined): Promise<Checkout> => {
     if (checkoutId !== undefined) {
       return placeOf(checkoutId);
     }
@@ -3456,12 +3481,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return live;
   };
   const readContent = async (
-    checkoutId: string | undefined,
+    checkoutId: CheckoutId | undefined,
     path: string,
     readOptions?: ContentReadOptions,
   ): Promise<ReadOutcome> => contentReads.readContent(await readPlaceOf(checkoutId), path, readOptions);
   const materialize = async (
-    checkoutId: string | undefined,
+    checkoutId: CheckoutId | undefined,
     paths: readonly string[],
     materializeOptions?: Readonly<{ signal?: AbortSignal; stallMilliseconds?: number }>,
   ): Promise<void> => contentReads.materialize(await readPlaceOf(checkoutId), paths, materializeOptions);
@@ -3480,12 +3505,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           storeObject: async (pointer, content) => storeLargeObject.call(port, pointer, content),
           readStoredObject: async (pointer) => readLargeObject.call(port, pointer),
         });
-  const entryClosureOf = async (checkoutId: string | undefined): Promise<EntryClosure | undefined> => {
+  const entryClosureOf = async (checkoutId: CheckoutId | undefined): Promise<EntryClosure | undefined> => {
     const head = await headOf(await readPlaceOf(checkoutId));
     return head === undefined ? undefined : readEntryClosure(port, revisionId(head));
   };
   /* A host whose checkouts keep the file beside the store (D9, desktop) never swaps it for its pointer. */
-  const adoptLargeObjects = async (checkoutId: string | undefined): Promise<LargeObjectAdoption> => {
+  const adoptLargeObjects = async (checkoutId: CheckoutId | undefined): Promise<LargeObjectAdoption> => {
     const descriptor = await describePort();
     return adoption === undefined || descriptor.keepsLargeObjectFiles === true
       ? { adopted: [], left: [] }
@@ -4622,8 +4647,13 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   /* Never rejects: the head has already moved, and this is evidence for a later placement, not the move's outcome. */
   const noteBranchRemoved = async (branch: string, removed: boolean): Promise<void> => {
     try {
+      /* A ref whose short name git would refuse as a branch has no checkout to note. */
+      const name = revisionBranchNameSchema.safeParse(branch.replace(/^refs\/heads\//u, ''));
+      if (!name.success) {
+        return;
+      }
       const { objectFormat } = await describePort();
-      await noteRemovedCheckout(checkoutIdOfBranch(objectFormat, branch.replace(/^refs\/heads\//u, '')), removed);
+      await noteRemovedCheckout(checkoutIdOfBranch(objectFormat, name.data), removed);
     } catch {
       /* A store with no checkout to keep the record beside, or no format yet, records nothing. */
     }
@@ -4989,7 +5019,9 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           break;
         }
         lineOf.set(current, line);
-        records.push(Object.freeze({ revisionId: current, line, into: parsed.into, foreign: parsed.foreign }));
+        records.push(
+          Object.freeze({ revisionId: current, line: parsed.line, into: parsed.into, foreign: parsed.foreign }),
+        );
         current = record.parents[2];
       }
     }
@@ -5182,7 +5214,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * @returns The plan the restore pipeline applies and mints.
    * @throws Error With `NOTHING_TO_UNDO` or `UNDO_CONFLICT`.
    */
-  const planUndo = async (checkoutId: string, skip: string | undefined): Promise<RestoreComputePlanActorOutput> => {
+  const planUndo = async (checkoutId: CheckoutId, skip: string | undefined): Promise<RestoreComputePlanActorOutput> => {
     const place = await placeOf(checkoutId);
     const head = await headOf(place);
     const empty = new ImmutableRevisionTree([]);
@@ -5308,6 +5340,39 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         '“conflicts” is kept for decisions that travel between devices. Choose another name.',
       );
     }
+  };
+
+  /**
+   * Read the name of a branch a verb was asked about (ID3): a machine carries a person's or a caller's text, and this is
+   * where it becomes a name the port is given. Any name git admits for a branch head is read, so a branch git or an
+   * earlier build made — `-wip`, a long name — can still be switched to, renamed or merged.
+   *
+   * @param name - The name the verb was asked with.
+   * @returns The branch name.
+   * @throws RevisionPortError `BRANCH_NAME_INVALID` when git would refuse it as a branch name.
+   */
+  const branchNameOf = (name: string): RevisionBranchName => {
+    const parsed = revisionBranchNameSchema.safeParse(name);
+    if (!parsed.success) {
+      throw new RevisionPortError('BRANCH_NAME_INVALID', 'That is not a name a branch can have. Choose another name.');
+    }
+    return parsed.data;
+  };
+
+  /**
+   * Read a name a person proposes for a new or renamed branch: {@link branchNameOf}, held to what `git branch` takes
+   * as well (no leading `-`, not `HEAD` or `@`, at most 256 characters). A branch that already exists is not proposed.
+   *
+   * @param name - The proposed name.
+   * @returns The branch name.
+   * @throws RevisionPortError `BRANCH_NAME_INVALID` when git would refuse it, or `git branch` would not make it.
+   */
+  const proposedBranchNameOf = (name: string): RevisionBranchName => {
+    const branch = branchNameOf(name);
+    if (!isProposableBranchName(branch)) {
+      throw new RevisionPortError('BRANCH_NAME_INVALID', 'That is not a name a branch can have. Choose another name.');
+    }
+    return branch;
   };
 
   /**
@@ -5490,11 +5555,15 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * This device's conflict line for decisions landing on `into` (charter D14),
    * named by the record device of the actor form a merge records as (EQ10(a)).
    *
-   * @param into - The line the decision lands on.
+   * @param into - The line the decision lands on, as the verb was asked with it.
    * @returns `conflicts/<into>/<record device>`.
+   * @throws RevisionPortError `BRANCH_NAME_INVALID` when `into` is not a branch name.
    */
-  const ownConflictLine = async (into: string): Promise<string> =>
-    conflictLineOf(into, await opsLog.deviceFor(options.identity.resolve({ runId: undefined, trigger: 'merge' })));
+  const ownConflictLine = async (into: string): Promise<RevisionBranchName> =>
+    conflictLineOf(
+      branchNameOf(into),
+      await opsLog.deviceFor(options.identity.resolve({ runId: undefined, trigger: 'merge' })),
+    );
 
   /**
    * The one conflict write (charter D14): sync, a branch merge and an editor all
@@ -5650,7 +5719,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const mergeBranches = async (
     input: MergeBranchesInput,
   ): Promise<
-    | Readonly<{ status: 'merged'; revisionId: RevisionId; checkoutId?: string; before?: string }>
+    | Readonly<{ status: 'merged'; revisionId: RevisionId; checkoutId?: CheckoutId; before?: RevisionId }>
     /* `base === theirs`: nothing to bring, and nothing moved. */
     | Readonly<{ status: 'upToDate'; revisionId: RevisionId }>
     | Readonly<{ status: 'conflicted'; line: string; paths: readonly string[] }>
@@ -5806,7 +5875,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * @returns The moved checkout, or `undefined` when nothing moved.
    */
   const movedOf = async (
-    outcome: Readonly<{ revisionId: RevisionId; checkoutId?: string }>,
+    outcome: Readonly<{ revisionId: RevisionId; checkoutId?: CheckoutId }>,
   ): Promise<SyncMovedCheckout | undefined> => {
     const treeId = outcome.checkoutId === undefined ? undefined : await treeIdOf(outcome.revisionId);
     return outcome.checkoutId === undefined || treeId === undefined
@@ -6027,7 +6096,13 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         }
         const { objectFormat } = await describePort();
         const [heads, places] = await Promise.all([port.listRefs('refs/heads'), listPlaces()]);
-        const born = new Set(heads.map((reference) => reference.name.replace(/^refs\/heads\//, '')));
+        /* A ref whose short name git would refuse as a branch names no checkout: it is set aside, the rest still read. */
+        const born = new Set(
+          heads.flatMap((reference) => {
+            const name = revisionBranchNameSchema.safeParse(reference.name.replace(/^refs\/heads\//, ''));
+            return name.success ? [name.data] : [];
+          }),
+        );
         /* An unborn branch is a candidate only where a checkout already tracks it or a new project starts on it. */
         const candidates = new Set([
           ...born,
@@ -6361,16 +6436,17 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       }),
 
       /* RM-R12: the record, naming the attempt and the head read inside the fence, before any mint of the attempt. */
-      writeLease: fromAuthorityPromise<TurnWriteLeaseActorOutput, TurnWriteLeaseActorInput>(async ({ input }) =>
-        withCheckoutFence(input.checkoutId, async () => {
+      writeLease: fromAuthorityPromise<TurnWriteLeaseActorOutput, TurnWriteLeaseActorInput>(async ({ input }) => {
+        const checkoutId = namedCheckout(input.checkoutId);
+        return withCheckoutFence(checkoutId, async () => {
           /* RM-R8 narrowed: the mark before the first record that names this root. */
           await holdMark();
-          const headRevisionId = await headOf(await placeOf(input.checkoutId));
+          const headRevisionId = await headOf(await placeOf(checkoutId));
           const lease: TurnLease = Object.freeze({
             runId: input.key.runId,
             turnId: input.key.turnId,
             chatId: input.key.chatId,
-            checkoutId: input.checkoutId,
+            checkoutId,
             attempt: input.key.attempt,
             ...(headRevisionId === undefined ? {} : { headRevisionId }),
             startedAt: now(),
@@ -6384,9 +6460,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
            * set (AC9), never a retirement list. The others are announced as
            * `leaseHeld` (RM-R16). */
           const leases = await readLeases();
-          const others = leases.filter(
-            (other) => other.checkoutId === input.checkoutId && other.runId !== input.key.runId,
-          );
+          const others = leases.filter((other) => other.checkoutId === checkoutId && other.runId !== input.key.runId);
           return {
             lease,
             leaseIds: [input.key.runId, ...others.map((other) => other.runId)],
@@ -6399,8 +6473,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
               }),
             ),
           };
-        }),
-      ),
+        });
+      }),
 
       /* Only the record naming this attempt is dropped; a missing one counts as retired (TS-R5, RM-S14). */
       retireLease: fromAuthorityPromise<void, TurnRetireLeaseActorInput>(async ({ input }) => {
@@ -6481,7 +6555,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     },
 
     restore: {
-      readUndoable: fromAuthorityPromise<boolean, Readonly<{ checkoutId: string }>>(async ({ input }) => {
+      readUndoable: fromAuthorityPromise<boolean, RestoreReadUndoableActorInput>(async ({ input }) => {
         await ensureStore();
         const place = await placeOf(input.checkoutId);
         if (place.branch === undefined) {
@@ -6494,11 +6568,12 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       computePlan: fromAuthorityPromise<RestoreComputePlanActorOutput, RestoreComputePlanActorInput>(
         async ({ input }) => {
           await ensureStore();
-          pendingUndos.delete(input.checkoutId);
+          const checkoutId = namedCheckout(input.checkoutId);
+          pendingUndos.delete(checkoutId);
           if ('undo' in input) {
-            return planUndo(input.checkoutId, input.skip);
+            return planUndo(checkoutId, input.skip);
           }
-          const place = await placeOf(input.checkoutId);
+          const place = await placeOf(checkoutId);
           /* The merge toast's *Undo* (I11): only while `into` still stands where the merge left it. */
           if (input.expectHead !== undefined && (await headOf(place)) !== input.expectHead) {
             throw mergeMovedError();
@@ -6517,8 +6592,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
            * the fence before one byte is written. */
           return {
             /* D2's undo also records which restore it undid, so *Undo* (D15) passes over both. */
-            planId: plans.put(input.checkoutId, {
-              checkoutId: input.checkoutId,
+            planId: plans.put(checkoutId, {
+              checkoutId,
               revisionId: target,
               ...(input.firstParent === true ? { undoes: input.target } : {}),
               /* Undoing a merge undoes that entry, and the head must still be it at the write. */
@@ -6535,70 +6610,68 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
        * (A4, A5). The checkout's own `restore` cut is what fast-forwards the
        * line, so a restore never leaves its branch.
        */
-      applyPlan: fromAuthorityPromise<RestoreApplyPlanActorOutput, Readonly<{ checkoutId: string; planId: string }>>(
-        async ({ input }) => {
-          const plan = plans.take(input.planId);
-          const place = await placeOf(plan.checkoutId);
-          const changedMeanwhile = (): RevisionPortError =>
-            new RevisionPortError(
-              'CHECKOUT_CONFLICT',
-              'These files changed while the restore was being prepared. Try again.',
-            );
-          /* The head `validate` proved the files equal, which the oid diff starts from. */
-          let proven: string | undefined;
-          let built: ImmutableRevisionTree | undefined;
-          const { undo } = plan;
-          const target = async (before: ImmutableRevisionTree): Promise<ImmutableRevisionTree> => {
-            if (proven === undefined) {
+      applyPlan: fromAuthorityPromise<RestoreApplyPlanActorOutput, RestoreApplyPlanActorInput>(async ({ input }) => {
+        const plan = plans.take(input.planId);
+        const place = await placeOf(plan.checkoutId);
+        const changedMeanwhile = (): RevisionPortError =>
+          new RevisionPortError(
+            'CHECKOUT_CONFLICT',
+            'These files changed while the restore was being prepared. Try again.',
+          );
+        /* The head `validate` proved the files equal, which the oid diff starts from. */
+        let proven: string | undefined;
+        let built: ImmutableRevisionTree | undefined;
+        const { undo } = plan;
+        const target = async (before: ImmutableRevisionTree): Promise<ImmutableRevisionTree> => {
+          if (proven === undefined) {
+            throw changedMeanwhile();
+          }
+          built =
+            undo === undefined
+              ? await treeFrom(revisionId(proven), revisionId(plan.revisionId), before)
+              : overlay(before, undo.paths, undo.tree);
+          return built;
+        };
+        const fillFrom = undo === undefined ? plan.revisionId : undo.fillFrom;
+        await writeRevisionTree(place, target, {
+          fillFrom: fillFrom === undefined ? undefined : revisionId(fillFrom),
+          /*
+           * A3: the pre-restore cut and this write are two fenced sections, so
+           * the head is proven again inside this one — the files equal the
+           * line's head and no turn holds them — or nothing is written.
+           */
+          validate: async (before) => {
+            const head = await headOf(await placeOf(place.id));
+            /* A merge's Undo writes only over the merge itself: a later entry is never restored over (rule 10). */
+            if (plan.expectHead !== undefined && head !== plan.expectHead) {
+              throw mergeMovedError();
+            }
+            const headTreeId = await treeIdOf(head);
+            if (headTreeId === undefined || headTreeId !== (await checkoutTreeId(place.id, before))) {
               throw changedMeanwhile();
             }
-            built =
-              undo === undefined
-                ? await treeFrom(revisionId(proven), revisionId(plan.revisionId), before)
-                : overlay(before, undo.paths, undo.tree);
-            return built;
-          };
-          const fillFrom = undo === undefined ? plan.revisionId : undo.fillFrom;
-          await writeRevisionTree(place, target, {
-            fillFrom: fillFrom === undefined ? undefined : revisionId(fillFrom),
-            /*
-             * A3: the pre-restore cut and this write are two fenced sections, so
-             * the head is proven again inside this one — the files equal the
-             * line's head and no turn holds them — or nothing is written.
-             */
-            validate: async (before) => {
-              const head = await headOf(await placeOf(place.id));
-              /* A merge's Undo writes only over the merge itself: a later entry is never restored over (rule 10). */
-              if (plan.expectHead !== undefined && head !== plan.expectHead) {
-                throw mergeMovedError();
-              }
-              const headTreeId = await treeIdOf(head);
-              if (headTreeId === undefined || headTreeId !== (await checkoutTreeId(place.id, before))) {
-                throw changedMeanwhile();
-              }
-              proven = head;
-              /* A turn another window or host started while the question was open:
-               * refused in Switch's words, as A1's is, and before a byte is written
-               * — the restore cut could not land on a leased checkout (M4). No port
-               * names this refusal, so the code rides a plain error, read the
-               * structural way the machine reads every code. */
-              const leases = await readLeases();
-              if (leases.some((lease) => lease.checkoutId === place.id)) {
-                const code: RestoreFailureCode = 'LEASE_UNAVAILABLE';
-                throw Object.assign(new Error('An agent is working in this project’s files.'), { code });
-              }
-            },
-          });
-          if (plan.undoes === undefined) {
-            const treeId = await treeIdOf(plan.revisionId);
-            return { revisionId: plan.revisionId, treeId };
-          }
-          /* The next `restore` cut of exactly this tree is the undo (D15). */
-          const treeId = built === undefined ? undefined : await checkoutTreeId(place.id, built);
-          pendingUndos.set(place.id, { treeId, undoes: plan.undoes });
+            proven = head;
+            /* A turn another window or host started while the question was open:
+             * refused in Switch's words, as A1's is, and before a byte is written
+             * — the restore cut could not land on a leased checkout (M4). No port
+             * names this refusal, so the code rides a plain error, read the
+             * structural way the machine reads every code. */
+            const leases = await readLeases();
+            if (leases.some((lease) => lease.checkoutId === place.id)) {
+              const code: RestoreFailureCode = 'LEASE_UNAVAILABLE';
+              throw Object.assign(new Error('An agent is working in this project’s files.'), { code });
+            }
+          },
+        });
+        if (plan.undoes === undefined) {
+          const treeId = await treeIdOf(plan.revisionId);
           return { revisionId: plan.revisionId, treeId };
-        },
-      ),
+        }
+        /* The next `restore` cut of exactly this tree is the undo (D15). */
+        const treeId = built === undefined ? undefined : await checkoutTreeId(place.id, built);
+        pendingUndos.set(place.id, { treeId, undoes: plan.undoes });
+        return { revisionId: plan.revisionId, treeId };
+      }),
     },
 
     checkouts: {
@@ -6620,11 +6693,15 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         Readonly<{ projectId: string; branch: string; from: string }>
       >(async ({ input }) => {
         refuseReservedName(input.branch);
+        /* Opening a branch that exists proposes no name: one git made is opened whatever `git branch` would make. */
+        const named = branchNameOf(input.branch);
+        const exists = (await port.readRef(`refs/heads/${named}`)) !== undefined;
+        const branch = exists ? named : proposedBranchNameOf(input.branch);
         if (port.addCheckout === undefined) {
           throw new RevisionPortError('UNSUPPORTED_OPERATION', 'This project cannot open another set of files.');
         }
         const added = await port.addCheckout({
-          branch: input.branch,
+          branch,
           ...(input.from === '' ? {} : { from: revisionId(input.from) }),
         });
         await noteRemovedCheckout(added.id, false);
@@ -6637,14 +6714,17 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
        * with work in it that no revision holds is the one thing removal can
        * destroy, so the answer is "save a revision first" rather than a
        * confirmation dialog nobody reads. */
-      removeCheckout: fromAuthorityPromise<void, Readonly<{ projectId: string; id: string }>>(async ({ input }) => {
+      removeCheckout: fromAuthorityPromise<void, RemoveCheckoutActorInput>(async ({ input: { id } }) => {
         if (port.removeCheckout === undefined) {
           throw new RevisionPortError('UNSUPPORTED_OPERATION', 'This project has no open files to close.');
         }
+        if (id === undefined) {
+          throw new RevisionPortError('CHECKOUT_CONFLICT', 'This project has no checkout to remove.');
+        }
         /* Final effect-level check: a stale registry lease list cannot discard a checkout that holds execution (I7). */
         const leases = await readLeases();
-        refuseHeldExecutions(leases.find((lease) => lease.checkoutId === input.id && hasExecutions(lease)));
-        const place = await placeOf(input.id);
+        refuseHeldExecutions(leases.find((lease) => lease.checkoutId === id && hasExecutions(lease)));
+        const place = await placeOf(id);
         const headTreeId = await treeIdOf(await headOf(place));
         if (headTreeId !== (await checkoutTreeId(place.id, await captureFresh(place)))) {
           throw new RevisionPortError(
@@ -6652,18 +6732,18 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
             'This branch has changes that are not in a revision yet. Save a revision before discarding it.',
           );
         }
-        await port.removeCheckout(input.id);
-        await noteRemovedCheckout(input.id, true);
+        await port.removeCheckout(id);
+        await noteRemovedCheckout(id, true);
         /* Evidence for a checkout that is gone: a failure to remove it is never the removal's. */
-        await forgetComparison(input.id).catch(() => undefined);
+        await forgetComparison(id).catch(() => undefined);
         /* The bytes a closed checkout's captures could reuse describe a tree
          * this process can no longer reach (EQ7). */
-        checkoutMemos.get(input.id)?.comparing?.stop();
-        checkoutMemos.delete(input.id);
-        swept.delete(input.id);
+        checkoutMemos.get(id)?.comparing?.stop();
+        checkoutMemos.delete(id);
+        swept.delete(id);
         /* No retry checks a checkout that is gone, and a checkout of the same id later starts its backoff over. */
-        cancelFillRetry(input.id);
-        failedChecks.delete(input.id);
+        cancelFillRetry(id);
+        failedChecks.delete(id);
       }),
 
       /* A turn's retirement names its attempt and is checked like the turn's own; a run-only one drops the record. */
@@ -6708,53 +6788,48 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
        * way of being rewritten (I20); unlike a restore, which moves no head of
        * its own and lets its restore cut fast-forward the line (D1), a switch
        * also moves the live head to the branch. */
-      applySwitch: fromAuthorityPromise<
-        BranchApplySwitchActorOutput,
-        Readonly<{ projectId: string; branch: string; checkoutId: string | undefined }>
-      >(async ({ input }) => {
-        await ensureStore();
-        const places = await listPlaces();
-        const place =
-          input.checkoutId === undefined
-            ? places.find((candidate) => candidate.kind === 'live')
-            : await placeOf(input.checkoutId);
-        if (place === undefined) {
-          throw new RevisionPortError('UNSUPPORTED_OPERATION', 'This project has no files open to move.');
-        }
-        const head = await port.readRef(input.branch);
-        if (head === undefined) {
-          throw new RevisionPortError('UNKNOWN_REVISION', `${input.branch} has no revision yet.`);
-        }
-        /*
-         * By oid diff from the checkout's head when the files are that head
-         * (D10), which they are once `branch.machine`'s recording cut saved
-         * them (I11); files that changed since that cut are not, and until the
-         * index knows which paths those are, the branch's whole tree is read
-         * (its large objects from this store alone, for the fill).
-         */
-        const branchTree = async (before: ImmutableRevisionTree): Promise<ImmutableRevisionTree> => {
-          const current = await headOf(place);
-          const currentTreeId = await treeIdOf(current);
-          if (current !== undefined && currentTreeId === (await checkoutTreeId(place.id, before))) {
-            return treeFrom(revisionId(current), head, before);
+      applySwitch: fromAuthorityPromise<BranchApplySwitchActorOutput, BranchApplySwitchActorInput>(
+        async ({ input }) => {
+          const branch = branchNameOf(input.branch);
+          await ensureStore();
+          const places = await listPlaces();
+          const place =
+            input.checkoutId === undefined
+              ? places.find((candidate) => candidate.kind === 'live')
+              : await placeOf(input.checkoutId);
+          if (place === undefined) {
+            throw new RevisionPortError('UNSUPPORTED_OPERATION', 'This project has no files open to move.');
           }
-          const tree = await port.readTree(head, { largeObjects: 'local' });
-          if (tree === undefined) {
-            throw new RevisionPortError('UNKNOWN_REVISION', `The store holds no tree for ${input.branch}.`);
+          const head = await port.readRef(input.branch);
+          if (head === undefined) {
+            throw new RevisionPortError('UNKNOWN_REVISION', `${input.branch} has no revision yet.`);
           }
-          return tree;
-        };
-        await writeRevisionTree(place, branchTree, {
-          fillFrom: head,
-          publish: place.kind === 'live' ? async () => port.setHead(input.branch) : undefined,
-        });
-        return {
-          checkoutId: place.id,
-          revisionId: head,
-          treeId: await treeIdOf(head),
-          branch: input.branch,
-        };
-      }),
+          /*
+           * By oid diff from the checkout's head when the files are that head
+           * (D10), which they are once `branch.machine`'s recording cut saved
+           * them (I11); files that changed since that cut are not, and until the
+           * index knows which paths those are, the branch's whole tree is read
+           * (its large objects from this store alone, for the fill).
+           */
+          const branchTree = async (before: ImmutableRevisionTree): Promise<ImmutableRevisionTree> => {
+            const current = await headOf(place);
+            const currentTreeId = await treeIdOf(current);
+            if (current !== undefined && currentTreeId === (await checkoutTreeId(place.id, before))) {
+              return treeFrom(revisionId(current), head, before);
+            }
+            const tree = await port.readTree(head, { largeObjects: 'local' });
+            if (tree === undefined) {
+              throw new RevisionPortError('UNKNOWN_REVISION', `The store holds no tree for ${input.branch}.`);
+            }
+            return tree;
+          };
+          await writeRevisionTree(place, branchTree, {
+            fillFrom: head,
+            publish: place.kind === 'live' ? async () => port.setHead(branch) : undefined,
+          });
+          return { checkoutId: place.id, revisionId: head, treeId: await treeIdOf(head), branch: input.branch };
+        },
+      ),
 
       /*
        * *Merge into `<current>`* — the verb that was unrendered until W10,
@@ -6800,8 +6875,10 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         Readonly<{ projectId: string; branch: string; name: string }>
       >(async ({ input }) => {
         refuseReservedName(input.name);
+        const name = proposedBranchNameOf(input.name);
+        const branch = branchNameOf(input.branch);
         await ensureStore();
-        const head = await port.readRef(input.branch);
+        const head = await port.readRef(branch);
         if (head === undefined) {
           throw new RevisionPortError('UNKNOWN_REVISION', `${input.branch} has no revision yet.`);
         }
@@ -6829,8 +6906,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           throw new RevisionPortError('CHECKOUT_CONFLICT', `${input.name} was created while the branch was renamed.`);
         }
         const live = await port.readHead();
-        if (live?.branch === input.branch) {
-          await port.setHead(input.name);
+        if (live?.branch === branch) {
+          await port.setHead(name);
         }
         const removed = await port.updateRef({ name: input.branch, expectedHead: head });
         if (removed.status !== 'updated') {
@@ -8513,8 +8590,8 @@ export type ProjectRevisionActorOptions = RevisionActorsOptions &
      * An override: the registry's own `kind === 'live'` record is the source,
      * so a host that has no reason to pin one leaves this out.
      */
-    liveCheckoutId?: string;
-    selectedCheckoutId?: string;
+    liveCheckoutId?: CheckoutId;
+    selectedCheckoutId?: CheckoutId;
   }>;
 
 /**
@@ -8582,7 +8659,7 @@ export const createProjectRevisionsActor = (options: ProjectRevisionActorOptions
   }
   /* RM-S14: a host hears of the placement after the base is minted, and of a refusal that followed the record. */
   actor.on('turnPlaced', (event) => {
-    options.onPlacement?.({ runId: event.key.runId, status: 'leased', checkoutId: event.checkoutId ?? '' });
+    options.onPlacement?.({ runId: event.key.runId, status: 'leased', checkoutId: event.checkoutId });
   });
   actor.on('turnRefused', (event) => {
     options.onPlacement?.({

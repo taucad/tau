@@ -30,7 +30,7 @@ describe('package exports', () => {
     );
 
     expect(packageJson.exports).toEqual({ ...moduleExports, './package.json': './package.json' });
-    expect(Object.keys(moduleExports)).toHaveLength(24);
+    expect(Object.keys(moduleExports)).toHaveLength(25);
   });
 
   it('points every export at a file that exists', () => {

@@ -54,6 +54,8 @@ import { generatedGitattributesContent, generatedGitattributesPath, tauRevisionP
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { diskKeepsExecutableBit, fileHeavyTimeout, removalRetries } from '#test/native-git-harness.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 /** A clock stopped at `time`: these rows read only its `now()`. */
 const clockAt = (time: number): StepClock => {
@@ -135,7 +137,11 @@ type CountingOptions = Readonly<{
 const countingCheckout = (
   real: NodeFsProvider,
   options: CountingOptions,
-): Readonly<{ checkout: RevisionFileSystem; counts: Counts; reset: () => void }> => {
+): Readonly<{
+  checkout: RevisionFileSystem;
+  counts: Counts;
+  reset: () => void;
+}> => {
   const counts: Counts = { reads: 0, rootListings: 0, writeFile: 0, batches: 0, mutations: 0, calls: [] };
   const mutate = async <Result>(call: string, operation: () => Promise<Result>): Promise<Result> => {
     counts.mutations += 1;
@@ -278,11 +284,11 @@ const project = async (
 };
 
 const liveCheckout: Checkout = {
-  id: 'live',
+  id: exampleCheckoutId('live'),
   projectId: 'project-1',
   root: '',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   baseRevisionId: undefined,
 };
 
@@ -421,7 +427,10 @@ describe('what a cut reads', () => {
     const context = await project({ 'main.ts': 'old!' }, { ...trustedStats, linkedCheckouts: true });
     const actors = context.open();
     const base = await save(actors);
-    const linked = await context.port.addCheckout!({ branch: 'side', from: revisionId(base.revisionId) });
+    const linked = await context.port.addCheckout!({
+      branch: revisionBranchName('side'),
+      from: revisionId(base.revisionId),
+    });
     await run(actors.checkout.cut, { checkoutId: linked.id, trigger: 'save' });
 
     await context.tree.writeFile('main.ts', 'new!');
@@ -1540,7 +1549,7 @@ describe('a cold open written from its listing (STO-25)', () => {
   ) => {
     const context = await project(files);
     await context.port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    await context.port.setHead('main');
+    await context.port.setHead(revisionBranchName('main'));
     const receipt = await context.port.writeRevision({
       parents: [],
       tree: new ImmutableRevisionTree(remoteFiles.map(([path, content]) => [path, content] as const)),

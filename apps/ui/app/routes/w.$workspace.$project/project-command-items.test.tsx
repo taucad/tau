@@ -10,6 +10,7 @@ import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.j
 import { consumeBranchControl, getBranchControlRequest } from '@taucad/revisions-ui/lib/revision-pane-requests';
 import { zipDownloadCeiling } from '@taucad/ui-core/utils/zip-download.utils';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
 
 let registeredItems: CommandPaletteItem[] = [];
 let isTauDebugEnabled = false;
@@ -349,7 +350,13 @@ describe('ProjectCommandPaletteItems', () => {
       headRevisionId: revisionId('rev-4'),
       branches: [
         ...revisionStatusHarness.status.branches,
-        { name: 'enclosure-v2', head: 'rev-4', checkoutId: 'co-2', checkoutRoot: '/checkouts/co-2', leaseChatIds: [] },
+        {
+          name: 'enclosure-v2',
+          head: 'rev-4',
+          checkoutId: testCheckoutId('co-2'),
+          checkoutRoot: '/checkouts/co-2',
+          leaseChatIds: [],
+        },
       ],
     };
     render(<ProjectCommandPaletteItems paletteId='focused-project' />, { wrapper });

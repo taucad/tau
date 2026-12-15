@@ -42,6 +42,7 @@ import { resolveHighlightLanguageForPath } from '@taucad/editor-ui/lib/code-lang
 import { describeRevisionFailure } from '@taucad/ui-core/lib/revision-failure-copy';
 import { RevisionConflictEditor } from '@taucad/revisions-ui/components/revisions/revision-conflict-editor';
 import { requestRefRemoval } from '#routes/w.$workspace.$project/revision-ref-removal.js';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 
 /**
  * One conflicted file as the worker materialized it (S33, W10).
@@ -66,12 +67,12 @@ const files = (count: number): string => `${String(count)} file${count === 1 ? '
 
 export type ConflictDecisionProps = {
   readonly conflict: RevisionConflictFacet;
-  readonly onKeepSide: (revisionId: string, path: string, side: 'mine' | 'theirs') => void;
-  readonly onOpenConflict: (revisionId: string, path: string) => void;
-  readonly onAskChat: (revisionId: string) => void;
-  readonly onFinishResolution: (revisionId: string) => void;
+  readonly onKeepSide: (revisionId: RevisionId, path: string, side: 'mine' | 'theirs') => void;
+  readonly onOpenConflict: (revisionId: RevisionId, path: string) => void;
+  readonly onAskChat: (revisionId: RevisionId) => void;
+  readonly onFinishResolution: (revisionId: RevisionId) => void;
   readonly conflictTexts: Readonly<Record<string, ConflictMaterialization>>;
-  readonly onResolveInEditor: (revisionId: string, path: string, content: string) => void;
+  readonly onResolveInEditor: (revisionId: RevisionId, path: string, content: string) => void;
 };
 
 /**

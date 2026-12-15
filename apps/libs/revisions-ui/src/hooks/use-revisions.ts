@@ -38,10 +38,14 @@ import type { RevisionFileComparison } from '@taucad/revisions/algorithms';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { entryTitleOf } from '#lib/revision-entry-title.js';
 import type { RevisionClient } from '#types/revision-client.types.js';
+import type { RevisionId } from '@taucad/project-core/revision-id';
+import type { TreeId } from '@taucad/project-core/checkout-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import { treeIdSchema } from '@taucad/project-core/checkout-id';
 
 /** One revision, as every card and history row reads it. @public */
 export type RevisionCard = {
-  readonly revisionId: string;
+  readonly revisionId: RevisionId;
   /**
    * First-parent ordinal on the selected branch.
    *
@@ -57,7 +61,7 @@ export type RevisionCard = {
   /** The signed-in account made it, whether or not the row shows a who line (Q2). */
   readonly isYours?: true;
   /** Object id of the tree it carries; absent on a remote settlement's card. */
-  readonly treeId?: string;
+  readonly treeId?: TreeId;
   /** The turn this revision recorded, when a turn did. */
   readonly turnId: string | undefined;
   readonly conflicted: boolean;
@@ -105,7 +109,7 @@ export type RevisionsView = {
    */
   readonly byTurnId: ReadonlyMap<string, RevisionCard>;
   /** The revision the selected checkout reflects — the one that reads "Current". */
-  readonly headRevisionId: string | undefined;
+  readonly headRevisionId: RevisionId | undefined;
   /** The line the checkout is on; `unknown` until the projection arrives (D3). */
   readonly line: RevisionLine;
   /** The checkout has been written to since its head (A19). */
@@ -433,7 +437,7 @@ export type RevisionHistoryHooks = Readonly<{
   useRevisionChangesSince: (card: RevisionCard | undefined) => RevisionChangesSince;
   /** One file's text on both sides of a revision, for *Compare* (S38, A27). */
   useRevisionFileComparison: (
-    revisionId: string | undefined,
+    revisionId: RevisionId | undefined,
     path: string | undefined,
     against?: 'checkout',
   ) => RevisionFileComparisonView;
@@ -551,13 +555,22 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
                 return [];
               }
               return Object.values(projection.ledger.runs).flatMap((run) =>
-                run.settlements.flatMap(({ event }): FinalizedRevision[] =>
-                  event.type === 'turn.finalized' && event.revisionId !== undefined
+                run.settlements.flatMap(({ event }): FinalizedRevision[] => {
+                  /* A stored settlement whose revision id does not parse sets aside that row only (ID3). */
+                  const revision =
+                    event.type === 'turn.finalized' && event.revisionId !== undefined
+                      ? revisionIdSchema.safeParse(event.revisionId).data
+                      : undefined;
+                  const tree =
+                    event.type === 'turn.finalized' && event.treeId !== undefined
+                      ? treeIdSchema.safeParse(event.treeId).data
+                      : undefined;
+                  return event.type === 'turn.finalized' && revision !== undefined
                     ? [
                         {
                           branch: event.branch,
                           card: {
-                            revisionId: event.revisionId,
+                            revisionId: revision,
                             n: undefined,
                             createdAt: 0,
                             summary: '',
@@ -567,12 +580,12 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
                             tags: [],
                             capture: 'turn',
                             changedPaths: event.changedPaths,
-                            ...(event.treeId === undefined ? {} : { treeId: event.treeId }),
+                            ...(tree === undefined ? {} : { treeId: tree }),
                           },
                         },
                       ]
-                    : [],
-                ),
+                    : [];
+                }),
               );
             }),
       [projectId, store, version],
@@ -933,7 +946,7 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
    */
   function useWithRestoreTargets(cards: readonly RevisionCard[]): readonly RevisionCard[] {
     const missing = useMemo(() => {
-      const held = new Set(cards.map((card) => card.revisionId));
+      const held = new Set<string>(cards.map((card) => card.revisionId));
       return [...new Set(cards.flatMap((card) => (card.restoredFrom === undefined ? [] : [card.restoredFrom])))].filter(
         (id) => !held.has(id),
       );
@@ -1048,7 +1061,7 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
    * @returns Both sides, empty until the first answer.
    */
   function useRevisionFileComparison(
-    revisionId: string | undefined,
+    revisionId: RevisionId | undefined,
     path: string | undefined,
     against?: 'checkout',
   ): RevisionFileComparisonView {

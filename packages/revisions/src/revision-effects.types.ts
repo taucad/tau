@@ -8,6 +8,7 @@ import type { RemoteStorageSupplier } from '#remote.types.js';
 import type { RevisionCaptureIdentity } from '#revision-authority.js';
 import type { Checkout, RevisionPort } from '#revision-port.js';
 import type { RevisionStreamHandlers } from '#revision-stream.js';
+import type { CheckoutId } from '#revision-ids.types.js';
 
 /**
  * Opens the tree of one checkout.
@@ -67,7 +68,8 @@ export type TurnPlacement = Readonly<{ runId: string }> &
         checkout: Checkout;
         baseRevisionId: RevisionId | undefined;
       }>
-    | Readonly<{ status: 'leased'; checkoutId: string }>
+    /** `checkoutId` is absent only for a placement that named no checkout. */
+    | Readonly<{ status: 'leased'; checkoutId: CheckoutId | undefined }>
     | Readonly<{
         status: 'refused';
         turnId: string;

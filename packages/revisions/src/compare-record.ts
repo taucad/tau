@@ -21,8 +21,9 @@
  */
 import { timestampGranularityMilliseconds } from '@taucad/filesystem';
 import type { FileMode, FileStatEntry } from '@taucad/filesystem';
-import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
+import type { CheckoutId } from '#revision-ids.types.js';
 
 /**
  * One captured file: `[path, size, mtimeMs, readAt]`, its stats as the index
@@ -37,7 +38,7 @@ export type CompareReading = Readonly<{ readAt: number; size: number; mtimeMs: n
 export type CompareRecord = Readonly<{
   treeId: TreeId;
   /** The checkout it was answered for: a record is never another checkout's. */
-  checkoutId: string;
+  checkoutId: CheckoutId;
   /**
    * A fingerprint of the rules that turn files into a tree id (the path
    * registry, the large-object threshold, the store's engine and format), so a
@@ -58,7 +59,7 @@ export type CompareRecord = Readonly<{
 
 /** What a session sees now: the head, the ignore context and every versioned file the index states. @internal */
 export type CompareObservation = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   rules: string;
   head: string | undefined;
   ignores: string;
@@ -103,7 +104,7 @@ export const compareRecordMaximumFiles = 20_000;
  * @param checkoutId - The checkout.
  * @returns The path, or `undefined` for an id that is not a plain file name.
  */
-export const compareRecordPath = (checkoutId: string): string | undefined =>
+export const compareRecordPath = (checkoutId: CheckoutId): string | undefined =>
   /^[\w-]{1,128}$/u.test(checkoutId) ? `.git/tau-compare-${checkoutId}.json` : undefined;
 
 /*
@@ -129,7 +130,7 @@ const byPath = (left: string, right: string): number => (left < right ? -1 : lef
 export const compareRecordOf = (
   answer: Readonly<{
     treeId: TreeId;
-    checkoutId: string;
+    checkoutId: CheckoutId;
     rules: string;
     head: string | undefined;
     ignores: string;
@@ -253,13 +254,14 @@ export const parseCompareRecord = (text: string): CompareRecord | undefined => {
   ) {
     return undefined;
   }
-  /* A record whose tree id is not a git object id is not one this build wrote: it is read as no record. */
+  /* A record whose checkout or tree id is not one is not a record this build wrote: it is read as no record. */
+  const checkout = checkoutIdSchema.safeParse(checkoutId);
   const tree = treeIdSchema.safeParse(treeId);
-  if (!tree.success) {
+  if (!checkout.success || !tree.success) {
     return undefined;
   }
   return {
-    checkoutId,
+    checkoutId: checkout.data,
     rules,
     head,
     ignores,

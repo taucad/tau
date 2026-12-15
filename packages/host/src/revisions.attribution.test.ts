@@ -25,6 +25,7 @@ import { createProjectRevisions, requireRevisionToolchain } from '#revisions.js'
 import { hostRevisionActor } from '#revision-actor.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 
 /* The same `git` + `git lfs` probe the host refuses on (OQ-B8), so a machine
  * without `git-lfs` skips these rows instead of failing them. */
@@ -162,10 +163,10 @@ describe.runIf(gitToolchainOnPath)('a Node host records the account it is handed
       checkouts: { projectId, root: () => new NodeFsProvider(workspaceRoot) },
     });
     const revisions = createProjectRevisions({ via: 'desktop', workspaceRoot, projectId, port });
-    let liveCheckoutId: string | undefined;
+    let liveCheckoutId: CheckoutId | undefined;
     const { changed } = revisions;
     Object.assign(revisions, {
-      changed: (checkoutId: string, paths: readonly string[]) => {
+      changed: (checkoutId: CheckoutId, paths: readonly string[]) => {
         liveCheckoutId ??= checkoutId;
         changed(checkoutId, paths);
       },
@@ -430,7 +431,7 @@ describe('the Node host observes its own workspace', () => {
      * keeps the claim to "this host has a change source at all". */
     const { changed } = revisions;
     Object.assign(revisions, {
-      changed: (checkoutId: string, paths: readonly string[]) => {
+      changed: (checkoutId: CheckoutId, paths: readonly string[]) => {
         raised.push(paths);
         changed(checkoutId, paths);
       },

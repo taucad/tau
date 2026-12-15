@@ -13,7 +13,7 @@ import type { ImportStagingPort } from '@taucad/filesystem/importer';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import type { BatchEntry } from '@taucad/filesystem';
 import { ImmutableRevisionTree, revisionId } from '@taucad/revisions/algorithms';
-import { RevisionPortError } from '@taucad/revisions';
+import { RevisionPortError, revisionBranchName } from '@taucad/revisions';
 import type { bootstrapRemoteRevisionStore } from '@taucad/revisions';
 import { linkedImportPin, linkedImportPort, stageLinkedImport } from '#machines/import-linked.js';
 import type { LinkedImportRequest } from '#machines/import-linked.js';
@@ -106,7 +106,7 @@ const offlineBootstrap = vi.fn(
     });
     const head = revisionId(receipt.commitId);
     await input.port.updateRef({ name: input.targetBranch, expectedHead: undefined, head });
-    await input.port.setHead(input.targetBranch);
+    await input.port.setHead(revisionBranchName(input.targetBranch));
     return { head, tree: fetched };
   },
 );

@@ -44,7 +44,7 @@ import type {
   SyncFailureReason,
   VersionRenumbering,
 } from '#sync.types.js';
-import type { RevisionId, TreeId } from '#revision-ids.types.js';
+import type { CheckoutId, RevisionId, TreeId } from '#revision-ids.types.js';
 
 /** Input accepted when creating the syncMachine actor. @public */
 export type SyncMachineInput = Readonly<{
@@ -183,7 +183,7 @@ type SyncMachineContextFields = Readonly<{
   /** A lease retired since the current pull started, so a hold it hit may already be gone (rule 9). */
   leaseSettled: boolean;
   /** The checkout an apply left alone, and which the `merge` cut or the lease wait is about (D12). */
-  heldCheckoutId: string | undefined;
+  heldCheckoutId: CheckoutId | undefined;
   /**
    * A merge cut already found nothing to save and the pull ran again at once.
    *
@@ -247,7 +247,7 @@ export type SyncMachineEvent =
    */
   | Readonly<{
       type: 'revisionMinted';
-      checkoutId: string;
+      checkoutId: CheckoutId;
       trigger: CheckoutCutTrigger;
       revisionId: RevisionId;
       /* The branch the minting checkout is on; only a mint on this machine's branch is its head (RM-S3). */
@@ -257,15 +257,15 @@ export type SyncMachineEvent =
     }>
   /* The root's other answers to a cut, which reach here only for a cut no turn
    * asked for; this machine reads the one whose `requestId` is its own (D12). */
-  | Readonly<{ type: 'nothingToSave'; checkoutId: string; trigger: CheckoutCutTrigger; requestId?: string }>
+  | Readonly<{ type: 'nothingToSave'; checkoutId: CheckoutId; trigger: CheckoutCutTrigger; requestId?: string }>
   | Readonly<{
       type: 'cutFailed';
-      checkoutId: string | undefined;
+      checkoutId: CheckoutId | undefined;
       trigger: CheckoutCutTrigger;
       requestId?: string;
       reason: string;
     }>
-  | Readonly<{ type: 'casLost'; checkoutId: string; trigger: CheckoutCutTrigger; requestId?: string }>
+  | Readonly<{ type: 'casLost'; checkoutId: CheckoutId; trigger: CheckoutCutTrigger; requestId?: string }>
   /** A turn's lease retired; a pull parked behind it applies now (rule 9). */
   | Readonly<{ type: 'leaseRetired'; runId: string }>
   /**
@@ -504,7 +504,7 @@ export type SyncProjectRecordsActorOutput = Readonly<{
 export type SyncIntegrateActorInput = Readonly<{ remote: string; branch: string }>;
 
 /** A checkout an integration moved, reported so its actor re-heads (D3). @public */
-export type SyncMovedCheckout = Readonly<{ checkoutId: string; revisionId: RevisionId; treeId: TreeId }>;
+export type SyncMovedCheckout = Readonly<{ checkoutId: CheckoutId; revisionId: RevisionId; treeId: TreeId }>;
 
 /**
  * Why an integration left a checkout alone (D12, rule 9).
@@ -519,7 +519,7 @@ export type SyncMovedCheckout = Readonly<{ checkoutId: string; revisionId: Revis
 export type SyncHold = Readonly<{
   status: 'held';
   hold: 'dirty' | 'leased';
-  checkoutId: string;
+  checkoutId: CheckoutId;
   /** The head that arrived, or `undefined` when the remote-tracking ref names none. */
   revisionId: RevisionId | undefined;
 }>;

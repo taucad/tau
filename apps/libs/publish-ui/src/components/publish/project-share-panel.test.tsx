@@ -23,6 +23,7 @@ import { ProjectShareServicesProvider } from '#components/publish/project-share-
 import type { ProjectShareServices } from '#components/publish/project-share-services.js';
 import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import {
   generateProjectShareAccessId,
   generateProjectShareId,
@@ -56,7 +57,7 @@ const shareMethodPreference = new Map<'method', unknown>();
 
 const emptyStatus = (): RevisionStatusProjection => ({
   projectId: 'p',
-  checkoutId: 'live',
+  checkoutId: checkoutIdSchema.parse('live'),
   checkoutRoot: '/projects/p',
   line: { kind: 'branch', name: 'main' },
   registrySettled: true,
@@ -85,7 +86,15 @@ const emptyStatus = (): RevisionStatusProjection => ({
     repositoryId: undefined,
     quota: undefined,
   },
-  branches: [{ name: 'main', head: undefined, checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] }],
+  branches: [
+    {
+      name: 'main',
+      head: undefined,
+      checkoutId: checkoutIdSchema.parse('live'),
+      checkoutRoot: '/projects/p',
+      leaseChatIds: [],
+    },
+  ],
   branchVerb: { busy: false, operation: undefined, branch: undefined },
   publish: { phase: 'idle', tags: [], publicationId: undefined, shareUrl: undefined, error: undefined },
   sync: {
@@ -1269,7 +1278,12 @@ describe('ProjectSharePanel', () => {
       /* Typed from the harness's own `main` row, so the fixture is checked against the projection. */
       branches: status.branches.flatMap((branch) => [
         { ...branch, head: 'rev_v2' as (typeof status)['headRevisionId'] },
-        { ...branch, name: 'lid-fit', checkoutId: 'lid-fit', head: 'rev_lid' as (typeof status)['headRevisionId'] },
+        {
+          ...branch,
+          name: 'lid-fit',
+          checkoutId: checkoutIdSchema.parse('lid-fit'),
+          head: 'rev_lid' as (typeof status)['headRevisionId'],
+        },
       ]),
     };
     renderPanel(<ProjectSharePanel routeKey='proj_ui' projectName='Demo' entryPath='main.ts' />);

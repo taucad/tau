@@ -4,13 +4,14 @@ import type { ReactNode } from 'react';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
-import type { RevisionGraph, RevisionLogRequest, RevisionRow, RevisionStatusProjection } from '@taucad/revisions';
+import type { RevisionGraph, RevisionRow, RevisionStatusProjection } from '@taucad/revisions';
 import { createRevisionHistoryHooks, revisionPageSize } from '#hooks/use-revisions.js';
 import type { RevisionAuthorship, RevisionHistoryServices, RevisionSettlementStore } from '#hooks/use-revisions.js';
-import type { RevisionClient } from '#types/revision-client.types.js';
+import type { RevisionClient, RevisionClientLogRequest } from '#types/revision-client.types.js';
 import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 
 const cloudProject = generateProjectId();
 
@@ -45,7 +46,7 @@ const state = {
   status: undefined as RevisionStatusProjection | undefined,
   rows: [] as readonly RevisionRow[],
   graph: undefined as RevisionGraph | undefined,
-  logRequests: [] as RevisionLogRequest[],
+  logRequests: [] as RevisionClientLogRequest[],
   settlements: [] as Array<{ turnId: string; revisionId: string; changedPaths: readonly string[] }>,
 };
 /* The cloud project the route's copy holds; the route key above is 'p'. */
@@ -53,7 +54,7 @@ const cloud: { projectId: ProjectId | undefined } = { projectId: cloudProject };
 
 const emptyStatus: RevisionStatusProjection = {
   projectId: 'p',
-  checkoutId: 'live',
+  checkoutId: checkoutIdSchema.parse('live'),
   checkoutRoot: '/projects/p',
   line: { kind: 'branch', name: 'main' },
   registrySettled: true,
@@ -94,7 +95,7 @@ const emptyStatus: RevisionStatusProjection = {
 const branchAt = (name: string, head: string | undefined): RevisionStatusProjection['branches'][number] => ({
   name,
   head,
-  checkoutId: name,
+  checkoutId: checkoutIdSchema.parse(name),
   checkoutRoot: `/projects/${name}`,
   leaseChatIds: [],
 });
@@ -110,7 +111,7 @@ const statusOn = (
 });
 
 const client = mock<RevisionClient>({
-  log: async (request?: RevisionLogRequest): Promise<readonly RevisionRow[]> => {
+  log: async (request?: RevisionClientLogRequest): Promise<readonly RevisionRow[]> => {
     state.logRequests.push(request ?? {});
     if (request?.from !== undefined) {
       return state.rows.filter((entry) => entry.revisionId === request.from);
@@ -363,7 +364,7 @@ describe('createRevisionHistoryHooks', () => {
 
   it('should read both sides of a file through the client', async () => {
     state.status = statusOn('rev-1');
-    const { result } = renderHook(() => hooks.useRevisionFileComparison('rev-1', 'main.ts'), { wrapper });
+    const { result } = renderHook(() => hooks.useRevisionFileComparison(revisionId('rev-1'), 'main.ts'), { wrapper });
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true);

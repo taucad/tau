@@ -23,6 +23,7 @@ import { createProjectRevisionsActor } from '#revision-effects.js';
 import type { RevisionFileSystem } from '#revision-effects.js';
 import type { RevisionPort } from '#revision-port.js';
 import { testIdentity } from '#test/identity.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 const roots: string[] = [];
 const settles: Array<() => Promise<void>> = [];
@@ -208,7 +209,7 @@ describe('captures that land together (F1)', () => {
     expect(checkoutId).toBeDefined();
     root.actor.send({
       type: 'changed',
-      checkoutId: checkoutId ?? '',
+      checkoutId: checkoutId ?? exampleCheckoutId('live'),
       paths: ['a.txt'],
       generation: 1,
     });

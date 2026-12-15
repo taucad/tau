@@ -43,7 +43,8 @@ import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from
 import type { FakeCallbackActors, FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { fileHeavyTimeout, gitToolchainOnPath, removalRetries } from '#test/native-git-harness.js';
 import { testIdentity, testPerson } from '#test/identity.js';
-import { exampleTreeId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 /** Let every queued microtask and the actors' promise handlers run. */
 const flush = async (): Promise<void> => {
@@ -53,11 +54,11 @@ const flush = async (): Promise<void> => {
 };
 
 const live: CheckoutRecord = {
-  id: 'checkout-live',
+  id: exampleCheckoutId('checkout-live'),
   projectId: 'project-1',
   root: '/projects/project-1',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   leaseRunIds: [],
   leaseChatIds: [],
 };
@@ -163,7 +164,7 @@ const startTree = (options: Readonly<{ scheduler?: boolean }> = {}): Tree => {
             { publish: publishMachine, sync: syncMachine }),
       },
     }),
-    { clock, input: { projectId: 'project-1', liveCheckoutId: 'checkout-live' } },
+    { clock, input: { projectId: 'project-1', liveCheckoutId: exampleCheckoutId('checkout-live') } },
   );
   const emitted = recordEmitted(actor);
   actor.start();
@@ -380,11 +381,11 @@ describe('revision machine composition (S48 Node set)', () => {
   it('shows the conflicted branch as needing resolution without reopening the project', async () => {
     const tree = startTree();
     const branched: CheckoutRecord = {
-      id: 'checkout-fillet',
+      id: exampleCheckoutId('checkout-fillet'),
       projectId: 'project-1',
       root: '/checkouts/checkout-fillet',
       kind: 'linked',
-      branch: 'bracket-fillet',
+      branch: revisionBranchName('bracket-fillet'),
       headRevisionId: toRevisionId('rev-theirs'),
       leaseRunIds: [],
       leaseChatIds: [],
@@ -439,7 +440,13 @@ describe('revision machine composition (S48 Node set)', () => {
 
     /* The registry has not answered its re-read yet; the close's cut arrives now. */
     expect(tree.promises.running('listCheckouts')).toBe(1);
-    tree.actor.send({ type: 'cut', requestId: 'close-1', trigger: 'close', checkoutId: 'checkout-live', leaseIds: [] });
+    tree.actor.send({
+      type: 'cut',
+      requestId: 'close-1',
+      trigger: 'close',
+      checkoutId: exampleCheckoutId('checkout-live'),
+      leaseIds: [],
+    });
     await flush();
     expect(tree.promises.running('readHead')).toBe(1);
     expect(tree.promises.running('cut')).toBe(0);
@@ -508,11 +515,11 @@ describe('revision machine composition (S48 Node set)', () => {
   it('re-roots the workbench selection onto a linked checkout without restoring anything', async () => {
     const tree = startTree();
     const branched: CheckoutRecord = {
-      id: 'checkout-fillet',
+      id: exampleCheckoutId('checkout-fillet'),
       projectId: 'project-1',
       root: '/checkouts/checkout-fillet',
       kind: 'linked',
-      branch: 'bracket-fillet',
+      branch: revisionBranchName('bracket-fillet'),
       headRevisionId: toRevisionId('rev-theirs'),
       leaseRunIds: [],
       leaseChatIds: [],

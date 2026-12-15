@@ -1689,6 +1689,12 @@ export const selectCadFieldPreview = (snapshot: CadSnapshot): FieldPreview | und
  * (WP-05), so a drag needs no render budget to stay live. It reads the media type alone, because a
  * selector runs on every snapshot and the envelope check belongs to the sample (`planFieldScrub`).
  */
+/**
+ * Whether a drag sample would be a uniform write to the field on screen, running no kernel: the committed rendering is
+ * a field whose slots hold every changed value as written (no unit text, an integer for an integer slot).
+ */
+export const selectCadFieldSampleIsUniform = (snapshot: CadSnapshot, parameters: Record<string, unknown>): boolean =>
+  planFieldScrub(snapshot.context, parameters) !== undefined;
 export const selectCadFieldOnScreen = (snapshot: CadSnapshot): boolean => {
   const { rendering } = snapshot.context;
   return (

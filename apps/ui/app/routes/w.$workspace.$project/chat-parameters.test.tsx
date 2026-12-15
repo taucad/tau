@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import type { ActorRefFrom } from 'xstate';
+import { createFieldRender } from '@taucad/field-core';
 import type { FileParameterEntry } from '@taucad/types';
 import type { cadMachine } from '#machines/cad.machine.js';
 import type * as DrawerModule from '@taucad/ui/components/drawer';
@@ -79,6 +80,18 @@ const mockCadRef2 = {
 } as unknown as ActorRefFrom<typeof cadMachine>;
 
 /** A unit whose kernel declares no cancellation, moved through render states by the test. */
+/** A field envelope with one `f32` uniform slot at `pointer`. */
+const fieldWithSlot = (pointer: string): string =>
+  createFieldRender({
+    code: 'var<private> m_size: f32;\nfn m_field(p: vec3f) -> f32 { return length(p) - m_size; }',
+    entries: { field: 'm_field' },
+    uniforms: [{ name: 'm_size', type: 'f32', pointer, value: 10 }],
+    bounds: { min: [-40, -40, -40], max: [40, 40, 40] },
+    part: { id: 'ball', name: 'Ball' },
+  }).content;
+const widthField = fieldWithSlot('/width');
+const radiusField = fieldWithSlot('/radius');
+
 function createUncancellableCadRef(rendering?: Readonly<Record<string, unknown>>) {
   const listeners = new Set<(snapshot: unknown) => void>();
   const viewListeners = new Set<(status: 'rendering' | 'ready') => void>();
@@ -333,7 +346,7 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
     parameterEdit?: {
       kind: 'authoritative';
       commit: {
-        scrub?: (field: { pointer: string; value: string }) => void;
+        scrub?: (field: { pointer: string; value: string | number }) => void;
         endScrub?: (final?: Promise<boolean>) => Promise<void>;
       };
     };
@@ -361,6 +374,13 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
         onClick={() => parameterEdit?.commit.scrub?.({ pointer: '/width', value: '21 in' })}
       >
         Scrub
+      </button>
+      <button
+        type='button'
+        data-testid='scrub-param-number'
+        onClick={() => parameterEdit?.commit.scrub?.({ pointer: '/width', value: 21 })}
+      >
+        Scrub number
       </button>
       <button
         type='button'
@@ -755,7 +775,7 @@ describe('ChatParameters', () => {
     }
   });
 
-  it('should keep a field on the drag lane whatever its kernel budget, because its uniform samples run no kernel (WP-05)', () => {
+  it('should keep a field on the drag lane whatever its kernel budget for the samples its uniform slots hold (WP-05)', () => {
     const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
       callback(0);
       return 1;
@@ -765,14 +785,41 @@ describe('ChatParameters', () => {
         success: true,
         transient: false,
         hash: 'field',
-        artifact: { mimeType: 'model/vnd.tau.field+json', content: '{}' },
+        artifact: { mimeType: 'model/vnd.tau.field+json', content: widthField },
+      });
+      mockGeometryUnits.set('main.ts', unit.ref);
+      const scrubs = () => vi.mocked(unit.ref.send).mock.calls.filter(([event]) => event.type === 'scrubParameters');
+
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      // Unit text is not a uniform value: it would run the kernel, whose last render does not fit the budget.
+      fireEvent.click(screen.getByTestId('scrub-param'));
+      expect(scrubs()).toEqual([]);
+
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      expect(scrubs()).toEqual([[{ type: 'scrubParameters', parameters: { width: 21 } }]]);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should keep a field off the drag lane past its kernel budget for a parameter with no uniform slot', () => {
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    try {
+      const unit = createUncancellableCadRef({
+        success: true,
+        transient: false,
+        hash: 'field',
+        artifact: { mimeType: 'model/vnd.tau.field+json', content: radiusField },
       });
       mockGeometryUnits.set('main.ts', unit.ref);
 
       render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
-      fireEvent.click(screen.getByTestId('scrub-param'));
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
 
-      expect(unit.ref.send).toHaveBeenCalledWith({ type: 'scrubParameters', parameters: { width: '21 in' } });
+      expect(vi.mocked(unit.ref.send).mock.calls.some(([event]) => event.type === 'scrubParameters')).toBe(false);
     } finally {
       requestFrame.mockRestore();
     }

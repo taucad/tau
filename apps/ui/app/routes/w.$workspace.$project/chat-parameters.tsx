@@ -22,7 +22,7 @@ import type {
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
 import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
-import { selectCadFieldOnScreen } from '#machines/cad.machine.js';
+import { selectCadFieldOnScreen, selectCadFieldSampleIsUniform } from '#machines/cad.machine.js';
 import type { ParameterManifest } from '@taucad/parameters';
 import type { FileParameterEntry, JSONValue } from '@taucad/types';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
@@ -161,10 +161,12 @@ function useLastRenderWithinBudget(cadRef: ActorRefFrom<typeof cadMachine> | und
  * through the ordinary checked write.
  *
  * Cancellation only matters at release, when the commit supersedes the last sample, so a kernel
- * that cannot cancel stays live while its last render fits the budget, and a field on screen stays
- * live whatever its budget, because its uniform samples run no kernel (WP-05). Otherwise `scrub` is absent
- * and the row previews the value on its own. `endScrub` stays, so a drag that loses the lane
- * mid-gesture still ends the samples it sent.
+ * that cannot cancel stays live while its last render fits the budget. A field on screen stays live
+ * whatever its budget for the samples its uniform slots hold, because those run no kernel (WP-05); a
+ * sample they cannot hold (no slot, unit text, a fraction for an integer slot) would run the kernel, so
+ * past the budget it is dropped and the row previews it alone. Otherwise `scrub` is absent and the row
+ * previews the value on its own. `endScrub` stays, so a drag that loses the lane mid-gesture still ends
+ * the samples it sent.
  */
 function useScrubDispatch(
   cadRef: ActorRefFrom<typeof cadMachine> | undefined,
@@ -178,7 +180,7 @@ function useScrubDispatch(
   });
   const isLastRenderWithinBudget = useLastRenderWithinBudget(cadRef);
   const isFieldOnScreen = useSelector(cadRef, (state) => (state === undefined ? false : selectCadFieldOnScreen(state)));
-  const canScrub = isCooperative || isLastRenderWithinBudget || isFieldOnScreen;
+  const isKernelLive = isCooperative || isLastRenderWithinBudget;
 
   const pending = useRef<Readonly<{ generation: number; parameters: Record<string, unknown> }> | undefined>(undefined);
   const frame = useRef<number | undefined>(undefined);
@@ -248,11 +250,25 @@ function useScrubDispatch(
     };
   }, [lane]);
 
-  const hasUnit = cadRef !== undefined;
-  return useMemo(
-    () => (hasUnit ? (canScrub ? { scrub: lane.scrub, endScrub: lane.stop } : { endScrub: lane.stop }) : {}),
-    [canScrub, hasUnit, lane],
-  );
+  return useMemo(() => {
+    if (cadRef === undefined) {
+      return {};
+    }
+    if (isKernelLive) {
+      return { scrub: lane.scrub, endScrub: lane.stop };
+    }
+    if (!isFieldOnScreen) {
+      return { endScrub: lane.stop };
+    }
+    return {
+      scrub(field: Readonly<{ pointer: string; value: JSONValue }>): void {
+        if (selectCadFieldSampleIsUniform(cadRef.getSnapshot(), withPointerValue({}, field.pointer, field.value))) {
+          lane.scrub(field);
+        }
+      },
+      endScrub: lane.stop,
+    };
+  }, [cadRef, isFieldOnScreen, isKernelLive, lane]);
 }
 
 // ---------------------------------------------------------------------------

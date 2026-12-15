@@ -8,7 +8,7 @@ import type { RemoteStorageSupplier } from '#remote.types.js';
 import type { RevisionCaptureIdentity } from '#revision-authority.js';
 import type { Checkout, RevisionPort } from '#revision-port.js';
 import type { RevisionStreamHandlers } from '#revision-stream.js';
-import type { CheckoutId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
 
 /**
  * Opens the tree of one checkout.
@@ -62,8 +62,8 @@ export type TurnPlacement = Readonly<{ runId: string }> &
   (
     | Readonly<{
         status: 'placed';
-        turnId: string;
-        chatId: string;
+        turnId: TurnId;
+        chatId: ChatId;
         /** The checkout this turn attaches to; never one this call created. */
         checkout: Checkout;
         baseRevisionId: RevisionId | undefined;
@@ -72,8 +72,8 @@ export type TurnPlacement = Readonly<{ runId: string }> &
     | Readonly<{ status: 'leased'; checkoutId: CheckoutId | undefined }>
     | Readonly<{
         status: 'refused';
-        turnId: string;
-        chatId: string;
+        turnId: TurnId;
+        chatId: ChatId;
         reason: string;
       }>
   );
@@ -214,7 +214,7 @@ export type RevisionActorsOptions = Readonly<{
    * Reports chat records only after a remote ref tree has been projected into
    * this checkout's protected `.tau/chats/**` files.
    */
-  onChatsProjected?: (chatIds: readonly string[]) => void;
+  onChatsProjected?: (chatIds: readonly ChatId[]) => void;
   /**
    * Whether this host's `changed` feed is complete (NS15, E1).
    *

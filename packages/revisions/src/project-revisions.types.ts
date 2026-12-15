@@ -5,7 +5,7 @@ import type { RemoteFacet } from '#remote.types.js';
 import type { SyncFacet } from '#sync.types.js';
 import type { RevisionGitOperation } from '#revision-port.js';
 import type { RevisionId } from '#algorithms/index.js';
-import type { CheckoutId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId } from '#revision-ids.types.js';
 
 /**
  * The coalesced status one project publishes to its UI.
@@ -271,7 +271,7 @@ export type RevisionBranchFacet = Readonly<{
    */
   checkoutTree?: string;
   /** Chats whose turns are placed on this branch (the row's chips). */
-  leaseChatIds: readonly string[];
+  leaseChatIds: readonly ChatId[];
   /**
    * Whether the last fetch found this branch on the remote (D93); absent when
    * no fetch has said. A row with no checkout reads it as *Remote only*, and

@@ -14,7 +14,7 @@ import type { FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId, exampleTurnId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 /*
@@ -115,7 +115,7 @@ const toReady = async (harness: Harness, options?: Readonly<{ checkouts?: readon
   await flush();
 };
 
-const keyOf = (runId: string): TurnAttemptKey => ({ chatId: 'chat-1', turnId: 'turn-1', runId, attempt: 1 });
+const keyOf = (runId: string): TurnAttemptKey => ({ chatId: exampleChatId('chat-1'), turnId: exampleTurnId('turn-1'), runId, attempt: 1 });
 
 const types = (events: ReadonlyArray<{ type: string }>): readonly string[] => events.map((event) => event.type);
 

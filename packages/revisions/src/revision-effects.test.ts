@@ -63,7 +63,7 @@ import type { SyncFetchActorOutput, SyncMergeActorOutput, SyncProjectRecordsActo
 import type { RevisionStreamHandlers } from '#revision-stream.js';
 import { syncPullDeadlineMilliseconds } from '#sync.machine.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId, exampleTurnId } from '#test/example-ids.js';
 import type { CheckoutId } from '#revision-ids.types.js';
 import { revisionBranchName } from '#revision-authority.js';
 import { checkoutIdOfBranch } from '#checkout-id.js';
@@ -830,8 +830,8 @@ describe('the tree a cut hashes', () => {
       '.tau/runs/run-1.json',
       JSON.stringify({
         runId: 'run-1',
-        turnId: 'turn-1',
-        chatId: 'chat-1',
+        turnId: exampleTurnId('turn-1'),
+        chatId: exampleChatId('chat-1'),
         checkoutId: exampleCheckoutId('other'),
         attempt: 1,
         startedAt: 1,
@@ -934,7 +934,7 @@ describe('a turn lease', () => {
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
 
     const first = await run<{ leaseIds: readonly string[] }>(actors.turn.writeLease, {
-      key: { runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 1 },
+      key: { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 1 },
       checkoutId: exampleCheckoutId('live'),
       headRevisionId: undefined,
     });
@@ -942,7 +942,7 @@ describe('a turn lease', () => {
 
     /* Leases are plural: a second chat on the same checkout sees both, which is
      * the provenance set a settlement carries (AC9). */
-    const secondKey = { runId: 'run-2', turnId: 'turn-2', chatId: 'chat-2', attempt: 1 };
+    const secondKey = { runId: 'run-2', turnId: exampleTurnId('turn-2'), chatId: exampleChatId('chat-2'), attempt: 1 };
     const second = await run<{
       leaseIds: readonly string[];
       held: readonly unknown[];
@@ -955,11 +955,11 @@ describe('a turn lease', () => {
      * records, and a directory read has no order of its own. */
     expect(second.leaseIds).toEqual(['run-2', 'run-1']);
     /* The other attempt holding the checkout, announced as `leaseHeld` (RM-R16). */
-    expect(second.held).toEqual([{ runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 1 }]);
+    expect(second.held).toEqual([{ runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 1 }]);
     expect(JSON.parse(await filesystem.readFile('.tau/runs/run-2.json', 'utf8'))).toMatchObject({
       runId: 'run-2',
-      turnId: 'turn-2',
-      chatId: 'chat-2',
+      turnId: exampleTurnId('turn-2'),
+      chatId: exampleChatId('chat-2'),
       checkoutId: exampleCheckoutId('live'),
       attempt: 1,
     });
@@ -983,14 +983,14 @@ describe('a turn lease', () => {
   it('should retire a registry lease only when its record names the retiring attempt', async () => {
     const { port, actors, filesystem } = await fixture({ 'main.ts': 'export const size = 1;\n' });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    const key = { runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 1 };
+    const key = { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 1 };
     await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live'), headRevisionId: undefined });
 
     await run(actors.checkouts.retireLease, { projectId: 'project-1', runId: 'run-1', key: { ...key, attempt: 0 } });
     await run(actors.checkouts.retireLease, {
       projectId: 'project-1',
       runId: 'run-1',
-      key: { ...key, chatId: 'chat-2' },
+      key: { ...key, chatId: exampleChatId('chat-2') },
     });
     expect(await filesystem.exists('.tau/runs/run-1.json')).toBe(true);
 
@@ -1000,7 +1000,7 @@ describe('a turn lease', () => {
 });
 
 describe('execution custody in turn records', () => {
-  const key = { runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 1 };
+  const key = { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 1 };
   const recordPath = '.tau/runs/run-1.json';
 
   it('should preserve held records through every effect-level retirement and replacement path', async () => {
@@ -1066,6 +1066,20 @@ describe('execution custody in turn records', () => {
     },
   );
 
+  it.each([
+    ['chatId', '../chat-1'],
+    ['chatId', 'chat 1'],
+    ['turnId', ''],
+  ])('should block a lease whose %s %j is not its kind rather than read its checkout as free', async (field, value) => {
+    const { actors, filesystem } = await fixture();
+    await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live') });
+    const corrupt = JSON.stringify({ ...key, checkoutId: exampleCheckoutId('live'), startedAt: 1, [field]: value });
+    await filesystem.writeFile(recordPath, corrupt);
+    await expect(actors.turns.leases()).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
+    await expect(actors.turns.retire(key)).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
+    expect(await filesystem.readFile(recordPath, 'utf8')).toBe(corrupt);
+  });
+
   it('should block corrupt JSON and retain valid legacy attempt and head normalization', async () => {
     const { actors, filesystem } = await fixture();
     await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live') });
@@ -1124,7 +1138,7 @@ describe('settling a turn', () => {
     await filesystem.writeFile('main.ts', 'export const size = 2;\n');
     const captured = await run<{ captureId: string }>(actors.turn.capture, {
       checkoutId: exampleCheckoutId('live'),
-      turnId: 'turn-1',
+      turnId: exampleTurnId('turn-1'),
     });
     const merged = await run<{ status: string }>(actors.turn.merge, {
       checkoutId: exampleCheckoutId('live'),
@@ -1157,7 +1171,7 @@ describe('settling a turn', () => {
     await filesystem.writeFile('main.ts', 'export const size = 2; // the turn\n');
     const captured = await run<{ captureId: string }>(actors.turn.capture, {
       checkoutId: exampleCheckoutId('live'),
-      turnId: 'turn-1',
+      turnId: exampleTurnId('turn-1'),
     });
     await filesystem.writeFile('main.ts', 'export const size = 3; // the workspace\n');
     const merged = await run<{ status: string }>(actors.turn.merge, {
@@ -1204,7 +1218,7 @@ describe('settling a turn', () => {
     await filesystem.writeFile('notes.md', 'the turn wrote this\n');
     const captured = await run<{ captureId: string }>(actors.turn.capture, {
       checkoutId: exampleCheckoutId('live'),
-      turnId: 'turn-1',
+      turnId: exampleTurnId('turn-1'),
     });
     await filesystem.unlink('notes.md');
 
@@ -1251,7 +1265,7 @@ describe('settling a turn', () => {
     await filesystem.writeFile('notes.md', 'the turn wrote this\n');
     const captured = await run<{ captureId: string }>(actors.turn.capture, {
       checkoutId: exampleCheckoutId('live'),
-      turnId: 'turn-1',
+      turnId: exampleTurnId('turn-1'),
     });
     await filesystem.unlink('notes.md');
 
@@ -1293,7 +1307,7 @@ describe('settling a turn', () => {
     await filesystem.writeFile('notes.md', 'the turn wrote this\n');
     const captured = await run<{ captureId: string }>(actors.turn.capture, {
       checkoutId: exampleCheckoutId('live'),
-      turnId: 'turn-1',
+      turnId: exampleTurnId('turn-1'),
     });
     await filesystem.unlink('notes.md');
     const merged = await run<{ status: string }>(actors.turn.merge, {
@@ -1319,7 +1333,7 @@ describe('settling a turn', () => {
       treeId: cut.treeId,
       parents: [],
       trigger: 'turn',
-      turn: { key: { runId: 'run-2', turnId: 'turn-2', chatId: 'chat-2', attempt: 1 }, turnCut: 'result' },
+      turn: { key: { runId: 'run-2', turnId: exampleTurnId('turn-2'), chatId: exampleChatId('chat-2'), attempt: 1 }, turnCut: 'result' },
       /* `writeLease` puts the minting turn's own run first; a second chat
        * holding the same checkout must not cost the revision its attribution. */
       leaseIds: ['run-2', 'run-1'],
@@ -1332,7 +1346,7 @@ describe('settling a turn', () => {
       runId: 'run-2',
       attempt: 1,
       turnCut: 'result',
-      turnId: 'turn-2',
+      turnId: exampleTurnId('turn-2'),
       heldRunIds: ['run-1'],
     });
   }, 30_000);
@@ -1348,7 +1362,7 @@ describe('settling a turn', () => {
       },
     });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    const key = { runId: 'run-2', turnId: 'turn-2', chatId: 'chat-2', attempt: 1 };
+    const key = { runId: 'run-2', turnId: exampleTurnId('turn-2'), chatId: exampleChatId('chat-2'), attempt: 1 };
     const mint = async (turnCut: 'base' | 'result', parents: readonly string[]): Promise<string> => {
       const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
         checkoutId: exampleCheckoutId('live'),
@@ -1374,7 +1388,7 @@ describe('settling a turn', () => {
       source: 'user',
       actor: person,
       turnCut: 'base',
-      turnId: 'turn-2',
+      turnId: exampleTurnId('turn-2'),
       capture: 'turn',
     });
     /* The result row is unchanged: the run's, for the person. */
@@ -1390,7 +1404,7 @@ describe('settling a turn', () => {
   it('titles a turn result by the request’s first line, shortened, and a base as an autosave', async () => {
     const { port, actors, filesystem } = await fixture({ 'main.ts': 'export const size = 1;\n' });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    const key = { runId: 'run-3', turnId: 'turn-3', chatId: 'chat-3', attempt: 1 };
+    const key = { runId: 'run-3', turnId: exampleTurnId('turn-3'), chatId: exampleChatId('chat-3'), attempt: 1 };
     let size = 1;
     const mint = async (turn: Readonly<{ turnCut: 'base' | 'result'; request?: string }>): Promise<string> => {
       size += 1;
@@ -1437,8 +1451,8 @@ describe('settling a turn', () => {
       '.tau/runs/run-tab.json',
       JSON.stringify({
         runId: 'run-tab',
-        turnId: 'turn-tab',
-        chatId: 'chat-tab',
+        turnId: exampleTurnId('turn-tab'),
+        chatId: exampleChatId('chat-tab'),
         checkoutId: exampleCheckoutId('live'),
         attempt: 0,
         startedAt: 1,
@@ -1456,7 +1470,7 @@ describe('settling a turn', () => {
 
     expect(written).toEqual({
       status: 'held',
-      heldBy: { runId: 'run-tab', turnId: 'turn-tab', chatId: 'chat-tab', attempt: 0 },
+      heldBy: { runId: 'run-tab', turnId: exampleTurnId('turn-tab'), chatId: exampleChatId('chat-tab'), attempt: 0 },
     });
   }, 30_000);
 
@@ -1477,7 +1491,7 @@ describe('settling a turn', () => {
     await filesystem.writeFile('notes', 'the turn wrote a file\n');
     const captured = await run<{ captureId: string }>(actors.turn.capture, {
       checkoutId: exampleCheckoutId('live'),
-      turnId: 'turn-1',
+      turnId: exampleTurnId('turn-1'),
     });
     await filesystem.unlink('notes');
     await filesystem.writeFile('notes/today.txt', 'the live tree wrote a directory\n');
@@ -2779,7 +2793,7 @@ describe('restore, through the machine that owns it', () => {
     });
     /* Another window's turn leases the checkout between the plan and the apply. */
     await run(actors.turn.writeLease, {
-      key: { runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 0 },
+      key: { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 0 },
       checkoutId: exampleCheckoutId('live'),
       headRevisionId: first.revisionId,
     });
@@ -2877,7 +2891,7 @@ describe('the checkout registry', () => {
     events.length = 0;
 
     await run(actors.turn.prepare, {
-      key: { turnId: 'turn-1', chatId: 'chat-1', runId: 'run-1', attempt: 0 },
+      key: { turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), runId: 'run-1', attempt: 0 },
       checkoutId: linked?.id,
     });
     expect(events).toEqual(['open:linked', 'close:linked', 'placed']);
@@ -2886,7 +2900,7 @@ describe('the checkout registry', () => {
     refuse = true;
     await expect(
       run(actors.turn.prepare, {
-        key: { turnId: 'turn-2', chatId: 'chat-1', runId: 'run-2', attempt: 0 },
+        key: { turnId: exampleTurnId('turn-2'), chatId: exampleChatId('chat-1'), runId: 'run-2', attempt: 0 },
         checkoutId: linked?.id,
       }),
     ).rejects.toThrow('candidate admission refused');
@@ -3182,7 +3196,7 @@ for (const actorSet of actorSets) {
 
       await context.filesystem.writeFile('main.ts', 'base\n');
       await run(context.actors.turn.writeLease, {
-        key: { runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 0 },
+        key: { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 0 },
         checkoutId: exampleCheckoutId('live'),
         headRevisionId: undefined,
       });
@@ -3194,7 +3208,7 @@ for (const actorSet of actorSets) {
       });
       expect(await context.filesystem.readFile('main.ts', 'utf8')).toBe('base\n');
       await run(context.actors.turn.retireLease, {
-        key: { runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 0 },
+        key: { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 0 },
         checkoutId: exampleCheckoutId('live'),
         outcome: 'finalized',
       });
@@ -3520,7 +3534,7 @@ for (const actorSet of actorSets) {
         remote: { 'main.ts': 'theirs\n' },
       });
       await run(context.actors.turn.writeLease, {
-        key: { runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 0 },
+        key: { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 0 },
         checkoutId: exampleCheckoutId('live'),
         headRevisionId: undefined,
       });
@@ -3705,7 +3719,7 @@ for (const actorSet of actorSets) {
     it('should leave a leased linked branch where it is (D87, rule 9)', async () => {
       const context = await linkedDivergence({ 'feature.ts': 'mine\n' });
       await run(context.actors.turn.writeLease, {
-        key: { runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 0 },
+        key: { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 0 },
         checkoutId: context.featureId,
         headRevisionId: undefined,
       });
@@ -4037,7 +4051,7 @@ describe('independent sync record failures', () => {
       port,
       filesystem,
       deviceId: recorderDevice,
-      chatId: 'chat-one',
+      chatId: exampleChatId('chat-one'),
       syncChats: true,
       ...recordedBy('ada'),
       now: 1,
@@ -5771,7 +5785,7 @@ for (const actorSet of actorSets) {
       );
       expect(listed.checkouts.find((checkout) => checkout.id === linked.id)?.branch).toBe(long);
       const onLong = await run<{ branch: string }>(actors.turn.prepare, {
-        key: { turnId: 'turn-long', chatId: 'chat-1', runId: 'run-long', attempt: 0 },
+        key: { turnId: exampleTurnId('turn-long'), chatId: exampleChatId('chat-1'), runId: 'run-long', attempt: 0 },
         checkoutId: linked.id,
       });
       expect(onLong.branch).toBe(long);
@@ -5784,7 +5798,7 @@ for (const actorSet of actorSets) {
       const onWipHead = await port.readHead();
       expect(onWipHead?.branch).toBe(wip);
       const onWip = await run<{ branch: string }>(actors.turn.prepare, {
-        key: { turnId: 'turn-wip', chatId: 'chat-1', runId: 'run-wip', attempt: 0 },
+        key: { turnId: exampleTurnId('turn-wip'), chatId: exampleChatId('chat-1'), runId: 'run-wip', attempt: 0 },
         checkoutId: undefined,
       });
       expect(onWip.branch).toBe(wip);
@@ -7046,8 +7060,8 @@ describe('the revision stream subscription (W5b; RV-W5b F3, F5, F9)', () => {
 
 describe('the fact a released turn publishes', () => {
   const released = {
-    turnId: 'turn-1',
-    chatId: 'chat-1',
+    turnId: exampleTurnId('turn-1'),
+    chatId: exampleChatId('chat-1'),
     runId: 'run-1',
     checkoutId: exampleCheckoutId('checkout-1'),
   } as const;

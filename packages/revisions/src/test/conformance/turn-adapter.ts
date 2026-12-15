@@ -24,14 +24,14 @@ import {
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { revisionId } from '#algorithms/index.js';
 import type { RevisionId } from '#algorithms/index.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId, exampleTurnId } from '#test/example-ids.js';
 
 /** A protocol action label, as `TurnProtocol.tla` writes `act`. */
 export type ActionLabel = readonly [string, ...Array<string | boolean>];
 
 export const portCodes = ['NONE', 'ENGINE_UNAVAILABLE'] as const;
 
-const key = { chatId: 'chat-1', turnId: 'turn-1', runId: 'run-1', attempt: 0 } as const;
+const key = { chatId: exampleChatId('chat-1'), turnId: exampleTurnId('turn-1'), runId: 'run-1', attempt: 0 } as const;
 
 /** A fresh attempt's input. */
 export const turnInput: TurnMachineInput = { key };

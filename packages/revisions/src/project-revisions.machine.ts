@@ -47,7 +47,7 @@ import type {
   RevisionConflictFacet,
   RevisionLine,
 } from '#project-revisions.types.js';
-import type { CheckoutId, RevisionBranchName, RevisionId, TreeId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId, RevisionBranchName, RevisionId, TreeId, TurnId } from '#revision-ids.types.js';
 
 /** What one checkout last reported about itself: the root's only source of its branch and head (RM-R5). @public */
 export type CheckoutStatusEntry = Readonly<{
@@ -218,8 +218,8 @@ export type ProjectRevisionsMachineEvent =
   | (Readonly<{ type: 'turnConflicted' }> & TurnSettlement)
   | (Readonly<{
       type: 'turnReleased';
-      turnId: string;
-      chatId: string;
+      turnId: TurnId;
+      chatId: ChatId;
       checkoutId: CheckoutId | undefined;
       runId: string;
       attempt: number;
@@ -258,7 +258,7 @@ export type ProjectRevisionsMachineEvent =
   | Readonly<{ type: 'addCheckout'; requestId: string; branch: string; from: string }>
   | Readonly<{ type: 'removeCheckout'; requestId: string; id: CheckoutId | undefined }>
   | Readonly<{ type: 'switch'; requestId: string; branch: string }>
-  | Readonly<{ type: 'followChat'; chatId: string }>
+  | Readonly<{ type: 'followChat'; chatId: ChatId }>
   | Readonly<{ type: 'pinTo'; checkoutId: CheckoutId }>
   /* The remote child's own verbs, routed through the root: a host holds the
    * root and nothing else (A38), so the Sync region's events arrive here. */
@@ -338,8 +338,8 @@ export type ProjectRevisionsMachineEmitted =
   | Readonly<{
       type: 'turnReleased';
       key: TurnAttemptKey;
-      turnId: string;
-      chatId: string;
+      turnId: TurnId;
+      chatId: ChatId;
       checkoutId: CheckoutId | undefined;
       runId: string;
       attempt: number;
@@ -395,8 +395,8 @@ export type ProjectRevisionsMachineEmitted =
   | Readonly<{
       type: 'turnRefused';
       key: TurnAttemptKey;
-      turnId: string;
-      chatId: string;
+      turnId: TurnId;
+      chatId: ChatId;
       runId: string;
       code: TurnFailureCode | 'TURN_ALREADY_LEASED' | undefined;
       reason: string;
@@ -763,7 +763,7 @@ const settleTurn = (context: ProjectRevisionsMachineContext, key: TurnAttemptKey
   withFact(context, key, { settled: true });
 
 const keyOf = (
-  event: Readonly<{ turnId: string; chatId: string; runId: string; attempt: number }>,
+  event: Readonly<{ turnId: TurnId; chatId: ChatId; runId: string; attempt: number }>,
 ): TurnAttemptKey => ({
   chatId: event.chatId,
   turnId: event.turnId,

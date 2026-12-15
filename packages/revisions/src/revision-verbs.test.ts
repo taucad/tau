@@ -27,6 +27,7 @@ import { recordedBy } from '#test/identity.js';
 import { generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
 import { treeIdSchema } from '@taucad/project-core/checkout-id';
 import { revisionBranchName } from '#revision-authority.js';
+import { exampleTurnId } from '#test/example-ids.js';
 
 /* Every commit object the browser leg reads goes through `readObject`. */
 const objectReads = vi.hoisted(() => ({ count: 0 }));
@@ -128,7 +129,7 @@ describe('revision verbs', () => {
   it('reads a turn base cut as the person’s and leaves the result the agent’s', async () => {
     const port = await openPort();
     await port.setHead(revisionBranchName('main'));
-    const turn = { runId: 'run-1', attempt: 1, turnId: 'u1', capture: 'turn', via: 'browser', createdAt } as const;
+    const turn = { runId: 'run-1', attempt: 1, turnId: exampleTurnId('u1'), capture: 'turn', via: 'browser', createdAt } as const;
     const ada = { kind: 'user', id: 'ada' } as const;
     const base = await port.writeRevision({
       parents: [],

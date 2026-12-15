@@ -36,13 +36,15 @@ import { createNativeGitRevisionPort } from '#native-git-port.js';
 import { isHostLocalRef, refPatternIsHostLocal } from '#remotes.js';
 import { startGitHttpBackend } from '#test/git-http-backend.js';
 import type { RevisionId } from '#algorithms/index.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
+import { exampleChatId } from '#test/example-ids.js';
 import type { RevisionPort } from '#revision-port.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
 
 const decoder = new TextDecoder();
 const projectId = 'project-chat-refs';
-const chatId = 'chat_one';
+const chatId = exampleChatId('chat_one');
 const actorId = 'actor-w17';
 const now = Date.UTC(2026, 8, 13, 6, 0, 0);
 
@@ -128,6 +130,13 @@ describe('chat ref naming', () => {
     expect(chatIdOfRef(`refs/remotes/tau/tau/chats/${chatId}`)).toBe(chatId);
     expect(chatIdOfRef('refs/heads/main')).toBeUndefined();
     expect(chatIdOfRef('refs/tau/evidence/abc')).toBeUndefined();
+  });
+
+  /* Git admits ref names a chat id refuses; such a ref names no chat, so it is set aside and every other ref reads. */
+  it('reads no chat from a chat ref whose name is not a chat id', () => {
+    expect(chatIdOfRef('refs/tau/chats/chat@one')).toBeUndefined();
+    expect(chatIdOfRef('refs/remotes/tau/tau/chats/chat+one')).toBeUndefined();
+    expect(chatIdOfRef(`refs/tau/chats/${'c'.repeat(129)}`)).toBeUndefined();
   });
 
   /* What the projection writes, and what the registry says about it: the watch
@@ -231,7 +240,7 @@ describe.each([
   });
 
   it.runIf(enabled)('writes nothing at all when Sync chats is off', async () => {
-    const offChat = 'chat_files_only';
+    const offChat = exampleChatId('chat_files_only');
     await writeChatFiles(harness.checkout, { 'chat.json': '{"id":"chat_files_only"}' }, offChat);
     const refused = await writeChatRef({
       port: harness.port,
@@ -248,7 +257,7 @@ describe.each([
 
   it.runIf(enabled)('writes no ref for a chat whose only log is empty', async () => {
     /* What the desktop registration probe left behind: a log opened, never written. */
-    const emptyChat = '00000000-0000-4000-8000-000000000000';
+    const emptyChat = exampleChatId('00000000-0000-4000-8000-000000000000');
     await writeChatFiles(harness.checkout, { 'events.jsonl': '', [chatSegmentPath('device-b')]: '' }, emptyChat);
     const written = await writeChatRef({
       port: harness.port,
@@ -269,7 +278,7 @@ describe.each([
   });
 
   it.runIf(enabled)('adopts a fetched head that already holds everything its own orphan chain has', async () => {
-    const adoptedChat = 'chat_adopted';
+    const adoptedChat = exampleChatId('chat_adopted');
     await writeChatFiles(
       harness.checkout,
       { 'chat.json': '{"id":"chat_adopted"}', 'events.jsonl': '{"leaderEpoch":"e1","sequence":0}\n' },
@@ -353,7 +362,7 @@ describe.each([
    * a clock that went back only shortens it, and one that jumped ahead adds one capped gap.
    */
   it.runIf(enabled)('records how long pulls found each other device’s segment as it is', async () => {
-    const id = `pulled_${_engine}`;
+    const id = exampleChatId(`pulled_${_engine}`);
     const first = '{"leaderEpoch":"a","sequence":0}\n';
     const commit = await harness.port.writeRevision({
       parents: [],
@@ -436,7 +445,7 @@ describe.each([
   });
 
   it.runIf(enabled)('never truncates a compatible foreign segment and rejects divergent bytes', async () => {
-    const id = `append_${_engine}`;
+    const id = exampleChatId(`append_${_engine}`);
     const old = await harness.port.writeRevision({
       parents: [],
       tree: new ImmutableRevisionTree([['events/device-a.jsonl', '{"leaderEpoch":"a","sequence":0}\n']]),
@@ -493,7 +502,7 @@ describe.each([
   });
 
   it.runIf(enabled)('applies remote-only metadata changes and preserves conflicting local edits', async () => {
-    const id = `metadata_${_engine}`;
+    const id = exampleChatId(`metadata_${_engine}`);
     const first = await harness.port.writeRevision({
       parents: [],
       tree: new ImmutableRevisionTree([['chat.json', '{"name":"First"}']]),
@@ -534,7 +543,7 @@ describe.each([
   /* CH1: two devices that each only sent a turn diverge in `updatedAt` and
    * `recencyAt`, which must merge, and must never withhold the other log. */
   const twoSidedRecord = async (
-    id: string,
+    id: ChatId,
     records: Readonly<Record<'base' | 'incoming' | 'local', Record<string, unknown>>>,
   ): Promise<Readonly<{ target: FileSystemProvider; project: () => ReturnType<typeof projectChats> }>> => {
     const base = await harness.port.writeRevision({
@@ -567,7 +576,7 @@ describe.each([
   };
 
   it.runIf(enabled)('converges independent permanent deletions without resurrecting the chat', async () => {
-    const id = `purged_${_engine}`;
+    const id = exampleChatId(`purged_${_engine}`);
     const { target, project } = await twoSidedRecord(id, {
       base: { id, name: 'Chat', createdAt: 1, updatedAt: 10, deletedAt: 5 },
       incoming: { id, name: 'Chat', createdAt: 1, updatedAt: 20, deletedAt: 5, purgedAt: 20 },
@@ -605,7 +614,7 @@ describe.each([
     return revisionId(written.commitId);
   };
 
-  const chatEntries = async (target: FileSystemProvider, id: string): Promise<readonly string[]> => {
+  const chatEntries = async (target: FileSystemProvider, id: ChatId): Promise<readonly string[]> => {
     const list = async (path: string): Promise<string[]> => {
       try {
         const names = await target.readdir(`${chatRecordsPath(id)}${path}`);
@@ -625,7 +634,7 @@ describe.each([
   };
 
   it.runIf(enabled)('removes this device’s logs and attachments when a purged record arrives', async () => {
-    const id = `purge_arrives_${_engine}`;
+    const id = exampleChatId(`purge_arrives_${_engine}`);
     const target = await createMemoryProvider();
     await writeChatFiles(
       target,
@@ -675,7 +684,7 @@ describe.each([
   it.runIf(enabled)(
     'never writes a purged chat’s logs or attachments back from a head that still has them',
     async () => {
-      const id = `purge_stays_${_engine}`;
+      const id = exampleChatId(`purge_stays_${_engine}`);
       const target = await createMemoryProvider();
       await writeChatFiles(
         target,
@@ -710,7 +719,7 @@ describe.each([
   );
 
   it.runIf(enabled)('lets a purge win over a record conflict on another field', async () => {
-    const id = `purge_conflict_${_engine}`;
+    const id = exampleChatId(`purge_conflict_${_engine}`);
     const { target, project } = await twoSidedRecord(id, {
       base: { id, name: 'Chat', updatedAt: 10, deletedAt: 5 },
       incoming: {
@@ -733,7 +742,7 @@ describe.each([
   });
 
   it.runIf(enabled)('records a purged chat as its record alone, whatever the base tree carried', async () => {
-    const id = `purge_records_${_engine}`;
+    const id = exampleChatId(`purge_records_${_engine}`);
     const purged = {
       id,
       name: 'Chat',
@@ -769,7 +778,7 @@ describe.each([
   });
 
   it.runIf(enabled)('keeps a fetched purge when this device replays a live record onto it', async () => {
-    const id = `purge_onto_${_engine}`;
+    const id = exampleChatId(`purge_onto_${_engine}`);
     const purged = {
       id,
       name: 'Chat',
@@ -811,7 +820,7 @@ describe.each([
   });
 
   it.runIf(enabled)('merges timestamps both devices moved and writes the other device’s log (CH1 a)', async () => {
-    const id = `timestamps_${_engine}`;
+    const id = exampleChatId(`timestamps_${_engine}`);
     const { target, project } = await twoSidedRecord(id, {
       base: { id, name: 'Chat', createdAt: 1, updatedAt: 10, recencyAt: 10 },
       incoming: { id, name: 'Chat', createdAt: 1, updatedAt: 20, recencyAt: 15 },
@@ -833,7 +842,7 @@ describe.each([
   it.runIf(enabled)(
     'writes the other device’s log even when both renamed the chat, and reports the rename (CH1 b)',
     async () => {
-      const id = `renamed_${_engine}`;
+      const id = exampleChatId(`renamed_${_engine}`);
       const { target, project } = await twoSidedRecord(id, {
         base: { id, name: 'Chat', updatedAt: 10 },
         incoming: { id, name: 'Remote name', updatedAt: 20 },
@@ -851,7 +860,7 @@ describe.each([
 
   /* RV-W7 #3: `checkoutId` and `error` are this device's alone. */
   it.runIf(enabled)('keeps this device’s checkoutId when only the other side changed it', async () => {
-    const id = `checkout_${_engine}`;
+    const id = exampleChatId(`checkout_${_engine}`);
     const { target, project } = await twoSidedRecord(id, {
       base: { id, name: 'Chat', checkoutId: 'mine' },
       incoming: { id, name: 'Chat', checkoutId: 'theirs', error: 'their failure' },
@@ -868,7 +877,7 @@ describe.each([
   });
 
   it.runIf(enabled)('never records checkoutId or error into the chat ref', async () => {
-    const id = `untravelled_${_engine}`;
+    const id = exampleChatId(`untravelled_${_engine}`);
     await writeChatFiles(
       harness.checkout,
       { 'chat.json': JSON.stringify({ id, name: 'Chat', checkoutId: 'mine', error: 'failed here' }) },
@@ -894,7 +903,7 @@ describe.each([
     const base = { id: 'x', name: 'Chat', createdAt: 1, updatedAt: 10, recencyAt: 10, activeKernel: { b: 1, a: 2 } };
     const a = { ...base, updatedAt: 20, recencyAt: 12, activeKernel: { a: 2, b: 1 }, zeta: true };
     const b = { ...base, updatedAt: 15, recencyAt: 18, pinned: true };
-    const merged = async (id: string, local: Record<string, unknown>, incoming: Record<string, unknown>) => {
+    const merged = async (id: ChatId, local: Record<string, unknown>, incoming: Record<string, unknown>) => {
       const { target, project } = await twoSidedRecord(id, {
         base: { ...base, id },
         incoming: { ...incoming, id },
@@ -904,8 +913,8 @@ describe.each([
       return readChatFile(target, 'chat.json', id);
     };
 
-    const ab = await merged(`symmetric_${_engine}`, a, b);
-    const ba = await merged(`symmetric_${_engine}`, b, a);
+    const ab = await merged(exampleChatId(`symmetric_${_engine}`), a, b);
+    const ba = await merged(exampleChatId(`symmetric_${_engine}`), b, a);
 
     expect(ab).toBeDefined();
     expect(ab).toBe(ba);
@@ -915,7 +924,7 @@ describe.each([
   /* EQ10 ruling: a chat continued across a sign-in holds the same lines under
    * both forms' segments — accepted, since the person continued the same chat. */
   it.runIf(enabled)('keeps the earlier form’s segment beside the new one after a sign-in', async () => {
-    const id = `signin_${_engine}`;
+    const id = exampleChatId(`signin_${_engine}`);
     await writeChatFiles(harness.checkout, { 'chat.json': '{"name":"Chat"}', 'events.jsonl': 'A0\n' }, id);
     const signedOut = {
       port: harness.port,
@@ -940,7 +949,7 @@ describe.each([
   });
 
   it.runIf(enabled)('keeps a local metadata edit when the fetch brings back this device’s own ref (D40)', async () => {
-    const id = `echo_${_engine}`;
+    const id = exampleChatId(`echo_${_engine}`);
     await writeChatFiles(harness.checkout, { 'chat.json': '{"name":"Pushed"}' }, id);
     const pushed = await writeChatRef({
       port: harness.port,
@@ -1000,8 +1009,8 @@ describe.each([
 
   it.runIf(enabled)('rejects a malformed chat tree before changing any local record', async () => {
     const target = await createMemoryProvider();
-    await target.writeFile(`${chatRecordsPath('malformed')}/chat.json`, '{"name":"local"}');
-    await target.writeFile(`${chatRecordsPath('malformed')}/events.jsonl`, 'local live log\n');
+    await target.writeFile(`${chatRecordsPath(exampleChatId('malformed'))}/chat.json`, '{"name":"local"}');
+    await target.writeFile(`${chatRecordsPath(exampleChatId('malformed'))}/events.jsonl`, 'local live log\n');
     const malicious = await harness.port.writeRevision({
       parents: [],
       tree: new ImmutableRevisionTree([
@@ -1018,19 +1027,19 @@ describe.each([
         port: harness.port,
         filesystem: target,
         deviceId: 'device-b',
-        refs: [{ name: chatRefName('malformed'), head: revisionId(malicious.commitId) }],
+        refs: [{ name: chatRefName(exampleChatId('malformed')), head: revisionId(malicious.commitId) }],
       }),
     ).rejects.toMatchObject({ code: 'UNSUPPORTED_OPERATION' });
-    expect(await readChatFile(target, 'chat.json', 'malformed')).toBe('{"name":"local"}');
-    expect(await readChatFile(target, 'events.jsonl', 'malformed')).toBe('local live log\n');
-    expect(await readChatFile(target, chatSegmentPath('device-a'), 'malformed')).toBeUndefined();
+    expect(await readChatFile(target, 'chat.json', exampleChatId('malformed'))).toBe('{"name":"local"}');
+    expect(await readChatFile(target, 'events.jsonl', exampleChatId('malformed'))).toBe('local live log\n');
+    expect(await readChatFile(target, chatSegmentPath('device-a'), exampleChatId('malformed'))).toBeUndefined();
   });
 
   /* One entry family was widened, not the tree: an attachment is admitted only
    * when it is content-addressed under `attachments/`, and everything else is
    * still refused before a byte is written (Finding 11). */
   it.runIf(enabled)('admits content-addressed attachments and refuses every other sibling', async () => {
-    const id = `attachments_${_engine}`;
+    const id = exampleChatId(`attachments_${_engine}`);
     const carried = await harness.port.writeRevision({
       parents: [],
       tree: new ImmutableRevisionTree([
@@ -1072,7 +1081,7 @@ describe.each([
           port: harness.port,
           filesystem: await createMemoryProvider(),
           deviceId: 'device-b',
-          refs: [{ name: chatRefName(`${id}_refused`), head: revisionId(written.commitId) }],
+          refs: [{ name: chatRefName(exampleChatId(`${id}_refused`)), head: revisionId(written.commitId) }],
         }),
         `expected ${path} to be refused`,
       ).rejects.toMatchObject({ code: 'UNSUPPORTED_OPERATION' });
@@ -1101,7 +1110,7 @@ describe.each([
   it.runIf(enabled)(
     'keeps newer projected segments and local metadata when recording from a stale parent',
     async () => {
-      const staleChat = `stale_${_engine}`;
+      const staleChat = exampleChatId(`stale_${_engine}`);
       const old = await harness.port.writeRevision({
         parents: [],
         tree: new ImmutableRevisionTree([
@@ -1238,7 +1247,7 @@ describe.each([
 });
 
 describe.runIf(gitToolchainOnPath)('two devices, two stores, one remote', () => {
-  const sharedChatId = 'chat_two_devices';
+  const sharedChatId = exampleChatId('chat_two_devices');
   let root: string;
   let remote: Awaited<ReturnType<typeof startGitHttpBackend>>;
   let deviceA: Harness;
@@ -1370,7 +1379,7 @@ describe.runIf(gitToolchainOnPath)('two devices, two stores, one remote', () => 
    * fetched head whenever the local chain does not already hold it.
    */
   it('builds on the fetched head, never a root chain, for a chat this device received', async () => {
-    const receivedId = 'chat_received';
+    const receivedId = exampleChatId('chat_received');
     const writeReceived = async (harness: Harness, deviceId: string): ReturnType<typeof writeChatRef> =>
       writeChatRef({
         port: harness.port,
@@ -1518,7 +1527,7 @@ describe.runIf(gitToolchainOnPath)('two devices, two stores, one remote', () => 
    * fetch never bring any of them back.
    */
   it('removes the chat’s bytes on the other device and keeps them gone', async () => {
-    const purgedId = 'chat_purged_two_devices';
+    const purgedId = exampleChatId('chat_purged_two_devices');
     const writePurgedOn = async (harness: Harness, deviceId: string): ReturnType<typeof writeChatRef> =>
       writeChatRef({
         port: harness.port,

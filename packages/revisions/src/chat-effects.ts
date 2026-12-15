@@ -21,6 +21,8 @@ import type {
   RevisionPushSession,
 } from '#revision-port.js';
 import type { SyncRefOutcome } from '#sync.types.js';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { RevisionActorsOptions, RevisionFileSystem } from '#revision-effects.types.js';
 
 /**
@@ -109,7 +111,7 @@ export const createChatEffects = (
   ) => readonly SyncRefOutcome[];
   replayRejectedChat: (
     input: Readonly<{
-      chatId: string;
+      chatId: ChatId;
       name: string;
       remote: string;
       repositoryUrl?: string;
@@ -177,13 +179,22 @@ export const createChatEffects = (
       return [];
     }
     const person = identity.resolve({ runId: undefined, trigger: 'save' });
-    const chats = await (async (): Promise<readonly string[]> => {
+    const entries = await (async (): Promise<readonly string[]> => {
       try {
         return await context.filesystem.readdir('.tau/chats');
       } catch {
         return [];
       }
     })();
+    /* A directory whose name is not a chat id is no chat: it is set aside, unrecorded, and every other chat records. */
+    const chats = entries.flatMap((entry): ChatId[] => {
+      const parsed = chatIdSchema.safeParse(entry);
+      if (parsed.success) {
+        return [parsed.data];
+      }
+      console.warn(`[revisions] .tau/chats/${entry} is not named by a chat id; it is not recorded.`);
+      return [];
+    });
     return Promise.all(
       chats.map(async (chatId): Promise<SyncRefOutcome> => {
         const name = chatRefName(chatId);
@@ -416,7 +427,7 @@ export const createChatEffects = (
    */
   const replayRejectedChat = async (
     input: Readonly<{
-      chatId: string;
+      chatId: ChatId;
       name: string;
       remote: string;
       repositoryUrl?: string;
@@ -450,7 +461,7 @@ export const createChatEffects = (
     input.signal?.throwIfAborted();
     const fetched = await port.fetch({ remote: input.remote, refs: [input.name], signal: input.signal });
     input.signal?.throwIfAborted();
-    const written: string[] = [];
+    const written: ChatId[] = [];
     try {
       await projectChats({ ...context, refs: fetched.refs, onWritten: (id) => written.push(id) });
     } finally {

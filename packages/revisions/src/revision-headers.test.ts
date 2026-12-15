@@ -20,6 +20,7 @@ import {
   unrecordedAuthorOf,
 } from '#revision-headers.js';
 import type { RevisionCommitAuthor, RevisionTrailer } from '#revision-headers.js';
+import { exampleTurnId } from '#test/example-ids.js';
 
 const createdAt = Date.UTC(2026, 10, 11, 9, 30, 0);
 const person = { kind: 'user', id: 'usr_ada', name: 'Ada Lovelace' } as const;
@@ -78,7 +79,7 @@ describe('the commit trailer, version 2 (B1)', () => {
         actor,
         capture,
         via: 'browser',
-        ...(actor.kind === 'agent' ? { runId: actor.runId, attempt: 0, turnCut: 'result', turnId: 'turn-1' } : {}),
+        ...(actor.kind === 'agent' ? { runId: actor.runId, attempt: 0, turnCut: 'result', turnId: exampleTurnId('turn-1') } : {}),
         createdAt,
       };
 
@@ -173,6 +174,13 @@ describe('the commit trailer, version 2 (B1)', () => {
     it('reads an identity with an empty id as a commit Tau did not record', () => {
       const record = written();
       const provenance = { ...(record['provenance'] as Record<string, unknown>), actor: { kind: 'user', id: '' } };
+
+      expect(parseRevisionCommitMessage(messageWith({ ...record, provenance }))).toBeUndefined();
+    });
+
+    it('reads a record whose turn is not a turn id as a commit Tau did not record', () => {
+      const record = written();
+      const provenance = { ...(record['provenance'] as Record<string, unknown>), turnId: '' };
 
       expect(parseRevisionCommitMessage(messageWith({ ...record, provenance }))).toBeUndefined();
     });

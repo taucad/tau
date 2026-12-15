@@ -62,7 +62,7 @@ import type { RevisionStreamHandlers } from '#revision-stream.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 /** Exercise the two owned effects when this fixture inspects optional records directly. */
@@ -80,7 +80,7 @@ const fetchRecords = async (actors: RevisionActors) => {
 
 const projectId = 'proj_123456789012345678901';
 const author = { name: 'Tau', email: 'tau@example.com' };
-const chatId = 'c1';
+const chatId = exampleChatId('c1');
 const chatRef = `refs/tau/chats/${chatId}`;
 const mainRef = 'refs/heads/main';
 const syncQueuePath = '.git/sync-pending';
@@ -852,8 +852,8 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
   it('row 7: a successful chat projection notifies even when a sibling fails, and retry keeps both', async () => {
     const remoteRoot = await temporaryRoot('remote-partial-chat');
     const remote = await startGitHttpBackend({ root: remoteRoot });
-    const firstChatId = 'chat-a';
-    const secondChatId = 'chat-b';
+    const firstChatId = exampleChatId('chat-a');
+    const secondChatId = exampleChatId('chat-b');
     try {
       const one = await device({
         leg,
@@ -2285,7 +2285,7 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       ].join('\n'),
     );
     await chmod(preReceive, 0o755);
-    const emptyChatId = '00000000-0000-4000-8000-000000000000';
+    const emptyChatId = exampleChatId('00000000-0000-4000-8000-000000000000');
     const emptyChatRef = chatRefName(emptyChatId);
     try {
       const one = await device({

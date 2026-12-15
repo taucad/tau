@@ -37,7 +37,7 @@ import type { TurnAnnouncement, TurnFailureCode } from '#turn.machine.js';
 import type { TurnAttemptKey } from '#turn.types.js';
 import type { RevisionId } from '#algorithms/index.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
-import type { CheckoutId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
 
 type Attempted<Row> = Row & Readonly<{ attempt: number }>;
 type SettlementRow =
@@ -96,13 +96,13 @@ export type TurnPlacementAdapter<Tools> = Readonly<{
   ) => Promise<Answer<Nothing, 'TURN_UNKNOWN' | 'CUT_FAILED' | 'LEASE_HELD_ELSEWHERE' | Fenced>>;
   abandon: (input: Request) => Promise<Answer<Nothing, 'TURN_UNKNOWN' | Fenced>>;
   reconcile: (
-    input: Readonly<{ requestId: string; chatId?: string | undefined }>,
+    input: Readonly<{ requestId: string; chatId?: ChatId | undefined }>,
   ) => Promise<Answer<Readonly<{ held: readonly Held[] }>, 'REVISIONS_UNAVAILABLE' | Fenced>>;
   settlements: (input: Readonly<{ signal: AbortSignal }>) => AsyncIterable<Fact>;
   acknowledge: (input: Request) => Promise<Answer<Nothing, 'LEASE_HELD_ELSEWHERE' | 'REVISIONS_BUSY' | Fenced>>;
   /** Record a chat's ref now, after its host wrote a live run's heartbeat (XD3). */
   publish: (
-    input: Readonly<{ requestId: string; chatId: string }>,
+    input: Readonly<{ requestId: string; chatId: ChatId }>,
   ) => Promise<Answer<Nothing, Fenced | 'CHAT_NOT_SHARED'>>;
   /**
    * Pull the project's remote now (XD3): another device's run on a chat has been quiet here a while, and only pulls can
@@ -110,7 +110,7 @@ export type TurnPlacementAdapter<Tools> = Readonly<{
    * `CHAT_NOT_SHARED` where this device cannot pull the chat (round 27): no remote, chat sync off, or no record identity.
    */
   pull: (
-    input: Readonly<{ requestId: string; chatId: string }>,
+    input: Readonly<{ requestId: string; chatId?: ChatId | undefined }>,
   ) => Promise<Answer<Nothing, Fenced | 'CHAT_NOT_SHARED'>>;
   /**
    * End this session (TS-R6): its later requests are refused `SESSION_FENCED`, its tools are revoked once their
@@ -203,8 +203,8 @@ export type TurnAdmissionActivityMeter = Readonly<{
  */
 export type TurnAdmissionTiming = Readonly<{
   requestId: string;
-  chatId: string;
-  turnId: string;
+  chatId: ChatId;
+  turnId: TurnId;
   runId: string;
   attempt: number;
   /** How the admission was answered; `failed` when it threw. */
@@ -755,7 +755,7 @@ export const createTurnPlacementPort = <Tools>(
   };
 
   /* TS-R12: the chat record's checkout, when the person named none; unreadable is none, and the root takes the live one. */
-  const recordedCheckout = async (chatId: string): Promise<CheckoutId | undefined> => {
+  const recordedCheckout = async (chatId: ChatId): Promise<CheckoutId | undefined> => {
     try {
       await registryAnswered();
       const live = actor.getSnapshot().context.liveCheckoutId;

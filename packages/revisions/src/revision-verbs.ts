@@ -26,6 +26,7 @@ import type { RevisionDiffEntry, RevisionLogEntry, RevisionPort } from '#revisio
 import { generatedSetupPaths } from '#workspace-config.js';
 import { startReadingOf } from '#start-version.js';
 import type { StartReading } from '#start-version.js';
+import type { TurnId } from '@taucad/project-core/chat-history-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
 
 /** One named version on a row: its name and its number, `V<n>` (B6). @public */
@@ -79,7 +80,7 @@ export type RevisionRow = Readonly<{
   summary: string;
   conflicted: boolean;
   /** Stable user-message id of the turn this revision recorded, when a turn did. */
-  turnId: string | undefined;
+  turnId: TurnId | undefined;
   /**
    * Named versions pointing at this revision, by name (S31, A21).
    *

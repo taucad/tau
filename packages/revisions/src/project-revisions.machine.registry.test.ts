@@ -33,7 +33,7 @@ import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
 import { revisionId } from '#algorithms/index.js';
-import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 const flush = async (): Promise<void> => {
@@ -144,7 +144,7 @@ const readyRegistry = async (harness: Harness, checkouts: readonly CheckoutRecor
   await flush();
 };
 
-const key = { chatId: 'chat-1', turnId: 'turn-1', runId: 'run-1', attempt: 0 } as const;
+const key = { chatId: exampleChatId('chat-1'), turnId: exampleTurnId('turn-1'), runId: 'run-1', attempt: 0 } as const;
 
 /** The view the page reads: status first, then the registry (RM-R5). */
 const viewOfLive = (harness: Harness) => selectRevisionStatus(harness.actor.getSnapshot());

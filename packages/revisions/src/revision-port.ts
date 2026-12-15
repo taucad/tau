@@ -26,6 +26,7 @@ import type {
 } from '#algorithms/revision-comparison.js';
 import type { ObjectFormat } from '#object-hash.js';
 import type { RevisionCommitAuthor } from '#revision-headers.js';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
 /** Which of the two remote kinds a project's remote is. @public */
 export type RemoteKind = 'tau' | 'git';
@@ -521,7 +522,7 @@ export type CheckoutRecord = Readonly<Omit<Checkout, 'baseRevisionId'>> &
      * come from `.tau/runs/*.json` like every other lease fact, so a host that
      * rehydrates from records alone rebuilds them (I3; W7 review R9).
      */
-    leaseChatIds: readonly string[];
+    leaseChatIds: readonly ChatId[];
     /** Set when the host's policy would offer this checkout for removal (A25). */
     removable?: boolean;
   }>;

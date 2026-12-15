@@ -1,3 +1,4 @@
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 import { z } from 'zod';
 
 /**
@@ -64,7 +65,9 @@ export const revisionViaSchema = z.enum(['browser', 'desktop', 'cli', 'serve', '
 
 /**
  * A revision's provenance, version 2 (blueprint B1): identity, capture and leg
- * required. There is no version 1 reader (I7).
+ * required. There is no version 1 reader (I7). Its turn is a turn id
+ * (`@taucad/project-core/chat-history-id`): a record naming a turn that is not one
+ * does not parse, like any other malformed field.
  *
  * @public
  */
@@ -77,7 +80,7 @@ export const revisionProvenanceSchema = z.object({
   attempt: z.number().optional(),
   turnCut: z.enum(['base', 'result']).optional(),
   heldRunIds: z.array(z.string()).optional(),
-  turnId: z.string().optional(),
+  turnId: turnIdSchema.optional(),
   restoredFrom: z.string().optional(),
   createdAt: z.number(),
 });

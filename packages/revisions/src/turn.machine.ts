@@ -36,7 +36,7 @@ import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionPortErrorCode } from '#revision-port.js';
 import type { TurnAttemptKey, TurnCut, TurnLease } from '#turn.types.js';
-import type { CheckoutId, RevisionId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId, RevisionId, TurnId } from '#revision-ids.types.js';
 
 /**
  * How many times a turn looks for its result and re-cuts after losing the head's compare-and-swap (D24).
@@ -148,8 +148,8 @@ export type TurnMachineEvent =
 
 /** The host-attested settlement of one turn (A4). @public */
 export type TurnSettlement = Readonly<{
-  turnId: string;
-  chatId: string;
+  turnId: TurnId;
+  chatId: ChatId;
   checkoutId: CheckoutId | undefined;
   /** This turn's own lease, the only one its settlement may retire. */
   runId: string;
@@ -186,8 +186,8 @@ export type TurnAnnouncement =
   | Readonly<{
       type: 'turnReleased';
       key: TurnAttemptKey;
-      turnId: string;
-      chatId: string;
+      turnId: TurnId;
+      chatId: ChatId;
       runId: string;
       attempt: number;
       checkoutId: CheckoutId | undefined;
@@ -253,7 +253,7 @@ export type TurnRetireLeaseActorInput = Readonly<{
 export type TurnLeaseActorInput = Readonly<{ checkoutId: CheckoutId | undefined; runId: string }>;
 
 /** Input of the injected `capture` actor. @public */
-export type TurnCaptureActorInput = Readonly<{ checkoutId: CheckoutId | undefined; turnId: string }>;
+export type TurnCaptureActorInput = Readonly<{ checkoutId: CheckoutId | undefined; turnId: TurnId }>;
 
 /** Outcome of applying the captured turn tree to its checkout. @public */
 export type TurnMergeActorOutput = Readonly<{

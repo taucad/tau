@@ -290,9 +290,11 @@ import {
   serializeCompareRecord,
 } from '#compare-record.js';
 import type { CompareObservation, CompareReading, CompareRecord } from '#compare-record.js';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
-import type { CheckoutId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
 
 /**
  * What a capture asks of the head it inherits modes from: each path's mode and whether the head tracks it.
@@ -361,9 +363,9 @@ export type TurnLease = TurnLeaseRecord;
 export type TurnFinalizedEvent = Readonly<{
   type: 'turn.finalized';
   /** The client's own stable user-message id for the turn. */
-  turnId: string;
+  turnId: TurnId;
   runId: string;
-  chatId: string;
+  chatId: ChatId;
   projectId: string;
   checkoutId: CheckoutId | undefined;
   /** Absent when the turn changed nothing, so nothing was minted (I5). */
@@ -381,18 +383,18 @@ export type TurnFinalizedEvent = Readonly<{
 /** A turn whose writes could not be merged into the checkout it ran on. @public */
 export type TurnConflictedEvent = Readonly<{
   type: 'turn.conflicted';
-  turnId: string;
+  turnId: TurnId;
   runId: string;
-  chatId: string;
+  chatId: ChatId;
   checkoutId: CheckoutId | undefined;
 }>;
 
 /** A turn that ran and ended without a revision: no outcome is silent. @public */
 export type TurnFailedEvent = Readonly<{
   type: 'turn.failed';
-  turnId: string;
+  turnId: TurnId;
   runId: string;
-  chatId: string;
+  chatId: ChatId;
   checkoutId: CheckoutId | undefined;
   /** The diagnostic a console reads. Never shown to a person (Rule 1, E5). */
   reason: string;
@@ -514,8 +516,8 @@ export type ProjectRevisionsActor = ReturnType<typeof createActor<ReturnType<typ
  */
 export const describeTurnRelease = (
   event: Readonly<{
-    turnId: string;
-    chatId: string;
+    turnId: TurnId;
+    chatId: ChatId;
     runId: string;
     checkoutId: CheckoutId | undefined;
     outcome: TurnOutcome;
@@ -984,6 +986,29 @@ const transferControls = new WeakMap<RevisionActors | ProjectRevisionsActor, Tra
 const nonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 
 /*
+ * A lease record's ids, each parsed as its kind. A head that is not a revision id, a checkout that is not a checkout
+ * id, or a chat or turn that is not its kind makes the record malformed, like any other field: the listing refuses
+ * rather than reading the checkout as free (I7).
+ */
+const parseLeaseIds = (
+  stored: Readonly<{ headRevisionId: unknown; checkoutId: unknown; chatId: unknown; turnId: unknown }>,
+): Pick<TurnLease, 'checkoutId' | 'chatId' | 'turnId' | 'headRevisionId'> | undefined => {
+  const head = stored.headRevisionId === undefined ? undefined : revisionIdSchema.safeParse(stored.headRevisionId);
+  const checkout = checkoutIdSchema.safeParse(stored.checkoutId);
+  const chat = chatIdSchema.safeParse(stored.chatId);
+  const turn = turnIdSchema.safeParse(stored.turnId);
+  if (head?.success === false || !checkout.success || !chat.success || !turn.success) {
+    return undefined;
+  }
+  return {
+    checkoutId: checkout.data,
+    chatId: chat.data,
+    turnId: turn.data,
+    ...(head === undefined ? {} : { headRevisionId: head.data }),
+  };
+};
+
+/*
  * One lease record, strictly. A record written before W5 names no attempt (read as 0) and calls its head
  * `baseRevisionId` (W8 TS-Q5); one written before W8 still carries the retired `authorityEpoch`, which nothing reads.
  * Anything else malformed, including execution custody, answers `undefined`: a corrupt record is never evidence that
@@ -1017,11 +1042,8 @@ const parseLeaseRecord = (name: string, text: string): TurnLease | undefined => 
   ) {
     return undefined;
   }
-  /* A head that is not a revision id, or a checkout that is not a checkout id, makes the record malformed, like any
-   * other field. */
-  const head = headRevisionId === undefined ? undefined : revisionIdSchema.safeParse(headRevisionId);
-  const checkout = checkoutIdSchema.safeParse(checkoutId);
-  if (head?.success === false || !checkout.success) {
+  const ids = parseLeaseIds({ headRevisionId, checkoutId, chatId, turnId });
+  if (ids === undefined) {
     return undefined;
   }
   let executions: readonly string[] | undefined;
@@ -1035,12 +1057,12 @@ const parseLeaseRecord = (name: string, text: string): TurnLease | undefined => 
   }
   return Object.freeze({
     runId,
-    turnId,
-    chatId,
-    checkoutId: checkout.data,
+    turnId: ids.turnId,
+    chatId: ids.chatId,
+    checkoutId: ids.checkoutId,
     attempt,
     startedAt,
-    ...(head === undefined ? {} : { headRevisionId: head.data }),
+    ...(ids.headRevisionId === undefined ? {} : { headRevisionId: ids.headRevisionId }),
     ...(holder === undefined ? {} : { holder }),
     ...(executions === undefined ? {} : { executionIds: executions }),
   });
@@ -8272,7 +8294,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
               recordTasks.push(async (): Promise<SyncRefOutcome> => {
                 /* Every chat whose files changed is announced, a conflicted record
                  * included: its segments were written (RV-W7 #5). */
-                const written: string[] = [];
+                const written: ChatId[] = [];
                 try {
                   const projected = await projectChats({
                     ...context,

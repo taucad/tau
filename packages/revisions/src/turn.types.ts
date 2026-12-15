@@ -1,5 +1,5 @@
 import type { RevisionId } from '#algorithms/index.js';
-import type { CheckoutId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
 /**
  * The attempt a turn event addresses, and the record its lease leaves on disk.
  *
@@ -12,11 +12,12 @@ import type { CheckoutId } from '#revision-ids.types.js';
  *
  * A run id alone is ambiguous across attempts and a turn id alone across runs
  * (L7 F9), so the actor id, the lease record and a revision's provenance all
- * name the whole key.
+ * name the whole key. The chat and turn ids are kinds (`@taucad/project-core`); the run id is text, because its kind
+ * is declared in `@taucad/agent-host/wire`, which this package cannot import.
  *
  * @public
  */
-export type TurnAttemptKey = Readonly<{ chatId: string; turnId: string; runId: string; attempt: number }>;
+export type TurnAttemptKey = Readonly<{ chatId: ChatId; turnId: TurnId; runId: string; attempt: number }>;
 
 /** Whether a turn's revision is the dirty base its placement found, or its result (RM-R9). @public */
 export type TurnCut = 'base' | 'result';
@@ -42,8 +43,8 @@ export type TurnCutOf = Readonly<{
  */
 export type TurnLease = Readonly<{
   runId: string;
-  turnId: string;
-  chatId: string;
+  turnId: TurnId;
+  chatId: ChatId;
   checkoutId: CheckoutId;
   /** The run's attempt; `0` on a record written before W5 (W8 TS-Q5). */
   attempt: number;

@@ -1,5 +1,7 @@
 /** Shared v4 runtime wire validators for setup, diagnostics and capability updates. @internal */
 import { z } from 'zod';
+import { generatePrefixedId, idSchema, prefixedIdFormat } from '@taucad/ids';
+import type { Id, IdSchema } from '@taucad/ids';
 import type { MessagePortLike } from '@taucad/rpc';
 import { isMessagePortLike } from '#transport/_internal/wire-transferables.js';
 import { compiledWasmModuleSchema } from '#transport/_internal/compiled-wasm-module.schema.js';
@@ -43,9 +45,32 @@ export const runtimeSourceRevisionSchema = z
   })
   .loose();
 
+/**
+ * A worker log entry's id (`LogEntry.id` on the `log` and `logBatch` notifies): `log_` and 21 letters or digits, minted
+ * by the worker that wrote the entry. Every runtime worker has minted this shape.
+ *
+ * @internal
+ */
+export type LogId = Id<'LogId'>;
+
+/* The `log` prefix of `idPrefix`, named as its literal so the runtime does not ship Tau's whole prefix table;
+ * `IdPrefix` checks it is one of the table's prefixes. */
+const logPrefix = 'log';
+
+/** Parses a worker log entry's id. @internal */
+export const logIdSchema: IdSchema<LogId> = idSchema(prefixedIdFormat({ prefix: logPrefix, noun: 'log id' }));
+
+/**
+ * Mints a worker log entry's id.
+ *
+ * @internal
+ * @returns A fresh log id.
+ */
+export const generateLogId = (): LogId => logIdSchema.parse(generatePrefixedId(logPrefix));
+
 const logEntrySchema = z
   .object({
-    id: z.string(),
+    id: logIdSchema,
     timestamp: z.number(),
     level: z.enum(['error', 'warn', 'info', 'debug', 'trace']),
     message: z.string(),

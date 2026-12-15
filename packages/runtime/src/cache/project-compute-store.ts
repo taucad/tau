@@ -11,6 +11,7 @@ import type {
 } from '@taucad/cache-core';
 import { randomUuid } from '@taucad/utils/id';
 import { sha256String } from '@taucad/utils/hash';
+import { computeRunIdSchema, generateComputeRunId } from '#cache/compute-run-id.js';
 import { isNotFoundError } from '#filesystem/filesystem-errors.js';
 import type { KernelFileSystem } from '#types/runtime-kernel.types.js';
 
@@ -83,7 +84,7 @@ const projectComputeGcStateSchema = z.discriminatedUnion('phase', [
     .object({
       schemaVersion: z.literal(1),
       phase: z.enum(['marking', 'sweeping']),
-      runId: z.uuid(),
+      runId: computeRunIdSchema,
       startedAt: z.number().int().nonnegative(),
     })
     .strict(),
@@ -669,7 +670,7 @@ const createProjectComputeLifecycle = (filesystem: KernelFileSystem): ProjectCom
     assertBound(gracePeriod, 'gracePeriod');
     return withFilesystemMutation(filesystem, async () => {
       signal?.throwIfAborted();
-      const runId = randomUuid();
+      const runId = generateComputeRunId();
       await writeGcState(filesystem, { schemaVersion: 1, phase: 'marking', runId, startedAt: now });
       const references = await collectRefRoots(filesystem);
       const leases = await collectLeaseRoots({ filesystem, now });

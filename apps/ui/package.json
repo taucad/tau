@@ -62,6 +62,7 @@
     "@taucad/editor-ui": "workspace:*",
     "@taucad/esbuild": "workspace:*",
     "@taucad/events": "workspace:*",
+    "@taucad/field-core": "workspace:*",
     "@taucad/files-ui": "workspace:*",
     "@taucad/publish-ui": "workspace:*",
     "@taucad/filesystem": "workspace:*",

@@ -56,6 +56,7 @@ import {
   selectCadCapabilities,
   selectCadActiveKernelId,
   selectCadRendering,
+  selectCadFieldPreview,
   selectCadDocument,
   selectCadFailureIssues,
   selectIsCadLoading,
@@ -897,6 +898,7 @@ const ViewerContent = memo(function ({
   );
   const evaluation = useCadSelector(selectCadEvaluation, undefined);
   const defaultRendering = useCadSelector(selectCadRendering, undefined);
+  const fieldPreview = useCadSelector(selectCadFieldPreview, undefined);
   const runtimeDocument = useCadSelector(selectCadDocument, undefined);
   const capabilities = useCadSelector(selectCadCapabilities, undefined);
   const kernelId = useCadSelector(selectCadActiveKernelId, undefined);
@@ -994,12 +996,17 @@ const ViewerContent = memo(function ({
 
   // Bridge this pane's projection to its graphics owner. Other panes may show
   // different views of the same evaluated document without changing this one.
+  // A field's drag samples ride the same bridge as uniform previews of the artifact on screen.
+  const bridged = useRef<Readonly<{ graphics: unknown; rendering: Rendering; entryPath: string }> | undefined>(
+    undefined,
+  );
   useEffect(() => {
     if (!graphicsActor) {
       return;
     }
     if (emptyModel) {
       graphicsActor.send({ type: 'clearArtifact' });
+      bridged.current = undefined;
       return;
     }
     if (!rendering?.success) {
@@ -1009,18 +1016,30 @@ const ViewerContent = memo(function ({
     if (!known) {
       // A kind the viewer cannot present clears the pane, which then names it, rather than keeping the last model.
       graphicsActor.send({ type: 'clearArtifact' });
+      bridged.current = undefined;
       return;
     }
-    graphicsActor.send({
-      type: 'updateArtifact',
-      artifact: known,
-      hash: rendering.hash,
-      sourceFile: rendering.sourceRevision?.entry ?? entryPath,
-    });
-    // The viewer presents a new model a moment after it is sent, so the one it may still show is kept beside it.
-    const sent = rendering;
-    sentRenderings.current = [sent, ...sentRenderings.current.filter((held) => held.hash !== sent.hash)].slice(0, 2);
-  }, [rendering, emptyModel, entryPath, graphicsActor]);
+    const previous = bridged.current;
+    if (previous?.graphics !== graphicsActor || previous.rendering !== rendering || previous.entryPath !== entryPath) {
+      graphicsActor.send({
+        type: 'updateArtifact',
+        artifact: known,
+        hash: rendering.hash,
+        sourceFile: rendering.sourceRevision?.entry ?? entryPath,
+      });
+      bridged.current = { graphics: graphicsActor, rendering, entryPath };
+      // The viewer presents a new model a moment after it is sent, so the one it may still show is kept beside it.
+      const sent = rendering;
+      sentRenderings.current = [sent, ...sentRenderings.current.filter((held) => held.hash !== sent.hash)].slice(0, 2);
+    }
+    if (known.mimeType === 'model/vnd.tau.field+json') {
+      graphicsActor.send({
+        type: 'fieldPreviewSampled',
+        preview:
+          fieldPreview?.hash === rendering.hash ? { key: rendering.hash, values: fieldPreview.values } : undefined,
+      });
+    }
+  }, [rendering, emptyModel, entryPath, graphicsActor, fieldPreview]);
 
   // Select individual primitive values so that useSelector's reference equality
   // check works correctly. An object-returning selector creates a new reference

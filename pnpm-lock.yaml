@@ -5289,6 +5289,9 @@ importers:
       '@taucad/events':
         specifier: workspace:*
         version: link:../../libs/events
+      '@taucad/field-core':
+        specifier: workspace:*
+        version: link:../../packages/core/field
       '@taucad/files-ui':
         specifier: workspace:*
         version: link:../libs/files-ui

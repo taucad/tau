@@ -16,7 +16,9 @@ import type {
   ViewSubscription,
 } from '@taucad/runtime';
 import type { ParameterManifest } from '@taucad/parameters';
-import { asKnownArtifact, isKernelIssueCode } from '@taucad/runtime/types';
+import { planFieldPreview } from '@taucad/field-core';
+import type { FieldPreviewPlan } from '@taucad/field-core';
+import { asKnownArtifact, isKernelIssueCode, readFieldProgram } from '@taucad/runtime/types';
 import { safeDispose } from '@taucad/utils/dispose';
 import type { LengthSymbol } from '@taucad/viewer/constants/length-units';
 import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
@@ -48,6 +50,11 @@ export type CadContext = {
   latestRenderingOutcome: LatestRenderingOutcome;
   /** Last successful default projection retained across later failures. */
   rendering: Rendering | undefined;
+  /**
+   * A drag sample of a committed field, written to its uniform slots with no kernel run (parameter-record policy
+   * rule 6, uniform preview). Never persisted; the next rendering or a restore ends it.
+   */
+  fieldPreview: FieldPreview | undefined;
   /** Latest projection verdict, including failures, for operation correlation. */
   lastProjection: Rendering | undefined;
   /** Latest document evaluation, including offered views and exports. */
@@ -284,6 +291,45 @@ type ParameterRender =
       parameters?: Record<string, unknown>;
       stage?: Record<string, Uint8Array<ArrayBuffer>>;
     }>;
+
+/**
+ * A uniform preview of a committed field: the hash of the rendering it applies to, and every slot's value.
+ *
+ * @public
+ */
+export type FieldPreview = Readonly<{
+  hash: string;
+  values: Extract<FieldPreviewPlan, { lane: 'uniforms' }>['values'];
+}>;
+
+/** The JSON pointer of each leaf of a drag sample; an array is one leaf, a vector slot's value. */
+const samplePointers = (value: unknown, prefix = ''): Array<readonly [string, unknown]> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.entries(value).flatMap(([key, entry]) =>
+        samplePointers(entry, `${prefix}/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`),
+      )
+    : [[prefix, value]];
+
+/**
+ * The uniform preview of a drag sample, when the committed rendering is a field whose slots hold every changed value
+ * as written; otherwise `undefined`, and the sample takes the transient lane.
+ */
+const planFieldScrub = (context: CadContext, parameters: Record<string, unknown>): FieldPreview | undefined => {
+  const { rendering } = context;
+  if (rendering?.success !== true || rendering.transient) {
+    return undefined;
+  }
+  const known = asKnownArtifact(rendering.artifact);
+  if (known?.mimeType !== 'model/vnd.tau.field+json') {
+    return undefined;
+  }
+  const changes = Object.fromEntries(samplePointers(parameters));
+  if (Object.keys(changes).length === 0) {
+    return undefined;
+  }
+  const plan = planFieldPreview(readFieldProgram(known), changes);
+  return plan.lane === 'uniforms' ? { hash: rendering.hash, values: plan.values } : undefined;
+};
 
 const fallbackCadFailureIssues: readonly KernelIssue[] = Object.freeze([
   Object.freeze({
@@ -930,6 +976,17 @@ const renderRequest =
     };
   };
 
+/**
+ * A drag sample: a uniform write when the committed field's slots hold it (no kernel runs and the state stays),
+ * otherwise a transient render like any other trigger.
+ */
+const scrubRequest =
+  (target?: string, options: Readonly<{ reenter?: boolean; destroy?: boolean }> = {}) =>
+  (args: Readonly<{ context: CadContext; event: Extract<CadEvent, { type: 'scrubParameters' }> }>, enq: CadEnqueue) => {
+    const fieldPreview = planFieldScrub(args.context, args.event.parameters);
+    return fieldPreview === undefined ? renderRequest(target, options)(args, enq) : { context: { fieldPreview } };
+  };
+
 /** Record issues against the entry this unit renders; nothing to key them by without one. */
 const withEntryIssues = (
   context: CadContext,
@@ -1016,6 +1073,7 @@ const resultSignals = {
     if (!event.rendering.success) {
       const patch: CadPatch = {
         lastProjection: event.rendering,
+        fieldPreview: undefined,
         latestRenderingOutcome: 'failure',
         kernelIssues: withEntryIssues(context, (issues, entryPath) => {
           issues.set(entryPath, combinedIssues);
@@ -1029,6 +1087,8 @@ const resultSignals = {
     const patch: CadPatch = {
       rendering: event.rendering,
       lastProjection: event.rendering,
+      // The committed artifact carries the dragged values; a later preview plans against it.
+      fieldPreview: undefined,
       latestRenderingOutcome: 'success',
       ...(heapBytes === undefined
         ? {}
@@ -1047,7 +1107,7 @@ const resultSignals = {
     const patch: CadPatch = {
       evaluation: event.evaluation,
       ...(event.evaluation.success && event.evaluation.views.length === 0
-        ? { rendering: undefined, latestRenderingOutcome: 'success' }
+        ? { rendering: undefined, fieldPreview: undefined, latestRenderingOutcome: 'success' }
         : {}),
       ...(event.evaluation.success ? {} : { latestRenderingOutcome: 'failure' }),
       kernelIssues: withEntryIssues(context, (issues, entryPath) => {
@@ -1111,6 +1171,7 @@ export const cadMachine = setup({
     parameterRender: undefined,
     latestRenderingOutcome: undefined,
     rendering: undefined,
+    fieldPreview: undefined,
     lastProjection: undefined,
     evaluation: undefined,
     kernelIssues: new Map(),
@@ -1199,14 +1260,19 @@ export const cadMachine = setup({
     },
     parkRuntime: { context: { parkWhenIdle: true } },
     resumeRuntime: { context: { parkWhenIdle: false } },
-    restoreParameters: ({ context }) => ({
-      ...(context.parkWhenIdle ? {} : { target: '.rendering.submitting' }),
-      context: {
-        openAttempt: context.openAttempt + 1,
-        parameterRender: undefined,
-        latestRenderingOutcome: undefined,
-      },
-    }),
+    restoreParameters: ({ context }) =>
+      // A drag that only wrote uniforms left the committed rendering on screen: ending it needs no render.
+      context.fieldPreview !== undefined && context.parameterRender?.kind !== 'scrub'
+        ? { context: { fieldPreview: undefined } }
+        : {
+            ...(context.parkWhenIdle ? {} : { target: '.rendering.submitting' }),
+            context: {
+              openAttempt: context.openAttempt + 1,
+              parameterRender: undefined,
+              fieldPreview: undefined,
+              latestRenderingOutcome: undefined,
+            },
+          },
     /* Re-entering from the root runs the root's `exit`, which releases the
      * kernel; releasing it here as well would dispose the same client twice,
      * because this transition reads the context from before that exit (S12). */
@@ -1403,11 +1469,12 @@ export const cadMachine = setup({
         setEntryPath: renderRequest(),
         commitParameters: renderRequest(),
         setPreviewParameters: renderRequest(),
-        scrubParameters: renderRequest(),
+        scrubParameters: scrubRequest(),
         restoreParameters: ({ context }) => ({
           context: {
             openAttempt: context.openAttempt + 1,
             parameterRender: undefined,
+            fieldPreview: undefined,
             latestRenderingOutcome: undefined,
           },
         }),
@@ -1434,7 +1501,7 @@ export const cadMachine = setup({
         setEntryPath: renderRequest('#cad.rendering.submitting'),
         commitParameters: renderRequest('#cad.rendering.submitting'),
         setPreviewParameters: renderRequest('#cad.rendering.submitting'),
-        scrubParameters: renderRequest('#cad.rendering.submitting'),
+        scrubParameters: scrubRequest('#cad.rendering.submitting'),
         ...resultSignals,
       },
     },
@@ -1446,7 +1513,7 @@ export const cadMachine = setup({
         setEntryPath: renderRequest('#cad.rendering.submitting'),
         commitParameters: renderRequest('#cad.rendering.submitting'),
         setPreviewParameters: renderRequest('#cad.rendering.submitting'),
-        scrubParameters: renderRequest('#cad.rendering.submitting'),
+        scrubParameters: scrubRequest('#cad.rendering.submitting'),
         ...resultSignals,
       },
     },
@@ -1500,7 +1567,7 @@ export const cadMachine = setup({
         setEntryPath: renderRequest('#cad.rendering.submitting', { reenter: true }),
         commitParameters: renderRequest('#cad.rendering.submitting', { reenter: true }),
         setPreviewParameters: renderRequest('#cad.rendering.submitting', { reenter: true }),
-        scrubParameters: renderRequest('#cad.rendering.submitting', { reenter: true }),
+        scrubParameters: scrubRequest('#cad.rendering.submitting', { reenter: true }),
         ...resultSignals,
       },
     },
@@ -1520,7 +1587,7 @@ export const cadMachine = setup({
         setEntryPath: renderRequest(),
         commitParameters: renderRequest(),
         setPreviewParameters: renderRequest(),
-        scrubParameters: renderRequest(),
+        scrubParameters: scrubRequest(),
         /* The root's `restoreParameters` renders, and there is no client to render
          * with: take the intent (drop the staged values) and leave the render to
          * the reconnect, instead of failing into `error` (V1-4). */
@@ -1528,6 +1595,7 @@ export const cadMachine = setup({
           context: {
             openAttempt: context.openAttempt + 1,
             parameterRender: undefined,
+            fieldPreview: undefined,
             latestRenderingOutcome: undefined,
           },
         }),
@@ -1605,6 +1673,7 @@ export const selectCadEvaluateOptions = (snapshot: CadSnapshot): Record<string, 
   snapshot.context.evaluateOptions;
 
 export const selectCadRendering = (snapshot: CadSnapshot): Rendering | undefined => snapshot.context.rendering;
+export const selectCadFieldPreview = (snapshot: CadSnapshot): FieldPreview | undefined => snapshot.context.fieldPreview;
 export const selectCadEvaluation = (snapshot: CadSnapshot): Evaluation | undefined => snapshot.context.evaluation;
 export const selectCadDocument = (snapshot: CadSnapshot): RuntimeDocument | undefined => snapshot.context.document;
 export const selectCadUnits = (snapshot: CadSnapshot): CadContext['units'] => snapshot.context.units;

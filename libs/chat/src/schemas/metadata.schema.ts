@@ -2,6 +2,7 @@
 import z from 'zod';
 import {
   cameraPresets,
+  knownPanesOnly,
   paneIdSchema,
   projectPathSchema,
   workbenchIdSchema,
@@ -126,7 +127,8 @@ export const snapshotSchema = z.object({
     .strictObject({
       layoutDigest: fileDigestSchema,
       lanes: workbenchLanesSchema,
-      visible: z.array(workbenchTabSchema).max(32),
+      // The page and the server can be different builds: a pane one of them does not know is dropped, not refused.
+      visible: knownPanesOnly(z.array(workbenchTabSchema).max(32)),
       views: z
         .array(
           z.strictObject({
@@ -146,8 +148,10 @@ export const snapshotSchema = z.object({
           }),
         )
         .max(16),
-      unavailable: z.array(paneIdSchema).max(16),
-      refused: z.array(z.strictObject({ tab: workbenchTabSchema, reason: z.enum(refusalReasons) })).max(16),
+      unavailable: knownPanesOnly(z.array(paneIdSchema).max(16)),
+      refused: knownPanesOnly(
+        z.array(z.strictObject({ tab: workbenchTabSchema, reason: z.enum(refusalReasons) })).max(16),
+      ),
     })
     .optional(),
   /** Kernel preference, owner, availability and the rendered kernel text (automatic kernel selection, AKS-7). */

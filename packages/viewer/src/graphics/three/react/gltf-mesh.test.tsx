@@ -809,7 +809,7 @@ describe('applyModelComponentVisualStateToScene', () => {
     expect(emphasis.hover).toEqual([scene.children[1]]);
   });
 
-  it('should light the parts the Kinematics pane points at as hovered parts', () => {
+  it('should light the parts the Motion pane points at as hovered parts', () => {
     const scene = new Group();
     for (const componentId of [firstComponentId, secondComponentId]) {
       const mesh = buildMeshWithPositions([0, 0, 0, 1, 0, 0, 0, 1, 0]);

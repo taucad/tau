@@ -21,7 +21,7 @@ export type ToMechanismKernelIssueInput = Readonly<{ issue: Issue; kernelId: str
  * Convert a mechanism diagnostic into a kernel warning while retaining its source pointer.
  *
  * @param input - Diagnostic and producer identity.
- * @returns A reference or annotation warning readable by the editor and Kinematics pane.
+ * @returns A reference or annotation warning readable by the editor and Motion pane.
  * @public
  */
 export const toMechanismKernelIssue = ({ issue, kernelId }: ToMechanismKernelIssueInput): KernelIssue => ({

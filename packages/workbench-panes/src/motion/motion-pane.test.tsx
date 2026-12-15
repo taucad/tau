@@ -10,8 +10,8 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { getKinematicsUnitState, kinematicsMachine } from '@taucad/viewer/machines/kinematics.machine';
 import { WorkbenchPanesHostProvider } from '#host/workbench-host.jsx';
 import type { GraphicsRef, WorkbenchPanesHost, WorkbenchUnit } from '#host/workbench-host.jsx';
-import { KinematicsPane } from '#kinematics/kinematics-pane.jsx';
-import type { KinematicsRevealRequest, KinematicsUnitStatus } from '#kinematics/kinematics-source.js';
+import { MotionPane } from '#motion/motion-pane.jsx';
+import type { MotionRevealRequest, MotionUnitStatus } from '#motion/motion-source.js';
 
 const solvePose = vi.hoisted(() => vi.fn());
 
@@ -124,7 +124,7 @@ const mechanism: Mechanism = {
 const claimUnits = vi.fn((_entryPaths: readonly string[]) => releaseUnits);
 const releaseUnits = vi.fn();
 
-const revealListeners = new Set<(request: KinematicsRevealRequest) => void>();
+const revealListeners = new Set<(request: MotionRevealRequest) => void>();
 const requestReveal = (componentId: string): void => {
   act(() => {
     for (const listener of revealListeners) {
@@ -134,7 +134,7 @@ const requestReveal = (componentId: string): void => {
 };
 
 /** What the host says about visibility and the build, read by the source's hooks on each render. */
-const hostState: { isShown: boolean; units: readonly WorkbenchUnit[]; status: KinematicsUnitStatus } = {
+const hostState: { isShown: boolean; units: readonly WorkbenchUnit[]; status: MotionUnitStatus } = {
   isShown: true,
   units: [],
   status: { isUpdating: false, mechanismIssue: undefined },
@@ -144,7 +144,7 @@ function createHost({ withStatus }: { readonly withStatus: boolean }): Workbench
   return {
     useUnits: () => hostState.units,
     claimUnits,
-    kinematics: {
+    motion: {
       useIsShown: () => hostState.isShown,
       subscribeReveal(listener) {
         revealListeners.add(listener);
@@ -204,7 +204,7 @@ function renderPane({
   const view = render(
     <WorkbenchPanesHostProvider value={host}>
       <TooltipProvider>
-        <KinematicsPane />
+        <MotionPane />
       </TooltipProvider>
     </WorkbenchPanesHostProvider>,
   );
@@ -212,7 +212,7 @@ function renderPane({
     view.rerender(
       <WorkbenchPanesHostProvider value={host}>
         <TooltipProvider>
-          <KinematicsPane />
+          <MotionPane />
         </TooltipProvider>
       </WorkbenchPanesHostProvider>,
     );
@@ -223,7 +223,7 @@ function renderPane({
 const field = (name: string) => screen.getByRole('spinbutton', { name });
 const trigger = (name: string | RegExp) => screen.getByRole('button', { name });
 /** A follower's one-line row, found by its degree of freedom id. */
-const follower = (id: string) => screen.getByTestId(`kinematics-dof-${id}`);
+const follower = (id: string) => screen.getByTestId(`motion-dof-${id}`);
 /** A follower's relation badge, which opens the relation card on hover and on focus. */
 const relation = (id: string) => within(follower(id)).getByLabelText(/^Follows /u);
 
@@ -231,10 +231,10 @@ const relation = (id: string) => within(follower(id)).getByLabelText(/^Follows /
 async function openSunFollowers(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(trigger('Followers of Sun'));
 }
-const statusRegion = () => screen.getByRole('status', { name: 'Kinematics status' });
-const alertRegion = () => screen.getByRole('alert', { name: 'Kinematics error' });
+const statusRegion = () => screen.getByRole('status', { name: 'Motion status' });
+const alertRegion = () => screen.getByRole('alert', { name: 'Motion error' });
 
-describe('KinematicsPane', () => {
+describe('MotionPane', () => {
   beforeEach(() => {
     solvePose.mockReset();
     claimUnits.mockClear();
@@ -333,7 +333,7 @@ describe('KinematicsPane', () => {
     expect(trigger('Followers of Sun')).toHaveAttribute('aria-expanded', 'false');
     expect(trigger('Followers of Sun')).toHaveTextContent('Followers1');
     expect(screen.queryByRole('button', { name: 'Group: Arm' })).not.toBeInTheDocument();
-    expect(screen.queryByTestId('kinematics-dof-carrier')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('motion-dof-carrier')).not.toBeInTheDocument();
     // Inside its group the driver's control is labelled by what it sets.
     expect(screen.getByText('Angle')).toBeInTheDocument();
     const driverRows = within(screen.getByRole('list', { name: 'Joints and drivers' })).getAllByRole('listitem');
@@ -384,7 +384,7 @@ describe('KinematicsPane', () => {
 
     await user.click(trigger('Followers of Arm'));
     expect(follower('vane-12')).toHaveTextContent('Vane 12');
-    expect(screen.queryByTestId('kinematics-dof-vane-13')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('motion-dof-vane-13')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Show 2 more' }));
     expect(follower('vane-14')).toBeInTheDocument();
@@ -600,7 +600,7 @@ describe('KinematicsPane', () => {
   it('should point the viewer at the parts a hovered or focused row moves', async () => {
     const user = userEvent.setup();
     renderPane();
-    const row = (name: string) => field(name).closest('[data-slot=kinematics-joint]')!;
+    const row = (name: string) => field(name).closest('[data-slot=motion-joint]')!;
 
     fireEvent.mouseEnter(row('Sun'));
     expect(unit().hoveredComponentIds).toEqual(['component:sun', 'component:carrier']);
@@ -778,7 +778,7 @@ describe('KinematicsPane', () => {
 
     expect(field('Arm')).toBeInTheDocument();
     expect(screen.queryByRole('spinbutton', { name: 'Sun' })).not.toBeInTheDocument();
-    expect(screen.queryByTestId('kinematics-dof-carrier')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('motion-dof-carrier')).not.toBeInTheDocument();
   });
 
   it('should find a follower by the name of the part it moves and open its group', async () => {
@@ -791,7 +791,7 @@ describe('KinematicsPane', () => {
     expect(screen.queryByRole('spinbutton', { name: 'Arm' })).not.toBeInTheDocument();
 
     await user.clear(screen.getByRole('searchbox', { name: 'Filter joints and parts' }));
-    expect(screen.queryByTestId('kinematics-dof-carrier')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('motion-dof-carrier')).not.toBeInTheDocument();
   });
 
   it('should keep its drivers when the entry path has a space', () => {
@@ -899,18 +899,18 @@ describe('KinematicsPane', () => {
   });
 });
 
-describe('KinematicsPane without optional host pieces', () => {
+describe('MotionPane without optional host pieces', () => {
   it('should pose the one unit a viewer page hands it', () => {
     kinematics = createActor(kinematicsMachine, { input: {} }).start();
     kinematics.send({ type: 'loadMechanism', unitId, mechanism });
     const host: WorkbenchPanesHost = {
       useUnits: () => [{ entryPath: 'main.ts', graphicsRef: graphicsFor(kinematics, 'main.ts') }],
-      kinematics: {},
+      motion: {},
     };
     render(
       <WorkbenchPanesHostProvider value={host}>
         <TooltipProvider>
-          <KinematicsPane />
+          <MotionPane />
         </TooltipProvider>
       </WorkbenchPanesHostProvider>,
     );
@@ -921,13 +921,13 @@ describe('KinematicsPane without optional host pieces', () => {
   });
 });
 
-describe('KinematicsPane with no geometry units (PN-KIN-2)', () => {
+describe('MotionPane with no geometry units (PN-KIN-2)', () => {
   it('explains when joints appear rather than showing an empty pane', () => {
     hostState.units = [];
     render(
       <WorkbenchPanesHostProvider value={createHost({ withStatus: true })}>
         <TooltipProvider>
-          <KinematicsPane />
+          <MotionPane />
         </TooltipProvider>
       </WorkbenchPanesHostProvider>,
     );

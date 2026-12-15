@@ -534,7 +534,7 @@
         "parallel": false,
         "commands": [
           { "command": "pnpm exec nx run ui:build", "forwardAllArgs": false },
-          "vitest run --config apps/ui-e2e/vitest.config.ts src/export-pane.spec.ts src/kernel-wasm-laziness.spec.ts src/kinematics-pane.spec.ts src/section-view-control-restyle.spec.ts src/section-view-overlap-cap-shading.spec.ts"
+          "vitest run --config apps/ui-e2e/vitest.config.ts src/export-pane.spec.ts src/kernel-wasm-laziness.spec.ts src/motion-pane.spec.ts src/section-view-control-restyle.spec.ts src/section-view-overlap-cap-shading.spec.ts"
         ],
         "env": {
           "TAU_CLOUD_ENABLED": "false",

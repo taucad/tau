@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { kinematicsUnitStatusOf } from '#app/sources/kinematics-source.js';
+import { motionUnitStatusOf } from '#app/sources/motion-source.js';
 
-describe('kinematicsUnitStatusOf', () => {
+describe('motionUnitStatusOf', () => {
   it("should report the server's build and the kernel's mechanism issue for the shown source only", () => {
     const entry = {
       building: true,
@@ -18,13 +18,13 @@ describe('kinematicsUnitStatusOf', () => {
     } as const;
     const status = { 'main.ts': entry };
 
-    expect(kinematicsUnitStatusOf(status, 'main.ts')).toEqual({
+    expect(motionUnitStatusOf(status, 'main.ts')).toEqual({
       isUpdating: true,
       mechanismIssue: { message: 'Coupling names joint "gone".' },
     });
-    expect(kinematicsUnitStatusOf(status, 'other.ts')).toEqual({ isUpdating: false, mechanismIssue: undefined });
-    expect(kinematicsUnitStatusOf(undefined, 'main.ts')).toEqual({ isUpdating: false, mechanismIssue: undefined });
-    expect(kinematicsUnitStatusOf({ 'main.ts': { building: false, issues: [] } }, 'main.ts')).toEqual({
+    expect(motionUnitStatusOf(status, 'other.ts')).toEqual({ isUpdating: false, mechanismIssue: undefined });
+    expect(motionUnitStatusOf(undefined, 'main.ts')).toEqual({ isUpdating: false, mechanismIssue: undefined });
+    expect(motionUnitStatusOf({ 'main.ts': { building: false, issues: [] } }, 'main.ts')).toEqual({
       isUpdating: false,
       mechanismIssue: undefined,
     });

@@ -1,8 +1,8 @@
 import { findLinkByComponent } from '@taucad/kinematics';
 import type { DegreeOfFreedom, Mechanism } from '@taucad/kinematics';
 
-/** How the Kinematics pane organises a mechanism: drivers, the followers each one moves, and the parts. */
-export type KinematicsStructure = Readonly<{
+/** How the Motion pane organises a mechanism: drivers, the followers each one moves, and the parts. */
+export type MotionStructure = Readonly<{
   drivers: readonly DegreeOfFreedom[];
   /** Followers under the driver their coupling chain starts from, in mechanism order. */
   followersByDriver: ReadonlyMap<string, readonly DegreeOfFreedom[]>;
@@ -25,7 +25,7 @@ const rootDriverOf = (dof: DegreeOfFreedom, byId: ReadonlyMap<string, DegreeOfFr
   return current;
 };
 
-const buildStructure = (mechanism: Mechanism, degreesOfFreedom: readonly DegreeOfFreedom[]): KinematicsStructure => {
+const buildStructure = (mechanism: Mechanism, degreesOfFreedom: readonly DegreeOfFreedom[]): MotionStructure => {
   const byId = new Map(degreesOfFreedom.map((dof) => [dof.id, dof]));
   const drivers = degreesOfFreedom.filter((dof) => dof.role === 'driver');
   const followersByDriver = new Map<string, DegreeOfFreedom[]>(drivers.map((driver) => [driver.id, []]));
@@ -62,13 +62,13 @@ const buildStructure = (mechanism: Mechanism, degreesOfFreedom: readonly DegreeO
 };
 
 // Keyed by the degrees of freedom `loadMechanism` lists once per mechanism, so the pane's header and every panel share one.
-const structures = new WeakMap<readonly DegreeOfFreedom[], KinematicsStructure>();
+const structures = new WeakMap<readonly DegreeOfFreedom[], MotionStructure>();
 
 /** The pane's organisation of a loaded mechanism, computed once per load. */
-export function getKinematicsStructure(
+export function getMotionStructure(
   mechanism: Mechanism,
   degreesOfFreedom: readonly DegreeOfFreedom[],
-): KinematicsStructure {
+): MotionStructure {
   let structure = structures.get(degreesOfFreedom);
   if (structure === undefined) {
     structure = buildStructure(mechanism, degreesOfFreedom);
@@ -78,7 +78,7 @@ export function getKinematicsStructure(
 }
 
 /** The driver whose group holds `dof`: itself for a driver, the start of its coupling chain for a follower. */
-export function getKinematicsRootDriver(dof: DegreeOfFreedom, degreesOfFreedom: readonly DegreeOfFreedom[]): string {
+export function getMotionRootDriver(dof: DegreeOfFreedom, degreesOfFreedom: readonly DegreeOfFreedom[]): string {
   return rootDriverOf(dof, new Map(degreesOfFreedom.map((candidate) => [candidate.id, candidate]))).id;
 }
 
@@ -86,7 +86,7 @@ export function getKinematicsRootDriver(dof: DegreeOfFreedom, degreesOfFreedom: 
  * The joint that moves a component: the joint whose child link carries it, or the nearest moving joint above it
  * when that one is fixed. `undefined` when the component is in no link or is grounded.
  */
-export function findKinematicsJointByComponent(mechanism: Mechanism, componentId: string): string | undefined {
+export function findMotionJointByComponent(mechanism: Mechanism, componentId: string): string | undefined {
   const jointByChild = new Map(Object.entries(mechanism.joints).map(([jointId, joint]) => [joint.child, jointId]));
   let link = findLinkByComponent({ mechanism, componentId });
   while (link !== undefined && link !== mechanism.root) {

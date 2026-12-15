@@ -67,16 +67,12 @@ import {
   paneviewAttachedSurfaceStyleOverrides,
   paneviewHeaderSize,
 } from '#paneview/paneview-header.jsx';
-import type { KinematicsSource, KinematicsUnitStatus } from '#kinematics/kinematics-source.js';
-import {
-  findKinematicsJointByComponent,
-  getKinematicsRootDriver,
-  getKinematicsStructure,
-} from '#kinematics/kinematics-structure.js';
-import type { KinematicsStructure } from '#kinematics/kinematics-structure.js';
-import { AngleDial, TravelTrack, curveRange } from '#kinematics/kinematics-instruments.jsx';
-import { KinematicsPlayer, unitSelector } from '#kinematics/kinematics-player.jsx';
-import type { KinematicsRef } from '#kinematics/kinematics-player.jsx';
+import type { MotionSource, MotionUnitStatus } from '#motion/motion-source.js';
+import { findMotionJointByComponent, getMotionRootDriver, getMotionStructure } from '#motion/motion-structure.js';
+import type { MotionStructure } from '#motion/motion-structure.js';
+import { AngleDial, TravelTrack, curveRange } from '#motion/motion-instruments.jsx';
+import { MotionPlayer, unitSelector } from '#motion/motion-player.jsx';
+import type { KinematicsRef } from '#motion/motion-player.jsx';
 import {
   capitalize,
   displayByKind,
@@ -89,8 +85,8 @@ import {
   plural,
   quantityLabel,
   withSymbol,
-} from '#kinematics/kinematics-format.js';
-import { RelationBadge } from '#kinematics/kinematics-relation.jsx';
+} from '#motion/motion-format.js';
+import { RelationBadge } from '#motion/motion-relation.jsx';
 import { PaneSurface } from '#components/pane-surface.jsx';
 
 /** A followers list shows this many rows before "Show N more", as the Revisions history does (`rowLimit`). */
@@ -107,26 +103,26 @@ const matchesTerm = (term: string, texts: readonly string[]): boolean =>
 
 const noop = (): void => undefined;
 
-const idleUnitStatus: KinematicsUnitStatus = { isUpdating: false, mechanismIssue: undefined };
+const idleUnitStatus: MotionUnitStatus = { isUpdating: false, mechanismIssue: undefined };
 
 /** A host without build status: no entry is ever updating or rejected. */
-const useIdleUnitStatus = (): KinematicsUnitStatus => idleUnitStatus;
+const useIdleUnitStatus = (): MotionUnitStatus => idleUnitStatus;
 
 /** A host without visibility: the pane counts as shown while mounted. */
 const useAlwaysShown = (): boolean => true;
 
-const emptySource: KinematicsSource = {};
+const emptySource: MotionSource = {};
 
-type UseUnitStatus = (entryPath: string) => KinematicsUnitStatus;
+type UseUnitStatus = (entryPath: string) => MotionUnitStatus;
 
 /** Which groups are open, per unit: driver groups start open, Followers groups and full lists start closed. */
-type KinematicsDisclosure = Readonly<{
+type MotionDisclosure = Readonly<{
   closedGroups: ReadonlySet<string>;
   openFollowers: ReadonlySet<string>;
   expandedLists: ReadonlySet<string>;
 }>;
 
-const initialDisclosure: KinematicsDisclosure = {
+const initialDisclosure: MotionDisclosure = {
   closedGroups: new Set(),
   openFollowers: new Set(),
   expandedLists: new Set(),
@@ -145,10 +141,10 @@ const toggled = (set: ReadonlySet<string>, id: string, isMember: boolean): Reado
   return next;
 };
 
-type UpdateDisclosure = (entryPath: string, update: (disclosure: KinematicsDisclosure) => KinematicsDisclosure) => void;
+type UpdateDisclosure = (entryPath: string, update: (disclosure: MotionDisclosure) => MotionDisclosure) => void;
 
-/** A part the part menu's "Show kinematics" asked to see; `requestId` makes each request its own. */
-type KinematicsReveal = Readonly<{ entryPath: string; componentId: string; requestId: number }>;
+/** A part the part menu's "Show motion" asked to see; `requestId` makes each request its own. */
+type MotionReveal = Readonly<{ entryPath: string; componentId: string; requestId: number }>;
 
 /** What every row of one unit reads: the actor, the loaded mechanism and how the pane organises it. */
 type UnitContextValue = Readonly<{
@@ -157,7 +153,7 @@ type UnitContextValue = Readonly<{
   isShown: boolean;
   mechanism: Mechanism;
   dofs: readonly DegreeOfFreedom[];
-  structure: KinematicsStructure;
+  structure: MotionStructure;
   term: string;
   partNames: (componentIds: readonly string[]) => string[];
   /** Point the viewer at components; an empty list clears it. */
@@ -172,8 +168,8 @@ const UnitContext = createContext<UnitContextValue | undefined>(undefined);
  */
 const CardRowContext = createContext(false);
 
-/** A Kinematics card: a `DrawerGroup` whose rows carry the drawer row's 16px icons, so a divider starts at their text. */
-const kinematicsCardClass = '[--drawer-group-icon:1rem]';
+/** A Motion card: a `DrawerGroup` whose rows carry the drawer row's 16px icons, so a divider starts at their text. */
+const motionCardClass = '[--drawer-group-icon:1rem]';
 
 /** A joint's row in a `DrawerGroup` card: the drawer row's 44px height and 16px inset; the card draws its hairline. */
 const cardRowClass = 'relative min-h-touch-row px-4 py-1';
@@ -181,7 +177,7 @@ const cardRowClass = 'relative min-h-touch-row px-4 py-1';
 function useUnitContext(): UnitContextValue {
   const context = useContext(UnitContext);
   if (context === undefined) {
-    throw new Error('Kinematics rows render inside a loaded unit.');
+    throw new Error('Motion rows render inside a loaded unit.');
   }
   return context;
 }
@@ -293,7 +289,7 @@ const JointRow = memo(function JointRow({
   return (
     <div
       {...(isCardRow ? drawerRowAttributes : {})}
-      data-slot='kinematics-joint'
+      data-slot='motion-joint'
       data-driver-control
       className={cn(
         '@container/parameter flex flex-col gap-0.5',
@@ -327,7 +323,7 @@ const JointRow = memo(function JointRow({
             />
           ) : null}
         </div>
-        <div data-testid={`kinematics-dof-${dof.id}`} className='flex min-w-0 flex-1 flex-col gap-0.5'>
+        <div data-testid={`motion-dof-${dof.id}`} className='flex min-w-0 flex-1 flex-col gap-0.5'>
           <ParametersNumberField
             value={displayValue}
             formattedValue={formatNumber(displayValue)}
@@ -400,8 +396,8 @@ const FollowerRow = memo(function FollowerRow({
   return (
     <div
       {...(isCardRow ? drawerRowAttributes : {})}
-      data-slot='kinematics-follower'
-      data-testid={`kinematics-dof-${dof.id}`}
+      data-slot='motion-follower'
+      data-testid={`motion-dof-${dof.id}`}
       className={cn(
         'flex items-center gap-2',
         isCardRow
@@ -480,8 +476,8 @@ function DriverGroup({
 }: {
   readonly driver: DegreeOfFreedom;
   readonly followers: readonly DegreeOfFreedom[];
-  readonly disclosure: KinematicsDisclosure;
-  readonly onDisclosureChange: (update: (disclosure: KinematicsDisclosure) => KinematicsDisclosure) => void;
+  readonly disclosure: MotionDisclosure;
+  readonly onDisclosureChange: (update: (disclosure: MotionDisclosure) => MotionDisclosure) => void;
   readonly revealed: Readonly<{ dofId: string; requestId: number }> | undefined;
 }): React.JSX.Element | undefined {
   const context = useUnitContext();
@@ -511,7 +507,7 @@ function DriverGroup({
   return (
     // The header lights while its control row is pointed at, as the viewer shows the same parts. The row sits in the
     // card's content, after the header, so the header tests its own later sibling (I7).
-    <div data-slot='kinematics-driver-group'>
+    <div data-slot='motion-driver-group'>
       <ParameterGroupCard
         title={title}
         searchTerm={term}
@@ -617,14 +613,14 @@ function FollowerList({
       itemContent={renderItem}
       ariaLabel={`Followers of ${dofLabel(dofs.find((dof) => dof.id === driverId)!, mechanism)}`}
       reveal={reveal}
-      focusSelector='[data-slot=kinematics-relation]'
-      scrollParentSelector='[data-slot=kinematics-unit-scroller]'
+      focusSelector='[data-slot=motion-relation]'
+      scrollParentSelector='[data-slot=motion-unit-scroller]'
     />
   );
 }
 
 /** Live regions stay mounted and empty until they speak: a region created with its message may go unread. */
-function KinematicsLiveRegions({
+function MotionLiveRegions({
   kinematicsRef,
   unitId,
   isUpdating,
@@ -635,7 +631,7 @@ function KinematicsLiveRegions({
   readonly unitId: string;
   readonly isUpdating: boolean;
   readonly isBuilding: boolean;
-  readonly mechanismIssue: KinematicsUnitStatus['mechanismIssue'];
+  readonly mechanismIssue: MotionUnitStatus['mechanismIssue'];
 }): React.JSX.Element {
   const mechanism = useSelector(
     kinematicsRef,
@@ -673,12 +669,7 @@ function KinematicsLiveRegions({
 
   return (
     <>
-      <div
-        role='status'
-        aria-label='Kinematics status'
-        aria-busy={isBuilding || undefined}
-        data-testid='kinematics-status'
-      >
+      <div role='status' aria-label='Motion status' aria-busy={isBuilding || undefined} data-testid='motion-status'>
         {isBuilding ? (
           <PanelEmptyState
             icon={Loader}
@@ -690,7 +681,7 @@ function KinematicsLiveRegions({
         {/* The transport and the timeline already show playback; the words are for assistive technology. */}
         {mechanism === undefined ? null : <p className='sr-only'>{statusText}</p>}
       </div>
-      <div role='alert' aria-label='Kinematics error'>
+      <div role='alert' aria-label='Motion error'>
         {mechanism === undefined && mechanismIssue !== undefined ? (
           <PanelEmptyState
             icon={OctagonAlert}
@@ -720,21 +711,21 @@ function KinematicsLiveRegions({
 }
 
 /** The drivers: a plain row for a driver that moves nothing else, a group card for one with followers. */
-function KinematicsJointList({
+function MotionJointList({
   entryPath,
   disclosure,
   onDisclosureChange,
   revealed,
 }: {
   readonly entryPath: string;
-  readonly disclosure: KinematicsDisclosure;
+  readonly disclosure: MotionDisclosure;
   readonly onDisclosureChange: UpdateDisclosure;
   readonly revealed: Readonly<{ dofId: string; requestId: number }> | undefined;
 }): React.JSX.Element {
   const context = useUnitContext();
   const { dofs, mechanism, structure, term } = context;
   const updateDisclosure = useCallback(
-    (update: (current: KinematicsDisclosure) => KinematicsDisclosure) => {
+    (update: (current: MotionDisclosure) => MotionDisclosure) => {
       onDisclosureChange(entryPath, update);
     },
     [entryPath, onDisclosureChange],
@@ -774,7 +765,7 @@ function KinematicsJointList({
   const reveal = useMemo(() => {
     const dof = dofs.find((candidate) => candidate.id === revealed?.dofId);
     return dof && revealed
-      ? { key: getKinematicsRootDriver(dof, dofs), requestId: revealed.requestId, shouldFocus: dof.role !== 'follower' }
+      ? { key: getMotionRootDriver(dof, dofs), requestId: revealed.requestId, shouldFocus: dof.role !== 'follower' }
       : undefined;
   }, [dofs, revealed]);
   if (dofs.length === 0) {
@@ -797,7 +788,7 @@ function KinematicsJointList({
         ariaLabel='Joints and drivers'
         reveal={reveal}
         focusSelector='[role=spinbutton]'
-        scrollParentSelector='[data-slot=kinematics-unit-scroller]'
+        scrollParentSelector='[data-slot=motion-unit-scroller]'
       />
     </section>
   );
@@ -913,14 +904,14 @@ function StructureDisclosure(): React.JSX.Element {
 }
 
 /**
- * A row of a phone Kinematics card that pushes a page (Mobile UI Policy, Rule 5): the shared drawer row, as a Settings or
+ * A row of a phone Motion card that pushes a page (Mobile UI Policy, Rule 5): the shared drawer row, as a Settings or
  * Export row is drawn, with its icon, its name, a trailing status and a chevron; it lights while pressed. Back steps out
  * and focus returns to the row.
  *
  * @param props - The row's icon, title and status, and the page's content.
  * @returns The row and, while open, its page.
  */
-function KinematicsPushRow({
+function MotionPushRow({
   icon,
   title,
   trailing,
@@ -931,7 +922,7 @@ function KinematicsPushRow({
   readonly title: string;
   readonly trailing: React.ReactNode;
   /**
-   * A "Show kinematics" request for a row of the page: each new request opens the page with that row (by its test id)
+   * A "Show motion" request for a row of the page: each new request opens the page with that row (by its test id)
    * scrolled into view and its relation focused (the `subscribeReveal` contract).
    */
   readonly reveal?: Readonly<{ requestId: number; testId: string }>;
@@ -973,7 +964,7 @@ function KinematicsPushRow({
       </ButtonBase>
       {isOpen ? (
         <DrawerPushPage
-          data-slot='kinematics-push-page'
+          data-slot='motion-push-page'
           title={title}
           initialFocus={
             revealTestId === undefined
@@ -983,7 +974,7 @@ function KinematicsPushRow({
                     (candidate) => candidate.dataset['testid'] === revealTestId,
                   );
                   row?.scrollIntoView({ block: 'nearest' });
-                  return row?.querySelector<HTMLElement>('[data-slot=kinematics-relation]') ?? undefined;
+                  return row?.querySelector<HTMLElement>('[data-slot=motion-relation]') ?? undefined;
                 }
           }
           returnFocus={() => triggerReference.current ?? undefined}
@@ -1004,10 +995,10 @@ function KinematicsPushRow({
  * labelled card with its control open and a Followers row that pushes them as a page; the structure tree is a row that
  * pushes its page. Nothing on the page is a disclosure to open.
  */
-function KinematicsJointPage({
+function MotionJointPage({
   revealed,
 }: {
-  /** The latest "Show kinematics" request this unit answered, with the joint it found. */
+  /** The latest "Show motion" request this unit answered, with the joint it found. */
   readonly revealed: Readonly<{ dofId: string; requestId: number }> | undefined;
 }): React.JSX.Element {
   const context = useUnitContext();
@@ -1021,7 +1012,7 @@ function KinematicsJointPage({
   const revealedDof = dofs.find((dof) => dof.id === revealed?.dofId);
   const revealedFollower =
     revealed !== undefined && revealedDof?.role === 'follower'
-      ? { driverId: getKinematicsRootDriver(revealedDof, dofs), dofId: revealedDof.id, requestId: revealed.requestId }
+      ? { driverId: getMotionRootDriver(revealedDof, dofs), dofId: revealedDof.id, requestId: revealed.requestId }
       : undefined;
   /* Consecutive drivers without followers share one card; a driver with followers is a labelled card of its own. */
   const runs: Array<{ key: string; drivers: DegreeOfFreedom[]; followers: readonly DegreeOfFreedom[] }> = [];
@@ -1045,7 +1036,7 @@ function KinematicsJointPage({
         : undefined;
   return (
     <CardRowContext value>
-      <div data-slot='kinematics-page' className='flex flex-col gap-4 pt-2 pb-4'>
+      <div data-slot='motion-page' className='flex flex-col gap-4 pt-2 pb-4'>
         {emptyMessage === undefined ? null : <p className='px-8 py-2 text-sm text-muted-foreground'>{emptyMessage}</p>}
         {runs.map(({ key, drivers, followers }) => {
           if (followers.length === 0) {
@@ -1070,16 +1061,11 @@ function KinematicsJointPage({
               ? followers
               : followers.filter((dof) => matchesTerm(term, searchTexts(dof, context)));
           return (
-            <section
-              key={key}
-              data-slot='kinematics-driver-section'
-              aria-label={title}
-              className='flex min-w-0 flex-col'
-            >
+            <section key={key} data-slot='motion-driver-section' aria-label={title} className='flex min-w-0 flex-col'>
               <DrawerGroupLabel className='mt-0'>
                 <HighlightText text={title} searchTerm={term} />
               </DrawerGroupLabel>
-              <DrawerGroup className={kinematicsCardClass}>
+              <DrawerGroup className={motionCardClass}>
                 <JointRow
                   dof={driver}
                   label={quantityLabel(driver)}
@@ -1087,12 +1073,12 @@ function KinematicsJointPage({
                     structure.componentsByDriver.get(driver.id) ?? structure.componentsByJoint.get(driver.jointId) ?? []
                   }
                 />
-                <KinematicsPushRow
+                <MotionPushRow
                   icon={<GitFork aria-hidden />}
                   title='Followers'
                   reveal={
                     revealedFollower?.driverId === driver.id
-                      ? { requestId: revealedFollower.requestId, testId: `kinematics-dof-${revealedFollower.dofId}` }
+                      ? { requestId: revealedFollower.requestId, testId: `motion-dof-${revealedFollower.dofId}` }
                       : undefined
                   }
                   trailing={
@@ -1109,14 +1095,14 @@ function KinematicsJointPage({
                       />
                     ))}
                   </DrawerGroup>
-                </KinematicsPushRow>
+                </MotionPushRow>
               </DrawerGroup>
             </section>
           );
         })}
         {/* Engineering detail, after the joints: one row that pushes the tree. */}
-        <DrawerGroup className={kinematicsCardClass}>
-          <KinematicsPushRow
+        <DrawerGroup className={motionCardClass}>
+          <MotionPushRow
             icon={<ListTree aria-hidden />}
             title='Structure'
             trailing={`${plural(linkCount, 'link')} · ${plural(jointCount, 'joint')}`}
@@ -1126,14 +1112,14 @@ function KinematicsJointPage({
                 <StructureNode link={mechanism.root} jointId={undefined} />
               </DrawerGroup>
             </CardRowContext>
-          </KinematicsPushRow>
+          </MotionPushRow>
         </DrawerGroup>
       </div>
     </CardRowContext>
   );
 }
 
-function LiveKinematicsUnit({
+function LiveMotionUnit({
   entryPath,
   graphicsRef,
   useUnitStatus,
@@ -1150,9 +1136,9 @@ function LiveKinematicsUnit({
   readonly filterTerm: string;
   /** Whether the pane is on screen; the viewer poses parts under the pointer only then. */
   readonly isShown: boolean;
-  readonly disclosure: KinematicsDisclosure;
+  readonly disclosure: MotionDisclosure;
   readonly onDisclosureChange: UpdateDisclosure;
-  readonly reveal: KinematicsReveal | undefined;
+  readonly reveal: MotionReveal | undefined;
 }): React.JSX.Element {
   const kinematicsRef = useSelector(graphicsRef, (state) => state.context.kinematicsRef);
   const modelInteractionRef = useSelector(graphicsRef, (state) => state.context.modelInteractionRef);
@@ -1204,7 +1190,7 @@ function LiveKinematicsUnit({
     [pointAt],
   );
 
-  // "Show kinematics" on a part: open its driver's group, and for a follower its Followers group and whole list.
+  // "Show motion" on a part: open its driver's group, and for a follower its Followers group and whole list.
   useEffect(() => {
     if (
       reveal === undefined ||
@@ -1215,12 +1201,12 @@ function LiveKinematicsUnit({
       return;
     }
     handledRevealRef.current = reveal.requestId;
-    const jointId = findKinematicsJointByComponent(mechanism, reveal.componentId);
+    const jointId = findMotionJointByComponent(mechanism, reveal.componentId);
     const dof = dofs.find((candidate) => candidate.jointId === jointId);
     if (dof === undefined) {
       return;
     }
-    const root = getKinematicsRootDriver(dof, dofs);
+    const root = getMotionRootDriver(dof, dofs);
     const isFollower = dof.role === 'follower';
     onDisclosureChange(entryPath, (current) => ({
       closedGroups: toggled(current.closedGroups, root, false),
@@ -1246,7 +1232,7 @@ function LiveKinematicsUnit({
             isShown,
             mechanism,
             dofs,
-            structure: getKinematicsStructure(mechanism, dofs),
+            structure: getMotionStructure(mechanism, dofs),
             term,
             partNames,
             pointAt,
@@ -1266,7 +1252,7 @@ function LiveKinematicsUnit({
       )}
     >
       {mechanism === undefined ? null : (
-        <KinematicsPlayer
+        <MotionPlayer
           isCard={isPhonePage}
           kinematicsRef={kinematicsRef}
           unitId={unitId}
@@ -1276,14 +1262,14 @@ function LiveKinematicsUnit({
         />
       )}
       <div
-        data-slot='kinematics-unit-scroller'
+        data-slot='motion-unit-scroller'
         role='group'
         aria-label='Joints'
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable column must be keyboard reachable (WCAG 2.1.1), even when it holds no control, as the empty state on a half-height phone sheet
         tabIndex={0}
         className='flex min-h-0 w-full flex-1 scroll-shadows-y flex-col overflow-y-auto pb-2 outline-none [--scroll-fade-end:transparent] [--scroll-fade-size:28px] focus-visible:focus-outline'
       >
-        <KinematicsLiveRegions
+        <MotionLiveRegions
           kinematicsRef={kinematicsRef}
           unitId={unitId}
           isUpdating={isUpdating}
@@ -1307,10 +1293,10 @@ function LiveKinematicsUnit({
         ) : (
           <UnitContext value={context}>
             {isPhonePage ? (
-              <KinematicsJointPage revealed={revealed} />
+              <MotionJointPage revealed={revealed} />
             ) : (
               <>
-                <KinematicsJointList
+                <MotionJointList
                   entryPath={entryPath}
                   disclosure={disclosure}
                   revealed={revealed}
@@ -1327,18 +1313,18 @@ function LiveKinematicsUnit({
   );
 }
 
-type KinematicsPanelParams = {
+type MotionPanelParams = {
   entryPath: string;
   graphicsRef?: GraphicsRef;
   useUnitStatus: UseUnitStatus;
   filterTerm: string;
   isShown: boolean;
-  disclosure: KinematicsDisclosure;
+  disclosure: MotionDisclosure;
   onDisclosureChange: UpdateDisclosure;
-  reveal: KinematicsReveal | undefined;
+  reveal: MotionReveal | undefined;
 };
 
-function KinematicsPanel({ params }: { readonly params: KinematicsPanelParams }): React.JSX.Element {
+function MotionPanel({ params }: { readonly params: MotionPanelParams }): React.JSX.Element {
   if (params.graphicsRef === undefined) {
     return (
       <div className={cn('h-full', paneviewAttachedBodyClassName)}>
@@ -1347,7 +1333,7 @@ function KinematicsPanel({ params }: { readonly params: KinematicsPanelParams })
     );
   }
   return (
-    <LiveKinematicsUnit
+    <LiveMotionUnit
       entryPath={params.entryPath}
       graphicsRef={params.graphicsRef}
       useUnitStatus={params.useUnitStatus}
@@ -1361,7 +1347,7 @@ function KinematicsPanel({ params }: { readonly params: KinematicsPanelParams })
 }
 
 /** The file's pose mark and Expand all / Collapse all, as the Parameters header carries its parameters' mark. */
-function KinematicsHeaderControls({
+function MotionHeaderControls({
   graphicsRef,
   entryPath,
   disclosure,
@@ -1369,7 +1355,7 @@ function KinematicsHeaderControls({
 }: {
   readonly graphicsRef: GraphicsRef;
   readonly entryPath: string;
-  readonly disclosure: KinematicsDisclosure;
+  readonly disclosure: MotionDisclosure;
   readonly onDisclosureChange: UpdateDisclosure;
 }): React.JSX.Element {
   const kinematicsRef = useSelector(graphicsRef, (state) => state.context.kinematicsRef);
@@ -1394,7 +1380,7 @@ function KinematicsHeaderControls({
     if (mechanism === undefined) {
       return [];
     }
-    const structure = getKinematicsStructure(mechanism, dofs);
+    const structure = getMotionStructure(mechanism, dofs);
     return structure.drivers
       .filter((driver) => (structure.followersByDriver.get(driver.id)?.length ?? 0) > 0)
       .map((driver) => driver.id);
@@ -1441,18 +1427,18 @@ function KinematicsHeaderControls({
   );
 }
 
-function KinematicsPanelHeader({
+function MotionPanelHeader({
   api,
   params,
 }: {
   readonly api: PaneviewPanelApi;
-  readonly params: KinematicsPanelParams;
+  readonly params: MotionPanelParams;
 }): React.JSX.Element {
   return (
     <PaneSurface surface='content'>
       <PaneviewHeader api={api} title={params.entryPath}>
         {params.graphicsRef === undefined ? null : (
-          <KinematicsHeaderControls
+          <MotionHeaderControls
             graphicsRef={params.graphicsRef}
             entryPath={params.entryPath}
             disclosure={params.disclosure}
@@ -1464,11 +1450,11 @@ function KinematicsPanelHeader({
   );
 }
 
-const paneviewComponents = { kinematicsPanel: KinematicsPanel };
-const paneviewHeaderComponents = { kinematicsHeader: KinematicsPanelHeader };
+const paneviewComponents = { motionPanel: MotionPanel };
+const paneviewHeaderComponents = { motionHeader: MotionPanelHeader };
 
-// ponytail: expansion and disclosure live for the session; a `kinematicsPaneview` panel-state key would persist them.
-function KinematicsPaneview({
+// ponytail: expansion and disclosure live for the session; a `motionPaneview` panel-state key would persist them.
+function MotionPaneview({
   units,
   useUnitStatus,
   filterTerm,
@@ -1479,17 +1465,17 @@ function KinematicsPaneview({
   readonly useUnitStatus: UseUnitStatus;
   readonly filterTerm: string;
   readonly isShown: boolean;
-  readonly reveal: KinematicsReveal | undefined;
+  readonly reveal: MotionReveal | undefined;
 }): React.JSX.Element {
   const paneviewApiRef = useRef<PaneviewApi | undefined>(undefined);
   const paneviewKey = units.map(({ entryPath }) => entryPath).join('\0');
   // Disclosure is shared by each file's header (Expand all) and body (its groups), so it lives above both.
-  const [disclosures, setDisclosures] = useState<Readonly<Record<string, KinematicsDisclosure>>>({});
+  const [disclosures, setDisclosures] = useState<Readonly<Record<string, MotionDisclosure>>>({});
   const handleDisclosureChange = useCallback<UpdateDisclosure>((entryPath, update) => {
     setDisclosures((current) => ({ ...current, [entryPath]: update(current[entryPath] ?? initialDisclosure) }));
   }, []);
   const panelParams = useCallback(
-    (entryPath: string, graphicsRef: GraphicsRef | undefined): KinematicsPanelParams => ({
+    (entryPath: string, graphicsRef: GraphicsRef | undefined): MotionPanelParams => ({
       entryPath,
       graphicsRef,
       useUnitStatus,
@@ -1509,8 +1495,8 @@ function KinematicsPaneview({
         api.addPanel({
           id: entryPath,
           title: entryPath,
-          component: 'kinematicsPanel',
-          headerComponent: 'kinematicsHeader',
+          component: 'motionPanel',
+          headerComponent: 'motionHeader',
           headerSize: paneviewHeaderSize,
           isExpanded: true,
           minimumBodySize: 80,
@@ -1549,7 +1535,7 @@ function KinematicsPaneview({
  * The pane under a host header (a phone drawer): one unit at a time, never one collapsible section per file (no tabs or
  * splits on a phone). With several units the header's title picks the unit; the pose reset sits in the header's end.
  */
-function HostedKinematics({
+function HostedMotion({
   units,
   useUnitStatus,
   filterTerm,
@@ -1560,13 +1546,13 @@ function HostedKinematics({
   readonly useUnitStatus: UseUnitStatus;
   readonly filterTerm: string;
   readonly isShown: boolean;
-  readonly reveal: KinematicsReveal | undefined;
+  readonly reveal: MotionReveal | undefined;
 }): React.JSX.Element {
-  const [disclosures, setDisclosures] = useState<Readonly<Record<string, KinematicsDisclosure>>>({});
+  const [disclosures, setDisclosures] = useState<Readonly<Record<string, MotionDisclosure>>>({});
   const handleDisclosureChange = useCallback<UpdateDisclosure>((entryPath, update) => {
     setDisclosures((current) => ({ ...current, [entryPath]: update(current[entryPath] ?? initialDisclosure) }));
   }, []);
-  // "Show kinematics" on a part shows that part's unit.
+  // "Show motion" on a part shows that part's unit.
   return (
     <HostedUnitPane units={units} description='Choose the model whose joints to show.' request={reveal}>
       {(unit) => (
@@ -1576,7 +1562,7 @@ function HostedKinematics({
               <HostedPoseReset graphicsRef={unit.graphicsRef} entryPath={unit.entryPath} />
             </PaneHeaderFill>
           )}
-          <KinematicsPanel
+          <MotionPanel
             params={{
               entryPath: unit.entryPath,
               graphicsRef: unit.graphicsRef,
@@ -1628,7 +1614,7 @@ function HostedPoseReset({
   );
 }
 
-function KinematicsContent({
+function MotionContent({
   filterTerm,
   isShown,
   reveal,
@@ -1636,7 +1622,7 @@ function KinematicsContent({
 }: {
   readonly filterTerm: string;
   readonly isShown: boolean;
-  readonly reveal: KinematicsReveal | undefined;
+  readonly reveal: MotionReveal | undefined;
   readonly useUnitStatus: UseUnitStatus;
 }): React.JSX.Element {
   const { useUnits, claimUnits } = useWorkbenchPanesHost();
@@ -1664,7 +1650,7 @@ function KinematicsContent({
   }
   if (isHosted) {
     return (
-      <HostedKinematics
+      <HostedMotion
         units={units}
         useUnitStatus={useUnitStatus}
         filterTerm={filterTerm}
@@ -1674,7 +1660,7 @@ function KinematicsContent({
     );
   }
   return (
-    <KinematicsPaneview
+    <MotionPaneview
       units={units}
       useUnitStatus={useUnitStatus}
       filterTerm={filterTerm}
@@ -1685,22 +1671,22 @@ function KinematicsContent({
 }
 
 /**
- * The Kinematics pane body, drawn from the host's units and its {@link KinematicsSource}: a filter, then one panel per
+ * The Motion pane body, drawn from the host's units and its {@link MotionSource}: a filter, then one panel per
  * entry with its player, its drivers and followers, and its structure.
  *
  * @returns The pane body for every unit the host lists.
  * @public
  */
-export function KinematicsPane(): React.JSX.Element {
-  const source = useWorkbenchPanesHost().kinematics ?? emptySource;
+export function MotionPane(): React.JSX.Element {
+  const source = useWorkbenchPanesHost().motion ?? emptySource;
   const useIsShown = source.useIsShown ?? useAlwaysShown;
   const isShown = useIsShown();
   const { subscribeReveal } = source;
   const useUnitStatus = source.useUnitStatus ?? useIdleUnitStatus;
   const [filterTerm, setFilterTerm] = useState('');
-  const [reveal, setReveal] = useState<KinematicsReveal>();
+  const [reveal, setReveal] = useState<MotionReveal>();
 
-  // "Show kinematics" from the part menu: a search could hide the row, so it clears.
+  // "Show motion" from the part menu: a search could hide the row, so it clears.
   useEffect(
     () =>
       subscribeReveal?.((request) => {
@@ -1717,8 +1703,8 @@ export function KinematicsPane(): React.JSX.Element {
   return (
     <PaneSurface>
       <div
-        data-slot='kinematics-panel-body'
-        data-testid='kinematics-pane'
+        data-slot='motion-panel-body'
+        data-testid='motion-pane'
         /* Each joint's typed value takes the parameter field density, as a parameter does (PN-KIN-1, I3, Rule 10). */
         className={cn(
           'flex size-full min-h-0 flex-col overflow-hidden bg-sidebar max-md:bg-(--drawer-surface,var(--sidebar-background))',
@@ -1726,7 +1712,7 @@ export function KinematicsPane(): React.JSX.Element {
         )}
       >
         <PaneSearchRegion
-          data-slot='kinematics-filter'
+          data-slot='motion-filter'
           className='shrink-0 bg-sidebar px-2 pt-2 max-md:bg-transparent max-md:px-4'
         >
           <SearchInput
@@ -1744,7 +1730,7 @@ export function KinematicsPane(): React.JSX.Element {
           />
         </PaneSearchRegion>
         <div className='min-h-0 flex-1 overflow-hidden'>
-          <KinematicsContent filterTerm={filterTerm} isShown={isShown} reveal={reveal} useUnitStatus={useUnitStatus} />
+          <MotionContent filterTerm={filterTerm} isShown={isShown} reveal={reveal} useUnitStatus={useUnitStatus} />
         </div>
       </div>
     </PaneSurface>

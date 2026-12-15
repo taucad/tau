@@ -39,7 +39,7 @@ import type { ModelComponentActionMenuProps, ModelComponentActions } from '#mode
 import { isPreviewablePart } from '#model/visible-components.js';
 import {
   createModelComponentGraphicsActions,
-  findModelComponentKinematicsTarget,
+  findModelComponentMotionTarget,
 } from '#component-menu/component-actions.js';
 import type { ModelComponentHostActions, ModelComponentMenuSource } from '#component-menu/component-actions.js';
 
@@ -71,7 +71,7 @@ export type ModelComponentActionMenuData = {
   readonly onRetryPreview?: () => void;
   readonly onPreviewDecodeError?: () => void;
   readonly onPreviewDecoded?: () => void;
-  /** The host's verbs. The menu leaves out "Add to chat", "Reveal in model tree", "Show kinematics" and "Open preview" when the matching verb is absent. */
+  /** The host's verbs. The menu leaves out "Add to chat", "Reveal in model tree", "Show motion" and "Open preview" when the matching verb is absent. */
   readonly actions?: ModelComponentHostActions;
 };
 
@@ -103,7 +103,7 @@ type ModelComponentActionDescriptor =
         | 'focus'
         | 'addToChat'
         | 'revealInExplorer'
-        | 'showKinematics'
+        | 'showMotion'
         | 'hide'
         | 'isolate'
         | 'showAll'
@@ -408,9 +408,9 @@ function buildModelComponentActionDescriptors(
 ): readonly ModelComponentActionDescriptor[] {
   const actions = createModelComponentGraphicsActions(data);
   const host = data.actions ?? {};
-  const { addToChat, addToChatLabel = 'Add to chat', revealInExplorer, showKinematics, openPreview } = host;
+  const { addToChat, addToChatLabel = 'Add to chat', revealInExplorer, showMotion, openPreview } = host;
   const opacityPercent = Math.round(data.opacity * 100);
-  const kinematicsTarget = findModelComponentKinematicsTarget(data.manifest, data.node);
+  const motionTarget = findModelComponentMotionTarget(data.manifest, data.node);
   const openPreviewDescriptor: readonly ModelComponentActionDescriptor[] =
     openPreview && isPreviewablePart(data.node)
       ? [
@@ -480,17 +480,17 @@ function buildModelComponentActionDescriptors(
           },
         ]
       : [];
-  const showKinematicsDescriptor: readonly ModelComponentActionDescriptor[] = showKinematics
+  const showMotionDescriptor: readonly ModelComponentActionDescriptor[] = showMotion
     ? [
         {
           type: 'item',
-          id: 'showKinematics',
-          label: 'Show kinematics',
+          id: 'showMotion',
+          label: 'Show motion',
           icon: <Rotate3d className='size-3.5' />,
-          isDisabled: kinematicsTarget === undefined,
+          isDisabled: motionTarget === undefined,
           onSelect: () => {
-            if (kinematicsTarget !== undefined) {
-              showKinematics(data, kinematicsTarget);
+            if (motionTarget !== undefined) {
+              showMotion(data, motionTarget);
             }
           },
         },
@@ -510,7 +510,7 @@ function buildModelComponentActionDescriptors(
     ...addToChatDescriptor,
     ...revealInExplorerDescriptor,
     ...retryPreviewDescriptor,
-    ...showKinematicsDescriptor,
+    ...showMotionDescriptor,
     { type: 'separator', id: 'primary' },
     {
       type: 'item',

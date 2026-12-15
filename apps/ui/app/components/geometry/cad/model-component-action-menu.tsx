@@ -16,12 +16,12 @@ import { useModelComponentProjectActions } from '#components/geometry/cad/model-
 export type ModelComponentActionMenuData = Omit<PackageModelComponentActionMenuData, 'actions'>;
 
 /**
- * The app's verbs for the shared part menus: chat, the Model and Kinematics panes, and the part gallery.
+ * The app's verbs for the shared part menus: chat, the Model and Motion panes, and the part gallery.
  */
 export function useModelComponentMenuActions(): ModelComponentHostActions {
-  const { addToChat, revealInExplorer, showKinematics } = useModelComponentProjectActions();
+  const { addToChat, revealInExplorer, showMotion } = useModelComponentProjectActions();
   const openPreview = useOpenPartGallery();
-  return { addToChat, revealInExplorer, showKinematics, openPreview };
+  return { addToChat, revealInExplorer, showMotion, openPreview };
 }
 
 export function ModelComponentActionDropdown(

@@ -7,7 +7,7 @@
  * each top-level group is a labelled section with its fields open, and a group inside a section is a row with a chevron
  * that pushes its own page, to any depth. The shared RJSF theme (`packages/viewer/src/parameters/rjsf-theme.tsx`) does
  * this for every form that renders with it, decided by the surface (`useCanPushParameterPages`), not by an opt-in. Export
- * options came to need a tap on "Tessellation" to see its rows, and Kinematics a file collapsible and a Followers
+ * options came to need a tap on "Tessellation" to see its rows, and Motion a file collapsible and a Followers
  * disclosure, because each surface chose its own layout.
  *
  * This file reads source, the way the other `*.policy.node.test.ts` gates do, and fails on:
@@ -15,8 +15,8 @@
  * - an RJSF form rendered anywhere but the reviewed files, or one of them rendering without the shared theme's
  *   templates and widgets: a form with its own templates would keep desktop disclosures on a phone;
  * - an opt-in to the phone layout (`groupNesting`) coming back: a surface that forgets it is the failure this removes;
- * - the desktop group card (`ParameterGroupCard`) used outside the theme and the Kinematics pane, or the Kinematics pane
- *   no longer drawing its phone page (`KinematicsJointPage`) where the phone layout applies.
+ * - the desktop group card (`ParameterGroupCard`) used outside the theme and the Motion pane, or the Motion pane
+ *   no longer drawing its phone page (`MotionJointPage`) where the phone layout applies.
  *
  * The audit query that found the surfaces, to re-run when a new one appears:
  *   rg -l "from '@rjsf/core'|<Parameters\b|ParameterGroupCard|kernelSettingsGroups" apps packages libs -g '!*.test.*'
@@ -60,11 +60,11 @@ const reviewedFormFiles = [
   'packages/workbench-panes/src/export/export-pane.tsx',
 ];
 
-/** The files that may draw the desktop group card: the theme, and Kinematics on desktop. */
+/** The files that may draw the desktop group card: the theme, and Motion on desktop. */
 const reviewedGroupCardFiles = [
   'packages/viewer/src/parameters/parameter-group-card.tsx',
   'packages/viewer/src/parameters/rjsf-theme.tsx',
-  'packages/workbench-panes/src/kinematics/kinematics-pane.tsx',
+  'packages/workbench-panes/src/motion/motion-pane.tsx',
 ];
 
 describe('schema forms lay out as drawer pages on a phone', () => {
@@ -85,13 +85,13 @@ describe('schema forms lay out as drawer pages on a phone', () => {
     expect(theme?.text).toMatch(/return useCanPushParameterPages\(\);/u);
   });
 
-  it('draws the desktop group card only in the reviewed files, and Kinematics its phone page', () => {
+  it('draws the desktop group card only in the reviewed files, and Motion its phone page', () => {
     const users = files
       .filter(({ text }) => /\bParameterGroupCard\b/u.test(text))
       .map(({ path }) => path)
       .toSorted();
     expect(users).toEqual(reviewedGroupCardFiles.toSorted());
-    const kinematics = files.find(({ path }) => path === 'packages/workbench-panes/src/kinematics/kinematics-pane.tsx');
-    expect(kinematics?.text).toMatch(/isPhonePage \? \(\s*<KinematicsJointPage revealed=\{revealed\} \/>/u);
+    const motion = files.find(({ path }) => path === 'packages/workbench-panes/src/motion/motion-pane.tsx');
+    expect(motion?.text).toMatch(/isPhonePage \? \(\s*<MotionJointPage revealed=\{revealed\} \/>/u);
   });
 });

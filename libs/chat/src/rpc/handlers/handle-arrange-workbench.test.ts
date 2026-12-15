@@ -649,7 +649,7 @@ describe('handleArrangeWorkbench', () => {
       const result = await handleArrangeWorkbench(
         {
           open: [
-            { kind: 'pane', pane: 'kinematics' },
+            { kind: 'pane', pane: 'motion' },
             { kind: 'file', path: 'docs/review.md' },
           ],
           lanes: { chat: false },
@@ -677,7 +677,7 @@ describe('handleArrangeWorkbench', () => {
         {
           entries: [{ path: 'main.ts', renderTimeout: 30_000 }],
           views: [{ id: 'front', entryPath: 'main.ts' }],
-          open: [{ kind: 'pane', pane: 'kinematics' }],
+          open: [{ kind: 'pane', pane: 'motion' }],
         },
         state.fs,
         state.workbench,
@@ -697,7 +697,7 @@ describe('handleArrangeWorkbench', () => {
     it('should refuse an entries patch over a newer-format record without writing', async () => {
       const state = harness({ 'main.ts': 'model', [workbenchPaths.entries]: newerEntries });
       const result = await handleArrangeWorkbench(
-        { entries: [{ path: 'main.ts', renderTimeout: 30_000 }], open: [{ kind: 'pane', pane: 'kinematics' }] },
+        { entries: [{ path: 'main.ts', renderTimeout: 30_000 }], open: [{ kind: 'pane', pane: 'motion' }] },
         state.fs,
       );
 

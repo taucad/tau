@@ -605,7 +605,7 @@
     "app/routes/w.$workspace.$project/chat-kernel-timing.test.tsx": 1.4,
     "app/routes/w.$workspace.$project/chat-kernel-utils.test.ts": 0.4,
     "app/routes/w.$workspace.$project/chat-kernel.test.tsx": 0.7,
-    "app/routes/w.$workspace.$project/chat-kinematics.test.tsx": 4.7,
+    "app/routes/w.$workspace.$project/chat-motion.test.tsx": 4.7,
     "app/routes/w.$workspace.$project/chat-lane-toggle.test.tsx": 5.3,
     "app/routes/w.$workspace.$project/chat-message-context-compaction.test.tsx": 1.8,
     "app/routes/w.$workspace.$project/chat-message-data-usage.test.tsx": 1.4,

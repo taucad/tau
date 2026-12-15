@@ -1,5 +1,5 @@
 /**
- * Drag-to-IK on model components, armed only while the Kinematics pane shows the unit (`dragEnabled`). The gesture
+ * Drag-to-IK on model components, armed only while the Motion pane shows the unit (`dragEnabled`). The gesture
  * (press, threshold, drag, release and cancel) lives in the kinematics actor; this module is its DOM side:
  *
  * - {@link useKinematicsDragControls} returns the model's primary pointer-down handler. It finds the pressed component
@@ -232,7 +232,7 @@ const toSuspendableControls = (controls: unknown): { enabled: boolean } | undefi
     : undefined;
 
 /**
- * Returns the model's primary pointer-down handler. While the Kinematics pane arms the unit, it offers the kinematics
+ * Returns the model's primary pointer-down handler. While the Motion pane arms the unit, it offers the kinematics
  * actor a mouse or pen press on a mechanism component; every other press (unarmed, touch, no mechanism, measure tool)
  * stays with the camera and click, and so does one the actor refuses (a grounded link, or a press already held).
  *

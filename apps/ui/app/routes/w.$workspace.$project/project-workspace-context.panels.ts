@@ -10,7 +10,7 @@ import type { MobilePanelId } from '@taucad/ui-core/constants/editor.constants';
 export type WorkbenchPanelId =
   | 'browser'
   | 'parameters'
-  | 'kinematics'
+  | 'motion'
   | 'files'
   | 'model'
   | 'print'
@@ -34,7 +34,7 @@ export type WorkbenchUtilityPanelId = Exclude<WorkbenchPanelId, 'files'>;
 export const mobilePanelByWorkbenchPanel = {
   browser: 'browser',
   parameters: 'parameters',
-  kinematics: 'kinematics',
+  motion: 'motion',
   files: 'files',
   model: 'model-tree',
   print: 'print',

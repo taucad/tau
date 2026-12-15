@@ -1,12 +1,12 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import type { TauViewerEntryStatus, TauViewerIssue } from '@taucad/mcp/viewer-protocol';
-import type { KinematicsSource, KinematicsUnitStatus } from '@taucad/workbench-panes/kinematics/kinematics-source';
+import type { MotionSource, MotionUnitStatus } from '@taucad/workbench-panes/motion/motion-source';
 
 /** The server's live status of the sources a page shows, by project-relative path. */
 type LiveStatus = Readonly<Record<string, TauViewerEntryStatus>>;
 
-/** The page's Kinematics source, fed the server's live status of the shown source. */
-export type PageKinematicsSource = Required<Pick<KinematicsSource, 'useUnitStatus'>> &
+/** The page's Motion source, fed the server's live status of the shown source. */
+export type PageMotionSource = Required<Pick<MotionSource, 'useUnitStatus'>> &
   Readonly<{
     /** The newest status the page holds, by project-relative source path; `undefined` before any. */
     setStatus(status: LiveStatus | undefined): void;
@@ -14,7 +14,7 @@ export type PageKinematicsSource = Required<Pick<KinematicsSource, 'useUnitStatu
 
 /**
  * Whether an issue is the kernel's rejection of the entry's mechanism: the replicad kernel reports it as a warning
- * whose `details.mechanism` holds the reason, as the Tau app reads it (`chat-kinematics.tsx`).
+ * whose `details.mechanism` holds the reason, as the Tau app reads it (`chat-motion.tsx`).
  *
  * @param issue - One runtime issue.
  * @returns `true` for a mechanism issue.
@@ -29,7 +29,7 @@ const isMechanismIssue = (issue: TauViewerIssue): boolean =>
  * @param entryPath - The entry the pane asks about.
  * @returns Building while the server builds a change, and the kernel's mechanism issue.
  */
-export const kinematicsUnitStatusOf = (live: LiveStatus | undefined, entryPath: string): KinematicsUnitStatus => {
+export const motionUnitStatusOf = (live: LiveStatus | undefined, entryPath: string): MotionUnitStatus => {
   const status = live?.[entryPath];
   if (status === undefined) {
     return { isUpdating: false, mechanismIssue: undefined };
@@ -39,14 +39,14 @@ export const kinematicsUnitStatusOf = (live: LiveStatus | undefined, entryPath: 
 };
 
 /**
- * The Kinematics pane's source on the viewer page. The mechanism arrives inside the shown GLB, whose topology payload
+ * The Motion pane's source on the viewer page. The mechanism arrives inside the shown GLB, whose topology payload
  * the graphics actor's kinematics actor loads, and pose, playback and drag all live in that actor. What the actor
  * cannot know comes from the server's live status of the shown source (PAR-1, LRP-2b): whether a change is being built,
  * and why the kernel rejected the mechanism. The page has no hidden panel, so the pane counts as shown while mounted.
  *
  * @returns The source; the page sets each status it hears.
  */
-export function createKinematicsSource(): PageKinematicsSource {
+export function createMotionSource(): PageMotionSource {
   let current: LiveStatus | undefined;
   const listeners = new Set<() => void>();
   const subscribe = (listener: () => void): (() => void) => {
@@ -71,7 +71,7 @@ export function createKinematicsSource(): PageKinematicsSource {
         () => current,
         () => current,
       );
-      return useMemo(() => kinematicsUnitStatusOf(status, entryPath), [entryPath, status]);
+      return useMemo(() => motionUnitStatusOf(status, entryPath), [entryPath, status]);
     },
   };
 }

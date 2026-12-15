@@ -202,6 +202,7 @@ export const CadViewer = memo(
         <FieldMesh
           artifact={known}
           artifactKey={artifactHash}
+          sourceFile={sourceFile}
           onBackendUnsupported={refuseFieldBackend}
           onGpuIssues={reportFieldGpuIssues}
         />

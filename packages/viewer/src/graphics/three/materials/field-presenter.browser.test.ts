@@ -14,6 +14,7 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
   RGFormat,
+  Raycaster,
   RenderTarget,
   Scene,
   UnsignedByteType,
@@ -47,6 +48,9 @@ import {
 import type { FieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
 import { checkFieldShader } from '#graphics/three/materials/field-shader-check.js';
+import { createModelGpuPicker } from '#graphics/three/utils/model-gpu-pick.js';
+import type { ModelPickResult } from '#graphics/three/utils/model-gpu-pick.js';
+import { createFieldComponentManifest } from '#graphics/metadata/field-component-manifest.js';
 import type { FieldShaderDevice } from '#graphics/three/materials/field-shader-check.js';
 // Read as text: the spec tsconfig lists no WGSL files.
 import bracketCode from '#graphics/three/fixtures/field-bracket.module.wgsl?raw';
@@ -1185,5 +1189,130 @@ describe('the field presenter section', () => {
     expect(Math.abs(-depthToViewZ(camera, moved.depth[centre]!) - 0.045) * 1000).toBeLessThanOrEqual(0.05);
     expect(countDifferent(cleared.depth, whole.depth)).toBe(0);
     expect(after).toEqual(before);
+  });
+});
+
+// ---- WP-07: pick (T-07b) ----
+
+/** Picks one pixel through the viewer's GPU picker, drawing its pass when the answer is pending. */
+const pickPixel = async (
+  picker: ReturnType<typeof createModelGpuPicker>,
+  { camera, meshes, ray }: Readonly<{ camera: Camera; meshes: readonly Mesh[]; ray: Ray }>,
+): Promise<ModelPickResult> => {
+  const raycaster = new Raycaster(new Vector3(...ray.origin), new Vector3(...ray.direction));
+  picker.frame({ camera, width, height, meshes });
+  let result = picker.pick(raycaster);
+  for (let attempt = 0; attempt < 3 && result.status === 'pending'; attempt++) {
+    // oxlint-disable-next-line no-await-in-loop -- a pending answer waits for its own pass.
+    await picker.refresh();
+    picker.frame({ camera, width, height, meshes });
+    result = picker.pick(raycaster);
+  }
+  return result;
+};
+
+describe.each([
+  ['perspective', createPerspective],
+  ['orthographic', createOrthographic],
+] as const)('the field presenter pick, %s camera', (_name, createCamera) => {
+  it('should pick the part at the marched surface within 0.05 mm, through the viewer GPU picker', async () => {
+    const camera = createCamera();
+    const picker = createModelGpuPicker({ renderer: stage.renderer, sectionClip: undefined });
+    const meshes = [presenter.mesh];
+    const errors: number[] = [];
+    let misses = 0;
+    let wrongObject = 0;
+    // Interior pixels only: the eight neighbours one pixel away hit the field too, within 2.5 mm of depth.
+    const hitAt = (x: number, y: number) => traceCpu(pixelRay(camera, x, y), values);
+    for (let y = 4; y < height - 4; y += 7) {
+      for (let x = 4; x < width - 4; x += 7) {
+        const ray = pixelRay(camera, x, y);
+        const hit = traceCpu(ray, values);
+        // oxlint-disable-next-line no-await-in-loop -- one picker answers one pixel at a time, as the pointer asks.
+        const result = await pickPixel(picker, { camera, meshes, ray });
+        if (hit === undefined) {
+          const isOpen = [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => hitAt(x + dx, y + dy) === undefined));
+          if (isOpen && result.status !== 'miss') {
+            misses++;
+          }
+          continue;
+        }
+        const isInterior = [-1, 0, 1].every((dy) =>
+          [-1, 0, 1].every((dx) => {
+            const other = hitAt(x + dx, y + dy);
+            return other !== undefined && Math.abs(other.t - hit.t) < 0.0025;
+          }),
+        );
+        if (!isInterior) {
+          continue;
+        }
+        if (result.status !== 'hit' || result.intersection.object !== presenter.mesh) {
+          wrongObject++;
+          continue;
+        }
+        const point = result.intersection.point.toArray().map((value) => value * 1000);
+        errors.push(Math.hypot(...point.map((value, axis) => value - hit.point[axis]!)));
+      }
+    }
+    picker.dispose();
+
+    expect(stage.errors).toEqual([]);
+    expect(errors.length).toBeGreaterThan(60);
+    expect(wrongObject).toBe(0);
+    expect(misses).toBe(0);
+    // S-08's tolerance, declared before it measured: the picked point within 0.05 mm of the visible surface.
+    expect(Math.max(...errors)).toBeLessThanOrEqual(0.05);
+  });
+});
+
+describe('the field presenter pick through a cut', () => {
+  it('should pick the cap on the plane, and pick again after the cut moves with no new presenter', async () => {
+    const camera = new PerspectiveCamera(40, width / height, 0.001, 10);
+    camera.up.set(0, 0, 1);
+    camera.position.set(-0.05, 0, 0);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    const ball = createFieldPresenter(ballProgram());
+    group.visible = false;
+    const holder = place(stage, ball);
+    const picker = createModelGpuPicker({ renderer: stage.renderer, sectionClip: undefined });
+    const ray = pixelRay(camera, Math.floor(width / 2) + 12, Math.floor(height / 2) - 9);
+    const capAt = async (planeX: number): Promise<number[]> => {
+      ball.writeSection(sectionOf([[[-1, 0, 0, -planeX / 1000]]]));
+      const result = await pickPixel(picker, { camera, meshes: [ball.mesh], ray });
+      expect(result.status).toBe('hit');
+      return result.status === 'hit' ? result.intersection.point.toArray().map((value) => value * 1000) : [];
+    };
+    const atZero = await capAt(0);
+    const atMinusFive = await capAt(-5);
+    picker.dispose();
+    stage.scene.remove(holder);
+    holder.remove(ball.mesh);
+    group.visible = true;
+    ball.dispose();
+
+    // The ray meets each plane inside the ball; the picked point is that plane point.
+    const onPlane = (planeX: number): number[] => {
+      const t = (planeX / 1000 - ray.origin[0]!) / ray.direction[0]!;
+      return [0, 1, 2].map((axis) => (ray.origin[axis]! + ray.direction[axis]! * t) * 1000);
+    };
+    expect(stage.errors).toEqual([]);
+    for (const [picked, planeX] of [
+      [atZero, 0],
+      [atMinusFive, -5],
+    ] as const) {
+      expect(Math.hypot(...picked.map((value, axis) => value - onPlane(planeX)[axis]!))).toBeLessThanOrEqual(0.05);
+    }
+  });
+});
+
+describe('the field component manifest', () => {
+  it('should name one model with the field part as its only child', () => {
+    const manifest = createFieldComponentManifest({ id: 'bracket', name: 'Bracket' }, { sourceFile: 'main.wgsl' });
+
+    expect(manifest.nodeOrder).toEqual(['root', 'bracket']);
+    expect(manifest.nodesById['root']?.childIds).toEqual(['bracket']);
+    expect(manifest.nodesById['bracket']).toMatchObject({ kind: 'part', name: 'Bracket', parentId: 'root' });
+    expect(manifest.nodesById['bracket']?.reference?.filePath).toBe('main.wgsl');
   });
 });

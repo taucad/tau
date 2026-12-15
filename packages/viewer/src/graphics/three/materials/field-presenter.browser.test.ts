@@ -257,6 +257,24 @@ type Stage = {
   dispose: () => void;
 };
 
+/**
+ * Waits for the GPU work submitted so far. Three's published `Backend` declaration omits `device`, so the queue is
+ * checked here rather than asserted.
+ */
+const settle = async (renderer: WebGPURenderer): Promise<void> => {
+  const device: unknown = Reflect.get(renderer.backend, 'device');
+  const queue: unknown = typeof device === 'object' && device !== null ? Reflect.get(device, 'queue') : undefined;
+  if (
+    typeof queue !== 'object' ||
+    queue === null ||
+    !('onSubmittedWorkDone' in queue) ||
+    typeof queue.onSubmittedWorkDone !== 'function'
+  ) {
+    throw new TypeError('The renderer has no WebGPU queue.');
+  }
+  await queue.onSubmittedWorkDone();
+};
+
 const readMessages = async (module: any): Promise<Array<{ type: string; message: string }>> => {
   const info = await module.getCompilationInfo();
   return info.messages.map((message: any) => ({ type: message.type, message: message.message }));
@@ -560,9 +578,7 @@ describe('the field presenter lifecycle', () => {
     stage.render(camera);
     presenter.writeValues({ m_width: 40 });
     stage.render(camera);
-    await (
-      stage.renderer.backend as unknown as { device: { queue: { onSubmittedWorkDone: () => Promise<void> } } }
-    ).device.queue.onSubmittedWorkDone();
+    await settle(stage.renderer);
 
     expect(stage.counts).toEqual(before);
     expect(stage.errors).toEqual([]);
@@ -605,9 +621,7 @@ describe('the field presenter lifecycle', () => {
     presenter.writeValues(committed.uniforms.values);
     stage.render(camera);
     expect(countDifferent(await stage.readLinear(), atRest)).toBe(0);
-    await (
-      stage.renderer.backend as unknown as { device: { queue: { onSubmittedWorkDone: () => Promise<void> } } }
-    ).device.queue.onSubmittedWorkDone();
+    await settle(stage.renderer);
     expect(stage.counts).toEqual(before);
     expect(stage.errors).toEqual([]);
     presenter.adopt(committed);
@@ -999,9 +1013,7 @@ describe('the field presenter guards', () => {
     presenter.setStepShare(1);
     stage.render(camera);
     const restored = await stage.readDepth();
-    await (
-      stage.renderer.backend as unknown as { device: { queue: { onSubmittedWorkDone: () => Promise<void> } } }
-    ).device.queue.onSubmittedWorkDone();
+    await settle(stage.renderer);
 
     expect(countDifferent(starved, full)).toBeGreaterThan(100);
     expect(countDifferent(restored, full)).toBe(0);
@@ -1095,6 +1107,66 @@ describe('the field presenter section', () => {
     expect(Math.abs(-depthToViewZ(camera, removed!) - 0.072) * 1000).toBeLessThanOrEqual(0.05);
   });
 
+  it('should not take the exit of a solid hidden inside a removed span for a surface (review of #3736)', async () => {
+    // The eye at (0, 1, 0) mm is inside the ball; the wedge x - 2y > 0, -x + 12y > 0 removes x from 2 to 12 mm along
+    // the centre ray, and the ball's exit near x = 9.95 mm lies inside it. Past the wedge the ray is outside the solid,
+    // so it reaches the stage's slab, whose face x = 22 mm is 22 mm away.
+    const ball = createFieldPresenter(ballProgram());
+    const camera = new PerspectiveCamera(40, width / height, 0.0001, 10);
+    camera.up.set(0, 0, 1);
+    camera.position.set(0, 0.001, 0);
+    camera.lookAt(1, 0.001, 0);
+    camera.updateMatrixWorld(true);
+    ball.writeSection(
+      sectionOf([
+        [
+          [1 / Math.sqrt(5), -2 / Math.sqrt(5), 0, 0],
+          [-1 / Math.sqrt(145), 12 / Math.sqrt(145), 0, 0],
+        ],
+      ]),
+    );
+    const { depth } = await drawAlone(ball, camera);
+    ball.dispose();
+
+    expect(stage.errors).toEqual([]);
+    expect(Math.abs(-depthToViewZ(camera, depth[centre]!) - 0.022) * 1000).toBeLessThanOrEqual(0.05);
+  });
+
+  it('should not step from the start of a removed span past its end (review of #3736)', async () => {
+    // The quadric dot(p, p) - 100 grows faster than distance. From the eye at (5, 0, 0) mm, the first step stops at
+    // the start of the removed span x = 6 to 11 mm; the next field step from there, 64 / 12 mm, would pass the whole
+    // span and bracket the exit at x = 10 mm inside it. The march leaves the span at 11 mm instead, outside the
+    // solid, and reaches the slab 17 mm away.
+    const quadric = createFieldPresenter(
+      createFieldProgram({
+        code: 'fn m_field(p: vec3f) -> f32 { return dot(p, p) - 100.0; }',
+        entries: { field: 'm_field' },
+        uniforms: [],
+        bounds: { min: [-12, -12, -12], max: [12, 12, 12] },
+        distance: { quality: 'unknown', stepScale: 1 },
+        part: { id: 'ball', name: 'Ball' },
+      }),
+    );
+    const camera = new PerspectiveCamera(40, width / height, 0.0001, 10);
+    camera.up.set(0, 0, 1);
+    camera.position.set(0.005, 0, 0);
+    camera.lookAt(1, 0, 0);
+    camera.updateMatrixWorld(true);
+    quadric.writeSection(
+      sectionOf([
+        [
+          [1, 0, 0, 0.006],
+          [-1, 0, 0, -0.011],
+        ],
+      ]),
+    );
+    const { depth } = await drawAlone(quadric, camera);
+    quadric.dispose();
+
+    expect(stage.errors).toEqual([]);
+    expect(Math.abs(-depthToViewZ(camera, depth[centre]!) - 0.017) * 1000).toBeLessThanOrEqual(0.05);
+  });
+
   it('should move and clear the cut with uniform writes and no shader module or pipeline', async () => {
     const camera = sideCamera();
     const ball = createFieldPresenter(ballProgram());
@@ -1104,9 +1176,7 @@ describe('the field presenter section', () => {
     const moved = await drawAlone(ball, camera);
     ball.writeSection(sectionOf([]));
     const cleared = await drawAlone(ball, camera);
-    await (
-      stage.renderer.backend as unknown as { device: { queue: { onSubmittedWorkDone: () => Promise<void> } } }
-    ).device.queue.onSubmittedWorkDone();
+    await settle(stage.renderer);
     const after = { ...stage.counts };
     ball.dispose();
 

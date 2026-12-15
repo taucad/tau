@@ -124,10 +124,11 @@ fn tau_add_cut(ro: vec3f, rd: vec3f, a: vec4f, b: vec4f, eps: f32) {
   }
 }
 // t moved past every removed span that holds it; tau_cut_face is the face it left through. A span starting exactly
-// where the ray left another holds it too: two pieces that share a face remove the face between them.
-fn tau_leave_cuts(t: f32) -> f32 {
+// where the ray left another holds it too: two pieces that share a face remove the face between them. With entering,
+// a span starting exactly at t holds it as well: the march sampled that start and goes on through the span.
+fn tau_leave_cuts(t: f32, entering: bool) -> f32 {
   var s = t;
-  var left = false;
+  var left = entering;
   for (var sweep = 0u; sweep < ${maxSectionPieces}u; sweep++) {
     var moved = false;
     for (var k = 0u; k < tau_cut_count; k++) {
@@ -208,12 +209,17 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
   var refine = 0u;
   var a = 0.0;
   var b = 0.0;
+  // A step that stopped at the start of a removed span: after its sample there, the march goes to where the ray
+  // leaves the span, never past it by a field step, so a bracket the march bisects never holds removed space.
+  var on_start = false;
+  var entering = false;
   if (t0 <= t1) {
     for (var i = 0u; i < min(maxSteps, 1024u); i++) {
       // A sample inside a removed span moves to where the ray leaves it; inside the solid there, it is the cap.
       var cut = false;
       if (refine == 0u) {
-        let left = tau_leave_cuts(t);
+        let left = tau_leave_cuts(t, entering);
+        entering = false;
         cut = left > t;
         t = left;
         if (t > t1) { break; }
@@ -229,6 +235,8 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
       }
       if (i == 0u && d < 0.0 && !cut && t0 <= 0.0) { inside = true; }
       if (cut && d < march.x) { kind = 2.0; break; }
+      // A ray that left the solid inside a removed span is outside where it leaves the span.
+      if (cut) { inside = false; }
       let crossed = i > 0u && !cut && select((d < -march.x), (d > march.x), inside);
       if (crossed) {
         a = t_prev;
@@ -243,16 +251,24 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
       if (at_end) { break; }
       t_prev = t;
       d_prev = d;
+      if (on_start) {
+        on_start = false;
+        entering = true;
+        continue;
+      }
       var slope_step = 1.0;
       if (flags.x > 0.5) {
         slope_step = max(1.0, length(tau_taps(ro + rd * t, march.x${textureArguments})) / (4.0 * march.x));
       }
       t += max(abs(d), select(0.0, march.x, inside)) / slope_step * march.y;
       // A step stops where the next removed span starts, so a crossed bracket never holds removed space.
-      t = min(t, tau_next_cut(t_prev));
+      let next_cut = tau_next_cut(t_prev);
+      on_start = next_cut <= t;
+      t = min(t, next_cut);
       if (t > t1) {
         t = t1;
         at_end = true;
+        on_start = false;
       }
     }
     // Steps that ran out mid-bracket still found the surface within it.

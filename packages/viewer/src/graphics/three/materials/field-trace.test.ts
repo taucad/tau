@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createFieldProgram } from '@taucad/field-core';
 import type { FieldRender } from '@taucad/field-core';
-import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
+import { createFieldTraceSource, fieldRelaxation, fieldSettleSamples } from '#graphics/three/materials/field-trace.js';
 
 const ball: FieldRender = {
   code: 'var<private> m_radius: f32;\nvar<private> m_round: bool;\nfn m_field(p: vec3f) -> f32 { return length(p) - m_radius; }',
@@ -72,5 +72,17 @@ describe('createFieldTraceSource', () => {
 
     expect(entry).toContain('i < min(maxSteps, 1024u)');
     expect(entry).toContain('if (flags.x > 0.5)');
+  });
+
+  it('should take the pixel cone from a parameter, and relax only the step of a field that bounds its distance', () => {
+    const { entry } = createFieldTraceSource(createFieldProgram(ball));
+
+    // The footprint travels as a parameter of the one entry, written from the camera each render: never source text.
+    expect(entry).toContain('maxSteps: u32, cone: vec2f,');
+    expect(entry).toContain('let half_pixel = 0.5 * (cone.x + cone.y * t);');
+    expect(entry).toContain(`if (settle >= ${String(fieldSettleSamples)}u) {`);
+    // The flag flags.x is distance.quality 'unknown': no relaxation without a distance bound.
+    expect(entry).toContain(`var omega = select(${fieldRelaxation.toFixed(2)}, 1.0, flags.x > 0.5);`);
+    expect(entry).toContain('if (relaxed && !cut && abs(d) * march.y + r_prev < t - t_prev) {');
   });
 });

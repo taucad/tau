@@ -244,6 +244,8 @@ export const shaderEvidence = {
   'field-presenter': {
     reference: [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',
+      // Grazing rays on thin walls at every governor rung, against a CPU sign-change walk with no step cap.
+      'packages/viewer/src/graphics/three/materials/field-grazing.browser.test.ts::should draw every surface the CPU trace sees %s, at a step share of %s',
     ],
     'generated-source': [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should call tau_trace once and the field from two call sites, with hits assigned at function scope',
@@ -254,6 +256,7 @@ export const shaderEvidence = {
     ],
     pixels: [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',
+      'packages/viewer/src/graphics/three/materials/field-grazing.browser.test.ts::should draw every surface the CPU trace sees %s, at a step share of %s',
     ],
     // WebGPU only: the two projections are the differential the one shader must hold (it picks the ray at run time).
     'backend-differential': [

@@ -7,10 +7,12 @@ import type { FieldArtifact } from '@taucad/runtime';
 import type { FieldProgram } from '@taucad/field-core';
 import { FieldTextureBudgetError, createFieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import {
-  fieldStepRungs,
+  fieldRestMilliseconds,
+  fieldStepShare,
   governFieldFrame,
   holdFieldOnScreen,
   initialFieldGovernor,
+  needsFieldRestFrame,
 } from '#graphics/three/materials/field-guards.js';
 import type { FieldGovernor } from '#graphics/three/materials/field-guards.js';
 import {
@@ -434,6 +436,9 @@ function useFieldClockFrames(
  * The frame governor (blueprint section 4.4): after each frame it times the GPU work that frame submitted, and steps
  * the presenter's step cap down a rung after two frames over budget, back up after a run of fast ones. When the
  * lowest rung still misses the budget the clock pauses and the module reports `RESOURCE_LIMIT`; the field still draws.
+ * A frame below the full cap may leave rays that ran out of steps undrawn, so once no frame follows it for
+ * {@link fieldRestMilliseconds} the view draws one more at the full cap, which the governor does not time: the
+ * picture at rest is complete, and the next moving frame takes the rung again.
  *
  * @param presenter - The presenter on screen.
  * @param host - The canvas's WebGPU device, the view's field clock (paused when the budget cannot be met) and the
@@ -454,17 +459,30 @@ function useFieldGovernor(
   const invalidate = useThree((state) => state.invalidate);
   const governor = useRef(initialFieldGovernor);
   const applied = useRef(initialFieldGovernor);
+  // The frame at rest: asked for once frames stop below the full cap, and whether the frame just drawn was it.
+  const rest = useRef({ isPending: false, isDrawn: false, share: 1 });
 
   useEffect(() => {
     governor.current = initialFieldGovernor;
     applied.current = initialFieldGovernor;
+    rest.current = { isPending: false, isDrawn: false, share: 1 };
     presenter?.setStepShare(1);
     const queue = device?.queue;
     if (presenter === undefined || queue === undefined) {
       return;
     }
     const live = { stopped: false };
+    let restTimer: ReturnType<typeof setTimeout> | undefined;
     const measure = async (): Promise<void> => {
+      const isRestFrame = rest.current.isDrawn;
+      rest.current.isDrawn = false;
+      clearTimeout(restTimer);
+      if (needsFieldRestFrame(applied.current, isRestFrame)) {
+        restTimer = setTimeout(() => {
+          rest.current.isPending = true;
+          invalidate();
+        }, fieldRestMilliseconds);
+      }
       const submitted = performance.now();
       await queue.onSubmittedWorkDone();
       if (live.stopped) {
@@ -472,6 +490,9 @@ function useFieldGovernor(
       }
       const milliseconds = performance.now() - submitted;
       noteFieldFrameTime(presenter, milliseconds);
+      if (isRestFrame) {
+        return;
+      }
       const next = governFieldFrame(governor.current, milliseconds);
       if (next.rung !== governor.current.rung) {
         recordFieldRung(presenter, { rung: next.rung, frameMilliseconds: milliseconds, isExhausted: next.isExhausted });
@@ -487,17 +508,29 @@ function useFieldGovernor(
     });
     return () => {
       live.stopped = true;
+      clearTimeout(restTimer);
       stop();
     };
   }, [presenter, device, invalidate]);
 
   useFrame(() => {
     applyFieldGovernor(presenter, { clockRef, report: reportRef.current }, { governor, applied });
+    if (presenter === undefined) {
+      return;
+    }
+    const isRestFrame = rest.current.isPending;
+    rest.current.isPending = false;
+    rest.current.isDrawn = isRestFrame;
+    const share = fieldStepShare(applied.current, isRestFrame);
+    if (share !== rest.current.share) {
+      presenter.setStepShare(share);
+      rest.current.share = share;
+    }
   });
 }
 
 /**
- * Apply a governor change on the frame after it was measured.
+ * Apply a governor change on the frame after it was measured; the frame's step share follows from it.
  *
  * @param presenter - The presenter on screen.
  * @param host - The view's field clock and the host's GPU issue callback.
@@ -511,9 +544,6 @@ const applyFieldGovernor = (
   const next = governor.current;
   if (presenter === undefined || next === applied.current) {
     return;
-  }
-  if (next.rung !== applied.current.rung) {
-    presenter.setStepShare(fieldStepRungs[next.rung] ?? 1);
   }
   if (next.isExhausted && !applied.current.isExhausted) {
     clockRef.send({ type: 'pause' });

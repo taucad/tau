@@ -23,6 +23,12 @@ export type FieldTraceSource = Readonly<{
   sectionParameters: ReadonlyArray<Readonly<{ first: string; second: string }>>;
 }>;
 
+/** How many samples in a row a ray within half a pixel of the surface must close in before it is a hit. @public */
+export const fieldSettleSamples = 8;
+
+/** The over-relaxed step of a field that bounds its distance, in safe radii (Keinert et al. 2014). @public */
+export const fieldRelaxation = 1.4;
+
 const sectionParameters = Array.from({ length: maxSectionPieces }, (_, index) => ({
   first: `tau_section_first_${String(index)}`,
   second: `tau_section_second_${String(index)}`,
@@ -34,8 +40,16 @@ const sectionParameters = Array.from({ length: maxSectionPieces }, (_, index) =>
  * equal hash reuses the presenter. The field has two call sites, the march loop and the tap loop; the material one.
  *
  * `march` = (hit epsilon, step scale, normal epsilon, unused); `flags.x` turns on the slope-corrected step of
- * `distance.quality: 'unknown'` (contract section 5, rule 4). The result is (t, kind, steps, 0): kind 0 is a miss,
- * 1 the surface, 2 the section cap.
+ * `distance.quality: 'unknown'` (contract section 5, rule 4). `cone` is the pixel's footprint in module units at
+ * ray distance `t`, `cone.x + cone.y * t`. The result is (t, kind, steps, 0): kind 0 is a miss, 1 the surface, 2 the
+ * section cap.
+ *
+ * A sample within `hitEpsilon` of the surface is a hit, and so is one within half a pixel whose distance fell for
+ * {@link fieldSettleSamples} samples in a row: a grazing ray creeps towards a thin shell or a wall it runs along by ever
+ * smaller steps and would otherwise run out of steps, which drew no surface (the frame governor's lower step caps
+ * made that worse). A field that bounds its distance steps {@link fieldRelaxation} times the safe radius while the safe
+ * spheres overlap, and goes back to the safe step when they do not. A ray that runs out of steps takes its closest
+ * approach when that came within half a pixel.
  *
  * The section is the viewer's own clip (`section-clip.ts`): `section` = (pieces in use, epsilon in render units), and
  * per piece two half-spaces `(normal, constant)` in the render frame, a point removed where it is above both by more
@@ -171,7 +185,7 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
   ];
   const entry = `fn tau_trace(
   ro: vec3f, rd: vec3f, tFar: f32, boundsMin: vec3f, boundsMax: vec3f,
-  march: vec4f, flags: vec4f, maxSteps: u32, toWorld: mat4x4f, section: vec2f${sectionParameters
+  march: vec4f, flags: vec4f, maxSteps: u32, cone: vec2f, toWorld: mat4x4f, section: vec2f${sectionParameters
     .map(({ first, second }) => `, ${first}: vec4f, ${second}: vec4f`)
     .join('')}${program.time ? ', clock: f32' : ''}${slots
     .map((slot, index) => `, ${slotParameters[index]!}: ${argumentType(slot.type)}`)
@@ -218,6 +232,26 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
   // leaves the span, never past it by a field step, so a bracket the march bisects never holds removed space.
   var on_start = false;
   var entering = false;
+  // Over-relaxation (Keinert et al. 2014) for a field that bounds its distance: a step goes ${String(fieldRelaxation)} times the safe
+  // radius while the safe spheres at its two ends overlap. When they do not, something may lie in the gap: the march
+  // goes back to the safe step and relaxes no more. A field with no bound never relaxes.
+  var omega = select(${fieldRelaxation.toFixed(2)}, 1.0, flags.x > 0.5);
+  var r_prev = 0.0;
+  var relaxed = false;
+  // The pixel's cone, footprint cone.x + cone.y * t in module units: a sample nearer the surface than half the
+  // footprint whose distance kept falling for ${String(fieldSettleSamples)} samples is the surface this pixel sees. A grazing ray creeps
+  // towards it by ever smaller steps, and would run out of them first; a ray that passes an edge rises again and
+  // marches on. A ray that runs out of steps still takes its closest approach when that came within the cone.
+  var settle = 0u;
+  var d_settle = 3.0e38;
+  var close_ratio = 3.0e38;
+  var close_t = t0;
+  var ended = false;
+  // A settled ray probes where the tangent plane of its last two samples meets it, twice as far: a probe inside the
+  // solid brackets the surface, which the march bisects to the hit epsilon; one still outside leaves the hit where the
+  // ray settled, an edge the pixel's cone covers.
+  var probing = false;
+  var t_settled = 0.0;
   if (t0 <= t1) {
     for (var i = 0u; i < min(maxSteps, 1024u); i++) {
       // A sample inside a removed span moves to where the ray leaves it; inside the solid there, it is the cap.
@@ -227,7 +261,7 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
         entering = false;
         cut = left > t;
         t = left;
-        if (t > t1) { break; }
+        if (t > t1) { ended = true; break; }
       }
       let d = ${field}(ro + rd * t${textureArguments});
       steps = i;
@@ -239,6 +273,18 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
         continue;
       }
       if (i == 0u && d < 0.0 && !cut && t0 <= 0.0) { inside = true; }
+      // The relaxed step left a gap between the two safe spheres: back to the safe step from the last sample.
+      if (relaxed && !cut && abs(d) * march.y + r_prev < t - t_prev) {
+        omega = 1.0;
+        relaxed = false;
+        t = t_prev + r_prev;
+        on_start = false;
+        at_end = false;
+        continue;
+      }
+      relaxed = false;
+      let probed = probing;
+      probing = false;
       if (cut && d < march.x) { kind = 2.0; break; }
       // A ray that left the solid inside a removed span is outside where it leaves the span.
       if (cut) { inside = false; }
@@ -252,8 +298,40 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
       }
       if (inside) {
         if (d > -march.x) { kind = 1.0; break; }
-      } else if (d < march.x) { kind = 1.0; break; }
-      if (at_end) { break; }
+      } else if (d < march.x) {
+        kind = 1.0;
+        break;
+      } else if (probed) {
+        t = t_settled;
+        kind = 1.0;
+        break;
+      } else if (!cut) {
+        let half_pixel = 0.5 * (cone.x + cone.y * t);
+        if (d < half_pixel && d < d_settle) {
+          d_settle = d;
+          settle += 1u;
+          if (settle >= ${String(fieldSettleSamples)}u) {
+            let rate = (d_prev - d) / max(t - t_prev, 1.0e-30);
+            let probe = t + 2.0 * d / max(rate, 1.0e-6);
+            if (at_end || probe > t1 || tau_next_cut(t) <= probe) { kind = 1.0; break; }
+            t_settled = t;
+            t_prev = t;
+            d_prev = d;
+            t = probe;
+            probing = true;
+            continue;
+          }
+        } else {
+          settle = 0u;
+          d_settle = 3.0e38;
+        }
+        let ratio = d / max(half_pixel, 1.0e-30);
+        if (ratio < close_ratio) {
+          close_ratio = ratio;
+          close_t = t;
+        }
+      }
+      if (at_end) { ended = true; break; }
       t_prev = t;
       d_prev = d;
       if (on_start) {
@@ -265,7 +343,9 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
       if (flags.x > 0.5) {
         slope_step = max(1.0, length(tau_taps(ro + rd * t, march.x${textureArguments})) / (4.0 * march.x));
       }
-      t += max(abs(d), select(0.0, march.x, inside)) / slope_step * march.y;
+      r_prev = max(abs(d), select(0.0, march.x, inside)) / slope_step * march.y;
+      relaxed = omega > 1.0 && !inside;
+      t += r_prev * select(1.0, omega, relaxed);
       // A step stops where the next removed span starts, so a crossed bracket never holds removed space.
       let next_cut = tau_next_cut(t_prev);
       on_start = next_cut <= t;
@@ -279,6 +359,9 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
     // Steps that ran out mid-bracket still found the surface within it.
     if (refine > 0u) {
       t = b;
+      kind = 1.0;
+    } else if (kind < 0.5 && !ended && close_ratio < 1.0) {
+      t = close_t;
       kind = 1.0;
     }
   }

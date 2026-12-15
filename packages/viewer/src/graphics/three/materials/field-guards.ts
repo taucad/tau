@@ -119,6 +119,40 @@ export const fieldStepRungs = [1, 0.5, 0.25] as const;
  */
 export const fieldFrameBudgetMilliseconds = 50;
 
+/**
+ * Milliseconds with no new frame after which a field drawn below the full step cap draws one more frame at the full
+ * cap: the governor trades steps for time while the view moves, and the picture that stays on screen is complete.
+ *
+ * @public
+ */
+export const fieldRestMilliseconds = 250;
+
+/**
+ * The share of the step cap one frame marches with: the governor's rung, or the full cap for the frame drawn once the
+ * view comes to rest.
+ *
+ * @param state - The governor applied to the frame.
+ * @param isRestFrame - Whether this is the frame drawn at rest.
+ * @returns The share, from 0 to 1.
+ * @public
+ */
+export function fieldStepShare(state: FieldGovernor, isRestFrame: boolean): number {
+  return isRestFrame ? 1 : (fieldStepRungs[state.rung] ?? 1);
+}
+
+/**
+ * Whether a frame drawn with `state` leaves a picture that needs a frame at rest: one below the full step cap.
+ *
+ * @param state - The governor applied to the frame.
+ * @param isRestFrame - Whether the frame was itself the frame at rest.
+ * @returns `true` when the view should draw again at the full cap once no frame follows for
+ * {@link fieldRestMilliseconds}.
+ * @public
+ */
+export function needsFieldRestFrame(state: FieldGovernor, isRestFrame: boolean): boolean {
+  return !isRestFrame && fieldStepShare(state, false) < 1;
+}
+
 /** Consecutive frames over budget that step down a rung. */
 const slowFramesToStepDown = 2;
 /** Consecutive frames under a quarter of the budget that step back up. */

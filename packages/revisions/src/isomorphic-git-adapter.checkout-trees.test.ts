@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
+import { checkoutIdOfBranch } from '#checkout-id.js';
 import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 import type { RevisionPort } from '#revision-port.js';
 import { recordedBy, testPerson } from '#test/identity.js';
@@ -208,6 +209,25 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
     await expect(files.readFile(recordOf('outside'), 'utf8')).resolves.toBe(unreadId);
     await expect(files.readFile(recordOf('a1b2c3d4e5f60718'), 'utf8')).resolves.toBe(unreadBranch);
     await expect(files.readFile(recordOf('b1b2c3d4e5f60718'), 'utf8')).resolves.toBe(torn);
+  });
+
+  it('should refuse a checkout whose record path holds a record it set aside, and leave that record as it is (ID3)', async () => {
+    const root = await storageRoot();
+    const first = copyIn(root, 'first');
+    const branch = revisionBranchName('feature');
+    const { objectFormat } = await first.describe();
+    const record = recordOf(checkoutIdOfBranch(objectFormat, branch));
+    const files = new NodeFsProvider(join(root, 'first'));
+    /* A torn write of this branch's own record: the listing sets it aside, and its tree is still the record's. */
+    const torn = '{"id":"';
+    await files.writeFile(record, torn);
+    const before = await first.listRefs('refs/heads');
+
+    await expect(first.addCheckout!({ branch, from: await first.readRef('main') })).rejects.toMatchObject({
+      code: 'CHECKOUT_CONFLICT',
+    });
+    await expect(files.readFile(record, 'utf8')).resolves.toBe(torn);
+    expect(await first.listRefs('refs/heads')).toStrictEqual(before);
   });
 
   it('should keep, unlisted, the record of an owner that rotated and was then renamed (R2 m4)', async () => {

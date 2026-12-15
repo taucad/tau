@@ -3281,6 +3281,20 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
       if (existing.includes(input.branch)) {
         throw new RevisionPortError('CHECKOUT_CONFLICT', `Branch ${input.branch} already has a checkout.`);
       }
+      const id = checkoutIdOf(input.branch);
+      /* A record at this id that the listing set aside (torn, or not this build's) still names its tree: it is left as
+       * it is and never written over, so that tree is not orphaned (ID3). */
+      const recorded = await Promise.all(
+        [placedCheckoutsDirectory, checkoutsDirectory].map(async (directory) =>
+          gitFiles.exists(`${directory}/${id}.json`),
+        ),
+      );
+      if (recorded.includes(true)) {
+        throw new RevisionPortError(
+          'CHECKOUT_CONFLICT',
+          `Branch ${input.branch} already has a checkout record that cannot be read.`,
+        );
+      }
       const head = await port.readRef(input.branch);
       const base = head ?? input.from;
       if (base === undefined) {
@@ -3289,7 +3303,6 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
           `Branch ${input.branch} is unborn; a checkout of it needs an explicit base revision.`,
         );
       }
-      const id = checkoutIdOf(input.branch);
       const tree = await port.readTree(base);
       if (tree === undefined) {
         throw new RevisionPortError('UNKNOWN_REVISION', `The store holds no tree for revision ${base}.`);

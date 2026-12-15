@@ -138,6 +138,7 @@ export {
   refPatternIsHostLocal,
   registerProjectFailureMessage,
   registerProjectOverHttp,
+  registerProjectRefusal,
   remoteCarriesLargeObjects,
   remoteOf,
   remoteTrackingRef,

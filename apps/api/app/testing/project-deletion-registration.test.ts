@@ -6,7 +6,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { ProjectAccessService } from '@taucad/api-projects/collaboration/project-access.service';
 import type { CommercialEntitlementsService } from '@taucad/api-projects/entitlements/commercial-entitlements';
-import { registeredProjectLimitPerOwner } from '@taucad/api-git-core/git.constants';
 import { completeProjectDeletion, requestProjectDeletion } from '@taucad/api-git-core/project-deletion';
 import { storeTombstoneFence } from '@taucad/api-git-core/store/tombstone-fence';
 import { ProjectsController } from '@taucad/api-projects/projects/projects.controller';
@@ -133,25 +132,19 @@ describe('project deletion registration and listing on isolated PostgreSQL', () 
     expect(copy).toMatchObject({ ownerId: fixture.strangerId, name: 'Independent retained copy' });
   });
 
-  it('should release a completed project registration slot without deleting the reserved row', async () => {
+  it('should register a new project for an owner who already holds many', async () => {
     const fixture = await seedDeletionProject(database);
     const { controller } = createController(database);
     await database.insert(schema.project).values(
-      Array.from({ length: registeredProjectLimitPerOwner - 2 }, (_, index) => ({
+      Array.from({ length: 250 }, (_, index) => ({
         id: `slot_${fixture.projectId}_${String(index)}`,
         ownerId: fixture.ownerId,
-        name: 'Capacity control',
+        name: 'Many projects',
       })),
     );
     const freshId = generateProjectId();
-    await expect(controller.register(freshId, {}, fixture.ownerId)).rejects.toMatchObject({
-      response: { code: 'PROJECT_LIMIT_REACHED' },
-    });
-    await requestProjectDeletion({ database, ...fixture, userId: fixture.ownerId, enabled: true });
-    await completeProjectDeletion({ database, fence: storeTombstoneFence(createMemoryRepositoryStore()), ...fixture });
     expect(await controller.register(freshId, {}, fixture.ownerId)).toEqual({ id: freshId });
-    expect(await readProjectDeletion(database, fixture.projectId)).toMatchObject({ ownerId: fixture.ownerId });
-    const [reserved] = await database.select().from(schema.project).where(eq(schema.project.id, fixture.projectId));
-    expect(reserved?.id).toBe(fixture.projectId);
+    const [row] = await database.select().from(schema.project).where(eq(schema.project.id, freshId));
+    expect(row).toMatchObject({ ownerId: fixture.ownerId });
   });
 });

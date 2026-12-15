@@ -74,6 +74,7 @@ import {
   RevisionPortError,
   revisionBranchNameSchema,
   revisionCommitAuthorSchema,
+  revisionRequestIdSchema,
   tauRemoteUrl,
   watchRevisionStream,
   withCommitAuthor,
@@ -99,6 +100,7 @@ import type {
   RevisionEngineDescriptor,
   RevisionBranchName,
   RevisionLogRequest,
+  RevisionRequestId,
   RevisionPlace,
   RevisionPort,
   RevisionRow,
@@ -1660,9 +1662,21 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     const value = optionalText(request, key);
     return value === undefined || value === '' ? undefined : parsedCheckoutId(value, key);
   };
-  /* A verb names its request (RM-R1): the page's own id when it sent one, else one minted here. */
-  const requestIdOf = (request: Record<string, JsonValue>): string =>
-    optionalText(request, 'requestId') ?? randomUUID();
+  /* A verb names its request (RM-R1): the caller's own id when it sent one, parsed where it arrives and refused like
+   * any value that is not its kind, else one minted here (ID3). */
+  const requestIdOf = (request: Record<string, JsonValue>): RevisionRequestId => {
+    const named = optionalText(request, 'requestId');
+    if (named === undefined) {
+      return revisionRequestIdSchema.parse(randomUUID());
+    }
+    const parsed = revisionRequestIdSchema.safeParse(named);
+    if (!parsed.success) {
+      throw Object.assign(new Error('Revision request requestId is not a revision request id.'), {
+        code: 'INVALID_REVISION_REQUEST',
+      });
+    }
+    return parsed.data;
+  };
   /**
    * What one `remoteCredential` frame makes this host hold (D4, D16b).
    *

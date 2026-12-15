@@ -2208,6 +2208,9 @@ describe('a restore refusal over the host channel', () => {
         { command: 'mergeBranch', branch: 'a..b' },
         { command: 'log', branch: '-main' },
         { command: 'graph', branches: ['main', 'a b'] },
+        /* A caller-chosen request id is echoed back over the channel, so it is parsed as its kind too. */
+        { command: 'mergeBranch', branch: 'main', requestId: 'a b' },
+        { command: 'saveRevision', requestId: 'x'.repeat(129) },
       ];
       await Promise.all(
         badBranches.map(async (request) =>

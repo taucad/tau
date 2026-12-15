@@ -44,7 +44,7 @@ Check import paths, vector shapes, invalid dimensions, failed booleans, and segm
 
 Views and exports take `options.tessellation` as a quality preset or an explicit object, never both. Pick `low` for a first look, thumbnails or large assemblies, `medium` for a quicker look at a heavy model, `high` (the default for `evaluate_model`, `screenshot`, the viewer and exports) for ordinary review, printing and GeoSpec evidence, and `extra-high` only when asked. Presets scale with the model's size, so a 5 mm pin and a 5 m frame cost about the same. The explicit object uses segments, millimetres and degrees and does not scale. Both forms together, such as `{ quality: 'high', linearTolerance: 0.01 }`, fail with `VALIDATION_ERROR`. A model cannot declare a tessellation hint yet, so keep it out of model parameters; resolution written into the geometry itself is covered below. Results report the effective `tessellation` (requested form, resolution, triangles, vertices, elapsed). Views and exports mesh at exactly the requested resolution with no triangle limit, so choose a coarser preset yourself for a very large model.
 
-In JSCAD the explicit object is `{ segments }`, the count every circular primitive uses when it passes none; the presets are 16, 32, 64 and 128. A `segments` passed to a primitive is the model's own and stays.
+In JSCAD the explicit object is `{ segments }`, the count every circular primitive uses when it passes none; the presets are 16, 32, 64 and 128. A model evaluates at 64, the `high` default, so a default view or export reuses that run and any other preset runs `main` again; keep `main` free of module-level state that changes between runs. A `segments` passed to a primitive is the model's own and stays.
 
 ## Wrong / Correct
 

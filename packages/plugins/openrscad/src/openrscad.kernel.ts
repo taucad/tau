@@ -569,7 +569,7 @@ const engineVersion = '0.11.0-beta.5';
  * Build metadata for changes in this kernel's own meshing, which the engine release does not capture.
  * `tessellation1`: previews and exports mesh once, with no triangle budget (kernel budget program D1).
  */
-const kernelMeshing = 'tessellation1';
+const kernelMeshing = 'tessellation2';
 
 /** Options for {@link createOpenrscadKernel}. @public */
 export type CreateOpenrscadKernelOptions = {

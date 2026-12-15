@@ -20,6 +20,7 @@ import { repositoryByteCeiling } from '@taucad/api-object-storage/repository-byt
 import { decodeManifest } from '#store/manifest.js';
 import type { Manifest } from '#store/manifest.js';
 import type { RepositoryLocator, RepositoryStore } from '#store/port.js';
+import type { ProjectRepositoryId } from '#project-repository-id.js';
 
 /**
  * The lease directories of the hosts alive in this process, by name under
@@ -545,7 +546,11 @@ export class GitLeaseHost {
    * admission back. A failure here leaks a temporary directory, which is
    * recoverable; failing the response the client already has is not.
    */
-  protected async disposeAfterFetch(lease: RepositoryLease, release: () => void, projectId: string): Promise<void> {
+  protected async disposeAfterFetch(
+    lease: RepositoryLease,
+    release: () => void,
+    projectId: ProjectRepositoryId,
+  ): Promise<void> {
     await this.disposeQuietly(lease, projectId);
     release();
   }
@@ -557,7 +562,7 @@ export class GitLeaseHost {
    * back, or raise the refusal the request actually earned — and a `rm -rf`
    * that hit EBUSY must not take either of those away.
    */
-  protected async disposeQuietly(lease: RepositoryLease | undefined, projectId: string): Promise<void> {
+  protected async disposeQuietly(lease: RepositoryLease | undefined, projectId: ProjectRepositoryId): Promise<void> {
     try {
       await lease?.dispose();
     } catch (error) {

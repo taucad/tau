@@ -27,6 +27,7 @@ import {
 import { storageLimitBytesByTier } from '@taucad/billing';
 import * as constants from '#git.constants.js';
 import { generateProjectId } from '@taucad/project-core/project-id';
+import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 
 /* eslint-disable @typescript-eslint/naming-convention -- process environment variable names, not identifiers */
 const admittedEnvironment: Readonly<Record<string, string>> = {
@@ -688,7 +689,7 @@ describe('Tau Hosted Remote constants', () => {
 
   it('spells one LFS object path the way packages/revisions does', () => {
     const oid = `${'ab'}${'cd'}${'0'.repeat(60)}`;
-    expect(gitLfsObjectKey('proj_1', oid)).toBe(`git-lfs/proj_1/lfs/objects/ab/cd/${oid}`);
+    expect(gitLfsObjectKey(testRepositoryId('proj_1'), oid)).toBe(`git-lfs/proj_1/lfs/objects/ab/cd/${oid}`);
   });
 
   it('reads a repository name with or without the .git suffix, and refuses a traversal', () => {

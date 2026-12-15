@@ -19,6 +19,7 @@ import { TAU_DEFAULT_STORAGE_ACCOUNT_ID } from '@taucad/api-object-storage';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { repositoryIdOfProject, storableProjectId } from '@taucad/api-git-core/project-repository-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -477,14 +478,15 @@ describe('GitLfsService finalized-object boundary', () => {
     expect(objectStorage.presignPut).toHaveBeenCalledWith(
       expect.objectContaining({
         namespace: 'tenants',
-        key: tenantLfsObjectKey(access.ownerId, access.projectId, oid),
+        key: tenantLfsObjectKey(access.ownerId, repositoryIdOfProject(access.projectId), oid),
       }),
     );
   });
 
   it('should refuse to form a tenant key from an unstorable identifier', () => {
-    expect(() => tenantLfsObjectKey('../escape', access.projectId, oid)).toThrow(RangeError);
-    expect(() => tenantLfsObjectKey(access.ownerId, 'proj/../other', oid)).toThrow(RangeError);
+    expect(() => tenantLfsObjectKey('../escape', repositoryIdOfProject(access.projectId), oid)).toThrow(RangeError);
+    // The project's traversal is refused before a key is built: text reaches the key only as a project repository id.
+    expect(() => storableProjectId('proj/../other')).toThrow(RangeError);
   });
 
   it('should serve a download from the legacy key while a project is not relocated', async () => {
@@ -500,7 +502,10 @@ describe('GitLfsService finalized-object boundary', () => {
 
     expect(batch.status).toBe(200);
     expect(objectStorage.presignGet).toHaveBeenCalledWith(
-      expect.objectContaining({ namespace: 'blobs', key: gitLfsObjectKey(access.projectId, oid) }),
+      expect.objectContaining({
+        namespace: 'blobs',
+        key: gitLfsObjectKey(repositoryIdOfProject(access.projectId), oid),
+      }),
     );
   });
 
@@ -510,7 +515,10 @@ describe('GitLfsService finalized-object boundary', () => {
     await expect(service().verify({ access, oid, size: bytes.byteLength })).resolves.toBe(true);
 
     expect(objectStorage.getBlob).toHaveBeenCalledWith(
-      expect.objectContaining({ namespace: 'blobs', key: gitLfsObjectKey(access.projectId, oid) }),
+      expect.objectContaining({
+        namespace: 'blobs',
+        key: gitLfsObjectKey(repositoryIdOfProject(access.projectId), oid),
+      }),
     );
   });
 
@@ -523,7 +531,7 @@ describe('GitLfsService finalized-object boundary', () => {
     expect(objectStorage.headBlob).toHaveBeenCalledWith(
       expect.objectContaining({
         namespace: 'tenants',
-        key: tenantLfsObjectKey(access.ownerId, access.projectId, oid),
+        key: tenantLfsObjectKey(access.ownerId, repositoryIdOfProject(access.projectId), oid),
         checksum: true,
       }),
     );

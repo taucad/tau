@@ -2907,6 +2907,9 @@ importers:
       '@taucad/billing':
         specifier: workspace:*
         version: link:../billing
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../../../packages/core/project

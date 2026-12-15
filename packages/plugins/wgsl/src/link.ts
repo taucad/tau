@@ -1,5 +1,5 @@
 import type { FieldSourceSpan } from '@taucad/field-core';
-import { link } from 'wesl';
+import { RecordResolver, link } from 'wesl';
 
 import { tauLibrary } from '#library/tau-library.js';
 import type { Position } from '#scan.js';
@@ -9,6 +9,9 @@ export type LocatedProblem = Readonly<{ message: string; file: string; position?
 
 /** The linked module and where its lines came from. */
 export type LinkedModule = Readonly<{ code: string; sources: readonly FieldSourceSpan[] }>;
+
+/** A linked module and the rooted paths of the authored files wesl read for it, the entry first. */
+export type LinkResult = Readonly<{ linked: LinkedModule; files: readonly string[] }>;
 
 /** The module key wesl reports for a file: `./a/b.wgsl` and `./a/b.wesl` both read as `./a/b`. */
 const moduleKey = (path: string): string => path.replace(/\.w[ge]sl$/u, '');
@@ -47,18 +50,31 @@ const locateLinkError = (error: unknown, files: ReadonlyMap<string, string>, ent
  *
  * @param input - The entry's rooted path, and every candidate file's rooted path and text (the entry included);
  *   paths of the others are relative to the entry's folder for `package::` imports.
- * @returns The linked module, or the linker's located problem.
+ * @returns The linked module and the files it read (the entry and its import closure; wesl parses a candidate only
+ *   when an import reaches it), or the linker's located problem.
  */
 export async function linkModel(
   input: Readonly<{ entry: string; files: ReadonlyMap<string, string> }>,
-): Promise<Readonly<{ linked: LinkedModule } | { problem: LocatedProblem }>> {
+): Promise<LinkResult | Readonly<{ problem: LocatedProblem }>> {
   const folder = input.entry.includes('/') ? input.entry.slice(0, input.entry.lastIndexOf('/') + 1) : '';
   const relative = (path: string): string => `./${path.slice(folder.length)}`;
   const weslSource = Object.fromEntries([...input.files].map(([path, text]) => [relative(path), text]));
   const byKey = new Map([...input.files.keys()].map((path) => [moduleKey(relative(path)), path]));
+  const project = new RecordResolver(weslSource);
+  const read = new Set<string>();
+  const resolver = {
+    resolveModule: (modulePath: string) => {
+      const ast = project.resolveModule(modulePath);
+      const file = ast && byKey.get(`./${modulePath.split('::').slice(1).join('/')}`);
+      if (file !== undefined) {
+        read.add(file);
+      }
+      return ast;
+    },
+  };
   let result: Awaited<ReturnType<typeof link>>;
   try {
-    result = await link({ weslSrc: weslSource, rootModuleName: relative(input.entry), libs: [library] });
+    result = await link({ resolver, rootModuleName: relative(input.entry), libs: [library] });
   } catch (error) {
     return { problem: locateLinkError(error, byKey, input.entry) };
   }
@@ -88,7 +104,7 @@ export async function linkModel(
     }
     start = end + 1;
   }
-  return { linked: { code, sources } };
+  return { linked: { code, sources }, files: [input.entry, ...[...read].filter((file) => file !== input.entry)] };
 }
 
 /**

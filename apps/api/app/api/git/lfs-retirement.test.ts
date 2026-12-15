@@ -41,6 +41,7 @@ import {
 } from '#api/git/lfs-retirement.js';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
 import { generateProjectId, projectIdSchema } from '@taucad/project-core/project-id';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 const retireLfsObjects = async (...args: Parameters<typeof streamLfsObjects>) => {
   const batches = await Array.fromAsync(streamLfsObjects(...args));
@@ -130,7 +131,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS retirement through
     await database.insert(user).values({ id: ownerId, name: 'W4b', email: `${ownerId}@tau.test` });
     await database.insert(project).values({ id: projectId, ownerId, name: 'retirement' });
     await database.insert(projectGit).values({ projectId });
-    return repositoryLocator({ ownerId, projectId });
+    return repositoryLocator({ ownerId, projectId: repositoryIdOfProject(projectId) });
   };
 
   /** A finalized object with its bytes at the tenant key and a chosen mark. */
@@ -996,10 +997,14 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('legacy LFS key relocat
     await database.insert(user).values({ id: ownerId, name: 'Relocation race', email: `${ownerId}@tau.test` });
     await database.insert(project).values({ id: projectId, ownerId, name: 'relocation' });
     const object = pointerFor('relocation race');
-    const legacy = { namespace: 'blobs', key: gitLfsObjectKey(projectId, object.oid), tier: 'private' } as const;
+    const legacy = {
+      namespace: 'blobs',
+      key: gitLfsObjectKey(repositoryIdOfProject(projectId), object.oid),
+      tier: 'private',
+    } as const;
     const tenant = {
       namespace: 'tenants',
-      key: tenantLfsObjectKey(ownerId, projectId, object.oid),
+      key: tenantLfsObjectKey(ownerId, repositoryIdOfProject(projectId), object.oid),
       tier: 'private',
     } as const;
     await driver.putBlob({ ...legacy, body: object.body, contentType: 'application/octet-stream' });
@@ -1016,12 +1021,20 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('legacy LFS key relocat
       return database.transaction(run);
     });
     const remove = vi.spyOn(driver, 'deleteBlob');
-    const operation = relocateLegacyLfsObjects({ database: paused, storage: driver }, { ownerId, projectId });
+    const operation = relocateLegacyLfsObjects(
+      { database: paused, storage: driver },
+      { ownerId, projectId: repositoryIdOfProject(projectId) },
+    );
     const rejected = expect(operation).rejects.toBeInstanceOf(GoneException);
     try {
       await entered.promise;
       expect(await driver.headBlob(tenant)).toMatchObject({ size: object.size });
-      await requestProjectDeletion({ database, projectId, userId: ownerId, enabled: true });
+      await requestProjectDeletion({
+        database,
+        projectId: repositoryIdOfProject(projectId),
+        userId: ownerId,
+        enabled: true,
+      });
       resume.resolve();
       await rejected;
       expect(remove.mock.calls.map(([args]) => args.key)).toStrictEqual([tenant.key]);
@@ -1044,7 +1057,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('legacy LFS key relocat
     const object = pointerFor('same-sized wrong copy');
     await driver.putBlob({
       namespace: 'blobs',
-      key: gitLfsObjectKey(projectId, object.oid),
+      key: gitLfsObjectKey(repositoryIdOfProject(projectId), object.oid),
       body: object.body,
       contentType: 'application/octet-stream',
       tier: 'private',
@@ -1052,7 +1065,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('legacy LFS key relocat
     // Same length, other bytes, and no stored checksum: only hashing the bytes can tell.
     await driver.putBlob({
       namespace: 'tenants',
-      key: tenantLfsObjectKey(ownerId, projectId, object.oid),
+      key: tenantLfsObjectKey(ownerId, repositoryIdOfProject(projectId), object.oid),
       body: new Uint8Array(object.size).fill(0x78),
       contentType: 'application/octet-stream',
       tier: 'private',
@@ -1064,13 +1077,13 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('legacy LFS key relocat
       finalizedAt: new Date(),
     });
 
-    await expect(relocateLegacyLfsObjects({ database, storage: driver }, { ownerId, projectId })).rejects.toThrow(
-      /already at the tenant key with (other bytes|another stored SHA-256)/u,
-    );
+    await expect(
+      relocateLegacyLfsObjects({ database, storage: driver }, { ownerId, projectId: repositoryIdOfProject(projectId) }),
+    ).rejects.toThrow(/already at the tenant key with (other bytes|another stored SHA-256)/u);
 
     const legacy = await driver.headBlob({
       namespace: 'blobs',
-      key: gitLfsObjectKey(projectId, object.oid),
+      key: gitLfsObjectKey(repositoryIdOfProject(projectId), object.oid),
       tier: 'private',
     });
     expect(legacy?.size).toBe(object.size);
@@ -1086,14 +1099,14 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('legacy LFS key relocat
     const object = pointerFor('interrupted relocation');
     await driver.putBlob({
       namespace: 'blobs',
-      key: gitLfsObjectKey(projectId, object.oid),
+      key: gitLfsObjectKey(repositoryIdOfProject(projectId), object.oid),
       body: object.body,
       contentType: 'application/octet-stream',
       tier: 'private',
     });
     await driver.putBlob({
       namespace: 'tenants',
-      key: tenantLfsObjectKey(ownerId, projectId, object.oid),
+      key: tenantLfsObjectKey(ownerId, repositoryIdOfProject(projectId), object.oid),
       body: object.body.slice(0, 3),
       contentType: 'application/octet-stream',
       tier: 'private',
@@ -1105,13 +1118,13 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('legacy LFS key relocat
       finalizedAt: new Date(),
     });
 
-    await expect(relocateLegacyLfsObjects({ database, storage: driver }, { ownerId, projectId })).rejects.toThrow(
-      /already at the tenant key/u,
-    );
+    await expect(
+      relocateLegacyLfsObjects({ database, storage: driver }, { ownerId, projectId: repositoryIdOfProject(projectId) }),
+    ).rejects.toThrow(/already at the tenant key/u);
 
     const legacy = await driver.headBlob({
       namespace: 'blobs',
-      key: gitLfsObjectKey(projectId, object.oid),
+      key: gitLfsObjectKey(repositoryIdOfProject(projectId), object.oid),
       tier: 'private',
     });
     expect(legacy?.size).toBe(object.size);
@@ -1127,7 +1140,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('legacy LFS key relocat
     const object = pointerFor('legacy large object');
     await driver.putBlob({
       namespace: 'blobs',
-      key: gitLfsObjectKey(projectId, object.oid),
+      key: gitLfsObjectKey(repositoryIdOfProject(projectId), object.oid),
       body: object.body,
       contentType: 'application/octet-stream',
       tier: 'private',
@@ -1139,19 +1152,29 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('legacy LFS key relocat
       finalizedAt: new Date(),
     });
 
-    const first = await relocateLegacyLfsObjects({ database, storage: driver }, { ownerId, projectId });
-    const second = await relocateLegacyLfsObjects({ database, storage: driver }, { ownerId, projectId });
+    const first = await relocateLegacyLfsObjects(
+      { database, storage: driver },
+      { ownerId, projectId: repositoryIdOfProject(projectId) },
+    );
+    const second = await relocateLegacyLfsObjects(
+      { database, storage: driver },
+      { ownerId, projectId: repositoryIdOfProject(projectId) },
+    );
 
     expect(first.moved).toStrictEqual([object.oid]);
     expect(second.moved).toStrictEqual([]);
     const relocated = await driver.headBlob({
       namespace: 'tenants',
-      key: tenantLfsObjectKey(ownerId, projectId, object.oid),
+      key: tenantLfsObjectKey(ownerId, repositoryIdOfProject(projectId), object.oid),
       tier: 'private',
     });
     expect(relocated?.size).toBe(object.size);
     expect(
-      await driver.headBlob({ namespace: 'blobs', key: gitLfsObjectKey(projectId, object.oid), tier: 'private' }),
+      await driver.headBlob({
+        namespace: 'blobs',
+        key: gitLfsObjectKey(repositoryIdOfProject(projectId), object.oid),
+        tier: 'private',
+      }),
     ).toBeUndefined();
   }, 120_000);
 });

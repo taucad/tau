@@ -19,6 +19,8 @@ import type { Manifest } from '#store/manifest.js';
 import type { RepositoryStore } from '#store/port.js';
 import { StorageGitService } from '#worker/storage-git.service.js';
 import { createMemoryRepositoryStore } from '#testing/publication-lease.fixture.js';
+import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import type { ProjectRepositoryId } from '#project-repository-id.js';
 
 /**
  * A push's compaction off the reply path (push latency F2): the push past the
@@ -73,7 +75,7 @@ const newRepository = (
 ): {
   store: RepositoryStore;
   owner: string;
-  project: string;
+  project: ProjectRepositoryId;
   client: string;
   /** Commits a new pointer, returning its oid. */
   commitPointer: () => string;
@@ -86,7 +88,7 @@ const newRepository = (
 } => {
   const store = options.store ?? createMemoryRepositoryStore();
   const owner = `user-${randomBytes(4).toString('hex')}`;
-  const project = `proj-${randomBytes(4).toString('hex')}`;
+  const project = testRepositoryId(`proj-${randomBytes(4).toString('hex')}`);
   const locator = repositoryLocator({ ownerId: owner, projectId: project });
   const client = mkdtempSync(path.join(tmpdir(), 'tau-deferred-compaction-'));
   scratch.push(client);

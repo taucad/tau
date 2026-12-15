@@ -19,13 +19,18 @@ import {
   user,
 } from '@taucad/api-database/schema';
 import type { RepositoryLocator } from '#store/port.js';
+import type { ProjectRepositoryId } from '#project-repository-id.js';
 
-export type ProjectDeletionStatus = { projectId: string; state: 'active' | 'deleting' | 'deleted'; deletedAt?: string };
+export type ProjectDeletionStatus = {
+  projectId: ProjectRepositoryId;
+  state: 'active' | 'deleting' | 'deleted';
+  deletedAt?: string;
+};
 
 /** Authorize from durable rows, including retries after memberships were removed. */
 export async function readOwnedProjectDeletion(
   database: Database,
-  projectId: string,
+  projectId: ProjectRepositoryId,
   userId: string,
 ): Promise<ProjectDeletionStatus> {
   const deletion = await readProjectDeletion(database, projectId);
@@ -59,7 +64,7 @@ export async function readOwnedProjectDeletion(
 /** Commit intent and all database retirements atomically, before touching object storage. */
 export async function requestProjectDeletion(input: {
   database: Database;
-  projectId: string;
+  projectId: ProjectRepositoryId;
   userId: string;
   enabled: boolean;
 }): Promise<void> {
@@ -165,7 +170,7 @@ export type TombstoneFence = (
 export async function completeProjectDeletion(input: {
   database: Database;
   fence: TombstoneFence;
-  projectId: string;
+  projectId: ProjectRepositoryId;
   at?: Date;
 }): Promise<ProjectDeletionStatus> {
   const deletion = await readProjectDeletion(input.database, input.projectId);

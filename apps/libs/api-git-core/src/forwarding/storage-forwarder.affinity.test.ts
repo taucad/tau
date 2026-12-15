@@ -21,6 +21,8 @@ import type { GrantFacts } from '#forwarding/git-executor.js';
 import { rendezvousRank } from '#forwarding/rendezvous.js';
 import { StorageForwarder } from '#forwarding/storage-forwarder.js';
 import { StorageRouter } from '#forwarding/storage-router.js';
+import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import type { ProjectRepositoryId } from '#project-repository-id.js';
 
 /**
  * DC2's router against a stand-in for Fly Proxy in front of three tau-storage
@@ -31,7 +33,7 @@ import { StorageRouter } from '#forwarding/storage-router.js';
 
 const members = ['5683d5e1b46e18', '9185079a124e98', 'e2865123a62986'];
 
-const factsFor = (project: string): GrantFacts => ({
+const factsFor = (project: ProjectRepositoryId): GrantFacts => ({
   owner: 'user-dc2-hop',
   project,
   callerId: 'user-dc2-hop',
@@ -159,7 +161,7 @@ const servedBy = (fleet: Map<string, Member>): string[] =>
 describe('rendezvous affinity over the deployed members (DC2)', () => {
   it('should send every request of a project to its preferred member, and spread projects over the fleet', async () => {
     const { fleet, forwarder, spills } = await proxy();
-    const project = 'proj-dc2-affinity';
+    const project = testRepositoryId('proj-dc2-affinity');
     for (let index = 0; index < 4; index += 1) {
       // oxlint-disable-next-line no-await-in-loop -- sequential, so each request sees the last one's answer
       await forwarder.derive(factsFor(project));
@@ -170,7 +172,9 @@ describe('rendezvous affinity over the deployed members (DC2)', () => {
       member.served.length = 0;
     }
     await Promise.all(
-      Array.from({ length: 30 }, async (_, index) => forwarder.derive(factsFor(`proj-dc2-spread-${String(index)}`))),
+      Array.from({ length: 30 }, async (_, index) =>
+        forwarder.derive(factsFor(testRepositoryId(`proj-dc2-spread-${String(index)}`))),
+      ),
     );
     expect(servedBy(fleet).length).toBeGreaterThan(1);
     expect(spills).toEqual([]);
@@ -178,7 +182,7 @@ describe('rendezvous affinity over the deployed members (DC2)', () => {
 
   it('should send a push the preferred member refused at admission to the next-ranked one, whole, once', async () => {
     const { fleet, forwarder, spills } = await proxy();
-    const project = 'proj-dc2-spill';
+    const project = testRepositoryId('proj-dc2-spill');
     const [preferred, next] = rendezvousRank(project, members);
     await forwarder.derive(factsFor(project));
     fleet.get(preferred!)!.busy = true;
@@ -199,7 +203,9 @@ describe('rendezvous affinity over the deployed members (DC2)', () => {
     for (const member of fleet.values()) {
       member.busy = true;
     }
-    const refused = await forwarder.derive(factsFor('proj-dc2-both')).catch((error: unknown) => error);
+    const refused = await forwarder
+      .derive(factsFor(testRepositoryId('proj-dc2-both')))
+      .catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(HttpException);
     expect((refused as HttpException).getResponse()).toMatchObject({ code: 'GIT_LEASE_OWNER_BUSY' });
     expect(spills).toEqual(['admission']);
@@ -207,7 +213,7 @@ describe('rendezvous affinity over the deployed members (DC2)', () => {
 
   it('should keep a stopped member’s projects ranked to it, spill once within the start wait, and return when it answers', async () => {
     const { fleet, forwarder, spills, probes } = await proxy();
-    const project = 'proj-dc2-stopped';
+    const project = testRepositoryId('proj-dc2-stopped');
     const [preferred, next] = rendezvousRank(project, members);
     fleet.get(preferred!)!.up = false;
 

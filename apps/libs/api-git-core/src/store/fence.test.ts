@@ -14,6 +14,8 @@ import { repositoryLocator } from '#store/locator.js';
 import { decodeManifest } from '#store/manifest.js';
 import type { RepositoryStore } from '#store/port.js';
 import { createMemoryRepositoryStore, seedLease } from '#testing/publication-lease.fixture.js';
+import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import type { ProjectRepositoryId } from '#project-repository-id.js';
 
 /* eslint-disable @typescript-eslint/naming-convention -- process environment names */
 const isolatedGit = {
@@ -66,11 +68,11 @@ const pushInto = (working: string, leaseDirectory: string): void => {
 const fresh = (): {
   store: RepositoryStore;
   ownerId: string;
-  projectId: string;
+  projectId: ProjectRepositoryId;
 } => ({
   store: createMemoryRepositoryStore(),
   ownerId: `user_dw1_${randomBytes(4).toString('hex')}`,
-  projectId: `proj_dw1_${randomBytes(4).toString('hex')}`,
+  projectId: testRepositoryId(`proj_dw1_${randomBytes(4).toString('hex')}`),
 });
 
 /**

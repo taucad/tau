@@ -63,12 +63,15 @@ const moduleIssue = (linked: LinkedModule, message: string, position: Position |
     : shaderIssue(message, undefined);
 };
 
-/** Imported files declare no parameter: an `override` there is refused at its line (contract section 4.1). */
-const importedOverrides = (input: CompileInput): KernelIssue[] =>
-  [...input.files]
-    .filter(([path]) => path !== input.entry)
-    .flatMap(([path, text]) => {
-      const blanked = blankComments(text);
+/**
+ * Imported files declare no parameter: an `override` there is refused at its line (contract section 4.1). Only the
+ * files the entry's link read are checked; a sibling model the entry does not import keeps its own parameters.
+ */
+const importedOverrides = (input: CompileInput, imported: readonly string[]): KernelIssue[] =>
+  imported
+    .filter((path) => path !== input.entry)
+    .flatMap((path) => {
+      const blanked = blankComments(input.files.get(path) ?? '');
       const depths = braceDepths(blanked);
       return [...blanked.matchAll(/\boverride\s+([A-Za-z_]\w*)/gu)]
         .filter((match) => depths[match.index] === 0)
@@ -124,12 +127,9 @@ export async function compileModel(input: CompileInput): Promise<CompileResult> 
     return { issues: [shaderIssue(`The model file "${input.entry}" could not be read.`, undefined)] };
   }
   const declarations = readDeclarations(source);
-  const declarationIssues = [
-    ...declarations.problems.map((problem) =>
-      shaderIssue(problem.message, site(input.entry, problem.position), problem.code ?? 'SHADER_INVALID'),
-    ),
-    ...importedOverrides(input),
-  ];
+  const declarationIssues = declarations.problems.map((problem) =>
+    shaderIssue(problem.message, site(input.entry, problem.position), problem.code ?? 'SHADER_INVALID'),
+  );
   if (declarations.textures.length > fieldLimits.textures) {
     declarationIssues.push(
       shaderIssue(
@@ -151,6 +151,10 @@ export async function compileModel(input: CompileInput): Promise<CompileResult> 
     return { issues: [shaderIssue(problem.message, site(problem.file, problem.position))] };
   }
   const { linked } = linkedResult;
+  const overrideIssues = importedOverrides(input, linkedResult.files);
+  if (overrideIssues.length > 0) {
+    return { issues: overrideIssues };
+  }
 
   const textures: LoadedTexture[] = [];
   const textureIssues: KernelIssue[] = [];

@@ -21,6 +21,8 @@ import type { MirrorSource } from '#mirror/source.js';
 import { packNameHash, transferObject } from '#mirror/transfer.js';
 import type { Verification } from '#mirror/transfer.js';
 import type { CopyCandidate, MirrorLedger, TombstonedOwner } from '#mirror/watermark.js';
+import { notStorableProjectId } from '@taucad/api-git-core/project-repository-id';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * DM1, the generation-driven key copier (W13 B1–B6, Finding 2): one copy round
@@ -650,7 +652,7 @@ const runRound = async (context: CopierContext, candidate: CopyCandidate): Promi
 
 const record = async (
   context: CopierContext,
-  projectId: string,
+  projectId: ProjectRepositoryId,
   copy: {
     generation: number;
     manifestSha256: string;
@@ -664,6 +666,19 @@ const record = async (
   }
 };
 
+const failRound = (context: CopierContext, stored: string, error: unknown): RoundResult => {
+  const failure = failAt('source_read', error);
+  context.metrics.failure(failure.stage, failure.reason);
+  context.report?.({
+    event: 'tau_mirror.round_failed',
+    projectId: stored,
+    stage: failure.stage,
+    reason: failure.reason,
+    error: failure.message,
+  });
+  return { outcome: 'failed', failure };
+};
+
 /**
  * One copy round for one repository. Never throws: a failure is counted with its
  * stage and reason, reported, and leaves the watermark where it was.
@@ -673,17 +688,23 @@ export const copyRepository = async (context: CopierContext, candidate: CopyCand
   try {
     result = await runRound(context, candidate);
   } catch (error) {
-    const failure = failAt('source_read', error);
-    context.metrics.failure(failure.stage, failure.reason);
-    context.report?.({
-      event: 'tau_mirror.round_failed',
-      projectId: candidate.projectId,
-      stage: failure.stage,
-      reason: failure.reason,
-      error: failure.message,
-    });
-    result = { outcome: 'failed', failure };
+    result = failRound(context, candidate.projectId, error);
   }
+  context.metrics.round(result.outcome);
+  return result;
+};
+
+/**
+ * The round of a claimed row whose project is not a project repository id: counted, reported and backed off as the
+ * locator's refusal always was (`source_read`, `other`, `tau_mirror.round_failed` with the project as stored), so it
+ * stays visible and cannot hold a claim slot on every poll. Nothing is read or written.
+ *
+ * @param context - The copier.
+ * @param stored - The row's project, as the database holds it.
+ * @returns The failed round.
+ */
+export const setAsideRound = (context: CopierContext, stored: string): RoundResult => {
+  const result = failRound(context, stored, notStorableProjectId(stored));
   context.metrics.round(result.outcome);
   return result;
 };

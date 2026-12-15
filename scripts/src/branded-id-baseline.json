@@ -331,19 +331,16 @@
       "branded-id-signature:instanceId": 2,
       "branded-id-signature:migrationId": 5,
       "branded-id-signature:ownerId": 16,
-      "branded-id-signature:projectId": 16,
       "branded-id-signature:userId": 2
     },
     "apps/libs/api-git-mirror": {
       "branded-id-signature:accessKeyId": 1,
       "branded-id-signature:accountId": 2,
-      "branded-id-signature:afterProjectId": 1,
       "branded-id-signature:confirmOwnerId": 1,
       "branded-id-signature:id": 2,
       "branded-id-signature:ownerId": 24,
       "branded-id-signature:ownerIds": 2,
-      "branded-id-signature:projectId": 42,
-      "branded-id-signature:projectIds": 1,
+      "branded-id-signature:projectId": 1,
       "branded-id-signature:versionId": 18
     },
     "apps/libs/api-hosts": {

@@ -2,7 +2,8 @@
 /* eslint-disable @typescript-eslint/naming-convention -- WGSL names (`boss_height`, `m_width`) are snake_case. */
 import { readFileSync } from 'node:fs';
 
-import { createTestGeometry, createTestRuntimeClient } from '@taucad/runtime-testing';
+import { createMockKernelRuntime, createTestGeometry, createTestRuntimeClient } from '@taucad/runtime-testing';
+import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
 import { asKnownArtifact, readFieldProgram } from '@taucad/runtime/types';
 import { defineRuntime } from '@taucad/runtime/worker';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -12,6 +13,7 @@ import { wgslKernel } from '#wgsl.kernel.js';
 const bracket = readFileSync(new URL('fixtures/bracket.wgsl', import.meta.url), 'utf8');
 const terrain = readFileSync(new URL('fixtures/terrain.wgsl', import.meta.url), 'utf8');
 
+const definition = await resolveRuntimePluginDefinition('kernel', wgslKernel());
 const testRuntime = defineRuntime({ kernels: [wgslKernel()] });
 const clients = new Set<ReturnType<typeof createTestRuntimeClient<typeof testRuntime>>>();
 
@@ -104,5 +106,68 @@ describe('wgslKernel', () => {
     expect(program.textures).toHaveLength(1);
     expect(program.textures?.[0]).toMatchObject({ name: 'noise', format: 'r8unorm', size: [4, 4, 4] });
     expect(program.time).toEqual({ name: 'm_time', default: 0, loop: 8 });
+  });
+
+  it('should render each of two sibling models with parameters in one folder', async () => {
+    const noise = new Uint8Array(64).map((_, index) => (index * 37) % 256);
+    const files = { 'models/bracket.wgsl': bracket, 'models/terrain.wgsl': terrain, 'models/noise.r8': noise };
+
+    const first = programOf(await render(files, {}, 'models/bracket.wgsl'));
+    const second = programOf(await render(files, {}, 'models/terrain.wgsl'));
+
+    expect(first.uniforms.members.map(({ pointer }) => pointer)).toContain('/width');
+    expect(second.uniforms.members.map(({ pointer }) => pointer)).toEqual(['/radius']);
+  });
+});
+
+describe('wgslKernel resolve', () => {
+  const shared = 'fn g(p: vec3f) -> f32 { return length(p) - 1.0; }';
+  const entry = [
+    'import package::lib::shared::g;',
+    'const bounds_min = vec3f(-1.0, -1.0, -1.0);',
+    'const bounds_max = vec3f(1.0, 1.0, 1.0);',
+    'fn field(p: vec3f) -> f32 { return g(p); }',
+  ].join('\n');
+
+  /** Resolve `models/main.wgsl` over a mocked filesystem holding `files`. */
+  const resolve = async (files: Readonly<Record<string, string>>) => {
+    const services = createMockKernelRuntime();
+    services.filesystem.mocks.readFile.mockImplementation(async (path: string) => {
+      const text = files[path];
+      if (text === undefined) {
+        throw new Error(`missing ${path}`);
+      }
+      return new TextEncoder().encode(text);
+    });
+    services.filesystem.mocks.readdirStat.mockImplementation(async (directory: string) => {
+      const names = new Map<string, 'file' | 'dir'>();
+      for (const path of Object.keys(files)) {
+        if (path.startsWith(`${directory}/`)) {
+          const [name, ...rest] = path.slice(directory.length + 1).split('/');
+          names.set(name!, rest.length > 0 ? 'dir' : 'file');
+        }
+      }
+      return [...names].map(([name, type]) => ({ name, type, path: `${directory}/${name}`, size: 0, mtimeMs: 0 }));
+    });
+    // `resolve` never reads the kernel context (naga), so the test does not load it.
+    const context = {} as unknown as Parameters<typeof definition.resolve>[2];
+    return definition.resolve({ entryPath: 'models/main.wgsl' }, services, context);
+  };
+
+  it('should list the entry and the files it imports, not its sibling models', async () => {
+    const result = await resolve({
+      'models/main.wgsl': entry,
+      'models/lib/shared.wgsl': shared,
+      'models/bracket.wgsl': bracket,
+      'models/terrain.wgsl': terrain,
+    });
+
+    expect(result).toEqual({ resolved: ['models/main.wgsl', 'models/lib/shared.wgsl'], unresolved: [] });
+  });
+
+  it('should list every candidate while the entry does not link, so the fixing edit renders it', async () => {
+    const result = await resolve({ 'models/main.wgsl': entry, 'models/bracket.wgsl': bracket });
+
+    expect(result).toEqual({ resolved: ['models/main.wgsl', 'models/bracket.wgsl'], unresolved: [] });
   });
 });

@@ -14,6 +14,8 @@ import type { CompileInput } from '#compile.js';
 const naga: CompileInput['naga'] = { parseWgsl, validate };
 const bracket = readFileSync(new URL('fixtures/bracket.wgsl', import.meta.url), 'utf8');
 const terrain = readFileSync(new URL('fixtures/terrain.wgsl', import.meta.url), 'utf8');
+/** The 4 x 4 x 4 `r8` texture `terrain.wgsl` samples. */
+const noise = new Uint8Array(64).map((_, index) => (index * 37) % 256);
 
 const compile = async (
   files: Readonly<Record<string, string>>,
@@ -52,6 +54,14 @@ const issues = async (...input: Parameters<typeof compile>): Promise<readonly Ke
   }
   return result.issues;
 };
+
+/** An entry whose field comes from `other.wgsl`. */
+const importsOther = [
+  'import package::other::g;',
+  'const bounds_min = vec3f(-1.0, -1.0, -1.0);',
+  'const bounds_max = vec3f(1.0, 1.0, 1.0);',
+  'fn field(p: vec3f) -> f32 { return g(p); }',
+].join('\n');
 
 /** The bracket with one authored line replaced; lines are 1-based. */
 const withLine = (line: number, text: string): string => {
@@ -201,8 +211,7 @@ describe('compileModel', () => {
   it('refuses an override in an imported file', async () => {
     const found = await issues(
       {
-        'main.wgsl':
-          'import package::other::g;\nconst bounds_min = vec3f(-1.0);\nfn field(p: vec3f) -> f32 { return g(p); }',
+        'main.wgsl': importsOther,
         'other.wgsl': 'override k: f32 = 1.0;\nfn g(p: vec3f) -> f32 { return length(p) - k; }',
       },
       { entry: 'main.wgsl' },
@@ -212,11 +221,32 @@ describe('compileModel', () => {
       found.some((issue) => issue.location?.fileName === 'other.wgsl' && issue.message.includes('imported file')),
     ).toBe(true);
   });
+
+  it('compiles each of two sibling models with parameters, neither refusing the other', async () => {
+    const files = { 'models/bracket.wgsl': bracket, 'models/terrain.wgsl': terrain };
+
+    const first = await program(files, { entry: 'models/bracket.wgsl' });
+    const second = await program(files, { entry: 'models/terrain.wgsl', binary: { 'models/noise.r8': noise } });
+
+    expect(first.uniforms.members.map(({ pointer }) => pointer)).toContain('/width');
+    expect(second.uniforms.members.map(({ pointer }) => pointer)).toEqual(['/radius']);
+  });
+
+  it('refuses an override in a file the entry imports, and only there, beside a sibling model', async () => {
+    const found = await issues(
+      {
+        'main.wgsl': importsOther,
+        'other.wgsl': 'fn unused() {}\noverride k: f32 = 1.0;\nfn g(p: vec3f) -> f32 { return length(p) - k; }',
+        'sibling.wgsl': bracket,
+      },
+      { entry: 'main.wgsl' },
+    );
+
+    expect(found.map(({ location }) => [location?.fileName, location?.startLineNumber])).toEqual([['other.wgsl', 2]]);
+  });
 });
 
 describe('compileModel textures and time', () => {
-  const noise = new Uint8Array(64).map((_, index) => (index * 37) % 256);
-
   it('carries a 3D texture and the clock, and validates the textured entries with the glue', async () => {
     const result = await program({ 'model.wgsl': terrain }, { binary: { 'noise.r8': noise } });
 

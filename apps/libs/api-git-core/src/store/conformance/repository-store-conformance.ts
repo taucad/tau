@@ -6,6 +6,7 @@ import { assertDestructiveTestBucketAllowed } from '@taucad/api-object-storage/t
 import type { ObjectStorageService, StorageAccount } from '@taucad/api-object-storage';
 import { S3RepositoryStore } from '#store/s3-repository-store.js';
 import type { ObjectSource, RepositoryLocator } from '#store/port.js';
+import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 
 /**
  * Builds the env-gated conformance target from `TAU_S3_CONFORMANCE_*`.
@@ -99,7 +100,7 @@ export const describeRepositoryStoreConformance = (name: string, getDriver: () =
     const newLocator = (): RepositoryLocator => {
       const locator = {
         ownerId: `conformance-${randomBytes(6).toString('hex')}`,
-        projectId: `project-${randomBytes(4).toString('hex')}`,
+        projectId: testRepositoryId(`project-${randomBytes(4).toString('hex')}`),
       };
       purgedPrefixes.push(`${locator.ownerId}/`);
       return locator;

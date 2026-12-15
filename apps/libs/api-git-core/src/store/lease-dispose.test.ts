@@ -11,6 +11,7 @@ import { repositoryLocator } from '#store/locator.js';
 import { PackCache } from '#store/pack-cache.js';
 import type { RepositoryStore } from '#store/port.js';
 import { createMemoryRepositoryStore, seedLease } from '#testing/publication-lease.fixture.js';
+import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 
 /* `rm` refuses the one lease directory a test names, and `link` into a gated
    lease waits for its gate after linking; every other call is real. */
@@ -61,7 +62,7 @@ describe('lease disposal with the pack cache (DC2)', () => {
     git('add', '.');
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'one');
     const store = createMemoryRepositoryStore();
-    const locator = repositoryLocator({ ownerId: `user-dc2-${name}`, projectId: `proj-dc2-${name}` });
+    const locator = repositoryLocator({ ownerId: `user-dc2-${name}`, projectId: testRepositoryId(`proj-dc2-${name}`) });
     const lease = await seedLease({ store, ownerId: locator.ownerId, projectId: locator.projectId, source });
     await lease.dispose();
     return { store, locator };

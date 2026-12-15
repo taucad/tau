@@ -7,8 +7,9 @@ import { ObjectStorageService } from '@taucad/api-object-storage';
 import { S3RepositoryStore } from '#store/s3-repository-store.js';
 import { encodeManifest, spilledPushLog, succeedManifest, tombstoneManifest } from '#store/manifest.js';
 import { commitTombstone } from '#store/commit.js';
+import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 
-const locator = { ownerId: 'abort-owner', projectId: 'abort-project' };
+const locator = { ownerId: 'abort-owner', projectId: testRepositoryId('abort-project') };
 
 /** A loopback S3 endpoint that leaves one operation in flight until its caller cancels it. */
 const stalledStore = async (phase: 'read' | 'write', manifest?: Uint8Array<ArrayBuffer>) => {

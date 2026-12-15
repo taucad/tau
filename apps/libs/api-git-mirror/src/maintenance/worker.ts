@@ -6,6 +6,7 @@ import { completeProjectDeletion } from '@taucad/api-git-core/project-deletion';
 import { storeTombstoneFence } from '@taucad/api-git-core/store/tombstone-fence';
 import type { RepositoryStore } from '@taucad/api-git-core/store/port';
 import { assertSingletonProcessGroup } from '#maintenance/singleton.js';
+import { storableProjectId } from '@taucad/api-git-core/project-repository-id';
 
 /** Milliseconds between light recovery ticks. */
 export const projectRecoveryInterval = 60_000;
@@ -61,7 +62,8 @@ export const recoverProjectDeletions = async (args: {
       const result = await completeProjectDeletion({
         database: args.database,
         fence: storeTombstoneFence(store),
-        projectId: row.projectId,
+        // A row whose project is not storable throws here as the locator did, and takes the retry below alone.
+        projectId: storableProjectId(row.projectId),
         at: args.at ?? new Date(),
       });
       if (result.state === 'deleted') {

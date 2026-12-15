@@ -9,6 +9,7 @@ import {
   parseLfsIntegrityConcurrency,
 } from '#maintenance/lfs-integrity.js';
 import type { LfsIntegrityRow } from '#maintenance/lfs-integrity.js';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 /**
  * The existing-object inventory: what the store reports for each tenant-key
@@ -21,7 +22,7 @@ const base64Of = (hex: string): string => Buffer.from(hex, 'hex').toString('base
 
 const row = (content: string, size = 3, finalized = true): LfsIntegrityRow => ({
   ownerId: 'owner-a',
-  projectId: 'project-a',
+  projectId: testRepositoryId('project-a'),
   oid: oidOf(content),
   size,
   finalized,

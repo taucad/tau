@@ -29,6 +29,7 @@ import { purgeTombstonedTenants } from '@taucad/api-git-mirror/maintenance/purge
 import { releaseDeletedProjectPublicationReferences as releasePublicationReferences } from '@taucad/api-projects/publications/publication-deletion';
 import { restoreRepository } from '@taucad/api-git-mirror/maintenance/restore';
 import { createDeletionDatabase } from '@taucad/api-testing';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 const planWrites = vi.hoisted(() => ({ calls: 0, lines: 0, maxLines: 0, maxBytes: 0 }));
 vi.mock('node:fs/promises', async (original) => {
@@ -86,7 +87,7 @@ describe.skipIf(!process.env['CPD_ACCEPTANCE_POSTGRES_CONTAINER'])('project purg
       .values({ id: ownerId, name: 'Storage acceptance', email: `${suffix}@test.invalid` });
     await database.insert(schema.project).values({ id: projectId, ownerId, name: 'Disposable storage project' });
     await database.insert(schema.projectGit).values({ projectId, storageBytes: 50, lfsBytes: 20 });
-    return repositoryLocator({ ownerId, projectId });
+    return repositoryLocator({ ownerId, projectId: testRepositoryId(projectId) });
   };
   const putPack = async (locator: ReturnType<typeof repositoryLocator>, key = 'packs/fixture.pack') => {
     const body = new Uint8Array([1, 2, 3]);
@@ -356,7 +357,7 @@ describe.skipIf(!process.env['CPD_ACCEPTANCE_POSTGRES_CONTAINER'])('project purg
           driver,
           store,
           releasePublicationReferences,
-          projectId: 'unknown-project',
+          projectId: testRepositoryId('unknown-project'),
           at,
         }),
       ).toMatchObject({

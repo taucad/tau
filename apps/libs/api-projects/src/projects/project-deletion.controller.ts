@@ -8,7 +8,8 @@ import type { Environment } from '@taucad/api-core';
 import { gitExecutorKey } from '@taucad/api-git-core/forwarding/git-executor';
 import type { GitExecutor } from '@taucad/api-git-core/forwarding/git-executor';
 import { executorTombstoneFence } from '@taucad/api-git-core/forwarding/tombstone-fence';
-import { isProjectRepositoryId } from '@taucad/api-git-core/git.constants';
+import { projectRepositoryIdSchema } from '@taucad/api-git-core/project-repository-id';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 import {
   completeProjectDeletion,
   readOwnedProjectDeletion,
@@ -32,8 +33,7 @@ export class ProjectDeletionController {
     @Param('projectId') projectId: string,
     @User('id') userId: string,
   ): Promise<ProjectDeletionStatus> {
-    this.validateId(projectId);
-    return readOwnedProjectDeletion(this.databaseService.database, projectId, userId);
+    return readOwnedProjectDeletion(this.databaseService.database, this.repositoryIdOf(projectId), userId);
   }
 
   @Delete(':projectId')
@@ -43,29 +43,32 @@ export class ProjectDeletionController {
     @User('id') userId: string,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<ProjectDeletionStatus> {
-    this.validateId(projectId);
+    const repositoryId = this.repositoryIdOf(projectId);
     await requestProjectDeletion({
       database: this.databaseService.database,
-      projectId,
+      projectId: repositoryId,
       userId,
       enabled: this.config.get('TAU_PROJECT_DELETION_ENABLED', false, { infer: true }),
     });
     const result = await completeProjectDeletion({
       database: this.databaseService.database,
       fence: executorTombstoneFence(this.executor),
-      projectId,
+      projectId: repositoryId,
     });
     void reply.status(result.state === 'deleted' ? 200 : 202);
     return result;
   }
 
   /**
-   * Deliberately lenient (ID1): the repository-id check, not `projectIdPipe`, so a project stored under an older id
-   * format can still be deleted. This is the recovery path for such rows; a later sweep must not tighten it.
+   * Deliberately lenient (ID1): parsed as a project repository id, not by `projectIdPipe`, so a project stored under
+   * an older id format can still be deleted. This is the recovery path for such rows; a later sweep must not tighten
+   * it (the repository id admits every project id and every older one, ID3e).
    */
-  private validateId(projectId: string): void {
-    if (!isProjectRepositoryId(projectId)) {
+  private repositoryIdOf(projectId: string): ProjectRepositoryId {
+    const parsed = projectRepositoryIdSchema.safeParse(projectId);
+    if (!parsed.success) {
       throw new BadRequestException({ code: 'PROJECT_ID_INVALID', message: 'Not a project id' });
     }
+    return parsed.data;
   }
 }

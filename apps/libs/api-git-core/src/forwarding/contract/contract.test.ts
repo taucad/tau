@@ -15,6 +15,7 @@ import type { SigningKey, VerificationKeys } from '#forwarding/contract/keys.js'
 import { receiptContractVersion, signReceipt, verifyReceipt } from '#forwarding/contract/receipt.js';
 import type { StorageReceiptFacts } from '#forwarding/contract/receipt.js';
 import { ReplayGuard } from '#forwarding/contract/replay-guard.js';
+import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 
 /**
  * The tau-api <-> tau-storage contract (DC1; W9 Finding 2, "Grant and receipt
@@ -48,7 +49,7 @@ const facts: StorageGrantFacts = {
   method: 'POST',
   path: pushPath,
   owner: 'user-owner',
-  project: 'proj-1',
+  project: testRepositoryId('proj-1'),
   callerId: 'user-owner',
   committedBy: 'user-owner',
   remainingBytes: 1024,
@@ -202,7 +203,7 @@ const receiptFacts: StorageReceiptFacts = {
   rid: 'b'.repeat(32),
   kind: 'commit',
   owner: 'user-owner',
-  project: 'proj-1',
+  project: testRepositoryId('proj-1'),
   generation: 4,
   incarnation: 'c'.repeat(32),
   manifestSha256: 'd'.repeat(64),

@@ -16,6 +16,7 @@ import { lockProjectLifecycle, readProjectDeletion } from '@taucad/api-database/
 import * as schema from '@taucad/api-database/schema';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { createDeletionDatabase, seedDeletionProject } from '@taucad/api-testing';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Node Buffer fixture encodes the WebP envelope.
 const image = (): Buffer<ArrayBuffer> => {
@@ -114,7 +115,7 @@ describe.skipIf(!process.env['CPD_ACCEPTANCE_POSTGRES_CONTAINER'])('preview PUT 
       deletion = (async () => {
         await requestProjectDeletion({
           database: deletionDatabase,
-          projectId: fixture.projectId,
+          projectId: repositoryIdOfProject(fixture.projectId),
           userId: fixture.ownerId,
           enabled: true,
         });
@@ -188,7 +189,7 @@ describe.skipIf(!process.env['CPD_ACCEPTANCE_POSTGRES_CONTAINER'])('preview PUT 
     );
     await requestProjectDeletion({
       database: deletionDatabase,
-      projectId: fixture.projectId,
+      projectId: repositoryIdOfProject(fixture.projectId),
       userId: fixture.ownerId,
       enabled: true,
     });

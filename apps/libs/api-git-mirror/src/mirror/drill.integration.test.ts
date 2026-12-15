@@ -41,6 +41,7 @@ import { recordingMeter, total } from '#mirror/mirror.fixture.js';
 import { R2MirrorSource } from '#mirror/source.js';
 import { git, lockedCopyBucket, newClient, pushReal, scratchDirectories } from '#mirror/real-repository.fixture.js';
 import { PostgresMirrorLedger, copyPendingOnAdvance } from '#mirror/watermark.js';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 /**
  * DR2-lite end to end: a real repository (packs git wrote) pushed through the
@@ -60,7 +61,7 @@ const copyCredentials = {
 const run = randomUUID().slice(0, 8);
 const ownerId = `user_dr2_${run}`;
 const goneOwnerId = `user_dr2_gone_${run}`;
-const projectId = `proj_dr2_${run}`;
+const projectId = testRepositoryId(`proj_dr2_${run}`);
 const goneProjectId = `proj_dr2_gone_${run}`;
 const locator = repositoryLocator({ ownerId, projectId });
 const environment = `drill-test-${run}`;

@@ -33,14 +33,18 @@ import {
   cameraProjectionMatrix,
   cameraViewMatrix,
   cameraWorldMatrix,
+  float,
+  int,
   mix,
   normalViewGeometry,
   positionViewDirection,
   positionWorld,
   sampler,
+  screenSize,
   texture,
   texture3D,
   uniform,
+  vec2,
   vec3,
   vec4,
   wgsl,
@@ -443,6 +447,14 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   const rd = mix(toBack.normalize(), forward, orthographic).toVar('tauRayDirection');
   const ro = mix(eye, back.sub(forward.mul(span)), orthographic).toVar('tauRayOrigin');
   const far = mix(toBack.length(), span.mul(2), orthographic).toVar('tauRayFar');
+  // The pixel's footprint along the ray, in module units: 2 / (P[1][1] * height) is the angle one pixel of the target
+  // spans for a perspective camera, and its size in world units for an orthographic one (both with the zoom and any
+  // view offset). The march takes a ray within half of it as the surface this pixel sees.
+  // Column 1 of the projection: its y is P[1][1].
+  const projectionColumn = cameraProjectionMatrix.element(int(1)) as unknown as Node<'vec4'>;
+  const pixelSpan = float(2).div(projectionColumn.y.mul(screenSize.y)).toVar('tauPixelSpan');
+  const moduleUnitsPerWorld = worldToModule.mul(vec4(1, 0, 0, 0)).xyz.length();
+  const cone = mix(vec2(0, pixelSpan), vec2(pixelSpan.mul(moduleUnitsPerWorld), 0), orthographic).toVar('tauCone');
   const hit = (
     trace({
       ro,
@@ -453,6 +465,7 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
       march,
       flags,
       maxSteps,
+      cone,
       toWorld: moduleToWorld,
       section,
       ...sectionArguments,

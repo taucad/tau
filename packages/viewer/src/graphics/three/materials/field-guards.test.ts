@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fieldFrameBudgetMilliseconds,
   fieldStepRungs,
+  fieldStepShare,
   governFieldFrame,
   holdFieldOnScreen,
   initialFieldGovernor,
@@ -103,5 +104,15 @@ describe('field frame governor', () => {
 
   it('should keep the same state object while nothing changes', () => {
     expect(governFieldFrame(initialFieldGovernor, fast)).toBe(initialFieldGovernor);
+  });
+});
+
+describe('field frame at rest', () => {
+  it('should march a moving frame at the rung and the frame at rest at the full cap', () => {
+    const lowest = frames(initialFieldGovernor, [slow, slow, slow, slow]);
+
+    expect(fieldStepShare(lowest, false)).toBe(fieldStepRungs.at(-1));
+    expect(fieldStepShare(lowest, true)).toBe(1);
+    expect(fieldStepShare({ ...lowest, isExhausted: true }, true)).toBe(1);
   });
 });

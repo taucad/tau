@@ -131,20 +131,54 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
   // A ray that starts inside the solid at the eye marches to where it leaves by |d|: that exit is the surface it
   // sees, as a mesh shows its inner faces. A cut start (capped) instead hits the cap on its first sample.
   var inside = false;
+  // A step of a field with no distance bound can pass the surface, and the last step can pass the interval's end.
+  // Then the march bisects the bracket [a, b] it stepped over, through the same field call, until the steps run out.
+  var t_prev = t0;
+  var d_prev = 0.0;
+  var at_end = false;
+  var refine = 0u;
+  var a = 0.0;
+  var b = 0.0;
   if (t0 <= t1) {
     for (var i = 0u; i < min(maxSteps, 1024u); i++) {
       let d = ${field}(ro + rd * t${textureArguments});
       steps = i;
+      if (refine > 0u) {
+        if ((d > 0.0) == (d_prev > 0.0)) { a = t; } else { b = t; }
+        refine -= 1u;
+        t = select(0.5 * (a + b), b, refine == 0u);
+        if (refine == 0u) { kind = 1.0; break; }
+        continue;
+      }
       if (i == 0u && d < 0.0 && !capped && t0 <= 0.0) { inside = true; }
+      let crossed = i > 0u && select((d < -march.x), (d > march.x), inside);
+      if (crossed) {
+        a = t_prev;
+        b = t;
+        refine = 12u;
+        t = 0.5 * (a + b);
+        continue;
+      }
       if (inside) {
         if (d > -march.x) { kind = 1.0; break; }
       } else if (d < march.x) { kind = select(1.0, 2.0, capped && i == 0u); break; }
+      if (at_end) { break; }
+      t_prev = t;
+      d_prev = d;
       var slope_step = 1.0;
       if (flags.x > 0.5) {
         slope_step = max(1.0, length(tau_taps(ro + rd * t, march.x${textureArguments})) / (4.0 * march.x));
       }
       t += max(abs(d), select(0.0, march.x, inside)) / slope_step * march.y;
-      if (t > t1) { break; }
+      if (t > t1) {
+        t = t1;
+        at_end = true;
+      }
+    }
+    // Steps that ran out mid-bracket still found the surface within it.
+    if (refine > 0u) {
+      t = b;
+      kind = 1.0;
     }
   }
   if (kind > 0.5) {

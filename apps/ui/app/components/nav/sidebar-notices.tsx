@@ -1,6 +1,7 @@
-import { useCallback, useId, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { Topic } from '@taucad/events';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, ChevronRight } from 'lucide-react';
+import { ButtonBase } from '@taucad/ui/components/button-base';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
@@ -36,16 +37,19 @@ export function SidebarNotices({ children }: { readonly children: React.ReactNod
 /** The shell every notice uses. Children are laid out by the notice; the corner slot is absolutely placed. */
 export function SidebarNotice({
   labelledBy,
+  slot,
   className,
   children,
 }: {
   readonly labelledBy: string;
+  readonly slot?: string;
   readonly className?: string;
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   return (
     <section
       aria-labelledby={labelledBy}
+      data-slot={slot}
       className={cn(
         'relative rounded-lg border border-sidebar-border bg-background p-(--notice-inset) text-sidebar-foreground [--notice-inset:0.25rem]',
         className,
@@ -130,6 +134,79 @@ export function SidebarNoticeActions({
 
 /** A notice's title: medium text, the same in every notice; one truncated line unless a notice lets it wrap. */
 export const sidebarNoticeTitle = 'truncate text-sm leading-5 font-medium';
+
+/**
+ * The status notice: a one-row header (tile, title, chevron in the corner slot) that opens its details in place below
+ * it, inside the notice, so the stack grows and nothing above it is covered. Opening never moves focus, so a reveal
+ * while someone types leaves the editor focused. The update notice and the safe-mode notice are both this notice.
+ */
+export function SidebarNoticeDisclosure({
+  title,
+  icon: Icon,
+  isFailed = false,
+  detailsLabel,
+  isOpen,
+  onOpenChange,
+  slot,
+  children,
+}: {
+  readonly title: string;
+  readonly icon: React.ComponentType<{ readonly className?: string }>;
+  /** Draws the glyph in the destructive colour. */
+  readonly isFailed?: boolean;
+  /** The accessible name of the opened details. */
+  readonly detailsLabel: string;
+  readonly isOpen: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  /** A `data-slot` for the notice's shell. */
+  readonly slot?: string;
+  /** The details: shown while open. */
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const titleId = useId();
+  const detailsId = useId();
+  /* A live region that mounts already filled is often not announced, so the title is written into it after mount. */
+  const statusRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (statusRef.current) {
+      statusRef.current.textContent = title;
+    }
+  }, [title]);
+  return (
+    <SidebarNotice labelledBy={titleId} slot={slot}>
+      <SidebarNoticeHeader>
+        <ButtonBase
+          aria-label={title}
+          aria-expanded={isOpen}
+          aria-controls={detailsId}
+          className={cn(
+            'flex h-6 w-full items-center gap-2 pr-7 text-left hover:bg-sidebar-accent',
+            sidebarNoticeInnerRadius,
+          )}
+          onClick={() => {
+            onOpenChange(!isOpen);
+          }}
+        >
+          <SidebarNoticeTile className={cn('size-6 [&_svg]:size-4', isFailed && 'text-destructive')}>
+            <Icon />
+          </SidebarNoticeTile>
+          <span id={titleId} className={sidebarNoticeTitle}>
+            {title}
+          </span>
+        </ButtonBase>
+        <SidebarNoticeCorner className='pointer-events-none'>
+          <ChevronRight aria-hidden className={cn('transition-transform', isOpen && 'rotate-90')} />
+        </SidebarNoticeCorner>
+      </SidebarNoticeHeader>
+      {isOpen ? (
+        <div id={detailsId} role='group' aria-label={detailsLabel} className='pt-2'>
+          {children}
+        </div>
+      ) : undefined}
+      <span ref={statusRef} className='sr-only' role='status' aria-live='polite' />
+    </SidebarNotice>
+  );
+}
 
 export type SidebarNoticeAction = {
   readonly label: string;

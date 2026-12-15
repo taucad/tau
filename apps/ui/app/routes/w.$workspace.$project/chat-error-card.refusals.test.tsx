@@ -101,6 +101,7 @@ const notPersonFacing: ReadonlyMap<string, string> = new Map<string, string>([
     [
       'BRANCH_NEEDS_REVISION',
       'BRANCH_NAME_RESERVED',
+      'BRANCH_NAME_INVALID',
       'BRANCH_RENAME_LINKED',
       'BRANCH_RENAME_PUSHED',
       'CHECKOUT_CONFLICT',

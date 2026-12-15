@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { msgpackCodec } from '@taucad/rpc/codec/msgpack';
 import { digestContent } from '@taucad/cache-core';
+import { createFieldRender } from '@taucad/field-core';
 import { createKernelSuccess } from '#kernels/kernel-helpers.js';
 import { KernelRuntimeWorker } from '#framework/kernel-runtime-worker.js';
 import { sourceRevisionFileDigest } from '#framework/kernel-worker.js';
@@ -33,6 +34,15 @@ const parameters = {
   },
   defaults: {},
 } as const;
+
+/** A minimal valid field envelope: a sphere whose radius is a live parameter. */
+const sphereField = createFieldRender({
+  code: 'var<private> m_radius: f32;\nfn m_field(p: vec3f) -> f32 { return length(p) - m_radius; }',
+  entries: { field: 'm_field' },
+  uniforms: [{ name: 'm_radius', type: 'f32', pointer: '/radius', value: 10 }],
+  bounds: { min: [-20, -20, -20], max: [20, 20, 20] },
+  part: { id: 'sphere', name: 'Sphere' },
+});
 
 describe('v2 kernel boundary with the current client', () => {
   it.each([
@@ -396,6 +406,9 @@ describe('v2 kernel boundary with the current client', () => {
   it.each([
     ['image/svg+xml', new Uint8Array([1]), 'SVG_DOCUMENT_INVALID'],
     ['model/gltf-binary', 'not bytes', 'GLTF_BYTES_INVALID'],
+    ['model/vnd.tau.field+json', '{"version":0}', 'FIELD_PROGRAM_INVALID'],
+    ['model/vnd.tau.field+json', new Uint8Array([123]), 'FIELD_PROGRAM_INVALID'],
+    ['model/vnd.tau.field+json', sphereField.content, undefined],
     ['application/x-cad', 'opaque', undefined],
   ] as const)('admits a %s view with its media-specific content rule', async (mimeType, content, expectedCode) => {
     const kernel = defineKernelV2({

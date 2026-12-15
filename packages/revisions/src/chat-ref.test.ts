@@ -19,7 +19,7 @@ import { createMemoryProvider } from '@taucad/filesystem/backend';
 import { classify } from '@taucad/filesystem/path-registry';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import type { FileSystemProvider } from '@taucad/filesystem';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   chatIdOfRef,
   chatRecordsPath,
@@ -180,12 +180,14 @@ describe.each([
 ] as const)('%s chat refs', (_engine, createHarness, enabled) => {
   let harness: Harness;
 
-  beforeAll(async () => {
+  /* Every row owns its store: a shared one made each row read what the rows before it wrote, so the empty-namespace
+   * row and the rows that build on `chat_one` held only in declaration order. */
+  beforeEach(async () => {
     harness = await createHarness();
     await harness.port.init({ author: { name: 'Tau', email: 'tau@example.com' } });
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await harness.dispose();
   });
 
@@ -199,6 +201,19 @@ describe.each([
       ...recordedBy(actorId),
       now,
     });
+
+  /* Device A's `chat_one`, recorded twice: the ref the projection, replay and conflict rows read, as the recording
+   * row leaves it. */
+  const recordChatOne = async (): Promise<RevisionId> => {
+    await writeChatFiles(harness.checkout, {
+      'chat.json': '{"id":"chat_one","name":"First"}',
+      'events.jsonl': '{"leaderEpoch":"e1","sequence":0}\n',
+    });
+    await write('device-a');
+    await writeChatFiles(harness.checkout, { 'events.jsonl': '{"leaderEpoch":"e1","sequence":0}\n{"s":1}\n' });
+    const { head } = await write('device-a');
+    return head!;
+  };
 
   /* Before the first write there is no `refs/tau/chats` at all: an empty
    * namespace has to answer empty on both legs, not throw — isomorphic-git
@@ -238,6 +253,7 @@ describe.each([
   });
 
   it.runIf(enabled)('lists the chat ref in its own namespace and answers in full names', async () => {
+    await recordChatOne();
     const listed = await harness.port.listRefs('refs/tau/chats/');
     expect(listed.map((reference) => reference.name)).toContain(chatRefName(chatId));
     /* And the branch vocabulary is unchanged: an unprefixed call still answers
@@ -280,6 +296,7 @@ describe.each([
   });
 
   it.runIf(enabled)('is a no-op when the directory already matches the ref', async () => {
+    await recordChatOne();
     const repeated = await write('device-a');
     expect(repeated.status).toBe('upToDate');
   });
@@ -330,7 +347,7 @@ describe.each([
 
   it.runIf(enabled)("projects a fetched tree into the checkout without touching this device's own log", async () => {
     /* Device B's world: its own log at `events.jsonl`, and device A's ref. */
-    const head = await harness.port.readRef(chatRefName(chatId));
+    const head = await recordChatOne();
     const target = await createMemoryProvider();
     await target.writeFile(`${chatRecordsPath(chatId)}/events.jsonl`, '{"leaderEpoch":"e2","sequence":0}\n');
 
@@ -338,7 +355,7 @@ describe.each([
       port: harness.port,
       filesystem: target,
       deviceId: 'device-b',
-      refs: [{ name: `refs/remotes/tau/tau/chats/${chatId}`, head: head! }],
+      refs: [{ name: `refs/remotes/tau/tau/chats/${chatId}`, head }],
     });
 
     expect(projected).toEqual([chatId]);
@@ -357,7 +374,7 @@ describe.each([
         port: harness.port,
         filesystem: target,
         deviceId: 'device-b',
-        refs: [{ name: `refs/remotes/tau/tau/chats/${chatId}`, head: head! }],
+        refs: [{ name: `refs/remotes/tau/tau/chats/${chatId}`, head }],
       }),
     ).toEqual([]);
   });
@@ -1019,7 +1036,7 @@ describe.each([
   });
 
   it.runIf(enabled)('never projects this device back over its own segment', async () => {
-    const head = await harness.port.readRef(chatRefName(chatId));
+    const head = await recordChatOne();
     const target = await createMemoryProvider();
     await target.writeFile(`${chatRecordsPath(chatId)}/events.jsonl`, 'live and growing\n');
 
@@ -1027,7 +1044,7 @@ describe.each([
       port: harness.port,
       filesystem: target,
       deviceId: 'device-a',
-      refs: [{ name: chatRefName(chatId), head: head! }],
+      refs: [{ name: chatRefName(chatId), head }],
     });
 
     expect(await readChatFile(target, 'events.jsonl')).toBe('live and growing\n');
@@ -1037,7 +1054,7 @@ describe.each([
   /* EQ10(a): a sign-in changes which record device names this host's segment;
    * the segment it wrote under the earlier form is still its own. */
   it.runIf(enabled)('never projects a segment this host wrote under another actor form', async () => {
-    const head = await harness.port.readRef(chatRefName(chatId));
+    const head = await recordChatOne();
     const target = await createMemoryProvider();
     await target.writeFile(`${chatRecordsPath(chatId)}/events.jsonl`, 'live and growing\n');
 
@@ -1046,7 +1063,7 @@ describe.each([
       filesystem: target,
       deviceId: 'device-a-signed-in',
       ownDevices: new Set(['device-a', 'device-a-signed-in']),
-      refs: [{ name: chatRefName(chatId), head: head! }],
+      refs: [{ name: chatRefName(chatId), head }],
     });
 
     expect(await readChatFile(target, chatSegmentPath('device-a'))).toBeUndefined();
@@ -1212,7 +1229,7 @@ describe.each([
   );
 
   it.runIf(enabled)("replays a second device's segment onto a head it did not write, losing no record", async () => {
-    const remoteHead = await harness.port.readRef(chatRefName(chatId));
+    const remoteHead = await recordChatOne();
 
     /* Device B's world: a projected copy of A's tree plus its own log. Its
      * replay parents on the head it fetched, and the union needs no merge
@@ -1222,7 +1239,7 @@ describe.each([
       port: harness.port,
       filesystem: target,
       deviceId: 'device-b',
-      refs: [{ name: chatRefName(chatId), head: remoteHead! }],
+      refs: [{ name: chatRefName(chatId), head: remoteHead }],
     });
     await target.writeFile(`${chatRecordsPath(chatId)}/events.jsonl`, '{"leaderEpoch":"e2","sequence":0}\n');
 
@@ -1234,7 +1251,7 @@ describe.each([
       syncChats: true,
       ...recordedBy(actorId),
       now,
-      onto: revisionId(remoteHead!),
+      onto: remoteHead,
     });
     expect(replayed.status).toBe('updated');
 
@@ -1254,7 +1271,7 @@ describe.each([
    * ref, two writers. The cross-device race is a push rejection and is proved
    * over a real remote below. */
   it.runIf(enabled)('reports a conflict when the local ref moves underneath the write', async () => {
-    const before = await harness.port.readRef(chatRefName(chatId));
+    const before = await recordChatOne();
     const target = await createMemoryProvider();
     await target.writeFile(`${chatRecordsPath(chatId)}/events.jsonl`, 'a slow writer\n');
 
@@ -1325,22 +1342,62 @@ describe.runIf(gitToolchainOnPath)('two devices, two stores, one remote', () => 
     await rm(root, { force: true, recursive: true });
   });
 
-  const writeOn = async (harness: Harness, deviceId: string): ReturnType<typeof writeChatRef> =>
+  const writeOn = async (harness: Harness, deviceId: string, id = sharedChatId): ReturnType<typeof writeChatRef> =>
     writeChatRef({
       port: harness.port,
       filesystem: harness.checkout,
       deviceId,
-      chatId: sharedChatId,
+      chatId: id,
       syncChats: true,
       ...recordedBy(actorId),
       now,
     });
 
-  const fetchChat = async (harness: Harness): Promise<RevisionId> => {
-    const fetched = await harness.port.fetch({ remote: 'origin', refs: [chatRefName(sharedChatId)] });
-    const found = fetched.refs.find((reference) => chatIdOfRef(reference.name) === sharedChatId);
+  const fetchChat = async (harness: Harness, id = sharedChatId): Promise<RevisionId> => {
+    const fetched = await harness.port.fetch({ remote: 'origin', refs: [chatRefName(id)] });
+    const found = fetched.refs.find((reference) => chatIdOfRef(reference.name) === id);
     expect(found).toBeDefined();
     return found!.head;
+  };
+
+  /* A chat both devices published, as the first row leaves one: A wrote and pushed, B projected A's head, replayed its
+   * own segment onto it and pushed, and A projected B's. A row that needs one makes its own, so no row reads what
+   * another row pushed to the shared remote. */
+  const publishedByBoth = async (id: ChatId): Promise<void> => {
+    await writeChatFiles(
+      deviceA.checkout,
+      { 'chat.json': JSON.stringify({ id, name: 'A' }), 'events.jsonl': 'A0\n' },
+      id,
+    );
+    await writeOn(deviceA, 'device-a', id);
+    await deviceA.port.push({ remote: 'origin', refs: [{ name: chatRefName(id) }] });
+
+    const head = await fetchChat(deviceB, id);
+    await projectChats({
+      port: deviceB.port,
+      filesystem: deviceB.checkout,
+      deviceId: 'device-b',
+      refs: [{ name: chatRefName(id), head }],
+    });
+    await writeChatFiles(deviceB.checkout, { 'events.jsonl': 'B0\n' }, id);
+    await replayChatSegment({
+      port: deviceB.port,
+      filesystem: deviceB.checkout,
+      deviceId: 'device-b',
+      chatId: id,
+      syncChats: true,
+      ...recordedBy(actorId),
+      now,
+      onto: head,
+    });
+    await deviceB.port.push({ remote: 'origin', refs: [{ name: chatRefName(id), expected: head }] });
+
+    await projectChats({
+      port: deviceA.port,
+      filesystem: deviceA.checkout,
+      deviceId: 'device-a',
+      refs: [{ name: chatRefName(id), head: await fetchChat(deviceA, id) }],
+    });
   };
 
   it('publishes the second device after a fetch, and both ends hold both segments', async () => {
@@ -1497,15 +1554,17 @@ describe.runIf(gitToolchainOnPath)('two devices, two stores, one remote', () => 
   /* An image and a PDF beside the log: one entry each in the ref's tree, exact
    * bytes, and never re-entered once the device already holds them. */
   it('carries an image and a PDF to the other device as plain blobs, never pointers', async () => {
-    const base = await fetchChat(deviceA);
-    await deviceA.checkout.writeFile(`${chatRecordsPath(sharedChatId)}/${imagePath}`, imageBytes);
-    await deviceA.checkout.writeFile(`${chatRecordsPath(sharedChatId)}/${documentPath}`, documentBytes);
+    const attachedId = exampleChatId('chat_attachments_two_devices');
+    await publishedByBoth(attachedId);
+    const base = await fetchChat(deviceA, attachedId);
+    await deviceA.checkout.writeFile(`${chatRecordsPath(attachedId)}/${imagePath}`, imageBytes);
+    await deviceA.checkout.writeFile(`${chatRecordsPath(attachedId)}/${documentPath}`, documentBytes);
 
     const withAttachments = await replayChatSegment({
       port: deviceA.port,
       filesystem: deviceA.checkout,
       deviceId: 'device-a',
-      chatId: sharedChatId,
+      chatId: attachedId,
       syncChats: true,
       ...recordedBy(actorId),
       now,
@@ -1538,7 +1597,7 @@ describe.runIf(gitToolchainOnPath)('two devices, two stores, one remote', () => 
       port: deviceA.port,
       filesystem: deviceA.checkout,
       deviceId: 'device-a',
-      chatId: sharedChatId,
+      chatId: attachedId,
       syncChats: true,
       ...recordedBy(actorId),
       now,
@@ -1555,11 +1614,11 @@ describe.runIf(gitToolchainOnPath)('two devices, two stores, one remote', () => 
      */
     const pushed = await deviceA.port.push({
       remote: 'origin',
-      refs: [{ name: chatRefName(sharedChatId), expected: base }],
+      refs: [{ name: chatRefName(attachedId), expected: base }],
     });
     expect(pushed.refs[0]?.status).toBe('updated');
 
-    const fetchedB = await fetchChat(deviceB);
+    const fetchedB = await fetchChat(deviceB, attachedId);
     const onB = await deviceB.port.readTree(fetchedB);
     expect(onB?.get(imagePath)).toEqual(imageBytes);
     expect(onB?.get(documentPath)).toEqual(documentBytes);

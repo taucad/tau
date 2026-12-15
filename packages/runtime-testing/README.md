@@ -19,10 +19,10 @@ Public-client harnesses, mocks, glTF inspection, and geometry assertions for Tau
 
 ```bash
 npm install -D @taucad/runtime-testing vitest
-npm install @taucad/runtime
+npm install @taucad/runtime zod
 ```
 
-`@taucad/runtime` and Vitest are required peers. Install one runtime instance and a Vitest version `>=2`.
+`@taucad/runtime`, Vitest and `zod` (`^4.1.0`) are required peers. Install one runtime instance and a Vitest version `>=2`.
 
 For browser renderer output tests, also install `three` at version `^0.184.0` and import the browser subpath. Three is an optional peer for package-root consumers.
 

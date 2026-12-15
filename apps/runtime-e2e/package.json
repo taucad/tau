@@ -16,6 +16,7 @@
     "@taucad/api-extractor": "workspace:*",
     "@taucad/assimp": "workspace:*",
     "@taucad/bundler-core": "workspace:*",
+    "@taucad/cache-core": "workspace:*",
     "@taucad/chat": "workspace:*",
     "@taucad/cli": "workspace:*",
     "@taucad/esbuild": "workspace:*",

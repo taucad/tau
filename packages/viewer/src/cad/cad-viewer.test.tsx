@@ -6,6 +6,9 @@ import { readFieldProgram } from '@taucad/runtime';
 import type { Artifact, FieldArtifact } from '@taucad/runtime';
 import { holdFieldOnScreen, quarantineFieldsOnScreen } from '#graphics/three/materials/field-guards.js';
 
+/** Mounts of the canvas: a remount would rebuild the WebGPU renderer and the field presenter. */
+const canvasMounts = vi.hoisted(() => ({ count: 0 }));
+
 const graphics = vi.hoisted(() => ({
   send: vi.fn(),
   context: { webGpuAvailable: false, gltfPresentation: { requestedRevision: 0 } },
@@ -24,19 +27,27 @@ vi.mock('#environment/viewer-environment.jsx', () => ({
   useViewerEnvironment: () => ({ graphicsBackend: graphics.backend }),
 }));
 
-vi.mock('#graphics/three/three-context.jsx', () => ({
-  ThreeProvider: ({
-    graphicsBackend,
-    children,
-  }: {
-    readonly graphicsBackend: string;
-    readonly children?: React.ReactNode;
-  }) => (
-    <div role='img' aria-label={`Canvas on ${graphicsBackend}`}>
-      {children}
-    </div>
-  ),
-}));
+vi.mock('#graphics/three/three-context.jsx', async () => {
+  const { useEffect } = await import('react');
+  return {
+    ThreeProvider: ({
+      graphicsBackend,
+      children,
+    }: {
+      readonly graphicsBackend: string;
+      readonly children?: React.ReactNode;
+    }) => {
+      useEffect(() => {
+        canvasMounts.count += 1;
+      }, []);
+      return (
+        <div role='img' aria-label={`Canvas on ${graphicsBackend}`}>
+          {children}
+        </div>
+      );
+    },
+  };
+});
 
 vi.mock('#graphics/svg/svg-viewer.jsx', () => ({
   SvgViewer: () => <div role='img' aria-label='SVG drawing' />,
@@ -46,6 +57,13 @@ vi.mock('#graphics/three/react/gltf-mesh.jsx', () => ({ GltfMesh: () => null }))
 
 const fieldMesh = vi.hoisted(() => ({
   backendUnsupported: false,
+  /** The last `onGpuIssues` the mesh was given, so a test can report after the canvas is up. */
+  reportGpuIssues: undefined as
+    | undefined
+    | ((report: {
+        moduleHash: string;
+        issues: Array<{ code: 'SHADER_INVALID'; severity: 'error'; message: string; file?: string; line?: number }>;
+      }) => void),
   /** The GPU's issues the mesh reports for the module it is given. */
   issues: undefined as
     | undefined
@@ -67,6 +85,7 @@ vi.mock('#graphics/three/react/field-mesh.jsx', async () => {
     }) => {
       // The viewer narrows a new artifact object every render; the content is the field's identity.
       const { content } = artifact;
+      fieldMesh.reportGpuIssues = onGpuIssues;
       useEffect(() => {
         if (fieldMesh.backendUnsupported) {
           onBackendUnsupported?.();
@@ -117,6 +136,8 @@ describe('CadViewer capability wait', () => {
     graphics.backend = 'webgpu';
     fieldMesh.backendUnsupported = false;
     fieldMesh.issues = undefined;
+    fieldMesh.reportGpuIssues = undefined;
+    canvasMounts.count = 0;
   });
 
   it('should mount no canvas while the WebGPU probe runs, and keep the stage waiting meanwhile', () => {
@@ -223,6 +244,30 @@ describe('CadViewer capability wait', () => {
     // A new module is a new attempt; the refusal belonged to the one before.
     rerender(<CadViewer artifact={fieldArtifact} />);
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('should keep the canvas mounted when a refusal arrives and when it clears', () => {
+    graphics.context = { ...graphics.context, webGpuAvailable: true };
+    graphics.probing = false;
+    render(<CadViewer artifact={otherFieldArtifact} />);
+    const canvas = screen.getByRole('img', { name: 'Canvas on webgpu' });
+    expect(canvasMounts.count).toBe(1);
+
+    const moduleHash = readFieldProgram(otherFieldArtifact as FieldArtifact).module.hash;
+    act(() => {
+      fieldMesh.reportGpuIssues?.({
+        moduleHash,
+        issues: [{ code: 'SHADER_INVALID', severity: 'error', message: "unresolved value 'm_missing'" }],
+      });
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('The GPU refused this version of the field');
+    act(() => {
+      fieldMesh.reportGpuIssues?.({ moduleHash, issues: [] });
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+
+    expect(screen.getByRole('img', { name: 'Canvas on webgpu' })).toBe(canvas);
+    expect(canvasMounts.count).toBe(1);
   });
 
   it('should not draw a field quarantined by a lost device until the person asks', () => {

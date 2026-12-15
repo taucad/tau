@@ -203,6 +203,18 @@ const parseRevision = (revision: Revision): Revision => {
   });
 };
 
+/*
+ * Whether a revision names a run that is not a run name. A reader sets such a run aside, since an earlier build could
+ * write one (OQ-B6); a writer refuses it, so this build records only run names. A revision read back carries none: it
+ * was set aside.
+ */
+const namesRefusedRun = ({ provenance }: Revision): boolean =>
+  [
+    ...(provenance.runId === undefined ? [] : [provenance.runId]),
+    ...(provenance.actor.kind === 'agent' && provenance.actor.runId !== undefined ? [provenance.actor.runId] : []),
+    ...(provenance.heldRunIds ?? []),
+  ].some((runId) => parseLeasedRunName(runId) === undefined);
+
 const validateTreePaths = (tree: ImmutableRevisionTree): void => {
   const files = new Set<string>();
   const directories = new Set<string>();
@@ -581,6 +593,9 @@ export const createNativeGitAdapter = (options: NativeGitAdapterOptions): Native
 
   const storeRevision = async (revision: Revision): Promise<StoredGitRevision> => {
     const parsedRevision = parseRevision(revision);
+    if (namesRefusedRun(revision)) {
+      throw new TypeError('Revision names a run that is not a run name.');
+    }
     return resourceQueue.queueFor(`git-revision:${parsedRevision.id}`, async () => {
       const parentCommits = await Promise.all(parsedRevision.parents.map(resolveRevisionCommit));
       const stagingRef = `${stagingRefPrefix}-${randomUUID()}`;

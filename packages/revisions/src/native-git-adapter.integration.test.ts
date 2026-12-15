@@ -392,6 +392,23 @@ nativeGitIntegration('native Git adapter integration', () => {
       }),
     },
     {
+      name: 'provenance.heldRunIds',
+      corrupt: (revision: Revision): unknown => ({
+        ...revision,
+        provenance: { ...revision.provenance, heldRunIds: [exampleRunId('run-held'), 'r'.repeat(95)] },
+      }),
+    },
+    {
+      name: 'provenance.actor.runId',
+      corrupt: (revision: Revision): unknown => ({
+        ...revision,
+        provenance: {
+          ...revision.provenance,
+          actor: { kind: 'agent', id: 'agent', runId: 'run é', onBehalfOf: { kind: 'user', id: 'usr_ada' } },
+        },
+      }),
+    },
+    {
       name: 'summary.edited',
       corrupt: (revision: Revision): unknown => ({
         ...revision,

@@ -228,7 +228,7 @@ import type {
   RestoreFailureCode,
   RestoreReadUndoableActorInput,
 } from '#restore.machine.js';
-import { revisionBranchNameSchema } from '#revision-authority.js';
+import { isProposableBranchName, revisionBranchNameSchema } from '#revision-authority.js';
 import type { RevisionBranchName, RevisionIdentity, RevisionProvenance } from '#revision-authority.js';
 import { RevisionPortError, versionTagRef } from '#revision-port.js';
 import { parseStartRecord, startRecordPath, startSummary, startTrigger } from '#start-version.js';
@@ -5345,8 +5345,9 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   };
 
   /**
-   * Read the branch name a verb was asked with (ID3): a machine carries a person's or a caller's text, and this is
-   * where it becomes a name the port is given.
+   * Read the name of a branch a verb was asked about (ID3): a machine carries a person's or a caller's text, and this is
+   * where it becomes a name the port is given. Any name git admits for a branch head is read, so a branch git or an
+   * earlier build made — `-wip`, a long name — can still be switched to, renamed or merged.
    *
    * @param name - The name the verb was asked with.
    * @returns The branch name.
@@ -5358,6 +5359,22 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       throw new RevisionPortError('BRANCH_NAME_INVALID', 'That is not a name a branch can have. Choose another name.');
     }
     return parsed.data;
+  };
+
+  /**
+   * Read a name a person proposes for a new or renamed branch: {@link branchNameOf}, held to what `git branch` takes
+   * as well (no leading `-`, not `HEAD` or `@`, at most 256 characters).
+   *
+   * @param name - The proposed name.
+   * @returns The branch name.
+   * @throws RevisionPortError `BRANCH_NAME_INVALID` when git would refuse it, or `git branch` would not make it.
+   */
+  const proposedBranchNameOf = (name: string): RevisionBranchName => {
+    const branch = branchNameOf(name);
+    if (!isProposableBranchName(branch)) {
+      throw new RevisionPortError('BRANCH_NAME_INVALID', 'That is not a name a branch can have. Choose another name.');
+    }
+    return branch;
   };
 
   /**
@@ -6678,7 +6695,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         Readonly<{ projectId: string; branch: string; from: string }>
       >(async ({ input }) => {
         refuseReservedName(input.branch);
-        const branch = branchNameOf(input.branch);
+        const branch = proposedBranchNameOf(input.branch);
         if (port.addCheckout === undefined) {
           throw new RevisionPortError('UNSUPPORTED_OPERATION', 'This project cannot open another set of files.');
         }
@@ -6857,7 +6874,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         Readonly<{ projectId: string; branch: string; name: string }>
       >(async ({ input }) => {
         refuseReservedName(input.name);
-        const name = branchNameOf(input.name);
+        const name = proposedBranchNameOf(input.name);
         const branch = branchNameOf(input.branch);
         await ensureStore();
         const head = await port.readRef(branch);

@@ -37,6 +37,20 @@ describe('conflict lines (D14, RV-W6 F7, R1)', () => {
     expect(parseConflictLine(`conflicts/main..x/${recorder}`, undefined)).toBeUndefined();
   });
 
+  it('reads a line on a branch git made but `git branch` would not (ID3)', () => {
+    expect(parseConflictLine(`conflicts/-wip/${recorder}`, undefined)?.into).toBe('-wip');
+    expect(conflictLineOf(revisionBranchName('-wip'), recorder)).toBe(`conflicts/-wip/${recorder}`);
+  });
+
+  it('refuses naming a line git would refuse with a coded refusal, never a bare parse error (ID3)', () => {
+    expect(() => conflictLineOf(revisionBranchName('main'), 'my device')).toThrow(
+      expect.objectContaining({ code: 'BRANCH_NAME_INVALID' }),
+    );
+    expect(() => conflictLineOf(revisionBranchName('a'.repeat(4096)), recorder)).toThrow(
+      expect.objectContaining({ code: 'BRANCH_NAME_INVALID' }),
+    );
+  });
+
   it('yields a valid ref for a record device', () => {
     expect(validRef(conflictLineOf(revisionBranchName('main'), recorder))).toBe(true);
   });

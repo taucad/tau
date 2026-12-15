@@ -66,6 +66,7 @@ import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
 import { exampleCheckoutId } from '#test/example-ids.js';
 import type { CheckoutId } from '#revision-ids.types.js';
 import { revisionBranchName } from '#revision-authority.js';
+import { checkoutIdOfBranch } from '#checkout-id.js';
 
 /*
  * A surface whose primitives a test overrides is driven through them: Node's own batch (D16) stages,
@@ -5685,6 +5686,76 @@ for (const actorSet of actorSets) {
       ).rejects.toMatchObject({ code: 'BRANCH_NAME_INVALID' });
       /* Nothing was made, renamed or moved. */
       expect(await port.listRefs()).toStrictEqual(before);
+    }, 30_000);
+
+    it('refuses proposing a name `git branch` would not make, at creation and at rename (ID3)', async () => {
+      const { port, actors } = await twoLines({ ours: 'mine\n', theirs: 'theirs\n' });
+      const before = await port.listRefs();
+
+      for (const name of ['-wip', 'HEAD', '@']) {
+        // oxlint-disable-next-line no-await-in-loop -- each refusal is checked against the same untouched store.
+        await expect(
+          run(actors.checkouts.addCheckout, { projectId: 'project-1', branch: name, from: '' }),
+        ).rejects.toMatchObject({ code: 'BRANCH_NAME_INVALID' });
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await expect(
+          run(actors.branch.rename, { projectId: 'project-1', branch: 'feature', name }),
+        ).rejects.toMatchObject({ code: 'BRANCH_NAME_INVALID' });
+      }
+      expect(await port.listRefs()).toStrictEqual(before);
+    }, 30_000);
+
+    /* Git's ref format admits both, and git (`update-ref`), isomorphic-git (`writeRef`) and earlier builds make them:
+     * a reader that refused one read HEAD on it as detached, dropped it from every listing and gave its turns to main. */
+    it('reads a branch git made but `git branch` would not, and one longer than 256 characters (ID3)', async () => {
+      const { port, actors, base } = await twoLines({ ours: 'mine\n', theirs: 'theirs\n' });
+      const wip = revisionBranchName('-wip');
+      const long = revisionBranchName(`long/${'a'.repeat(147)}/${'b'.repeat(147)}`);
+      expect(long).toHaveLength(300);
+      await port.updateRef({ name: wip, expectedHead: undefined, head: revisionId(base) });
+      await port.updateRef({ name: long, expectedHead: undefined, head: revisionId(base) });
+      const { objectFormat } = await port.describe();
+
+      const heads = await port.listRefs('refs/heads');
+      expect(heads.map((reference) => reference.name)).toEqual(
+        expect.arrayContaining([`refs/heads/${wip}`, `refs/heads/${long}`]),
+      );
+      expect(await actors.turns.branchOf(checkoutIdOfBranch(objectFormat, wip))).toStrictEqual({
+        branch: wip,
+        unborn: false,
+      });
+      expect(await actors.turns.branchOf(checkoutIdOfBranch(objectFormat, long))).toStrictEqual({
+        branch: long,
+        unborn: false,
+      });
+
+      /* A linked checkout on the long one is listed with its branch, and a turn placed there is that branch's. */
+      const linked = await port.addCheckout!({ branch: long });
+      const checkouts = await port.listCheckouts!();
+      expect(checkouts.find((checkout) => checkout.id === linked.id)?.branch).toBe(long);
+      const listed = await run<{ checkouts: ReadonlyArray<{ id: string; branch?: string }> }>(
+        actors.checkouts.listCheckouts,
+        { projectId: 'project-1' },
+      );
+      expect(listed.checkouts.find((checkout) => checkout.id === linked.id)?.branch).toBe(long);
+      const onLong = await run<{ branch: string }>(actors.turn.prepare, {
+        key: { turnId: 'turn-long', chatId: 'chat-1', runId: 'run-long', attempt: 0 },
+        checkoutId: linked.id,
+      });
+      expect(onLong.branch).toBe(long);
+
+      /* HEAD on either is that branch, never detached, and a turn on the live checkout is the branch's, not main's. */
+      await port.setHead(long);
+      const onLongHead = await port.readHead();
+      expect(onLongHead?.branch).toBe(long);
+      await port.setHead(wip);
+      const onWipHead = await port.readHead();
+      expect(onWipHead?.branch).toBe(wip);
+      const onWip = await run<{ branch: string }>(actors.turn.prepare, {
+        key: { turnId: 'turn-wip', chatId: 'chat-1', runId: 'run-wip', attempt: 0 },
+        checkoutId: undefined,
+      });
+      expect(onWip.branch).toBe(wip);
     }, 30_000);
 
     it('records a merge revision and rewrites the target when the two lines settle', async () => {

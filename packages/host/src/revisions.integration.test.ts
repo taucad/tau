@@ -2206,7 +2206,7 @@ describe('a restore refusal over the host channel', () => {
       const badBranches: readonly JsonObject[] = [
         { command: 'switch', branch: 'my branch' },
         { command: 'mergeBranch', branch: 'a..b' },
-        { command: 'log', branch: '-main' },
+        { command: 'log', branch: 'main:x' },
         { command: 'graph', branches: ['main', 'a b'] },
         /* A caller-chosen request id is echoed back over the channel, so it is parsed as its kind too. */
         { command: 'mergeBranch', branch: 'main', requestId: 'a b' },

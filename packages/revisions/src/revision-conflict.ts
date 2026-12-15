@@ -58,10 +58,17 @@ export const isReservedBranchName = (name: string): boolean =>
  * @param branch - The line the decision lands on, e.g. `main`.
  * @param device - The recording device's record device id.
  * @returns The branch name, without `refs/heads/`.
+ * @throws RevisionPortError `BRANCH_NAME_INVALID` when the device id would make a name git refuses, or the line would
+ *   be longer than a stored branch name may be.
  * @public
  */
-export const conflictLineOf = (branch: RevisionBranchName, device: string): RevisionBranchName =>
-  revisionBranchNameSchema.parse(`${conflictLinePrefix}/${branch}/${device}`);
+export const conflictLineOf = (branch: RevisionBranchName, device: string): RevisionBranchName => {
+  const line = revisionBranchNameSchema.safeParse(`${conflictLinePrefix}/${branch}/${device}`);
+  if (!line.success) {
+    throw new RevisionPortError('BRANCH_NAME_INVALID', `No conflict line can be named for ${branch}.`);
+  }
+  return line.data;
+};
 
 /**
  * What a conflict line is about, or `undefined` for any other branch.

@@ -10,6 +10,11 @@ export type FieldTraceSource = Readonly<{
   glue: string;
   /** `tau_trace`: assigns the slots and the clock, clips the ray to the bounds and the section, and marches. */
   entry: string;
+  /**
+   * `tau_probe`: assigns the slots and the clock and returns the field at one module point, for the section cap drawn
+   * in the overlay phase (one field evaluation per cap pixel, no march).
+   */
+  probe: string;
   /** The `tau_trace` parameter names of the slots, in member order. */
   slotParameters: readonly string[];
   /** The `tau_trace` parameter names of each texture and its sampler, in `textures` order. */
@@ -296,5 +301,11 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
   }
   return vec4f(t, kind, f32(steps), 0.0);
 }`;
-  return { glue, entry, slotParameters, textureParameters, sectionParameters };
+  const probe = `fn tau_probe(p: vec3f${program.time ? ', clock: f32' : ''}${slots
+    .map((slot, index) => `, ${slotParameters[index]!}: ${argumentType(slot.type)}`)
+    .join('')}${textureDeclarations}) -> f32 {
+  ${assignments.join('\n  ')}
+  return ${field}(p${textureArguments});
+}`;
+  return { glue, entry, probe, slotParameters, textureParameters, sectionParameters };
 }

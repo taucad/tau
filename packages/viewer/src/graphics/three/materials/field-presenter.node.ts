@@ -61,6 +61,25 @@ export type FieldPresenterOptions = Readonly<{
   hitEpsilon?: number;
   /** Finite-difference offset of the tap normal, in module millimetres. */
   normalEpsilon?: number;
+  /**
+   * Whether the scene pass shows the section cap, shaded by `material(p)` (the default). The viewer passes `false`:
+   * its section caps pass draws the field's cap in the overlay phase from {@link FieldPresenter.sectionCap}, with the
+   * mesh caps' tint, hatch and outline. The pick variant keeps the cap either way.
+   */
+  sceneCap?: boolean;
+}>;
+
+/**
+ * The field at a point of the section caps pass (blueprint section 4.4, Section): nodes of the fragment's world
+ * position, evaluated once per cap pixel with the presenter's own slots, clock and textures.
+ *
+ * @public
+ */
+export type FieldSectionCap = Readonly<{
+  /** Whether the fragment's point lies inside the solid. */
+  inside: Node<'bool'>;
+  /** The field's value there: negative inside, zero on the surface. */
+  distance: Node<'float'>;
 }>;
 
 /**
@@ -78,6 +97,8 @@ export type FieldPresenter = Readonly<{
    * `ModelOwnMaterials`.
    */
   pickMaterial: MeshBasicNodeMaterial;
+  /** The field at the fragment's world point, for the section caps pass; shares the presenter's uniforms. */
+  sectionCap: FieldSectionCap;
   /** The compile identity this presenter was built for. */
   moduleHash: string;
   /** Write slot values by slot name (already scaled). Creates no shader, pipeline or material. */
@@ -328,6 +349,7 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   const hitSurfaceOf = wgslFn('fn tau_read_surface(hit: vec4f) -> vec2f { return tau_hit_surface_of(hit); }', [
     glueNode,
   ]);
+  const probe = wgslFn(source.probe, [glueNode]);
 
   // Module space (mm, +z up) to the scene's world. The host replaces it from the box's parent every frame.
   const moduleToWorldMatrix = new Matrix4().makeScale(0.001, 0.001, 0.001);
@@ -448,7 +470,9 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
 
   const material = new MeshStandardNodeMaterial({ side: BackSide });
   material.name = 'TauFieldPresenter';
-  material.maskNode = hit.y.greaterThan(0.5);
+  // Hit kind 1 is the surface, 2 the cap.
+  material.maskNode =
+    (options.sceneCap ?? true) ? hit.y.greaterThan(0.5) : hit.y.greaterThan(0.5).and(hit.y.lessThan(1.5));
   material.colorNode = Fn(() => {
     // Lighting reads the view direction of the marched hit, not of the proxy box fragment.
     positionViewDirection.assign(mix(view.negate().normalize(), vec3(0, 0, 1), orthographic));
@@ -520,6 +544,18 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     }
     return variant;
   };
+  // Three types a `wgslFn` call as an untyped function-call node, with no parameter for its WGSL return type; `tau_probe`
+  // returns `f32`, so the call is read as a float node, as the trace's calls above are.
+  const capDistance = (
+    probe({
+      p: worldToModule.mul(vec4(positionWorld, 1)).xyz,
+      ...(program.time ? { clock: time } : {}),
+      ...slotArguments,
+      ...textureArguments,
+    }) as unknown as Node<'float'>
+  ).toVar('tauCapDistance');
+  const sectionCap: FieldSectionCap = { inside: capDistance.lessThan(0), distance: capDistance };
+
   /** Counts uniform writes that change what the box shows, for passes that cache what they drew. */
   let revision = 0;
   const changed = (): void => {
@@ -591,6 +627,7 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     mesh,
     material,
     pickMaterial,
+    sectionCap,
     moduleHash: program.module.hash,
     writeValues,
     adopt,

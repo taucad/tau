@@ -39,7 +39,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS reservation scope'
       lfsRelocationProjects(
         activeLfsReservationPages(database, {
           accountId: args.accountId ?? 'tau-default',
-          ...(args.afterProjectId === undefined ? {} : { afterProjectId: testRepositoryId(args.afterProjectId) }),
+          ...(args.afterProjectId === undefined ? {} : { after: args.afterProjectId }),
           ...(args.projectId === undefined ? {} : { projectId: testRepositoryId(args.projectId) }),
         }),
       ),
@@ -117,6 +117,9 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS reservation scope'
   it('should resume after the cursor and narrow to one project', async () => {
     const resumed = await visited({ afterProjectId: ids.first });
     expect(resumed.map((each) => each.projectId)).toEqual([ids.second]);
+    // The cursor is an operator's keyset text, not an id: text that names no project still resumes after it.
+    const afterText = await visited({ afterProjectId: `${ids.first} z` });
+    expect(afterText.map((each) => each.projectId)).toEqual([ids.second]);
     const narrowed = await visited({ projectId: ids.first });
     expect(narrowed.map((each) => each.projectId)).toEqual([ids.first]);
     expect(await visited({ projectId: ids.deleted })).toEqual([]);

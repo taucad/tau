@@ -806,7 +806,7 @@ async function main(): Promise<void> {
               projects: lfsRelocationProjects(
                 activeLfsReservationPages(database, {
                   accountId: driver.account.id,
-                  ...(after === undefined ? {} : { afterProjectId: storableProjectId(after) }),
+                  ...(after === undefined ? {} : { after }),
                   ...(projectId === undefined ? {} : { projectId: storableProjectId(projectId) }),
                 }),
               ),

@@ -52,7 +52,7 @@ const reservationPageSize = 500;
  * account are left out.
  *
  * @param database - The database the reservations live in.
- * @param args - The driver's storage account, a project to resume after, and one project to limit it to.
+ * @param args - The driver's storage account, the keyset text to resume after, and one project to limit it to.
  * @yields One non-empty page of rows at a time. A row whose project is not a project repository id is set aside
  *   (warned) on its own; the cursor still moves past it.
  */
@@ -60,7 +60,11 @@ export async function* activeLfsReservationPages(
   database: Database,
   args: {
     readonly accountId: string;
-    readonly afterProjectId?: ProjectRepositoryId;
+    /**
+     * The keyset cursor to resume after (`relocate-lfs --after`): any text, compared as Postgres orders the project
+     * column, so an operator may resume from a line's `resumeAfter` or from text that names no project.
+     */
+    readonly after?: string;
     readonly projectId?: ProjectRepositoryId;
   },
 ): AsyncGenerator<readonly LfsReservation[]> {
@@ -83,7 +87,7 @@ export async function* activeLfsReservationPages(
           isNull(projectDeletion.projectId),
           or(isNull(project.storageAccountId), eq(project.storageAccountId, args.accountId)),
           args.projectId === undefined ? undefined : eq(projectGitLfsObject.projectId, args.projectId),
-          args.afterProjectId === undefined ? undefined : gt(projectGitLfsObject.projectId, args.afterProjectId),
+          args.after === undefined ? undefined : gt(projectGitLfsObject.projectId, args.after),
           cursor === undefined
             ? undefined
             : or(

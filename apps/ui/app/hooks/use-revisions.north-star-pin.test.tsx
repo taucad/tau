@@ -9,7 +9,7 @@
  * chats this project has.
  */
 
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
 import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -60,7 +60,7 @@ const row = (turnId: string, revision: string, parentOrdinal: number): RevisionR
   createdAt: 1000 * parentOrdinal,
   summary: 'Agent change',
   conflicted: false,
-  turnId,
+  turnId: testTurnId(turnId),
   tags: [],
 });
 

@@ -20,6 +20,7 @@ import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.j
 import type * as UseFeatureModule from '#flags/use-feature.js';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import { testTurnId } from '#services/agent-ids.fixture.js';
 
 const projectSnapshot = { context: { project: { name: 'Bracket', assets: { main: { entryPath: 'main.scad' } } } } };
 const projectRef = {
@@ -75,7 +76,7 @@ const card = (over: Partial<RevisionCard> = {}): RevisionCard => ({
   createdAt: Date.now() - 60_000,
   summary: 'Thicker base',
   actor: 'Agent',
-  turnId: 'u1',
+  turnId: testTurnId('u1'),
   conflicted: false,
   capture: 'turn',
   ...over,

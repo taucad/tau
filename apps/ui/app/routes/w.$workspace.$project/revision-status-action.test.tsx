@@ -23,6 +23,7 @@ import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor'
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
 
 let focusedChatId: string | undefined = 'chat-1';
 const editorRef = {
@@ -448,7 +449,7 @@ describe('RevisionStatusAction', () => {
           head: undefined,
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
-          leaseChatIds: ['chat-1'],
+          leaseChatIds: [testChatId('chat-1')],
         },
       ],
     };

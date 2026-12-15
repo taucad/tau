@@ -6,6 +6,7 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { heldSaveCopy, useHeldSaveToast } from '#routes/w.$workspace.$project/held-save-toast.js';
+import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
 
 const toastInfo = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
@@ -23,7 +24,7 @@ vi.mock('#hooks/chat-session-store-provider.js', () => ({
   useChatSessionStore: () => ({ getProjection: () => ({ ledger: { runs: runs.value } }) }),
 }));
 
-const heldBy = { chatId: 'chat-mount', turnId: 'u7', runId: 'run-7', attempt: 1 };
+const heldBy = { chatId: testChatId('chat-mount'), turnId: testTurnId('u7'), runId: 'run-7', attempt: 1 };
 
 beforeEach(() => {
   toastInfo.mockReset();

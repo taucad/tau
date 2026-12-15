@@ -36,6 +36,7 @@ import type { RevisionId } from '@taucad/revisions/algorithms';
 import { treeIdSchema } from '@taucad/project-core/checkout-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
 
 const projectSnapshot = { context: { project: { syncChats: true } } };
 const projectRef = {
@@ -305,7 +306,7 @@ describe('Revisions pane', () => {
           head: 'rev-3',
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
-          leaseChatIds: ['chat-1'],
+          leaseChatIds: [testChatId('chat-1')],
         },
       ],
     };
@@ -626,7 +627,7 @@ describe('Revisions pane', () => {
      same table. `turn.machine`'s own sentence names a checkout (Rule 1). */
   it('phrases a turn that saved nothing from its code, never from the machine', () => {
     turnOutcomes = [
-      { projectId: routeKey, kind: 'failed', turnId: 'turn-1', chatId: 'chat-1', code: 'BASE_CUT_FAILED' },
+      { projectId: routeKey, kind: 'failed', turnId: testTurnId('turn-1'), chatId: testChatId('chat-1'), code: 'BASE_CUT_FAILED' },
     ];
     renderPane();
 
@@ -1000,7 +1001,7 @@ describe('Revisions pane closeout', () => {
   /* A5, fixture B4: a turn's base cut is the person's autosave; the agent's result beside it is unchanged. */
   it('reads a turn base cut as an autosave that folds with autosaves, under the agent’s result', async () => {
     const user = userEvent.setup();
-    const turn = { capture: 'turn', turnId: 'u1' } as const;
+    const turn = { capture: 'turn', turnId: testTurnId('u1') } as const;
     revisionStatusHarness.rows = [
       row({
         ...turn,

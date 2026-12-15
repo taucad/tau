@@ -5441,7 +5441,7 @@ export class ChatSessionStore {
    */
   #watchChatRecord(
     projectId: string,
-    chatId: string,
+    chatId: ChatId,
     persistence: Pick<ChatSession['persistenceActorRef'], 'send'>,
   ): () => void {
     const { watchRecordFile } = this.#deps;
@@ -5486,7 +5486,7 @@ export class ChatSessionStore {
    * included. A watch that closes wakes it too and is registered again; one that closes within a second of opening is
    * left to the source's next current read, so a watch that cannot stay open is not re-opened in a loop.
    */
-  #watchOwnFiles(chatId: string, observed: ObservedChat): void {
+  #watchOwnFiles(chatId: ChatId, observed: ObservedChat): void {
     observed.ownWatch?.dispose();
     const registeredAt = performance.now();
     observed.ownWatchAt = registeredAt;

@@ -7,7 +7,7 @@
  * silent on browser and desktop alike. The pin is the notice.
  */
 
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render } from '@testing-library/react';
@@ -126,9 +126,9 @@ describe('RevisionOutcomes', () => {
 
     publish({
       type: 'turn.failed',
-      turnId: 'turn-1',
+      turnId: testTurnId('turn-1'),
       runId: 'run-1',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       checkoutId: testCheckoutId('live'),
       reason: 'The turn ended before it recorded anything.',
     });
@@ -154,9 +154,9 @@ describe('RevisionOutcomes', () => {
     ({ code, stoppedByPerson, silent }) => {
       const event: WorkerRevisionEvent = {
         type: 'turn.failed',
-        turnId: 'turn-stopped',
+        turnId: testTurnId('turn-stopped'),
         runId: 'run-stopped',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         checkoutId: testCheckoutId('live'),
         reason: 'The turn ended before it recorded a revision.',
         code,
@@ -177,9 +177,9 @@ describe('RevisionOutcomes', () => {
 
     publish({
       type: 'turn.failed',
-      turnId: 'turn-stopped',
+      turnId: testTurnId('turn-stopped'),
       runId: 'run-stopped',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       checkoutId: testCheckoutId('live'),
       reason: 'The turn ended before it recorded a revision.',
       code: 'TURN_RELEASED',
@@ -193,9 +193,9 @@ describe('RevisionOutcomes', () => {
   describe('a release that arrives before its run has ended here', () => {
     const released: WorkerRevisionEvent = {
       type: 'turn.failed',
-      turnId: 'turn-stopped',
+      turnId: testTurnId('turn-stopped'),
       runId: 'run-stopped',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       checkoutId: testCheckoutId('live'),
       reason: 'The turn ended before it recorded a revision.',
       code: 'TURN_RELEASED',
@@ -262,9 +262,9 @@ describe('RevisionOutcomes', () => {
 
     publish({
       type: 'turn.failed',
-      turnId: 'turn-4',
+      turnId: testTurnId('turn-4'),
       runId: 'run-4',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       checkoutId: testCheckoutId('live'),
       reason: 'The checkout could not record its earlier edits before the turn.',
       code: 'BASE_CUT_FAILED',
@@ -291,9 +291,9 @@ describe('RevisionOutcomes', () => {
 
     publish({
       type: 'turn.conflicted',
-      turnId: 'turn-2',
+      turnId: testTurnId('turn-2'),
       runId: 'run-2',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       checkoutId: testCheckoutId('live'),
     });
 
@@ -310,9 +310,9 @@ describe('RevisionOutcomes', () => {
 
     publish({
       type: 'turn.finalized',
-      turnId: 'turn-3',
+      turnId: testTurnId('turn-3'),
       runId: 'run-3',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       projectId: 'p',
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-1'),

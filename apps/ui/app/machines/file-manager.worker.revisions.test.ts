@@ -12,7 +12,7 @@
  * path count (F9).
  */
 
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -114,8 +114,8 @@ const settle = async (turns = 12): Promise<void> => {
 
 /** A turn key for a first attempt: the agent host's own shape. */
 const turnKey = (index: number) => ({
-  chatId: `chat-${index}`,
-  turnId: `turn-${index}`,
+  chatId: testChatId(`chat-${index}`),
+  turnId: testTurnId(`turn-${index}`),
   runId: `run-${index}`,
   attempt: 1,
 });
@@ -3343,7 +3343,7 @@ describe('the placement session (W8 TS-S5)', () => {
     });
     return { fixture, served };
   };
-  const key = { chatId: 'chat-1', turnId: 'turn-1', runId: 'run-1', attempt: 1 };
+  const key = { chatId: testChatId('chat-1'), turnId: testTurnId('turn-1'), runId: 'run-1', attempt: 1 };
 
   it('should keep a project root open while a placement session is live with no page port', async () => {
     const { fixture, served } = placementHarness();

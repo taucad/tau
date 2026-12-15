@@ -30,6 +30,7 @@ import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor'
 import { resetPushRecords } from '#lib/revision-pushes.js';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
 
 /* The route key 'p', and the cloud project its copy holds: push records are read by the latter. */
 vi.mock('#hooks/use-project.js', () => ({
@@ -95,8 +96,8 @@ beforeEach(() => {
 describe('useRevisions', () => {
   it('reads the branch, its history and the head the projection reports', async () => {
     revisionStatusHarness.rows = [
-      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, turnId: 'u2' }),
-      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: 'u1' }),
+      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, turnId: testTurnId('u2') }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: testTurnId('u1') }),
     ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
@@ -134,7 +135,7 @@ describe('useRevisions', () => {
    */
   it('keeps every row through a restore and adds the restore row, never serving a log read at an older head (T7)', async () => {
     const five = [5, 4, 3, 2, 1].map((n) =>
-      row({ revisionId: revisionId(`rev-${n}`), revisionNumber: n, turnId: `u${n}` }),
+      row({ revisionId: revisionId(`rev-${n}`), revisionNumber: n, turnId: testTurnId(`u${n}`) }),
     );
     revisionStatusHarness.rows = five;
     revisionStatusHarness.status = {
@@ -304,9 +305,9 @@ describe('useRevisions', () => {
   it('carries a card for a turn a remote host settled, which this graph does not hold', async () => {
     settlements.push({
       type: 'turn.finalized',
-      turnId: 'u9',
+      turnId: testTurnId('u9'),
       runId: 'run-9',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       projectId: 'p',
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-remote'),
@@ -334,9 +335,9 @@ describe('useRevisions', () => {
   it('prefers the graph row over a settlement for the same turn, because the row has its number', async () => {
     settlements.push({
       type: 'turn.finalized',
-      turnId: 'u1',
+      turnId: testTurnId('u1'),
       runId: 'run-1',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       projectId: 'p',
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-1'),
@@ -344,7 +345,7 @@ describe('useRevisions', () => {
       trigger: 'turn',
       runIds: ['run-1'],
     });
-    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: 'u1' })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: testTurnId('u1') })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
@@ -364,8 +365,8 @@ describe('useRevisions', () => {
        turn's own save; the older one is only what the tree looked like before
        it ran — on a new project, the scaffold. */
     revisionStatusHarness.rows = [
-      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, turnId: 'u1', createdAt: 1_788_220_900_000 }),
-      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: 'u1', createdAt: 1_788_220_800_000 }),
+      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, turnId: testTurnId('u1'), createdAt: 1_788_220_900_000 }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: testTurnId('u1'), createdAt: 1_788_220_800_000 }),
     ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
@@ -384,9 +385,9 @@ describe('useRevisions', () => {
   it('keeps the row the settlement names when the base mint shares its turn id', async () => {
     settlements.push({
       type: 'turn.finalized',
-      turnId: 'u1',
+      turnId: testTurnId('u1'),
       runId: 'run-1',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       projectId: 'p',
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-2'),
@@ -395,8 +396,8 @@ describe('useRevisions', () => {
       runIds: ['run-1'],
     });
     revisionStatusHarness.rows = [
-      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, turnId: 'u1', createdAt: 1_788_220_900_000 }),
-      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: 'u1', createdAt: 1_788_220_800_000 }),
+      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, turnId: testTurnId('u1'), createdAt: 1_788_220_900_000 }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: testTurnId('u1'), createdAt: 1_788_220_800_000 }),
     ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
@@ -415,9 +416,9 @@ describe('useRevisions', () => {
   it("keeps a settled turn's branch metadata when another branch is selected", async () => {
     settlements.push({
       type: 'turn.finalized',
-      turnId: 'u3',
+      turnId: testTurnId('u3'),
       runId: 'run-3',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       projectId: 'p',
       checkoutId: testCheckoutId('candidate-1'),
       revisionId: revisionId('rev-3'),
@@ -429,7 +430,7 @@ describe('useRevisions', () => {
     const candidate = row({
       revisionId: revisionId('rev-3'),
       revisionNumber: 3,
-      turnId: 'u3',
+      turnId: testTurnId('u3'),
       createdAt: 1_788_307_200_000,
       summary: 'Make the lid walls 2.4 mm',
     });
@@ -450,12 +451,12 @@ describe('useRevisions', () => {
           head: 'rev-3',
           checkoutId: testCheckoutId('candidate-1'),
           checkoutRoot: '/checkouts/candidate-1',
-          leaseChatIds: ['chat-1'],
+          leaseChatIds: [testChatId('chat-1')],
         },
       ],
     };
 
-    const { result } = renderHook(() => useTurnRevision('u3'), { wrapper });
+    const { result } = renderHook(() => useTurnRevision(testTurnId('u3')), { wrapper });
 
     await waitFor(() => {
       expect(result.current).toMatchObject({
@@ -471,9 +472,9 @@ describe('useRevisions', () => {
   it('refreshes a settled branch whose cached facet head predates the settlement', async () => {
     settlements.push({
       type: 'turn.finalized',
-      turnId: 'u3',
+      turnId: testTurnId('u3'),
       runId: 'run-3',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       projectId: 'p',
       checkoutId: testCheckoutId('candidate-1'),
       revisionId: revisionId('rev-3'),
@@ -483,7 +484,7 @@ describe('useRevisions', () => {
       runIds: ['run-3'],
     });
     revisionStatusHarness.rowsByBranch.set('isolated-run', [
-      row({ revisionId: revisionId('rev-3'), revisionNumber: 3, turnId: 'u3' }),
+      row({ revisionId: revisionId('rev-3'), revisionNumber: 3, turnId: testTurnId('u3') }),
     ]);
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
@@ -501,7 +502,7 @@ describe('useRevisions', () => {
           head: 'rev-1',
           checkoutId: testCheckoutId('candidate-1'),
           checkoutRoot: '/checkouts/candidate-1',
-          leaseChatIds: ['chat-1'],
+          leaseChatIds: [testChatId('chat-1')],
         },
       ],
     };
@@ -511,7 +512,7 @@ describe('useRevisions', () => {
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
 
-    const { result } = renderHook(() => useTurnRevision('u3'), { wrapper: cachedWrapper });
+    const { result } = renderHook(() => useTurnRevision(testTurnId('u3')), { wrapper: cachedWrapper });
 
     await waitFor(() => {
       expect(result.current?.n).toBe(3);
@@ -553,7 +554,7 @@ describe('useRevisions', () => {
   /* A5, fixture B4: a turn's base cut reads as the person's autosave; the result is titled by the request (Q9). */
   it('titles a turn base cut Autosave, by the person, and carries turnCut to its card', async () => {
     setRevisionSessionUser({ id: 'user-1', name: 'Ada' });
-    const turn = { turnId: 'u1', capture: 'turn' } as const;
+    const turn = { turnId: testTurnId('u1'), capture: 'turn' } as const;
     revisionStatusHarness.rows = [
       row({
         ...turn,
@@ -782,7 +783,7 @@ describe('useRevisions over a long history (B4)', () => {
     return row({
       revisionId: revisionId(`rev-${String(n)}`),
       revisionNumber: n,
-      turnId: n % 10 === 0 ? `u${String(n)}` : undefined,
+      turnId: n % 10 === 0 ? testTurnId(`u${String(n)}`) : undefined,
       ...(n === 1 ? {} : { parent: `rev-${String(n - 1)}` }),
     });
   });
@@ -857,9 +858,9 @@ describe('useRevisions over a long history (B4)', () => {
     /* After a reload the chat's durable log replays its `turn.finalized` records; the page holds Rev 500…451. */
     settlements.push({
       type: 'turn.finalized',
-      turnId: 'u50',
+      turnId: testTurnId('u50'),
       runId: 'run-50',
-      chatId: 'chat-1',
+      chatId: testChatId('chat-1'),
       projectId: 'p',
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-50'),
@@ -869,7 +870,7 @@ describe('useRevisions over a long history (B4)', () => {
       runIds: ['run-50'],
     });
 
-    const { result } = renderHook(() => useTurnRevision('u50'), { wrapper });
+    const { result } = renderHook(() => useTurnRevision(testTurnId('u50')), { wrapper });
 
     await waitFor(() => {
       expect(result.current).toMatchObject({ revisionId: 'rev-50', n: 50 });
@@ -933,7 +934,7 @@ describe('useRevisionChanges', () => {
       createdAt: 0,
       summary: '',
       actor: '',
-      turnId: 'u1',
+      turnId: testTurnId('u1'),
       conflicted: false,
       capture: 'turn',
     };
@@ -1097,7 +1098,7 @@ describe('useRevisionChanges', () => {
       createdAt: 0,
       summary: '',
       actor: '',
-      turnId: 'u9',
+      turnId: testTurnId('u9'),
       conflicted: false,
       capture: 'turn',
       changedPaths: ['main.scad'],
@@ -1117,7 +1118,7 @@ describe('useRevisionChanges', () => {
    * including one per chat turn.
    */
   it('returns the same view across renders while the store has not moved', async () => {
-    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: 'u1' })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: testTurnId('u1') })];
     revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-1') };
     /* The app's one root client (apps/ui AGENTS): a fresh client per render is a store that moved. */
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -1164,9 +1165,9 @@ describe('useRevisionChanges', () => {
     settlements = [
       {
         type: 'turn.finalized',
-        turnId: 'u7',
+        turnId: testTurnId('u7'),
         runId: 'run-7',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         projectId: 'p',
         checkoutId: testCheckoutId('live'),
         revisionId: revisionId('rev-1'),
@@ -1187,7 +1188,7 @@ describe('useRevisionChanges', () => {
   /* C37/C45: no surface renders the generator's placeholder or a raw actor id. */
   it('formats the title and the actor a person reads', async () => {
     revisionStatusHarness.rows = [
-      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: 'u1', summary: 'Agent change' }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: testTurnId('u1'), summary: 'Agent change' }),
       row({
         revisionId: revisionId('rev-2'),
         revisionNumber: 2,

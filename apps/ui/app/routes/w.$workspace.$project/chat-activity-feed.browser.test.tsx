@@ -632,17 +632,10 @@ describe('Activity feed screenshots', () => {
     expect(line).toHaveAccessibleName('Reading files');
     expect(line.querySelector('[data-slot="activity-elapsed"]')?.textContent).toMatch(/^1m 1\ds$/u);
     expect(line).toHaveAttribute('aria-busy', 'true');
-    // The spinner hangs in the gutter, 4px before the words, which start at the answer's column, where its prose and
-    // every settled line start; the words stay muted when hovered.
-    const glyph = line
-      .closest('[data-slot="chat-row"]')!
-      .querySelector('[data-slot="activity-marker"] [data-slot="activity-leading"] > *')!
-      .getBoundingClientRect();
+    // The composer status's gap-3 between the spinner's slot and the words, and the words stay muted when hovered.
+    const glyph = line.querySelector('[data-slot="activity-leading"] > *')!.getBoundingClientRect();
     const words = line.querySelector('[data-slot="activity-line-label"]')!.getBoundingClientRect();
-    expect(words.left - glyph.right).toBe(4);
-    expect(words.left).toBe(
-      screen.getByText('Checking the current geometry before editing.').getBoundingClientRect().left,
-    );
+    expect(words.left - glyph.right).toBe(12);
     const resting = getComputedStyle(line).color;
     await page.elementLocator(line).hover();
     expect(getComputedStyle(line).color).toBe(resting);
@@ -2293,8 +2286,8 @@ describe('Delivery', () => {
 
 /*
  * The live line moves between owners as a turn runs: the turn's tail draws it until the answer's trailing thought or
- * tool row takes it over, and it leaves a row that settles for the next. Each handoff draws the line exactly where it
- * stood, and a line that settles keeps its words where they were: the spinner hangs in the gutter before the words.
+ * tool row takes it over. Each handoff draws the line exactly where it stood: its row, spinner and words, and the turn's
+ * height, stay put. (A row that settles drops its spinner and its words move left to the column: an accepted shift.)
  */
 describe('Live line geometry', () => {
   type Rect = Readonly<{ x: number; y: number; height: number }>;
@@ -2308,9 +2301,9 @@ describe('Live line geometry', () => {
   type Frame = Readonly<{
     owner: 'tail' | 'row' | 'none';
     row: Rect | undefined;
-    marker: Rect | undefined;
+    spinner: Rect | undefined;
+    words: Rect | undefined;
     frame: Rect;
-    words: number[];
   }>;
   const measureFrame = (): Frame => {
     const frame = screen.getByTestId('frame');
@@ -2321,9 +2314,9 @@ describe('Live line geometry', () => {
     return {
       owner: live?.matches('[data-slot="activity-live-line"]') ? 'tail' : live ? 'row' : 'none',
       row: rectOf(row ?? undefined, origin),
-      marker: rectOf(row?.querySelector('[data-slot="activity-marker"]') ?? undefined, origin),
+      spinner: rectOf(row?.querySelector('[data-slot="activity-leading"]') ?? undefined, origin),
+      words: rectOf(row?.querySelector('[data-slot="activity-line-label"]') ?? undefined, origin),
       frame: rectOf(frame, origin)!,
-      words: [...frame.querySelectorAll('[data-slot="activity-line-label"]')].map((label) => rectOf(label, origin)!.x),
     };
   };
   const steps = [{ type: 'step-start' }] as MyMessagePart[];
@@ -2380,10 +2373,11 @@ describe('Live line geometry', () => {
   const expectStill = (measured: Map<string, Frame>, names: readonly string[]): void => {
     const [first, ...rest] = names.map((name) => ({ name, frame: measured.get(name)! }));
     for (const { name, frame } of rest) {
-      expect({ name, row: frame.row, marker: frame.marker, height: frame.frame.height }).toEqual({
+      expect({ name, row: frame.row, spinner: frame.spinner, words: frame.words, height: frame.frame.height }).toEqual({
         name,
         row: first!.frame.row,
-        marker: first!.frame.marker,
+        spinner: first!.frame.spinner,
+        words: first!.frame.words,
         height: first!.frame.frame.height,
       });
     }
@@ -2401,20 +2395,11 @@ describe('Live line geometry', () => {
       'row',
     ]);
     expectStill(measured, ['commentary', 'approval', 'reading again']);
-    /* Every line's words, live or settled, start at the answer's column: a line that settles moves none of them. */
-    const column = measured.get('sent')!.row!.x;
-    for (const [name, frame] of measured) {
-      expect({ name, words: frame.words }).toEqual({ name, words: frame.words.map(() => column) });
-    }
-    /* The marker hangs in the gutter, inside the frame, 4 px before the words. */
-    const marker = measured.get('sent')!.marker!;
-    expect(marker.x).toBeGreaterThanOrEqual(0);
-    expect(marker.x + 16 + 4).toBe(column);
   };
-  it('moves nothing as the line changes owner or settles, on a desktop', async () => {
+  it('moves nothing as the line changes owner, on a desktop', async () => {
     assertTurn(await replay(false));
   });
-  it('moves nothing as the line changes owner or settles, on a phone', async () => {
+  it('moves nothing as the line changes owner, on a phone', async () => {
     await withTouch(async () => {
       assertTurn(await replay(true));
     });

@@ -105,7 +105,7 @@ type BranchMachineContextFields = Readonly<{
   /** Paths a merge could not settle; W10's resolution reads them. */
   conflicts: readonly string[];
   /** What a landed merge moved `<current>` from and to, which its toast's Undo reverses (I11). */
-  merged: Readonly<{ revisionId: RevisionId; before: string | undefined }> | undefined;
+  merged: Readonly<{ revisionId: RevisionId; before: RevisionId | undefined }> | undefined;
   parentRef: AnyActorRef | undefined;
 }>;
 
@@ -193,7 +193,7 @@ export type BranchMachineEmitted =
       saved?: true;
       /** The entry a *Merge* left `<current>` at, and its head before: what the toast's Undo returns it to (I11). */
       revisionId?: RevisionId;
-      before?: string;
+      before?: RevisionId;
     }>
   /* P4: a refusal crosses as a code; the page owns the words. The verb and its
    * branch ride along, because a caller correlating one *New branch* must not
@@ -260,7 +260,7 @@ export type BranchMergeActorOutput =
    * `before`: `<current>`'s head before the merge, absent when it was unborn. `checkoutId`: the checkout the merge
    * wrote and re-headed, absent when none moved.
    */
-  | Readonly<{ status: 'merged'; revisionId: RevisionId; before?: string; checkoutId?: CheckoutId }>
+  | Readonly<{ status: 'merged'; revisionId: RevisionId; before?: RevisionId; checkoutId?: CheckoutId }>
   /** The branch is already in `<current>`: nothing moved, so the toast never says *Merged* (M1). */
   | Readonly<{ status: 'upToDate'; revisionId: RevisionId }>
   | Readonly<{ status: 'conflicted'; paths: readonly string[] }>;

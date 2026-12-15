@@ -5703,7 +5703,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const mergeBranches = async (
     input: MergeBranchesInput,
   ): Promise<
-    | Readonly<{ status: 'merged'; revisionId: RevisionId; checkoutId?: CheckoutId; before?: string }>
+    | Readonly<{ status: 'merged'; revisionId: RevisionId; checkoutId?: CheckoutId; before?: RevisionId }>
     /* `base === theirs`: nothing to bring, and nothing moved. */
     | Readonly<{ status: 'upToDate'; revisionId: RevisionId }>
     | Readonly<{ status: 'conflicted'; line: string; paths: readonly string[] }>

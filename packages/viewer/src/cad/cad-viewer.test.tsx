@@ -278,7 +278,7 @@ describe('CadViewer capability wait', () => {
 
     const release = holdFieldOnScreen(readFieldProgram(fieldArtifact as FieldArtifact).module.hash);
     act(() => {
-      quarantineFieldsOnScreen();
+      quarantineFieldsOnScreen('unknown');
     });
     release();
     expect(screen.getByRole('status')).toHaveTextContent('The graphics device stopped while this field was drawn');

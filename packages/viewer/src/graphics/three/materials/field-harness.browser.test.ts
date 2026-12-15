@@ -1,0 +1,452 @@
+/* oxlint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-explicit-any -- the scene pass, GTAO and their texture nodes are untyped TSL. */
+/**
+ * Blueprint WP-14 harness rows on a software adapter: the field against a meshed reference of the same shape, in the
+ * scene pass with Tau's MRT normal target, Tau's GTAO node and Tau's infinite grid, both cameras. The tolerances are
+ * S-02's, declared before it measured (spike report, "Results"); the meshed reference is a finely tessellated sphere,
+ * because the field mesher is stage 2 (WP-11).
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  AmbientLight,
+  BoxGeometry,
+  Color,
+  DirectionalLight,
+  FloatType,
+  Group,
+  Mesh,
+  NoColorSpace,
+  NoToneMapping,
+  OrthographicCamera,
+  PerspectiveCamera,
+  PlaneGeometry,
+  RGFormat,
+  RenderTarget,
+  Scene,
+  SphereGeometry,
+  UnsignedByteType,
+  Vector3,
+} from 'three';
+import type { Camera } from 'three';
+import { MeshStandardNodeMaterial, RenderPipeline, WebGPURenderer } from 'three/webgpu';
+import { mrt, normalView, output, pass, sample, screenUV, vec3, vec4 } from 'three/tsl';
+import type { Node, NodeMaterial } from 'three/webgpu';
+import { createFieldProgram } from '@taucad/field-core';
+import { installWebGpuDepthSampling } from '#graphics/three/webgpu-depth-sampling.js';
+import { installWebGpuStencilState } from '#graphics/three/webgpu-stencil-state.js';
+import { aoTexel, encodeAoNormal, loadAoNormal } from '#graphics/three/ao-normal.js';
+import { gtao } from '#graphics/three/gtao-node.js';
+import { createGtaoCameraAdapter } from '#graphics/three/gtao-depth-camera.js';
+import { createInfiniteGridNodeMaterial } from '#graphics/three/materials/infinite-grid-material.node.js';
+import { createFieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
+import type { FieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
+
+// A row of RGBA8 texels must be a multiple of 256 bytes for an unpadded WebGPU readback.
+const width = 192;
+const height = 144;
+
+/** The ball, in module millimetres: it sinks 10 mm into the floor, so GTAO has a crease to darken. */
+const radius = 12;
+const centreZ = 2;
+
+/** The ball's material, linear RGB as the contract's `material` returns it: a red dielectric, far from the grid's green. */
+const ballColor = [0.7, 0.25, 0.15] as const;
+const ballRoughness = 0.55;
+
+const ballProgram = () =>
+  createFieldProgram({
+    code: [
+      'struct m_Material { color: vec3f, roughness: f32, metallic: f32 }',
+      `fn m_field(p: vec3f) -> f32 { return length(p - vec3f(0.0, 0.0, ${centreZ.toFixed(1)})) - ${radius.toFixed(1)}; }`,
+      `fn m_material(p: vec3f) -> m_Material { return m_Material(vec3f(${ballColor.join(', ')}), ${String(ballRoughness)}, 0.0); }`,
+    ].join('\n'),
+    entries: { field: 'm_field', material: 'm_material' },
+    uniforms: [],
+    bounds: { min: [-14, -14, centreZ - 14], max: [14, 14, centreZ + 14] },
+    part: { id: 'ball', name: 'Ball' },
+  });
+
+const createPerspective = (): PerspectiveCamera => {
+  const camera = new PerspectiveCamera(32, width / height, 0.01, 10);
+  camera.up.set(0, 0, 1);
+  camera.position.set(0.04, -0.055, 0.042);
+  camera.lookAt(0, 0, 0.004);
+  camera.updateMatrixWorld(true);
+  return camera;
+};
+
+const createOrthographic = (): OrthographicCamera => {
+  const half = 0.017;
+  const camera = new OrthographicCamera((-half * width) / height, (half * width) / height, half, -half, 0.01, 10);
+  camera.up.set(0, 0, 1);
+  camera.position.set(0.04, -0.055, 0.042);
+  camera.lookAt(0, 0, 0.004);
+  camera.updateMatrixWorld(true);
+  return camera;
+};
+
+type Ray = { origin: Vector3; direction: Vector3 };
+
+/** The world ray through a pixel's centre, rows top first, from the camera's frustum (not its projection matrix, which the renderer rewrites for reversed depth). */
+const pixelRay = (camera: Camera, x: number, y: number): Ray => {
+  const ndcX = ((x + 0.5) / width) * 2 - 1;
+  const ndcY = 1 - ((y + 0.5) / height) * 2;
+  if ((camera as OrthographicCamera).isOrthographicCamera) {
+    const ortho = camera as OrthographicCamera;
+    return {
+      origin: new Vector3(
+        (ndcX * (ortho.right - ortho.left)) / 2 / ortho.zoom,
+        (ndcY * (ortho.top - ortho.bottom)) / 2 / ortho.zoom,
+        0,
+      ).applyMatrix4(camera.matrixWorld),
+      direction: new Vector3(0, 0, -1).transformDirection(camera.matrixWorld),
+    };
+  }
+  const perspective = camera as PerspectiveCamera;
+  const tan = Math.tan((perspective.fov * Math.PI) / 360);
+  return {
+    origin: camera.getWorldPosition(new Vector3()),
+    direction: new Vector3(ndcX * tan * perspective.aspect, ndcY * tan, -1).transformDirection(camera.matrixWorld),
+  };
+};
+
+/**
+ * What a pixel's ray meets first: the ball above the plane z = 0, the plane over the ball's lower part, the plane
+ * alone, or nothing (also the crease band and the frame beyond the floor).
+ */
+type Kind = 'ball' | 'under' | 'plane' | 'none';
+
+/** The CPU expectation per pixel, in world metres. A ball hit below z = 0 lies under the plane, which the ray met first. */
+const classify = (camera: Camera): Array<{ kind: Kind }> => {
+  const centre = new Vector3(0, 0, centreZ / 1000);
+  const r = radius / 1000;
+  const result: Array<{ kind: Kind }> = [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const { origin, direction } = pixelRay(camera, x, y);
+      const oc = origin.clone().sub(centre);
+      const b = oc.dot(direction);
+      const disc = b * b - (oc.lengthSq() - r * r);
+      const tBall = disc >= 0 ? -b - Math.sqrt(disc) : undefined;
+      const tPlane = direction.z === 0 ? undefined : -origin.z / direction.z;
+      const ballZ = tBall === undefined ? undefined : origin.z + direction.z * tBall;
+      const onFloor =
+        tPlane !== undefined &&
+        tPlane > 0 &&
+        Math.abs(origin.x + direction.x * tPlane) < 0.04 &&
+        Math.abs(origin.y + direction.y * tPlane) < 0.04;
+      // The crease where the ball meets the plane is a band, not a line: within 0.5 mm it is no one's interior.
+      let kind: Kind = onFloor ? 'plane' : 'none';
+      if (ballZ !== undefined && tBall !== undefined) {
+        // Tau's grid sits behind its plane by its polygon offset (five depth slopes, about 2 mm at these views), so
+        // that a part face on the plane hides it: a surface less than 3 mm behind the plane along the ray is no one's.
+        const isUnder = ballZ < -0.0005 && tPlane !== undefined && tBall - tPlane > 0.003;
+        kind = ballZ > 0.0005 ? 'ball' : isUnder ? 'under' : 'none';
+      }
+      result.push({ kind });
+    }
+  }
+  return result;
+};
+
+/** Whether a pixel's 3x3 neighbourhood is all one kind. */
+const isUniform = (expected: ReadonlyArray<{ kind: Kind }>, x: number, y: number): boolean => {
+  const self = expected[y * width + x]!.kind;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (expected[(y + dy) * width + x + dx]!.kind !== self) {
+        return false;
+      }
+    }
+  }
+  return true;
+};
+
+/** Pixels away from the frame's border whose 3x3 neighbourhood is one kind: `kind`, or any drawn kind. */
+const interiorOf = (expected: ReadonlyArray<{ kind: Kind }>, kind?: Kind): number[] => {
+  const pixels: number[] = [];
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const self = expected[y * width + x]!.kind;
+      if (self !== 'none' && (kind === undefined || self === kind) && isUniform(expected, x, y)) {
+        pixels.push(y * width + x);
+      }
+    }
+  }
+  return pixels;
+};
+
+const meanAndP99 = (values: number[]): { mean: number; p99: number } => {
+  const sorted = values.toSorted((a, b) => a - b);
+  return {
+    mean: sorted.reduce((sum, value) => sum + value, 0) / sorted.length,
+    p99: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))]!,
+  };
+};
+
+type Frame = { linear: Float32Array; ao: Float32Array };
+
+type Stage = {
+  renderer: WebGPURenderer;
+  scene: Scene;
+  floor: Mesh;
+  errors: string[];
+  /** The scene pass's linear beauty and Tau's GTAO over its depth and normal targets. */
+  renderPass: (camera: Camera) => Promise<Frame>;
+  /** A plain draw of the scene with the grid on z = 0, read back as RGBA8. */
+  renderGrid: (camera: Camera) => Promise<Uint8Array<ArrayBuffer>>;
+  dispose: () => void;
+};
+
+/** Tau's viewport preset on native WebGPU, offscreen, with the production MRT normal target and GTAO wiring. */
+const createStage = async (): Promise<Stage> => {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const renderer = new WebGPURenderer({
+    canvas,
+    alpha: true,
+    antialias: false,
+    samples: 0,
+    reversedDepthBuffer: true,
+    stencil: true,
+  });
+  await renderer.init();
+  installWebGpuDepthSampling(renderer as unknown as Parameters<typeof installWebGpuDepthSampling>[0]);
+  installWebGpuStencilState(renderer as unknown as Parameters<typeof installWebGpuStencilState>[0]);
+  const { device } = renderer.backend as any;
+  const errors: string[] = [];
+  device.addEventListener('uncapturederror', (event: any) => errors.push(String(event.error.message)));
+  renderer.setPixelRatio(1);
+  renderer.setSize(width, height, false);
+  renderer.toneMapping = NoToneMapping;
+
+  const scene = new Scene();
+  scene.add(new AmbientLight(0xff_ff_ff, 0.6));
+  const headlamp = new DirectionalLight(0xff_ff_ff, 2.5);
+  scene.add(headlamp, headlamp.target);
+  const floor = new Mesh(
+    new BoxGeometry(0.08, 0.08, 0.004),
+    new MeshStandardNodeMaterial({ color: new Color(0.5, 0.5, 0.55), roughness: 0.8 }),
+  );
+  floor.position.set(0, 0, -0.002);
+  floor.updateMatrixWorld(true);
+  scene.add(floor);
+
+  const scenePass = pass(scene, undefined as unknown as Camera, { samples: 0 });
+  scenePass.getTexture('normal').type = UnsignedByteType;
+  scenePass.getTexture('normal').format = RGFormat;
+  scenePass.setMRT(mrt({ output, normal: vec4((encodeAoNormal as any)(normalView), 0, 1) }));
+  const scenePassDepth = scenePass.getTextureNode('depth') as any;
+  const normalTexture = scenePass.getTextureNode('normal') as any;
+  // As the native WebGPU branch of `post-processing-webgpu.tsx` wires it: one surface per texel, forward depth.
+  const aoNormal = sample((uv: Node) => loadAoNormal(normalTexture, uv));
+  const aoDepth = sample((uv: Node) => scenePassDepth.load(aoTexel(scenePassDepth, uv)).r.oneMinus());
+
+  const floatTarget = (): RenderTarget => {
+    const created = new RenderTarget(width, height, { type: FloatType, depthBuffer: false });
+    created.texture.colorSpace = NoColorSpace;
+    return created;
+  };
+  const linearTarget = floatTarget();
+  const aoTarget = floatTarget();
+  const gridTarget = new RenderTarget(width, height, {
+    type: UnsignedByteType,
+    depthBuffer: true,
+    stencilBuffer: true,
+  });
+  gridTarget.texture.colorSpace = NoColorSpace;
+  const linearPipeline = new RenderPipeline(renderer, scenePass.getTextureNode('output'));
+  linearPipeline.outputColorTransform = false;
+  const aoPipelines = new Map<Camera, RenderPipeline>();
+  const aoPipelineFor = (camera: Camera): RenderPipeline => {
+    let pipeline = aoPipelines.get(camera);
+    if (!pipeline) {
+      const adapter = createGtaoCameraAdapter(camera as any, true);
+      const aoNode = gtao(aoDepth as any, aoNormal as any, adapter.camera as Camera);
+      aoNode.resolutionScale = 1;
+      aoNode.useTemporalFiltering = false;
+      aoNode.samples.value = 16;
+      // S-02's radius, 8 mm.
+      aoNode.radius.value = 0.008;
+      pipeline = new RenderPipeline(renderer, vec4(vec3(aoNode.getTextureNode().sample(screenUV).r), 1) as any);
+      pipeline.outputColorTransform = false;
+      aoPipelines.set(camera, pipeline);
+    }
+    return pipeline;
+  };
+
+  const grid = createInfiniteGridNodeMaterial({
+    axes: 'xyz',
+    color: new Color(0, 1, 0),
+    lineOpacity: 1,
+    smallSize: 0.002,
+    smallThickness: 3,
+    largeSize: 0.02,
+    gridDistance: 1,
+  });
+  const gridMesh = new Mesh(new PlaneGeometry(1, 1), grid.material);
+  gridMesh.frustumCulled = false;
+
+  const aim = (camera: Camera): void => {
+    // Each render is a node frame: the scene pass draws once per frame (see field-presenter.browser.test.ts).
+    (renderer as any)._nodes.nodeFrame.update();
+    camera.updateMatrixWorld(true);
+    headlamp.position.copy(camera.getWorldPosition(new Vector3()));
+    headlamp.target.position.set(0, 0, 0.004);
+    headlamp.target.updateMatrixWorld(true);
+    headlamp.updateMatrixWorld(true);
+  };
+  const read = async <T>(from: RenderTarget): Promise<T> =>
+    (await renderer.readRenderTargetPixelsAsync(from, 0, 0, width, height)) as unknown as T;
+
+  return {
+    renderer,
+    scene,
+    floor,
+    errors,
+    async renderPass(camera) {
+      aim(camera);
+      scenePass.camera = camera;
+      renderer.setRenderTarget(linearTarget);
+      linearPipeline.render();
+      const linear = await read<Float32Array>(linearTarget);
+      aim(camera);
+      renderer.setRenderTarget(aoTarget);
+      aoPipelineFor(camera).render();
+      const ao = await read<Float32Array>(aoTarget);
+      renderer.setRenderTarget(null);
+      return { linear, ao };
+    },
+    async renderGrid(camera) {
+      aim(camera);
+      scene.add(gridMesh);
+      scene.background = new Color(0, 0, 0);
+      renderer.setRenderTarget(gridTarget);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      scene.remove(gridMesh);
+      scene.background = null;
+      return read<Uint8Array<ArrayBuffer>>(gridTarget);
+    },
+    dispose() {
+      for (const each of [linearTarget, aoTarget, gridTarget]) {
+        each.dispose();
+      }
+      linearPipeline.dispose();
+      for (const pipeline of aoPipelines.values()) {
+        pipeline.dispose();
+      }
+      gridMesh.geometry.dispose();
+      grid.material.dispose();
+      renderer.dispose();
+    },
+  };
+};
+
+let stage: Stage;
+let presenter: FieldPresenter;
+let fieldGroup: Group;
+let meshed: Mesh;
+
+beforeAll(async () => {
+  stage = await createStage();
+  presenter = createFieldPresenter(ballProgram());
+  fieldGroup = new Group();
+  fieldGroup.scale.setScalar(0.001);
+  fieldGroup.add(presenter.mesh);
+  fieldGroup.updateMatrixWorld(true);
+  presenter.setModuleToWorld(fieldGroup.matrixWorld);
+  // The meshed reference: the same ball, 0.03 mm from the true sphere at its coarsest, in the same material.
+  meshed = new Mesh(
+    new SphereGeometry(radius / 1000, 512, 256),
+    new MeshStandardNodeMaterial({ color: new Color(...ballColor), roughness: ballRoughness, metalness: 0 }),
+  );
+  meshed.position.set(0, 0, centreZ / 1000);
+  meshed.updateMatrixWorld(true);
+});
+
+afterAll(() => {
+  presenter.dispose();
+  meshed.geometry.dispose();
+  (meshed.material as NodeMaterial).dispose();
+  stage.dispose();
+});
+
+/** Show either the field or its meshed reference. */
+const show = (which: 'field' | 'mesh'): void => {
+  stage.scene.remove(fieldGroup, meshed);
+  stage.scene.add(which === 'field' ? fieldGroup : meshed);
+};
+
+describe.each([
+  ['perspective', createPerspective],
+  ['orthographic', createOrthographic],
+] as const)('the field against its meshed reference (WP-14 harness), %s camera', (_name, createCamera) => {
+  it('should shade like the mesh and give GTAO the same depth and normals', async () => {
+    const camera = createCamera();
+    stage.floor.visible = true;
+    show('field');
+    const field = await stage.renderPass(camera);
+    show('mesh');
+    const mesh = await stage.renderPass(camera);
+    const expected = classify(camera);
+    const ballPixels = interiorOf(expected, 'ball');
+    const shading: number[] = [];
+    for (const index of ballPixels) {
+      for (let channel = 0; channel < 3; channel++) {
+        shading.push(Math.abs(field.linear[index * 4 + channel]! - mesh.linear[index * 4 + channel]!));
+      }
+    }
+    const drawnPixels = interiorOf(expected);
+    const occlusion = drawnPixels.map((index) => Math.abs(field.ao[index * 4]! - mesh.ao[index * 4]!));
+    // Negative control: GTAO darkens the crease on the floor around the ball, so the row compares real occlusion.
+    const floorPixels = interiorOf(expected, 'plane');
+    const darkest = Math.min(...floorPixels.map((index) => mesh.ao[index * 4]!));
+
+    expect(stage.errors).toEqual([]);
+    expect(ballPixels.length).toBeGreaterThan(2000);
+    expect(drawnPixels.length).toBeGreaterThan(ballPixels.length);
+    expect(darkest).toBeLessThan(0.8);
+    // S-02: linear scene-pass beauty, mean 0.01 and p99 0.04; GTAO, mean 0.02 and p99 0.1.
+    const shadingError = meanAndP99(shading);
+    const occlusionError = meanAndP99(occlusion);
+    expect(shadingError.mean).toBeLessThanOrEqual(0.01);
+    expect(shadingError.p99).toBeLessThanOrEqual(0.04);
+    expect(occlusionError.mean).toBeLessThanOrEqual(0.02);
+    expect(occlusionError.p99).toBeLessThanOrEqual(0.1);
+  });
+
+  it('should hide the grid where the field is in front of its plane, and draw it where the plane is in front', async () => {
+    const camera = createCamera();
+    stage.floor.visible = false;
+    stage.scene.remove(fieldGroup, meshed);
+    const alone = await stage.renderGrid(camera);
+    show('field');
+    const field = await stage.renderGrid(camera);
+    show('mesh');
+    const mesh = await stage.renderGrid(camera);
+    stage.floor.visible = true;
+    const expected = classify(camera);
+    const isGrid = (pixels: Uint8Array<ArrayBuffer>, index: number): boolean =>
+      pixels[index * 4 + 1]! - pixels[index * 4]! > 64;
+
+    const front = interiorOf(expected, 'ball');
+    const behind = interiorOf(expected, 'under');
+    const plane = interiorOf(expected, 'plane');
+    const gridOverFront = front.filter((index) => isGrid(field, index)).length;
+    const differing = [...front, ...behind, ...plane].filter(
+      (index) => isGrid(field, index) !== isGrid(mesh, index),
+    ).length;
+
+    expect(stage.errors).toEqual([]);
+    expect(front.length).toBeGreaterThan(2000);
+    // Negative control: without the ball the grid draws lines across the pixels the ball covers.
+    expect(front.filter((index) => isGrid(alone, index)).length).toBeGreaterThan(200);
+    // The plane in front of the ball's lower half: the grid draws over the field there.
+    expect(behind.length).toBeGreaterThan(100);
+    expect(behind.filter((index) => isGrid(field, index)).length).toBeGreaterThan(50);
+    // S-02: no grid pixel over the field where it is in front of the plane; the grid mask equals the mesh's.
+    expect(gridOverFront).toBe(0);
+    expect(differing).toBe(0);
+  });
+});

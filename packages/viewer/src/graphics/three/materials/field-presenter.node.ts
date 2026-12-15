@@ -200,7 +200,20 @@ export const setFieldTextureBudget = (bytes: number | undefined): void => {
 /** The texture hash covers format, size and texels, not the dimension: a 2D and a 3D texture may share bytes. */
 const textureKey = (field: FieldTexture): string => `${field.dimension}:${field.hash}:${field.filter}:${field.address}`;
 
+/** Texel bytes handed to the GPU since the page loaded: a texture created, not one the cache already held. */
+let textureBytesUploaded = 0;
+
+/**
+ * Texel bytes the presenters have handed to the GPU since the page loaded, for the viewer's telemetry (blueprint
+ * section 4.9). A texture the cache already held counts nothing.
+ *
+ * @returns The running total in bytes.
+ * @public
+ */
+export const readFieldTextureBytesUploaded = (): number => textureBytesUploaded;
+
 const createTexture = (field: FieldTexture): GpuTexture => {
+  textureBytesUploaded += textureBytes(field);
   const bytes = decodeFieldTexels(field);
   const half = field.format === 'r16float' || field.format === 'rgba16float';
   const data = half ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2) : bytes;

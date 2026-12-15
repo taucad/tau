@@ -1,0 +1,72 @@
+{
+  "//": "The Omega Core source the worker is built from, and the toolchain that builds it. scripts/prepare-omega-worker.mts refuses to build when go/go.mod, go/go.sum or the Go toolchain disagree with this file. Change it only together with go/go.mod and go/go.sum (`go get github.com/Gradient-Control-Laboratories/omega-core@<commit>` then `go mod tidy`), the kernel version in src/omega.kernel.ts and a fresh run of the adapter and native suites: Omega's emitted WGSL is not a stable interface.",
+  "schemaVersion": 1,
+  "omega": {
+    "module": "github.com/Gradient-Control-Laboratories/omega-core",
+    "repository": "https://github.com/Gradient-Control-Laboratories/omega-core",
+    "commit": "9fb33f4b7cff46cc80222bca0dd3115b9a90facb",
+    "version": "v0.2.1-0.20261212195750-9fb33f4b7cff",
+    "sum": "h1:v2wx/oMBYQw3+9H/J738LoV40L4nZM8yCq3q/M3evgA=",
+    "license": "MIT"
+  },
+  "go": {
+    "version": "go1.26.4",
+    "archives": {
+      "linux-amd64": {
+        "url": "https://go.dev/dl/go1.26.4.linux-amd64.tar.gz",
+        "sha256": "1153d3d50e0ac764b447adfe05c2bcf08e889d42a02e0fe0259bd47f6733ad7f"
+      }
+    }
+  },
+  "overlay": {
+    "backend/wgsl/validate.go": "go/overlay/validate_nocgo.go"
+  },
+  "full": {
+    "//": "The full (cgo) shape is not shipped; these pins are what a build of it needs, as measured on 2026-12-14.",
+    "rust": "1.97.0",
+    "rustMinimum": "1.95",
+    "protoc": {
+      "version": "35.0",
+      "linux-x86_64-sha256": "a45cda0989c17dd950db55f6fbe1e5814c50fda08e87aa422980ac1f89dddbbc"
+    },
+    "cmakeMinimum": "3.5",
+    "fidget": {
+      "fork": "https://github.com/Gradient-Control-Laboratories/fidget",
+      "commit": "673b451073aa9a92d701851f0a6191c443bfa0a6",
+      "upstreamBase": "1879743ddc1d73dac14a42a8184a3c5b758dcca5",
+      "license": "MPL-2.0"
+    },
+    "submodules": {
+      "third_party/cpp/manifold": {
+        "commit": "31afd71d17c7a94cfaeada83f657d7b42628ead6",
+        "describe": "v3.4.1",
+        "license": "Apache-2.0"
+      },
+      "third_party/cpp/openvdb": {
+        "commit": "32dcb29a2529638602b16624bd3054180b7560fd",
+        "describe": "v13.0.0-64-g32dcb29a2",
+        "license": "Apache-2.0"
+      },
+      "third_party/cpp/tbb": {
+        "commit": "42f91b5673338ff13642e08f9855f97362ef0a26",
+        "describe": "v2021.11.0-src-rc1-489-g42f91b56",
+        "license": "Apache-2.0"
+      },
+      "third_party/cpp/imath": {
+        "commit": "8419a364507412752e248f2bfede0e76b7a300ae",
+        "describe": "v3.2.0-38-g8419a36",
+        "license": "BSD-3-Clause"
+      },
+      "third_party/cpp/blosc": {
+        "commit": "c8072c21dcce8daf6dd19a0bbae8c53458ad68cc",
+        "describe": "v1.21.6-26-gc8072c2",
+        "license": "BSD-3-Clause"
+      },
+      "third_party/cpp/zlib": {
+        "commit": "da607da739fa6047df13e66a2af6b8bec7c2a498",
+        "describe": "v1.3.2",
+        "license": "Zlib"
+      }
+    }
+  }
+}

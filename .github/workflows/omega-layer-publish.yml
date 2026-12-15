@@ -1,0 +1,454 @@
+# The Omega layer producer: builds the six compile-only Omega worker layers in CI, publishes each as an immutable
+# GitHub Release and on both dependency hosts, and lands their pins, so no operator uploads anything (Omega Core
+# post-implementation record, F-39). It follows the PicoGK producers: the layer releases of `release-build.yml`
+# (`picogk-layer-release`), and the tag-then-publish loop of `picogk-browser-host-publish.yml` and
+# `dependency-files-publish.yml`, whose `.github/actions/dependency-files-publish` writes the blobs here too.
+#
+# On `main` (a push that touches the layer's inputs, or a dispatch):
+#   - `build` installs the Go toolchain `omega-source.pin.json` names (archive checked against its sha256), builds
+#     every target twice from cold caches (`omega:prepare-layer-all`, which fails when two builds differ), composes
+#     `tau-plugin.json`, `tau-plugin.variants.json` and `tau-plugin.cdx.json` from the layer records and compares them
+#     with the committed files (`pinned`).
+#   - `release` (environment `release-pr`, tau-release-bot token) publishes each layer as the release
+#     `omega-layer-<16 hex>`, draft, upload, read back and publish, never replacing an asset of a published release.
+#     It then downloads every `omega` file the composed manifest pins, keys the bytes (`mirror-dependency-files.ts
+#     fetch`, tag `dependency@omega-layer-<16 hex>`) and asks both dependency hosts whether they serve them:
+#       - Pinned and served: nothing to do.
+#       - Not served and not tagged: the bot tags the commit that pins these bytes (the dispatched `main` commit when
+#         pinned, otherwise a pin commit on `bot/omega-layer-pin`); the tag's run publishes them.
+#       - Not served and tagged: the tag's run is still publishing; once production has published it dispatches this
+#         workflow on `main` again. A failed tag run is an error naming it.
+#       - Not pinned and served: every pinned URL is read back (`check-dependency-urls.ts`) and the bot opens or
+#         updates the pin pull request from `bot/omega-layer-pin` with auto-merge. A pin that moves the archive bytes
+#         also moves `tau-plugin.golden.json`, which only a native suite records: the pull request says so.
+#
+# On a `dependency@omega-layer-*` tag (created only by the release bot or release managers: the `release-tags`
+# ruleset) `.github/actions/dependency-files-publish` downloads every `omega` file the tagged commit's
+# `tau-plugin.json` pins, refuses unless the tag names their bytes, and writes each once under `blobs/sha256/<hex>`:
+#   - `publish-staging`, environment `dependencies-staging`, bucket `tau-staging-au-dependencies`.
+#   - `publish-production`, environment `dependencies`, bucket `tau-prod-dependencies`.
+# Neither has a reviewer; both admit `dependency@*` tags and no branch (tau-cloud `stacks/repo/tau/dependencies.tf`).
+# `dispatch-producer` then hands back to the producer on `main`. Windows layers are released but not mirrored until
+# `tau-plugin.json` pins them (they are staged in `tau-plugin.variants.json`).
+name: Omega layer publish
+run-name: ${{ github.ref_name }}
+
+on:
+  push:
+    branches: [main]
+    # Path filters do not apply to tag pushes.
+    tags: ['dependency@omega-layer-*']
+    paths:
+      - packages/plugins/omega/go/**
+      - packages/plugins/omega/scripts/**
+      - packages/plugins/omega/src/omega-layer.ts
+      - packages/plugins/omega/omega-source.pin.json
+      - packages/plugins/omega/tau-plugin*.json
+      - .github/workflows/omega-layer-publish.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omega-layer-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NX_DAEMON: 'false'
+  NX_NO_CLOUD: 'true'
+  PACKAGE: packages/plugins/omega
+  PIN_BRANCH: bot/omega-layer-pin
+
+jobs:
+  # ---- Producer, on main -------------------------------------------------------------------------
+
+  build:
+    if: github.ref == 'refs/heads/main'
+    name: Build every Omega layer twice and compose its pins
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      pinned: ${{ steps.compose.outputs.pinned }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-nx
+        with:
+          save-pnpm-store: 'false'
+      - name: Install the pinned Go toolchain
+        run: |
+          set -euo pipefail
+          pin="$PACKAGE/omega-source.pin.json"
+          url=$(jq -r '.go.archives["linux-amd64"].url' "$pin")
+          sha256=$(jq -r '.go.archives["linux-amd64"].sha256' "$pin")
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
+            --output "$RUNNER_TEMP/go.tar.gz" "$url"
+          echo "$sha256  $RUNNER_TEMP/go.tar.gz" | sha256sum --check --strict
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/go.tar.gz"
+          # prepare-omega-worker.mts refuses any other version and sets GOTOOLCHAIN=local.
+          echo "TAU_OMEGA_GO=$RUNNER_TEMP/go/bin/go" >> "$GITHUB_ENV"
+      - name: Build every target twice from cold caches
+        run: pnpm nx run omega:prepare-layer-all --outputStyle=stream
+      - name: Compose the pins and compare them with the committed ones
+        id: compose
+        run: |
+          set -euo pipefail
+          script="$PACKAGE/scripts/prepare-omega-worker.mts"
+          manifests=("$PACKAGE/tau-plugin.json" "$PACKAGE/tau-plugin.variants.json" "$PACKAGE/tau-plugin.cdx.json")
+          if node --import @oxc-node/core/register "$script" --compose --check; then
+            pinned=true
+            message="The committed pins name exactly the bytes this build reproduced."
+          else
+            pinned=false
+            message="The committed pins differ from this build; the pin pull request carries the composed ones."
+            node --import @oxc-node/core/register "$script" --compose
+            pnpm exec oxfmt "${manifests[@]}"
+          fi
+          mkdir -p out/omega-layer/manifests
+          cp "${manifests[@]}" out/omega-layer/manifests/
+          echo "pinned=$pinned" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Omega layers::$message"
+          {
+            echo '### Omega layers'
+            echo
+            echo "- $message"
+            for record in out/omega-layer/*/tau-layer.json; do
+              echo "- $(jq -r '"`\(.target)` `\(.sha256)`, \(.byteLength) bytes"' "$record")"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omega-layers
+          path: |
+            out/omega-layer/*/tau-omega-compile-*.tar.gz
+            out/omega-layer/*/tau-layer.json
+            out/omega-layer/manifests/
+          if-no-files-found: error
+          retention-days: 7
+
+  # One immutable release per layer digest, as `release-build.yml` `picogk-layer-release`: created as a draft, filled
+  # and verified through `.github/actions/release-assets` (which never replaces an asset), then published. A rerun or
+  # a later build of the same bytes finds the published release and only verifies it. All six targets are released;
+  # the manifests pin each release asset as the layer's second URL.
+  releases:
+    needs: build
+    name: Release the Omega ${{ matrix.target }} layer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [darwin-arm64, darwin-x64, linux-arm64, linux-x64, win32-arm64, win32-x64]
+    environment:
+      name: release-pr
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: omega-layers
+          path: ${{ runner.temp }}/omega-layers
+      - name: Verify the layer against its record
+        id: layer
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/omega-layers/$TARGET"
+          sha256=$(jq -r .sha256 "$directory/tau-layer.json")
+          asset=$(jq -r .asset "$directory/tau-layer.json")
+          [[ "$sha256" =~ ^[0-9a-f]{64}$ ]] && [ "$asset" = "tau-omega-compile-$TARGET.tar.gz" ]
+          [ "$(jq -r '.target + " " + .shape + " " + (.probe | tostring)' "$directory/tau-layer.json")" = "$TARGET compile false" ]
+          echo "$sha256  $directory/$asset" | sha256sum --check --strict
+          {
+            echo "tag=omega-layer-${sha256:0:16}"
+            echo "sha256=$sha256"
+            echo "files<<EOF"
+            echo "$directory/$asset"
+            echo "$directory/tau-layer.json"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Mint tau-release-bot token
+        id: bot
+        uses: actions/create-github-app-token@064492a9a1762067169d50c792a7dc02bc3d1254 # v2.0.0
+        with:
+          app-id: ${{ secrets.RELEASE_BOT_APP_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+      - name: Create the draft unless the release exists
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.layer.outputs.tag }}
+          SHA256: ${{ steps.layer.outputs.sha256 }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          # gh resolves a draft by its tag name too, so an interrupted run's draft is reused.
+          if ! gh release view "$TAG" --json isDraft > /dev/null 2> "$RUNNER_TEMP/release-error"; then
+            if ! grep -qi 'release not found' "$RUNNER_TEMP/release-error"; then cat "$RUNNER_TEMP/release-error" >&2; exit 1; fi
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --latest=false --title "$TAG" \
+              --notes "Tau Omega worker layer for $TARGET, sha256 $SHA256. Immutable: pinned by the tau-plugin.json of @taucad/omega."
+          fi
+      - uses: ./.github/actions/release-assets
+        with:
+          tag: ${{ steps.layer.outputs.tag }}
+          files: ${{ steps.layer.outputs.files }}
+          publish: 'true'
+          github-token: ${{ steps.bot.outputs.token }}
+
+  land:
+    needs: [build, releases]
+    name: Tag the pinned bytes and land the pin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: release-pr
+      deployment: false
+    permissions:
+      contents: read
+      actions: read
+    env:
+      PINNED: ${{ needs.build.outputs.pinned }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '26.13.1'
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: omega-layers
+          path: ${{ runner.temp }}/omega-layers
+      - name: Name the downloaded layers
+        run: echo "LAYERS=$RUNNER_TEMP/omega-layers" >> "$GITHUB_ENV"
+      - name: Mint tau-release-bot token
+        id: bot
+        uses: actions/create-github-app-token@064492a9a1762067169d50c792a7dc02bc3d1254 # v2.0.0
+        with:
+          app-id: ${{ secrets.RELEASE_BOT_APP_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Key the pinned bytes and ask both hosts whether they serve them
+        id: key
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          files="$RUNNER_TEMP/dependency-files"
+          keyed=$(node scripts/src/mirror-dependency-files.ts fetch --manifest "$LAYERS/manifests/tau-plugin.json" \
+            --name omega --tag-name omega-layer --out "$files")
+          printf '%s\n' "$keyed" | tee -a "$GITHUB_OUTPUT"
+          tag=$(sed -n 's/^tag=//p' <<< "$keyed")
+          if node scripts/src/mirror-dependency-files.ts check --plan "$files/plan.tsv" --base https://dependencies.tau.new/ \
+            && node scripts/src/mirror-dependency-files.ts check --plan "$files/plan.tsv" --base https://dependencies.taucad.dev/; then
+            echo "served=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "served=false" >> "$GITHUB_OUTPUT"
+          fi
+          if commit=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2> /dev/null); then
+            echo "tagged=$commit" >> "$GITHUB_OUTPUT"
+          else
+            echo "tagged=" >> "$GITHUB_OUTPUT"
+          fi
+      # The commit that pins these bytes: the dispatched `main` commit when it already pins them, otherwise the bot's
+      # pin commit on `bot/omega-layer-pin`. When this key is already tagged, the tagged commit is carried, so the tag
+      # and the pull request name one commit.
+      - name: Commit the pin
+        if: env.PINNED != 'true'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          TAGGED: ${{ steps.key.outputs.tagged }}
+          KEY: ${{ steps.key.outputs.key }}
+        run: |
+          set -euo pipefail
+          git config user.name "tau-release-bot[bot]"
+          git config user.email "tau-release-bot[bot]@users.noreply.github.com"
+          carry=false
+          if [ -n "$TAGGED" ]; then
+            git fetch --no-tags origin "$TAGGED"
+            # A tag on a commit `main` already contains pinned these bytes before main moved off them: pin afresh.
+            git merge-base --is-ancestor "$TAGGED" "$GITHUB_SHA" || carry=true
+          fi
+          if [ "$carry" = true ]; then
+            git checkout --quiet --detach "$TAGGED"
+            for name in tau-plugin.json tau-plugin.variants.json tau-plugin.cdx.json; do
+              cmp "$LAYERS/manifests/$name" "$PACKAGE/$name"
+            done
+          else
+            cp "$LAYERS/manifests/"*.json "$PACKAGE/"
+            git add -- "$PACKAGE/tau-plugin.json" "$PACKAGE/tau-plugin.variants.json" "$PACKAGE/tau-plugin.cdx.json"
+            # Contributor hooks do not apply to this generated commit.
+            git commit --quiet --no-verify -m "chore(omega): Pin the Omega worker layers to key $KEY"
+          fi
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # The bot branch carries only the generated pin commit; it is rewritten for each new key. It is pushed
+          # before any tag, so the tag names a commit the repository already has.
+          git push --force "$remote" "HEAD:refs/heads/$PIN_BRANCH"
+      # The tag is created with the App token, so its push starts this workflow's publish jobs; a GITHUB_TOKEN tag
+      # would start nothing.
+      - name: Tag the pinned bytes unless they are served or tagged
+        if: steps.key.outputs.served != 'true' && steps.key.outputs.tagged == ''
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          TAG: ${{ steps.key.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$(git rev-parse HEAD)" --silent
+          echo "::notice title=Omega layers tagged::$TAG publishes to staging, then production; once production serves the bytes it dispatches this workflow on main."
+          printf -- '- tagged `%s` at `%s`; its run publishes to staging, then production, with no reviewer.\n' \
+            "$TAG" "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Report the tag run that is publishing these bytes
+        if: steps.key.outputs.served != 'true' && steps.key.outputs.tagged != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.key.outputs.tag }}
+        run: |
+          set -euo pipefail
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow omega-layer-publish.yml --event push --limit 50 \
+            --json databaseId,headBranch,status,conclusion,url \
+            --jq "[.[] | select(.headBranch == \"$TAG\")][0] // empty")
+          if [ -z "$run" ]; then
+            echo "::error::$TAG exists but no publish run started for it; check that the release-tags ruleset admits dependency@* tags."
+            exit 1
+          fi
+          url=$(jq -r .url <<< "$run")
+          case "$(jq -r .conclusion <<< "$run")" in
+            "" | success)
+              # Running, or green while the hosts' caches still answer the earlier miss: the run dispatches this
+              # workflow when production has published.
+              echo "::notice title=Omega layers publishing::$TAG is publishing in $url; it dispatches this workflow on main when production has published."
+              printf -- '- `%s` is publishing: %s\n' "$TAG" "$url" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              echo "::error::The publish run of $TAG ended $(jq -r .conclusion <<< "$run") ($url). Rerun its failed jobs; a success dispatches this workflow on main."
+              exit 1
+              ;;
+          esac
+      - name: Prove every pinned URL serves its bytes
+        if: env.PINNED != 'true' && steps.key.outputs.served == 'true'
+        run: node scripts/src/check-dependency-urls.ts "$PACKAGE/tau-plugin.json"
+      - name: Open or update the pin pull request
+        if: env.PINNED != 'true' && steps.key.outputs.served == 'true'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          KEY: ${{ steps.key.outputs.key }}
+          TAG: ${{ steps.key.outputs.tag }}
+        run: |
+          set -euo pipefail
+          subject="chore(omega): Pin the Omega worker layers to key $KEY"
+          {
+            echo "Pins the Omega worker layers that \`omega-layer-publish.yml\` built twice from \`omega-source.pin.json\`, released as \`omega-layer-<16 hex>\` and published to \`dependencies.tau.new\` and \`dependencies.taucad.dev\` (\`$TAG\`)."
+            echo
+            jq -r '.dependencies.engine[] | "- `\(.target.os)-\(.target.arch)\(if .target.libc then "-" + .target.libc else "" end)` \(.files[0].integrity), \(.files[0].byteLength) bytes"' \
+              "$PACKAGE/tau-plugin.json"
+            echo
+            echo "Every pinned URL was read back with its digest before this pull request was opened."
+            echo
+            echo "---"
+            echo
+            echo "- This pull request is **bot-managed** by \`omega-layer-publish.yml\`: a new key rewrites \`$PIN_BRANCH\`. Do not push to it."
+            echo "- When the archive bytes changed, \`packages/plugins/omega/tau-plugin.golden.json\` changes too and only a native suite records it (\`TAU_OMEGA_RECORD_GOLDEN=1\`); the native lane fails until it is recorded."
+            echo "- Auto-merge is on: the merge queue lands it when its required checks pass."
+          } > "$RUNNER_TEMP/body.md"
+          number=$(gh pr list --base main --head "$PIN_BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            gh pr create --base main --head "$PIN_BRANCH" --title "$subject" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr edit "$number" --title "$subject" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          gh pr merge "$PIN_BRANCH" --auto --squash
+          printf -- '- pin pull request: %s\n' "$subject" >> "$GITHUB_STEP_SUMMARY"
+      - name: Summarize
+        env:
+          SERVED: ${{ steps.key.outputs.served }}
+          TAG: ${{ steps.key.outputs.tag }}
+        run: |
+          if [ "$SERVED" = true ] && [ "$PINNED" = true ]; then
+            echo "::notice title=Omega layers::Main pins these bytes and both hosts serve them; nothing to do."
+            printf -- '- `main` pins these bytes and both hosts serve them (`%s`); nothing to do.\n' "$TAG" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # ---- Publish, on a dependency@omega-layer-* tag ------------------------------------------------
+
+  # The one step implementation `dependency-files-publish.yml` uses, with the manifest source: the tagged commit's
+  # `tau-plugin.json`, file name `omega`. Its first URL (the dependency host) does not serve yet, so the bytes are
+  # read from its second, the layer release. Production waits for staging.
+  publish-staging:
+    if: startsWith(github.ref, 'refs/tags/dependency@omega-layer-')
+    name: Publish to staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: dependencies-staging
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dependency-files-publish
+        with:
+          environment: staging
+          source: manifest
+          manifest: ${{ env.PACKAGE }}/tau-plugin.json
+          name: omega
+          tag-name: omega-layer
+          bucket: ${{ vars.DEPENDENCY_R2_BUCKET }}
+          endpoint: ${{ vars.DEPENDENCY_R2_ENDPOINT }}
+          access-key-id: ${{ secrets.DEPENDENCY_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.DEPENDENCY_R2_SECRET_ACCESS_KEY }}
+
+  publish-production:
+    needs: publish-staging
+    name: Publish to production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: dependencies
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dependency-files-publish
+        with:
+          environment: production
+          source: manifest
+          manifest: ${{ env.PACKAGE }}/tau-plugin.json
+          name: omega
+          tag-name: omega-layer
+          bucket: ${{ vars.DEPENDENCY_R2_BUCKET }}
+          endpoint: ${{ vars.DEPENDENCY_R2_ENDPOINT }}
+          access-key-id: ${{ secrets.DEPENDENCY_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.DEPENDENCY_R2_SECRET_ACCESS_KEY }}
+
+  # The producer on main finds these bytes served and, when main does not pin them yet, opens the pin pull request.
+  # It neither tags nor publishes them again, so the loop ends. A GITHUB_TOKEN dispatch starts a run, unlike a push.
+  dispatch-producer:
+    needs: publish-production
+    name: Hand the published layers to the producer on main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch this workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run omega-layer-publish.yml --repo "$GITHUB_REPOSITORY" --ref main
+          echo "::notice title=Omega layers published::$GITHUB_REF_NAME serves on both hosts; the producer on main now lands the pin if main lacks it."

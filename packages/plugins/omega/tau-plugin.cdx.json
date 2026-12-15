@@ -1,0 +1,461 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "bom-ref": "@taucad/omega",
+      "name": "@taucad/omega",
+      "description": "The native Omega GSL worker closure: one static Go executable per target, built by Tau from pinned Omega Core source."
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "1a976103c5ced31e588cab6b9126705983454b7cc9f4d7345af5ecb83461e26a",
+      "type": "application",
+      "supplier": {
+        "name": "Tau"
+      },
+      "name": "tau-omega-layer",
+      "version": "omega-layer-1a976103c5ced31e",
+      "purl": "pkg:github/taucad/tau@omega-layer-1a976103c5ced31e?file_name=tau-omega-compile-darwin-arm64.tar.gz",
+      "licenses": [
+        {
+          "expression": "Apache-2.0 AND MIT AND BSD-3-Clause"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1a976103c5ced31e588cab6b9126705983454b7cc9f4d7345af5ecb83461e26a"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://dependencies.tau.new/blobs/sha256/1a976103c5ced31e588cab6b9126705983454b7cc9f4d7345af5ecb83461e26a"
+        },
+        {
+          "type": "distribution",
+          "url": "https://github.com/taucad/tau/releases/download/omega-layer-1a976103c5ced31e/tau-omega-compile-darwin-arm64.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "darwin-arm64"
+        },
+        {
+          "name": "taucad:shape",
+          "value": "compile"
+        },
+        {
+          "name": "taucad:executable-sha256",
+          "value": "54cbef1ddd0f96e20012902279726c9bb8fe9bbef4f2c2e864d80b8bda51323e"
+        },
+        {
+          "name": "taucad:sbom",
+          "value": "bin/tau-omega-sbom.cdx.json"
+        }
+      ]
+    },
+    {
+      "bom-ref": "18fbf0c0fb14c5ec219e8c2c47823546459e4c2f1893db869ea1541fc4ca7ddd",
+      "type": "application",
+      "supplier": {
+        "name": "Tau"
+      },
+      "name": "tau-omega-layer",
+      "version": "omega-layer-18fbf0c0fb14c5ec",
+      "purl": "pkg:github/taucad/tau@omega-layer-18fbf0c0fb14c5ec?file_name=tau-omega-compile-darwin-x64.tar.gz",
+      "licenses": [
+        {
+          "expression": "Apache-2.0 AND MIT AND BSD-3-Clause"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "18fbf0c0fb14c5ec219e8c2c47823546459e4c2f1893db869ea1541fc4ca7ddd"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://dependencies.tau.new/blobs/sha256/18fbf0c0fb14c5ec219e8c2c47823546459e4c2f1893db869ea1541fc4ca7ddd"
+        },
+        {
+          "type": "distribution",
+          "url": "https://github.com/taucad/tau/releases/download/omega-layer-18fbf0c0fb14c5ec/tau-omega-compile-darwin-x64.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "darwin-x64"
+        },
+        {
+          "name": "taucad:shape",
+          "value": "compile"
+        },
+        {
+          "name": "taucad:executable-sha256",
+          "value": "8d8f457afd36690599f8d04c4947dae067adbce1bde3551ebe9fd8563f5e76bb"
+        },
+        {
+          "name": "taucad:sbom",
+          "value": "bin/tau-omega-sbom.cdx.json"
+        }
+      ]
+    },
+    {
+      "bom-ref": "67235fa4ad2651d361400b51ff250b871738fcec9207a5cab5c2fe857852dda3",
+      "type": "application",
+      "supplier": {
+        "name": "Tau"
+      },
+      "name": "tau-omega-layer",
+      "version": "omega-layer-67235fa4ad2651d3",
+      "purl": "pkg:github/taucad/tau@omega-layer-67235fa4ad2651d3?file_name=tau-omega-compile-linux-arm64.tar.gz",
+      "licenses": [
+        {
+          "expression": "Apache-2.0 AND MIT AND BSD-3-Clause"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "67235fa4ad2651d361400b51ff250b871738fcec9207a5cab5c2fe857852dda3"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://dependencies.tau.new/blobs/sha256/67235fa4ad2651d361400b51ff250b871738fcec9207a5cab5c2fe857852dda3"
+        },
+        {
+          "type": "distribution",
+          "url": "https://github.com/taucad/tau/releases/download/omega-layer-67235fa4ad2651d3/tau-omega-compile-linux-arm64.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "linux-arm64"
+        },
+        {
+          "name": "taucad:shape",
+          "value": "compile"
+        },
+        {
+          "name": "taucad:executable-sha256",
+          "value": "61702bb3c04520c99d6b51e955e9b7517ad16e7596713cc7c39d7ff3223f05dc"
+        },
+        {
+          "name": "taucad:sbom",
+          "value": "bin/tau-omega-sbom.cdx.json"
+        }
+      ]
+    },
+    {
+      "bom-ref": "87e112982d002aae64712e7a642b434b2656c13a531d7435c6382d03dd052ed8",
+      "type": "application",
+      "supplier": {
+        "name": "Tau"
+      },
+      "name": "tau-omega-layer",
+      "version": "omega-layer-87e112982d002aae",
+      "purl": "pkg:github/taucad/tau@omega-layer-87e112982d002aae?file_name=tau-omega-compile-linux-x64.tar.gz",
+      "licenses": [
+        {
+          "expression": "Apache-2.0 AND MIT AND BSD-3-Clause"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "87e112982d002aae64712e7a642b434b2656c13a531d7435c6382d03dd052ed8"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://dependencies.tau.new/blobs/sha256/87e112982d002aae64712e7a642b434b2656c13a531d7435c6382d03dd052ed8"
+        },
+        {
+          "type": "distribution",
+          "url": "https://github.com/taucad/tau/releases/download/omega-layer-87e112982d002aae/tau-omega-compile-linux-x64.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "linux-x64"
+        },
+        {
+          "name": "taucad:shape",
+          "value": "compile"
+        },
+        {
+          "name": "taucad:executable-sha256",
+          "value": "9fef32e0b9cd292b52b8aae8616dbd22e32f3d81cce735c2114d14619544ae74"
+        },
+        {
+          "name": "taucad:sbom",
+          "value": "bin/tau-omega-sbom.cdx.json"
+        }
+      ]
+    },
+    {
+      "bom-ref": "668c09fd6c280b1a2a0668f31fee5d39bdba17962f37faf03eb62139d9d685a1",
+      "type": "application",
+      "supplier": {
+        "name": "Tau"
+      },
+      "name": "tau-omega-layer",
+      "version": "omega-layer-668c09fd6c280b1a",
+      "purl": "pkg:github/taucad/tau@omega-layer-668c09fd6c280b1a?file_name=tau-omega-compile-win32-arm64.tar.gz",
+      "licenses": [
+        {
+          "expression": "Apache-2.0 AND MIT AND BSD-3-Clause"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "668c09fd6c280b1a2a0668f31fee5d39bdba17962f37faf03eb62139d9d685a1"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://dependencies.tau.new/blobs/sha256/668c09fd6c280b1a2a0668f31fee5d39bdba17962f37faf03eb62139d9d685a1"
+        },
+        {
+          "type": "distribution",
+          "url": "https://github.com/taucad/tau/releases/download/omega-layer-668c09fd6c280b1a/tau-omega-compile-win32-arm64.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "win32-arm64"
+        },
+        {
+          "name": "taucad:shape",
+          "value": "compile"
+        },
+        {
+          "name": "taucad:executable-sha256",
+          "value": "6b70d9f13e9fa655dba937499268faa2cec6bed4d0b8a848ac25f64089ee3777"
+        },
+        {
+          "name": "taucad:sbom",
+          "value": "bin/tau-omega-sbom.cdx.json"
+        }
+      ]
+    },
+    {
+      "bom-ref": "81664c8f5a571024e1a87632bd50a37d9292270f489def399ef01de8220f4562",
+      "type": "application",
+      "supplier": {
+        "name": "Tau"
+      },
+      "name": "tau-omega-layer",
+      "version": "omega-layer-81664c8f5a571024",
+      "purl": "pkg:github/taucad/tau@omega-layer-81664c8f5a571024?file_name=tau-omega-compile-win32-x64.tar.gz",
+      "licenses": [
+        {
+          "expression": "Apache-2.0 AND MIT AND BSD-3-Clause"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "81664c8f5a571024e1a87632bd50a37d9292270f489def399ef01de8220f4562"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://dependencies.tau.new/blobs/sha256/81664c8f5a571024e1a87632bd50a37d9292270f489def399ef01de8220f4562"
+        },
+        {
+          "type": "distribution",
+          "url": "https://github.com/taucad/tau/releases/download/omega-layer-81664c8f5a571024/tau-omega-compile-win32-x64.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "win32-x64"
+        },
+        {
+          "name": "taucad:shape",
+          "value": "compile"
+        },
+        {
+          "name": "taucad:executable-sha256",
+          "value": "3c1e97deee6fec51be0d5467f55fe019d671bb25f1719f8d3fb0a4506bf520ce"
+        },
+        {
+          "name": "taucad:sbom",
+          "value": "bin/tau-omega-sbom.cdx.json"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:golang/std@go1.26.4",
+      "type": "library",
+      "name": "Go standard library and runtime",
+      "version": "go1.26.4",
+      "purl": "pkg:golang/std@go1.26.4",
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:license-files",
+          "value": "licenses/go/LICENSE, licenses/go/PATENTS"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/alecthomas/participle/v2@v2.1.4",
+      "type": "library",
+      "name": "github.com/alecthomas/participle/v2",
+      "version": "v2.1.4",
+      "purl": "pkg:golang/github.com/alecthomas/participle/v2@v2.1.4",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:license-files",
+          "value": "licenses/github.com_alecthomas_participle_v2/COPYING"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/Gradient-Control-Laboratories/omega-core@v0.2.1-0.20261212195750-9fb33f4b7cff",
+      "type": "library",
+      "name": "github.com/Gradient-Control-Laboratories/omega-core",
+      "version": "v0.2.1-0.20261212195750-9fb33f4b7cff",
+      "purl": "pkg:golang/github.com/Gradient-Control-Laboratories/omega-core@v0.2.1-0.20261212195750-9fb33f4b7cff",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:license-files",
+          "value": "licenses/github.com_Gradient-Control-Laboratories_omega-core/LICENSE, licenses/github.com_Gradient-Control-Laboratories_omega-core/THIRD_PARTY_NOTICES.md, licenses/github.com_Gradient-Control-Laboratories_omega-core/stdlib_NOTICES.md"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:golang/google.golang.org/protobuf@v1.36.11",
+      "type": "library",
+      "name": "google.golang.org/protobuf",
+      "version": "v1.36.11",
+      "purl": "pkg:golang/google.golang.org/protobuf@v1.36.11",
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:license-files",
+          "value": "licenses/google.golang.org_protobuf/LICENSE, licenses/google.golang.org_protobuf/PATENTS"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:golang/gopkg.in/yaml.v3@v3.0.1",
+      "type": "library",
+      "name": "gopkg.in/yaml.v3",
+      "version": "v3.0.1",
+      "purl": "pkg:golang/gopkg.in/yaml.v3@v3.0.1",
+      "licenses": [
+        {
+          "expression": "MIT AND Apache-2.0"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:license-files",
+          "value": "licenses/gopkg.in_yaml.v3/LICENSE, licenses/gopkg.in_yaml.v3/NOTICE"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "1a976103c5ced31e588cab6b9126705983454b7cc9f4d7345af5ecb83461e26a",
+      "dependsOn": [
+        "pkg:golang/std@go1.26.4",
+        "pkg:golang/github.com/alecthomas/participle/v2@v2.1.4",
+        "pkg:golang/github.com/Gradient-Control-Laboratories/omega-core@v0.2.1-0.20261212195750-9fb33f4b7cff",
+        "pkg:golang/google.golang.org/protobuf@v1.36.11",
+        "pkg:golang/gopkg.in/yaml.v3@v3.0.1"
+      ]
+    },
+    {
+      "ref": "18fbf0c0fb14c5ec219e8c2c47823546459e4c2f1893db869ea1541fc4ca7ddd",
+      "dependsOn": [
+        "pkg:golang/std@go1.26.4",
+        "pkg:golang/github.com/alecthomas/participle/v2@v2.1.4",
+        "pkg:golang/github.com/Gradient-Control-Laboratories/omega-core@v0.2.1-0.20261212195750-9fb33f4b7cff",
+        "pkg:golang/google.golang.org/protobuf@v1.36.11",
+        "pkg:golang/gopkg.in/yaml.v3@v3.0.1"
+      ]
+    },
+    {
+      "ref": "67235fa4ad2651d361400b51ff250b871738fcec9207a5cab5c2fe857852dda3",
+      "dependsOn": [
+        "pkg:golang/std@go1.26.4",
+        "pkg:golang/github.com/alecthomas/participle/v2@v2.1.4",
+        "pkg:golang/github.com/Gradient-Control-Laboratories/omega-core@v0.2.1-0.20261212195750-9fb33f4b7cff",
+        "pkg:golang/google.golang.org/protobuf@v1.36.11",
+        "pkg:golang/gopkg.in/yaml.v3@v3.0.1"
+      ]
+    },
+    {
+      "ref": "87e112982d002aae64712e7a642b434b2656c13a531d7435c6382d03dd052ed8",
+      "dependsOn": [
+        "pkg:golang/std@go1.26.4",
+        "pkg:golang/github.com/alecthomas/participle/v2@v2.1.4",
+        "pkg:golang/github.com/Gradient-Control-Laboratories/omega-core@v0.2.1-0.20261212195750-9fb33f4b7cff",
+        "pkg:golang/google.golang.org/protobuf@v1.36.11",
+        "pkg:golang/gopkg.in/yaml.v3@v3.0.1"
+      ]
+    },
+    {
+      "ref": "668c09fd6c280b1a2a0668f31fee5d39bdba17962f37faf03eb62139d9d685a1",
+      "dependsOn": [
+        "pkg:golang/std@go1.26.4",
+        "pkg:golang/github.com/alecthomas/participle/v2@v2.1.4",
+        "pkg:golang/github.com/Gradient-Control-Laboratories/omega-core@v0.2.1-0.20261212195750-9fb33f4b7cff",
+        "pkg:golang/google.golang.org/protobuf@v1.36.11",
+        "pkg:golang/gopkg.in/yaml.v3@v3.0.1"
+      ]
+    },
+    {
+      "ref": "81664c8f5a571024e1a87632bd50a37d9292270f489def399ef01de8220f4562",
+      "dependsOn": [
+        "pkg:golang/std@go1.26.4",
+        "pkg:golang/github.com/alecthomas/participle/v2@v2.1.4",
+        "pkg:golang/github.com/Gradient-Control-Laboratories/omega-core@v0.2.1-0.20261212195750-9fb33f4b7cff",
+        "pkg:golang/google.golang.org/protobuf@v1.36.11",
+        "pkg:golang/gopkg.in/yaml.v3@v3.0.1"
+      ]
+    }
+  ]
+}

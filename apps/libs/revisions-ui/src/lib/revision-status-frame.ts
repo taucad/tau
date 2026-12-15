@@ -23,8 +23,18 @@ type Textual<T> = T extends ParsedKind
       ? { readonly [Key in keyof T]: Textual<T[Key]> }
       : T;
 
-/** The fields whose ids the page parses: the checkouts and branches it routes and acts on, and the revisions they name. */
-type ParsedField = 'checkoutId' | 'liveCheckoutId' | 'waiting' | 'headRevisionId' | 'branches' | 'conflicts';
+/**
+ * The fields whose ids the page parses: the checkouts and branches it routes and acts on, the revisions they name, and
+ * the revisions the project's versions name.
+ */
+type ParsedField =
+  | 'checkoutId'
+  | 'liveCheckoutId'
+  | 'waiting'
+  | 'headRevisionId'
+  | 'branches'
+  | 'conflicts'
+  | 'publish';
 
 /**
  * A status projection with the ids the page parses as text: what a host or the worker sends, and what the page parses.
@@ -74,15 +84,15 @@ const idOf = <Kind>(
 
 /**
  * Give a status frame's ids their kinds, one field and one row at a time (ID3): a checkout id, branch name or revision
- * id its kind refuses reads as none, a conflict row whose revision id is refused is set aside, and each is warned
- * about; nothing else changes.
+ * id its kind refuses reads as none, a conflict row or a version whose revision id is refused is set aside, and each
+ * is warned about; nothing else changes.
  *
  * @param frame - The projection as it arrived.
  * @returns The projection the page reads.
  * @public
  */
 export const parseRevisionStatusFrame = (frame: RevisionStatusFrame): RevisionStatusProjection => {
-  const { checkoutId, liveCheckoutId, waiting, headRevisionId, branches, conflicts, ...rest } = frame;
+  const { checkoutId, liveCheckoutId, waiting, headRevisionId, branches, conflicts, publish, ...rest } = frame;
   const waitingBranch =
     waiting?.branch === undefined ? undefined : idOf(revisionBranchNameSchema, waiting.branch, 'waiting branch');
   return {
@@ -114,5 +124,12 @@ export const parseRevisionStatusFrame = (frame: RevisionStatusFrame): RevisionSt
         const revisionId = idOf(revisionIdSchema, conflict.revisionId, 'conflict revision id');
         return revisionId === undefined ? [] : [{ ...conflict, revisionId }];
       }) ?? [],
+    publish: {
+      ...publish,
+      tags: publish.tags.flatMap((tag) => {
+        const revisionId = idOf(revisionIdSchema, tag.revisionId, `version ${tag.name} revision id`);
+        return revisionId === undefined ? [] : [{ ...tag, revisionId }];
+      }),
+    },
   };
 };

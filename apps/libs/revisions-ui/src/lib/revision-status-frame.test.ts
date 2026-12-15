@@ -118,6 +118,26 @@ describe('parseRevisionStatusFrame (ID3)', () => {
     expect(warn).toHaveBeenCalledTimes(4);
   });
 
+  it('sets aside a version whose revision is not a revision id, with a warning, and keeps the others', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const version = (name: string, revisionId: string): RevisionStatusFrame['publish']['tags'][number] => ({
+      id: `tag-${name}`,
+      number: 1,
+      name,
+      revisionId,
+      note: undefined,
+      actor: { kind: 'user', id: 'usr_me' },
+      createdAt: 1,
+    });
+    const good = frame();
+    const parsed = parseRevisionStatusFrame(
+      frame({ publish: { ...good.publish, tags: [version('v1', head), version('v2', '../nope')] } }),
+    );
+
+    expect(parsed.publish.tags.map((tag) => [tag.name, tag.revisionId])).toStrictEqual([['v1', head]]);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   it('warns once for a refused value every frame repeats, and again for another', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 

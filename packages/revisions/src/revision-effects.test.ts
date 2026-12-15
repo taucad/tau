@@ -6537,9 +6537,11 @@ describe('connecting a remote', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('fails the connection with the listing’s refusal when Tau Cloud refuses the registration', async () => {
+  it('fails the connection with the registration’s own refusal when Tau Cloud refuses it', async () => {
     const registerRemoteProject = vi.fn(async () => {
-      throw new Error('That project id already belongs to another account.');
+      throw new RevisionPortError('REMOTE_FORBIDDEN', 'Only the project owner can back this project up to the cloud.', {
+        status: 403,
+      });
     });
     const { port, filesystem } = await fixture();
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
@@ -6558,7 +6560,10 @@ describe('connecting a remote', () => {
     });
     await expect(
       run(actors.remote.validate, { remote: 'tau', url: 'https://api.tau.new/v1/git/project-1.git' }),
-    ).rejects.toThrow('No repository here yet.');
+    ).rejects.toMatchObject({
+      code: 'REMOTE_FORBIDDEN',
+      message: 'Only the project owner can back this project up to the cloud.',
+    });
     expect(registerRemoteProject).toHaveBeenCalledOnce();
   });
 

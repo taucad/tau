@@ -37,6 +37,11 @@ export const fieldLimits = {
   texture3dSide: 256,
   /** Decoded texel bytes of all textures of one artifact. */
   texelBytes: 4_194_304,
+  /**
+   * UTF-16 code units of the whole envelope, checked before it is parsed: the module, the texels as base64 and room
+   * for escapes, slots and sources.
+   */
+  envelopeCharacters: 8_388_608,
 } as const;
 
 /** @public */

@@ -13,6 +13,15 @@ import {
   initialFieldGovernor,
 } from '#graphics/three/materials/field-guards.js';
 import type { FieldGovernor } from '#graphics/three/materials/field-guards.js';
+import {
+  endFieldSession,
+  noteFieldDrawing,
+  noteFieldFrameDrawn,
+  noteFieldFrameTime,
+  recordFieldCompile,
+  recordFieldRung,
+  startFieldCompile,
+} from '#graphics/three/materials/field-telemetry.js';
 import { locateFieldSource } from '@taucad/field-core';
 import type { FieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import { checkFieldShader } from '#graphics/three/materials/field-shader-check.js';
@@ -136,6 +145,7 @@ export function FieldMesh({
     }
     const run = { cancelled: false };
     const next = programRef.current;
+    const compile = startFieldCompile();
     let created: FieldPresenter;
     try {
       created = createFieldPresenter(next);
@@ -161,6 +171,7 @@ export function FieldMesh({
         return;
       }
       reportRef.current?.({ moduleHash: next.module.hash, issues: shaderIssues(next, check) });
+      recordFieldCompile(created, { ...compile, ok: check.ok, textures: next.textures?.length ?? 0 });
       if (!check.ok) {
         created.dispose();
         return;
@@ -182,7 +193,10 @@ export function FieldMesh({
     const release = presenter === undefined ? undefined : holdFieldOnScreen(presenter.moduleHash);
     return () => {
       release?.();
-      presenter?.dispose();
+      if (presenter !== undefined) {
+        endFieldSession(presenter);
+        presenter.dispose();
+      }
     };
   }, [presenter]);
 
@@ -351,6 +365,7 @@ function useFieldClockFrames(
     if (!presenter) {
       return;
     }
+    noteFieldFrameDrawn(presenter);
     const now = performance.now();
     const last = lastFrameAt.current;
     const isRunning = advanceFieldClock(clockRef, presenter, {
@@ -359,6 +374,9 @@ function useFieldClockFrames(
     });
     lastFrameAt.current = isRunning ? now : undefined;
     if (isRunning) {
+      if (last !== undefined) {
+        noteFieldDrawing(presenter, now - last);
+      }
       invalidate();
     }
   });
@@ -404,7 +422,12 @@ function useFieldGovernor(
       if (live.stopped) {
         return;
       }
-      const next = governFieldFrame(governor.current, performance.now() - submitted);
+      const milliseconds = performance.now() - submitted;
+      noteFieldFrameTime(presenter, milliseconds);
+      const next = governFieldFrame(governor.current, milliseconds);
+      if (next.rung !== governor.current.rung) {
+        recordFieldRung(presenter, { rung: next.rung, frameMilliseconds: milliseconds, isExhausted: next.isExhausted });
+      }
       governor.current = next;
       if (next.rung !== applied.current.rung || next.isExhausted !== applied.current.isExhausted) {
         invalidate();

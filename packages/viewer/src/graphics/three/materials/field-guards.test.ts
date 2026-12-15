@@ -36,7 +36,7 @@ describe('field quarantine', () => {
     const listener = vi.fn();
     const stop = listenFieldQuarantine(listener);
 
-    quarantineFieldsOnScreen();
+    quarantineFieldsOnScreen('unknown');
     expect(isFieldQuarantined('a')).toBe(true);
     expect(isFieldQuarantined('b')).toBe(false);
     expect(listener).toHaveBeenCalledOnce();
@@ -54,7 +54,7 @@ describe('field quarantine', () => {
     const second = holdFieldOnScreen('a');
     first();
     first();
-    quarantineFieldsOnScreen();
+    quarantineFieldsOnScreen('unknown');
     expect(isFieldQuarantined('a')).toBe(true);
     second();
   });

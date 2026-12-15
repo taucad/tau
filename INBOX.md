@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-15T20:15:14.052Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-15T20:40:00.289Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (18 of 20)
 
@@ -32,8 +32,8 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T04: Ctrl-Z stops the foreground job and fg resumes it (job control)` | in the never-quarantine set (formal model): it keeps gating (testing policy § 16.4) | none yet |
 | `revisions › src/object-store/object-store.integrity.test.ts > a pack whose index is whole but whose bytes are not (W2 PR review) > heals a pack refused for a bad index when the same pack arrives agai…` | in the never-quarantine set (data integrity): it keeps gating (testing policy § 16.4) | none yet |
 | `host › src/acp/login.adapter-contract.integration.test.ts > the pinned codex adapter (@agentclientprotocol/codex-acp@1.7.0) > should offer a working sign-in command first for its remote login shape` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
-| `ui-e2e › src/browser-agent-host.spec.ts > opfs browser agent host > records an orphan after reload and resumes only on the person’s gesture` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `host › src/revisions.privacy.test.ts > no machine identity enters a commit > keeps the OS login name and environment addresses out of every object a native host writes` | in the never-quarantine set (security boundary): it keeps gating (testing policy § 16.4) | none yet |
+| `ui-e2e › src/browser-agent-host.spec.ts > opfs browser agent host > records an orphan after reload and resumes only on the person’s gesture` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 
 ## Broken, not flaky
 
@@ -76,9 +76,9 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 35 | 2026-12-09 | 2026-12-16 |
 | `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop` | 34 | 2026-12-09 | 2026-12-16 |
 | `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 55 | 2026-12-11 | 2026-12-18 |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 61 | 2026-12-14 | 2026-12-21 |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 61 | 2026-12-14 | 2026-12-21 |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 61 | 2026-12-14 | 2026-12-21 |
-| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 33 | 2026-12-15 | 2026-12-22 |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 62 | 2026-12-14 | 2026-12-21 |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 62 | 2026-12-14 | 2026-12-21 |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 62 | 2026-12-14 | 2026-12-21 |
+| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 34 | 2026-12-15 | 2026-12-22 |
 
 </details>

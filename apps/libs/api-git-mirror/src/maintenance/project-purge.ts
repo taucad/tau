@@ -51,12 +51,14 @@ export type ProjectPurgeOutcome = {
 };
 /**
  * A deletion receipt whose project is not a project repository id: it names no repository Tau could have stored, so
- * the pass reports it, as it reads it, and goes on with the rest.
+ * the pass reports it as it always did (`pending`, under `projectId` as the database holds it, the line the locator's
+ * refusal produced) and goes on with the rest; `setAside` says why it never leaves `pending`.
  */
 export type SetAsideProjectPurge = {
-  /** The receipt's project, as the database holds it. */
-  stored: string;
-  status: 'set-aside';
+  /** The receipt's project, as the column holds it: stored text that is not a project repository id. */
+  projectId: (typeof projectDeletion.$inferSelect)['projectId'];
+  status: 'pending';
+  setAside: true;
 };
 /**
  * Releases the deleted project's captured publication references (publications own the manifests,
@@ -379,7 +381,7 @@ export const purgeDeletedProjects = async function* (
     for (const row of rows) {
       const projectId = readStoredRepositoryId(row.projectId, 'project purge');
       if (projectId === undefined) {
-        yield { stored: row.projectId, status: 'set-aside' };
+        yield { projectId: row.projectId, status: 'pending', setAside: true };
         continue;
       }
       try {

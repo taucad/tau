@@ -8,7 +8,8 @@ import { createFieldPresenter } from '#graphics/three/materials/field-presenter.
 import type { FieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import { checkFieldShader } from '#graphics/three/materials/field-shader-check.js';
 import type { FieldShaderCheck, FieldShaderDevice } from '#graphics/three/materials/field-shader-check.js';
-import { useFieldClockRef, useGraphics } from '#hooks/use-graphics.jsx';
+import { useFieldClockRef, useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
+import { selectFieldPreview } from '#machines/graphics.machine.js';
 import { selectFieldClockStatus, selectFieldClockValue } from '#machines/field-clock.machine.js';
 import type { FieldClockDeclaration, FieldClockRef } from '#machines/field-clock.machine.js';
 
@@ -132,6 +133,19 @@ export function FieldMesh({
     };
     invalidate();
   }, [presenter, program, artifactKey, invalidate]);
+
+  // A drag sample of this artifact writes its slots: no kernel run, shader or pipeline (uniform preview lane). When the
+  // drag ends without a commit, the committed values return.
+  const preview = useGraphicsSelector(selectFieldPreview);
+  useLayoutEffect(() => {
+    if (presenter?.moduleHash !== program.module.hash) {
+      return;
+    }
+    presenter.writeValues(
+      preview !== undefined && preview.key === artifactKey ? preview.values : program.uniforms.values,
+    );
+    invalidate();
+  }, [presenter, program, preview, artifactKey, invalidate]);
 
   useFieldClockFrames(clockRef, presenter, gl.domElement);
 

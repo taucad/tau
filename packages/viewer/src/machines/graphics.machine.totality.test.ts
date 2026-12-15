@@ -254,6 +254,7 @@ const samples: Samples = {
   gltfPresentationMeasured: [{ type: 'gltfPresentationMeasured', telemetry }],
   gltfFirstFrame: [{ type: 'gltfFirstFrame', at: 1200 }],
   fieldPresented: [{ type: 'fieldPresented', key: 'k' }],
+  fieldPreviewSampled: [{ type: 'fieldPreviewSampled', preview: undefined }],
   loadModelComponentManifest: [{ type: 'loadModelComponentManifest', unitId, manifest }],
   clearModelComponentManifest: [{ type: 'clearModelComponentManifest', unitId }],
   setHoveredModelComponent: [{ type: 'setHoveredModelComponent', unitId, componentId: undefined }],
@@ -587,6 +588,7 @@ describe('graphics machine totality baseline', () => {
       'clearArtifact',
       'gltfPresentationCommitted',
       'fieldPresented',
+      'fieldPreviewSampled',
     ];
     const withSelectSectionCut = [...everywhere.slice(0, 10), 'selectSectionCut', ...everywhere.slice(10)];
     // While the cuts are being edited, adopting the sampled section is a change (it differs from the edited cuts).

@@ -26,6 +26,7 @@ import type { FieldClockDeclaration, FieldClockRef } from '#machines/field-clock
 import { deriveModelInteractionUnitId } from '#machines/model-interaction.machine.js';
 import { createFieldComponentManifest } from '#graphics/metadata/field-component-manifest.js';
 import { useFieldInteraction } from '#graphics/three/react/use-field-interaction.js';
+import { setSectionFieldCap } from '#graphics/three/utils/section-field-caps.js';
 
 /** Module millimetres to Tau's world metres; the stage's render frame sits above this group. */
 const millimetresToMetres = 0.001;
@@ -144,7 +145,8 @@ export function FieldMesh({
     const next = programRef.current;
     let created: FieldPresenter;
     try {
-      created = createFieldPresenter(next);
+      // The section caps pass draws the cap in the overlay phase, with the mesh caps' tint, hatch and outline.
+      created = createFieldPresenter(next, { sceneCap: false });
     } catch (error) {
       if (!(error instanceof FieldTextureBudgetError)) {
         throw error;
@@ -266,6 +268,21 @@ export function FieldMesh({
 
   const sectionClip = useSectionClip();
   const handlers = useFieldInteraction({ presenter, groupRef, unitId, part });
+
+  // The section caps pass caps the field from its presenter, tinted by its part's hover and selection.
+  useLayoutEffect(() => {
+    if (presenter === undefined) {
+      return undefined;
+    }
+    setSectionFieldCap(presenter.mesh, {
+      cap: presenter.sectionCap,
+      owner: { unitId, componentId: part.id },
+    });
+    invalidate();
+    return () => {
+      setSectionFieldCap(presenter.mesh, undefined);
+    };
+  }, [invalidate, part.id, presenter, unitId]);
 
   // The module-to-world matrix follows the render frame above the group; the section follows the viewer's clip, which
   // the clipping group writes before the frame draws.

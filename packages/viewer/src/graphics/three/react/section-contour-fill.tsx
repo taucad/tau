@@ -47,6 +47,8 @@ import {
 import type { SectionCutSet, SectionViewSafeSnapshotStore } from '#graphics/three/utils/section-view-safe-snapshot.js';
 import { useViewerEnvironment, useViewerFeature } from '#environment/viewer-environment.jsx';
 import { useGraphicsSelector, useModelInteractionRef, useModelInteractionSelector } from '#hooks/use-graphics.jsx';
+import { getSectionFieldCap, sectionFieldCapTintHex } from '#graphics/three/utils/section-field-caps.js';
+import type { SectionFieldCapSource } from '#graphics/three/utils/section-field-caps.js';
 import { recordRendererSpan } from '#lib/renderer-telemetry.js';
 import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
 import type { ModelInteractionContext } from '#machines/model-interaction.machine.js';
@@ -129,6 +131,21 @@ const toSourceRecord = (visibleSource: VisibleSectionSurfaceSource): SectionSour
   };
 };
 
+/** A field the caps draw: its proxy box, which bounds the cap, and its cap source. */
+type SectionFieldRecord = Readonly<{ key: string; mesh: THREE.Mesh; source: SectionFieldCapSource }>;
+
+/** The visible fields under `root`: each field's proxy box registered by its presenter. */
+const collectSectionFieldRecords = (root: THREE.Object3D): SectionFieldRecord[] => {
+  const records: SectionFieldRecord[] = [];
+  root.traverse((object) => {
+    const source = getSectionFieldCap(object);
+    if (source && object instanceof THREE.Mesh && isSectionObjectVisible(object)) {
+      records.push({ key: `field:${object.uuid}`, mesh: object as THREE.Mesh, source });
+    }
+  });
+  return records;
+};
+
 /** The faces a per-loop source is sliced through this frame: the exit faces of every piece seen from its removed side. */
 const resolveLoopCapFaces = (camera: THREE.Camera, pieces: readonly SectionPiece[]): SectionLoopCapFace[] =>
   pieces.flatMap((piece, pieceIndex) => {
@@ -188,6 +205,8 @@ export function SectionContourFills({
   const awaitedTreesRef = React.useRef(new Set<Promise<unknown>>());
   /** The sources of the committed cut list, which the caps draw until another list commits. */
   const committedRecordsRef = React.useRef<readonly SectionSourceRecord[]>([]);
+  /** The fields of the committed cut list, capped with the field as the inside test. */
+  const committedFieldsRef = React.useRef<readonly SectionFieldRecord[]>([]);
   /**
    * Each part's hatch, assigned once per set of sources so that moving a cut never re-hatches a part; emphasis changes
    * only the tint, so a highlighted part keeps its hatch.
@@ -270,6 +289,7 @@ export function SectionContourFills({
       reportedCutsRef.current = undefined;
       reportedGradesRef.current.clear();
       committedRecordsRef.current = [];
+      committedFieldsRef.current = [];
       loopCaps.retain(new Set());
       backFaces.show([]);
       resetSectionViewSafeSnapshot(store);
@@ -295,6 +315,10 @@ export function SectionContourFills({
     for (const { source, visibility } of visibleSources) {
       sourceIdentity += `${source.key}|${source.revision}|${visibility};`;
     }
+    const fields = collectSectionFieldRecords(inner);
+    for (const field of fields) {
+      sourceIdentity += `${field.key};`;
+    }
     const candidateIdentity = `${sectionPiecesKey(cutSet.pieces)}#${sourceIdentity}`;
     if (store.committed?.identity !== candidateIdentity) {
       const records = visibleSources.map((visibleSource) => toSourceRecord(visibleSource));
@@ -305,6 +329,7 @@ export function SectionContourFills({
         cutSet,
       });
       committedRecordsRef.current = records;
+      committedFieldsRef.current = fields;
       if (hatchesRef.current.sourceIdentity !== sourceIdentity) {
         hatchesRef.current = { sourceIdentity, byOwnerKey: assignSectionCapStripeAnglesForSources(records) };
       }
@@ -338,7 +363,14 @@ export function SectionContourFills({
     const root = rootRef.current;
     const { committed } = snapshotRef.current;
     const records = committedRecordsRef.current;
-    if (!root || !enabled || !committed || committed.cutSet.pieces.length === 0 || records.length === 0) {
+    const fields = committedFieldsRef.current;
+    if (
+      !root ||
+      !enabled ||
+      !committed ||
+      committed.cutSet.pieces.length === 0 ||
+      (records.length === 0 && fields.length === 0)
+    ) {
       return;
     }
     const modelInteractionContext = selectCapEmphasisContext(modelInteractionRef);
@@ -364,6 +396,23 @@ export function SectionContourFills({
         loops,
       };
     });
+    for (const field of fields) {
+      const { owner } = field.source;
+      const emphasis = owner
+        ? resolveModelComponentEmphasis(
+            getModelInteractionUnitState(modelInteractionContext, owner.unitId),
+            owner.componentId,
+          )
+        : 'none';
+      sources.push({
+        key: field.key,
+        ownerKey: owner ? `${owner.unitId}:${owner.componentId}` : field.key,
+        meshes: [field.mesh],
+        tintHex: mixModelEmphasisTint(sectionFieldCapTintHex, emphasis),
+        edgeHex: resolveSectionCapOutlineColor(emphasis, edgeColor),
+        field: field.source.cap,
+      });
+    }
     gl.getDrawingBufferSize(drawingBufferSize);
     const outlineControl = isTauDebugEnabled
       ? (root.userData[sectionCapOutlineDebugUserDataKey] as SectionCapOutlineDebugControl | undefined)

@@ -51,6 +51,9 @@ import { checkFieldShader } from '#graphics/three/materials/field-shader-check.j
 import { createModelGpuPicker } from '#graphics/three/utils/model-gpu-pick.js';
 import type { ModelPickResult } from '#graphics/three/utils/model-gpu-pick.js';
 import { createFieldComponentManifest } from '#graphics/metadata/field-component-manifest.js';
+import { resolveSectionPieces } from '#graphics/section-cuts.js';
+import { createSectionClip, writeSectionClip } from '#graphics/three/materials/section-clip.js';
+import { createSectionStencilCaps } from '#graphics/three/utils/section-stencil-caps.js';
 import type { FieldShaderDevice } from '#graphics/three/materials/field-shader-check.js';
 // Read as text: the spec tsconfig lists no WGSL files.
 import bracketCode from '#graphics/three/fixtures/field-bracket.module.wgsl?raw';
@@ -1314,5 +1317,89 @@ describe('the field component manifest', () => {
     expect(manifest.nodesById['root']?.childIds).toEqual(['bracket']);
     expect(manifest.nodesById['bracket']).toMatchObject({ kind: 'part', name: 'Bracket', parentId: 'root' });
     expect(manifest.nodesById['bracket']?.reference?.filePath).toBe('main.wgsl');
+  });
+});
+
+// ---- WP-07: the overlay-phase section cap (T-07b) ----
+
+describe('the field section cap in the overlay phase', () => {
+  it('should cap the field where the cut meets it, in the cap tint, with the outline on its rim', async () => {
+    const camera = new PerspectiveCamera(40, width / height, 0.001, 10);
+    camera.up.set(0, 0, 1);
+    camera.position.set(-0.05, 0, 0);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    // The yz plane through the origin, flipped: it removes x < 0, the half facing the camera.
+    const pieces = resolveSectionPieces([{ id: 'cut', kind: 'plane', plane: 'yz', offset: 0, isFlipped: true }]);
+    const clip = createSectionClip('webgpu');
+    writeSectionClip(clip, pieces);
+    const ball = createFieldPresenter(ballProgram(), { sceneCap: false });
+    ball.writeSection(clip);
+    group.visible = false;
+    const holder = place(stage, ball);
+    const caps = createSectionStencilCaps('webgpu');
+    const target = new RenderTarget(width, height, { depthBuffer: true, stencilBuffer: true });
+    const { renderer } = stage;
+    const draw = async (withCaps: boolean): Promise<Uint8Array<ArrayBuffer>> => {
+      renderer.setRenderTarget(target);
+      renderer.render(stage.scene, camera);
+      if (withCaps) {
+        caps.render(renderer, {
+          camera,
+          pieces,
+          sources: [
+            {
+              key: 'ball',
+              ownerKey: 'ball',
+              meshes: [ball.mesh],
+              tintHex: 0x00_ff_00,
+              edgeHex: 0x00_00_ff,
+              field: ball.sectionCap,
+            },
+          ],
+          stripes: { stripeFrequency: 1e6, stripeWidth: 0 },
+          outlineWidthPixels: 2,
+          viewportHeightPixels: height,
+        });
+      }
+      renderer.setRenderTarget(null);
+      const pixels = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+      return new Uint8Array(pixels.buffer as ArrayBuffer);
+    };
+    const bare = await draw(false);
+    const capped = await draw(true);
+    await settle(renderer);
+    stage.scene.remove(holder);
+    holder.remove(ball.mesh);
+    group.visible = true;
+    caps.dispose();
+    target.dispose();
+    ball.dispose();
+
+    const row = Math.floor(height / 2);
+    const rgb = (pixels: Uint8Array<ArrayBuffer>, x: number): number[] => [
+      ...pixels.subarray((row * width + x) * 4, (row * width + x) * 4 + 3),
+    ];
+    const isCap = ([r, g, b]: number[]): boolean => g! > 200 && r! < 60 && b! < 60;
+    const isEdge = ([r, g, b]: number[]): boolean => b! > 120 && b! > g! && r! < 60;
+    const centre = Math.floor(width / 2);
+    expect(stage.errors).toEqual([]);
+    // With the cap left to the overlay, the scene pass shows nothing of the field on the plane.
+    expect(isCap(rgb(bare, centre))).toBe(false);
+    // The cap: the 10 mm disk, 50 mm away, about 39.6 pixels in radius at this camera (72 pixels for 18.2 mm).
+    for (const x of [centre - 15, centre, centre + 15]) {
+      expect(isCap(rgb(capped, x))).toBe(true);
+    }
+    // Walking out from the centre, the last pixels of the disk are the outline, and past the rim nothing is capped.
+    for (const direction of [-1, 1]) {
+      let x = centre;
+      while (isCap(rgb(capped, x))) {
+        x += direction;
+      }
+      expect(isEdge(rgb(capped, x))).toBe(true);
+      expect(Math.abs(x - centre)).toBeGreaterThan(35);
+      expect(Math.abs(x - centre)).toBeLessThan(41);
+      expect(isCap(rgb(capped, x + direction * 4)) || isEdge(rgb(capped, x + direction * 4))).toBe(false);
+    }
   });
 });

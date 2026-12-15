@@ -23,6 +23,7 @@ import { recordKillWork, recordMemoryBreadcrumb } from '#lib/memory-kill-signal.
 import { killMemory, killMemoryClearAfter, modelKeyOf } from '#lib/kill-memory.js';
 import type { PausedState } from '#lib/kill-memory.js';
 import { readBuildId } from '#lib/build-identity.js';
+import { hasSessionRunConsent, rememberSessionRunConsent } from '#lib/run-consent.lib.js';
 import { PausedModelGate } from '@taucad/publish-ui/components/share/paused-model-gate';
 import { onViewerEvent } from '@taucad/viewer/lib/renderer-telemetry';
 import { kernelConfigurations } from '@taucad/types/constants';
@@ -33,29 +34,8 @@ import { isUnknownWorkingCopy, routeIdOf } from '@taucad/project-library/types/p
 
 type SharedProjectFiles = Record<string, { content: Uint8Array<ArrayBuffer> }>;
 
-const runConsentStorageKey = (consentKey: string): string => `tau:shared-run-consent:${consentKey}`;
 const builtinSlugPrefix = 'builtin~';
 
-const hasSessionRunConsent = (consentKey: string): boolean => {
-  try {
-    return globalThis.sessionStorage.getItem(runConsentStorageKey(consentKey)) === 'granted';
-  } catch {
-    return false;
-  }
-};
-
-const rememberSessionRunConsent = (consentKey: string): void => {
-  try {
-    globalThis.sessionStorage.setItem(runConsentStorageKey(consentKey), 'granted');
-  } catch {
-    // Storage can be unavailable (private mode, quota); the gesture still counts for this page.
-  }
-};
-
-/**
- * Shared models are code that runs on this origin's runtime worker, so a viewer opts in before any kernel starts.
- * Interim control until model code runs on a separate sandbox origin.
- */
 /**
  * What the tab-kill marker may say about a share: the provider, and a builtin's public catalog name. A Gist or a
  * Tau publication reference identifies someone's share and is never recorded (crash capture blueprint, Finding 7).

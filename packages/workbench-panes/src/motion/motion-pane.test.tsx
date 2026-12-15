@@ -166,8 +166,10 @@ const unit = () => getKinematicsUnitState(kinematics.getSnapshot().context, unit
 const graphicsFor = (
   kinematicsRef: unknown,
   entryPath: string,
-  partNames: Readonly<Record<string, string>> = {},
-  fieldClockRef: unknown = createActor(fieldClockMachine).start(),
+  {
+    partNames = {},
+    fieldClockRef = createActor(fieldClockMachine).start(),
+  }: { readonly partNames?: Readonly<Record<string, string>>; readonly fieldClockRef?: unknown } = {},
 ) => {
   // The pane reads only node names from the manifest.
   const manifest = { nodesById: Object.fromEntries(Object.entries(partNames).map(([id, name]) => [id, { id, name }])) };
@@ -212,7 +214,12 @@ function renderPane({
   hostState.isShown = isShown;
   hostState.status = { isUpdating: isBuilding, mechanismIssue };
   hostState.units = [
-    { entryPath, graphicsRef: withViewer ? graphicsFor(kinematics, entryPath, partNames, fieldClock) : undefined },
+    {
+      entryPath,
+      graphicsRef: withViewer
+        ? graphicsFor(kinematics, entryPath, { partNames, fieldClockRef: fieldClock })
+        : undefined,
+    },
   ];
   const host = createHost({ withStatus });
   const view = render(

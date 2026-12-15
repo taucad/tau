@@ -98,13 +98,18 @@ export const revisionIdentitySchema = z.discriminatedUnion('kind', [
     .strict(),
 ]);
 
+/* Each held run its kind refuses is set aside alone, so the others still read. */
+const eachHeldRunSchema = z
+  .array(setAsideIfRefused(leasedRunIdSchema, 'held run id'))
+  .transform((runIds) => runIds.filter((runId) => runId !== undefined));
+
 /**
  * A revision's provenance, version 2 (blueprint B1): identity, capture and leg
  * required. There is no version 1 reader (I7). Its turn is a turn id
  * (`@taucad/project-core/chat-history-id`), its restore source a revision id, and its
  * run and held runs run names (`LeasedRunName`: a run id, or the legacy run id an
- * earlier build wrote): a value its kind refuses is set aside with a warning, and
- * the rest of the record still reads.
+ * earlier build wrote): a value its kind refuses is set aside with a warning (one
+ * held run alone, the others kept), and the rest of the record still reads.
  *
  * @public
  */
@@ -116,7 +121,7 @@ export const revisionProvenanceSchema = z.object({
   runId: setAsideIfRefused(leasedRunIdSchema, 'run id'),
   attempt: z.number().optional(),
   turnCut: z.enum(['base', 'result']).optional(),
-  heldRunIds: setAsideIfRefused(z.array(leasedRunIdSchema), 'held run ids'),
+  heldRunIds: setAsideIfRefused(eachHeldRunSchema, 'held run ids'),
   turnId: setAsideIfRefused(turnIdSchema, 'turn id'),
   restoredFrom: setAsideIfRefused(revisionIdSchema, 'restore source'),
   createdAt: z.number(),

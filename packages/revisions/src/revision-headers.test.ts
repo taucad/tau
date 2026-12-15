@@ -196,7 +196,7 @@ describe('the commit trailer, version 2 (B1)', () => {
       ['turnId', ''],
       ['restoredFrom', '../rev'],
       ['runId', 'run 1'],
-      ['heldRunIds', ['run_run100000000000000000', 'r'.repeat(95)]],
+      ['heldRunIds', 'run_run100000000000000000'],
     ])('reads a record whose %s %j is not its kind without it, keeping the rest', (field, value) => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       try {
@@ -209,6 +209,28 @@ describe('the commit trailer, version 2 (B1)', () => {
         expect(parsed?.provenance.actor).toStrictEqual(person);
         expect(parsed?.provenance.capture).toBe('save');
         expect(parsed?.summary).toStrictEqual(record['summary']);
+        expect(warn).toHaveBeenCalledOnce();
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('reads held runs one of which is not a run name with the others, setting that one aside', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const record = written();
+        const provenance = {
+          ...(record['provenance'] as Record<string, unknown>),
+          heldRunIds: [exampleRunId('run-a'), 'r'.repeat(95), exampleLegacyRunId('req_dEqkkdxpPXcHoK4NPXuTK')],
+        };
+
+        const parsed = parseRevisionCommitMessage(messageWith({ ...record, provenance }));
+
+        expect(parsed?.provenance.heldRunIds).toStrictEqual([
+          exampleRunId('run-a'),
+          exampleLegacyRunId('req_dEqkkdxpPXcHoK4NPXuTK'),
+        ]);
+        expect(parsed?.provenance.actor).toStrictEqual(person);
         expect(warn).toHaveBeenCalledOnce();
       } finally {
         warn.mockRestore();

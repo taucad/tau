@@ -202,6 +202,7 @@ export const CadViewer = memo(
         <FieldMesh
           artifact={known}
           artifactKey={artifactHash}
+          sourceFile={sourceFile}
           onBackendUnsupported={refuseFieldBackend}
           onGpuIssues={reportFieldGpuIssues}
         />
@@ -235,12 +236,13 @@ export const CadViewer = memo(
         </ThreeProvider>
       </WebglErrorBoundary>
     );
-    return refusal === undefined ? (
-      canvas
-    ) : (
+    // One root whether or not a refusal shows: a changed root element would remount the canvas and its presenter.
+    return (
       <div className='relative size-full'>
         {canvas}
-        {known?.mimeType === 'model/vnd.tau.field+json' ? <FieldRefusal issue={refusal} /> : undefined}
+        {refusal !== undefined && known?.mimeType === 'model/vnd.tau.field+json' ? (
+          <FieldRefusal issue={refusal} />
+        ) : undefined}
       </div>
     );
   },

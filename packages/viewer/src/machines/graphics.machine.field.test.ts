@@ -5,6 +5,8 @@ import type { Actor } from 'xstate';
 import type { KnownArtifact } from '@taucad/runtime';
 import { selectFieldClockStatus, selectFieldClockValue } from '#machines/field-clock.machine.js';
 import { graphicsMachine, selectFieldPreview, selectPresentedGeometryKey } from '#machines/graphics.machine.js';
+import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
+import { createFieldComponentManifest } from '#graphics/metadata/field-component-manifest.js';
 
 type GraphicsActor = Actor<typeof graphicsMachine>;
 
@@ -58,6 +60,25 @@ describe('graphics presented field key', () => {
     actor.send({ type: 'fieldPresented', key: 'second' });
     actor.send({ type: 'clearArtifact' });
     expect(actor.getSnapshot().context.fieldPresentedKey).toBeUndefined();
+  });
+});
+
+describe('graphics field unit', () => {
+  it('should load the field as a one-part unit whose part can be hovered and selected', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first', sourceFile: 'model.wgsl' });
+    const manifest = createFieldComponentManifest({ id: 'plate', name: 'Plate' }, { sourceFile: 'model.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'first', unitId: 'source:model.wgsl', manifest });
+
+    const { context } = actor.getSnapshot();
+    expect(context.modelInteractionUnitId).toBe('source:model.wgsl');
+    expect(context.presentedManifest?.nodesById['plate']?.kind).toBe('part');
+    actor.send({ type: 'toggleModelComponentSelection', unitId: 'source:model.wgsl', componentId: 'plate' });
+    actor.send({ type: 'setHoveredModelComponent', unitId: 'source:model.wgsl', componentId: 'plate' });
+    const unit = getModelInteractionUnitState(context.modelInteractionRef.getSnapshot().context, 'source:model.wgsl');
+    expect(unit.manifest?.rootId).toBe('root');
+    expect(unit.selectedComponentIds).toEqual(['plate']);
+    expect(unit.hoveredComponentId).toBe('plate');
   });
 });
 

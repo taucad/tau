@@ -296,3 +296,56 @@ describe('compileModel textures and time', () => {
     expect(found[0]?.message).toContain('non-finite');
   });
 });
+
+describe('compileModel spans', () => {
+  /** A tracer that records each span's name, start attributes and end attributes in start order. */
+  const recordingTracer = () => {
+    const spans: Array<{ name: string; start?: Record<string, unknown>; end?: Record<string, unknown> }> = [];
+    const tracer: NonNullable<CompileInput['tracer']> = {
+      startSpan(name, attributes) {
+        const span: (typeof spans)[number] = { name, start: attributes };
+        spans.push(span);
+        return {
+          end(attributes_) {
+            span.end = attributes_;
+          },
+        };
+      },
+    };
+    return { spans, tracer };
+  };
+
+  const compileTraced = async (source: string, tracer: NonNullable<CompileInput['tracer']>) =>
+    compileModel({
+      entry: 'model.wgsl',
+      files: new Map([['model.wgsl', source]]),
+      parameters: {},
+      readFile: async () => {
+        throw new Error('no textures');
+      },
+      naga,
+      tracer,
+    });
+
+  it('times the link and both naga passes of a model that compiles, each span ended', async () => {
+    const { spans, tracer } = recordingTracer();
+
+    expect('content' in (await compileTraced(bracket, tracer))).toBe(true);
+    expect(spans).toEqual([
+      { name: 'wgsl.link', start: { files: 1 }, end: { ok: true } },
+      { name: 'wgsl.validate', start: { pass: 'module' }, end: { ok: true } },
+      { name: 'wgsl.validate', start: { pass: 'glue' }, end: { ok: true } },
+    ]);
+  });
+
+  it('ends the validation span as failed when naga refuses the module', async () => {
+    const { spans, tracer } = recordingTracer();
+    const broken = withLine(bracket.split('\n').findIndex((line) => line.includes('return')) + 1, '  return true;');
+
+    expect('issues' in (await compileTraced(broken, tracer))).toBe(true);
+    expect(spans.map(({ name, end }) => ({ name, end }))).toEqual([
+      { name: 'wgsl.link', end: { ok: true } },
+      { name: 'wgsl.validate', end: { ok: false } },
+    ]);
+  });
+});

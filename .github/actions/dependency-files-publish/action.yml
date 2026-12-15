@@ -7,8 +7,8 @@ description: >-
   matches its pinned integrity and byte length and the tag names their bytes, writes each once under
   `blobs/sha256/<hex>` to one environment's locked dependency bucket, and reads every blob back from
   that environment's public host. It is the one step implementation `dependency-files-publish.yml`
-  runs in `publish-staging` (environment `dependencies-staging`) and `publish-production`
-  (environment `dependencies`). The caller checks out the tagged commit first. A missing credential,
+  and `omega-layer-publish.yml` (source `manifest`, the Omega layers) run in `publish-staging`
+  (environment `dependencies-staging`) and `publish-production` (environment `dependencies`). The caller checks out the tagged commit first. A missing credential,
   endpoint or bucket, or a bucket other than the environment's own, refuses: it never skips.
 
 inputs:

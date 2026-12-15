@@ -139,10 +139,11 @@ import {
 } from '#workspace-config.js';
 import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
+import type { ProjectId } from '#revision-ids.types.js';
 
 /** Where linked checkouts live, and which project they belong to. @public */
 export type NativeGitCheckoutOptions = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /**
    * Host data directory every linked worktree is created under. Never inside
    * the repository's own worktree: native Git refuses a worktree in a worktree,

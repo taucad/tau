@@ -10,6 +10,8 @@ import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /**
  * A tree id named by `seed`: the seed's bytes in hex, padded to a SHA-1 object id. Two seeds give two ids, up to 20
@@ -76,3 +78,19 @@ export const exampleRunId = (seed: string): RunId => {
  * @returns The legacy run id.
  */
 export const exampleLegacyRunId = (value: string): LegacyRunId => legacyRunIdSchema.parse(value);
+
+/**
+ * A project id for a test: `proj_` and the seed's letters and digits, padded to the kind's length, so `'project-1'`
+ * reads as `proj_project1000000000000`. A seed that already is a project id is kept.
+ *
+ * @param seed - Up to 21 letters or digits; other characters are dropped.
+ * @returns The project id.
+ */
+export const exampleProjectId = (seed: string): ProjectId => {
+  const project = projectIdSchema.safeParse(seed);
+  if (project.success) {
+    return project.data;
+  }
+  const letters = seed.replaceAll(/[^\dA-Za-z]/gu, '');
+  return projectIdSchema.parse(examplePrefixedId(idPrefix.project, letters.endsWith('0') ? `${letters}z` : letters));
+};

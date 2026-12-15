@@ -25,7 +25,7 @@ import {
   generatedIgnorePath,
 } from '#workspace-config.js';
 import { recordedBy } from '#test/identity.js';
-import { exampleCheckoutId, exampleRunId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId, exampleRunId } from '#test/example-ids.js';
 
 const execute = promisify(execFile);
 const createdAt = Date.UTC(2026, 7, 28, 12, 0, 0);
@@ -116,7 +116,7 @@ nativeGitIntegration('native Git adapter integration', () => {
     const revisionPort = createNativeGitRevisionPort({
       repositoryPath,
       checkouts: {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         directory: worktreeRoot,
         withMutationAuthority: async (target, mutation) =>
           authority.run({ root: target.parentRoot, paths: [target.targetPath] }, async () => {
@@ -962,7 +962,7 @@ exec git "$@"
 
     const port = createNativeGitRevisionPort({
       repositoryPath,
-      checkouts: { projectId: 'project-1', directory: worktreeRoot },
+      checkouts: { projectId: exampleProjectId('project-1'), directory: worktreeRoot },
     });
     await port.init({ author: { name: 'Tau', email: 'tau@example.com' } });
     const crlf = 'first\r\nsecond\n';

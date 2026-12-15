@@ -58,6 +58,7 @@ import type {
   ProjectIdentityLocation,
   InitializeProjectIdentityInput,
 } from '@taucad/project-core/identity';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { createAsyncLogic, toPromise } from 'xstate';
 import { z } from 'zod';
 
@@ -244,7 +245,7 @@ export const readProjectId = async (
     stat(path: string): Promise<Readonly<{ size: number }>>;
     readFile(path: string): Promise<Uint8Array<ArrayBuffer>>;
   }>,
-): Promise<string | undefined> => {
+): Promise<ProjectId | undefined> => {
   try {
     const actor = createProjectIdentityActor({
       input: { locationKey: 'mounted-project', mode: 'read' },

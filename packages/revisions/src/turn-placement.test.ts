@@ -32,6 +32,7 @@ import {
   exampleChatId,
   exampleCheckoutId,
   exampleLegacyRunId,
+  exampleProjectId,
   exampleRunId,
   exampleTurnId,
 } from '#test/example-ids.js';
@@ -111,7 +112,7 @@ const createProject = async (withAuthority = false): Promise<Project> => {
   };
   const port = createIsomorphicGitRevisionPort({
     filesystem,
-    checkouts: { projectId: 'project-1', root: linkedFilesystem },
+    checkouts: { projectId: exampleProjectId('project-1'), root: linkedFilesystem },
   });
   await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
   return {
@@ -126,7 +127,7 @@ const createProject = async (withAuthority = false): Promise<Project> => {
       const revisions = createProjectRevisionsActor({
         identity: testIdentity,
         port: options.revisionPort ?? port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         ...(deviceId === undefined ? {} : { deviceId }),
         filesystem: async (checkout: Checkout) =>
           checkout.kind === 'live' ? filesystem : linkedFilesystem(checkout.id),
@@ -1064,7 +1065,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const revisions = createProjectRevisionsActor({
       identity: testIdentity,
       port: project.port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => project.filesystem,
     });
     revisions.actor.start();
@@ -1636,7 +1637,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const revisions = createProjectRevisionsActor({
       identity: testIdentity,
       port: project.port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => project.filesystem,
     });
     revisions.actor.start();
@@ -1673,7 +1674,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const revisions = createProjectRevisionsActor({
       identity: testIdentity,
       port: project.port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => project.filesystem,
     });
     revisions.actor.start();
@@ -1740,7 +1741,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const revisions = createProjectRevisionsActor({
       identity: testIdentity,
       port: project.port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => slow,
     });
     revisions.actor.start();
@@ -1809,7 +1810,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const revisions = createProjectRevisionsActor({
       identity: testIdentity,
       port: project.port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => slow,
     });
     revisions.actor.start();
@@ -1820,7 +1821,9 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
     const marks = async (): Promise<readonly string[]> => {
       const { held = [] } = await navigator.locks.query();
-      return held.map((lock) => lock.name ?? '').filter((name) => name.startsWith('tau:revisions-root:project-1:'));
+      return held
+        .map((lock) => lock.name ?? '')
+        .filter((name) => name.startsWith(`tau:revisions-root:${exampleProjectId('project-1')}:`));
     };
 
     const admitting = placement.admit({ requestId: 'admit:run-1:1', key });
@@ -1858,7 +1861,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       const revisions = createProjectRevisionsActor({
         identity: testIdentity,
         port: gated,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => project.filesystem,
       });
       revisions.actor.start();

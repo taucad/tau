@@ -5,6 +5,8 @@
  * kept as it came.
  */
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { revisionBranchNameSchema } from '@taucad/revisions';
 import type { RevisionBranchName, RevisionStatusProjection } from '@taucad/revisions';
@@ -12,7 +14,7 @@ import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import type { RevisionId } from '@taucad/project-core/revision-id';
 
 /** The id kinds a status frame carries as text in the fields the page parses. */
-type ParsedKind = CheckoutId | RevisionBranchName | RevisionId;
+type ParsedKind = CheckoutId | ProjectId | RevisionBranchName | RevisionId;
 
 /** `T` with each {@link ParsedKind} in it as text; plain strings and string literal unions are kept. */
 type Textual<T> = T extends ParsedKind
@@ -24,10 +26,11 @@ type Textual<T> = T extends ParsedKind
       : T;
 
 /**
- * The fields whose ids the page parses: the checkouts and branches it routes and acts on, the revisions they name, and
- * the revisions the project's versions name.
+ * The fields whose ids the page parses: the project the frame is for, the checkouts and branches it routes and acts on,
+ * the revisions they name, and the revisions the project's versions name.
  */
 type ParsedField =
+  | 'projectId'
   | 'checkoutId'
   | 'liveCheckoutId'
   | 'waiting'
@@ -94,14 +97,23 @@ const noPublish: RevisionStatusProjection['publish'] = {
 /**
  * Give a status frame's ids their kinds, one field and one row at a time (ID3): a checkout id, branch name or revision
  * id its kind refuses reads as none, a conflict row or a version whose revision id is refused is set aside, and each
- * is warned about; nothing else changes.
+ * is warned about; nothing else changes. A frame is the projection of one project's root, which opens only for a
+ * project id, so a frame whose project is not one is no projection at all.
  *
  * @param frame - The projection as it arrived.
  * @returns The projection the page reads.
+ * @throws {Error} `INVALID_REVISION_RESPONSE` when the frame's project is not a project id.
  * @public
  */
 export const parseRevisionStatusFrame = (frame: RevisionStatusFrame): RevisionStatusProjection => {
-  const { checkoutId, liveCheckoutId, waiting, headRevisionId, branches, conflicts, publish, ...rest } = frame;
+  const { projectId, checkoutId, liveCheckoutId, waiting, headRevisionId, branches, conflicts, publish, ...rest } =
+    frame;
+  const project = projectIdSchema.safeParse(projectId);
+  if (!project.success) {
+    throw Object.assign(new Error('The host returned a revision projection for no project.'), {
+      code: 'INVALID_REVISION_RESPONSE',
+    });
+  }
   const publishFacet = publish as RevisionStatusFrame['publish'] | undefined;
   /* A frame that carries a publish facet carries its versions too, but one from an older host may not. */
   const versions: RevisionStatusFrame['publish']['tags'] | undefined = publishFacet?.tags;
@@ -109,6 +121,7 @@ export const parseRevisionStatusFrame = (frame: RevisionStatusFrame): RevisionSt
     waiting?.branch === undefined ? undefined : idOf(revisionBranchNameSchema, waiting.branch, 'waiting branch');
   return {
     ...rest,
+    projectId: project.data,
     checkoutId: idOf(checkoutIdSchema, checkoutId, 'checkout id'),
     ...('liveCheckoutId' in frame
       ? {

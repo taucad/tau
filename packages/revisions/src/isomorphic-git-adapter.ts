@@ -148,6 +148,7 @@ import {
 import type { CheckoutOwnerMarker } from '#checkout-owner-marker.js';
 import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
+import type { ProjectId } from '#revision-ids.types.js';
 
 /*
  * `isomorphic-git` reads the Node `Buffer` *global*, and a browser has none:
@@ -186,7 +187,7 @@ export type CheckoutTreeArea = Readonly<{
  * @public
  */
 export type IsomorphicGitCheckoutOptions = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The working copy's key: its live checkout is `/projects/<workingCopyId>`. The project id when absent. */
   workingCopyId?: WorkingCopyId;
   /**
@@ -1035,7 +1036,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
   /* A path inside a project directory of the storage root; the root's own top is `''`. */
   const inDirectory = (directory: string, path: string): string => (directory === '' ? path : `${directory}/${path}`);
   /* Where a record written before OQ6 has its tree: the path its id derives. */
-  const derivedTree = (projectId: string, id: string): string => `.tau/checkouts/${projectId}/${id}`;
+  const derivedTree = (projectId: ProjectId, id: string): string => `.tau/checkouts/${projectId}/${id}`;
   const routeOf = (id: string): string => `${checkouts?.routePrefix ?? '/checkouts'}/${id}`;
   const markerOf = ownerMarkerPath;
 
@@ -1080,7 +1081,8 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
   const checkoutOf = async (record: CheckoutRecord): Promise<Checkout> =>
     Object.freeze({
       id: record.id,
-      projectId: checkouts?.projectId ?? '',
+      /* A record is read only where checkouts are configured (`readRecordFile`), so they are here. */
+      projectId: requireCheckouts().projectId,
       root: routeOf(record.id),
       tree: record.tree,
       kind: 'linked',
@@ -1111,8 +1113,9 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     }
     const derivedId = checkouts === undefined ? undefined : /^\.tau\/checkouts\/[^/]+\/([^/]+)$/u.exec(tree)?.[1];
     return (
+      checkouts !== undefined &&
       derivedId !== undefined &&
-      tree === derivedTree(checkouts?.projectId ?? '', derivedId) &&
+      tree === derivedTree(checkouts.projectId, derivedId) &&
       area.files.exists(inDirectory(directory, `${checkoutsDirectory}/${derivedId}.json`))
     );
   };

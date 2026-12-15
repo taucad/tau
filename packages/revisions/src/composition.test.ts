@@ -43,7 +43,14 @@ import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from
 import type { FakeCallbackActors, FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { fileHeavyTimeout, gitToolchainOnPath, removalRetries } from '#test/native-git-harness.js';
 import { testIdentity, testPerson } from '#test/identity.js';
-import { exampleChatId, exampleCheckoutId, exampleRunId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
+import {
+  exampleChatId,
+  exampleCheckoutId,
+  exampleProjectId,
+  exampleRunId,
+  exampleTreeId,
+  exampleTurnId,
+} from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 /** Let every queued microtask and the actors' promise handlers run. */
@@ -55,7 +62,7 @@ const flush = async (): Promise<void> => {
 
 const live: CheckoutRecord = {
   id: exampleCheckoutId('checkout-live'),
-  projectId: 'project-1',
+  projectId: exampleProjectId('project-1'),
   root: '/projects/project-1',
   kind: 'live',
   branch: revisionBranchName('main'),
@@ -164,7 +171,7 @@ const startTree = (options: Readonly<{ scheduler?: boolean }> = {}): Tree => {
             { publish: publishMachine, sync: syncMachine }),
       },
     }),
-    { clock, input: { projectId: 'project-1', liveCheckoutId: exampleCheckoutId('checkout-live') } },
+    { clock, input: { projectId: exampleProjectId('project-1'), liveCheckoutId: exampleCheckoutId('checkout-live') } },
   );
   const emitted = recordEmitted(actor);
   actor.start();
@@ -407,7 +414,7 @@ describe('revision machine composition (S48 Node set)', () => {
     const tree = startTree();
     const branched: CheckoutRecord = {
       id: exampleCheckoutId('checkout-fillet'),
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       root: '/checkouts/checkout-fillet',
       kind: 'linked',
       branch: revisionBranchName('bracket-fillet'),
@@ -546,7 +553,7 @@ describe('revision machine composition (S48 Node set)', () => {
     const tree = startTree();
     const branched: CheckoutRecord = {
       id: exampleCheckoutId('checkout-fillet'),
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       root: '/checkouts/checkout-fillet',
       kind: 'linked',
       branch: revisionBranchName('bracket-fillet'),
@@ -597,7 +604,7 @@ describe('revision machine composition (S48 Node set)', () => {
       expect.objectContaining({ checkoutId: 'checkout-live', trigger: 'switch' }),
     ]);
     expect(tree.promises.inputsFor('applySwitch')).toEqual([
-      { projectId: 'project-1', branch: 'bracket-fillet', checkoutId: 'checkout-live' },
+      { projectId: exampleProjectId('project-1'), branch: 'bracket-fillet', checkoutId: 'checkout-live' },
     ]);
     const order = names(tree.promises.calls);
     expect(order.lastIndexOf('casHead')).toBeLessThan(order.indexOf('applySwitch'));
@@ -774,7 +781,7 @@ const runScriptedTurn = async (set: ActorSet): Promise<Dump> => {
     set === 'browser'
       ? createIsomorphicGitRevisionPort({
           filesystem,
-          checkouts: { projectId: 'project-1', root: () => filesystem },
+          checkouts: { projectId: exampleProjectId('project-1'), root: () => filesystem },
         })
       : createNativeGitRevisionPort({ repositoryPath: root });
   await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
@@ -794,7 +801,7 @@ const runScriptedTurn = async (set: ActorSet): Promise<Dump> => {
   const startActor = () =>
     createProjectRevisionsActor({
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => filesystem,
       clock: stoppedClock(),
       identity: {
@@ -943,7 +950,7 @@ describe('composition root options (MC-R4)', () => {
       const filesystem: RevisionFileSystem = new NodeFsProvider(root);
       const port = createIsomorphicGitRevisionPort({
         filesystem,
-        checkouts: { projectId: 'project-1', root: () => filesystem },
+        checkouts: { projectId: exampleProjectId('project-1'), root: () => filesystem },
       });
       await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
       const clock = new StepClock();
@@ -952,7 +959,7 @@ describe('composition root options (MC-R4)', () => {
       const { actor, settled } = createProjectRevisionsActor({
         identity: testIdentity,
         port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => filesystem,
         clock,
         inspect: (event) => {
@@ -990,7 +997,7 @@ describe('placement over a real port (RM-R12)', () => {
       const filesystem: RevisionFileSystem = new NodeFsProvider(root);
       const port = createIsomorphicGitRevisionPort({
         filesystem,
-        checkouts: { projectId: 'project-1', root: () => filesystem },
+        checkouts: { projectId: exampleProjectId('project-1'), root: () => filesystem },
       });
       await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
       /* Unsaved edits the person made before sending: the base the turn builds on. */
@@ -999,7 +1006,7 @@ describe('placement over a real port (RM-R12)', () => {
       const { actor, settled } = createProjectRevisionsActor({
         identity: testIdentity,
         port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => filesystem,
         onPlacement: (placement) => {
           order.push(placement.status);

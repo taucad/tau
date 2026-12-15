@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import type { Checkout, RevisionPort } from '#revision-port.js';
 import { createNativeGitRevisionPort } from '#native-git-port.js';
 import { resolveGitToolchain } from '#git-toolchain.js';
+import type { ProjectId } from '#revision-ids.types.js';
 
 /**
  * Whether this host has the toolchain a native store records with: `git` and
@@ -101,7 +102,7 @@ export type NativeGitHarness = Readonly<{
  * @param prefix - Temporary-directory prefix for test attribution.
  * @returns The native port, worktree helpers, and cleanup handle.
  */
-export const nativeHarness = async (projectId: string, prefix: string): Promise<NativeGitHarness> => {
+export const nativeHarness = async (projectId: ProjectId, prefix: string): Promise<NativeGitHarness> => {
   const root = await mkdtemp(join(tmpdir(), prefix));
   const repositoryPath = join(root, 'project');
   await mkdir(repositoryPath, { recursive: true });

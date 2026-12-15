@@ -629,16 +629,20 @@ const logRequestOf = (request: RevisionHistoryLogRequest | undefined): RevisionL
  * @example <caption>Reading a project's history from a script</caption>
  * ```typescript
  * import { createProjectRevisionPort } from '@taucad/host';
+ * import { projectIdSchema } from '@taucad/project-core/project-id';
  * import { readRevisionLog } from '@taucad/revisions';
  *
- * const port = createProjectRevisionPort({ workspaceRoot: '/srv/project', projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA' });
+ * const port = createProjectRevisionPort({
+ *   workspaceRoot: '/srv/project',
+ *   projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
+ * });
  * const rows = await readRevisionLog(port, { limit: 5 });
  * ```
  */
 export const createProjectRevisionPort = (
   options: Readonly<{
     workspaceRoot: string;
-    projectId: string;
+    projectId: ProjectId;
     checkoutsDirectory?: string | undefined;
     /** The checkouts directory's place in the storage root a page mounts it from (OQ6). */
     checkoutsInRoot?: string | undefined;
@@ -2572,7 +2576,7 @@ export const openProjectRevisions = async (
     Pick<ActorOptions<AnyActorLogic>, 'clock' | 'inspect' | 'onRejectedEvent'>,
 ): Promise<ProjectRevisionVerbs> => {
   const authority = await openNodeProjectFileSystem(options.workspaceRoot);
-  let projectId: string;
+  let projectId: ProjectId;
   try {
     projectId = (await resolveNodeProjectIdentity({
       workspaceRoot: options.workspaceRoot,

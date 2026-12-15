@@ -33,7 +33,14 @@ import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
 import { revisionId } from '#algorithms/index.js';
-import { exampleChatId, exampleCheckoutId, exampleRunId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
+import {
+  exampleChatId,
+  exampleCheckoutId,
+  exampleProjectId,
+  exampleRunId,
+  exampleTreeId,
+  exampleTurnId,
+} from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 const flush = async (): Promise<void> => {
@@ -44,7 +51,7 @@ const flush = async (): Promise<void> => {
 
 const live: CheckoutRecord = {
   id: exampleCheckoutId('checkout-live'),
-  projectId: 'project-1',
+  projectId: exampleProjectId('project-1'),
   root: '/projects/project-1',
   kind: 'live',
   branch: revisionBranchName('main'),
@@ -127,7 +134,7 @@ const start = () => {
     {
       clock: new StepClock(),
       inspect: guard.inspect,
-      input: { projectId: 'project-1', liveCheckoutId: exampleCheckoutId('checkout-live') },
+      input: { projectId: exampleProjectId('project-1'), liveCheckoutId: exampleCheckoutId('checkout-live') },
     },
   );
   const emitted = recordEmitted(actor);
@@ -276,7 +283,7 @@ describe('projectRevisionsMachine and its checkout registry', () => {
     await flush();
     expect(harness.emitted.map((event) => event.type)).toContain('turnConflicted');
     expect(harness.promises.inputsFor('retireRegistryLease')).toEqual([
-      { projectId: 'project-1', runId: exampleRunId('run-1'), key },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-1'), key },
     ]);
     harness.promises.settle('retireRegistryLease', { output: undefined });
     await flush();

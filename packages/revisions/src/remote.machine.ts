@@ -39,6 +39,7 @@ import type {
   RemoteStorage,
   RevisionChildToast,
 } from '#remote.types.js';
+import type { ProjectId } from '#revision-ids.types.js';
 
 /** One remote as this machine records it. @public */
 export type RemoteRecord = Readonly<{
@@ -52,7 +53,7 @@ export type RemoteRecord = Readonly<{
 
 /** Input accepted when creating the remoteMachine actor. @public */
 export type RemoteMachineInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The branch the initial sync pushes. Defaults to `main`. */
   branch?: string;
   /** The root, so `sync` hears connect/disconnect through it (A38, P53). */
@@ -61,7 +62,7 @@ export type RemoteMachineInput = Readonly<{
 
 /* The fields of {@link RemoteMachineContext}, named by the interface below. */
 type RemoteMachineContextFields = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   parentRef: AnyActorRef | undefined;
   branch: string;
   kind: RemoteKind | 'none';
@@ -123,9 +124,12 @@ export type RemoteMachineEmitted =
 /** What `readRemote` answers: the remote git's config already holds. @public */
 export type RemoteReadActorOutput = Readonly<{ remote: RemoteRecord | undefined }>;
 
+/** What `readRemote` is asked: the project whose remote to read. @public */
+export type RemoteReadActorInput = Readonly<{ projectId: ProjectId }>;
+
 /** What `writeRemote` is asked to record. @public */
 export type RemoteWriteActorInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   kind: RemoteKind;
   url: string | undefined;
   provider?: 'github';
@@ -402,7 +406,7 @@ const remoteMachineDefinition = setup({
   },
   actors: {
     /** What git's own remotes list already says (D29: rehydrate from records). */
-    readRemote: createAsyncLogic<RemoteReadActorOutput, Readonly<{ projectId: string }>>({ run: unsupported }),
+    readRemote: createAsyncLogic<RemoteReadActorOutput, RemoteReadActorInput>({ run: unsupported }),
     writeRemote: createAsyncLogic<RemoteWriteActorOutput, RemoteWriteActorInput>({ run: unsupported }),
     removeRemote: createAsyncLogic<void, Readonly<{ name: string }>>({ run: unsupported }),
     /** R2: `validate`'s question of a destination not recorded yet; writes nothing. */

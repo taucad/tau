@@ -212,7 +212,7 @@ it('should reach no cloud repository of the original from a separated copy on th
   const configDirectory = await mkdtemp(join(tmpdir(), 'tau-host-separated-cli-config-'));
   const previousConfig = process.env['TAU_CONFIG_DIR'];
   process.env['TAU_CONFIG_DIR'] = configDirectory;
-  const separated = 'proj_W9HostSeparatedAAAAAA';
+  const separated = projectIdSchema.parse('proj_W9HostSeparatedAAAAAA');
   const original = 'https://api.tau.new/v1/git/proj_W9HostOriginalAAAAAAA.git';
   const filesystem = new NodeFsProvider(workspaceRoot);
   await filesystem.writeFile('main.ts', 'first');

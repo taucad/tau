@@ -54,7 +54,7 @@ const state = {
 const cloud: { projectId: ProjectId | undefined } = { projectId: cloudProject };
 
 const emptyStatus: RevisionStatusProjection = {
-  projectId: 'p',
+  projectId: cloudProject,
   checkoutId: checkoutIdSchema.parse('live'),
   checkoutRoot: '/projects/p',
   line: { kind: 'branch', name: 'main' },

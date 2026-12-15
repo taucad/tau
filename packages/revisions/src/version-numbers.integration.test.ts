@@ -33,9 +33,9 @@ import type { SyncMachineEmitted } from '#sync.machine.js';
 import { startGitHttpBackend } from '#test/git-http-backend.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
 
-const projectId = 'proj_b6versionnumbers0000001';
+const projectId = exampleProjectId('b6versionnumbers1');
 const author = { name: 'Tau', email: 'noreply@tau.new' };
 const mainRef = 'refs/heads/main';
 const encoder = new TextEncoder();

@@ -18,7 +18,7 @@ const conflict = (revisionId: string, branch: string | undefined): RevisionStatu
 
 /** A host's frame, ids as text, the way JSON carries them. */
 const frame = (over: Partial<RevisionStatusFrame> = {}): RevisionStatusFrame => ({
-  projectId: 'p',
+  projectId: 'proj_p00000000000000000001',
   checkoutId: 'live',
   checkoutRoot: '/projects/p',
   line: { kind: 'branch', name: 'main' },
@@ -93,6 +93,12 @@ describe('parseRevisionStatusFrame (ID3)', () => {
       waiting: { kind: 'merge', branch: '-wip' },
     });
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('refuses a frame whose project is not a project id, as no projection at all', () => {
+    expect(() => parseRevisionStatusFrame(frame({ projectId: 'p' }))).toThrow(
+      expect.objectContaining({ code: 'INVALID_REVISION_RESPONSE' }),
+    );
   });
 
   it('sets aside each refused id on its own, with a warning, and keeps every other field and row', () => {

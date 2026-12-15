@@ -30,7 +30,7 @@ import type { RevisionActors, RevisionFileSystem } from '#revision-effects.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { diskKeepsExecutableBit, fileHeavyTimeout } from '#test/native-git-harness.js';
 import { generatedGitattributesContent, generatedGitattributesPath, tauRevisionPolicy } from '#workspace-config.js';
-import { exampleCheckoutId, exampleRunId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId, exampleRunId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 const author = { name: 'Tau', email: 'noreply@tau.new' };
@@ -239,7 +239,7 @@ const fixture = async (
   const actors = createRevisionActors({
     identity: testIdentity,
     port,
-    projectId: 'project-1',
+    projectId: exampleProjectId('project-1'),
     filesystem: async () => counted(),
     onLargeObjects: () => {
       answered();
@@ -250,7 +250,7 @@ const fixture = async (
   const walking = createRevisionActors({
     identity: testIdentity,
     port,
-    projectId: 'project-1',
+    projectId: exampleProjectId('project-1'),
     filesystem: async () => Object.assign(Object.create(rooted) as RevisionFileSystem, { changedSince: undefined }),
   });
   return {
@@ -490,11 +490,11 @@ describe('a cut driven by a real Project Index (S10)', { timeout: fileHeavyTimeo
     /* A removal reads the files themselves (A25): unsaved work makes it refuse after that read, removing nothing. */
     await at.rooted.writeFile('dir3/f3.txt', 'edited\n');
     at.count();
-    await expect(run(at.actors.checkouts.removeCheckout, { projectId: 'project-1', id: 'live' })).rejects.toMatchObject(
-      {
-        code: 'CHECKOUT_CONFLICT',
-      },
-    );
+    await expect(
+      run(at.actors.checkouts.removeCheckout, { projectId: exampleProjectId('project-1'), id: 'live' }),
+    ).rejects.toMatchObject({
+      code: 'CHECKOUT_CONFLICT',
+    });
     /* Every versioned file, read past the memo: the fixture's twenty and what init wrote. */
     expect(at.walked()).toBe(true);
     expect(at.reads.length).toBe(22);
@@ -1058,7 +1058,7 @@ describe("a capture declares the checkout's placeholders to its index (D9)", () 
     await materializeTree(
       {
         id: exampleCheckoutId('live'),
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         root: '/',
         kind: 'live',
         branch: revisionBranchName('main'),

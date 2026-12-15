@@ -124,7 +124,8 @@ import type { FakeCallbackActors, FakeParent, FakePromiseActors } from '@taucad/
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { ActorGuard } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
-import { exampleCheckoutId, exampleRunId, exampleTreeId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId, exampleRunId, exampleTreeId } from '#test/example-ids.js';
+import type { ProjectId } from '#revision-ids.types.js';
 
 const isMachine = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && 'getInitialSnapshot' in value && 'transition' in value;
@@ -196,7 +197,7 @@ const start = (
     clock,
     inspect: guard.inspect,
     input: {
-      projectId: 'p1',
+      projectId: exampleProjectId('p1'),
       parentRef: parent.ref,
       ...(options.online === undefined ? {} : { online: options.online }),
     },
@@ -513,7 +514,7 @@ describe('syncMachine', () => {
     await vi.waitFor(() => {
       expect(harness.effects.running('fetch')).toBe(1);
     });
-    expect(harness.effects.inputsFor('readPending')).toEqual([{ projectId: 'p1' }]);
+    expect(harness.effects.inputsFor('readPending')).toEqual([{ projectId: exampleProjectId('p1') }]);
     expect(selectSyncFacet(harness.actor.getSnapshot()).state).toBe('checking');
 
     harness.effects.settle('fetch', {
@@ -648,7 +649,7 @@ describe('syncMachine', () => {
       expect(harness.actor.getSnapshot().matches('backedUp')).toBe(true);
     });
     expect(harness.effects.inputsFor('writePending')).toEqual([
-      { projectId: 'p1', record: { version: 1, entries: [] } },
+      { projectId: exampleProjectId('p1'), record: { version: 1, entries: [] } },
     ]);
 
     harness.stop();
@@ -1860,7 +1861,7 @@ describe('syncMachine', () => {
           recorded.push(store.current);
         },
       }),
-      readRemote: createAsyncLogic<SyncReadRemoteActorOutput, Readonly<{ projectId: string }>>({
+      readRemote: createAsyncLogic<SyncReadRemoteActorOutput, Readonly<{ projectId: ProjectId }>>({
         run: async () => {
           await Promise.resolve();
           return { remote: 'tau' };
@@ -1878,7 +1879,7 @@ describe('syncMachine', () => {
     const first = createActor(syncMachine.provide({ actors: actors() }), {
       clock,
       inspect: guard.inspect,
-      input: { projectId: 'p1', online: true },
+      input: { projectId: exampleProjectId('p1'), online: true },
     });
     first.start();
     await vi.waitFor(() => {
@@ -1911,7 +1912,7 @@ describe('syncMachine', () => {
     const second = createActor(syncMachine.provide({ actors: actors() }), {
       clock,
       inspect: guard.inspect,
-      input: { projectId: 'p1', online: false },
+      input: { projectId: exampleProjectId('p1'), online: false },
     });
     second.start();
     await vi.waitFor(() => {
@@ -2557,7 +2558,7 @@ describe('syncMachine', () => {
       { type: 'casLost', checkoutId: exampleCheckoutId('live'), trigger: 'merge', requestId: 'sync-1' },
     ];
     const options = {
-      input: { projectId: 'p1' },
+      input: { projectId: exampleProjectId('p1') },
       /* Effect outcomes reach the states behind each invoke; they are not public. */
       events: [
         ...publicEvents,
@@ -3062,10 +3063,10 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
     const harness = start();
     await openCleanly(harness);
 
-    expect(harness.holds.inputsFor('remoteMoves')).toEqual([{ projectId: 'p1' }]);
+    expect(harness.holds.inputsFor('remoteMoves')).toEqual([{ projectId: exampleProjectId('p1') }]);
     expect(harness.holds.deliveries).toContainEqual({
       name: 'remoteMoves',
-      input: { projectId: 'p1' },
+      input: { projectId: exampleProjectId('p1') },
       event: { type: 'watch', remote: 'tau' },
     });
 

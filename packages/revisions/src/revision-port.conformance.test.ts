@@ -49,14 +49,14 @@ import { gitToolchainOnPath, nativeHarness } from '#test/native-git-harness.js';
 import { generatedGitattributesContent, generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
 import { recordedBy } from '#test/identity.js';
 import { shellWord, writeShellExecutable } from '#test/script-executable.js';
-import { exampleCheckoutId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const author = { name: 'Tau', email: 'tau@example.com' };
 const createdAt = Date.UTC(2026, 8, 8, 12, 0, 0);
-const projectId = 'project-conformance';
+const projectId = exampleProjectId('project-conformance');
 
 const gitExitCode = (cwd: string, args: readonly string[]): number => {
   try {

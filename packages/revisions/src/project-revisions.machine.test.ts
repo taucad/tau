@@ -30,7 +30,14 @@ import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
-import { exampleChatId, exampleCheckoutId, exampleRunId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
+import {
+  exampleChatId,
+  exampleCheckoutId,
+  exampleProjectId,
+  exampleRunId,
+  exampleTreeId,
+  exampleTurnId,
+} from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 /*
@@ -110,7 +117,7 @@ const flush = async (): Promise<void> => {
 
 const live: CheckoutRecord = {
   id: exampleCheckoutId('checkout-live'),
-  projectId: 'project-1',
+  projectId: exampleProjectId('project-1'),
   root: '/projects/project-1',
   kind: 'live',
   branch: revisionBranchName('main'),
@@ -119,7 +126,7 @@ const live: CheckoutRecord = {
 };
 const linked: CheckoutRecord = {
   id: exampleCheckoutId('checkout-b'),
-  projectId: 'project-1',
+  projectId: exampleProjectId('project-1'),
   root: '/checkouts/checkout-b',
   kind: 'linked',
   branch: revisionBranchName('agent/b'),
@@ -236,7 +243,7 @@ const start = (options?: Readonly<{ captureTree?: boolean }>): Harness => {
       },
     }),
     {
-      input: { projectId: 'project-1', liveCheckoutId: exampleCheckoutId('checkout-live') },
+      input: { projectId: exampleProjectId('project-1'), liveCheckoutId: exampleCheckoutId('checkout-live') },
       clock: new StepClock(),
       inspect: guard.inspect,
     },
@@ -325,7 +332,7 @@ describe('projectRevisionsMachine', () => {
     const harness = start();
 
     /* `open` reached `checkouts`, which lists the records with the project id and sweeps nothing (W8 TS-S7). */
-    expect(harness.promises.inputsFor('listCheckouts')).toEqual([{ projectId: 'project-1' }]);
+    expect(harness.promises.inputsFor('listCheckouts')).toEqual([{ projectId: exampleProjectId('project-1') }]);
 
     await readyRegistry(harness);
     expect(harness.actor.getSnapshot().context.checkouts).toEqual([live, linked]);
@@ -426,7 +433,7 @@ describe('projectRevisionsMachine', () => {
    */
   it('should end only the named attempt when a turn id is reused', () => {
     const [initial] = initialTransition(projectRevisionsMachine, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       liveCheckoutId: exampleCheckoutId('checkout-live'),
     });
     const second = attemptKey('run-2');
@@ -636,7 +643,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
 
     expect(harness.promises.inputsFor('retireRegistryLease')).toEqual([
-      { projectId: 'project-1', runId: exampleRunId('run-1'), key: key1 },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-1'), key: key1 },
     ]);
     expect(harness.actor.getSnapshot().context.turnRefs).toEqual({});
     /* The attempt reached its final state, and the root dropped it. */
@@ -1167,7 +1174,7 @@ describe('projectRevisionsMachine', () => {
     });
 
     expect(selectRevisionStatus(harness.actor.getSnapshot())).toEqual({
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       checkoutId: exampleCheckoutId('checkout-b'),
       liveCheckoutId: 'checkout-live',
       checkoutRoot: '/checkouts/checkout-b',
@@ -1595,7 +1602,7 @@ describe('projectRevisionsMachine', () => {
     expect(harness.actor.getSnapshot().context.turnRefs).toEqual({});
     expect(turnRef?.getSnapshot().status).not.toBe('active');
     expect(harness.promises.inputsFor('retireRegistryLease')).toEqual([
-      { projectId: 'project-1', runId: exampleRunId('run-1'), key: key1 },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-1'), key: key1 },
     ]);
 
     harness.promises.settle('retireRegistryLease', { output: undefined });
@@ -2058,14 +2065,14 @@ describe('projectRevisionsMachine', () => {
 
     /* The registry is the one writer: `branch` never calls the port itself. */
     expect(harness.promises.inputsFor('addCheckout')).toEqual([
-      { projectId: 'project-1', branch: 'enclosure-v2', from: 'rev-12' },
+      { projectId: exampleProjectId('project-1'), branch: 'enclosure-v2', from: 'rev-12' },
     ]);
 
     harness.promises.settle('addCheckout', {
       output: {
         checkout: {
           id: 'checkout-c',
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           root: '/checkouts/checkout-c',
           kind: 'linked',
           branch: 'enclosure-v2',
@@ -2098,7 +2105,7 @@ describe('projectRevisionsMachine', () => {
     await readyRegistry(harness);
 
     expect(harness.promises.inputsFor('addCheckout')).toEqual([
-      { projectId: 'project-1', branch: 'enclosure-v2', from: 'rev-12' },
+      { projectId: exampleProjectId('project-1'), branch: 'enclosure-v2', from: 'rev-12' },
     ]);
     harness.promises.settle('addCheckout', {
       error: Object.assign(new Error('no such revision'), { code: 'UNKNOWN_REVISION' }),
@@ -2123,7 +2130,7 @@ describe('projectRevisionsMachine', () => {
     harness.actor.send({ type: 'turnRetired', key: retiring, checkoutId: exampleCheckoutId('checkout-b') });
     await flush();
     expect(harness.promises.inputsFor('retireRegistryLease')).toEqual([
-      { projectId: 'project-1', runId: exampleRunId('run-9'), key: retiring },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-9'), key: retiring },
     ]);
 
     harness.actor.send({
@@ -2136,7 +2143,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
 
     expect(harness.promises.inputsFor('addCheckout')).toEqual([
-      { projectId: 'project-1', branch: 'enclosure-v2', from: 'rev-12' },
+      { projectId: exampleProjectId('project-1'), branch: 'enclosure-v2', from: 'rev-12' },
     ]);
 
     harness.actor.stop();
@@ -2197,7 +2204,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
 
     expect(harness.promises.inputsFor('addCheckout')).toEqual([
-      { projectId: 'project-1', branch: 'isolated-run', from: 'rev-1' },
+      { projectId: exampleProjectId('project-1'), branch: 'isolated-run', from: 'rev-1' },
     ]);
 
     harness.actor.stop();
@@ -2225,7 +2232,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
 
     expect(harness.promises.inputsFor('addCheckout')).toEqual([
-      { projectId: 'project-1', branch: 'isolated-run', from: 'rev-1' },
+      { projectId: exampleProjectId('project-1'), branch: 'isolated-run', from: 'rev-1' },
     ]);
 
     harness.actor.stop();
@@ -2336,13 +2343,13 @@ describe('projectRevisionsMachine', () => {
     harness.actor.send({ type: 'addCheckout', requestId: 'add-1', branch: 'enclosure-v2', from: 'rev-12' });
     await flush();
     expect(harness.promises.inputsFor('addCheckout')).toEqual([
-      { projectId: 'project-1', branch: 'enclosure-v2', from: 'rev-12' },
+      { projectId: exampleProjectId('project-1'), branch: 'enclosure-v2', from: 'rev-12' },
     ]);
     harness.promises.settle('addCheckout', {
       output: {
         checkout: {
           id: 'checkout-c',
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           root: '/checkouts/checkout-c',
           kind: 'linked',
           branch: 'enclosure-v2',
@@ -2355,7 +2362,9 @@ describe('projectRevisionsMachine', () => {
 
     harness.actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: exampleCheckoutId('checkout-c') });
     await flush();
-    expect(harness.promises.inputsFor('removeCheckout')).toEqual([{ projectId: 'project-1', id: 'checkout-c' }]);
+    expect(harness.promises.inputsFor('removeCheckout')).toEqual([
+      { projectId: exampleProjectId('project-1'), id: 'checkout-c' },
+    ]);
 
     harness.actor.stop();
   });
@@ -2429,7 +2438,7 @@ describe('projectRevisionsMachine', () => {
 
     expect(Object.keys(harness.actor.getSnapshot().context.resolutionRefs)).toEqual(['rev-conflict']);
     expect(harness.promises.inputsFor('loadConflict')).toEqual([
-      { projectId: 'project-1', revisionId: 'rev-conflict' },
+      { projectId: exampleProjectId('project-1'), revisionId: 'rev-conflict' },
     ]);
     /* Not spawned twice for the same head. */
     registerCheckouts(harness, [live, linked], [undecided]);
@@ -2560,7 +2569,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
 
     expect(harness.promises.inputsFor('applyResolution')).toEqual([
-      { projectId: 'project-1', revisionId: 'rev-conflict', path: 'enclosure.ts', side: 'mine' },
+      { projectId: exampleProjectId('project-1'), revisionId: 'rev-conflict', path: 'enclosure.ts', side: 'mine' },
     ]);
     /* A verb for a revision this project holds no card for is dropped, not thrown. */
     harness.actor.send({
@@ -3208,7 +3217,7 @@ describe('projectRevisionsMachine', () => {
     /* The root is one `ready` state whose invokes never leave it, so the public
      * events are the whole sample: no invoke outcome is needed to reach a state. */
     const options = {
-      input: { projectId: 'project-1', liveCheckoutId: 'checkout-live' },
+      input: { projectId: exampleProjectId('project-1'), liveCheckoutId: 'checkout-live' },
       events: publicEvents,
       limit: 1000,
       serializeState: (snapshot: AnyMachineSnapshot) => JSON.stringify(snapshot.value),

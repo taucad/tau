@@ -22,6 +22,10 @@ import { classify } from '@taucad/filesystem/path-registry';
 import type { RootedFileSystem } from '@taucad/filesystem';
 import { createWorkerProjectRevisions } from '#machines/file-manager.worker.revisions.js';
 import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
+import { testProjectId } from '#services/revision-ids.fixture.js';
+
+/* The project the pin opens: a root opens only for a project id (ID3). */
+const pinProject = testProjectId('pin4');
 
 const disposers: Array<() => void> = [];
 
@@ -44,7 +48,7 @@ const settle = async (turns = 20): Promise<void> => {
 const harness = (): { project: RootedFileSystem; revisions: ReturnType<typeof createWorkerProjectRevisions> } => {
   const provider = new MemoryProvider();
   const mountTable = new MountTable();
-  mountTable.mount('/projects/pin-4', provider, {
+  mountTable.mount(`/projects/${pinProject}`, provider, {
     class: 'authored',
     backend: 'memory',
     storageRootKey: 'memory:north-star-w0-pin-4',
@@ -56,9 +60,9 @@ const harness = (): { project: RootedFileSystem; revisions: ReturnType<typeof cr
     eventBus,
     mountTable,
   });
-  const project = service.createRootedFileSystem('/projects/pin-4');
+  const project = service.createRootedFileSystem(`/projects/${pinProject}`);
   const revisions = createWorkerProjectRevisions({
-    projectId: 'pin-4',
+    projectId: pinProject,
     port: createIsomorphicGitRevisionPort({ filesystem: project }),
     filesystem: (root) => service.createRootedFileSystem(root),
   });

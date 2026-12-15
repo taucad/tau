@@ -6,10 +6,11 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 import type { ShareProjectSnapshot } from '@taucad/share/snapshot';
+import { generateProjectId, generateWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import { ShareError } from '@taucad/share/provider';
 import type { ShareProvider, ShareProviderContext } from '@taucad/share/provider';
 import { mock } from 'vitest-mock-extended';
@@ -21,7 +22,6 @@ import {
 } from '#components/publish/project-share-panel.js';
 import { ProjectShareServicesProvider } from '#components/publish/project-share-services.js';
 import type { ProjectShareServices } from '#components/publish/project-share-services.js';
-import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import {
@@ -56,7 +56,7 @@ const portableProviderLoad = vi.fn(async (_providerId: string): Promise<SharePro
 const shareMethodPreference = new Map<'method', unknown>();
 
 const emptyStatus = (): RevisionStatusProjection => ({
-  projectId: 'p',
+  projectId: projectIdSchema.parse('proj_p00000000000000000001'),
   checkoutId: checkoutIdSchema.parse('live'),
   checkoutRoot: '/projects/p',
   line: { kind: 'branch', name: 'main' },

@@ -21,7 +21,7 @@ import { initialChatProjection, reduceChatProjection } from '#machines/chat-proj
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import { testChatId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { revisionId } from '@taucad/revisions/algorithms';
-import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { testCheckoutId, testProjectId } from '#services/revision-ids.fixture.js';
 
 const chatState = vi.hoisted(() => ({
   messagesById: new Map<string, { role: string }>([
@@ -242,13 +242,13 @@ describe('ChatRevisionMarker', () => {
       await filesystem.writeFile('main.ts', 'before');
       const port = createIsomorphicGitRevisionPort({
         filesystem,
-        checkouts: { projectId: 'project-1', root: () => filesystem },
+        checkouts: { projectId: testProjectId('project1'), root: () => filesystem },
       });
       await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
       const revisions = createProjectRevisionsActor({
         port,
         identity: { via: 'browser', resolve: () => ({ kind: 'user', id: 'usr_test' }) },
-        projectId: 'project-1',
+        projectId: testProjectId('project1'),
         filesystem: () => filesystem,
       });
       revisions.actor.start();

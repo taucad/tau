@@ -25,11 +25,11 @@ import { gitToolchainOnPath, nativeHarness } from '#test/native-git-harness.js';
 import type { NativeGitHarness } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
 import { revisionBranchName } from '#revision-authority.js';
-import { exampleRunId } from '#test/example-ids.js';
+import { exampleProjectId, exampleRunId } from '#test/example-ids.js';
 
 const encoder = new TextEncoder();
 const author = { name: 'Tau', email: 'tau@example.com' };
-const projectId = 'project-planted-store';
+const projectId = exampleProjectId('project-planted-store');
 
 const tree = (entries: Record<string, string>): ImmutableRevisionTree =>
   new ImmutableRevisionTree(Object.entries(entries).map(([path, content]) => [path, encoder.encode(content)]));

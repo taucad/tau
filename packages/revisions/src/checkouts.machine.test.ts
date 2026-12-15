@@ -14,7 +14,7 @@ import type { FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
-import { exampleChatId, exampleCheckoutId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId, exampleProjectId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 /*
@@ -68,7 +68,7 @@ type Harness = Readonly<{
 
 const live: CheckoutRecord = {
   id: exampleCheckoutId('checkout-live'),
-  projectId: 'project-1',
+  projectId: exampleProjectId('project-1'),
   root: '/projects/project-1',
   kind: 'live',
   branch: revisionBranchName('main'),
@@ -77,7 +77,7 @@ const live: CheckoutRecord = {
 };
 const linked: CheckoutRecord = {
   id: exampleCheckoutId('checkout-b'),
-  projectId: 'project-1',
+  projectId: exampleProjectId('project-1'),
   root: '/checkouts/checkout-b',
   kind: 'linked',
   branch: revisionBranchName('agent/b'),
@@ -98,7 +98,11 @@ const start = (): Harness => {
         retireLease: promises.actor('retireLease'),
       },
     }),
-    { input: { projectId: 'project-1', parentRef: parent.ref }, clock: new StepClock(), inspect: guard.inspect },
+    {
+      input: { projectId: exampleProjectId('project-1'), parentRef: parent.ref },
+      clock: new StepClock(),
+      inspect: guard.inspect,
+    },
   );
   const emitted = recordEmitted(actor);
   actor.start();
@@ -172,7 +176,9 @@ describe('checkoutsMachine', () => {
     actor.send({ type: 'addCheckout', requestId: 'add-1', branch: 'agent/c', from: 'rev-1' });
 
     expect(actor.getSnapshot().matches({ ready: 'adding' })).toBe(true);
-    expect(promises.inputsFor('addCheckout')).toEqual([{ projectId: 'project-1', branch: 'agent/c', from: 'rev-1' }]);
+    expect(promises.inputsFor('addCheckout')).toEqual([
+      { projectId: exampleProjectId('project-1'), branch: 'agent/c', from: 'rev-1' },
+    ]);
 
     const added = { id: 'checkout-c', branch: 'agent/c', leaseRunIds: [] };
     promises.settle('addCheckout', { output: { checkout: added } });
@@ -341,8 +347,8 @@ describe('checkoutsMachine', () => {
     await flush();
 
     expect(promises.inputsFor('retireLease')).toEqual([
-      { projectId: 'project-1', runId: exampleRunId('run-7'), key: keyOf('run-7') },
-      { projectId: 'project-1', runId: exampleRunId('run-8'), key: keyOf('run-8') },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-7'), key: keyOf('run-7') },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-8'), key: keyOf('run-8') },
     ]);
     expect(actor.getSnapshot().matches({ ready: 'idle' })).toBe(true);
 
@@ -418,7 +424,7 @@ describe('checkoutsMachine', () => {
 
     /* AC9: two chats share the checkout; chat B is still working in it. */
     expect(promises.inputsFor('retireLease')).toEqual([
-      { projectId: 'project-1', runId: exampleRunId('run-a'), key: keyOf('run-a') },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-a'), key: keyOf('run-a') },
     ]);
     expect(selectLeaseSet(actor.getSnapshot())['checkout-b']).toEqual([exampleRunId('run-b')]);
     expect(actor.getSnapshot().matches({ ready: 'idle' })).toBe(true);
@@ -499,7 +505,7 @@ describe('checkoutsMachine', () => {
     await flush();
 
     expect(promises.inputsFor('retireLease')).toEqual([
-      { projectId: 'project-1', runId: exampleRunId('run-7'), key: keyOf('run-7') },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-7'), key: keyOf('run-7') },
     ]);
     expect(selectLeaseSet(actor.getSnapshot())['checkout-b']).toEqual([]);
 
@@ -581,7 +587,9 @@ describe('checkoutsMachine', () => {
     actor.send({ type: 'addCheckout', requestId: 'add-1', branch: 'agent/c', from: 'rev-1' });
     await toReady(harness);
 
-    expect(promises.inputsFor('addCheckout')).toEqual([{ projectId: 'project-1', branch: 'agent/c', from: 'rev-1' }]);
+    expect(promises.inputsFor('addCheckout')).toEqual([
+      { projectId: exampleProjectId('project-1'), branch: 'agent/c', from: 'rev-1' },
+    ]);
     promises.settle('addCheckout', { error: new Error('cannot nest a worktree') });
     await flush();
 
@@ -699,7 +707,7 @@ describe('checkoutsMachine', () => {
       { type: 'turnEnded', key: keyOf('run-7'), checkoutId: exampleCheckoutId('checkout-b') },
     ];
     const options = {
-      input: { projectId: 'project-1', parentRef: undefined },
+      input: { projectId: exampleProjectId('project-1'), parentRef: undefined },
       events: [
         ...publicEvents,
         /* Effect outcomes reach the states behind each invoke; they are not public. */

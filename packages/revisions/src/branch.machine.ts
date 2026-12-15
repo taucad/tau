@@ -36,7 +36,7 @@ import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionPortErrorCode } from '#revision-port.js';
 import type { BranchOperation } from '#branch.types.js';
-import type { CheckoutId, RevisionId, TreeId } from '#revision-ids.types.js';
+import type { CheckoutId, ProjectId, RevisionId, TreeId } from '#revision-ids.types.js';
 
 /**
  * What refused a branch verb.
@@ -61,7 +61,7 @@ export type BranchFailureCode =
 
 /** Input accepted when creating the branchMachine actor. @public */
 export type BranchMachineInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The branch the workbench is on; *Merge into `<current>`* names it. */
   currentBranch?: string;
   parentRef?: AnyActorRef;
@@ -69,7 +69,7 @@ export type BranchMachineInput = Readonly<{
 
 /* The fields of {@link BranchMachineContext}, named by the interface below. */
 type BranchMachineContextFields = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   currentBranch: string | undefined;
   /** The verb in flight, or `undefined` while idle. */
   operation: BranchOperation | undefined;
@@ -221,9 +221,15 @@ export type BranchCheckActorOutput = Readonly<{
   mode?: 'reroot' | 'applyToLive';
 }>;
 
+/** Input of the injected `merge` actor: the branch to merge, and the one it merges into. @public */
+export type BranchMergeActorInput = Readonly<{ projectId: ProjectId; branch: string; into: string }>;
+
+/** Input of the injected `rename` actor: the branch, and its new name. @public */
+export type BranchRenameActorInput = Readonly<{ projectId: ProjectId; branch: string; name: string }>;
+
 /** Input of the injected `checkBranch` actor. @public */
 export type BranchCheckActorInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   operation: BranchOperation;
   branch: string;
   /** The branch a merge lands on. */
@@ -403,12 +409,12 @@ const branchMachineDefinition = setup({
         throw new Error('branchMachine: the applySwitch actor was not provided.');
       },
     }),
-    merge: createAsyncLogic<BranchMergeActorOutput, Readonly<{ projectId: string; branch: string; into: string }>>({
+    merge: createAsyncLogic<BranchMergeActorOutput, BranchMergeActorInput>({
       run: async () => {
         throw new Error('branchMachine: the merge actor was not provided.');
       },
     }),
-    rename: createAsyncLogic<BranchRenameActorOutput, Readonly<{ projectId: string; branch: string; name: string }>>({
+    rename: createAsyncLogic<BranchRenameActorOutput, BranchRenameActorInput>({
       run: async () => {
         throw new Error('branchMachine: the rename actor was not provided.');
       },

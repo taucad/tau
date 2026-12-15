@@ -39,7 +39,7 @@ import type { SyncQueueRecord } from '#sync.types.js';
 import { startGitHttpBackend } from '#test/git-http-backend.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 const author = { name: 'Tau', email: 'noreply@tau.new' };
@@ -100,7 +100,10 @@ const project = async (
   }
   const port =
     remoteUrl === undefined
-      ? createIsomorphicGitRevisionPort({ filesystem, checkouts: { projectId: 'project-1', root: () => filesystem } })
+      ? createIsomorphicGitRevisionPort({
+          filesystem,
+          checkouts: { projectId: exampleProjectId('project-1'), root: () => filesystem },
+        })
       : createNativeGitRevisionPort({
           repositoryPath: root,
           remoteCredential: () => ({ repositoryUrl: remoteUrl, authorization: 'Bearer session-token' }),
@@ -151,7 +154,7 @@ const startTree = async (
 > => {
   const { actor } = createProjectRevisionsActor({
     port: target.port,
-    projectId: 'project-1',
+    projectId: exampleProjectId('project-1'),
     filesystem: async () => target.filesystem,
     identity: { via: 'browser', resolve: () => ada },
     ...extra,
@@ -315,7 +318,7 @@ describe('Undo through the tree (D15)', () => {
     let current: RevisionUserActor = ada;
     const actors = createRevisionActors({
       port: target.port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async () => target.filesystem,
       deviceId: () => 'laptop-7',
       identity: { via: 'browser', resolve: () => current },
@@ -467,7 +470,7 @@ describe.runIf(gitToolchainOnPath)('the operation log over git http-backend (D15
       const target = await project('crash', { 'main.ts': 'export const size = 1;\n' }, remote.url);
       const options = {
         port: target.port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: async () => target.filesystem,
         identity: { via: 'browser', resolve: () => ada },
       } satisfies RevisionActorsOptions;
@@ -475,7 +478,7 @@ describe.runIf(gitToolchainOnPath)('the operation log over git http-backend (D15
 
       /* The process died here: no push ran, so no queue entry was ever written. */
       const reopened = createRevisionActors(options);
-      const queue = await run<SyncQueueRecord>(reopened.sync.readPending, { projectId: 'project-1' });
+      const queue = await run<SyncQueueRecord>(reopened.sync.readPending, { projectId: exampleProjectId('project-1') });
 
       expect(queue.entries).toEqual([
         expect.objectContaining({ ref: mainRef, operation: 'push', remote: 'tau', head, expected: undefined }),
@@ -484,7 +487,7 @@ describe.runIf(gitToolchainOnPath)('the operation log over git http-backend (D15
       expect(await remote.git(['rev-parse', mainRef])).toBe(head);
       /* Acknowledged now, so a later open owes nothing. */
       const after = await run<SyncQueueRecord>(createRevisionActors(options).sync.readPending, {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
       });
       expect(after.entries).toEqual([]);
     } finally {
@@ -498,7 +501,7 @@ describe.runIf(gitToolchainOnPath)('the operation log over git http-backend (D15
       const target = await project('ops', { 'main.ts': 'export const size = 1;\n' }, remote.url);
       const actors = createRevisionActors({
         port: target.port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: async () => target.filesystem,
         identity: { via: 'browser', resolve: () => ada },
       });
@@ -529,7 +532,7 @@ describe.runIf(gitToolchainOnPath)('the operation log over git http-backend (D15
       );
       const actors = createRevisionActors({
         port: target.port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: async () => target.filesystem,
         identity: { via: 'browser', resolve: () => ada },
       });

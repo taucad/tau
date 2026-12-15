@@ -28,7 +28,14 @@ import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
 import type { TreeId } from '@taucad/project-core/checkout-id';
-import { exampleChatId, exampleCheckoutId, exampleRunId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
+import {
+  exampleChatId,
+  exampleCheckoutId,
+  exampleProjectId,
+  exampleRunId,
+  exampleTreeId,
+  exampleTurnId,
+} from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 import type { RevisionBranchName } from '#revision-authority.js';
 
@@ -1859,7 +1866,10 @@ describe('checkoutMachine mints are not paced (D11 as amended)', () => {
       connectivity: holds.actor('connectivity'),
       remoteMoves: holds.actor('remoteMoves'),
     };
-    const sync = createActor(syncMachine.provide({ actors }), { clock, input: { projectId: 'project-1' } });
+    const sync = createActor(syncMachine.provide({ actors }), {
+      clock,
+      input: { projectId: exampleProjectId('project-1') },
+    });
     sync.start();
     await vi.waitFor(() => {
       expect(effects.running('fetch')).toBe(1);

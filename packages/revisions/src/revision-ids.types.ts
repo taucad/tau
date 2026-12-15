@@ -5,6 +5,7 @@ import type {
   TurnId as HistoryTurnId,
 } from '@taucad/project-core/chat-history-id';
 import type { ChatId as ProjectChatId } from '@taucad/project-core/chat-id';
+import type { ProjectId as CoreProjectId } from '@taucad/project-core/project-id';
 import type { RevisionId as ProjectRevisionId } from '@taucad/project-core/revision-id';
 import type { RevisionBranchName as AuthorityBranchName } from '#revision-authority.js';
 
@@ -39,3 +40,6 @@ export type RunId = HistoryRunId;
  * build wrote (`@taucad/project-core/chat-history-id`). @public
  */
 export type LeasedRunName = HistoryLeasedRunName;
+
+/** The project a revision root serves (`@taucad/project-core/project-id`). @public */
+export type ProjectId = CoreProjectId;

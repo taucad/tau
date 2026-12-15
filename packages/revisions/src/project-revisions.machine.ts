@@ -51,6 +51,7 @@ import type {
   ChatId,
   CheckoutId,
   LeasedRunName,
+  ProjectId,
   RevisionBranchName,
   RevisionId,
   TreeId,
@@ -84,7 +85,7 @@ export type TurnFact = Readonly<{
 
 /** Input accepted when creating the projectRevisionsMachine actor. @public */
 export type ProjectRevisionsMachineInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The checkout that is the project directory itself. */
   liveCheckoutId?: CheckoutId;
   selectedCheckoutId?: CheckoutId;
@@ -94,7 +95,7 @@ type Admission = Readonly<{ key: TurnAttemptKey; checkoutId?: CheckoutId; reques
 
 /* The fields of {@link ProjectRevisionsMachineContext}, named by the interface below. */
 type ProjectRevisionsMachineContextFields = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The registry's records; branch, head and head tree are read from `checkoutStatus` first (RM-R5). */
   checkouts: readonly CheckoutRecord[];
   /** Every conflicted revision no decision has landed yet, from the registry's last listing (D14). */

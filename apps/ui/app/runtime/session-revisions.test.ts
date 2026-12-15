@@ -107,7 +107,6 @@ const createFakeClient = (
   /* A new projection object on each change, as the client publishes one. */
   let status: RevisionStatusProjection & { applyingRoots: readonly string[] } = {
     ...revisionStatusHarness.status,
-    projectId,
     checkoutRoot: `/projects/${projectId}`,
     branches: [],
     applyingRoots: [],

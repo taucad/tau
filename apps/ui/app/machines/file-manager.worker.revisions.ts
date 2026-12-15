@@ -276,7 +276,7 @@ export type CloudHeldDetection = Readonly<{ devices: readonly string[]; unreadab
  */
 export type WorkerRevisionCopy = Readonly<{
   workingCopyId: WorkingCopyId;
-  projectId: string;
+  projectId: ProjectId;
   cloudHeld?: CloudHeldDetection;
 }>;
 
@@ -510,7 +510,7 @@ export type WorkerProjectRevisions = Readonly<{
 /** Dependencies one project's root needs from its worker. @public */
 export type WorkerProjectRevisionsOptions = Readonly<{
   /** The project the directory is a copy of: every cloud call names it (I5). */
-  projectId: string;
+  projectId: ProjectId;
   /** The device's key for the directory: its routes, locks and marks (I7). The project id when absent. */
   workingCopyId?: WorkingCopyId;
   /** The byte-copy detection the copy's first-open hold step is owed for (OQ19); see `RevisionActorsOptions.cloudHeld`. */
@@ -706,12 +706,6 @@ export const createRemoteAttention = (): RemoteAttention => {
   };
 };
 
-/* A root's project id as Tau Cloud names it, or none when it does not parse as one (route-key cloud identity D11). */
-const cloudProjectOfId = (id: string): ProjectId | undefined => {
-  const parsed = projectIdSchema.safeParse(id);
-  return parsed.success ? parsed.data : undefined;
-};
-
 /**
  * Start one project's revision tree in this worker.
  *
@@ -732,12 +726,11 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
             : { candidatePort: (signal: AbortSignal) => withoutTauCloud(candidatePort(signal)) }),
         }
       : given;
+  /* The project as Tau Cloud names it (route-key cloud identity D11): every cloud call takes it. A root opens only for
+   * keys the worker parsed together (`workingCopyKeysSchema`), so its project id is always one (ID3). */
   const { projectId } = options;
   /* The directory's key on this device: routes, device state and local locks are its (W4; I7). */
   const routeKey: string = options.workingCopyId ?? projectId;
-  /* The project as Tau Cloud names it (route-key cloud identity D11): every cloud call takes it, and a root whose id
-   * is not a project id (a route key the page could not resolve) makes none. */
-  const cloudProjectId = cloudProjectOfId(projectId);
   /* Whether the copy's open concluded: until it does, a copy found to be a byte copy is held (OQ19, I13). */
   let openConcluded = false;
   let cloudHeld = false;
@@ -765,11 +758,9 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     },
     cloudUrl: () => {
       const apiBaseUrl = options.apiBaseUrl?.();
-      return apiBaseUrl === undefined || cloudProjectId === undefined
-        ? undefined
-        : tauRemoteUrl(apiBaseUrl, cloudProjectId);
+      return apiBaseUrl === undefined ? undefined : tauRemoteUrl(apiBaseUrl, projectId);
     },
-    ownCloudRepository: (url) => cloudProjectId !== undefined && isCloudGitRemoteOf(url, cloudProjectId),
+    ownCloudRepository: (url) => isCloudGitRemoteOf(url, projectId),
   };
   /* The GeoSpec candidate transport reaches the cloud too, so it is held as the root's port is. */
   const candidatePortOf =
@@ -782,9 +773,8 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
   const candidateConsent = async (): Promise<boolean> => {
     /* The copy's own library row (audit row 14): its key, or, for a tree started without one, the migrated key of its
      * project id. A tree whose key names no row has given no consent. */
-    const parsed = options.workingCopyId === undefined ? projectIdSchema.safeParse(projectId) : undefined;
-    const key = options.workingCopyId ?? (parsed?.success === true ? migratedWorkingCopyId(parsed.data) : undefined);
-    const state = key === undefined ? undefined : await candidateStorage.getProjectLibraryState(key);
+    const key = options.workingCopyId ?? migratedWorkingCopyId(projectId);
+    const state = await candidateStorage.getProjectLibraryState(key);
     return state?.syncGeoSpecCandidates === true;
   };
   const candidateRemote = async (publishing: boolean): Promise<string> => {
@@ -1103,17 +1093,14 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     /* Tau Cloud's repository for this project, from the origin the page named. */
     remoteUrl: (id) => {
       const apiBaseUrl = options.apiBaseUrl?.();
-      const remoteProjectId = cloudProjectOfId(id);
-      return apiBaseUrl === undefined || remoteProjectId === undefined
-        ? undefined
-        : tauRemoteUrl(apiBaseUrl, remoteProjectId);
+      return apiBaseUrl === undefined ? undefined : tauRemoteUrl(apiBaseUrl, id);
     },
     /* D18: the owner's usage for the Sync region, with the page's own session. */
     remoteStorage: async () => {
       const apiBaseUrl = options.safeMode === true ? undefined : options.apiBaseUrl?.();
-      return apiBaseUrl === undefined || cloudProjectId === undefined
+      return apiBaseUrl === undefined
         ? undefined
-        : readRemoteStorageOverHttp(apiBaseUrl, { kind: 'cookie' }, cloudProjectId);
+        : readRemoteStorageOverHttp(apiBaseUrl, { kind: 'cookie' }, projectId);
     },
     /* P51: connecting registers the project before anything asks the remote
      * for an advertisement it would otherwise answer `404`. */
@@ -1139,18 +1126,13 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
          * answers, from the one ladder both hosts read (C6). */
         throw registerProjectRefusal(401);
       }
-      const registeredProjectId = cloudProjectOfId(id);
-      if (registeredProjectId === undefined) {
-        /* A root whose id names no cloud project registers nothing: the cloud would only refuse it. */
-        throw registerProjectRefusal(404);
-      }
       /* B4c: a project its linked import tied to a GitHub repository says so, so
        * the push check admits the commits Tau did not record (B4). */
       await registerProjectOverHttp(
         apiBaseUrl,
         { kind: 'cookie' },
         {
-          id: registeredProjectId,
+          id,
           name,
           ...registrationOrigin(await options.port.listRemotes()),
         },
@@ -2509,7 +2491,7 @@ export type PlacementSessionHandle = Readonly<{ onClose: (handler: () => void) =
  */
 export type WorkerOpenedCopy = Readonly<{
   key: string;
-  projectId: string;
+  projectId: ProjectId;
   workingCopyId?: WorkingCopyId;
   cloudHeld?: CloudHeldDetection;
 }>;
@@ -2520,7 +2502,7 @@ export type WorkerRevisionRegistry = Readonly<{
    * Serve one working copy's root on a page port (W4): the copy's keys, or a key alone for a copy whose key is its
    * project id. The registry's other calls name the copy by its key.
    */
-  connect: (port: MessagePort, copy: WorkerRevisionCopy | string) => void;
+  connect: (port: MessagePort, copy: WorkerRevisionCopy | ProjectId) => void;
   /**
    * Serve one project's placement session to the resident agent host (W8 TS-S5). The session waits for the page's
    * own revision port, so it never opens a root ahead of the page's routing and credential frames (RV9-F1); while it

@@ -19,6 +19,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { revisionStreamId, watchRevisionStream } from '#revision-stream.js';
 import type { RevisionStreamMove } from '#revision-stream.js';
 import type { RevisionPortError } from '#revision-port.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 const page = (
   nextSequence: number,
@@ -72,7 +73,7 @@ const watch = (
   const watchings: number[] = [];
   const stop = watchRevisionStream(
     {
-      projectId: 'p1',
+      projectId: exampleProjectId('p1'),
       apiBaseUrl: () => 'https://api.tau.test/',
       auth: () => (auth === 'cookie' ? { kind: 'cookie' } : { kind: 'bearer', authorization: 'Bearer t0k' }),
       fetch,
@@ -90,7 +91,7 @@ const watch = (
 
 describe('the revision stream reader', () => {
   it('spells the stream id as the API does (apps/api durable-events.types.ts `revisionStreamId`)', () => {
-    expect(revisionStreamId('prj_abc')).toBe('revision:prj_abc');
+    expect(revisionStreamId(exampleProjectId('abc'))).toBe(`revision:${exampleProjectId('abc')}`);
   });
 
   it('learns the tail without reporting, then reports one wake-up per page from the tail on', async () => {
@@ -110,7 +111,7 @@ describe('the revision stream reader', () => {
     stream.stop();
 
     const [tail, poll, next] = api.requests;
-    expect(tail?.url.pathname).toBe('/v1/streams/revision%3Ap1/events');
+    expect(tail?.url.pathname).toBe(`/v1/streams/revision%3A${exampleProjectId('p1')}/events`);
     expect(Object.fromEntries(tail?.url.searchParams ?? [])).toEqual({
       afterSequence: '0',
       limit: '1',

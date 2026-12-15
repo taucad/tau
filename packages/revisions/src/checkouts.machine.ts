@@ -21,20 +21,20 @@ import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { CheckoutRecord, ConflictRecord, RevisionPortErrorCode } from '#revision-port.js';
 import type { TurnAttemptKey } from '#turn.types.js';
-import type { CheckoutId, LeasedRunName } from '#revision-ids.types.js';
+import type { CheckoutId, LeasedRunName, ProjectId } from '#revision-ids.types.js';
 
 /** What a registry operation was doing when it failed or was refused. @public */
 export type CheckoutOperation = 'open' | 'add' | 'remove' | 'retire';
 
 /** Input accepted when creating the checkoutsMachine actor. @public */
 export type CheckoutsMachineInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   parentRef?: AnyActorRef;
 }>;
 
 /* The fields of {@link CheckoutsMachineContext}, named by the interface below. */
 type CheckoutsMachineContextFields = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   checkouts: readonly CheckoutRecord[];
   /** Every conflicted revision no decision has landed yet, as the last listing read them (D14). */
   conflicts: readonly ConflictRecord[];
@@ -66,7 +66,7 @@ export interface CheckoutsMachineContext extends CheckoutsMachineContextFields {
  * @public
  */
 export type CheckoutsRetireLeaseInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   runId: LeasedRunName | undefined;
   key?: TurnAttemptKey;
 }>;
@@ -105,6 +105,13 @@ export type ListCheckoutsActorOutput = Readonly<{
   /** Read from the conflict lines by ancestry (D14). */
   conflicts: readonly ConflictRecord[];
 }>;
+
+/** Input of the injected `listCheckouts` actor. @public */
+export type ListCheckoutsActorInput = Pick<CheckoutsMachineInput, 'projectId'>;
+
+/** Input of the injected `addCheckout` actor: the branch to check out, and the revision a new branch starts from. @public */
+export type AddCheckoutActorInput = Pick<CheckoutsMachineInput, 'projectId'> &
+  Readonly<{ branch: string; from: string }>;
 
 /** Input of the injected `removeCheckout` actor; `id` is absent when the asker named no checkout, which it refuses. @public */
 export type RemoveCheckoutActorInput = Pick<CheckoutsMachineInput, 'projectId'> &
@@ -319,15 +326,12 @@ const checkoutsMachineDefinition = setup({
     input: types<CheckoutsMachineInput>(),
   },
   actors: {
-    listCheckouts: createAsyncLogic<ListCheckoutsActorOutput, Readonly<{ projectId: string }>>({
+    listCheckouts: createAsyncLogic<ListCheckoutsActorOutput, ListCheckoutsActorInput>({
       run: async () => {
         throw new Error('checkoutsMachine: the listCheckouts actor was not provided.');
       },
     }),
-    addCheckout: createAsyncLogic<
-      AddCheckoutActorOutput,
-      Readonly<{ projectId: string; branch: string; from: string }>
-    >({
+    addCheckout: createAsyncLogic<AddCheckoutActorOutput, AddCheckoutActorInput>({
       run: async () => {
         throw new Error('checkoutsMachine: the addCheckout actor was not provided.');
       },

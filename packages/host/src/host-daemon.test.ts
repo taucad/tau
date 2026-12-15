@@ -47,6 +47,9 @@ import type { RuntimeChildHandle } from '#runtime-child-supervisor.js';
 import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#wire-ids.fixture.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 
+/* The project the checkouts below name; the daemon reads its own from the workspace. */
+const workspaceProject = projectIdSchema.parse('proj_DaemonWorkspace000001');
+
 /* Observe the filesystem the daemon binds to its runtime child, without changing
  * it: the captured thunk is the connection that child's bridge opens. */
 /* Every session the daemon's machine admission revokes, so a case sees a closed channel give its session back. */
@@ -612,7 +615,7 @@ describe('startHostDaemon', () => {
     await mkdir(candidateRoot);
     const candidate = {
       id: checkoutIdSchema.parse('candidate-1'),
-      projectId: 'workspace',
+      projectId: workspaceProject,
       root: candidateRoot,
       kind: 'linked',
       branch: revisionBranchName('candidate'),
@@ -655,7 +658,7 @@ describe('startHostDaemon', () => {
 
     const live = {
       id: checkoutIdSchema.parse('live'),
-      projectId: 'workspace',
+      projectId: workspaceProject,
       root: workspaceRoot,
       kind: 'live',
       branch: revisionBranchName('main'),
@@ -2318,7 +2321,7 @@ describe('startHostDaemon', () => {
     const revisionProvider = await Promise.resolve(
       filesystem({
         id: checkoutIdSchema.parse('live'),
-        projectId: 'workspace',
+        projectId: workspaceProject,
         root: workspaceRoot,
         kind: 'live',
         branch: revisionBranchName('main'),
@@ -2351,7 +2354,7 @@ describe('startHostDaemon', () => {
     await mkdir(root, { recursive: true });
     const checkout = {
       id: checkoutIdSchema.parse('checkout-1'),
-      projectId: 'workspace',
+      projectId: workspaceProject,
       root,
       kind: 'linked',
       branch: revisionBranchName('candidate'),
@@ -2626,7 +2629,7 @@ describe('startHostDaemon', () => {
       revisionsSpy.mockImplementationOnce((options) => {
         const port = revisions.createProjectRevisionPort({
           workspaceRoot: options.workspaceRoot,
-          projectId: 'workspace',
+          projectId: options.projectId,
         });
         return realCreateProjectRevisions({
           ...options,

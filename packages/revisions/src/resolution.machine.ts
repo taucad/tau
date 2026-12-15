@@ -34,7 +34,7 @@ import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionChildToast } from '#remote.types.js';
 import type { ResolutionSide } from '#resolution.types.js';
-import type { CheckoutId, RevisionId } from '#revision-ids.types.js';
+import type { CheckoutId, ProjectId, RevisionId } from '#revision-ids.types.js';
 
 /** One conflicted path, and whether it can be opened as text. @public */
 export type ResolutionPath = Readonly<{
@@ -56,7 +56,7 @@ export type ResolutionPath = Readonly<{
 
 /** Input accepted when creating the resolutionMachine actor. @public */
 export type ResolutionMachineInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The conflicted revision this actor is about. */
   revisionId: RevisionId;
   /** The branch it sits on, when the spawner already knows it. */
@@ -66,7 +66,7 @@ export type ResolutionMachineInput = Readonly<{
 
 /** Serializable state owned by resolutionMachine. @public */
 export type ResolutionMachineContext = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   revisionId: RevisionId;
   branch: string | undefined;
   /** The two branch names the markers are labelled with. */
@@ -143,7 +143,7 @@ export type ResolutionLoadActorOutput = Readonly<{
 }>;
 
 /** Input of the injected actors that act on one conflicted revision: `loadConflict`, `finishMerge` and `seedTurn`. @public */
-export type ResolutionLoadActorInput = Readonly<{ projectId: string; revisionId: RevisionId }>;
+export type ResolutionLoadActorInput = Readonly<{ projectId: ProjectId; revisionId: RevisionId }>;
 
 /** What `materialize` answers for one path. @public */
 export type ResolutionMaterializeActorOutput = Readonly<{
@@ -156,11 +156,11 @@ export type ResolutionMaterializeActorOutput = Readonly<{
 }>;
 
 /* Input of the injected `materialize` actor: one conflicted path of one revision. */
-type ResolutionMaterializeActorInput = Readonly<{ projectId: string; revisionId: RevisionId; path: string }>;
+type ResolutionMaterializeActorInput = Readonly<{ projectId: ProjectId; revisionId: RevisionId; path: string }>;
 
 /** Input of the injected `applyResolution` actor. @public */
 export type ResolutionApplyActorInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   revisionId: RevisionId;
   path: string;
   side: ResolutionSide;

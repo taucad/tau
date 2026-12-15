@@ -14,8 +14,9 @@ import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 import type { RevisionPort } from '#revision-port.js';
 import { recordedBy, testPerson } from '#test/identity.js';
 import { revisionBranchName } from '#revision-authority.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
-const projectId = 'proj_TreesProjectAAAAAAAA';
+const projectId = exampleProjectId('TreesProject');
 const encoder = new TextEncoder();
 const sourceDevice = '00000000-0000-4000-8000-0000000000aa';
 const rotatedDevice = '00000000-0000-4000-8000-0000000000bb';

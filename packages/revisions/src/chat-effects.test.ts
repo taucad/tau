@@ -9,7 +9,7 @@ import type { RevisionPort } from '#revision-port.js';
 import { createChatEffects } from '#chat-effects.js';
 import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 import { testIdentity } from '#test/identity.js';
-import { exampleChatId } from '#test/example-ids.js';
+import { exampleChatId, exampleProjectId } from '#test/example-ids.js';
 
 const roots: string[] = [];
 afterAll(async () => {
@@ -20,7 +20,7 @@ const setup = async () => {
   const filesystem = await createMemoryProvider();
   const base = createIsomorphicGitRevisionPort({
     filesystem,
-    checkouts: { projectId: 'push-record-test', root: async () => filesystem },
+    checkouts: { projectId: exampleProjectId('push-record-test'), root: async () => filesystem },
   });
   const push = vi.fn<RevisionPort['push']>();
   const port = { ...base, push };

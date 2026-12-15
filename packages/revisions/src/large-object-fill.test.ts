@@ -11,14 +11,14 @@ import type { FillPathContent } from '#large-object-fill.js';
 import type { LargeObjectsReport } from '#project-revisions.types.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { Checkout, ReadTreeOptions } from '#revision-port.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const place: Checkout = {
   id: exampleCheckoutId('live'),
-  projectId: 'p1',
+  projectId: exampleProjectId('p1'),
   root: '/projects/p1',
   kind: 'live',
   branch: revisionBranchName('main'),

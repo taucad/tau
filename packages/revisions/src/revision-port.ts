@@ -26,7 +26,7 @@ import type {
 } from '#algorithms/revision-comparison.js';
 import type { ObjectFormat } from '#object-hash.js';
 import type { RevisionCommitAuthor } from '#revision-headers.js';
-import type { LeasedRunName } from '#revision-ids.types.js';
+import type { LeasedRunName, ProjectId } from '#revision-ids.types.js';
 import type { ChatName } from '#chat-name.js';
 import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
 /** Which of the two remote kinds a project's remote is. @public */
@@ -458,7 +458,7 @@ export type RevisionConflict = Readonly<{
 export type Checkout = Readonly<{
   /** Stable within one project. Derived from the branch, so one branch is one checkout. */
   id: CheckoutId;
-  projectId: string;
+  projectId: ProjectId;
   /** Where the files are: a host path on a disk host, a route on the browser leg. */
   root: string;
   /**

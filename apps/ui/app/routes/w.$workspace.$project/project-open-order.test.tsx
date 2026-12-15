@@ -130,7 +130,6 @@ const sessionsActor = createSessionsActor({
 /** The shared harness's clean local checkout; the fact the rows move is its readiness (D10). */
 const statusAt = (readiness: ProjectReadiness): RevisionStatusProjection => ({
   ...revisionStatusHarness.status,
-  projectId: projectA,
   readiness,
 });
 

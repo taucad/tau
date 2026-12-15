@@ -11,7 +11,7 @@ import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { revisionId } from '#algorithms/index.js';
 import { sameRevisionStatus, versionedChangePaths } from '#revision-projection.js';
 import type { RevisionStatusProjection } from '#project-revisions.types.js';
-import { exampleChatId, exampleCheckoutId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
 
 describe('the projection comparator (P52, W18 DEF-6)', () => {
   /*
@@ -22,7 +22,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
    * "the same", so the page is told.
    */
   const base = (): RevisionStatusProjection => ({
-    projectId: 'proj_1',
+    projectId: exampleProjectId('proj_1'),
     checkoutId: exampleCheckoutId('checkout-1'),
     checkoutRoot: '/projects/proj_1',
     line: { kind: 'branch', name: 'main' },
@@ -97,7 +97,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
   });
 
   const variations: ReadonlyArray<readonly [string, (status: RevisionStatusProjection) => RevisionStatusProjection]> = [
-    ['projectId', (status) => ({ ...status, projectId: 'proj_2' })],
+    ['projectId', (status) => ({ ...status, projectId: exampleProjectId('proj_2') })],
     ['checkoutId', (status) => ({ ...status, checkoutId: exampleCheckoutId('checkout-2') })],
     ['checkoutRoot', (status) => ({ ...status, checkoutRoot: '/checkouts/checkout-2' })],
     ['line.name', (status) => ({ ...status, line: { kind: 'branch', name: 'feature' } })],

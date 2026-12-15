@@ -6,7 +6,7 @@ import type { SyncFacet } from '#sync.types.js';
 import type { RevisionGitOperation } from '#revision-port.js';
 import type { RevisionId } from '#algorithms/index.js';
 import type { ChatName } from '#chat-name.js';
-import type { CheckoutId } from '#revision-ids.types.js';
+import type { CheckoutId, ProjectId } from '#revision-ids.types.js';
 
 /**
  * The coalesced status one project publishes to its UI.
@@ -18,7 +18,7 @@ import type { CheckoutId } from '#revision-ids.types.js';
  * @public
  */
 export type RevisionStatusProjection = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /**
    * The copy was made outside Tau and is held from the cloud until the person chooses **Keep in sync** or **Make a
    * separate project** (project identity OQ1, OQ19, W9). Like `largeObjects`, the root does not set it: the host that

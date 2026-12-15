@@ -67,6 +67,7 @@ import {
   exampleChatId,
   exampleCheckoutId,
   exampleLegacyRunId,
+  exampleProjectId,
   exampleRunId,
   exampleTurnId,
 } from '#test/example-ids.js';
@@ -162,7 +163,9 @@ const fixture = async (
 ): Promise<Fixture> => {
   const { actorSet = 'isomorphic-git', ...extra } = options;
   const native =
-    actorSet === 'native-git' ? await nativeHarness('project-1', 'tau-revision-effects-native-') : undefined;
+    actorSet === 'native-git'
+      ? await nativeHarness(exampleProjectId('project-1'), 'tau-revision-effects-native-')
+      : undefined;
   const root = native?.root ?? (await mkdtemp(join(tmpdir(), 'tau-revision-effects-')));
   roots.push(root);
   const filesystem = new NodeFsProvider(native?.liveRoot ?? root);
@@ -191,7 +194,7 @@ const fixture = async (
     native?.port ??
     createIsomorphicGitRevisionPort({
       filesystem,
-      checkouts: { projectId: 'project-1', root: linkedFilesystem },
+      checkouts: { projectId: exampleProjectId('project-1'), root: linkedFilesystem },
     });
   const actorFilesystem = async (checkout: Checkout): Promise<RevisionFileSystem> =>
     native === undefined
@@ -202,7 +205,7 @@ const fixture = async (
   const actors = createRevisionActors({
     identity: testIdentity,
     port,
-    projectId: 'project-1',
+    projectId: exampleProjectId('project-1'),
     filesystem: async (checkout) => wrap(await actorFilesystem(checkout)),
     ...extra,
   });
@@ -318,7 +321,7 @@ describe('close cancels background transfers', () => {
         fetch: transfer,
         push: transfer,
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async () => filesystem,
     });
     actor.start();
@@ -430,7 +433,7 @@ describe('close distinguishes remote refusal from failed local persistence', () 
           throw refused;
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => filesystem,
     });
     const mint = async (): Promise<void> => {
@@ -541,7 +544,7 @@ it('does not restart transport when a correlated request races successful close 
         return { refs: [{ name: 'refs/heads/main', status: 'updated', head }] };
       },
     },
-    projectId: 'project-1',
+    projectId: exampleProjectId('project-1'),
     filesystem: () => context.filesystem,
   });
   actor.start();
@@ -602,10 +605,10 @@ it('refuses to cancel a directly composed root without transport ownership', asy
         });
       },
     },
-    projectId: 'project-1',
+    projectId: exampleProjectId('project-1'),
     filesystem: () => context.filesystem,
   });
-  const actor = createActor(created.actor.logic, { input: { projectId: 'project-1' } });
+  const actor = createActor(created.actor.logic, { input: { projectId: exampleProjectId('project-1') } });
   actor.start();
   try {
     await vi.waitFor(() => {
@@ -690,7 +693,7 @@ it.each(['live', 'linked'])(
           });
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async (checkout) => context.actorFilesystem(checkout),
     });
     actor.start();
@@ -1010,18 +1013,22 @@ describe('a turn lease', () => {
     await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live'), headRevisionId: undefined });
 
     await run(actors.checkouts.retireLease, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       runId: exampleRunId('run-1'),
       key: { ...key, attempt: 0 },
     });
     await run(actors.checkouts.retireLease, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       runId: exampleRunId('run-1'),
       key: { ...key, chatId: exampleChatId('chat-2') },
     });
     expect(await filesystem.exists(`.tau/runs/${exampleRunId('run-1')}.json`)).toBe(true);
 
-    await run(actors.checkouts.retireLease, { projectId: 'project-1', runId: exampleRunId('run-1'), key });
+    await run(actors.checkouts.retireLease, {
+      projectId: exampleProjectId('project-1'),
+      runId: exampleRunId('run-1'),
+      key,
+    });
     expect(await filesystem.exists(`.tau/runs/${exampleRunId('run-1')}.json`)).toBe(false);
   }, 30_000);
 });
@@ -1046,11 +1053,11 @@ describe('execution custody in turn records', () => {
     await expect(
       run(actors.turn.retireLease, { key, checkoutId: exampleCheckoutId('live'), outcome: 'finalized' }),
     ).rejects.toThrow('Running work');
-    await expect(run(actors.checkouts.retireLease, { projectId: 'project-1', runId: key.runId })).rejects.toMatchObject(
-      { code: 'CHECKOUT_CONFLICT' },
-    );
     await expect(
-      run(actors.checkouts.retireLease, { projectId: 'project-1', runId: key.runId, key }),
+      run(actors.checkouts.retireLease, { projectId: exampleProjectId('project-1'), runId: key.runId }),
+    ).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+    await expect(
+      run(actors.checkouts.retireLease, { projectId: exampleProjectId('project-1'), runId: key.runId, key }),
     ).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
     await expect(
       run(actors.turn.writeLease, { key: { ...key, attempt: 2 }, checkoutId: exampleCheckoutId('live') }),
@@ -1193,7 +1200,7 @@ describe('execution custody in turn records', () => {
       expect(await actors.turns.leases()).toEqual([{ ...legacy, checkoutId: exampleCheckoutId('live'), startedAt: 1 }]);
       const listed = await run<{ checkouts: ReadonlyArray<{ id: string; leaseRunIds: readonly string[] }> }>(
         actors.checkouts.listCheckouts,
-        { projectId: 'project-1' },
+        { projectId: exampleProjectId('project-1') },
       );
       expect(listed.checkouts.find((checkout) => checkout.id === 'live')?.leaseRunIds).toEqual([runId]);
 
@@ -1232,7 +1239,7 @@ describe('execution custody in turn records', () => {
       JSON.stringify({ ...key, runId, checkoutId: exampleCheckoutId('live'), startedAt: 1 }),
     );
 
-    await run(actors.checkouts.retireLease, { projectId: 'project-1', runId });
+    await run(actors.checkouts.retireLease, { projectId: exampleProjectId('project-1'), runId });
 
     expect(await filesystem.exists(`.tau/runs/${runId}.json`)).toBe(false);
   });
@@ -1720,7 +1727,7 @@ const startTree = async (
   const { actor, checkLargeObjects } = createProjectRevisionsActor({
     identity: testIdentity,
     port,
-    projectId: 'project-1',
+    projectId: exampleProjectId('project-1'),
     filesystem: async () => filesystem,
     ...extra,
   });
@@ -2153,7 +2160,7 @@ describe('restore, through the machine that owns it', () => {
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(first.commitId) });
     await port.setHead(revisionBranchName('main'));
     const added = await run<{ checkout: { id: string } }>(actors.checkouts.addCheckout, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       branch: 'turn',
       from: first.commitId,
     });
@@ -2289,7 +2296,7 @@ describe('restore, through the machine that owns it', () => {
     /* The new checkout's own check, and the first retry, both throw. */
     failReads = 2;
     const added = await run<{ checkout: { id: string } }>(actors.checkouts.addCheckout, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       branch: 'turn',
       from: first.commitId,
     });
@@ -2619,7 +2626,7 @@ describe('restore, through the machine that owns it', () => {
       }
       expect(control.failReads).toBe(0);
       /* The removal's capture asks for a check; no timer fires until the checkout is gone, so that check runs after. */
-      await run(actors.checkouts.removeCheckout, { projectId: 'project-1', id: linkedId });
+      await run(actors.checkouts.removeCheckout, { projectId: exampleProjectId('project-1'), id: linkedId });
       const { reads } = control;
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const checks = (): number =>
@@ -3047,7 +3054,7 @@ describe('the checkout registry', () => {
     const filesystem = new NodeFsProvider(root);
     const port = createIsomorphicGitRevisionPort({
       filesystem,
-      checkouts: { projectId: 'project-1', root: () => filesystem },
+      checkouts: { projectId: exampleProjectId('project-1'), root: () => filesystem },
     });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const receipt = await port.writeRevision({
@@ -3066,7 +3073,7 @@ describe('the checkout registry', () => {
     const actors = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => filesystem,
       useFileSystem: async (checkout, operation) => {
         events.push(`open:${checkout.kind}`);
@@ -3130,14 +3137,14 @@ describe('the checkout registry', () => {
     const filesystem = new NodeFsProvider(root);
     const port = createIsomorphicGitRevisionPort({
       filesystem,
-      checkouts: { projectId: 'project-1', root: () => filesystem },
+      checkouts: { projectId: exampleProjectId('project-1'), root: () => filesystem },
     });
     const day = 24 * 60 * 60 * 1000;
     const recordedAt = Date.UTC(2026, 0, 1);
     const actors = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => filesystem,
       /* Forty days after the revision both branches name. */
       clock: clockAt(recordedAt + 40 * day),
@@ -3157,7 +3164,7 @@ describe('the checkout registry', () => {
 
     const listed = await run<{
       checkouts: ReadonlyArray<{ kind: string; branch?: string; removable?: boolean }>;
-    }>(actors.checkouts.listCheckouts, { projectId: 'project-1' });
+    }>(actors.checkouts.listCheckouts, { projectId: exampleProjectId('project-1') });
     const live = listed.checkouts.find((checkout) => checkout.kind === 'live');
     const side = listed.checkouts.find((checkout) => checkout.branch === 'side');
     expect(live?.removable).toBeUndefined();
@@ -3170,13 +3177,13 @@ describe('the checkout registry', () => {
     const filesystem = new NodeFsProvider(root);
     const port = createIsomorphicGitRevisionPort({
       filesystem,
-      checkouts: { projectId: 'project-1', root: () => filesystem },
+      checkouts: { projectId: exampleProjectId('project-1'), root: () => filesystem },
     });
     const recordedAt = Date.UTC(2026, 0, 1);
     const actors = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => filesystem,
       clock: clockAt(recordedAt + 60_000),
     });
@@ -3196,14 +3203,14 @@ describe('the checkout registry', () => {
 
     const listed = await run<{
       checkouts: ReadonlyArray<{ branch?: string; removable?: boolean }>;
-    }>(actors.checkouts.listCheckouts, { projectId: 'project-1' });
+    }>(actors.checkouts.listCheckouts, { projectId: exampleProjectId('project-1') });
     expect(listed.checkouts.find((checkout) => checkout.branch === 'side')?.removable).toBeUndefined();
 
     // And the tree that has moved on from its head cannot be discarded at all.
     await filesystem.writeFile('part.ts', 'two\n');
-    await expect(run(actors.checkouts.removeCheckout, { projectId: 'project-1', id: added?.id ?? '' })).rejects.toThrow(
-      /not in a revision yet/u,
-    );
+    await expect(
+      run(actors.checkouts.removeCheckout, { projectId: exampleProjectId('project-1'), id: added?.id ?? '' }),
+    ).rejects.toThrow(/not in a revision yet/u);
   }, 30_000);
 
   /* I11: Close keeps the branch, so the Closed toast's Undo reopens its files at the head it kept. */
@@ -3225,17 +3232,17 @@ describe('the checkout registry', () => {
     const sideHead = await write('side\n', [first]);
     await port.updateRef({ name: 'side', expectedHead: undefined, head: revisionId(sideHead) });
     const added = await run<{ checkout: { id: string } }>(actors.checkouts.addCheckout, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       branch: 'side',
       from: '',
     });
 
-    await run(actors.checkouts.removeCheckout, { projectId: 'project-1', id: added.checkout.id });
+    await run(actors.checkouts.removeCheckout, { projectId: exampleProjectId('project-1'), id: added.checkout.id });
     await expect(port.readRef('side')).resolves.toBe(sideHead);
     const reopened = await run<{
       checkout: { branch?: string; headRevisionId?: string };
     }>(actors.checkouts.addCheckout, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       branch: 'side',
       from: first,
     });
@@ -3476,7 +3483,7 @@ for (const actorSet of actorSets) {
       const failingActors = createRevisionActors({
         identity: testIdentity,
         port: context.port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => wrapped,
       });
       await expect(run(failingActors.sync.fastForward, { remote: 'tau', branch: 'main' })).rejects.toThrow(
@@ -3501,7 +3508,7 @@ for (const actorSet of actorSets) {
       const refusingActors = createRevisionActors({
         identity: testIdentity,
         port: refusingPort,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => context.filesystem,
       });
       await expect(run(refusingActors.sync.fastForward, { remote: 'tau', branch: 'main' })).rejects.toMatchObject({
@@ -3533,13 +3540,13 @@ for (const actorSet of actorSets) {
       const racingActors = createRevisionActors({
         identity: testIdentity,
         port: racingPort,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => context.filesystem,
       });
 
       await expect(
         run(racingActors.branch.rename, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           branch: 'rename-source',
           name: 'rename-target',
         }),
@@ -3556,7 +3563,11 @@ for (const actorSet of actorSets) {
       const linked = await context.port.addCheckout?.({ branch: revisionBranchName('side'), from: context.base });
 
       await expect(
-        run(context.actors.branch.rename, { projectId: 'project-1', branch: 'side', name: 'side-renamed' }),
+        run(context.actors.branch.rename, {
+          projectId: exampleProjectId('project-1'),
+          branch: 'side',
+          name: 'side-renamed',
+        }),
       ).rejects.toMatchObject({ code: 'BRANCH_RENAME_LINKED' });
       expect(await context.port.readRef('side')).toBe(context.base);
       expect(await context.port.readRef('side-renamed')).toBeUndefined();
@@ -3569,7 +3580,7 @@ for (const actorSet of actorSets) {
       await context.port.setRemote({ name: 'tau', url: 'https://api.tau.new/v1/git/project-1.git' });
 
       await expect(
-        run(context.actors.branch.rename, { projectId: 'project-1', branch: 'main', name: 'trunk' }),
+        run(context.actors.branch.rename, { projectId: exampleProjectId('project-1'), branch: 'main', name: 'trunk' }),
       ).rejects.toMatchObject({ code: 'BRANCH_RENAME_PUSHED' });
       expect(await context.port.readRef('main')).toBe(context.base);
       expect(await context.port.readRef('trunk')).toBeUndefined();
@@ -3583,7 +3594,11 @@ for (const actorSet of actorSets) {
       await context.port.updateRef({ name: 'solo', expectedHead: undefined, head: context.base });
 
       await expect(
-        run(context.actors.branch.rename, { projectId: 'project-1', branch: 'solo', name: 'solo-renamed' }),
+        run(context.actors.branch.rename, {
+          projectId: exampleProjectId('project-1'),
+          branch: 'solo',
+          name: 'solo-renamed',
+        }),
       ).resolves.toStrictEqual({ branch: 'solo-renamed' });
       expect(await context.port.readRef('solo')).toBeUndefined();
       expect(await context.port.readRef('solo-renamed')).toBe(context.base);
@@ -3606,7 +3621,7 @@ for (const actorSet of actorSets) {
       const heldActors = createRevisionActors({
         identity: testIdentity,
         port: heldPort,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => context.filesystem,
       });
       const running = createActor(heldActors.sync.fastForward, {
@@ -3640,7 +3655,7 @@ for (const actorSet of actorSets) {
       const actors = createRevisionActors({
         identity: testIdentity,
         port: context.port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => wrapped,
       });
 
@@ -3786,7 +3801,7 @@ for (const actorSet of actorSets) {
       /* The same guard refuses a person's *Merge into* in the agent sentence. */
       await context.port.updateRef({ name: 'side', expectedHead: undefined, head: context.remote });
       await expect(
-        run(context.actors.branch.merge, { projectId: 'project-1', branch: 'side', into: 'main' }),
+        run(context.actors.branch.merge, { projectId: exampleProjectId('project-1'), branch: 'side', into: 'main' }),
       ).rejects.toThrow('An agent is working in this project’s files.');
     }, 30_000);
 
@@ -3883,7 +3898,7 @@ for (const actorSet of actorSets) {
       const actors = createRevisionActors({
         identity: testIdentity,
         port: wrappedPort,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: async (checkout) => context.actorFilesystem(checkout),
       });
       return { ...context, own: own.commitId, featureId: feature?.id ?? '', actors };
@@ -4093,7 +4108,7 @@ describe('independent sync record failures', () => {
     const actors = createRevisionActors({
       identity: testIdentity,
       port: isolatedPort,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
       deviceId: () => 'device-one',
     });
@@ -4151,7 +4166,7 @@ describe('independent sync record failures', () => {
     const actors = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
       deviceId: () => 'device-one',
     });
@@ -4336,7 +4351,7 @@ describe('independent sync record failures', () => {
     const actors = createRevisionActors({
       identity: testIdentity,
       port: refusing,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
       deviceId: () => 'device-one',
     });
@@ -4368,7 +4383,7 @@ describe('independent sync record failures', () => {
     const actors = createRevisionActors({
       identity: testIdentity,
       port: refusing,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
       deviceId: () => 'device-one',
     });
@@ -4424,7 +4439,7 @@ describe('independent sync record failures', () => {
     const actors = createRevisionActors({
       identity: testIdentity,
       port: remote,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => projecting,
       deviceId: () => 'device-b',
     });
@@ -4531,7 +4546,7 @@ describe('independent sync record failures', () => {
           }
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
       deviceId: () => 'device-b',
     });
@@ -4588,7 +4603,7 @@ describe('independent sync record failures', () => {
     const actors = createRevisionActors({
       identity: testIdentity,
       port: context.port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => projecting,
       deviceId: () => 'device-b',
       onChatsProjected: (chatIds) => projected.push([...chatIds]),
@@ -4631,7 +4646,7 @@ describe('independent sync record failures', () => {
         listRemoteRefs: async () => [{ name: 'refs/tau/chats/talk', head: fetchedRef.head }],
         fetch: async () => ({ refs: [fetchedRef] }),
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
       deviceId: () => 'device-b',
       onChatsProjected: (chatIds) => projected.push([...chatIds]),
@@ -4674,7 +4689,7 @@ describe('independent sync record failures', () => {
           return { refs: [] };
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
     });
 
@@ -4724,7 +4739,7 @@ describe('independent sync record failures', () => {
             return { refs: [] };
           },
         },
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => context.filesystem,
       });
 
@@ -4774,7 +4789,7 @@ describe('independent sync record failures', () => {
           return { refs: [] };
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
     });
 
@@ -4835,7 +4850,7 @@ describe('independent sync record failures', () => {
         ],
         fetch: async () => ({ refs: [] }),
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
     });
 
@@ -4895,7 +4910,7 @@ describe('independent sync record failures', () => {
           return { refs: [] };
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
     });
 
@@ -4948,7 +4963,7 @@ describe('independent sync record failures', () => {
           ],
           fetch: async () => ({ refs: [] }),
         },
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => context.filesystem,
       });
 
@@ -4978,7 +4993,7 @@ describe('independent sync record failures', () => {
           return { refs: [] };
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
       deviceId: () => 'device-b',
     });
@@ -5024,7 +5039,7 @@ describe('independent sync record failures', () => {
           return { refs: [] };
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
     });
 
@@ -5126,7 +5141,7 @@ describe('independent sync record failures', () => {
             };
           },
         },
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => context.filesystem,
       });
       return { ...context, actors, pushed, head, tip };
@@ -5200,7 +5215,7 @@ describe('independent sync record failures', () => {
           return { refs: input.refs.map((ref) => ({ name: ref.name, status: 'updated', head })) };
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
     });
 
@@ -5247,7 +5262,7 @@ describe('independent sync record failures', () => {
           return { refs: [] };
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
     });
     const input = { remote: 'tau', url: 'https://api.taucad.dev/v1/git/project-1.git' };
@@ -5317,7 +5332,7 @@ describe('independent sync record failures', () => {
           return { refs: [] };
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
     });
 
@@ -5367,7 +5382,7 @@ describe('independent sync record failures', () => {
           listRemoteRefs: async () => [{ name: 'refs/tau/evidence/exports', head: remoteHead }],
           fetch: async () => ({ refs: [{ name: 'refs/remotes/tau/tau/evidence/exports', head: remoteHead }] }),
         },
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => context.filesystem,
       });
 
@@ -5420,7 +5435,7 @@ describe('independent sync record failures', () => {
           return { refs: [{ name: tracking, head: remoteHead }] };
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
     });
     const fetchOnce = async () =>
@@ -5470,7 +5485,7 @@ describe('independent sync record failures', () => {
         listRemoteRefs: async () => [{ name: 'refs/tau/evidence/exports', head: remoteHead }],
         fetch: async () => ({ refs: [{ name: tracking, head: remoteHead }] }),
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
     });
 
@@ -5542,7 +5557,7 @@ describe('independent sync record failures', () => {
         listRemoteRefs: async () => [{ name: 'refs/tau/evidence/exports', head: moved }],
         fetch: async ({ remote }: { remote: string }) => ({ refs: [{ name: trackingOf(remote), head: moved }] }),
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => racing,
     });
     const fetchFrom = async (remote: string) =>
@@ -5607,7 +5622,7 @@ describe('independent sync record failures', () => {
     const actors = createRevisionActors({
       identity: testIdentity,
       port: remote,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
     });
 
@@ -5685,13 +5700,13 @@ it('keeps a placeholder a fill wrote during a real merge, writing only the merge
         return port.diff(input);
       },
     },
-    projectId: 'project-1',
+    projectId: exampleProjectId('project-1'),
     filesystem: async () => filesystem,
     onApplyingTree,
   });
 
   const outcome = await run<{ status: string }>(actors.branch.merge, {
-    projectId: 'project-1',
+    projectId: exampleProjectId('project-1'),
     branch: 'feature',
     into: 'main',
   });
@@ -5779,7 +5794,7 @@ for (const actorSet of actorSets) {
       const { conflicts } = await run<{
         conflicts: readonly ConflictRecord[];
       }>(context.actors.checkouts.listCheckouts, {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
       });
       return conflicts;
     };
@@ -5796,7 +5811,7 @@ for (const actorSet of actorSets) {
         status: string;
         paths?: readonly string[];
       }>(actors.branch.merge, {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         branch: 'feature',
         into: 'main',
       });
@@ -5832,7 +5847,7 @@ for (const actorSet of actorSets) {
         branch?: string;
         paths?: readonly string[];
       }>(actors.sync.merge, {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         remote: 'tau',
         branch: 'main',
       });
@@ -5841,7 +5856,7 @@ for (const actorSet of actorSets) {
       const conflict = await port.readRef(line);
       await expect(
         run<{ paths: ReadonlyArray<{ path: string }> }>(actors.resolution.loadConflict, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: conflict,
         }),
       ).resolves.toMatchObject({ paths: [{ path: 'a.txt' }] });
@@ -5852,18 +5867,22 @@ for (const actorSet of actorSets) {
       const { port, actors, filesystem, theirs } = context;
       await port.updateRef({ name: 'refs/remotes/tau/main', expectedHead: undefined, head: revisionId(theirs) });
       const sync = async (): Promise<SyncMergeActorOutput> =>
-        run<SyncMergeActorOutput>(actors.sync.merge, { projectId: 'project-1', remote: 'tau', branch: 'main' });
+        run<SyncMergeActorOutput>(actors.sync.merge, {
+          projectId: exampleProjectId('project-1'),
+          remote: 'tau',
+          branch: 'main',
+        });
 
       await expect(sync()).resolves.toMatchObject({ status: 'conflicted', branch: line, into: 'main' });
       const revision = (await port.readRef(line)) ?? '';
       await run(actors.resolution.applyResolution, {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         revisionId: revision,
         path: 'a.txt',
         side: 'theirs',
       });
       const finished = await run<{ revisionId: string }>(actors.resolution.finishMerge, {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         revisionId: revision,
       });
 
@@ -5882,7 +5901,7 @@ for (const actorSet of actorSets) {
       const context = await twoLines({ ours: 'mine\n', theirs: 'theirs\n' });
       const { port, actors, filesystem, ours, theirs } = context;
       const merge = async (): Promise<unknown> =>
-        run(actors.branch.merge, { projectId: 'project-1', branch: 'feature', into: 'main' });
+        run(actors.branch.merge, { projectId: exampleProjectId('project-1'), branch: 'feature', into: 'main' });
 
       await merge();
       const first = (await port.readRef(line)) ?? '';
@@ -5908,13 +5927,17 @@ for (const actorSet of actorSets) {
       const { actors } = await twoLines({ ours: 'mine\n', theirs: 'theirs\n' });
 
       await expect(
-        run(actors.checkouts.addCheckout, { projectId: 'project-1', branch: 'conflicts', from: '' }),
+        run(actors.checkouts.addCheckout, { projectId: exampleProjectId('project-1'), branch: 'conflicts', from: '' }),
       ).rejects.toMatchObject({
         code: 'BRANCH_NAME_RESERVED',
         message: expect.stringContaining('conflicts') as unknown as string,
       });
       await expect(
-        run(actors.branch.rename, { projectId: 'project-1', branch: 'feature', name: 'conflicts/mine' }),
+        run(actors.branch.rename, {
+          projectId: exampleProjectId('project-1'),
+          branch: 'feature',
+          name: 'conflicts/mine',
+        }),
       ).rejects.toMatchObject({ code: 'BRANCH_NAME_RESERVED' });
     }, 30_000);
 
@@ -5923,13 +5946,21 @@ for (const actorSet of actorSets) {
       const before = await port.listRefs();
 
       await expect(
-        run(actors.checkouts.addCheckout, { projectId: 'project-1', branch: 'my branch', from: '' }),
+        run(actors.checkouts.addCheckout, { projectId: exampleProjectId('project-1'), branch: 'my branch', from: '' }),
       ).rejects.toMatchObject({ code: 'BRANCH_NAME_INVALID' });
       await expect(
-        run(actors.branch.rename, { projectId: 'project-1', branch: 'feature', name: 'feature..two' }),
+        run(actors.branch.rename, {
+          projectId: exampleProjectId('project-1'),
+          branch: 'feature',
+          name: 'feature..two',
+        }),
       ).rejects.toMatchObject({ code: 'BRANCH_NAME_INVALID' });
       await expect(
-        run(actors.branch.applySwitch, { projectId: 'project-1', branch: 'feature~1', checkoutId: undefined }),
+        run(actors.branch.applySwitch, {
+          projectId: exampleProjectId('project-1'),
+          branch: 'feature~1',
+          checkoutId: undefined,
+        }),
       ).rejects.toMatchObject({ code: 'BRANCH_NAME_INVALID' });
       /* Nothing was made, renamed or moved. */
       expect(await port.listRefs()).toStrictEqual(before);
@@ -5947,10 +5978,10 @@ for (const actorSet of actorSets) {
         const before = await port.listRefs();
 
         await expect(
-          run(actors.checkouts.addCheckout, { projectId: 'project-1', branch: name, from: ours }),
+          run(actors.checkouts.addCheckout, { projectId: exampleProjectId('project-1'), branch: name, from: ours }),
         ).rejects.toMatchObject({ code: 'BRANCH_NAME_INVALID' });
         await expect(
-          run(actors.branch.rename, { projectId: 'project-1', branch: 'feature', name }),
+          run(actors.branch.rename, { projectId: exampleProjectId('project-1'), branch: 'feature', name }),
         ).rejects.toMatchObject({ code: 'BRANCH_NAME_INVALID' });
         expect(await port.listRefs()).toStrictEqual(before);
       },
@@ -5971,7 +6002,7 @@ for (const actorSet of actorSets) {
         await port.updateRef({ name: `refs/heads/${branch}`, expectedHead: undefined, head: revisionId(base) });
 
         const added = await run<{ checkout: { id: string; branch?: string } }>(actors.checkouts.addCheckout, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           branch,
           from: '',
         });
@@ -6014,7 +6045,7 @@ for (const actorSet of actorSets) {
       expect(checkouts.find((checkout) => checkout.id === linked.id)?.branch).toBe(long);
       const listed = await run<{ checkouts: ReadonlyArray<{ id: string; branch?: string }> }>(
         actors.checkouts.listCheckouts,
-        { projectId: 'project-1' },
+        { projectId: exampleProjectId('project-1') },
       );
       expect(listed.checkouts.find((checkout) => checkout.id === linked.id)?.branch).toBe(long);
       const onLong = await run<{ branch: string }>(actors.turn.prepare, {
@@ -6055,7 +6086,7 @@ for (const actorSet of actorSets) {
       });
 
       const outcome = await run<{ status: string; revisionId?: string }>(actors.branch.merge, {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         branch: 'feature',
         into: 'main',
       });
@@ -6084,7 +6115,7 @@ for (const actorSet of actorSets) {
         revisionId: string;
         before?: string;
       }>(actors.branch.merge, {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         branch: 'feature',
         into: 'main',
       });
@@ -6161,7 +6192,7 @@ for (const actorSet of actorSets) {
 
     const mergeInto = async (context: Fixture, branch: string, into: string) =>
       run<{ status: string; revisionId: string; before?: string }>(context.actors.branch.merge, {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         branch,
         into,
       });
@@ -6265,12 +6296,12 @@ for (const actorSet of actorSets) {
       const actors = createRevisionActors({
         identity: testIdentity,
         port: refusingPort,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => context.filesystem,
       });
 
       await expect(
-        run(actors.branch.merge, { projectId: 'project-1', branch: 'feature', into: 'main' }),
+        run(actors.branch.merge, { projectId: exampleProjectId('project-1'), branch: 'feature', into: 'main' }),
       ).rejects.toThrow(/moved while the merge was running/u);
       expect(await context.port.readRef('main')).toBe(context.ours);
       expect(await context.filesystem.readFile('a.txt', 'utf8')).toBe('base\n');
@@ -6282,7 +6313,7 @@ for (const actorSet of actorSets) {
       await filesystem.writeFile('a.txt', 'unsaved\n');
 
       await expect(
-        run(actors.branch.merge, { projectId: 'project-1', branch: 'feature', into: 'main' }),
+        run(actors.branch.merge, { projectId: exampleProjectId('project-1'), branch: 'feature', into: 'main' }),
       ).rejects.toThrow(/not in a revision yet/u);
     }, 30_000);
 
@@ -6293,7 +6324,7 @@ for (const actorSet of actorSets) {
       await filesystem.writeFile('a.txt', 'base\n');
 
       const outcome = await run<{ status: string; revisionId?: string }>(actors.branch.merge, {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         branch: 'feature',
         into: 'main',
       });
@@ -6319,7 +6350,7 @@ for (const actorSet of actorSets) {
       await port.updateRef({ name: 'other', expectedHead: undefined, head: revisionId(base) });
 
       const outcome = await run<{ status: string; revisionId?: string }>(actors.branch.merge, {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         branch: 'feature',
         into: 'other',
       });
@@ -6336,7 +6367,7 @@ for (const actorSet of actorSets) {
       await port.updateRef({ name: 'feature', expectedHead: revisionId(theirs), head: revisionId(base) });
 
       const outcome = await run<{ status: string }>(actors.branch.merge, {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         branch: 'feature',
         into: 'main',
       });
@@ -6351,13 +6382,14 @@ for (const actorSet of actorSets) {
     const keep = async (
       context: Fixture,
       choice: Readonly<{ revisionId: string; path: string; side: string; content?: string }>,
-    ): Promise<void> => run(context.actors.resolution.applyResolution, { projectId: 'project-1', ...choice });
+    ): Promise<void> =>
+      run(context.actors.resolution.applyResolution, { projectId: exampleProjectId('project-1'), ...choice });
 
     describe('resolving what the merge could not', () => {
       /** Merge `feature` into `main` and answer with the conflicted revision. */
       const conflicted = async (context: Fixture): Promise<string> => {
         const outcome = await run<{ status: string }>(context.actors.branch.merge, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           branch: 'feature',
           into: 'main',
         });
@@ -6376,7 +6408,7 @@ for (const actorSet of actorSets) {
 
         await keep(context, { revisionId: revision, path: 'a.txt', side: 'mine' });
         const finished = await run<{ revisionId: string; branch?: string }>(context.actors.resolution.finishMerge, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
         });
 
@@ -6406,7 +6438,7 @@ for (const actorSet of actorSets) {
         await context.filesystem.writeFile('a.txt', 'theirs\n');
 
         const finished = await run<{ revisionId: string }>(context.actors.resolution.finishMerge, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
         });
 
@@ -6420,7 +6452,10 @@ for (const actorSet of actorSets) {
         const context = await twoLines({ ours: 'mine\n', theirs: 'theirs\n' });
         const revision = await conflicted(context);
         await keep(context, { revisionId: revision, path: 'a.txt', side: 'mine' });
-        await run(context.actors.resolution.finishMerge, { projectId: 'project-1', revisionId: revision });
+        await run(context.actors.resolution.finishMerge, {
+          projectId: exampleProjectId('project-1'),
+          revisionId: revision,
+        });
 
         await expect(
           run(context.actors.restore.computePlan, { checkoutId: exampleCheckoutId('live'), undo: true }),
@@ -6431,7 +6466,7 @@ for (const actorSet of actorSets) {
         const context = await twoLines({ ours: 'mine\n', theirs: 'theirs\n' });
         const revision = await conflicted(context);
         await run(context.actors.resolution.applyResolution, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
           path: 'a.txt',
           side: 'editor',
@@ -6442,14 +6477,20 @@ for (const actorSet of actorSets) {
         await context.port.updateRef({ name: 'main', expectedHead: revisionId(context.ours), head: revisionId(later) });
         await context.filesystem.writeFile('a.txt', 'mine, later\n');
         await expect(
-          run(context.actors.resolution.finishMerge, { projectId: 'project-1', revisionId: revision }),
+          run(context.actors.resolution.finishMerge, {
+            projectId: exampleProjectId('project-1'),
+            revisionId: revision,
+          }),
         ).rejects.toThrow(/a\.txt changed since you edited it/u);
         expect(await context.port.readRef('main')).toBe(later);
 
         /* The line it decides is gone: nowhere to land, and Remove is the way out. */
         await context.port.updateRef({ name: 'main', expectedHead: revisionId(later) });
         await expect(
-          run(context.actors.resolution.finishMerge, { projectId: 'project-1', revisionId: revision }),
+          run(context.actors.resolution.finishMerge, {
+            projectId: exampleProjectId('project-1'),
+            revisionId: revision,
+          }),
         ).rejects.toThrow(/nowhere to land\. Remove it from Branches/u);
       }, 30_000);
 
@@ -6483,24 +6524,24 @@ for (const actorSet of actorSets) {
         const second = createRevisionActors({
           identity: testIdentity,
           port: context.port,
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           deviceId: () => 'device-b',
           filesystem: async () => context.filesystem,
         });
         const loaded = await run<{ paths: ReadonlyArray<{ path: string }> }>(second.resolution.loadConflict, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
         });
         expect(loaded.paths.map((entry) => entry.path)).toStrictEqual(['a.txt']);
 
         await run(second.resolution.applyResolution, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
           path: 'a.txt',
           side: 'mine',
         });
         const finished = await run<{ revisionId: string }>(second.resolution.finishMerge, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
         });
         const landedTree = await context.port.readTree(revisionId(finished.revisionId));
@@ -6527,7 +6568,7 @@ for (const actorSet of actorSets) {
 
         await keep(context, { revisionId: revision, path: 'a.txt', side: 'mine' });
         const finished = await run<{ revisionId: string }>(context.actors.resolution.finishMerge, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
         });
 
@@ -6547,13 +6588,16 @@ for (const actorSet of actorSets) {
         /* A file no revision holds is never overwritten. */
         await context.filesystem.writeFile('b.txt', 'typed, not saved\n');
         await expect(
-          run(context.actors.resolution.finishMerge, { projectId: 'project-1', revisionId: revision }),
+          run(context.actors.resolution.finishMerge, {
+            projectId: exampleProjectId('project-1'),
+            revisionId: revision,
+          }),
         ).rejects.toMatchObject({ message: expect.stringContaining('not in a revision yet') as unknown as string });
         expect(await context.port.readRef('main')).toBe(later);
         await context.filesystem.writeFile('b.txt', 'later\n');
 
         const finished = await run<{ revisionId: string }>(context.actors.resolution.finishMerge, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
         });
         const resolvedTree = await context.port.readTree(revisionId(finished.revisionId));
@@ -6569,7 +6613,7 @@ for (const actorSet of actorSets) {
 
         await keep(context, { revisionId: revision, path: 'a.txt', side: 'editor', content: 'mine and theirs\n' });
         const finished = await run<{ revisionId: string }>(context.actors.resolution.finishMerge, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
         });
 
@@ -6589,7 +6633,7 @@ for (const actorSet of actorSets) {
          the resolved tree must not carry it at all. */
         await keep(context, { revisionId: revision, path: 'a.txt', side: 'theirs' });
         const finished = await run<{ revisionId: string }>(context.actors.resolution.finishMerge, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
         });
 
@@ -6618,7 +6662,7 @@ for (const actorSet of actorSets) {
 
         await keep(context, { revisionId: revision, path: 'a.txt', side: 'mine' });
         const finished = await run<{ revisionId: string }>(context.actors.resolution.finishMerge, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
         });
 
@@ -6638,7 +6682,10 @@ for (const actorSet of actorSets) {
           code: 'UNSUPPORTED_OPERATION',
         });
         await expect(
-          run(context.actors.resolution.finishMerge, { projectId: 'project-1', revisionId: revision }),
+          run(context.actors.resolution.finishMerge, {
+            projectId: exampleProjectId('project-1'),
+            revisionId: revision,
+          }),
         ).rejects.toMatchObject({ code: 'UNSUPPORTED_OPERATION' });
         /* Refused, and nothing moved: the line still holds the conflict and main is where it was. */
         expect(await context.port.readRef(line)).toBe(revision);
@@ -6676,7 +6723,7 @@ for (const actorSet of actorSets) {
           theirs: string;
           text?: string;
         }>(context.actors.resolution.materialize, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
           path: 'a.txt',
         });
@@ -6687,18 +6734,18 @@ for (const actorSet of actorSets) {
         const reloaded = createRevisionActors({
           identity: testIdentity,
           port: context.port,
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           deviceId: () => 'device-a',
           filesystem: async () => context.filesystem,
         });
         const relisted = await run<{ conflicts: readonly ConflictRecord[] }>(reloaded.checkouts.listCheckouts, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
         });
         expect(relisted.conflicts).toStrictEqual([{ revisionId: revision, line, into: 'main', foreign: false }]);
 
         await keep(context, { revisionId: revision, path: 'a.txt', side: 'mine' });
         const finished = await run<{ revisionId: string }>(context.actors.resolution.finishMerge, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
         });
         expect(await context.filesystem.readFile('a.txt', 'utf8')).toBe('mine\n');
@@ -6711,7 +6758,7 @@ for (const actorSet of actorSets) {
         const tree = createProjectRevisionsActor({
           identity: testIdentity,
           port: context.port,
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           deviceId: () => 'device-a',
           filesystem: async () => context.filesystem,
         });
@@ -6757,7 +6804,7 @@ for (const actorSet of actorSets) {
         });
         const revision = outcome.status === 'recorded' ? outcome.revisionId : '';
         const loaded = await run<{ paths: ReadonlyArray<{ path: string }> }>(context.actors.resolution.loadConflict, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
         });
         expect(loaded.paths.map((entry) => entry.path)).toStrictEqual(['a.txt']);
@@ -6771,14 +6818,14 @@ for (const actorSet of actorSets) {
         const loaded = await run<{
           paths: ReadonlyArray<{ path: string; openable: boolean }>;
         }>(context.actors.resolution.loadConflict, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
         });
         expect(loaded.paths).toStrictEqual([{ path: 'a.txt', openable: false }]);
 
         await keep(context, { revisionId: revision, path: 'a.txt', side: 'theirs' });
         const finished = await run<{ revisionId: string }>(context.actors.resolution.finishMerge, {
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           revisionId: revision,
         });
         const landedTree = await context.port.readTree(revisionId(finished.revisionId));
@@ -6822,14 +6869,14 @@ describe('the durable queue’s writer', () => {
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
 
     const first = run<void>(actors.sync.writePending, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       record: { version: 1, entries: [{ ref: 'refs/heads/main', reason: 'first', recordedAt: 1 }] },
     });
     await vi.waitFor(() => {
       expect(writes).toHaveLength(1);
     });
     const second = run<void>(actors.sync.writePending, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       record: { version: 1, entries: [{ ref: 'refs/tau/chats/c1', reason: 'second', recordedAt: 2 }] },
     });
     /* The second writer has not touched the filesystem at all yet. */
@@ -6870,12 +6917,12 @@ describe('connecting a remote', () => {
     await port.updateRef({ name: 'refs/remotes/origin/main', expectedHead: undefined, head });
     await port.setRemote({ name: 'origin', url: 'https://github.com/old/project.git' });
     await run<void>(actors.sync.writePending, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       record: { version: 1, entries: [{ ref: 'refs/heads/main', reason: 'offline', recordedAt: 1 }] },
     });
 
     await run(actors.remote.writeRemote, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       kind: 'git',
       url: 'https://github.com/new/project.git',
       provider: 'github',
@@ -6917,32 +6964,36 @@ describe('connecting a remote', () => {
           return [];
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async () => filesystem,
       remoteUrl: (id) => `https://api.tau.new/v1/git/${id}.git`,
       registerRemoteProject,
     });
 
     await run(actors.remote.probe, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       kind: 'git',
       url: 'https://github.com/new/project.git',
       provider: 'github',
       repositoryId: '22',
     });
-    await run(actors.remote.probe, { projectId: 'project-1', kind: 'git', url: 'https://gitlab.example.com/o/r.git' });
+    await run(actors.remote.probe, {
+      projectId: exampleProjectId('project-1'),
+      kind: 'git',
+      url: 'https://gitlab.example.com/o/r.git',
+    });
     expect(registerRemoteProject).not.toHaveBeenCalled();
     /* Tau Cloud answers only for a registered project (P51). */
-    await run(actors.remote.probe, { projectId: 'project-1', kind: 'tau', url: undefined });
+    await run(actors.remote.probe, { projectId: exampleProjectId('project-1'), kind: 'tau', url: undefined });
 
     expect(asked).toStrictEqual([
       { name: 'github-22', url: 'https://github.com/new/project.git' },
       { name: 'origin', url: 'https://gitlab.example.com/o/r.git' },
-      { name: 'tau', url: 'https://api.tau.new/v1/git/project-1.git' },
-      { name: 'tau', url: 'https://api.tau.new/v1/git/project-1.git' },
+      { name: 'tau', url: `https://api.tau.new/v1/git/${exampleProjectId('project-1')}.git` },
+      { name: 'tau', url: `https://api.tau.new/v1/git/${exampleProjectId('project-1')}.git` },
     ]);
     expect(registerRemoteProject).toHaveBeenCalledOnce();
-    expect(registerRemoteProject).toHaveBeenCalledWith('project-1');
+    expect(registerRemoteProject).toHaveBeenCalledWith(exampleProjectId('project-1'));
     expect(await port.listRemotes()).toStrictEqual(before);
   });
 
@@ -6962,12 +7013,16 @@ describe('connecting a remote', () => {
           );
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async () => filesystem,
     });
 
     await expect(
-      run(actors.remote.probe, { projectId: 'project-1', kind: 'git', url: 'https://github.com/gone/project.git' }),
+      run(actors.remote.probe, {
+        projectId: exampleProjectId('project-1'),
+        kind: 'git',
+        url: 'https://github.com/gone/project.git',
+      }),
     ).rejects.toThrow('This remote has no repository at this address for your account.');
     expect(await port.listRemotes()).toStrictEqual(before);
   });
@@ -6995,7 +7050,7 @@ describe('connecting a remote', () => {
           return [];
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async () => filesystem,
       registerRemoteProject,
     });
@@ -7008,12 +7063,12 @@ describe('connecting a remote', () => {
     await run(actors.remote.authorize, { kind: 'tau', url: 'https://api.tau.new/v1/git/project-1.git' });
     expect(registered).toEqual([]);
     await run(actors.remote.validate, { remote: 'tau', url: 'https://api.tau.new/v1/git/project-1.git' });
-    expect(registered).toEqual(['project-1']);
+    expect(registered).toEqual([exampleProjectId('project-1')]);
     expect(listed).toEqual(['origin', 'tau', 'tau']);
 
     /* Registered: a reconnect lists once and sends no PUT. */
     await run(actors.remote.validate, { remote: 'tau', url: 'https://api.tau.new/v1/git/project-1.git' });
-    expect(registered).toEqual(['project-1']);
+    expect(registered).toEqual([exampleProjectId('project-1')]);
     expect(listed).toEqual(['origin', 'tau', 'tau', 'tau']);
   });
 
@@ -7041,7 +7096,7 @@ describe('connecting a remote', () => {
           throw new RevisionPortError('REMOTE_NOT_FOUND', 'No repository here yet.');
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async () => filesystem,
       registerRemoteProject,
     });
@@ -7068,7 +7123,7 @@ describe('connecting a remote', () => {
           throw new RevisionPortError('REMOTE_NOT_FOUND', 'This project was deleted.', { status: 410 });
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async () => filesystem,
       registerRemoteProject,
     });
@@ -7139,7 +7194,7 @@ describe('the revision stream subscription (W5b; RV-W5b F3, F5, F9)', () => {
     const actors = createRevisionActors({
       identity: testIdentity,
       port: { init: vi.fn(async () => undefined) } as unknown as RevisionPort,
-      projectId: 'p',
+      projectId: exampleProjectId('p'),
       filesystem: () => {
         throw new Error('unused');
       },
@@ -7151,7 +7206,7 @@ describe('the revision stream subscription (W5b; RV-W5b F3, F5, F9)', () => {
         };
       },
     });
-    const actor = createActor(actors.sync.remoteMoves, { input: { projectId: 'p' } });
+    const actor = createActor(actors.sync.remoteMoves, { input: { projectId: exampleProjectId('p') } });
     actor.start();
     return { actors, actor, streams };
   };
@@ -7249,7 +7304,7 @@ describe('the revision stream subscription (W5b; RV-W5b F3, F5, F9)', () => {
           return { refs: [] };
         },
       },
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => context.filesystem,
       remoteMoves: (_input, handlers) => {
         stream = handlers;
@@ -7260,7 +7315,7 @@ describe('the revision stream subscription (W5b; RV-W5b F3, F5, F9)', () => {
     const pulls: Array<Promise<unknown>> = [];
     const host = createActor(
       createMachine({
-        invoke: { id: 'moves', src: actors.sync.remoteMoves, input: { projectId: 'project-1' } },
+        invoke: { id: 'moves', src: actors.sync.remoteMoves, input: { projectId: exampleProjectId('project-1') } },
         on: {
           remoteMoved: (_, enq) => {
             enq(() => {
@@ -7407,7 +7462,7 @@ describe('opening before large objects arrive', () => {
     const actors = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async () => filesystem,
       onLargeObjects: (report) => reports.push(report),
     });
@@ -7480,7 +7535,7 @@ describe('opening before large objects arrive', () => {
     const actors = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async () => filesystem,
       onLargeObjects: (report) => reports.push(report),
     });
@@ -7539,7 +7594,7 @@ describe('opening before large objects arrive', () => {
     const actors = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async () => filesystem,
       onLargeObjects: (report) => reports.push(report),
     });
@@ -7562,7 +7617,7 @@ describe('opening before large objects arrive', () => {
       const part = new TextEncoder().encode('solid part\n'.repeat(4096));
       const { pointer, bytes: pointerBytes } = lfsPointerFor(part);
       const gate = Promise.withResolvers<void>();
-      const harness = await nativeHarness('project-1', 'tau-revision-effects-store-');
+      const harness = await nativeHarness(exampleProjectId('project-1'), 'tau-revision-effects-store-');
       roots.push(harness.root);
       const real = harness.port;
       await real.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
@@ -7601,7 +7656,7 @@ describe('opening before large objects arrive', () => {
       const actors = createRevisionActors({
         identity: testIdentity,
         port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: async () => filesystem,
         onLargeObjects: (report) => reports.push(report),
       });
@@ -7631,7 +7686,7 @@ describe('opening before large objects arrive', () => {
       const reports: LargeObjectsReport[] = [];
       const part = new TextEncoder().encode('solid part\n'.repeat(4096));
       const { pointer } = lfsPointerFor(part);
-      const harness = await nativeHarness('project-1', 'tau-revision-effects-unstored-');
+      const harness = await nativeHarness(exampleProjectId('project-1'), 'tau-revision-effects-unstored-');
       roots.push(harness.root);
       const real = harness.port;
       await real.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
@@ -7675,7 +7730,7 @@ describe('opening before large objects arrive', () => {
       const actors = createRevisionActors({
         identity: testIdentity,
         port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: async () => filesystem,
         onLargeObjects: (report) => reports.push(report),
       });
@@ -7764,7 +7819,7 @@ describe('opening before large objects arrive', () => {
     const actors = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async () => filesystem,
       onLargeObjects: (report) => reports.push(report),
     });
@@ -7867,7 +7922,11 @@ describe('opening before large objects arrive', () => {
       expectedHead: undefined,
       head: revisionId(other.commitId),
     });
-    await run(project.actors.branch.applySwitch, { projectId: 'project-1', branch: 'other', checkoutId: undefined });
+    await run(project.actors.branch.applySwitch, {
+      projectId: exampleProjectId('project-1'),
+      branch: 'other',
+      checkoutId: undefined,
+    });
     await vi.waitFor(() => {
       expect(project.reports.at(-1)?.facet).toBeUndefined();
     });
@@ -8336,7 +8395,7 @@ for (const actorSet of actorSets) {
       const racing = createRevisionActors({
         port: racingPort,
         identity: testIdentity,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: actorFilesystem,
       });
 
@@ -8355,7 +8414,7 @@ for (const actorSet of actorSets) {
       const reopened = createRevisionActors({
         port,
         identity: testIdentity,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: actorFilesystem,
       });
 

@@ -32,7 +32,7 @@ import type { GitHttpBackendFixture, GitHttpBackendOptions } from '#test/git-htt
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
 import { writeNodeExecutable } from '#test/script-executable.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 /* Tau's block, so a cut adds a line for each file over the threshold (D16). */
@@ -97,7 +97,9 @@ const fetchedProject = async (
     repositoryPath: clonePath,
     tauCredential,
     ...(options.cloneGit === undefined ? {} : { gitExecutable: await options.cloneGit(root) }),
-    ...(options.checkouts === true ? { checkouts: { projectId: 'lazy', directory: join(root, 'checkouts') } } : {}),
+    ...(options.checkouts === true
+      ? { checkouts: { projectId: exampleProjectId('lazy'), directory: join(root, 'checkouts') } }
+      : {}),
     ...(options.remoteCredential === undefined ? {} : { remoteCredential: () => options.remoteCredential?.(mirror) }),
   });
   await clone.init({ author });
@@ -272,7 +274,7 @@ process.exit(result.status ?? 1);
     const { clone, head, pointer, olderPointer } = await fetchedProject();
     const place: Checkout = {
       id: exampleCheckoutId('live'),
-      projectId: 'p1',
+      projectId: exampleProjectId('p1'),
       root: '/p1',
       kind: 'live',
       branch: revisionBranchName('main'),

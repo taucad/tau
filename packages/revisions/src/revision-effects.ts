@@ -121,11 +121,15 @@ import type {
   BranchCheckActorInput,
   BranchCheckActorOutput,
   BranchFailureCode,
+  BranchMergeActorInput,
   BranchMergeActorOutput,
+  BranchRenameActorInput,
   BranchRenameActorOutput,
 } from '#branch.machine.js';
 import type {
+  AddCheckoutActorInput,
   AddCheckoutActorOutput,
+  ListCheckoutsActorInput,
   CheckoutsActors,
   ListCheckoutsActorOutput,
   RemoveCheckoutActorInput,
@@ -136,7 +140,7 @@ import { chatIdOfRef, chatRefName, chatRefPrefix, projectChats } from '#chat-ref
 import { chatIdsOfNames, parseChatName } from '#chat-name.js';
 import type { ChatName } from '#chat-name.js';
 import { parseLeasedRunName, turnIdSchema } from '@taucad/project-core/chat-history-id';
-import type { ChatId, CheckoutId, LeasedRunName, TurnId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId, LeasedRunName, ProjectId, TurnId } from '#revision-ids.types.js';
 import { LfsQuotaError } from '#lfs-client.js';
 import {
   cleanLargeObjects,
@@ -156,6 +160,7 @@ import type {
   PublishPushActorInput,
   PublishPushActorOutput,
   PublishTagActorInput,
+  PublishVersionsActorInput,
   PublishVersionsActorOutput,
 } from '#publish.machine.js';
 import type { PublishPublicationActorInput, PublishPublicationActorOutput } from '#publish.types.js';
@@ -165,6 +170,7 @@ import type {
   RemoteAuthorizeActorInput,
   RemoteInitialSyncActorInput,
   RemoteInitialSyncActorOutput,
+  RemoteReadActorInput,
   RemoteReadActorOutput,
   RemoteReadStorageActorInput,
   RemoteValidateActorInput,
@@ -219,6 +225,7 @@ import type {
   SyncPushActorInput,
   SyncPushActorOutput,
   SyncReadPendingActorInput,
+  SyncReadRemoteActorInput,
   SyncReadRemoteActorOutput,
   SyncRemoteMovesActorInput,
   SyncWritePendingActorInput,
@@ -368,6 +375,10 @@ export type TurnFinalizedEvent = Readonly<{
   turnId: TurnId;
   runId: LeasedRunName;
   chatId: ChatId;
+  /*
+   * Text, not a `ProjectId`: a Node host writes this event into the chat's durable log, where an earlier build's
+   * record keeps the project as that build named it, and nothing reads it back (OQ-B6).
+   */
   projectId: string;
   checkoutId: CheckoutId | undefined;
   /** Absent when the turn changed nothing, so nothing was minted (I5). */
@@ -472,7 +483,7 @@ export const writePublishTag = async (
  */
 export const describeTurnSettlement = async (
   port: RevisionPort,
-  projectId: string,
+  projectId: ProjectId,
   settlement: TurnSettlement,
 ): Promise<TurnFinalizedEvent> => {
   const record =
@@ -6708,7 +6719,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     },
 
     checkouts: {
-      listCheckouts: fromAuthorityPromise<ListCheckoutsActorOutput, Readonly<{ projectId: string }>>(async () => {
+      listCheckouts: fromAuthorityPromise<ListCheckoutsActorOutput, ListCheckoutsActorInput>(async () => {
         await ensureStore();
         const leases = await readLeases();
         const places = await listPlaces();
@@ -6721,10 +6732,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         };
       }),
 
-      addCheckout: fromAuthorityPromise<
-        AddCheckoutActorOutput,
-        Readonly<{ projectId: string; branch: string; from: string }>
-      >(async ({ input }) => {
+      addCheckout: fromAuthorityPromise<AddCheckoutActorOutput, AddCheckoutActorInput>(async ({ input }) => {
         refuseReservedName(input.branch);
         /* Opening a branch that exists proposes no name: one git made is opened whatever `git branch` would make. */
         const named = branchNameOf(input.branch);
@@ -6877,10 +6885,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
        * touches neither `<current>` nor its checkout (A22, AC14). The conflict
        * terms travel in `jj:trees`, so the graph alone says what collided.
        */
-      merge: fromAuthorityPromise<
-        BranchMergeActorOutput,
-        Readonly<{ projectId: string; branch: string; into: string }>
-      >(async ({ input }) => {
+      merge: fromAuthorityPromise<BranchMergeActorOutput, BranchMergeActorInput>(async ({ input }) => {
         /* The moved checkout is named so its actor re-heads at once; the registry is re-read on `branchMerged`. */
         const outcome = await mergeBranches({ ...input, undone: 'refuse' });
         if (outcome.status === 'conflicted') {
@@ -6904,10 +6909,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
        * record are its branch's, and a remote keeps the old name because no
        * push removes a ref (rule 19). Renamed anyway, the checkout sat on a
        * branch with no revision and the remote held both names. */
-      rename: fromAuthorityPromise<
-        BranchRenameActorOutput,
-        Readonly<{ projectId: string; branch: string; name: string }>
-      >(async ({ input }) => {
+      rename: fromAuthorityPromise<BranchRenameActorOutput, BranchRenameActorInput>(async ({ input }) => {
         refuseReservedName(input.name);
         const name = proposedBranchNameOf(input.name);
         const branch = branchNameOf(input.branch);
@@ -7198,7 +7200,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     remote: {
       /* Git's own remotes list is the record (D29). One remote is exposed; the
        * list can hold several and a later program can show them (A23). */
-      readRemote: fromAuthorityPromise<RemoteReadActorOutput, Readonly<{ projectId: string }>>(async () => {
+      readRemote: fromAuthorityPromise<RemoteReadActorOutput, RemoteReadActorInput>(async () => {
         await ensureStore();
         const [remote] = await port.listRemotes();
         return { remote };
@@ -7457,28 +7459,26 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     publish: {
       /* The versions a project already has, the revision about to get one, and
        * the leases for the push, the tag's by its `v<number>` name. */
-      listVersions: fromAuthorityPromise<PublishVersionsActorOutput, Readonly<{ projectId: string; branch: string }>>(
-        async ({ input }) => {
-          await ensureStore();
-          const remote = await publishRemote();
-          const [tags, head, expected, advertised] = await Promise.all([
-            port.listTags(),
-            port.readRef(input.branch),
-            port.readRef(remoteTrackingRef(remote, `refs/heads/${input.branch}`)),
-            /* The tag leases (P38). A remote that cannot be reached answers
+      listVersions: fromAuthorityPromise<PublishVersionsActorOutput, PublishVersionsActorInput>(async ({ input }) => {
+        await ensureStore();
+        const remote = await publishRemote();
+        const [tags, head, expected, advertised] = await Promise.all([
+          port.listTags(),
+          port.readRef(input.branch),
+          port.readRef(remoteTrackingRef(remote, `refs/heads/${input.branch}`)),
+          /* The tag leases (P38). A remote that cannot be reached answers
                nothing, which leases "must not exist" — a re-publish is then
                refused with a sentence rather than forced over whatever is
                there. */
-            port.listRemoteRefs(remote).catch(() => []),
-          ]);
-          const remoteTags = Object.fromEntries(
-            advertised
-              .filter((ref) => ref.name.startsWith('refs/tags/'))
-              .map((ref) => [ref.name.slice('refs/tags/'.length), String(ref.head)]),
-          );
-          return { tags, revisionId: head, expected, remoteTags };
-        },
-      ),
+          port.listRemoteRefs(remote).catch(() => []),
+        ]);
+        const remoteTags = Object.fromEntries(
+          advertised
+            .filter((ref) => ref.name.startsWith('refs/tags/'))
+            .map((ref) => [ref.name.slice('refs/tags/'.length), String(ref.head)]),
+        );
+        return { tags, revisionId: head, expected, remoteTags };
+      }),
 
       /* W6's tag members, on a revision that already exists. */
       createTag: fromAuthorityPromise<RevisionTag, PublishTagActorInput>(async ({ input }) => {
@@ -7550,7 +7550,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
 
       /* Git's own remotes list again — reading a record twice is not a second
        * model, and `remote.machine` does not announce a *rehydrated* remote. */
-      readRemote: fromAuthorityPromise<SyncReadRemoteActorOutput, Readonly<{ projectId: string }>>(async () => {
+      readRemote: fromAuthorityPromise<SyncReadRemoteActorOutput, SyncReadRemoteActorInput>(async () => {
         await ensureStore();
         const [[remote], head] = await Promise.all([port.listRemotes(), port.readHead()]);
         return {

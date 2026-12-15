@@ -48,7 +48,8 @@ export function ChatWorkedFold({ summary, children, elapsed, trailing }: ChatWor
           role='region'
           aria-label='Working narrative'
           data-slot='chat-block-stack'
-          className={cn(chatBlockStackClassName, 'mt-0.5 ml-1.5 border-l pl-3')}
+          /* 8 px below the line, the stack's gap, as an opened line's rows stand (`activityContainerClassName`). */
+          className={cn(chatBlockStackClassName, 'mt-2 ml-1.5 border-l pl-3')}
         >
           {children}
         </div>

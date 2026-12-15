@@ -31,10 +31,11 @@ export function ActivityRowBoundary({ children }: { readonly children: React.Rea
 }
 
 /**
- * The surface an opened activity line reveals: the group's rows, or a thought's text. It ends at its own box: the
- * stack's gap, not a margin, keeps the next block away.
+ * The surface an opened activity line reveals: the group's rows, or a thought's text. It stands 8 px below its line,
+ * the block stack's gap (`chatBlockStackClassName`), so an opened line sits as far from what it reveals as prose sits
+ * from the line. It ends at its own box: the stack's gap, not a margin, keeps the next block away.
  */
-export const activityContainerClassName = 'mt-0.5 overflow-hidden rounded-lg border bg-background';
+export const activityContainerClassName = 'mt-2 overflow-hidden rounded-lg border bg-background';
 
 /**
  * One transcript row's fixed box (`chatRowClassName`), marked `data-slot='chat-row'`: the activity line, the thought

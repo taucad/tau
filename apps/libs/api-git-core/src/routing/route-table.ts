@@ -1,3 +1,4 @@
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { and, eq, gt, isNull, lte, min, or, sql, count } from 'drizzle-orm';
 import type { DatabaseType } from '@taucad/api-database';
 import { gitRouteFreeze, projectGitRoute } from '@taucad/api-database/schema';
@@ -44,7 +45,7 @@ const liveFreeze = (row: FreezeRow | undefined, now: Date): Omit<RepositoryRoute
  */
 export const readRoute = async (
   database: DatabaseType,
-  projectId: string,
+  projectId: ProjectId,
   now: Date = new Date(),
 ): Promise<RepositoryRoute> => {
   const [own, global] = await Promise.all([
@@ -96,7 +97,7 @@ export const readRoute = async (
 export const freezeRoute = async (
   database: DatabaseType,
   args: {
-    projectId: string;
+    projectId: ProjectId;
     migrationId: string;
     forMilliseconds: number;
     now?: Date;
@@ -157,7 +158,7 @@ export const freezeRoute = async (
  */
 export const unfreezeRoute = async (
   database: DatabaseType,
-  args: { projectId: string; migrationId: string },
+  args: { projectId: ProjectId; migrationId: string },
 ): Promise<boolean> => {
   const lifted = await database
     .update(projectGitRoute)
@@ -178,7 +179,7 @@ export const unfreezeRoute = async (
 export const switchRoute = async (
   database: DatabaseType,
   args: {
-    projectId: string;
+    projectId: ProjectId;
     migrationId: string;
     store: RepositoryStoreName;
     now?: Date;

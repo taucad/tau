@@ -1,4 +1,5 @@
 /* oxlint-disable new-cap -- NestJS's Logger is a class the module instantiates once */
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import process from 'node:process';
@@ -29,7 +30,7 @@ export type InFlightRegistry = {
    * @param projectId - The repository's project.
    * @returns The release; calling it twice is harmless.
    */
-  register(projectId: string): Promise<() => void>;
+  register(projectId: ProjectId): Promise<() => void>;
   /**
    * How many live requests, on one repository or on any, registered at or before `before`.
    *
@@ -37,7 +38,7 @@ export type InFlightRegistry = {
    * @param before - The freeze's start.
    * @returns The count.
    */
-  countRegisteredBefore(scope: { projectId?: string }, before: Date): Promise<number>;
+  countRegisteredBefore(scope: { projectId?: ProjectId }, before: Date): Promise<number>;
 };
 
 /**
@@ -50,7 +51,7 @@ export type InFlightRegistry = {
 export const drainInFlight = async (
   registry: InFlightRegistry,
   args: {
-    projectId?: string;
+    projectId?: ProjectId;
     before: Date;
     timeoutMilliseconds?: number;
     pollMilliseconds?: number;
@@ -74,7 +75,7 @@ export const drainInFlight = async (
 
 /** One process's registry. Used by the unit suites, and by a guard with no Redis. */
 export class MemoryInFlightRegistry implements InFlightRegistry {
-  readonly #entries = new Map<number, { projectId: string; registeredAt: number }>();
+  readonly #entries = new Map<number, { projectId: ProjectId; registeredAt: number }>();
   #sequence = 0;
 
   /** Requests registered now. */
@@ -82,7 +83,7 @@ export class MemoryInFlightRegistry implements InFlightRegistry {
     return this.#entries.size;
   }
 
-  public async register(projectId: string): Promise<() => void> {
+  public async register(projectId: ProjectId): Promise<() => void> {
     this.#sequence += 1;
     const id = this.#sequence;
     this.#entries.set(id, { projectId, registeredAt: Date.now() });
@@ -91,7 +92,7 @@ export class MemoryInFlightRegistry implements InFlightRegistry {
     };
   }
 
-  public async countRegisteredBefore(scope: { projectId?: string }, before: Date): Promise<number> {
+  public async countRegisteredBefore(scope: { projectId?: ProjectId }, before: Date): Promise<number> {
     let found = 0;
     for (const entry of this.#entries.values()) {
       if (
@@ -150,7 +151,7 @@ export class RedisInFlightRegistry implements InFlightRegistry {
     this.#expiryMilliseconds = options.expiryMilliseconds ?? 15_000;
   }
 
-  public async register(projectId: string): Promise<() => void> {
+  public async register(projectId: ProjectId): Promise<() => void> {
     this.#sequence += 1;
     const member = `${this.#instanceId}:${String(this.#sequence)}:${String(Date.now())}`;
     const projectKey = this.#projectKey(projectId);
@@ -178,7 +179,7 @@ export class RedisInFlightRegistry implements InFlightRegistry {
     };
   }
 
-  public async countRegisteredBefore(scope: { projectId?: string }, before: Date): Promise<number> {
+  public async countRegisteredBefore(scope: { projectId?: ProjectId }, before: Date): Promise<number> {
     const key = scope.projectId === undefined ? this.#allKey() : this.#projectKey(scope.projectId);
     const now = Date.now();
     const results = await this.#client
@@ -201,7 +202,7 @@ export class RedisInFlightRegistry implements InFlightRegistry {
     this.#stopHeartbeat();
   }
 
-  #projectKey(projectId: string): string {
+  #projectKey(projectId: ProjectId): string {
     return `${this.#keyPrefix}:project:${projectId}`;
   }
 

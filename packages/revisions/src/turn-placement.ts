@@ -34,7 +34,7 @@ import type {
 } from '#revision-effects.js';
 import { selectTurnAnnouncement } from '#turn.machine.js';
 import type { TurnAnnouncement, TurnFailureCode } from '#turn.machine.js';
-import type { TurnAttemptKey } from '#turn.types.js';
+import type { LeasedAttemptKey, TurnAttemptKey } from '#turn.types.js';
 import type { RevisionId } from '#algorithms/index.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
@@ -65,7 +65,7 @@ type Placement<Tools> = Readonly<{
   root: string;
   tools: Tools;
 }>;
-type Held = Readonly<{ key: TurnAttemptKey; checkoutId: CheckoutId }>;
+type Held = Readonly<{ key: LeasedAttemptKey; checkoutId: CheckoutId }>;
 type Fact =
   | Readonly<{ kind: 'changed'; key: TurnAttemptKey; checkoutId: CheckoutId }>
   | Readonly<{ kind: 'settled'; key: TurnAttemptKey; row: SettlementRow }>
@@ -318,7 +318,7 @@ type Revocable = Readonly<{
 
 type ToolEntry<Tools> = Readonly<{ placement: Omit<Placement<Tools>, 'tools'>; tools: Tools; revocable: Revocable }>;
 
-const attemptIdOf = (key: TurnAttemptKey): string => `${key.runId}/${String(key.attempt)}`;
+const attemptIdOf = (key: Pick<TurnAttemptKey, 'runId' | 'attempt'>): string => `${key.runId}/${String(key.attempt)}`;
 
 const toolPortRevoked = (): Error =>
   Object.assign(new Error('This turn has ended, so its files can no longer be changed. Nothing was written.'), {

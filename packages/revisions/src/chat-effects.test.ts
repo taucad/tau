@@ -130,8 +130,9 @@ describe('chat recovery cancellation', () => {
 });
 
 describe('chat recording', () => {
-  /* A directory under `.tau/chats` whose name is not a chat id names no chat: it is set aside, and every other chat records. */
-  it('records no chat for a directory whose name is not a chat id', async () => {
+  /* A directory is recorded under the name it has, a chat id or the name an earlier build gave its chat; one whose name
+   * git cannot carry as a ref stays on disk, unrecorded, with a warning, and every other chat records. */
+  it('records a chat an earlier build named, and none whose name git cannot carry as a ref', async () => {
     const root = await mkdtemp(join(tmpdir(), 'tau-chat-record-'));
     roots.push(root);
     const filesystem = new NodeFsProvider(root);
@@ -139,6 +140,8 @@ describe('chat recording', () => {
     await filesystem.writeFile('.tau/chats/chat-1/chat.json', '{"name":"Kept"}');
     await filesystem.mkdir('.tau/chats/not a chat', { recursive: true });
     await filesystem.writeFile('.tau/chats/not a chat/chat.json', '{"name":"Set aside"}');
+    await filesystem.mkdir('.tau/chats/chat+1', { recursive: true });
+    await filesystem.writeFile('.tau/chats/chat+1/chat.json', '{"name":"Older"}');
     const effects = createChatEffects({
       port: createIsomorphicGitRevisionPort({ filesystem }),
       recordsFileSystem: async () => filesystem,
@@ -151,9 +154,14 @@ describe('chat recording', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       const outcomes = await effects.recordChats(true, 'origin');
-      expect(outcomes.map((outcome) => outcome.name)).toEqual(['refs/tau/chats/chat-1']);
+      expect(outcomes.map((outcome) => outcome.name).toSorted()).toEqual([
+        'refs/tau/chats/chat+1',
+        'refs/tau/chats/chat-1',
+      ]);
+      expect(outcomes.every((outcome) => outcome.status !== 'rejected')).toBe(true);
       expect(warn).toHaveBeenCalledOnce();
-      expect(String(warn.mock.calls[0]?.[0])).toContain('not a chat');
+      expect(String(warn.mock.calls[0]?.[0])).toContain('.tau/chats/not a chat has a name git cannot carry');
+      expect(await filesystem.exists('.tau/chats/not a chat/chat.json')).toBe(true);
     } finally {
       warn.mockRestore();
     }

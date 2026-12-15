@@ -955,7 +955,9 @@ describe('a turn lease', () => {
      * records, and a directory read has no order of its own. */
     expect(second.leaseIds).toEqual(['run-2', 'run-1']);
     /* The other attempt holding the checkout, announced as `leaseHeld` (RM-R16). */
-    expect(second.held).toEqual([{ runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 1 }]);
+    expect(second.held).toEqual([
+      { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 1 },
+    ]);
     expect(JSON.parse(await filesystem.readFile('.tau/runs/run-2.json', 'utf8'))).toMatchObject({
       runId: 'run-2',
       turnId: exampleTurnId('turn-2'),
@@ -1068,9 +1070,12 @@ describe('execution custody in turn records', () => {
 
   it.each([
     ['chatId', '../chat-1'],
-    ['chatId', 'chat 1'],
+    ['chatId', String.raw`chat\1`],
+    ['chatId', '..'],
+    ['chatId', ''],
+    ['chatId', 7],
     ['turnId', ''],
-  ])('should block a lease whose %s %j is not its kind rather than read its checkout as free', async (field, value) => {
+  ])('should block a lease whose %s %j is malformed rather than read its checkout as free', async (field, value) => {
     const { actors, filesystem } = await fixture();
     await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live') });
     const corrupt = JSON.stringify({ ...key, checkoutId: exampleCheckoutId('live'), startedAt: 1, [field]: value });
@@ -1079,6 +1084,64 @@ describe('execution custody in turn records', () => {
     await expect(actors.turns.retire(key)).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
     expect(await filesystem.readFile(recordPath, 'utf8')).toBe(corrupt);
   });
+
+  /* Before ID2c the agent host took any one path segment as a chat id, so a lease a crashed run left can name its chat
+   * that way. The record is read as written: it holds its checkout, and a save elsewhere is not refused over it. */
+  it.each(['my chat@1', 'chat+1', 'café'])(
+    'should read a lease whose chat %j an earlier build named as holding its checkout',
+    async (chatName) => {
+      const { port, actors, filesystem } = await fixture({
+        'main.ts': 'export const size = 1;\n',
+      });
+      await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
+      const legacy = {
+        runId: 'run-legacy',
+        turnId: exampleTurnId('turn-legacy'),
+        chatId: chatName,
+        attempt: 0,
+      };
+      await filesystem.mkdir('.tau/runs', { recursive: true });
+      await filesystem.writeFile(
+        '.tau/runs/run-legacy.json',
+        JSON.stringify({
+          ...legacy,
+          checkoutId: exampleCheckoutId('linked-1'),
+          startedAt: 1,
+        }),
+      );
+      const save = async (): Promise<Readonly<Record<string, unknown>>> => {
+        const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
+          checkoutId: exampleCheckoutId('live'),
+          trigger: 'save',
+        });
+        return run<Readonly<Record<string, unknown>>>(actors.checkout.writeRevision, {
+          checkoutId: exampleCheckoutId('live'),
+          cutId: cut.cutId,
+          treeId: cut.treeId,
+          parents: [],
+          trigger: 'save',
+          leaseIds: [],
+        });
+      };
+
+      expect(await actors.turns.leases()).toEqual([
+        { ...legacy, checkoutId: exampleCheckoutId('linked-1'), startedAt: 1 },
+      ]);
+      expect(await save()).toMatchObject({ status: 'written' });
+
+      await filesystem.writeFile(
+        '.tau/runs/run-legacy.json',
+        JSON.stringify({
+          ...legacy,
+          checkoutId: exampleCheckoutId('live'),
+          startedAt: 1,
+        }),
+      );
+      await filesystem.writeFile('main.ts', 'export const size = 2;\n');
+      expect(await save()).toEqual({ status: 'held', heldBy: legacy });
+    },
+    30_000,
+  );
 
   it('should block corrupt JSON and retain valid legacy attempt and head normalization', async () => {
     const { actors, filesystem } = await fixture();
@@ -1333,7 +1396,10 @@ describe('settling a turn', () => {
       treeId: cut.treeId,
       parents: [],
       trigger: 'turn',
-      turn: { key: { runId: 'run-2', turnId: exampleTurnId('turn-2'), chatId: exampleChatId('chat-2'), attempt: 1 }, turnCut: 'result' },
+      turn: {
+        key: { runId: 'run-2', turnId: exampleTurnId('turn-2'), chatId: exampleChatId('chat-2'), attempt: 1 },
+        turnCut: 'result',
+      },
       /* `writeLease` puts the minting turn's own run first; a second chat
        * holding the same checkout must not cost the revision its attribution. */
       leaseIds: ['run-2', 'run-1'],

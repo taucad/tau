@@ -35,7 +35,7 @@ import type { AnyActorRef, AnyEventObject, EnqueueObject, SnapshotFrom } from 'x
 import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionPortErrorCode } from '#revision-port.js';
-import type { TurnAttemptKey, TurnCut, TurnLease } from '#turn.types.js';
+import type { LeasedAttemptKey, TurnAttemptKey, TurnCut, TurnLease } from '#turn.types.js';
 import type { ChatId, CheckoutId, RevisionId, TurnId } from '#revision-ids.types.js';
 
 /**
@@ -239,7 +239,7 @@ export type TurnWriteLeaseActorOutput = Readonly<{
   lease: TurnLease;
   leaseIds: readonly string[];
   /** Other attempts' records on the checkout, which the root announces as `leaseHeld` (RM-R16). */
-  held: readonly TurnAttemptKey[];
+  held: readonly LeasedAttemptKey[];
 }>;
 
 /** Input of the injected `retireLease` actor: drop the record only if it names this attempt (RM-S14). @public */

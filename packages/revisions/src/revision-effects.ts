@@ -132,6 +132,8 @@ import type {
 } from '#checkouts.machine.js';
 import { chatProjectionConcurrency, settleBounded } from '#chat-projection-pool.js';
 import { chatIdOfRef, chatRefName, chatRefPrefix, projectChats } from '#chat-ref.js';
+import { chatIdsOfNames, parseChatName } from '#chat-name.js';
+import type { ChatName } from '#chat-name.js';
 import { LfsQuotaError } from '#lfs-client.js';
 import {
   cleanLargeObjects,
@@ -274,7 +276,7 @@ import type {
   TurnWriteLeaseActorInput,
   TurnWriteLeaseActorOutput,
 } from '#turn.machine.js';
-import type { TurnAttemptKey, TurnCutOf, TurnLease as TurnLeaseRecord } from '#turn.types.js';
+import type { LeasedAttemptKey, TurnAttemptKey, TurnCutOf, TurnLease as TurnLeaseRecord } from '#turn.types.js';
 
 import type { RevisionActorsOptions, RevisionFileSystem, UseCheckoutFileSystem } from '#revision-effects.types.js';
 import { coveredByIgnoreListing } from '#git-ignore.js';
@@ -291,7 +293,6 @@ import {
 } from '#compare-record.js';
 import type { CompareObservation, CompareReading, CompareRecord } from '#compare-record.js';
 import { turnIdSchema } from '@taucad/project-core/chat-history-id';
-import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
 import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
@@ -672,11 +673,12 @@ export type CheckoutsReconnected = Readonly<{
 }>;
 
 /**
- * Exact current attempt and opaque native execution identity, supplied only by the trusted host.
+ * Exact current attempt and opaque native execution identity, supplied only by the trusted host. The attempt is named as
+ * its lease record names it, so a host can release an execution a record from an earlier build holds.
  *
  * @public
  */
-export type TurnExecutionInput = Readonly<{ key: TurnAttemptKey; executionId: string }>;
+export type TurnExecutionInput = Readonly<{ key: LeasedAttemptKey; executionId: string }>;
 
 /** The durable result of a trusted host execution hold or release. @public */
 export type TurnExecutionAnswer =
@@ -987,22 +989,24 @@ const nonEmptyString = (value: unknown): value is string => typeof value === 'st
 
 /*
  * A lease record's ids, each parsed as its kind. A head that is not a revision id, a checkout that is not a checkout
- * id, or a chat or turn that is not its kind makes the record malformed, like any other field: the listing refuses
- * rather than reading the checkout as free (I7).
+ * id, or a turn that is not a turn id makes the record malformed, like any other field: the listing refuses rather
+ * than reading the checkout as free (I7). The chat is read as an earlier build wrote it (`parseChatName`): before ID2c
+ * a chat was named by any single path segment, and a lease a crashed run left under such a name still holds its
+ * checkout. Only a chat that is no path segment at all is malformed.
  */
 const parseLeaseIds = (
   stored: Readonly<{ headRevisionId: unknown; checkoutId: unknown; chatId: unknown; turnId: unknown }>,
 ): Pick<TurnLease, 'checkoutId' | 'chatId' | 'turnId' | 'headRevisionId'> | undefined => {
   const head = stored.headRevisionId === undefined ? undefined : revisionIdSchema.safeParse(stored.headRevisionId);
   const checkout = checkoutIdSchema.safeParse(stored.checkoutId);
-  const chat = chatIdSchema.safeParse(stored.chatId);
+  const chat = parseChatName(stored.chatId);
   const turn = turnIdSchema.safeParse(stored.turnId);
-  if (head?.success === false || !checkout.success || !chat.success || !turn.success) {
+  if (head?.success === false || !checkout.success || chat === undefined || !turn.success) {
     return undefined;
   }
   return {
     checkoutId: checkout.data,
-    chatId: chat.data,
+    chatId: chat,
     turnId: turn.data,
     ...(head === undefined ? {} : { headRevisionId: head.data }),
   };
@@ -4762,7 +4766,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return leases.find((lease) => lease.runId === runId);
   };
   /* Legacy retirement keeps its attempt-zero compatibility; new holds require exact identity. */
-  const namesAttempt = (record: TurnLease, key: TurnAttemptKey): boolean =>
+  const namesAttempt = (record: TurnLease, key: LeasedAttemptKey): boolean =>
     (record.attempt === 0 || record.attempt === key.attempt) &&
     record.turnId === key.turnId &&
     record.chatId === key.chatId;
@@ -4873,7 +4877,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
 
   /* Attempts whose completion began in this root: a hold can no longer slip in behind their settlement (I7). */
   const closingAttempts = new Set<string>();
-  const closingIdOf = (key: TurnAttemptKey): string => JSON.stringify([key.chatId, key.turnId, key.runId, key.attempt]);
+  const closingIdOf = (key: LeasedAttemptKey): string =>
+    JSON.stringify([key.chatId, key.turnId, key.runId, key.attempt]);
   const closeExecutions = async (key: TurnAttemptKey): Promise<'closed' | 'held' | 'unavailable'> => {
     /* Answered in one synchronous step, so no hold can land between the check and the closing mark. */
     const known = knownExecutions.get(key.runId);
@@ -6489,7 +6494,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
             lease,
             leaseIds: [input.key.runId, ...others.map((other) => other.runId)],
             held: others.map(
-              (other): TurnAttemptKey => ({
+              (other): LeasedAttemptKey => ({
                 chatId: other.chatId,
                 turnId: other.turnId,
                 runId: other.runId,
@@ -8294,7 +8299,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
               recordTasks.push(async (): Promise<SyncRefOutcome> => {
                 /* Every chat whose files changed is announced, a conflicted record
                  * included: its segments were written (RV-W7 #5). */
-                const written: ChatId[] = [];
+                const written: ChatName[] = [];
                 try {
                   const projected = await projectChats({
                     ...context,
@@ -8319,7 +8324,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
                   /* A chat written before a stop is on disk: it is announced, since a later pull finds it current
                    * and announces nothing (SP2h review). */
                   if (written.length > 0) {
-                    options.onChatsProjected?.(written);
+                    options.onChatsProjected?.(chatIdsOfNames(written));
                   }
                 }
               });

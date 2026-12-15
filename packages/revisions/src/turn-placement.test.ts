@@ -42,7 +42,12 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(async (root) => rm(root, { recursive: true, force: true })));
 });
 
-const key: TurnAttemptKey = { chatId: exampleChatId('chat-1'), turnId: exampleTurnId('turn-1'), runId: 'run-1', attempt: 1 };
+const key: TurnAttemptKey = {
+  chatId: exampleChatId('chat-1'),
+  turnId: exampleTurnId('turn-1'),
+  runId: 'run-1',
+  attempt: 1,
+};
 
 type Project = Readonly<{
   filesystem: RevisionFileSystem;
@@ -806,7 +811,12 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       ),
     );
     const { placement } = project.open();
-    const second: TurnAttemptKey = { chatId: exampleChatId('chat-2'), turnId: exampleTurnId('turn-2'), runId: 'run-2', attempt: 1 };
+    const second: TurnAttemptKey = {
+      chatId: exampleChatId('chat-2'),
+      turnId: exampleTurnId('turn-2'),
+      runId: 'run-2',
+      attempt: 1,
+    };
 
     const answers = await Promise.all([
       placement.admit({ requestId: 'admit:run-1:1', key }),
@@ -1461,7 +1471,12 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
         startedAt: 1,
       }),
     );
-    const legacy = { chatId: exampleChatId('chat-1'), turnId: exampleTurnId('turn-legacy'), runId: 'run-legacy', attempt: 0 };
+    const legacy = {
+      chatId: exampleChatId('chat-1'),
+      turnId: exampleTurnId('turn-legacy'),
+      runId: 'run-legacy',
+      attempt: 0,
+    };
 
     expect(await a.placement.reconcile({ requestId: 'reconcile:1', chatId: exampleChatId('chat-1') })).toMatchObject({
       held: [{ key: legacy, checkoutId }],
@@ -1480,6 +1495,64 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     });
     a.revisions.actor.send({ type: 'cut', requestId: 'save:1', trigger: 'save', checkoutId, leaseIds: [] });
     expect(await minted).toBe('save:1');
+  });
+
+  /* A lease a crashed run left before chat ids had a format (ID2c) names its chat as that build did: it still holds its
+   * checkout, and no other chat's reconcile, placement or save fails over it (program rule, I7). */
+  it('should hold a checkout under a lease naming its chat as an earlier build did, and still place other turns', async () => {
+    const project = await createProject();
+    const a = project.open();
+    await waitFor(a.revisions.actor, (snapshot) => snapshot.context.registrySettled);
+    const checkoutId = a.revisions.actor.getSnapshot().context.liveCheckoutId ?? exampleCheckoutId('live');
+    await project.filesystem.mkdir('.tau/runs', { recursive: true });
+    await project.filesystem.writeFile(
+      '.tau/runs/run-legacy.json',
+      JSON.stringify({
+        runId: 'run-legacy',
+        turnId: 'turn-legacy',
+        chatId: 'my chat@1',
+        checkoutId,
+        startedAt: 1,
+      }),
+    );
+    const legacy = {
+      chatId: 'my chat@1',
+      turnId: 'turn-legacy',
+      runId: 'run-legacy',
+      attempt: 0,
+    };
+
+    expect(await a.placement.reconcile({ requestId: 'reconcile:1' })).toMatchObject({
+      status: 'applied',
+      held: [{ key: legacy, checkoutId }],
+    });
+    expect(
+      await a.placement.reconcile({
+        requestId: 'reconcile:2',
+        chatId: exampleChatId('chat-1'),
+      }),
+    ).toMatchObject({
+      status: 'applied',
+      held: [],
+    });
+    await project.filesystem.writeFile('main.ts', 'export const edited = true;\n');
+    const answered = new Promise<string>((resolve) => {
+      a.revisions.actor.on('revisionMinted', (event) => {
+        resolve(event.requestId ?? '');
+      });
+      a.revisions.actor.on('nothingToSave', (event) => {
+        resolve(`nothingToSave ${JSON.stringify(event.heldBy)}`);
+      });
+    });
+    a.revisions.actor.send({
+      type: 'cut',
+      requestId: 'save:1',
+      trigger: 'save',
+      checkoutId,
+      leaseIds: [],
+    });
+    expect(await answered).toBe(`nothingToSave ${JSON.stringify(legacy)}`);
+    expect(await a.placement.admit({ requestId: 'admit:run-1:1', key })).toMatchObject({ status: 'applied' });
   });
 
   /* TS-Q5: a record written before W5 whose run has no row settles as the run's current attempt. */

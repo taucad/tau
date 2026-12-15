@@ -40,7 +40,7 @@ import type { SyncFacet, SyncPushOutcome, VersionRenumbering } from '#sync.types
 import type { CheckoutRecord, ConflictRecord, RevisionGitOperation, RevisionPortErrorCode } from '#revision-port.js';
 import { turnMachine } from '#turn.machine.js';
 import type { TurnFailureCode, TurnOutcome, TurnSettlement } from '#turn.machine.js';
-import type { TurnAttemptKey, TurnCutOf } from '#turn.types.js';
+import type { LeasedAttemptKey, TurnAttemptKey, TurnCutOf } from '#turn.types.js';
 import type {
   RevisionStatusProjection,
   RevisionBranchFacet,
@@ -187,7 +187,7 @@ export type ProjectRevisionsMachineEvent =
       branch: string | undefined;
     }> &
       CutAnswerFields)
-  | (Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }> & CutAnswerFields)
+  | (Readonly<{ type: 'nothingToSave'; heldBy?: LeasedAttemptKey; waitFor?: RevisionGitOperation }> & CutAnswerFields)
   | (Readonly<{
       type: 'cutFailed';
       reason: string;
@@ -203,7 +203,7 @@ export type ProjectRevisionsMachineEvent =
       checkoutId: CheckoutId | undefined;
       leaseIds: readonly string[];
       /** Other attempts' records on the checkout, each announced as `leaseHeld` (RM-R16). */
-      held?: readonly TurnAttemptKey[];
+      held?: readonly LeasedAttemptKey[];
     }> &
       TurnAnswer)
   | (Readonly<{
@@ -318,7 +318,7 @@ export type ProjectRevisionsMachineEmitted =
       branch: string | undefined;
     }> &
       CutAnswerFields)
-  | (Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }> & CutAnswerFields)
+  | (Readonly<{ type: 'nothingToSave'; heldBy?: LeasedAttemptKey; waitFor?: RevisionGitOperation }> & CutAnswerFields)
   | (Readonly<{
       type: 'cutFailed';
       reason: string;
@@ -375,7 +375,11 @@ export type ProjectRevisionsMachineEmitted =
       reason: string;
     }>
   /* A lease held a checkout another request wanted (RM-R16). */
-  | Readonly<{ type: 'leaseHeld'; key: TurnAttemptKey; checkoutId: CheckoutId }>
+  | Readonly<{
+      type: 'leaseHeld';
+      key: LeasedAttemptKey;
+      checkoutId: CheckoutId;
+    }>
   | Readonly<{
       type: 'switchResolved';
       requestId: string;

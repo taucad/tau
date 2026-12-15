@@ -37,6 +37,8 @@ import { isHostLocalRef, refPatternIsHostLocal } from '#remotes.js';
 import { startGitHttpBackend } from '#test/git-http-backend.js';
 import type { RevisionId } from '#algorithms/index.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { legacyChatNameSchema } from '#chat-name.js';
+import type { ChatName } from '#chat-name.js';
 import { exampleChatId } from '#test/example-ids.js';
 import type { RevisionPort } from '#revision-port.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
@@ -84,14 +86,18 @@ const nativeHarness = async (): Promise<Harness> => {
 const writeChatFiles = async (
   checkout: FileSystemProvider,
   files: Readonly<Record<string, string>>,
-  id = chatId,
+  id: ChatName = chatId,
 ): Promise<void> => {
   await Promise.all(
     Object.entries(files).map(async ([path, content]) => checkout.writeFile(`${chatRecordsPath(id)}/${path}`, content)),
   );
 };
 
-const readChatFile = async (checkout: FileSystemProvider, path: string, id = chatId): Promise<string | undefined> => {
+const readChatFile = async (
+  checkout: FileSystemProvider,
+  path: string,
+  id: ChatName = chatId,
+): Promise<string | undefined> => {
   try {
     return await checkout.readFile(`${chatRecordsPath(id)}/${path}`, 'utf8');
   } catch {
@@ -132,11 +138,12 @@ describe('chat ref naming', () => {
     expect(chatIdOfRef('refs/tau/evidence/abc')).toBeUndefined();
   });
 
-  /* Git admits ref names a chat id refuses; such a ref names no chat, so it is set aside and every other ref reads. */
-  it('reads no chat from a chat ref whose name is not a chat id', () => {
-    expect(chatIdOfRef('refs/tau/chats/chat@one')).toBeUndefined();
-    expect(chatIdOfRef('refs/remotes/tau/tau/chats/chat+one')).toBeUndefined();
-    expect(chatIdOfRef(`refs/tau/chats/${'c'.repeat(129)}`)).toBeUndefined();
+  /* Git admits ref names a chat id refuses, and an earlier build named chats so: such a ref is read by the name it carries. */
+  it('reads the name an earlier build gave its chat from a chat ref that is no chat id', () => {
+    expect(chatIdOfRef('refs/tau/chats/chat@one')).toBe(legacyChatNameSchema.parse('chat@one'));
+    expect(chatIdOfRef('refs/remotes/tau/tau/chats/chat+one')).toBe(legacyChatNameSchema.parse('chat+one'));
+    expect(chatIdOfRef(`refs/tau/chats/${'c'.repeat(129)}`)).toBe(legacyChatNameSchema.parse('c'.repeat(129)));
+    expect(chatIdOfRef('refs/tau/chats/nested/chat')).toBeUndefined();
   });
 
   /* What the projection writes, and what the registry says about it: the watch
@@ -353,6 +360,44 @@ describe.each([
         refs: [{ name: `refs/remotes/tau/tau/chats/${chatId}`, head: head! }],
       }),
     ).toEqual([]);
+  });
+
+  /* Before ID2c a chat could be named by any one path segment: such a chat is still recorded, and projected on another
+   * device under the name it has, so it is not lost there (program rule). */
+  it.runIf(enabled)('records, and projects on another device, a chat an earlier build named', async () => {
+    const legacy = legacyChatNameSchema.parse('chat@one+café');
+    await writeChatFiles(harness.checkout, { 'chat.json': '{"name":"Older"}', 'events.jsonl': '{"s":0}\n' }, legacy);
+    const written = await writeChatRef({
+      port: harness.port,
+      filesystem: harness.checkout,
+      deviceId: 'device-a',
+      chatId: legacy,
+      syncChats: true,
+      ...recordedBy(actorId),
+      now,
+    });
+    expect(written.status).toBe('updated');
+    expect(await harness.port.readRef('refs/tau/chats/chat@one+café')).toBe(written.head);
+
+    const target = await createMemoryProvider();
+    const told: ChatName[] = [];
+    const projected = await projectChats({
+      port: harness.port,
+      filesystem: target,
+      deviceId: 'device-b',
+      refs: [
+        {
+          name: 'refs/remotes/tau/tau/chats/chat@one+café',
+          head: written.head!,
+        },
+      ],
+      onWritten: (id) => told.push(id),
+    });
+
+    expect(projected).toEqual([legacy]);
+    expect(told).toEqual([legacy]);
+    expect(await readChatFile(target, 'chat.json', legacy)).toBe('{"name":"Older"}');
+    expect(await readChatFile(target, chatSegmentPath('device-a'), legacy)).toBe('{"s":0}\n');
   });
 
   /*

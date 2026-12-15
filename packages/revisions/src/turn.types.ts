@@ -1,4 +1,5 @@
 import type { RevisionId } from '#algorithms/index.js';
+import type { ChatName } from '#chat-name.js';
 import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
 /**
  * The attempt a turn event addresses, and the record its lease leaves on disk.
@@ -18,6 +19,15 @@ import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
  * @public
  */
 export type TurnAttemptKey = Readonly<{ chatId: ChatId; turnId: TurnId; runId: string; attempt: number }>;
+
+/**
+ * The attempt a lease record names (`TurnLease`): a {@link TurnAttemptKey} whose chat is read as the record names it, a
+ * chat id or the legacy name an earlier build wrote. Where an attempt is found from a record rather than from a live
+ * turn: the lease that holds a checkout, a hold reconciliation reports, an execution the host releases.
+ *
+ * @public
+ */
+export type LeasedAttemptKey = Readonly<Omit<TurnAttemptKey, 'chatId'> & { chatId: ChatName }>;
 
 /** Whether a turn's revision is the dirty base its placement found, or its result (RM-R9). @public */
 export type TurnCut = 'base' | 'result';
@@ -44,7 +54,11 @@ export type TurnCutOf = Readonly<{
 export type TurnLease = Readonly<{
   runId: string;
   turnId: TurnId;
-  chatId: ChatId;
+  /**
+   * The chat, as the record names it: a chat id, or the legacy name an earlier build wrote (a run left by a crashed
+   * build from before chat ids had a format), which still holds its checkout.
+   */
+  chatId: ChatName;
   checkoutId: CheckoutId;
   /** The run's attempt; `0` on a record written before W5 (W8 TS-Q5). */
   attempt: number;

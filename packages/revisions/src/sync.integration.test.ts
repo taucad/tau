@@ -961,6 +961,79 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
     }
   }, 180_000);
 
+  /* A chat an earlier build named by a path segment a chat id refuses (before ID2c) is pushed, and projected on the
+   * other device, like any chat: nothing an earlier build wrote is lost there (program rule). Only chat ids are
+   * announced, since no page opens the other. */
+  it('row 7b: a chat an earlier build named reaches the other device, and only chat ids are announced', async () => {
+    const remoteRoot = await temporaryRoot('remote-legacy-chat');
+    const remote = await startGitHttpBackend({ root: remoteRoot });
+    const legacyChat = 'chat+old';
+    try {
+      const one = await device({
+        leg,
+        label: 'a-legacy-chat',
+        remoteUrl: remote.url,
+        files: {
+          'bracket.scad': 'cube([9, 9, 9]);\n',
+          [`${chatRecordsPath(chatId)}/chat.json`]: '{"name":"Current"}\n',
+          [`${chatRecordsPath(chatId)}/events.jsonl`]: '{"type":"current"}\n',
+          [`${chatRecordsPath(legacyChat)}/chat.json`]: '{"name":"Older"}\n',
+          [`${chatRecordsPath(legacyChat)}/events.jsonl`]: '{"type":"older"}\n',
+        },
+      });
+      const head = await record({
+        device: one,
+        files: { 'bracket.scad': 'cube([9, 9, 9]);\n' },
+        summary: 'Old chat',
+      });
+      const source = one.scheduler();
+      source.start();
+      source.send({
+        type: 'revisionMinted',
+        checkoutId: exampleCheckoutId('live'),
+        trigger: 'save',
+        revisionId: revisionId(head),
+        branch: 'main',
+      });
+      await vi.waitFor(
+        () => {
+          expect(selectSyncFacet(source.getSnapshot()).state).toBe('backedUp');
+        },
+        { timeout: 30_000 },
+      );
+      source.stop();
+      expect(await remote.git(['rev-parse', `refs/tau/chats/${legacyChat}`])).toMatch(/^[\da-f]{40}$/u);
+
+      const projectedChats: string[][] = [];
+      const two = await device({
+        leg,
+        label: 'b-legacy-chat',
+        remoteUrl: remote.url,
+        onChatsProjected: (chatIds) => projectedChats.push([...chatIds]),
+      });
+      const fetched = await fetchRecords(two.actors);
+
+      expect(fetched.records).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            name: chatRefName(chatId),
+            status: 'updated',
+          }),
+          expect.objectContaining({
+            name: `refs/tau/chats/${legacyChat}`,
+            status: 'updated',
+          }),
+        ]),
+      );
+      expect(await two.filesystem.readFile(`${chatRecordsPath(legacyChat)}/chat.json`, 'utf8')).toBe(
+        '{"name":"Older"}\n',
+      );
+      expect(projectedChats.flat()).toEqual([chatId]);
+    } finally {
+      await remote.close();
+    }
+  }, 180_000);
+
   it('row 8: a fresh device discovers remote branches and can switch to their exact tree', async () => {
     const remoteRoot = await temporaryRoot('remote-branches');
     const remote = await startGitHttpBackend({ root: remoteRoot });

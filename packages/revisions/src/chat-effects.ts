@@ -21,8 +21,9 @@ import type {
   RevisionPushSession,
 } from '#revision-port.js';
 import type { SyncRefOutcome } from '#sync.types.js';
-import { chatIdSchema } from '@taucad/project-core/chat-id';
-import type { ChatId } from '@taucad/project-core/chat-id';
+import { chatIdsOfNames, parseChatName } from '#chat-name.js';
+import type { ChatName } from '#chat-name.js';
+import { revisionBranchNameSchema } from '#revision-authority.js';
 import type { RevisionActorsOptions, RevisionFileSystem } from '#revision-effects.types.js';
 
 /**
@@ -111,7 +112,7 @@ export const createChatEffects = (
   ) => readonly SyncRefOutcome[];
   replayRejectedChat: (
     input: Readonly<{
-      chatId: ChatId;
+      chatId: ChatName;
       name: string;
       remote: string;
       repositoryUrl?: string;
@@ -186,13 +187,17 @@ export const createChatEffects = (
         return [];
       }
     })();
-    /* A directory whose name is not a chat id is no chat: it is set aside, unrecorded, and every other chat records. */
-    const chats = entries.flatMap((entry): ChatId[] => {
-      const parsed = chatIdSchema.safeParse(entry);
-      if (parsed.success) {
-        return [parsed.data];
+    /* A directory is recorded under the name it has: a chat id, or the legacy name an earlier build gave its chat. One
+     * whose name git cannot carry as a ref (`my chat@1`) stays here, unrecorded, with a warning, and every other chat
+     * records; offering it would refuse every push of it forever. */
+    const chats = entries.flatMap((entry): ChatName[] => {
+      const name = parseChatName(entry);
+      if (name !== undefined && revisionBranchNameSchema.safeParse(entry).success) {
+        return [name];
       }
-      console.warn(`[revisions] .tau/chats/${entry} is not named by a chat id; it is not recorded.`);
+      console.warn(
+        `[revisions] .tau/chats/${entry} has a name git cannot carry as a chat ref; it is kept but not recorded.`,
+      );
       return [];
     });
     return Promise.all(
@@ -427,7 +432,7 @@ export const createChatEffects = (
    */
   const replayRejectedChat = async (
     input: Readonly<{
-      chatId: ChatId;
+      chatId: ChatName;
       name: string;
       remote: string;
       repositoryUrl?: string;
@@ -461,13 +466,13 @@ export const createChatEffects = (
     input.signal?.throwIfAborted();
     const fetched = await port.fetch({ remote: input.remote, refs: [input.name], signal: input.signal });
     input.signal?.throwIfAborted();
-    const written: ChatId[] = [];
+    const written: ChatName[] = [];
     try {
       await projectChats({ ...context, refs: fetched.refs, onWritten: (id) => written.push(id) });
     } finally {
       /* A conflicted record still wrote its segments (RV-W7 #5). */
       if (written.length > 0) {
-        onChatsProjected?.(written);
+        onChatsProjected?.(chatIdsOfNames(written));
       }
     }
     const remoteHead = await port.readRef(remoteTrackingRef(input.remote, input.name));

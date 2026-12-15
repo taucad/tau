@@ -32,8 +32,8 @@ import { attachmentExtensions } from '@taucad/utils/attachment-media';
 import { chatProjectionConcurrency, settleBounded } from '#chat-projection-pool.js';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import type { FileSystemProvider } from '@taucad/filesystem';
-import { chatIdSchema } from '@taucad/project-core/chat-id';
-import type { ChatId } from '@taucad/project-core/chat-id';
+import { parseChatName } from '#chat-name.js';
+import type { ChatName } from '#chat-name.js';
 import type { RevisionId, RevisionTreeInput } from '#algorithms/index.js';
 import { equalBytes } from '#object-hash.js';
 
@@ -46,7 +46,7 @@ import type { RevisionPort, RevisionPushRef } from '#revision-port.js';
 export const chatRecordsPath = (chatId: string): string => `.tau/chats/${chatId}`;
 
 /** The ref that carries one chat between hosts. @public */
-export const chatRefName = (chatId: ChatId): string => `refs/tau/chats/${chatId}`;
+export const chatRefName = (chatId: ChatName): string => `refs/tau/chats/${chatId}`;
 
 /** The namespace every chat ref lives in, as a `listRefs` prefix. @public */
 export const chatRefPrefix = 'refs/tau/chats';
@@ -124,17 +124,17 @@ const isChatTreePath = (path: string): boolean =>
  * (`remoteTrackingRef`), so the projection has to read both spellings from the
  * one place that knows the shape.
  *
- * The ref's last segment is parsed as a chat id: a ref under the chat prefix whose name is not one (git admits names a
- * chat id refuses) names no chat, so it is set aside, unread and unwritten, and every other chat ref still reads.
+ * The ref's last segment is read as a chat name (`parseChatName`): a chat id, or the legacy name an earlier build gave
+ * its chat before chat ids had a format (`refs/tau/chats/chat@1`). Git admits no ref whose last segment is not one, so
+ * every chat ref an earlier build wrote is still recorded, pushed, replayed and projected.
  *
  * @param ref - A fully-qualified ref name.
- * @returns The chat id, or `undefined` when the ref names no chat.
+ * @returns The chat's name, or `undefined` when the ref is not a chat ref.
  * @public
  */
-export const chatIdOfRef = (ref: string): ChatId | undefined => {
+export const chatIdOfRef = (ref: string): ChatName | undefined => {
   const match = /^refs\/(?:remotes\/[^/]+\/tau|tau)\/chats\/(?<chatId>[^/]+)$/u.exec(ref);
-  const parsed = chatIdSchema.safeParse(match?.groups?.['chatId']);
-  return parsed.success ? parsed.data : undefined;
+  return match === null ? undefined : parseChatName(match.groups?.['chatId']);
 };
 
 /** How one chat-ref write ended. @public */
@@ -153,7 +153,7 @@ export type ChatRefWriteStatus =
 
 /** One chat-ref write's outcome. @public */
 export type ChatRefWriteResult = Readonly<{
-  chatId: ChatId;
+  chatId: ChatName;
   ref: string;
   status: ChatRefWriteStatus;
   /** What the ref names now: the new commit, or what refused the write. */
@@ -198,7 +198,7 @@ export type ChatRefContext = Readonly<{
 /** Input for {@link writeChatRef}. @public */
 export type WriteChatRefInput = ChatRefContext &
   Readonly<{
-    chatId: ChatId;
+    chatId: ChatName;
     /**
      * The project's *Sync chats* answer.
      *
@@ -244,9 +244,9 @@ export type ProjectChatsInput = ChatRefContext &
     signal?: AbortSignal;
     /**
      * Told of each chat whose bytes on disk changed, as it changes — also for
-     * one whose record then conflicts, whose segments were still written (CH1).
+     * one whose record then conflicts, whose segments were still written (CH1). A chat is named as its ref names it.
      */
-    onWritten?: (chatId: ChatId) => void;
+    onWritten?: (chatId: ChatName) => void;
     /**
      * When the pull read the remote's refs, before it listed them, on this device's clock: every chat it projects that
      * holds another device's segment records the pull ({@link pullRecordAfter}). Absent, nothing is recorded.
@@ -336,7 +336,7 @@ const removeEntry = async (filesystem: FileSystemProvider, path: string): Promis
  * @param chatId - The chat whose record carries `purgedAt`.
  * @returns Whether anything was removed.
  */
-const removePurgedChatBytes = async (filesystem: FileSystemProvider, chatId: ChatId): Promise<boolean> => {
+const removePurgedChatBytes = async (filesystem: FileSystemProvider, chatId: ChatName): Promise<boolean> => {
   const directory = chatRecordsPath(chatId);
   const names = await readdirOrEmpty(filesystem, directory);
   const leftovers = names.filter((name) => name !== chatRecordFileName);
@@ -359,7 +359,7 @@ const removePurgedChatBytes = async (filesystem: FileSystemProvider, chatId: Cha
  * @param input - The chat and the device whose spelling to use.
  * @returns Path/bytes pairs, or an empty list when the chat has no records yet.
  */
-const localChatEntries = async (input: ChatRefContext & Readonly<{ chatId: ChatId }>): Promise<ChatTreeEntries> => {
+const localChatEntries = async (input: ChatRefContext & Readonly<{ chatId: ChatName }>): Promise<ChatTreeEntries> => {
   const directory = chatRecordsPath(input.chatId);
   const record = await readFileOrUndefined(input.filesystem, `${directory}/${chatRecordFileName}`);
   if (record !== undefined && isPurgedRecord(record)) {
@@ -1011,11 +1011,14 @@ export const pullRecordAfter = (prior: string, at: number, segments: readonly st
  * `events.jsonl`, the file its agent host appends to, and overwriting that
  * with a tree's copy would truncate a live log.
  *
+ * A chat ref named by the legacy name an earlier build gave its chat is projected like any other: its bytes are kept
+ * on every device, though no current chat is named by it.
+ *
  * @param input - The refs a fetch wrote, and where to project them.
- * @returns The chat ids whose records changed on disk.
+ * @returns The chats whose records changed on disk, by the names their refs carry.
  * @public
  */
-export const projectChats = async (input: ProjectChatsInput): Promise<readonly ChatId[]> => {
+export const projectChats = async (input: ProjectChatsInput): Promise<readonly ChatName[]> => {
   const projected = await settleBounded(input.refs, chatProjectionConcurrency, async (ref) => {
     const chatId = chatIdOfRef(ref.name);
     if (chatId === undefined) {
@@ -1109,7 +1112,7 @@ export const projectChats = async (input: ProjectChatsInput): Promise<readonly C
  * @returns The record's UTF-8 text, or `undefined` when the chat has none.
  * @public
  */
-export const readChatRecord = async (filesystem: FileSystemProvider, chatId: ChatId): Promise<string | undefined> => {
+export const readChatRecord = async (filesystem: FileSystemProvider, chatId: ChatName): Promise<string | undefined> => {
   const bytes = await readFileOrUndefined(filesystem, `${chatRecordsPath(chatId)}/${chatRecordFileName}`);
   return bytes === undefined ? undefined : textDecoder.decode(bytes);
 };

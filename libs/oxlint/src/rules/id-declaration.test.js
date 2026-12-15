@@ -591,6 +591,12 @@ describe('id-declaration', () => {
           name: 'a format changed by a transform, which is no longer a format',
         },
         {
+          code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type ProjectId = Id<'ProjectId'>; export const projectIdSchema: IdSchema<ProjectId> = idSchema(opaqueIdFormat({ noun: 'p', maxLength: 9 }).transform((value) => value.trim()).refine((value) => value !== 'p'));",
+          filename: owner,
+          errors: [{ messageId: 'schemaShape' }],
+          name: 'a refinement over a transformed format, which narrows no format',
+        },
+        {
           code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type ProjectId = Id<'ProjectId'>; export const projectIdSchema: IdSchema<ProjectId> = idSchema(z.string().regex(/^p/u));",
           filename: owner,
           errors: [{ messageId: 'schemaShape' }],

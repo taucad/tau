@@ -1168,6 +1168,22 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
     f.actor.stop();
   });
 
+  it('should keep the GPU’s issues for the field on screen until another kind of rendering', async () => {
+    const f = await onField();
+    const issue = { message: 'too slow', code: 'RESOURCE_LIMIT', severity: 'warning' } as const;
+    f.actor.send({ type: 'gpuIssuesReported', issues: [issue] });
+    expect(f.actor.getSnapshot().context.gpuIssues).toEqual([issue]);
+    f.runtime.emitRendered({
+      ...f.runtime.rendering,
+      hash: 'sphere-11',
+      artifact: { mimeType: 'model/vnd.tau.field+json', content: sphere(11) },
+    });
+    expect(f.actor.getSnapshot().context.gpuIssues).toEqual([issue]);
+    f.runtime.emitRendered(f.runtime.rendering);
+    expect(f.actor.getSnapshot().context.gpuIssues).toEqual([]);
+    f.actor.stop();
+  });
+
   it('should end a drag that was not committed without rendering the committed values again', async () => {
     const f = await onField();
     f.actor.send({ type: 'scrubParameters', parameters: { radius: 12 } });

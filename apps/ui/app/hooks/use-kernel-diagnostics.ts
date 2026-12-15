@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useSelector } from '@xstate/react';
 import type { AnyActorRef } from 'xstate';
 import type { IssueSeverity } from '@taucad/runtime';
@@ -8,6 +8,9 @@ import type { EditorDocumentSession } from '@taucad/editor-ui/lib/editor-documen
 import type { EditorDiagnostic } from '@taucad/editor-ui/lib/editor-diagnostics';
 
 const kernelOwner = 'kernel';
+/** The GPU's verdict on a field module, beside the kernel's (blueprint section 4.5). */
+const gpuOwner = 'gpu';
+const noIssues: readonly KernelIssue[] = [];
 
 type KernelIssue = Readonly<{
   message: string;
@@ -44,16 +47,16 @@ function positionAt(text: string, offset: number): { line: number; column: numbe
   return { line: line.length, column: (line.at(-1)?.length ?? 0) + 1 };
 }
 
-/** Keep diagnostics for every source file, including files with no mounted editor. */
-export function useKernelDiagnostics(options: {
-  cadActor: AnyActorRef | undefined;
-  session: EditorDocumentSession | undefined;
-}): void {
-  const { cadActor, session } = options;
+/**
+ * Publish one owner's issues, keyed by entry path, as editor diagnostics on each issue's file, and clear the files the
+ * owner no longer names.
+ */
+function usePublishedIssues(
+  owner: string,
+  issues: ReadonlyMap<string, readonly KernelIssue[]>,
+  session: EditorDocumentSession | undefined,
+): void {
   const previousUris = useRef(new Set<string>());
-  const issues = useSelector(cadActor, (state): Map<string, KernelIssue[]> => {
-    return (state?.context.kernelIssues as Map<string, KernelIssue[]> | undefined) ?? new Map<string, KernelIssue[]>();
-  });
 
   useEffect(() => {
     if (!session) {
@@ -94,11 +97,11 @@ export function useKernelDiagnostics(options: {
               to: Math.max(from, to),
               message: issue.message,
               severity: severityOf(issue.severity),
-              source: 'kernel',
+              source: owner,
             };
           });
           current.add(document.uri);
-          session.diagnostics.set(document.uri, kernelOwner, diagnostics);
+          session.diagnostics.set(document.uri, owner, diagnostics);
         }),
       );
       // oxlint-disable-next-line @typescript-eslint/no-unnecessary-condition -- cleanup can happen while materialization awaits.
@@ -107,7 +110,7 @@ export function useKernelDiagnostics(options: {
       }
       for (const uri of previousUris.current) {
         if (!current.has(uri)) {
-          session.diagnostics.set(uri, kernelOwner, []);
+          session.diagnostics.set(uri, owner, []);
         }
       }
       previousUris.current = current;
@@ -116,7 +119,29 @@ export function useKernelDiagnostics(options: {
     return () => {
       active = false;
     };
-  }, [issues, session]);
+  }, [owner, issues, session]);
+}
+
+/** Keep diagnostics for every source file, including files with no mounted editor. */
+export function useKernelDiagnostics(options: {
+  cadActor: AnyActorRef | undefined;
+  session: EditorDocumentSession | undefined;
+}): void {
+  const { cadActor, session } = options;
+  const issues = useSelector(cadActor, (state): Map<string, KernelIssue[]> => {
+    return (state?.context.kernelIssues as Map<string, KernelIssue[]> | undefined) ?? new Map<string, KernelIssue[]>();
+  });
+  usePublishedIssues(kernelOwner, issues, session);
+  const entryPath = useSelector(cadActor, (state) => state?.context.entryPath as string | undefined);
+  const gpuIssues = useSelector(
+    cadActor,
+    (state) => (state?.context.gpuIssues as readonly KernelIssue[] | undefined) ?? noIssues,
+  );
+  const gpuByEntry = useMemo(
+    () => new Map(entryPath === undefined ? [] : [[entryPath, gpuIssues]]),
+    [entryPath, gpuIssues],
+  );
+  usePublishedIssues(gpuOwner, gpuByEntry, session);
 
   useEffect(() => {
     if (!session || !cadActor) {

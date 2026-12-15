@@ -14,7 +14,7 @@ import { useSelector } from '@xstate/react';
 import { memo, useEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { FileEntry } from '@taucad/types';
 import { asKnownArtifact } from '@taucad/runtime';
-import type { Evaluation, Rendering, RuntimeDocument, ViewSubscription } from '@taucad/runtime';
+import type { Evaluation, KernelIssue, Rendering, RuntimeDocument, ViewSubscription } from '@taucad/runtime';
 import { canonicalJson } from '@taucad/utils/hash';
 import type { IDockviewPanelHeaderProps } from 'dockview-react';
 import { Box, FileX, FolderOpen, PlayCircle } from 'lucide-react';
@@ -70,6 +70,21 @@ import { ExactMeasurementProvider } from '@taucad/viewer/graphics/three/react/ex
 import type { ExactOccurrenceDistanceRequest } from '@taucad/viewer/graphics/three/react/exact-measurement';
 import { measureExactOccurrenceDistance } from '#workers/measurement-exact.client.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
+
+/** The viewer's report of a field module's GPU issues. */
+type FieldGpuReport = Parameters<NonNullable<React.ComponentProps<typeof CadViewer>['onFieldGpuIssues']>>[0];
+type FieldGpuIssue = FieldGpuReport['issues'][number];
+
+/** A field module's GPU issue as a unit issue, on the author's file and line when the viewer located it. */
+const toGpuKernelIssue = (issue: FieldGpuIssue): KernelIssue => ({
+  message: issue.message,
+  code: issue.code,
+  severity: issue.severity,
+  type: 'compilation',
+  ...(issue.file === undefined || issue.line === undefined
+    ? {}
+    : { location: { fileName: issue.file, startLineNumber: issue.line, startColumn: 1 } }),
+});
 
 const emptyViewerPreviewSnapshot: ReadonlyMap<string, PartThumbnailState> = new Map();
 
@@ -876,6 +891,13 @@ const ViewerContent = memo(function ({
   const viewFields = useViewerViewFieldCommands(viewFieldTarget({ profile, viewId, entryPath, isProjectOpening }));
   const waitFailure = useViewerWaitFailure(wait);
   const cadRef = useCad();
+  // The GPU's verdict on a field module joins the unit's issues under their own owner (blueprint section 4.5).
+  const reportFieldGpuIssues = useCallback(
+    (report: FieldGpuReport) => {
+      cadRef?.send({ type: 'gpuIssuesReported', issues: report.issues.map(toGpuKernelIssue) });
+    },
+    [cadRef],
+  );
   // Lines this pane shows; the unit's default view computes edges only while some pane shows them. A pane without its
   // graphics yet shows none (`undefined`).
   const enableLines = useOptionalGraphicsSelector((state) => state.context.enableLines, undefined);
@@ -1312,6 +1334,7 @@ const ViewerContent = memo(function ({
               eventSource={eventSource}
               gizmoContainer={gizmoContainer}
               onModelComponentSecondaryPointerCandidate={onComponentSecondaryPointerCandidate}
+              onFieldGpuIssues={reportFieldGpuIssues}
               cameraInput={cameraInput}
               gizmoStyle={gizmoStyle}
             />

@@ -129,7 +129,14 @@ describe('revision verbs', () => {
   it('reads a turn base cut as the person’s and leaves the result the agent’s', async () => {
     const port = await openPort();
     await port.setHead(revisionBranchName('main'));
-    const turn = { runId: 'run-1', attempt: 1, turnId: exampleTurnId('u1'), capture: 'turn', via: 'browser', createdAt } as const;
+    const turn = {
+      runId: 'run-1',
+      attempt: 1,
+      turnId: exampleTurnId('u1'),
+      capture: 'turn',
+      via: 'browser',
+      createdAt,
+    } as const;
     const ada = { kind: 'user', id: 'ada' } as const;
     const base = await port.writeRevision({
       parents: [],

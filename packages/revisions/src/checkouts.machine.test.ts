@@ -115,7 +115,12 @@ const toReady = async (harness: Harness, options?: Readonly<{ checkouts?: readon
   await flush();
 };
 
-const keyOf = (runId: string): TurnAttemptKey => ({ chatId: exampleChatId('chat-1'), turnId: exampleTurnId('turn-1'), runId, attempt: 1 });
+const keyOf = (runId: string): TurnAttemptKey => ({
+  chatId: exampleChatId('chat-1'),
+  turnId: exampleTurnId('turn-1'),
+  runId,
+  attempt: 1,
+});
 
 const types = (events: ReadonlyArray<{ type: string }>): readonly string[] => events.map((event) => event.type);
 

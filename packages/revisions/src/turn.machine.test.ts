@@ -60,7 +60,12 @@ import type { CheckoutId } from '#revision-ids.types.js';
  *     function, and the subpath exports exactly one machine value
  */
 
-const key: TurnAttemptKey = { chatId: exampleChatId('chat-1'), turnId: exampleTurnId('turn-1'), runId: 'run-1', attempt: 0 };
+const key: TurnAttemptKey = {
+  chatId: exampleChatId('chat-1'),
+  turnId: exampleTurnId('turn-1'),
+  runId: 'run-1',
+  attempt: 0,
+};
 
 /** Let every queued microtask and the actor's promise handlers run. */
 const flush = async (): Promise<void> => {
@@ -210,7 +215,12 @@ describe('turnMachine', () => {
 
   it('should name the admitting run in the pre-mint provenance when another chat holds a lease', async () => {
     const harness = start();
-    const other: TurnAttemptKey = { chatId: exampleChatId('chat-2'), turnId: exampleTurnId('turn-9'), runId: 'run-2', attempt: 0 };
+    const other: TurnAttemptKey = {
+      chatId: exampleChatId('chat-2'),
+      turnId: exampleTurnId('turn-9'),
+      runId: 'run-2',
+      attempt: 0,
+    };
 
     await toHeld(harness, { dirty: true, leaseIds: ['run-1', 'run-2'] });
 
@@ -327,7 +337,9 @@ describe('turnMachine', () => {
     actor.send({ type: 'revisionMinted', requestId: lastCutId(harness), revisionId: revisionId('rev-base') });
 
     expect(actor.getSnapshot().matches('capturing')).toBe(true);
-    expect(promises.inputsFor('capture')).toEqual([{ checkoutId: exampleCheckoutId('checkout-1'), turnId: exampleTurnId('turn-1') }]);
+    expect(promises.inputsFor('capture')).toEqual([
+      { checkoutId: exampleCheckoutId('checkout-1'), turnId: exampleTurnId('turn-1') },
+    ]);
     /* The placement is reported once, after the base (RM-S14). */
     expect(harness.parent.events.filter((event) => event.type === 'turnPlaced')).toEqual([
       {

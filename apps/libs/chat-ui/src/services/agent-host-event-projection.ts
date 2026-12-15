@@ -809,6 +809,15 @@ export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSe
       /* A stored revision or tree id that is not one drops only that field: the card still shows the settled turn. */
       const revision = event.revisionId === undefined ? undefined : revisionIdSchema.safeParse(event.revisionId);
       const tree = event.treeId === undefined ? undefined : treeIdSchema.safeParse(event.treeId);
+      const unreadable = [
+        ...(revision?.success === false ? ['revisionId'] : []),
+        ...(tree?.success === false ? ['treeId'] : []),
+      ];
+      if (unreadable.length > 0) {
+        console.warn(
+          `[chat] A settled turn names a ${unreadable.join(' and ')} this build does not read; it is dropped from the turn.`,
+        );
+      }
       return {
         type: 'turn.finalized',
         turnId: event.turnId,

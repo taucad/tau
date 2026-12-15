@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { agentHostIdSchema, desktopAgentHostId, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import { parseLogEvent, userProviderMessageSchema } from '@taucad/agent-host';
 import type { AgentLiveEvent, AgentLogEvent } from '@taucad/agent-host';
@@ -1553,10 +1553,15 @@ describe('projectTurnFinalized', () => {
       trigger: 'turn',
       runIds: ['run-6'],
     });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const card = projectTurnFinalized(unreadable);
     expect(card?.revisionId).toBeUndefined();
     expect(card?.treeId).toBeUndefined();
     expect(card?.changedPaths).toEqual(['main.scad']);
+    expect(warn).toHaveBeenCalledWith(
+      '[chat] A settled turn names a revisionId and treeId this build does not read; it is dropped from the turn.',
+    );
+    warn.mockRestore();
   });
 
   it('renders no transcript chunk of its own, and reads nothing out of another record', () => {

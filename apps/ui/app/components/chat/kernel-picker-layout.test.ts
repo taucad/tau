@@ -31,7 +31,17 @@ describe('kernelPickerLayout', () => {
 
     expect(names(top)).toEqual(['Automatic', 'BRep', 'Mesh', 'Implicit', 'Electronics']);
     expect(ids(top)).toEqual(['auto', 'replicad', 'openscad', 'picovoxel', 'tscircuit']);
-    expect(ids(more)).toEqual(['opencascadejs', 'smlib', 'zoo', 'build123d', 'smlibpy', 'manifold', 'jscad', 'picogk']);
+    expect(ids(more)).toEqual([
+      'opencascadejs',
+      'smlib',
+      'zoo',
+      'build123d',
+      'smlibpy',
+      'manifold',
+      'jscad',
+      'picogk',
+      'wgsl',
+    ]);
   });
 
   it('should keep every catalog kernel reachable exactly once at both levels', () => {
@@ -60,7 +70,7 @@ describe('kernelPickerLayout', () => {
       'picogk',
       'tscircuit',
     ]);
-    expect(ids(more)).toEqual(['opencascadejs', 'smlib', 'zoo', 'manifold', 'jscad']);
+    expect(ids(more)).toEqual(['opencascadejs', 'smlib', 'zoo', 'manifold', 'jscad', 'wgsl']);
   });
 
   it('should keep a kernel that cannot run here, with its reason', () => {

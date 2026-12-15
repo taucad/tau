@@ -50,6 +50,7 @@ describe('generated example artifacts', () => {
         zoo: 'credentialed: example thumbnails render offline, with no Zoo proxy token',
         build123d: 'no checked-in thumbnails: only the workspace runtime lists Build123d',
         smlibpy: 'no checked-in thumbnails: only the workspace runtime lists SMLibPy',
+        wgsl: 'field: a WGSL field cannot export, mesh, make a thumbnail or run GeoSpec until WP-11 and WP-12',
       },
     });
   });

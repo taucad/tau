@@ -16,8 +16,13 @@ import type { KernelRoutingProfile } from '#prompts/kernel-routing.js';
  * instructions keep the 2,048-character budget (blueprint Appendix G, AKS-2 delivery amended).
  */
 
-/** Every catalog kernel except Zoo, in catalog order: no plugin or `tau mcp` host has a credential path to Zoo. */
-const withoutZoo: readonly KernelId[] = kernelConfigurations.map(({ id }) => id).filter((id) => id !== 'zoo');
+/**
+ * Every catalog kernel except Zoo and WGSL, in catalog order: no plugin or `tau mcp` host has a credential path to Zoo,
+ * and the CLI runtime behind both does not list WGSL, whose fields cannot export or mesh yet.
+ */
+const withoutZoo: readonly KernelId[] = kernelConfigurations
+  .map(({ id }) => id)
+  .filter((id) => id !== 'zoo' && id !== 'wgsl');
 
 /**
  * The Codex and Claude Code plugin: Zoo has no credential path, and OpenCascade runs but its skill is not in the

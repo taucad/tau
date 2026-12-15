@@ -112,7 +112,9 @@ all sheets produce a warning naming the parts. SVG output is fitted in pixels an
 physical units. The GLB builds the board from its copper, finish, solder mask and silkscreen layer geometry.
 No board texture is rasterized. The `board` view and export take the runtime's `includeEdges` content, as the
 mechanical kernels do: it draws feature edges on the part bodies and the board outline and holes, never on the
-copper, mask or silkscreen.
+copper, mask or silkscreen. Its `markings` option (on by default) draws each IC's and module's
+`manufacturerPartNumber` on its model's flat top face, on one or two lines when it fits at a 0.35 mm cap height or
+more, and a pin-1 dot on bodies whose model does not mark pin 1; reference designators are never drawn on bodies.
 
 Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, or your own host. See
 [`@taucad/runtime`](https://www.npmjs.com/package/@taucad/runtime) for the client lifecycle.

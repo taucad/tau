@@ -1,3 +1,4 @@
+import { contentDigestSchema } from '@taucad/cache-core';
 import { matchJobCapabilities } from '#job-capability-matching.js';
 import { digestJobDefinition } from '#job-definition-digest.js';
 import { createMemoryJobEventStore } from '#job-event-store.js';
@@ -189,7 +190,7 @@ const validateDefinition = (definition: JobDefinition): string | undefined => {
   if (!definition.type.trim() || !definition.version.trim()) {
     return 'type and version must be non-empty strings';
   }
-  if (!/^sha256:[\da-f]{64}$/.test(definition.input.digest)) {
+  if (!contentDigestSchema.safeParse(definition.input.digest).success) {
     return 'input.digest must be a lowercase SHA-256 digest';
   }
   if (!Number.isSafeInteger(definition.input.size) || definition.input.size < 0) {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type {
   RevisionActor,
   RevisionIdentity,
@@ -181,18 +181,26 @@ describe('the commit trailer, version 2 (B1)', () => {
       expect(parseRevisionCommitMessage(messageWith({ ...record, provenance }))).toBeUndefined();
     });
 
-    it('reads a record whose turn is not a turn id as a commit Tau did not record', () => {
-      const record = written();
-      const provenance = { ...(record['provenance'] as Record<string, unknown>), turnId: '' };
+    /* A field of a kind is set aside on its own (ID3): who made the revision, and why, still read. */
+    it.each([
+      ['turnId', ''],
+      ['restoredFrom', '../rev'],
+    ])('reads a record whose %s %j is not its kind without it, keeping the rest', (field, value) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const record = written();
+        const provenance = { ...(record['provenance'] as Record<string, unknown>), [field]: value };
 
-      expect(parseRevisionCommitMessage(messageWith({ ...record, provenance }))).toBeUndefined();
-    });
+        const parsed = parseRevisionCommitMessage(messageWith({ ...record, provenance }));
 
-    it('reads a record whose restore source is not a revision id as a commit Tau did not record', () => {
-      const record = written();
-      const provenance = { ...(record['provenance'] as Record<string, unknown>), restoredFrom: '../rev' };
-
-      expect(parseRevisionCommitMessage(messageWith({ ...record, provenance }))).toBeUndefined();
+        expect(parsed?.provenance[field as 'turnId' | 'restoredFrom']).toBeUndefined();
+        expect(parsed?.provenance.actor).toStrictEqual(person);
+        expect(parsed?.provenance.capture).toBe('save');
+        expect(parsed?.summary).toStrictEqual(record['summary']);
+        expect(warn).toHaveBeenCalledOnce();
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it('reads a commit with no trailer as one Tau did not record', () => {

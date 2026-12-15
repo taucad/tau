@@ -18,6 +18,7 @@ import type { RevisionCard } from '@taucad/revisions-ui/hooks/use-revisions';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import type * as UseFeatureModule from '#flags/use-feature.js';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 const projectSnapshot = { context: { project: { name: 'Bracket', assets: { main: { entryPath: 'main.scad' } } } } };
 const projectRef = {
@@ -357,7 +358,7 @@ describe('RevisionRow', () => {
 
   it('should use the same three-file preview when comparing with the current files', async () => {
     const user = userEvent.setup();
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-5' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-5') };
     revisionStatusHarness.diff = Array.from(
       { length: 4 },
       (_, index): RevisionDiffEntry => ({
@@ -467,7 +468,7 @@ describe('RevisionRow', () => {
 
   it('compares the whole entry with the current files, and Done returns to its own changes', async () => {
     const user = userEvent.setup();
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-5' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-5') };
     revisionStatusHarness.comparison = {
       original: 'cube(1);',
       modified: 'cube(5);',
@@ -493,7 +494,7 @@ describe('RevisionRow', () => {
 
   it('says so when nothing changed since the entry', async () => {
     const user = userEvent.setup();
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-5' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-5') };
     renderRow();
     await openRow(user);
     revisionStatusHarness.diff = [];

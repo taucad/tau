@@ -136,6 +136,8 @@ import {
   hasGeneratedBlock,
   tauRevisionPolicy,
 } from '#workspace-config.js';
+import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 
 /** Where linked checkouts live, and which project they belong to. @public */
 export type NativeGitCheckoutOptions = Readonly<{
@@ -1611,7 +1613,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     tree: ImmutableRevisionTree,
     largeObjects: boolean,
     parents: readonly RevisionId[] = [],
-  ): Promise<string> => {
+  ): Promise<TreeId> => {
     /* The pointer decision is the host-neutral cut's (`lfs.ts`), which the cut's `treeId` is computed from,
      * so the id this engine records is the id the host predicted; Git's clean filter never runs. The tree's
      * own attributes decide new and changed content, adopted or not (D16). */
@@ -1625,7 +1627,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     await Promise.all([...recorded.objects].map(async ([oid, content]) => storeLfsObject(oid, content)));
     const root = treeIds.treeObject(recorded.tree, await format());
     try {
-      return await storeTreeObjects(root);
+      return treeIdSchema.parse(await storeTreeObjects(root));
     } catch (error) {
       /* A held object the store lost (a pruned subtree) fails the write; forgotten, the retry asks Git for all. */
       heldObjects.clear();
@@ -1633,7 +1635,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       if (error instanceof RevisionPortError && error.code === 'ENGINE_UNAVAILABLE') {
         throw error;
       }
-      return storeTreeObjects(root);
+      return treeIdSchema.parse(await storeTreeObjects(root));
     }
   };
 

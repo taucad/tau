@@ -1,7 +1,7 @@
 import type { PathPolicy, RootedFileSystem } from '@taucad/filesystem';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { WorkingCopyOpened } from '#cloud-hold.js';
-import type { ParameterRecordCodec } from '#algorithms/index.js';
+import type { ParameterRecordCodec, RevisionId } from '#algorithms/index.js';
 import type { LargeObjectsReport } from '#project-revisions.types.js';
 import type { PublishPublicationActorInput, PublishPublicationActorOutput } from '#publish.types.js';
 import type { RemoteStorageSupplier } from '#remote.types.js';
@@ -65,7 +65,7 @@ export type TurnPlacement = Readonly<{ runId: string }> &
         chatId: string;
         /** The checkout this turn attaches to; never one this call created. */
         checkout: Checkout;
-        baseRevisionId: string | undefined;
+        baseRevisionId: RevisionId | undefined;
       }>
     | Readonly<{ status: 'leased'; checkoutId: string }>
     | Readonly<{

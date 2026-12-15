@@ -26,6 +26,7 @@ import type { RevisionDiffEntry, RevisionLogEntry, RevisionPort } from '#revisio
 import { generatedSetupPaths } from '#workspace-config.js';
 import { startReadingOf } from '#start-version.js';
 import type { StartReading } from '#start-version.js';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 
 /** One named version on a row: its name and its number, `V<n>` (B6). @public */
 export type RevisionVersion = Readonly<{ name: string; number: number }>;
@@ -61,14 +62,14 @@ export type RevisionRowWho =
 export type RevisionRow = Readonly<{
   /** First-parent ordinal on the branch, or `undefined` for a revision merged in. */
   revisionNumber: number | undefined;
-  revisionId: string;
+  revisionId: RevisionId;
   changeId: string;
   /**
    * Object id of the tree it carries, for engineering details. Optional like
    * the other fields added after the row: a fixture that predates it is still
    * a row; every port read carries it.
    */
-  treeId?: string;
+  treeId?: TreeId;
   /** Who made it, as the store holds it; never a display name on its own (I2). */
   who: RevisionRowWho;
   source: RevisionProvenance['source'];
@@ -157,9 +158,9 @@ export type RevisionPlace = Readonly<{
   /** The branch the live tree is on, or `undefined` in a project with no revisions yet. */
   branch: string | undefined;
   revisionNumber: number | undefined;
-  revisionId: string | undefined;
+  revisionId: RevisionId | undefined;
   /** Every branch this project has, with the ordinal of its own latest revision. */
-  branches: ReadonlyArray<Readonly<{ name: string; revisionNumber: number; revisionId: string }>>;
+  branches: ReadonlyArray<Readonly<{ name: string; revisionNumber: number; revisionId: RevisionId }>>;
   /** The one line every surface shows: the branch, `main`, or `No history yet` (M11). */
   line: string;
 }>;

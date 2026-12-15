@@ -25,6 +25,7 @@ import { readRevisionDiff, readRevisionLog, readRevisionPlace } from '#revision-
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
 import { generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
+import { treeIdSchema } from '@taucad/project-core/checkout-id';
 
 /* Every commit object the browser leg reads goes through `readObject`. */
 const objectReads = vi.hoisted(() => ({ count: 0 }));
@@ -173,7 +174,7 @@ describe('revision verbs', () => {
         id: revisionId('2'.repeat(40)),
         changeId: 'change-2',
         parents: [revisionId('1'.repeat(40))],
-        treeId: 'b'.repeat(40),
+        treeId: treeIdSchema.parse('b'.repeat(40)),
         summary: { generated: 'Saved' },
         provenance: { source: 'user', actor: ada, capture: 'save', via: 'desktop', createdAt },
         conflicted: false,
@@ -182,7 +183,7 @@ describe('revision verbs', () => {
         id: revisionId('1'.repeat(40)),
         changeId: 'change-1',
         parents: [],
-        treeId: 'c'.repeat(40),
+        treeId: treeIdSchema.parse('c'.repeat(40)),
         summary: { generated: 'Initial commit' },
         provenance: { source: 'import', createdAt },
         authorName: 'octo-dev',
@@ -435,7 +436,7 @@ describe('setup entries on a long page', () => {
         id: idOf(index),
         changeId: `change-${String(index)}`,
         parents: index === 1 ? [] : [idOf(index - 1)],
-        treeId: 'a'.repeat(40),
+        treeId: treeIdSchema.parse('a'.repeat(40)),
         summary: { generated: 'Saved changes (idle)' },
         provenance: { source: 'user', ...recordedBy('ada'), capture: 'idle', createdAt },
         conflicted: false,
@@ -465,7 +466,7 @@ describe('setup entries on a long page', () => {
         id: idOf(3),
         changeId: 'change-3',
         parents: [idOf(2)],
-        treeId: 'a'.repeat(40),
+        treeId: treeIdSchema.parse('a'.repeat(40)),
         summary: { generated: 'Saved changes (idle)' },
         provenance: { source: 'user', ...recordedBy('ada'), capture: 'idle', createdAt },
         conflicted: false,
@@ -474,7 +475,7 @@ describe('setup entries on a long page', () => {
         id: idOf(2),
         changeId: 'change-2',
         parents: [idOf(1)],
-        treeId: 'b'.repeat(40),
+        treeId: treeIdSchema.parse('b'.repeat(40)),
         summary: { generated: 'Start' },
         provenance: { source: 'user', ...recordedBy('ada'), capture: 'create', createdAt },
         conflicted: false,
@@ -483,7 +484,7 @@ describe('setup entries on a long page', () => {
         id: idOf(1),
         changeId: 'change-1',
         parents: [],
-        treeId: 'c'.repeat(40),
+        treeId: treeIdSchema.parse('c'.repeat(40)),
         summary: { generated: 'Initial commit' },
         /* A commit Tau did not write: no actor, capture or leg (B1). */
         provenance: { source: 'import', createdAt },

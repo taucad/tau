@@ -17,4 +17,10 @@ describe('checkout and tree id kinds', () => {
       expect(schema.safeParse('..').success).toBe(false);
     }
   });
+
+  it('refuses a tree id that is not a full lowercase git object id', () => {
+    for (const value of ['live', 'a1b2c3d', 'A'.repeat(40), 'a'.repeat(41), 'g'.repeat(40)]) {
+      expect(treeIdSchema.safeParse(value).success).toBe(false);
+    }
+  });
 });

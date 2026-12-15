@@ -47,13 +47,14 @@ import type {
   RevisionConflictFacet,
   RevisionLine,
 } from '#project-revisions.types.js';
+import type { RevisionId, TreeId } from '#revision-ids.types.js';
 
 /** What one checkout last reported about itself: the root's only source of its branch and head (RM-R5). @public */
 export type CheckoutStatusEntry = Readonly<{
   status: CheckoutStatus;
   branch: string | undefined;
-  headRevisionId: string | undefined;
-  headTreeId?: string | undefined;
+  headRevisionId: RevisionId | undefined;
+  headTreeId?: TreeId | undefined;
   /** While `waiting`: the Git operation that holds its mints. */
   waitFor?: RevisionGitOperation | undefined;
 }>;
@@ -152,8 +153,8 @@ export type ProjectRevisionsMachineEvent =
       checkoutId: string;
       status: CheckoutStatus;
       branch: string | undefined;
-      headRevisionId?: string;
-      headTreeId?: string;
+      headRevisionId?: RevisionId;
+      headTreeId?: TreeId;
       waitFor?: RevisionGitOperation;
     }>
   /* The host's turn verbs, keyed by attempt (D14). */
@@ -177,7 +178,7 @@ export type ProjectRevisionsMachineEvent =
   | Readonly<{ type: 'cancelCut'; requestId: string; checkoutId: string | undefined }>
   /** The `restore` child finished a verb, so the admissions it held can run (A2). */
   | Readonly<{ type: 'restoreSettled'; checkoutId: string }>
-  | (Readonly<{ type: 'revisionMinted'; revisionId: string; branch: string | undefined }> & CutAnswerFields)
+  | (Readonly<{ type: 'revisionMinted'; revisionId: RevisionId; branch: string | undefined }> & CutAnswerFields)
   | (Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }> & CutAnswerFields)
   | (Readonly<{ type: 'cutFailed'; reason: string; code?: RevisionPortErrorCode | 'CHECKOUT_UNKNOWN' }> &
       CutAnswerFields)
@@ -197,7 +198,7 @@ export type ProjectRevisionsMachineEvent =
       type: 'turnPlaced';
       checkoutId: string | undefined;
       branch: string | undefined;
-      baseRevisionId: string | undefined;
+      baseRevisionId: RevisionId | undefined;
     }> &
       TurnAnswer)
   | (Readonly<{ type: 'turnCutRefused'; code?: TurnFailureCode; reason: string; cutFailures: number }> & TurnAnswer)
@@ -213,7 +214,7 @@ export type ProjectRevisionsMachineEvent =
       outcome: TurnOutcome;
       reason?: string;
       code?: TurnFailureCode;
-      revisionId?: string;
+      revisionId?: RevisionId;
     }> &
       TurnAnswer)
   | (Readonly<{ type: 'turnRefused'; code?: TurnFailureCode; reason?: string }> & TurnAnswer)
@@ -223,8 +224,8 @@ export type ProjectRevisionsMachineEvent =
   | Readonly<{
       type: 'checkoutChanged';
       checkoutId: string;
-      revisionId?: string;
-      treeId?: string;
+      revisionId?: RevisionId;
+      treeId?: TreeId;
       branch?: string | undefined;
     }>
   /* R9: the verb a host drives most. */
@@ -267,39 +268,39 @@ export type ProjectRevisionsMachineEvent =
   /* A push moved versions to new numbers (B6): the publish dialog names the final one. */
   | Readonly<{ type: 'versionsRenumbered'; renumbered: readonly VersionRenumbering[] }>
   /* The conflict card's verbs, addressed to one conflicted revision's child (S33). */
-  | (Readonly<{ type: 'resolution'; revisionId: string }> & Readonly<{ event: ResolutionMachineEvent }>)
+  | (Readonly<{ type: 'resolution'; revisionId: RevisionId }> & Readonly<{ event: ResolutionMachineEvent }>)
   /* A known conflict line may now hold another undecided revision. */
   | Readonly<{ type: 'conflictsChanged' }>
   /* `branch.machine` says a merge collided; the registry is stale and nothing
    * else would ever say so (W10 review R1, P41). */
   | Readonly<{ type: 'mergeConflicted'; branch: string; into: string; paths: readonly string[] }>
-  | Readonly<{ type: 'branchMerged'; branch: string; into: string; revisionId: string }>
+  | Readonly<{ type: 'branchMerged'; branch: string; into: string; revisionId: RevisionId }>
   /* `remote.machine` says the remote came or went; `sync` is a sibling and hears
    * it through the root (A38, W18 review DEF-6b, P53). */
   | Readonly<{ type: 'remoteConnected'; kind: RemoteKind; url: string; name: string; automaticPush?: boolean }>
   | Readonly<{ type: 'remoteDisconnected' }>
-  | Readonly<{ type: 'conflictResolved'; revisionId: string; branch: string | undefined }>
-  | Readonly<{ type: 'resolutionChanged'; revisionId: string }>
+  | Readonly<{ type: 'conflictResolved'; revisionId: RevisionId; branch: string | undefined }>
+  | Readonly<{ type: 'resolutionChanged'; revisionId: RevisionId }>
   | Readonly<{
       type: 'conflictMaterialized';
-      revisionId: string;
+      revisionId: RevisionId;
       path: string;
       text: string;
       ours: string;
       theirs: string;
     }>
   /** That file could not be opened for resolution, and why (C44). */
-  | Readonly<{ type: 'conflictMaterializationFailed'; revisionId: string; path: string; reason: string }>
+  | Readonly<{ type: 'conflictMaterializationFailed'; revisionId: RevisionId; path: string; reason: string }>
   | Readonly<{
       type: 'turnRequested';
-      revisionId: string;
+      revisionId: RevisionId;
       checkoutId: string | undefined;
       paths: readonly string[];
     }>;
 
 /** Facts projectRevisionsMachine emits for a host that holds only the root. @public */
 export type ProjectRevisionsMachineEmitted =
-  | (Readonly<{ type: 'revisionMinted'; revisionId: string; branch: string | undefined }> & CutAnswerFields)
+  | (Readonly<{ type: 'revisionMinted'; revisionId: RevisionId; branch: string | undefined }> & CutAnswerFields)
   | (Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }> & CutAnswerFields)
   | (Readonly<{ type: 'cutFailed'; reason: string; code?: RevisionPortErrorCode | 'CHECKOUT_UNKNOWN' }> &
       CutAnswerFields)
@@ -327,7 +328,7 @@ export type ProjectRevisionsMachineEmitted =
       /** The same refusal as a category, which is what a page phrases (P4). */
       code?: TurnFailureCode;
       /** A base the attempt minted before it was released. */
-      revisionId?: string;
+      revisionId?: RevisionId;
     }>
   /* The attempt is placed: its lease is held and its dirty base, if any, is minted (RM-S14). */
   | Readonly<{
@@ -335,7 +336,7 @@ export type ProjectRevisionsMachineEmitted =
       key: TurnAttemptKey;
       checkoutId: string | undefined;
       branch: string | undefined;
-      baseRevisionId: string | undefined;
+      baseRevisionId: RevisionId | undefined;
     }>
   /* A completion's cut did not land; the attempt keeps its lease (RM-R13). */
   | Readonly<{
@@ -398,23 +399,23 @@ export type ProjectRevisionsMachineEmitted =
    * that need them — the toast sink and whatever starts a chat turn — hold the
    * root and nothing else (A38).
    */
-  | Readonly<{ type: 'conflictResolved'; revisionId: string; branch: string | undefined }>
+  | Readonly<{ type: 'conflictResolved'; revisionId: RevisionId; branch: string | undefined }>
   /** A merge collided: the source branch now holds a conflicted revision (AC14). */
   | Readonly<{ type: 'mergeConflicted'; branch: string; into: string; paths: readonly string[] }>
   /** The marker text one conflicted file was opened with, for the editor that shows it. */
   | Readonly<{
       type: 'conflictMaterialized';
-      revisionId: string;
+      revisionId: RevisionId;
       path: string;
       text: string;
       ours: string;
       theirs: string;
     }>
   /** That file could not be opened for resolution, and why (C44). */
-  | Readonly<{ type: 'conflictMaterializationFailed'; revisionId: string; path: string; reason: string }>
+  | Readonly<{ type: 'conflictMaterializationFailed'; revisionId: RevisionId; path: string; reason: string }>
   | Readonly<{
       type: 'turnRequested';
-      revisionId: string;
+      revisionId: RevisionId;
       checkoutId: string | undefined;
       paths: readonly string[];
     }>;
@@ -545,12 +546,13 @@ const syncResolutions = (
   self: ProjectRevisionsSelf,
 ): ProjectRevisionsPatch => {
   const wanted = new Map(context.conflicts.map((conflict) => [conflict.revisionId, conflict.line]));
+  const wantedIds: ReadonlySet<string> = new Set(wanted.keys());
   for (const [id, ref] of Object.entries(context.resolutionRefs)) {
-    if (!wanted.has(id)) {
+    if (!wantedIds.has(id)) {
       enq.stop(ref);
     }
   }
-  const kept = Object.fromEntries(Object.entries(context.resolutionRefs).filter(([id]) => wanted.has(id)));
+  const kept = Object.fromEntries(Object.entries(context.resolutionRefs).filter(([id]) => wantedIds.has(id)));
   for (const [id, branch] of wanted) {
     kept[id] ??= enq.spawn('resolution', {
       id: `resolution:${id}`,
@@ -1894,7 +1896,7 @@ const selectPublishFacetOf = (snapshot: SnapshotFrom<typeof projectRevisionsMach
  */
 const selectRestoreFacet = (
   snapshot: SnapshotFrom<typeof projectRevisionsMachine>,
-  headRevisionId: string | undefined,
+  headRevisionId: RevisionId | undefined,
 ): RevisionStatusProjection['restore'] => {
   const restore = snapshot.children.restore?.getSnapshot();
   if (restore === undefined) {

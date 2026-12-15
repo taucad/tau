@@ -11,6 +11,8 @@ import { createFakeParent, createFakePromiseActors, recordEmitted } from '@tauca
 import type { FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
+import { revisionId } from '#algorithms/index.js';
+import { exampleTreeId } from '#test/example-ids.js';
 
 /*
  * Path table — `branch.machine` (S47).
@@ -95,7 +97,7 @@ const start = (): Harness => {
 
 const cleanCheck = { output: {} } as const;
 const switched = {
-  output: { checkoutId: 'live', revisionId: 'rev-9', treeId: 'tree-9', branch: 'bracket-fillet' },
+  output: { checkoutId: 'live', revisionId: 'rev-9', treeId: exampleTreeId('tree-9'), branch: 'bracket-fillet' },
 } as const;
 
 const types = (events: ReadonlyArray<{ type: string }>): readonly string[] => events.map((event) => event.type);
@@ -109,7 +111,7 @@ const answerSwitchCut = (
   const addressed = { checkoutId: 'live', trigger: 'switch', requestId: `${requestId}/cut` } as const;
   actor.send(
     answer === 'revisionMinted'
-      ? { type: 'revisionMinted', ...addressed, revisionId: 'rev-saved' }
+      ? { type: 'revisionMinted', ...addressed, revisionId: revisionId('rev-saved') }
       : { type: 'nothingToSave', ...addressed },
   );
 };
@@ -144,7 +146,7 @@ describe('branchMachine', () => {
       type: 'checkoutChanged',
       checkoutId: 'live',
       revisionId: 'rev-9',
-      treeId: 'tree-9',
+      treeId: exampleTreeId('tree-9'),
       branch: 'bracket-fillet',
     });
     expect(actor.getSnapshot().matches('idle')).toBe(true);
@@ -358,7 +360,7 @@ describe('branchMachine', () => {
       checkoutId: 'checkout-live',
       trigger: 'switch',
       requestId: 'req-1/cut',
-      revisionId: 'rev-2',
+      revisionId: revisionId('rev-2'),
     });
 
     expect(parent.events).toContainEqual({
@@ -497,7 +499,12 @@ describe('branchMachine', () => {
 
     actor.send({ type: 'create', requestId: 'req-1', name: 'isolated-run', checkoutId: 'checkout-live' });
     await flush();
-    actor.send({ type: 'revisionMinted', checkoutId: 'checkout-live', trigger: 'save', revisionId: 'rev-save' });
+    actor.send({
+      type: 'revisionMinted',
+      checkoutId: 'checkout-live',
+      trigger: 'save',
+      revisionId: revisionId('rev-save'),
+    });
 
     expect(actor.getSnapshot().matches({ applying: { creating: 'recording' } })).toBe(true);
     expect(types(parent.events)).not.toContain('addCheckout');
@@ -507,7 +514,7 @@ describe('branchMachine', () => {
       checkoutId: 'checkout-live',
       trigger: 'switch',
       requestId: 'req-1/cut',
-      revisionId: 'rev-2',
+      revisionId: revisionId('rev-2'),
     });
 
     expect(parent.events).toContainEqual({
@@ -533,7 +540,7 @@ describe('branchMachine', () => {
       requestId: 'req-1/cut',
       checkoutId: 'checkout-live',
       trigger: 'switch',
-      revisionId: 'rev-late',
+      revisionId: revisionId('rev-late'),
     });
 
     expect(actor.getSnapshot().matches({ applying: { creating: 'recording' } })).toBe(true);
@@ -1008,7 +1015,7 @@ describe('branchMachine', () => {
         checkoutId: 'checkout-live',
         trigger: 'switch',
         requestId: 'req-1/cut',
-        revisionId: 'rev-2',
+        revisionId: revisionId('rev-2'),
       },
       { type: 'nothingToSave', checkoutId: 'checkout-live', trigger: 'switch', requestId: 'req-1/cut' },
       {

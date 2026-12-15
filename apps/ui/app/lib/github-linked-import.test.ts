@@ -7,6 +7,7 @@ import { githubConnections } from '#lib/github-connections.js';
 import { prepareLinkedGithubImport, readLinkedGithubManifest } from '#lib/github-linked-import.js';
 import { revisionWho } from '@taucad/revisions-ui/lib/revision-who';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 vi.mock('#lib/github-connections.js', () => ({
   githubConnections: { token: vi.fn() },
@@ -131,7 +132,7 @@ describe('prepareLinkedGithubImport', () => {
     /* The row `readRevisionLog` reads for a commit Tau did not record (the conformance row pins the read). */
     const upstream: RevisionRow = {
       revisionNumber: 1,
-      revisionId: 'b'.repeat(40),
+      revisionId: revisionId('b'.repeat(40)),
       changeId: '',
       who: { kind: 'unrecorded', authorName: 'Octo Dev' },
       source: 'import',

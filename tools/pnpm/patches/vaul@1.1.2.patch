@@ -1,5 +1,5 @@
 diff --git a/dist/index.js b/dist/index.js
-index 7f343be1fafe1cf302ee6afc7268c29490895e34..4e4a4f1d863894eb08ebcc69f4bca4ac4a60ee02 100644
+index 7f343be1fafe1cf302ee6afc7268c29490895e34..6c8a16219ecf86a131100ab8c897dd3d23b99c99 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -1371,7 +1371,8 @@ function Root({ open: openProp, onOpenChange, children, onDrag: onDragProp, onRe
@@ -12,8 +12,38 @@ index 7f343be1fafe1cf302ee6afc7268c29490895e34..4e4a4f1d863894eb08ebcc69f4bca4ac
      }, /*#__PURE__*/ React__namespace.default.createElement(DrawerContext.Provider, {
          value: {
              activeSnapPoint,
+@@ -1559,16 +1560,28 @@ const DOUBLE_TAP_TIMEOUT = 120;
+ const Handle = /*#__PURE__*/ React__namespace.default.forwardRef(function({ preventCycle = false, children, ...rest }, ref) {
+     const { closeDrawer, isDragging, snapPoints, activeSnapPoint, setActiveSnapPoint, dismissible, handleOnly, isOpen, onPress, onDrag } = useDrawerContext();
+     const closeTimeoutIdRef = React__namespace.default.useRef(null);
++    const cycleTimeoutIdsRef = React__namespace.default.useRef(new Set());
+     const shouldCancelInteractionRef = React__namespace.default.useRef(false);
++    // The cycle timer of every tap still pending, and the long-press timer, must not outlive the handle: they reach
++    // `window` when they fire.
++    React__namespace.default.useEffect(()=>{
++        return ()=>{
++            cycleTimeoutIdsRef.current.forEach((id)=>window.clearTimeout(id));
++            cycleTimeoutIdsRef.current.clear();
++            window.clearTimeout(closeTimeoutIdRef.current);
++        };
++    }, []);
+     function handleStartCycle() {
+         // Stop if this is the second click of a double click
+         if (shouldCancelInteractionRef.current) {
+             handleCancelInteraction();
+             return;
+         }
+-        window.setTimeout(()=>{
++        const cycleTimeoutId = window.setTimeout(()=>{
++            cycleTimeoutIdsRef.current.delete(cycleTimeoutId);
+             handleCycleSnapPoints();
+         }, DOUBLE_TAP_TIMEOUT);
++        cycleTimeoutIdsRef.current.add(cycleTimeoutId);
+     }
+     function handleCycleSnapPoints() {
+         // Prevent accidental taps while resizing drawer
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 0dbbce5526681925a81804ced237a045a53c0355..b40bf4765757689a46eb9084c08709bfd02c3f84 100644
+index 0dbbce5526681925a81804ced237a045a53c0355..0eabad9e15697d13f2c7fdba0fe19be7f6cf3ce7 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
 @@ -1349,7 +1349,8 @@ function Root({ open: openProp, onOpenChange, children, onDrag: onDragProp, onRe
@@ -26,3 +56,33 @@ index 0dbbce5526681925a81804ced237a045a53c0355..b40bf4765757689a46eb9084c08709bf
      }, /*#__PURE__*/ React__default.createElement(DrawerContext.Provider, {
          value: {
              activeSnapPoint,
+@@ -1537,16 +1538,28 @@ const DOUBLE_TAP_TIMEOUT = 120;
+ const Handle = /*#__PURE__*/ React__default.forwardRef(function({ preventCycle = false, children, ...rest }, ref) {
+     const { closeDrawer, isDragging, snapPoints, activeSnapPoint, setActiveSnapPoint, dismissible, handleOnly, isOpen, onPress, onDrag } = useDrawerContext();
+     const closeTimeoutIdRef = React__default.useRef(null);
++    const cycleTimeoutIdsRef = React__default.useRef(new Set());
+     const shouldCancelInteractionRef = React__default.useRef(false);
++    // The cycle timer of every tap still pending, and the long-press timer, must not outlive the handle: they reach
++    // `window` when they fire.
++    React__default.useEffect(()=>{
++        return ()=>{
++            cycleTimeoutIdsRef.current.forEach((id)=>window.clearTimeout(id));
++            cycleTimeoutIdsRef.current.clear();
++            window.clearTimeout(closeTimeoutIdRef.current);
++        };
++    }, []);
+     function handleStartCycle() {
+         // Stop if this is the second click of a double click
+         if (shouldCancelInteractionRef.current) {
+             handleCancelInteraction();
+             return;
+         }
+-        window.setTimeout(()=>{
++        const cycleTimeoutId = window.setTimeout(()=>{
++            cycleTimeoutIdsRef.current.delete(cycleTimeoutId);
+             handleCycleSnapPoints();
+         }, DOUBLE_TAP_TIMEOUT);
++        cycleTimeoutIdsRef.current.add(cycleTimeoutId);
+     }
+     function handleCycleSnapPoints() {
+         // Prevent accidental taps while resizing drawer

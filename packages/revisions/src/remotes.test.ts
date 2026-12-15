@@ -56,6 +56,7 @@ import {
 } from '#refusal-markers.js';
 import { syncFailureReason } from '#sync.machine.js';
 import { RevisionPortError } from '#revision-port.js';
+import { revisionId } from '#algorithms/index.js';
 
 const p1 = projectIdSchema.parse('proj_A1b2C3d4E5f6G7h8I9j0K');
 const p2 = projectIdSchema.parse('proj_Z9y8X7w6V5u4T3s2R1q0P');
@@ -987,7 +988,7 @@ describe('the Tau Cloud publish and register legs', () => {
         projectId: 'p1',
         projectName: 'Bracket',
         tag: 'v3',
-        revisionId: 'r1',
+        revisionId: revisionId('r1'),
         entryPath: 'main.ts',
         description: 'A wall bracket',
         note: 'first',
@@ -1028,7 +1029,7 @@ describe('the Tau Cloud publish and register legs', () => {
           projectId: 'p1',
           projectName: 'Bracket',
           tag: 'v3',
-          revisionId: 'r1',
+          revisionId: revisionId('r1'),
           entryPath: 'main.ts',
           defaultVisibility: 'public',
         },

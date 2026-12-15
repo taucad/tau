@@ -1,3 +1,4 @@
+import type { GitObjectId } from '#git-object-id.js';
 import type { ParameterRecordCodec, RevisionId, RevisionTreeConflict } from '#algorithms/index.js';
 import type { Checkout } from '#revision-port.js';
 import type {
@@ -7,11 +8,6 @@ import type {
   RevisionProvenance,
   RevisionSummary,
 } from '#revision-authority.js';
-
-declare const gitObjectIdBrand: unique symbol;
-
-/** Opaque object identity returned by the repository's configured Git object format. @public */
-export type GitObjectId = string & { readonly [gitObjectIdBrand]: true };
 
 /** Stable failure categories emitted by the native Git adapter. @public */
 export type NativeGitErrorCode =

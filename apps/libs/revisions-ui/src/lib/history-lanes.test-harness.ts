@@ -7,6 +7,10 @@
  * @see docs/research/revisions-history-versions-blueprint.md, "One History, with a lane per branch"
  */
 import type { RevisionConflictFacet, RevisionGraph, RevisionGraphRow, RevisionRow } from '@taucad/revisions';
+import { revisionId } from '@taucad/revisions/algorithms';
+import type { RevisionId } from '@taucad/revisions/algorithms';
+import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 
 const minute = 60_000;
 const day = 86_400_000;
@@ -18,7 +22,18 @@ const canvasNow = 16 * 60 + 10;
 const at = (daysAgo: number, hours: number, minutes: number): number =>
   Date.now() - (canvasNow - (hours * 60 + minutes)) * minute - daysAgo * day;
 
-type Seed = Partial<RevisionRow> & Pick<RevisionRow, 'revisionId' | 'createdAt' | 'summary'>;
+/* A tree id that stays the same for a revision: its id's bytes in hex, padded to a SHA-1 object id. */
+const treeIdOf = (revision: string): TreeId =>
+  treeIdSchema.parse(
+    [...new TextEncoder().encode(revision)]
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('')
+      .padEnd(40, '0')
+      .slice(0, 40),
+  );
+
+type Seed = Partial<Omit<RevisionRow, 'revisionId'>> &
+  Pick<RevisionRow, 'createdAt' | 'summary'> & { revisionId: string };
 
 const entry = (seed: Seed): RevisionRow => ({
   revisionNumber: undefined,
@@ -29,8 +44,9 @@ const entry = (seed: Seed): RevisionRow => ({
   turnId: undefined,
   tags: [],
   capture: 'save',
-  treeId: seed.revisionId.padEnd(40, '0'),
+  treeId: treeIdOf(seed.revisionId),
   ...seed,
+  revisionId: revisionId(seed.revisionId),
 });
 
 const agent = (seed: Seed): RevisionRow =>
@@ -99,7 +115,7 @@ export type LanesScenario = Readonly<{
   graph: RevisionGraph;
   /** The branch the files are on. */
   current: string;
-  head: string;
+  head: RevisionId;
   /** The selected branch's own history, newest first, as `readRevisionLog` answers it. */
   rows: readonly RevisionRow[];
   /** Show every branch rather than this one. */
@@ -117,7 +133,7 @@ const newestFirst = (rows: readonly RevisionRow[]): RevisionRow[] =>
 
 /** The rows reachable from `head`, newest first. */
 const historyOf = (rows: readonly RevisionRow[], head: string): RevisionRow[] => {
-  const byId = new Map(rows.map((row) => [row.revisionId, row] as const));
+  const byId = new Map<string, RevisionRow>(rows.map((row) => [row.revisionId, row] as const));
   const seen = new Set<string>();
   const queue = [head];
   while (queue.length > 0) {
@@ -136,10 +152,10 @@ const graphOf = (rows: readonly RevisionRow[], branches: ReadonlyArray<readonly 
   const byId = new Map(rows.map((row) => [row.revisionId, row] as const));
   const owner = new Map<string, string>();
   for (const [name, head] of branches) {
-    let cursor = byId.get(head);
+    let cursor = byId.get(revisionId(head));
     while (cursor !== undefined && !owner.has(cursor.revisionId)) {
       owner.set(cursor.revisionId, name);
-      cursor = cursor.parent === undefined ? undefined : byId.get(cursor.parent);
+      cursor = cursor.parent === undefined ? undefined : byId.get(revisionId(cursor.parent));
     }
   }
   return {
@@ -172,7 +188,7 @@ const conflictRow = entry({
 
 /** The conflict the status projection carries for {@link conflictRow}. */
 export const lidConflict: RevisionConflictFacet = {
-  revisionId: 'c8confl0',
+  revisionId: revisionId('c8confl0'),
   branch: conflictLine,
   into: 'main',
   foreign: false,
@@ -190,7 +206,7 @@ export const lanesScenarios: readonly LanesScenario[] = [
       ['enclosure-v2', 'd2walls0'],
     ]),
     current: 'enclosure-v2',
-    head: 'd2walls0',
+    head: revisionId('d2walls0'),
     rows: historyOf(bench, 'd2walls0'),
     lanes: 2,
   },
@@ -206,7 +222,7 @@ export const lanesScenarios: readonly LanesScenario[] = [
       ],
     ),
     current: 'main',
-    head: 'c7bom000',
+    head: revisionId('c7bom000'),
     rows: historyOf(bench, 'c7bom000'),
     isAll: true,
     lanes: 4,
@@ -221,7 +237,7 @@ export const lanesScenarios: readonly LanesScenario[] = [
       ],
     ),
     current: 'enclosure-v2',
-    head: 'c7bom000',
+    head: revisionId('c7bom000'),
     rows: historyOf([...olderMain, ...mainRows], 'c7bom000'),
     lanes: 2,
   },
@@ -235,7 +251,7 @@ export const lanesScenarios: readonly LanesScenario[] = [
       ],
     ),
     current: 'retry-layout',
-    head: 'c4bosses',
+    head: revisionId('c4bosses'),
     rows: historyOf([...olderMain, ...mainRows], 'c4bosses'),
     lanes: 2,
   },
@@ -249,7 +265,7 @@ export const lanesScenarios: readonly LanesScenario[] = [
       ],
     ),
     current: 'main',
-    head: 'c8merged',
+    head: revisionId('c8merged'),
     rows: historyOf([...bench, mergeRow], 'c8merged'),
     lanes: 2,
   },
@@ -265,7 +281,7 @@ export const lanesScenarios: readonly LanesScenario[] = [
       ],
     ),
     current: 'main',
-    head: 'c7bom000',
+    head: revisionId('c7bom000'),
     rows: historyOf(bench, 'c7bom000'),
     lanes: 2,
     conflicts: [lidConflict],
@@ -278,7 +294,7 @@ export const lanesScenarios: readonly LanesScenario[] = [
       ['enclosure-v2', 'd2walls0'],
     ]),
     current: 'enclosure-v2',
-    head: 'd2walls0',
+    head: revisionId('d2walls0'),
     rows: historyOf(bench, 'd2walls0'),
     lanes: 2,
     agentChat: 'Add a cable gland cutout',
@@ -291,7 +307,7 @@ export const lanesScenarios: readonly LanesScenario[] = [
       ['enclosure-v2', 'd2walls0'],
     ]),
     current: 'main',
-    head: 'c7bom000',
+    head: revisionId('c7bom000'),
     rows: historyOf(bench, 'c7bom000'),
     lanes: 1,
   },

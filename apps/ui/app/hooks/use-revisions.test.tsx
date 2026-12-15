@@ -28,6 +28,7 @@ import type { RevisionCard } from '@taucad/revisions-ui/hooks/use-revisions';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { resetPushRecords } from '#lib/revision-pushes.js';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 /* The route key 'p', and the cloud project its copy holds: push records are read by the latter. */
 vi.mock('#hooks/use-project.js', () => ({
@@ -93,13 +94,13 @@ beforeEach(() => {
 describe('useRevisions', () => {
   it('reads the branch, its history and the head the projection reports', async () => {
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-2', revisionNumber: 2, turnId: 'u2' }),
-      row({ revisionId: 'rev-1', revisionNumber: 1, turnId: 'u1' }),
+      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, turnId: 'u2' }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: 'u1' }),
     ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-2',
+      headRevisionId: revisionId('rev-2'),
     };
 
     const { result } = renderHook(() => useRevisions(), { wrapper });
@@ -131,21 +132,28 @@ describe('useRevisions', () => {
    * the log read at the new head, never one cached at an earlier head (D3).
    */
   it('keeps every row through a restore and adds the restore row, never serving a log read at an older head (T7)', async () => {
-    const five = [5, 4, 3, 2, 1].map((n) => row({ revisionId: `rev-${n}`, revisionNumber: n, turnId: `u${n}` }));
+    const five = [5, 4, 3, 2, 1].map((n) =>
+      row({ revisionId: revisionId(`rev-${n}`), revisionNumber: n, turnId: `u${n}` }),
+    );
     revisionStatusHarness.rows = five;
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-5',
+      headRevisionId: revisionId('rev-5'),
     };
     const { result, rerender } = renderHook(() => useRevisions(), { wrapper });
     await waitFor(() => {
       expect(result.current.revisions).toHaveLength(5);
     });
 
-    const restored = row({ revisionId: 'rev-6', revisionNumber: 6, summary: 'Restored Rev 2', source: 'restore' });
+    const restored = row({
+      revisionId: revisionId('rev-6'),
+      revisionNumber: 6,
+      summary: 'Restored Rev 2',
+      source: 'restore',
+    });
     revisionStatusHarness.rows = [restored, ...five];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-6' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-6') };
     rerender();
 
     /* The same line, and the rows it had, on the very next render. */
@@ -163,16 +171,16 @@ describe('useRevisions', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(['revision-log', 'p', 'main'], {
       head: 'rev-1',
-      rows: [row({ revisionId: 'rev-1', revisionNumber: 1 })],
+      rows: [row({ revisionId: revisionId('rev-1'), revisionNumber: 1 })],
     });
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-2', revisionNumber: 2 }),
-      row({ revisionId: 'rev-1', revisionNumber: 1 }),
+      row({ revisionId: revisionId('rev-2'), revisionNumber: 2 }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1 }),
     ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-2',
+      headRevisionId: revisionId('rev-2'),
     };
     const cachedWrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Element => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -186,11 +194,11 @@ describe('useRevisions', () => {
   });
 
   it('takes dirty from the checkout machine rather than recomputing it', async () => {
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-1', revisionNumber: 1 })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-1',
+      headRevisionId: revisionId('rev-1'),
       dirty: true,
     };
 
@@ -202,13 +210,16 @@ describe('useRevisions', () => {
   });
 
   it('derives each branch revision number and divergence from graph history', async () => {
-    const base = row({ revisionId: 'base', revisionNumber: 1 });
-    revisionStatusHarness.rows = [row({ revisionId: 'main-2', revisionNumber: 2 }), base];
-    revisionStatusHarness.rowsByBranch.set('feature', [row({ revisionId: 'feature-2', revisionNumber: 2 }), base]);
+    const base = row({ revisionId: revisionId('base'), revisionNumber: 1 });
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('main-2'), revisionNumber: 2 }), base];
+    revisionStatusHarness.rowsByBranch.set('feature', [
+      row({ revisionId: revisionId('feature-2'), revisionNumber: 2 }),
+      base,
+    ]);
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'main-2',
+      headRevisionId: revisionId('main-2'),
       branches: [
         { name: 'main', head: 'main-2', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] },
         { name: 'feature', head: 'feature-2', checkoutId: 'co-2', checkoutRoot: '/checkouts/co-2', leaseChatIds: [] },
@@ -227,13 +238,16 @@ describe('useRevisions', () => {
   });
 
   it('opens History on its page while another branch is still being counted (B4)', async () => {
-    const base = row({ revisionId: 'base', revisionNumber: 1 });
-    revisionStatusHarness.rows = [row({ revisionId: 'main-2', revisionNumber: 2 }), base];
-    revisionStatusHarness.rowsByBranch.set('feature', [row({ revisionId: 'feature-2', revisionNumber: 2 }), base]);
+    const base = row({ revisionId: revisionId('base'), revisionNumber: 1 });
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('main-2'), revisionNumber: 2 }), base];
+    revisionStatusHarness.rowsByBranch.set('feature', [
+      row({ revisionId: revisionId('feature-2'), revisionNumber: 2 }),
+      base,
+    ]);
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'main-2',
+      headRevisionId: revisionId('main-2'),
       branches: [
         { name: 'main', head: 'main-2', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] },
         { name: 'feature', head: 'feature-2', checkoutId: 'co-2', checkoutRoot: '/checkouts/co-2', leaseChatIds: [] },
@@ -270,7 +284,7 @@ describe('useRevisions', () => {
       chatId: 'chat-1',
       projectId: 'p',
       checkoutId: 'live',
-      revisionId: 'rev-remote',
+      revisionId: revisionId('rev-remote'),
       branch: 'main',
       changedPaths: ['main.scad'],
       trigger: 'turn',
@@ -279,7 +293,7 @@ describe('useRevisions', () => {
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-remote',
+      headRevisionId: revisionId('rev-remote'),
     };
 
     const { result } = renderHook(() => useRevisions(), { wrapper });
@@ -300,16 +314,16 @@ describe('useRevisions', () => {
       chatId: 'chat-1',
       projectId: 'p',
       checkoutId: 'live',
-      revisionId: 'rev-1',
+      revisionId: revisionId('rev-1'),
       changedPaths: ['main.scad'],
       trigger: 'turn',
       runIds: ['run-1'],
     });
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-1', revisionNumber: 1, turnId: 'u1' })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: 'u1' })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-1',
+      headRevisionId: revisionId('rev-1'),
     };
 
     const { result } = renderHook(() => useRevisions(), { wrapper });
@@ -325,13 +339,13 @@ describe('useRevisions', () => {
        turn's own save; the older one is only what the tree looked like before
        it ran — on a new project, the scaffold. */
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-2', revisionNumber: 2, turnId: 'u1', createdAt: 1_788_220_900_000 }),
-      row({ revisionId: 'rev-1', revisionNumber: 1, turnId: 'u1', createdAt: 1_788_220_800_000 }),
+      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, turnId: 'u1', createdAt: 1_788_220_900_000 }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: 'u1', createdAt: 1_788_220_800_000 }),
     ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-2',
+      headRevisionId: revisionId('rev-2'),
     };
 
     const { result } = renderHook(() => useRevisions(), { wrapper });
@@ -350,19 +364,19 @@ describe('useRevisions', () => {
       chatId: 'chat-1',
       projectId: 'p',
       checkoutId: 'live',
-      revisionId: 'rev-2',
+      revisionId: revisionId('rev-2'),
       changedPaths: ['main.scad'],
       trigger: 'turn',
       runIds: ['run-1'],
     });
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-2', revisionNumber: 2, turnId: 'u1', createdAt: 1_788_220_900_000 }),
-      row({ revisionId: 'rev-1', revisionNumber: 1, turnId: 'u1', createdAt: 1_788_220_800_000 }),
+      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, turnId: 'u1', createdAt: 1_788_220_900_000 }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: 'u1', createdAt: 1_788_220_800_000 }),
     ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-2',
+      headRevisionId: revisionId('rev-2'),
     };
 
     const { result } = renderHook(() => useRevisions(), { wrapper });
@@ -381,14 +395,14 @@ describe('useRevisions', () => {
       chatId: 'chat-1',
       projectId: 'p',
       checkoutId: 'candidate-1',
-      revisionId: 'rev-3',
+      revisionId: revisionId('rev-3'),
       branch: 'isolated-run',
       changedPaths: ['main.scad'],
       trigger: 'turn',
       runIds: ['run-3'],
     });
     const candidate = row({
-      revisionId: 'rev-3',
+      revisionId: revisionId('rev-3'),
       revisionNumber: 3,
       turnId: 'u3',
       createdAt: 1_788_307_200_000,
@@ -431,14 +445,14 @@ describe('useRevisions', () => {
       chatId: 'chat-1',
       projectId: 'p',
       checkoutId: 'candidate-1',
-      revisionId: 'rev-3',
+      revisionId: revisionId('rev-3'),
       branch: 'isolated-run',
       changedPaths: ['main.scad'],
       trigger: 'turn',
       runIds: ['run-3'],
     });
     revisionStatusHarness.rowsByBranch.set('isolated-run', [
-      row({ revisionId: 'rev-3', revisionNumber: 3, turnId: 'u3' }),
+      row({ revisionId: revisionId('rev-3'), revisionNumber: 3, turnId: 'u3' }),
     ]);
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
@@ -507,7 +521,7 @@ describe('useRevisions', () => {
       row({
         ...turn,
         summary: 'Agent change',
-        revisionId: 'rev-2',
+        revisionId: revisionId('rev-2'),
         revisionNumber: 2,
         source: 'agent',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'agent' } },
@@ -517,7 +531,7 @@ describe('useRevisions', () => {
       row({
         ...turn,
         summary: 'Autosave',
-        revisionId: 'rev-1',
+        revisionId: revisionId('rev-1'),
         revisionNumber: 1,
         source: 'user',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'user-1' } },
@@ -527,7 +541,7 @@ describe('useRevisions', () => {
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-2',
+      headRevisionId: revisionId('rev-2'),
     };
 
     const { result } = renderHook(() => useRevisions(), { wrapper });
@@ -549,15 +563,15 @@ describe('useRevisions', () => {
 
 describe('useRevisions after a mint (E6)', () => {
   const history = [
-    row({ revisionId: 'rev-2', revisionNumber: 2, parent: 'rev-1' }),
-    row({ revisionId: 'rev-1', revisionNumber: 1 }),
+    row({ revisionId: revisionId('rev-2'), revisionNumber: 2, parent: 'rev-1' }),
+    row({ revisionId: revisionId('rev-1'), revisionNumber: 1 }),
   ];
   const mounted = async () => {
     revisionStatusHarness.rows = history;
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-2',
+      headRevisionId: revisionId('rev-2'),
       branches: [{ name: 'main', head: 'rev-2', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] }],
     };
     const { useRevisionClient } = await import('#hooks/use-revision-status.js');
@@ -585,10 +599,13 @@ describe('useRevisions after a mint (E6)', () => {
   it('appends the minted row from a one-row read instead of re-reading the history', async () => {
     const { result, rerender, log } = await mounted();
 
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-3', revisionNumber: 3, parent: 'rev-2' }), ...history];
+    revisionStatusHarness.rows = [
+      row({ revisionId: revisionId('rev-3'), revisionNumber: 3, parent: 'rev-2' }),
+      ...history,
+    ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      headRevisionId: 'rev-3',
+      headRevisionId: revisionId('rev-3'),
       branches: [{ name: 'main', head: 'rev-3', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] }],
     };
     rerender();
@@ -605,7 +622,7 @@ describe('useRevisions after a mint (E6)', () => {
       Array.from({ length: top }, (_, index) => {
         const n = top - index;
         return row({
-          revisionId: `rev-${String(n)}`,
+          revisionId: revisionId(`rev-${String(n)}`),
           revisionNumber: n,
           ...(n === 1 ? {} : { parent: `rev-${String(n - 1)}` }),
         });
@@ -615,7 +632,7 @@ describe('useRevisions after a mint (E6)', () => {
     revisionStatusHarness.rows = line(revisionPageSize + 1);
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      headRevisionId: `rev-${String(revisionPageSize + 1)}`,
+      headRevisionId: revisionId(`rev-${String(revisionPageSize + 1)}`),
     };
     rerender();
     await waitFor(() => {
@@ -625,7 +642,7 @@ describe('useRevisions after a mint (E6)', () => {
     revisionStatusHarness.rows = line(revisionPageSize + 2);
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      headRevisionId: `rev-${String(revisionPageSize + 2)}`,
+      headRevisionId: revisionId(`rev-${String(revisionPageSize + 2)}`),
     };
     rerender();
 
@@ -645,7 +662,7 @@ describe('useRevisions after a mint (E6)', () => {
   it('reads a head the store did not hold again once the root reports anything new', async () => {
     const { result, rerender } = await mounted();
 
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-3' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-3') };
     rerender();
     await waitFor(() => {
       expect(result.current.headRevisionId).toBe('rev-3');
@@ -658,7 +675,10 @@ describe('useRevisions after a mint (E6)', () => {
     expect(result.current.revisions.map((card) => card.n)).toEqual([2, 1]);
 
     /* The fetch lands: same head, a new report. */
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-3', revisionNumber: 3, parent: 'rev-2' }), ...history];
+    revisionStatusHarness.rows = [
+      row({ revisionId: revisionId('rev-3'), revisionNumber: 3, parent: 'rev-2' }),
+      ...history,
+    ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       branches: [{ name: 'main', head: 'rev-3', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] }],
@@ -673,10 +693,15 @@ describe('useRevisions after a mint (E6)', () => {
   it('re-reads the whole history when the new head is a merge, whose other side lands further down', async () => {
     const { result, rerender, log } = await mounted();
 
-    const side = row({ revisionId: 'side-1', revisionNumber: undefined, parent: 'rev-1' });
-    const merge = row({ revisionId: 'merge-3', revisionNumber: 3, parent: 'rev-2', otherParents: ['side-1'] });
+    const side = row({ revisionId: revisionId('side-1'), revisionNumber: undefined, parent: 'rev-1' });
+    const merge = row({
+      revisionId: revisionId('merge-3'),
+      revisionNumber: 3,
+      parent: 'rev-2',
+      otherParents: ['side-1'],
+    });
     revisionStatusHarness.rows = [merge, history[0]!, side, history[1]!];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'merge-3' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('merge-3') };
     rerender();
 
     await waitFor(() => {
@@ -694,7 +719,7 @@ describe('useRevisions over a long history (B4)', () => {
   const long = Array.from({ length: 500 }, (_, index) => {
     const n = 500 - index;
     return row({
-      revisionId: `rev-${String(n)}`,
+      revisionId: revisionId(`rev-${String(n)}`),
       revisionNumber: n,
       turnId: n % 10 === 0 ? `u${String(n)}` : undefined,
       ...(n === 1 ? {} : { parent: `rev-${String(n - 1)}` }),
@@ -705,7 +730,7 @@ describe('useRevisions over a long history (B4)', () => {
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-500',
+      headRevisionId: revisionId('rev-500'),
       branches: [{ name: 'main', head: 'rev-500', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] }],
     };
   };
@@ -768,7 +793,7 @@ describe('useRevisions over a long history (B4)', () => {
       chatId: 'chat-1',
       projectId: 'p',
       checkoutId: 'live',
-      revisionId: 'rev-50',
+      revisionId: revisionId('rev-50'),
       branch: 'main',
       changedPaths: ['main.scad'],
       trigger: 'turn',
@@ -816,7 +841,7 @@ describe('useRevisionChangesSince', () => {
     });
     expect(revisionStatusHarness.diffRequests).toStrictEqual(['rev-1..checkout']);
 
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-3' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-3') };
     rerender();
 
     await waitFor(() => {
@@ -853,7 +878,7 @@ describe('useRevisionChanges', () => {
   });
 
   it('should compare unsaved paths and refresh an open comparison on its checkout changes', async () => {
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-1' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-1') };
     revisionStatusHarness.diff = [{ path: 'new.ts', kind: 'added' }];
     revisionStatusHarness.comparison = {
       original: 'one',
@@ -900,7 +925,7 @@ describe('useRevisionChanges', () => {
   });
 
   it('should discard an initial live read that overlaps a checkout write', async () => {
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-1' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-1') };
     const initial = { original: 'one', modified: 'first', kind: 'text', change: 'modified', notices: [] } as const;
     const pending = Promise.withResolvers<typeof initial>();
     let reads = 0;
@@ -922,7 +947,7 @@ describe('useRevisionChanges', () => {
   });
 
   it('should re-read when the selected checkout changes without moving the head', async () => {
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-1' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-1') };
     revisionStatusHarness.comparison = {
       original: 'one',
       modified: 'live',
@@ -945,7 +970,11 @@ describe('useRevisionChanges', () => {
   });
 
   it('re-reads the working side every time it is opened, not only after a save (review R7)', async () => {
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, dirty: true, headRevisionId: 'rev-1' };
+    revisionStatusHarness.status = {
+      ...revisionStatusHarness.status,
+      dirty: true,
+      headRevisionId: revisionId('rev-1'),
+    };
     revisionStatusHarness.comparison = {
       original: 'one',
       modified: 'first edit',
@@ -1007,8 +1036,8 @@ describe('useRevisionChanges', () => {
    * including one per chat turn.
    */
   it('returns the same view across renders while the store has not moved', async () => {
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-1', revisionNumber: 1, turnId: 'u1' })];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-1' };
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: 'u1' })];
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-1') };
     /* The app's one root client (apps/ui AGENTS): a fresh client per render is a store that moved. */
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -1038,11 +1067,11 @@ describe('useRevisionChanges', () => {
    * settlement on the branch already loaded moves neither.
    */
   it('flips a turn to its revision on the settlement alone, with no graph re-walk (rule 20’s log cost)', async () => {
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-1', revisionNumber: 1 })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-1',
+      headRevisionId: revisionId('rev-1'),
     };
 
     const { result, rerender } = renderHook(() => useRevisions(), { wrapper });
@@ -1059,7 +1088,7 @@ describe('useRevisionChanges', () => {
         chatId: 'chat-1',
         projectId: 'p',
         checkoutId: 'live',
-        revisionId: 'rev-1',
+        revisionId: revisionId('rev-1'),
         branch: 'main',
         changedPaths: ['main.scad'],
         trigger: 'turn',
@@ -1077,9 +1106,9 @@ describe('useRevisionChanges', () => {
   /* C37/C45: no surface renders the generator's placeholder or a raw actor id. */
   it('formats the title and the actor a person reads', async () => {
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-1', revisionNumber: 1, turnId: 'u1', summary: 'Agent change' }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: 'u1', summary: 'Agent change' }),
       row({
-        revisionId: 'rev-2',
+        revisionId: revisionId('rev-2'),
         revisionNumber: 2,
         source: 'user',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'anon:2722de98', anonymous: true } },
@@ -1087,7 +1116,7 @@ describe('useRevisionChanges', () => {
         capture: 'save',
       }),
       row({
-        revisionId: 'rev-3',
+        revisionId: revisionId('rev-3'),
         revisionNumber: 3,
         source: 'user',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'anon:2722de98', anonymous: true } },
@@ -1124,12 +1153,24 @@ describe('useRevisionChanges', () => {
     setRevisionSessionUser({ id: 'user-1', name: 'Ada' });
     const fallback = (id: string): RevisionRow['who'] => ({ kind: 'recorded', identity: { kind: 'user', id } });
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-5', revisionNumber: 5, source: 'import', who: { kind: 'unrecorded' } }),
-      row({ revisionId: 'rev-4', revisionNumber: 4, source: 'user', who: fallback('p'), capture: 'idle' }),
-      row({ revisionId: 'rev-3', revisionNumber: 3, source: 'user', who: fallback('tau-host'), capture: 'save' }),
-      row({ revisionId: 'rev-2', revisionNumber: 2, source: 'user', who: fallback('richard'), capture: 'idle' }),
+      row({ revisionId: revisionId('rev-5'), revisionNumber: 5, source: 'import', who: { kind: 'unrecorded' } }),
+      row({ revisionId: revisionId('rev-4'), revisionNumber: 4, source: 'user', who: fallback('p'), capture: 'idle' }),
       row({
-        revisionId: 'rev-1',
+        revisionId: revisionId('rev-3'),
+        revisionNumber: 3,
+        source: 'user',
+        who: fallback('tau-host'),
+        capture: 'save',
+      }),
+      row({
+        revisionId: revisionId('rev-2'),
+        revisionNumber: 2,
+        source: 'user',
+        who: fallback('richard'),
+        capture: 'idle',
+      }),
+      row({
+        revisionId: revisionId('rev-1'),
         revisionNumber: 1,
         source: 'user',
         who: fallback('maker@example.com'),
@@ -1152,20 +1193,20 @@ describe('useRevisionChanges', () => {
     setRevisionSessionUser({ id: 'user-1', name: 'Ada' });
     revisionStatusHarness.rows = [
       row({
-        revisionId: 'rev-3',
+        revisionId: revisionId('rev-3'),
         revisionNumber: 3,
         source: 'user',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'user-1' } },
         capture: 'save',
       }),
       row({
-        revisionId: 'rev-2',
+        revisionId: revisionId('rev-2'),
         revisionNumber: 2,
         source: 'user',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'user-2' } },
         capture: 'save',
       }),
-      row({ revisionId: 'rev-1', revisionNumber: 1, source: 'import', who: { kind: 'unrecorded' } }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, source: 'import', who: { kind: 'unrecorded' } }),
     ];
 
     const { result } = renderHook(() => useRevisions(), { wrapper });
@@ -1180,7 +1221,7 @@ describe('useRevisionChanges', () => {
   it('renames a revision to the person who signs in mid-session, without the rows changing', async () => {
     revisionStatusHarness.rows = [
       row({
-        revisionId: 'rev-1',
+        revisionId: revisionId('rev-1'),
         revisionNumber: 1,
         source: 'user',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'user-1' } },
@@ -1207,7 +1248,7 @@ describe('useRevisionChanges', () => {
   it('carries restoredFrom on the row a restore minted and on no other', async () => {
     revisionStatusHarness.rows = [
       row({
-        revisionId: 'rev-3',
+        revisionId: revisionId('rev-3'),
         revisionNumber: 3,
         source: 'restore',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'user-1' } },
@@ -1215,7 +1256,7 @@ describe('useRevisionChanges', () => {
         restoredFrom: 'rev-1',
       }),
       row({
-        revisionId: 'rev-2',
+        revisionId: revisionId('rev-2'),
         revisionNumber: 2,
         source: 'user',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'user-1' } },
@@ -1235,8 +1276,8 @@ describe('useRevisionChanges', () => {
   /* W1 Details: the Parent row reads the first parent the graph named. */
   it('carries the first parent onto each card, and none onto a first revision', async () => {
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-2', revisionNumber: 2, parent: 'rev-1' }),
-      row({ revisionId: 'rev-1', revisionNumber: 1 }),
+      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, parent: 'rev-1' }),
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1 }),
     ];
 
     const { result } = renderHook(() => useRevisions(), { wrapper });
@@ -1255,7 +1296,7 @@ describe('useRevisions with Tau Cloud push records (A3)', () => {
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-3',
+      headRevisionId: revisionId('rev-3'),
       remote: { ...revisionStatusHarness.status.remote, kind: 'tau', phase: 'connected' },
       sync: { ...revisionStatusHarness.status.sync, state: 'backedUp' },
     };
@@ -1300,14 +1341,14 @@ describe('useRevisions with Tau Cloud push records (A3)', () => {
     setRevisionSessionUser({ id: 'user-1', name: 'Ada' });
     revisionStatusHarness.rows = [
       row({
-        revisionId: 'rev-3',
+        revisionId: revisionId('rev-3'),
         revisionNumber: 3,
         source: 'user',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'user-maya' } },
         parent: 'rev-2',
       }),
       row({
-        revisionId: 'rev-2',
+        revisionId: revisionId('rev-2'),
         revisionNumber: 2,
         source: 'user',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'root' } },
@@ -1315,7 +1356,7 @@ describe('useRevisions with Tau Cloud push records (A3)', () => {
       }),
       /* Made on this device by the signed-in person: version 2 records the account, never a fallback id (B1). */
       row({
-        revisionId: 'rev-1',
+        revisionId: revisionId('rev-1'),
         revisionNumber: 1,
         source: 'user',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'user-1' } },
@@ -1345,7 +1386,7 @@ describe('useRevisions with Tau Cloud push records (A3)', () => {
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
-      headRevisionId: 'rev-3',
+      headRevisionId: revisionId('rev-3'),
     };
 
     const { result } = renderHook(() => useRevisions(), { wrapper });
@@ -1380,7 +1421,7 @@ describe('useRevisionGraph pages (D2)', () => {
   const chain = (line: string, count: number, newest: number): RevisionGraphRow[] =>
     Array.from({ length: count }, (_, index) => ({
       ...row({
-        revisionId: `${line}-${String(count - index)}`,
+        revisionId: revisionId(`${line}-${String(count - index)}`),
         createdAt: newest - index,
         ...(index === count - 1 ? {} : { parent: `${line}-${String(count - index - 1)}` }),
       }),

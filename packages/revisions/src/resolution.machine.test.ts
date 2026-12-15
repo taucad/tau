@@ -11,6 +11,7 @@ import type { FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
+import { revisionId } from '#algorithms/index.js';
 
 /*
  * Path table — `resolution.machine` (S47, W21).
@@ -127,7 +128,7 @@ const start = (): Harness => {
       },
     }),
     {
-      input: { projectId: 'project-1', revisionId: 'rev-conflict', parentRef: parent.ref },
+      input: { projectId: 'project-1', revisionId: revisionId('rev-conflict'), parentRef: parent.ref },
       clock: new StepClock(),
       inspect: guard.inspect,
     },

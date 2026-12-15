@@ -124,6 +124,7 @@ import type { FakeCallbackActors, FakeParent, FakePromiseActors } from '@taucad/
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { ActorGuard } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
+import { exampleTreeId } from '#test/example-ids.js';
 
 const isMachine = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && 'getInitialSnapshot' in value && 'transition' in value;
@@ -608,7 +609,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
     harness.clock.advance(1000);
@@ -616,7 +617,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r2',
+      revisionId: revisionId('r2'),
       branch: 'main',
     });
     harness.clock.advance(1000);
@@ -624,7 +625,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r3',
+      revisionId: revisionId('r3'),
       branch: 'main',
     });
     expect(harness.effects.running('push')).toBe(0);
@@ -657,7 +658,7 @@ describe('syncMachine', () => {
         type: 'revisionMinted',
         checkoutId: 'live',
         trigger,
-        revisionId: 'close-1',
+        revisionId: revisionId('close-1'),
         branch: 'main',
       });
 
@@ -904,7 +905,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'idle',
-      revisionId: 'h2',
+      revisionId: revisionId('h2'),
       branch: 'main',
     });
     await settleWhenRunning(harness.effects, 'writePending', { output: undefined });
@@ -1143,7 +1144,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r-without-part',
+      revisionId: revisionId('r-without-part'),
       branch: 'main',
     });
     expect(harness.actor.getSnapshot().matches('failed')).toBe(true);
@@ -1183,7 +1184,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'close',
-      revisionId: 'r-close',
+      revisionId: revisionId('r-close'),
       branch: 'main',
     });
     harness.effects.settle('push', { output: pushResult({ name: mainRef, status: 'updated', head: 'h1' }) });
@@ -1329,7 +1330,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r25',
+      revisionId: revisionId('r25'),
       branch: 'main',
     });
     /* Recorded, so a reopen that is refused again still knows Rev 25 never left. */
@@ -1360,7 +1361,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r25',
+      revisionId: revisionId('r25'),
       branch: 'main',
     });
     harness.effects.settle('fetch', {
@@ -1883,7 +1884,13 @@ describe('syncMachine', () => {
     });
 
     holds.sendBack('connectivity', { type: 'offline' });
-    first.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'close', revisionId: 'close-1', branch: 'main' });
+    first.send({
+      type: 'revisionMinted',
+      checkoutId: 'live',
+      trigger: 'close',
+      revisionId: revisionId('close-1'),
+      branch: 'main',
+    });
     await vi.waitFor(() => {
       expect(effects.running('push')).toBe(1);
     });
@@ -1917,7 +1924,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
     harness.clock.advance(2000);
@@ -1929,7 +1936,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r2',
+      revisionId: revisionId('r2'),
       branch: 'main',
     });
     harness.effects.settle('push', { output: pushResult({ name: mainRef, status: 'updated', head: 'r1' }) });
@@ -2091,7 +2098,11 @@ describe('syncMachine', () => {
     await openCleanly(harness);
 
     /* A conflict fetched from another device, decided here: the merge is this device's own and unsent. */
-    harness.actor.send({ type: 'conflictResolved', ref: 'refs/heads/conflicts/main/device-b', revisionId: 'r-merge' });
+    harness.actor.send({
+      type: 'conflictResolved',
+      ref: 'refs/heads/conflicts/main/device-b',
+      revisionId: revisionId('r-merge'),
+    });
     harness.clock.advance(2000);
     await vi.waitFor(() => {
       expect(harness.effects.running('push')).toBe(1);
@@ -2128,7 +2139,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'close',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
     await settleWhenRunning(harness.effects, 'push', {
@@ -2152,7 +2163,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'close',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
     await settleWhenRunning(harness.effects, 'push', {
@@ -2181,7 +2192,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'close',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
     await settleWhenRunning(harness.effects, 'push', {
@@ -2200,7 +2211,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r2',
+      revisionId: revisionId('r2'),
       branch: 'main',
     });
     harness.clock.advance(5000);
@@ -2236,7 +2247,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'close',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
     await settleWhenRunning(harness.effects, 'push', {
@@ -2256,7 +2267,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'close',
-      revisionId: 'r2',
+      revisionId: revisionId('r2'),
       branch: 'main',
     });
     await vi.waitFor(() => {
@@ -2311,7 +2322,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
 
@@ -2339,7 +2350,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
     offline.clock.advance(2100);
@@ -2354,7 +2365,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
     unconnected.clock.advance(2100);
@@ -2452,7 +2463,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'linked',
       trigger: 'turn',
-      revisionId: 'r-b',
+      revisionId: revisionId('r-b'),
       branch: 'agent/b',
     });
 
@@ -2488,8 +2499,8 @@ describe('syncMachine', () => {
       'opening.besideApply.records.projecting',
     ].map((path) => invokeOf(path));
     const publicEvents: readonly SyncMachineEvent[] = [
-      { type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: 'r1', branch: 'main' },
-      { type: 'revisionMinted', checkoutId: 'live', trigger: 'close', revisionId: 'r2', branch: 'main' },
+      { type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: revisionId('r1'), branch: 'main' },
+      { type: 'revisionMinted', checkoutId: 'live', trigger: 'close', revisionId: revisionId('r2'), branch: 'main' },
       { type: 'recordsChanged' },
       { type: 'syncNow', pushId: 'push-1', remote: 'tau' },
       { type: 'pushNow', pushId: 'manual-1', repositoryUrl: 'https://github.com/studio/model.git' },
@@ -2502,7 +2513,7 @@ describe('syncMachine', () => {
       { type: 'offline' },
       { type: 'pushAcknowledged', refs: [{ name: mainRef, status: 'updated', head: 'r1' }] },
       { type: 'pushFailed', reason: 'the network is unreachable' },
-      { type: 'conflictResolved', ref: syncRef, revisionId: 'r3' },
+      { type: 'conflictResolved', ref: syncRef, revisionId: revisionId('r3') },
       { type: 'leaseRetired', runId: 'run-1' },
       { type: 'remoteMoved', generation: 1, refs: [mainRef] },
       { type: 'remoteRefused', code: 'NOT_FOUND', message: 'not a member' },
@@ -2513,7 +2524,7 @@ describe('syncMachine', () => {
         type: 'revisionMinted',
         checkoutId: 'live',
         trigger: 'merge',
-        revisionId: 'r4',
+        revisionId: revisionId('r4'),
         branch: 'main',
         requestId: 'sync-1',
       },
@@ -2619,7 +2630,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'close',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
     expect(harness.actor.getSnapshot().matches('pushing')).toBe(true);
@@ -2648,7 +2659,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
     harness.clock.advance(2000);
@@ -2660,7 +2671,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r2',
+      revisionId: revisionId('r2'),
       branch: 'main',
     });
     harness.actor.send({ type: 'syncNow', pushId: 'save-1' });
@@ -2689,7 +2700,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r3',
+      revisionId: revisionId('r3'),
       branch: 'main',
     });
     harness.actor.send({ type: 'syncNow', pushId: 'save-2' });
@@ -2716,7 +2727,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'close',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
     await vi.waitFor(() => {
@@ -2863,7 +2874,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r2',
+      revisionId: revisionId('r2'),
       branch: 'main',
     });
     harness.clock.advance(600_000);
@@ -2896,7 +2907,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r2',
+      revisionId: revisionId('r2'),
       branch: 'main',
     });
     harness.effects.settle('push', { error: new Error('Failed to fetch') });
@@ -2910,7 +2921,7 @@ describe('syncMachine', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r3',
+      revisionId: revisionId('r3'),
       branch: 'main',
     });
     harness.clock.advance(4999);
@@ -3289,7 +3300,7 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
     await vi.waitFor(() => {
@@ -3337,7 +3348,7 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
     await moveRemote(harness, 2);
     harness.effects.settle('fetch', fastForwardFetched);
     await settleWhenRunning(harness.effects, 'fastForward', {
-      output: { checkoutId: 'live', revisionId: 'remote-2', treeId: 'tree-2' },
+      output: { checkoutId: 'live', revisionId: 'remote-2', treeId: exampleTreeId('tree-2') },
     });
     await vi.waitFor(() => {
       expect(harness.actor.getSnapshot().matches('backedUp')).toBe(true);
@@ -3346,7 +3357,7 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
       type: 'checkoutChanged',
       checkoutId: 'live',
       revisionId: 'remote-2',
-      treeId: 'tree-2',
+      treeId: exampleTreeId('tree-2'),
       branch: 'main',
     });
 
@@ -3398,7 +3409,7 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
     });
     harness.effects.settle('fetch', fastForwardFetched);
     await settleWhenRunning(harness.effects, 'fastForward', {
-      output: { checkoutId: 'live', revisionId: 'remote-2', treeId: 'tree-2' },
+      output: { checkoutId: 'live', revisionId: 'remote-2', treeId: exampleTreeId('tree-2') },
     });
     await vi.waitFor(() => {
       expect(harness.actor.getSnapshot().matches('backedUp')).toBe(true);
@@ -3454,7 +3465,7 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
       checkoutId: 'live',
       trigger: 'merge',
       requestId: 'sync-1',
-      revisionId: 'minted-1',
+      revisionId: revisionId('minted-1'),
       branch: 'main',
     });
     await vi.waitFor(() => {
@@ -3466,7 +3477,7 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
     await settleWhenRunning(harness.effects, 'merge', {
       output: {
         status: 'merged',
-        moved: { checkoutId: 'live', revisionId: 'merged-1', treeId: 'tree-m' },
+        moved: { checkoutId: 'live', revisionId: revisionId('merged-1'), treeId: exampleTreeId('tree-m') },
       } satisfies SyncMergeActorOutput,
     });
 
@@ -3478,7 +3489,7 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
       type: 'checkoutChanged',
       checkoutId: 'live',
       revisionId: 'merged-1',
-      treeId: 'tree-m',
+      treeId: exampleTreeId('tree-m'),
       branch: 'main',
     });
 
@@ -3548,7 +3559,7 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
     await settleWhenRunning(harness.effects, 'merge', {
       output: {
         status: 'merged',
-        moved: { checkoutId: 'live', revisionId: 'merged-1', treeId: 'tree-m' },
+        moved: { checkoutId: 'live', revisionId: revisionId('merged-1'), treeId: exampleTreeId('tree-m') },
       } satisfies SyncMergeActorOutput,
     });
 
@@ -3565,7 +3576,12 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
     const harness = start();
     await openCleanly(harness);
     await moveRemote(harness, 2);
-    const moved = { branch: 'feature', checkoutId: 'feature', revisionId: 'merged-f', treeId: 'tree-f' };
+    const moved = {
+      branch: 'feature',
+      checkoutId: 'feature',
+      revisionId: revisionId('merged-f'),
+      treeId: exampleTreeId('tree-f'),
+    };
     harness.effects.settle('fetch', {
       output: {
         leases: { [mainRef]: 'remote-head', 'refs/heads/feature': 'remote-f' },
@@ -3619,7 +3635,7 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'close',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
     await settleWhenRunning(harness.effects, 'push', {
@@ -3652,7 +3668,7 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'close',
-      revisionId: 'r1',
+      revisionId: revisionId('r1'),
       branch: 'main',
     });
     await settleWhenRunning(harness.effects, 'push', {
@@ -3671,7 +3687,7 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
       type: 'revisionMinted',
       checkoutId: 'live',
       trigger: 'save',
-      revisionId: 'r2',
+      revisionId: revisionId('r2'),
       branch: 'main',
     });
     harness.clock.advance(5000);
@@ -3701,7 +3717,7 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
         type: 'revisionMinted',
         checkoutId: 'live',
         trigger: 'save',
-        revisionId: `r${String(tick)}`,
+        revisionId: revisionId(`r${String(tick)}`),
         branch: 'main',
       });
       harness.clock.advance(500);
@@ -3880,8 +3896,14 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
 });
 
 describe('syncMachine telemetry (W36 D1)', () => {
-  const mint = (harness: Harness, revisionId: string): void => {
-    harness.actor.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId, branch: 'main' });
+  const mint = (harness: Harness, head: string): void => {
+    harness.actor.send({
+      type: 'revisionMinted',
+      checkoutId: 'live',
+      trigger: 'save',
+      revisionId: revisionId(head),
+      branch: 'main',
+    });
   };
   const attempts = (harness: Harness): ReadonlyArray<Record<string, unknown>> =>
     harness.emitted.filter((event) => event['type'] === 'syncAttempt');
@@ -4275,7 +4297,13 @@ describe('explicit repository pushes', () => {
         expect(h.actor.getSnapshot().matches('manual')).toBe(true);
       });
       for (const trigger of ['save', 'hidden', 'close'] as const) {
-        h.actor.send({ type: 'revisionMinted', checkoutId: 'live', trigger, revisionId: 'local', branch: 'main' });
+        h.actor.send({
+          type: 'revisionMinted',
+          checkoutId: 'live',
+          trigger,
+          revisionId: revisionId('local'),
+          branch: 'main',
+        });
       }
       h.actor.send({ type: 'close' });
       h.clock.advance(60_000);
@@ -4316,7 +4344,7 @@ describe('explicit repository pushes', () => {
         type: 'revisionMinted',
         checkoutId: 'live',
         trigger: 'close',
-        revisionId: 'later',
+        revisionId: revisionId('later'),
         branch: 'main',
       });
       h.effects.settle('push', { error: new Error('offline') });

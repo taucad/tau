@@ -145,6 +145,8 @@ import {
   sharesRecordDevice,
 } from '#checkout-owner-marker.js';
 import type { CheckoutOwnerMarker } from '#checkout-owner-marker.js';
+import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 
 /*
  * `isomorphic-git` reads the Node `Buffer` *global*, and a browser has none:
@@ -1013,9 +1015,9 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
    * store holds proves its whole subtree is held: a mint after a one-file edit
    * writes that blob and the trees on its path, not the project.
    */
-  const writeTreeGraph = async (node: TreeObject): Promise<string> => {
+  const writeTreeGraph = async (node: TreeObject): Promise<TreeId> => {
     if (await holds(node.oid)) {
-      return node.oid;
+      return treeIdSchema.parse(node.oid);
     }
     /* The memo already hashed every object it names: written under those ids, never hashed again (I2). */
     await Promise.all(
@@ -1027,7 +1029,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
         }
       }),
     );
-    return writeTreeObject(objects, node);
+    return treeIdSchema.parse(await writeTreeObject(objects, node));
   };
 
   /* A path inside a project directory of the storage root; the root's own top is `''`. */

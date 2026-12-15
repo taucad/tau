@@ -29,7 +29,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
     projectDirty: false,
     dirty: false,
     minting: false,
-    headRevisionId: 'rev-1',
+    headRevisionId: revisionId('rev-1'),
     follow: 'chat',
     attention: 0,
     restore: { busy: true, revisionNumber: 2 },
@@ -83,7 +83,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
     branchVerb: { busy: true, operation: 'switch', branch: 'feature' },
     conflicts: [
       {
-        revisionId: 'rev-conflict',
+        revisionId: revisionId('rev-conflict'),
         branch: 'conflicts/main/device-a',
         into: 'main',
         foreign: false,
@@ -104,7 +104,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
     ['projectDirty', (status) => ({ ...status, projectDirty: true })],
     ['dirty', (status) => ({ ...status, dirty: true })],
     ['minting', (status) => ({ ...status, minting: true })],
-    ['headRevisionId', (status) => ({ ...status, headRevisionId: 'rev-2' })],
+    ['headRevisionId', (status) => ({ ...status, headRevisionId: revisionId('rev-2') })],
     ['follow', (status) => ({ ...status, follow: 'pinned' })],
     ['attention', (status) => ({ ...status, attention: 1 })],
     ['restore.busy', (status) => ({ ...status, restore: { ...status.restore, busy: false } })],
@@ -234,7 +234,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
       'conflicts.revisionId',
       (status) => ({
         ...status,
-        conflicts: [{ ...status.conflicts[0]!, revisionId: 'rev-other' }],
+        conflicts: [{ ...status.conflicts[0]!, revisionId: revisionId('rev-other') }],
       }),
     ],
     ['conflicts.branch', (status) => ({ ...status, conflicts: [{ ...status.conflicts[0]!, branch: 'other' }] })],

@@ -20,6 +20,7 @@ import type {
 } from '#algorithms/revision-comparison.js';
 import type { ObjectFormat } from '#object-hash.js';
 import type { RevisionCommitAuthor } from '#revision-headers.js';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 /** Which of the two remote kinds a project's remote is. @public */
 export type RemoteKind = 'tau' | 'git';
 
@@ -80,8 +81,8 @@ export type RevisionEngineDescriptor = Readonly<{
 /** Durable storage evidence for one revision. `objectFormat` travels with it. @public */
 export type RevisionReceipt = Readonly<{
   engine: RevisionEngine;
-  /** Lowercase hexadecimal commit id. Equal to the revision id. */
-  commitId: string;
+  /** Lowercase hexadecimal commit id. Equal to the revision id, so it is one. */
+  commitId: RevisionId;
   /** Rendered Jujutsu change id. */
   changeId: string;
   objectFormat: ObjectFormat;
@@ -98,7 +99,7 @@ export type RevisionRecord = Readonly<{
    * is what makes "did this turn change anything" answerable without reading a
    * single blob.
    */
-  treeId: string;
+  treeId: TreeId;
   provenance: RecordedProvenance;
   summary: RevisionSummary;
   receipt: RevisionReceipt;
@@ -115,7 +116,7 @@ export type RevisionLogEntry = Readonly<{
   changeId: string;
   parents: readonly RevisionId[];
   /** Object id of the tree this revision carries, as {@link RevisionRecord.treeId}. */
-  treeId: string;
+  treeId: TreeId;
   summary: RevisionSummary;
   provenance: RecordedProvenance;
   /** The commit's own git author name, on a commit Tau did not record (B3); absent on one it did. */
@@ -502,9 +503,9 @@ export type RevisionGitOperation = Readonly<{
 export type CheckoutRecord = Readonly<Omit<Checkout, 'baseRevisionId'>> &
   Readonly<{
     /** The revision this checkout's branch names, or `undefined` while unborn. */
-    headRevisionId?: string;
+    headRevisionId?: RevisionId;
     /** Tree object id of that head — the left-hand side of the I5 gate. */
-    headTreeId?: string;
+    headTreeId?: TreeId;
     /** Run ids of the leases currently holding this checkout. */
     leaseRunIds: readonly string[];
     /**
@@ -532,7 +533,7 @@ export type CheckoutRecord = Readonly<Omit<Checkout, 'baseRevisionId'>> &
  */
 export type ConflictRecord = Readonly<{
   /** The conflicted revision. */
-  revisionId: string;
+  revisionId: RevisionId;
   /** Its conflict line, `conflicts/<into>/<device>`. */
   line: string;
   /** The line the decision lands on. */

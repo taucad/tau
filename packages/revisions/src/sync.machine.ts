@@ -44,6 +44,7 @@ import type {
   SyncFailureReason,
   VersionRenumbering,
 } from '#sync.types.js';
+import type { RevisionId, TreeId } from '#revision-ids.types.js';
 
 /** Input accepted when creating the syncMachine actor. @public */
 export type SyncMachineInput = Readonly<{
@@ -248,7 +249,7 @@ export type SyncMachineEvent =
       type: 'revisionMinted';
       checkoutId: string;
       trigger: CheckoutCutTrigger;
-      revisionId: string;
+      revisionId: RevisionId;
       /* The branch the minting checkout is on; only a mint on this machine's branch is its head (RM-S3). */
       branch: string | undefined;
       /* This machine's own `merge` cut echoes the id it asked under (RM-R1). */
@@ -317,7 +318,7 @@ export type SyncMachineEvent =
    * machine then offers the remote under its lease (P44). Absent `ref` means
    * "whatever you were conflicted about".
    */
-  | Readonly<{ type: 'conflictResolved'; ref?: string; revisionId?: string }>
+  | Readonly<{ type: 'conflictResolved'; ref?: string; revisionId?: RevisionId }>
   /**
    * The live checkout moved to another branch (D50).
    *
@@ -503,7 +504,7 @@ export type SyncProjectRecordsActorOutput = Readonly<{
 export type SyncIntegrateActorInput = Readonly<{ remote: string; branch: string }>;
 
 /** A checkout an integration moved, reported so its actor re-heads (D3). @public */
-export type SyncMovedCheckout = Readonly<{ checkoutId: string; revisionId: string; treeId: string }>;
+export type SyncMovedCheckout = Readonly<{ checkoutId: string; revisionId: RevisionId; treeId: TreeId }>;
 
 /**
  * Why an integration left a checkout alone (D12, rule 9).
@@ -519,7 +520,8 @@ export type SyncHold = Readonly<{
   status: 'held';
   hold: 'dirty' | 'leased';
   checkoutId: string;
-  revisionId: string;
+  /** The head that arrived, or `undefined` when the remote-tracking ref names none. */
+  revisionId: RevisionId | undefined;
 }>;
 
 /** What composing a diverged local and remote branch produced. @public */

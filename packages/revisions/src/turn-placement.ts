@@ -34,12 +34,13 @@ import type {
 import { selectTurnAnnouncement } from '#turn.machine.js';
 import type { TurnAnnouncement, TurnFailureCode } from '#turn.machine.js';
 import type { TurnAttemptKey } from '#turn.types.js';
+import type { RevisionId } from '#algorithms/index.js';
 
 type Attempted<Row> = Row & Readonly<{ attempt: number }>;
 type SettlementRow =
   | Attempted<TurnFinalizedEvent>
   | Attempted<TurnConflictedEvent>
-  | Attempted<TurnFailedEvent & Readonly<{ code: string; revisionId?: string }>>;
+  | Attempted<TurnFailedEvent & Readonly<{ code: string; revisionId?: RevisionId }>>;
 
 type Request = Readonly<{ requestId: string; key: TurnAttemptKey }>;
 type Refused<Code extends string> = Readonly<{
@@ -56,7 +57,7 @@ type Nothing = Readonly<Record<never, never>>;
 type Placement<Tools> = Readonly<{
   checkoutId: string;
   branch?: string;
-  baseRevisionId?: string;
+  baseRevisionId?: RevisionId;
   mode: 'direct' | 'candidate';
   root: string;
   tools: Tools;
@@ -286,7 +287,7 @@ const timedAdmission = async <Tools>(
 
 /** A root answer the adapter waits on, per attempt. */
 type Heard =
-  | Readonly<{ type: 'placed'; checkoutId: string | undefined; branch?: string; baseRevisionId?: string }>
+  | Readonly<{ type: 'placed'; checkoutId: string | undefined; branch?: string; baseRevisionId?: RevisionId }>
   | Readonly<{ type: 'refused'; code: string | undefined; reason: string }>
   | Readonly<{ type: 'published' }>
   | Readonly<{ type: 'cutRefused'; code: TurnFailureCode | undefined; reason: string; cutFailures: number }>

@@ -1,0 +1,13 @@
+import type { TreeId as CheckoutTreeId } from '@taucad/project-core/checkout-id';
+import type { RevisionId as ProjectRevisionId } from '@taucad/project-core/revision-id';
+
+/*
+ * The id kinds the revision machines carry, as types only: a machine takes them
+ * from here so it imports no runtime module outside its own package (I20/AC22).
+ */
+
+/** A revision, by the id its git store printed (`@taucad/project-core/revision-id`). @public */
+export type RevisionId = ProjectRevisionId;
+
+/** A git tree object id (`@taucad/project-core/checkout-id`). @public */
+export type TreeId = CheckoutTreeId;

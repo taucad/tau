@@ -10,12 +10,16 @@ import type { RevisionAuthorship, RevisionHistoryServices, RevisionSettlementSto
 import type { RevisionClient } from '#types/revision-client.types.js';
 import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 const cloudProject = generateProjectId();
 
-const row = (over: Partial<RevisionRow> & Pick<RevisionRow, 'revisionId'>): RevisionRow => ({
+type RowSeed = Partial<Omit<RevisionRow, 'revisionId' | 'parent'>> & { revisionId: string; parent?: string };
+
+/** A row from its seed: the seed's revision ids are parsed, as a host's would be. */
+const row = ({ revisionId: id, parent, ...over }: RowSeed): RevisionRow => ({
   revisionNumber: undefined,
-  changeId: `change-${over.revisionId}`,
+  changeId: `change-${id}`,
   who: { kind: 'recorded', identity: { kind: 'user', id: 'usr_ada' } },
   source: 'user',
   createdAt: 1_788_220_800_000,
@@ -24,6 +28,8 @@ const row = (over: Partial<RevisionRow> & Pick<RevisionRow, 'revisionId'>): Revi
   turnId: undefined,
   tags: [],
   ...over,
+  revisionId: revisionId(id),
+  ...(parent === undefined ? {} : { parent: revisionId(parent) }),
 });
 
 /** A numbered first-parent line, newest first: `rev-<count>` down to `rev-1`. */
@@ -98,7 +104,7 @@ const statusOn = (
   over: Partial<RevisionStatusProjection> = {},
 ): RevisionStatusProjection => ({
   ...emptyStatus,
-  headRevisionId: head,
+  headRevisionId: head === undefined ? undefined : revisionId(head),
   branches: [branchAt('main', head)],
   ...over,
 });

@@ -21,6 +21,7 @@ import type { RevisionWhere } from '#routes/w.$workspace.$project/revision-vocab
 import type { RevisionCard } from '@taucad/revisions-ui/hooks/use-revisions';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 let focusedChatId: string | undefined = 'chat-1';
 const editorRef = {
@@ -101,7 +102,7 @@ describe('selectRevisionFacts', () => {
   });
   const gitRemote = remoteOf({ kind: 'git', url: 'https://gitlab.example.com/o/r.git' });
   const conflict: RevisionStatusProjection['conflicts'][number] = {
-    revisionId: 'rev-13',
+    revisionId: revisionId('rev-13'),
     branch: 'main',
     into: 'main',
     foreign: false,
@@ -301,8 +302,8 @@ describe('revisionAccessibleName', () => {
 
 describe('RevisionStatusAction', () => {
   it('shows the branch, and names the revision and its state', async () => {
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-12', revisionNumber: 12 })];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-12' };
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-12'), revisionNumber: 12 })];
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-12') };
 
     render(<RevisionStatusAction />, { wrapper });
 
@@ -319,11 +320,17 @@ describe('RevisionStatusAction', () => {
    */
   it('reads main with the History glyph after a restore (RA2)', async () => {
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-13', revisionNumber: 13, summary: 'Restore', source: 'restore', restoredFrom: 'rev-3' }),
-      row({ revisionId: 'rev-12', revisionNumber: 12 }),
-      row({ revisionId: 'rev-3', revisionNumber: 3 }),
+      row({
+        revisionId: revisionId('rev-13'),
+        revisionNumber: 13,
+        summary: 'Restore',
+        source: 'restore',
+        restoredFrom: 'rev-3',
+      }),
+      row({ revisionId: revisionId('rev-12'), revisionNumber: 12 }),
+      row({ revisionId: revisionId('rev-3'), revisionNumber: 3 }),
     ];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-13' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-13') };
 
     render(<RevisionStatusAction />, { wrapper });
 
@@ -340,10 +347,10 @@ describe('RevisionStatusAction', () => {
     onTestFinished(() => {
       setRevisionSessionUser(undefined);
     });
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-12', revisionNumber: 12 })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-12'), revisionNumber: 12 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      headRevisionId: 'rev-12',
+      headRevisionId: revisionId('rev-12'),
       remote: {
         ...revisionStatusHarness.status.remote,
         kind: 'git',
@@ -391,10 +398,14 @@ describe('RevisionStatusAction', () => {
   ] as const)('shows the status sentence as a tooltip on %s, and no hover card', async (_, reach) => {
     const user = userEvent.setup();
     revisionStatusHarness.rows = [
-      row({ revisionId: 'rev-12', revisionNumber: 12, summary: 'Motor mount holes' }),
-      row({ revisionId: 'rev-11', revisionNumber: 11, summary: 'Thinner arms' }),
+      row({ revisionId: revisionId('rev-12'), revisionNumber: 12, summary: 'Motor mount holes' }),
+      row({ revisionId: revisionId('rev-11'), revisionNumber: 11, summary: 'Thinner arms' }),
     ];
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-12', dirty: true };
+    revisionStatusHarness.status = {
+      ...revisionStatusHarness.status,
+      headRevisionId: revisionId('rev-12'),
+      dirty: true,
+    };
 
     render(<RevisionStatusAction />, { wrapper });
     const trigger = await screen.findByRole('button', { name: /Unsaved changes\.$/u });
@@ -464,14 +475,14 @@ describe('RevisionStatusAction', () => {
   });
 
   it('says the conflicted line in its name, and draws the amber GitMerge (HQ1, HQ2)', async () => {
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-12', revisionNumber: 12 })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-12'), revisionNumber: 12 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      headRevisionId: 'rev-12',
+      headRevisionId: revisionId('rev-12'),
       attention: 1,
       conflicts: [
         {
-          revisionId: 'rev-c',
+          revisionId: revisionId('rev-c'),
           branch: 'bracket-fillet',
           into: 'main',
           foreign: false,
@@ -492,11 +503,11 @@ describe('RevisionStatusAction', () => {
   });
 
   it('says a removed collaborator’s state calmly, never as a failure (HQ3)', async () => {
-    revisionStatusHarness.rows = [row({ revisionId: 'rev-12', revisionNumber: 12 })];
+    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-12'), revisionNumber: 12 })];
     revisionStatusHarness.role = 'revoked';
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      headRevisionId: 'rev-12',
+      headRevisionId: revisionId('rev-12'),
       remote: { ...revisionStatusHarness.status.remote, kind: 'tau', phase: 'connected' },
       sync: { ...revisionStatusHarness.status.sync, state: 'failed', reason: 'forbidden' },
     };

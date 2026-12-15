@@ -16,7 +16,10 @@ import type { ConformanceAdapter } from '@taucad/formal/replay';
 import { canonicalJson } from '@taucad/formal/graph';
 import type { SpecView, WalkPath } from '@taucad/formal/graph';
 
+import { revisionId } from '#algorithms/index.js';
+import type { RevisionId } from '#algorithms/index.js';
 import { checkoutIgnoredEvents } from '#checkout.machine.js';
+import { exampleTreeId } from '#test/example-ids.js';
 import type { CheckoutMachine, CheckoutMachineEvent } from '#checkout.machine.js';
 import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
@@ -34,8 +37,8 @@ const key = { chatId: 'chat-1', turnId: 'turn-1', runId: 'run-1', attempt: 0 } a
 export const captureTreeAnswers = { count: 0 };
 
 /* A head is a per-branch counter in the spec; the harness names the revision `<branch>:<n>`. */
-const revisionOf = (branch: string, head: number): string => `${branch}:${String(head)}`;
-const headOf = (revisionId: unknown): number => Number(String(revisionId).split(':')[1] ?? 0);
+const revisionOf = (branch: string, head: number): RevisionId => revisionId(`${branch}:${String(head)}`);
+const headOf = (revision: unknown): number => Number(String(revision).split(':')[1] ?? 0);
 
 type World = {
   ref: Record<string, number>;
@@ -67,7 +70,7 @@ const startHarness = (machine: CheckoutMachine) => {
         checkoutId: 'checkout-1',
         branch: 'main',
         headRevisionId: revisionOf('main', 1),
-        headTreeId: 'tree-main-1',
+        headTreeId: exampleTreeId('tree-main-1'),
       },
       /* RM-A15: the zero-microstep inspector; a dropped event fails the test. */
       inspect: guardActors({ ignore: { checkout: checkoutIgnoredEvents } }).inspect,
@@ -232,7 +235,9 @@ const perform = async (harness: CheckoutHarness, action: readonly unknown[]): Pr
     }
     case 'WriteDone': {
       world.trees += 1;
-      promises.settle('cut', { output: { cutId: 'cut-new', treeId: `tree-cut-${String(world.trees)}` } });
+      promises.settle('cut', {
+        output: { cutId: 'cut-new', treeId: exampleTreeId(`tree-cut-${String(world.trees)}`) },
+      });
       await flush();
       const context = contextOf(harness);
       promises.settle('writeRevision', {
@@ -263,7 +268,7 @@ const perform = async (harness: CheckoutHarness, action: readonly unknown[]): Pr
         output: {
           branch: world.disk,
           revisionId: revisionOf(world.disk, head),
-          treeId: `tree-${world.disk}-${String(head)}`,
+          treeId: exampleTreeId(`tree-${world.disk}-${String(head)}`),
         },
       });
       return;

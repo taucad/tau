@@ -21,6 +21,8 @@
  */
 import { timestampGranularityMilliseconds } from '@taucad/filesystem';
 import type { FileMode, FileStatEntry } from '@taucad/filesystem';
+import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 
 /**
  * One captured file: `[path, size, mtimeMs, readAt]`, its stats as the index
@@ -33,7 +35,7 @@ export type CompareReading = Readonly<{ readAt: number; size: number; mtimeMs: n
 
 /** What a comparison was answered over. @internal */
 export type CompareRecord = Readonly<{
-  treeId: string;
+  treeId: TreeId;
   /** The checkout it was answered for: a record is never another checkout's. */
   checkoutId: string;
   /**
@@ -126,7 +128,7 @@ const byPath = (left: string, right: string): number => (left < right ? -1 : lef
  */
 export const compareRecordOf = (
   answer: Readonly<{
-    treeId: string;
+    treeId: TreeId;
     checkoutId: string;
     rules: string;
     head: string | undefined;
@@ -251,6 +253,11 @@ export const parseCompareRecord = (text: string): CompareRecord | undefined => {
   ) {
     return undefined;
   }
+  /* A record whose tree id is not a git object id is not one this build wrote: it is read as no record. */
+  const tree = treeIdSchema.safeParse(treeId);
+  if (!tree.success) {
+    return undefined;
+  }
   return {
     checkoutId,
     rules,
@@ -258,7 +265,7 @@ export const parseCompareRecord = (text: string): CompareRecord | undefined => {
     ignores,
     files,
     ignored,
-    treeId,
+    treeId: tree.data,
     ...(modes === undefined ? {} : { modes }),
   };
 };

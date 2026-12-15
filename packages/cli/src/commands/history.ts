@@ -248,17 +248,16 @@ const readProvenance = async (
   if (newest === undefined || projectId === undefined) {
     return new Map();
   }
-  type Id = Parameters<ProjectPort['readRevision']>[0];
   const port = createProjectRevisionPort({ workspaceRoot, projectId });
   const records = new Map<
     string,
     Readonly<{ treeId: string; parents: readonly string[]; provenance: RecordedProvenance }>
   >();
-  for (const entry of await port.log({ heads: [newest.revisionId as Id], limit: rows.length })) {
+  for (const entry of await port.log({ heads: [newest.revisionId], limit: rows.length })) {
     records.set(entry.id, entry);
   }
   const missed = rows.filter((row) => !records.has(row.revisionId));
-  for (const record of await Promise.all(missed.map(async (row) => port.readRevision(row.revisionId as Id)))) {
+  for (const record of await Promise.all(missed.map(async (row) => port.readRevision(row.revisionId)))) {
     if (record !== undefined) {
       records.set(record.id, record);
     }

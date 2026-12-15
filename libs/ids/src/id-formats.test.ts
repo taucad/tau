@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { idPrefix } from '#id-prefix.js';
 import { opaqueIdFormat, prefixedIdFormat, sha256DigestFormat } from '#id-formats.js';
+import { gitObjectIdFormat } from '#git-object-id-format.js';
 
 const issue = (result: {
   readonly error?: {
@@ -32,6 +33,32 @@ describe('prefixedIdFormat', () => {
         code: 'invalid_format',
         message: 'Expected a workspace id: wsp_ followed by 21 letters or digits.',
       },
+    ]);
+  });
+});
+
+describe('gitObjectIdFormat', () => {
+  const format = gitObjectIdFormat({ noun: 'tree id' });
+
+  it.each([
+    ['a SHA-1 object id', '0123456789abcdef0123456789abcdef01234567'],
+    ['a SHA-256 object id', '0123456789abcdef'.repeat(4)],
+  ])('should accept %s', (_case, value) => {
+    expect(format.parse(value)).toBe(value);
+  });
+
+  it.each([
+    ['uppercase hex', 'A'.repeat(40)],
+    ['a short id', 'a'.repeat(39)],
+    ['a length between the two formats', 'a'.repeat(41)],
+    ['a long id', 'a'.repeat(65)],
+    ['an abbreviated id', 'a1b2c3d'],
+    ['a digest prefix', `sha256:${'a'.repeat(64)}`],
+    ['a non-hex letter', `${'a'.repeat(39)}g`],
+    ['an empty string', ''],
+  ])('should refuse %s with a message naming the shape', (_case, value) => {
+    expect(issue(format.safeParse(value))).toEqual([
+      { code: 'invalid_format', message: 'Expected a tree id: 40 or 64 lowercase hex digits.' },
     ]);
   });
 });

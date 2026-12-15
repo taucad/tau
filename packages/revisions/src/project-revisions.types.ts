@@ -4,6 +4,7 @@ import type { PublishFacet } from '#publish.types.js';
 import type { RemoteFacet } from '#remote.types.js';
 import type { SyncFacet } from '#sync.types.js';
 import type { RevisionGitOperation } from '#revision-port.js';
+import type { RevisionId } from '#algorithms/index.js';
 
 /**
  * The coalesced status one project publishes to its UI.
@@ -60,7 +61,7 @@ export type RevisionStatusProjection = Readonly<{
    * is finishing in their own Git, or a detached head. Absent while saves go on.
    */
   waiting?: RevisionGitOperation;
-  headRevisionId: string | undefined;
+  headRevisionId: RevisionId | undefined;
   follow: 'chat' | 'pinned';
   /** Checkouts that need a person: a failed cut or a head that lost its CAS. */
   attention: number;
@@ -288,7 +289,7 @@ export type RevisionBranchFacet = Readonly<{
 /** One undecided conflicted revision as the *Needs your decision* card renders it (D14). @public */
 export type RevisionConflictFacet = Readonly<{
   /** The conflicted revision. */
-  revisionId: string;
+  revisionId: RevisionId;
   /** Its conflict line, `conflicts/<into>/<device>`. */
   branch: string | undefined;
   /** The line the decision lands on — what *Needs your decision on …* names (HQ2). */

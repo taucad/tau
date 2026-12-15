@@ -29,6 +29,7 @@ import {
   generatePublicationId,
 } from '@taucad/project-core/publication-id';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 const portableProviderPublish = vi.hoisted(() => vi.fn());
 const portableProviderRepublish = vi.hoisted(() => vi.fn());
@@ -316,10 +317,10 @@ const headOfMainAt = (revisionId: string): void => {
  */
 const historyOfMain = (...revisionIds: string[]): void => {
   revisionStatusHarness.rows = revisionIds.map(
-    (revisionId): RevisionRow => ({
-      revisionId,
+    (revision): RevisionRow => ({
+      revisionId: revisionId(revision),
       revisionNumber: undefined,
-      changeId: `change-${revisionId}`,
+      changeId: `change-${revision}`,
       who: { kind: 'recorded', identity: { kind: 'user', id: 'usr_ui' } },
       source: 'user',
       createdAt: 1_788_220_800_000,

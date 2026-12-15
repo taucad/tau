@@ -133,7 +133,7 @@ export type RevisionConflictTerms = Readonly<{
 /** What one conflicted path is materialized for. @public */
 export type MaterializeConflictInput = Readonly<{
   /** The conflicted revision. */
-  revisionId: string;
+  revisionId: RevisionId;
   /** One conflicted path inside it. */
   path: string;
 }>;

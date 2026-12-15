@@ -21,6 +21,7 @@ import type { GitSignature } from '#git-objects.js';
 import { digest } from '#object-hash.js';
 import type { ObjectFormat } from '#object-hash.js';
 import { GitObjectError } from '#git-objects.js';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 
 /** Commit-message trailer prefix carrying Tau provenance. @public */
 export const provenanceTrailerPrefix = 'Tau-Metadata: ';
@@ -490,7 +491,7 @@ export const parseRevisionTagMessage = (message: string | undefined): RevisionTa
  */
 export const deriveChangeId = (
   objectFormat: ObjectFormat,
-  input: Readonly<{ treeId: string; parents: readonly RevisionId[]; trailer: RevisionTrailer }>,
+  input: Readonly<{ treeId: TreeId; parents: readonly RevisionId[]; trailer: RevisionTrailer }>,
 ): Uint8Array<ArrayBuffer> => {
   const preimage = `tau-change-id\0${input.treeId}\0${input.parents.join(' ')}\0${canonicalTrailer(input.trailer)}`;
   const bytes = digest(objectFormat, textEncoder.encode(preimage)).slice(0, 16);

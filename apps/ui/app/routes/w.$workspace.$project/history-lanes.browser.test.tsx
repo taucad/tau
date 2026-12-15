@@ -20,6 +20,7 @@ import { RevisionsPanelBody } from '#routes/w.$workspace.$project/chat-revisions
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import { lanesScenarios, oneBranchRows } from '@taucad/revisions-ui/lib/history-lanes.test-harness';
 import type { LanesScenario } from '@taucad/revisions-ui/lib/history-lanes.test-harness';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 /* eslint-disable @typescript-eslint/naming-convention -- `window.ENV`'s keys are the deployment's own environment variable names. */
 vi.hoisted(() => {
@@ -111,7 +112,7 @@ const renderPane = async (scenario: LanesScenario | undefined, width: number): P
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: scenario.current },
-      headRevisionId: scenario.head,
+      headRevisionId: revisionId(scenario.head),
       branches: scenario.graph.branches.map((branch) => branchStatus(branch.name, branch.head)),
       conflicts: scenario.conflicts ?? [],
     };

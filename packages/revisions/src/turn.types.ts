@@ -1,3 +1,4 @@
+import type { RevisionId } from '#algorithms/index.js';
 /**
  * The attempt a turn event addresses, and the record its lease leaves on disk.
  *
@@ -46,7 +47,7 @@ export type TurnLease = Readonly<{
   /** The run's attempt; `0` on a record written before W5 (W8 TS-Q5). */
   attempt: number;
   /** The checkout's head when the record was written, which bounds find-or-cut; absent on an unborn branch. */
-  headRevisionId?: string;
+  headRevisionId?: RevisionId;
   /** Milliseconds since the Unix epoch. */
   startedAt: number;
   /**

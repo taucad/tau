@@ -32,6 +32,8 @@ import { StepClock } from '@taucad/xstate-testing/clock';
 import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
+import { revisionId } from '#algorithms/index.js';
+import { exampleTreeId } from '#test/example-ids.js';
 
 const flush = async (): Promise<void> => {
   await new Promise<void>((resolve) => {
@@ -151,13 +153,17 @@ describe('projectRevisionsMachine and its checkout registry', () => {
    * on every lease change, which used to re-head the checkout backwards. */
   it("should keep a checkout's head when the registry re-announces a stale record", async () => {
     const harness = start();
-    await readyRegistry(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }]);
+    await readyRegistry(harness, [
+      { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') },
+    ]);
     const head = () =>
       harness.actor.getSnapshot().context.checkoutRefs['checkout-live']?.getSnapshot().context.headRevisionId;
 
     /* A producer's fact is a hint: the checkout re-reads its own head. */
-    harness.actor.send({ type: 'checkoutChanged', checkoutId: 'checkout-live', revisionId: 'rev-2' });
-    harness.promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: 'tree-2', branch: 'main' } });
+    harness.actor.send({ type: 'checkoutChanged', checkoutId: 'checkout-live', revisionId: revisionId('rev-2') });
+    harness.promises.settle('readHead', {
+      output: { revisionId: 'rev-2', treeId: exampleTreeId('tree-2'), branch: 'main' },
+    });
     await flush();
     /* The registry republishes the record it read at `loading`, still at `rev-1`. */
     harness.actor.send({
@@ -179,10 +185,14 @@ describe('projectRevisionsMachine and its checkout registry', () => {
    * a live switch to a fresh branch compare-and-swapped `main`. */
   it('should mint a save on the switched-to branch after a live switch', async () => {
     const harness = start();
-    await readyRegistry(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }]);
+    await readyRegistry(harness, [
+      { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') },
+    ]);
 
     harness.actor.send({ type: 'checkoutChanged', checkoutId: 'checkout-live', branch: 'feature' });
-    harness.promises.settle('readHead', { output: { revisionId: 'rev-1', treeId: 'tree-1', branch: 'feature' } });
+    harness.promises.settle('readHead', {
+      output: { revisionId: 'rev-1', treeId: exampleTreeId('tree-1'), branch: 'feature' },
+    });
     await flush();
     /* The registry's next announcements, on a lease landing and retiring, still name `main`. */
     harness.actor.send({
@@ -204,7 +214,7 @@ describe('projectRevisionsMachine and its checkout registry', () => {
       leaseIds: [],
     });
     harness.callbacks.sendBack('fence', { type: 'fenceGranted' });
-    harness.promises.settle('cut', { output: { treeId: 'tree-2', cutId: 'cut-1' } });
+    harness.promises.settle('cut', { output: { treeId: exampleTreeId('tree-2'), cutId: 'cut-1' } });
     await flush();
     harness.promises.settle('writeRevision', { output: { status: 'written', revisionId: 'rev-2' } });
     await flush();

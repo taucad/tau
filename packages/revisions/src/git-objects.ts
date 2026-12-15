@@ -19,6 +19,8 @@
 
 import { assertObjectFormat, bytesToHex, concatBytes, digest, objectIdByteLength } from '#object-hash.js';
 import type { ObjectFormat } from '#object-hash.js';
+import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 
 /** Git object kinds Tau writes. @public */
 export type GitObjectType = 'blob' | 'tree' | 'commit' | 'tag';
@@ -88,7 +90,7 @@ export type CommitInput = Readonly<{
 
 /** A commit object read back from its bytes. @public */
 export type DecodedCommit = Readonly<{
-  tree: string;
+  tree: TreeId;
   parents: readonly string[];
   author: GitSignature;
   committer: GitSignature;
@@ -423,10 +425,14 @@ export const decodeCommit = (body: Uint8Array<ArrayBuffer>): DecodedCommit => {
   if (tree === undefined || author === undefined || committer === undefined) {
     throw new GitObjectError('INVALID_COMMIT', 'Commit object is missing a required header.');
   }
+  const treeId = treeIdSchema.safeParse(tree);
+  if (!treeId.success) {
+    throw new GitObjectError('INVALID_COMMIT', 'Commit object names a tree that is not a Git object id.');
+  }
   const labels = headers.get('jj:conflict-labels')?.[0];
   const trees = headers.get('jj:trees')?.[0];
   return Object.freeze({
-    tree,
+    tree: treeId.data,
     parents: Object.freeze(headers.get('parent') ?? []),
     author: parseSignature(author),
     committer: parseSignature(committer),

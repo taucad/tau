@@ -13,9 +13,10 @@ import { render } from '@testing-library/react';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import { WorkbenchCheckoutRoot } from '#routes/w.$workspace.$project/workbench-checkout-root.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
-import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { testCheckoutId, testProjectId } from '#services/revision-ids.fixture.js';
 
-const project = { routeKey: 'p' };
+/* The copy's route key and the project it holds: a migrated copy's key is its project id, a minted one's is its own. */
+const project = { routeKey: 'p', cloudProjectId: testProjectId('p') };
 vi.mock('#hooks/use-project.js', () => ({ useProject: () => project }));
 vi.mock('#hooks/use-file-manager.js', () => ({
   useFileManager: () => ({ fileManagerRef: { send: vi.fn() }, workspace: { syncProjectRoots: vi.fn() } }),
@@ -45,12 +46,12 @@ const linkedRow = {
 };
 
 /* What the root publishes after a reload: the live checkout, following chats, with these branches listed. */
-const reloaded = (projectId: string, branches = [mainRow, linkedRow]): RevisionStatusProjection => ({
+const reloaded = (project: string, branches = [mainRow, linkedRow]): RevisionStatusProjection => ({
   ...revisionStatusHarness.status,
-  projectId,
+  projectId: testProjectId(project),
   checkoutId: testCheckoutId('live'),
   liveCheckoutId: testCheckoutId('live'),
-  checkoutRoot: `/projects/${projectId}`,
+  checkoutRoot: `/projects/${project}`,
   line: { kind: 'branch', name: 'main' },
   registrySettled: true,
   follow: 'chat',
@@ -58,8 +59,8 @@ const reloaded = (projectId: string, branches = [mainRow, linkedRow]): RevisionS
 });
 
 /* What `switch { branch: 'bracket-fillet' }` publishes: the workbench pinned at the branch's own checkout. */
-const pinned = (projectId: string): RevisionStatusProjection => ({
-  ...reloaded(projectId),
+const pinned = (project: string): RevisionStatusProjection => ({
+  ...reloaded(project),
   checkoutId: testCheckoutId('co-2'),
   checkoutRoot: '/checkouts/co-2',
   line: { kind: 'branch', name: 'bracket-fillet' },
@@ -69,6 +70,7 @@ const pinned = (projectId: string): RevisionStatusProjection => ({
 beforeEach(() => {
   revisionStatusHarness.reset();
   project.routeKey = 'p';
+  project.cloudProjectId = testProjectId('p');
   globalThis.localStorage.clear();
 });
 
@@ -82,6 +84,16 @@ describe('the Switch pin across a reload (R22)', () => {
 
     revisionStatusHarness.reset();
     revisionStatusHarness.status = reloaded('p');
+    render(<WorkbenchCheckoutRoot />);
+
+    expect(revisionStatusHarness.commands.pinTo).toHaveBeenCalledExactlyOnceWith('co-2');
+  });
+
+  it('pins a minted copy again, whose route key is not its project id', () => {
+    project.routeKey = 'wc_minted';
+    globalThis.localStorage.setItem('tau:revisions-pin:wc_minted', 'co-2');
+    revisionStatusHarness.status = reloaded('p');
+
     render(<WorkbenchCheckoutRoot />);
 
     expect(revisionStatusHarness.commands.pinTo).toHaveBeenCalledExactlyOnceWith('co-2');
@@ -104,6 +116,7 @@ describe('the Switch pin across a reload (R22)', () => {
     unmount();
 
     project.routeKey = 'q';
+    project.cloudProjectId = testProjectId('q');
     revisionStatusHarness.status = reloaded('q');
     render(<WorkbenchCheckoutRoot />);
 

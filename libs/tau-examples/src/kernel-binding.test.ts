@@ -32,11 +32,11 @@ describe('bindEntryFirstPass', () => {
         return { id, bound: binding.kind === 'bound' ? binding.kernel : binding.kind };
       });
     expect(bindings.filter(({ id, bound }) => id !== bound)).toEqual([]);
-    // Zoo is the only catalog kernel the workspace runtime does not list.
+    // The workspace runtime lists every catalog kernel but Zoo and WGSL (a field renders no example until WP-12).
     expect(bindings.map(({ id }) => id).sort()).toEqual(
       kernelConfigurations
         .map(({ id }) => id)
-        .filter((id) => id !== 'zoo')
+        .filter((id) => id !== 'zoo' && id !== 'wgsl')
         .sort(),
     );
   });

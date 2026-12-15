@@ -5688,22 +5688,27 @@ for (const actorSet of actorSets) {
       expect(await port.listRefs()).toStrictEqual(before);
     }, 30_000);
 
-    it('refuses proposing a name `git branch` would not make, at creation and at rename (ID3)', async () => {
-      const { port, actors } = await twoLines({ ours: 'mine\n', theirs: 'theirs\n' });
-      const before = await port.listRefs();
+    it.each([
+      ['-wip', '-wip'],
+      ['HEAD', 'HEAD'],
+      ['@', '@'],
+      ['a 257-character name', 'a'.repeat(257)],
+    ])(
+      'refuses proposing %s, which `git branch` would not make, at creation and at rename (ID3)',
+      async (_, name) => {
+        const { port, actors, ours } = await twoLines({ ours: 'mine\n', theirs: 'theirs\n' });
+        const before = await port.listRefs();
 
-      for (const name of ['-wip', 'HEAD', '@']) {
-        // oxlint-disable-next-line no-await-in-loop -- each refusal is checked against the same untouched store.
         await expect(
-          run(actors.checkouts.addCheckout, { projectId: 'project-1', branch: name, from: '' }),
+          run(actors.checkouts.addCheckout, { projectId: 'project-1', branch: name, from: ours }),
         ).rejects.toMatchObject({ code: 'BRANCH_NAME_INVALID' });
-        // oxlint-disable-next-line no-await-in-loop -- as above.
         await expect(
           run(actors.branch.rename, { projectId: 'project-1', branch: 'feature', name }),
         ).rejects.toMatchObject({ code: 'BRANCH_NAME_INVALID' });
-      }
-      expect(await port.listRefs()).toStrictEqual(before);
-    }, 30_000);
+        expect(await port.listRefs()).toStrictEqual(before);
+      },
+      30_000,
+    );
 
     /* Git's ref format admits both, and git (`update-ref`), isomorphic-git (`writeRef`) and earlier builds make them:
      * a reader that refused one read HEAD on it as detached, dropped it from every listing and gave its turns to main. */

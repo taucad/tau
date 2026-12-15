@@ -34,7 +34,7 @@ import type { CheckoutCutTrigger } from '#checkout.machine.js';
 import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionPortErrorCode } from '#revision-port.js';
-import type { RevisionId, TreeId } from '#revision-ids.types.js';
+import type { CheckoutId, RevisionId, TreeId } from '#revision-ids.types.js';
 
 /**
  * What refused a restore, as a code the page turns into words (P4).
@@ -94,16 +94,16 @@ export type RestoreMode = 'restore' | 'undoRestore' | 'undo' | 'undoMerge';
 /** Input accepted when creating the restoreMachine actor. @public */
 export type RestoreMachineInput = Readonly<{
   projectId: string;
-  /** The checkout the workbench is rooted at; the next restore applies here. */
-  checkoutId: string;
+  /** The checkout the workbench is rooted at, or `undefined` before the root selects one; the next restore applies here. */
+  checkoutId: CheckoutId | undefined;
   parentRef?: AnyActorRef;
 }>;
 
 /** Serializable state owned by restoreMachine. @public */
 export type RestoreMachineContext = Readonly<{
   projectId: string;
-  /** The checkout the workbench is rooted at, as the root last announced it. */
-  checkoutId: string;
+  /** The checkout the workbench is rooted at, as the root last announced it; `undefined` while it has announced none. */
+  checkoutId: CheckoutId | undefined;
   /** That checkout's branch, as the root last announced it; a live *Switch* changes it under the same id. */
   branch: string | undefined;
   /**
@@ -112,7 +112,7 @@ export type RestoreMachineContext = Readonly<{
    * A re-root mid-restore moves {@link RestoreMachineContext.checkoutId} only,
    * so the restore row is minted on the line it was planned against.
    */
-  restoringCheckoutId: string | undefined;
+  restoringCheckoutId: CheckoutId | undefined;
   /** The branch {@link RestoreMachineContext.restoringCheckoutId} was on when the verb started. */
   restoringBranch: string | undefined;
   /** The id of the cut this verb is waiting on; an answer carrying any other is not its own (N2). */
@@ -153,27 +153,27 @@ export type RestoreMachineContext = Readonly<{
 export type RestoreCutAnswer =
   | Readonly<{
       type: 'revisionMinted';
-      checkoutId: string;
+      checkoutId: CheckoutId;
       trigger: CheckoutCutTrigger;
       requestId?: string;
       revisionId: RevisionId;
     }>
   | Readonly<{
       type: 'nothingToSave';
-      checkoutId: string;
+      checkoutId: CheckoutId;
       trigger: CheckoutCutTrigger;
       requestId?: string;
     }>
   | Readonly<{
       type: 'cutFailed';
-      checkoutId: string | undefined;
+      checkoutId: CheckoutId | undefined;
       trigger: CheckoutCutTrigger;
       requestId?: string;
       reason: string;
       /** The refusal's category, when whoever refused named one (A1). */
       code?: RestoreFailureCode;
     }>
-  | Readonly<{ type: 'casLost'; checkoutId: string; trigger: CheckoutCutTrigger; requestId?: string }>;
+  | Readonly<{ type: 'casLost'; checkoutId: CheckoutId; trigger: CheckoutCutTrigger; requestId?: string }>;
 
 /** Events accepted by restoreMachine. @public */
 export type RestoreMachineEvent =
@@ -192,7 +192,7 @@ export type RestoreMachineEvent =
   /** The selected checkout minted, so whether *Undo* has something to reverse may have changed. */
   | Readonly<{ type: 'lineMinted' }>
   /** The root re-roots the workbench, or its line moved; the next restore applies to whatever it selected (F10). */
-  | Readonly<{ type: 'selectCheckout'; checkoutId: string; branch?: string }>
+  | Readonly<{ type: 'selectCheckout'; checkoutId: CheckoutId | undefined; branch?: string }>
   | RestoreCutAnswer;
 
 /** Facts restoreMachine emits. @public */
@@ -223,18 +223,24 @@ export type RestoreMachineParentEvent =
   | Readonly<{
       type: 'cut';
       trigger: 'restore';
-      checkoutId: string;
+      checkoutId: CheckoutId | undefined;
       leaseIds: readonly string[];
       /** Echoed on the checkout's answer, which is how this verb knows it is its own (N2). */
       requestId: string;
       restoredFrom?: string;
     }>
-  | Readonly<{ type: 'restoreSettled'; checkoutId: string }>;
+  | Readonly<{ type: 'restoreSettled'; checkoutId: CheckoutId | undefined }>;
+
+/** Input of the injected `applyPlan` actor: the plan, and the checkout the verb was pinned to. @public */
+export type RestoreApplyPlanActorInput = Readonly<{ checkoutId: CheckoutId | undefined; planId: string }>;
+
+/** Input of the injected `readUndoable` actor: the checkout whose line *Undo* would reverse. @public */
+export type RestoreReadUndoableActorInput = Readonly<{ checkoutId: CheckoutId | undefined }>;
 
 /** Input of the injected `computePlan` actor. @public */
 export type RestoreComputePlanActorInput =
   | Readonly<{
-      checkoutId: string;
+      checkoutId: CheckoutId | undefined;
       target: string;
       /** Plan the first parent of `target` instead of `target` itself (D2). */
       firstParent?: true;
@@ -242,7 +248,7 @@ export type RestoreComputePlanActorInput =
       expectHead?: string;
     }>
   | Readonly<{
-      checkoutId: string;
+      checkoutId: CheckoutId | undefined;
       /** Plan *Undo*: the scoped inverse of this form's newest operation on the line (D15). */
       undo: true;
       /** The revision the verb's own pre-cut minted, which *Undo* passes over. */
@@ -365,13 +371,13 @@ const restoreMachineDefinition = setup({
         throw new Error('restoreMachine: the computePlan actor was not provided.');
       },
     }),
-    applyPlan: createAsyncLogic<RestoreApplyPlanActorOutput, Readonly<{ checkoutId: string; planId: string }>>({
+    applyPlan: createAsyncLogic<RestoreApplyPlanActorOutput, RestoreApplyPlanActorInput>({
       run: async () => {
         throw new Error('restoreMachine: the applyPlan actor was not provided.');
       },
     }),
     /* Whether the operation log holds something *Undo* could reverse on the checkout's line (D15). */
-    readUndoable: createAsyncLogic<boolean, Readonly<{ checkoutId: string }>>({
+    readUndoable: createAsyncLogic<boolean, RestoreReadUndoableActorInput>({
       run: async () => {
         throw new Error('restoreMachine: the readUndoable actor was not provided.');
       },

@@ -23,6 +23,7 @@ import type { LargeObjectsReport } from '#project-revisions.types.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { Checkout, RevisionPort } from '#revision-port.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 const projectId = projectIdSchema.parse('proj_W4ProjectAAAAAAAAAAAA');
 const workingCopyId = workingCopyIdSchema.parse('wc_W4CopyAAAAAAAAAAAAAAA');
@@ -1553,7 +1554,7 @@ describe('the person chooses for a held copy (OQ1, OQ19, W9)', () => {
 /* W9 review: Reconnect answers what it came to, so the page never reports a Reconnect that took nothing back. */
 describe('Reconnect of unavailable linked checkouts (OQ6, W9)', () => {
   const linked = (branch: string): Checkout => ({
-    id: branch,
+    id: exampleCheckoutId(branch),
     projectId,
     root: `/checkouts/${branch}`,
     kind: 'linked',

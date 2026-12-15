@@ -33,6 +33,7 @@ import type { SyncMachineEmitted } from '#sync.machine.js';
 import { startGitHttpBackend } from '#test/git-http-backend.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 const projectId = 'proj_b6versionnumbers0000001';
 const author = { name: 'Tau', email: 'noreply@tau.new' };
@@ -171,7 +172,7 @@ const device = async (leg: Leg, label: string, remoteUrl: string) => {
       if (head !== undefined) {
         scheduler.send({
           type: 'revisionMinted',
-          checkoutId: 'live',
+          checkoutId: exampleCheckoutId('live'),
           trigger: 'save',
           revisionId: revisionId(head),
           branch: 'main',

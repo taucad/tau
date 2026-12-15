@@ -17,6 +17,7 @@ import type { Checkout } from '#revision-port.js';
 import type { RevisionFileSystem } from '#revision-effects.js';
 import { tauRevisionPolicy } from '#workspace-config.js';
 import { diskKeepsExecutableBit } from '#test/native-git-harness.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 const roots: string[] = [];
 
@@ -28,7 +29,7 @@ afterEach(async () => {
 });
 
 const liveCheckout: Checkout = {
-  id: 'live',
+  id: exampleCheckoutId('live'),
   projectId: 'project-1',
   root: '',
   kind: 'live',
@@ -389,7 +390,7 @@ describe('two tree writes over one checkout surface', () => {
     });
     /* A save lands on `r.ts`, so the first write's replacement conflicts after its create lands. */
     await tree.writeFile('r.ts', 'saved\n');
-    await apply({ ...liveCheckout, id: 'other' }, new ImmutableRevisionTree([['y.ts', 'y\n']]), {
+    await apply({ ...liveCheckout, id: exampleCheckoutId('other') }, new ImmutableRevisionTree([['y.ts', 'y\n']]), {
       before: new ImmutableRevisionTree([]),
     });
     release();

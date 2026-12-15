@@ -20,7 +20,7 @@ import type {
 } from '#algorithms/revision-comparison.js';
 import type { ObjectFormat } from '#object-hash.js';
 import type { RevisionCommitAuthor } from '#revision-headers.js';
-import type { TreeId } from '@taucad/project-core/checkout-id';
+import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
 /** Which of the two remote kinds a project's remote is. @public */
 export type RemoteKind = 'tau' | 'git';
 
@@ -449,7 +449,7 @@ export type RevisionConflict = Readonly<{
  */
 export type Checkout = Readonly<{
   /** Stable within one project. Derived from the branch, so one branch is one checkout. */
-  id: string;
+  id: CheckoutId;
   projectId: string;
   /** Where the files are: a host path on a disk host, a route on the browser leg. */
   root: string;
@@ -898,7 +898,7 @@ export type RevisionPort = Readonly<{
   /** Add one linked checkout on its own branch. */
   addCheckout?(input: AddCheckoutInput): Promise<Checkout>;
   /** Remove one linked checkout. Removing the live checkout is refused. */
-  removeCheckout?(id: string): Promise<void>;
+  removeCheckout?(id: CheckoutId): Promise<void>;
   /**
    * Drop every linked-checkout record this store holds, leaving every tree where it is and every branch at its head:
    * a byte copy's registry names its source's trees (project identity OQ6, I14). Run by a held copy's first-open step.

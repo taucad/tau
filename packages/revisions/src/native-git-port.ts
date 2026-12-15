@@ -49,7 +49,7 @@ import { parseTransportValue } from '#native-git-adapter.js';
 import { createTreeIdMemo } from '#tree-id-memo.js';
 import type { TreeObject } from '#tree-id-memo.js';
 import { NativeGitError } from '#native-git.types.js';
-import { checkoutIdOfBranch } from '#checkout-id.js';
+import { checkoutIdOfBranch, liveCheckoutId } from '#checkout-id.js';
 import {
   currentRecordDevicesIn,
   noOwnerMarker,
@@ -136,8 +136,8 @@ import {
   hasGeneratedBlock,
   tauRevisionPolicy,
 } from '#workspace-config.js';
-import { treeIdSchema } from '@taucad/project-core/checkout-id';
-import type { TreeId } from '@taucad/project-core/checkout-id';
+import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
 
 /** Where linked checkouts live, and which project they belong to. @public */
 export type NativeGitCheckoutOptions = Readonly<{
@@ -279,7 +279,6 @@ const initialBranch = 'main';
 const gitDirectoryName = '.git';
 /* Paths per `ls-files` when only named paths are asked: well inside any platform's command-line limit. */
 const ignorePathspecBatch = 512;
-const liveCheckoutId = 'live';
 /**
  * The file, in the store's control area, that every command pins as
  * `core.hooksPath`. It is an empty regular file, never a directory, so Git finds
@@ -1903,7 +1902,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
     return commits;
   };
 
-  const checkoutIdOf = async (branch: string): Promise<string> => checkoutIdOfBranch(await format(), branch);
+  const checkoutIdOf = async (branch: string): Promise<CheckoutId> => checkoutIdOfBranch(await format(), branch);
 
   const requireCheckouts = (): NativeGitCheckoutOptions => {
     if (checkouts === undefined) {
@@ -2458,12 +2457,22 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       const branchName = branch?.startsWith(`${branchRefPrefix}/`)
         ? branch.slice(branchRefPrefix.length + 1)
         : undefined;
+      /* A linked checkout's id derives from its branch (rule 3): its tree's name may carry a suffix that keeps it
+       * apart from another copy's tree of the same branch (OQ6). A detached one keeps the directory's name, and one
+       * whose name is not a checkout id (a tree this port did not name) is set aside, unlisted, like any tree it did
+       * not create (ID3); the other worktrees still list. */
+      const id = linked
+        ? branchName === undefined
+          ? checkoutIdSchema.safeParse(basename(root)).data
+          : // oxlint-disable-next-line no-await-in-loop -- as above
+            await checkoutIdOf(branchName)
+        : liveCheckoutId;
+      if (id === undefined) {
+        continue;
+      }
       collected.push(
         Object.freeze({
-          /* A linked checkout's id derives from its branch (rule 3): its tree's name may carry a suffix that keeps it
-           * apart from another copy's tree of the same branch (OQ6). A detached one keeps the directory's name. */
-          // oxlint-disable-next-line no-await-in-loop -- as above
-          id: linked ? (branchName === undefined ? basename(root) : await checkoutIdOf(branchName)) : liveCheckoutId,
+          id,
           projectId,
           root,
           ...(linked && treesInRoot !== undefined ? { tree: `${treesInRoot}/${basename(root)}` } : {}),
@@ -4068,7 +4077,7 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       const names = await readdir(directory).catch((): string[] => []);
       const taken = (name: string): boolean =>
         names.some((entry) => entry === name || entry.startsWith(ownerMarkerPath(name)));
-      let name = id;
+      let name: string = id;
       while (taken(name)) {
         name = `${id}-${randomUUID().slice(0, 8)}`;
       }

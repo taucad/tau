@@ -11,11 +11,12 @@ import type { FillPathContent } from '#large-object-fill.js';
 import type { LargeObjectsReport } from '#project-revisions.types.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { Checkout, ReadTreeOptions } from '#revision-port.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const place: Checkout = {
-  id: 'live',
+  id: exampleCheckoutId('live'),
   projectId: 'p1',
   root: '/projects/p1',
   kind: 'live',
@@ -429,7 +430,7 @@ describe('large-object fill', () => {
     const { oid } = pointerOf('solid a').pointer;
     expect(harness.fill.look(place.id, oid)).toStrictEqual({ state: 'filling' });
     expect(harness.fill.look(place.id, 'f'.repeat(64))).toBeUndefined();
-    expect(harness.fill.look('other', oid)).toBeUndefined();
+    expect(harness.fill.look(exampleCheckoutId('other'), oid)).toBeUndefined();
     const arriving = harness.fill.arrival(place.id, oid);
     harness.land('models/a.step');
     expect(decoder.decode(await arriving)).toBe('solid a');

@@ -41,7 +41,7 @@ import type { RecordedProvenance } from '#revision-authority.js';
 import { decodeCommit, decodeTag, encodeCommit, encodeTag } from '#git-objects.js';
 import type { DecodedCommit } from '#git-objects.js';
 import { encodeGitIndex } from '#git-index.js';
-import { checkoutIdOfBranch } from '#checkout-id.js';
+import { checkoutIdOfBranch, liveCheckoutId } from '#checkout-id.js';
 import { concatBytes } from '#object-hash.js';
 import type { ObjectFormat } from '#object-hash.js';
 import {
@@ -145,8 +145,8 @@ import {
   sharesRecordDevice,
 } from '#checkout-owner-marker.js';
 import type { CheckoutOwnerMarker } from '#checkout-owner-marker.js';
-import { treeIdSchema } from '@taucad/project-core/checkout-id';
-import type { TreeId } from '@taucad/project-core/checkout-id';
+import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
 
 /*
  * `isomorphic-git` reads the Node `Buffer` *global*, and a browser has none:
@@ -320,7 +320,6 @@ const defaultBranch = 'main';
 const branchRefPrefix = 'refs/heads';
 const tagRefPrefix = 'refs/tags';
 const symbolicRefPrefix = 'ref: ';
-const liveCheckoutId = 'live';
 /** Shared across every store in this document: one ref, one writer at a time. */
 const refQueue = new ResourceQueue();
 
@@ -538,7 +537,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
    * W17), so a port that could only name branches could not address half of what
    * its own `push` moves. */
   const refOf = (name: string): string => (name.startsWith('refs/') ? name : `${branchRefPrefix}/${name}`);
-  const checkoutIdOf = (branch: string): string => checkoutIdOfBranch(objectFormat, branch);
+  const checkoutIdOf = (branch: string): CheckoutId => checkoutIdOfBranch(objectFormat, branch);
 
   const readRaw = async (
     oid: string,
@@ -1039,7 +1038,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
   const routeOf = (id: string): string => `${checkouts?.routePrefix ?? '/checkouts'}/${id}`;
   const markerOf = ownerMarkerPath;
 
-  type CheckoutRecord = Readonly<{ id: string; branch: string; tree: string; path: string }>;
+  type CheckoutRecord = Readonly<{ id: CheckoutId; branch: string; tree: string; path: string }>;
 
   /* One record: a placed one (OQ6) when there is one, else one written before it, at its derived path. */
   const readRecordFile = async (id: string): Promise<CheckoutRecord | undefined> => {
@@ -1055,8 +1054,14 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
           branch: string;
           tree?: unknown;
         }>;
-        const tree = typeof stored.tree === 'string' ? stored.tree : derivedTree(checkouts.projectId, stored.id);
-        return { id: stored.id, branch: stored.branch, tree, path };
+        /* A record whose id is not a checkout id is not one this build wrote: it is set aside, unlisted and unchanged,
+         * and every other record still reads (ID3). */
+        const id = checkoutIdSchema.safeParse(stored.id);
+        if (!id.success) {
+          return undefined;
+        }
+        const tree = typeof stored.tree === 'string' ? stored.tree : derivedTree(checkouts.projectId, id.data);
+        return { id: id.data, branch: stored.branch, tree, path };
       }
     }
     return undefined;
@@ -1859,7 +1864,10 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     ordered: readonly RevisionPushRef[],
     advertised: ReadonlyMap<string, string>,
     atomic: boolean,
-  ): Promise<{ results: Map<string, RevisionPushRefResult>; commands: PushCommand[] }> => {
+  ): Promise<{
+    results: Map<string, RevisionPushRefResult>;
+    commands: PushCommand[];
+  }> => {
     const results = new Map<string, RevisionPushRefResult>();
     const commands: PushCommand[] = [];
     for (const ref of ordered) {
@@ -2030,7 +2038,10 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     client: RevisionHttpClient,
     signal?: AbortSignal,
     maximumTransferBytes?: number,
-  ): RevisionHttpClient & Readonly<{ refused: (error: unknown, remote: string) => RevisionPortError }> => {
+  ): RevisionHttpClient &
+    Readonly<{
+      refused: (error: unknown, remote: string) => RevisionPortError;
+    }> => {
     let retryAfter: string | undefined;
     let authenticate: string | undefined;
     let remaining = maximumTransferBytes;

@@ -25,6 +25,7 @@ import {
   generatedIgnorePath,
 } from '#workspace-config.js';
 import { recordedBy } from '#test/identity.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 const execute = promisify(execFile);
 const createdAt = Date.UTC(2026, 7, 28, 12, 0, 0);
@@ -211,12 +212,12 @@ nativeGitIntegration('native Git adapter integration', () => {
 
     const [leftWorkspace, rightWorkspace] = await Promise.all([
       adapter.bindWorkspace({
-        workspaceId: 'workspace-left',
+        workspaceId: exampleCheckoutId('workspace-left'),
         runId: 'run-left',
         baseRevision: base,
       }),
       adapter.bindWorkspace({
-        workspaceId: 'workspace-right',
+        workspaceId: exampleCheckoutId('workspace-right'),
         runId: 'run-right',
         baseRevision: base,
       }),
@@ -244,7 +245,7 @@ nativeGitIntegration('native Git adapter integration', () => {
     const first = createNativeGitAdapter({ repositoryPath, worktreeRoot });
     const second = createNativeGitAdapter({ repositoryPath, worktreeRoot });
     const base = makeRevision({ id: 'ownership-base', entries: [['part.ts', 'base']] });
-    const workspaceId = 'owned-workspace';
+    const workspaceId = exampleCheckoutId('owned-workspace');
     const outcomes = await Promise.allSettled([
       first.bindWorkspace({ workspaceId, runId: 'owner-a', baseRevision: base }),
       second.bindWorkspace({ workspaceId, runId: 'owner-b', baseRevision: base }),
@@ -644,7 +645,7 @@ exec git "$@"
     await first.storeRevision(base);
     const storedResult = await first.storeRevision(result);
     const initial = await first.bindWorkspace({
-      workspaceId: 'restart-workspace',
+      workspaceId: exampleCheckoutId('restart-workspace'),
       runId: 'restart-run',
       baseRevision: base,
     });
@@ -707,7 +708,7 @@ exec git "$@"
     });
     const stored = await adapter.storeRevision(revision);
     const workspace = await adapter.bindWorkspace({
-      workspaceId: 'large-workspace',
+      workspaceId: exampleCheckoutId('large-workspace'),
       runId: 'large-run',
       baseRevision: revision,
     });

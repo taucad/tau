@@ -1,4 +1,4 @@
-import type { TreeId as CheckoutTreeId } from '@taucad/project-core/checkout-id';
+import type { CheckoutId as ProjectCheckoutId, TreeId as CheckoutTreeId } from '@taucad/project-core/checkout-id';
 import type { RevisionId as ProjectRevisionId } from '@taucad/project-core/revision-id';
 
 /*
@@ -11,3 +11,6 @@ export type RevisionId = ProjectRevisionId;
 
 /** A git tree object id (`@taucad/project-core/checkout-id`). @public */
 export type TreeId = CheckoutTreeId;
+
+/** One checkout of a project, `live` or one derived from a branch (`@taucad/project-core/checkout-id`). @public */
+export type CheckoutId = ProjectCheckoutId;

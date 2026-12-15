@@ -6,10 +6,11 @@ import type { ContentReadsDependencies } from '#open/content-reads.js';
 import { createContentReads, PendingError } from '#open/content-reads.js';
 import type { Checkout } from '#revision-port.js';
 import type { RevisionFileSystem } from '#revision-effects.types.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 const encoder = new TextEncoder();
 const place: Checkout = {
-  id: 'live',
+  id: exampleCheckoutId('live'),
   projectId: 'p',
   root: '/projects/p',
   kind: 'live',

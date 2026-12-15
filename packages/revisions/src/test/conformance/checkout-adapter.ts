@@ -19,7 +19,7 @@ import type { SpecView, WalkPath } from '@taucad/formal/graph';
 import { revisionId } from '#algorithms/index.js';
 import type { RevisionId } from '#algorithms/index.js';
 import { checkoutIgnoredEvents } from '#checkout.machine.js';
-import { exampleTreeId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
 import type { CheckoutMachine, CheckoutMachineEvent } from '#checkout.machine.js';
 import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
@@ -67,7 +67,7 @@ const startHarness = (machine: CheckoutMachine) => {
     }),
     {
       input: {
-        checkoutId: 'checkout-1',
+        checkoutId: exampleCheckoutId('checkout-1'),
         branch: 'main',
         headRevisionId: revisionOf('main', 1),
         headTreeId: exampleTreeId('tree-main-1'),

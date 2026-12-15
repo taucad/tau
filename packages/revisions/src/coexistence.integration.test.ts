@@ -24,6 +24,7 @@ import type { RevisionUserActor } from '#revision-authority.js';
 import { createProjectRevisionsActor } from '#revision-effects.js';
 import type { RevisionPort } from '#revision-port.js';
 import { gitToolchainOnPath, removalRetries } from '#test/native-git-harness.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 const author = { name: 'Tau', email: 'noreply@tau.new' };
 const ada: RevisionUserActor = { kind: 'user', id: 'user-ada', name: 'Ada' };
@@ -102,7 +103,7 @@ const started = async (files: Readonly<Record<string, string>>) => {
         }
       }),
     );
-    actor.send({ type: 'cut', requestId, trigger: 'save', checkoutId: 'live', leaseIds: [] });
+    actor.send({ type: 'cut', requestId, trigger: 'save', checkoutId: exampleCheckoutId('live'), leaseIds: [] });
     try {
       return await answer.promise;
     } finally {

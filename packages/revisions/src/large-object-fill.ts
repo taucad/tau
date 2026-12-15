@@ -28,6 +28,7 @@ import { RevisionPortError } from '#revision-port.js';
 import { attributesOf, generatedGitattributesPath, placeholderPathMatcher } from '#workspace-config.js';
 import type { AttributesReading } from '#workspace-config.js';
 import type { Checkout, RevisionPort } from '#revision-port.js';
+import type { CheckoutId } from '#revision-ids.types.js';
 
 /** One placeholder: the pointer bytes on disk and the object they name. */
 type Placeholder = Readonly<{ oid: string; size: number; pointer: Uint8Array<ArrayBuffer> }>;
@@ -232,7 +233,7 @@ export const createLargeObjectFill = (
     readPaths: (place: Checkout, paths: readonly string[]) => Promise<ReadonlyMap<string, FillPathContent>>;
     /** Say these paths, which a flush just filled, are no placeholders any more (D9), under the flush's fence. */
     declareFilled?: (place: Checkout, paths: readonly string[]) => Promise<void>;
-    withCheckoutFence: <Result>(checkoutId: string, operation: () => Promise<Result>) => Promise<Result>;
+    withCheckoutFence: <Result>(checkoutId: CheckoutId, operation: () => Promise<Result>) => Promise<Result>;
     materializeTree: (
       place: Checkout,
       target: ImmutableRevisionTree,
@@ -263,17 +264,17 @@ export const createLargeObjectFill = (
     closure?: readonly string[],
   ) => Promise<void>;
   resume: (place: Checkout, head: RevisionId, replace?: boolean) => Promise<void>;
-  forget: (checkoutId: string) => void;
+  forget: (checkoutId: CheckoutId) => void;
   stop: () => Promise<void>;
-  look: (checkoutId: string, oid: string) => LargeObjectLook | undefined;
-  arrival: (checkoutId: string, oid: string, signal?: AbortSignal) => Promise<Uint8Array<ArrayBuffer> | undefined>;
+  look: (checkoutId: CheckoutId, oid: string) => LargeObjectLook | undefined;
+  arrival: (checkoutId: CheckoutId, oid: string, signal?: AbortSignal) => Promise<Uint8Array<ArrayBuffer> | undefined>;
   written: (
-    checkoutId: string,
+    checkoutId: CheckoutId,
     paths: readonly FillPath[],
     wait?: FillWait,
   ) => Promise<'written' | 'failed' | 'stalled' | 'idle'>;
   /** Move these paths to the front of the checkout's running fill (D10); nothing when none runs. */
-  prioritize: (checkoutId: string, paths: readonly FillPath[]) => void;
+  prioritize: (checkoutId: CheckoutId, paths: readonly FillPath[]) => void;
 }> => {
   const { port, readPaths, declareFilled, withCheckoutFence, materializeTree, report, landsFromStore } = dependencies;
   const findPlaceholders = dependencies.placeholders;
@@ -1072,7 +1073,7 @@ export const createLargeObjectFill = (
    * @param oid - The large object.
    * @returns `undefined` when no fill on that checkout wants it.
    */
-  const look = (checkoutId: string, oid: string): LargeObjectLook | undefined => {
+  const look = (checkoutId: CheckoutId, oid: string): LargeObjectLook | undefined => {
     const current = fills.get(checkoutId);
     if (current === undefined || !current.wanted.has(oid)) {
       return undefined;
@@ -1100,7 +1101,7 @@ export const createLargeObjectFill = (
    * @returns The bytes, or `undefined` when no fill wants it or the fill failed or ended first.
    */
   const arrival = async (
-    checkoutId: string,
+    checkoutId: CheckoutId,
     oid: string,
     signal?: AbortSignal,
   ): Promise<Uint8Array<ArrayBuffer> | undefined> => {
@@ -1133,7 +1134,7 @@ export const createLargeObjectFill = (
    *   `idle` when no fill runs on the checkout.
    */
   const written = async (
-    checkoutId: string,
+    checkoutId: CheckoutId,
     paths: readonly FillPath[],
     wait?: FillWait,
   ): Promise<'written' | 'failed' | 'stalled' | 'idle'> => {
@@ -1157,7 +1158,7 @@ export const createLargeObjectFill = (
    *
    * @param checkoutId - The checkout.
    */
-  const forget = (checkoutId: string): void => {
+  const forget = (checkoutId: CheckoutId): void => {
     const current = fills.get(checkoutId);
     if (current !== undefined) {
       fills.delete(checkoutId);
@@ -1173,7 +1174,7 @@ export const createLargeObjectFill = (
     look,
     arrival,
     written,
-    prioritize: (checkoutId: string, paths: readonly FillPath[]): void => {
+    prioritize: (checkoutId: CheckoutId, paths: readonly FillPath[]): void => {
       const current = fills.get(checkoutId);
       if (current !== undefined) {
         prioritize(current, paths);

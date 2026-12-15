@@ -33,7 +33,7 @@ import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
 import { revisionId } from '#algorithms/index.js';
-import { exampleTreeId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
 
 const flush = async (): Promise<void> => {
   await new Promise<void>((resolve) => {
@@ -42,7 +42,7 @@ const flush = async (): Promise<void> => {
 };
 
 const live: CheckoutRecord = {
-  id: 'checkout-live',
+  id: exampleCheckoutId('checkout-live'),
   projectId: 'project-1',
   root: '/projects/project-1',
   kind: 'live',
@@ -126,7 +126,7 @@ const start = () => {
     {
       clock: new StepClock(),
       inspect: guard.inspect,
-      input: { projectId: 'project-1', liveCheckoutId: 'checkout-live' },
+      input: { projectId: 'project-1', liveCheckoutId: exampleCheckoutId('checkout-live') },
     },
   );
   const emitted = recordEmitted(actor);
@@ -160,7 +160,11 @@ describe('projectRevisionsMachine and its checkout registry', () => {
       harness.actor.getSnapshot().context.checkoutRefs['checkout-live']?.getSnapshot().context.headRevisionId;
 
     /* A producer's fact is a hint: the checkout re-reads its own head. */
-    harness.actor.send({ type: 'checkoutChanged', checkoutId: 'checkout-live', revisionId: revisionId('rev-2') });
+    harness.actor.send({
+      type: 'checkoutChanged',
+      checkoutId: exampleCheckoutId('checkout-live'),
+      revisionId: revisionId('rev-2'),
+    });
     harness.promises.settle('readHead', {
       output: { revisionId: 'rev-2', treeId: exampleTreeId('tree-2'), branch: 'main' },
     });
@@ -169,7 +173,7 @@ describe('projectRevisionsMachine and its checkout registry', () => {
     harness.actor.send({
       type: 'leaseWritten',
       key: { ...key, runId: 'run-9' },
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       leaseIds: ['run-9'],
     });
     await flush();
@@ -189,7 +193,7 @@ describe('projectRevisionsMachine and its checkout registry', () => {
       { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') },
     ]);
 
-    harness.actor.send({ type: 'checkoutChanged', checkoutId: 'checkout-live', branch: 'feature' });
+    harness.actor.send({ type: 'checkoutChanged', checkoutId: exampleCheckoutId('checkout-live'), branch: 'feature' });
     harness.promises.settle('readHead', {
       output: { revisionId: 'rev-1', treeId: exampleTreeId('tree-1'), branch: 'feature' },
     });
@@ -198,19 +202,24 @@ describe('projectRevisionsMachine and its checkout registry', () => {
     harness.actor.send({
       type: 'leaseWritten',
       key: { ...key, runId: 'run-9' },
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       leaseIds: ['run-9'],
     });
     harness.actor.send({ type: 'acknowledge', key: { ...key, runId: 'run-9' } });
     await flush();
     harness.promises.settle('retireRegistryLease', { output: undefined });
     await flush();
-    harness.actor.send({ type: 'changed', checkoutId: 'checkout-live', paths: ['a.ts'], generation: 1 });
+    harness.actor.send({
+      type: 'changed',
+      checkoutId: exampleCheckoutId('checkout-live'),
+      paths: ['a.ts'],
+      generation: 1,
+    });
     harness.actor.send({
       type: 'cut',
       requestId: 'save-1',
       trigger: 'save',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       leaseIds: [],
     });
     harness.callbacks.sendBack('fence', { type: 'fenceGranted' });
@@ -267,12 +276,17 @@ describe('projectRevisionsMachine and its checkout registry', () => {
     await flush();
 
     expect(harness.actor.getSnapshot().children.checkouts?.getSnapshot().context.checkouts[0]?.leaseRunIds).toEqual([]);
-    harness.actor.send({ type: 'changed', checkoutId: 'checkout-live', paths: ['a.ts'], generation: 1 });
+    harness.actor.send({
+      type: 'changed',
+      checkoutId: exampleCheckoutId('checkout-live'),
+      paths: ['a.ts'],
+      generation: 1,
+    });
     harness.actor.send({
       type: 'cut',
       requestId: 'save-1',
       trigger: 'save',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       leaseIds: [],
     });
 

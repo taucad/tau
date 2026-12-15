@@ -54,6 +54,7 @@ import { generatedGitattributesContent, generatedGitattributesPath, tauRevisionP
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { diskKeepsExecutableBit, fileHeavyTimeout, removalRetries } from '#test/native-git-harness.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 /** A clock stopped at `time`: these rows read only its `now()`. */
 const clockAt = (time: number): StepClock => {
@@ -135,7 +136,11 @@ type CountingOptions = Readonly<{
 const countingCheckout = (
   real: NodeFsProvider,
   options: CountingOptions,
-): Readonly<{ checkout: RevisionFileSystem; counts: Counts; reset: () => void }> => {
+): Readonly<{
+  checkout: RevisionFileSystem;
+  counts: Counts;
+  reset: () => void;
+}> => {
   const counts: Counts = { reads: 0, rootListings: 0, writeFile: 0, batches: 0, mutations: 0, calls: [] };
   const mutate = async <Result>(call: string, operation: () => Promise<Result>): Promise<Result> => {
     counts.mutations += 1;
@@ -278,7 +283,7 @@ const project = async (
 };
 
 const liveCheckout: Checkout = {
-  id: 'live',
+  id: exampleCheckoutId('live'),
   projectId: 'project-1',
   root: '',
   kind: 'live',

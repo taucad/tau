@@ -28,7 +28,7 @@ import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
 import type { TreeId } from '@taucad/project-core/checkout-id';
-import { exampleTreeId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
 
 /*
  * Path table — `checkout.machine` (catalogue: 30).
@@ -145,7 +145,7 @@ const start = (
       clock,
       inspect: guard.inspect,
       input: {
-        checkoutId: 'checkout-1',
+        checkoutId: exampleCheckoutId('checkout-1'),
         branch: options?.branch ?? 'main',
         headRevisionId: options?.unborn === true ? undefined : revisionId('rev-1'),
         headTreeId: options?.unborn === true ? undefined : (options?.headTreeId ?? headTreeId),
@@ -1569,7 +1569,7 @@ describe('checkoutMachine', () => {
         { type: 'fenceGranted' },
         { type: 'fenceRefused', reason: 'held' },
       ],
-      input: { checkoutId: 'checkout-1', branch: 'main' },
+      input: { checkoutId: exampleCheckoutId('checkout-1'), branch: 'main' },
       /* Coverage is over state values: serializing context too would make the
        * space infinite, because a queued cut adds a request on every `cut`. */
       serializeState: (state): string => JSON.stringify(state.value as unknown),
@@ -1825,7 +1825,7 @@ describe('checkoutMachine mints are not paced (D11 as amended)', () => {
       const minted = parent.events.findLast((event) => event.type === 'revisionMinted');
       sync.send({
         type: 'revisionMinted',
-        checkoutId: 'checkout-1',
+        checkoutId: exampleCheckoutId('checkout-1'),
         trigger: 'save',
         revisionId: revisionId(String(minted?.['revisionId'])),
         branch: 'main',

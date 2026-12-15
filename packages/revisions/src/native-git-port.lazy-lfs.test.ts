@@ -32,6 +32,7 @@ import type { GitHttpBackendFixture, GitHttpBackendOptions } from '#test/git-htt
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
 import { writeNodeExecutable } from '#test/script-executable.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 /* Tau's block, so a cut adds a line for each file over the threshold (D16). */
 const tauAttributes = [generatedGitattributesPath, generatedGitattributesContent(undefined)] as const;
@@ -269,7 +270,7 @@ process.exit(result.status ?? 1);
   it('leaves no pointer text at any path once the placeholder fill completes', async () => {
     const { clone, head, pointer, olderPointer } = await fetchedProject();
     const place: Checkout = {
-      id: 'live',
+      id: exampleCheckoutId('live'),
       projectId: 'p1',
       root: '/p1',
       kind: 'live',

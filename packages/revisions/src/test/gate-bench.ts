@@ -47,6 +47,7 @@ import { createProjectRevisionsActor, createRevisionActors } from '#revision-eff
 import type { RevisionFileSystem } from '#revision-effects.js';
 import { createActor } from 'xstate';
 import { recordedBy, testIdentity } from '#test/identity.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 const argument = (name: string, fallback: string): string => {
   const hit = process.argv.find((value) => value.startsWith(`--${name}=`));
@@ -219,12 +220,18 @@ const measureSave = async (variant: string): Promise<Record<string, number>> => 
     if (edited !== undefined) {
       await filesystem.writeFile(edited, body(index, generation + 1));
       generation += 1;
-      actor.send({ type: 'changed', checkoutId: 'live', paths: [edited], generation });
+      actor.send({ type: 'changed', checkoutId: exampleCheckoutId('live'), paths: [edited], generation });
     }
     answered = Promise.withResolvers<void>();
     const start = performance.now();
     saves += 1;
-    actor.send({ type: 'cut', requestId: `save-${String(saves)}`, trigger: 'save', checkoutId: 'live', leaseIds: [] });
+    actor.send({
+      type: 'cut',
+      requestId: `save-${String(saves)}`,
+      trigger: 'save',
+      checkoutId: exampleCheckoutId('live'),
+      leaseIds: [],
+    });
     await answered.promise;
     return performance.now() - start;
   };

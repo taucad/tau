@@ -49,6 +49,7 @@ import { gitToolchainOnPath, nativeHarness } from '#test/native-git-harness.js';
 import { generatedGitattributesContent, generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
 import { recordedBy } from '#test/identity.js';
 import { shellWord, writeShellExecutable } from '#test/script-executable.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -1091,7 +1092,9 @@ const conformance = (adapter: Adapter): void => {
       await port.removeCheckout!(added.id);
       const remaining = await port.listCheckouts!();
       expect(remaining.map((checkout) => checkout.id)).not.toContain(added.id);
-      await expect(port.removeCheckout!('live')).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+      await expect(port.removeCheckout!(exampleCheckoutId('live'))).rejects.toMatchObject({
+        code: 'CHECKOUT_CONFLICT',
+      });
     }, 180_000);
 
     it('clears a removed checkout, so re-adding its branch materializes exactly the new tree', async () => {
@@ -1894,7 +1897,11 @@ describe.runIf(gitToolchainOnPath)('transport against a git http-backend fixture
           }
           return next;
         };
-        const pushCounted = async (): Promise<{ statuses: string[]; infoRefs: number; receivePacks: number }> => {
+        const pushCounted = async (): Promise<{
+          statuses: string[];
+          infoRefs: number;
+          receivePacks: number;
+        }> => {
           const before = fixture.trail().length;
           const pushed = await port.push({ remote: 'tau', refs: names.map((name) => ({ name })) });
           const trail = fixture.trail().slice(before);

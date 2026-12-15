@@ -39,6 +39,7 @@ import type { SyncQueueRecord } from '#sync.types.js';
 import { startGitHttpBackend } from '#test/git-http-backend.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 const author = { name: 'Tau', email: 'noreply@tau.new' };
 const mainRef = 'refs/heads/main';
@@ -172,7 +173,7 @@ const startTree = async (
     actor,
     save: async () => {
       const from = await target.port.readRef('main');
-      const checkoutId = actor.getSnapshot().context.selectedCheckoutId ?? 'live';
+      const checkoutId = actor.getSnapshot().context.selectedCheckoutId ?? exampleCheckoutId('live');
       actor.send({ type: 'cut', requestId: `save:${String(from)}`, trigger: 'save', checkoutId, leaseIds: [] });
       await expect.poll(async () => target.port.readRef('main'), { timeout: 20_000 }).not.toBe(from);
       return String(await target.port.readRef('main'));

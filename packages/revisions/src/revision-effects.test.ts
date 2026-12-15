@@ -63,6 +63,8 @@ import type { SyncFetchActorOutput, SyncMergeActorOutput, SyncProjectRecordsActo
 import type { RevisionStreamHandlers } from '#revision-stream.js';
 import { syncPullDeadlineMilliseconds } from '#sync.machine.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
+import type { CheckoutId } from '#revision-ids.types.js';
 
 /*
  * A surface whose primitives a test overrides is driven through them: Node's own batch (D16) stages,
@@ -435,7 +437,13 @@ describe('close distinguishes remote refusal from failed local persistence', () 
       await context.port.updateRef({ name: 'main', expectedHead: before, head });
       actor.send({
         type: 'sync',
-        event: { type: 'revisionMinted', checkoutId: 'live', branch: 'main', trigger: 'close', revisionId: head },
+        event: {
+          type: 'revisionMinted',
+          checkoutId: exampleCheckoutId('live'),
+          branch: 'main',
+          trigger: 'close',
+          revisionId: head,
+        },
       });
     };
     actor.start();
@@ -764,18 +772,20 @@ describe('the capture memo', () => {
       { clock },
     );
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    await run(actors.checkout.captureTree, { checkoutId: 'live' });
+    await run(actors.checkout.captureTree, { checkoutId: exampleCheckoutId('live') });
 
     reading = realNow;
     /* Written moments ago by the corrected clock: too recent to trust. */
     const writtenAt = new Date(realNow - 500);
     await writeFile(join(root, 'part.ts'), 'aaaa\n');
     await utimes(join(root, 'part.ts'), writtenAt, writtenAt);
-    const before = await run<{ treeId: string }>(actors.checkout.captureTree, { checkoutId: 'live' });
+    const before = await run<{ treeId: string }>(actors.checkout.captureTree, {
+      checkoutId: exampleCheckoutId('live'),
+    });
     /* Same size, same timestamp: only the racy-time guard can tell. */
     await writeFile(join(root, 'part.ts'), 'bbbb\n');
     await utimes(join(root, 'part.ts'), writtenAt, writtenAt);
-    const after = await run<{ treeId: string }>(actors.checkout.captureTree, { checkoutId: 'live' });
+    const after = await run<{ treeId: string }>(actors.checkout.captureTree, { checkoutId: exampleCheckoutId('live') });
 
     expect(after.treeId).not.toBe(before.treeId);
   }, 30_000);
@@ -791,11 +801,11 @@ describe('the tree a cut hashes', () => {
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
 
     const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'save',
     });
     const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       cutId: cut.cutId,
       treeId: cut.treeId,
       parents: [],
@@ -820,7 +830,7 @@ describe('the tree a cut hashes', () => {
         runId: 'run-1',
         turnId: 'turn-1',
         chatId: 'chat-1',
-        checkoutId: 'other',
+        checkoutId: exampleCheckoutId('other'),
         attempt: 1,
         startedAt: 1,
       }),
@@ -853,11 +863,11 @@ describe('the tree a cut hashes', () => {
     await filesystem.writeFile('Exports/x.step', 'solid alias\n');
 
     const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'save',
     });
     const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       cutId: cut.cutId,
       treeId: cut.treeId,
       parents: [],
@@ -893,7 +903,7 @@ describe('the tree a cut hashes', () => {
       /* A case-insensitive filesystem: the hazard cannot occur here. */
       return;
     }
-    await expect(run(actors.checkout.cut, { checkoutId: 'live', trigger: 'save' })).rejects.toThrow(
+    await expect(run(actors.checkout.cut, { checkoutId: exampleCheckoutId('live'), trigger: 'save' })).rejects.toThrow(
       /cannot be checked out together on every computer.*Main\.ts/u,
     );
   }, 30_000);
@@ -910,7 +920,7 @@ describe('the tree a cut hashes', () => {
       /* A normalizing filesystem (APFS, HFS+): both spellings name one file, so there is nothing to refuse. */
       return;
     }
-    await expect(run(actors.checkout.cut, { checkoutId: 'live', trigger: 'save' })).rejects.toThrow(
+    await expect(run(actors.checkout.cut, { checkoutId: exampleCheckoutId('live'), trigger: 'save' })).rejects.toThrow(
       /cannot be checked out together on every computer/u,
     );
   }, 30_000);
@@ -923,7 +933,7 @@ describe('a turn lease', () => {
 
     const first = await run<{ leaseIds: readonly string[] }>(actors.turn.writeLease, {
       key: { runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 1 },
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       headRevisionId: undefined,
     });
     expect(first.leaseIds).toEqual(['run-1']);
@@ -931,9 +941,12 @@ describe('a turn lease', () => {
     /* Leases are plural: a second chat on the same checkout sees both, which is
      * the provenance set a settlement carries (AC9). */
     const secondKey = { runId: 'run-2', turnId: 'turn-2', chatId: 'chat-2', attempt: 1 };
-    const second = await run<{ leaseIds: readonly string[]; held: readonly unknown[] }>(actors.turn.writeLease, {
+    const second = await run<{
+      leaseIds: readonly string[];
+      held: readonly unknown[];
+    }>(actors.turn.writeLease, {
       key: secondKey,
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       headRevisionId: undefined,
     });
     /* This turn's own run first: the head of the set is the attribution a mint
@@ -945,17 +958,21 @@ describe('a turn lease', () => {
       runId: 'run-2',
       turnId: 'turn-2',
       chatId: 'chat-2',
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       attempt: 1,
     });
 
     /* Another attempt of the same run leaves the record alone (TS-R5); attempt 0 is a record written before W5. */
-    await run(actors.turn.retireLease, { key: { ...secondKey, attempt: 2 }, checkoutId: 'live', outcome: 'finalized' });
+    await run(actors.turn.retireLease, {
+      key: { ...secondKey, attempt: 2 },
+      checkoutId: exampleCheckoutId('live'),
+      outcome: 'finalized',
+    });
     expect(await filesystem.exists('.tau/runs/run-2.json')).toBe(true);
-    await run(actors.turn.retireLease, { key: secondKey, checkoutId: 'live', outcome: 'finalized' });
+    await run(actors.turn.retireLease, { key: secondKey, checkoutId: exampleCheckoutId('live'), outcome: 'finalized' });
     /* Retiring one that is already gone resolves: a rejection here would reach
      * the host as a user-visible failure for a non-event (R17). */
-    await run(actors.turn.retireLease, { key: secondKey, checkoutId: 'live', outcome: 'finalized' });
+    await run(actors.turn.retireLease, { key: secondKey, checkoutId: exampleCheckoutId('live'), outcome: 'finalized' });
     expect(await filesystem.exists('.tau/runs/run-2.json')).toBe(false);
     expect(await filesystem.exists('.tau/runs/run-1.json')).toBe(true);
   }, 30_000);
@@ -965,7 +982,7 @@ describe('a turn lease', () => {
     const { port, actors, filesystem } = await fixture({ 'main.ts': 'export const size = 1;\n' });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const key = { runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 1 };
-    await run(actors.turn.writeLease, { key, checkoutId: 'live', headRevisionId: undefined });
+    await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live'), headRevisionId: undefined });
 
     await run(actors.checkouts.retireLease, { projectId: 'project-1', runId: 'run-1', key: { ...key, attempt: 0 } });
     await run(actors.checkouts.retireLease, {
@@ -986,15 +1003,15 @@ describe('execution custody in turn records', () => {
 
   it('should preserve held records through every effect-level retirement and replacement path', async () => {
     const { actors, filesystem } = await fixture();
-    await run(actors.turn.writeLease, { key, checkoutId: 'live' });
+    await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live') });
     expect(await actors.turns.executions.hold({ key, executionId: 'execution' })).toEqual({ status: 'applied' });
     const held = await filesystem.readFile(recordPath, 'utf8');
-    await expect(run(actors.turn.retireLease, { key, checkoutId: 'live', outcome: 'finalized' })).rejects.toMatchObject(
-      { code: 'CHECKOUT_CONFLICT' },
-    );
-    await expect(run(actors.turn.retireLease, { key, checkoutId: 'live', outcome: 'finalized' })).rejects.toThrow(
-      'Running work',
-    );
+    await expect(
+      run(actors.turn.retireLease, { key, checkoutId: exampleCheckoutId('live'), outcome: 'finalized' }),
+    ).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+    await expect(
+      run(actors.turn.retireLease, { key, checkoutId: exampleCheckoutId('live'), outcome: 'finalized' }),
+    ).rejects.toThrow('Running work');
     await expect(run(actors.checkouts.retireLease, { projectId: 'project-1', runId: key.runId })).rejects.toMatchObject(
       { code: 'CHECKOUT_CONFLICT' },
     );
@@ -1002,11 +1019,11 @@ describe('execution custody in turn records', () => {
       run(actors.checkouts.retireLease, { projectId: 'project-1', runId: key.runId, key }),
     ).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
     await expect(
-      run(actors.turn.writeLease, { key: { ...key, attempt: 2 }, checkoutId: 'live' }),
+      run(actors.turn.writeLease, { key: { ...key, attempt: 2 }, checkoutId: exampleCheckoutId('live') }),
     ).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
     expect(await filesystem.readFile(recordPath, 'utf8')).toBe(held);
     expect(await actors.turns.executions.release({ key, executionId: 'execution' })).toEqual({ status: 'applied' });
-    await run(actors.turn.writeLease, { key: { ...key, attempt: 2 }, checkoutId: 'live' });
+    await run(actors.turn.writeLease, { key: { ...key, attempt: 2 }, checkoutId: exampleCheckoutId('live') });
     expect(await actors.turns.executions.release({ key, executionId: 'execution' })).toMatchObject({
       status: 'refused',
       code: 'TURN_UNKNOWN',
@@ -1018,8 +1035,8 @@ describe('execution custody in turn records', () => {
     'should block malformed executionIds %j without dropping or replacing its record',
     async (executionIds) => {
       const { actors, filesystem } = await fixture();
-      await run(actors.turn.writeLease, { key, checkoutId: 'live' });
-      const malformed = JSON.stringify({ ...key, checkoutId: 'live', startedAt: 1, executionIds });
+      await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live') });
+      const malformed = JSON.stringify({ ...key, checkoutId: exampleCheckoutId('live'), startedAt: 1, executionIds });
       await filesystem.writeFile(recordPath, malformed);
       await expect(actors.turns.leases()).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
       await expect(actors.turns.retire(key)).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
@@ -1038,8 +1055,8 @@ describe('execution custody in turn records', () => {
     'should block a lease whose %s %j is not a revision id rather than read its checkout as free',
     async (field, head) => {
       const { actors, filesystem } = await fixture();
-      await run(actors.turn.writeLease, { key, checkoutId: 'live' });
-      const corrupt = JSON.stringify({ ...key, checkoutId: 'live', startedAt: 1, [field]: head });
+      await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live') });
+      const corrupt = JSON.stringify({ ...key, checkoutId: exampleCheckoutId('live'), startedAt: 1, [field]: head });
       await filesystem.writeFile(recordPath, corrupt);
       await expect(actors.turns.leases()).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
       await expect(actors.turns.retire(key)).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
@@ -1049,7 +1066,7 @@ describe('execution custody in turn records', () => {
 
   it('should block corrupt JSON and retain valid legacy attempt and head normalization', async () => {
     const { actors, filesystem } = await fixture();
-    await run(actors.turn.writeLease, { key, checkoutId: 'live' });
+    await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live') });
     await filesystem.writeFile(recordPath, '{');
     await expect(actors.turns.retire(key)).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
     expect(await filesystem.readFile(recordPath, 'utf8')).toBe('{');
@@ -1059,7 +1076,7 @@ describe('execution custody in turn records', () => {
         runId: key.runId,
         turnId: key.turnId,
         chatId: key.chatId,
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         startedAt: 1,
         baseRevisionId: 'legacy-head',
         authorityEpoch: 3,
@@ -1070,7 +1087,7 @@ describe('execution custody in turn records', () => {
         runId: key.runId,
         turnId: key.turnId,
         chatId: key.chatId,
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         startedAt: 1,
         attempt: 0,
         headRevisionId: 'legacy-head',
@@ -1080,7 +1097,7 @@ describe('execution custody in turn records', () => {
       status: 'refused',
       code: 'TURN_UNKNOWN',
     });
-    await run(actors.turn.retireLease, { key, checkoutId: 'live', outcome: 'finalized' });
+    await run(actors.turn.retireLease, { key, checkoutId: exampleCheckoutId('live'), outcome: 'finalized' });
     expect(await filesystem.exists(recordPath)).toBe(false);
   });
 });
@@ -1090,11 +1107,11 @@ describe('settling a turn', () => {
     const { port, actors, filesystem } = await fixture({ 'main.ts': 'export const size = 1;\n' });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const base = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'save',
     });
     const baseRevision = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       cutId: base.cutId,
       treeId: base.treeId,
       parents: [],
@@ -1103,9 +1120,12 @@ describe('settling a turn', () => {
     });
 
     await filesystem.writeFile('main.ts', 'export const size = 2;\n');
-    const captured = await run<{ captureId: string }>(actors.turn.capture, { checkoutId: 'live', turnId: 'turn-1' });
+    const captured = await run<{ captureId: string }>(actors.turn.capture, {
+      checkoutId: exampleCheckoutId('live'),
+      turnId: 'turn-1',
+    });
     const merged = await run<{ status: string }>(actors.turn.merge, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       captureId: captured.captureId,
       baseRevisionId: baseRevision.revisionId,
     });
@@ -1118,11 +1138,11 @@ describe('settling a turn', () => {
     const { port, actors, filesystem } = await fixture({ 'main.ts': 'export const size = 1;\n' });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const base = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'save',
     });
     const baseRevision = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       cutId: base.cutId,
       treeId: base.treeId,
       parents: [],
@@ -1133,10 +1153,13 @@ describe('settling a turn', () => {
     /* The ordinary conflict, not the structural one: the turn and the live tree
      * edited the same line of the same file from the same base. */
     await filesystem.writeFile('main.ts', 'export const size = 2; // the turn\n');
-    const captured = await run<{ captureId: string }>(actors.turn.capture, { checkoutId: 'live', turnId: 'turn-1' });
+    const captured = await run<{ captureId: string }>(actors.turn.capture, {
+      checkoutId: exampleCheckoutId('live'),
+      turnId: 'turn-1',
+    });
     await filesystem.writeFile('main.ts', 'export const size = 3; // the workspace\n');
     const merged = await run<{ status: string }>(actors.turn.merge, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       captureId: captured.captureId,
       baseRevisionId: baseRevision.revisionId,
     });
@@ -1162,11 +1185,11 @@ describe('settling a turn', () => {
     );
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const base = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'save',
     });
     const baseRevision = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       cutId: base.cutId,
       treeId: base.treeId,
       parents: [],
@@ -1177,12 +1200,15 @@ describe('settling a turn', () => {
     /* The turn adds a file; the live tree does not have it, so settling has to
      * write it — and this checkout accepts the call and keeps nothing. */
     await filesystem.writeFile('notes.md', 'the turn wrote this\n');
-    const captured = await run<{ captureId: string }>(actors.turn.capture, { checkoutId: 'live', turnId: 'turn-1' });
+    const captured = await run<{ captureId: string }>(actors.turn.capture, {
+      checkoutId: exampleCheckoutId('live'),
+      turnId: 'turn-1',
+    });
     await filesystem.unlink('notes.md');
 
     await expect(
       run(actors.turn.merge, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         captureId: captured.captureId,
         baseRevisionId: baseRevision.revisionId,
       }),
@@ -1208,11 +1234,11 @@ describe('settling a turn', () => {
     );
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const base = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'save',
     });
     const baseRevision = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       cutId: base.cutId,
       treeId: base.treeId,
       parents: [],
@@ -1221,12 +1247,15 @@ describe('settling a turn', () => {
     });
 
     await filesystem.writeFile('notes.md', 'the turn wrote this\n');
-    const captured = await run<{ captureId: string }>(actors.turn.capture, { checkoutId: 'live', turnId: 'turn-1' });
+    const captured = await run<{ captureId: string }>(actors.turn.capture, {
+      checkoutId: exampleCheckoutId('live'),
+      turnId: 'turn-1',
+    });
     await filesystem.unlink('notes.md');
 
     await expect(
       run(actors.turn.merge, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         captureId: captured.captureId,
         baseRevisionId: baseRevision.revisionId,
       }),
@@ -1247,11 +1276,11 @@ describe('settling a turn', () => {
     );
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const base = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'save',
     });
     const baseRevision = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       cutId: base.cutId,
       treeId: base.treeId,
       parents: [],
@@ -1260,10 +1289,13 @@ describe('settling a turn', () => {
     });
 
     await filesystem.writeFile('notes.md', 'the turn wrote this\n');
-    const captured = await run<{ captureId: string }>(actors.turn.capture, { checkoutId: 'live', turnId: 'turn-1' });
+    const captured = await run<{ captureId: string }>(actors.turn.capture, {
+      checkoutId: exampleCheckoutId('live'),
+      turnId: 'turn-1',
+    });
     await filesystem.unlink('notes.md');
     const merged = await run<{ status: string }>(actors.turn.merge, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       captureId: captured.captureId,
       baseRevisionId: baseRevision.revisionId,
     });
@@ -1276,11 +1308,11 @@ describe('settling a turn', () => {
     const { port, actors } = await fixture({ 'main.ts': 'export const size = 1;\n' });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'turn',
     });
     const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       cutId: cut.cutId,
       treeId: cut.treeId,
       parents: [],
@@ -1317,11 +1349,11 @@ describe('settling a turn', () => {
     const key = { runId: 'run-2', turnId: 'turn-2', chatId: 'chat-2', attempt: 1 };
     const mint = async (turnCut: 'base' | 'result', parents: readonly string[]): Promise<string> => {
       const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         trigger: 'turn',
       });
       const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         cutId: cut.cutId,
         treeId: cut.treeId,
         parents,
@@ -1363,11 +1395,11 @@ describe('settling a turn', () => {
       await filesystem.writeFile('main.ts', `export const size = ${String(size)};\n`);
       const head = await port.readRef('main');
       const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         trigger: 'turn',
       });
       const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         cutId: cut.cutId,
         treeId: cut.treeId,
         parents: head === undefined ? [] : [head],
@@ -1395,7 +1427,7 @@ describe('settling a turn', () => {
     const { port, actors, filesystem } = await fixture({ 'main.ts': 'export const size = 1;\n' });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'save',
     });
     /* Another tab's record, written after this save captured: its agent bytes may be in the tree. */
@@ -1405,14 +1437,14 @@ describe('settling a turn', () => {
         runId: 'run-tab',
         turnId: 'turn-tab',
         chatId: 'chat-tab',
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         attempt: 0,
         startedAt: 1,
       }),
     );
 
     const written = await run<Readonly<Record<string, unknown>>>(actors.checkout.writeRevision, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       cutId: cut.cutId,
       treeId: cut.treeId,
       parents: [],
@@ -1441,11 +1473,14 @@ describe('settling a turn', () => {
     });
     await filesystem.unlink('main.ts');
     await filesystem.writeFile('notes', 'the turn wrote a file\n');
-    const captured = await run<{ captureId: string }>(actors.turn.capture, { checkoutId: 'live', turnId: 'turn-1' });
+    const captured = await run<{ captureId: string }>(actors.turn.capture, {
+      checkoutId: exampleCheckoutId('live'),
+      turnId: 'turn-1',
+    });
     await filesystem.unlink('notes');
     await filesystem.writeFile('notes/today.txt', 'the live tree wrote a directory\n');
     const merged = await run<{ status: string }>(actors.turn.merge, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       captureId: captured.captureId,
       baseRevisionId: base.commitId,
     });
@@ -1517,11 +1552,11 @@ describe('restore, through the machine that owns it', () => {
     const { port, actors, filesystem } = await fixture({ 'models/bracket.step': original });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'save',
     });
     const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       cutId: cut.cutId,
       treeId: cut.treeId,
       parents: [],
@@ -1534,11 +1569,11 @@ describe('restore, through the machine that owns it', () => {
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(written.revisionId) });
     await filesystem.writeFile('models/bracket.step', 'solid changed\nendsolid changed\n');
     const changed = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'save',
     });
     const second = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       cutId: changed.cutId,
       treeId: changed.treeId,
       parents: [written.revisionId],
@@ -1551,10 +1586,10 @@ describe('restore, through the machine that owns it', () => {
       head: revisionId(second.revisionId),
     });
     const plan = await run<{ planId: string }>(actors.restore.computePlan, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       target: written.revisionId,
     });
-    await run(actors.restore.applyPlan, { checkoutId: 'live', planId: plan.planId });
+    await run(actors.restore.applyPlan, { checkoutId: exampleCheckoutId('live'), planId: plan.planId });
 
     expect(await filesystem.readFile('models/bracket.step', 'utf8')).toBe(original);
   }, 30_000);
@@ -1860,7 +1895,7 @@ describe('restore, through the machine that owns it', () => {
     await port.setHead('main');
     const linked = await port.addCheckout?.({ branch: 'side', from: revisionId(second.commitId) });
     expect(linked?.kind).toBe('linked');
-    const linkedId = linked?.id ?? '';
+    const linkedId = linked?.id ?? exampleCheckoutId('none');
     const told = (): number => reports.filter((report) => report.checkoutId === linkedId).length;
 
     const plan = await run<{ planId: string }>(actors.restore.computePlan, {
@@ -1920,7 +1955,7 @@ describe('restore, through the machine that owns it', () => {
     });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     /* The first capture, before any revision: the check finds no head. */
-    await run(actors.checkout.captureTree, { checkoutId: 'live' });
+    await run(actors.checkout.captureTree, { checkoutId: exampleCheckoutId('live') });
     await new Promise((resolve) => {
       setTimeout(resolve, 100);
     });
@@ -1932,9 +1967,11 @@ describe('restore, through the machine that owns it', () => {
     });
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(first.commitId) });
     await port.setHead('main');
-    await run(actors.checkout.captureTree, { checkoutId: 'live' });
+    await run(actors.checkout.captureTree, { checkoutId: exampleCheckoutId('live') });
     await vi.waitFor(() => {
-      expect(reports).toContainEqual(expect.objectContaining({ checkoutId: 'live', facet: undefined }));
+      expect(reports).toContainEqual(
+        expect.objectContaining({ checkoutId: exampleCheckoutId('live'), facet: undefined }),
+      );
     });
   }, 30_000);
 
@@ -1976,7 +2013,7 @@ describe('restore, through the machine that owns it', () => {
     });
     await port.updateRef({ name: 'refs/remotes/tau/main', expectedHead: undefined, head: revisionId(remote.commitId) });
     /* The root's start and any capture give their word first: only the failed write's own word is asked for. */
-    await run(actors.checkout.captureTree, { checkoutId: 'live' });
+    await run(actors.checkout.captureTree, { checkoutId: exampleCheckoutId('live') });
     await vi.waitFor(() => {
       expect(reports.some((report) => report.checkoutId === 'live')).toBe(true);
     });
@@ -1988,7 +2025,9 @@ describe('restore, through the machine that owns it', () => {
     );
     expect(await port.readRef('main')).toBeUndefined();
     await vi.waitFor(() => {
-      expect(reports.slice(told)).toContainEqual(expect.objectContaining({ checkoutId: 'live', facet: undefined }));
+      expect(reports.slice(told)).toContainEqual(
+        expect.objectContaining({ checkoutId: exampleCheckoutId('live'), facet: undefined }),
+      );
     });
   }, 30_000);
 
@@ -2104,7 +2143,7 @@ describe('restore, through the machine that owns it', () => {
     await port.setHead('main');
     const linked = await port.addCheckout?.({ branch: 'side', from: revisionId(second.commitId) });
     expect(linked?.kind).toBe('linked');
-    const linkedId = linked?.id ?? '';
+    const linkedId = linked?.id ?? exampleCheckoutId('none');
     const linkedFiles = await actorFilesystem(linked ?? expect.fail('The branch has no checkout.'));
     const told = (): LargeObjectsReport[] => reports.filter((report) => report.checkoutId === linkedId);
     await run(actors.checkout.captureTree, { checkoutId: linkedId });
@@ -2161,7 +2200,7 @@ describe('restore, through the machine that owns it', () => {
       writeGate?: { entered: PromiseWithResolvers<void>; release: PromiseWithResolvers<void> };
     };
     first: string;
-    linkedId: string;
+    linkedId: CheckoutId;
     linkedFiles: RevisionFileSystem;
     told: () => LargeObjectsReport[];
   }> => {
@@ -2247,7 +2286,7 @@ describe('restore, through the machine that owns it', () => {
     await port.setHead('main');
     const linked = await port.addCheckout?.({ branch: 'side', from: revisionId(second.commitId) });
     expect(linked?.kind).toBe('linked');
-    const linkedId = linked?.id ?? '';
+    const linkedId = linked?.id ?? exampleCheckoutId('none');
     const linkedFiles = await actorFilesystem(linked ?? expect.fail('The branch has no checkout.'));
     const told = (): LargeObjectsReport[] => reports.filter((report) => report.checkoutId === linkedId);
     /* The checkout's first word, so each case starts from an answered generation. */
@@ -2260,7 +2299,10 @@ describe('restore, through the machine that owns it', () => {
     });
     return { actors, port, control, first: first.commitId, linkedId, linkedFiles, told };
   };
-  const gate = (): { entered: PromiseWithResolvers<void>; release: PromiseWithResolvers<void> } => ({
+  const gate = (): {
+    entered: PromiseWithResolvers<void>;
+    release: PromiseWithResolvers<void>;
+  } => ({
     entered: Promise.withResolvers<void>(),
     release: Promise.withResolvers<void>(),
   });
@@ -2515,7 +2557,7 @@ describe('restore, through the machine that owns it', () => {
     await port.setHead('main');
     const linked = await port.addCheckout?.({ branch: 'side', from: revisionId(second.commitId) });
     expect(linked?.kind).toBe('linked');
-    const linkedId = linked?.id ?? '';
+    const linkedId = linked?.id ?? exampleCheckoutId('none');
     const told = (): number => reports.filter((report) => report.checkoutId === linkedId).length;
 
     const plan = await run<{ planId: string }>(actors.restore.computePlan, {
@@ -2645,11 +2687,11 @@ describe('restore, through the machine that owns it', () => {
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const write = async (parents: readonly string[]): Promise<string> => {
       const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         trigger: 'save',
       });
       const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         cutId: cut.cutId,
         treeId: cut.treeId,
         parents,
@@ -2670,11 +2712,11 @@ describe('restore, through the machine that owns it', () => {
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(second) });
 
     const onLine = await run<{ revisionNumber: number | undefined }>(actors.restore.computePlan, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       target: second,
     });
     const offLine = await run<{ revisionNumber: number | undefined }>(actors.restore.computePlan, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       target: aside,
     });
 
@@ -2686,11 +2728,11 @@ describe('restore, through the machine that owns it', () => {
     const { port, actors, filesystem } = await fixture({ 'main.ts': 'export const size = 1;\n' });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'save',
     });
     const first = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       cutId: cut.cutId,
       treeId: cut.treeId,
       parents: [],
@@ -2699,13 +2741,15 @@ describe('restore, through the machine that owns it', () => {
     });
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(first.revisionId) });
     const plan = await run<{ planId: string }>(actors.restore.computePlan, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       target: first.revisionId,
     });
     /* A write that lands after the pre-restore cut and the plan. */
     await filesystem.writeFile('main.ts', 'export const size = 9;\n');
 
-    await expect(run(actors.restore.applyPlan, { checkoutId: 'live', planId: plan.planId })).rejects.toMatchObject({
+    await expect(
+      run(actors.restore.applyPlan, { checkoutId: exampleCheckoutId('live'), planId: plan.planId }),
+    ).rejects.toMatchObject({
       code: 'CHECKOUT_CONFLICT',
     });
     expect(await filesystem.readFile('main.ts', 'utf8')).toBe('export const size = 9;\n');
@@ -2715,11 +2759,11 @@ describe('restore, through the machine that owns it', () => {
     const { port, actors } = await fixture({ 'main.ts': 'export const size = 1;\n' });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'save',
     });
     const first = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       cutId: cut.cutId,
       treeId: cut.treeId,
       parents: [],
@@ -2728,17 +2772,19 @@ describe('restore, through the machine that owns it', () => {
     });
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(first.revisionId) });
     const plan = await run<{ planId: string }>(actors.restore.computePlan, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       target: first.revisionId,
     });
     /* Another window's turn leases the checkout between the plan and the apply. */
     await run(actors.turn.writeLease, {
       key: { runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 0 },
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       headRevisionId: first.revisionId,
     });
 
-    await expect(run(actors.restore.applyPlan, { checkoutId: 'live', planId: plan.planId })).rejects.toMatchObject({
+    await expect(
+      run(actors.restore.applyPlan, { checkoutId: exampleCheckoutId('live'), planId: plan.planId }),
+    ).rejects.toMatchObject({
       code: 'LEASE_UNAVAILABLE',
       message: 'An agent is working in this project’s files.',
     });
@@ -2824,7 +2870,7 @@ describe('the checkout registry', () => {
     });
     /* The host's first question opens the store, and a line with a head has any Start record dropped from the project directory. */
     events.length = 0;
-    await run(actors.checkout.readHead, { checkoutId: 'live' });
+    await run(actors.checkout.readHead, { checkoutId: exampleCheckoutId('live') });
     expect(events).toEqual(['open:live', 'close:live']);
     events.length = 0;
 
@@ -2880,10 +2926,9 @@ describe('the checkout registry', () => {
     await port.updateRef({ name: 'main', expectedHead: undefined, head });
     await port.addCheckout?.({ branch: 'side', from: head });
 
-    const listed = await run<{ checkouts: ReadonlyArray<{ kind: string; branch?: string; removable?: boolean }> }>(
-      actors.checkouts.listCheckouts,
-      { projectId: 'project-1' },
-    );
+    const listed = await run<{
+      checkouts: ReadonlyArray<{ kind: string; branch?: string; removable?: boolean }>;
+    }>(actors.checkouts.listCheckouts, { projectId: 'project-1' });
     const live = listed.checkouts.find((checkout) => checkout.kind === 'live');
     const side = listed.checkouts.find((checkout) => checkout.branch === 'side');
     expect(live?.removable).toBeUndefined();
@@ -2920,10 +2965,9 @@ describe('the checkout registry', () => {
     await port.updateRef({ name: 'main', expectedHead: undefined, head });
     const added = await port.addCheckout?.({ branch: 'side', from: head });
 
-    const listed = await run<{ checkouts: ReadonlyArray<{ branch?: string; removable?: boolean }> }>(
-      actors.checkouts.listCheckouts,
-      { projectId: 'project-1' },
-    );
+    const listed = await run<{
+      checkouts: ReadonlyArray<{ branch?: string; removable?: boolean }>;
+    }>(actors.checkouts.listCheckouts, { projectId: 'project-1' });
     expect(listed.checkouts.find((checkout) => checkout.branch === 'side')?.removable).toBeUndefined();
 
     // And the tree that has moved on from its head cannot be discarded at all.
@@ -2959,10 +3003,13 @@ describe('the checkout registry', () => {
 
     await run(actors.checkouts.removeCheckout, { projectId: 'project-1', id: added.checkout.id });
     await expect(port.readRef('side')).resolves.toBe(sideHead);
-    const reopened = await run<{ checkout: { branch?: string; headRevisionId?: string } }>(
-      actors.checkouts.addCheckout,
-      { projectId: 'project-1', branch: 'side', from: first },
-    );
+    const reopened = await run<{
+      checkout: { branch?: string; headRevisionId?: string };
+    }>(actors.checkouts.addCheckout, {
+      projectId: 'project-1',
+      branch: 'side',
+      from: first,
+    });
 
     expect(reopened.checkout).toMatchObject({ branch: 'side', headRevisionId: sideHead });
   }, 30_000);
@@ -3035,7 +3082,7 @@ for (const actorSet of actorSets) {
       /* The opener's `tau.json` is the remote's own: nothing here is work, so the pull lands as is. */
       const opened = await unborn(remoteManifest);
       await expect(run(opened.actors.sync.fastForward, { remote: 'tau', branch: 'main' })).resolves.toStrictEqual({
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         revisionId: opened.remote,
         treeId: expect.any(String) as string,
       });
@@ -3055,7 +3102,7 @@ for (const actorSet of actorSets) {
       /* The placeholder a cloud open writes is setup, not work: the remote's manifest replaces it (e921b3d96). */
       const placeholder = await unborn(`${JSON.stringify(scaffold)}\n`);
       await expect(run(placeholder.actors.sync.fastForward, { remote: 'tau', branch: 'main' })).resolves.toMatchObject({
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         revisionId: placeholder.remote,
       });
       expect(await placeholder.filesystem.readFile('tau.json', 'utf8')).toBe(remoteManifest);
@@ -3086,8 +3133,12 @@ for (const actorSet of actorSets) {
             head: revisionId(remoteReceipt.commitId),
           });
         }
-        return run<{ treeId: string; cutId: string; nothingToSave?: boolean }>(context.actors.checkout.cut, {
-          checkoutId: 'live',
+        return run<{
+          treeId: string;
+          cutId: string;
+          nothingToSave?: boolean;
+        }>(context.actors.checkout.cut, {
+          checkoutId: exampleCheckoutId('live'),
           trigger: 'close',
         });
       };
@@ -3130,7 +3181,7 @@ for (const actorSet of actorSets) {
       await context.filesystem.writeFile('main.ts', 'base\n');
       await run(context.actors.turn.writeLease, {
         key: { runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 0 },
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         headRevisionId: undefined,
       });
       /* And a leased one waits for its lease (rule 9). */
@@ -3142,7 +3193,7 @@ for (const actorSet of actorSets) {
       expect(await context.filesystem.readFile('main.ts', 'utf8')).toBe('base\n');
       await run(context.actors.turn.retireLease, {
         key: { runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 0 },
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         outcome: 'finalized',
       });
 
@@ -3452,7 +3503,7 @@ for (const actorSet of actorSets) {
       const head = await context.port.readRef('main');
       expect(outcome).toEqual({
         status: 'merged',
-        moved: { checkoutId: 'live', revisionId: head, treeId: expect.any(String) as string },
+        moved: { checkoutId: exampleCheckoutId('live'), revisionId: head, treeId: expect.any(String) as string },
       });
       const landed = await context.port.readRevision(revisionId(head ?? ''));
       expect(landed?.parents).toEqual([context.local, context.remote]);
@@ -3468,10 +3519,15 @@ for (const actorSet of actorSets) {
       });
       await run(context.actors.turn.writeLease, {
         key: { runId: 'run-1', turnId: 'turn-1', chatId: 'chat-1', attempt: 0 },
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         headRevisionId: undefined,
       });
-      const held = { status: 'held', hold: 'leased', checkoutId: 'live', revisionId: context.remote };
+      const held = {
+        status: 'held',
+        hold: 'leased',
+        checkoutId: exampleCheckoutId('live'),
+        revisionId: context.remote,
+      };
 
       /* Clean: nothing is re-based under the turn. */
       await expect(run(context.actors.sync.merge, { remote: 'tau', branch: 'main' })).resolves.toEqual(held);
@@ -3669,7 +3725,7 @@ describe('checkout fence cancellation', () => {
     const owner = (onGranted: () => void) =>
       createActor(
         createMachine({
-          invoke: { src: fence, input: { checkoutId: 'live' } },
+          invoke: { src: fence, input: { checkoutId: exampleCheckoutId('live') } },
           on: {
             fenceGranted: (_, enq) => {
               enq(onGranted);
@@ -3727,7 +3783,12 @@ for (const actorSet of actorSets) {
       const next = await commit('next\n', [base]);
 
       await expect(
-        run(actors.checkout.casHead, { checkoutId: 'live', branch: 'main', expectedHead: base, head: next }),
+        run(actors.checkout.casHead, {
+          checkoutId: exampleCheckoutId('live'),
+          branch: 'main',
+          expectedHead: base,
+          head: next,
+        }),
       ).resolves.toMatchObject({ status: 'conflicted' });
       expect(await port.readRef('main')).toBe(base);
       await actors.settled();
@@ -3788,10 +3849,9 @@ describe('independent sync record failures', () => {
       deviceId: () => 'device-one',
     });
 
-    const result = await run<{ refs: ReadonlyArray<{ name: string; status: string; reason?: string }> }>(
-      actors.sync.push,
-      { remote: 'tau', branch: 'main', leases: {} },
-    );
+    const result = await run<{
+      refs: ReadonlyArray<{ name: string; status: string; reason?: string }>;
+    }>(actors.sync.push, { remote: 'tau', branch: 'main', leases: {} });
     expect(pushes).toContainEqual(['refs/heads/main']);
     expect(pushes).toContainEqual(['refs/tau/chats/chat-two']);
     expect(pushes).not.toContainEqual(['refs/tau/chats/chat-one']);
@@ -3859,7 +3919,9 @@ describe('independent sync record failures', () => {
       ),
     }));
 
-    const result = await run<{ refs: ReadonlyArray<{ name: string; status: string }> }>(actors.sync.push, {
+    const result = await run<{
+      refs: ReadonlyArray<{ name: string; status: string }>;
+    }>(actors.sync.push, {
       remote: 'tau',
       branch: 'main',
       leases: {},
@@ -3893,10 +3955,9 @@ describe('independent sync record failures', () => {
       () => ({ listRemoteRefs: async () => [] }),
     );
 
-    const result = await run<{ refs: ReadonlyArray<{ name: string; status: string; reason?: string }> }>(
-      actors.sync.push,
-      { remote: 'tau', branch: 'main', leases: {} },
-    );
+    const result = await run<{
+      refs: ReadonlyArray<{ name: string; status: string; reason?: string }>;
+    }>(actors.sync.push, { remote: 'tau', branch: 'main', leases: {} });
     expect(pushes.map((push) => push.refs)).toEqual([
       ['refs/heads/main'],
       ['refs/tau/chats/chat-one', 'refs/tau/chats/chat-two'],
@@ -3989,10 +4050,13 @@ describe('independent sync record failures', () => {
     remote.head = revisionId(remoteReceipt.commitId);
     const remoteHead = remote.head;
 
-    const result = await run<{ refs: ReadonlyArray<{ name: string; status: string; head?: string }> }>(
-      actors.sync.push,
-      { remote: 'tau', branch: 'main', leases: { [chatRef]: remoteHead } },
-    );
+    const result = await run<{
+      refs: ReadonlyArray<{ name: string; status: string; head?: string }>;
+    }>(actors.sync.push, {
+      remote: 'tau',
+      branch: 'main',
+      leases: { [chatRef]: remoteHead },
+    });
     expect(pushes.filter((push) => push.refs.includes(chatRef))).toHaveLength(1);
     expect(result.refs).toContainEqual({ name: chatRef, status: 'upToDate', head: remoteHead });
     expect(await port.readRef(chatRef)).toBe(remoteHead);
@@ -4060,10 +4124,9 @@ describe('independent sync record failures', () => {
       deviceId: () => 'device-one',
     });
 
-    const result = await run<{ refs: ReadonlyArray<{ name: string; status: string; reason?: string }> }>(
-      actors.sync.push,
-      { remote: 'tau', branch: 'main', leases: {} },
-    );
+    const result = await run<{
+      refs: ReadonlyArray<{ name: string; status: string; reason?: string }>;
+    }>(actors.sync.push, { remote: 'tau', branch: 'main', leases: {} });
     expect(result.refs).toContainEqual(
       expect.objectContaining({
         name: 'refs/heads/main',
@@ -4168,7 +4231,9 @@ describe('independent sync record failures', () => {
     await log.append(undefined, { v: 1, ref: 'refs/heads/main', to: 'r1', kind: 'save', actor: 'tau-host', at: 1 });
     const refused = opsRefName(await log.deviceFor(undefined));
 
-    const result = await run<{ refs: ReadonlyArray<{ name: string; status: string }> }>(actors.sync.push, {
+    const result = await run<{
+      refs: ReadonlyArray<{ name: string; status: string }>;
+    }>(actors.sync.push, {
       remote: 'tau',
       branch: 'main',
       leases: {},
@@ -4831,7 +4896,7 @@ describe('independent sync record failures', () => {
 
       /* The opening pull then writes the remote's tree, as on a fresh device. */
       await expect(run(context.actors.sync.fastForward, { remote: 'tau', branch: 'main' })).resolves.toMatchObject({
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         revisionId: context.tip,
       });
       expect(await context.port.readRef('main')).toBe(context.tip);
@@ -5462,12 +5527,11 @@ for (const actorSet of actorSets) {
     const line = `conflicts/main/${recorderDevice}`;
 
     const listed = async (context: Fixture): Promise<readonly ConflictRecord[]> => {
-      const { conflicts } = await run<{ conflicts: readonly ConflictRecord[] }>(
-        context.actors.checkouts.listCheckouts,
-        {
-          projectId: 'project-1',
-        },
-      );
+      const { conflicts } = await run<{
+        conflicts: readonly ConflictRecord[];
+      }>(context.actors.checkouts.listCheckouts, {
+        projectId: 'project-1',
+      });
       return conflicts;
     };
 
@@ -5479,7 +5543,10 @@ for (const actorSet of actorSets) {
       });
       const before = await captureMainAndLiveTrees(port, filesystem);
 
-      const outcome = await run<{ status: string; paths?: readonly string[] }>(actors.branch.merge, {
+      const outcome = await run<{
+        status: string;
+        paths?: readonly string[];
+      }>(actors.branch.merge, {
         projectId: 'project-1',
         branch: 'feature',
         into: 'main',
@@ -5511,7 +5578,11 @@ for (const actorSet of actorSets) {
       const { port, actors, theirs } = await twoLines({ ours: 'mine\n', theirs: 'theirs\n' });
       await port.updateRef({ name: 'refs/remotes/tau/main', expectedHead: undefined, head: revisionId(theirs) });
 
-      const outcome = await run<{ status: string; branch?: string; paths?: readonly string[] }>(actors.sync.merge, {
+      const outcome = await run<{
+        status: string;
+        branch?: string;
+        paths?: readonly string[];
+      }>(actors.sync.merge, {
         projectId: 'project-1',
         remote: 'tau',
         branch: 'main',
@@ -5630,7 +5701,11 @@ for (const actorSet of actorSets) {
         theirs: 'theirs\n',
         extra: { 'b.txt': 'theirs only\n' },
       });
-      const merged = await run<{ status: string; revisionId: string; before?: string }>(actors.branch.merge, {
+      const merged = await run<{
+        status: string;
+        revisionId: string;
+        before?: string;
+      }>(actors.branch.merge, {
         projectId: 'project-1',
         branch: 'feature',
         into: 'main',
@@ -5638,12 +5713,12 @@ for (const actorSet of actorSets) {
       expect(merged.before).toBe(ours);
 
       const plan = await run<{ planId: string; revisionId: string }>(actors.restore.computePlan, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         target: ours,
         expectHead: merged.revisionId,
       });
       expect(plan.revisionId).toBe(ours);
-      await run(actors.restore.applyPlan, { checkoutId: 'live', planId: plan.planId });
+      await run(actors.restore.applyPlan, { checkoutId: exampleCheckoutId('live'), planId: plan.planId });
       expect(new TextDecoder().decode(await filesystem.readFile('a.txt'))).toBe('base\n');
       await expect(filesystem.readFile('b.txt')).rejects.toThrow();
       /* The merged branch is untouched, and no ref went backwards: the mint that follows is a new entry. */
@@ -5652,16 +5727,22 @@ for (const actorSet of actorSets) {
 
       /* The lost race: something newer than the merge is on main, so nothing is planned or written over it. */
       const stale = await run<{ planId: string }>(actors.restore.computePlan, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         target: ours,
         expectHead: merged.revisionId,
       });
       const later = await write({ 'a.txt': 'later\n' }, [merged.revisionId], 'Later');
       await port.updateRef({ name: 'main', expectedHead: revisionId(merged.revisionId), head: revisionId(later) });
       await expect(
-        run(actors.restore.computePlan, { checkoutId: 'live', target: ours, expectHead: merged.revisionId }),
+        run(actors.restore.computePlan, {
+          checkoutId: exampleCheckoutId('live'),
+          target: ours,
+          expectHead: merged.revisionId,
+        }),
       ).rejects.toMatchObject({ code: 'UNDO_MERGE_MOVED' });
-      await expect(run(actors.restore.applyPlan, { checkoutId: 'live', planId: stale.planId })).rejects.toMatchObject({
+      await expect(
+        run(actors.restore.applyPlan, { checkoutId: exampleCheckoutId('live'), planId: stale.planId }),
+      ).rejects.toMatchObject({
         code: 'UNDO_MERGE_MOVED',
       });
     }, 30_000);
@@ -5673,22 +5754,22 @@ for (const actorSet of actorSets) {
     const undoMerge = async (context: Fixture, merged: string, before: string): Promise<string> => {
       const { actors } = context;
       const plan = await run<{ planId: string }>(actors.restore.computePlan, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         target: before,
         expectHead: merged,
       });
-      await run(actors.restore.applyPlan, { checkoutId: 'live', planId: plan.planId });
+      await run(actors.restore.applyPlan, { checkoutId: exampleCheckoutId('live'), planId: plan.planId });
       return restoreCut(context, merged, before);
     };
 
     /** The restore cut alone: the live files, recorded on `main` over `head` as a restore of `restoredFrom`. */
     const restoreCut = async ({ actors, port }: Fixture, head: string, restoredFrom: string): Promise<string> => {
       const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         trigger: 'restore',
       });
       const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         cutId: cut.cutId,
         treeId: cut.treeId,
         parents: [head],
@@ -5724,10 +5805,10 @@ for (const actorSet of actorSets) {
 
       /* The way out the copy names: Restore of the merge entry. The newest restore holds the base again. */
       const plan = await run<{ planId: string }>(context.actors.restore.computePlan, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         target: merged.revisionId,
       });
-      await run(context.actors.restore.applyPlan, { checkoutId: 'live', planId: plan.planId });
+      await run(context.actors.restore.applyPlan, { checkoutId: exampleCheckoutId('live'), planId: plan.planId });
       const redone = await restoreCut(context, undone, merged.revisionId);
       expect(await filesystem.readFile('b.txt', 'utf8')).toBe('theirs only\n');
       await expect(mergeInto(context, 'feature', 'main')).resolves.toStrictEqual({
@@ -5777,10 +5858,10 @@ for (const actorSet of actorSets) {
       await port.updateRef({ name: 'main', expectedHead: revisionId(ours), head: revisionId(later) });
       await filesystem.writeFile('d.txt', 'later\n');
       const plan = await run<{ planId: string }>(context.actors.restore.computePlan, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         target: ours,
       });
-      await run(context.actors.restore.applyPlan, { checkoutId: 'live', planId: plan.planId });
+      await run(context.actors.restore.applyPlan, { checkoutId: exampleCheckoutId('live'), planId: plan.planId });
       await restoreCut(context, later, ours);
 
       await expect(mergeInto(context, 'feature', 'main')).resolves.toMatchObject({ status: 'merged' });
@@ -5840,7 +5921,12 @@ for (const actorSet of actorSets) {
       });
 
       /* `before` is the head the Merged toast's Undo returns `main` to (I11); `checkoutId` is the checkout it moved. */
-      expect(outcome).toStrictEqual({ status: 'merged', revisionId: theirs, before: base, checkoutId: 'live' });
+      expect(outcome).toStrictEqual({
+        status: 'merged',
+        revisionId: theirs,
+        before: base,
+        checkoutId: exampleCheckoutId('live'),
+      });
       expect(await port.readRef('main')).toBe(theirs);
       expect(new TextDecoder().decode(await filesystem.readFile('a.txt'))).toBe('theirs\n');
     }, 30_000);
@@ -5958,9 +6044,9 @@ for (const actorSet of actorSets) {
         await keep(context, { revisionId: revision, path: 'a.txt', side: 'mine' });
         await run(context.actors.resolution.finishMerge, { projectId: 'project-1', revisionId: revision });
 
-        await expect(run(context.actors.restore.computePlan, { checkoutId: 'live', undo: true })).rejects.toMatchObject(
-          { code: 'UNDO_PAST_MERGE' },
-        );
+        await expect(
+          run(context.actors.restore.computePlan, { checkoutId: exampleCheckoutId('live'), undo: true }),
+        ).rejects.toMatchObject({ code: 'UNDO_PAST_MERGE' });
       }, 30_000);
 
       it('refuses an edited choice whose sides moved since, and a decision whose line is gone (RV-W6 F9, F11)', async () => {
@@ -6207,10 +6293,15 @@ for (const actorSet of actorSets) {
         expect(await context.port.readRef(line)).toBe(revision);
         expect(await context.port.readRef('main')).toBe(context.theirs);
         expect(await context.filesystem.readFile('a.txt', 'utf8')).toBe('theirs\n');
-        const opened = await run<{ ours: string; theirs: string; text?: string }>(
-          context.actors.resolution.materialize,
-          { projectId: 'project-1', revisionId: revision, path: 'a.txt' },
-        );
+        const opened = await run<{
+          ours: string;
+          theirs: string;
+          text?: string;
+        }>(context.actors.resolution.materialize, {
+          projectId: 'project-1',
+          revisionId: revision,
+          path: 'a.txt',
+        });
         expect({ ours: opened.ours, theirs: opened.theirs }).toStrictEqual({ ours: 'mine\n', theirs: 'theirs\n' });
         expect(opened.text).toContain('<<<<<<<');
 
@@ -6299,10 +6390,12 @@ for (const actorSet of actorSets) {
 
         const outcome = await context.actors.recordEditorConflict({ path: 'a.txt', base: 'base\n', mine: 'mine\n' });
         const revision = outcome.status === 'recorded' ? outcome.revisionId : '';
-        const loaded = await run<{ paths: ReadonlyArray<{ path: string; openable: boolean }> }>(
-          context.actors.resolution.loadConflict,
-          { projectId: 'project-1', revisionId: revision },
-        );
+        const loaded = await run<{
+          paths: ReadonlyArray<{ path: string; openable: boolean }>;
+        }>(context.actors.resolution.loadConflict, {
+          projectId: 'project-1',
+          revisionId: revision,
+        });
         expect(loaded.paths).toStrictEqual([{ path: 'a.txt', openable: false }]);
 
         await keep(context, { revisionId: revision, path: 'a.txt', side: 'theirs' });
@@ -6634,11 +6727,11 @@ describe('the path policy a project is given', () => {
     await filesystem.writeFile('thumbnail.webp', 'not really an image\n');
 
     const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'save',
     });
     const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       cutId: cut.cutId,
       treeId: cut.treeId,
       parents: [],
@@ -6835,7 +6928,7 @@ describe('the fact a released turn publishes', () => {
     turnId: 'turn-1',
     chatId: 'chat-1',
     runId: 'run-1',
-    checkoutId: 'checkout-1',
+    checkoutId: exampleCheckoutId('checkout-1'),
   } as const;
 
   /* P4: the machine's `reason` is a diagnostic — "The checkout did not settle
@@ -6937,7 +7030,7 @@ describe('opening before large objects arrive', () => {
     });
 
     await expect(run(actors.sync.fastForward, { remote: 'tau', branch: 'main' })).resolves.toMatchObject({
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       revisionId: remote,
     });
     expect(await filesystem.readFile('main.scad', 'utf8')).toBe('import("models/part.step");\n');
@@ -7340,7 +7433,7 @@ describe('opening before large objects arrive', () => {
       outcome: 'bytes',
       data: new TextEncoder().encode(project.part),
     });
-    await expect(project.actors.readContent('nowhere', 'main.scad')).rejects.toMatchObject({
+    await expect(project.actors.readContent(exampleCheckoutId('nowhere'), 'main.scad')).rejects.toMatchObject({
       code: 'CHECKOUT_CONFLICT',
     });
   }, 30_000);
@@ -7420,11 +7513,11 @@ for (const actorSet of actorSets) {
         await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
         const cutOnce = async (parents: readonly string[]) => {
           const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-            checkoutId: 'live',
+            checkoutId: exampleCheckoutId('live'),
             trigger: 'save',
           });
           const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-            checkoutId: 'live',
+            checkoutId: exampleCheckoutId('live'),
             cutId: cut.cutId,
             treeId: cut.treeId,
             parents,
@@ -7485,11 +7578,11 @@ describe("a cut honours the checkout's own Git ignore rules on both legs", () =>
         });
         const cutOnce = async (parents: readonly string[]): Promise<string> => {
           const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-            checkoutId: 'live',
+            checkoutId: exampleCheckoutId('live'),
             trigger: 'save',
           });
           const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-            checkoutId: 'live',
+            checkoutId: exampleCheckoutId('live'),
             cutId: cut.cutId,
             treeId: cut.treeId,
             parents,
@@ -7612,7 +7705,9 @@ for (const actorSet of actorSets) {
       const before = await snapshot(liveRoot);
 
       /* The actors' first question opens the store: `init` through `ensureStore`. */
-      const opened = await run<{ treeId: string }>(actors.checkout.captureTree, { checkoutId: 'live' });
+      const opened = await run<{ treeId: string }>(actors.checkout.captureTree, {
+        checkoutId: exampleCheckoutId('live'),
+      });
 
       expect(await snapshot(liveRoot)).toStrictEqual(before);
       expect(before.has(generatedGitattributesPath)).toBe(false);
@@ -7622,7 +7717,10 @@ for (const actorSet of actorSets) {
     it('cuts nothing to record on a clean open, so two devices that open it add no entry to sync', async () => {
       const { actors, port, head } = await olderProject();
 
-      const cut = await run<{ treeId: string }>(actors.checkout.cut, { checkoutId: 'live', trigger: 'idle' });
+      const cut = await run<{ treeId: string }>(actors.checkout.cut, {
+        checkoutId: exampleCheckoutId('live'),
+        trigger: 'idle',
+      });
 
       /* The checkout machine mints only a cut whose tree differs from its head (`treeUnchanged`). */
       expect(cut.treeId).toBe(await treeIdOf(port, head));
@@ -7630,15 +7728,15 @@ for (const actorSet of actorSets) {
 
     it('records the attributes file with the next real save and writes its live copy in the same mint', async () => {
       const { actors, port, filesystem, head } = await olderProject();
-      await run(actors.checkout.captureTree, { checkoutId: 'live' });
+      await run(actors.checkout.captureTree, { checkoutId: exampleCheckoutId('live') });
       await filesystem.writeFile('main.scad', 'cube(2);\n');
 
       const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         trigger: 'save',
       });
       const written = await run<{ revisionId: string }>(actors.checkout.writeRevision, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         cutId: cut.cutId,
         treeId: cut.treeId,
         parents: [head],
@@ -7656,7 +7754,9 @@ for (const actorSet of actorSets) {
       expect(await filesystem.readFile(generatedGitattributesPath, 'utf8')).toBe(
         generatedGitattributesContent(undefined),
       );
-      const after = await run<{ treeId: string }>(actors.checkout.captureTree, { checkoutId: 'live' });
+      const after = await run<{ treeId: string }>(actors.checkout.captureTree, {
+        checkoutId: exampleCheckoutId('live'),
+      });
       expect(after.treeId).toBe(await treeIdOf(port, written.revisionId));
       const [row] = await readRevisionLog(port, { branch: 'main', limit: 1 });
       expect(row?.isSetup).toBeUndefined();
@@ -7683,15 +7783,15 @@ for (const actorSet of actorSets) {
         });
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const { actors, port, filesystem, head } = await olderProject(refusing);
-      await run(actors.checkout.captureTree, { checkoutId: 'live' });
+      await run(actors.checkout.captureTree, { checkoutId: exampleCheckoutId('live') });
       await filesystem.writeFile('main.scad', 'cube(2);\n');
 
       const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         trigger: 'save',
       });
       const written = await run<{ status: string; revisionId: string }>(actors.checkout.writeRevision, {
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         cutId: cut.cutId,
         treeId: cut.treeId,
         parents: [head],
@@ -7760,7 +7860,7 @@ for (const actorSet of actorSets) {
   describe.runIf(actorSet.enabled)(`the Start version — ${actorSet.name}`, () => {
     type Head = Readonly<{ revisionId: string | undefined; treeId: string | undefined }>;
     const openHead = async (actors: RevisionActors): Promise<Head> =>
-      run<Head>(actors.checkout.readHead, { checkoutId: 'live' });
+      run<Head>(actors.checkout.readHead, { checkoutId: exampleCheckoutId('live') });
     const record = (origin: Parameters<typeof serializeStartRecord>[0]): string =>
       new TextDecoder().decode(serializeStartRecord(origin));
 
@@ -7789,7 +7889,10 @@ for (const actorSet of actorSets) {
       expect(hasGeneratedBlock(await filesystem.readFile(generatedGitattributesPath, 'utf8'))).toBe(true);
 
       /* The first turn's base cut: the person changed nothing, so the cut is the head's tree and nothing is minted. */
-      const cut = await run<{ treeId: string }>(actors.checkout.cut, { checkoutId: 'live', trigger: 'turn' });
+      const cut = await run<{ treeId: string }>(actors.checkout.cut, {
+        checkoutId: exampleCheckoutId('live'),
+        trigger: 'turn',
+      });
       expect(cut.treeId).toBe(head.treeId);
     }, 30_000);
 
@@ -7824,7 +7927,10 @@ for (const actorSet of actorSets) {
       );
       expect(listing.get('part.step')?.oid).toBe(blobOid(lfsPointerFor(new TextEncoder().encode(step)).bytes, 'sha1'));
       /* The live tree reads clean against the Start version. */
-      const cut = await run<{ treeId: string }>(actors.checkout.cut, { checkoutId: 'live', trigger: 'save' });
+      const cut = await run<{ treeId: string }>(actors.checkout.cut, {
+        checkoutId: exampleCheckoutId('live'),
+        trigger: 'save',
+      });
       expect(cut.treeId).toBe(head.treeId);
     }, 30_000);
 

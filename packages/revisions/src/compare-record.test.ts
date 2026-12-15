@@ -4,6 +4,7 @@ import { treeIdSchema } from '@taucad/project-core/checkout-id';
 
 import { compareRulesRevision, compareRulesText, parseCompareRecord, serializeCompareRecord } from '#compare-record.js';
 import type { CompareRecord } from '#compare-record.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 describe('compareRulesText', () => {
   it('should name the revision of Tau’s own tree-id rules beside the host’s, so an older release’s record answers nothing', () => {
@@ -18,7 +19,7 @@ describe('parseCompareRecord', () => {
   const emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
   const record = (checkoutId: string): CompareRecord => ({
     treeId: treeIdSchema.parse(emptyTree),
-    checkoutId,
+    checkoutId: exampleCheckoutId(checkoutId),
     rules: compareRulesText([]),
     head: undefined,
     ignores: '',

@@ -50,34 +50,13 @@ describe('ChatWorkedFold', () => {
       </ChatWorkedFold>,
     );
 
-    expect(screen.getByRole('button', { name: 'Worked for 27s · ran commands, read files' })).toBeVisible();
-    expect(screen.getByText('Worked for 27s')).toHaveClass('shrink-0');
-    // Its separator truncates with it, so a squeezed line never ends on a bare dot.
-    expect(screen.getByText('· ran commands, read files')).toHaveClass('truncate');
-  });
-
-  it('names what failed in a third segment that never truncates, after the summary that gives way', () => {
-    render(
-      <ChatWorkedFold summary='Ran commands' elapsed='40s' failures={3}>
-        <p>Running the suite.</p>
-      </ChatWorkedFold>,
-    );
-
-    const line = screen.getByRole('button', { name: 'Worked for 40s · ran commands · 3 failed' });
-    const failures = line.querySelector('[data-slot="activity-line-failures"]');
-    expect(failures?.textContent).toBe(' · 3 failed');
-    expect(failures).toHaveClass('shrink-0', 'whitespace-pre');
-    expect(failures?.previousElementSibling).toHaveClass('truncate');
-  });
-
-  it('adds no segment when nothing failed', () => {
-    render(
-      <ChatWorkedFold summary='Read files' elapsed='12s' failures={0}>
-        <p>Reading.</p>
-      </ChatWorkedFold>,
-    );
-
-    expect(screen.getByRole('button', { name: 'Worked for 12s · read files' })).toBeInTheDocument();
+    const line = screen.getByRole('button', { name: 'Worked for 27s · ran commands, read files' });
+    expect(line).toBeVisible();
+    // One truncating label: the line cuts its words from the end, and nothing in it is held at a fixed width.
+    const label = line.querySelector('[data-slot="activity-line-label"]');
+    expect(label).toHaveTextContent('Worked for 27s · ran commands, read files');
+    expect(label).toHaveClass('min-w-0', 'truncate');
+    expect(label?.querySelector('.shrink-0')).toBeNull();
   });
 
   it('stands its line in a row box and its narrative in the answer’s 8 px block stack, with no block margin', async () => {

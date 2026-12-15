@@ -112,9 +112,9 @@ describe('Manifold tessellation presets (P2)', () => {
 
   it('reports the requested form and the effective detail', async () => {
     const report = reportOf(await renderModel(sphere(5)));
-    expect(report).toMatchObject({ requested: 'medium' });
+    expect(report).toMatchObject({ requested: 'high' });
     expect(report).not.toHaveProperty('downgraded');
-    expect(report.linearTolerance).toBeCloseTo((10 * Math.sqrt(3)) / 2000, 6);
+    expect(report.linearTolerance).toBeCloseTo((10 * Math.sqrt(3)) / 8000, 6);
     expect(report.triangles).toBeGreaterThan(0);
     expect(report.vertices).toBeGreaterThan(0);
     expect(report.elapsed).toBeGreaterThanOrEqual(0);

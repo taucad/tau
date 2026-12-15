@@ -5,7 +5,7 @@
  * Every workbench pane draws its header with `PaneHeader` (`components/ui/floating-panel.tsx`), which alone decides
  * where things go: in a phone drawer Close at the start, the title (or its capsule) in the centre, the contextual
  * actions at the end, on the pane's one surface; the desktop row elsewhere. A pane that laid out its own header is how
- * Share, Kinematics and History came to put their title at the start and Close at the end while Chat did the reverse,
+ * Share, Motion and History came to put their title at the start and Close at the end while Chat did the reverse,
  * and how Parameters came to sit on a different ground from its header.
  *
  * This file reads source, the way the other `*.policy.node.test.ts` gates do, and fails on:

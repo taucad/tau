@@ -634,6 +634,18 @@ const messageChunks = (
         return [];
       }
       const facts = toolChunkFacts(message, current?.type === 'tool' ? current.toolMetadata : undefined);
+      /* A Tau MCP call named before its arguments met the tool's schema (Claude's): its input is still streaming, and
+       * a progress report is not shown until it is available. */
+      if (isRecord(message.metadata?.tauInternal) && message.metadata.tauInternal['inputStreaming'] === true) {
+        streamedBlocks?.set(key, {
+          type: 'tool',
+          content: '',
+          closed: false,
+          input: 'started',
+          toolMetadata: facts.toolMetadata,
+        });
+        return [{ type: 'tool-input-start', toolCallId: message.toolCallId, toolName: message.toolName, ...facts }];
+      }
       streamedBlocks?.set(key, {
         type: 'tool',
         content: '',

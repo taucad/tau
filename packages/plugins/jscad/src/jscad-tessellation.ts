@@ -75,8 +75,14 @@ export const jscadTessellationPresets: Readonly<Record<JscadTessellationQuality,
   'extra-high': 128,
 };
 
-/** JSCAD's own default segment count, which a model evaluates at. @public */
+/** JSCAD's own default segment count, the `medium` preset. @public */
 export const jscadDefaultSegments = 32;
+
+/**
+ * The default segment count a model evaluates at: the `high` preset, the view and export default, so a default view
+ * or export reuses the evaluated parts and only another count runs the model again. @public
+ */
+export const jscadEvaluatedSegments = jscadTessellationPresets.high;
 
 /** A default segment count with the form that was requested. @public */
 export type JscadResolvedTessellation = Readonly<{

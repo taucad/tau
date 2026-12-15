@@ -53,10 +53,10 @@ export type ModelComponentHostActions = Readonly<{
   /** "Reveal in model tree": select the part and reveal it in the Model pane. Offered only in the viewer's menu. */
   revealInExplorer?: (target: ModelComponentActionTarget) => void;
   /**
-   * "Show kinematics": open the Kinematics pane on the joint that moves the part. `componentId` is the part, or the
+   * "Show motion": open the Motion pane on the joint that moves the part. `componentId` is the part, or the
    * first part inside it, that belongs to a mechanism link; the item is disabled when there is none.
    */
-  showKinematics?: (target: ModelComponentActionTarget, componentId: string) => void;
+  showMotion?: (target: ModelComponentActionTarget, componentId: string) => void;
   /** "Open preview": open the part gallery on a previewable part. */
   openPreview?: (request: ModelComponentPreviewRequest) => void;
 }>;
@@ -77,7 +77,7 @@ export type ModelComponentGraphicsActions = Readonly<{
 }>;
 
 /**
- * The part, or the first part inside it, that belongs to a link of the unit's mechanism: what "Show kinematics"
+ * The part, or the first part inside it, that belongs to a link of the unit's mechanism: what "Show motion"
  * reveals.
  *
  * @param manifest - The unit's component manifest.
@@ -85,7 +85,7 @@ export type ModelComponentGraphicsActions = Readonly<{
  * @returns The component id to reveal, or `undefined`, which disables the item.
  * @public
  */
-export function findModelComponentKinematicsTarget(
+export function findModelComponentMotionTarget(
   manifest: GeometryComponentManifest,
   node: GeometryComponentNode,
 ): string | undefined {

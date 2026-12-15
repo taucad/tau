@@ -1,0 +1,7 @@
+[
+  {
+    "name": "field contract: envelope, check, hashes, preview plan and glue",
+    "path": "dist/**/*.mjs",
+    "limit": "12 kB"
+  }
+]

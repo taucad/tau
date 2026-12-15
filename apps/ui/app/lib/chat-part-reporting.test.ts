@@ -219,6 +219,7 @@ describe('reportToolPartUnreadable', () => {
       issues: [
         { code: 'invalid_type', path: ['items', 0, 'content'] },
         { code: `received ${sentinel}`, path: [`${sentinel} with spaces`, Symbol('s')] },
+        { code: 'custom', path: [] },
       ],
     });
 
@@ -239,10 +240,7 @@ describe('reportToolPartUnreadable', () => {
           message_id: 'msg_1',
           tool_call_id: 'call_1',
           part_index: 0,
-          issues: [
-            { code: 'invalid_type', path: ['items', 0, 'content'] },
-            { code: 'unknown', path: ['*', '*'] },
-          ],
+          issues: ['invalid_type@items.0.content', 'unknown@*.*', 'custom'],
         },
       },
       dedupeKey: 'chat.tool_part_unreadable:chat_1:msg_1:call_1:output-available',

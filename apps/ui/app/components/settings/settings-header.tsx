@@ -3,10 +3,10 @@ import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, Search } from 'lucide-react';
 import { CloseIcon } from '@taucad/ui/components/close-icon';
-import { Button } from '@taucad/ui/components/button';
 import { DrawerAction } from '@taucad/ui/components/drawer';
 import { HeaderBar } from '@taucad/ui/components/header-bar';
 import { SearchInput } from '@taucad/ui/components/search-input';
+import { HeaderSearch, HeaderSearchClose } from '@taucad/ui/components/header-search';
 import { cn } from '@taucad/ui/utils/cn';
 
 /*
@@ -148,8 +148,9 @@ export function SettingsSheetHeader({
         data-search={isSearchOpen ? 'open' : undefined}
         className={cn(
           'min-h-15 py-2',
-          // An open search field takes the bar: no Back, title or Close beside it.
-          'data-[search=open]:grid-cols-[minmax(0,1fr)] data-[search=open]:[&>[data-slot=header-bar-start]]:hidden data-[search=open]:[&>[data-slot=header-bar-title]]:hidden',
+          /* An open search field takes the bar: no Back, title or Close beside it. It sits 16px from the header's top
+             and bottom, as far as from its sides, so the field has even space all round. */
+          'data-[search=open]:py-4 data-[search=open]:grid-cols-[minmax(0,1fr)] data-[search=open]:[&>[data-slot=header-bar-start]]:hidden data-[search=open]:[&>[data-slot=header-bar-title]]:hidden',
         )}
         start={
           back ? (
@@ -178,7 +179,7 @@ export function SettingsSheetHeader({
 
 /**
  * A page's search in the Settings header (A5, OP92): a 44 px chrome magnifier that turns into the focused 44 px search
- * field with Cancel. Cancel, or Escape in the field, clears it and returns focus to the magnifier.
+ * field with an X. The X, or Escape in the field, clears it and returns focus to the magnifier.
  *
  * @param props - The field's name and placeholder, its value and whether it is open.
  * @returns The magnifier, or the field.
@@ -232,43 +233,43 @@ export function SettingsHeaderSearch({
     );
   }
 
+  /* The shared header search: the 44 px capsule field, then the X that clears it and returns to the magnifier. */
   return (
-    <form
-      role='search'
-      aria-label={label}
-      data-search-open=''
-      className='flex min-w-0 flex-1 items-center gap-2'
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit?.();
-      }}
-    >
-      <SearchInput
-        ref={inputRef}
-        // oxlint-disable-next-line jsx-a11y/no-autofocus -- the magnifier opens the field to type in.
-        autoFocus
-        controlSize='chrome'
-        containerClassName='min-w-0 flex-1'
+    <HeaderSearch data-search-open=''>
+      <form
+        role='search'
         aria-label={label}
-        placeholder={placeholder}
-        value={value}
-        onChange={(event) => {
-          onValueChange(event.target.value);
+        className='flex min-w-0 flex-1'
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit?.();
         }}
-        onClear={() => {
-          onValueChange('');
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            cancel();
-          }
-        }}
-      />
-      <Button type='button' variant='ghost' controlSize='chrome' shape='round' className='shrink-0' onClick={cancel}>
-        Cancel
-      </Button>
-    </form>
+      >
+        <SearchInput
+          ref={inputRef}
+          // oxlint-disable-next-line jsx-a11y/no-autofocus -- the magnifier opens the field to type in.
+          autoFocus
+          placement='header'
+          containerClassName='min-w-0 flex-1'
+          aria-label={label}
+          placeholder={placeholder}
+          value={value}
+          onChange={(event) => {
+            onValueChange(event.target.value);
+          }}
+          onClear={() => {
+            onValueChange('');
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              cancel();
+            }
+          }}
+        />
+      </form>
+      <HeaderSearchClose onClick={cancel} />
+    </HeaderSearch>
   );
 }

@@ -244,7 +244,9 @@ export const smlibKernel = defineKernel({
     [smlibModuleName]: { name: smlibPackage.name, version: smlibPackage.version },
   },
   name: 'SmlibKernel',
-  version: '1.2.0',
+  // 1.3.0: views default to the `high` tessellation preset; the version keys every cached entry, so meshes made at the
+  // old `medium` default stop matching and age out.
+  version: '1.3.0',
   optionsSchema: smlibOptionsSchema,
   views: {
     model: {

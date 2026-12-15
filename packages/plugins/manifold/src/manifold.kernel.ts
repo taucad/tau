@@ -754,7 +754,9 @@ export const manifoldKernel = defineKernel({
   sourceIdentity: 'bundle',
   builtinPackages: { 'manifold-3d': manifoldPackage },
   name: 'ManifoldKernel',
-  version: '1.3.0',
+  // 1.4.0: views default to the `high` tessellation preset; the version keys every cached entry, so meshes made at the
+  // old `medium` default stop matching and age out.
+  version: '1.4.0',
   optionsSchema: manifoldOptionsSchema,
   views: { model: { title: 'Model', mimeType: 'model/gltf-binary', optionsSchema: manifoldRenderSchema } },
   exports: {

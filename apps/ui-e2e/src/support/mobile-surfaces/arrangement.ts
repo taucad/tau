@@ -36,7 +36,7 @@ export const desktopArrangementSurface: MobileSurface = {
     },
     /* Each waits for a model's section, which renders once the model has loaded. */
     fromAll('model-tree', 'Model tree', '[data-slot="model-unit-surface"]'),
-    fromAll('kinematics', 'Kinematics', '[data-slot="kinematics-unit-scroller"]'),
+    fromAll('motion', 'Motion', '[data-slot="motion-unit-scroller"]'),
     fromAll('editor', 'Editor', '[data-slot="floating-panel-content-header"]'),
   ],
   expectations: [],

@@ -3,7 +3,6 @@ import { ChevronRight } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { Button } from '@taucad/ui/components/button';
 import { cn } from '@taucad/ui/utils/cn';
-import { failedSuffix } from '#utils/count-of.js';
 import { chatRowClassName } from '#components/chat-block-stack.js';
 
 /** What a row learns from the activity group it sits in. */
@@ -64,24 +63,12 @@ export const activityChevronClassName =
 
 /**
  * A line's far-edge preview: its images sit 5px in from the edge of the column, on the same right edge as the images
- * of the rows beneath it (the box's 1px border and a 4px inset, twice the 2px above and below a row's image).
+ * of the rows beneath it (the box's 1px border and a 4px inset, twice the 2px above and below a row's image). A line
+ * under 16rem (the `activity-line` container) drops its preview, so the line's words keep their room; the opened line
+ * still shows every image.
  */
-export const activityTrailingClassName = 'ml-auto -mr-0.75 flex shrink-0 items-center gap-1 pl-2';
-
-/**
- * A settled line's failure count, " · 3 failed": after the words and before the chevron, in a segment of its own that
- * never truncates, so a narrow pane cuts the words and never the count.
- *
- * @param properties - How many steps failed.
- * @returns The segment, or nothing when no step failed.
- */
-export function ChatActivityFailures({ failures }: { readonly failures?: number }): React.JSX.Element | undefined {
-  return failures === undefined || failures <= 0 ? undefined : (
-    <span data-slot='activity-line-failures' className='shrink-0 whitespace-pre'>
-      {failedSuffix(failures)}
-    </span>
-  );
-}
+export const activityTrailingClassName =
+  'ml-auto -mr-0.75 flex shrink-0 items-center gap-1 pl-2 @max-3xs/activity-line:hidden';
 
 /**
  * One activity line's trigger: a muted, text-first row at body size, as wide as its column plus the left gutter its
@@ -101,8 +88,6 @@ type ChatActivityLineContentProps = {
   readonly trailing?: React.ReactNode;
   /** Whether the line opens; a line that holds nothing has no chevron. */
   readonly isCollapsible?: boolean;
-  /** How many steps failed, drawn right after the label as " · 3 failed", never truncated. */
-  readonly failures?: number;
 };
 
 /**
@@ -120,7 +105,6 @@ export function ChatActivityLineContent({
   meta,
   trailing,
   isCollapsible = true,
-  failures,
 }: ChatActivityLineContentProps): React.JSX.Element {
   return (
     <>
@@ -128,7 +112,6 @@ export function ChatActivityLineContent({
       <span data-slot='activity-line-label' className='min-w-0 truncate'>
         {label}
       </span>
-      <ChatActivityFailures failures={failures} />
       {meta}
       {isCollapsible ? (
         <ChevronRight
@@ -148,8 +131,6 @@ export function ChatActivityLineContent({
 type ChatActivityGroupProps = {
   /** The group's past-tense summary ("Read files, ran commands"): its words unless `label` replaces them, and its rows' region name. */
   readonly summary: string;
-  /** How many of the group's steps failed. A settled line draws " · 3 failed" after its words; the live line's cue speaks instead. */
-  readonly failures?: number;
   /** The rows, each wrapped in a {@link ChatActivityRow}. */
   readonly children: React.ReactNode;
   /** What the line shows instead of the summary: the live, present-tense action of the turn's trailing group. */
@@ -183,7 +164,6 @@ type ChatActivityGroupProps = {
  */
 export function ChatActivityGroup({
   summary,
-  failures = 0,
   children,
   label,
   leading,
@@ -216,13 +196,7 @@ export function ChatActivityGroup({
         <ChatRow>
           <CollapsibleTrigger asChild>
             <Button variant='ghost' size='xs' aria-busy={isLive || undefined} className={activityLineClassName}>
-              <ChatActivityLineContent
-                label={label ?? summary}
-                leading={leading}
-                meta={meta}
-                trailing={trailing}
-                {...(isLive ? {} : { failures })}
-              />
+              <ChatActivityLineContent label={label ?? summary} leading={leading} meta={meta} trailing={trailing} />
             </Button>
           </CollapsibleTrigger>
         </ChatRow>
@@ -230,7 +204,7 @@ export function ChatActivityGroup({
         <CollapsibleContent>
           <div
             role='region'
-            aria-label={`${summary}${failedSuffix(failures)} details`}
+            aria-label={`${summary} details`}
             data-slot='activity-rows'
             className={cn(
               'flex min-w-0 flex-col',

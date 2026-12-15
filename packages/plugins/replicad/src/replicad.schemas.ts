@@ -52,7 +52,7 @@ export const replicadOptionsSchema = z.object({
 });
 
 /**
- * Replicad render option schema: `tessellation` is a quality preset (default `medium`) or explicit
+ * Replicad render option schema: `tessellation` is a quality preset (default `high`) or explicit
  * tolerances in millimetres and degrees, never both.
  * @public
  */

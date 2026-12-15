@@ -92,7 +92,7 @@ Keep exact CAD topology and verification decisions on the CPU/native oracle unle
 
 ### 5. Design bounded, efficient compute
 
-- Use static, checked-in WGSL. Never construct shader source from workload, repository, or user text. Specialize through static shader variants and validated override constants, never source interpolation.
+- Use static, checked-in WGSL. Never construct shader source from workload, repository, or user text. Specialize through static shader variants and validated override constants, never source interpolation. One exception: a field module from a validated field artifact may be placed, unmodified, between Tau's static compute prelude and a static sampling kernel or, for headless pictures, a static march entry. Parameters travel as uniform data or as pipeline constants set by name, never as source text. Dispatch sizes stay bounded by host limits. SD4a continues to govern every Tau-authored compute kernel.
 - Validate device limits, workgroup sizes, dispatch dimensions, buffer sizes, alignment, numeric ranges, and multiplication overflow before allocation or submission.
 - Put bounds checks in every kernel and require bounded allocations and dispatches.
 - Lay out buffers for contiguous, coalesced access; prefer structure-of-arrays over array-of-structures when access patterns support it.

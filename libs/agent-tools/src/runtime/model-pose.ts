@@ -1,7 +1,7 @@
 /**
  * Pose a rendered model from its own mechanism, without a viewer page: the agent's `screenshot { pose }` and the
  * server's `pose_model` read the mechanism the GLB's `TAU_cad_topology` payload carries, sample an animation or take
- * driver coordinates, and evaluate the pose with `@taucad/kinematics`, the solver the viewer's Kinematics pane runs.
+ * driver coordinates, and evaluate the pose with `@taucad/kinematics`, the solver the viewer's Motion pane runs.
  *
  * The payload's mechanism is in the GLB's vertex space, so a link transform applies to the GLB's nodes as the
  * viewer's pose composer applies it to their Three objects: the top-most node owning a linked component takes the
@@ -158,7 +158,7 @@ const offered = (mechanism: Mechanism): string => {
 };
 
 /**
- * The admitted mechanism a GLB carries, as the viewer's Kinematics pane loads it.
+ * The admitted mechanism a GLB carries, as the viewer's Motion pane loads it.
  *
  * @param content - GLB bytes.
  * @returns The mechanism, or `undefined` when the GLB carries none the solver admits.

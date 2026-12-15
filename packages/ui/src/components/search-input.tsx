@@ -37,7 +37,8 @@ export type SearchInputProperties = {
   /** Visual treatment for the input surface. */
   readonly variant?: 'default' | 'transparent';
   /**
-   * Its type at phone width (Mobile UI Policy, Rule 2): both are 36px, one field height on a phone. `chrome` (a page
+   * Its type at phone width (Mobile UI Policy, Rule 2): both are 36px, one field height on a phone (a `header`
+   * placement is the one 44px search, and always `chrome`). `chrome` (a page
    * or sheet search) takes the row text and a 20px glyph inset 8px, `control` (a pane search) 16px text and a 16px
    * glyph inset 10px. From
    * `md` up the field keeps the desktop's size under every pointer (Rule 10, compact touch).
@@ -49,7 +50,25 @@ export type SearchInputProperties = {
    * a fine pointer, a pane search; 32px under a coarse one).
    */
   readonly fieldSize?: FieldSize;
+  /**
+   * Where the search sits (Mobile UI Policy, Rule 2; operator, 2026-12-14). `inline` (the default) is a search on a
+   * page, in a sheet's body or in a pane: it is a 36px capsule at phone width, like every field. `header` is the search
+   * in a modal surface's header (Settings, the search sheet, a picker's open search), beside a 44px X close: it is a
+   * 44px capsule (`--field-header-search-size`) with the row text, so the field and its X are one height. From `md` up
+   * both keep the desktop field. Use it through `HeaderSearch`, which pairs it with the X.
+   */
+  readonly placement?: SearchPlacement;
 } & Omit<React.ComponentProps<typeof Input>, 'type' | 'variant'>;
+
+/**
+ * Where a {@link SearchInput} sits: `inline` on a page, in a sheet's body or in a pane, or `header` in a modal header.
+ *
+ * @public
+ */
+export type SearchPlacement = 'inline' | 'header';
+
+/* A header search draws the 44px header size: it sets the search height its field, glyph and clear read. */
+const headerSearchSizeClass = 'max-md:[--field-search-size:var(--field-header-search-size)]';
 
 /* The field, its glyph and its clear button at phone width; from `md` up each keeps today's classes. A field's text is
    never under 16px, where iOS zooms on focus. The row text restates itself under a coarse pointer, because the
@@ -58,8 +77,8 @@ const searchInputSizeClasses: Record<
   ControlSize,
   { readonly input: string; readonly glyph: string; readonly clear: string }
 > = {
-  /* A page or sheet search draws `--field-search-size` (36, one field height on a phone: operator 2026-12-14,
-     superseding OP33's 44) with its 20px glyph inset (height − 20) / 2 at phone width. From `md` up a touch tablet keeps the desktop field, as a fine
+  /* A page or sheet search draws `--field-search-size` (36, one field height on a phone; 44 for a `header` search:
+     operator 2026-12-14) with its 20px glyph inset (height − 20) / 2 at phone width. From `md` up a touch tablet keeps the desktop field, as a fine
      pointer does (Rule 10, compact touch: the 2026-12-08 decision supersedes OP33's 44px field on a touch tablet); its
      text is the field's 16px there, so iOS does not zoom on focus. */
   chrome: {
@@ -67,7 +86,7 @@ const searchInputSizeClasses: Record<
       'max-md:pl-[calc((var(--field-search-size)-1.25rem)/2+1.75rem)] max-md:not-placeholder-shown:pr-[calc((var(--field-search-size)-1.75rem)/2+2.25rem)] max-md:text-(length:--text-row) max-md:pointer-coarse:text-(length:--text-row) max-md:placeholder:text-(length:--text-row)',
     glyph: 'max-md:left-[calc((var(--field-search-size)-1.25rem)/2)] max-md:size-5',
     /* The clear is concentric with the capsule's end: a 28px circle inset (height − 28) / 2 from the top, bottom and
-       end (4px at 36); the typed text stops 4px before it. */
+       end (4px at 36, 8px at 44); the typed text stops 4px before it. */
     clear: 'max-md:right-[calc((var(--field-search-size)-1.75rem)/2)] max-md:size-7',
   },
   control: {
@@ -99,6 +118,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
     variant = 'default',
     controlSize,
     fieldSize,
+    placement = 'inline',
     autoFocus,
     ...properties
   },
@@ -107,7 +127,11 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
   const contextControlSize = useControlSize();
   const density = useDensity();
   const resolvedControlSize =
-    controlSize ?? contextControlSize ?? (density === 'sheet' ? 'chrome' : density === 'pane' ? 'control' : undefined);
+    placement === 'header'
+      ? 'chrome'
+      : (controlSize ??
+        contextControlSize ??
+        (density === 'sheet' ? 'chrome' : density === 'pane' ? 'control' : undefined));
   const sizeClasses = searchInputSizeClasses[resolvedControlSize ?? 'control'];
   /* The field scale's height, set on the host too, so the clear can sit concentric with the capsule's end. */
   const heightClass = fieldHeightClass({ fieldSize, controlSize: resolvedControlSize, kind: 'search' });
@@ -121,7 +145,14 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
 
   return (
     /* The field's tap host (Rule 1): a tap on it or its reach focuses the field. */
-    <InputHost className={cn('relative w-full', heightClass, containerClassName)}>
+    <InputHost
+      className={cn(
+        'relative w-full',
+        placement === 'header' && headerSearchSizeClass,
+        heightClass,
+        containerClassName,
+      )}
+    >
       <Input
         ref={fieldReference}
         autoComplete='off'

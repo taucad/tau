@@ -2944,8 +2944,8 @@
         "apps/ui/app/routes/w.$workspace.$project/chat-jobs.tsx",
         "apps/ui/app/routes/w.$workspace.$project/chat-kernel-traces.tsx",
         "packages/viewer/src/cad/viewer-settings.tsx",
-        "packages/workbench-panes/src/kinematics/kinematics-relation.tsx",
         "packages/workbench-panes/src/model/part-gallery.tsx",
+        "packages/workbench-panes/src/motion/motion-relation.tsx",
         "packages/workbench-panes/src/shell/viewer-status.tsx"
       ],
       "rules": { "tau-lint/no-adhoc-chip": "off" }

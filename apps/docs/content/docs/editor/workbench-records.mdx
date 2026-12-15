@@ -37,7 +37,7 @@ if (result.status !== 'current') throw new Error(result.message);
 console.log(path, result.record.name); // .tau/workbench/views/front.json Front
 ```
 
-`workbenchRecords.layout`, `.view`, and `.entries` validate and serialize the three live shapes. Serialization sorts keys, uses two-space indentation and ends with a newline. A record may be at most 64 KiB. A malformed or unsupported older shape returns `INVALID_RECORD`; a higher `version` returns `NEWER_RECORD`. Both return `invalid-preserved`: keep the original bytes for a person's correction or update instead of replacing them with defaults. Invalid layout bytes offer Reset in the editor; a newer layout asks the person to update Tau without offering Reset.
+`workbenchRecords.layout`, `.view`, and `.entries` validate and serialize the three live shapes. Serialization sorts keys, uses two-space indentation and ends with a newline. A record may be at most 64 KiB. A malformed or unsupported older shape returns `INVALID_RECORD`; a higher `version` returns `NEWER_RECORD`. Both return `invalid-preserved`: keep the original bytes instead of replacing them with defaults. Unknown pane ids are dropped and listed in `unknownPanes`. Invalid layout bytes offer Reset; a newer layout asks for a Tau update instead.
 
 ## How changes appear
 

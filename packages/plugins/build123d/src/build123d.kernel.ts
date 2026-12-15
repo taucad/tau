@@ -99,7 +99,7 @@ const issuesFrom = (error: unknown, fileName?: string): KernelIssue[] => {
 /**
  * Admit authored motion independently of solver support, then expose retained intent warnings.
  * @param artifact - Native artifact and its projected mechanical metadata.
- * @returns Unsupported intent warnings shown by the Kinematics pane.
+ * @returns Unsupported intent warnings shown by the Motion pane.
  * @throws {Build123dKernelError} When intent or compiled playback violates the shared contract.
  */
 const mechanismIssues = (artifact: Build123dArtifact): KernelIssue[] => {
@@ -239,7 +239,7 @@ const build123dKernelDefinition = defineKernel({
   id: 'build123d',
   extensions: ['py'],
   name: 'Build123dKernel',
-  version: '0.13.0+python3.13.ocp8.0.1.0.0.protocol1.topology1.nativeMotion1.tessellation2.edges1',
+  version: '0.13.0+python3.13.ocp8.0.1.0.0.protocol1.topology1.nativeMotion1.tessellation3.edges1',
   optionsSchema: build123dOptionsSchema,
   // The worker writes exact B-rep edge lines when asked, so the fallback edge pass never runs for this kernel.
   views: {
@@ -442,7 +442,7 @@ const build123dKernelDefinition = defineKernel({
       const meshed = await meshTessellation(
         {
           tessellation: options.tessellation,
-          fallback: 'medium',
+          fallback: 'high',
           explicitDefaults: occtExplicitTessellationDefaults.preview,
           staleCode: 'VIEW_OPTIONS_INVALID',
           measureDiagonal,

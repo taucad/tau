@@ -98,29 +98,11 @@ export const quotaRefusalSentence = (audience: QuotaAudience, limitBytes: number
 };
 
 /**
- * How many projects one account may register on the Tau Hosted Remote (P51,
- * review R5).
- *
- * Before P51, a repository could only come into being through a publish, which
- * costs a push and a materialization. `PUT /v1/projects/:projectId` makes
- * registration reachable by any signed-in account, so it needs a ceiling: each
- * registration is a row, and every row is a tenant prefix a later push fills.
- *
- * One flat number rather than a per-tier table: the plan already bounds what a
- * project may *hold* (`storageLimitBytesByTier` in `@taucad/billing`), and a second per-tier
- * dimension would be a product decision nobody has made. It is a constant rather
- * than an operator environment value for the same reason `storageLimitBytesByTier`
- * is — none of the Hosted Remote's plan numbers is env-tunable today, and one
- * that is would be the odd one out. Moving it is a one-line change when an
- * operator first needs to.
- */
-export const registeredProjectLimitPerOwner = 200;
-
-/**
  * Daily ceiling on `PUT /v1/projects/:projectId` calls per account.
  *
- * Separate from the cap above because the route is idempotent: a caller who is
- * already at the cap can still re-register projects it owns. Set well above any human's day — a
+ * The only bound on registration: how many projects an account holds is not
+ * limited, because a registration is a row and the plan's storage quota bounds
+ * what its projects store. Set well above any human's day — a
  * person connecting every one of their projects twice over is still inside it —
  * so it only ever catches a script.
  */

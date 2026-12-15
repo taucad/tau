@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { ChevronLeft, Search } from 'lucide-react';
-import { Button } from '#components/button.js';
-import { CommandInput } from '#components/command.js';
+import { HeaderSearch, HeaderSearchClose, HeaderSearchCommandInput } from '#components/header-search.js';
 import { DrawerAction, DrawerBar, DrawerTitle } from '#components/drawer.js';
 
 /**
@@ -105,7 +104,7 @@ const stickyHeaderClassName =
 
 /*
  * The header sits inside the list's `Command`, whose Enter chooses the highlighted row; a header button keeps its own
- * Enter, so Enter on Search, Cancel or Back presses the button.
+ * Enter, so Enter on Search, the X or Back presses the button.
  */
 const keepEnter = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
   if (event.key === 'Enter') {
@@ -116,7 +115,7 @@ const keepEnter = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
 /**
  * A sheet's header with search per level (OP91): the title between Back and a 44 px magnifier circle in the end slot.
  * Render it inside the list's `Command`: its field is the list's own, so arrows and Enter reach the rows.
- * The magnifier turns the header into the focused search field with Cancel at its end; Cancel clears the search,
+ * The magnifier turns the header into the focused search field with an X at its end; the X clears the search,
  * restores the title and returns focus to the magnifier. The sheet routes Escape here first through
  * `onSearchOpenChange(false)`.
  *
@@ -175,34 +174,24 @@ export function ComboBoxSearchHeader({
     return (
       <DrawerBar data-slot='combobox-search-header' className={stickyHeaderClassName}>
         {heading('sr-only')}
-        {/* The list's own field, so arrows and Enter drive the rows; drawn as the chrome search (36 px, the one
-            phone field height, row text, a 20 px glyph inset 8); its height outranks the drawer's touch-row
-            height for command fields (`!`). */}
-        <div className='min-w-0 flex-1 [&_[data-slot=command-input-wrapper]]:p-0 [&_[data-slot=command-input-wrapper]]:touch-reach-y-1 [&_[data-slot=command-input-wrapper]>svg]:left-[calc((var(--field-search-size)-1.25rem)/2)] [&_[data-slot=command-input-wrapper]>svg]:size-5'>
-          <CommandInput
+        {/* The shared header search (one shape for every header search): the list's own field, so arrows and Enter
+            drive the rows, and the X that clears the search and restores the title. */}
+        <HeaderSearch>
+          <HeaderSearchCommandInput
             autoFocus
             aria-label={placeholder}
             placeholder={placeholder}
             value={search}
-            className='h-(--field-search-size)! rounded-full pl-[calc((var(--field-search-size)-1.25rem)/2+1.75rem)] text-(length:--text-row) pointer-coarse:text-(length:--text-row)'
             onValueChange={onSearchChange}
           />
-        </div>
-        <Button
-          type='button'
-          variant='ghost'
-          controlSize='chrome'
-          /* Rule 3: a sheet's text action is a capsule at phone width. */
-          shape='round'
-          className='shrink-0 px-2'
-          onKeyDown={keepEnter}
-          onClick={() => {
-            onSearchChange('');
-            onSearchOpenChange(false);
-          }}
-        >
-          Cancel
-        </Button>
+          <HeaderSearchClose
+            onKeyDown={keepEnter}
+            onClick={() => {
+              onSearchChange('');
+              onSearchOpenChange(false);
+            }}
+          />
+        </HeaderSearch>
       </DrawerBar>
     );
   }

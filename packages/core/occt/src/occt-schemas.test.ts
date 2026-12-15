@@ -53,8 +53,8 @@ describe('OCCT tessellation union', () => {
     expect(occtQualityGltfExportSchema.parse({ tessellation }).tessellation).toEqual(tessellation);
   });
 
-  it('defaults previews to medium and exports to high', () => {
-    expect(occtQualityRenderOptionSchema.parse({}).tessellation).toBe('medium');
+  it('defaults previews and exports to high', () => {
+    expect(occtQualityRenderOptionSchema.parse({}).tessellation).toBe('high');
     expect(occtQualityStlExportSchema.parse({}).tessellation).toBe('high');
     expect(occtQualityGltfExportSchema.parse({}).tessellation).toBe('high');
   });
@@ -89,7 +89,7 @@ describe('OCCT tessellation union', () => {
     expect(schema).toMatchObject({
       properties: {
         tessellation: {
-          default: 'medium',
+          default: 'high',
           oneOf: [
             { type: 'string', enum: ['low', 'medium', 'high', 'extra-high'] },
             {

@@ -27,6 +27,7 @@
   "libs/grammars/src/sysml/sysml.parser.ts": 2,
   "libs/grammars/src/usd/usd.parser.terms.ts": 2,
   "libs/grammars/src/usd/usd.parser.ts": 2,
+  "packages/core/field/src/field-program.ts": 1,
   "packages/core/project/src/project-id.ts": 2,
   "packages/filesystem/src/mount-table.ts": 3,
   "packages/filesystem/src/project-directories.ts": 1,

@@ -15,7 +15,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Environment } from '@taucad/api-core';
 import { assertProjectActive, assertActiveProjectLocked } from '@taucad/api-database/project-lifecycle';
 import { withOwnerLock } from '@taucad/api-database/owner-lock';
-import { and, count, desc, eq, or, isNull } from 'drizzle-orm';
+import { and, desc, eq, or, isNull } from 'drizzle-orm';
 import { UseAuth, User } from '@taucad/api-auth';
 import { DatabaseService } from '@taucad/api-database';
 import { project, projectCollaborator, projectDeletion } from '@taucad/api-database/schema';
@@ -23,7 +23,7 @@ import { ProjectAccessService } from '#collaboration/project-access.service.js';
 import type { ProjectRole } from '#collaboration/project-access.service.js';
 import type { CommercialEntitlementsService } from '#entitlements/commercial-entitlements.js';
 import { commercialEntitlementsKey } from '#entitlements/commercial-entitlements.js';
-import { projectRegistrationsPerOwnerPerDay, registeredProjectLimitPerOwner } from '@taucad/api-git-core/git.constants';
+import { projectRegistrationsPerOwnerPerDay } from '@taucad/api-git-core/git.constants';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { RegisterProjectDto } from '#projects/projects.dto.js';
 import type { ProjectId } from '@taucad/project-core/project-id';
@@ -122,10 +122,11 @@ export class ProjectsController {
    * collaborator's call on the project is the same answer with no side effect
    * at all: no field, no plan check, no budget (FX2).
    *
-   * Bounded twice (review R5), because this route is what made repository
-   * creation reachable without a publish: a per-account ceiling on how many
-   * projects may exist, and a daily ceiling on how often the owner may
-   * register, spent only by a call that passed the ownership and plan checks.
+   * Bounded by a daily ceiling on how often the owner may register, spent only
+   * by a call that passed the ownership and plan checks (review R5). There is no
+   * ceiling on how many projects an account holds: since charter D1 a
+   * registration is a row and nothing else, and what projects store is bounded
+   * by the plan's storage quota.
    *
    * @param projectId - The project id, which is also its repository name.
    * @param body - The name and origin to record when the row is created; a row that exists keeps its own.
@@ -133,7 +134,7 @@ export class ProjectsController {
    * @returns The registered project's id.
    * @throws BadRequestException When the id cannot name a repository.
    * @throws NotFoundException When the id belongs to an account the caller has no relation to (P55).
-   * @throws ForbiddenException When the plan does not entitle syncing (N5), or when the account is at its project ceiling.
+   * @throws ForbiddenException When the plan does not entitle syncing (N5).
    * @throws HttpException When the account is over its daily registration budget.
    */
   @Put(':projectId')
@@ -165,9 +166,7 @@ export class ProjectsController {
        *Connect Tau Cloud* makes, and every subsequent push is refused with this
        same sentence at `git.service.ts` — so without this guard a free account
        connected successfully, got a `project` row and a bare repository with
-       hooks on the shared volume, and then could never use either. Four such
-       orphans exist on the operator's own account; each one spends a slot of
-       the 200-project ceiling that a later paid plan would want.
+       hooks on the shared volume, and then could never use either.
 
        After the ownership check, not before it: ruling P55 says an id that is
        somebody else's answers `404` on every surface, and a plan refusal that
@@ -203,18 +202,6 @@ export class ProjectsController {
           throw new NotFoundException({ code: 'PROJECT_NOT_FOUND', message: 'Project not found' });
         }
         return;
-      }
-      const [counted] = await transaction
-        .select({ value: count() })
-        .from(project)
-        .leftJoin(projectDeletion, eq(projectDeletion.projectId, project.id))
-        .where(and(eq(project.ownerId, userId), isNull(projectDeletion.deletedAt)))
-        .limit(1);
-      if ((counted?.value ?? 0) >= registeredProjectLimitPerOwner) {
-        throw new ForbiddenException({
-          code: 'PROJECT_LIMIT_REACHED',
-          message: `This account has reached its limit of ${String(registeredProjectLimitPerOwner)} projects in the cloud.`,
-        });
       }
       await transaction.insert(project).values({
         id: projectId,

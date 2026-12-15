@@ -1,7 +1,7 @@
 {
   "name": "@taucad/workbench-panes",
   "version": "0.1.0-beta.10",
-  "description": "Tau workbench panes (parameters, model, kinematics, export, share, files) shared by the Tau app and the agent plugin viewer",
+  "description": "Tau workbench panes (parameters, model, motion, export, share, files) shared by the Tau app and the agent plugin viewer",
   "type": "module",
   "sideEffects": [
     "**/*.css"
@@ -54,8 +54,8 @@
     "./files/files-pane": "./src/files/files-pane.tsx",
     "./files/files-source": "./src/files/files-source.ts",
     "./host/workbench-host": "./src/host/workbench-host.tsx",
-    "./kinematics/kinematics-pane": "./src/kinematics/kinematics-pane.tsx",
-    "./kinematics/kinematics-source": "./src/kinematics/kinematics-source.ts",
+    "./motion/motion-pane": "./src/motion/motion-pane.tsx",
+    "./motion/motion-source": "./src/motion/motion-source.ts",
     "./lane/pane-lane": "./src/lane/pane-lane.tsx",
     "./model/model-pane": "./src/model/model-pane.tsx",
     "./model/model-source": "./src/model/model-source.ts",
@@ -186,15 +186,15 @@
         "import": "./dist/host/workbench-host.mjs",
         "default": "./dist/host/workbench-host.mjs"
       },
-      "./kinematics/kinematics-pane": {
-        "types": "./dist/kinematics/kinematics-pane.d.mts",
-        "import": "./dist/kinematics/kinematics-pane.mjs",
-        "default": "./dist/kinematics/kinematics-pane.mjs"
+      "./motion/motion-pane": {
+        "types": "./dist/motion/motion-pane.d.mts",
+        "import": "./dist/motion/motion-pane.mjs",
+        "default": "./dist/motion/motion-pane.mjs"
       },
-      "./kinematics/kinematics-source": {
-        "types": "./dist/kinematics/kinematics-source.d.mts",
-        "import": "./dist/kinematics/kinematics-source.mjs",
-        "default": "./dist/kinematics/kinematics-source.mjs"
+      "./motion/motion-source": {
+        "types": "./dist/motion/motion-source.d.mts",
+        "import": "./dist/motion/motion-source.mjs",
+        "default": "./dist/motion/motion-source.mjs"
       },
       "./lane/pane-lane": {
         "types": "./dist/lane/pane-lane.d.mts",

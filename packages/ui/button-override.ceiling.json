@@ -12,9 +12,7 @@
     "glyphs": 1
   },
   "src/components/combobox-search.tsx": {
-    "overrides": 1,
-    "glyphs": 2,
-    "reason": "Cancel beside the search field keeps 8 px sides, so the field keeps its width."
+    "glyphs": 2
   },
   "src/components/copy-button.tsx": {
     "glyphs": 3

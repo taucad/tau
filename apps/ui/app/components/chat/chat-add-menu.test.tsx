@@ -257,7 +257,7 @@ describe('ChatAddMenu', () => {
     expect(composer.setActivePreference).toHaveBeenCalledWith('manifold');
   });
 
-  it('searches on the Kernel view, whose 13 kernels are above 8, and not on More kernels alone (OP102, OP92 (2))', async () => {
+  it('searches on the Kernel view, whose 14 kernels are above 8, and on More kernels, whose 9 are too (OP102, OP92 (2))', async () => {
     const user = await open();
     await openView(user, /^Kernel/u);
     expect(screen.getByRole('combobox')).toBeInTheDocument();
@@ -265,7 +265,7 @@ describe('ChatAddMenu', () => {
     await waitFor(() => {
       expect(screen.getByRole('option', { name: 'Back to Kernel' })).toBeInTheDocument();
     });
-    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.getByRole('combobox')).toBeInTheDocument();
   });
 
   it('shows the permission mode behind the shield, opens its view and sets it (OP5, OP38)', async () => {

@@ -8,16 +8,31 @@ import { describe, expect, it } from 'vitest';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- the catalog the oracle covers.
 import { kernelConfigurations } from '../../libs/types/src/constants/kernel.constants.ts';
 /* oxlint-enable no-restricted-imports */
-import { createProject, ecosystemKernels, fixturesDirectory, standaloneRows } from '#check-standalone-project.js';
+import {
+  createProject,
+  deferredKernels,
+  ecosystemKernels,
+  fixturesDirectory,
+  standaloneRows,
+} from '#check-standalone-project.js';
 
 describe('standalone-project oracle', () => {
-  it('should have a row and a fixture for every template Tau creates', () => {
+  it('should have a row and a fixture for every template Tau creates, or name why it is deferred', () => {
     const kernels = kernelConfigurations.map(({ id }) => id).toSorted();
+    const rows = Object.keys(standaloneRows).toSorted();
 
-    expect(Object.keys(standaloneRows).toSorted()).toEqual(kernels);
-    expect(readdirSync(fixturesDirectory).toSorted()).toEqual(kernels);
-    for (const { id, mainFile } of kernelConfigurations) {
+    expect([...rows, ...Object.keys(deferredKernels)].toSorted()).toEqual(kernels);
+    expect(readdirSync(fixturesDirectory).toSorted()).toEqual(rows);
+    for (const { id, mainFile } of kernelConfigurations.filter(({ id }) => rows.includes(id))) {
       expect(existsSync(join(fixturesDirectory, id, mainFile)), `${id}/${mainFile}`).toBe(true);
+    }
+  });
+
+  it('should defer only a catalogue kernel without a row, with its reason', () => {
+    expect(Object.keys(deferredKernels)).toEqual(['wgsl']);
+    for (const [id, reason] of Object.entries(deferredKernels)) {
+      expect(standaloneRows[id], id).toBeUndefined();
+      expect(reason, id).toMatch(/exports no geometry/u);
     }
   });
 
@@ -29,7 +44,7 @@ describe('standalone-project oracle', () => {
       none: [],
       kcl: [],
     };
-    for (const { id, ecosystem } of kernelConfigurations) {
+    for (const { id, ecosystem } of kernelConfigurations.filter(({ id }) => !Object.hasOwn(deferredKernels, id))) {
       expect(
         standaloneRows[id]?.install.map(([tool]) => tool),
         id,

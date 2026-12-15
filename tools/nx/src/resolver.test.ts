@@ -418,6 +418,7 @@ describe('publishableClosure()', () => {
     expect(closure).toEqual([
       'archive-core',
       'cache-core',
+      'field-core',
       'project-core',
       'rpc',
       'spatial',

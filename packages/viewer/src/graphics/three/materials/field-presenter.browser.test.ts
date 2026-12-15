@@ -37,6 +37,9 @@ import { installWebGpuStencilState } from '#graphics/three/webgpu-stencil-state.
 import { encodeAoNormal } from '#graphics/three/ao-normal.js';
 import { countFieldTextures, createFieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import type { FieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
+import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
+import { checkFieldShader } from '#graphics/three/materials/field-shader-check.js';
+import type { FieldShaderDevice } from '#graphics/three/materials/field-shader-check.js';
 // Read as text: the spec tsconfig lists no WGSL files.
 import bracketCode from '#graphics/three/fixtures/field-bracket.module.wgsl?raw';
 import texturedCode from '#graphics/three/fixtures/field-textured-clock.module.wgsl?raw';
@@ -339,6 +342,9 @@ const createStage = async (): Promise<Stage> => {
     modules,
     counts,
     render(camera) {
+      // The scene pass draws once per node frame, and Three's idle animation loop advances the frame only on its own
+      // animation frames: two renders inside one of them would read the first's targets. Each render is a frame.
+      (renderer as any)._nodes.nodeFrame.update();
       camera.updateMatrixWorld(true);
       headlamp.position.copy(camera.getWorldPosition(new Vector3()));
       headlamp.target.position.set(0, 0, 0.008);
@@ -515,6 +521,8 @@ describe.each([
 
 describe('the field presenter generated shader', () => {
   it('should call tau_trace once and the field from two call sites, with hits assigned at function scope', () => {
+    // Its own frame: the modules this row reads must not depend on which rows ran before it.
+    stage.render(createPerspective());
     const fragment = stage.modules.find(
       (module) => module.code.includes('fn tau_trace') && module.code.includes('@fragment'),
     );
@@ -574,6 +582,9 @@ describe('the field presenter lifecycle', () => {
   it('should draw a textured, clocked module and share each texture until its last user goes', async () => {
     presenter.writeValues(bracketProgram().uniforms.values);
     group.visible = false;
+    // The frame without the field: the slab neighbour alone. Field pixels are those whose depth the field changes.
+    stage.render(createPerspective());
+    const without = await stage.readDepth();
     const textured = createFieldPresenter(texturedProgram(37));
     const second = createFieldPresenter(texturedProgram(37));
     expect(countFieldTextures()).toBe(2);
@@ -581,7 +592,7 @@ describe('the field presenter lifecycle', () => {
     textured.setTime(1.5);
     stage.render(createPerspective());
     const depth = await stage.readDepth();
-    const drawn = depth.filter((value) => value !== depth[0]).length;
+    const drawn = depth.filter((value, index) => value !== without[index]).length;
 
     textured.adopt(texturedProgram(53));
     expect(countFieldTextures()).toBe(3);
@@ -594,5 +605,276 @@ describe('the field presenter lifecycle', () => {
     expect(await compileErrors(stage)).toEqual([]);
     expect(drawn).toBeGreaterThan(1000);
     expect(countFieldTextures()).toBe(0);
+  });
+});
+
+// ---- Rows for the post-merge review of the presenter (#3723) ----
+
+/** Draw one presenter alone, the bracket hidden, and read its depth and normal targets. */
+const drawAlone = async (
+  drawn: FieldPresenter,
+  camera: Camera = createPerspective(),
+): Promise<{ depth: Float32Array; normal: Uint8Array<ArrayBuffer> }> => {
+  group.visible = false;
+  const holder = place(stage, drawn);
+  stage.render(camera);
+  const depth = await stage.readDepth();
+  const normal = await stage.readNormal();
+  stage.scene.remove(holder);
+  holder.remove(drawn.mesh);
+  group.visible = true;
+  return { depth, normal };
+};
+
+const depthAlone = async (drawn: FieldPresenter): Promise<Float32Array> => {
+  const { depth } = await drawAlone(drawn);
+  return depth;
+};
+
+const countDifferent = (a: Float32Array, b: Float32Array): number =>
+  a.reduce((count, value, index) => count + (value === b[index] ? 0 : 1), 0);
+
+const r8 = (name: string, dimension: '2d' | '3d', texels: number[]) =>
+  ({
+    name,
+    dimension,
+    format: 'r8unorm',
+    size: [2, 2, 1],
+    filter: 'nearest',
+    address: 'clamp',
+    texels: Uint8Array.from(texels),
+  }) as const;
+
+/** A box whose top rises with texture `b` only; `a` is bound and never read. */
+const twoSlotProgram = (a: number[], b: number[]): FieldProgram =>
+  createFieldProgram({
+    code: [
+      'fn m_field(p: vec3f, a: texture_2d<f32>, a_sampler: sampler, b: texture_2d<f32>, b_sampler: sampler) -> f32 {',
+      '  let lift = textureSampleLevel(b, b_sampler, p.xy / 40.0 + 0.5, 0.0).r * 6.0;',
+      '  return max(abs(p.x) - 15.0, max(abs(p.y) - 15.0, abs(p.z) - 4.0 - lift));',
+      '}',
+    ].join('\n'),
+    entries: { field: 'm_field' },
+    uniforms: [],
+    bounds: { min: [-17, -17, -12], max: [17, 17, 12] },
+    part: { id: 'box', name: 'Box' },
+    textures: [r8('a', '2d', a), r8('b', '2d', b)],
+  });
+
+/** A ball that moves along x with the clock: 5 mm a second. */
+const clockedProgram = (initial: number): FieldProgram =>
+  createFieldProgram({
+    code: 'var<private> m_time: f32;\nfn m_field(p: vec3f) -> f32 { return length(p - vec3f(m_time * 5.0, 0.0, 0.0)) - 8.0; }',
+    entries: { field: 'm_field' },
+    uniforms: [],
+    bounds: { min: [-10, -10, -10], max: [30, 10, 10] },
+    part: { id: 'ball', name: 'Ball' },
+    time: { name: 'm_time', default: initial },
+  });
+
+describe('the field presenter after review', () => {
+  it('should keep a 2D and a 3D texture with the same bytes apart', async () => {
+    const flat = createFieldPresenter(
+      createFieldProgram({
+        code: 'fn m_field(p: vec3f, t: texture_2d<f32>, s: sampler) -> f32 { return length(p) - 10.0 - textureSampleLevel(t, s, p.xy / 20.0, 0.0).r; }',
+        entries: { field: 'm_field' },
+        uniforms: [],
+        bounds: { min: [-12, -12, -12], max: [12, 12, 12] },
+        part: { id: 'ball', name: 'Ball' },
+        textures: [r8('t', '2d', [0, 64, 128, 255])],
+      }),
+    );
+    const solid = createFieldPresenter(
+      createFieldProgram({
+        code: 'fn m_field(p: vec3f, t: texture_3d<f32>, s: sampler) -> f32 { return length(p) - 10.0 - textureSampleLevel(t, s, p / 20.0, 0.0).r; }',
+        entries: { field: 'm_field' },
+        uniforms: [],
+        bounds: { min: [-12, -12, -12], max: [12, 12, 12] },
+        part: { id: 'ball', name: 'Ball' },
+        textures: [r8('t', '3d', [0, 64, 128, 255])],
+      }),
+    );
+    expect(countFieldTextures()).toBe(2);
+    const away = createFieldPresenter(clockedProgram(100));
+    const empty = await drawAlone(away);
+    away.dispose();
+    const flatDepth = await depthAlone(flat);
+    const solidDepth = await depthAlone(solid);
+    flat.dispose();
+    solid.dispose();
+
+    expect(stage.errors).toEqual([]);
+    expect(await compileErrors(stage)).toEqual([]);
+    expect(countDifferent(flatDepth, empty.depth)).toBeGreaterThan(100);
+    expect(countDifferent(solidDepth, empty.depth)).toBeGreaterThan(100);
+    expect(countFieldTextures()).toBe(0);
+  });
+
+  it('should let an adopt change one of two slots that started with the same texture', async () => {
+    const zero = [0, 0, 0, 0];
+    const full = [255, 255, 255, 255];
+    const adopted = createFieldPresenter(twoSlotProgram(zero, zero));
+    // Three gives two nodes with one texture object one binding; the second slot holds its own copy.
+    expect(countFieldTextures()).toBe(1);
+    const before = await depthAlone(adopted);
+    adopted.adopt(twoSlotProgram(zero, full));
+    const after = await depthAlone(adopted);
+    const fresh = createFieldPresenter(twoSlotProgram(zero, full));
+    const reference = await depthAlone(fresh);
+    adopted.dispose();
+    fresh.dispose();
+
+    expect(stage.errors).toEqual([]);
+    expect(countDifferent(before, reference)).toBeGreaterThan(100);
+    expect(countDifferent(after, reference)).toBe(0);
+    expect(countFieldTextures()).toBe(0);
+  });
+
+  it('should rest an adopted clock at the new default, and keep a clock the host drives', async () => {
+    const resting = createFieldPresenter(clockedProgram(0));
+    resting.adopt(clockedProgram(2));
+    const adopted = await depthAlone(resting);
+    const fresh = createFieldPresenter(clockedProgram(2));
+    const reference = await depthAlone(fresh);
+    const original = createFieldPresenter(clockedProgram(0));
+    const atZero = await depthAlone(original);
+
+    resting.setTime(0);
+    resting.adopt(clockedProgram(3));
+    const driven = await depthAlone(resting);
+    resting.setTime(undefined);
+    const released = await depthAlone(resting);
+    const atThree = createFieldPresenter(clockedProgram(3));
+    const threeReference = await depthAlone(atThree);
+    for (const each of [resting, fresh, original, atThree]) {
+      each.dispose();
+    }
+
+    expect(countDifferent(adopted, reference)).toBe(0);
+    expect(countDifferent(atZero, reference)).toBeGreaterThan(40);
+    expect(countDifferent(driven, atZero)).toBe(0);
+    expect(countDifferent(released, threeReference)).toBe(0);
+  });
+
+  it('should show the surface where a ray that starts inside the solid leaves it', async () => {
+    // The eye at (20, -10, 0) mm is inside the bracket's plate; looking along +y it sees the plate's far face.
+    const camera = new PerspectiveCamera(40, width / height, 0.001, 10);
+    camera.up.set(0, 0, 1);
+    camera.position.set(0.02, -0.01, 0);
+    camera.lookAt(0.02, 1, 0);
+    camera.updateMatrixWorld(true);
+    group.visible = true;
+    stage.render(camera);
+    const depth = await stage.readDepth();
+    const normal = await stage.readNormal();
+    const index = Math.floor(height / 2) * width + Math.floor(width / 2);
+    const viewZ = depthToViewZ(camera, depth[index]!);
+    const decoded = decodeNormal(normal[index * 4]!, normal[index * 4 + 1]!);
+
+    expect(stage.errors).toEqual([]);
+    // The plate's face y = 20 mm is 30 mm ahead.
+    expect(Math.abs(-viewZ - 0.03) * 1000).toBeLessThanOrEqual(0.05);
+    // Shaded as the face it shows: towards the eye.
+    expect(decoded[2]).toBeGreaterThan(0.95);
+  });
+
+  it('should keep a ray parallel to a box face, starting on it or a rounding step outside, inside the box', async () => {
+    const { glue } = createFieldTraceSource(bracketProgram());
+    const clip = glue.slice(glue.indexOf('fn tau_clip_box'), glue.indexOf('fn tau_hit_normal_of'));
+    const rays: Array<[number[], number[]]> = [
+      [
+        [10, 0, 20],
+        [0, 0, -1],
+      ],
+      [
+        [10.0001, 0, 20],
+        [0, 0, -1],
+      ],
+      [
+        [11, 0, 20],
+        [0, 0, -1],
+      ],
+      [
+        [10, 0, 20],
+        [1e-9, 0, -1],
+      ],
+      [
+        [-10, -10, 20],
+        [0, 0, -1],
+      ],
+      [
+        [0, 0, 0],
+        [1, 0, 0],
+      ],
+    ];
+    const { device } = stage.renderer.backend as any;
+    const module = device.createShaderModule({
+      code: `${clip}
+struct Ray { ro: vec4f, rd: vec4f }
+@group(0) @binding(0) var<storage, read> rays: array<Ray>;
+@group(0) @binding(1) var<storage, read_write> spans: array<vec2f>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  spans[id.x] = tau_clip_box(rays[id.x].ro.xyz, rays[id.x].rd.xyz, vec3f(-10.0), vec3f(10.0), 0.002);
+}`,
+    });
+    const usage = (globalThis as any).GPUBufferUsage;
+    /* oxlint-disable no-bitwise -- GPU buffer usage flags. */
+    const input = device.createBuffer({ size: rays.length * 32, usage: usage.STORAGE | usage.COPY_DST });
+    device.queue.writeBuffer(input, 0, Float32Array.from(rays.flatMap(([ro, rd]) => [...ro, 0, ...rd, 0])));
+    const output = device.createBuffer({ size: rays.length * 8, usage: usage.STORAGE | usage.COPY_SRC });
+    const readback = device.createBuffer({ size: rays.length * 8, usage: usage.MAP_READ | usage.COPY_DST });
+    /* oxlint-enable no-bitwise */
+    const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'main' } });
+    const bindGroup = device.createBindGroup({
+      layout: pipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: input } },
+        { binding: 1, resource: { buffer: output } },
+      ],
+    });
+    const encoder = device.createCommandEncoder();
+    const passEncoder = encoder.beginComputePass();
+    passEncoder.setPipeline(pipeline);
+    passEncoder.setBindGroup(0, bindGroup);
+    passEncoder.dispatchWorkgroups(rays.length);
+    passEncoder.end();
+    encoder.copyBufferToBuffer(output, 0, readback, 0, rays.length * 8);
+    device.queue.submit([encoder.finish()]);
+    await readback.mapAsync((globalThis as any).GPUMapMode.READ);
+    const spans = Float32Array.from(new Float32Array(readback.getMappedRange()));
+    readback.unmap();
+    const span = (index: number): [number, number] => [spans[index * 2]!, spans[index * 2 + 1]!];
+
+    // On the face x = 10, and a rounding step past it: the ray runs down through the box from z = 10 to z = -10.
+    for (const index of [0, 1, 3, 4]) {
+      const [t0, t1] = span(index);
+      expect(t0, String(index)).toBeCloseTo(10, 2);
+      expect(t1, String(index)).toBeCloseTo(30, 2);
+    }
+    // A millimetre outside the face: a miss.
+    expect(span(2)[0]).toBeGreaterThan(span(2)[1]);
+    expect(span(5)[0]).toBeLessThan(0);
+    expect(span(5)[1]).toBeCloseTo(10, 2);
+  });
+
+  it('should refuse a module the GPU does not accept and name its line', async () => {
+    const { device } = stage.renderer.backend as unknown as { device: FieldShaderDevice };
+    const accepted = await checkFieldShader(device, bracketProgram());
+    const refused = await checkFieldShader(
+      device,
+      createFieldProgram({
+        code: 'fn m_field(p: vec3f) -> f32 {\n  return length(p) - m_missing;\n}',
+        entries: { field: 'm_field' },
+        uniforms: [],
+        bounds: { min: [-1, -1, -1], max: [1, 1, 1] },
+        part: { id: 'ball', name: 'Ball' },
+      }),
+    );
+
+    expect(accepted.ok).toBe(true);
+    expect(refused.ok).toBe(false);
+    expect(refused.messages.find((message) => message.type === 'error')).toMatchObject({ line: 2, inModule: true });
+    // The refusal is the check's own: nothing reaches the device's uncaptured errors.
+    expect(stage.errors).toEqual([]);
   });
 });

@@ -11,6 +11,7 @@ import {
   Mesh,
   MirroredRepeatWrapping,
   NearestFilter,
+  NearestMipmapNearestFilter,
   NoColorSpace,
   RGBAFormat,
   RedFormat,
@@ -72,8 +73,11 @@ export type FieldPresenter = Readonly<{
   writeValues: (values: Readonly<Record<string, FieldUniformValue>>) => void;
   /** Adopt a program with the same `module.hash`: values, bounds, step scale and textures. Throws on another hash. */
   adopt: (next: FieldProgram) => void;
-  /** Set the clock slot in seconds; a program without `time` ignores it. */
-  setTime: (seconds: number) => void;
+  /**
+   * Drive the clock slot in seconds, or pass `undefined` to let it rest at the program's `time.default` (the value of
+   * every still), which an adopted program then updates. A program without `time` ignores it.
+   */
+  setTime: (seconds: number | undefined) => void;
   /** Set the matrix from module millimetres to world units; the host derives it from the box's parent. */
   setModuleToWorld: (matrix: Matrix4) => void;
   dispose: () => void;
@@ -91,14 +95,16 @@ const nodeType: Readonly<Record<FieldUniformType, string>> = {
 
 const wrapping = { repeat: RepeatWrapping, mirror: MirroredRepeatWrapping, clamp: ClampToEdgeWrapping } as const;
 
-type CachedTexture = { texture: DataTexture | Data3DTexture; users: number };
+type GpuTexture = DataTexture | Data3DTexture;
+type CachedTexture = { texture: GpuTexture; users: number };
 
 /** One GPU texture per texture identity, shared between presenters and released with its last user. */
 const textureCache = new Map<string, CachedTexture>();
 
-const textureKey = (field: FieldTexture): string => `${field.hash}:${field.filter}:${field.address}`;
+/** The texture hash covers format, size and texels, not the dimension: a 2D and a 3D texture may share bytes. */
+const textureKey = (field: FieldTexture): string => `${field.dimension}:${field.hash}:${field.filter}:${field.address}`;
 
-const createTexture = (field: FieldTexture): DataTexture | Data3DTexture => {
+const createTexture = (field: FieldTexture): GpuTexture => {
   const bytes = decodeFieldTexels(field);
   const half = field.format === 'r16float' || field.format === 'rgba16float';
   const data = half ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2) : bytes;
@@ -112,9 +118,10 @@ const createTexture = (field: FieldTexture): DataTexture | Data3DTexture => {
   created.format = format;
   created.type = type;
   created.colorSpace = field.format === 'rgba8unorm-srgb' ? SRGBColorSpace : NoColorSpace;
-  const filter = field.filter === 'linear' ? LinearFilter : NearestFilter;
-  created.magFilter = filter;
-  created.minFilter = filter;
+  // Three binds no sampler to a texture whose two filters are both nearest, but every entry takes one. With a single
+  // level, a nearest mip filter samples exactly as nearest, and keeps the sampler.
+  created.magFilter = field.filter === 'linear' ? LinearFilter : NearestFilter;
+  created.minFilter = field.filter === 'linear' ? LinearFilter : NearestMipmapNearestFilter;
   created.generateMipmaps = false;
   created.wrapS = wrapping[field.address];
   created.wrapT = wrapping[field.address];
@@ -126,16 +133,32 @@ const createTexture = (field: FieldTexture): DataTexture | Data3DTexture => {
   return created;
 };
 
-const acquireTexture = (field: FieldTexture): DataTexture | Data3DTexture => {
+/** A texture one slot of a presenter holds: the shared cache entry, or a private copy. */
+type HeldTexture = Readonly<{ field: FieldTexture; texture: GpuTexture; shared: boolean }>;
+
+/**
+ * Hold a texture for one slot. Three gives two texture nodes that hold the same texture object one binding, so a slot
+ * whose texture another slot of the same presenter already holds gets a private copy: a later adopt can then change
+ * either slot alone.
+ */
+const holdTexture = (field: FieldTexture, others: readonly GpuTexture[]): HeldTexture => {
   const key = textureKey(field);
-  const cached = textureCache.get(key) ?? { texture: createTexture(field), users: 0 };
-  cached.users += 1;
-  textureCache.set(key, cached);
-  return cached.texture;
+  const cached = textureCache.get(key);
+  if (cached && others.includes(cached.texture)) {
+    return { field, texture: createTexture(field), shared: false };
+  }
+  const entry = cached ?? { texture: createTexture(field), users: 0 };
+  entry.users += 1;
+  textureCache.set(key, entry);
+  return { field, texture: entry.texture, shared: true };
 };
 
-const releaseTexture = (field: FieldTexture): void => {
-  const key = textureKey(field);
+const releaseTexture = (held: HeldTexture): void => {
+  if (!held.shared) {
+    held.texture.dispose();
+    return;
+  }
+  const key = textureKey(held.field);
   const cached = textureCache.get(key);
   if (!cached) {
     return;
@@ -193,6 +216,9 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   );
   const section = uniform(new Vector4(0, 0, 1, 0));
   const time = uniform(program.time?.default ?? 0);
+  // Whether the host drives the clock; while it does not, the clock rests at the adopted program's `time.default`.
+  let clockHeld = false;
+  let programTime = program.time;
 
   const slots: Record<string, UniformNode<string, number | Vector2 | Vector3 | Vector4>> = {};
   const slotArguments: Record<string, Node> = {};
@@ -210,11 +236,18 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     slotArguments[source.slotParameters[index]!] = node;
   }
 
-  let heldTextures = [...(program.textures ?? [])];
-  const textureNodes = heldTextures.map((field) => {
-    const value = acquireTexture(field);
-    return value instanceof Data3DTexture ? texture3D(value) : texture(value);
-  });
+  const held: HeldTexture[] = [];
+  for (const field of program.textures ?? []) {
+    held.push(
+      holdTexture(
+        field,
+        held.map((each) => each.texture),
+      ),
+    );
+  }
+  const textureNodes = held.map(({ texture: value }) =>
+    value instanceof Data3DTexture ? texture3D(value) : texture(value),
+  );
   const textureArguments: Record<string, Node> = {};
   for (const [index, names] of source.textureParameters.entries()) {
     textureArguments[names.texture] = textureNodes[index]!;
@@ -324,22 +357,22 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     writeBounds(next.bounds);
     march.value.y = next.distance.stepScale;
     flags.value.x = next.distance.quality === 'unknown' ? 1 : 0;
-    const nextTextures = next.textures ?? [];
-    for (const [index, field] of nextTextures.entries()) {
-      const held = heldTextures[index];
-      if (held && textureKey(held) === textureKey(field)) {
+    programTime = next.time;
+    if (!clockHeld) {
+      time.value = next.time?.default ?? 0;
+    }
+    // An equal module hash keeps each slot's dimension, so only the texels or the sampler state changed: one upload.
+    for (const [index, field] of (next.textures ?? []).entries()) {
+      const current = held[index]!;
+      if (textureKey(current.field) === textureKey(field)) {
         continue;
       }
-      // An equal module hash keeps the dimension, so only the texels or the sampler state changed: one upload.
-      const node = textureNodes[index];
-      if (node) {
-        node.value = acquireTexture(field);
-      }
-      if (held) {
-        releaseTexture(held);
-      }
+      const others = held.filter((_, other) => other !== index).map((each) => each.texture);
+      const replacement = holdTexture(field, others);
+      textureNodes[index]!.value = replacement.texture;
+      held[index] = replacement;
+      releaseTexture(current);
     }
-    heldTextures = [...nextTextures];
   };
   adopt(program);
 
@@ -350,7 +383,8 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     writeValues,
     adopt,
     setTime(seconds) {
-      time.value = seconds;
+      clockHeld = seconds !== undefined;
+      time.value = seconds ?? programTime?.default ?? 0;
     },
     setModuleToWorld(matrix) {
       if (moduleToWorld.value.equals(matrix)) {
@@ -362,10 +396,9 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     dispose() {
       mesh.geometry.dispose();
       material.dispose();
-      for (const field of heldTextures) {
-        releaseTexture(field);
+      for (const each of held.splice(0)) {
+        releaseTexture(each);
       }
-      heldTextures = [];
     },
   };
 }

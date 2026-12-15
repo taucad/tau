@@ -69,6 +69,21 @@ fn tau_field_normal(p: vec3f, e: f32${textureDeclarations}) -> vec3f {${
   if (dot(n, n) == 0.0) { return vec3f(0.0, 0.0, 1.0); }
   return normalize(n);
 }
+// The ray's interval inside the box grown by pad: a ray parallel to a face whose origin lies on that face, or a
+// rounding step outside it, stays in the box instead of collapsing the interval.
+fn tau_clip_box(ro: vec3f, rd: vec3f, boundsMin: vec3f, boundsMax: vec3f, pad: f32) -> vec2f {
+  let grow = vec3f(max(pad, 1.0e-6 * length(boundsMax - boundsMin)));
+  let lower = boundsMin - grow;
+  let upper = boundsMax + grow;
+  let parallel = abs(rd) < vec3f(1.0e-20);
+  let safe = select(rd, vec3f(1.0), parallel);
+  let a = (lower - ro) / safe;
+  let b = (upper - ro) / safe;
+  let within = (ro >= lower) & (ro <= upper);
+  let lo = select(min(a, b), select(vec3f(3.0e38), vec3f(-3.0e38), within), parallel);
+  let hi = select(max(a, b), select(vec3f(-3.0e38), vec3f(3.0e38), within), parallel);
+  return vec2f(max(lo.x, max(lo.y, lo.z)), min(hi.x, min(hi.y, hi.z)));
+}
 fn tau_hit_normal_of(hit: vec4f) -> vec3f { return tau_hit_normal; }
 fn tau_hit_color_of(hit: vec4f) -> vec3f { return tau_hit_color; }
 fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
@@ -89,13 +104,9 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
     .join('')}${textureDeclarations}
 ) -> vec4f {
   ${assignments.join('\n  ')}
-  let safe = select(rd, vec3f(1.0e-20), abs(rd) < vec3f(1.0e-20));
-  let a = (boundsMin - ro) / safe;
-  let b = (boundsMax - ro) / safe;
-  let lo = min(a, b);
-  let hi = max(a, b);
-  var t0 = max(max(lo.x, max(lo.y, lo.z)), 0.0);
-  var t1 = min(min(hi.x, min(hi.y, hi.z)), tFar);
+  let span = tau_clip_box(ro, rd, boundsMin, boundsMax, march.x);
+  var t0 = max(span.x, 0.0);
+  var t1 = min(span.y, tFar);
   var capped = false;
   if (march.w > 0.5) {
     // The kept half-space is dot(section.xyz, p) <= section.w, in module space.
@@ -117,22 +128,33 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
   var t = t0;
   var kind = 0.0;
   var steps = 0u;
+  // A ray that starts inside the solid at the eye marches to where it leaves by |d|: that exit is the surface it
+  // sees, as a mesh shows its inner faces. A cut start (capped) instead hits the cap on its first sample.
+  var inside = false;
   if (t0 <= t1) {
     for (var i = 0u; i < min(maxSteps, 1024u); i++) {
       let d = ${field}(ro + rd * t${textureArguments});
       steps = i;
-      if (d < march.x) { kind = select(1.0, 2.0, capped && i == 0u); break; }
+      if (i == 0u && d < 0.0 && !capped && t0 <= 0.0) { inside = true; }
+      if (inside) {
+        if (d > -march.x) { kind = 1.0; break; }
+      } else if (d < march.x) { kind = select(1.0, 2.0, capped && i == 0u); break; }
       var slope_step = 1.0;
       if (flags.x > 0.5) {
         slope_step = max(1.0, length(tau_taps(ro + rd * t, march.x${textureArguments})) / (4.0 * march.x));
       }
-      t += d / slope_step * march.y;
+      t += max(abs(d), select(0.0, march.x, inside)) / slope_step * march.y;
       if (t > t1) { break; }
     }
   }
   if (kind > 0.5) {
     let p = ro + rd * t;
-    if (kind > 1.5) { tau_hit_normal = section.xyz; } else { tau_hit_normal = tau_field_normal(p, march.z${textureArguments}); }
+    if (kind > 1.5) {
+      tau_hit_normal = section.xyz;
+    } else {
+      // The exit's outward normal faces away from the eye; it is shaded as the face it shows.
+      tau_hit_normal = tau_field_normal(p, march.z${textureArguments}) * select(1.0, -1.0, inside);
+    }
     ${
       material
         ? `let m = ${material}(p${textureArguments});

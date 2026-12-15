@@ -6,6 +6,7 @@ import { createActor } from 'xstate';
 import type { Mechanism } from '@taucad/kinematics';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { kinematicsMachine } from '@taucad/viewer/machines/kinematics.machine';
+import { fieldClockMachine } from '@taucad/viewer/machines/field-clock.machine';
 import { WorkbenchPanesHostProvider } from '#host/workbench-host.jsx';
 import type { GraphicsRef, WorkbenchPanesHost } from '#host/workbench-host.jsx';
 import { MotionPane } from '#motion/motion-pane.jsx';
@@ -47,7 +48,7 @@ function renderPane(): void {
     context: { unitsById: { [`file:${entryPath}`]: { manifest: { nodesById: {} } } } },
   });
   const graphicsRef = staticRef({
-    context: { kinematicsRef: kinematics, modelInteractionRef },
+    context: { kinematicsRef: kinematics, modelInteractionRef, fieldClockRef: createActor(fieldClockMachine).start() },
   }) as unknown as GraphicsRef;
   const units = [{ entryPath, graphicsRef }];
   const host: WorkbenchPanesHost = {

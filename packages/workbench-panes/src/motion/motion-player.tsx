@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 import { ChevronDown, Pause, Play } from 'lucide-react';
 import type { ActorRefFrom } from 'xstate';
 import { useSelector } from '@xstate/react';
-import type { DegreeOfFreedom, Mechanism } from '@taucad/kinematics';
+import type { Animation, DegreeOfFreedom, Mechanism } from '@taucad/kinematics';
 import { Button } from '@taucad/ui/components/button';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
 import { Slider } from '@taucad/ui/components/slider';
@@ -122,37 +122,18 @@ export function MotionPlayer({
   );
   const clipTime = clip === undefined ? 0 : getKinematicsClipTime(clip, time);
   const duration = clip?.duration ?? 1;
-  const playLabel = isPlaying ? 'Pause' : 'Play';
 
   return (
-    <div
-      data-slot='motion-player'
-      className={cn(
-        'shrink-0 px-2.5 pt-2 pb-1.5',
-        isCard ? cn(drawerGroupCardClass, 'mt-2') : 'border-b border-border bg-card',
-      )}
-    >
-      <div role='group' aria-label='Playback' className='flex min-w-0 flex-wrap items-center gap-1'>
-        <ProgressRing phase={clipTime / duration} isVisible={status !== 'stopped'}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant='outline'
-                size='icon-dense'
-                shape='round'
-                aria-label={playLabel}
-                data-testid={isPlaying ? 'motion-pause' : 'motion-play'}
-                disabled={!hasMotion}
-                onClick={() => {
-                  kinematicsRef.send(isPlaying ? { type: 'pause', unitId } : { type: 'play', unitId });
-                }}
-              >
-                {isPlaying ? <Pause aria-hidden /> : <Play aria-hidden className='ml-0.5' />}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{playLabel}</TooltipContent>
-          </Tooltip>
-        </ProgressRing>
+    <MotionTransport
+      isCard={isCard}
+      isPlaying={isPlaying}
+      isPlayDisabled={!hasMotion}
+      phase={clipTime / duration}
+      isRingVisible={status !== 'stopped'}
+      onToggle={() => {
+        kinematicsRef.send(isPlaying ? { type: 'pause', unitId } : { type: 'play', unitId });
+      }}
+      picker={
         <ComboBoxResponsive
           groupedItems={animationGroups}
           renderLabel={renderAnimationItem}
@@ -180,6 +161,92 @@ export function MotionPlayer({
             <ChevronDown aria-hidden className='size-3 opacity-60' />
           </PaneButton>
         </ComboBoxResponsive>
+      }
+      speed={speed}
+      onSpeedChange={(next) => {
+        kinematicsRef.send({ type: 'setPlaybackSpeed', unitId, speed: next });
+      }}
+      time={clipTime}
+      duration={duration}
+      loop={clip?.loop}
+      isScrubDisabled={clip === undefined}
+      onScrub={(next) => {
+        kinematicsRef.send({ type: 'seek', unitId, time: next });
+      }}
+    />
+  );
+}
+
+/**
+ * The presentational transport every player of the Motion pane draws (field clock study R1): a round outlined Play
+ * whose border carries the progress, an optional picker, the speed picker, the time and the loop glyph, then a scrub
+ * strip. It knows no source; the joint player and the field clock player bind it to their own actors.
+ * @param props - What the transport shows and what its controls do.
+ * @returns The transport.
+ */
+export function MotionTransport({
+  isCard,
+  isPlaying,
+  isPlayDisabled,
+  phase,
+  isRingVisible,
+  onToggle,
+  picker,
+  speed,
+  onSpeedChange,
+  time,
+  duration,
+  loop,
+  isScrubDisabled,
+  onScrub,
+}: {
+  readonly isCard: boolean;
+  readonly isPlaying: boolean;
+  readonly isPlayDisabled: boolean;
+  /** Progress through the duration, 0 to 1, drawn on the Play button's border. */
+  readonly phase: number;
+  readonly isRingVisible: boolean;
+  readonly onToggle: () => void;
+  readonly picker?: React.ReactNode;
+  readonly speed: number;
+  readonly onSpeedChange: (speed: number) => void;
+  /** Seconds shown and scrubbed. */
+  readonly time: number;
+  /** The scrub range; without one only the time shows, with no strip. */
+  readonly duration: number | undefined;
+  readonly loop: Animation['loop'];
+  readonly isScrubDisabled: boolean;
+  readonly onScrub: (time: number) => void;
+}): React.JSX.Element {
+  const playLabel = isPlaying ? 'Pause' : 'Play';
+  return (
+    <div
+      data-slot='motion-player'
+      className={cn(
+        'shrink-0 px-2.5 pt-2 pb-1.5',
+        isCard ? cn(drawerGroupCardClass, 'mt-2') : 'border-b border-border bg-card',
+      )}
+    >
+      <div role='group' aria-label='Playback' className='flex min-w-0 flex-wrap items-center gap-1'>
+        <ProgressRing phase={phase} isVisible={isRingVisible}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant='outline'
+                size='icon-dense'
+                shape='round'
+                aria-label={playLabel}
+                data-testid={isPlaying ? 'motion-pause' : 'motion-play'}
+                disabled={isPlayDisabled}
+                onClick={onToggle}
+              >
+                {isPlaying ? <Pause aria-hidden /> : <Play aria-hidden className='ml-0.5' />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{playLabel}</TooltipContent>
+          </Tooltip>
+        </ProgressRing>
+        {picker}
         <ComboBoxResponsive
           groupedItems={playbackSpeedGroups}
           renderLabel={renderSpeedItem}
@@ -190,7 +257,7 @@ export function MotionPlayer({
           isSearchEnabled={false}
           popoverProperties={{ align: 'start', className: 'w-28' }}
           onSelect={(next) => {
-            kinematicsRef.send({ type: 'setPlaybackSpeed', unitId, speed: Number(next) });
+            onSpeedChange(Number(next));
           }}
         >
           <PaneButton size='label' aria-label={`Playback speed: ${speed}×`} className='tabular-nums'>
@@ -200,25 +267,27 @@ export function MotionPlayer({
         </ComboBoxResponsive>
         <span className='ml-auto flex shrink-0 items-center gap-1'>
           <span className='text-xs text-muted-foreground tabular-nums'>
-            {clipTime.toFixed(1)} / {duration.toFixed(1)} s
+            {duration === undefined ? `${time.toFixed(1)} s` : `${time.toFixed(1)} / ${duration.toFixed(1)} s`}
           </span>
-          <LoopGlyph loop={clip?.loop} />
+          <LoopGlyph loop={loop} />
         </span>
       </div>
-      <Slider
-        aria-label='Time'
-        value={[clipTime]}
-        min={0}
-        max={duration}
-        step={0.1}
-        disabled={clip === undefined}
-        className='mt-1.5 h-4 [&_[data-slot=slider-thumb]]:size-3'
-        onValueChange={([next]) => {
-          if (next !== undefined) {
-            kinematicsRef.send({ type: 'seek', unitId, time: next });
-          }
-        }}
-      />
+      {duration === undefined ? null : (
+        <Slider
+          aria-label='Time'
+          value={[time]}
+          min={0}
+          max={duration}
+          step={0.1}
+          disabled={isScrubDisabled}
+          className='mt-1.5 h-4 [&_[data-slot=slider-thumb]]:size-3'
+          onValueChange={([next]) => {
+            if (next !== undefined) {
+              onScrub(next);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

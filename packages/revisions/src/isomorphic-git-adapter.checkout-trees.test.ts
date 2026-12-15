@@ -89,7 +89,7 @@ const recordOf = (id: string): string => `.git/tau-checkouts/${id}.json`;
 
 const featureOf = async (port: RevisionPort) => {
   const checkouts = await port.listCheckouts!();
-  return checkouts.find((checkout) => checkout.branch === 'feature');
+  return checkouts.find((checkout) => checkout.branch === revisionBranchName('feature'));
 };
 
 describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
@@ -201,7 +201,7 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
     await files.writeFile(recordOf('a1b2c3d4e5f60718'), unreadBranch);
 
     const listed = await first.listCheckouts!();
-    expect(listed.map((checkout) => checkout.branch).toSorted()).toStrictEqual(['feature', 'main']);
+    expect(listed.map((checkout) => String(checkout.branch)).toSorted()).toStrictEqual(['feature', 'main']);
     await expect(files.readFile(recordOf('outside'), 'utf8')).resolves.toBe(unreadId);
     await expect(files.readFile(recordOf('a1b2c3d4e5f60718'), 'utf8')).resolves.toBe(unreadBranch);
   });
@@ -242,7 +242,9 @@ describe('linked checkouts by recorded location and owner marker (OQ6)', () => {
     const reconnected = await renamed.reconnectCheckouts!();
 
     await expect(renamed.unavailableCheckouts!()).resolves.toBe(0);
-    expect(reconnected.find((checkout) => checkout.branch === 'feature')).toMatchObject({ tree: created.tree });
+    expect(reconnected.find((checkout) => checkout.branch === revisionBranchName('feature'))).toMatchObject({
+      tree: created.tree,
+    });
     await expect(featureOf(renamed)).resolves.toMatchObject({ tree: created.tree });
     expect(JSON.parse(await new NodeFsProvider(root).readFile(`${created.tree!}.owner.json`, 'utf8'))).toMatchObject({
       owner: 'renamed',

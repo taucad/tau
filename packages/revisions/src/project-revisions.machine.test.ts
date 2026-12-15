@@ -1676,9 +1676,10 @@ describe('projectRevisionsMachine', () => {
     await flush();
 
     expect(harness.promises.inputsFor('syncFetch')).toHaveLength(2);
-    expect(harness.actor.getSnapshot().context.checkouts.find(({ id }) => id === 'checkout-live')?.leaseRunIds).toEqual(
-      [],
-    );
+    expect(
+      harness.actor.getSnapshot().context.checkouts.find(({ id }) => id === exampleCheckoutId('checkout-live'))
+        ?.leaseRunIds,
+    ).toEqual([]);
 
     harness.actor.stop();
   });
@@ -1966,7 +1967,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
     /* The registry has not dropped the run yet: its retirement is still running. */
     expect(
-      harness.actor.getSnapshot().context.checkouts.find((checkout) => checkout.id === 'checkout-b'),
+      harness.actor.getSnapshot().context.checkouts.find((checkout) => checkout.id === exampleCheckoutId('checkout-b')),
     ).toMatchObject({
       leaseRunIds: ['run-1'],
     });
@@ -2219,7 +2220,7 @@ describe('projectRevisionsMachine', () => {
 
     const status = selectRevisionStatus(harness.actor.getSnapshot());
     expect(status.headRevisionId).toBe('rev-2');
-    expect(status.branches.find((row) => row.checkoutId === 'checkout-live')?.head).toBe('rev-2');
+    expect(status.branches.find((row) => row.checkoutId === exampleCheckoutId('checkout-live'))?.head).toBe('rev-2');
 
     harness.actor.stop();
   });

@@ -29,6 +29,7 @@ import type { TurnAttemptKey } from '#turn.types.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { fileHeavyTimeout } from '#test/native-git-harness.js';
 import { exampleCheckoutId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const roots: string[] = [];
 const stops: Array<() => Promise<void>> = [];
@@ -746,8 +747,10 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const checkoutsOf = () => revisions.actor.getSnapshot().context.checkouts;
     await waitFor(revisions.actor, (snapshot) => snapshot.context.registrySettled);
     revisions.actor.send({ type: 'addCheckout', requestId: 'open-feature', branch: 'feature', from: '' });
-    await waitFor(revisions.actor, () => checkoutsOf().some((checkout) => checkout.branch === 'feature'));
-    const opened = checkoutsOf().find((checkout) => checkout.branch === 'feature')!.id;
+    await waitFor(revisions.actor, () =>
+      checkoutsOf().some((checkout) => checkout.branch === revisionBranchName('feature')),
+    );
+    const opened = checkoutsOf().find((checkout) => checkout.branch === revisionBranchName('feature'))!.id;
     revisions.actor.send({ type: 'removeCheckout', requestId: 'close-feature', id: opened });
     await waitFor(revisions.actor, () => !checkoutsOf().some((checkout) => checkout.id === opened));
     await writeChatRecord(project.filesystem, opened);

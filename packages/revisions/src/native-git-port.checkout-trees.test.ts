@@ -92,7 +92,7 @@ const copyIn = (root: string, directory: string, gitExecutable?: string): Revisi
 
 const featureOf = async (port: RevisionPort) => {
   const checkouts = await port.listCheckouts!();
-  return checkouts.find((checkout) => checkout.branch === 'feature');
+  return checkouts.find((checkout) => checkout.branch === revisionBranchName('feature'));
 };
 
 /* A copy's record devices, as the operation log keeps them. */
@@ -360,7 +360,7 @@ describe.runIf(gitToolchainOnPath)('native linked checkouts of two working copie
     const reconnected = await renamed.reconnectCheckouts!();
 
     await expect(renamed.unavailableCheckouts!()).resolves.toBe(0);
-    expect(reconnected.some((checkout) => checkout.branch === 'feature')).toBe(true);
+    expect(reconnected.some((checkout) => checkout.branch === revisionBranchName('feature'))).toBe(true);
     await expect(featureOf(renamed)).resolves.toMatchObject({ branch: 'feature' });
     await expect(markerOf(created.root)).resolves.toMatchObject({ devices: [rotatedDevice] });
     expect(gitWorksIn(created.root)).toBe(true);

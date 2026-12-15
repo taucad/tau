@@ -2037,7 +2037,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
 
   const placeOf = async (checkoutId: CheckoutId | undefined): Promise<Checkout> => {
     const named = namedCheckout(checkoutId);
-    const place = (await listPlaces()).find((candidate) => candidate.id === named);
+    const places = await listPlaces();
+    const place = places.find((candidate) => candidate.id === named);
     if (place === undefined) {
       throw new RevisionPortError('CHECKOUT_CONFLICT', 'Those files are not open in this project.');
     }

@@ -151,7 +151,7 @@ const treesIn = (root: string, directory: string): RevisionPort =>
 
 const featureOf = async (port: RevisionPort) => {
   const checkouts = await port.listCheckouts!();
-  return checkouts.find((checkout) => checkout.branch === 'feature');
+  return checkouts.find((checkout) => checkout.branch === revisionBranchName('feature'));
 };
 
 describe('a working copy beside its project', () => {

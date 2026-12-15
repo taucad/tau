@@ -2016,7 +2016,7 @@ describe('restore, through the machine that owns it', () => {
     /* The root's start and any capture give their word first: only the failed write's own word is asked for. */
     await run(actors.checkout.captureTree, { checkoutId: exampleCheckoutId('live') });
     await vi.waitFor(() => {
-      expect(reports.some((report) => report.checkoutId === 'live')).toBe(true);
+      expect(reports.some((report) => report.checkoutId === exampleCheckoutId('live'))).toBe(true);
     });
     const told = reports.length;
 

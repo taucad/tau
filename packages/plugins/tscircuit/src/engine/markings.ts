@@ -6,16 +6,20 @@
  * the converter's GLB) and pin 1 (from the part's pads). Every rule is derived from the package's measured size, with
  * no per-part tables, aliases or hand-set turns:
  *
- * - **Which parts:** chips, op-amps, transistors and MOSFETs with a model, but not a model from a KiCad connector,
+ * - **Which parts:** chips, op-amps, transistors, MOSFETs and diodes with a model, but not a model from a KiCad connector,
  *   switch, terminal-block or jumper library (they have no marking face). The model must have a flat top: its highest
  *   upward faces must cover at least {@link flatTopShare} of the plan of its top quarter (so a part whose top is an
  *   actuator, pins or a dome is skipped) and fill the rectangle they span.
- * - **Text:** the full part number, on one line or broken in two after a `/`, `-` or at a space, only when it fits the
- *   face less a margin at a cap height of at least {@link minCapHeight}; otherwise none. No code is invented and no
- *   reference designator is drawn. The text runs along the face's long side when the face is elongated, else along
+ * - **Text:** the full part number, on one line or broken in two after a `/`, `-` or at a space, when it fits the face
+ *   less a margin at a cap height of at least {@link minCapHeight} (settings that reach {@link preferredCapHeight} are
+ *   tried first). When it does not, the longest leading part of it that ends at a natural boundary
+ *   ({@link partNumberPrefixes}) and fits, shrunk to fit like the whole; otherwise none. No code is invented, looked up
+ *   or tabled, and no reference designator is drawn. Text and dot keep off a band in another finish across one end of
+ *   the face (a diode's cathode band). The text runs along the face's long side when the face is elongated, else along
  *   the part's own X axis, and reads with pin 1 on its left. On the bottom layer it reads correctly seen from below.
  * - **Pin-1 dot:** in the face corner nearest pin 1, when text is drawn or the part is an IC package (five pads or
  *   more), unless the model already marks pin 1 (KiCad models carry a dimple; authored and generic bodies do not).
+ *   Diodes get none: their polarity mark is the cathode band.
  * - **Look:** thin slabs ({@link inkThickness}) of matte ink on the face, drawn with the silkscreen's stroke font: light
  *   grey on dark epoxy, dark grey on a light or metal top (a module's shield).
  *
@@ -32,8 +36,17 @@ import { lineAlphabet } from '#engine/alphabet.js';
 type Element = { readonly type: string } & Record<string, unknown>;
 type Vec2 = readonly [number, number];
 
-/** Millimetres: the smallest cap height a marking is drawn at. */
-export const minCapHeight = 0.35;
+/** Millimetres: the smallest cap height a marking is drawn at (laser marks on small packages reach about this). */
+export const minCapHeight = 0.2;
+
+/** Millimetres: the cap height a setting must reach to be taken before the others are tried at {@link minCapHeight}. */
+export const preferredCapHeight = 0.35;
+
+/** The fewest characters a shortened part number keeps. */
+export const minPrefixLength = 3;
+
+/** The fewest characters before a letter-digit transition for it to end a shortened part number. */
+const minTransitionPrefix = 4;
 
 /** Millimetres: the ink's thickness above the face. */
 export const inkThickness = 0.005;
@@ -45,7 +58,10 @@ export const inkThickness = 0.005;
 export const flatTopShare = 0.6;
 
 /** Part kinds that carry markings: ICs, modules and discrete semiconductors in moulded packages. */
-const markedKinds = new Set(['simple_chip', 'simple_op_amp', 'simple_transistor', 'simple_mosfet']);
+const markedKinds = new Set(['simple_chip', 'simple_op_amp', 'simple_transistor', 'simple_mosfet', 'simple_diode']);
+
+/** Part kinds whose polarity mark is the body's cathode band, not a pin-1 dot. */
+const bandedKinds = new Set(['simple_diode']);
 
 /** KiCad libraries of parts with no marking face: connectors, switches, terminal blocks and jumpers. */
 const unmarkedLibrary = /^(?:Connector|Button_Switch|TerminalBlock|Jumper)/u;
@@ -86,6 +102,8 @@ const lightTop = 0.214;
 type Ink = keyof typeof inks;
 
 const clamp = (value: number, [low, high]: readonly [number, number]): number => Math.min(high, Math.max(low, value));
+
+const dot2 = (a: Vec2, b: Vec2): number => a[0] * b[0] + a[1] * b[1];
 
 const stringOf = (element: Element | undefined, key: string): string | undefined => {
   const value = element?.[key];
@@ -160,7 +178,7 @@ const layoutBlock = (lines: readonly string[]): TextBlock => {
 
 /**
  * The ways to set a part number: whole on one line, or broken once in two after a `/` or `-`, or at a space (which is
- * dropped). The text itself is never shortened.
+ * dropped). The setting never shortens the text; {@link partNumberPrefixes} does.
  *
  * @param text - The part number.
  * @returns One-line and two-line settings, one line first.
@@ -176,6 +194,40 @@ export const textSettings = (text: string): string[][] => {
     }
   }
   return settings;
+};
+
+const characterClass = (char: string): 'letter' | 'digit' | 'other' =>
+  /\p{L}/u.test(char) ? 'letter' : /\p{Nd}/u.test(char) ? 'digit' : 'other';
+
+/**
+ * The shortened forms of a part number, longest first: each leading part that ends at a natural boundary, before a
+ * `-`, `/` or space, or at a change between letters and digits after at least four characters (`AP2112K-3.3TRG1`
+ * gives `AP2112K-3.3`, …, `AP2112K`, `AP2112`), keeping at least {@link minPrefixLength} characters. Trailing
+ * punctuation is dropped. The whole part number is not among them.
+ *
+ * @param text - The part number.
+ * @returns Its distinct shortened forms, longest first.
+ */
+export const partNumberPrefixes = (text: string): string[] => {
+  const prefixes = new Set<string>();
+  const chars = [...text];
+  for (let index = 1; index < chars.length; index++) {
+    const [previous, current] = [characterClass(chars[index - 1]!), characterClass(chars[index]!)];
+    const separator = chars[index] === '-' || chars[index] === '/' || chars[index] === ' ';
+    const transition =
+      index >= minTransitionPrefix && previous !== 'other' && current !== 'other' && previous !== current;
+    if (!separator && !transition) {
+      continue;
+    }
+    const prefix = chars
+      .slice(0, index)
+      .join('')
+      .replace(/[^\p{L}\p{Nd}]+$/u, '');
+    if ([...prefix].length >= minPrefixLength && prefix !== text) {
+      prefixes.add(prefix);
+    }
+  }
+  return [...prefixes].toSorted((a, b) => [...b].length - [...a].length);
 };
 
 // =============================================================================
@@ -292,12 +344,68 @@ const minAreaRect = (points: readonly Vec2[]): Rect | undefined => {
   return best?.rect;
 };
 
-/** A model's top face: its height (board z), the rectangle it spans, its area, and its ink. */
+/**
+ * A model's top face: its height (board z), the rectangle it spans, its area, its ink, and the part of the rectangle
+ * clear of a band in another finish across one end (a diode's cathode band), where markings go.
+ */
 export type TopFace = {
   readonly height: number;
   readonly rect: Rect;
   readonly area: number;
   readonly ink: Ink;
+  readonly clear: Rect;
+};
+
+/** The share of the face's other side a region in another finish must span to count as a band across it. */
+const bandSpan = 0.75;
+
+/**
+ * The part of a top face's rectangle clear of a band in another finish than the face's main one: a band spans most
+ * of the face's other side and lies on one side of its centre, and the clear part stops at its inner edge.
+ */
+const clearOfBands = (
+  rect: Rect,
+  top: ReadonlyArray<{ area: number; corners: ReadonlyArray<readonly [number, number, number]>; triangle: number }>,
+  materials: ReadonlyArray<Material | undefined>,
+): Rect => {
+  const areas = new Map<Material | undefined, number>();
+  for (const face of top) {
+    const material = materials[face.triangle];
+    areas.set(material, (areas.get(material) ?? 0) + face.area);
+  }
+  const main = [...areas.entries()].toSorted((a, b) => b[1] - a[1])[0]?.[0];
+  const other = top.filter((face) => materials[face.triangle] !== main);
+  if (other.length === 0) {
+    return rect;
+  }
+  const project = (axis: Vec2, centre: number): number[] =>
+    other.flatMap((face) => face.corners.map(([x, y]) => x * axis[0] + y * axis[1] - centre));
+  const [cu, cv] = [dot2(rect.centre, rect.u), dot2(rect.centre, rect.v)];
+  const [us, vs] = [project(rect.u, cu), project(rect.v, cv)];
+  let [minU, maxU, minV, maxV] = [-rect.halfU, rect.halfU, -rect.halfV, rect.halfV];
+  /** The clear range along one axis: up to a band across the other, on one side of the centre. */
+  const cut = (along: readonly number[], across: readonly number[], [half, halfAcross]: Vec2): [number, number] => {
+    const [low, high] = [Math.min(...along), Math.max(...along)];
+    if (Math.max(...across) - Math.min(...across) < bandSpan * 2 * halfAcross) {
+      return [-half, half];
+    }
+    if (low > 0) {
+      return [-half, low];
+    }
+    return high < 0 ? [high, half] : [-half, half];
+  };
+  [minU, maxU] = cut(us, vs, [rect.halfU, rect.halfV]);
+  if (minU === -rect.halfU && maxU === rect.halfU) {
+    [minV, maxV] = cut(vs, us, [rect.halfV, rect.halfU]);
+  }
+  const [mu, mv] = [(minU + maxU) / 2, (minV + maxV) / 2];
+  return {
+    centre: [rect.centre[0] + mu * rect.u[0] + mv * rect.v[0], rect.centre[1] + mu * rect.u[1] + mv * rect.v[1]],
+    u: rect.u,
+    v: rect.v,
+    halfU: (maxU - minU) / 2,
+    halfV: (maxV - minV) / 2,
+  };
 };
 
 /** Why a part's model has no top face to mark. */
@@ -381,7 +489,13 @@ export const topFaceOf = (mesh: ModelMesh, up: 1 | -1): TopFace | NoTopFace => {
   for (const face of top) {
     inkArea[materialInk(materials[face.triangle])] += face.area;
   }
-  return { height: highest * up, rect, area, ink: inkArea.dark > inkArea.light ? 'dark' : 'light' };
+  return {
+    height: highest * up,
+    rect,
+    area,
+    ink: inkArea.dark > inkArea.light ? 'dark' : 'light',
+    clear: clearOfBands(rect, top, materials),
+  };
 };
 
 // =============================================================================
@@ -452,16 +566,24 @@ const modelMarksPin1 = (cad: Element | undefined): boolean => {
   return glb === undefined ? stringOf(cad, 'model_step_url') !== undefined : glb.startsWith('tau-models:kicad/');
 };
 
-const dot2 = (a: Vec2, b: Vec2): number => a[0] * b[0] + a[1] * b[1];
+type Fitted = { block: TextBlock; capHeight: number; offset: Vec2 };
+type FitSpace = { width: number; height: number; cap: number; dot?: { reserve: number; side: Vec2 } };
 
 /**
- * The best text setting in a face: the largest cap height over the settings and over placements that keep the text
- * clear of the dot's corner, or `undefined` when no setting reaches {@link minCapHeight}.
+ * The best setting of a text in a face at a least cap height: the largest cap height over placements that keep the
+ * text clear of the dot's corner, or `undefined` when no setting reaches `least`. With `firstFit`, the first setting
+ * (one line before two) that reaches `least` is taken; without it, the largest cap height over all settings.
+ *
+ * @param text - The text to set.
+ * @param space - The face less its margin, the largest cap height and the dot's reserve.
+ * @param rule - The least cap height, and whether the first setting that reaches it is taken.
+ * @returns The setting, its cap height and its offset from the face centre, or `undefined`.
  */
-const fitText = (
+const fitSettings = (
   text: string,
-  { width, height, cap, dot }: { width: number; height: number; cap: number; dot?: { reserve: number; side: Vec2 } },
-): { block: TextBlock; capHeight: number; offset: Vec2 } | undefined => {
+  { width, height, cap, dot }: FitSpace,
+  { least, firstFit }: { least: number; firstFit: boolean },
+): Fitted | undefined => {
   let best: { block: TextBlock; capHeight: number; offset: Vec2 } | undefined;
   for (const lines of textSettings(text)) {
     const block = layoutBlock(lines);
@@ -493,16 +615,46 @@ const fitText = (
     }
     for (const placement of placements) {
       const size = Math.min(cap, placement.limit);
-      if (size >= minCapHeight && placement.clear(size) && (!best || size > best.capHeight + 1e-9)) {
+      if (size >= least && placement.clear(size) && (!best || size > best.capHeight + 1e-9)) {
         best = { block, capHeight: size, offset: placement.offset(size) };
       }
     }
     // A shorter setting is only taken when a longer one does not fit at all.
-    if (best) {
+    if (best && firstFit) {
       break;
     }
   }
   return best;
+};
+
+/**
+ * A text's best setting in a face: the first that reaches {@link preferredCapHeight}, else, shrunk to fit, the one
+ * with the largest cap height that reaches {@link minCapHeight}.
+ *
+ * @param text - The text to set.
+ * @param space - The face less its margin, the largest cap height and the dot's reserve.
+ * @returns The setting, or `undefined` when none reaches {@link minCapHeight}.
+ */
+const fitText = (text: string, space: FitSpace): Fitted | undefined =>
+  fitSettings(text, space, { least: preferredCapHeight, firstFit: true }) ??
+  fitSettings(text, space, { least: minCapHeight, firstFit: false });
+
+/**
+ * The marking text of a face: the whole part number when it fits, else its longest shortened form that fits
+ * ({@link partNumberPrefixes}), else none.
+ *
+ * @param text - The manufacturer's part number to mark.
+ * @param space - The face less its margin, the largest cap height and the dot's reserve.
+ * @returns The setting of the longest text that fits, or `undefined`.
+ */
+const fitPartNumber = (text: string, space: FitSpace): Fitted | undefined => {
+  for (const candidate of [text, ...partNumberPrefixes(text)]) {
+    const fitted = fitText(candidate, space);
+    if (fitted) {
+      return fitted;
+    }
+  }
+  return undefined;
 };
 
 /**
@@ -591,7 +743,7 @@ const markingSubject = (
   pads: readonly Element[],
 ): { text: string; dotWithText: boolean; dotAlways: boolean } => {
   const text = (stringOf(source, 'manufacturer_part_number') ?? '').trim();
-  const dotWithText = !modelMarksPin1(cad);
+  const dotWithText = !modelMarksPin1(cad) && !bandedKinds.has(stringOf(source, 'ftype') ?? '');
   // An IC package (five pads or more) carries a dot even with no text.
   return { text, dotWithText, dotAlways: dotWithText && pads.length >= 5 };
 };
@@ -617,7 +769,7 @@ const planFace = (
     dotAlways: boolean;
   },
 ): MarkingPlan | undefined => {
-  const { rect } = face;
+  const { rect, clear } = face;
   const short = 2 * Math.min(rect.halfU, rect.halfV);
   // The reading axis: the long side of an elongated face, else the axis nearest the part's own X (mirrored below).
   const angle = ((up > 0 ? rotation : 180 - rotation) * Math.PI) / 180;
@@ -634,8 +786,9 @@ const planFace = (
   if (dot2(axis, ownX) < 0) {
     axis = [-axis[0], -axis[1]];
   }
-  const along = (direction: Vec2): number => (Math.abs(dot2(direction, rect.u)) > 0.5 ? rect.halfU : rect.halfV);
-  const pinOffset: Vec2 | undefined = pin ? [pin[0] - rect.centre[0], pin[1] - rect.centre[1]] : undefined;
+  // Text and dot go in the part of the face clear of a band in another finish.
+  const along = (direction: Vec2): number => (Math.abs(dot2(direction, clear.u)) > 0.5 ? clear.halfU : clear.halfV);
+  const pinOffset: Vec2 | undefined = pin ? [pin[0] - clear.centre[0], pin[1] - clear.centre[1]] : undefined;
   // Pin 1 on the reading's left.
   let reading = axis;
   if (pinOffset && dot2(pinOffset, reading) > 0.05 * along(reading)) {
@@ -659,7 +812,7 @@ const planFace = (
   const fitted =
     text === ''
       ? undefined
-      : fitText(text, {
+      : fitPartNumber(text, {
           width,
           height,
           cap: capLimit,
@@ -673,8 +826,8 @@ const planFace = (
   const towardPin = (sign: number, half: number, pinAt: number | undefined): number =>
     sign * clamp(sign * (pinAt ?? half), [half - diameter - dotGap + diameter / 2, half - diameter / 2]);
   const at = (r: number, u: number): Vec2 => [
-    rect.centre[0] + r * reading[0] + u * upward[0],
-    rect.centre[1] + r * reading[1] + u * upward[1],
+    clear.centre[0] + r * reading[0] + u * upward[0],
+    clear.centre[1] + r * reading[1] + u * upward[1],
   ];
   return {
     part,

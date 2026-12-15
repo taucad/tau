@@ -11,7 +11,7 @@ import { createMockKernelRuntime } from '@taucad/runtime-testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { boardMeshOfNode } from '#engine/alignment.js';
-import { textSettings } from '#engine/markings.js';
+import { minCapHeight, partNumberPrefixes, textSettings } from '#engine/markings.js';
 import { tscircuitKernel } from '#tscircuit.kernel.js';
 
 type Element = { readonly type: string } & Record<string, unknown>;
@@ -62,6 +62,12 @@ const parts: readonly Part[] = [
     layer: 'bottom',
     pcbRotation: 45,
   },
+  // Small packages whose part numbers are shrunk to fit or shortened at a natural boundary.
+  { element: 'chip', name: 'U8', footprint: 'sot23_6', manufacturerPartNumber: 'USBLC6-2SC6' },
+  { element: 'chip', name: 'U9', footprint: 'sot23_5', manufacturerPartNumber: 'AP2112K-3.3TRG1' },
+  { element: 'chip', name: 'Q1', footprint: 'sot23', manufacturerPartNumber: 'AO3401A' },
+  { element: 'diode', name: 'D1', footprint: 'sod123', manufacturerPartNumber: 'B5819W' },
+  { element: 'diode', name: 'D2', footprint: 'sod323', manufacturerPartNumber: 'B5819WS' },
   // A connector drawn as a <chip>: its model's KiCad library says it has no marking face, even as a flat placeholder.
   {
     element: 'chip',
@@ -124,6 +130,35 @@ const insideDistance = (polygon: readonly Vec2[], [x, y]: Vec2): number => {
   return distance;
 };
 
+/** A body's top vertices (board frame, within 0.01 mm of its highest) grouped by their primitive's colour. */
+const topByMaterial = (node: Node): Map<string, Vec2[]> => {
+  const all: Array<{ material: string; point: [number, number, number] }> = [];
+  const visit = (current: Node): void => {
+    const m = current.getWorldMatrix();
+    for (const primitive of current.getMesh()?.listPrimitives() ?? []) {
+      const array = primitive.getAttribute('POSITION')!.getArray()!;
+      const material = JSON.stringify(primitive.getMaterial()?.getBaseColorFactor() ?? []);
+      for (let index = 0; index + 2 < array.length; index += 3) {
+        const [x, y, z] = [array[index]!, array[index + 1]!, array[index + 2]!];
+        const sceneX = m[0] * x + m[4] * y + m[8] * z + m[12];
+        const sceneY = m[1] * x + m[5] * y + m[9] * z + m[13];
+        const sceneZ = m[2] * x + m[6] * y + m[10] * z + m[14];
+        all.push({ material, point: [-sceneX * 1000, sceneZ * 1000, sceneY * 1000] });
+      }
+    }
+    for (const child of current.listChildren()) {
+      visit(child);
+    }
+  };
+  visit(node);
+  const top = Math.max(...all.map(({ point }) => point[2]));
+  const groups = new Map<string, Vec2[]>();
+  for (const { material, point } of all.filter((entry) => entry.point[2] >= top - 0.01)) {
+    groups.set(material, [...(groups.get(material) ?? []), [point[0], point[1]]]);
+  }
+  return groups;
+};
+
 type MarkingExtras = {
   part: string;
   text?: string[];
@@ -160,12 +195,13 @@ describe('part markings', () => {
         }),
     );
 
-    // Text on every QFN and SOIC; the SOT-23-5 is too small for its part number; nothing on 0402s.
-    for (const part of ['U1', 'U2', 'U3', 'U4', 'U7']) {
+    // Text on every QFN, SOIC, SOT-23 and SOD-123 package. Nothing where no text of three characters fits at the least
+    // cap height: a chip on an 0402 face, and the SOD-323 beside its cathode band.
+    for (const part of ['U1', 'U2', 'U3', 'U4', 'U5', 'U7', 'U8', 'U9', 'Q1', 'D1']) {
       expect(markingOf(markings.get(part)!).text, part).toBeDefined();
     }
-    expect(markings.get('U5') && markingOf(markings.get('U5')!).text).toBeUndefined();
     expect(markings.has('U6')).toBe(false);
+    expect(markings.has('D2')).toBe(false);
     expect(markings.has('R1')).toBe(false);
     expect(markings.has('J1')).toBe(false);
     expect(nodes.some((node) => node.getName() === 'J1' && node.getMesh())).toBe(true);
@@ -183,6 +219,45 @@ describe('part markings', () => {
         // Inside the face, at least 0.1 mm from its edge.
         expect(insideDistance(face, [x, y]), part).toBeGreaterThanOrEqual(0.1);
       }
+    }
+  }, 120_000);
+
+  it('shrinks small packages to fit, inside the top face less its margin, at the least cap height or more', async () => {
+    const document = await renderBoard({});
+    const nodes = document.getRoot().listNodes();
+    for (const part of ['U5', 'U8', 'U9', 'Q1', 'D1']) {
+      const marking = nodes.find((node) => node.getName() === `${part} marking`)!;
+      const { text, capHeight } = markingOf(marking);
+      expect(text, part).toBeDefined();
+      expect(capHeight!, part).toBeGreaterThanOrEqual(minCapHeight);
+      const bodyPoints = boardPoints(nodes.find((node) => node.getName() === part && node.getMesh())!);
+      const top = Math.max(...bodyPoints.map((point) => point[2]));
+      const face = hull(bodyPoints.filter((point) => point[2] >= top - 0.01).map(([x, y]): Vec2 => [x, y]));
+      // The face's margin for a small package is its least, 0.15 mm.
+      for (const [x, y] of boardPoints(marking)) {
+        expect(insideDistance(face, [x, y]), part).toBeGreaterThanOrEqual(0.15 - 1e-3);
+      }
+    }
+    // Diodes carry a cathode band, never a pin-1 dot, and their text keeps off the band (the top in another finish).
+    const part = 'D1';
+    const marking = nodes.find((node) => node.getName() === `${part} marking`)!;
+    expect(markingOf(marking).pin1, part).toBeUndefined();
+    const polygonArea = (points: readonly Vec2[]) => {
+      let twice = 0;
+      for (const [index, a] of points.entries()) {
+        const b = points[(index + 1) % points.length]!;
+        twice += a[0] * b[1] - a[1] * b[0];
+      }
+      return Math.abs(twice) / 2;
+    };
+    const regions = [...topByMaterial(nodes.find((node) => node.getName() === part && node.getMesh())!).values()]
+      .map((points) => hull(points))
+      .toSorted((a, b) => polygonArea(a) - polygonArea(b));
+    expect(regions.length, part).toBeGreaterThan(1);
+    const band = regions[0]!;
+    expect(polygonArea(band), part).toBeGreaterThan(0.05);
+    for (const [x, y] of boardPoints(marking)) {
+      expect(insideDistance(band, [x, y]), part).toBeLessThan(0);
     }
   }, 120_000);
 
@@ -243,7 +318,7 @@ describe('part markings', () => {
     expect(of('U4').pin1).toBeUndefined();
   }, 120_000);
 
-  it('draws the whole part number, never a reference designator', async () => {
+  it('draws the whole part number or a leading part of it, never a reference designator', async () => {
     const document = await renderBoard({});
     for (const node of document
       .getRoot()
@@ -252,16 +327,35 @@ describe('part markings', () => {
       const { part, text } = markingOf(node);
       const mpn = parts.find((entry) => entry.name === part)!['manufacturerPartNumber'] as string;
       if (text) {
-        expect(textSettings(mpn)).toContainEqual(text);
+        expect([mpn, ...partNumberPrefixes(mpn)].flatMap((candidate) => textSettings(candidate))).toContainEqual(text);
         expect(text.join('')).not.toContain(part);
       }
     }
   }, 120_000);
 
-  it('sets a long part number on two lines, broken after a separator, only when one line does not fit', () => {
+  it('sets a long part number on two lines, broken after a separator', () => {
     expect(textSettings('MCP73831T-2ACI/OT')).toContainEqual(['MCP73831T-2ACI/', 'OT']);
     expect(textSettings('PTS810 SJM')).toContainEqual(['PTS810', 'SJM']);
     expect(textSettings('MPU6050')).toEqual([['MPU6050']]);
+  });
+
+  it('shortens a part number only at a separator or a letter-digit change, longest first', () => {
+    // Before a separator, or at a letter-digit change after four characters; trailing punctuation is dropped.
+    expect(partNumberPrefixes('ABCD12-EF/GH 7')).toEqual(['ABCD12-EF/GH', 'ABCD12-EF', 'ABCD12', 'ABCD']);
+    expect(partNumberPrefixes('XY12.5Z')).toEqual(['XY12.5']);
+    expect(partNumberPrefixes('AB-12')).toEqual([]);
+    // A change in the first four characters is not a boundary.
+    expect(partNumberPrefixes('LM7805')).toEqual([]);
+    expect(partNumberPrefixes('AP2112K-3.3TRG1')).toContain('AP2112K');
+    expect(partNumberPrefixes('USBLC6-2SC6')).toContain('USBLC6');
+    expect(partNumberPrefixes('MCP73831T-2ACI/OT')).toContain('MCP73831T');
+    expect(partNumberPrefixes('B5819WS')).toEqual(['B5819']);
+    // Every shortened form is a leading part of at least three characters, never the whole.
+    for (const text of ['SN74LVC1G08DBVR', 'TPS63020DSJR', 'A-B-C', '1N4148W-7-F']) {
+      for (const prefix of partNumberPrefixes(text)) {
+        expect(text.startsWith(prefix) && prefix !== text && prefix.length >= 3, `${text} ${prefix}`).toBe(true);
+      }
+    }
   });
 
   it('draws no markings when the option is off', async () => {

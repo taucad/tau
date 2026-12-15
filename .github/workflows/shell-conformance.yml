@@ -241,8 +241,19 @@ jobs:
           save-pnpm-store: 'false'
 
       # The runtime searches mandatory deny paths with ripgrep; the hosted image does not always carry it.
+      # Homebrew builds no bottles for Intel macOS, so `brew install ripgrep` there compiles LLVM and Rust
+      # from source and spends the job's hour before a row runs. On Intel the pinned ripgrep is built with
+      # the image's own cargo instead, from its lockfile, in a few minutes.
       - name: Install ripgrep
-        run: command -v rg || brew install ripgrep
+        run: |
+          set -euo pipefail
+          if command -v rg; then exit 0; fi
+          if [ "$(uname -m)" = x86_64 ]; then
+            cargo install --locked ripgrep@14.1.1
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          else
+            brew install ripgrep
+          fi
 
       # node-pty 1.1.0 publishes its macOS `spawn-helper` mode 0644 and its fork path execs it, so every Terminal
       # launch from the checkout fails with `posix_spawnp failed`. The packaged app sets the bit at staging

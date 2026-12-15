@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Artifact } from '@taucad/runtime';
+import { createFieldRender } from '@taucad/field-core';
 import { CadViewer } from '#cad/cad-viewer.jsx';
 
 const graphics = vi.hoisted(() => ({
@@ -32,6 +33,19 @@ vi.mock('#graphics/svg/svg-viewer.jsx', () => ({
 }));
 
 vi.mock('#graphics/three/react/gltf-mesh.jsx', () => ({ GltfMesh: () => null }));
+
+vi.mock('#graphics/three/react/field-mesh.jsx', () => ({ FieldMesh: () => null }));
+
+const fieldArtifact = {
+  mimeType: 'model/vnd.tau.field+json',
+  content: createFieldRender({
+    code: 'fn m_field(p: vec3f) -> f32 { return length(p) - 10.0; }',
+    entries: { field: 'm_field' },
+    uniforms: [],
+    bounds: { min: [-10, -10, -10], max: [10, 10, 10] },
+    part: { id: 'ball', name: 'Ball' },
+  }).content,
+} as unknown as Artifact;
 
 const canvasEvents = (): string[] =>
   (graphics.send.mock.calls as Array<[{ type: string }]>).map(([event]) => event.type);
@@ -86,5 +100,28 @@ describe('CadViewer capability wait', () => {
 
     expect(screen.getByRole('img', { name: 'SVG drawing' })).toBeInTheDocument();
     expect(graphics.send).not.toHaveBeenCalled();
+  });
+
+  it('should draw a field artifact in the canvas on WebGPU', () => {
+    graphics.context = { ...graphics.context, webGpuAvailable: true };
+    graphics.probing = false;
+    render(<CadViewer artifact={fieldArtifact} />);
+
+    expect(screen.getByRole('img', { name: 'Canvas on webgpu' })).toBeInTheDocument();
+  });
+
+  it('should say a field needs WebGPU when the viewer runs on WebGL', () => {
+    graphics.probing = false;
+    render(<CadViewer artifact={fieldArtifact} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('This model draws as a GPU field, which needs WebGPU.');
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+
+  it('should name a media type it cannot draw', () => {
+    graphics.probing = false;
+    render(<CadViewer artifact={{ mimeType: 'model/stl', content: '' } as unknown as Artifact} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('No viewer is available for model/stl.');
   });
 });

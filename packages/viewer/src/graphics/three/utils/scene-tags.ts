@@ -14,6 +14,8 @@ export const sceneTag = {
   gltfSurfacePresentation: 'isGltfSurfacePresentation',
   /** Measurement UI meshes excluded from model raycasting. */
   measurementUi: 'isMeasurementUi',
+  /** A field presenter's proxy box: framed by its bounds, but not geometry to cast shadows, clip or ray-cast. */
+  fieldPresentation: 'isFieldPresentation',
 } as const;
 
 /**

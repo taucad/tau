@@ -622,6 +622,7 @@
     "@rjsf/utils": "6.11.0",
     "@rjsf/validator-ajv8": "6.11.0",
     "@taucad/camera": "workspace:*",
+    "@taucad/field-core": "workspace:*",
     "@taucad/geometry-core": "workspace:*",
     "@taucad/kinematics": "workspace:*",
     "@taucad/parameters": "workspace:*",

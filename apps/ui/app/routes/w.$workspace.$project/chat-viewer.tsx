@@ -1006,17 +1006,20 @@ const ViewerContent = memo(function ({
       return;
     }
     const known = asKnownArtifact(rendering.artifact);
-    if (known) {
-      graphicsActor.send({
-        type: 'updateArtifact',
-        artifact: known,
-        hash: rendering.hash,
-        sourceFile: rendering.sourceRevision?.entry ?? entryPath,
-      });
-      // The viewer presents a new model a moment after it is sent, so the one it may still show is kept beside it.
-      const sent = rendering;
-      sentRenderings.current = [sent, ...sentRenderings.current.filter((held) => held.hash !== sent.hash)].slice(0, 2);
+    if (!known) {
+      // A kind the viewer cannot present clears the pane, which then names it, rather than keeping the last model.
+      graphicsActor.send({ type: 'clearArtifact' });
+      return;
     }
+    graphicsActor.send({
+      type: 'updateArtifact',
+      artifact: known,
+      hash: rendering.hash,
+      sourceFile: rendering.sourceRevision?.entry ?? entryPath,
+    });
+    // The viewer presents a new model a moment after it is sent, so the one it may still show is kept beside it.
+    const sent = rendering;
+    sentRenderings.current = [sent, ...sentRenderings.current.filter((held) => held.hash !== sent.hash)].slice(0, 2);
   }, [rendering, emptyModel, entryPath, graphicsActor]);
 
   // Select individual primitive values so that useSelector's reference equality
@@ -1071,6 +1074,10 @@ const ViewerContent = memo(function ({
   const getPreviewSnapshot = useCallback(() => thumbnails?.snapshot() ?? emptyViewerPreviewSnapshot, [thumbnails]);
   const previews = useSyncExternalStore(subscribePreviews, getPreviewSnapshot, getPreviewSnapshot);
   const presentedArtifact = useOptionalGraphicsSelector((state) => state.context.artifact, undefined);
+  const unpresentableArtifact = useMemo(
+    () => (artifact && !asKnownArtifact(artifact) ? artifact : undefined),
+    [artifact],
+  );
   const presentedArtifactKey = useOptionalGraphicsSelector((state) => state.context.artifactKey, undefined);
   const presentedSourceFile = useOptionalGraphicsSelector((state) => state.context.artifactSourceFile, undefined);
   const presentedKey = useOptionalGraphicsSelector((state) => state.context.gltfPresentation.presentedKey, undefined);
@@ -1278,7 +1285,7 @@ const ViewerContent = memo(function ({
               enableLines={enableLines}
               enableMatcap={enableMatcap}
               upDirection={upDirection}
-              artifact={artifact ? presentedArtifact : undefined}
+              artifact={unpresentableArtifact ?? (artifact ? presentedArtifact : undefined)}
               artifactHash={presentedArtifactKey}
               sourceFile={presentedSourceFile}
               // Keep R3F on default offsetX/Y compute; eventPrefix='client'

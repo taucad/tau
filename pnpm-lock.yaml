@@ -8613,6 +8613,9 @@ importers:
       '@taucad/camera':
         specifier: workspace:*
         version: link:../camera
+      '@taucad/field-core':
+        specifier: workspace:*
+        version: link:../core/field
       '@taucad/geometry-core':
         specifier: workspace:*
         version: link:../core/geometry

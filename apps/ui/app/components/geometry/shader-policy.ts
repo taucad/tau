@@ -181,6 +181,16 @@ export const shaderSites = [
     risks: ['camera', 'depth', 'clipping', 'lifecycle'],
   },
   {
+    // Raw WGSL by design (graphics policy: project-authored field modules are a separate class, not an escape hatch).
+    // The module text is the project's content; the generated glue and the node graph around it are this site.
+    id: 'field-presenter',
+    helpers: ['packages/viewer/src/graphics/three/materials/field-trace.ts'],
+    modules: ['packages/viewer/src/graphics/three/materials/field-presenter.node.ts'],
+    authoring: ['tsl', 'field-module'],
+    backends: ['webgpu'],
+    risks: ['camera', 'depth', 'custom-position', 'lifecycle', 'upstream-drift'],
+  },
+  {
     id: 'metal-morph-loader',
     modules: [
       'apps/ui/app/components/geometry/loader/metal-morph-material.node.ts',
@@ -231,6 +241,32 @@ const evidence = (unit: string, semantic: string, generatedSource = `${unit}::${
 
 /** Evidence names are checked against real test source by shader-policy.test.ts. */
 export const shaderEvidence = {
+  'field-presenter': {
+    reference: [
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',
+    ],
+    'generated-source': [
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should call tau_trace once and the field from two call sites, with hits assigned at function scope',
+      'packages/viewer/src/graphics/three/materials/field-trace.test.ts::should thread textures, the clock and the slots through every field call',
+    ],
+    'real-compile': [
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw a textured, clocked module and share each texture until its last user goes',
+    ],
+    pixels: [
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',
+    ],
+    // WebGPU only: the two projections are the differential the one shader must hold (it picks the ray at run time).
+    'backend-differential': [
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',
+    ],
+    'depth-clipping': [
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',
+    ],
+    lifecycle: [
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should adopt an equal module hash and write new values without a shader module or pipeline',
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw a textured, clocked module and share each texture until its last user goes',
+    ],
+  },
   'viewport-control-history': {
     reference: [
       'packages/viewer/src/graphics/three/controls/viewport-gizmo-cube.browser.test.ts::should return the 5K section picker to identical pixels and picks after camera round trips: %s',

@@ -50,12 +50,13 @@ import {
   ImmutableRevisionTree,
   revisionId,
 } from '@taucad/revisions/algorithms';
-import { createIsomorphicGitRevisionPort } from '@taucad/revisions';
+import { createIsomorphicGitRevisionPort, revisionBranchName } from '@taucad/revisions';
 import type { Checkout, RevisionCaptureIdentity } from '@taucad/revisions';
 import { createRevisionActors, revisionTreeId } from '@taucad/revisions/revision-effects';
 import type { RevisionActors, RevisionFileSystem } from '@taucad/revisions/revision-effects';
 import { createActor } from 'xstate';
 import { projectToManifest, serializeProjectManifest } from '@taucad/project-core';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import { randomUuid } from '@taucad/utils/id';
 import { instrumentWrites, versionedInRoot } from '#filesystem-testing/instrumented-writes.js';
@@ -289,11 +290,11 @@ const checkoutMaterializer = (projectId: string) => {
     },
   });
   const place: Checkout = {
-    id: `checkout-${projectId}`,
+    id: checkoutIdSchema.parse('live'),
     projectId,
     root: `/projects/${projectId}`,
     kind: 'live',
-    branch: 'main',
+    branch: revisionBranchName('main'),
     baseRevisionId: undefined,
   };
   return async (target: ImmutableRevisionTree, before: ImmutableRevisionTree): Promise<number> => {

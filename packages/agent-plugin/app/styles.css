@@ -3,6 +3,8 @@
 @import '@taucad/ui/styles/tokens.css';
 /* The Tau app's base layer: token borders, focus rings, selection and thin scrollbars (viewer parity V1). */
 @import '@taucad/ui/styles/base.css';
+/* The shared scroll fades: the pane tab strips and every `scroll-shadows-*` surface draw them as the app does. */
+@import '@taucad/ui/styles/scroll-shadows.css';
 @import 'dockview-react/dist/styles/dockview.css';
 @import '@taucad/workbench-panes/styles/panes.css';
 

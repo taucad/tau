@@ -307,7 +307,7 @@ export function ChatQuestionQueue({
             data-scroll-rest='start'
             // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable list must be keyboard reachable (WCAG 2.1.1)
             tabIndex={0}
-            className='flex max-h-[min(22rem,45cqh)] scroll-shadows-y flex-col divide-y overflow-y-auto overscroll-contain border-t bg-background px-2 pb-2 focus-visible:focus-outline'
+            className='flex max-h-[min(22rem,45cqh)] flex-col divide-y scroll-shadows-y overflow-y-auto overscroll-contain border-t bg-background px-2 pb-2 focus-visible:focus-outline'
           >
             {offScreenWaiting.map((ask) => (
               <li key={ask.id}>

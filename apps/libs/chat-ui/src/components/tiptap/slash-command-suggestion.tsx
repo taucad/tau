@@ -333,7 +333,7 @@ export const SlashCommandDropdown = memo(function SlashCommandDropdown({
         data-testid='slash-command-dropdown'
       >
         <div
-          className='flex min-h-0 scroll-shadows-y flex-col gap-0.5 overflow-x-hidden overflow-y-auto'
+          className='flex min-h-0 flex-col gap-0.5 scroll-shadows-y overflow-x-hidden overflow-y-auto'
           data-testid='slash-command-scroll-area'
         >
           {items.length === 0 ? (

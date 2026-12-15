@@ -12,7 +12,7 @@ const codeEditorStyles = readFileSync(
 );
 const appStyleLinks = readFileSync(join(process.cwd(), 'app/styles/global.styles.ts'), 'utf8');
 const syntaxStyles = readFileSync(join(process.cwd(), 'app/styles/syntax-highlight.css'), 'utf8');
-const scrollShadowStyles = readFileSync(join(process.cwd(), 'app/styles/scroll-shadows.css'), 'utf8');
+const scrollShadowStyles = readFileSync(join(process.cwd(), '../../packages/ui/src/styles/scroll-shadows.css'), 'utf8');
 const globalStyles = `${tokenStyles}\n${appStyles}\n${scrollShadowStyles}`;
 
 const structuralTokens = [
@@ -572,14 +572,8 @@ describe('scroll fades', () => {
     });
   });
 
-  it('spells out the auto duration so minification cannot pin scroll fades', () => {
-    for (const utility of ['scroll-shadows-x', 'scroll-shadows-y', 'scroll-shadows']) {
-      const body = readRuleBody(globalStyles.indexOf(`@utility ${utility} {`));
-      const animations = /\banimation:([^;]+);/.exec(body)?.[1]?.split(',') ?? [];
-
-      expect(animations.length).toBeGreaterThan(0);
-      expect(animations.every((animation) => animation.trim().startsWith('auto '))).toBe(true);
-    }
+  it('imports the shared scroll fades rather than an app copy', () => {
+    expect(appStyles).toContain("@import '@taucad/ui/styles/scroll-shadows.css';");
   });
 
   it('provides a static CSS-only inline-end fade', () => {

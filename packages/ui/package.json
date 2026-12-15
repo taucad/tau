@@ -140,6 +140,10 @@
       "types": "./src/styles/base.css.d.ts",
       "default": "./src/styles/base.css"
     },
+    "./styles/scroll-shadows.css": {
+      "types": "./src/styles/scroll-shadows.css.d.ts",
+      "default": "./src/styles/scroll-shadows.css"
+    },
     "./styles/tokens.css": {
       "types": "./src/styles/tokens.css.d.ts",
       "default": "./src/styles/tokens.css"
@@ -646,6 +650,10 @@
       "./styles/base.css": {
         "types": "./dist/styles/base.css.d.ts",
         "default": "./dist/styles/base.css"
+      },
+      "./styles/scroll-shadows.css": {
+        "types": "./dist/styles/scroll-shadows.css.d.ts",
+        "default": "./dist/styles/scroll-shadows.css"
       },
       "./styles/tokens.css": {
         "types": "./dist/styles/tokens.css.d.ts",

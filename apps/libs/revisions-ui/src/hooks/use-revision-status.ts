@@ -24,7 +24,6 @@ import type {
   RevisionDiffEntry,
   RevisionDivergence,
   RevisionGraph,
-  RevisionRow,
   RevisionStatusProjection,
   RevisionTag,
 } from '@taucad/revisions';
@@ -52,6 +51,8 @@ import type {
 import type { RevisionClient, RevisionCredentialSource, RevisionSessionUser } from '#types/revision-client.types.js';
 import { revisionClients } from '#services/revision-client-registry.js';
 import { parseRevisionStatusFrame } from '#lib/revision-status-frame.js';
+import { parseRevisionRows } from '#lib/revision-row-frame.js';
+import type { RevisionRowFrame } from '#lib/revision-row-frame.js';
 import type { RevisionStatusFrame } from '#lib/revision-status-frame.js';
 import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
@@ -149,6 +150,10 @@ class RevisionConnectionError extends Error {
   }
 }
 
+/** A graph read's answer with its rows' ids as text, as JSON carries it. */
+type RevisionGraphFrame = Omit<RevisionGraph, 'rows'> &
+  Readonly<{ rows: ReadonlyArray<RevisionRowFrame & Readonly<{ line: string; branch: string | undefined }>> }>;
+
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -157,9 +162,9 @@ const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
  * branch a name and a head, every row an entry id and the line it is on.
  *
  * @param value - What the host's `graph` answered.
- * @returns Whether it is a {@link RevisionGraph}.
+ * @returns Whether it is a {@link RevisionGraph} with its ids still text, for {@link parseRevisionRows} to parse.
  */
-export const isRevisionGraph = (value: unknown): value is RevisionGraph =>
+export const isRevisionGraph = (value: unknown): value is RevisionGraphFrame =>
   isObject(value) &&
   Array.isArray(value['branches']) &&
   value['branches'].every(
@@ -795,13 +800,22 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
         return unsubscribe;
       },
       subscribeToasts: (listener) => toasts.subscribe(listener),
-      log: async (request) =>
-        (await ask({
+      log: async (request) => {
+        const value = await ask({
           command: 'log',
           ...(request?.branch === undefined ? {} : { branch: request.branch }),
           ...(request?.limit === undefined ? {} : { limit: request.limit }),
           ...(request?.from === undefined ? {} : { from: request.from }),
-        })) as unknown as readonly RevisionRow[],
+        });
+        if (!Array.isArray(value)) {
+          throw Object.assign(new Error('The host answered a history read with something else.'), {
+            code: 'INVALID_REVISION_RESPONSE',
+          });
+        }
+        /* Each row's ids are parsed on their own: a refused field reads as none, and only a row whose own revision id
+         * is refused is set aside (ID3). */
+        return parseRevisionRows(value as unknown as readonly RevisionRowFrame[]);
+      },
       graph: async (request) => {
         const value = await ask({
           command: 'graph',
@@ -813,7 +827,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
             code: 'INVALID_REVISION_RESPONSE',
           });
         }
-        return value;
+        return { branches: value.branches, rows: parseRevisionRows(value.rows) };
       },
       divergence: async (head, base) =>
         (await ask({ command: 'divergence', head, base })) as unknown as RevisionDivergence,

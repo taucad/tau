@@ -66,10 +66,22 @@ const vitestTimeout = 600_000;
  */
 const runVitest = async (
   vitest: string,
-  { config, cwd, env }: { readonly config: string; readonly cwd: string; readonly env: NodeJS.ProcessEnv },
+  {
+    config,
+    cwd,
+    env,
+  }: {
+    readonly config: string;
+    readonly cwd: string;
+    readonly env: NodeJS.ProcessEnv;
+  },
 ): Promise<{ readonly output: string; readonly status: number | undefined }> =>
   new Promise((resolve) => {
-    const child = spawn(vitest, ['run', '--config', config], { cwd, env, timeout: vitestTimeout });
+    const child = spawn(vitest, ['run', '--config', config], {
+      cwd,
+      env,
+      timeout: vitestTimeout,
+    });
     let stdout = '';
     let stderr = '';
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
@@ -79,7 +91,10 @@ const runVitest = async (
       stderr += chunk;
     });
     child.on('error', (error) => {
-      resolve({ output: `${stdout}${stderr}${String(error)}`, status: undefined });
+      resolve({
+        output: `${stdout}${stderr}${String(error)}`,
+        status: undefined,
+      });
     });
     child.on('close', (status) => {
       resolve({ output: `${stdout}${stderr}`, status: status ?? undefined });
@@ -88,9 +103,11 @@ const runVitest = async (
 
 /**
  * Runs one machine mutant: the mutated copy lives in its own cache directory with its package-internal
- * `#…` imports made absolute, and a generated Vitest config aliases the original module to it (S6). The
- * config keeps Vite's and Vitest's cache in that directory too, so mutants that run at once share no
- * files. The mutant is caught when the owner's test fails.
+ * `#…` imports made absolute, and a generated Vitest config aliases the original module to it (S6). That
+ * config is the package's own `vitest.config.ts` through `mutantConfig`, so a mutant and its control
+ * run under the settings of the package's test lane (its `execArgv`, pool, fake timers), without
+ * retries. It keeps Vite's and Vitest's cache in that directory too, so mutants that run at once share
+ * no files. The mutant is caught when the owner's test fails.
  */
 const runMachineMutant = async (
   context: FormalContext,
@@ -99,7 +116,12 @@ const runMachineMutant = async (
     mutant,
     mutated,
     slots,
-  }: { readonly projectRoot: string; readonly mutant: Mutant; readonly mutated: string; readonly slots: Slots },
+  }: {
+    readonly projectRoot: string;
+    readonly mutant: Mutant;
+    readonly mutated: string;
+    readonly slots: Slots;
+  },
 ): Promise<MutantResult> => {
   const work = mkdtempSync(path.join(cacheDirectory(context), `mutant-${mutant.id}-`));
   try {
@@ -116,14 +138,15 @@ const runMachineMutant = async (
     writeFileSync(
       config,
       [
-        "import { defineConfig } from 'vitest/config';",
         "import { nxViteTsPaths } from '@nx/vite/plugins/nx-tsconfig-paths.plugin';",
-        'export default defineConfig({',
+        `import { mutantConfig } from ${JSON.stringify(path.join(context.root, 'tools/formal/src/mutant-config.ts'))};`,
+        `import base from ${JSON.stringify(path.join(projectRoot, 'vitest.config.ts'))};`,
+        'export default mutantConfig(base, {',
         `  root: ${JSON.stringify(projectRoot)},`,
         `  cacheDir: ${JSON.stringify(path.join(work, 'vite'))},`,
+        `  test: ${JSON.stringify(mutant.test)},`,
+        `  alias: { find: ${alias.toString()}, replacement: ${JSON.stringify(copy)} },`,
         '  plugins: [nxViteTsPaths()],',
-        `  resolve: { alias: [{ find: ${alias.toString()}, replacement: ${JSON.stringify(copy)} }] },`,
-        `  test: { environment: 'node', include: [${JSON.stringify(mutant.test)}] },`,
         '});',
         '',
       ].join('\n'),
@@ -165,7 +188,11 @@ const failingBaselines = async (
     projectRoot,
     mutants,
     slots,
-  }: { readonly projectRoot: string; readonly mutants: readonly Mutant[]; readonly slots: Slots },
+  }: {
+    readonly projectRoot: string;
+    readonly mutants: readonly Mutant[];
+    readonly slots: Slots;
+  },
 ): Promise<Map<string, string | undefined>> => {
   const controls = [...new Map(mutants.filter((mutant) => mutant.test).map((mutant) => [baselineKey(mutant), mutant]))];
   const verdicts = await Promise.all(
@@ -243,12 +270,23 @@ export const runMutants = async (
     ),
   );
   const failing = await Promise.all(
-    files.map(async (mutants) => failingBaselines(context, { projectRoot: options.projectRoot, mutants, slots })),
+    files.map(async (mutants) =>
+      failingBaselines(context, {
+        projectRoot: options.projectRoot,
+        mutants,
+        slots,
+      }),
+    ),
   );
   const planned = files.flatMap((mutants, file) =>
-    mutants.map((mutant) => ({ mutant, controls: failing[file] ?? new Map<string, string | undefined>() })),
+    mutants.map((mutant) => ({
+      mutant,
+      controls: failing[file] ?? new Map<string, string | undefined>(),
+    })),
   );
-  const done: Array<MutantResult | undefined> = Array.from({ length: planned.length });
+  const done: Array<MutantResult | undefined> = Array.from({
+    length: planned.length,
+  });
   let logged = 0;
   const logReady = (): void => {
     while (logged < planned.length) {
@@ -275,11 +313,22 @@ export const runMutants = async (
                 .join(': '),
             }
           : mutant.test
-            ? await runMachineMutant(context, { projectRoot: options.projectRoot, mutant, mutated, slots })
-            : ((await options.lean?.(mutant, mutated, slots)) ?? { id: mutant.id, verdict: 'stale' });
+            ? await runMachineMutant(context, {
+                projectRoot: options.projectRoot,
+                mutant,
+                mutated,
+                slots,
+              })
+            : ((await options.lean?.(mutant, mutated, slots)) ?? {
+                id: mutant.id,
+                verdict: 'stale',
+              });
     done[index] = result;
     logReady();
     return result;
   });
-  return { results, failures: results.filter((result) => result.verdict !== 'caught').length };
+  return {
+    results,
+    failures: results.filter((result) => result.verdict !== 'caught').length,
+  };
 };

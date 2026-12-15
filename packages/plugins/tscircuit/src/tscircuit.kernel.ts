@@ -166,6 +166,10 @@ const boardViewOptionsSchema = z.object({
       description: "Solder on placed parts' pads (assembled, the default), or the bare board's finish on every pad.",
       'x-tau-labels': { assembled: 'Assembled', bare: 'Bare board' },
     }),
+  solder: z.boolean().optional().meta({
+    title: 'Solder',
+    description: "Solder joints on placed parts' pads; a bare board has none.",
+  }),
 });
 
 type BoardViewOptions = z.output<typeof boardViewOptionsSchema>;
@@ -848,7 +852,15 @@ const presentBoard = async (
       .listMeshes()
       .flatMap((mesh) => mesh.listPrimitives());
   const partPrimitives = includeEdges ? primitivesOf() : [];
-  const board = await buildPresentationBoard(document, circuitJson, options);
+  // Solder joints read the placed parts' metal; with solder off nothing is read.
+  const board = await buildPresentationBoard(document, circuitJson, {
+    ...options,
+    // Each placed part's metal in the board frame, by `pcb_component_id` (`partMetal`).
+    parts: async () => {
+      const { partMetal } = await import('#engine/alignment.js');
+      return { meshOf: partMetal(partNodesOf(document).byId, circuitJson) };
+    },
+  });
   if (board && scene) {
     scene.addChild(board);
   }
@@ -864,7 +876,7 @@ const applyGlbConvention = async (
   { coordinateSystem, unit }: GlbConvention,
   {
     circuitJson,
-    options: { finish, assembly },
+    options: { finish, assembly, solder },
     includeEdges,
     appearances,
   }: {
@@ -880,7 +892,12 @@ const applyGlbConvention = async (
   const scene = root.getDefaultScene() ?? root.listScenes()[0];
   // Converter part bodies only: the presentation board below is built afterwards.
   markClosedMeshesSingleSided(document);
-  await presentBoard(document, scene, { circuitJson, options: { finish, assembly }, includeEdges, appearances });
+  await presentBoard(document, scene, {
+    circuitJson,
+    options: { finish, assembly, solder },
+    includeEdges,
+    appearances,
+  });
   if (!scene) {
     return glb;
   }
@@ -1489,7 +1506,8 @@ export const tscircuitKernel = defineKernel({
   // 1.9: a part the converter draws no body for gets the generic body or a placeholder, with a warning.
   // 1.10: KiCad models sit in their footprint's frame, every model names its origin, and a KiCad or downloaded model
   // that misses its part's copper gets the placeholder body with a `model-misaligned` warning.
-  version: `1.12.0+kicad.${kicadPackVersion}`,
+  // 1.13: the mask over copper is bevelled, and an assembled board's populated pads carry solder joints (`solder`).
+  version: `1.13.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {
@@ -1826,13 +1844,14 @@ export const tscircuitKernel = defineKernel({
     switch (input.exportId) {
       case 'board': {
         const { options, content: exportContent } = input;
-        const { coordinateSystem, unit, finish, assembly } = options;
+        const { coordinateSystem, unit, finish, assembly, solder } = options;
         const { content, issues: glbIssues } = await circuitJsonToGlb(
           circuitJson,
           { coordinateSystem, unit },
           {
             finish,
             assembly,
+            solder,
             includeEdges: exportContent?.includeEdges === true,
             sources: { acquire: context.acquire, runtime },
           },

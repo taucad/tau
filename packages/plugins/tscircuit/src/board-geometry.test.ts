@@ -1,10 +1,12 @@
 /* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names are snake_case. */
 import { Document } from '@gltf-transform/core';
 import type { ExtensionProperty } from '@gltf-transform/core';
-import { describe, expect, it } from 'vitest';
+import { getManifoldModule } from '@tscircuit/manifold-2d';
+import { describe, expect, it, vi } from 'vitest';
 
 import { buildPresentationBoard } from '#board-geometry.js';
 import type { BoardPresentationOptions } from '#board-geometry.js';
+import type { BoardMesh } from '#engine/alignment.js';
 
 /** A 20 x 10 mm board: one top pad with a trace, a plated hole, a mounting hole and silkscreen text. */
 const circuitJson: Array<{ type: string } & Record<string, unknown>> = [
@@ -53,6 +55,33 @@ const boundsOf = (document: Document, name: string): Bounds | undefined => {
 };
 
 /**
+ * A layer's triangles in the converter frame, three corners of three coordinates each, whether the primitive is
+ * indexed (relief surfaces) or not (slabs).
+ * @param document - The built board.
+ * @param name - The layer.
+ * @returns Flat corner coordinates, nine per triangle.
+ */
+const trianglesOf = (document: Document, name: string): Float32Array => {
+  const positions = layerPositions(document, name)?.getArray();
+  if (!positions) {
+    return new Float32Array();
+  }
+  const indices = document
+    .getRoot()
+    .listAccessors()
+    .find((accessor) => accessor.getName() === `${name}-index`)
+    ?.getArray();
+  if (!indices) {
+    return positions as Float32Array;
+  }
+  const corners = new Float32Array(indices.length * 3);
+  for (const [corner, vertex] of indices.entries()) {
+    corners.set(positions.subarray(vertex * 3, vertex * 3 + 3), corner * 3);
+  }
+  return corners;
+};
+
+/**
  * Whether a layer's flat faces cover the PCB point (x, y), in the converter frame (scene X = -pcb.x, Z = pcb.y).
  * @param document - The built board.
  * @param name - The layer.
@@ -60,10 +89,7 @@ const boundsOf = (document: Document, name: string): Bounds | undefined => {
  * @returns `true` when a top or bottom face of the layer lies over the point.
  */
 const covers = (document: Document, name: string, point: { x: number; y: number }): boolean => {
-  const positions = layerPositions(document, name)?.getArray();
-  if (!positions) {
-    return false;
-  }
+  const positions = trianglesOf(document, name);
   const px = -point.x;
   const pz = point.y;
   for (let offset = 0; offset < positions.length; offset += 9) {
@@ -79,6 +105,33 @@ const covers = (document: Document, name: string, point: { x: number; y: number 
     }
   }
   return false;
+};
+
+/**
+ * The highest point of a layer's surface over a board point, interpolated on its triangles; 0 off it.
+ * @param document - The built board.
+ * @param name - The layer.
+ * @param point - The board point.
+ * @returns The scene height (Y) there.
+ */
+const surfaceHeightAt = (document: Document, name: string, { x, y }: { x: number; y: number }): number => {
+  const corners = trianglesOf(document, name);
+  let height = Number.NEGATIVE_INFINITY;
+  for (let offset = 0; offset < corners.length; offset += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = [...corners.subarray(offset, offset + 9)] as number[];
+    // Board frame: x = -scene x, y = scene z.
+    const [pax, pay, pbx, pby, pcx, pcy] = [-ax!, az!, -bx!, bz!, -cx!, cz!];
+    const area = (pbx - pax) * (pcy - pay) - (pby - pay) * (pcx - pax);
+    if (Math.abs(area) < 1e-12) {
+      continue;
+    }
+    const u = ((pbx - x) * (pcy - y) - (pby - y) * (pcx - x)) / area;
+    const v = ((pcx - x) * (pay - y) - (pcy - y) * (pax - x)) / area;
+    if (u >= -1e-9 && v >= -1e-9 && u + v <= 1 + 1e-9) {
+      height = Math.max(height, u * ay! + v * by! + (1 - u - v) * cy!);
+    }
+  }
+  return Number.isFinite(height) ? height : 0;
 };
 
 const materialNamed = (document: Document, name: string) =>
@@ -395,62 +448,244 @@ describe('buildPresentationBoard', () => {
   });
 
   describe('assembled board', () => {
-    /** A placed part (U1, with a model) on two pads, and an unpopulated footprint (J1) on two pads and a hole. */
+    /**
+     * Placed parts and an unpopulated footprint on a 20 x 10 mm board, 1.6 mm thick (copper top at z = 0.835):
+     *
+     * - C1, an 0805 chip: two pads, the left with a paste aperture, and two metal end caps 0.6 mm tall;
+     * - U1, one gull-wing lead: a 0.15 mm foot on a longer pad, its leg rising at the heel;
+     * - T1, a through-hole lead in a plated hole, protruding from both sides;
+     * - J1, a footprint with no model: one pad.
+     */
     const assembly: Array<{ type: string } & Record<string, unknown>> = [
       circuitJson[0]!,
-      { type: 'pcb_component', pcb_component_id: 'u1', center: { x: -5, y: 0 }, layer: 'top' },
-      { type: 'pcb_component', pcb_component_id: 'j1', center: { x: 5, y: 0 }, layer: 'top' },
+      ...['c1', 'u1', 't1', 'j1'].flatMap((id) => [
+        { type: 'pcb_component', pcb_component_id: id, layer: 'top' },
+        {
+          type: 'cad_component',
+          cad_component_id: `cad_${id}`,
+          pcb_component_id: id,
+          position: { x: 0, y: 0, z: 0.8 },
+          ...(id === 'j1' ? {} : { model_glb_url: `https://example.test/${id}.glb` }),
+        },
+      ]),
+      ...[-5.9125, -4.0875].map((x, index) => ({
+        type: 'pcb_smtpad',
+        pcb_smtpad_id: `c1_${index}`,
+        pcb_component_id: 'c1',
+        shape: 'rect',
+        layer: 'top',
+        x,
+        y: 0,
+        width: 1.025,
+        height: 1.4,
+      })),
       {
-        type: 'cad_component',
-        cad_component_id: 'cad_u1',
-        pcb_component_id: 'u1',
-        position: { x: -5, y: 0, z: 0.8 },
-        model_glb_url: 'https://example.test/u1.glb',
+        type: 'pcb_solder_paste',
+        pcb_smtpad_id: 'c1_0',
+        shape: 'rect',
+        layer: 'top',
+        x: -5.9125,
+        y: 0,
+        width: 0.9,
+        height: 1.25,
       },
-      { type: 'cad_component', cad_component_id: 'cad_j1', pcb_component_id: 'j1', position: { x: 5, y: 0, z: 0.8 } },
-      { type: 'pcb_smtpad', pcb_component_id: 'u1', shape: 'rect', layer: 'top', x: -6, y: 0, width: 1, height: 1 },
-      { type: 'pcb_smtpad', pcb_component_id: 'u1', shape: 'rect', layer: 'top', x: -4, y: 0, width: 1, height: 1 },
-      { type: 'pcb_smtpad', pcb_component_id: 'j1', shape: 'rect', layer: 'top', x: 4, y: 0, width: 1, height: 1 },
+      { type: 'pcb_smtpad', pcb_component_id: 'u1', shape: 'rect', layer: 'top', x: 5, y: 0, width: 1.5, height: 0.6 },
+      { type: 'pcb_smtpad', pcb_component_id: 'j1', shape: 'rect', layer: 'top', x: 0, y: 3, width: 1, height: 1 },
       {
         type: 'pcb_plated_hole',
-        pcb_component_id: 'j1',
+        pcb_component_id: 't1',
         shape: 'circle',
-        x: 6,
-        y: 0,
+        x: 0,
+        y: -3,
         hole_diameter: 0.8,
         outer_diameter: 1.6,
         layers: ['top', 'bottom'],
       },
     ];
+    /** A box's eight corners and twelve triangles, appended to a board-frame mesh. */
+    const box = (mesh: { positions: number[]; triangles: number[] }, min: number[], max: number[]): void => {
+      const base = mesh.positions.length / 3;
+      for (let corner = 0; corner < 8; corner++) {
+        // Bit 0 of the corner picks x, bit 1 y, bit 2 z.
+        const [ix, iy, iz] = [corner % 2, Math.floor(corner / 2) % 2, Math.floor(corner / 4) % 2];
+        mesh.positions.push(ix ? max[0]! : min[0]!, iy ? max[1]! : min[1]!, iz ? max[2]! : min[2]!);
+      }
+      for (const face of [
+        [0, 1, 3, 2],
+        [4, 6, 7, 5],
+        [0, 4, 5, 1],
+        [2, 3, 7, 6],
+        [0, 2, 6, 4],
+        [1, 5, 7, 3],
+      ]) {
+        const [a, b, c, d] = face.map((corner) => base + corner) as [number, number, number, number];
+        mesh.triangles.push(a, b, c, a, c, d);
+      }
+    };
+    const partMeshes = new Map<string, BoardMesh>(
+      Object.entries({
+        // End caps: 0.4 mm long, 1.25 mm wide, 0.6 mm tall, the outer face 0.425 mm short of the pad's outer edge.
+        c1: [
+          [
+            [-6, -0.625, 0.8],
+            [-5.6, 0.625, 1.4],
+          ],
+          [
+            [-4.4, -0.625, 0.8],
+            [-4, 0.625, 1.4],
+          ],
+        ],
+        // The foot (0.15 mm thick) and the leg rising from its heel; the pad runs 0.2 mm past the heel and 0.35 mm
+        // past the toe.
+        u1: [
+          [
+            [4.6, -0.2, 0.8],
+            [5.4, 0.2, 0.95],
+          ],
+          [
+            [4.45, -0.2, 0.85],
+            [4.6, 0.2, 1.6],
+          ],
+        ],
+        t1: [
+          [
+            [-0.25, -3.25, -2.5],
+            [0.25, -2.75, 3],
+          ],
+        ],
+      }).map(([id, boxes]) => {
+        const mesh = { positions: [] as number[], triangles: [] as number[] };
+        for (const [min, max] of boxes) {
+          box(mesh, min!, max!);
+        }
+        return [id, { positions: Float64Array.from(mesh.positions), triangles: Uint32Array.from(mesh.triangles) }];
+      }),
+    );
+    const meshOf = vi.fn((id: string) => partMeshes.get(id));
     const build = async (options?: BoardPresentationOptions): Promise<Document> => {
       const document = new Document();
-      await buildPresentationBoard(document, assembly, options);
+      await buildPresentationBoard(document, assembly, { ...options, parts: async () => ({ meshOf }) });
       return document;
     };
+    const copperTop = 0.835;
 
-    it('should put solder on the pads of a placed part and the finish on unpopulated pads', async () => {
+    /** The solder's top surface heights above the copper, in the board frame: one entry per vertex. */
+    const solderVertices = (document: Document, side: 'top' | 'bottom' = 'top') => {
+      const positions = layerPositions(document, `${side}-solder`)!.getArray()!;
+      const sign = side === 'top' ? 1 : -1;
+      return Array.from({ length: positions.length / 3 }, (_, vertex) => ({
+        x: -positions[vertex * 3]!,
+        y: positions[vertex * 3 + 2]!,
+        h: sign * positions[vertex * 3 + 1]! - copperTop,
+      }));
+    };
+
+    const solderHeightAt = (document: Document, x: number, y: number): number =>
+      surfaceHeightAt(document, 'top-solder', { x, y }) - copperTop;
+
+    /** Volume of the top solder over a pad's plan bounds: each face's plan area times its mean height. */
+    const solderVolumeOver = (document: Document, bounds: { x0: number; x1: number; y0: number; y1: number }) => {
+      const corners = trianglesOf(document, 'top-solder');
+      let volume = 0;
+      for (let offset = 0; offset < corners.length; offset += 9) {
+        const [ax, ay, az, bx, by, bz, cx, cy, cz] = [...corners.subarray(offset, offset + 9)];
+        const [pax, pay, pbx, pby, pcx, pcy] = [-ax!, az!, -bx!, bz!, -cx!, cz!];
+        const [mx, my] = [(pax + pbx + pcx) / 3, (pay + pby + pcy) / 3];
+        if (mx < bounds.x0 || mx > bounds.x1 || my < bounds.y0 || my > bounds.y1) {
+          continue;
+        }
+        const area = ((pbx - pax) * (pcy - pay) - (pby - pay) * (pcx - pax)) / 2;
+        volume += (area * (ay! + by! + cy! - 3 * copperTop)) / 3;
+      }
+      return volume;
+    };
+
+    it('should wet each populated pad with its paste volume after reflow, within 10 %', async () => {
+      const document = await build();
+
+      const pads = [
+        // The paste aperture: 0.9 x 1.25 mm, through a 0.12 mm stencil, half of it metal after reflow.
+        { bounds: { x0: -6.5, x1: -5.35, y0: -0.75, y1: 0.75 }, paste: 0.9 * 1.25 * 0.12 * 0.5 },
+        // No aperture: the pad less 10 %.
+        { bounds: { x0: -4.65, x1: -3.5, y0: -0.75, y1: 0.75 }, paste: 1.025 * 1.4 * 0.9 * 0.12 * 0.5 },
+        { bounds: { x0: 4.2, x1: 5.8, y0: -0.35, y1: 0.35 }, paste: 1.5 * 0.6 * 0.9 * 0.12 * 0.5 },
+      ];
+      for (const { bounds, paste } of pads) {
+        expect(Math.abs(solderVolumeOver(document, bounds) / paste - 1)).toBeLessThan(0.1);
+      }
+    });
+
+    it('should keep solder below the top of every termination it wets', async () => {
+      const document = await build();
+      const vertices = solderVertices(document);
+
+      // Chip end caps stand 0.565 mm above the copper.
+      const chip = vertices.filter(({ x }) => x < -3);
+      expect(Math.max(...chip.map(({ h }) => h))).toBeLessThanOrEqual(0.565);
+      // The gull-wing foot is 0.115 mm above the copper; past its toe the solder stays below that.
+      const toe = vertices.filter(({ x, y }) => x > 5.4 && x < 6 && Math.abs(y) < 0.4);
+      expect(toe.length).toBeGreaterThan(0);
+      expect(Math.max(...toe.map(({ h }) => h))).toBeLessThanOrEqual(0.115);
+    });
+
+    it('should give a chip concave toe fillets at both ends, wetting 25-75 % up the end cap', async () => {
+      const document = await build();
+
+      for (const { cap, padEdge } of [
+        { cap: -6, padEdge: -6.425 },
+        { cap: -4, padEdge: -3.575 },
+      ]) {
+        const toward = Math.sign(padEdge - cap);
+        const wetting = solderHeightAt(document, cap + toward * 0.005, 0);
+        expect(wetting / 0.565).toBeGreaterThanOrEqual(0.25 - 0.02);
+        expect(wetting / 0.565).toBeLessThanOrEqual(0.75);
+        // A meniscus, not a pillow: halfway out the solder is well under half the wetting height.
+        const middle = solderHeightAt(document, (cap + padEdge) / 2, 0);
+        expect(middle).toBeGreaterThan(0);
+        expect(middle).toBeLessThan(wetting / 2);
+        expect(solderHeightAt(document, padEdge - toward * 0.005, 0)).toBeLessThan(0.02);
+      }
+    });
+
+    it('should give a gull-wing lead heel and toe fillets, the heel climbing its leg', async () => {
+      const document = await build();
+
+      const heel = solderHeightAt(document, 4.44, 0);
+      const toe = solderHeightAt(document, 5.41, 0);
+      expect(heel).toBeGreaterThan(0.1);
+      expect(toe).toBeGreaterThan(0.02);
+      expect(heel).toBeGreaterThan(toe);
+      // Beside the foot the solder wets the pad too (side fillets).
+      expect(solderHeightAt(document, 5, 0.25)).toBeGreaterThan(0);
+    });
+
+    it('should fill a plated hole around its lead with a concave cone on both sides', async () => {
+      const document = await build();
+
+      // The lead's corners stand 0.354 mm from the drill's centre; the ring's edge is at 0.8 mm.
+      const nearLead = solderHeightAt(document, 0.37, -3);
+      const atRing = solderHeightAt(document, 0.78, -3);
+      expect(nearLead).toBeGreaterThan(0.2);
+      expect(atRing).toBeLessThan(nearLead / 4);
+      expect(layerNames(document)).toContain('bottom-solder');
+      const bottom = solderVertices(document, 'bottom');
+      expect(Math.max(...bottom.map(({ h }) => h))).toBeGreaterThan(0.2);
+    });
+
+    it('should put solder on the pads of placed parts and the finish on unpopulated pads', async () => {
       const document = await build();
 
       for (const pad of [
-        { x: -6, y: 0 },
-        { x: -4, y: 0 },
+        { x: -5.9125, y: 0 },
+        { x: -4.0875, y: 0 },
+        { x: 5, y: 0 },
       ]) {
         expect(covers(document, 'top-solder', pad)).toBe(true);
         expect(covers(document, 'top-finish', pad)).toBe(false);
       }
-      for (const pad of [
-        { x: 4, y: 0 },
-        { x: 6.6, y: 0 },
-      ]) {
-        expect(covers(document, 'top-finish', pad)).toBe(true);
-        expect(covers(document, 'top-solder', pad)).toBe(false);
-      }
-      expect(layerNames(document)).not.toContain('bottom-solder');
-      const coreTop = boundsOf(document, 'core')!.max[1]!;
-      const solder = boundsOf(document, 'top-solder')!;
-      // A reflowed land: a few tens of micrometres of solder on the copper.
-      expect(solder.max[1]! - coreTop - 0.035).toBeGreaterThan(0.02);
-      expect(solder.max[1]! - coreTop - 0.035).toBeLessThan(0.1);
+      expect(covers(document, 'top-finish', { x: 0, y: 3 })).toBe(true);
+      expect(covers(document, 'top-solder', { x: 0, y: 3 })).toBe(false);
+      expect(meshOf).not.toHaveBeenCalledWith('j1');
       const material = materialNamed(document, 'pcb-solder')!;
       expect(material.getMetallicFactor()).toBe(1);
       expect(material.getRoughnessFactor()).toBe(0.35);
@@ -458,18 +693,138 @@ describe('buildPresentationBoard', () => {
       expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(0.05);
     });
 
-    it('should show the finish on every pad of the bare board', async () => {
-      const document = await build({ assembly: 'bare' });
+    it('should smooth-shade the solder so the meniscus reads as one curved surface', async () => {
+      const document = await build();
+      const primitive = document
+        .getRoot()
+        .listMeshes()
+        .flatMap((mesh) => mesh.listPrimitives())
+        .find((candidate) => candidate.getAttribute('POSITION')?.getName() === 'top-solder-position')!;
 
-      expect(layerNames(document)).not.toContain('top-solder');
-      expect(materialNamed(document, 'pcb-solder')).toBeDefined();
-      for (const pad of [
-        { x: -6, y: 0 },
-        { x: 4, y: 0 },
-      ]) {
-        expect(covers(document, 'top-finish', pad)).toBe(true);
-      }
+      // Indexed, with shared vertices: a face normal per triangle would be three vertices per triangle.
+      expect(primitive.getIndices()!.getCount()).toBeGreaterThan(primitive.getAttribute('POSITION')!.getCount());
     });
+
+    it.each<BoardPresentationOptions>([{ assembly: 'bare' }, { solder: false }])(
+      'should show the finish on every pad and build no solder with %o',
+      async (options) => {
+        meshOf.mockClear();
+        const document = await build(options);
+
+        expect(layerNames(document).filter((name) => name.endsWith('-solder'))).toEqual([]);
+        expect(materialNamed(document, 'pcb-solder')).toBeUndefined();
+        expect(meshOf).not.toHaveBeenCalled();
+        for (const pad of [
+          { x: -5.9125, y: 0 },
+          { x: 0, y: 3 },
+        ]) {
+          expect(covers(document, 'top-finish', pad)).toBe(true);
+        }
+      },
+    );
+  });
+
+  describe('bevelled mask over copper', () => {
+    const coreTop = 0.8;
+    const zigzag = (width: number) => ({
+      type: 'pcb_trace',
+      route: Array.from({ length: 7 }, (_, index) => ({
+        route_type: 'wire',
+        x: -6 + 2 * index,
+        y: index % 2 === 0 ? -2 : 2,
+        width,
+        layer: 'top',
+      })),
+    });
+
+    /** The mask over copper's vertices in the board frame, heights from the core face. */
+    const ridgeVertices = (document: Document) => {
+      const positions = layerPositions(document, 'top-mask-copper')!.getArray()!;
+      return Array.from({ length: positions.length / 3 }, (_, vertex) => ({
+        x: -positions[vertex * 3]!,
+        y: positions[vertex * 3 + 2]!,
+        h: positions[vertex * 3 + 1]! - coreTop,
+      }));
+    };
+
+    it('should slope from the laminate mask at the outline to the ridge top 40 µm in', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, circuitJson);
+
+      // A cross-section of the 0.3 mm trace's straight run, at x = -1, in 0.5 µm steps out from its centre line.
+      const profile = Array.from({ length: 320 }, (_, step) => {
+        const y = step * 0.0005;
+        return { y, h: surfaceHeightAt(document, 'top-mask-copper', { x: -1, y }) - coreTop };
+      }).filter(({ h }) => h > 0);
+      const ridgeTop = Math.max(...profile.map(({ h }) => h));
+      const lastTop = Math.max(...profile.filter(({ h }) => h > ridgeTop - 1e-6).map(({ y }) => y));
+      const edge = Math.max(...profile.map(({ y }) => y));
+      // The flat top ends at the bevel's inset: w = 40 µm ± 5 µm.
+      expect(edge).toBeCloseTo(0.15, 3);
+      expect(edge - lastTop).toBeGreaterThan(0.035);
+      expect(edge - lastTop).toBeLessThan(0.045);
+      // The ridge stands the copper's 35 µm over the laminate mask at the outline, and nothing stands above it.
+      const foot = profile.at(-1)!.h;
+      expect(ridgeTop).toBeCloseTo(0.057, 6);
+      expect(foot).toBeCloseTo(0.022, 3);
+      expect(Math.max(...ridgeVertices(document).map(({ h }) => h))).toBeLessThanOrEqual(0.057 + 1e-6);
+      // Rounded: steep at the foot, levelling off at the top.
+      const at = (y: number): number => profile.find((sample) => sample.y >= y)!.h;
+      expect(at(edge - 0.01) - foot).toBeGreaterThan(at(lastTop) - at(lastTop + 0.01));
+    });
+
+    it('should keep a flat top on a trace too thin for the full bevel', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, zigzag(0.08)]);
+
+      const top = ridgeVertices(document).filter(({ h }) => Math.abs(h - 0.057) < 1e-6);
+      expect(top.length).toBeGreaterThan(0);
+    });
+
+    it('should close the bevel down to the core face at its outline, against the laminate mask', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, circuitJson);
+
+      expect(boundsOf(document, 'top-mask-copper')!.min[1]).toBeCloseTo(coreTop, 6);
+      // Every outline vertex of the bevel meets the laminate mask's top.
+      const laminateTop = boundsOf(document, 'top-mask')!.max[1]! - coreTop;
+      const outline = ridgeVertices(document).filter(({ h }) => h > 1e-6 && h < 0.0221);
+      expect(outline.every(({ h }) => Math.abs(h - laminateTop) < 1e-6)).toBe(true);
+    });
+
+    it.each([0.15, 0.3])(
+      'should grow the triangle count of a %d mm trace by no more than 3x over the flat mask-over-copper slab',
+      async (width) => {
+        const m = await getManifoldModule();
+        const document = new Document();
+        const trace = zigzag(width);
+        await buildPresentationBoard(document, [circuitJson[0]!, trace]);
+        // The flat slab: the same capsules, unioned and extruded.
+        const circleAt = (x: number, y: number) => {
+          const circle = m.CrossSection.circle(width / 2, 32);
+          const placed = circle.translate([x, y]);
+          circle.delete();
+          return placed;
+        };
+        const capsules = trace.route.slice(1).map((point, index) => {
+          const from = trace.route[index]!;
+          const ends = [circleAt(from.x, from.y), circleAt(point.x, point.y)];
+          const hull = m.CrossSection.hull(ends);
+          for (const end of ends) {
+            end.delete();
+          }
+          return hull;
+        });
+        const region = m.CrossSection.union(capsules);
+        const slab = region.extrude(0.057);
+        const flat = slab.numTri();
+        for (const section of [...capsules, region, slab]) {
+          section.delete();
+        }
+        const bevelled = trianglesOf(document, 'top-mask-copper').length / 9;
+        expect(bevelled).toBeLessThanOrEqual(3 * flat);
+      },
+    );
   });
 
   describe('via tenting', () => {

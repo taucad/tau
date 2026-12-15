@@ -3,9 +3,11 @@
  *
  * Builds the printed circuit board as a stack of real layers from circuit JSON, in place of
  * `circuit-json-to-gltf`'s single textured slab: an FR-4 core, a solder mask that conforms over the
- * copper (raised by the copper's thickness and toned by the mask's translucency), exposed pad finish,
- * solder on the pads of placed parts, silkscreen and plated barrels, each with its own PBR material. Every layer is polygon geometry, so it stays sharp at any zoom and no raster texture is
- * needed. Polygons are built with Manifold's `CrossSection` booleans and extruded to thin solids.
+ * copper (raised by the copper's thickness, bevelled at its edges and toned by the mask's translucency), exposed pad
+ * finish, reflowed solder joints on the pads of placed parts, silkscreen and plated barrels, each with its own PBR
+ * material. Every layer is polygon geometry, so it stays sharp at any zoom and no raster texture is needed. Polygons
+ * are built with Manifold's `CrossSection` booleans and extruded to thin solids; the bevelled mask and the solder
+ * joints are height fields from the lazily loaded engine (`engine/board-relief.ts`, `engine/solder-fillets.ts`).
  *
  * Coordinates match the converter's scene: Y-up millimetres with scene X = -pcb.x and scene Z = pcb.y,
  * so the converter's component bodies sit on this board unchanged.
@@ -13,6 +15,7 @@
 
 import type { Document, Extension, Material, Node } from '@gltf-transform/core';
 import { lineAlphabet } from '#engine/alphabet.js';
+import type { BoardMesh } from '#engine/alignment.js';
 import type { CrossSection, ManifoldToplevel, Vec2 } from '@tscircuit/manifold-2d';
 import { allExtensions } from '@taucad/geometry-core';
 
@@ -35,7 +38,25 @@ export type BoardPresentationOptions = {
   finish?: BoardFinish;
   /** Solder on the pads that a placed part covers; assembled by default. */
   assembly?: BoardAssembly;
+  /**
+   * Solder joints on an assembled board's populated pads; on by default. Off, no joint is computed and those pads
+   * show the finish. A bare board has no solder whatever this says.
+   */
+  solder?: boolean;
 };
+
+/** The placed parts a board's solder joints wet. @public */
+export type BoardParts = {
+  /**
+   * A placed part's metal (or, without metal, its whole model) in the board frame, by `pcb_component_id`; read only
+   * when solder joints are built.
+   */
+  meshOf: (pcbComponentId: string) => BoardMesh | undefined;
+};
+
+/** Whether a board's populated pads get solder joints: assembled (the default) and solder on (the default). */
+const solderJointsEnabled = (options: BoardPresentationOptions): boolean =>
+  (options.assembly ?? 'assembled') === 'assembled' && options.solder !== false;
 
 const finishColors: Record<BoardFinish, { color: Rgb; roughness: number }> = {
   enig: { color: [0.98, 0.78, 0.42], roughness: 0.24 },
@@ -70,8 +91,6 @@ const linear = (rgb: Rgb): [number, number, number, number] => [
 
 const copperThickness = 0.035;
 const maskThickness = 0.022;
-/** Reflowed solder on a pad: a joint's land is a few tens of micrometres above the copper. */
-const solderThickness = 0.04;
 const silkscreenThickness = 0.012;
 const maskExpansion = 0.05;
 const holeMaskExpansion = 0.1;
@@ -250,8 +269,6 @@ type SideRegions = {
   copper: CrossSection[];
   openings: CrossSection[];
   silkscreen: CrossSection[];
-  /** Pads that a placed part covers, which carry solder on an assembled board. */
-  soldered: CrossSection[];
   /** Drills of tented vias, which the mask caps. */
   tents: CrossSection[];
 };
@@ -268,7 +285,11 @@ type BoardRegions = {
   drills: CrossSection[];
   barrels: CrossSection[];
   sides: Record<Side, SideRegions>;
+  /** Each side's populated pads (their shapes are in `copper` too), with the element each came from. */
+  solderPads: Record<Side, SolderPadSource[]>;
 };
+
+type SolderPadSource = { shape: CrossSection; element: Element };
 
 const smtPadShape = (shapes: Shapes, pad: Element, grow: number): CrossSection | undefined => {
   const x = numberOf(pad, 'x');
@@ -520,9 +541,10 @@ const isTented = (via: Element, board: Element, side: Side): boolean => {
 
 const collectRegions = (shapes: Shapes, elements: Element[], board: Element): BoardRegions => {
   const sides: Record<Side, SideRegions> = {
-    top: { copper: [], openings: [], silkscreen: [], soldered: [], tents: [] },
-    bottom: { copper: [], openings: [], silkscreen: [], soldered: [], tents: [] },
+    top: { copper: [], openings: [], silkscreen: [], tents: [] },
+    bottom: { copper: [], openings: [], silkscreen: [], tents: [] },
   };
+  const solderPads: Record<Side, SolderPadSource[]> = { top: [], bottom: [] };
   const populated = populatedComponents(elements);
   const isPopulated = (element: Element): boolean => {
     const id = element['pcb_component_id'];
@@ -550,8 +572,8 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
           const [side = 'top'] = layersOf(element);
           const pad = smtPadShape(shapes, element, 0);
           push(side, 'copper', pad);
-          if (isPopulated(element)) {
-            push(side, 'soldered', pad);
+          if (pad && isPopulated(element)) {
+            solderPads[side].push({ shape: pad, element });
           }
           if (element['is_covered_with_solder_mask'] !== true) {
             push(side, 'openings', smtPadShape(shapes, element, numberOf(element, 'soldermask_margin', maskExpansion)));
@@ -566,8 +588,8 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
           const holeSides = layersOf(element);
           for (const side of holeSides) {
             push(side, 'copper', pad);
-            if (isPopulated(element)) {
-              push(side, 'soldered', pad);
+            if (pad && isPopulated(element)) {
+              solderPads[side].push({ shape: pad, element });
             }
             if (!covered) {
               push(side, 'openings', opening);
@@ -777,6 +799,7 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
     drills,
     barrels,
     sides,
+    solderPads,
   };
 };
 
@@ -787,7 +810,8 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
 type LayerMaterials = {
   core: Material;
   finish: Material;
-  solder: Material;
+  /** Made on first use, so a board without joints carries no solder material. */
+  solder: () => Material;
   mask: Record<Side, Material>;
   maskOverCopper: Record<Side, Material>;
   silkscreen: Record<Side, Material>;
@@ -854,10 +878,14 @@ const createMaterials = (
     return material;
   };
   const finish = finishColors[options.finish ?? 'enig'];
+  let solder: Material | undefined;
   return {
     core: make('pcb-core', coreStyle.color, coreStyle.roughness),
     finish: make('pcb-finish', finish.color, finish.roughness, 1),
-    solder: make('pcb-solder', solderStyle.color, solderStyle.roughness, 1),
+    solder: () => {
+      solder ??= make('pcb-solder', solderStyle.color, solderStyle.roughness, 1);
+      return solder;
+    },
     mask: {
       top: makeMask('pcb-mask-top', regions.maskColor),
       bottom: makeMask('pcb-mask-bottom', regions.bottomMaskColor),
@@ -954,12 +982,17 @@ const addSlab = (
  * Build the layered board for every `pcb_board` in `circuitJson` and return its node, in the
  * converter's scene frame (Y-up millimetres). Returns `undefined` when the circuit has no board.
  *
+ * @param document - The glTF document to add the board to.
+ * @param circuitJson - The settled circuit JSON.
+ * @param options - Finish, assembly state and solder, and `parts`: reads the placed parts' meshes, which solder joints
+ *   wet, only when joints are built (without it populated pads keep the finish).
+ * @returns The board node, or `undefined` without a board.
  * @public
  */
 export const buildPresentationBoard = async (
   document: Document,
   circuitJson: ReadonlyArray<{ type: string }>,
-  options: BoardPresentationOptions = {},
+  { parts, ...options }: BoardPresentationOptions & { parts?: (() => Promise<BoardParts>) | undefined } = {},
 ): Promise<Node | undefined> => {
   const elements = circuitJson as Element[];
   const boards = elements.filter((element) => element.type === 'pcb_board');
@@ -968,6 +1001,11 @@ export const buildPresentationBoard = async (
   }
   const { getManifoldModule } = await import('@tscircuit/manifold-2d');
   const m = await getManifoldModule();
+  const { addMaskBevel } = await import('#engine/board-relief.js');
+  const enabled = solderJointsEnabled(options) && parts;
+  const joints = enabled ? await import('#engine/solder-fillets.js') : undefined;
+  const placed = enabled ? await parts() : undefined;
+  const meshOf = placed?.meshOf;
   const shapes = createShapes(m);
   const root = document.createNode('pcb');
 
@@ -1002,13 +1040,11 @@ export const buildPresentationBoard = async (
         materials.finish,
       );
 
-      const assembled = (options.assembly ?? 'assembled') === 'assembled';
       for (const side of ['top', 'bottom'] as const) {
         const {
           copper: copperParts,
           openings: openingParts,
           silkscreen: silkParts,
-          soldered: solderedParts,
           tents: tentParts,
         } = regions.sides[side];
         const copper = own(own(shapes.union(copperParts)).intersect(boardArea));
@@ -1020,34 +1056,43 @@ export const buildPresentationBoard = async (
         const maskOnCopper = own(maskArea.intersect(raised));
         const maskOnLaminate = own(maskArea.subtract(raised));
         const exposed = own(copper.intersect(openings));
-        const solder = assembled ? own(own(shapes.union(solderedParts)).intersect(exposed)) : undefined;
-        const finished = solder ? own(exposed.subtract(solder)) : exposed;
+        // Solder joints on the populated pads whose part's metal reaches them; every other pad keeps the finish.
+        const finished =
+          joints && meshOf
+            ? joints.padJoints(m, regions.solderPads[side], {
+                openings,
+                outline,
+                boardArea,
+                exposed,
+                side,
+                half,
+                depth: copperThickness,
+                elements,
+                meshOf,
+                own,
+                document,
+                node: root,
+                material: materials.solder,
+              })
+            : exposed;
         const silk = own(own(shapes.union(silkParts)).intersect(maskArea));
         // Heights measured outward from the core face; the bottom side mirrors them.
         const span = (from: number, to: number): [number, number] =>
           side === 'top' ? [half + from, half + to] : [-half - to, -half - from];
         addSlab(document, root, `${side}-finish`, finished, ...span(0, copperThickness + 0.004), materials.finish);
-        if (solder) {
-          addSlab(
-            document,
-            root,
-            `${side}-solder`,
-            solder,
-            ...span(0, copperThickness + solderThickness),
-            materials.solder,
-          );
-        }
         // The mask is conformal: over copper it rises from the core face to the copper's thickness plus its own, so
-        // a trace's sides are mask and the 35 µm ridge is all that shows of the copper. No copper is drawn under the
-        // mask, so no copper wall can show beside the thinner mask over the laminate.
-        addSlab(
-          document,
-          root,
-          `${side}-mask-copper`,
-          maskOnCopper,
-          ...span(0, copperThickness + maskThickness),
-          materials.maskOverCopper[side],
-        );
+        // a trace's sides are mask. Its edge is bevelled: from the laminate mask's height at the copper's outline it
+        // rounds up to the ridge top over a few tens of micrometres, as liquid photoimageable mask thins over a
+        // trace's corner, so a glossy board catches a highlight along each trace. No copper is drawn under the mask,
+        // so no copper wall can show beside the thinner mask over the laminate.
+        addMaskBevel(document, root, maskOnCopper, {
+          side,
+          half,
+          foot: maskThickness,
+          top: copperThickness + maskThickness,
+          elements,
+          material: materials.maskOverCopper[side],
+        });
         addSlab(document, root, `${side}-mask`, maskOnLaminate, ...span(0, maskThickness), materials.mask[side]);
         // Silkscreen is ink printed on the mask, so it follows the mask: one ink thickness above the mask over
         // copper and over laminate. Each slab starts at the mask top rather than inside the board, so the viewer's

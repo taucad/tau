@@ -1576,6 +1576,30 @@ describe('TscircuitKernel', () => {
       expect(root.listMaterials().some((material) => material.getName().includes('mask'))).toBe(true);
     });
 
+    it('should solder placed parts by default, and build no solder with solder off or on a bare board', async () => {
+      const client = createClient({ 'main.tsx': fixtureBoard });
+      expectGlb(await render(client, 'main.tsx'));
+      const circuitJson = await readSettledCircuitJson(client);
+      const runtime = createMockKernelRuntime();
+      const context = await definition.initialize({}, runtime);
+      const handle = { circuitJson, sheets: new Map() };
+      const io = await createNodeIo();
+      const solderPrimitives = async (options: { solder?: boolean; assembly?: 'assembled' | 'bare' }) => {
+        const { content } = await definition.render!({ view: 'board', handle, options }, runtime, context);
+        const document = await io.readBinary(content as Uint8Array<ArrayBuffer>);
+        return document
+          .getRoot()
+          .listMeshes()
+          .flatMap((mesh) => mesh.listPrimitives())
+          .filter((primitive) => primitive.getMaterial()?.getName() === 'pcb-solder');
+      };
+
+      const soldered = await solderPrimitives({});
+      expect(soldered.length).toBeGreaterThan(0);
+      expect(await solderPrimitives({ solder: false })).toEqual([]);
+      expect(await solderPrimitives({ assembly: 'bare', solder: true })).toEqual([]);
+    });
+
     it('should draw edges on part bodies and the board outline only when edges are asked for', async () => {
       const client = createClient({ 'main.tsx': fixtureBoard });
       expectGlb(await render(client, 'main.tsx'));

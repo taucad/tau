@@ -163,13 +163,16 @@ let fieldClock: Actor<typeof fieldClockMachine>;
 const unit = () => getKinematicsUnitState(kinematics.getSnapshot().context, unitId);
 
 /** A viewer's graphics actor reduced to what the pane reads: its kinematics actor and the component manifest. */
-const graphicsFor = (kinematicsRef: unknown, entryPath: string, partNames: Readonly<Record<string, string>> = {}) => {
+const graphicsFor = (
+  kinematicsRef: unknown,
+  entryPath: string,
+  partNames: Readonly<Record<string, string>> = {},
+  fieldClockRef: unknown = createActor(fieldClockMachine).start(),
+) => {
   // The pane reads only node names from the manifest.
   const manifest = { nodesById: Object.fromEntries(Object.entries(partNames).map(([id, name]) => [id, { id, name }])) };
   const modelInteractionRef = staticRef({ context: { unitsById: { [`file:${entryPath}`]: { manifest } } } });
-  return staticRef({
-    context: { kinematicsRef, modelInteractionRef, fieldClockRef: fieldClock },
-  }) as unknown as GraphicsRef;
+  return staticRef({ context: { kinematicsRef, modelInteractionRef, fieldClockRef } }) as unknown as GraphicsRef;
 };
 
 function renderPane({
@@ -209,7 +212,7 @@ function renderPane({
   hostState.isShown = isShown;
   hostState.status = { isUpdating: isBuilding, mechanismIssue };
   hostState.units = [
-    { entryPath, graphicsRef: withViewer ? graphicsFor(kinematics, entryPath, partNames) : undefined },
+    { entryPath, graphicsRef: withViewer ? graphicsFor(kinematics, entryPath, partNames, fieldClock) : undefined },
   ];
   const host = createHost({ withStatus });
   const view = render(

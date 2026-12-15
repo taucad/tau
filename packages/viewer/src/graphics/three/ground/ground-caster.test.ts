@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
+import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 import {
+  collectGroundCasters,
   groundCasterBounds,
   groundCasterTriangleBudget,
   simplifyGroundCaster,
@@ -49,5 +52,17 @@ describe('simplifyGroundCaster', () => {
       (vertex) => simplified.positions[vertex * 3 + 2] === 0,
     );
     expect(floorVertices).toHaveLength(201);
+  });
+});
+
+describe('collectGroundCasters', () => {
+  it('should cast no shadow from the proxy box of a field presenter', () => {
+    const root = new Group();
+    const solid = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+    const fieldBox = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+    fieldBox.userData[sceneTag.fieldPresentation] = true;
+    root.add(solid, fieldBox);
+
+    expect(collectGroundCasters(root)).toEqual([solid]);
   });
 });

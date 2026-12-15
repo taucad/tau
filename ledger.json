@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-15T00:16:53.744Z",
+  "updatedAt": "2026-12-15T00:23:21.085Z",
   "ingested": [
     {
       "run": 46540989785,
@@ -16,71 +16,6 @@
       "rejected": 0
     },
     {
-      "run": 46541925405,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3171",
-      "sha": "45c467da4ec26d01049a7ef9dd8214cf6659dc82",
-      "at": "2026-12-01T00:19:02Z",
-      "conclusion": "cancelled",
-      "artifacts": 48,
-      "counted": 52165,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46542437495,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3186",
-      "sha": "830ee77fee736e2877aeb3a300db97abb92a07c4",
-      "at": "2026-12-01T00:16:58Z",
-      "conclusion": "success",
-      "artifacts": 2,
-      "counted": 1745,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46543017378,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "4f1dfcc607bb3c11ea2901945dd05aa7a6ba45fe",
-      "at": "2026-12-01T00:17:17Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46543021664,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3196",
-      "sha": "52692d665d218a2e542dd02961c061430d5f2cfb",
-      "at": "2026-12-01T00:18:29Z",
-      "conclusion": "success",
-      "artifacts": 2,
-      "counted": 1744,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46543556257,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3189",
-      "sha": "60b7a4ba67c37abad68f015dea51ca915dc27355",
-      "at": "2026-12-01T00:21:43Z",
-      "conclusion": "cancelled",
-      "artifacts": 8,
-      "counted": 13473,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
       "run": 46543908686,
       "attempt": 1,
       "event": "merge_group",
@@ -91,32 +26,6 @@
       "artifacts": 55,
       "counted": 12829,
       "replayed": 9644,
-      "rejected": 0
-    },
-    {
-      "run": 46544138434,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3198",
-      "sha": "8908c80cf2ae14c35e667f369088e7dd73a3e25d",
-      "at": "2026-12-01T00:21:10Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46544199795,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3176",
-      "sha": "24d02c9f4a5d187bae3ecc2c890638e03fe52380",
-      "at": "2026-12-01T00:21:26Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
       "rejected": 0
     },
     {
@@ -19972,6 +19881,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 49427574364,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "11d69653a1cc8ee5165969a3bc7bda8f4f527ecc",
+      "at": "2026-12-15T00:23:09Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -20318,14 +20240,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 630,
-      "tests": 630,
+      "executions": 631,
+      "tests": 631,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-14T23:07:25Z",
+      "lastSeen": "2026-12-15T00:23:09Z",
       "targets": {
-        "vitest linux-x64 project=suites": 597
+        "vitest linux-x64 project=suites": 598
       }
     },
     "archive-core:test": {
@@ -210893,39 +210815,6 @@
         "run": 49234858018,
         "attempt": 1,
         "at": "2026-12-14T07:23:59Z"
-      }
-    },
-    "packages/host/quarantine.json [\"src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable\",null,\"win32\",null] #356 2026-12-01": {
-      "path": "packages/host/quarantine.json",
-      "id": "host › src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable",
-      "since": "2026-12-01T09:11:51.613Z",
-      "executions": 163,
-      "failures": 8,
-      "streak": 3,
-      "streakRuns": [
-        {
-          "run": 49404210818,
-          "attempt": 1,
-          "at": "2026-12-14T22:03:52Z",
-          "passes": 1
-        },
-        {
-          "run": 49404338706,
-          "attempt": 1,
-          "at": "2026-12-14T22:04:31Z",
-          "passes": 1
-        },
-        {
-          "run": 49413051583,
-          "attempt": 1,
-          "at": "2026-12-14T22:50:49Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 49395995947,
-        "attempt": 1,
-        "at": "2026-12-14T21:22:07Z"
       }
     },
     "packages/host/quarantine.json [\"src/runtime-child-supervisor.test.ts > native workers brokered for a runtime child (D37, North Star S2) > launches from a store reached through a symbolic link, and still refuses a closure whose real path leaves the store\",null,\"win32\",null] #358 2026-12-09": {

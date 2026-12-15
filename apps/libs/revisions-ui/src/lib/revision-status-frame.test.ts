@@ -117,4 +117,14 @@ describe('parseRevisionStatusFrame (ID3)', () => {
     expect(parsed.conflicts.map((conflict) => conflict.revisionId)).toStrictEqual([head]);
     expect(warn).toHaveBeenCalledTimes(4);
   });
+
+  it('warns once for a refused value every frame repeats, and again for another', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    parseRevisionStatusFrame(frame({ checkoutId: '../repeated' }));
+    parseRevisionStatusFrame(frame({ checkoutId: '../repeated' }));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(parseRevisionStatusFrame(frame({ checkoutId: '../another' })).checkoutId).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
 });

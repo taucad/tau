@@ -35,8 +35,12 @@ type ParsedField = 'checkoutId' | 'liveCheckoutId' | 'waiting' | 'headRevisionId
 export type RevisionStatusFrame = Omit<RevisionStatusProjection, ParsedField> &
   Textual<Pick<RevisionStatusProjection, ParsedField>>;
 
+/** The refused values already warned about, by field; at most {@link warnedLimit}, then it starts again. */
+const warned = new Set<string>();
+const warnedLimit = 256;
+
 /**
- * Parse one id field: its kind, or `undefined` set aside with a warning.
+ * Parse one id field: its kind, or `undefined` set aside with a warning (once per field and value).
  *
  * @param schema - The id's schema.
  * @param schema.safeParse - Parses a value.
@@ -54,7 +58,15 @@ const idOf = <Kind>(
   }
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
-    console.warn(`[revisions] a status frame's ${field} is not one, so it is set aside`);
+    /* Every frame repeats the projection: a refused value warns once, not once per frame. */
+    const key = `${field}\u0000${value}`;
+    if (!warned.has(key)) {
+      if (warned.size >= warnedLimit) {
+        warned.clear();
+      }
+      warned.add(key);
+      console.warn(`[revisions] a status frame's ${field} is not one, so it is set aside`);
+    }
     return undefined;
   }
   return parsed.data;

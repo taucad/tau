@@ -6,6 +6,7 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { heldSaveCopy, useHeldSaveToast } from '#routes/w.$workspace.$project/held-save-toast.js';
+import { parseChatName } from '@taucad/revisions';
 import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
 
 const toastInfo = vi.hoisted(() => vi.fn());
@@ -73,6 +74,19 @@ describe('useHeldSaveToast', () => {
     result.current(heldBy);
     const [, options] = toastInfo.mock.calls[0] as [string, { description: string; action?: unknown }];
     expect(options.description).toContain('in another window');
+    expect(options.action).toBeUndefined();
+  });
+
+  it('names a chat an earlier build named, with no action, since no page can open it', () => {
+    const legacyName = parseChatName('my chat@1');
+    if (legacyName === undefined) {
+      throw new Error('expected a legacy chat name');
+    }
+    runs.value = { 'run-7': { appendState: 'open' } };
+    const { result } = renderHook(() => useHeldSaveToast());
+    result.current({ ...heldBy, chatId: legacyName });
+    const [title, options] = toastInfo.mock.calls[0] as [string, { action?: unknown }];
+    expect(title).toBe('Saving waits for another chat');
     expect(options.action).toBeUndefined();
   });
 });

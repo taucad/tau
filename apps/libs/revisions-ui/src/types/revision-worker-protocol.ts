@@ -20,6 +20,7 @@ import type {
 import type {
   BranchOperation,
   GitRemoteCredential,
+  LeasedAttemptKey,
   PublishDraft,
   ReadOutcome,
   RevisionCommitAuthor,
@@ -29,7 +30,6 @@ import type {
   RevisionRow,
   RevisionTag,
   RevisionUserActor,
-  TurnAttemptKey,
 } from '@taucad/revisions';
 import type { RevisionFileComparison } from '@taucad/revisions/algorithms';
 import type { RevisionStatusFrame } from '#lib/revision-status-frame.js';
@@ -288,8 +288,11 @@ export type RevisionToast =
     }>
   /** *Undo* landed; the number is the revision it undid (D15). */
   | Readonly<{ type: 'undone'; revisionNumber: number | undefined }>
-  /** `heldBy`: the run whose lease held the save; its edits land in that run's revision (TS-R17, V5 A6). */
-  | Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey }>
+  /**
+   * `heldBy`: the run whose lease held the save; its edits land in that run's revision (TS-R17, V5 A6). Its chat is named
+   * as the lease record names it, so a chat an earlier build named is a legacy name no page can open.
+   */
+  | Readonly<{ type: 'nothingToSave'; heldBy?: LeasedAttemptKey }>
   | Readonly<{
       type: 'branch';
       operation: BranchOperation;

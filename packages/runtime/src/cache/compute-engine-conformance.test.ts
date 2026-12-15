@@ -19,6 +19,7 @@ import { revisionReserveFloorBytes } from '@taucad/filesystem';
 import type * as Filesystem from '@taucad/filesystem';
 import type { ActionDigest, CacheRetention, ComputeAction, ContentDigest } from '@taucad/cache-core';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { computeDiscoveryKey, opaqueWorkspaceName } from '#cache/compute-store-records.js';
 import { createIndexedDbComputeEngine } from '#cache/indexeddb-compute-engine.js';
 import { createMemoryComputeEngine } from '#cache/memory-compute-engine.js';
 import { createSqliteComputeEngine } from '#cache/sqlite-compute-engine.js';
@@ -903,8 +904,8 @@ describe.each(engines)('compute store engine conformance — $name', (engineCase
 
     // A resident identity is omitted from the fetch rather than refetched.
     const withResident = await longLived.get({
-      digests: [leftEntries[0]?.actionDigest ?? '', rightEntries[0]?.actionDigest ?? ''] as ActionDigest[],
-      resident: [leftEntries[0]?.actionDigest ?? ''] as ActionDigest[],
+      digests: [leftEntries, rightEntries].flatMap((entries) => entries.slice(0, 1).map((entry) => entry.actionDigest)),
+      resident: leftEntries.slice(0, 1).map((entry) => entry.actionDigest),
       maxEntries: 16,
       maxBytes: 1_048_576,
       generation: longLived.generation,
@@ -1778,6 +1779,135 @@ describe.each(retentionStores)('compute store retention order — $name', ({ cre
       expect(await store.resident(stored)).toStrictEqual([build, mesh, newer].map(({ actionDigest }) => actionDigest));
     } finally {
       await store.dispose();
+    }
+  });
+});
+
+/*
+ * Branded ids ID4: the engines parse every digest they read back from storage. A stored row whose digest does not
+ * parse is set aside on its own, as the miss it always ended in (no content row is keyed by such a digest, and every
+ * reader recomputes a record's digests before a hit), and the rest of the fetch is served.
+ */
+describe('stored digests that do not parse', () => {
+  const unreadable = 'sha256:NOT-A-DIGEST';
+  const discovery = {
+    namespace: 'conformance',
+    producer: { id: 'engine-test', version: '1.0.0', implementationAssets: [] },
+    environment: { platform: 'test' },
+    hint: { entryPath: 'model.py' },
+  };
+
+  beforeEach(() => {
+    installOriginQuota(64 * 1024 * 1024 * 1024);
+  });
+
+  afterEach(() => {
+    removeOriginQuota();
+  });
+
+  const expectSetAside = async (
+    engine: ComputeStoreEngine,
+    entries: { readonly damaged: ComputeStoreEntry; readonly intact: ComputeStoreEntry },
+  ): Promise<void> => {
+    const session = await engine.open({ workspace });
+    const get = await session.get({
+      digests: [entries.damaged.actionDigest],
+      discovery,
+      maxEntries: 8,
+      maxBytes: 4096,
+      generation: session.generation,
+    });
+    expect(get.status).toBe('ok');
+    if (get.status === 'ok') {
+      expect(get.entries.map(({ actionDigest }) => actionDigest)).toStrictEqual([entries.intact.actionDigest]);
+      expect(get.omitted).toStrictEqual([{ digest: entries.damaged.actionDigest, reason: 'missing' }]);
+    }
+    await session.close();
+  };
+
+  const publish = async (
+    engine: ComputeStoreEngine,
+  ): Promise<{ damaged: ComputeStoreEntry; intact: ComputeStoreEntry }> => {
+    const damaged = await makeEntry({ operation: 'damaged', bytes: 'damaged-bytes' });
+    const intact = await makeEntry({ operation: 'intact', bytes: 'intact-bytes' });
+    const session = await engine.open({ workspace });
+    const put = await session.put({
+      entries: [damaged, intact],
+      discovery,
+      generation: session.generation,
+      durability: 'disposable',
+    });
+    expect(put.status).toBe('committed');
+    await session.close();
+    return { damaged, intact };
+  };
+
+  it('sqlite: sets aside a record whose stored content digest does not parse, and a discovery row that does not', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'tau-compute-'));
+    directories.push(directory);
+    const first = createSqliteComputeEngine({ directory });
+    const entries = await publish(first.engine);
+    await first.dispose();
+
+    const sqlite = await import('node:sqlite');
+    const file = join(directory, `${await opaqueWorkspaceName(workspace)}.sqlite`);
+    const database = new sqlite.DatabaseSync(file);
+    database
+      .prepare('UPDATE record SET content_digest = ? WHERE action_digest = ?')
+      .run(unreadable, entries.damaged.actionDigest);
+    database
+      .prepare('INSERT INTO discovery (context, action_digest) VALUES (?, ?)')
+      .run(computeDiscoveryKey(discovery), unreadable);
+    database.close();
+
+    const second = createSqliteComputeEngine({ directory });
+    try {
+      await expectSetAside(second.engine, entries);
+    } finally {
+      await second.dispose();
+    }
+  });
+
+  it('indexeddb: sets aside a record whose stored content digest does not parse, and a discovery row that does not', async () => {
+    const factory = new IDBFactory();
+    const prefix = `tau-compute-${Math.random().toString(36).slice(2)}-`;
+    const options = { factory, databasePrefix: prefix, persisted: async () => true };
+    const first = createIndexedDbComputeEngine(options);
+    const entries = await publish(first.engine);
+    await first.dispose();
+
+    const name = `${prefix}${await opaqueWorkspaceName(workspace)}`;
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = factory.open(name);
+      open.addEventListener('success', () => {
+        resolve(open.result);
+      });
+      open.addEventListener('error', () => {
+        reject(open.error ?? new Error('open failed'));
+      });
+    });
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(['record', 'discovery'], 'readwrite');
+      const records = transaction.objectStore('record');
+      const read = records.get(entries.damaged.actionDigest);
+      read.addEventListener('success', () => {
+        records.put({ ...(read.result as Record<string, unknown>), contentDigest: unreadable });
+      });
+      transaction.objectStore('discovery').put({ context: computeDiscoveryKey(discovery), actionDigest: unreadable });
+      transaction.addEventListener('complete', () => {
+        resolve();
+      });
+      transaction.addEventListener('error', () => {
+        reject(transaction.error ?? new Error('write failed'));
+      });
+    });
+    database.close();
+
+    const second = createIndexedDbComputeEngine(options);
+    try {
+      await expectSetAside(second.engine, entries);
+    } finally {
+      await second.dispose();
     }
   });
 });

@@ -7,7 +7,8 @@ import { MessageChannel } from 'node:worker_threads';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { CacheValue, ContentDigest } from '@taucad/cache-core';
+import { contentDigestSchema } from '@taucad/cache-core';
+import type { CacheValue } from '@taucad/cache-core';
 import { cloneBoundedJson } from '@taucad/parameters/json';
 
 import { createHostAdmissionAuthority, hostAdmissionOperations } from '#host/host-admission.js';
@@ -176,7 +177,7 @@ const candidateB = candidateFor('candidate-b', 'physical-1');
 const artifact: MachineArtifactReference = {
   projectId: projectIdSchema.parse('proj_0123456789abcdefghijK'),
   path: '.tau/artifacts/3333/part.gcode',
-  digest: `sha256:${'3'.repeat(64)}` as ContentDigest,
+  digest: contentDigestSchema.parse(`sha256:${'3'.repeat(64)}`),
   length: 128,
   mediaType: 'text/x.gcode',
   contract: { id: 'fixture.gcode', version: 1 },
@@ -478,7 +479,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('c
     });
     const runtime = runtimeAt(currentTimestamp);
     const first = await openServedHost(root, provider, runtime);
-    const pinned = `sha256:${'1'.repeat(64)}` as ContentDigest;
+    const pinned = contentDigestSchema.parse(`sha256:${'1'.repeat(64)}`);
     const ceremonyId = await beginCeremony(first.client, 'candidate-a', 'Workshop X1C');
     await expect(
       first.host.completeBinding({

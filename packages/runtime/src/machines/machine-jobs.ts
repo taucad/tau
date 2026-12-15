@@ -10,6 +10,7 @@
  * @module
  */
 
+import { contentDigestSchema } from '@taucad/cache-core';
 import type { CacheValue, ContentDigest } from '@taucad/cache-core';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { z } from 'zod';
@@ -258,7 +259,6 @@ const text = z
   .max(1024)
   .refine((value) => value.isWellFormed());
 const instant = z.iso.datetime({ offset: true });
-const digest = z.custom<ContentDigest>((value) => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value));
 const operationKind = z.enum(['action', 'stop', 'hold', 'transfer', 'start']);
 const receiptBase = { operationId: identity, machineId: identity, observedAt: instant };
 
@@ -311,7 +311,7 @@ export const machineOperationSchema: z.ZodType<MachineOperation> = z.strictObjec
   operationId: identity,
   machineId: identity,
   kind: operationKind,
-  inputDigest: digest,
+  inputDigest: contentDigestSchema,
   state: z.enum(['planned', 'sending', 'accepted', 'rejected', 'confirming', 'attention']),
   updatedAt: instant,
   receipt: machineOperationReceiptSchema.optional(),

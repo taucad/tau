@@ -9,7 +9,7 @@
  * @module
  */
 
-import { canonicalizeCacheValue, digestContent } from '@taucad/cache-core';
+import { canonicalizeCacheValue, contentDigestSchema, digestContent } from '@taucad/cache-core';
 import type { CacheValue, ContentDigest } from '@taucad/cache-core';
 import { z } from 'zod';
 
@@ -35,11 +35,6 @@ export const identity = z
   .min(1)
   .max(256)
   .refine((value) => value.isWellFormed());
-
-/** A `sha256:` content digest. @internal */
-export const digest = z.custom<ContentDigest>(
-  (value) => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value),
-);
 
 /** The readable message a refusal carries. @internal */
 export const receiptMessage = z
@@ -75,7 +70,7 @@ const plannedSchema = z.strictObject({
   physicalMachineId: identity,
   operationId: identity,
   kind: z.enum(['action', 'stop', 'hold', 'transfer', 'start']),
-  inputDigest: digest,
+  inputDigest: contentDigestSchema,
   /** What was asked, as digested; what a confirmation or reconciliation needs to ask the provider again. */
   intent: z.unknown().transform((value) => cloneBoundedJson(value, intentLimits)),
   requestedBy: machineRequesterSchema.optional(),

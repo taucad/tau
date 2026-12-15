@@ -30,7 +30,8 @@ import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, realpath, rename, rm, rmdir, unlink } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
-import type { CacheValue, ContentDigest } from '@taucad/cache-core';
+import { contentDigestSchema } from '@taucad/cache-core';
+import type { CacheValue } from '@taucad/cache-core';
 import { acquireNodeAuthorityWriter } from '@taucad/filesystem/backend/node';
 import { z } from 'zod';
 
@@ -72,7 +73,6 @@ const identity = z
   .refine((value) => value.isWellFormed());
 const timestamp = z.iso.datetime({ offset: true });
 const count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
-const digest = z.custom<ContentDigest>((value) => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value));
 const boundedJson = (code: string, maximumDepth: number, maximumNodes: number) =>
   z
     .unknown()
@@ -87,7 +87,7 @@ const candidateSchema = z.strictObject({
 });
 const trustSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('system') }),
-  z.strictObject({ type: z.literal('pinned'), digest }),
+  z.strictObject({ type: z.literal('pinned'), digest: contentDigestSchema }),
 ]);
 const connectionSchema = z.strictObject({
   secretRef: identity,

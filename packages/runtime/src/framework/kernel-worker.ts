@@ -271,7 +271,7 @@ export const sourceRevisionFileDigest = (contentHash: string, path: string): Con
 
 const sourceRevisionForArtifact = (artifact: MaterializedRender, fallback?: SourceRevision): SourceRevision => {
   const entry = assertRootedPath(joinRelativePath(artifact.identity.file.path, artifact.identity.file.filename));
-  const files = Object.fromEntries<ContentDigest | 'missing'>([
+  const files: Record<string, ContentDigest | 'missing'> = Object.fromEntries([
     ...Object.entries(fallback?.files ?? {}),
     ...artifact.identity.dependencies.flatMap((dependency) =>
       dependency.type === 'file'
@@ -3478,6 +3478,19 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
               details: { paths: unresolvedPaths },
             },
           ];
+    const revisionFiles: ReadonlyArray<readonly [string, ContentDigest | 'missing']> = [
+      ...[...hashesByPath].map(
+        ([path, sha256]) =>
+          [
+            path,
+            contentDigest({
+              value: `sha256:${sha256}`,
+              name: `source snapshot ${path}`,
+            }),
+          ] as const,
+      ),
+      ...unresolvedPaths.map((path) => [path, 'missing'] as const),
+    ];
     return {
       success: true,
       data: {
@@ -3491,19 +3504,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
        * digest vocabulary the parameter manifest and the write tools use. */
       sourceRevision: {
         entry: entryPath,
-        files: Object.fromEntries<ContentDigest | 'missing'>([
-          ...[...hashesByPath].map(
-            ([path, sha256]) =>
-              [
-                path,
-                contentDigest({
-                  value: `sha256:${sha256}`,
-                  name: `source snapshot ${path}`,
-                }),
-              ] as const,
-          ),
-          ...unresolvedPaths.map((path) => [path, 'missing'] as const),
-        ]),
+        files: Object.fromEntries(revisionFiles),
       },
     };
   }

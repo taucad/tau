@@ -107,23 +107,26 @@ export function FieldMesh({
     [presenter],
   );
 
-  // A committed artifact with the same module only writes uniforms; then the field on screen is this artifact's.
+  // A committed artifact with the same module only writes uniforms; the next frame draws it and reports it presented.
+  const unreportedKey = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     if (presenter?.moduleHash !== program.module.hash) {
       return;
     }
     presenter.adopt(program);
-    if (artifactKey !== undefined) {
-      graphics.send({ type: 'fieldPresented', key: artifactKey });
-    }
+    unreportedKey.current = artifactKey;
     invalidate();
-  }, [presenter, program, artifactKey, graphics, invalidate]);
+  }, [presenter, program, artifactKey, invalidate]);
 
   // The module-to-world matrix follows the render frame above the group.
   useFrame(() => {
     const group = groupRef.current;
     if (!group || !presenter) {
       return;
+    }
+    if (unreportedKey.current !== undefined) {
+      graphics.send({ type: 'fieldPresented', key: unreportedKey.current });
+      unreportedKey.current = undefined;
     }
     group.updateWorldMatrix(true, false);
     presenter.setModuleToWorld(group.matrixWorld);

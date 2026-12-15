@@ -132,7 +132,7 @@ describe('chat recovery cancellation', () => {
 describe('chat recording', () => {
   /* A directory is recorded under the name it has, a chat id or the name an earlier build gave its chat; one whose name
    * git cannot carry as a ref stays on disk, unrecorded, with a warning, and every other chat records. */
-  it('records a chat an earlier build named, and none whose name git cannot carry as a ref', async () => {
+  it('records a chat an earlier build named, and none whose name git cannot carry as a ref, warning once', async () => {
     const root = await mkdtemp(join(tmpdir(), 'tau-chat-record-'));
     roots.push(root);
     const filesystem = new NodeFsProvider(root);
@@ -162,6 +162,9 @@ describe('chat recording', () => {
       expect(warn).toHaveBeenCalledOnce();
       expect(String(warn.mock.calls[0]?.[0])).toContain('.tau/chats/not a chat has a name git cannot carry');
       expect(await filesystem.exists('.tau/chats/not a chat/chat.json')).toBe(true);
+      /* Every push debounce records again; the directory it set aside does not warn again. */
+      await effects.recordChats(true, 'origin');
+      expect(warn).toHaveBeenCalledOnce();
     } finally {
       warn.mockRestore();
     }

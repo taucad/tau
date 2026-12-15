@@ -164,6 +164,22 @@ export const createChatEffects = (
     }
   };
 
+  /* The unrecordable chat directories already warned about: every push debounce reads them again, so each warns once.
+   * Bounded, then it starts again. */
+  const warnedUnrecordable = new Set<string>();
+  const warnUnrecordable = (entry: string): void => {
+    if (warnedUnrecordable.has(entry)) {
+      return;
+    }
+    if (warnedUnrecordable.size >= 256) {
+      warnedUnrecordable.clear();
+    }
+    warnedUnrecordable.add(entry);
+    console.warn(
+      `[revisions] .tau/chats/${entry} has a name git cannot carry as a chat ref; it is kept but not recorded.`,
+    );
+  };
+
   /**
    * Record every chat this device holds onto its own ref, before they are offered.
    *
@@ -195,9 +211,7 @@ export const createChatEffects = (
       if (name !== undefined && revisionBranchNameSchema.safeParse(entry).success) {
         return [name];
       }
-      console.warn(
-        `[revisions] .tau/chats/${entry} has a name git cannot carry as a chat ref; it is kept but not recorded.`,
-      );
+      warnUnrecordable(entry);
       return [];
     });
     return Promise.all(

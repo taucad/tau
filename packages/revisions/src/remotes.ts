@@ -840,10 +840,12 @@ const tauCloudRequestInit = (auth: TauCloudAuth): RequestInit => ({
 /** The `code` in the API's JSON envelope, or `undefined` when it sent none. */
 const answeredCode = async (response: Response): Promise<Readonly<{ code?: string; message?: string }>> => {
   const body: unknown = await response.json().catch(() => undefined);
-  const answered = (body ?? {}) as Readonly<{ code?: unknown; message?: unknown }>;
+  const answered = (body ?? {}) as Readonly<{ code?: unknown; message?: unknown; error?: unknown }>;
+  /* The API's envelope names its sentence `error` (`HttpExceptionFilter`); a body that carries `message` keeps it. */
+  const sentence = typeof answered.message === 'string' ? answered.message : answered.error;
   return {
     ...(typeof answered.code === 'string' ? { code: answered.code } : {}),
-    ...(typeof answered.message === 'string' ? { message: answered.message } : {}),
+    ...(typeof sentence === 'string' ? { message: sentence } : {}),
   };
 };
 
@@ -932,10 +934,9 @@ export const publishOverHttp = async (
 /**
  * Claim this project on Tau Cloud, so connecting to it can take (P51, W18 DEF-1).
  *
- * `PUT /v1/projects/<id>` creates the caller's project row and its bare
- * repository and is idempotent, so a retried *Connect* costs one request — the
- * API's insert is `onConflictDoNothing`. Until that row exists both git
- * advertisements answer `404`.
+ * `PUT /v1/projects/<id>` creates the caller's project row (the first push
+ * creates its repository) and is idempotent, so a retried *Connect* costs one
+ * request. Until that row exists both git advertisements answer `404`.
  *
  * @param apiBaseUrl - The API origin, with or without a trailing slash.
  * @param auth - How this host proves who is asking.
@@ -943,7 +944,7 @@ export const publishOverHttp = async (
  *   'github'` for a project linked to a GitHub repository, whose commits Tau did
  *   not record and which the push's authorship check then admits (B4).
  * @returns Nothing.
- * @throws Error When Tau Cloud refused, in the words a person can act on (A18).
+ * @throws RevisionPortError When Tau Cloud refused: its class, and the words a person can act on (A18).
  * @public
  */
 export const registerProjectOverHttp = async (
@@ -961,8 +962,39 @@ export const registerProjectOverHttp = async (
   });
   if (!response.ok) {
     const answered = await answeredCode(response);
-    throw new Error(registerProjectFailureMessage(response.status, answered.code, answered.message));
+    throw registerProjectRefusal(response.status, answered.code, answered.message);
   }
+};
+
+/**
+ * A refused registration as the port's own failure, so it reaches the person
+ * with its sentence and its class rather than as the listing `404` it answers.
+ *
+ * The connect path reports what registering answered (`listRegistered`), and
+ * the sync classifier reads the code: a plan refusal offers *Upgrade*, a
+ * signed-out one *Sign in*, and a refusal nobody can retry is never offered
+ * as one.
+ *
+ * @param status - The HTTP status the API answered.
+ * @param code - The `code` in its JSON envelope, when it sent one.
+ * @param message - The API's own sentence, when it sent one.
+ * @returns The typed failure, carrying the status.
+ * @public
+ */
+export const registerProjectRefusal = (status: number, code?: string, message?: string): RevisionPortError => {
+  const portCode: RevisionPortErrorCode =
+    status === 401
+      ? 'REMOTE_UNAUTHORIZED'
+      : status === 403
+        ? code === 'GIT_SYNC_NOT_ENTITLED'
+          ? 'REMOTE_NOT_ENTITLED'
+          : 'REMOTE_FORBIDDEN'
+        : status === 404 || status === 410
+          ? 'REMOTE_NOT_FOUND'
+          : status === 400
+            ? 'INVALID_REPOSITORY'
+            : 'REMOTE_UNAVAILABLE';
+  return new RevisionPortError(portCode, registerProjectFailureMessage(status, code, message), { status });
 };
 
 /**
@@ -1009,8 +1041,8 @@ export const readRemoteStorageOverHttp = async (
  *
  * One owner, because the two legs had written two ladders and both were wrong
  * in the same place: they mapped `403` to *"belongs to another account"*, which
- * the API answers `404` for, while `403` is the project ceiling — so the one
- * refusal a person can act on was reported as *"Try again."*
+ * the API answers `404` for — so a refusal a person can act on was reported as
+ * *"Try again."* A `403` this ladder does not name is the server's own sentence.
  *
  * @param status - The HTTP status the API answered.
  * @param code - The `code` in its JSON envelope, when it sent one.
@@ -1024,12 +1056,7 @@ export const registerProjectFailureMessage = (status: number, code?: string, mes
     return 'Sign in to back this project up to the cloud.';
   }
   if (status === 403) {
-    /* The ceiling names itself, so the server's own sentence is the only one
-     * that can carry the number; the entitlement refusal is a fixed sentence
-     * shared with `git.service.ts`. */
-    if (code === 'PROJECT_LIMIT_REACHED' && message !== undefined && message !== '') {
-      return message;
-    }
+    /* The entitlement refusal is a fixed sentence shared with `git.service.ts`. */
     if (code === 'GIT_SYNC_NOT_ENTITLED') {
       return 'Syncing files to the cloud is a paid plan feature.';
     }
@@ -1039,9 +1066,19 @@ export const registerProjectFailureMessage = (status: number, code?: string, mes
     if (code === 'PROJECT_ROLE_INSUFFICIENT') {
       return 'Only the project owner can back this project up to the cloud.';
     }
+    /* Any other refusal that names its own class is said in the server's own
+     * sentence: "Try again" is the one thing retrying cannot fix. Nest's bare
+     * `FORBIDDEN` says nothing a person can act on. */
+    if (code !== undefined && code !== 'FORBIDDEN' && message !== undefined && message !== '') {
+      return message;
+    }
   }
   if (status === 404) {
     return 'This project isn’t in the cloud for this account.';
+  }
+  /* A tombstoned project (`PROJECT_DELETED`): registering cannot bring it back, so it says so, never "Try again". */
+  if (status === 410) {
+    return message !== undefined && message !== '' ? message : 'This project was deleted from the cloud.';
   }
   if (status === 429) {
     return 'You’ve started backing up too many projects today. Try again tomorrow.';

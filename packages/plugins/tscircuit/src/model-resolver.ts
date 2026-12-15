@@ -50,6 +50,8 @@ export type ModelFormat = ConverterModelFormat | 'wrl';
  * - `unsupported-reference`: the reference is not a URL the kernel can read (`file:`, `blob:`).
  * - `missing-file`: the reference names a project file (`/models/part.step`, `./part.obj`) the project does not have.
  * - `load-failed`: the model was downloaded or decoded and did not load; `cause` names a failed download's reason.
+ * - `model-misaligned`: the model loaded, but placed in its footprint's frame its leads or contacts miss the part's
+ *   holes or pads (`engine/alignment.ts`); `residual` says by how much.
  */
 export type ModelPlaceholderReason =
   | 'offline'
@@ -57,7 +59,8 @@ export type ModelPlaceholderReason =
   | 'unsupported-format'
   | 'unsupported-reference'
   | 'missing-file'
-  | 'load-failed';
+  | 'load-failed'
+  | 'model-misaligned';
 
 /**
  * `details` of the warning a part reports when tscircuit draws no 3D body for its footprint string, so it shows
@@ -87,6 +90,8 @@ export type ModelPlaceholderDetails = {
   readonly url: string;
   /** Why a download failed (`timeout`, `too-large`, `redirect`, `network`, `http-<status>`), for `load-failed`. */
   readonly cause?: string;
+  /** Millimetres the model's leads or contacts stand off the part's copper, for `model-misaligned`. */
+  readonly residual?: number;
 };
 
 /** The project asset store's answer for a model on an admitted host: its bytes, a miss, or a failed download. */
@@ -120,6 +125,11 @@ export type ResolveModelsOptions = {
    * from its footprint string alone gets the generic body and a `no-model` warning.
    */
   readonly bodiless?: ReadonlySet<string>;
+  /**
+   * Residuals in millimetres, by `cad_component_id`, of parts whose model an earlier conversion placed off the part's
+   * copper (`engine/alignment.ts`). Each gets the placeholder body and a `model-misaligned` warning.
+   */
+  readonly misaligned?: ReadonlyMap<string, number>;
 };
 
 /** The converter input {@link resolveModels} made, with its warnings and the references still able to fail. */
@@ -135,6 +145,12 @@ export type ResolvedModels = {
   readonly passThrough: ReadonlySet<string>;
   /** Every remote reference the resolver reported a placeholder for, so the fetch guard does not repeat it. */
   readonly reported: ReadonlySet<string>;
+  /**
+   * `cad_component_id`s of the parts whose model the kernel checks against their copper after conversion: a KiCad model
+   * placed in its footprint's frame (a pack model by KiCad name, a kicad-mod-cache model) and any downloaded model.
+   * Footprinter parts resolved to a pack model by pad fit are placed on their pad centre and are not checked yet.
+   */
+  readonly alignmentChecked: ReadonlySet<string>;
 };
 
 // =============================================================================
@@ -363,6 +379,9 @@ const reasonText = (reason: ModelPlaceholderReason, host: string, url: string): 
     case 'missing-file': {
       return `its 3D model ${url} is not in the project`;
     }
+    case 'model-misaligned': {
+      return `its 3D model from ${host} misses the part's pads and holes when placed on its footprint`;
+    }
     case 'load-failed': {
       return host === 'data:'
         ? 'its inline data: 3D model could not be loaded'
@@ -385,7 +404,7 @@ export const causeText = (cause: string): string =>
 
 const placeholderIssue = (
   part: string,
-  { reason, cause }: { reason: ModelPlaceholderReason; cause?: string | undefined },
+  { reason, cause, residual }: { reason: ModelPlaceholderReason; cause?: string | undefined; residual?: number },
   reference: { format: ModelFormat; url: string },
 ): KernelIssue => {
   const host = hostOf(reference.url);
@@ -399,8 +418,10 @@ const placeholderIssue = (
     format: reference.format,
     url,
     ...(cause === undefined ? {} : { cause }),
+    ...(residual === undefined ? {} : { residual }),
   };
-  const because = cause === undefined ? '' : `: ${causeText(cause)}`;
+  const because =
+    cause === undefined ? (residual === undefined ? '' : ` (by ${residual} mm)`) : `: ${causeText(cause)}`;
   return {
     message: `${part} shows a placeholder body: ${reasonText(reason, host, url)}${because}.`,
     code: 'RUNTIME',
@@ -481,7 +502,7 @@ const ownPlacement = (
 
 type Outcome =
   | { kind: 'keep' }
-  | { kind: 'local'; field: string; url: string; passThrough: boolean }
+  | { kind: 'local'; field: string; url: string; passThrough: boolean; downloaded?: boolean }
   | { kind: 'placeholder'; reason: ModelPlaceholderReason; cause?: string };
 
 // Bytes handed to the converter as a `data:` URL, unless an earlier conversion failed to load that URL.
@@ -539,7 +560,8 @@ const resolveReference = async (
   const stored = await storedModel({ url, format });
   switch (stored.kind) {
     case 'stored': {
-      return localBytes({ bytes: stored.bytes, format, field }, failed);
+      const local = localBytes({ bytes: stored.bytes, format, field }, failed);
+      return local.kind === 'local' ? { ...local, downloaded: true } : local;
     }
     case 'missing': {
       return { kind: 'placeholder', reason: 'offline' };
@@ -552,8 +574,16 @@ const resolveReference = async (
 
 /* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names. */
 
+/**
+ * The model origin of a model authored in its KiCad footprint's frame: the footprint origin, as @tscircuit/3d-viewer
+ * reads a KiCad model. Core places the `cad_component` at the footprint origin and leaves the origin unset, which the
+ * converter would fill by centring the model's lowest vertices (its lead tips) there.
+ */
+const footprintFrameOrigin = { model_origin_position: { x: 0, y: 0, z: 0 } } as const;
+
 // A KiCad model the pack carries (by its kicad-mod-cache STEP/WRL URL), or the pack model a footprinter part resolved
-// to, as a `tau-models:` GLB. A resolved model turns by the pad fit's turn and sits on its pad centre.
+// to, as a `tau-models:` GLB. A model by KiCad name keeps its footprint frame; a resolved model turns by the pad fit's
+// turn and sits on its pad centre.
 const packModelElement = async (
   element: ResolverElement,
   { entry, fitted }: { entry: KicadPackEntry; fitted: PackModel | undefined },
@@ -568,9 +598,23 @@ const packModelElement = async (
   // A footprinter footprint is centred on its pads; KiCad's origin is often pin 1 (headers, terminals).
   // The converter reads the origin in its loaded mesh frame: Y up, the KiCad model's Y along Z.
   const centre = fitted ? await loadPackPadCentre(fitted.entry, fetchAsset) : undefined;
-  const origin = centre ? { model_origin_position: { x: centre.x, y: 0, z: centre.y } } : {};
+  const origin = centre ? { model_origin_position: { x: centre.x, y: 0, z: centre.y } } : footprintFrameOrigin;
   return { ...rest, ...turned, ...origin, type: element.type, model_glb_url: packModelUrl(entry) };
 };
+
+/**
+ * The post-condition of {@link resolveModels}: every `cad_component` that draws a model (a model URL, JSCAD or a
+ * footprinter string) names its model origin, so the converter never infers one from the mesh. A model that names
+ * none is read as @tscircuit/3d-viewer reads it: its authored origin on the `cad_component`'s position.
+ */
+const withExplicitOrigin = (element: ResolverElement): ResolverElement =>
+  element.type !== 'cad_component' ||
+  isRecord(Reflect.get(element, 'model_origin_position')) ||
+  (modelReferenceOf(element) === undefined &&
+    !Reflect.get(element, 'model_jscad') &&
+    stringField(element, 'footprinter_string') === undefined)
+    ? element
+    : { ...element, ...footprintFrameOrigin };
 
 /** Whether an element's `port_hints` hold a hint. */
 const hasHint = (element: ResolverElement, hint: string): boolean => {
@@ -628,6 +672,13 @@ export const resolveModels = async (
   const issues: Array<KernelIssue | undefined> = [];
   const passThrough = new Set<string>();
   const reported = new Set<string>();
+  const alignmentChecked = new Set<string>();
+  const checkAlignment = (element: ResolverElement): void => {
+    const id = stringField(element, 'cad_component_id');
+    if (id !== undefined) {
+      alignmentChecked.add(id);
+    }
+  };
 
   const pcbComponents = new Map(
     circuitJson
@@ -737,11 +788,38 @@ export const resolveModels = async (
     return body;
   };
 
+  const partName = (element: ResolverElement): string =>
+    stringField(sources.get(stringField(element, 'source_component_id')) ?? element, 'name') ??
+    stringField(element, 'source_component_id') ??
+    'unnamed part';
+
+  // A placeholder body and its warning; with nothing to size a body from, the part keeps no model source rather than
+  // one the converter would fetch. A footprinter string that named the model would otherwise draw as a footprinter body.
+  const placeholder = (
+    { element, index }: { element: ResolverElement; index: number },
+    outcome: { reason: ModelPlaceholderReason; cause?: string; residual?: number },
+    reference: { format: ModelFormat; url: string },
+  ): ResolverElement => {
+    issues[index] = placeholderIssue(partName(element), outcome, reference);
+    reported.add(normalizeModelUrl(reference.url));
+    return (
+      withBody(element, true) ??
+      without(
+        element,
+        (key) => authoredModelFields.has(key) || (key === 'footprinter_string' && element[key] === reference.url),
+      )
+    );
+  };
+
   const mapped = circuitJson.map(async (element, index): Promise<ResolverElement> => {
     if (element.type !== 'cad_component') {
       return element;
     }
     const reference = modelReferenceOf(element);
+    const residual = options.misaligned?.get(stringField(element, 'cad_component_id') ?? '');
+    if (residual !== undefined && reference !== undefined) {
+      return placeholder({ element, index }, { reason: 'model-misaligned', residual }, reference);
+    }
     const kicadUrl = stringField(element, 'model_step_url') ?? stringField(element, wrlField);
     const kicadName = kicadUrl === undefined ? undefined : kicadNameOfModelUrl(kicadUrl);
     const hasJscad = Boolean(Reflect.get(element, 'model_jscad'));
@@ -754,6 +832,9 @@ export const resolveModels = async (
         ? await fittedModel(element)
         : undefined;
     if (packModel) {
+      if (!packModel.fitted) {
+        checkAlignment(element);
+      }
       return packModelElement(element, packModel, options.fetchAsset);
     }
     if (reference === undefined) {
@@ -773,30 +854,22 @@ export const resolveModels = async (
         if (outcome.passThrough) {
           passThrough.add(normalizeModelUrl(outcome.url));
         }
-        // Only the loaded reference: a higher-precedence field left beside it would win over it.
-        return { ...without(element, isModelUrlField), [outcome.field]: outcome.url };
+        // Only the loaded reference: a higher-precedence field left beside it would win over it. A KiCad model from
+        // kicad-mod-cache is authored in its footprint's frame.
+        const frame = kicadNameOfModelUrl(reference.url) === undefined ? {} : footprintFrameOrigin;
+        if (outcome.downloaded === true || kicadNameOfModelUrl(reference.url) !== undefined) {
+          checkAlignment(element);
+        }
+        return { ...without(element, isModelUrlField), ...frame, [outcome.field]: outcome.url };
       }
       case 'placeholder': {
-        const part =
-          stringField(sources.get(stringField(element, 'source_component_id')) ?? element, 'name') ??
-          stringField(element, 'source_component_id') ??
-          'unnamed part';
-        issues[index] = placeholderIssue(part, outcome, reference);
-        reported.add(normalizeModelUrl(reference.url));
-        // With nothing to size a body from, the part keeps no model source rather than one the converter would fetch.
-        // A footprinter string that named the model would otherwise draw as a footprinter body.
-        return (
-          withBody(element, true) ??
-          without(
-            element,
-            (key) => authoredModelFields.has(key) || (key === 'footprinter_string' && element[key] === reference.url),
-          )
-        );
+        return placeholder({ element, index }, outcome, reference);
       }
     }
   });
-  const input = await Promise.all(mapped);
-  return { input, issues: issues.filter((issue) => issue !== undefined), passThrough, reported };
+  const settled = await Promise.all(mapped);
+  const input = settled.map((element) => withExplicitOrigin(element));
+  return { input, issues: issues.filter((issue) => issue !== undefined), passThrough, reported, alignmentChecked };
 };
 
 /* eslint-enable @typescript-eslint/naming-convention -- end of circuit JSON field names. */

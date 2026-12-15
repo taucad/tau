@@ -1013,8 +1013,77 @@ const failingModels = async ({
 // their parts the generic body on its first pass. Learned from the converter's output only (see `partsWithoutBody`).
 const bodilessFootprints = new Set<string>();
 
-/** The parts a conversion drew no body for: by `cad_component_id`, to give a generic body or to retry as failed. */
-type PartsWithoutBody = { readonly bodiless: ReadonlySet<string>; readonly failed: ReadonlySet<string> };
+/**
+ * The parts a conversion drew no body for: by `cad_component_id`, to give a generic body or to retry as failed; and
+ * the parts whose checked model it placed off their copper, with their residuals in millimetres.
+ */
+type PartsWithoutBody = {
+  readonly bodiless: ReadonlySet<string>;
+  readonly failed: ReadonlySet<string>;
+  readonly misaligned: ReadonlyMap<string, number>;
+};
+
+// The residual of each checked part (`alignmentChecked`) whose drawn model misses its own copper (`engine/alignment.ts`):
+// its leads outside its drills or a pad without a contact. Only those parts' vertices are read. A part on a folded
+// board, or one whose copper or mesh cannot be read, is not judged.
+const misalignedParts = async (
+  byId: ReadonlyMap<string, Node>,
+  {
+    circuitJson,
+    input,
+    alignmentChecked,
+  }: {
+    circuitJson: CircuitElement[];
+    input: readonly ResolverElement[];
+    alignmentChecked: ReadonlySet<string>;
+  },
+): Promise<Map<string, number>> => {
+  const misaligned = new Map<string, number>();
+  const checked = input.filter(
+    (element) =>
+      element.type === 'cad_component' &&
+      alignmentChecked.has(stringField(element, 'cad_component_id') ?? '') &&
+      Reflect.get(element, 'is_on_folded_board') !== true,
+  );
+  if (checked.length === 0) {
+    return misaligned;
+  }
+  const { boardMeshOfNode, measureAlignment, partCopper } = await import('#engine/alignment.js');
+  const board = circuitJson.find((element) => element.type === 'pcb_board');
+  const thickness = (board && numberField(board, 'thickness')) ?? 1.6;
+  const layers = new Map(
+    circuitJson
+      .filter((element) => element.type === 'pcb_component')
+      .map((element) => [stringField(element, 'pcb_component_id'), stringField(element, 'layer')] as const),
+  );
+  for (const element of checked) {
+    const id = stringField(element, 'cad_component_id') ?? '';
+    const pcbComponentId = stringField(element, 'pcb_component_id');
+    const node = byId.get(id);
+    const copper =
+      pcbComponentId === undefined
+        ? undefined
+        : partCopper(circuitJson.filter((part) => stringField(part, 'pcb_component_id') === pcbComponentId));
+    if (!node || !copper) {
+      continue;
+    }
+    const position: unknown = Reflect.get(element, 'position');
+    const bottom = layers.get(pcbComponentId) === 'bottom';
+    const surface =
+      isRecordObject(position) && typeof position['z'] === 'number'
+        ? position['z']
+        : (bottom ? -thickness : thickness) / 2;
+    const alignment = measureAlignment(boardMeshOfNode(node), copper, {
+      surface,
+      inward: bottom ? 1 : -1,
+      thickness,
+    });
+    if (alignment.rule !== 'unjudged' && !alignment.aligned) {
+      misaligned.set(id, alignment.residual);
+    }
+  }
+  return misaligned;
+};
 
 // A part body the converter drew from nothing: when a model it was handed does not load (a GLB or STEP it cannot
 // read), it draws one translucent box (`createBoxMesh`) in the part's place. A model the part asked to show
@@ -1108,10 +1177,12 @@ const partsWithoutBody = async (
     circuitJson,
     input,
     passThrough,
+    alignmentChecked,
   }: {
     circuitJson: CircuitElement[];
     input: readonly ResolverElement[];
     passThrough: ReadonlySet<string>;
+    alignmentChecked: ReadonlySet<string>;
   },
 ): Promise<PartsWithoutBody> => {
   const { byId, byName } = partNodesOf(await new WebIO().registerExtensions(allExtensions).readBinary(glb));
@@ -1151,7 +1222,16 @@ const partsWithoutBody = async (
       bodilessFootprints.add(footprint);
     }
   }
-  return { bodiless, failed };
+  // A model that did not load is the converter's box, not the model: it is retried, not judged.
+  const loaded = new Set(
+    [...alignmentChecked].filter((id) => {
+      const element = input.find((candidate) => stringField(candidate, 'cad_component_id') === id);
+      const reference = element && modelReferenceOf(element);
+      return !(reference && failed.has(normalizeModelUrl(reference.url)));
+    }),
+  );
+  const misaligned = await misalignedParts(byId, { circuitJson, input, alignmentChecked: loaded });
+  return { bodiless, failed, misaligned };
 };
 
 // The parts whose footprint string an earlier conversion drew no body for.
@@ -1179,11 +1259,13 @@ const convert = async (
     readProjectFile,
     failed = new Set(),
     bodiless = knownBodiless(circuitJson),
+    misaligned = new Map(),
   }: {
     store: AssetStore;
     readProjectFile: ReadProjectFile | undefined;
     failed?: ReadonlySet<string>;
     bodiless?: ReadonlySet<string>;
+    misaligned?: ReadonlyMap<string, number>;
   },
 ): Promise<ConverterOutput> => {
   const { convertCircuitJsonToGltf } = await import('#engine/gltf.js');
@@ -1195,6 +1277,7 @@ const convert = async (
       ...(readProjectFile ? { readProjectFile } : {}),
       failed,
       bodiless,
+      misaligned,
     });
     try {
       // The converter never rasterizes a board texture: the presentation board is layer geometry.
@@ -1220,7 +1303,13 @@ const convert = async (
     retry = failing.length > 0 ? failing : [...resolved.passThrough];
   }
   if (retry.length > 0) {
-    return convert(circuitJson, { store, readProjectFile, failed: new Set([...failed, ...retry]), bodiless });
+    return convert(circuitJson, {
+      store,
+      readProjectFile,
+      failed: new Set([...failed, ...retry]),
+      bodiless,
+      misaligned,
+    });
   }
   if (error !== undefined) {
     throw error instanceof Error ? error : new Error('circuit-json-to-gltf failed without an error object.');
@@ -1230,12 +1319,14 @@ const convert = async (
   }
   const newlyBodiless = [...missing.bodiless].filter((id) => !bodiless.has(id));
   const newlyFailed = [...missing.failed].filter((url) => !failed.has(url));
-  if (newlyBodiless.length > 0 || newlyFailed.length > 0) {
+  const newlyMisaligned = [...missing.misaligned].filter(([id]) => !misaligned.has(id));
+  if (newlyBodiless.length > 0 || newlyFailed.length > 0 || newlyMisaligned.length > 0) {
     return convert(circuitJson, {
       store,
       readProjectFile,
       failed: new Set([...failed, ...newlyFailed]),
       bodiless: new Set([...bodiless, ...newlyBodiless]),
+      misaligned: new Map([...misaligned, ...newlyMisaligned]),
     });
   }
   // The resolver names each model it replaced once, by part; the trap does not repeat those URLs.
@@ -1388,7 +1479,9 @@ export const tscircuitKernel = defineKernel({
   // 1.7.1: silkscreen sits one ink thickness above the mask beneath it, over laminate and over copper.
   // 1.8: `kicad:` footprints outside the pack place their pads from the project's asset store, downloaded once.
   // 1.9: a part the converter draws no body for gets the generic body or a placeholder, with a warning.
-  version: `1.9.0+kicad.${kicadPackVersion}`,
+  // 1.10: KiCad models sit in their footprint's frame, every model names its origin, and a KiCad or downloaded model
+  // that misses its part's copper gets the placeholder body with a `model-misaligned` warning.
+  version: `1.10.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {

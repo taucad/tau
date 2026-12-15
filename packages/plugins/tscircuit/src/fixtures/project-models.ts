@@ -32,10 +32,10 @@ const triangles: Array<[number, number, number]> = faces.flatMap(({ corners: [a,
   [a, c, d],
 ]);
 
-/** A Wavefront OBJ box. */
-export const boxObject = (size: Size): string =>
+/** A Wavefront OBJ box (Z up), from `at` (the origin by default). */
+export const boxObject = (size: Size, at: readonly [number, number, number] = [0, 0, 0]): string =>
   [
-    ...corners(size).map((point) => `v ${point.join(' ')}`),
+    ...corners(size).map((point) => `v ${point.map((value, axis) => value + at[axis]!).join(' ')}`),
     ...triangles.map((triangle) => `f ${triangle.map((index) => index + 1).join(' ')}`),
     '',
   ].join('\n');
@@ -133,8 +133,11 @@ const real = (value: number): string => {
   return text.includes('.') || text.includes('e') ? text : `${text}.`;
 };
 
-/** An AP214 STEP box: one manifold solid of six planar faces. */
-export const boxStep = (size: Size): string => {
+/**
+ * An AP214 STEP box: one manifold solid of six planar faces, from `at` (the origin by default), so a test can author it
+ * in a KiCad footprint's frame.
+ */
+export const boxStep = (size: Size, at: readonly [number, number, number] = [0, 0, 0]): string => {
   const lines: string[] = [];
   let next = 1;
   const entity = (text: string): string => {
@@ -166,7 +169,7 @@ export const boxStep = (size: Size): string => {
       `GLOBAL_UNIT_ASSIGNED_CONTEXT((${length},${angle},${solidAngle})) REPRESENTATION_CONTEXT('',''))`,
   );
 
-  const points = corners(size);
+  const points = corners(size).map((corner) => corner.map((value, axis) => value + at[axis]!));
   const vertices = points.map((coordinates) => entity(`VERTEX_POINT('',${point(coordinates)})`));
   const edges = new Map<string, { id: string; from: number }>();
   const edgeOf = (from: number, to: number): string => {

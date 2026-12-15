@@ -2441,6 +2441,12 @@ export type RevisionOpenOutcome =
     }>
   | Readonly<{ status: 'refused'; reason: string }>;
 
+/** What the save verb's cut answered: the revision it minted, nothing to record, or its refusal. */
+type SaveCutAnswer =
+  | Readonly<{ status: 'minted'; revisionId: RevisionId }>
+  | Readonly<{ status: 'unchanged' }>
+  | Readonly<{ status: 'refused'; reason: string }>;
+
 /** The verbs one project's revision graph answers on a disk host. @public */
 export type ProjectRevisionVerbs = {
   /** What the engine behind this project is. */
@@ -2842,11 +2848,7 @@ export const openProjectRevisions = async (
       return Object.freeze({ status: 'refused', reason: reason ?? 'This project has no files Tau can record yet.' });
     }
     const requestId = randomUUID();
-    const cut = await answered<
-      | Readonly<{ status: 'minted'; revisionId: RevisionId }>
-      | Readonly<{ status: 'unchanged' }>
-      | Readonly<{ status: 'refused'; reason: string }>
-    >(
+    const cut = await answered<SaveCutAnswer>(
       (resolve) => {
         const subscriptions = [
           actor.on('revisionMinted', (event) => {

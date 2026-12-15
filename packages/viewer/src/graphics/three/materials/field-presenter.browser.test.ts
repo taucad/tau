@@ -778,6 +778,33 @@ describe('the field presenter after review', () => {
     expect(decoded[2]).toBeGreaterThan(0.95);
   });
 
+  it('should find the exit of a field with no distance bound when its first inside step passes it', async () => {
+    // The quadric dot(p, p) - 100 grows faster than distance: from the eye at (5, 0, 0) mm the first step, 75 / |grad| = 7.5 mm,
+    // passes the exit 5 mm ahead and the end of the box. The march bisects back to the surface.
+    const quadric = createFieldPresenter(
+      createFieldProgram({
+        code: 'fn m_field(p: vec3f) -> f32 { return dot(p, p) - 100.0; }',
+        entries: { field: 'm_field' },
+        uniforms: [],
+        bounds: { min: [-12, -12, -12], max: [12, 12, 12] },
+        distance: { quality: 'unknown', stepScale: 1 },
+        part: { id: 'ball', name: 'Ball' },
+      }),
+    );
+    const camera = new PerspectiveCamera(40, width / height, 0.001, 10);
+    camera.up.set(0, 0, 1);
+    camera.position.set(0.005, 0, 0);
+    camera.lookAt(1, 0, 0);
+    camera.updateMatrixWorld(true);
+    const { depth, normal } = await drawAlone(quadric, camera);
+    quadric.dispose();
+    const index = Math.floor(height / 2) * width + Math.floor(width / 2);
+
+    expect(stage.errors).toEqual([]);
+    expect(Math.abs(-depthToViewZ(camera, depth[index]!) - 0.005) * 1000).toBeLessThanOrEqual(0.05);
+    expect(decodeNormal(normal[index * 4]!, normal[index * 4 + 1]!)[2]).toBeGreaterThan(0.95);
+  });
+
   it('should keep a ray parallel to a box face, starting on it or a rounding step outside, inside the box', async () => {
     const { glue } = createFieldTraceSource(bracketProgram());
     const clip = glue.slice(glue.indexOf('fn tau_clip_box'), glue.indexOf('fn tau_hit_normal_of'));

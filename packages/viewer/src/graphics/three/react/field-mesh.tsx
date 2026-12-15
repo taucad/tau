@@ -1,11 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type * as THREE from 'three';
-import { useFrame, useThree } from '@react-three/fiber';
+import { addAfterEffect, useFrame, useThree } from '@react-three/fiber';
 import { useSelector } from '@xstate/react';
 import { readFieldProgram } from '@taucad/runtime';
 import type { FieldArtifact } from '@taucad/runtime';
 import type { FieldProgram } from '@taucad/field-core';
-import { createFieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
+import { FieldTextureBudgetError, createFieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
+import {
+  fieldStepRungs,
+  governFieldFrame,
+  holdFieldOnScreen,
+  initialFieldGovernor,
+} from '#graphics/three/materials/field-guards.js';
+import type { FieldGovernor } from '#graphics/three/materials/field-guards.js';
+import { locateFieldSource } from '@taucad/field-core';
 import type { FieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import { checkFieldShader } from '#graphics/three/materials/field-shader-check.js';
 import type { FieldShaderCheck, FieldShaderDevice } from '#graphics/three/materials/field-shader-check.js';
@@ -28,13 +36,56 @@ type FieldMeshProperties = Readonly<{
   artifactKey?: string;
   /** Called when the canvas runs a backend that cannot draw a field (a WebGPU start that fell back to WebGL). */
   onBackendUnsupported?: () => void;
-  /** Called with the GPU's verdict when a new module fails it; the previous field stays on screen. */
-  onShaderRefused?: (check: FieldShaderCheck) => void;
+  /**
+   * Called with the GPU's issues for a module each time it is checked or governed: none when the GPU accepted it, the
+   * compiler's messages on the author's lines when it refused it (the previous field stays on screen), and
+   * `RESOURCE_LIMIT` when its textures do not fit or its frames miss the budget at the lowest rung.
+   */
+  onGpuIssues?: (report: FieldGpuReport) => void;
 }>;
+
+/**
+ * One GPU issue of a field module, on the author's file and line when the module line has a source span.
+ *
+ * @public
+ */
+export type FieldGpuIssue = Readonly<{
+  code: 'SHADER_INVALID' | 'RESOURCE_LIMIT';
+  severity: 'error' | 'warning';
+  message: string;
+  file?: string;
+  line?: number;
+}>;
+
+/**
+ * The GPU's issues for one module, published under the `gpu` diagnostics owner beside the kernel's.
+ *
+ * @public
+ */
+export type FieldGpuReport = Readonly<{ moduleHash: string; issues: readonly FieldGpuIssue[] }>;
+
+/** The compiler's messages on the author's lines; a message on a generated line names no line (a Tau defect). */
+const shaderIssues = (program: FieldProgram, check: FieldShaderCheck): FieldGpuIssue[] =>
+  check.messages
+    .filter((message) => message.type !== 'info')
+    .map((message) => {
+      const located =
+        message.inModule && message.line > 0
+          ? locateFieldSource(program, { line: message.line, column: 1 })
+          : undefined;
+      return {
+        code: 'SHADER_INVALID',
+        severity: message.type === 'error' ? 'error' : 'warning',
+        message: message.message,
+        ...(located === undefined ? {} : { file: located.file, line: located.line }),
+      };
+    });
+
+type GovernedDevice = FieldShaderDevice & Readonly<{ queue?: Readonly<{ onSubmittedWorkDone: () => Promise<void> }> }>;
 
 type WebGpuRendererLike = Readonly<{
   domElement?: HTMLCanvasElement;
-  backend?: Readonly<{ isWebGPUBackend?: boolean; device?: FieldShaderDevice }>;
+  backend?: Readonly<{ isWebGPUBackend?: boolean; device?: GovernedDevice }>;
   compileAsync?: (...input: unknown[]) => Promise<unknown>;
 }>;
 
@@ -51,14 +102,14 @@ export function FieldMesh({
   artifact,
   artifactKey,
   onBackendUnsupported,
-  onShaderRefused,
+  onGpuIssues,
 }: FieldMeshProperties): React.JSX.Element {
   const program = useMemo(() => readFieldProgram(artifact), [artifact]);
   const moduleHash = program.module.hash;
   const programRef = useRef(program);
   programRef.current = program;
-  const refusedRef = useRef(onShaderRefused);
-  refusedRef.current = onShaderRefused;
+  const reportRef = useRef(onGpuIssues);
+  reportRef.current = onGpuIssues;
   // oxlint-disable-next-line typescript/no-restricted-types -- React refs use null
   const groupRef = useRef<THREE.Group | null>(null);
   const gl = useThree((state) => state.gl) as unknown as WebGpuRendererLike;
@@ -84,7 +135,19 @@ export function FieldMesh({
     }
     const run = { cancelled: false };
     const next = programRef.current;
-    const created = createFieldPresenter(next);
+    let created: FieldPresenter;
+    try {
+      created = createFieldPresenter(next);
+    } catch (error) {
+      if (!(error instanceof FieldTextureBudgetError)) {
+        throw error;
+      }
+      reportRef.current?.({
+        moduleHash: next.module.hash,
+        issues: [{ code: 'RESOURCE_LIMIT', severity: 'error', message: error.message }],
+      });
+      return;
+    }
     created.mesh.updateMatrixWorld(true);
     const swapIn = async (): Promise<void> => {
       // Three's pipeline build swallows a module the GPU refuses and then draws nothing; the check reads the verdict.
@@ -92,11 +155,13 @@ export function FieldMesh({
         checkFieldShader(device, next),
         gl.compileAsync?.(created.mesh, camera, scene).catch(() => undefined),
       ]);
-      if (run.cancelled || !check.ok) {
+      if (run.cancelled) {
         created.dispose();
-        if (!run.cancelled) {
-          refusedRef.current?.(check);
-        }
+        return;
+      }
+      reportRef.current?.({ moduleHash: next.module.hash, issues: shaderIssues(next, check) });
+      if (!check.ok) {
+        created.dispose();
         return;
       }
       setPresenter(created);
@@ -110,13 +175,15 @@ export function FieldMesh({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed by the compile identity alone.
   }, [moduleHash, device, invalidate]);
 
-  // The presenter on screen is disposed when the next one replaces it, and on unmount.
-  useLayoutEffect(
-    () => () => {
+  // The presenter on screen is disposed when the next one replaces it, and on unmount. While it is on screen its module
+  // is held, so a lost device quarantines it.
+  useLayoutEffect(() => {
+    const release = presenter === undefined ? undefined : holdFieldOnScreen(presenter.moduleHash);
+    return () => {
+      release?.();
       presenter?.dispose();
-    },
-    [presenter],
-  );
+    };
+  }, [presenter]);
 
   // A committed artifact with the same module only writes uniforms; the next frame draws it and reports it presented,
   // with its clock.
@@ -127,7 +194,18 @@ export function FieldMesh({
     if (presenter?.moduleHash !== program.module.hash) {
       return;
     }
-    presenter.adopt(program);
+    try {
+      presenter.adopt(program);
+    } catch (error) {
+      if (!(error instanceof FieldTextureBudgetError)) {
+        throw error;
+      }
+      reportRef.current?.({
+        moduleHash: program.module.hash,
+        issues: [{ code: 'RESOURCE_LIMIT', severity: 'error', message: error.message }],
+      });
+      return;
+    }
     adopted.current = program;
     const { time } = program;
     unreported.current = {
@@ -161,6 +239,7 @@ export function FieldMesh({
   }, [presenter, program, preview, artifactKey, invalidate]);
 
   useFieldClockFrames(clockRef, presenter, gl.domElement);
+  useFieldGovernor(presenter, { device, clockRef, reportRef });
 
   // The module-to-world matrix follows the render frame above the group.
   useFrame(() => {
@@ -279,3 +358,101 @@ function useFieldClockFrames(
     }
   });
 }
+
+/**
+ * The frame governor (blueprint section 4.4): after each frame it times the GPU work that frame submitted, and steps
+ * the presenter's step cap down a rung after two frames over budget, back up after a run of fast ones. When the
+ * lowest rung still misses the budget the clock pauses and the module reports `RESOURCE_LIMIT`; the field still draws.
+ *
+ * @param presenter - The presenter on screen.
+ * @param host - The canvas's WebGPU device, the view's field clock (paused when the budget cannot be met) and the
+ * host's GPU issue callback.
+ */
+function useFieldGovernor(
+  presenter: FieldPresenter | undefined,
+  {
+    device,
+    clockRef,
+    reportRef,
+  }: Readonly<{
+    device: GovernedDevice | undefined;
+    clockRef: FieldClockRef;
+    reportRef: Readonly<{ current: ((report: FieldGpuReport) => void) | undefined }>;
+  }>,
+): void {
+  const invalidate = useThree((state) => state.invalidate);
+  const governor = useRef(initialFieldGovernor);
+  const applied = useRef(initialFieldGovernor);
+
+  useEffect(() => {
+    governor.current = initialFieldGovernor;
+    applied.current = initialFieldGovernor;
+    presenter?.setStepShare(1);
+    const queue = device?.queue;
+    if (presenter === undefined || queue === undefined) {
+      return;
+    }
+    const live = { stopped: false };
+    const measure = async (): Promise<void> => {
+      const submitted = performance.now();
+      await queue.onSubmittedWorkDone();
+      if (live.stopped) {
+        return;
+      }
+      const next = governFieldFrame(governor.current, performance.now() - submitted);
+      governor.current = next;
+      if (next.rung !== applied.current.rung || next.isExhausted !== applied.current.isExhausted) {
+        invalidate();
+      }
+    };
+    const stop = addAfterEffect(() => {
+      // async-iife: bootstrap -- the after-render hook cannot await; the next frame reads what the timing found.
+      void measure();
+    });
+    return () => {
+      live.stopped = true;
+      stop();
+    };
+  }, [presenter, device, invalidate]);
+
+  useFrame(() => {
+    applyFieldGovernor(presenter, { clockRef, report: reportRef.current }, { governor, applied });
+  });
+}
+
+/**
+ * Apply a governor change on the frame after it was measured.
+ *
+ * @param presenter - The presenter on screen.
+ * @param host - The view's field clock and the host's GPU issue callback.
+ * @param state - The measured and the applied governor.
+ */
+const applyFieldGovernor = (
+  presenter: FieldPresenter | undefined,
+  { clockRef, report }: Readonly<{ clockRef: FieldClockRef; report: ((report: FieldGpuReport) => void) | undefined }>,
+  { governor, applied }: Readonly<{ governor: { current: FieldGovernor }; applied: { current: FieldGovernor } }>,
+): void => {
+  const next = governor.current;
+  if (presenter === undefined || next === applied.current) {
+    return;
+  }
+  if (next.rung !== applied.current.rung) {
+    presenter.setStepShare(fieldStepRungs[next.rung] ?? 1);
+  }
+  if (next.isExhausted && !applied.current.isExhausted) {
+    clockRef.send({ type: 'pause' });
+    report?.({
+      moduleHash: presenter.moduleHash,
+      issues: [
+        {
+          code: 'RESOURCE_LIMIT',
+          severity: 'warning',
+          message:
+            'This field takes too long to draw on this GPU, even with fewer march steps. The clock is paused; ' +
+            'simplify the field or narrow its bounds.',
+        },
+      ],
+    });
+  }
+  applied.current = next;
+};

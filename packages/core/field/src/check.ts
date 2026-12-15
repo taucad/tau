@@ -365,6 +365,15 @@ export function checkFieldProgram(value: unknown): readonly FieldProgramIssue[] 
  * @public
  */
 export function parseFieldProgram(content: string): FieldProgram {
+  // Nothing is parsed past the cap: a reader must not allocate for an envelope no host could take.
+  if (content.length > fieldLimits.envelopeCharacters) {
+    throw new FieldProgramError([
+      {
+        path: '',
+        message: `must be at most ${String(fieldLimits.envelopeCharacters)} characters, not ${String(content.length)}`,
+      },
+    ]);
+  }
   let value: unknown;
   try {
     value = JSON.parse(content);

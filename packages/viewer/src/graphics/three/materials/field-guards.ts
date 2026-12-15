@@ -1,0 +1,167 @@
+/**
+ * The field presenter's guards (blueprint sections 4.4 and 4.11): quarantine after a lost GPU device, and the frame
+ * governor that trades march steps for time.
+ *
+ * Quarantine is page-wide, like the WebGPU loss record in `graphics-backend.ts`: a module that was on screen when the
+ * device was lost may have caused it, and every viewer on the page would draw it again on the next device. Only a
+ * person's explicit choice presents it again.
+ */
+
+/** Module hashes drawn on some canvas now, with how many presenters hold each. */
+const onScreen = new Map<string, number>();
+const quarantined = new Set<string>();
+const listeners = new Set<() => void>();
+
+const notify = (): void => {
+  for (const listener of listeners) {
+    listener();
+  }
+};
+
+/**
+ * Record that a presenter of `moduleHash` is on screen until the returned release runs.
+ *
+ * @param moduleHash - The module on screen.
+ * @returns The release.
+ * @public
+ */
+export function holdFieldOnScreen(moduleHash: string): () => void {
+  onScreen.set(moduleHash, (onScreen.get(moduleHash) ?? 0) + 1);
+  let released = false;
+  return () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    const count = (onScreen.get(moduleHash) ?? 1) - 1;
+    if (count > 0) {
+      onScreen.set(moduleHash, count);
+    } else {
+      onScreen.delete(moduleHash);
+    }
+  };
+}
+
+/**
+ * Quarantine every module on screen: the GPU device was lost while they were drawn.
+ *
+ * @public
+ */
+export function quarantineFieldsOnScreen(): void {
+  if (onScreen.size === 0) {
+    return;
+  }
+  for (const moduleHash of onScreen.keys()) {
+    quarantined.add(moduleHash);
+  }
+  notify();
+}
+
+/**
+ * Whether a module is quarantined.
+ *
+ * @param moduleHash - The module.
+ * @returns `true` when it must not be presented without a person's choice.
+ * @public
+ */
+export function isFieldQuarantined(moduleHash: string): boolean {
+  return quarantined.has(moduleHash);
+}
+
+/**
+ * Present a quarantined module again, at a person's request.
+ *
+ * @param moduleHash - The module.
+ * @public
+ */
+export function releaseFieldQuarantine(moduleHash: string): void {
+  if (quarantined.delete(moduleHash)) {
+    notify();
+  }
+}
+
+/**
+ * Listen for quarantine changes, in the shape `useSyncExternalStore` takes.
+ *
+ * @param listener - Called after each change.
+ * @returns The stop function.
+ * @public
+ */
+export function listenFieldQuarantine(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/**
+ * The governor's rungs: the share of the step cap each allows. The last rung that still misses the budget ends the
+ * march at the `RESOURCE_LIMIT` issue.
+ *
+ * @public
+ */
+export const fieldStepRungs = [1, 0.5, 0.25] as const;
+
+/**
+ * Milliseconds of GPU work one field frame may take before the governor steps down.
+ *
+ * @public
+ */
+export const fieldFrameBudgetMilliseconds = 50;
+
+/** Consecutive frames over budget that step down a rung. */
+const slowFramesToStepDown = 2;
+/** Consecutive frames under a quarter of the budget that step back up. */
+const fastFramesToStepUp = 60;
+
+/**
+ * The frame governor's state for one module.
+ *
+ * @public
+ */
+export type FieldGovernor = Readonly<{
+  /** Index into {@link fieldStepRungs}. */
+  rung: number;
+  slowFrames: number;
+  fastFrames: number;
+  /** The lowest rung missed the budget: the clock pauses and the module reports `RESOURCE_LIMIT`. */
+  isExhausted: boolean;
+}>;
+
+/**
+ * A governor at the full step cap.
+ *
+ * @public
+ */
+export const initialFieldGovernor: FieldGovernor = { rung: 0, slowFrames: 0, fastFrames: 0, isExhausted: false };
+
+/**
+ * The governor after one measured frame. Pure.
+ *
+ * @param state - The governor before the frame.
+ * @param frameMilliseconds - The frame's GPU time.
+ * @returns The governor after it.
+ * @public
+ */
+export function governFieldFrame(state: FieldGovernor, frameMilliseconds: number): FieldGovernor {
+  if (state.isExhausted) {
+    return state;
+  }
+  if (frameMilliseconds > fieldFrameBudgetMilliseconds) {
+    const slowFrames = state.slowFrames + 1;
+    if (slowFrames < slowFramesToStepDown) {
+      return { ...state, slowFrames, fastFrames: 0 };
+    }
+    const isLast = state.rung === fieldStepRungs.length - 1;
+    return isLast
+      ? { ...state, slowFrames: 0, fastFrames: 0, isExhausted: true }
+      : { rung: state.rung + 1, slowFrames: 0, fastFrames: 0, isExhausted: false };
+  }
+  if (frameMilliseconds < fieldFrameBudgetMilliseconds / 4 && state.rung > 0) {
+    const fastFrames = state.fastFrames + 1;
+    return fastFrames < fastFramesToStepUp
+      ? { ...state, slowFrames: 0, fastFrames }
+      : { rung: state.rung - 1, slowFrames: 0, fastFrames: 0, isExhausted: false };
+  }
+  return state.slowFrames === 0 && state.fastFrames === 0 ? state : { ...state, slowFrames: 0, fastFrames: 0 };
+}

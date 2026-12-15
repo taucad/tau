@@ -3,6 +3,7 @@ import { createCallbackLogic } from 'xstate';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { RendererInstance } from '#graphics/three/renderer.js';
 import { reportWebGpuCanvasLoss } from '#graphics/graphics-backend.js';
+import { quarantineFieldsOnScreen } from '#graphics/three/materials/field-guards.js';
 import { resolveRenderTier } from '#graphics/three/render-tier.js';
 import type { RenderTierOverride } from '#graphics/three/render-tier.js';
 import { viewerContextLost } from '#lib/viewer-events.js';
@@ -101,6 +102,8 @@ export const createCanvasHostLogic = ({ root, isRetired }: CanvasHostRoot): Canv
           return;
         }
         previousOnDeviceLost.call(webGpuRenderer, info);
+        // A field module on screen may have caused the loss: it is not drawn again until a person asks (section 4.4).
+        quarantineFieldsOnScreen();
         viewerContextLost();
         report({ type: 'contextLost' });
       };

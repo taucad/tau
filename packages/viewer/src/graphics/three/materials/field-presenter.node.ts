@@ -78,6 +78,11 @@ export type FieldPresenter = Readonly<{
    * every still), which an adopted program then updates. A program without `time` ignores it.
    */
   setTime: (seconds: number | undefined) => void;
+  /**
+   * Allow this share of the host's step cap per ray, from 0 to 1 (the frame governor's rung). A uniform write: no
+   * shader or pipeline.
+   */
+  setStepShare: (share: number) => void;
   /** Set the matrix from module millimetres to world units; the host derives it from the box's parent. */
   setModuleToWorld: (matrix: Matrix4) => void;
   dispose: () => void;
@@ -96,10 +101,74 @@ const nodeType: Readonly<Record<FieldUniformType, string>> = {
 const wrapping = { repeat: RepeatWrapping, mirror: MirroredRepeatWrapping, clamp: ClampToEdgeWrapping } as const;
 
 type GpuTexture = DataTexture | Data3DTexture;
-type CachedTexture = { texture: GpuTexture; users: number };
+type CachedTexture = { texture: GpuTexture; users: number; bytes: number; lastUsed: number };
 
-/** One GPU texture per texture identity, shared between presenters and released with its last user. */
+/**
+ * One GPU texture per texture identity, shared between presenters. A texture whose last user goes stays while the
+ * cache is within its budget, so an edit that brings it back uploads nothing; the least recently used goes first.
+ */
 const textureCache = new Map<string, CachedTexture>();
+
+/** Proposed in blueprint section 4.11: 64 MiB of texels across artifacts. */
+const defaultTextureBudgetBytes = 64 * 1024 * 1024;
+let textureBudgetBytes = defaultTextureBudgetBytes;
+let textureUses = 0;
+
+/**
+ * Thrown when a field's textures would take the viewer past its texture budget with every texture in use.
+ *
+ * @public
+ */
+export class FieldTextureBudgetError extends Error {
+  /** The issue code a host reports. */
+  public get code(): 'RESOURCE_LIMIT' {
+    return 'RESOURCE_LIMIT';
+  }
+  public constructor(bytes: number, budget: number) {
+    super(
+      `This field's textures need ${Math.ceil(bytes / 1024 / 1024)} MiB on the GPU beside the fields already shown, ` +
+        `over the viewer's ${Math.floor(budget / 1024 / 1024)} MiB for field textures.`,
+    );
+    this.name = 'FieldTextureBudgetError';
+  }
+}
+
+const bytesInUse = (): number =>
+  [...textureCache.values()].reduce((total, entry) => total + (entry.users > 0 ? entry.bytes : 0), 0);
+
+/** Release unused textures, least recently used first, until the cache fits `budget`. */
+const evictTextures = (budget: number): void => {
+  let total = [...textureCache.values()].reduce((sum, entry) => sum + entry.bytes, 0);
+  const unused = [...textureCache.entries()]
+    .filter(([, entry]) => entry.users <= 0)
+    .sort(([, a], [, b]) => a.lastUsed - b.lastUsed);
+  for (const [key, entry] of unused) {
+    if (total <= budget) {
+      return;
+    }
+    entry.texture.dispose();
+    textureCache.delete(key);
+    total -= entry.bytes;
+  }
+};
+
+const textureBytes = (field: FieldTexture): number => {
+  const [width, height, depth] = field.size;
+  const channels = field.format.startsWith('rgba') ? 4 : 1;
+  const bytesPerChannel = field.format.endsWith('16float') ? 2 : 1;
+  return width * height * (field.dimension === '3d' ? depth : 1) * channels * bytesPerChannel;
+};
+
+/**
+ * Set the field texture budget in bytes, or restore the default. Test use only.
+ *
+ * @param bytes - The budget, or `undefined` for 64 MiB.
+ * @public
+ */
+export const setFieldTextureBudget = (bytes: number | undefined): void => {
+  textureBudgetBytes = bytes ?? defaultTextureBudgetBytes;
+  evictTextures(textureBudgetBytes);
+};
 
 /** The texture hash covers format, size and texels, not the dimension: a 2D and a 3D texture may share bytes. */
 const textureKey = (field: FieldTexture): string => `${field.dimension}:${field.hash}:${field.filter}:${field.address}`;
@@ -147,8 +216,18 @@ const holdTexture = (field: FieldTexture, others: readonly GpuTexture[]): HeldTe
   if (cached && others.includes(cached.texture)) {
     return { field, texture: createTexture(field), shared: false };
   }
-  const entry = cached ?? { texture: createTexture(field), users: 0 };
+  if (cached === undefined || cached.users <= 0) {
+    const bytes = textureBytes(field);
+    const needed = bytesInUse() + bytes;
+    if (needed > textureBudgetBytes) {
+      throw new FieldTextureBudgetError(needed, textureBudgetBytes);
+    }
+    evictTextures(textureBudgetBytes - (cached === undefined ? bytes : 0));
+  }
+  const entry = cached ?? { texture: createTexture(field), users: 0, bytes: textureBytes(field), lastUsed: 0 };
   entry.users += 1;
+  textureUses += 1;
+  entry.lastUsed = textureUses;
   textureCache.set(key, entry);
   return { field, texture: entry.texture, shared: true };
 };
@@ -165,18 +244,28 @@ const releaseTexture = (held: HeldTexture): void => {
   }
   cached.users -= 1;
   if (cached.users <= 0) {
-    cached.texture.dispose();
-    textureCache.delete(key);
+    evictTextures(textureBudgetBytes);
   }
 };
 
 /**
- * The number of field textures the viewer holds on the GPU. Test and diagnostics use only.
+ * The number of field textures a presenter uses now. Test and diagnostics use only.
  *
- * @returns The count of distinct cached textures.
+ * @returns The count of distinct textures in use.
  * @public
  */
-export const countFieldTextures = (): number => textureCache.size;
+export const countFieldTextures = (): number => [...textureCache.values()].filter((entry) => entry.users > 0).length;
+
+/**
+ * The field textures the viewer keeps on the GPU, in use or kept for reuse. Test and diagnostics use only.
+ *
+ * @returns Their count and bytes.
+ * @public
+ */
+export const measureFieldTextures = (): Readonly<{ count: number; bytes: number }> => ({
+  count: textureCache.size,
+  bytes: [...textureCache.values()].reduce((total, entry) => total + entry.bytes, 0),
+});
 
 /**
  * Build the presenter for one field program. `module.code` enters verbatim through one `wgsl()` code node and the
@@ -210,10 +299,8 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     new Vector4(options.hitEpsilon ?? 0.002, program.distance.stepScale, options.normalEpsilon ?? 0.02, 0),
   );
   const flags = uniform(new Vector4(program.distance.quality === 'unknown' ? 1 : 0, 0, 0, 0));
-  const maxSteps = new UniformNode(
-    Math.min(options.maxSteps ?? fieldLimits.defaultSteps, fieldLimits.maximumSteps),
-    'uint',
-  );
+  const stepCap = Math.min(options.maxSteps ?? fieldLimits.defaultSteps, fieldLimits.maximumSteps);
+  const maxSteps = new UniformNode(stepCap, 'uint');
   const section = uniform(new Vector4(0, 0, 1, 0));
   const time = uniform(program.time?.default ?? 0);
   // Whether the host drives the clock; while it does not, the clock rests at the adopted program's `time.default`.
@@ -237,13 +324,21 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   }
 
   const held: HeldTexture[] = [];
-  for (const field of program.textures ?? []) {
-    held.push(
-      holdTexture(
-        field,
-        held.map((each) => each.texture),
-      ),
-    );
+  try {
+    for (const field of program.textures ?? []) {
+      held.push(
+        holdTexture(
+          field,
+          held.map((each) => each.texture),
+        ),
+      );
+    }
+  } catch (error) {
+    // Over the texture budget: give back what this presenter took, and leave the decision to the host.
+    for (const each of held.splice(0)) {
+      releaseTexture(each);
+    }
+    throw error;
   }
   const textureNodes = held.map(({ texture: value }) =>
     value instanceof Data3DTexture ? texture3D(value) : texture(value),
@@ -382,6 +477,9 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     moduleHash: program.module.hash,
     writeValues,
     adopt,
+    setStepShare(share) {
+      maxSteps.value = Math.max(1, Math.round(stepCap * Math.min(Math.max(share, 0), 1)));
+    },
     setTime(seconds) {
       clockHeld = seconds !== undefined;
       time.value = seconds ?? programTime?.default ?? 0;

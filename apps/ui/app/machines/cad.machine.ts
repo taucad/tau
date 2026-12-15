@@ -60,6 +60,11 @@ export type CadContext = {
   /** Latest document evaluation, including offered views and exports. */
   evaluation: Evaluation | undefined;
   kernelIssues: Map<string, KernelIssue[]>;
+  /**
+   * The GPU's issues for the field module on screen, published under the `gpu` diagnostics owner beside the kernel's
+   * (blueprint section 4.5). The viewer reports them on each compile; another kind of rendering clears them.
+   */
+  gpuIssues: readonly KernelIssue[];
   codeIssues: CodeIssue[];
   shouldInitializeKernelOnStart: boolean;
   parentRef?: AnyActorRef;
@@ -125,6 +130,7 @@ type CadEvent =
   | { type: 'setPreviewParameters'; parameters: Record<string, unknown> }
   | { type: 'scrubParameters'; parameters: Record<string, unknown> }
   | { type: 'restoreParameters' }
+  | { type: 'gpuIssuesReported'; issues: readonly KernelIssue[] }
   | { type: 'setCodeIssues'; errors: CadContext['codeIssues'] }
   | { type: 'defaultRendered'; rendering: Rendering }
   | { type: 'documentEvaluated'; evaluation: Evaluation }
@@ -1089,6 +1095,7 @@ const resultSignals = {
       lastProjection: event.rendering,
       // The committed artifact carries the dragged values; a later preview plans against it.
       fieldPreview: undefined,
+      ...(event.rendering.artifact.mimeType === 'model/vnd.tau.field+json' ? {} : { gpuIssues: [] }),
       latestRenderingOutcome: 'success',
       ...(heapBytes === undefined
         ? {}
@@ -1175,6 +1182,7 @@ export const cadMachine = setup({
     lastProjection: undefined,
     evaluation: undefined,
     kernelIssues: new Map(),
+    gpuIssues: [],
     codeIssues: [],
     shouldInitializeKernelOnStart: input.shouldInitializeKernelOnStart,
     parentRef: input.parentRef,
@@ -1260,6 +1268,7 @@ export const cadMachine = setup({
     },
     parkRuntime: { context: { parkWhenIdle: true } },
     resumeRuntime: { context: { parkWhenIdle: false } },
+    gpuIssuesReported: ({ event }) => ({ context: { gpuIssues: event.issues } }),
     restoreParameters: ({ context }) =>
       // A drag that only wrote uniforms left the committed rendering on screen: ending it needs no render.
       context.fieldPreview !== undefined && context.parameterRender?.kind !== 'scrub'
@@ -1673,6 +1682,7 @@ export const selectCadEvaluateOptions = (snapshot: CadSnapshot): Record<string, 
   snapshot.context.evaluateOptions;
 
 export const selectCadRendering = (snapshot: CadSnapshot): Rendering | undefined => snapshot.context.rendering;
+export const selectCadGpuIssues = (snapshot: CadSnapshot): readonly KernelIssue[] => snapshot.context.gpuIssues;
 export const selectCadFieldPreview = (snapshot: CadSnapshot): FieldPreview | undefined => snapshot.context.fieldPreview;
 /**
  * Whether the committed picture is a field, whose uniform parameters preview without a kernel run

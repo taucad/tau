@@ -1,8 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Artifact } from '@taucad/runtime';
 import { createFieldRender } from '@taucad/field-core';
 import { CadViewer } from '#cad/cad-viewer.jsx';
+import { readFieldProgram } from '@taucad/runtime';
+import type { Artifact, FieldArtifact } from '@taucad/runtime';
+import { holdFieldOnScreen, quarantineFieldsOnScreen } from '#graphics/three/materials/field-guards.js';
 
 const graphics = vi.hoisted(() => ({
   send: vi.fn(),
@@ -44,9 +46,10 @@ vi.mock('#graphics/three/react/gltf-mesh.jsx', () => ({ GltfMesh: () => null }))
 
 const fieldMesh = vi.hoisted(() => ({
   backendUnsupported: false,
-  refusal: undefined as
+  /** The GPU's issues the mesh reports for the module it is given. */
+  issues: undefined as
     | undefined
-    | { ok: false; messages: Array<{ type: 'error'; message: string; line: number; inModule: boolean }> },
+    | Array<{ code: 'SHADER_INVALID'; severity: 'error'; message: string; file?: string; line?: number }>,
 }));
 
 vi.mock('#graphics/three/react/field-mesh.jsx', async () => {
@@ -54,20 +57,27 @@ vi.mock('#graphics/three/react/field-mesh.jsx', async () => {
   return {
     // The real mesh reports a canvas that started on WebGL though the probe found an adapter.
     FieldMesh: ({
+      artifact,
       onBackendUnsupported,
-      onShaderRefused,
+      onGpuIssues,
     }: {
+      readonly artifact: { readonly content: string };
       readonly onBackendUnsupported?: () => void;
-      readonly onShaderRefused?: (check: NonNullable<typeof fieldMesh.refusal>) => void;
+      readonly onGpuIssues?: (report: { moduleHash: string; issues: NonNullable<typeof fieldMesh.issues> }) => void;
     }) => {
+      // The viewer narrows a new artifact object every render; the content is the field's identity.
+      const { content } = artifact;
       useEffect(() => {
         if (fieldMesh.backendUnsupported) {
           onBackendUnsupported?.();
         }
-        if (fieldMesh.refusal) {
-          onShaderRefused?.(fieldMesh.refusal);
+        if (fieldMesh.issues) {
+          onGpuIssues?.({
+            moduleHash: (JSON.parse(content) as { module: { hash: string } }).module.hash,
+            issues: fieldMesh.issues,
+          });
         }
-      }, [onBackendUnsupported, onShaderRefused]);
+      }, [content, onBackendUnsupported, onGpuIssues]);
       return null;
     },
   };
@@ -106,7 +116,7 @@ describe('CadViewer capability wait', () => {
     graphics.probing = true;
     graphics.backend = 'webgpu';
     fieldMesh.backendUnsupported = false;
-    fieldMesh.refusal = undefined;
+    fieldMesh.issues = undefined;
   });
 
   it('should mount no canvas while the WebGPU probe runs, and keep the stage waiting meanwhile', () => {
@@ -194,12 +204,17 @@ describe('CadViewer capability wait', () => {
   it('should say why a field did not change when the GPU refused its module, on the author’s line', () => {
     graphics.context = { ...graphics.context, webGpuAvailable: true };
     graphics.probing = false;
-    fieldMesh.refusal = {
-      ok: false,
-      messages: [{ type: 'error', message: "unresolved value 'm_missing'", line: 1, inModule: true }],
-    };
+    fieldMesh.issues = [
+      {
+        code: 'SHADER_INVALID',
+        severity: 'error',
+        message: "unresolved value 'm_missing'",
+        file: 'ball.wgsl',
+        line: 1,
+      },
+    ];
     const { rerender } = render(<CadViewer artifact={otherFieldArtifact} />);
-    fieldMesh.refusal = undefined;
+    fieldMesh.issues = undefined;
 
     expect(screen.getByRole('img', { name: 'Canvas on webgpu' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
@@ -208,6 +223,24 @@ describe('CadViewer capability wait', () => {
     // A new module is a new attempt; the refusal belonged to the one before.
     rerender(<CadViewer artifact={fieldArtifact} />);
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('should not draw a field quarantined by a lost device until the person asks', () => {
+    graphics.context = { ...graphics.context, webGpuAvailable: true };
+    graphics.probing = false;
+    render(<CadViewer artifact={fieldArtifact} />);
+    expect(screen.getByRole('img', { name: 'Canvas on webgpu' })).toBeInTheDocument();
+
+    const release = holdFieldOnScreen(readFieldProgram(fieldArtifact as FieldArtifact).module.hash);
+    act(() => {
+      quarantineFieldsOnScreen();
+    });
+    release();
+    expect(screen.getByRole('status')).toHaveTextContent('The graphics device stopped while this field was drawn');
+    expect(screen.queryByRole('img')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Draw it again' }));
+    expect(screen.getByRole('img', { name: 'Canvas on webgpu' })).toBeInTheDocument();
   });
 
   it('should name a media type it cannot draw', () => {

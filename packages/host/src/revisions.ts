@@ -31,6 +31,8 @@ import { NodeFsProvider, watchTree } from '@taucad/filesystem/backend/node';
 import type { TreeWatcher } from '@taucad/filesystem/backend/node';
 import { classify } from '@taucad/filesystem/path-registry';
 import { revisionId, compareRevisionFile, captureRevisionTree, diffRevisionTrees } from '@taucad/revisions/algorithms';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import type { ChatId } from '@taucad/project-core/chat-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
@@ -1658,6 +1660,15 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     }
     return parsed.data;
   };
+  const parsedChatId = (value: string, key: string): ChatId => {
+    const parsed = chatIdSchema.safeParse(value);
+    if (!parsed.success) {
+      throw Object.assign(new Error(`Revision request ${key} is not a chat id.`), {
+        code: 'INVALID_REVISION_REQUEST',
+      });
+    }
+    return parsed.data;
+  };
   const optionalCheckoutId = (request: Record<string, JsonValue>, key: string): CheckoutId | undefined => {
     const value = optionalText(request, key);
     return value === undefined || value === '' ? undefined : parsedCheckoutId(value, key);
@@ -1967,7 +1978,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         });
         break;
       case 'followChat':
-        actor.send({ type: 'followChat', chatId: text('chatId') });
+        actor.send({ type: 'followChat', chatId: parsedChatId(text('chatId'), 'chatId') });
         break;
       case 'pinTo':
         actor.send({ type: 'pinTo', checkoutId: parsedCheckoutId(text('checkoutId'), 'checkoutId') });
@@ -2106,7 +2117,8 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       /* XD3, rounds 18 and 19: another device's run has been quiet here a while; pulls show whether it stayed quiet.
        * Round 27: through the placement's pull, so the page hears where this device cannot pull the chat at all. */
       case 'pullRemote': {
-        const chatId = optionalText(request, 'chatId') ?? '';
+        const named = optionalText(request, 'chatId');
+        const chatId = named === undefined || named === '' ? undefined : parsedChatId(named, 'chatId');
         const answer = await placed?.pull({ requestId: generatePlacementRequestId(), chatId });
         if (answer === undefined) {
           actor.send({ type: 'sync', event: { type: 'remoteMoved', generation: 0, refs: [] } });

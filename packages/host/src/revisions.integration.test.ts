@@ -2202,6 +2202,13 @@ describe('a restore refusal over the host channel', () => {
       await expect(
         revisions.channel.request({ command: 'discardBranch', branch: 'feature', checkoutId: 'a b' }),
       ).rejects.toMatchObject({ code: 'INVALID_REVISION_REQUEST' });
+      /* A chat the page names is parsed where it arrives too. */
+      await expect(revisions.channel.request({ command: 'followChat', chatId: '../chat' })).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
+      await expect(revisions.channel.request({ command: 'pullRemote', chatId: 'a b' })).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
       /* A branch name the page or an agent names is parsed where it arrives too. */
       const badBranches: readonly JsonObject[] = [
         { command: 'switch', branch: 'my branch' },

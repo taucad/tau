@@ -77,13 +77,13 @@ export type RevisionCard = {
    * The revision a restore brought back (D1): present only on the row a restore
    * minted, which is how History names a *Restored* row (A9).
    */
-  readonly restoredFrom?: string;
+  readonly restoredFrom?: RevisionId;
   /** A turn's base cut, the person's own edits saved before the agent started (A5): it reads and folds as an autosave. */
   readonly turnCut?: RevisionRow['turnCut'];
   /** The revision this one follows, its first parent by id; absent on a branch's first revision. */
-  readonly parent?: string;
+  readonly parent?: RevisionId;
   /** A merge's other parents, the sides it brought in, by id; absent on an ordinary revision. */
-  readonly otherParents?: readonly string[];
+  readonly otherParents?: readonly RevisionId[];
   /** An automatic entry that changed only Tau's own setup files (A4): one compact line in History. */
   readonly isSetup?: true;
   /** How this entry reads as the Start version, V1, when it is one (A6). */
@@ -192,7 +192,7 @@ export type RevisionAuthorship = Readonly<{
 }>;
 
 /** A commit and the parents it names, as a held row gives them. @public */
-export type HeldRevision = Readonly<{ revisionId: string; parents: readonly string[] }>;
+export type HeldRevision = Readonly<{ revisionId: RevisionId; parents: readonly RevisionId[] }>;
 
 /**
  * Tau Cloud's push records, which name the account that backed each entry up (A3).

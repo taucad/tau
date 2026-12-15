@@ -2190,6 +2190,13 @@ describe('a restore refusal over the host channel', () => {
       await expect(revisions.history.diff('a b', '0'.repeat(40))).rejects.toMatchObject({
         code: 'INVALID_REVISION_REQUEST',
       });
+      /* A checkout the page names is refused the same way, before it reaches a machine. */
+      await expect(revisions.channel.request({ command: 'pinTo', checkoutId: '../outside' })).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
+      await expect(
+        revisions.channel.request({ command: 'discardBranch', branch: 'feature', checkoutId: 'a b' }),
+      ).rejects.toMatchObject({ code: 'INVALID_REVISION_REQUEST' });
       /* A revision this store never held: the cheapest refusal a restore mints. */
       await revisions.channel.request({ command: 'restore', revisionId: '0'.repeat(40) });
 

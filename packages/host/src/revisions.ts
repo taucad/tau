@@ -31,6 +31,8 @@ import { NodeFsProvider, watchTree } from '@taucad/filesystem/backend/node';
 import type { TreeWatcher } from '@taucad/filesystem/backend/node';
 import { classify } from '@taucad/filesystem/path-registry';
 import { revisionId, compareRevisionFile, captureRevisionTree, diffRevisionTrees } from '@taucad/revisions/algorithms';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import type { RevisionId } from '@taucad/project-core/revision-id';
 import type { ParameterRecordCodec } from '@taucad/revisions/algorithms';
@@ -433,7 +435,7 @@ export type ProjectRevisions = {
    */
   placement<Tools>(openTools: TurnPlacementPortOptions<Tools>['openTools']): TurnPlacementAdapter<Tools>;
   /** One content-change event on a checkout, from whatever observes writes. */
-  changed(checkoutId: string, paths: readonly string[]): void;
+  changed(checkoutId: CheckoutId, paths: readonly string[]): void;
   /**
    * What this project's revision root currently says about itself (W13).
    *
@@ -499,7 +501,7 @@ const watchCookiePrefix = '.tau-watch.tau-staged.';
 const liveRoot = Symbol('live checkout');
 
 /** A watched checkout root: the live one, or a linked checkout by id. */
-type WatchKey = string | typeof liveRoot;
+type WatchKey = CheckoutId | typeof liveRoot;
 
 /** What a caller allows each of the close flush's two answered waits: the live checkout, then the `close` cuts. */
 const closeFlushMilliseconds = closeCutMilliseconds;
@@ -1125,9 +1127,17 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     publishStatus(actor.getSnapshot());
   };
   recutFailedCheckouts = () => {
-    for (const [checkoutId, entry] of Object.entries(actor.getSnapshot().context.checkoutStatus)) {
-      if (entry.status === 'failed') {
-        actor.send({ type: 'cut', requestId: randomUUID(), trigger: 'idle', checkoutId, leaseIds: [] });
+    for (const [key, entry] of Object.entries(actor.getSnapshot().context.checkoutStatus)) {
+      /* The status map is keyed by the checkout ids the root itself recorded, so every key parses. */
+      const checkoutId = checkoutIdSchema.safeParse(key);
+      if (entry.status === 'failed' && checkoutId.success) {
+        actor.send({
+          type: 'cut',
+          requestId: randomUUID(),
+          trigger: 'idle',
+          checkoutId: checkoutId.data,
+          leaseIds: [],
+        });
       }
     }
   };
@@ -1603,6 +1613,20 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     const value = optionalText(request, key);
     return value === undefined ? undefined : parsedRevisionId(value, key);
   };
+  /* A checkout the page names is parsed here too, and refused the same way (ID3). */
+  const parsedCheckoutId = (value: string, key: string): CheckoutId => {
+    const parsed = checkoutIdSchema.safeParse(value);
+    if (!parsed.success) {
+      throw Object.assign(new Error(`Revision request ${key} is not a checkout id.`), {
+        code: 'INVALID_REVISION_REQUEST',
+      });
+    }
+    return parsed.data;
+  };
+  const optionalCheckoutId = (request: Record<string, JsonValue>, key: string): CheckoutId | undefined => {
+    const value = optionalText(request, key);
+    return value === undefined || value === '' ? undefined : parsedCheckoutId(value, key);
+  };
   /* A verb names its request (RM-R1): the page's own id when it sent one, else one minted here. */
   const requestIdOf = (request: Record<string, JsonValue>): string =>
     optionalText(request, 'requestId') ?? randomUUID();
@@ -1891,7 +1915,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         actor.send({ type: 'followChat', chatId: text('chatId') });
         break;
       case 'pinTo':
-        actor.send({ type: 'pinTo', checkoutId: text('checkoutId') });
+        actor.send({ type: 'pinTo', checkoutId: parsedCheckoutId(text('checkoutId'), 'checkoutId') });
         break;
       case 'createBranch': {
         /* Answered with the checkout the registry made, or its refusal (B7: an answer, never a bound). The branch
@@ -1935,17 +1959,19 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
           }
         }
       }
-      case 'discardBranch':
+      case 'discardBranch': {
+        const checkoutId = optionalCheckoutId(request, 'checkoutId');
         actor.send({
           type: 'branch',
           event: {
             type: 'discard',
             requestId: requestIdOf(request),
             branch: text('branch'),
-            ...(optionalText(request, 'checkoutId') ? { checkoutId: optionalText(request, 'checkoutId') } : {}),
+            ...(checkoutId === undefined ? {} : { checkoutId }),
           },
         });
         break;
+      }
       case 'mergeBranch':
         actor.send({
           type: 'branch',
@@ -2179,7 +2205,11 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     history: Object.freeze({
       log: async (request?: RevisionLogRequest) => readRevisionLog(port, request),
       diff: async (from: string | undefined, to: string) =>
-        readRevisionDiff(port, from === undefined ? undefined : parsedRevisionId(from, 'from'), parsedRevisionId(to, 'to')),
+        readRevisionDiff(
+          port,
+          from === undefined ? undefined : parsedRevisionId(from, 'from'),
+          parsedRevisionId(to, 'to'),
+        ),
       describe: async () => readRevisionPlace(port),
       conflict: async (revision: string | undefined) => {
         const { line, conflicts } = selectRevisionStatus(actor.getSnapshot());
@@ -2319,7 +2349,7 @@ export type RevisionPublishOutcome =
 export type RevisionSaveOutcome =
   | (Readonly<{
       status: 'saved';
-      revisionId: string;
+      revisionId: RevisionId;
       /** Where the files are now, in the pane's words: `main`. */
       line: string;
     }> &
@@ -2347,7 +2377,7 @@ export type RevisionOpenOutcome =
   | Readonly<{
       status: 'opened';
       branch: string | undefined;
-      revisionId: string | undefined;
+      revisionId: RevisionId | undefined;
     }>
   | Readonly<{ status: 'refused'; reason: string }>;
 
@@ -2753,7 +2783,7 @@ export const openProjectRevisions = async (
     }
     const requestId = randomUUID();
     const cut = await answered<
-      | Readonly<{ status: 'minted'; revisionId: string }>
+      | Readonly<{ status: 'minted'; revisionId: RevisionId }>
       | Readonly<{ status: 'unchanged' }>
       | Readonly<{ status: 'refused'; reason: string }>
     >(
@@ -2961,7 +2991,11 @@ export const openProjectRevisions = async (
     describeEngine: async () => port.describe(),
     log: async (request) => readRevisionLog(port, request),
     diff: async (from, to) =>
-      readRevisionDiff(port, from === undefined ? undefined : parsedRevisionId(from, 'from'), parsedRevisionId(to, 'to')),
+      readRevisionDiff(
+        port,
+        from === undefined ? undefined : parsedRevisionId(from, 'from'),
+        parsedRevisionId(to, 'to'),
+      ),
     describe: async () => readRevisionPlace(port),
     switchTo,
     discard,

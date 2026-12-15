@@ -45,6 +45,7 @@ import type { HostJobWorkerFactory } from '#job-worker.js';
 import type * as runtimeChildSupervisor from '#runtime-child-supervisor.js';
 import type { RuntimeChildHandle } from '#runtime-child-supervisor.js';
 import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#wire-ids.fixture.js';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 
 /* Observe the filesystem the daemon binds to its runtime child, without changing
  * it: the captured thunk is the connection that child's bridge opens. */
@@ -610,7 +611,7 @@ describe('startHostDaemon', () => {
     const candidateRoot = join(temporaryDirectory, 'candidate');
     await mkdir(candidateRoot);
     const candidate = {
-      id: 'candidate-1',
+      id: checkoutIdSchema.parse('candidate-1'),
       projectId: 'workspace',
       root: candidateRoot,
       kind: 'linked',
@@ -653,7 +654,7 @@ describe('startHostDaemon', () => {
     }).toThrow(/unadmitted/u);
 
     const live = {
-      id: 'live',
+      id: checkoutIdSchema.parse('live'),
       projectId: 'workspace',
       root: workspaceRoot,
       kind: 'live',
@@ -2316,7 +2317,7 @@ describe('startHostDaemon', () => {
     const { filesystem } = requiredDaemonComposition();
     const revisionProvider = await Promise.resolve(
       filesystem({
-        id: 'live',
+        id: checkoutIdSchema.parse('live'),
         projectId: 'workspace',
         root: workspaceRoot,
         kind: 'live',
@@ -2349,7 +2350,7 @@ describe('startHostDaemon', () => {
     const root = join(temporaryDirectory, 'checkouts', 'workspace', 'checkout-1');
     await mkdir(root, { recursive: true });
     const checkout = {
-      id: 'checkout-1',
+      id: checkoutIdSchema.parse('checkout-1'),
       projectId: 'workspace',
       root,
       kind: 'linked',

@@ -52,6 +52,19 @@
       "created": "2026-12-14",
       "expires": "2026-12-28",
       "evidence": "3 flake events (retry 3) in its last 136 executions; runs 48197543829, 49180003119, 49218536867"
+    },
+    {
+      "test": "src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable",
+      "variant": {
+        "os": "win32"
+      },
+      "owner": "rifont",
+      "issue": 356,
+      "tracker": "taucad/tau-brain",
+      "class": "timing-budget",
+      "created": "2026-12-15",
+      "expires": "2026-12-29",
+      "evidence": "5 flake events (same-hash 1, retry 3, lineage 1) in its last 230 executions; runs 47675225658, 48265670641, 48698247140, 49078348428, 49395995947"
     }
   ]
 }

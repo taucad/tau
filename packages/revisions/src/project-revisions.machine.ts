@@ -47,7 +47,15 @@ import type {
   RevisionConflictFacet,
   RevisionLine,
 } from '#project-revisions.types.js';
-import type { ChatId, CheckoutId, RevisionBranchName, RevisionId, TreeId, TurnId } from '#revision-ids.types.js';
+import type {
+  ChatId,
+  CheckoutId,
+  LeasedRunName,
+  RevisionBranchName,
+  RevisionId,
+  TreeId,
+  TurnId,
+} from '#revision-ids.types.js';
 
 /** What one checkout last reported about itself: the root's only source of its branch and head (RM-R5). @public */
 export type CheckoutStatusEntry = Readonly<{
@@ -174,7 +182,7 @@ export type ProjectRevisionsMachineEvent =
       /** Absent for a trigger-only cut: `save`, `hidden` and `close` have no turn. */
       turn?: TurnCutOf;
       checkoutId: CheckoutId | undefined;
-      leaseIds: readonly string[];
+      leaseIds: readonly LeasedRunName[];
       /** The revision a restore applied, on the cut that mints that restore (D1). */
       restoredFrom?: RevisionId;
     }>
@@ -201,7 +209,7 @@ export type ProjectRevisionsMachineEvent =
   | (Readonly<{
       type: 'leaseWritten';
       checkoutId: CheckoutId | undefined;
-      leaseIds: readonly string[];
+      leaseIds: readonly LeasedRunName[];
       /** Other attempts' records on the checkout, each announced as `leaseHeld` (RM-R16). */
       held?: readonly LeasedAttemptKey[];
     }> &
@@ -221,7 +229,7 @@ export type ProjectRevisionsMachineEvent =
       turnId: TurnId;
       chatId: ChatId;
       checkoutId: CheckoutId | undefined;
-      runId: string;
+      runId: LeasedRunName;
       attempt: number;
       outcome: TurnOutcome;
       reason?: string;
@@ -242,7 +250,7 @@ export type ProjectRevisionsMachineEvent =
     }>
   /* R9: the verb a host drives most. */
   | Readonly<{ type: 'changed'; checkoutId: CheckoutId; paths: readonly string[]; generation: number }>
-  | Readonly<{ type: 'leaseRetired'; runId: string }>
+  | Readonly<{ type: 'leaseRetired'; runId: LeasedRunName }>
   | Readonly<{ type: 'removalOffered'; checkoutId: CheckoutId }>
   | Readonly<{
       type: 'checkoutFailed';
@@ -341,7 +349,7 @@ export type ProjectRevisionsMachineEmitted =
       turnId: TurnId;
       chatId: ChatId;
       checkoutId: CheckoutId | undefined;
-      runId: string;
+      runId: LeasedRunName;
       attempt: number;
       outcome: TurnOutcome;
       /** Why it ended, when the machine had a reason to give. A diagnostic. */
@@ -401,11 +409,11 @@ export type ProjectRevisionsMachineEmitted =
       key: TurnAttemptKey;
       turnId: TurnId;
       chatId: ChatId;
-      runId: string;
+      runId: LeasedRunName;
       code: TurnFailureCode | 'TURN_ALREADY_LEASED' | undefined;
       reason: string;
     }>
-  | Readonly<{ type: 'leaseRetired'; runId: string }>
+  | Readonly<{ type: 'leaseRetired'; runId: LeasedRunName }>
   | Readonly<{ type: 'removalOffered'; checkoutId: CheckoutId }>
   /** A remote or resolution child's toast, re-emitted because a host holds the root and nothing else (L2-F8, A38). */
   | RevisionChildToast
@@ -767,7 +775,7 @@ const settleTurn = (context: ProjectRevisionsMachineContext, key: TurnAttemptKey
   withFact(context, key, { settled: true });
 
 const keyOf = (
-  event: Readonly<{ turnId: TurnId; chatId: ChatId; runId: string; attempt: number }>,
+  event: Readonly<{ turnId: TurnId; chatId: ChatId; runId: LeasedRunName; attempt: number }>,
 ): TurnAttemptKey => ({
   chatId: event.chatId,
   turnId: event.turnId,
@@ -1007,7 +1015,7 @@ const projectRevisionsMachineDefinition = setup({
             next = { ...next, ...releaseAdmissions(next, enq) };
           }
           /* A retired attempt is remembered only while the registry still lists its run. */
-          const listed = new Set(checkouts.flatMap((checkout) => checkout.leaseRunIds));
+          const listed = new Set<string>(checkouts.flatMap((checkout) => checkout.leaseRunIds));
           return {
             context: {
               retiredAttempts: context.retiredAttempts.filter((id) => listed.has(id.slice(0, id.lastIndexOf('/')))),

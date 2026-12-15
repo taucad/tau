@@ -12,7 +12,7 @@
  * path count (F9).
  */
 
-import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -116,7 +116,7 @@ const settle = async (turns = 12): Promise<void> => {
 const turnKey = (index: number) => ({
   chatId: testChatId(`chat-${index}`),
   turnId: testTurnId(`turn-${index}`),
-  runId: `run-${index}`,
+  runId: testRunId(`run-${index}`),
   attempt: 1,
 });
 
@@ -641,7 +641,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     expect(branches).toEqual(['main']);
 
     const leases = await project.readdir('.tau/runs');
-    expect([...leases].sort()).toEqual(['run-1.json', 'run-2.json']);
+    expect([...leases].sort()).toEqual([`${testRunId('run-1')}.json`, `${testRunId('run-2')}.json`]);
   });
 
   it('should answer a session change once the root has taken it, and pull the remote again (audit R6)', async () => {
@@ -3343,7 +3343,7 @@ describe('the placement session (W8 TS-S5)', () => {
     });
     return { fixture, served };
   };
-  const key = { chatId: testChatId('chat-1'), turnId: testTurnId('turn-1'), runId: 'run-1', attempt: 1 };
+  const key = { chatId: testChatId('chat-1'), turnId: testTurnId('turn-1'), runId: testRunId('run-1'), attempt: 1 };
 
   it('should keep a project root open while a placement session is live with no page port', async () => {
     const { fixture, served } = placementHarness();

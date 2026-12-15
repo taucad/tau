@@ -26,6 +26,7 @@ import type {
 } from '#algorithms/revision-comparison.js';
 import type { ObjectFormat } from '#object-hash.js';
 import type { RevisionCommitAuthor } from '#revision-headers.js';
+import type { LeasedRunName } from '#revision-ids.types.js';
 import type { ChatName } from '#chat-name.js';
 import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
 /** Which of the two remote kinds a project's remote is. @public */
@@ -514,7 +515,7 @@ export type CheckoutRecord = Readonly<Omit<Checkout, 'baseRevisionId'>> &
     /** Tree object id of that head — the left-hand side of the I5 gate. */
     headTreeId?: TreeId;
     /** Run ids of the leases currently holding this checkout. */
-    leaseRunIds: readonly string[];
+    leaseRunIds: readonly LeasedRunName[];
     /**
      * The chats of those leases, deduplicated, as each record names its chat: a chat id, or the legacy name an
      * earlier build wrote.

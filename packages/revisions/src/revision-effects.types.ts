@@ -8,7 +8,7 @@ import type { RemoteStorageSupplier } from '#remote.types.js';
 import type { RevisionCaptureIdentity } from '#revision-authority.js';
 import type { Checkout, RevisionPort } from '#revision-port.js';
 import type { RevisionStreamHandlers } from '#revision-stream.js';
-import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId, LeasedRunName, TurnId } from '#revision-ids.types.js';
 
 /**
  * Opens the tree of one checkout.
@@ -58,7 +58,7 @@ type RevisionClock = Readonly<{
  *
  * @public
  */
-export type TurnPlacement = Readonly<{ runId: string }> &
+export type TurnPlacement = Readonly<{ runId: LeasedRunName }> &
   (
     | Readonly<{
         status: 'placed';

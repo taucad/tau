@@ -9,7 +9,8 @@
 
 import { z } from 'zod';
 import type { RevisionId } from '#algorithms/index.js';
-import { revisionProvenanceSchema } from '#algorithms/revision-metadata.js';
+import { revisionProvenanceSchema, setAsideIfRefused } from '#algorithms/revision-metadata.js';
+import { leasedRunIdSchema } from '@taucad/project-core/chat-history-id';
 import type {
   RevisionActor,
   RevisionIdentity,
@@ -129,7 +130,8 @@ const actorSchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('agent'),
       id: z.string(),
-      runId: z.string().optional(),
+      /* A run id, or the legacy run id an earlier build wrote; any other value reads as absent, so the tag still reads. */
+      runId: setAsideIfRefused(leasedRunIdSchema, 'run id'),
       onBehalfOf: userActorSchema.optional(),
     })
     .strict(),

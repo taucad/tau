@@ -16,7 +16,7 @@ import { createTurnPlacementPort } from '#turn-placement.js';
 import type { RevisionActors } from '#revision-effects.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { revisionBranchName } from '#revision-authority.js';
-import { exampleChatId, exampleTurnId } from '#test/example-ids.js';
+import { exampleChatId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
 
 const roots: string[] = [];
 const owners: RevisionActors[] = [];
@@ -29,8 +29,8 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(async (root) => rm(root, { recursive: true, force: true })));
 });
 
-const key = { chatId: exampleChatId('chat'), turnId: exampleTurnId('turn'), runId: 'run', attempt: 1 };
-const path = '.tau/runs/run.json';
+const key = { chatId: exampleChatId('chat'), turnId: exampleTurnId('turn'), runId: exampleRunId('run'), attempt: 1 };
+const path = `.tau/runs/${key.runId}.json`;
 const fixture = async () => {
   const root = await mkdtemp(join(tmpdir(), 'tau-custody-model-'));
   roots.push(root);

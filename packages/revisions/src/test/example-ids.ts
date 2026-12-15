@@ -2,8 +2,10 @@
  * Well-formed ids for this package's tests (testing policy: a fixture parses its kind, never casts). A tree id is a
  * git object id, so a test names one by a readable seed and gets forty hex digits that stay the same every run.
  */
-import { turnIdSchema } from '@taucad/project-core/chat-history-id';
-import type { TurnId } from '@taucad/project-core/chat-history-id';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { legacyRunIdSchema, runIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { LegacyRunId, RunId, TurnId } from '@taucad/project-core/chat-history-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
@@ -49,3 +51,28 @@ export const exampleChatId = (value: string): ChatId => chatIdSchema.parse(value
  * @returns The turn id.
  */
 export const exampleTurnId = (value: string): TurnId => turnIdSchema.parse(value);
+
+/**
+ * A run id named by `seed`: the seed's letters and digits as the body of a `run_` id, padded, so `'run-1'` gives
+ * `run_run100000000000000000`. One seed always gives one id, and a run id given as the seed is answered as it is, so a
+ * helper that takes a seed also takes the id it made.
+ *
+ * @param seed - A readable name, such as `'run-1'`: at most 20 letters and digits once punctuation is dropped.
+ * @returns The run id.
+ */
+export const exampleRunId = (seed: string): RunId => {
+  const run = runIdSchema.safeParse(seed);
+  if (run.success) {
+    return run.data;
+  }
+  const letters = seed.replaceAll(/[^\dA-Za-z]/gu, '');
+  return runIdSchema.parse(examplePrefixedId(idPrefix.run, letters.endsWith('0') ? `${letters}z` : letters));
+};
+
+/**
+ * A legacy run id, as an earlier build wrote one (`req_` and 21 letters or digits, or any 1 to 94 printable ASCII).
+ *
+ * @param value - The run's stored name (`'req_dEqkkdxpPXcHoK4NPXuTK'`).
+ * @returns The legacy run id.
+ */
+export const exampleLegacyRunId = (value: string): LegacyRunId => legacyRunIdSchema.parse(value);

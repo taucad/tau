@@ -29,7 +29,7 @@ import type {
   TurnReconcileInput,
 } from '#waist/ports.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
-import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import { leasedRunIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
 
 /** An attempt's tools as they cross a port: the filesystem bridge the session minted over its checkout. @public */
 export type TurnPlacementToolPort = Readonly<{ port: MessagePort }>;
@@ -113,7 +113,8 @@ const text = z.string().min(1);
 const keySchema = z.strictObject({
   chatId: chatIdSchema,
   turnId: turnIdSchema,
-  runId: text,
+  /* A run id, or the legacy run id a lease an earlier build left names, which the placement still settles. */
+  runId: leasedRunIdSchema,
   attempt: z.number().int().positive(),
 });
 const attemptSchema = z.strictObject({ requestId: placementRequestIdSchema, key: keySchema });

@@ -24,6 +24,7 @@ import type { RevisionActors, RevisionFileSystem } from '#revision-effects.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { diskKeepsExecutableBit, fileHeavyTimeout } from '#test/native-git-harness.js';
 import { generatedGitattributesContent, generatedGitattributesPath } from '#workspace-config.js';
+import { exampleRunId } from '#test/example-ids.js';
 
 const author = { name: 'Tau', email: 'noreply@tau.new' };
 
@@ -617,7 +618,12 @@ describe('a warm reopen of a checkout an earlier session compared (Tau #2013)', 
     const receipt = await second.port.writeRevision({
       parents: head === undefined ? [] : [head],
       tree: new ImmutableRevisionTree([['other.txt', 'elsewhere\n']]),
-      provenance: { source: 'user', ...recordedBy('actor-1'), runId: 'run-1', createdAt: Date.UTC(2026, 10, 7) },
+      provenance: {
+        source: 'user',
+        ...recordedBy('actor-1'),
+        runId: exampleRunId('run-1'),
+        createdAt: Date.UTC(2026, 10, 7),
+      },
       summary: { generated: 'Moved' },
     });
     await second.port.updateRef({ name: 'main', expectedHead: head, head: revisionId(receipt.commitId) });

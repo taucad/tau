@@ -26,6 +26,8 @@ import type { GitCommandResult } from '#git-command.js';
 import { NativeGitError } from '#native-git.types.js';
 import { gitObjectIdSchema } from '#git-object-id.js';
 import type { GitObjectId } from '#git-object-id.js';
+import { leasedRunIdSchema, parseLeasedRunName } from '@taucad/project-core/chat-history-id';
+import type { LeasedRunName } from '#revision-ids.types.js';
 import type {
   BindNativeGitWorkspaceInput,
   CommitNativeGitWorkspaceInput,
@@ -54,7 +56,7 @@ type InitializedRepository = Readonly<{
 type OwnershipRecord = Readonly<{
   version: number;
   workspaceId: string;
-  runId: string;
+  runId: LeasedRunName;
   baseRevisionId: RevisionId;
 }>;
 
@@ -93,11 +95,6 @@ const hasControlCharacter = (value: string): boolean =>
     return codePoint !== undefined && (codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f));
   });
 
-const runIdSchema = z
-  .string()
-  .min(1)
-  .max(256)
-  .refine((value) => !hasControlCharacter(value));
 const transportValueSchema = z
   .string()
   .min(1)
@@ -136,13 +133,15 @@ const revisionSchema = revisionMetadataSchema.extend({
 const ownershipRecordSchema = z.object({
   version: z.literal(1),
   workspaceId: z.string(),
-  runId: z.string(),
+  /* A run id, or the legacy run id an earlier build bound the workspace to. */
+  runId: leasedRunIdSchema,
   baseRevisionId: revisionIdSchema,
 });
 
-const parseRunId = (runId: string): void => {
-  if (!runIdSchema.safeParse(runId).success) {
-    throw new TypeError('runId must be a non-empty opaque identifier without control characters.');
+/* A typed caller passes a run name already; an untyped one is refused here before anything is bound. */
+const parseRunId = (runId: unknown): void => {
+  if (parseLeasedRunName(runId) === undefined) {
+    throw new TypeError('runId must be a run id, or a legacy run id an earlier build wrote (1 to 94 printable ASCII).');
   }
 };
 
@@ -857,7 +856,7 @@ export const createNativeGitAdapter = (options: NativeGitAdapterOptions): Native
 
   const workspaceSnapshot = async (options: {
     workspaceId: BindNativeGitWorkspaceInput['workspaceId'];
-    runId: string;
+    runId: LeasedRunName;
     baseRevisionId: RevisionId;
     headCommit: GitObjectId;
     preserveChanges?: boolean;

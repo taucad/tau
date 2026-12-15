@@ -20,7 +20,7 @@ import {
   unrecordedAuthorOf,
 } from '#revision-headers.js';
 import type { RevisionCommitAuthor, RevisionTrailer } from '#revision-headers.js';
-import { exampleTurnId } from '#test/example-ids.js';
+import { exampleLegacyRunId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
 import { revisionId } from '#algorithms/index.js';
 
 const createdAt = Date.UTC(2026, 10, 11, 9, 30, 0);
@@ -31,8 +31,11 @@ const anonymous = { kind: 'user', id: 'anon:3fa9c1d2', name: 'Anonymous', anonym
 const identities: ReadonlyArray<readonly [string, RevisionIdentity]> = [
   ['a person', person],
   ['an anonymous person', anonymous],
-  ['an agent for a person', { kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: person }],
-  ['an agent for an anonymous person', { kind: 'agent', id: 'agent', runId: 'run-2', onBehalfOf: anonymous }],
+  ['an agent for a person', { kind: 'agent', id: 'agent', runId: exampleRunId('run-1'), onBehalfOf: person }],
+  [
+    'an agent for an anonymous person',
+    { kind: 'agent', id: 'agent', runId: exampleRunId('run-2'), onBehalfOf: anonymous },
+  ],
 ];
 
 const captures: readonly RevisionTrigger[] = [
@@ -105,7 +108,7 @@ describe('the commit trailer, version 2 (B1)', () => {
       actor: person,
       capture: 'restore',
       via: 'desktop',
-      heldRunIds: ['run-a', 'run-b'],
+      heldRunIds: [exampleRunId('run-a'), exampleRunId('run-b')],
       restoredFrom: revisionId('b'.repeat(40)),
       createdAt,
     };
@@ -134,12 +137,19 @@ describe('the commit trailer, version 2 (B1)', () => {
   });
 
   it('names who and why in the readable trailers stock git log shows', () => {
-    const agent = { kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: person } as const;
+    const agent = { kind: 'agent', id: 'agent', runId: exampleRunId('run-1'), onBehalfOf: person } as const;
     const message = revisionCommitMessage(
-      trailerOf({ source: 'agent', actor: agent, capture: 'turn', via: 'cloud', runId: 'run-1', createdAt }),
+      trailerOf({
+        source: 'agent',
+        actor: agent,
+        capture: 'turn',
+        via: 'cloud',
+        runId: exampleRunId('run-1'),
+        createdAt,
+      }),
     );
 
-    expect(message).toContain('\nTau-Actor: agent agent run run-1 for Ada Lovelace\n');
+    expect(message).toContain(`\nTau-Actor: agent agent run ${exampleRunId('run-1')} for Ada Lovelace\n`);
     expect(message).toContain('\nTau-Trigger: turn\n');
   });
 
@@ -168,7 +178,7 @@ describe('the commit trailer, version 2 (B1)', () => {
       const record = written();
       const provenance = {
         ...(record['provenance'] as Record<string, unknown>),
-        actor: { kind: 'agent', id: 'agent', runId: 'run-1' },
+        actor: { kind: 'agent', id: 'agent', runId: exampleRunId('run-1') },
       };
 
       expect(parseRevisionCommitMessage(messageWith({ ...record, provenance }))).toBeUndefined();
@@ -185,6 +195,8 @@ describe('the commit trailer, version 2 (B1)', () => {
     it.each([
       ['turnId', ''],
       ['restoredFrom', '../rev'],
+      ['runId', 'run 1'],
+      ['heldRunIds', ['run_run100000000000000000', 'r'.repeat(95)]],
     ])('reads a record whose %s %j is not its kind without it, keeping the rest', (field, value) => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       try {
@@ -193,7 +205,7 @@ describe('the commit trailer, version 2 (B1)', () => {
 
         const parsed = parseRevisionCommitMessage(messageWith({ ...record, provenance }));
 
-        expect(parsed?.provenance[field as 'turnId' | 'restoredFrom']).toBeUndefined();
+        expect(parsed?.provenance[field as 'turnId' | 'restoredFrom' | 'runId' | 'heldRunIds']).toBeUndefined();
         expect(parsed?.provenance.actor).toStrictEqual(person);
         expect(parsed?.provenance.capture).toBe('save');
         expect(parsed?.summary).toStrictEqual(record['summary']);
@@ -201,6 +213,25 @@ describe('the commit trailer, version 2 (B1)', () => {
       } finally {
         warn.mockRestore();
       }
+    });
+
+    /* Before R6 a run was admitted under the `req_` prefix: a revision such a run recorded still names it, and its agent. */
+    it('reads the run and held runs a revision an earlier build recorded names', () => {
+      const legacy = exampleLegacyRunId('req_dEqkkdxpPXcHoK4NPXuTK');
+      const record = written();
+      const provenance = {
+        ...(record['provenance'] as Record<string, unknown>),
+        source: 'agent',
+        actor: { kind: 'agent', id: 'agent', runId: legacy, onBehalfOf: person },
+        runId: legacy,
+        heldRunIds: [legacy, exampleRunId('run-2')],
+      };
+
+      const parsed = parseRevisionCommitMessage(messageWith({ ...record, provenance }));
+
+      expect(parsed?.provenance.runId).toBe(legacy);
+      expect(parsed?.provenance.heldRunIds).toEqual([legacy, exampleRunId('run-2')]);
+      expect(parsed?.provenance.actor).toStrictEqual({ kind: 'agent', id: 'agent', runId: legacy, onBehalfOf: person });
     });
 
     it('reads a commit with no trailer as one Tau did not record', () => {
@@ -231,7 +262,7 @@ describe('the commit signatures', () => {
   it('authors an agent turn as the person it ran for, never the model', () => {
     const provenance: RevisionProvenance = {
       source: 'agent',
-      actor: { kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: anonymous },
+      actor: { kind: 'agent', id: 'agent', runId: exampleRunId('run-1'), onBehalfOf: anonymous },
       capture: 'turn',
       via: 'browser',
       createdAt,
@@ -330,7 +361,7 @@ describe('no address enters an identity record (I3)', () => {
     const agent: RevisionIdentity = {
       kind: 'agent',
       id: 'agent',
-      runId: 'run-1',
+      runId: exampleRunId('run-1'),
       // @ts-expect-error -- I3: the person an agent ran for has no address field either.
       onBehalfOf: { kind: 'user', id: 'usr_ada', ...linked },
     };
@@ -352,7 +383,7 @@ describe('no address enters an identity record (I3)', () => {
     const provenance = {
       ...(record['provenance'] as Record<string, unknown>),
       source: 'agent',
-      actor: { kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: withAddress },
+      actor: { kind: 'agent', id: 'agent', runId: exampleRunId('run-1'), onBehalfOf: withAddress },
     };
 
     expect(parseRevisionCommitMessage(messageWith({ ...record, provenance }))).toBeUndefined();
@@ -371,10 +402,10 @@ describe('no address enters an identity record (I3)', () => {
     const commit = revisionCommitMessage(
       trailerOf({
         source: 'agent',
-        actor: { kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: smuggled },
+        actor: { kind: 'agent', id: 'agent', runId: exampleRunId('run-1'), onBehalfOf: smuggled },
         capture: 'turn',
         via: 'browser',
-        runId: 'run-1',
+        runId: exampleRunId('run-1'),
         createdAt,
       }),
     );
@@ -390,7 +421,7 @@ describe('no address enters an identity record (I3)', () => {
     expect(parseRevisionCommitMessage(commit)?.provenance.actor).toStrictEqual({
       kind: 'agent',
       id: 'agent',
-      runId: 'run-1',
+      runId: exampleRunId('run-1'),
       onBehalfOf: person,
     });
     expect(parseRevisionTagMessage(tag)?.actor).toStrictEqual(person);
@@ -435,7 +466,7 @@ describe('no address enters an identity record (I3)', () => {
   it('never authors an anonymous person under a forge address', () => {
     const provenance: RevisionProvenance = {
       source: 'agent',
-      actor: { kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: anonymous },
+      actor: { kind: 'agent', id: 'agent', runId: exampleRunId('run-1'), onBehalfOf: anonymous },
       capture: 'turn',
       via: 'browser',
       createdAt,

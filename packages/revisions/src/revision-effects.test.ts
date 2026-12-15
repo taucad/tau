@@ -63,7 +63,13 @@ import type { SyncFetchActorOutput, SyncMergeActorOutput, SyncProjectRecordsActo
 import type { RevisionStreamHandlers } from '#revision-stream.js';
 import { syncPullDeadlineMilliseconds } from '#sync.machine.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
-import { exampleChatId, exampleCheckoutId, exampleTurnId } from '#test/example-ids.js';
+import {
+  exampleChatId,
+  exampleCheckoutId,
+  exampleLegacyRunId,
+  exampleRunId,
+  exampleTurnId,
+} from '#test/example-ids.js';
 import type { CheckoutId } from '#revision-ids.types.js';
 import { revisionBranchName } from '#revision-authority.js';
 import { checkoutIdOfBranch } from '#checkout-id.js';
@@ -827,9 +833,9 @@ describe('the tree a cut hashes', () => {
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     await filesystem.writeFile('node_modules/left/index.js', 'module.exports = 1;\n');
     await filesystem.writeFile(
-      '.tau/runs/run-1.json',
+      `.tau/runs/${exampleRunId('run-1')}.json`,
       JSON.stringify({
-        runId: 'run-1',
+        runId: exampleRunId('run-1'),
         turnId: exampleTurnId('turn-1'),
         chatId: exampleChatId('chat-1'),
         checkoutId: exampleCheckoutId('other'),
@@ -934,15 +940,25 @@ describe('a turn lease', () => {
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
 
     const first = await run<{ leaseIds: readonly string[] }>(actors.turn.writeLease, {
-      key: { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 1 },
+      key: {
+        runId: exampleRunId('run-1'),
+        turnId: exampleTurnId('turn-1'),
+        chatId: exampleChatId('chat-1'),
+        attempt: 1,
+      },
       checkoutId: exampleCheckoutId('live'),
       headRevisionId: undefined,
     });
-    expect(first.leaseIds).toEqual(['run-1']);
+    expect(first.leaseIds).toEqual([exampleRunId('run-1')]);
 
     /* Leases are plural: a second chat on the same checkout sees both, which is
      * the provenance set a settlement carries (AC9). */
-    const secondKey = { runId: 'run-2', turnId: exampleTurnId('turn-2'), chatId: exampleChatId('chat-2'), attempt: 1 };
+    const secondKey = {
+      runId: exampleRunId('run-2'),
+      turnId: exampleTurnId('turn-2'),
+      chatId: exampleChatId('chat-2'),
+      attempt: 1,
+    };
     const second = await run<{
       leaseIds: readonly string[];
       held: readonly unknown[];
@@ -953,13 +969,13 @@ describe('a turn lease', () => {
     });
     /* This turn's own run first: the head of the set is the attribution a mint
      * records, and a directory read has no order of its own. */
-    expect(second.leaseIds).toEqual(['run-2', 'run-1']);
+    expect(second.leaseIds).toEqual([exampleRunId('run-2'), exampleRunId('run-1')]);
     /* The other attempt holding the checkout, announced as `leaseHeld` (RM-R16). */
     expect(second.held).toEqual([
-      { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 1 },
+      { runId: exampleRunId('run-1'), turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 1 },
     ]);
-    expect(JSON.parse(await filesystem.readFile('.tau/runs/run-2.json', 'utf8'))).toMatchObject({
-      runId: 'run-2',
+    expect(JSON.parse(await filesystem.readFile(`.tau/runs/${exampleRunId('run-2')}.json`, 'utf8'))).toMatchObject({
+      runId: exampleRunId('run-2'),
       turnId: exampleTurnId('turn-2'),
       chatId: exampleChatId('chat-2'),
       checkoutId: exampleCheckoutId('live'),
@@ -972,38 +988,52 @@ describe('a turn lease', () => {
       checkoutId: exampleCheckoutId('live'),
       outcome: 'finalized',
     });
-    expect(await filesystem.exists('.tau/runs/run-2.json')).toBe(true);
+    expect(await filesystem.exists(`.tau/runs/${exampleRunId('run-2')}.json`)).toBe(true);
     await run(actors.turn.retireLease, { key: secondKey, checkoutId: exampleCheckoutId('live'), outcome: 'finalized' });
     /* Retiring one that is already gone resolves: a rejection here would reach
      * the host as a user-visible failure for a non-event (R17). */
     await run(actors.turn.retireLease, { key: secondKey, checkoutId: exampleCheckoutId('live'), outcome: 'finalized' });
-    expect(await filesystem.exists('.tau/runs/run-2.json')).toBe(false);
-    expect(await filesystem.exists('.tau/runs/run-1.json')).toBe(true);
+    expect(await filesystem.exists(`.tau/runs/${exampleRunId('run-2')}.json`)).toBe(false);
+    expect(await filesystem.exists(`.tau/runs/${exampleRunId('run-1')}.json`)).toBe(true);
   }, 30_000);
 
   /* A stray `acknowledge` reaches the registry with its key: another attempt's or holder's record stays (TS-R5). */
   it('should retire a registry lease only when its record names the retiring attempt', async () => {
     const { port, actors, filesystem } = await fixture({ 'main.ts': 'export const size = 1;\n' });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    const key = { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 1 };
+    const key = {
+      runId: exampleRunId('run-1'),
+      turnId: exampleTurnId('turn-1'),
+      chatId: exampleChatId('chat-1'),
+      attempt: 1,
+    };
     await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live'), headRevisionId: undefined });
 
-    await run(actors.checkouts.retireLease, { projectId: 'project-1', runId: 'run-1', key: { ...key, attempt: 0 } });
     await run(actors.checkouts.retireLease, {
       projectId: 'project-1',
-      runId: 'run-1',
+      runId: exampleRunId('run-1'),
+      key: { ...key, attempt: 0 },
+    });
+    await run(actors.checkouts.retireLease, {
+      projectId: 'project-1',
+      runId: exampleRunId('run-1'),
       key: { ...key, chatId: exampleChatId('chat-2') },
     });
-    expect(await filesystem.exists('.tau/runs/run-1.json')).toBe(true);
+    expect(await filesystem.exists(`.tau/runs/${exampleRunId('run-1')}.json`)).toBe(true);
 
-    await run(actors.checkouts.retireLease, { projectId: 'project-1', runId: 'run-1', key });
-    expect(await filesystem.exists('.tau/runs/run-1.json')).toBe(false);
+    await run(actors.checkouts.retireLease, { projectId: 'project-1', runId: exampleRunId('run-1'), key });
+    expect(await filesystem.exists(`.tau/runs/${exampleRunId('run-1')}.json`)).toBe(false);
   }, 30_000);
 });
 
 describe('execution custody in turn records', () => {
-  const key = { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 1 };
-  const recordPath = '.tau/runs/run-1.json';
+  const key = {
+    runId: exampleRunId('run-1'),
+    turnId: exampleTurnId('turn-1'),
+    chatId: exampleChatId('chat-1'),
+    attempt: 1,
+  };
+  const recordPath = `.tau/runs/${exampleRunId('run-1')}.json`;
 
   it('should preserve held records through every effect-level retirement and replacement path', async () => {
     const { actors, filesystem } = await fixture();
@@ -1095,14 +1125,14 @@ describe('execution custody in turn records', () => {
       });
       await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
       const legacy = {
-        runId: 'run-legacy',
+        runId: exampleRunId('run-legacy'),
         turnId: exampleTurnId('turn-legacy'),
         chatId: chatName,
         attempt: 0,
       };
       await filesystem.mkdir('.tau/runs', { recursive: true });
       await filesystem.writeFile(
-        '.tau/runs/run-legacy.json',
+        `.tau/runs/${exampleRunId('run-legacy')}.json`,
         JSON.stringify({
           ...legacy,
           checkoutId: exampleCheckoutId('linked-1'),
@@ -1130,7 +1160,7 @@ describe('execution custody in turn records', () => {
       expect(await save()).toMatchObject({ status: 'written' });
 
       await filesystem.writeFile(
-        '.tau/runs/run-legacy.json',
+        `.tau/runs/${exampleRunId('run-legacy')}.json`,
         JSON.stringify({
           ...legacy,
           checkoutId: exampleCheckoutId('live'),
@@ -1141,6 +1171,88 @@ describe('execution custody in turn records', () => {
       expect(await save()).toEqual({ status: 'held', heldBy: legacy });
     },
     30_000,
+  );
+
+  /* Before R6 the agent host admitted runs under the `req_` prefix, and its wire took any 1 to 94 printable ASCII
+   * characters as a run id, so a lease a crashed run left names its run that way. The record is read as written: it is
+   * listed, holds its checkout, and is claimed, settled and released like any other (branded ids ID3). */
+  it.each(['req_dEqkkdxpPXcHoK4NPXuTK', 'run:1/2'])(
+    'should list, hold and release a lease whose run %j an earlier build named',
+    async (runName) => {
+      const { port, actors, filesystem } = await fixture({ 'main.ts': 'export const size = 1;\n' });
+      await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
+      const runId = exampleLegacyRunId(runName);
+      const legacy = { runId, turnId: exampleTurnId('turn-legacy'), chatId: exampleChatId('chat-legacy'), attempt: 1 };
+      const legacyPath = `.tau/runs/${encodeURIComponent(runName)}.json`;
+      await filesystem.mkdir('.tau/runs', { recursive: true });
+      await filesystem.writeFile(
+        legacyPath,
+        JSON.stringify({ ...legacy, checkoutId: exampleCheckoutId('live'), startedAt: 1 }),
+      );
+
+      expect(await actors.turns.leases()).toEqual([{ ...legacy, checkoutId: exampleCheckoutId('live'), startedAt: 1 }]);
+      const listed = await run<{ checkouts: ReadonlyArray<{ id: string; leaseRunIds: readonly string[] }> }>(
+        actors.checkouts.listCheckouts,
+        { projectId: 'project-1' },
+      );
+      expect(listed.checkouts.find((checkout) => checkout.id === 'live')?.leaseRunIds).toEqual([runId]);
+
+      /* It holds its checkout: a save there is answered as held by its attempt. */
+      await filesystem.writeFile('main.ts', 'export const size = 2;\n');
+      const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
+        checkoutId: exampleCheckoutId('live'),
+        trigger: 'save',
+      });
+      expect(
+        await run(actors.checkout.writeRevision, {
+          checkoutId: exampleCheckoutId('live'),
+          cutId: cut.cutId,
+          treeId: cut.treeId,
+          parents: [],
+          trigger: 'save',
+          leaseIds: [],
+        }),
+      ).toEqual({ status: 'held', heldBy: legacy });
+
+      /* This root may adopt it, and its settlement retires it as it would any other run's. */
+      expect(await actors.turns.claim(runId)).toBe('free');
+      expect(await actors.turns.retire(legacy)).toBe('retired');
+      expect(await filesystem.exists(legacyPath)).toBe(false);
+      expect(await actors.turns.leases()).toEqual([]);
+    },
+    30_000,
+  );
+
+  it('should release a lease an earlier build left under a legacy run by its run alone', async () => {
+    const { actors, filesystem } = await fixture();
+    const runId = exampleLegacyRunId('req_dEqkkdxpPXcHoK4NPXuTK');
+    await filesystem.mkdir('.tau/runs', { recursive: true });
+    await filesystem.writeFile(
+      `.tau/runs/${runId}.json`,
+      JSON.stringify({ ...key, runId, checkoutId: exampleCheckoutId('live'), startedAt: 1 }),
+    );
+
+    await run(actors.checkouts.retireLease, { projectId: 'project-1', runId });
+
+    expect(await filesystem.exists(`.tau/runs/${runId}.json`)).toBe(false);
+  });
+
+  /* A run that no build wrote (a space, a character outside ASCII, longer than 94) is a corrupt record: the listing
+   * refuses rather than reading the checkout as free (I7). */
+  it.each(['run 1', 'run\u00E9', 'r'.repeat(95)])(
+    'should refuse a lease whose run %j is no run name',
+    async (runName) => {
+      const { actors, filesystem } = await fixture();
+      const corruptPath = `.tau/runs/${encodeURIComponent(runName)}.json`;
+      await filesystem.mkdir('.tau/runs', { recursive: true });
+      await filesystem.writeFile(
+        corruptPath,
+        JSON.stringify({ ...key, runId: runName, checkoutId: exampleCheckoutId('live'), startedAt: 1 }),
+      );
+
+      await expect(actors.turns.leases()).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
+      expect(await filesystem.exists(corruptPath)).toBe(true);
+    },
   );
 
   it('should block corrupt JSON and retain valid legacy attempt and head normalization', async () => {
@@ -1397,23 +1509,28 @@ describe('settling a turn', () => {
       parents: [],
       trigger: 'turn',
       turn: {
-        key: { runId: 'run-2', turnId: exampleTurnId('turn-2'), chatId: exampleChatId('chat-2'), attempt: 1 },
+        key: {
+          runId: exampleRunId('run-2'),
+          turnId: exampleTurnId('turn-2'),
+          chatId: exampleChatId('chat-2'),
+          attempt: 1,
+        },
         turnCut: 'result',
       },
       /* `writeLease` puts the minting turn's own run first; a second chat
        * holding the same checkout must not cost the revision its attribution. */
-      leaseIds: ['run-2', 'run-1'],
+      leaseIds: [exampleRunId('run-2'), exampleRunId('run-1')],
     });
 
     /* RM-R9: the attempt and the cut are durable on the revision, and the other lease is named apart. */
     const record = await port.readRevision(revisionId(written.revisionId));
     expect(record?.provenance).toMatchObject({
       source: 'agent',
-      runId: 'run-2',
+      runId: exampleRunId('run-2'),
       attempt: 1,
       turnCut: 'result',
       turnId: exampleTurnId('turn-2'),
-      heldRunIds: ['run-1'],
+      heldRunIds: [exampleRunId('run-1')],
     });
   }, 30_000);
 
@@ -1428,7 +1545,12 @@ describe('settling a turn', () => {
       },
     });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    const key = { runId: 'run-2', turnId: exampleTurnId('turn-2'), chatId: exampleChatId('chat-2'), attempt: 1 };
+    const key = {
+      runId: exampleRunId('run-2'),
+      turnId: exampleTurnId('turn-2'),
+      chatId: exampleChatId('chat-2'),
+      attempt: 1,
+    };
     const mint = async (turnCut: 'base' | 'result', parents: readonly string[]): Promise<string> => {
       const cut = await run<{ treeId: string; cutId: string }>(actors.checkout.cut, {
         checkoutId: exampleCheckoutId('live'),
@@ -1441,7 +1563,7 @@ describe('settling a turn', () => {
         parents,
         trigger: 'turn',
         turn: { key, turnCut },
-        leaseIds: ['run-2', 'run-1'],
+        leaseIds: [exampleRunId('run-2'), exampleRunId('run-1')],
       });
       return written.revisionId;
     };
@@ -1461,7 +1583,7 @@ describe('settling a turn', () => {
     const resultRecord = await port.readRevision(revisionId(result));
     expect(resultRecord?.provenance).toMatchObject({
       source: 'agent',
-      actor: { kind: 'agent', runId: 'run-2', onBehalfOf: person },
+      actor: { kind: 'agent', runId: exampleRunId('run-2'), onBehalfOf: person },
       turnCut: 'result',
     });
   }, 30_000);
@@ -1470,7 +1592,12 @@ describe('settling a turn', () => {
   it('titles a turn result by the request’s first line, shortened, and a base as an autosave', async () => {
     const { port, actors, filesystem } = await fixture({ 'main.ts': 'export const size = 1;\n' });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    const key = { runId: 'run-3', turnId: exampleTurnId('turn-3'), chatId: exampleChatId('chat-3'), attempt: 1 };
+    const key = {
+      runId: exampleRunId('run-3'),
+      turnId: exampleTurnId('turn-3'),
+      chatId: exampleChatId('chat-3'),
+      attempt: 1,
+    };
     let size = 1;
     const mint = async (turn: Readonly<{ turnCut: 'base' | 'result'; request?: string }>): Promise<string> => {
       size += 1;
@@ -1487,7 +1614,7 @@ describe('settling a turn', () => {
         parents: head === undefined ? [] : [head],
         trigger: 'turn',
         turn: { key, ...turn },
-        leaseIds: ['run-3'],
+        leaseIds: [exampleRunId('run-3')],
       });
       const record = await port.readRevision(revisionId(written.revisionId));
       return record?.summary.generated ?? '';
@@ -1514,9 +1641,9 @@ describe('settling a turn', () => {
     });
     /* Another tab's record, written after this save captured: its agent bytes may be in the tree. */
     await filesystem.writeFile(
-      '.tau/runs/run-tab.json',
+      `.tau/runs/${exampleRunId('run-tab')}.json`,
       JSON.stringify({
-        runId: 'run-tab',
+        runId: exampleRunId('run-tab'),
         turnId: exampleTurnId('turn-tab'),
         chatId: exampleChatId('chat-tab'),
         checkoutId: exampleCheckoutId('live'),
@@ -1536,7 +1663,12 @@ describe('settling a turn', () => {
 
     expect(written).toEqual({
       status: 'held',
-      heldBy: { runId: 'run-tab', turnId: exampleTurnId('turn-tab'), chatId: exampleChatId('chat-tab'), attempt: 0 },
+      heldBy: {
+        runId: exampleRunId('run-tab'),
+        turnId: exampleTurnId('turn-tab'),
+        chatId: exampleChatId('chat-tab'),
+        attempt: 0,
+      },
     });
   }, 30_000);
 
@@ -2859,7 +2991,12 @@ describe('restore, through the machine that owns it', () => {
     });
     /* Another window's turn leases the checkout between the plan and the apply. */
     await run(actors.turn.writeLease, {
-      key: { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 0 },
+      key: {
+        runId: exampleRunId('run-1'),
+        turnId: exampleTurnId('turn-1'),
+        chatId: exampleChatId('chat-1'),
+        attempt: 0,
+      },
       checkoutId: exampleCheckoutId('live'),
       headRevisionId: first.revisionId,
     });
@@ -2957,7 +3094,12 @@ describe('the checkout registry', () => {
     events.length = 0;
 
     await run(actors.turn.prepare, {
-      key: { turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), runId: 'run-1', attempt: 0 },
+      key: {
+        turnId: exampleTurnId('turn-1'),
+        chatId: exampleChatId('chat-1'),
+        runId: exampleRunId('run-1'),
+        attempt: 0,
+      },
       checkoutId: linked?.id,
     });
     expect(events).toEqual(['open:linked', 'close:linked', 'placed']);
@@ -2966,7 +3108,12 @@ describe('the checkout registry', () => {
     refuse = true;
     await expect(
       run(actors.turn.prepare, {
-        key: { turnId: exampleTurnId('turn-2'), chatId: exampleChatId('chat-1'), runId: 'run-2', attempt: 0 },
+        key: {
+          turnId: exampleTurnId('turn-2'),
+          chatId: exampleChatId('chat-1'),
+          runId: exampleRunId('run-2'),
+          attempt: 0,
+        },
         checkoutId: linked?.id,
       }),
     ).rejects.toThrow('candidate admission refused');
@@ -3262,7 +3409,12 @@ for (const actorSet of actorSets) {
 
       await context.filesystem.writeFile('main.ts', 'base\n');
       await run(context.actors.turn.writeLease, {
-        key: { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 0 },
+        key: {
+          runId: exampleRunId('run-1'),
+          turnId: exampleTurnId('turn-1'),
+          chatId: exampleChatId('chat-1'),
+          attempt: 0,
+        },
         checkoutId: exampleCheckoutId('live'),
         headRevisionId: undefined,
       });
@@ -3274,7 +3426,12 @@ for (const actorSet of actorSets) {
       });
       expect(await context.filesystem.readFile('main.ts', 'utf8')).toBe('base\n');
       await run(context.actors.turn.retireLease, {
-        key: { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 0 },
+        key: {
+          runId: exampleRunId('run-1'),
+          turnId: exampleTurnId('turn-1'),
+          chatId: exampleChatId('chat-1'),
+          attempt: 0,
+        },
         checkoutId: exampleCheckoutId('live'),
         outcome: 'finalized',
       });
@@ -3600,7 +3757,12 @@ for (const actorSet of actorSets) {
         remote: { 'main.ts': 'theirs\n' },
       });
       await run(context.actors.turn.writeLease, {
-        key: { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 0 },
+        key: {
+          runId: exampleRunId('run-1'),
+          turnId: exampleTurnId('turn-1'),
+          chatId: exampleChatId('chat-1'),
+          attempt: 0,
+        },
         checkoutId: exampleCheckoutId('live'),
         headRevisionId: undefined,
       });
@@ -3785,7 +3947,12 @@ for (const actorSet of actorSets) {
     it('should leave a leased linked branch where it is (D87, rule 9)', async () => {
       const context = await linkedDivergence({ 'feature.ts': 'mine\n' });
       await run(context.actors.turn.writeLease, {
-        key: { runId: 'run-1', turnId: exampleTurnId('turn-1'), chatId: exampleChatId('chat-1'), attempt: 0 },
+        key: {
+          runId: exampleRunId('run-1'),
+          turnId: exampleTurnId('turn-1'),
+          chatId: exampleChatId('chat-1'),
+          attempt: 0,
+        },
         checkoutId: context.featureId,
         headRevisionId: undefined,
       });
@@ -5851,7 +6018,12 @@ for (const actorSet of actorSets) {
       );
       expect(listed.checkouts.find((checkout) => checkout.id === linked.id)?.branch).toBe(long);
       const onLong = await run<{ branch: string }>(actors.turn.prepare, {
-        key: { turnId: exampleTurnId('turn-long'), chatId: exampleChatId('chat-1'), runId: 'run-long', attempt: 0 },
+        key: {
+          turnId: exampleTurnId('turn-long'),
+          chatId: exampleChatId('chat-1'),
+          runId: exampleRunId('run-long'),
+          attempt: 0,
+        },
         checkoutId: linked.id,
       });
       expect(onLong.branch).toBe(long);
@@ -5864,7 +6036,12 @@ for (const actorSet of actorSets) {
       const onWipHead = await port.readHead();
       expect(onWipHead?.branch).toBe(wip);
       const onWip = await run<{ branch: string }>(actors.turn.prepare, {
-        key: { turnId: exampleTurnId('turn-wip'), chatId: exampleChatId('chat-1'), runId: 'run-wip', attempt: 0 },
+        key: {
+          turnId: exampleTurnId('turn-wip'),
+          chatId: exampleChatId('chat-1'),
+          runId: exampleRunId('run-wip'),
+          attempt: 0,
+        },
         checkoutId: undefined,
       });
       expect(onWip.branch).toBe(wip);
@@ -7133,7 +7310,7 @@ describe('the fact a released turn publishes', () => {
   const released = {
     turnId: exampleTurnId('turn-1'),
     chatId: exampleChatId('chat-1'),
-    runId: 'run-1',
+    runId: exampleRunId('run-1'),
     checkoutId: exampleCheckoutId('checkout-1'),
   } as const;
 

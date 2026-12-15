@@ -25,6 +25,7 @@ import { gitToolchainOnPath, nativeHarness } from '#test/native-git-harness.js';
 import type { NativeGitHarness } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
 import { revisionBranchName } from '#revision-authority.js';
+import { exampleRunId } from '#test/example-ids.js';
 
 const encoder = new TextEncoder();
 const author = { name: 'Tau', email: 'tau@example.com' };
@@ -42,7 +43,7 @@ const mint = async (port: RevisionPort, branch: string, files: Record<string, st
     provenance: {
       source: 'user',
       ...recordedBy('actor-planted'),
-      runId: 'run-planted',
+      runId: exampleRunId('run-planted'),
       createdAt: Date.UTC(2026, 10, 13),
     },
     summary: { generated: `Mint onto ${branch}` },

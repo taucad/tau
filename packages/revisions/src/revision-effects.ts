@@ -129,11 +129,14 @@ import type {
   CheckoutsActors,
   ListCheckoutsActorOutput,
   RemoveCheckoutActorInput,
+  CheckoutsRetireLeaseInput,
 } from '#checkouts.machine.js';
 import { chatProjectionConcurrency, settleBounded } from '#chat-projection-pool.js';
 import { chatIdOfRef, chatRefName, chatRefPrefix, projectChats } from '#chat-ref.js';
 import { chatIdsOfNames, parseChatName } from '#chat-name.js';
 import type { ChatName } from '#chat-name.js';
+import { parseLeasedRunName, turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { ChatId, CheckoutId, LeasedRunName, TurnId } from '#revision-ids.types.js';
 import { LfsQuotaError } from '#lfs-client.js';
 import {
   cleanLargeObjects,
@@ -292,10 +295,8 @@ import {
   serializeCompareRecord,
 } from '#compare-record.js';
 import type { CompareObservation, CompareReading, CompareRecord } from '#compare-record.js';
-import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
-import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
 
 /**
  * What a capture asks of the head it inherits modes from: each path's mode and whether the head tracks it.
@@ -365,7 +366,7 @@ export type TurnFinalizedEvent = Readonly<{
   type: 'turn.finalized';
   /** The client's own stable user-message id for the turn. */
   turnId: TurnId;
-  runId: string;
+  runId: LeasedRunName;
   chatId: ChatId;
   projectId: string;
   checkoutId: CheckoutId | undefined;
@@ -378,14 +379,14 @@ export type TurnFinalizedEvent = Readonly<{
   treeId?: TreeId;
   trigger: 'turn';
   /** Every lease on the checkout when the turn was placed (AC9). */
-  runIds: readonly string[];
+  runIds: readonly LeasedRunName[];
 }>;
 
 /** A turn whose writes could not be merged into the checkout it ran on. @public */
 export type TurnConflictedEvent = Readonly<{
   type: 'turn.conflicted';
   turnId: TurnId;
-  runId: string;
+  runId: LeasedRunName;
   chatId: ChatId;
   checkoutId: CheckoutId | undefined;
 }>;
@@ -394,7 +395,7 @@ export type TurnConflictedEvent = Readonly<{
 export type TurnFailedEvent = Readonly<{
   type: 'turn.failed';
   turnId: TurnId;
-  runId: string;
+  runId: LeasedRunName;
   chatId: ChatId;
   checkoutId: CheckoutId | undefined;
   /** The diagnostic a console reads. Never shown to a person (Rule 1, E5). */
@@ -519,7 +520,7 @@ export const describeTurnRelease = (
   event: Readonly<{
     turnId: TurnId;
     chatId: ChatId;
-    runId: string;
+    runId: LeasedRunName;
     checkoutId: CheckoutId | undefined;
     outcome: TurnOutcome;
     reason?: string;
@@ -723,14 +724,14 @@ export type TurnStore = Readonly<{
    * Make this root the holder of the run's record before it adopts it (RM-R14): `held` while another root's liveness
    * mark is held, and nothing changes. A missing record, or one this root holds, is `free`.
    */
-  claim: (runId: string) => Promise<'free' | 'held'>;
+  claim: (runId: LeasedRunName) => Promise<'free' | 'held'>;
   /**
    * Delete the record naming this attempt, for an acknowledge with no actor (TS-R5): `held` while another root's mark
    * is held, `absent` when no record names the attempt. A record written before W5 names every attempt of its run.
    */
   retire: (key: TurnAttemptKey) => Promise<'retired' | 'absent' | 'held'>;
   /** Resolves once the root that holds the run's record has stopped; at once when none does. */
-  holderReleased: (runId: string, signal: AbortSignal) => Promise<void>;
+  holderReleased: (runId: LeasedRunName, signal: AbortSignal) => Promise<void>;
   /**
    * The branch a checkout id derives from, when this device knows that branch (XD4). A chat record synced from another
    * device can name a linked checkout this device never opened; its branch is the portable fact. `unborn` when the
@@ -992,19 +993,24 @@ const nonEmptyString = (value: unknown): value is string => typeof value === 'st
  * id, or a turn that is not a turn id makes the record malformed, like any other field: the listing refuses rather
  * than reading the checkout as free (I7). The chat is read as an earlier build wrote it (`parseChatName`): before ID2c
  * a chat was named by any single path segment, and a lease a crashed run left under such a name still holds its
- * checkout. Only a chat that is no path segment at all is malformed.
+ * checkout. Only a chat that is no path segment at all is malformed. The run is read the same way
+ * (`parseLeasedRunName`): before R6 a run was named by any 1 to 94 printable ASCII characters (`req_…` as the agent
+ * host minted it), and a lease a crashed run left under such a name still holds, lists and releases its checkout. Only
+ * a run that is no run name at all is malformed.
  */
 const parseLeaseIds = (
-  stored: Readonly<{ headRevisionId: unknown; checkoutId: unknown; chatId: unknown; turnId: unknown }>,
-): Pick<TurnLease, 'checkoutId' | 'chatId' | 'turnId' | 'headRevisionId'> | undefined => {
+  stored: Readonly<{ headRevisionId: unknown; checkoutId: unknown; chatId: unknown; turnId: unknown; runId: unknown }>,
+): Pick<TurnLease, 'checkoutId' | 'chatId' | 'turnId' | 'headRevisionId' | 'runId'> | undefined => {
   const head = stored.headRevisionId === undefined ? undefined : revisionIdSchema.safeParse(stored.headRevisionId);
   const checkout = checkoutIdSchema.safeParse(stored.checkoutId);
   const chat = parseChatName(stored.chatId);
   const turn = turnIdSchema.safeParse(stored.turnId);
-  if (head?.success === false || !checkout.success || chat === undefined || !turn.success) {
+  const run = parseLeasedRunName(stored.runId);
+  if (head?.success === false || !checkout.success || chat === undefined || !turn.success || run === undefined) {
     return undefined;
   }
   return {
+    runId: run,
     checkoutId: checkout.data,
     chatId: chat,
     turnId: turn.data,
@@ -1046,7 +1052,7 @@ const parseLeaseRecord = (name: string, text: string): TurnLease | undefined => 
   ) {
     return undefined;
   }
-  const ids = parseLeaseIds({ headRevisionId, checkoutId, chatId, turnId });
+  const ids = parseLeaseIds({ headRevisionId, checkoutId, chatId, turnId, runId });
   if (ids === undefined) {
     return undefined;
   }
@@ -1060,7 +1066,7 @@ const parseLeaseRecord = (name: string, text: string): TurnLease | undefined => 
     executions = Object.freeze(valid);
   }
   return Object.freeze({
-    runId,
+    runId: ids.runId,
     turnId: ids.turnId,
     chatId: ids.chatId,
     checkoutId: ids.checkoutId,
@@ -4046,7 +4052,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     }
   };
 
-  const leasePathOf = (runId: string): string => `${leaseDirectory}/${encodeURIComponent(runId)}.json`;
+  const leasePathOf = (runId: LeasedRunName): string => `${leaseDirectory}/${encodeURIComponent(runId)}.json`;
 
   /* The project's own root: `.tau/runs` is a records row inside the project. */
   const recordsFileSystem = async (opening: 'question' | 'background' = 'question'): Promise<RevisionFileSystem> => {
@@ -4759,7 +4765,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return leases.filter((lease): lease is TurnLease => lease !== undefined);
   };
 
-  const leaseOf = async (runId: string): Promise<TurnLease | undefined> => {
+  const leaseOf = async (runId: LeasedRunName): Promise<TurnLease | undefined> => {
     const leases = await readLeases();
     return leases.find((lease) => lease.runId === runId);
   };
@@ -4784,7 +4790,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    */
   const knownExecutions = new Map<string, readonly string[]>();
   /* Call only inside the run's record section. Failure to delete is not successful retirement. */
-  const dropLease = async (runId: string): Promise<void> => {
+  const dropLease = async (runId: LeasedRunName): Promise<void> => {
     refuseHeldExecutions(await leaseOf(runId));
     const records = await recordsFileSystem();
     if (await records.exists(leasePathOf(runId))) {
@@ -4849,7 +4855,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       ? !heldMarks.has(name)
       : locks.request(name, { ifAvailable: true }, (lock) => lock !== null);
   };
-  const inRecordSection = async <T>(runId: string, operation: () => Promise<T>): Promise<T> => {
+  const inRecordSection = async <T>(runId: LeasedRunName, operation: () => Promise<T>): Promise<T> => {
     const name = `tau:revisions-lease:${routeKey}:${runId}`;
     return recordSections.queueFor(name, async () => {
       const locks = lockManager();
@@ -5316,7 +5322,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    */
   const provenanceOf = (
     trigger: CheckoutCutTrigger,
-    leaseIds: readonly string[],
+    leaseIds: readonly LeasedRunName[],
     about: Readonly<{ turn?: TurnCutOf | undefined; restoredFrom?: RevisionId | undefined }> = {},
   ): RevisionProvenance => {
     const { turn, restoredFrom } = about;
@@ -6774,13 +6780,14 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       }),
 
       /* A turn's retirement names its attempt and is checked like the turn's own; a run-only one drops the record. */
-      retireLease: fromAuthorityPromise<void, Readonly<{ projectId: string; runId: string; key?: TurnAttemptKey }>>(
-        async ({ input }) => {
-          await (input.key === undefined
-            ? inRecordSection(input.runId, async () => dropLease(input.runId))
-            : retireAttempt(input.key));
-        },
-      ),
+      retireLease: fromAuthorityPromise<void, CheckoutsRetireLeaseInput>(async ({ input }) => {
+        const { runId, key } = input;
+        if (key !== undefined) {
+          await retireAttempt(key);
+        } else if (runId !== undefined) {
+          await inRecordSection(runId, async () => dropLease(runId));
+        }
+      }),
     },
 
     /*

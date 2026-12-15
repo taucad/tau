@@ -124,7 +124,7 @@ import type { FakeCallbackActors, FakeParent, FakePromiseActors } from '@taucad/
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { ActorGuard } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
-import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleRunId, exampleTreeId } from '#test/example-ids.js';
 
 const isMachine = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && 'getInitialSnapshot' in value && 'transition' in value;
@@ -2532,7 +2532,7 @@ describe('syncMachine', () => {
       { type: 'pushAcknowledged', refs: [{ name: mainRef, status: 'updated', head: 'r1' }] },
       { type: 'pushFailed', reason: 'the network is unreachable' },
       { type: 'conflictResolved', ref: syncRef, revisionId: revisionId('r3') },
-      { type: 'leaseRetired', runId: 'run-1' },
+      { type: 'leaseRetired', runId: exampleRunId('run-1') },
       { type: 'remoteMoved', generation: 1, refs: [mainRef] },
       { type: 'remoteRefused', code: 'NOT_FOUND', message: 'not a member' },
       { type: 'sessionChanged' },
@@ -3427,7 +3427,7 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
     harness.clock.advance(600_000);
     expect(harness.effects.inputsFor('fetch')).toHaveLength(2);
 
-    harness.actor.send({ type: 'leaseRetired', runId: 'run-1' });
+    harness.actor.send({ type: 'leaseRetired', runId: exampleRunId('run-1') });
     await vi.waitFor(() => {
       expect(harness.effects.inputsFor('fetch')).toHaveLength(3);
     });
@@ -3452,7 +3452,7 @@ describe('syncMachine, live and automatic (W5b: D12, D13)', () => {
       expect(harness.effects.running('fastForward')).toBe(1);
     });
 
-    harness.actor.send({ type: 'leaseRetired', runId: 'run-1' });
+    harness.actor.send({ type: 'leaseRetired', runId: exampleRunId('run-1') });
     harness.effects.settle('fastForward', {
       output: { status: 'held', hold: 'leased', checkoutId: exampleCheckoutId('live'), revisionId: 'remote-2' },
     });

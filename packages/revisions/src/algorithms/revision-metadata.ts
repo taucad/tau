@@ -1,4 +1,4 @@
-import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import { leasedRunIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { z } from 'zod';
 
@@ -32,7 +32,7 @@ export const revisionIdentitySchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('agent'),
       id: z.string().min(1),
-      runId: z.string().min(1),
+      runId: leasedRunIdSchema,
       onBehalfOf: revisionUserIdentitySchema,
     })
     .strict(),
@@ -75,8 +75,12 @@ const warnedLimit = 256;
  * @param schema - The id's schema.
  * @param field - The field, for the warning.
  * @returns The field's schema.
+ * @internal
  */
-const setAsideIfRefused = <Kind>(schema: z.ZodType<Kind, string>, field: string) =>
+export const setAsideIfRefused = <Kind, Input>(
+  schema: z.ZodType<Kind, Input>,
+  field: string,
+): z.ZodUnion<[z.ZodOptional<z.ZodType<Kind, Input>>, z.ZodPipe<z.ZodUnknown, z.ZodTransform<undefined>>]> =>
   z.union([
     schema.optional(),
     z.unknown().transform((value) => {
@@ -95,9 +99,10 @@ const setAsideIfRefused = <Kind>(schema: z.ZodType<Kind, string>, field: string)
 /**
  * A revision's provenance, version 2 (blueprint B1): identity, capture and leg
  * required. There is no version 1 reader (I7). Its turn is a turn id
- * (`@taucad/project-core/chat-history-id`) and its restore source a revision id: a
- * value its kind refuses is set aside with a warning, and the rest of the record
- * still reads.
+ * (`@taucad/project-core/chat-history-id`), its restore source a revision id, and its
+ * run and held runs run names (`LeasedRunName`: a run id, or the legacy run id an
+ * earlier build wrote): a value its kind refuses is set aside with a warning, and
+ * the rest of the record still reads.
  *
  * @public
  */
@@ -106,10 +111,10 @@ export const revisionProvenanceSchema = z.object({
   actor: revisionIdentitySchema,
   capture: revisionCaptureSchema,
   via: revisionViaSchema,
-  runId: z.string().optional(),
+  runId: setAsideIfRefused(leasedRunIdSchema, 'run id'),
   attempt: z.number().optional(),
   turnCut: z.enum(['base', 'result']).optional(),
-  heldRunIds: z.array(z.string()).optional(),
+  heldRunIds: setAsideIfRefused(z.array(leasedRunIdSchema), 'held run ids'),
   turnId: setAsideIfRefused(turnIdSchema, 'turn id'),
   restoredFrom: setAsideIfRefused(revisionIdSchema, 'restore source'),
   createdAt: z.number(),

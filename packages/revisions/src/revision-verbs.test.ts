@@ -27,7 +27,7 @@ import { recordedBy } from '#test/identity.js';
 import { generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
 import { treeIdSchema } from '@taucad/project-core/checkout-id';
 import { revisionBranchName } from '#revision-authority.js';
-import { exampleTurnId } from '#test/example-ids.js';
+import { exampleRunId, exampleTurnId } from '#test/example-ids.js';
 
 /* Every commit object the browser leg reads goes through `readObject`. */
 const objectReads = vi.hoisted(() => ({ count: 0 }));
@@ -130,7 +130,7 @@ describe('revision verbs', () => {
     const port = await openPort();
     await port.setHead(revisionBranchName('main'));
     const turn = {
-      runId: 'run-1',
+      runId: exampleRunId('run-1'),
       attempt: 1,
       turnId: exampleTurnId('u1'),
       capture: 'turn',
@@ -152,7 +152,7 @@ describe('revision verbs', () => {
       provenance: {
         ...turn,
         source: 'agent',
-        actor: { kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: ada },
+        actor: { kind: 'agent', id: 'agent', runId: exampleRunId('run-1'), onBehalfOf: ada },
         turnCut: 'result',
       },
       summary: { generated: 'Agent change' },
@@ -166,7 +166,7 @@ describe('revision verbs', () => {
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(saved.commitId) });
 
     const rows = await readRevisionLog(port);
-    const agent = { kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: ada };
+    const agent = { kind: 'agent', id: 'agent', runId: exampleRunId('run-1'), onBehalfOf: ada };
     expect(rows.map((row) => [row.source, row.who, row.turnCut, row.turnId])).toStrictEqual([
       ['user', { kind: 'recorded', identity: ada }, undefined, undefined],
       ['agent', { kind: 'recorded', identity: agent }, 'result', 'u1'],

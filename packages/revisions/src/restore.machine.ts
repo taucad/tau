@@ -34,7 +34,7 @@ import type { CheckoutCutTrigger } from '#checkout.machine.js';
 import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionPortErrorCode } from '#revision-port.js';
-import type { CheckoutId, RevisionId, TreeId } from '#revision-ids.types.js';
+import type { CheckoutId, LeasedRunName, RevisionId, TreeId } from '#revision-ids.types.js';
 
 /**
  * What refused a restore, as a code the page turns into words (P4).
@@ -224,7 +224,7 @@ export type RestoreMachineParentEvent =
       type: 'cut';
       trigger: 'restore';
       checkoutId: CheckoutId | undefined;
-      leaseIds: readonly string[];
+      leaseIds: readonly LeasedRunName[];
       /** Echoed on the checkout's answer, which is how this verb knows it is its own (N2). */
       requestId: string;
       restoredFrom?: RevisionId;

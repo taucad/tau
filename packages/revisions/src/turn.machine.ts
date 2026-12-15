@@ -36,7 +36,7 @@ import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionPortErrorCode } from '#revision-port.js';
 import type { LeasedAttemptKey, TurnAttemptKey, TurnCut, TurnLease } from '#turn.types.js';
-import type { ChatId, CheckoutId, RevisionId, TurnId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId, LeasedRunName, RevisionId, TurnId } from '#revision-ids.types.js';
 
 /**
  * How many times a turn looks for its result and re-cuts after losing the head's compare-and-swap (D24).
@@ -100,7 +100,7 @@ export type TurnMachineContext = Readonly<{
   /** The dirty base this attempt minted, kept apart from the head it descends from; a release names it. */
   mintedBaseRevisionId: RevisionId | undefined;
   /** Run ids of every lease on this turn's checkout, as the lease writer saw them. */
-  leaseIds: readonly string[];
+  leaseIds: readonly LeasedRunName[];
   /** Opaque handle to the captured turn tree the host is holding. */
   captureId: string | undefined;
   /** Set when `turnCompleted` arrived before the attempt was placed (R6). */
@@ -152,7 +152,7 @@ export type TurnSettlement = Readonly<{
   chatId: ChatId;
   checkoutId: CheckoutId | undefined;
   /** This turn's own lease, the only one its settlement may retire. */
-  runId: string;
+  runId: LeasedRunName;
   /** The run's attempt (D10); the hosts forward it once W8 owns the settlement writer. */
   attempt: number;
   /** `undefined` when the turn changed nothing, so nothing was minted (I5). */
@@ -168,7 +168,7 @@ export type TurnSettlement = Readonly<{
    */
   branch: string | undefined;
   /** Every lease the writer saw on the checkout — provenance, not a retirement list. */
-  runIds: readonly string[];
+  runIds: readonly LeasedRunName[];
 }>;
 
 /** Facts turnMachine emits for cards and sends to its parent. @public */
@@ -188,7 +188,7 @@ export type TurnAnnouncement =
       key: TurnAttemptKey;
       turnId: TurnId;
       chatId: ChatId;
-      runId: string;
+      runId: LeasedRunName;
       attempt: number;
       checkoutId: CheckoutId | undefined;
       outcome: TurnOutcome;
@@ -237,7 +237,7 @@ export type TurnWriteLeaseActorInput = Readonly<{
 /** Output of the injected `writeLease` actor: the record written, and every lease on the checkout (own run first). @public */
 export type TurnWriteLeaseActorOutput = Readonly<{
   lease: TurnLease;
-  leaseIds: readonly string[];
+  leaseIds: readonly LeasedRunName[];
   /** Other attempts' records on the checkout, which the root announces as `leaseHeld` (RM-R16). */
   held: readonly LeasedAttemptKey[];
 }>;
@@ -250,7 +250,7 @@ export type TurnRetireLeaseActorInput = Readonly<{
 }>;
 
 /** Input of the injected `lease` actor: the live-tree lease this turn holds. @public */
-export type TurnLeaseActorInput = Readonly<{ checkoutId: CheckoutId | undefined; runId: string }>;
+export type TurnLeaseActorInput = Readonly<{ checkoutId: CheckoutId | undefined; runId: LeasedRunName }>;
 
 /** Input of the injected `capture` actor. @public */
 export type TurnCaptureActorInput = Readonly<{ checkoutId: CheckoutId | undefined; turnId: TurnId }>;

@@ -21,7 +21,7 @@ import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { CheckoutRecord, ConflictRecord, RevisionPortErrorCode } from '#revision-port.js';
 import type { TurnAttemptKey } from '#turn.types.js';
-import type { CheckoutId } from '#revision-ids.types.js';
+import type { CheckoutId, LeasedRunName } from '#revision-ids.types.js';
 
 /** What a registry operation was doing when it failed or was refused. @public */
 export type CheckoutOperation = 'open' | 'add' | 'remove' | 'retire';
@@ -39,7 +39,7 @@ type CheckoutsMachineContextFields = Readonly<{
   /** Every conflicted revision no decision has landed yet, as the last listing read them (D14). */
   conflicts: readonly ConflictRecord[];
   /** Run ids awaiting retirement, served one at a time in arrival order. */
-  pendingRetirements: readonly string[];
+  pendingRetirements: readonly LeasedRunName[];
   /** The attempt a turn's retirement names, by run id; the effect retires only that attempt's record (TS-R5). */
   retirementKeys: Readonly<Record<string, TurnAttemptKey>>;
   /** Adds and removes in arrival order; the first is the one `adding` or `removing` serves (RM-R11). */
@@ -48,7 +48,7 @@ type CheckoutsMachineContextFields = Readonly<{
     | Readonly<{ kind: 'remove'; requestId: string; id: CheckoutId | undefined }>
   >;
   /** Leases reported before the registry had records to put them on (R22). */
-  pendingLeases: ReadonlyArray<Readonly<{ checkoutId: CheckoutId | undefined; runId: string }>>;
+  pendingLeases: ReadonlyArray<Readonly<{ checkoutId: CheckoutId | undefined; runId: LeasedRunName }>>;
   reason: string | undefined;
   /** The refusal's stable category, when the port named one (P4). */
   reasonCode: RevisionPortErrorCode | undefined;
@@ -59,6 +59,18 @@ type CheckoutsMachineContextFields = Readonly<{
 // oxlint-disable-next-line typescript/no-empty-interface, typescript/no-empty-object-type, typescript/consistent-type-definitions -- an interface, not a type alias: declarations reference it by name, where an alias is expanded into every transition of this machine and of any machine that holds it (K-17, TS7056)
 export interface CheckoutsMachineContext extends CheckoutsMachineContextFields {}
 
+/**
+ * The lease `retiring` retires: the first pending run, as its record names it, and the attempt a turn's retirement
+ * names. No run while none is pending, which retires nothing.
+ *
+ * @public
+ */
+export type CheckoutsRetireLeaseInput = Readonly<{
+  projectId: string;
+  runId: LeasedRunName | undefined;
+  key?: TurnAttemptKey;
+}>;
+
 /** Events accepted by checkoutsMachine. @public */
 export type CheckoutsMachineEvent =
   | Readonly<{ type: 'open' }>
@@ -66,7 +78,7 @@ export type CheckoutsMachineEvent =
   | Readonly<{ type: 'addCheckout'; requestId: string; branch: string; from: string }>
   /* `id` is absent when the asker had no checkout to name; the removal is then refused like an unknown one. */
   | Readonly<{ type: 'removeCheckout'; requestId: string; id: CheckoutId | undefined }>
-  | Readonly<{ type: 'leaseWritten'; checkoutId: CheckoutId | undefined; runId: string }>
+  | Readonly<{ type: 'leaseWritten'; checkoutId: CheckoutId | undefined; runId: LeasedRunName }>
   /* An attempt retired, or was refused after writing its record: whatever its outcome, its lease leaves (RM-R10, L7 P-1). */
   | Readonly<{ type: 'turnEnded'; key: TurnAttemptKey; checkoutId: CheckoutId | undefined }>;
 
@@ -74,7 +86,7 @@ export type CheckoutsMachineEvent =
 export type CheckoutsMachineEmitted =
   /* A record's branch, head and head tree are the registry's read at `loading`; the root takes those from each checkout actor (RM-R5). */
   | Readonly<{ type: 'checkoutsChanged'; checkouts: readonly CheckoutRecord[]; conflicts: readonly ConflictRecord[] }>
-  | Readonly<{ type: 'leaseRetired'; runId: string }>
+  | Readonly<{ type: 'leaseRetired'; runId: LeasedRunName }>
   | Readonly<{ type: 'removalOffered'; checkoutId: CheckoutId }>
   /* P4: a refusal crosses as a code; the page that shows it owns the words. `requestId` names the add or remove it answers. */
   | Readonly<{
@@ -223,7 +235,7 @@ const queueRetirements = (
   /* R2: `runIds` is the provenance set — every lease the writer saw on
    * the checkout. Retiring all of them takes the other chat's lease
    * (AC9), so a settlement retires only its own `runId`. */
-  const runIds = event.type === 'turnEnded' ? [event.key.runId] : [];
+  const runIds: LeasedRunName[] = event.type === 'turnEnded' ? [event.key.runId] : [];
   const added = runIds.filter((runId) => !context.pendingRetirements.includes(runId));
   const { [runIds[0] ?? '']: _replaced, ...keys } = context.retirementKeys;
   return {
@@ -272,7 +284,7 @@ const dropRetiredLease = (context: CheckoutsMachineContext): Partial<CheckoutsMa
 
 const withoutKey = (
   context: CheckoutsMachineContext,
-  runId: string | undefined,
+  runId: LeasedRunName | undefined,
 ): CheckoutsMachineContext['retirementKeys'] =>
   Object.fromEntries(Object.entries(context.retirementKeys).filter(([held]) => held !== runId));
 
@@ -325,7 +337,7 @@ const checkoutsMachineDefinition = setup({
         throw new Error('checkoutsMachine: the removeCheckout actor was not provided.');
       },
     }),
-    retireLease: createAsyncLogic<void, Readonly<{ projectId: string; runId: string; key?: TurnAttemptKey }>>({
+    retireLease: createAsyncLogic<void, CheckoutsRetireLeaseInput>({
       run: async () => {
         throw new Error('checkoutsMachine: the retireLease actor was not provided.');
       },
@@ -598,8 +610,8 @@ const checkoutsMachineDefinition = setup({
           invoke: {
             src: 'retireLease',
             input: ({ context }) => {
-              const runId = context.pendingRetirements[0] ?? '';
-              const key = context.retirementKeys[runId];
+              const runId = context.pendingRetirements[0];
+              const key = runId === undefined ? undefined : context.retirementKeys[runId];
               return { projectId: context.projectId, runId, ...(key === undefined ? {} : { key }) };
             },
             onDone: ({ context }, enq) => ({ target: 'idle', context: retire(context, enq) }),

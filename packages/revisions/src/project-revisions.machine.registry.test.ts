@@ -33,7 +33,7 @@ import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
 import { revisionId } from '#algorithms/index.js';
-import { exampleChatId, exampleCheckoutId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId, exampleRunId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 const flush = async (): Promise<void> => {
@@ -144,7 +144,12 @@ const readyRegistry = async (harness: Harness, checkouts: readonly CheckoutRecor
   await flush();
 };
 
-const key = { chatId: exampleChatId('chat-1'), turnId: exampleTurnId('turn-1'), runId: 'run-1', attempt: 0 } as const;
+const key = {
+  chatId: exampleChatId('chat-1'),
+  turnId: exampleTurnId('turn-1'),
+  runId: exampleRunId('run-1'),
+  attempt: 0,
+} as const;
 
 /** The view the page reads: status first, then the registry (RM-R5). */
 const viewOfLive = (harness: Harness) => selectRevisionStatus(harness.actor.getSnapshot());
@@ -173,15 +178,15 @@ describe('projectRevisionsMachine and its checkout registry', () => {
     /* The registry republishes the record it read at `loading`, still at `rev-1`. */
     harness.actor.send({
       type: 'leaseWritten',
-      key: { ...key, runId: 'run-9' },
+      key: { ...key, runId: exampleRunId('run-9') },
       checkoutId: exampleCheckoutId('checkout-live'),
-      leaseIds: ['run-9'],
+      leaseIds: [exampleRunId('run-9')],
     });
     await flush();
 
     expect(head()).toBe('rev-2');
     expect(viewOfLive(harness)).toMatchObject({ headRevisionId: 'rev-2', line: { kind: 'branch', name: 'main' } });
-    expect(harness.actor.getSnapshot().context.checkouts[0]).toMatchObject({ leaseRunIds: ['run-9'] });
+    expect(harness.actor.getSnapshot().context.checkouts[0]).toMatchObject({ leaseRunIds: [exampleRunId('run-9')] });
 
     harness.actor.stop();
   });
@@ -202,11 +207,11 @@ describe('projectRevisionsMachine and its checkout registry', () => {
     /* The registry's next announcements, on a lease landing and retiring, still name `main`. */
     harness.actor.send({
       type: 'leaseWritten',
-      key: { ...key, runId: 'run-9' },
+      key: { ...key, runId: exampleRunId('run-9') },
       checkoutId: exampleCheckoutId('checkout-live'),
-      leaseIds: ['run-9'],
+      leaseIds: [exampleRunId('run-9')],
     });
-    harness.actor.send({ type: 'acknowledge', key: { ...key, runId: 'run-9' } });
+    harness.actor.send({ type: 'acknowledge', key: { ...key, runId: exampleRunId('run-9') } });
     await flush();
     harness.promises.settle('retireRegistryLease', { output: undefined });
     await flush();
@@ -252,7 +257,7 @@ describe('projectRevisionsMachine and its checkout registry', () => {
     harness.promises.settle('writeLease', {
       output: {
         lease: { ...key, checkoutId: 'checkout-live', startedAt: 1 },
-        leaseIds: ['run-1'],
+        leaseIds: [exampleRunId('run-1')],
         held: [],
       },
     });
@@ -271,7 +276,7 @@ describe('projectRevisionsMachine and its checkout registry', () => {
     await flush();
     expect(harness.emitted.map((event) => event.type)).toContain('turnConflicted');
     expect(harness.promises.inputsFor('retireRegistryLease')).toEqual([
-      { projectId: 'project-1', runId: 'run-1', key },
+      { projectId: 'project-1', runId: exampleRunId('run-1'), key },
     ]);
     harness.promises.settle('retireRegistryLease', { output: undefined });
     await flush();

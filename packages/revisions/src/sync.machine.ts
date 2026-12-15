@@ -34,7 +34,7 @@ import type { CheckoutCutTrigger } from '#checkout.machine.js';
 import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import { isCommitRefusal, isStorageRefusal } from '#refusal-markers.js';
-import type { RevisionRef, RemoteStorageRefusal } from '#revision-port.js';
+import type { RemoteStorageRefusal, RevisionRef } from '#revision-port.js';
 import type {
   SyncFacet,
   SyncPushOutcome,
@@ -44,7 +44,7 @@ import type {
   SyncFailureReason,
   VersionRenumbering,
 } from '#sync.types.js';
-import type { CheckoutId, RevisionId, TreeId } from '#revision-ids.types.js';
+import type { CheckoutId, LeasedRunName, RevisionId, TreeId } from '#revision-ids.types.js';
 
 /** Input accepted when creating the syncMachine actor. @public */
 export type SyncMachineInput = Readonly<{
@@ -267,7 +267,7 @@ export type SyncMachineEvent =
     }>
   | Readonly<{ type: 'casLost'; checkoutId: CheckoutId; trigger: CheckoutCutTrigger; requestId?: string }>
   /** A turn's lease retired; a pull parked behind it applies now (rule 9). */
-  | Readonly<{ type: 'leaseRetired'; runId: string }>
+  | Readonly<{ type: 'leaseRetired'; runId: LeasedRunName }>
   /**
    * The remote moved (D13): one `revision` entry from the durable-events long
    * poll. A wake-up, never a payload — the bytes come from the fetch it starts.

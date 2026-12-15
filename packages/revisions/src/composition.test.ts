@@ -43,7 +43,7 @@ import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from
 import type { FakeCallbackActors, FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { fileHeavyTimeout, gitToolchainOnPath, removalRetries } from '#test/native-git-harness.js';
 import { testIdentity, testPerson } from '#test/identity.js';
-import { exampleChatId, exampleCheckoutId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId, exampleRunId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 /** Let every queued microtask and the actors' promise handlers run. */
@@ -182,7 +182,7 @@ const openRegistry = async (tree: Tree, checkouts: readonly CheckoutRecord[] = [
 const keyOf = (turnId: string, chatId = 'chat-1', runId = 'run-1'): TurnAttemptKey => ({
   chatId: exampleChatId(chatId),
   turnId: exampleTurnId(turnId),
-  runId,
+  runId: exampleRunId(runId),
   attempt: 0,
 });
 
@@ -261,8 +261,8 @@ describe('revision machine composition (S48 Node set)', () => {
     await leaseTurn(tree, {
       turnId: exampleTurnId('turn-1'),
       chatId: exampleChatId('chat-1'),
-      runId: 'run-1',
-      leaseIds: ['run-1'],
+      runId: exampleRunId('run-1'),
+      leaseIds: [exampleRunId('run-1')],
     });
     await completeTurn(tree, 'turn-1');
     await mint(tree, 'rev-2');
@@ -316,16 +316,16 @@ describe('revision machine composition (S48 Node set)', () => {
     await leaseTurn(tree, {
       turnId: exampleTurnId('turn-1'),
       chatId: exampleChatId('chat-1'),
-      runId: 'run-1',
-      leaseIds: ['run-1'],
+      runId: exampleRunId('run-1'),
+      leaseIds: [exampleRunId('run-1')],
     });
     await leaseTurn(tree, {
       turnId: exampleTurnId('turn-2'),
       chatId: exampleChatId('chat-2'),
-      runId: 'run-2',
-      leaseIds: ['run-1', 'run-2'],
+      runId: exampleRunId('run-2'),
+      leaseIds: [exampleRunId('run-1'), exampleRunId('run-2')],
     });
-    await completeTurn(tree, 'turn-2', keyOf('turn-2', 'chat-2', 'run-2'));
+    await completeTurn(tree, 'turn-2', keyOf('turn-2', 'chat-2', exampleRunId('run-2')));
     await mint(tree, 'rev-2');
     await flush();
 
@@ -334,8 +334,8 @@ describe('revision machine composition (S48 Node set)', () => {
     expect(tree.promises.inputsFor('writeRevision')).toEqual([
       expect.objectContaining({
         checkoutId: 'checkout-live',
-        turn: { key: keyOf('turn-2', 'chat-2', 'run-2'), turnCut: 'result' },
-        leaseIds: ['run-1', 'run-2'],
+        turn: { key: keyOf('turn-2', 'chat-2', exampleRunId('run-2')), turnCut: 'result' },
+        leaseIds: [exampleRunId('run-1'), exampleRunId('run-2')],
       }),
     ]);
     expect(tree.promises.inputsFor('addCheckout')).toEqual([]);
@@ -350,8 +350,8 @@ describe('revision machine composition (S48 Node set)', () => {
     await leaseTurn(tree, {
       turnId: exampleTurnId('turn-1'),
       chatId: exampleChatId('chat-1'),
-      runId: 'run-1',
-      leaseIds: ['run-1'],
+      runId: exampleRunId('run-1'),
+      leaseIds: [exampleRunId('run-1')],
     });
     await completeTurn(tree, 'turn-1');
     tree.callbacks.sendBack('fence', { type: 'fenceGranted' });
@@ -380,8 +380,8 @@ describe('revision machine composition (S48 Node set)', () => {
     await leaseTurn(tree, {
       turnId: exampleTurnId('turn-1'),
       chatId: exampleChatId('chat-1'),
-      runId: 'run-1',
-      leaseIds: ['run-1'],
+      runId: exampleRunId('run-1'),
+      leaseIds: [exampleRunId('run-1')],
     });
     expect(tree.callbacks.active('lease')).toBe(1);
 
@@ -499,8 +499,8 @@ describe('revision machine composition (S48 Node set)', () => {
       await leaseTurn(tree, {
         turnId: exampleTurnId('turn-1'),
         chatId: exampleChatId('chat-1'),
-        runId: 'run-1',
-        leaseIds: ['run-1'],
+        runId: exampleRunId('run-1'),
+        leaseIds: [exampleRunId('run-1')],
       });
       await completeTurn(tree, 'turn-1');
       await mint(tree, 'rev-2');
@@ -799,7 +799,7 @@ const runScriptedTurn = async (set: ActorSet): Promise<Dump> => {
       clock: stoppedClock(),
       identity: {
         via: 'browser',
-        resolve: () => ({ kind: 'agent', id: 'model-1', runId: 'run-1', onBehalfOf: testPerson }),
+        resolve: () => ({ kind: 'agent', id: 'model-1', runId: exampleRunId('run-1'), onBehalfOf: testPerson }),
       },
       deviceId: () => 'device-1',
       onPlacement: (placement) => {

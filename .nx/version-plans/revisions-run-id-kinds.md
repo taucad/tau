@@ -1,0 +1,5 @@
+---
+revisions: minor
+---
+
+`@taucad/revisions` names runs by the `LeasedRunName` kind from `@taucad/project-core` (branded ids ID3): `TurnAttemptKey.runId`, a lease record's run (`TurnLease.runId`), `CheckoutRecord.leaseRunIds`, `RevisionProvenance.runId` and `heldRunIds`, an agent's `runId` in a revision identity, the run every turn settlement, release, lease write and retirement the machines and effects carry, and the native git adapter's workspace, bind and reopen inputs. A run id an earlier build wrote (`req_` and 21 letters or digits, or any 1 to 94 printable ASCII characters the wire then admitted) is read as the `LegacyRunId` it is, in a lease record, a lease file name, a commit trailer and an ownership record, so a lease such a build wrote is still listed, holds its checkout, and is released and retired as before. Only a lease that names no run at all refuses the lease read with `INVALID_REPOSITORY` (I7). A commit trailer or revision record whose `runId` or `heldRunIds` is not a run name reads without it, with a warning. `checkouts.retireLease` takes the run as `LeasedRunName | undefined`, where it took text it defaulted to `''`.

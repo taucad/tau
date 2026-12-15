@@ -30,7 +30,7 @@ import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor'
 import { resetPushRecords } from '#lib/revision-pushes.js';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
-import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 
 /* The route key 'p', and the cloud project its copy holds: push records are read by the latter. */
 vi.mock('#hooks/use-project.js', () => ({
@@ -69,7 +69,7 @@ const row = (over: Partial<RevisionRow> & Pick<RevisionRow, 'revisionId'>): Revi
   changeId: `change-${over.revisionId}`,
   who: {
     kind: 'recorded',
-    identity: { kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: { kind: 'user', id: 'usr_other' } },
+    identity: { kind: 'agent', id: 'agent', runId: testRunId('run-1'), onBehalfOf: { kind: 'user', id: 'usr_other' } },
   },
   source: 'agent',
   createdAt: 1_788_220_800_000,
@@ -306,7 +306,7 @@ describe('useRevisions', () => {
     settlements.push({
       type: 'turn.finalized',
       turnId: testTurnId('u9'),
-      runId: 'run-9',
+      runId: testRunId('run-9'),
       chatId: testChatId('chat-1'),
       projectId: 'p',
       checkoutId: testCheckoutId('live'),
@@ -314,7 +314,7 @@ describe('useRevisions', () => {
       branch: 'main',
       changedPaths: ['main.scad'],
       trigger: 'turn',
-      runIds: ['run-9'],
+      runIds: [testRunId('run-9')],
     });
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
@@ -336,14 +336,14 @@ describe('useRevisions', () => {
     settlements.push({
       type: 'turn.finalized',
       turnId: testTurnId('u1'),
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       chatId: testChatId('chat-1'),
       projectId: 'p',
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-1'),
       changedPaths: ['main.scad'],
       trigger: 'turn',
-      runIds: ['run-1'],
+      runIds: [testRunId('run-1')],
     });
     revisionStatusHarness.rows = [
       row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: testTurnId('u1') }),
@@ -398,14 +398,14 @@ describe('useRevisions', () => {
     settlements.push({
       type: 'turn.finalized',
       turnId: testTurnId('u1'),
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       chatId: testChatId('chat-1'),
       projectId: 'p',
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-2'),
       changedPaths: ['main.scad'],
       trigger: 'turn',
-      runIds: ['run-1'],
+      runIds: [testRunId('run-1')],
     });
     revisionStatusHarness.rows = [
       row({
@@ -439,7 +439,7 @@ describe('useRevisions', () => {
     settlements.push({
       type: 'turn.finalized',
       turnId: testTurnId('u3'),
-      runId: 'run-3',
+      runId: testRunId('run-3'),
       chatId: testChatId('chat-1'),
       projectId: 'p',
       checkoutId: testCheckoutId('candidate-1'),
@@ -447,7 +447,7 @@ describe('useRevisions', () => {
       branch: 'isolated-run',
       changedPaths: ['main.scad'],
       trigger: 'turn',
-      runIds: ['run-3'],
+      runIds: [testRunId('run-3')],
     });
     const candidate = row({
       revisionId: revisionId('rev-3'),
@@ -495,7 +495,7 @@ describe('useRevisions', () => {
     settlements.push({
       type: 'turn.finalized',
       turnId: testTurnId('u3'),
-      runId: 'run-3',
+      runId: testRunId('run-3'),
       chatId: testChatId('chat-1'),
       projectId: 'p',
       checkoutId: testCheckoutId('candidate-1'),
@@ -503,7 +503,7 @@ describe('useRevisions', () => {
       branch: 'isolated-run',
       changedPaths: ['main.scad'],
       trigger: 'turn',
-      runIds: ['run-3'],
+      runIds: [testRunId('run-3')],
     });
     revisionStatusHarness.rowsByBranch.set('isolated-run', [
       row({ revisionId: revisionId('rev-3'), revisionNumber: 3, turnId: testTurnId('u3') }),
@@ -881,7 +881,7 @@ describe('useRevisions over a long history (B4)', () => {
     settlements.push({
       type: 'turn.finalized',
       turnId: testTurnId('u50'),
-      runId: 'run-50',
+      runId: testRunId('run-50'),
       chatId: testChatId('chat-1'),
       projectId: 'p',
       checkoutId: testCheckoutId('live'),
@@ -889,7 +889,7 @@ describe('useRevisions over a long history (B4)', () => {
       branch: 'main',
       changedPaths: ['main.scad'],
       trigger: 'turn',
-      runIds: ['run-50'],
+      runIds: [testRunId('run-50')],
     });
 
     const { result } = renderHook(() => useTurnRevision(testTurnId('u50')), { wrapper });
@@ -1190,7 +1190,7 @@ describe('useRevisionChanges', () => {
       {
         type: 'turn.finalized',
         turnId: testTurnId('u7'),
-        runId: 'run-7',
+        runId: testRunId('run-7'),
         chatId: testChatId('chat-1'),
         projectId: 'p',
         checkoutId: testCheckoutId('live'),
@@ -1198,7 +1198,7 @@ describe('useRevisionChanges', () => {
         branch: 'main',
         changedPaths: ['main.scad'],
         trigger: 'turn',
-        runIds: ['run-7'],
+        runIds: [testRunId('run-7')],
       },
     ];
     rerender();

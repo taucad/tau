@@ -10,8 +10,8 @@
 
 import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
-import { turnIdSchema } from '@taucad/project-core/chat-history-id';
-import type { RunId, TurnId } from '@taucad/project-core/chat-history-id';
+import { parseLeasedRunName, turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { LeasedRunName, RunId, TurnId } from '@taucad/project-core/chat-history-id';
 
 /**
  * The key of one host command (`HostCommand.commandId`): minted once per gesture and re-sent with every retry, so the
@@ -120,3 +120,14 @@ export const modelAttemptIdSchema: IdSchema<ModelAttemptId> = idSchema(
  * @internal
  */
 export const runTurnIdOf = (run: string): TurnId => turnIdSchema.parse(run);
+
+/**
+ * A run the log names, read as the run an attempt key names: a run id, or the legacy run id an earlier build admitted it
+ * under, whose lease still settles. Here so the host's portable machines, which import values only from this package's
+ * modules, can name it.
+ *
+ * @param run - The run's id, as the log records it.
+ * @returns The run name, or `undefined` for text no build wrote as a run.
+ * @internal
+ */
+export const runNameOf = (run: string): LeasedRunName | undefined => parseLeasedRunName(run);

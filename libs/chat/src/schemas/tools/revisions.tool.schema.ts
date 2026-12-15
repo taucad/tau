@@ -1,3 +1,4 @@
+import { leasedRunIdSchema } from '@taucad/project-core/chat-history-id';
 import { z } from 'zod';
 
 /**
@@ -57,7 +58,13 @@ export const revisionWhoSchema = z
       kind: z.literal('recorded'),
       identity: z.discriminatedUnion('kind', [
         revisionPersonSchema,
-        z.object({ kind: z.literal('agent'), id: z.string(), runId: z.string(), onBehalfOf: revisionPersonSchema }),
+        /* The run is a run id, or the legacy run id a revision an earlier build recorded names. */
+        z.object({
+          kind: z.literal('agent'),
+          id: z.string(),
+          runId: leasedRunIdSchema,
+          onBehalfOf: revisionPersonSchema,
+        }),
       ]),
     }),
     z.object({ kind: z.literal('unrecorded'), authorName: z.string().optional() }),

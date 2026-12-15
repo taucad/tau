@@ -25,7 +25,7 @@ import {
   generatedIgnorePath,
 } from '#workspace-config.js';
 import { recordedBy } from '#test/identity.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleRunId } from '#test/example-ids.js';
 
 const execute = promisify(execFile);
 const createdAt = Date.UTC(2026, 7, 28, 12, 0, 0);
@@ -49,7 +49,7 @@ const makeRevision = (options: {
     provenance: Object.freeze({
       source: options.source ?? 'agent',
       ...recordedBy('actor-local'),
-      runId: 'run-local',
+      runId: exampleRunId('run-local'),
       createdAt,
     }),
     summary: Object.freeze({ generated: `Revision ${options.id}` }),
@@ -213,12 +213,12 @@ nativeGitIntegration('native Git adapter integration', () => {
     const [leftWorkspace, rightWorkspace] = await Promise.all([
       adapter.bindWorkspace({
         workspaceId: exampleCheckoutId('workspace-left'),
-        runId: 'run-left',
+        runId: exampleRunId('run-left'),
         baseRevision: base,
       }),
       adapter.bindWorkspace({
         workspaceId: exampleCheckoutId('workspace-right'),
-        runId: 'run-right',
+        runId: exampleRunId('run-right'),
         baseRevision: base,
       }),
     ]);
@@ -247,8 +247,8 @@ nativeGitIntegration('native Git adapter integration', () => {
     const base = makeRevision({ id: 'ownership-base', entries: [['part.ts', 'base']] });
     const workspaceId = exampleCheckoutId('owned-workspace');
     const outcomes = await Promise.allSettled([
-      first.bindWorkspace({ workspaceId, runId: 'owner-a', baseRevision: base }),
-      second.bindWorkspace({ workspaceId, runId: 'owner-b', baseRevision: base }),
+      first.bindWorkspace({ workspaceId, runId: exampleRunId('owner-a'), baseRevision: base }),
+      second.bindWorkspace({ workspaceId, runId: exampleRunId('owner-b'), baseRevision: base }),
     ]);
     expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
     const rejected = outcomes.find((outcome) => outcome.status === 'rejected');
@@ -380,7 +380,12 @@ nativeGitIntegration('native Git adapter integration', () => {
     const receipt = await port.writeRevision({
       parents: options.parents,
       tree: new ImmutableRevisionTree([['part.ts', options.content]]),
-      provenance: { source: 'agent', ...recordedBy(options.label), runId: `run-${options.label}`, createdAt },
+      provenance: {
+        source: 'agent',
+        ...recordedBy(options.label),
+        runId: exampleRunId(`run-${options.label}`),
+        createdAt,
+      },
       summary: { generated: `Revision ${options.label}` },
     });
     return revisionId(receipt.commitId);
@@ -646,7 +651,7 @@ exec git "$@"
     const storedResult = await first.storeRevision(result);
     const initial = await first.bindWorkspace({
       workspaceId: exampleCheckoutId('restart-workspace'),
-      runId: 'restart-run',
+      runId: exampleRunId('restart-run'),
       baseRevision: base,
     });
     const workspaceHeadRef = await git(repositoryPath, 'for-each-ref', '--format=%(refname)', 'refs/tau/workspaces');
@@ -687,7 +692,7 @@ exec git "$@"
 
     const rebound = await recoveredAdapter.bindWorkspace({
       workspaceId: recovered.workspaceId,
-      runId: 'restart-rebound-run',
+      runId: exampleRunId('restart-rebound-run'),
       baseRevision: result,
     });
     expect(await readFile(join(rebound.rootPath, 'part.ts'), 'utf8')).toBe('result');
@@ -709,7 +714,7 @@ exec git "$@"
     const stored = await adapter.storeRevision(revision);
     const workspace = await adapter.bindWorkspace({
       workspaceId: exampleCheckoutId('large-workspace'),
-      runId: 'large-run',
+      runId: exampleRunId('large-run'),
       baseRevision: revision,
     });
 

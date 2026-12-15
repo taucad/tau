@@ -1104,7 +1104,7 @@
     },
     // Debt: branded-ids ID3
     {
-      "files": ["packages/revisions/src/native-git-adapter.ts", "packages/revisions/src/revision-log-order.ts"],
+      "files": ["packages/revisions/src/revision-log-order.ts"],
       "rules": { "tau-lint/id-declaration": "warn" }
     },
     // Debt: branded-ids ID4

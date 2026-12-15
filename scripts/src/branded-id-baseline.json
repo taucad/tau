@@ -332,7 +332,7 @@
       "branded-id-signature:instanceId": 2,
       "branded-id-signature:migrationId": 5,
       "branded-id-signature:ownerId": 16,
-      "branded-id-signature:projectId": 38,
+      "branded-id-signature:projectId": 16,
       "branded-id-signature:userId": 2
     },
     "apps/libs/api-git-mirror": {
@@ -569,8 +569,7 @@
       "branded-id-signature:previousRevisionId": 1,
       "branded-id-signature:projectId": 17,
       "branded-id-signature:repositoryId": 2,
-      "branded-id-signature:revisionId": 19,
-      "branded-id-signature:turnId": 2,
+      "branded-id-signature:revisionId": 18,
       "branded-id-signature:userId": 3
     },
     "apps/libs/settings-ui": {
@@ -1218,13 +1217,11 @@
       "branded-id-field:heldRunIds": 1,
       "branded-id-field:id": 7,
       "branded-id-field:runId": 4,
-      "branded-id-field:turnId": 1,
       "branded-id-field:workspaceId": 1,
       "branded-id-signature:authorAccountId": 3,
       "branded-id-signature:captureId": 1,
       "branded-id-signature:changeId": 4,
-      "branded-id-signature:chatId": 25,
-      "branded-id-signature:chatIds": 1,
+      "branded-id-signature:chatId": 1,
       "branded-id-signature:checkoutId": 1,
       "branded-id-signature:cutId": 2,
       "branded-id-signature:deviceId": 3,
@@ -1232,7 +1229,6 @@
       "branded-id-signature:executionIds": 1,
       "branded-id-signature:heldRunIds": 1,
       "branded-id-signature:id": 12,
-      "branded-id-signature:leaseChatIds": 2,
       "branded-id-signature:leaseIds": 8,
       "branded-id-signature:leaseRunIds": 1,
       "branded-id-signature:planId": 2,
@@ -1243,7 +1239,6 @@
       "branded-id-signature:requestId": 64,
       "branded-id-signature:runId": 28,
       "branded-id-signature:runIds": 2,
-      "branded-id-signature:turnId": 17,
       "id-declaration:readonly RevisionId[]": 1,
       "id-declaration:RevisionId": 1,
       "id-declaration:runIdSchema": 1

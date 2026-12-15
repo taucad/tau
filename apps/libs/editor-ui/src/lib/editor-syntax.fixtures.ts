@@ -23,4 +23,9 @@ export const editorSyntaxFixtures = [
   ['stl', 'solid test\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nendloop\nendfacet\nendsolid test'],
   ['usd', '#usda 1.0\ndef Xform "part" {\n double radius = 12\n}'],
   ['sysml', 'package Example { part def Wheel; }'],
+  [
+    'wgsl',
+    '// @param min=30 max=90\noverride width: f32 = 60.0;\nfn field(p: vec3f) -> f32 { return length(p) - width; }',
+  ],
+  ['wesl', 'import tau::sdf::round_box;\nfn field(p: vec3f) -> f32 { return round_box(p, vec3f(1.0), 0.5); }'],
 ] as const;

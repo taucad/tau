@@ -1,14 +1,13 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { LRLanguage, LanguageSupport } from '@codemirror/language';
-import { TreeFragment } from '@lezer/common';
 import type { Input, Tree } from '@lezer/common';
 import { highlightTree } from '@lezer/highlight';
 import { describe, expect, it } from 'vitest';
+import { grammarFixtures } from '#fixtures.js';
 import { highlightLines } from '#highlight.js';
 import { tauHighlighter } from '#highlighter.js';
 import { wesl, weslLanguage, wgsl, wgslLanguage } from '#wgsl/index.js';
-import { wgslFixtures } from '#wgsl/wgsl-fixtures.js';
 
 type Dialect = 'wgsl' | 'wesl';
 
@@ -46,10 +45,6 @@ const tokens = (dialect: Dialect, source: string): Array<readonly [string, strin
   highlightLines(source, supports[dialect])
     .flat()
     .map((segment) => [segment.text, segment.className] as const);
-
-/** Whether some segment class list holds every class of `className`. */
-const hasClasses = (found: readonly string[], className: string): boolean =>
-  found.some((classNames) => className.split(' ').every((name) => classNames.split(' ').includes(name)));
 
 const highlightRuns = (tree: Tree): string[] => {
   const runs: string[] = [];
@@ -99,53 +94,13 @@ const contractFiles = [
 const readContract = (path: string): string => readFileSync(join(corpusDirectory, 'contract-v0', path), 'utf8');
 
 describe('wgsl grammar', () => {
+  // `grammars.test.ts` parses, highlights and reparses both fixtures through the registry (the wesl parser);
+  // here each also parses with its own dialect and through CodeMirror's line chunks.
   describe.each(['wgsl', 'wesl'] as const)('%s fixture', (dialect) => {
-    const fixture = wgslFixtures[dialect];
+    const fixture = grammarFixtures[dialect];
     const { parser } = languages[dialect];
 
-    it('should parse without error nodes', () => {
-      expect(errorCount(parser.parse(fixture.source))).toBe(0);
-    });
-
-    it.each(fixture.expect)('should highlight %j as %s', (text, className) => {
-      const classes = tokens(dialect, fixture.source)
-        .filter(([segment]) => segment === text)
-        .map(([, classNames]) => classNames);
-      expect(hasClasses(classes, className), `classes for ${text}: ${JSON.stringify(classes)}`).toBe(true);
-    });
-
-    it('should reparse an edit incrementally to the same highlighting as a fresh parse', () => {
-      const { source } = fixture;
-      const tree = parser.parse(source);
-      const positions = [0, Math.floor(source.length / 3), Math.floor(source.length / 2), source.length];
-      // Also edit next to every template list delimiter, where the tokenizer reads ahead.
-      for (let at = source.indexOf('<'); at !== -1; at = source.indexOf('<', at + 1)) {
-        positions.push(at, at + 1);
-      }
-      for (const at of positions) {
-        for (const insert of ['x', '\n', '"', '/*', '(', '<', '>', ';']) {
-          const edited = source.slice(0, at) + insert + source.slice(at);
-          const fragments = TreeFragment.applyChanges(TreeFragment.addTree(tree), [
-            { fromA: at, toA: at, fromB: at, toB: at + insert.length },
-          ]);
-          expect(highlightRuns(parser.parse(edited, fragments)), `insert ${insert} at ${String(at)}`).toEqual(
-            highlightRuns(parser.parse(edited)),
-          );
-        }
-      }
-    });
-
-    it('should keep highlighting through unterminated strings and comments', () => {
-      for (const tail of ['\n"unfinished', "\n'unfinished", '\n/* unfinished', '\n(((']) {
-        const lines = highlightLines(fixture.source + tail, supports[dialect]);
-        expect(lines.map((line) => line.map((segment) => segment.text).join('')).join('\n')).toBe(
-          fixture.source + tail,
-        );
-        expect(lines.flat().some((segment) => segment.className !== '')).toBe(true);
-      }
-    });
-
-    it('should parse CodeMirror line chunks to the same tree as a string', () => {
+    it('should parse CodeMirror line chunks to the same tree as a string, without error nodes', () => {
       const tree = parser.parse(lineChunkInput(fixture.source));
       expect(errorCount(tree)).toBe(0);
       expect(highlightRuns(tree)).toEqual(highlightRuns(parser.parse(fixture.source)));
@@ -443,7 +398,7 @@ describe('wgsl grammar', () => {
   });
 
   it('should parse a large module without error nodes', () => {
-    const unit = wgslFixtures.wgsl.source.slice(wgslFixtures.wgsl.source.indexOf('// Camera'));
+    const unit = grammarFixtures.wgsl.source.slice(grammarFixtures.wgsl.source.indexOf('// Camera'));
     const source = Array.from({ length: 80 }, () => unit).join('\n');
     expect(source.length).toBeGreaterThan(150_000);
     expect(errorCount(parse('wgsl', source))).toBe(0);

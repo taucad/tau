@@ -118,7 +118,7 @@ export type RevisionRow = Readonly<{
    * checkout before the restore carries the same `restore` capture and none, so
    * this, never the capture, is what names a *Restored* row (A9).
    */
-  restoredFrom?: string;
+  restoredFrom?: RevisionId;
   /**
    * Which of a turn's two entries this is (RM-R9): its `base`, the person's own
    * edits saved before the agent started, or its `result`. Absent on an entry
@@ -131,14 +131,14 @@ export type RevisionRow = Readonly<{
    * a branch's first revision. A merge's second parent is the side it brought
    * in, which History already lists without a number.
    */
-  parent?: string;
+  parent?: RevisionId;
   /**
    * A merge's other parents — the sides it brought in — by id; absent on an
    * ordinary revision. A reader that holds the history below a new head can
    * append a revision that has none, but must re-read after a merge, whose
    * sides appear further down the order.
    */
-  otherParents?: readonly string[];
+  otherParents?: readonly RevisionId[];
   /**
    * An automatic entry (`idle`, `hidden` or `close`) that changed only Tau's
    * own setup files, the root `.gitignore` and `.gitattributes` (A4). Decided

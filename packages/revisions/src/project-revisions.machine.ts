@@ -176,7 +176,7 @@ export type ProjectRevisionsMachineEvent =
       checkoutId: CheckoutId | undefined;
       leaseIds: readonly string[];
       /** The revision a restore applied, on the cut that mints that restore (D1). */
-      restoredFrom?: string;
+      restoredFrom?: RevisionId;
     }>
   | Readonly<{ type: 'cancelCut'; requestId: string; checkoutId: CheckoutId | undefined }>
   /** The `restore` child finished a verb, so the admissions it held can run (A2). */

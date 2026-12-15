@@ -87,7 +87,7 @@ export type CheckoutCutRequest = Readonly<{
   /** Run ids of the leases on this checkout when the request was made. */
   leaseIds: readonly string[];
   /** The revision whose tree a restore applied, when this cut records that restore (D1). */
-  restoredFrom?: string;
+  restoredFrom?: RevisionId;
 }>;
 
 /**
@@ -204,7 +204,7 @@ export type CheckoutMachineEvent =
       turn?: TurnCutOf;
       leaseIds: readonly string[];
       /** The revision a restore applied, on the cut that records that restore (D1). */
-      restoredFrom?: string;
+      restoredFrom?: RevisionId;
     }>
   /** Withdraw a queued request; a running mint answers for itself (RM-R4). */
   | Readonly<{ type: 'cancelCut'; requestId: string }>
@@ -318,7 +318,7 @@ export type CheckoutWriteRevisionActorInput = Readonly<{
   turn?: TurnCutOf;
   leaseIds: readonly string[];
   /** The revision a restore applied; only a `restore` cut that records one carries it (D1). */
-  restoredFrom?: string;
+  restoredFrom?: RevisionId;
 }>;
 
 /** Output of the injected `writeRevision` actor; `held`: a trigger-only cut found a lease after its capture and wrote nothing (RM-R16). @public */

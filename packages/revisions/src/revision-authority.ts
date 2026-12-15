@@ -241,7 +241,7 @@ export type RevisionProvenance = Readonly<{
    * checkout *before* the restore carries the same `restore` capture and no
    * `restoredFrom`, so this — never the capture — is what names a *Restored* row.
    */
-  restoredFrom?: string;
+  restoredFrom?: RevisionId;
   /** Milliseconds since the Unix epoch. */
   createdAt: number;
 }>;

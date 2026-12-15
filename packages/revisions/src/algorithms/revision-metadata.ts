@@ -1,4 +1,5 @@
 import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { z } from 'zod';
 
 /**
@@ -81,7 +82,7 @@ export const revisionProvenanceSchema = z.object({
   turnCut: z.enum(['base', 'result']).optional(),
   heldRunIds: z.array(z.string()).optional(),
   turnId: turnIdSchema.optional(),
-  restoredFrom: z.string().optional(),
+  restoredFrom: revisionIdSchema.optional(),
   createdAt: z.number(),
 });
 

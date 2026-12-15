@@ -857,7 +857,7 @@ const mergeUndoneError = (undone: UndoneHistory): Error => {
 };
 
 /** A restore entry above a merge base whose restored entry does not hold that base (M1). */
-type UndoneHistory = Readonly<{ restoreId: string; restoredFrom: string }>;
+type UndoneHistory = Readonly<{ restoreId: string; restoredFrom: RevisionId }>;
 
 /** Where leases live, relative to the project. A `records` row in the registry. */
 const leaseDirectory = '.tau/runs';
@@ -5314,7 +5314,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
   const provenanceOf = (
     trigger: CheckoutCutTrigger,
     leaseIds: readonly string[],
-    about: Readonly<{ turn?: TurnCutOf | undefined; restoredFrom?: string | undefined }> = {},
+    about: Readonly<{ turn?: TurnCutOf | undefined; restoredFrom?: RevisionId | undefined }> = {},
   ): RevisionProvenance => {
     const { turn, restoredFrom } = about;
     const runId = turn?.key.runId;

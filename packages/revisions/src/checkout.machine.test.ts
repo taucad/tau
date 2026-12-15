@@ -318,7 +318,13 @@ describe('checkoutMachine', () => {
     const { actor, promises, parent } = harness;
     promises.settle('captureTree', { output: { treeId: headTreeId } });
     await flush();
-    actor.send({ type: 'cut', requestId: 'restore-1', trigger: 'restore', restoredFrom: 'rev-old', leaseIds: [] });
+    actor.send({
+      type: 'cut',
+      requestId: 'restore-1',
+      trigger: 'restore',
+      restoredFrom: revisionId('rev-old'),
+      leaseIds: [],
+    });
     await mintToCas(harness);
     // Native watch delivery can lag behind the restore capture without changing its bytes.
     actor.send({ type: 'changed', paths: ['main.scad', 'tau.json'], generation: 1 });
@@ -1116,7 +1122,7 @@ describe('checkoutMachine', () => {
     const { actor } = harness;
 
     actor.send({ type: 'cut', requestId: 'c-6', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: ['run-1'] });
-    actor.send({ type: 'cut', requestId: 'r-2', trigger: 'restore', leaseIds: [], restoredFrom: 'rev-0' });
+    actor.send({ type: 'cut', requestId: 'r-2', trigger: 'restore', leaseIds: [], restoredFrom: revisionId('rev-0') });
     actor.send({ type: 'cut', requestId: 'r-3', trigger: 'save', leaseIds: [] });
 
     expect(actor.getSnapshot().context.queued).toEqual([
@@ -1136,7 +1142,7 @@ describe('checkoutMachine', () => {
     const harness = start();
     const { actor, promises } = harness;
 
-    actor.send({ type: 'cut', requestId: 'c-9', trigger: 'restore', leaseIds: [], restoredFrom: 'rev-0' });
+    actor.send({ type: 'cut', requestId: 'c-9', trigger: 'restore', leaseIds: [], restoredFrom: revisionId('rev-0') });
     harness.callbacks.sendBack('fence', { type: 'fenceGranted' });
     promises.settle('cut', { output: { treeId: nextTreeId, cutId: 'cut-1' } });
     await flush();
@@ -1636,7 +1642,10 @@ describe('checkoutMachine', () => {
         { type: `xstate.done.actor.${writeInvoke}`, output: { status: 'written', revisionId: 'rev-2' } },
         {
           type: `xstate.done.actor.${writeInvoke}`,
-          output: { status: 'held', heldBy: { chatId: exampleChatId('c'), turnId: exampleTurnId('t'), runId: 'r', attempt: 1 } },
+          output: {
+            status: 'held',
+            heldBy: { chatId: exampleChatId('c'), turnId: exampleTurnId('t'), runId: 'r', attempt: 1 },
+          },
         },
         { type: `xstate.error.actor.${writeInvoke}`, error: new Error('the store is out of space') },
         { type: `xstate.done.actor.${casInvoke}`, output: { status: 'updated', head: 'rev-2' } },

@@ -57,7 +57,7 @@ HEIC images are HEVC-coded. This notice concerns copyright only; it grants no pa
 
 ## Third-Party Packages
 
-The web and desktop apps include the following 995 packages, with the license each declares.
+The web and desktop apps include the following 997 packages, with the license each declares.
 Their copyright notices and full license texts ship inside each package and are available from its source.
 
 | Package | Version | License |
@@ -772,6 +772,7 @@ Their copyright notices and full license texts ship inside each package and are 
 | [ms](https://github.com/zeit/ms) | 2.0.0 | MIT |
 | [ms](https://github.com/vercel/ms) | 2.1.3 | MIT |
 | [n8ao](https://github.com/N8python/n8ao) | 1.10.2 | ISC |
+| [naga-wasm](https://github.com/kekkon-nexus/naga-wasm) | 31.1.0 | MIT OR Apache-2.0 |
 | [nanoid](https://github.com/ai/nanoid) | 5.1.16 | MIT |
 | [nanoraster](https://github.com/taucad/nanoraster) | 0.11.3 | Apache-2.0 |
 | [nanoraster-{platform}](https://github.com/taucad/nanoraster) | 0.11.3 | Apache-2.0 |
@@ -1027,6 +1028,7 @@ Their copyright notices and full license texts ship inside each package and are 
 | [web-streams-polyfill](https://github.com/MattiasBuelens/web-streams-polyfill) | 3.3.3 | MIT |
 | webgl-constants | 1.1.1 | Not declared |
 | [webgl-sdf-generator](https://github.com/lojjic/webgl-sdf-generator) | 1.1.1 | MIT |
+| [wesl](https://github.com/webgpu-tools/wesl-js) | 0.7.31 | MIT |
 | [which](https://github.com/isaacs/node-which) | 2.0.2 | ISC |
 | [which-typed-array](https://github.com/inspect-js/which-typed-array) | 1.1.24 | MIT |
 | [widest-line](https://github.com/sindresorhus/widest-line) | 6.0.0 | MIT |

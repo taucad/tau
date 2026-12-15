@@ -5439,6 +5439,9 @@ importers:
       '@taucad/warehouse':
         specifier: workspace:*
         version: link:../../packages/warehouse
+      '@taucad/wgsl':
+        specifier: workspace:*
+        version: link:../../packages/plugins/wgsl
       '@taucad/workbench':
         specifier: workspace:*
         version: link:../../packages/workbench

@@ -12,6 +12,7 @@ import type { ChatTextareaDragKind } from '#components/chat/chat-textarea-types.
 import type { ChatDragEvent } from '#components/chat/chat-drop-zone.js';
 import { kernelConfigurations } from '@taucad/types/constants';
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
+import { testToolCallId } from '#services/agent-ids.fixture.js';
 
 let dictationAvailable = false;
 let transcription: ReturnType<typeof Promise.withResolvers<string>> | undefined;
@@ -536,7 +537,7 @@ describe('question dictation', () => {
       const onHold = vi.fn();
       const ask: Ask = {
         id: 'ask_material',
-        callId: 'call_material',
+        callId: testToolCallId('call_material'),
         source: 'tau',
         askedAt: '2026-10-13T20:00:00.000Z',
         deadline: variant === 'options' ? '2026-10-13T20:02:00.000Z' : null,

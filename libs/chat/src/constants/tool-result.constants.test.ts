@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { describe, expect, it } from 'vitest';
 import { fileUnchangedMarker } from '#constants/tool-result.constants.js';
 
@@ -8,7 +9,7 @@ describe('fileUnchangedMarker', () => {
 
   describe('build', () => {
     it('should embed the prior tool_call id and instruct the LLM to refer to the earlier output', () => {
-      const built = fileUnchangedMarker.build('toolu_42');
+      const built = fileUnchangedMarker.build(toolCallIdSchema.parse('toolu_42'));
 
       expect(built).toBe(
         '[File unchanged since last read in tool_call toolu_42. ' +
@@ -17,7 +18,7 @@ describe('fileUnchangedMarker', () => {
     });
 
     it('should always start with the shared prefix so matches() round-trips', () => {
-      const built = fileUnchangedMarker.build('toolu_anything');
+      const built = fileUnchangedMarker.build(toolCallIdSchema.parse('toolu_anything'));
 
       expect(built.startsWith(fileUnchangedMarker.prefix)).toBe(true);
     });
@@ -25,8 +26,8 @@ describe('fileUnchangedMarker', () => {
 
   describe('matches', () => {
     it('should return true for every build() output', () => {
-      expect(fileUnchangedMarker.matches(fileUnchangedMarker.build('toolu_first'))).toBe(true);
-      expect(fileUnchangedMarker.matches(fileUnchangedMarker.build(''))).toBe(true);
+      expect(fileUnchangedMarker.matches(fileUnchangedMarker.build(toolCallIdSchema.parse('toolu_first')))).toBe(true);
+      expect(fileUnchangedMarker.matches(fileUnchangedMarker.build(toolCallIdSchema.parse('x')))).toBe(true);
     });
 
     it('should return false for an empty string', () => {

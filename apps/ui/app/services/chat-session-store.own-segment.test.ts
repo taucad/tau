@@ -303,7 +303,7 @@ const queueAdmission = () =>
     return {
       runId: gesture.requestId,
       attempt: 0,
-      leaseTurnId: gesture.message.id,
+      leaseTurnId: testTurnId(gesture.message.id),
       request: {
         kind: 'send',
         message: gesture.message,

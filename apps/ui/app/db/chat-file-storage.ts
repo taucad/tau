@@ -26,6 +26,7 @@ import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { chatPlacementOf, portableExecutionOf, withChatPlacement } from '@taucad/chat-ui/utils/chat-execution';
 import { chatStartupRequestIdSchema, generateChatId } from '@taucad/project-core/chat-id';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 
 /**
@@ -213,8 +214,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       envelope !== undefined &&
       chatStartupRequestIdSchema.safeParse(requestId).success &&
       envelope['kind'] === 'regenerate-tail' &&
-      typeof envelope['messageId'] === 'string' &&
-      envelope['messageId'].length > 0 &&
+      messageIdSchema.safeParse(envelope['messageId']).success &&
       (envelope['source'] === 'homepage-initial-message' ||
         envelope['source'] === 'fix-with-ai-new-chat' ||
         envelope['source'] === 'resolve-conflict-new-chat') &&

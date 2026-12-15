@@ -22,7 +22,7 @@ import type { ChatMode } from '@taucad/chat/constants';
 import type { AttachmentStore } from '#db/attachment-store.js';
 import type { ComposerRecord, ComposerRecordStore } from '#db/composer-record-store.js';
 import { createEmptyDraftMessage } from '#hooks/draft.machine.js';
-import type { DraftHydration } from '#hooks/draft.machine.js';
+import type { ClearMessageEditInput, DraftHydration, PersistEditDraftInput } from '#hooks/draft.machine.js';
 import { composerRecordActors, composerRecordMachine } from '#machines/composer-record.machine.js';
 import type { StoredAttachment } from '#utils/attachment.utils.js';
 
@@ -50,7 +50,7 @@ const persistDraftActorFor = (recordRef: ComposerRecordRef) =>
   });
 
 const persistEditDraftActorFor = (recordRef: ComposerRecordRef) =>
-  createAsyncLogic<void, { messageId: string; draft: MyUIMessage }>({
+  createAsyncLogic<void, PersistEditDraftInput>({
     run: async ({ input }) => {
       recordRef.send({ type: 'patch', fields: { messageEdits: { [input.messageId]: input.draft } } });
     },
@@ -65,7 +65,7 @@ const persistSelectionActorFor = (recordRef: ComposerRecordRef) =>
   });
 
 const clearMessageEditActorFor = (recordRef: ComposerRecordRef) =>
-  createAsyncLogic<void, { messageId: string }>({
+  createAsyncLogic<void, ClearMessageEditInput>({
     run: async ({ input }) => {
       // An edit with no parts is how the store spells "no edit" (D8); it omits
       // the entry on merge rather than writing an empty message down.

@@ -8,7 +8,7 @@
  * fails before by design (the blueprint's exception to a red first row). Each drives the real store, its real session
  * machine and the machine's real admission over an in-memory device (the HA0 harness's shape); no turn is injected.
  */
-import { testChatId, testRunId, testStartupRequestId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testRunId, testStartupRequestId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
 import type { HostCommand } from '@taucad/agent-host/wire';
@@ -67,7 +67,7 @@ const seeded = (chatId: string): Device => {
     startupRequest: {
       id: testStartupRequestId('seed'),
       kind: 'regenerate-tail',
-      messageId: seed.id,
+      messageId: testMessageId(seed.id),
       message: seed,
       source: 'homepage-initial-message',
       createdAt: 1,

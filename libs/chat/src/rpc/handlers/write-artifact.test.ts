@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { describe, expect, it } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { ExportFile } from '@taucad/types';
@@ -108,7 +109,7 @@ describe('writeArtifactSet helpers', () => {
 
     const result = await writeArtifactSet(
       {
-        toolCallId: 'tc-7',
+        toolCallId: toolCallIdSchema.parse('tc-7'),
         targetFile: 'src/main.ts',
         format: 'gltf',
         files: [file('model.gltf', [1, 2]), file('buffers/model.bin', [3])],
@@ -142,7 +143,7 @@ describe('writeArtifactSet helpers', () => {
 
     const result = await writeArtifactSet(
       {
-        toolCallId: 'tc-8',
+        toolCallId: toolCallIdSchema.parse('tc-8'),
         targetFile: 'main.scad',
         format: '3mf',
         variant: '0a1b2c3d',
@@ -164,7 +165,12 @@ describe('writeArtifactSet helpers', () => {
     fileSystem.writeBinaryFile.mockResolvedValue(undefined);
 
     const result = await writeArtifactSet(
-      { toolCallId, targetFile: 'main.scad', format: 'glb', files: [file('model.glb', [1])] },
+      {
+        toolCallId: toolCallIdSchema.parse(toolCallId),
+        targetFile: 'main.scad',
+        format: 'glb',
+        files: [file('model.glb', [1])],
+      },
       fileSystem,
     );
 
@@ -183,7 +189,10 @@ describe('writeArtifactSet helpers', () => {
     const fileSystem = mock<RpcFileSystem>();
 
     await expect(
-      writeArtifactSet({ toolCallId: 'tc-7', targetFile: 'main.ts', format: 'gltf', files }, fileSystem),
+      writeArtifactSet(
+        { toolCallId: toolCallIdSchema.parse('tc-7'), targetFile: 'main.ts', format: 'gltf', files },
+        fileSystem,
+      ),
     ).resolves.toBeUndefined();
     expect(fileSystem.writeBinaryFile).not.toHaveBeenCalled();
   });

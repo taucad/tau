@@ -34,7 +34,7 @@ afterEach(() => {
 });
 const ask: Ask = {
   id: 'ask-1',
-  callId: 'call-1',
+  callId: testToolCallId('call-1'),
   source: 'tau',
   askedAt: new Date(0).toISOString(),
   deadline: new Date(120_000).toISOString(),

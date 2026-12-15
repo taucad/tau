@@ -252,8 +252,15 @@ export function ChatQuestionQueue({
       </p>
     );
   }
+  /* Asks this build could not read are named beside the readable ones, which stay answerable. */
+  const skippedNotice =
+    questions?.skippedAsksNotice === undefined ? undefined : (
+      <p role='status' className='px-2 py-2 text-xs/5 text-muted-foreground'>
+        {questions.skippedAsksNotice}
+      </p>
+    );
   if (!isSettled || questions === undefined || offScreenWaiting.length === 0) {
-    return undefined;
+    return skippedNotice;
   }
 
   const { text: summary, remaining } = traySummary({
@@ -263,50 +270,53 @@ export function ChatQuestionQueue({
   });
 
   return (
-    <Collapsible
-      ref={trayRef}
-      open={isOpen}
-      className='group/tray-section'
-      onOpenChange={(open) => {
-        setIsOpen(open);
-      }}
-    >
-      <CollapsibleTrigger asChild>
-        <Button variant='ghost' size='xs' className={cn(chatComposerTrayHeaderClassName, 'text-foreground')}>
-          <MessageCircleQuestionMark aria-hidden='true' className='size-3.5 shrink-0 text-primary' />
-          <span className='min-w-0 flex-1 truncate text-xs' title={summary}>
-            {summary}
-          </span>
-          {remaining === undefined || isOpen ? null : (
-            <span className='shrink-0 text-xs text-muted-foreground tabular-nums' aria-hidden='true'>
-              {clock(remaining)}
+    <>
+      {skippedNotice}
+      <Collapsible
+        ref={trayRef}
+        open={isOpen}
+        className='group/tray-section'
+        onOpenChange={(open) => {
+          setIsOpen(open);
+        }}
+      >
+        <CollapsibleTrigger asChild>
+          <Button variant='ghost' size='xs' className={cn(chatComposerTrayHeaderClassName, 'text-foreground')}>
+            <MessageCircleQuestionMark aria-hidden='true' className='size-3.5 shrink-0 text-primary' />
+            <span className='min-w-0 flex-1 truncate text-xs' title={summary}>
+              {summary}
             </span>
-          )}
-          <ChevronRight
-            aria-hidden='true'
-            className={cn(
-              'size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none',
-              isOpen && 'rotate-90',
+            {remaining === undefined || isOpen ? null : (
+              <span className='shrink-0 text-xs text-muted-foreground tabular-nums' aria-hidden='true'>
+                {clock(remaining)}
+              </span>
             )}
-          />
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <ul
-          aria-label='Questions'
-          // The list rests at its start; the phone sheet reads this to tell its own clipping from a person's scroll (I5).
-          data-scroll-rest='start'
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable list must be keyboard reachable (WCAG 2.1.1)
-          tabIndex={0}
-          className='flex max-h-[min(22rem,45cqh)] scroll-shadows-y flex-col divide-y overflow-y-auto overscroll-contain border-t bg-background px-2 pb-2 focus-visible:focus-outline'
-        >
-          {offScreenWaiting.map((ask) => (
-            <li key={ask.id}>
-              <ChatQuestionCard isFlat ask={ask} />
-            </li>
-          ))}
-        </ul>
-      </CollapsibleContent>
-    </Collapsible>
+            <ChevronRight
+              aria-hidden='true'
+              className={cn(
+                'size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none',
+                isOpen && 'rotate-90',
+              )}
+            />
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <ul
+            aria-label='Questions'
+            // The list rests at its start; the phone sheet reads this to tell its own clipping from a person's scroll (I5).
+            data-scroll-rest='start'
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable list must be keyboard reachable (WCAG 2.1.1)
+            tabIndex={0}
+            className='flex max-h-[min(22rem,45cqh)] scroll-shadows-y flex-col divide-y overflow-y-auto overscroll-contain border-t bg-background px-2 pb-2 focus-visible:focus-outline'
+          >
+            {offScreenWaiting.map((ask) => (
+              <li key={ask.id}>
+                <ChatQuestionCard isFlat ask={ask} />
+              </li>
+            ))}
+          </ul>
+        </CollapsibleContent>
+      </Collapsible>
+    </>
   );
 }

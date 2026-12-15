@@ -3,6 +3,7 @@ import { classifyLogRow, historyRowTypes } from '#log/event-schema.js';
 import type { ReadRow, ReplayReadRow } from '#log/serialization.js';
 import { createEventSequence } from '#log/event-sequence.js';
 import type { SequenceAnomaly } from '#log/event-sequence.js';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 import type { AgentLogEvent, ProviderMessage } from '#log/event-types.js';
 import { isAbandonedTurn, isPersonsMessage } from '#log/event-types.js';
 
@@ -127,7 +128,7 @@ export const createEventLogReducer = (
      * the rest of the history still folds. A name that is not gone, such as one a later row introduces, still rejects
      * it (`HISTORY_INVALID`). Absent: nothing is gone.
      */
-    gone?: ((messageId: string) => boolean) | undefined;
+    gone?: ((messageId: MessageId) => boolean) | undefined;
   }> = {},
 ): {
   prepare(candidate: AgentLogEvent): EventLogTransition;
@@ -191,7 +192,7 @@ export const createEventLogReducer = (
     (copiedTurns.has(copiedKey(runId, message.id)) && isPersonsMessage(message)) ||
     (knownMessageIds.has(message.id) && isAbandonedTurn(message));
   /** The ids a row names, less those this history does not hold and that are gone. */
-  const held = (messageIds: readonly string[]): readonly string[] =>
+  const held = (messageIds: readonly MessageId[]): readonly MessageId[] =>
     gone === undefined ? messageIds : messageIds.filter((id) => present.has(id) || !gone(id));
 
   /** The history rules for one known row: returns its effect, or throws `HISTORY_INVALID`. */

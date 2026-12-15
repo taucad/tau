@@ -34,6 +34,7 @@ import type {
 import {
   agentHostWorkerProtocolSchemas,
   createAgentHostCapabilityReport,
+  generateAgentHostSessionId,
   parseAgentHostWorkerConnect,
 } from '#workers/agent-host.contract.js';
 import type { AgentHostTransport } from '@taucad/chat-ui/services/agent-host-transport';
@@ -640,7 +641,7 @@ const createResidentAgentWorker = (createWorker: () => Worker): ResidentAgentWor
   const boot = (): Incarnation => {
     const worker = createWorker();
     const { port1, port2 } = new MessageChannel();
-    const sessionId = randomUuid();
+    const sessionId = generateAgentHostSessionId();
     worker.postMessage(parseAgentHostWorkerConnect({ type: 'agent-host/connect', sessionId, port: port1 }), [port1]);
     const bootedAt = Date.now();
     const channel = connectAgentWorkerChannel<AgentHostWorkerProtocol>(port2, {

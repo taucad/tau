@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createActor, createAsyncLogic } from 'xstate';
 import type { Actor } from 'xstate';
 import type { KnownArtifact } from '@taucad/runtime';
+import { selectFieldClockStatus, selectFieldClockValue } from '#machines/field-clock.machine.js';
 import { graphicsMachine, selectPresentedGeometryKey } from '#machines/graphics.machine.js';
 
 type GraphicsActor = Actor<typeof graphicsMachine>;
@@ -56,5 +57,48 @@ describe('graphics presented field key', () => {
     actor.send({ type: 'fieldPresented', key: 'second' });
     actor.send({ type: 'clearArtifact' });
     expect(actor.getSnapshot().context.fieldPresentedKey).toBeUndefined();
+  });
+});
+
+describe('graphics field clock', () => {
+  const clockOf = (actor: GraphicsActor) => actor.getSnapshot().context.fieldClockRef.getSnapshot();
+
+  it('should declare the clock the field on screen drew with, at rest until Play', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first', sourceFile: 'model.wgsl' });
+    // The artifact alone declares nothing: the clock follows what the field mesh drew.
+    expect(selectFieldClockValue(clockOf(actor))).toBeUndefined();
+
+    actor.send({ type: 'fieldPresented', key: 'first', time: { default: 2, loop: 8 } });
+    expect(selectFieldClockStatus(clockOf(actor))).toBe('stopped');
+    expect(selectFieldClockValue(clockOf(actor))).toBe(2);
+
+    actor.getSnapshot().context.fieldClockRef.send({ type: 'play' });
+    actor.send({ type: 'fieldPresented', key: 'second', time: { default: 2, loop: 8 } });
+    // A module that keeps a clock keeps it playing.
+    expect(selectFieldClockStatus(clockOf(actor))).toBe('playing');
+
+    actor.send({ type: 'fieldPresented', key: 'third' });
+    expect(selectFieldClockStatus(clockOf(actor))).toBe('stopped');
+    expect(selectFieldClockValue(clockOf(actor))).toBeUndefined();
+  });
+
+  it('should stop the clock when another kind of artifact or none replaces the field', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first', sourceFile: 'model.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'first', time: { default: 0 } });
+    actor.getSnapshot().context.fieldClockRef.send({ type: 'play' });
+    actor.send({ type: 'updateArtifact', artifact: svg, hash: 'drawing', sourceFile: 'drawing.svg' });
+    expect(selectFieldClockStatus(clockOf(actor))).toBe('stopped');
+    expect(selectFieldClockValue(clockOf(actor))).toBeUndefined();
+
+    // A late report from the field mesh that left does not bring its clock back.
+    actor.send({ type: 'fieldPresented', key: 'first', time: { default: 0 } });
+    expect(selectFieldClockValue(clockOf(actor))).toBeUndefined();
+
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'second', sourceFile: 'model.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'second', time: { default: 1 } });
+    actor.send({ type: 'clearArtifact' });
+    expect(selectFieldClockValue(clockOf(actor))).toBeUndefined();
   });
 });

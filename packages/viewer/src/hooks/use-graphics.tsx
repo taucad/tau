@@ -13,6 +13,7 @@ import { selectGraphicsFramingIdentity } from '#machines/graphics.machine.js';
 import type { GraphicsCameraRef, graphicsMachine } from '#machines/graphics.machine.js';
 import type { modelInteractionMachine } from '#machines/model-interaction.machine.js';
 import type { kinematicsMachine } from '#machines/kinematics.machine.js';
+import type { FieldClockRef } from '#machines/field-clock.machine.js';
 import { asCameraActor } from '#graphics/graphics-camera.js';
 import type { CameraUpdateHandler, RenderFrameUpdateHandler, ViewCameraSeed } from '#graphics/graphics-camera.js';
 
@@ -410,6 +411,16 @@ export function useModelInteractionSelector<T>(
 export function useKinematicsRef(): KinematicsRef {
   const graphicsRef = useGraphics();
   return useSelector(graphicsRef, (state) => state.context.kinematicsRef);
+}
+
+/**
+ * Returns the nearest view's field clock actor, the host clock of the field on screen.
+ *
+ * @public
+ */
+export function useFieldClockRef(): FieldClockRef {
+  const graphicsRef = useGraphics();
+  return useSelector(graphicsRef, (state) => state.context.fieldClockRef);
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   captureCadImages,
   captureFilesToDataUrls,
   captureSettledCadImages,
+  presentedSceneHash,
 } from '#services/headless-capture.js';
 import type { HeadlessImageJob } from '#services/headless-image.service.js';
 import { buildViewerCaptureImageOptions } from '@taucad/agent-tools/capture';
@@ -49,6 +50,9 @@ const webp = (width: number, height: number, index = 0): ExportFile => {
   bytes[30] = index;
   return { name: `render-${index}.webp`, mimeType: 'image/webp', bytes };
 };
+
+/** The snapshot of a viewer's field clock when nothing on screen declares one. */
+const undeclaredClock = { value: 'stopped', context: { played: 0, speed: 1 } };
 
 const snapshot = (artifact: Artifact & { hash: string }, entryPath = '/parts/bracket.ts') =>
   ({
@@ -486,6 +490,7 @@ describe('headless capture adapter', () => {
         getSnapshot: () => ({ context: { unitsById: { unit: liveUnit } } }),
       },
       kinematicsRef: { getSnapshot: () => ({ context: { unitsById: {} } }) },
+      fieldClockRef: { getSnapshot: () => undeclaredClock },
     };
     const graphicsRef = {
       getSnapshot: () => ({
@@ -847,6 +852,7 @@ describe('headless capture of section cuts', () => {
           modelInteractionUnitId: undefined,
           modelInteractionRef: { getSnapshot: () => ({ context: { unitsById: {} } }) },
           kinematicsRef: { getSnapshot: () => ({ context: { unitsById: {} } }) },
+          fieldClockRef: { getSnapshot: () => undeclaredClock },
         },
       }),
     }) as unknown as Parameters<typeof captureCadImages>[0]['graphicsRef'];
@@ -971,5 +977,30 @@ describe('headless capture of section cuts', () => {
 
     expect(exportOptions).not.toHaveProperty('sections');
     expectNothingOmitted(omittedSectionCutIds);
+  });
+});
+
+describe('headless capture of a field clock', () => {
+  it('should carry the clock value on screen into the presented scene, and none while it rests', async () => {
+    const { createActor, createAsyncLogic } = await import('xstate');
+    const { graphicsMachine } = await import('@taucad/viewer/machines/graphics.machine');
+    const graphics = createActor(
+      graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => false }) } }),
+      { input: {} },
+    ).start();
+    const atRest = presentedSceneHash(graphics);
+    const clock = graphics.getSnapshot().context.fieldClockRef;
+    clock.send({ type: 'declare', time: { default: 0, loop: 4 } });
+    // At rest the picture is the still every capture of the model draws.
+    expect(presentedSceneHash(graphics)).toBe(atRest);
+
+    clock.send({ type: 'play' });
+    clock.send({ type: 'tick', elapsed: 1.25 });
+    const playing = presentedSceneHash(graphics);
+    clock.send({ type: 'pause' });
+
+    expect(playing).not.toBe(atRest);
+    expect(presentedSceneHash(graphics)).toBe(playing);
+    graphics.stop();
   });
 });

@@ -72,6 +72,8 @@ import { findMotionJointByComponent, getMotionRootDriver, getMotionStructure } f
 import type { MotionStructure } from '#motion/motion-structure.js';
 import { AngleDial, TravelTrack, curveRange } from '#motion/motion-instruments.jsx';
 import { MotionPlayer, unitSelector } from '#motion/motion-player.jsx';
+import { FieldClockBody, FieldClockPlayer } from '#motion/motion-clock.jsx';
+import { selectFieldClockStatus } from '@taucad/viewer/machines/field-clock.machine';
 import type { KinematicsRef } from '#motion/motion-player.jsx';
 import {
   capitalize,
@@ -88,6 +90,9 @@ import {
 } from '#motion/motion-format.js';
 import { RelationBadge } from '#motion/motion-relation.jsx';
 import { PaneSurface } from '#components/pane-surface.jsx';
+
+/** The line that gives a WGSL field a clock, as an author writes it. */
+const fieldClockDirective = '// @time';
 
 /** A followers list shows this many rows before "Show N more", as the Revisions history does (`rowLimit`). */
 const followerPageSize = 12;
@@ -1142,6 +1147,8 @@ function LiveMotionUnit({
 }): React.JSX.Element {
   const kinematicsRef = useSelector(graphicsRef, (state) => state.context.kinematicsRef);
   const modelInteractionRef = useSelector(graphicsRef, (state) => state.context.modelInteractionRef);
+  const fieldClockRef = useSelector(graphicsRef, (state) => state.context.fieldClockRef);
+  const hasFieldClock = useSelector(fieldClockRef, (state) => state.context.declared !== undefined);
   const unitId = deriveModelInteractionUnitId({ sourceFile: entryPath });
   // Structure only: each row, the toolbar and the regions subscribe to the values they show.
   const mechanism = useSelector(
@@ -1251,6 +1258,9 @@ function LiveMotionUnit({
         isPhonePage && 'rounded-none border-0 bg-transparent',
       )}
     >
+      {mechanism === undefined && hasFieldClock ? (
+        <FieldClockPlayer clockRef={fieldClockRef} isShown={isShown} isCard={isPhonePage} />
+      ) : null}
       {mechanism === undefined ? null : (
         <MotionPlayer
           isCard={isPhonePage}
@@ -1277,14 +1287,16 @@ function LiveMotionUnit({
           mechanismIssue={mechanismIssue}
         />
         {context === undefined ? (
-          isBuilding || mechanismIssue !== undefined ? null : (
+          isBuilding || mechanismIssue !== undefined ? null : hasFieldClock ? (
+            <FieldClockBody clockRef={fieldClockRef} />
+          ) : (
             <PanelEmptyState
               icon={Rotate3d}
               title='This model declares no mechanism'
               description={
                 <>
                   Export a mechanism from the entry file, for example <code>export function mechanism</code>, to move
-                  its parts here.
+                  its parts here, or give a WGSL field a clock with a <code>{fieldClockDirective}</code> line.
                 </>
               }
               className='min-h-40'
@@ -1359,6 +1371,9 @@ function MotionHeaderControls({
   readonly onDisclosureChange: UpdateDisclosure;
 }): React.JSX.Element {
   const kinematicsRef = useSelector(graphicsRef, (state) => state.context.kinematicsRef);
+  const fieldClockRef = useSelector(graphicsRef, (state) => state.context.fieldClockRef);
+  // A clock that is playing or paused counts as moved from rest, as a posed joint does.
+  const isClockMoved = useSelector(fieldClockRef, (state) => selectFieldClockStatus(state) !== 'stopped');
   const unitId = deriveModelInteractionUnitId({ sourceFile: entryPath });
   const mechanism = useSelector(
     kinematicsRef,
@@ -1389,14 +1404,16 @@ function MotionHeaderControls({
 
   return (
     <>
-      {isPosed ? (
+      {isPosed || isClockMoved ? (
         /* Status sits beside the file name, as a parameter's mark sits beside its label. */
         <PaneviewHeaderControls className='ml-0'>
           <ModifiedIndicator
             tooltip='Reset pose to as built'
             className='size-6 group-hover/paneview-header:**:data-[slot=dot]:opacity-0 group-hover/paneview-header:**:data-[slot=icon]:opacity-100'
             onReset={() => {
+              // One action returns the model to rest: joints to as built, the clock to its default and stopped.
               kinematicsRef.send({ type: 'reset', unitId });
+              fieldClockRef.send({ type: 'reset' });
             }}
           />
         </PaneviewHeaderControls>

@@ -6,6 +6,7 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { PushPageHostProvider, pushPageHostClass, usePushPageHostState } from '@taucad/ui/components/view-stack';
 import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
 import { kinematicsMachine } from '@taucad/viewer/machines/kinematics.machine';
+import { fieldClockMachine } from '@taucad/viewer/machines/field-clock.machine';
 import { WorkbenchPanesHostProvider } from '#host/workbench-host.jsx';
 import type { GraphicsRef, WorkbenchPanesHost } from '#host/workbench-host.jsx';
 import { PaneHeaderSlot, PaneHeaderSlots } from '#paneview/pane-header-slots.jsx';
@@ -100,7 +101,7 @@ function renderPhonePane({
     context: { unitsById: { 'file:main.ts': { manifest: { nodesById: {} } } } },
   });
   const graphicsRef = staticRef({
-    context: { kinematicsRef: kinematics, modelInteractionRef },
+    context: { kinematicsRef: kinematics, modelInteractionRef, fieldClockRef: createActor(fieldClockMachine).start() },
   }) as unknown as GraphicsRef;
   const host: WorkbenchPanesHost = {
     useUnits: () => [{ entryPath: 'main.ts', graphicsRef }],

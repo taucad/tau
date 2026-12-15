@@ -183,7 +183,7 @@ describe('evaluateViewerStudioRadiance', () => {
     const { softbox } = viewerRenderProfile.lighting;
     expect(softbox.cards).toHaveLength(7);
     // Brightest direction is the key card's centre.
-    expect(evaluateViewerStudioRadiance(softbox, [0.47, 0.574, 0.671])).toBeGreaterThan(36);
+    expect(evaluateViewerStudioRadiance(softbox, [0.47, 0.574, 0.671])).toBeGreaterThan(40);
   });
 
   /** A unit direction at an elevation above the horizon and an azimuth from the view axis (+Z) toward +X, in degrees. */
@@ -201,11 +201,26 @@ describe('evaluateViewerStudioRadiance', () => {
     }
   });
 
-  it('should fill faces that point down with a bounce below and in front of the subject', () => {
+  it('should fill a board underside seen from below with a bounce under the subject', () => {
     const { softbox } = viewerRenderProfile.lighting;
-    // A board seen from 45° to 75° below mirrors the floor 60° to 90° down, in front of it.
-    for (let elevation = -60; elevation >= -85; elevation -= 5) {
-      expect(evaluateViewerStudioRadiance(softbox, at(elevation))).toBeGreaterThan(2);
+    // A board seen from 35° to 55° below mirrors the floor 70° to 90° down, in front of it or behind it.
+    for (let elevation = -70; elevation >= -90; elevation -= 5) {
+      for (const azimuth of [0, 180]) {
+        expect(evaluateViewerStudioRadiance(softbox, at(elevation, azimuth))).toBeGreaterThan(2.5);
+      }
+    }
+  });
+
+  it('should keep the bounce out of what polished metal seen from above mirrors', () => {
+    const { softbox } = viewerRenderProfile.lighting;
+    // Seen from 30° above, a convex mirror's silhouette reflects 60° below the view axis; nothing it can mirror below
+    // the horizon may be brighter than the horizon, or a polished copper dome washes pale underneath.
+    for (let elevation = -60; elevation <= 0; elevation += 5) {
+      for (const azimuth of [-90, -45, 0, 45, 90, 180]) {
+        expect(evaluateViewerStudioRadiance(softbox, at(elevation, azimuth))).toBeLessThanOrEqual(
+          softbox.surround.horizon,
+        );
+      }
     }
   });
 

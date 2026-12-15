@@ -3,7 +3,7 @@ title: 'Graphics Backend Policy'
 description: 'Dual WebGL/WebGPU Three.js rendering, portable shaders, resource ownership, interaction, backend evidence, and kernel mesh resolution'
 status: active
 created: '2026-05-07'
-updated: '2026-11-17'
+updated: '2026-12-15'
 related:
   - docs/policy/compatibility-policy.md
   - docs/research/viewer-webgpu-selector-removal.md
@@ -52,6 +52,8 @@ Do not instantiate a renderer in a consumer unless that file is an established s
 ### 3. Maintain portable shader paths
 
 Viewport-visible custom materials require a TSL/NodeMaterial WebGPU path alongside any WebGL GLSL material still in service. Keep one semantic parameter contract across both implementations.
+
+The field presenter is the one exception. It draws project-authored WGSL and has no WebGL path. On WebGL2 the viewer shows the kernel's meshed view, or a stated "needs WebGPU" condition when the kernel offers none. Host-owned inputs of the presenter (section planes, lights, step cap) keep one semantic contract with the mesh materials.
 
 Inside a reusable `Fn`, call `.toVar()` without an explicit name; an immediately invoked one-use `Fn(...)()` may use a name. Reused declaration names collide when TSL inlines the function.
 

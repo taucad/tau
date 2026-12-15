@@ -184,7 +184,9 @@ function useScrubDispatch(
   );
   const isKernelLive = isCooperative || isLastRenderWithinBudget;
 
-  const pending = useRef<Readonly<{ generation: number; parameters: Record<string, unknown> }> | undefined>(undefined);
+  const pending = useRef<
+    Readonly<{ generation: number; parameters: Record<string, unknown>; isUniformOnly: boolean }> | undefined
+  >(undefined);
   const frame = useRef<number | undefined>(undefined);
   const latestGeneration = useRef(0);
   const activeGeneration = useRef<Readonly<{ generation: number; sent: boolean }> | undefined>(undefined);
@@ -203,23 +205,33 @@ function useScrubDispatch(
       if (pending.current === undefined || unit === undefined) {
         return;
       }
-      if (unit.getSnapshot().hasTag('cad-loading')) {
+      const snapshot = unit.getSnapshot();
+      if (snapshot.hasTag('cad-loading')) {
         frame.current = requestAnimationFrame(pump);
         return;
       }
       const next = pending.current;
       pending.current = undefined;
+      // A sample granted on field grounds alone is checked again against the rendering it reaches: a rebuild while it
+      // waited may have changed the slots, and a sample they no longer hold would run the kernel.
+      if (next.isUniformOnly && !isUniformFieldSample(selectCadFieldRendering(snapshot), next.parameters)) {
+        return;
+      }
       unit.send({ type: 'scrubParameters', parameters: next.parameters });
       if (activeGeneration.current?.generation === next.generation) {
         activeGeneration.current = { ...activeGeneration.current, sent: true };
       }
     }
     return {
-      scrub(field: Readonly<{ pointer: string; value: JSONValue }>): void {
+      scrub(
+        field: Readonly<{ pointer: string; value: JSONValue }>,
+        options: Readonly<{ isUniformOnly?: boolean }> = {},
+      ): void {
         activeGeneration.current ??= { generation: ++latestGeneration.current, sent: false };
         pending.current = {
           generation: activeGeneration.current.generation,
           parameters: withPointerValue({}, field.pointer, field.value),
+          isUniformOnly: options.isUniformOnly === true,
         };
         frame.current ??= requestAnimationFrame(pump);
       },
@@ -265,7 +277,7 @@ function useScrubDispatch(
     return {
       scrub(field: Readonly<{ pointer: string; value: JSONValue }>): void {
         if (isUniformFieldSample(fieldRendering, withPointerValue({}, field.pointer, field.value))) {
-          lane.scrub(field);
+          lane.scrub(field, { isUniformOnly: true });
         }
       },
       endScrub: lane.stop,

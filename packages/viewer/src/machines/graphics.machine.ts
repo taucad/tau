@@ -2296,10 +2296,9 @@ const graphicsMachineDefinition = setup({
           const isField = event.artifact.mimeType === 'model/vnd.tau.field+json';
           // A new rendering of the field on screen (a parameter commit, an edit) keeps its part's selection and focus,
           // as a glTF part does; its `fieldPresented` reloads the one-part manifest.
-          const isSameField =
-            isField &&
-            context.artifact?.mimeType === 'model/vnd.tau.field+json' &&
-            event.sourceFile === context.artifactSourceFile;
+          // Two artifacts with no source file are not known to be one model.
+          const isSameSource = event.sourceFile !== undefined && event.sourceFile === context.artifactSourceFile;
+          const isSameField = isField && context.artifact?.mimeType === 'model/vnd.tau.field+json' && isSameSource;
           if (context.ownsModelInteractionRef && event.artifact.mimeType !== 'model/gltf-binary' && !isSameField) {
             const incomingUnitId = event.sourceFile
               ? deriveModelInteractionUnitId({ sourceFile: event.sourceFile })
@@ -2344,7 +2343,7 @@ const graphicsMachineDefinition = setup({
             clearLoadedMechanism(context, enq);
           }
           // Nothing plays until asked: a different model's clock starts stopped, whatever the last one was doing.
-          if (!isField || event.sourceFile !== context.artifactSourceFile) {
+          if (!isField || !isSameSource) {
             enq.sendTo(context.fieldClockRef, { type: 'declare', time: undefined });
           }
           return {

@@ -92,7 +92,8 @@ const fieldWithSlot = (pointer: string): string =>
 const widthField = fieldWithSlot('/width');
 const radiusField = fieldWithSlot('/radius');
 
-function createUncancellableCadRef(rendering?: Readonly<Record<string, unknown>>) {
+function createUncancellableCadRef(initialRendering?: Readonly<Record<string, unknown>>) {
+  let rendering = initialRendering;
   const listeners = new Set<(snapshot: unknown) => void>();
   const viewListeners = new Set<(status: 'rendering' | 'ready') => void>();
   let openAttempt = 0;
@@ -142,7 +143,12 @@ function createUncancellableCadRef(rendering?: Readonly<Record<string, unknown>>
     openAttempt += 1;
     enter('rendering');
   };
-  return { ref, enter, repeatRendering, supersede };
+  /** A new rendering in the unit that no subscriber has been told of yet, as while a queued sample waits. */
+  const replaceRenderingQuietly = (next: Readonly<Record<string, unknown>>): void => {
+    rendering = next;
+    snapshot = snapshotOf('idle');
+  };
+  return { ref, enter, repeatRendering, supersede, replaceRenderingQuietly };
 }
 
 let mockGeometryUnits = new Map<string, ActorRefFrom<typeof cadMachine>>();
@@ -818,6 +824,38 @@ describe('ChatParameters', () => {
 
       render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
       fireEvent.click(screen.getByTestId('scrub-param-number'));
+
+      expect(vi.mocked(unit.ref.send).mock.calls.some(([event]) => event.type === 'scrubParameters')).toBe(false);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should drop a queued field sample that the rendering it reaches no longer holds in a slot', () => {
+    const frames: FrameRequestCallback[] = [];
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    try {
+      const fieldRendering = (content: string) => ({
+        success: true,
+        transient: false,
+        hash: content === widthField ? 'width' : 'radius',
+        artifact: { mimeType: 'model/vnd.tau.field+json', content },
+      });
+      const unit = createUncancellableCadRef(fieldRendering(widthField));
+      mockGeometryUnits.set('main.ts', unit.ref);
+
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      // A rebuild moved the slot while the sample waited for its frame.
+      unit.replaceRenderingQuietly(fieldRendering(radiusField));
+      act(() => {
+        for (const callback of frames.splice(0)) {
+          callback(0);
+        }
+      });
 
       expect(vi.mocked(unit.ref.send).mock.calls.some(([event]) => event.type === 'scrubParameters')).toBe(false);
     } finally {

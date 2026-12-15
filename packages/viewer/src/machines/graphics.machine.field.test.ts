@@ -107,6 +107,24 @@ describe('graphics field unit', () => {
   });
 });
 
+describe('graphics field with no source file', () => {
+  it('should treat two fields with no source file as different models', () => {
+    const actor = start();
+    const unitOf = (unitId: string) =>
+      getModelInteractionUnitState(actor.getSnapshot().context.modelInteractionRef.getSnapshot().context, unitId);
+    const manifest = createFieldComponentManifest({ id: 'plate', name: 'Plate' }, {});
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first' });
+    actor.send({ type: 'fieldPresented', key: 'first', unitId: 'field:first', manifest, time: { default: 0 } });
+    actor.send({ type: 'toggleModelComponentSelection', unitId: 'field:first', componentId: 'plate' });
+    actor.getSnapshot().context.fieldClockRef.send({ type: 'play' });
+    expect(unitOf('field:first').selectedComponentIds).toEqual(['plate']);
+
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'second' });
+    expect(unitOf('field:first').selectedComponentIds).toEqual([]);
+    expect(selectFieldClockStatus(actor.getSnapshot().context.fieldClockRef.getSnapshot())).toBe('stopped');
+  });
+});
+
 describe('graphics field clock', () => {
   const clockOf = (actor: GraphicsActor) => actor.getSnapshot().context.fieldClockRef.getSnapshot();
 

@@ -79,7 +79,7 @@ const mockCadRef2 = {
 } as unknown as ActorRefFrom<typeof cadMachine>;
 
 /** A unit whose kernel declares no cancellation, moved through render states by the test. */
-function createUncancellableCadRef() {
+function createUncancellableCadRef(rendering?: Readonly<Record<string, unknown>>) {
   const listeners = new Set<(snapshot: unknown) => void>();
   const viewListeners = new Set<(status: 'rendering' | 'ready') => void>();
   let openAttempt = 0;
@@ -97,6 +97,7 @@ function createUncancellableCadRef() {
       capabilities: { renderCapabilities: { openscad: {} } },
       defaultView,
       openAttempt,
+      rendering,
     },
     hasTag: () => false,
     matches: (value: string) => value === state,
@@ -750,6 +751,52 @@ describe('ChatParameters', () => {
       expect(unit.ref.send).toHaveBeenCalledWith({ type: 'scrubParameters', parameters: { width: '21 in' } });
     } finally {
       clock.mockRestore();
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should keep a field on the drag lane whatever its kernel budget, because its uniform samples run no kernel (WP-05)', () => {
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    try {
+      const unit = createUncancellableCadRef({
+        success: true,
+        transient: false,
+        hash: 'field',
+        artifact: { mimeType: 'model/vnd.tau.field+json', content: '{}' },
+      });
+      mockGeometryUnits.set('main.ts', unit.ref);
+
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param'));
+
+      expect(unit.ref.send).toHaveBeenCalledWith({ type: 'scrubParameters', parameters: { width: '21 in' } });
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should keep a transient field off the drag lane until its kernel budget allows it', () => {
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    try {
+      const unit = createUncancellableCadRef({
+        success: true,
+        transient: true,
+        hash: 'field',
+        artifact: { mimeType: 'model/vnd.tau.field+json', content: '{}' },
+      });
+      mockGeometryUnits.set('main.ts', unit.ref);
+
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param'));
+
+      expect(vi.mocked(unit.ref.send).mock.calls.some(([event]) => event.type === 'scrubParameters')).toBe(false);
+    } finally {
       requestFrame.mockRestore();
     }
   });

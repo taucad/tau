@@ -1674,6 +1674,17 @@ export const selectCadEvaluateOptions = (snapshot: CadSnapshot): Record<string, 
 
 export const selectCadRendering = (snapshot: CadSnapshot): Rendering | undefined => snapshot.context.rendering;
 export const selectCadFieldPreview = (snapshot: CadSnapshot): FieldPreview | undefined => snapshot.context.fieldPreview;
+/**
+ * Whether the committed picture is a field, whose uniform parameters preview without a kernel run
+ * (WP-05), so a drag needs no render budget to stay live. It reads the media type alone, because a
+ * selector runs on every snapshot and the envelope check belongs to the sample (`planFieldScrub`).
+ */
+export const selectCadFieldOnScreen = (snapshot: CadSnapshot): boolean => {
+  const { rendering } = snapshot.context;
+  return (
+    rendering?.success === true && !rendering.transient && rendering.artifact.mimeType === 'model/vnd.tau.field+json'
+  );
+};
 export const selectCadEvaluation = (snapshot: CadSnapshot): Evaluation | undefined => snapshot.context.evaluation;
 export const selectCadDocument = (snapshot: CadSnapshot): RuntimeDocument | undefined => snapshot.context.document;
 export const selectCadUnits = (snapshot: CadSnapshot): CadContext['units'] => snapshot.context.units;

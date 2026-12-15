@@ -214,7 +214,12 @@ describe('ProjectCommandPaletteItems', () => {
      while nothing has landed after it — so the palette never sends an undo the machine would refuse. */
   it('offers Undo restore only where the restore machine holds an undo target and nothing landed after it', async () => {
     revisionStatusHarness.rows = [
-      revisionRow({ revisionId: revisionId('rev-3'), revisionNumber: 3, capture: 'restore', restoredFrom: 'rev-1' }),
+      revisionRow({
+        revisionId: revisionId('rev-3'),
+        revisionNumber: 3,
+        capture: 'restore',
+        restoredFrom: revisionId('rev-1'),
+      }),
       revisionRow({ revisionId: revisionId('rev-2'), revisionNumber: 2 }),
       revisionRow({ revisionId: revisionId('rev-1'), revisionNumber: 1 }),
     ];

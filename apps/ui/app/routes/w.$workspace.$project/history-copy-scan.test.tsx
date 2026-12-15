@@ -160,7 +160,7 @@ const line: readonly RevisionRow[] = [
     summary: 'Restore',
     source: 'restore',
     capture: 'restore',
-    restoredFrom: 'rev-3',
+    restoredFrom: revisionId('rev-3'),
   }),
   row({ revisionId: revisionId('rev-5'), revisionNumber: 5, summary: 'Saved changes (idle)', capture: 'idle' }),
   row({ revisionId: revisionId('rev-4'), revisionNumber: 4, summary: 'Saved changes (hidden)', capture: 'hidden' }),
@@ -365,7 +365,13 @@ describe('History copy (C8, M11)', () => {
       }
     });
     const outcomes: readonly WorkerRevisionEvent[] = [
-      { type: 'turn.conflicted', turnId: testTurnId('t-2'), runId: 'r-2', chatId: testChatId('chat-1'), checkoutId: testCheckoutId('live') },
+      {
+        type: 'turn.conflicted',
+        turnId: testTurnId('t-2'),
+        runId: 'r-2',
+        chatId: testChatId('chat-1'),
+        checkoutId: testCheckoutId('live'),
+      },
       {
         type: 'turn.failed',
         turnId: testTurnId('t-3'),

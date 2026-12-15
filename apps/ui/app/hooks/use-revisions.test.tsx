@@ -345,7 +345,9 @@ describe('useRevisions', () => {
       trigger: 'turn',
       runIds: ['run-1'],
     });
-    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: testTurnId('u1') })];
+    revisionStatusHarness.rows = [
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: testTurnId('u1') }),
+    ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
@@ -365,8 +367,18 @@ describe('useRevisions', () => {
        turn's own save; the older one is only what the tree looked like before
        it ran — on a new project, the scaffold. */
     revisionStatusHarness.rows = [
-      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, turnId: testTurnId('u1'), createdAt: 1_788_220_900_000 }),
-      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: testTurnId('u1'), createdAt: 1_788_220_800_000 }),
+      row({
+        revisionId: revisionId('rev-2'),
+        revisionNumber: 2,
+        turnId: testTurnId('u1'),
+        createdAt: 1_788_220_900_000,
+      }),
+      row({
+        revisionId: revisionId('rev-1'),
+        revisionNumber: 1,
+        turnId: testTurnId('u1'),
+        createdAt: 1_788_220_800_000,
+      }),
     ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
@@ -396,8 +408,18 @@ describe('useRevisions', () => {
       runIds: ['run-1'],
     });
     revisionStatusHarness.rows = [
-      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, turnId: testTurnId('u1'), createdAt: 1_788_220_900_000 }),
-      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: testTurnId('u1'), createdAt: 1_788_220_800_000 }),
+      row({
+        revisionId: revisionId('rev-2'),
+        revisionNumber: 2,
+        turnId: testTurnId('u1'),
+        createdAt: 1_788_220_900_000,
+      }),
+      row({
+        revisionId: revisionId('rev-1'),
+        revisionNumber: 1,
+        turnId: testTurnId('u1'),
+        createdAt: 1_788_220_800_000,
+      }),
     ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
@@ -601,7 +623,7 @@ describe('useRevisions', () => {
 
 describe('useRevisions after a mint (E6)', () => {
   const history = [
-    row({ revisionId: revisionId('rev-2'), revisionNumber: 2, parent: 'rev-1' }),
+    row({ revisionId: revisionId('rev-2'), revisionNumber: 2, parent: revisionId('rev-1') }),
     row({ revisionId: revisionId('rev-1'), revisionNumber: 1 }),
   ];
   const mounted = async () => {
@@ -646,7 +668,7 @@ describe('useRevisions after a mint (E6)', () => {
     const { result, rerender, log } = await mounted();
 
     revisionStatusHarness.rows = [
-      row({ revisionId: revisionId('rev-3'), revisionNumber: 3, parent: 'rev-2' }),
+      row({ revisionId: revisionId('rev-3'), revisionNumber: 3, parent: revisionId('rev-2') }),
       ...history,
     ];
     revisionStatusHarness.status = {
@@ -678,7 +700,7 @@ describe('useRevisions after a mint (E6)', () => {
         return row({
           revisionId: revisionId(`rev-${String(n)}`),
           revisionNumber: n,
-          ...(n === 1 ? {} : { parent: `rev-${String(n - 1)}` }),
+          ...(n === 1 ? {} : { parent: revisionId(`rev-${String(n - 1)}`) }),
         });
       });
     const { result, rerender } = await mounted();
@@ -730,7 +752,7 @@ describe('useRevisions after a mint (E6)', () => {
 
     /* The fetch lands: same head, a new report. */
     revisionStatusHarness.rows = [
-      row({ revisionId: revisionId('rev-3'), revisionNumber: 3, parent: 'rev-2' }),
+      row({ revisionId: revisionId('rev-3'), revisionNumber: 3, parent: revisionId('rev-2') }),
       ...history,
     ];
     revisionStatusHarness.status = {
@@ -755,12 +777,12 @@ describe('useRevisions after a mint (E6)', () => {
   it('re-reads the whole history when the new head is a merge, whose other side lands further down', async () => {
     const { result, rerender, log } = await mounted();
 
-    const side = row({ revisionId: revisionId('side-1'), revisionNumber: undefined, parent: 'rev-1' });
+    const side = row({ revisionId: revisionId('side-1'), revisionNumber: undefined, parent: revisionId('rev-1') });
     const merge = row({
       revisionId: revisionId('merge-3'),
       revisionNumber: 3,
-      parent: 'rev-2',
-      otherParents: ['side-1'],
+      parent: revisionId('rev-2'),
+      otherParents: [revisionId('side-1')],
     });
     revisionStatusHarness.rows = [merge, history[0]!, side, history[1]!];
     revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('merge-3') };
@@ -784,7 +806,7 @@ describe('useRevisions over a long history (B4)', () => {
       revisionId: revisionId(`rev-${String(n)}`),
       revisionNumber: n,
       turnId: n % 10 === 0 ? testTurnId(`u${String(n)}`) : undefined,
-      ...(n === 1 ? {} : { parent: `rev-${String(n - 1)}` }),
+      ...(n === 1 ? {} : { parent: revisionId(`rev-${String(n - 1)}`) }),
     });
   });
   const onLongLine = (): void => {
@@ -884,7 +906,7 @@ describe('useRevisions over a long history (B4)', () => {
     const { result } = renderHook(() => useRevisionCards(['rev-7']), { wrapper });
 
     await waitFor(() => {
-      expect(result.current.get('rev-7')).toMatchObject({ n: 7, parent: 'rev-6' });
+      expect(result.current.get('rev-7')).toMatchObject({ n: 7, parent: revisionId('rev-6') });
     });
     expect(revisionStatusHarness.rowRequests).toEqual(['rev-7']);
   });
@@ -1118,7 +1140,9 @@ describe('useRevisionChanges', () => {
    * including one per chat turn.
    */
   it('returns the same view across renders while the store has not moved', async () => {
-    revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: testTurnId('u1') })];
+    revisionStatusHarness.rows = [
+      row({ revisionId: revisionId('rev-1'), revisionNumber: 1, turnId: testTurnId('u1') }),
+    ];
     revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-1') };
     /* The app's one root client (apps/ui AGENTS): a fresh client per render is a store that moved. */
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -1335,7 +1359,7 @@ describe('useRevisionChanges', () => {
         source: 'restore',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'user-1' } },
         capture: 'restore',
-        restoredFrom: 'rev-1',
+        restoredFrom: revisionId('rev-1'),
       }),
       row({
         revisionId: revisionId('rev-2'),
@@ -1358,7 +1382,7 @@ describe('useRevisionChanges', () => {
   /* W1 Details: the Parent row reads the first parent the graph named. */
   it('carries the first parent onto each card, and none onto a first revision', async () => {
     revisionStatusHarness.rows = [
-      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, parent: 'rev-1' }),
+      row({ revisionId: revisionId('rev-2'), revisionNumber: 2, parent: revisionId('rev-1') }),
       row({ revisionId: revisionId('rev-1'), revisionNumber: 1 }),
     ];
 
@@ -1427,14 +1451,14 @@ describe('useRevisions with Tau Cloud push records (A3)', () => {
         revisionNumber: 3,
         source: 'user',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'user-maya' } },
-        parent: 'rev-2',
+        parent: revisionId('rev-2'),
       }),
       row({
         revisionId: revisionId('rev-2'),
         revisionNumber: 2,
         source: 'user',
         who: { kind: 'recorded', identity: { kind: 'user', id: 'root' } },
-        parent: 'rev-1',
+        parent: revisionId('rev-1'),
       }),
       /* Made on this device by the signed-in person: version 2 records the account, never a fallback id (B1). */
       row({
@@ -1505,7 +1529,7 @@ describe('useRevisionGraph pages (D2)', () => {
       ...row({
         revisionId: revisionId(`${line}-${String(count - index)}`),
         createdAt: newest - index,
-        ...(index === count - 1 ? {} : { parent: `${line}-${String(count - index - 1)}` }),
+        ...(index === count - 1 ? {} : { parent: revisionId(`${line}-${String(count - index - 1)}`) }),
       }),
       line,
       branch: line,

@@ -327,7 +327,7 @@ describe('RevisionStatusAction', () => {
         revisionNumber: 13,
         summary: 'Restore',
         source: 'restore',
-        restoredFrom: 'rev-3',
+        restoredFrom: revisionId('rev-3'),
       }),
       row({ revisionId: revisionId('rev-12'), revisionNumber: 12 }),
       row({ revisionId: revisionId('rev-3'), revisionNumber: 3 }),

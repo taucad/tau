@@ -7,7 +7,7 @@ const titles = {
   parameters: 'Parameters',
   model: 'Model tree',
   print: 'Print',
-  kinematics: 'Kinematics',
+  motion: 'Motion',
   revisions: 'History',
   agents: 'Agents',
   jobs: 'Jobs',

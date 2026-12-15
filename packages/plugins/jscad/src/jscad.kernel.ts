@@ -34,7 +34,7 @@ import modelingPackage from '@jscad/modeling/package.json' with { type: 'json' }
 import { jscadExportSchemas, jscadRenderSchema } from '#jscad.schemas.js';
 import {
   createJscadTessellationReport,
-  jscadDefaultSegments,
+  jscadEvaluatedSegments,
   resolveJscadTessellation,
   withDefaultSegments,
 } from '#jscad-tessellation.js';
@@ -275,7 +275,7 @@ function resolveModule(module: unknown): Record<string, unknown> {
 /** What re-running a model at another default segment count needs: its bundle and its parameters. */
 type JscadProgram = { code: string; parameters: Record<string, unknown> };
 
-/** Evaluated parts at JSCAD's own default segment count, and the program that rebuilds them at another. */
+/** Evaluated parts at {@link jscadEvaluatedSegments}, and the program that rebuilds them at another count. */
 type JscadHandle = JscadPartDescriptor[] & { program?: JscadProgram };
 
 /** The default segment count circular primitives read during the current run; `undefined` is JSCAD's own. */
@@ -309,8 +309,8 @@ const parseSerializedProgram = (value: unknown): JscadProgram | undefined =>
     : undefined;
 
 /**
- * The model's parts at a default segment count. JSCAD's own count is the evaluated handle; any other count runs the
- * bundle again, because a primitive's segments are fixed when it is built.
+ * The model's parts at a default segment count. {@link jscadEvaluatedSegments} is the evaluated handle; any other
+ * count runs the bundle again, because a primitive's segments are fixed when it is built.
  *
  * @param input - The evaluated handle, its program, the segment count, the kernel services and the modeling API.
  * @returns The named parts at that count.
@@ -323,7 +323,7 @@ async function partsAt(input: {
   modeling: JscadModeling;
 }): Promise<JscadPartDescriptor[]> {
   const { handle, program, segments, runtime, modeling } = input;
-  if (segments === jscadDefaultSegments) {
+  if (segments === jscadEvaluatedSegments) {
     return handle;
   }
   const executeResult = await runtime.execute(program.code);
@@ -361,7 +361,9 @@ export const jscadKernel = defineKernel({
   sourceIdentity: 'bundle',
   builtinPackages: { '@jscad/modeling': modelingPackage },
   name: 'JscadKernel',
-  version: '1.2.0',
+  // 1.3.0: views default to the `high` tessellation preset; the version keys every cached entry, so meshes made at the
+  // old `medium` default stop matching and age out.
+  version: '1.3.0',
   views: {
     model: {
       title: 'Model',
@@ -472,7 +474,7 @@ export const jscadKernel = defineKernel({
 
     let shapes: unknown;
     try {
-      shapes = await withSegments(undefined, async () => runMain(module, parameters, context.modeling));
+      shapes = await withSegments(jscadEvaluatedSegments, async () => runMain(module, parameters, context.modeling));
     } catch (error) {
       const stackFrames = parseStackTrace(error, {
         classifyFrame: createFrameClassifier(),

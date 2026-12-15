@@ -92,11 +92,17 @@ const settle = async (ms = 300): Promise<void> => {
   });
 };
 
+/*
+ * A checkout id is an opaque word (the revision layer derives sixteen hex characters from the branch), so a branch name
+ * such as the conflict line `conflicts/main/this-device` is spelled with its `/` as `-` to stand in for one.
+ */
+const checkoutIdStandIn = (name: string) => testCheckoutId(`checkout-${name.replaceAll(/[^\w.:-]/gu, '-')}`);
+
 const branchStatus = (name: string, head: string) =>
   ({
     name,
     head,
-    checkoutId: testCheckoutId(`checkout-${name}`),
+    checkoutId: checkoutIdStandIn(name),
     checkoutRoot: `/checkouts/${name}`,
     leaseChatIds: [],
   }) as const;

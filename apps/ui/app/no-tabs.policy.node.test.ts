@@ -146,8 +146,8 @@ const reviewed: ReadonlyMap<string, Entry> = new Map<string, Entry>([
     },
   ],
   [
-    'packages/workbench-panes/src/kinematics/kinematics-pane.tsx',
-    { reason: 'hosted-guarded', why: 'Kinematics: the shared hosted-unit pane under a hosted header' },
+    'packages/workbench-panes/src/motion/motion-pane.tsx',
+    { reason: 'hosted-guarded', why: 'Motion: the shared hosted-unit pane under a hosted header' },
   ],
   [
     `${projectRoute}/chat-console.tsx`,

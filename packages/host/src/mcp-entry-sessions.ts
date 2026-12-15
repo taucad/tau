@@ -294,12 +294,13 @@ const openSession = (
     return render;
   };
 
-  /* The default view offer, as the Tau app follows it (`cad.machine.ts`): one subscription per offer and content. */
+  /* The first offer the page draws, else the first offer, which `show` refuses by name (a field, until the page gains
+   * a presenter): one subscription per offer and content. */
   const follow = (evaluation: Evaluation): void => {
     if (!evaluation.success || closed) {
       return;
     }
-    const [offer] = evaluation.views;
+    const offer = evaluation.views.find((candidate) => isDrawn(candidate.mimeType)) ?? evaluation.views[0];
     const topology = offer?.mimeType === 'model/gltf-binary' && carriesTopology(runtime, kernelId);
     const nextKey = `${offer?.id ?? ''}:${String(topology)}`;
     if (nextKey === viewKey) {

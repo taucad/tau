@@ -1675,6 +1675,39 @@ export const selectTranscriptSource = (
   return runs;
 };
 
+const displayedTurnTerminals = new WeakMap<TranscriptProjection, ReadonlyMap<string, RunView['terminal']>>();
+
+/**
+ * How the run behind each displayed turn ended, keyed by the user message that starts the turn in the transcript.
+ *
+ * A turn starts at its run's request or, once the person steered the run, at the steering input, whose segment is the
+ * run's last; both this device's runs and other devices' are read, as the transcript draws them. A segment a steering
+ * input sealed ended by being steered, not stopped, and has no entry. The map is built once per projection.
+ *
+ * @param projection - The chat's projection.
+ * @returns `completed`, `failed` or `cancelled` per starting user message; a run still open maps to `undefined`.
+ * @public
+ */
+export const selectDisplayedTurnTerminals = (
+  projection: TranscriptProjection,
+): ReadonlyMap<string, RunView['terminal']> => {
+  const cached = displayedTurnTerminals.get(projection);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const terminals = new Map<string, RunView['terminal']>();
+  for (const run of selectTranscriptSource(projection)) {
+    const start = run.steering ?? run.user;
+    if (start !== undefined) {
+      terminals.set(start.id, run.terminal);
+    }
+  }
+
+  displayedTurnTerminals.set(projection, terminals);
+  return terminals;
+};
+
 /** What the transcript is folded from: this device's views and live overlay, and other devices' views. @public */
 export type TranscriptProjection = Pick<ChatProjection, 'views' | 'remote' | 'live'>;
 

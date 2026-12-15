@@ -431,7 +431,13 @@ export const ChatTextarea = memo(function ({
     state?.context.rendering?.success ? state.context.rendering.artifact.mimeType : undefined,
   );
   const screenshotActionItems = useMemo((): ContextSuggestionItem[] => {
-    if (!geometryUnits || !viewRecords || !logic.imageInputSupported) {
+    // A field has no picture route until the image service learns one (WP-12), so it offers no screenshot.
+    if (
+      !geometryUnits ||
+      !viewRecords ||
+      !logic.imageInputSupported ||
+      mainGeometryFormat === 'model/vnd.tau.field+json'
+    ) {
       return [];
     }
 

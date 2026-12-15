@@ -11,7 +11,7 @@ import { waitForStageReady } from '#support/viewer-stage.js';
  *
  * The seed (`/__e2e/project-file-tree?main=touch-parameters`) renders one number and one boolean parameter, so the
  * Parameters check is not vacuous: it requires a typed field and a switch row, both 40px tall. The seed has no
- * mechanism, so Kinematics is checked for fit, targets and its filter only. Telemetry and Console also changed but
+ * mechanism, so Motion is checked for fit, targets and its filter only. Telemetry and Console also changed but
  * are behind debug mode, which this route does not turn on; unit tests cover them.
  */
 
@@ -31,7 +31,7 @@ const panes = [
   'Parameters',
   'Files',
   'Model tree',
-  'Kinematics',
+  'Motion',
   'History',
   'Share',
   'Export',
@@ -119,7 +119,7 @@ const measurePane = (region: Element): Measurement => {
   const shortFields: string[] = [];
   // The fields the pass moved to the touch row: pane filters and joint values; parameter values take the control size.
   for (const input of region.querySelectorAll(
-    'input[type=search], [data-slot=parameters] input:not([type=hidden]), [data-slot=kinematics-joint] input',
+    'input[type=search], [data-slot=parameters] input:not([type=hidden]), [data-slot=motion-joint] input',
   )) {
     const field = fieldOf(input);
     if (isShown(field) && field.getBoundingClientRect().height < leastOf(input) - 0.5) {
@@ -265,7 +265,7 @@ const probeHeaderStrip = (region: Element): Readonly<{ covered: readonly string[
   return { covered, blankIsGrabber: blank?.closest('[data-vaul-handle]') !== null && blank !== null };
 };
 
-test('holds Parameters, Files, History and Kinematics at half at 320×640, their header strips dragging the sheet', async () => {
+test('holds Parameters, Files, History and Motion at half at 320×640, their header strips dragging the sheet', async () => {
   await target.commands.uiOpenTarget({ hasTouch: true, isMobile: true });
   await target.setViewport({ width: 320, height: 640 });
   await target.navigate(seedRoute);
@@ -285,7 +285,7 @@ test('holds Parameters, Files, History and Kinematics at half at 320×640, their
   await target.expectVisible(navigation(), 60_000);
   await waitForStageReady();
 
-  for (const title of ['Parameters', 'Files', 'History', 'Kinematics'] as const) {
+  for (const title of ['Parameters', 'Files', 'History', 'Motion'] as const) {
     if (title === 'Parameters') {
       // oxlint-disable-next-line no-await-in-loop -- one pane at a time, as a person taps.
       await target.click(navButton('Parameters'), { touch: true });

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { opencascadeExportSchemas, opencascadeRenderSchema } from '#opencascade.schemas.js';
 
 describe('OpenCascade option schemas', () => {
-  it('defaults previews to the medium preset, mesh exports to high, and keeps the STEP coordinate default', () => {
-    expect(opencascadeRenderSchema.parse({}).tessellation).toBe('medium');
+  it('defaults previews and mesh exports to the high preset, and keeps the STEP coordinate default', () => {
+    expect(opencascadeRenderSchema.parse({}).tessellation).toBe('high');
     expect(opencascadeExportSchemas.glb.parse({}).tessellation).toBe('high');
     expect(opencascadeExportSchemas.stl.parse({}).tessellation).toBe('high');
     expect(opencascadeExportSchemas.step.parse({ coordinateSystem: 'z-up' })).toEqual({ coordinateSystem: 'z-up' });

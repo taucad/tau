@@ -93,8 +93,8 @@ export type {
   SourceRevision,
   TransportCapabilities,
 } from '#types/runtime.types.js';
-export { asKnownArtifact } from '#types/runtime-artifact.js';
-export type { KnownArtifact } from '#types/runtime-artifact.js';
+export { asKnownArtifact, readFieldProgram } from '#types/runtime-artifact.js';
+export type { FieldArtifact, KnownArtifact } from '#types/runtime-artifact.js';
 export type * from '#types/runtime-tracer.types.js';
 export type {
   AssetDependency,

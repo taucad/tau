@@ -35,7 +35,7 @@ function createEditor(workspaceFirst = true): { editorRef: EditorStateMachineRef
       if ('path' in event) {
         holdUnheardFileReveal(editorRef, event);
       } else {
-        holdUnheardReveal(editorRef, type === 'modelComponentRevealRequested' ? 'model' : 'kinematics', target);
+        holdUnheardReveal(editorRef, type === 'modelComponentRevealRequested' ? 'model' : 'motion', target);
       }
     };
     if (workspaceFirst) {
@@ -70,11 +70,11 @@ describe('subscribeWorkbenchReveal', () => {
   it('should still hand over a held reveal taken within 10s, as a slow cold chunk needs', () => {
     vi.useFakeTimers();
     const { editorRef, emit } = createEditor();
-    emit('kinematicsRevealRequested');
+    emit('motionRevealRequested');
     vi.advanceTimersByTime(9000);
 
     const prompt = vi.fn();
-    subscribeWorkbenchReveal(editorRef, 'kinematics', prompt);
+    subscribeWorkbenchReveal(editorRef, 'motion', prompt);
     expect(prompt).toHaveBeenCalledExactlyOnceWith(target);
   });
 
@@ -105,17 +105,17 @@ describe('subscribeWorkbenchReveal', () => {
     expect(remounted).not.toHaveBeenCalled();
   });
 
-  it('should keep model and kinematics reveals apart', () => {
+  it('should keep model and motion reveals apart', () => {
     const { editorRef, emit } = createEditor();
-    emit('kinematicsRevealRequested');
+    emit('motionRevealRequested');
 
     const model = vi.fn();
     subscribeWorkbenchReveal(editorRef, 'model', model);
     expect(model).not.toHaveBeenCalled();
 
-    const kinematics = vi.fn();
-    subscribeWorkbenchReveal(editorRef, 'kinematics', kinematics);
-    expect(kinematics).toHaveBeenCalledExactlyOnceWith(target);
+    const motion = vi.fn();
+    subscribeWorkbenchReveal(editorRef, 'motion', motion);
+    expect(motion).toHaveBeenCalledExactlyOnceWith(target);
   });
 });
 

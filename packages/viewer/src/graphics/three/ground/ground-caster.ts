@@ -20,7 +20,13 @@ export const groundCasterTriangleBudget = 16_000;
  */
 export type GroundCaster = Readonly<{ positions: Float32Array; indices: Uint32Array; triangles: number }>;
 
-const excludedTags = [sceneTag.gltfSurfacePresentation, sceneTag.sectionViewHelper, sceneTag.measurementUi] as const;
+const excludedTags = [
+  sceneTag.gltfSurfacePresentation,
+  sceneTag.sectionViewHelper,
+  sceneTag.measurementUi,
+  // The field casts no ground shadow in the first release (blueprint section 4.4); its proxy box is not its shape.
+  sceneTag.fieldPresentation,
+] as const;
 
 /**
  * A surface mesh. Fat lines (`LineSegments2`, `Line2`) are meshes of instanced quads whose positions are a unit

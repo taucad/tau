@@ -23,7 +23,7 @@ describe('Replicad host memory budget', { timeout: 120_000 }, () => {
     assertRenderingSuccess(rendering);
     const { tessellation } = rendering.artifact;
     expect(tessellation?.triangles).toBeGreaterThan(0);
-    expect(tessellation).toMatchObject({ requested: 'medium' });
+    expect(tessellation).toMatchObject({ requested: 'high' });
     expect(tessellation).not.toHaveProperty('downgraded');
     expect(rendering.issues).not.toContainEqual(expect.objectContaining({ code: 'TESSELLATION_DOWNGRADED' }));
   });

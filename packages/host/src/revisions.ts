@@ -965,7 +965,14 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
           registerRemoteProject: async (id: string) => {
             const credential = options.tauCredential?.();
             if (credential === undefined) {
-              throw new Error('Sign in with `tau auth login` to back up to the cloud.');
+              /* Typed as the API's own 401 would be, so the connect reports a sign-in, not "Project not found". */
+              throw new RevisionPortError(
+                'REMOTE_UNAUTHORIZED',
+                'Sign in with `tau auth login` to back up to the cloud.',
+                {
+                  status: 401,
+                },
+              );
             }
             /* B4c: a GitHub-linked project says so, as the browser's registration does (K4). */
             await registerProjectOverHttp(

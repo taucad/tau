@@ -46,6 +46,21 @@ describe('createMcpEntrySessions', () => {
     expect(runtime.documents[0]?.isClosed()).toBe(true);
   });
 
+  it('should follow the first offer the page draws, past a field offered first', async () => {
+    const runtime = scriptedRuntime({
+      views: [
+        { id: 'field', title: 'Field', mimeType: 'model/vnd.tau.field+json' },
+        { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' },
+      ],
+    });
+    const sessions = createMcpEntrySessions({ runtimeFor: async () => runtime, onEvent: () => undefined });
+    const session = await sessions.acquire({ root: '/project', entryPath: 'main.wgsl' });
+
+    await expect(session.settled()).resolves.toMatchObject({ mimeType: 'model/gltf-binary' });
+    expect(runtime.documents[0]?.viewRequests.map(({ id }) => id)).toEqual(['model']);
+    sessions.close();
+  });
+
   it('should ask for no content a kernel does not advertise, and key sessions by project and entry', async () => {
     const runtime = scriptedRuntime({ topology: false });
     const sessions = createMcpEntrySessions({ runtimeFor: async () => runtime, onEvent: vi.fn() });

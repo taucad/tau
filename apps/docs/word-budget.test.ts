@@ -25,7 +25,8 @@ const pageCeilings: Readonly<Record<string, number>> = {
   'runtime/api/transport.mdx': 1450,
   // Raised 550 -> 560 on 2026-10-13 for the RealmGroup and RealmHoldInput tables (typed realm groups).
   // Raised 560 -> 610 on 2026-10-24 for ResourceLimitDetails and the Node telemetry file sink (runtime observability PR-1a).
-  'runtime/api/types.mdx': 610,
+  // Raised 610 -> 660 on 2026-12-15 for the field artifact exports (WGSL field render output WP-02).
+  'runtime/api/types.mdx': 660,
   'runtime/concepts/architecture.mdx': 1650,
   'runtime/concepts/interactive-architecture.mdx': 1100,
   'runtime/concepts/kernel-selection.mdx': 850,
@@ -75,7 +76,8 @@ const pageCeilings: Readonly<Record<string, number>> = {
 // Raised 35,800 -> 36,200 on 2026-11-13 for the editor Terminal page (Terminal git access TG6).
 // Raised 36,200 -> 36,350 on 2026-11-15 for the external agents page's install, sign-in and update commands (ACP agent install paths P6).
 // Raised 36,350 -> 36,800 on 2026-11-18 for the editor Native CAD Files page (cadmpeg plugin W8).
-const siteCeiling = 36_800;
+// Raised 36,800 -> 36,850 on 2026-12-15 for the field artifact exports (WGSL field render output WP-02).
+const siteCeiling = 36_850;
 
 const documentTypeCaps = {
   tutorial: 1500,

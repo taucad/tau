@@ -1,7 +1,7 @@
 import type { EditorStateMachineRef } from '#machines/editor.machine.js';
 
 /**
- * Part-menu reveals ("Reveal in model tree", "Show kinematics") that reach a pane even when it opens because of them.
+ * Part-menu reveals ("Reveal in model tree", "Show motion") that reach a pane even when it opens because of them.
  *
  * The editor emits each reveal once. A pane the reveal opens (a lazy chunk on a phone, a new dockview panel) mounts
  * and subscribes after that emit has gone. The workspace holds a reveal no pane heard, and the next pane to subscribe
@@ -10,7 +10,7 @@ import type { EditorStateMachineRef } from '#machines/editor.machine.js';
  */
 
 /** The pane a reveal is for. */
-export type WorkbenchRevealKind = 'model' | 'kinematics';
+export type WorkbenchRevealKind = 'model' | 'motion';
 
 /** The component a reveal names. */
 export type WorkbenchRevealTarget = Readonly<{ entryPath: string; unitId: string; componentId: string }>;
@@ -42,7 +42,7 @@ function channelsOf(editorRef: EditorStateMachineRef) {
   if (!byKind) {
     byKind = {
       model: { subscribers: 0, held: undefined },
-      kinematics: { subscribers: 0, held: undefined },
+      motion: { subscribers: 0, held: undefined },
       files: { held: undefined, handled: undefined },
     };
     channels.set(editorRef, byKind);
@@ -92,7 +92,7 @@ export function subscribeWorkbenchReveal(
       ? editorRef.on('modelComponentRevealRequested', (event) => {
           listener(targetOf(event));
         })
-      : editorRef.on('kinematicsRevealRequested', (event) => {
+      : editorRef.on('motionRevealRequested', (event) => {
           listener(targetOf(event));
         });
   const { held } = channel;

@@ -96,6 +96,8 @@ export default defineConfig({
       'replicad-opencascadejs/single/init',
       'vitest-mock-extended',
       'vscode-uri',
+      '@taucad/wgsl > naga-wasm',
+      '@taucad/wgsl > wesl',
     ],
   },
   test: {

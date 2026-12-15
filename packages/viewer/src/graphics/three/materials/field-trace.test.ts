@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { createFieldProgram } from '@taucad/field-core';
+import type { FieldRender } from '@taucad/field-core';
+import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
+
+const ball: FieldRender = {
+  code: 'var<private> m_radius: f32;\nvar<private> m_round: bool;\nfn m_field(p: vec3f) -> f32 { return length(p) - m_radius; }',
+  entries: { field: 'm_field' },
+  uniforms: [
+    { name: 'm_radius', type: 'f32', pointer: '/radius', value: 10 },
+    { name: 'm_round', type: 'bool', pointer: '/round', value: true },
+  ],
+  bounds: { min: [-30, -30, -30], max: [30, 30, 30] },
+  part: { id: 'ball', name: 'Ball' },
+};
+
+const callSites = (code: string, name: string): string[] =>
+  [...code.matchAll(new RegExp(`(?<!fn )\\b${name}\\(([^;]*?)\\)`, 'g'))].map((match) => match[1]!);
+
+describe('createFieldTraceSource', () => {
+  it('should assign each slot in tau_trace, a bool slot from a u32, and call the field from two sites', () => {
+    const source = createFieldTraceSource(createFieldProgram(ball));
+    const code = `${source.glue}\n${source.entry}`;
+
+    expect(source.slotParameters).toEqual(['tau_slot_m_radius', 'tau_slot_m_round']);
+    expect(source.entry).toContain('tau_slot_m_radius: f32, tau_slot_m_round: u32');
+    expect(source.entry).toContain('m_radius = tau_slot_m_radius;');
+    expect(source.entry).toContain('m_round = tau_slot_m_round != 0u;');
+    expect(callSites(code, 'm_field')).toHaveLength(2);
+    expect(source.entry).not.toContain('clock');
+    // No material: the host's grey surface.
+    expect(source.entry).toContain('tau_hit_color = vec3f(0.6);');
+  });
+
+  it('should thread textures, the clock and the slots through every field call', () => {
+    const program = createFieldProgram({
+      ...ball,
+      code: `${ball.code.replace('fn m_field(p: vec3f)', 'fn m_field(p: vec3f, noise: texture_3d<f32>, noise_sampler: sampler)')}\nvar<private> m_time: f32;\nstruct m_Material { color: vec3f, roughness: f32, metallic: f32 }\nfn m_material(p: vec3f, noise: texture_3d<f32>, noise_sampler: sampler) -> m_Material { return m_Material(vec3f(1.0), 0.5, 0.0); }\nfn m_gradient(p: vec3f, noise: texture_3d<f32>, noise_sampler: sampler) -> vec4f { return vec4f(0.0); }`,
+      entries: { field: 'm_field', material: 'm_material', gradient: 'm_gradient' },
+      textures: [
+        {
+          name: 'noise',
+          dimension: '3d',
+          format: 'r8unorm',
+          size: [2, 2, 2],
+          filter: 'linear',
+          address: 'repeat',
+          texels: new Uint8Array(8),
+        },
+      ],
+      time: { name: 'm_time', default: 0.5, loop: 8 },
+    });
+    const source = createFieldTraceSource(program);
+    const code = `${source.glue}\n${source.entry}`;
+
+    expect(source.textureParameters).toEqual([{ texture: 'tau_texture_0', sampler: 'tau_sampler_0' }]);
+    expect(source.entry).toContain(', clock: f32');
+    expect(source.entry).toContain('m_time = clock;');
+    expect(source.entry).toContain('tau_texture_0: texture_3d<f32>, tau_sampler_0: sampler');
+    for (const name of ['m_field', 'm_material', 'm_gradient', 'tau_taps', 'tau_field_normal']) {
+      for (const call of callSites(code, name)) {
+        expect(call, name).toMatch(/, tau_texture_0, tau_sampler_0$/);
+      }
+    }
+    expect(callSites(code, 'm_field')).toHaveLength(2);
+    expect(callSites(code, 'm_material')).toHaveLength(1);
+    expect(callSites(code, 'm_gradient')).toHaveLength(1);
+  });
+
+  it('should bound the march by the contract step cap and take the slope-corrected step behind a flag', () => {
+    const { entry } = createFieldTraceSource(createFieldProgram(ball));
+
+    expect(entry).toContain('i < min(maxSteps, 1024u)');
+    expect(entry).toContain('if (flags.x > 0.5)');
+  });
+});

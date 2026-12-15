@@ -12,6 +12,7 @@ type SelectorState = {
   messages: MyUIMessage[];
   messagesById: Map<string, MyUIMessage>;
   messageOrder: string[];
+  messageEdits: Record<string, MyUIMessage>;
   latestTaskList: undefined;
   departingMessageId: undefined;
   hostWait: undefined;
@@ -22,6 +23,7 @@ const chatState = (status: SelectorState['status'], messages: MyUIMessage[]): Se
   messages,
   messagesById: new Map(messages.map((m) => [m.id, m])),
   messageOrder: messages.map((m) => m.id),
+  messageEdits: {},
   latestTaskList: undefined,
   departingMessageId: undefined,
   hostWait: undefined,

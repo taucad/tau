@@ -1,5 +1,5 @@
 {
-  "campaign": "2026-11-17 on main 4bb39c3d: seven-model campaign plus the retained-operand fixture run; bench-vise re-pinned on main 6c8deb84 after its example source changed (#2448); memory counts re-pinned on main 9906bb84 after #2503: a rested transient frame publishes nothing (R4) and the agent loop reuses its held build (R1); memory counts re-pinned for all eight models on the live tier (#2522): a rebuilt step writes one store entry instead of two, because a build made with the tier refuses its byte-exact native snapshot (catalogue N7), and the comment-only matrix step runs no model (modelRuns 0) because the scene table answers its unchanged bundle and parameters (R16); reuse-off hashes and counts unchanged by that re-pin (the bundle-output key below moves the reuse-off comment step); matrix comment-step counts re-pinned to 0/0/0 in both arms by keying Replicad builds on the bundle output (R24): a comment-only edit prints the same bundle, so the worker's retained build and its rendered view answer it without running the model (with compute reuse off too, since that retention is in-process), and every hash is unchanged. The memory agent loop's fifth call (content { includeEdges: true }) re-pinned to 0/0/0 by keying view content with its operation defaults applied (s15b): with includeTopology defaulting to true it is the same request as the first call, so the first call's mesh answers it.; reuse-off hashes re-pinned for spur-gearbox, turbofan, bench-vise, six-axis-arm and planetary-gear-system (catalogue N5): partner-less shapes are meshed unplaced as prototypes, so OCCT triangulates some faces with other connectivity (vertex, index and edge counts and bounds equal; counts unchanged); reuse-off matrix and scrub steps of spur-gearbox, gridfinity-box, six-axis-arm and retained-operand gained a `shape` (TAU_cad_topology component kinds and face and edge counts; scene bounds, triangle area and volume) captured on linux-x64 from the same runs that reproduced every pinned hash, with no hash changed. Bytes are compared on `referencePlatform` only: on arm64, V8's transcendental Math differs in the last bits (Tau Brain research/cad-kernel-cross-platform-determinism.md), so other hosts compare the shape: topology exactly, geometry within `shapeTolerance` (1e-6 of the bounding-box diagonal and of area and volume; arm64-equivalent spur-gearbox output measured at most 1.9e-15). Reuse-off hashes re-pinned for every model at the 0.1.0-beta.10 release: the GLB `asset.generator` is `@taucad/geometry-core@<version>`, so the bytes move with the package version; every step token, triangle count and shape is unchanged (linux-x64, Node.js 26.13.1 as in CI; Node.js 22 renders some models with other bytes).",
+  "campaign": "2026-11-17 on main 4bb39c3d: seven-model campaign plus the retained-operand fixture run; bench-vise re-pinned on main 6c8deb84 after its example source changed (#2448); memory counts re-pinned on main 9906bb84 after #2503: a rested transient frame publishes nothing (R4) and the agent loop reuses its held build (R1); memory counts re-pinned for all eight models on the live tier (#2522): a rebuilt step writes one store entry instead of two, because a build made with the tier refuses its byte-exact native snapshot (catalogue N7), and the comment-only matrix step runs no model (modelRuns 0) because the scene table answers its unchanged bundle and parameters (R16); reuse-off hashes and counts unchanged by that re-pin (the bundle-output key below moves the reuse-off comment step); matrix comment-step counts re-pinned to 0/0/0 in both arms by keying Replicad builds on the bundle output (R24): a comment-only edit prints the same bundle, so the worker's retained build and its rendered view answer it without running the model (with compute reuse off too, since that retention is in-process), and every hash is unchanged. The memory agent loop's fifth call (content { includeEdges: true }) re-pinned to 0/0/0 by keying view content with its operation defaults applied (s15b): with includeTopology defaulting to true it is the same request as the first call, so the first call's mesh answers it.; reuse-off hashes re-pinned for spur-gearbox, turbofan, bench-vise, six-axis-arm and planetary-gear-system (catalogue N5): partner-less shapes are meshed unplaced as prototypes, so OCCT triangulates some faces with other connectivity (vertex, index and edge counts and bounds equal; counts unchanged); reuse-off matrix and scrub steps of spur-gearbox, gridfinity-box, six-axis-arm and retained-operand gained a `shape` (TAU_cad_topology component kinds and face and edge counts; scene bounds, triangle area and volume) captured on linux-x64 from the same runs that reproduced every pinned hash, with no hash changed. Bytes are compared on `referencePlatform` only: on arm64, V8's transcendental Math differs in the last bits (Tau Brain research/cad-kernel-cross-platform-determinism.md), so other hosts compare the shape: topology exactly, geometry within `shapeTolerance` (1e-6 of the bounding-box diagonal and of area and volume; arm64-equivalent spur-gearbox output measured at most 1.9e-15). Reuse-off hashes re-pinned for every model at the 0.1.0-beta.10 release: the GLB `asset.generator` is `@taucad/geometry-core@<version>`, so the bytes move with the package version; every step token, triangle count and shape is unchanged (linux-x64, Node.js 26.13.1 as in CI; Node.js 22 renders some models with other bytes). Reuse-off hashes, triangle counts and shapes re-pinned for all eight models when views moved to the `high` tessellation preset (#3708, Tau Brain kernel tessellation ruling R3): every step meshes finer (gridfinity-box base 2,856 to 6,016 triangles, bench-vise 37,760 to 168,600), so mesh area, volume and curved-surface bounds move while topology (component kinds, face and edge counts) and every count are unchanged (linux-x64, Node.js 26.13.1).",
   "host": "Intel(R) Xeon(R) Processor @ 2.30GHz",
   "referencePlatform": "linux-x64",
   "shapeTolerance": {
@@ -12,8 +12,8 @@
         "matrix": [
           {
             "token": "base",
-            "sha256": "55e89c5f8402cd6866616612f05a91d786843fa2aac09c30f83b38d6d5c00b9c",
-            "triangles": 2856,
+            "sha256": "fd7398edc178cd5be1ed94a3abdc0f2e08722428a93b6da781e270224c479083",
+            "triangles": 6016,
             "shape": {
               "topology": [
                 {
@@ -28,15 +28,15 @@
                   -0.041749998927116394, -0.004999999888241291, -0.020749999210238457, 0.041749998927116394,
                   0.024547917768359184, 0.020749999210238457
                 ],
-                "area": 0.019487004388173426,
-                "volume": 2.6718673493698244e-5
+                "area": 0.01948841866567549,
+                "volume": 2.6721067324320252e-5
               }
             }
           },
           {
             "token": "A",
-            "sha256": "d625fbb6823c5524f8ad82243ddccfa874795d3df4ae7528b259b06cf5cb24f0",
-            "triangles": 4008,
+            "sha256": "c97f248061c135beba256c9f1bb497cc8751bef11d1c43e7fdb0c25cf914a30e",
+            "triangles": 7936,
             "shape": {
               "topology": [
                 {
@@ -51,15 +51,15 @@
                   -0.041749998927116394, -0.004999999888241291, -0.020749999210238457, 0.041749998927116394,
                   0.024547917768359184, 0.020749999210238457
                 ],
-                "area": 0.01981331546688713,
-                "volume": 2.6190435772491207e-5
+                "area": 0.019814995007554344,
+                "volume": 2.619110806042382e-5
               }
             }
           },
           {
             "token": "base",
-            "sha256": "55e89c5f8402cd6866616612f05a91d786843fa2aac09c30f83b38d6d5c00b9c",
-            "triangles": 2856,
+            "sha256": "fd7398edc178cd5be1ed94a3abdc0f2e08722428a93b6da781e270224c479083",
+            "triangles": 6016,
             "shape": {
               "topology": [
                 {
@@ -74,15 +74,15 @@
                   -0.041749998927116394, -0.004999999888241291, -0.020749999210238457, 0.041749998927116394,
                   0.024547917768359184, 0.020749999210238457
                 ],
-                "area": 0.019487004388173426,
-                "volume": 2.6718673493698244e-5
+                "area": 0.01948841866567549,
+                "volume": 2.6721067324320252e-5
               }
             }
           },
           {
             "token": "B",
-            "sha256": "3bf1f4f9df16abd60b1a7a2d044d5e5851eb5879867d2e2905bf02bb104d273e",
-            "triangles": 3210,
+            "sha256": "5ac89e922ce50449560a6c6f4e42c7a5738bdcd8356976f44237aa75e5662fa7",
+            "triangles": 6580,
             "shape": {
               "topology": [
                 {
@@ -97,15 +97,15 @@
                   -0.06274999678134918, -0.004999999888241291, -0.020749999210238457, 0.06274999678134918,
                   0.024547917768359184, 0.020749999210238457
                 ],
-                "area": 0.02754942246540773,
-                "volume": 3.8919614430239866e-5
+                "area": 0.02755101529075791,
+                "volume": 3.892408879389918e-5
               }
             }
           },
           {
             "token": "base",
-            "sha256": "55e89c5f8402cd6866616612f05a91d786843fa2aac09c30f83b38d6d5c00b9c",
-            "triangles": 2856,
+            "sha256": "fd7398edc178cd5be1ed94a3abdc0f2e08722428a93b6da781e270224c479083",
+            "triangles": 6016,
             "shape": {
               "topology": [
                 {
@@ -120,15 +120,15 @@
                   -0.041749998927116394, -0.004999999888241291, -0.020749999210238457, 0.041749998927116394,
                   0.024547917768359184, 0.020749999210238457
                 ],
-                "area": 0.019487004388173426,
-                "volume": 2.6718673493698244e-5
+                "area": 0.01948841866567549,
+                "volume": 2.6721067324320252e-5
               }
             }
           },
           {
             "token": "comment",
-            "sha256": "55e89c5f8402cd6866616612f05a91d786843fa2aac09c30f83b38d6d5c00b9c",
-            "triangles": 2856,
+            "sha256": "fd7398edc178cd5be1ed94a3abdc0f2e08722428a93b6da781e270224c479083",
+            "triangles": 6016,
             "shape": {
               "topology": [
                 {
@@ -143,15 +143,15 @@
                   -0.041749998927116394, -0.004999999888241291, -0.020749999210238457, 0.041749998927116394,
                   0.024547917768359184, 0.020749999210238457
                 ],
-                "area": 0.019487004388173426,
-                "volume": 2.6718673493698244e-5
+                "area": 0.01948841866567549,
+                "volume": 2.6721067324320252e-5
               }
             }
           },
           {
             "token": "literal",
-            "sha256": "db48b49538a410338bd474c75b849a0c526eca1fdb6fea022a994220edc1a18a",
-            "triangles": 3048,
+            "sha256": "776fb76a011da9c7ce1632df98d692bbd67f32fe9dd45c2762191866993b387b",
+            "triangles": 6304,
             "shape": {
               "topology": [
                 {
@@ -166,15 +166,15 @@
                   -0.041749998927116394, -0.004999999888241291, -0.020749999210238457, 0.041749998927116394,
                   0.024547917768359184, 0.020749999210238457
                 ],
-                "area": 0.020918453831464366,
-                "volume": 2.9947232126297025e-5
+                "area": 0.020919916336108183,
+                "volume": 2.9950111295514477e-5
               }
             }
           },
           {
             "token": "original",
-            "sha256": "55e89c5f8402cd6866616612f05a91d786843fa2aac09c30f83b38d6d5c00b9c",
-            "triangles": 2856,
+            "sha256": "fd7398edc178cd5be1ed94a3abdc0f2e08722428a93b6da781e270224c479083",
+            "triangles": 6016,
             "shape": {
               "topology": [
                 {
@@ -189,8 +189,8 @@
                   -0.041749998927116394, -0.004999999888241291, -0.020749999210238457, 0.041749998927116394,
                   0.024547917768359184, 0.020749999210238457
                 ],
-                "area": 0.019487004388173426,
-                "volume": 2.6718673493698244e-5
+                "area": 0.01948841866567549,
+                "volume": 2.6721067324320252e-5
               }
             }
           }
@@ -198,7 +198,7 @@
         "scrub": [
           {
             "phase": "open",
-            "sha256": "55e89c5f8402cd6866616612f05a91d786843fa2aac09c30f83b38d6d5c00b9c",
+            "sha256": "fd7398edc178cd5be1ed94a3abdc0f2e08722428a93b6da781e270224c479083",
             "shape": {
               "topology": [
                 {
@@ -213,14 +213,14 @@
                   -0.041749998927116394, -0.004999999888241291, -0.020749999210238457, 0.041749998927116394,
                   0.024547917768359184, 0.020749999210238457
                 ],
-                "area": 0.019487004388173426,
-                "volume": 2.6718673493698244e-5
+                "area": 0.01948841866567549,
+                "volume": 2.6721067324320252e-5
               }
             }
           },
           {
             "phase": "scrub",
-            "sha256": "5f9aa4fa548e4c902d5bdbb7aa4bf0f70d45e17c73ab556eff96be1cdcd5d308",
+            "sha256": "5f6ef62e7ed899fbc90ef5eecbb98fdc5695870dce95b23ef6f5c02dad62ebb1",
             "shape": {
               "topology": [
                 {
@@ -235,14 +235,14 @@
                   -0.041749998927116394, -0.004999999888241291, -0.020749999210238457, 0.041749998927116394,
                   0.024547917768359184, 0.020749999210238457
                 ],
-                "area": 0.020939998102984574,
-                "volume": 3.152619876892049e-5
+                "area": 0.02094144214001063,
+                "volume": 3.1529285574706205e-5
               }
             }
           },
           {
             "phase": "revisit",
-            "sha256": "55e89c5f8402cd6866616612f05a91d786843fa2aac09c30f83b38d6d5c00b9c",
+            "sha256": "fd7398edc178cd5be1ed94a3abdc0f2e08722428a93b6da781e270224c479083",
             "shape": {
               "topology": [
                 {
@@ -257,14 +257,14 @@
                   -0.041749998927116394, -0.004999999888241291, -0.020749999210238457, 0.041749998927116394,
                   0.024547917768359184, 0.020749999210238457
                 ],
-                "area": 0.019487004388173426,
-                "volume": 2.6718673493698244e-5
+                "area": 0.01948841866567549,
+                "volume": 2.6721067324320252e-5
               }
             }
           },
           {
             "phase": "rested-transient",
-            "sha256": "c2a066d6cba44cb748f63d9e45d6ee3588d81ad2c93e6d99320a5a948047a021",
+            "sha256": "816f7a33f4911cf528b504c76d9ae23297ccf42f2679a8a7907a73a2a98ea581",
             "shape": {
               "topology": [
                 {
@@ -279,8 +279,8 @@
                   -0.041749998927116394, -0.004999999888241291, -0.020749999210238457, 0.041749998927116394,
                   0.024547917768359184, 0.020749999210238457
                 ],
-                "area": 0.020887077707289488,
-                "volume": 2.7534684173612195e-5
+                "area": 0.02088856723169336,
+                "volume": 2.7537205784226635e-5
               }
             }
           }
@@ -521,8 +521,8 @@
         "matrix": [
           {
             "token": "base",
-            "sha256": "3d7ac428e81b5ad048a2b141e09bd3d76d1c1e29c6005c8ce2b79f1b5c2540a5",
-            "triangles": 15300,
+            "sha256": "298f92aeccd75ed57c58b6a53cde0f1e10614ad5f6f2d82ccad56444befb86bc",
+            "triangles": 24740,
             "shape": {
               "topology": [
                 {
@@ -645,15 +645,15 @@
                   -0.10999999940395355, -0.02199999988079071, -0.07800000160932541, 0.07000000029802322,
                   0.06599999964237213, 0.07800000160932541
                 ],
-                "area": 0.18039785148806098,
-                "volume": 0.00048631787956241606
+                "area": 0.18043534991729704,
+                "volume": 0.00048651819699816135
               }
             }
           },
           {
             "token": "A",
-            "sha256": "361705b9522b63b4803564b7a220944230f14cf29f67b1490b07ffbc4c6d9ede",
-            "triangles": 15300,
+            "sha256": "f49c2ed5e0d8b36aed3d8f9edd84d8640e591072d15b861a123f8ba070dc8cf0",
+            "triangles": 24740,
             "shape": {
               "topology": [
                 {
@@ -776,15 +776,15 @@
                   -0.10999999940395355, -0.02199999988079071, -0.07800000160932541, 0.07000000029802322,
                   0.06599999964237213, 0.07800000160932541
                 ],
-                "area": 0.18039785250749352,
-                "volume": 0.0004863178805528699
+                "area": 0.18043535073640726,
+                "volume": 0.00048651819692247124
               }
             }
           },
           {
             "token": "base",
-            "sha256": "3d7ac428e81b5ad048a2b141e09bd3d76d1c1e29c6005c8ce2b79f1b5c2540a5",
-            "triangles": 15300,
+            "sha256": "298f92aeccd75ed57c58b6a53cde0f1e10614ad5f6f2d82ccad56444befb86bc",
+            "triangles": 24740,
             "shape": {
               "topology": [
                 {
@@ -907,15 +907,15 @@
                   -0.10999999940395355, -0.02199999988079071, -0.07800000160932541, 0.07000000029802322,
                   0.06599999964237213, 0.07800000160932541
                 ],
-                "area": 0.18039785148806098,
-                "volume": 0.00048631787956241606
+                "area": 0.18043534991729704,
+                "volume": 0.00048651819699816135
               }
             }
           },
           {
             "token": "B",
-            "sha256": "fd8c42cada4ab3059f46baa20c22676e7b06235964830c71f8acda1aa73394c9",
-            "triangles": 15300,
+            "sha256": "dd7b9990f1a9fd6245ef853e57b03038a46c69dfb23e519830d1c3f86e9195b4",
+            "triangles": 24740,
             "shape": {
               "topology": [
                 {
@@ -1038,15 +1038,15 @@
                   -0.10999999940395355, -0.02199999988079071, -0.07800000160932541, 0.07000000029802322,
                   0.06599999964237213, 0.07800000160932541
                 ],
-                "area": 0.18039785162832433,
-                "volume": 0.0004863178797021425
+                "area": 0.18043535005767275,
+                "volume": 0.0004865181971383442
               }
             }
           },
           {
             "token": "base",
-            "sha256": "3d7ac428e81b5ad048a2b141e09bd3d76d1c1e29c6005c8ce2b79f1b5c2540a5",
-            "triangles": 15300,
+            "sha256": "298f92aeccd75ed57c58b6a53cde0f1e10614ad5f6f2d82ccad56444befb86bc",
+            "triangles": 24740,
             "shape": {
               "topology": [
                 {
@@ -1169,15 +1169,15 @@
                   -0.10999999940395355, -0.02199999988079071, -0.07800000160932541, 0.07000000029802322,
                   0.06599999964237213, 0.07800000160932541
                 ],
-                "area": 0.18039785148806098,
-                "volume": 0.00048631787956241606
+                "area": 0.18043534991729704,
+                "volume": 0.00048651819699816135
               }
             }
           },
           {
             "token": "comment",
-            "sha256": "3d7ac428e81b5ad048a2b141e09bd3d76d1c1e29c6005c8ce2b79f1b5c2540a5",
-            "triangles": 15300,
+            "sha256": "298f92aeccd75ed57c58b6a53cde0f1e10614ad5f6f2d82ccad56444befb86bc",
+            "triangles": 24740,
             "shape": {
               "topology": [
                 {
@@ -1300,15 +1300,15 @@
                   -0.10999999940395355, -0.02199999988079071, -0.07800000160932541, 0.07000000029802322,
                   0.06599999964237213, 0.07800000160932541
                 ],
-                "area": 0.18039785148806098,
-                "volume": 0.00048631787956241606
+                "area": 0.18043534991729704,
+                "volume": 0.00048651819699816135
               }
             }
           },
           {
             "token": "literal",
-            "sha256": "669ad92dbf5e15ad65d4558bb5c48f32a1b27e135b32580024a81ea05a6510eb",
-            "triangles": 15300,
+            "sha256": "612f6679694d95b4d7a911127f644a74f0e584e98bd114f8482691d13915ca87",
+            "triangles": 24740,
             "shape": {
               "topology": [
                 {
@@ -1431,15 +1431,15 @@
                   -0.10999999940395355, -0.02199999988079071, -0.07800000160932541, 0.07000000029802322,
                   0.06599999964237213, 0.07800000160932541
                 ],
-                "area": 0.18037421754122396,
-                "volume": 0.00048616337611506126
+                "area": 0.18041171595016192,
+                "volume": 0.0004863636934845734
               }
             }
           },
           {
             "token": "original",
-            "sha256": "3d7ac428e81b5ad048a2b141e09bd3d76d1c1e29c6005c8ce2b79f1b5c2540a5",
-            "triangles": 15300,
+            "sha256": "298f92aeccd75ed57c58b6a53cde0f1e10614ad5f6f2d82ccad56444befb86bc",
+            "triangles": 24740,
             "shape": {
               "topology": [
                 {
@@ -1562,8 +1562,8 @@
                   -0.10999999940395355, -0.02199999988079071, -0.07800000160932541, 0.07000000029802322,
                   0.06599999964237213, 0.07800000160932541
                 ],
-                "area": 0.18039785148806098,
-                "volume": 0.00048631787956241606
+                "area": 0.18043534991729704,
+                "volume": 0.00048651819699816135
               }
             }
           }
@@ -1571,7 +1571,7 @@
         "scrub": [
           {
             "phase": "open",
-            "sha256": "3d7ac428e81b5ad048a2b141e09bd3d76d1c1e29c6005c8ce2b79f1b5c2540a5",
+            "sha256": "298f92aeccd75ed57c58b6a53cde0f1e10614ad5f6f2d82ccad56444befb86bc",
             "shape": {
               "topology": [
                 {
@@ -1694,14 +1694,14 @@
                   -0.10999999940395355, -0.02199999988079071, -0.07800000160932541, 0.07000000029802322,
                   0.06599999964237213, 0.07800000160932541
                 ],
-                "area": 0.18039785148806098,
-                "volume": 0.00048631787956241606
+                "area": 0.18043534991729704,
+                "volume": 0.00048651819699816135
               }
             }
           },
           {
             "phase": "scrub",
-            "sha256": "b80935f7c1fbab65174609cfbe50e39837b28e43b3f0aa4503484d95011c1a59",
+            "sha256": "ae31e29641b9e983cac9687f19aa29369a85f1c747c1475393e6aa5ad9545fb3",
             "shape": {
               "topology": [
                 {
@@ -1824,14 +1824,14 @@
                   -0.10999999940395355, -0.02199999988079071, -0.07800000160932541, 0.07000000029802322,
                   0.06599999964237213, 0.07800000160932541
                 ],
-                "area": 0.18039785310946937,
-                "volume": 0.00048631787814782095
+                "area": 0.18043535113045994,
+                "volume": 0.0004865181965855026
               }
             }
           },
           {
             "phase": "revisit",
-            "sha256": "3d7ac428e81b5ad048a2b141e09bd3d76d1c1e29c6005c8ce2b79f1b5c2540a5",
+            "sha256": "298f92aeccd75ed57c58b6a53cde0f1e10614ad5f6f2d82ccad56444befb86bc",
             "shape": {
               "topology": [
                 {
@@ -1954,14 +1954,14 @@
                   -0.10999999940395355, -0.02199999988079071, -0.07800000160932541, 0.07000000029802322,
                   0.06599999964237213, 0.07800000160932541
                 ],
-                "area": 0.18039785148806098,
-                "volume": 0.00048631787956241606
+                "area": 0.18043534991729704,
+                "volume": 0.00048651819699816135
               }
             }
           },
           {
             "phase": "rested-transient",
-            "sha256": "e22bf5fd653102526ca0f7d587cb17a8ace1e8bd631e0f4ff1fb1594413a6cd8",
+            "sha256": "2c37d424d09a4db748b92f06c3fcc91208f65c68bd781fb9286b85b579e15d4e",
             "shape": {
               "topology": [
                 {
@@ -2084,8 +2084,8 @@
                   -0.10999999940395355, -0.02199999988079071, -0.07800000160932541, 0.07000000029802322,
                   0.06599999964237213, 0.07800000160932541
                 ],
-                "area": 0.18039785291370747,
-                "volume": 0.00048631788050305144
+                "area": 0.180435351114198,
+                "volume": 0.00048651819710623473
               }
             }
           }
@@ -2326,8 +2326,8 @@
         "matrix": [
           {
             "token": "base",
-            "sha256": "94433850db349a0ad4abf1251931e6a4e557a1e85f98a22a13689038a820bb70",
-            "triangles": 5036,
+            "sha256": "cd369a723395c4d4d22518babd8420457e58c6e84e2127374e4f2208f32faa62",
+            "triangles": 8750,
             "shape": {
               "topology": [
                 {
@@ -2393,18 +2393,18 @@
               ],
               "geometry": {
                 "bounds": [
-                  -0.10979136824607849, 0, -0.12600000202655792, 0.41100001335144043, 0.6200000047683716,
+                  -0.10999999940395355, 0, -0.12600000202655792, 0.41100001335144043, 0.61994868516922,
                   0.10994783043861389
                 ],
-                "area": 0.6194315925547482,
-                "volume": 0.006995384529613986
+                "area": 0.6200713133814857,
+                "volume": 0.007009442006395579
               }
             }
           },
           {
             "token": "A",
-            "sha256": "df399a41d9d859598961df95506b44693818720db60137341260ae64c93910ee",
-            "triangles": 5022,
+            "sha256": "67de4419f169b7a47adb21723af999130edba94661b898c191892160df6c99be",
+            "triangles": 8666,
             "shape": {
               "topology": [
                 {
@@ -2470,18 +2470,18 @@
               ],
               "geometry": {
                 "bounds": [
-                  -0.10999999940395355, 0, -0.12600000202655792, 0.4853995144367218, 0.6031139492988586,
-                  0.10978294163942337
+                  -0.10999999940395355, 0, -0.12600000202655792, 0.4853995144367218, 0.6030895113945007,
+                  0.10999999940395355
                 ],
-                "area": 0.6194151908891555,
-                "volume": 0.006994884924219398
+                "area": 0.6200616930503632,
+                "volume": 0.0070091492797131946
               }
             }
           },
           {
             "token": "base",
-            "sha256": "94433850db349a0ad4abf1251931e6a4e557a1e85f98a22a13689038a820bb70",
-            "triangles": 5036,
+            "sha256": "cd369a723395c4d4d22518babd8420457e58c6e84e2127374e4f2208f32faa62",
+            "triangles": 8750,
             "shape": {
               "topology": [
                 {
@@ -2547,18 +2547,18 @@
               ],
               "geometry": {
                 "bounds": [
-                  -0.10979136824607849, 0, -0.12600000202655792, 0.41100001335144043, 0.6200000047683716,
+                  -0.10999999940395355, 0, -0.12600000202655792, 0.41100001335144043, 0.61994868516922,
                   0.10994783043861389
                 ],
-                "area": 0.6194315925547482,
-                "volume": 0.006995384529613986
+                "area": 0.6200713133814857,
+                "volume": 0.007009442006395579
               }
             }
           },
           {
             "token": "B",
-            "sha256": "2fcd7b2a9346756f2da41810876fb2b482244accbe1f8068b276b8d3785f12c7",
-            "triangles": 5028,
+            "sha256": "e517c4937560ef7d41720f586c53f7eace6cf2aa5ca996a37e9bf1181493c8cd",
+            "triangles": 8696,
             "shape": {
               "topology": [
                 {
@@ -2624,18 +2624,18 @@
               ],
               "geometry": {
                 "bounds": [
-                  -0.10999999940395355, 0, -0.12600000202655792, 0.4309999942779541, 0.6399999856948853,
-                  0.10978294163942337
+                  -0.10999999940395355, 0, -0.12600000202655792, 0.4309999942779541, 0.6399867534637451,
+                  0.10999999940395355
                 ],
-                "area": 0.6304486609188404,
-                "volume": 0.007087260619018821
+                "area": 0.6310951257673332,
+                "volume": 0.007101589217919304
               }
             }
           },
           {
             "token": "base",
-            "sha256": "94433850db349a0ad4abf1251931e6a4e557a1e85f98a22a13689038a820bb70",
-            "triangles": 5036,
+            "sha256": "cd369a723395c4d4d22518babd8420457e58c6e84e2127374e4f2208f32faa62",
+            "triangles": 8750,
             "shape": {
               "topology": [
                 {
@@ -2701,18 +2701,18 @@
               ],
               "geometry": {
                 "bounds": [
-                  -0.10979136824607849, 0, -0.12600000202655792, 0.41100001335144043, 0.6200000047683716,
+                  -0.10999999940395355, 0, -0.12600000202655792, 0.41100001335144043, 0.61994868516922,
                   0.10994783043861389
                 ],
-                "area": 0.6194315925547482,
-                "volume": 0.006995384529613986
+                "area": 0.6200713133814857,
+                "volume": 0.007009442006395579
               }
             }
           },
           {
             "token": "comment",
-            "sha256": "94433850db349a0ad4abf1251931e6a4e557a1e85f98a22a13689038a820bb70",
-            "triangles": 5036,
+            "sha256": "cd369a723395c4d4d22518babd8420457e58c6e84e2127374e4f2208f32faa62",
+            "triangles": 8750,
             "shape": {
               "topology": [
                 {
@@ -2778,18 +2778,18 @@
               ],
               "geometry": {
                 "bounds": [
-                  -0.10979136824607849, 0, -0.12600000202655792, 0.41100001335144043, 0.6200000047683716,
+                  -0.10999999940395355, 0, -0.12600000202655792, 0.41100001335144043, 0.61994868516922,
                   0.10994783043861389
                 ],
-                "area": 0.6194315925547482,
-                "volume": 0.006995384529613986
+                "area": 0.6200713133814857,
+                "volume": 0.007009442006395579
               }
             }
           },
           {
             "token": "literal",
-            "sha256": "f38b1218010c8307e775ed7dc2e3561bc01b1aa2c4500531ac2c3688d97dc847",
-            "triangles": 5034,
+            "sha256": "65fbd6066c570a4df79073c2d2373e74aba36aaaaed062fc58bf65696819e1df",
+            "triangles": 8700,
             "shape": {
               "topology": [
                 {
@@ -2855,18 +2855,18 @@
               ],
               "geometry": {
                 "bounds": [
-                  -0.10979136824607849, 0, -0.12600000202655792, 0.41100001335144043, 0.6399999856948853,
-                  0.10994783043861389
+                  -0.10994679480791092, 0, -0.12600000202655792, 0.41100001335144043, 0.6399867534637451,
+                  0.10998669266700745
                 ],
-                "area": 0.6286294793732667,
-                "volume": 0.007071082652030025
+                "area": 0.6292676633311405,
+                "volume": 0.007085292995780037
               }
             }
           },
           {
             "token": "original",
-            "sha256": "94433850db349a0ad4abf1251931e6a4e557a1e85f98a22a13689038a820bb70",
-            "triangles": 5036,
+            "sha256": "cd369a723395c4d4d22518babd8420457e58c6e84e2127374e4f2208f32faa62",
+            "triangles": 8750,
             "shape": {
               "topology": [
                 {
@@ -2932,11 +2932,11 @@
               ],
               "geometry": {
                 "bounds": [
-                  -0.10979136824607849, 0, -0.12600000202655792, 0.41100001335144043, 0.6200000047683716,
+                  -0.10999999940395355, 0, -0.12600000202655792, 0.41100001335144043, 0.61994868516922,
                   0.10994783043861389
                 ],
-                "area": 0.6194315925547482,
-                "volume": 0.006995384529613986
+                "area": 0.6200713133814857,
+                "volume": 0.007009442006395579
               }
             }
           }
@@ -2944,7 +2944,7 @@
         "scrub": [
           {
             "phase": "open",
-            "sha256": "94433850db349a0ad4abf1251931e6a4e557a1e85f98a22a13689038a820bb70",
+            "sha256": "cd369a723395c4d4d22518babd8420457e58c6e84e2127374e4f2208f32faa62",
             "shape": {
               "topology": [
                 {
@@ -3010,17 +3010,17 @@
               ],
               "geometry": {
                 "bounds": [
-                  -0.10979136824607849, 0, -0.12600000202655792, 0.41100001335144043, 0.6200000047683716,
+                  -0.10999999940395355, 0, -0.12600000202655792, 0.41100001335144043, 0.61994868516922,
                   0.10994783043861389
                 ],
-                "area": 0.6194315925547482,
-                "volume": 0.006995384529613986
+                "area": 0.6200713133814857,
+                "volume": 0.007009442006395579
               }
             }
           },
           {
             "phase": "scrub",
-            "sha256": "a705579117f7fff9866866c0744c35b0078c2a6f6c34fd41b82f07b28673dc6a",
+            "sha256": "15e93b26357cd0aa583080021c205e797750d5b7f4f75dfbbc537a90405deb91",
             "shape": {
               "topology": [
                 {
@@ -3086,17 +3086,17 @@
               ],
               "geometry": {
                 "bounds": [
-                  -0.10999999940395355, 0, -0.12600000202655792, 0.5009364485740662, 0.5824871063232422,
-                  0.10978294163942337
+                  -0.10999999940395355, 0, -0.12600000202655792, 0.5009364485740662, 0.5824642777442932,
+                  0.10999999940395355
                 ],
-                "area": 0.6194210009660932,
-                "volume": 0.006995033587224521
+                "area": 0.6200652267150326,
+                "volume": 0.007009206022339245
               }
             }
           },
           {
             "phase": "revisit",
-            "sha256": "94433850db349a0ad4abf1251931e6a4e557a1e85f98a22a13689038a820bb70",
+            "sha256": "cd369a723395c4d4d22518babd8420457e58c6e84e2127374e4f2208f32faa62",
             "shape": {
               "topology": [
                 {
@@ -3162,17 +3162,17 @@
               ],
               "geometry": {
                 "bounds": [
-                  -0.10979136824607849, 0, -0.12600000202655792, 0.41100001335144043, 0.6200000047683716,
+                  -0.10999999940395355, 0, -0.12600000202655792, 0.41100001335144043, 0.61994868516922,
                   0.10994783043861389
                 ],
-                "area": 0.6194315925547482,
-                "volume": 0.006995384529613986
+                "area": 0.6200713133814857,
+                "volume": 0.007009442006395579
               }
             }
           },
           {
             "phase": "rested-transient",
-            "sha256": "9e74d1eeac1467696e9390ea18eca44a113fedc002296787374535d143470edf",
+            "sha256": "e639064219cfcbd71e7e7722798329c494cc5deef9b4b705bfce956ab3026cbb",
             "shape": {
               "topology": [
                 {
@@ -3238,11 +3238,11 @@
               ],
               "geometry": {
                 "bounds": [
-                  -0.10979136824607849, 0, -0.12600000202655792, 0.43471118807792664, 0.6187822818756104,
-                  0.10994783043861389
+                  -0.10994679480791092, 0, -0.12600000202655792, 0.43471118807792664, 0.6189324855804443,
+                  0.10998669266700745
                 ],
-                "area": 0.619428905164552,
-                "volume": 0.006995080375149943
+                "area": 0.6200668630517754,
+                "volume": 0.007009326855558611
               }
             }
           }
@@ -3483,61 +3483,61 @@
         "matrix": [
           {
             "token": "base",
-            "sha256": "3e1cde22581183a33b7dcc317a54177d5d1a9a878c514efae74ad77aa007e46f",
-            "triangles": 16148
+            "sha256": "de4d15b272c834392caaead9233caff237ea03167824fd199626828b84ea473b",
+            "triangles": 38328
           },
           {
             "token": "A",
-            "sha256": "22c8956b140e01b3a101afc700c53eb00fe086ce5dec711b3a277c83c3a1b000",
-            "triangles": 16312
+            "sha256": "5a9fde6616ea5d128ed33129e404063ef011e4a6a0cca5dd9f3c0cdb7e47bfa5",
+            "triangles": 42278
           },
           {
             "token": "base",
-            "sha256": "3e1cde22581183a33b7dcc317a54177d5d1a9a878c514efae74ad77aa007e46f",
-            "triangles": 16148
+            "sha256": "de4d15b272c834392caaead9233caff237ea03167824fd199626828b84ea473b",
+            "triangles": 38328
           },
           {
             "token": "B",
-            "sha256": "a611b1fce8d4fadf8b8423972f881cfcf53ef3f7f2f6561b4e35c02315b6dbcb",
-            "triangles": 15886
+            "sha256": "984308ddcb374d79970195d9a47997d72d50d875a40735e2820a22020d5f6a4b",
+            "triangles": 37506
           },
           {
             "token": "base",
-            "sha256": "3e1cde22581183a33b7dcc317a54177d5d1a9a878c514efae74ad77aa007e46f",
-            "triangles": 16148
+            "sha256": "de4d15b272c834392caaead9233caff237ea03167824fd199626828b84ea473b",
+            "triangles": 38328
           },
           {
             "token": "comment",
-            "sha256": "3e1cde22581183a33b7dcc317a54177d5d1a9a878c514efae74ad77aa007e46f",
-            "triangles": 16148
+            "sha256": "de4d15b272c834392caaead9233caff237ea03167824fd199626828b84ea473b",
+            "triangles": 38328
           },
           {
             "token": "literal",
-            "sha256": "0e296e63fc256f1a98ded499742bad548db9d062636c79d84082df2031a01f50",
-            "triangles": 15970
+            "sha256": "1776dc26b3e7c6ab45e3ec8c4f58f2104fffd1d76e02ce223081adbb91fb9205",
+            "triangles": 38814
           },
           {
             "token": "original",
-            "sha256": "3e1cde22581183a33b7dcc317a54177d5d1a9a878c514efae74ad77aa007e46f",
-            "triangles": 16148
+            "sha256": "de4d15b272c834392caaead9233caff237ea03167824fd199626828b84ea473b",
+            "triangles": 38328
           }
         ],
         "scrub": [
           {
             "phase": "open",
-            "sha256": "3e1cde22581183a33b7dcc317a54177d5d1a9a878c514efae74ad77aa007e46f"
+            "sha256": "de4d15b272c834392caaead9233caff237ea03167824fd199626828b84ea473b"
           },
           {
             "phase": "scrub",
-            "sha256": "02dff26d3ce586c9353696ae67e554bfbbc62cd8757db33c7740ae0f9b42c7e4"
+            "sha256": "6ce5ec1459ad47e89e7bf187ff48a7efa45f7a555df9d3077d14830bda08e4f1"
           },
           {
             "phase": "revisit",
-            "sha256": "3e1cde22581183a33b7dcc317a54177d5d1a9a878c514efae74ad77aa007e46f"
+            "sha256": "de4d15b272c834392caaead9233caff237ea03167824fd199626828b84ea473b"
           },
           {
             "phase": "rested-transient",
-            "sha256": "bbd96c8d1c7d152b961b835592c9f72d036730da39a85ba220098df592c17fe2"
+            "sha256": "8d36bc2023330113efc19ab5cd9a3b110c9519f8c4836b0e61eec3f7b84b6f12"
           }
         ]
       },
@@ -3776,61 +3776,61 @@
         "matrix": [
           {
             "token": "base",
-            "sha256": "7c61215ed1df006476809e8171ceb9f0b0c93cb3d7dd04d45da60d9595c9c9ce",
-            "triangles": 125986
+            "sha256": "9f13736ae764419426e46e02d3c25fd1dc5f0a9b6cf5fdb3da7d10806dfbe267",
+            "triangles": 197904
           },
           {
             "token": "A",
-            "sha256": "54f4bd0a5a4380b76111e3bef234d0edc8e2a88d70f1e6a45d411f77114cb005",
-            "triangles": 126010
+            "sha256": "8b8ea1b40d0a688a753d49ecb20d233ad95c7a209e1bcdca9992ee843639693d",
+            "triangles": 197928
           },
           {
             "token": "base",
-            "sha256": "7c61215ed1df006476809e8171ceb9f0b0c93cb3d7dd04d45da60d9595c9c9ce",
-            "triangles": 125986
+            "sha256": "9f13736ae764419426e46e02d3c25fd1dc5f0a9b6cf5fdb3da7d10806dfbe267",
+            "triangles": 197904
           },
           {
             "token": "B",
-            "sha256": "abbd2a0a9278444849d4cf096c047dde8ea214613f306d089ac4ccf95a75b006",
-            "triangles": 125986
+            "sha256": "696460b94d015cda79275fb08734742b7270136d2a1018f597614d4ee977ae97",
+            "triangles": 197904
           },
           {
             "token": "base",
-            "sha256": "7c61215ed1df006476809e8171ceb9f0b0c93cb3d7dd04d45da60d9595c9c9ce",
-            "triangles": 125986
+            "sha256": "9f13736ae764419426e46e02d3c25fd1dc5f0a9b6cf5fdb3da7d10806dfbe267",
+            "triangles": 197904
           },
           {
             "token": "comment",
-            "sha256": "7c61215ed1df006476809e8171ceb9f0b0c93cb3d7dd04d45da60d9595c9c9ce",
-            "triangles": 125986
+            "sha256": "9f13736ae764419426e46e02d3c25fd1dc5f0a9b6cf5fdb3da7d10806dfbe267",
+            "triangles": 197904
           },
           {
             "token": "literal",
-            "sha256": "b70db13f89b854af09e60fa3f34b3d22e1ef5528b7772653fd112f275e39606f",
-            "triangles": 125986
+            "sha256": "fd1b4ffc04ab9b93d6d7d1591406198e41095e268be585b9f43f16db7be0c9c5",
+            "triangles": 197904
           },
           {
             "token": "original",
-            "sha256": "7c61215ed1df006476809e8171ceb9f0b0c93cb3d7dd04d45da60d9595c9c9ce",
-            "triangles": 125986
+            "sha256": "9f13736ae764419426e46e02d3c25fd1dc5f0a9b6cf5fdb3da7d10806dfbe267",
+            "triangles": 197904
           }
         ],
         "scrub": [
           {
             "phase": "open",
-            "sha256": "7c61215ed1df006476809e8171ceb9f0b0c93cb3d7dd04d45da60d9595c9c9ce"
+            "sha256": "9f13736ae764419426e46e02d3c25fd1dc5f0a9b6cf5fdb3da7d10806dfbe267"
           },
           {
             "phase": "scrub",
-            "sha256": "0ae661ad5458209d502e8a0fffb6a87715cce468ee4713c2fe27718cd40437a2"
+            "sha256": "85191eec17963b68385fb1f4d48d0c4845e4757cb25a85903f1089d476d2cc7f"
           },
           {
             "phase": "revisit",
-            "sha256": "7c61215ed1df006476809e8171ceb9f0b0c93cb3d7dd04d45da60d9595c9c9ce"
+            "sha256": "9f13736ae764419426e46e02d3c25fd1dc5f0a9b6cf5fdb3da7d10806dfbe267"
           },
           {
             "phase": "rested-transient",
-            "sha256": "cbd3de75819eed98beb6567e6a74e14f2d104588eb08b1f7cb918a77888a8de1"
+            "sha256": "e8bc4a0f375782638458c836eb298cd9b8f2d5f89b01ac27cbf1e76eda373e98"
           }
         ]
       },
@@ -4069,61 +4069,61 @@
         "matrix": [
           {
             "token": "base",
-            "sha256": "fdb56b042036fc1efb3da531144549604adc84534dcdffa511ee39ff246110a4",
-            "triangles": 37760
+            "sha256": "36dc24f5ca87d2fff099d1e151136098d0124a1a0b2ee91226b8cb347bc18d64",
+            "triangles": 168600
           },
           {
             "token": "A",
-            "sha256": "ef328c9ac48fc9fed858e82b13656f9cbd683e969889dcd9a43dfc4075348752",
-            "triangles": 37404
+            "sha256": "16ca757b581e6d6c025aa14c9cb6294df83cd55befd98e6c88b29df0464cf482",
+            "triangles": 158810
           },
           {
             "token": "base",
-            "sha256": "fdb56b042036fc1efb3da531144549604adc84534dcdffa511ee39ff246110a4",
-            "triangles": 37760
+            "sha256": "36dc24f5ca87d2fff099d1e151136098d0124a1a0b2ee91226b8cb347bc18d64",
+            "triangles": 168600
           },
           {
             "token": "B",
-            "sha256": "c921e08ae2ce230b2616fb1ae52e1f9b006a1eb56b9d7f11475ad3998f80ddcd",
-            "triangles": 37884
+            "sha256": "92b509ad288f868776fb99dfda6033f2adbf349c17b7b3ac255e36406994efe4",
+            "triangles": 168680
           },
           {
             "token": "base",
-            "sha256": "fdb56b042036fc1efb3da531144549604adc84534dcdffa511ee39ff246110a4",
-            "triangles": 37760
+            "sha256": "36dc24f5ca87d2fff099d1e151136098d0124a1a0b2ee91226b8cb347bc18d64",
+            "triangles": 168600
           },
           {
             "token": "comment",
-            "sha256": "fdb56b042036fc1efb3da531144549604adc84534dcdffa511ee39ff246110a4",
-            "triangles": 37760
+            "sha256": "36dc24f5ca87d2fff099d1e151136098d0124a1a0b2ee91226b8cb347bc18d64",
+            "triangles": 168600
           },
           {
             "token": "literal",
-            "sha256": "cf2a1570dc6d9da3038ad3a7f1f56360900b47409235073cd7497c4b0897a3f5",
-            "triangles": 37760
+            "sha256": "2df424a7b180a37166ae9fb515efac201b7a8df6fb06b4a864a6750a91c0e519",
+            "triangles": 168600
           },
           {
             "token": "original",
-            "sha256": "fdb56b042036fc1efb3da531144549604adc84534dcdffa511ee39ff246110a4",
-            "triangles": 37760
+            "sha256": "36dc24f5ca87d2fff099d1e151136098d0124a1a0b2ee91226b8cb347bc18d64",
+            "triangles": 168600
           }
         ],
         "scrub": [
           {
             "phase": "open",
-            "sha256": "fdb56b042036fc1efb3da531144549604adc84534dcdffa511ee39ff246110a4"
+            "sha256": "36dc24f5ca87d2fff099d1e151136098d0124a1a0b2ee91226b8cb347bc18d64"
           },
           {
             "phase": "scrub",
-            "sha256": "d00350c029b5b76bbc32afd1d53d1ca2ba3af820862f444332dfde9d62f70d16"
+            "sha256": "bb2ad6b731804a1251806046eb0bf359c47d65599f923f72e3da0426da694bfe"
           },
           {
             "phase": "revisit",
-            "sha256": "fdb56b042036fc1efb3da531144549604adc84534dcdffa511ee39ff246110a4"
+            "sha256": "36dc24f5ca87d2fff099d1e151136098d0124a1a0b2ee91226b8cb347bc18d64"
           },
           {
             "phase": "rested-transient",
-            "sha256": "95d0e1e2fcea8f10a5c5a343a6315b197ab2a00d50a97356b041e8347fa82114"
+            "sha256": "08dff6ad8d936ab00731fda366355a6f55c5bd2efbedc2ccef8e94bdaeb02e7d"
           }
         ]
       },
@@ -4361,61 +4361,61 @@
         "matrix": [
           {
             "token": "base",
-            "sha256": "74192e98ee78ad510d9bbfa89d6a02456acc870843c43c9705a77064cafb6d0a",
-            "triangles": 71046
+            "sha256": "299fb0abc3acadca9817544cecb69fdb5423f6185d0c850b6a2fdcfe658aaa8b",
+            "triangles": 136798
           },
           {
             "token": "A",
-            "sha256": "b3921dbcc2c4253c37622513884e091c2effc77682628020b5e1b85bf63cc8ed",
-            "triangles": 71046
+            "sha256": "f18ca7f514643854550b12b588e28d729671f59ff28a56ecb536c1e007d960f1",
+            "triangles": 136798
           },
           {
             "token": "base",
-            "sha256": "74192e98ee78ad510d9bbfa89d6a02456acc870843c43c9705a77064cafb6d0a",
-            "triangles": 71046
+            "sha256": "299fb0abc3acadca9817544cecb69fdb5423f6185d0c850b6a2fdcfe658aaa8b",
+            "triangles": 136798
           },
           {
             "token": "B",
-            "sha256": "c2e0197a4634d241619802732c28452005ed8ceffcee5c3d70c1aace99297f06",
-            "triangles": 71048
+            "sha256": "3d65cf967e91ea4c32b1e615ac8b7f64261902b471a962f5f7dc362c07e68f71",
+            "triangles": 136736
           },
           {
             "token": "base",
-            "sha256": "74192e98ee78ad510d9bbfa89d6a02456acc870843c43c9705a77064cafb6d0a",
-            "triangles": 71046
+            "sha256": "299fb0abc3acadca9817544cecb69fdb5423f6185d0c850b6a2fdcfe658aaa8b",
+            "triangles": 136798
           },
           {
             "token": "comment",
-            "sha256": "74192e98ee78ad510d9bbfa89d6a02456acc870843c43c9705a77064cafb6d0a",
-            "triangles": 71046
+            "sha256": "299fb0abc3acadca9817544cecb69fdb5423f6185d0c850b6a2fdcfe658aaa8b",
+            "triangles": 136798
           },
           {
             "token": "literal",
-            "sha256": "5e2e25b58faf9a98c198a6be4b1ce80a853b3412104a2bdd4300428c2c41a5aa",
-            "triangles": 71046
+            "sha256": "24630d79efe370b5134448433601c2381e26680766ff02557506e3a84b2c6a16",
+            "triangles": 136798
           },
           {
             "token": "original",
-            "sha256": "74192e98ee78ad510d9bbfa89d6a02456acc870843c43c9705a77064cafb6d0a",
-            "triangles": 71046
+            "sha256": "299fb0abc3acadca9817544cecb69fdb5423f6185d0c850b6a2fdcfe658aaa8b",
+            "triangles": 136798
           }
         ],
         "scrub": [
           {
             "phase": "open",
-            "sha256": "74192e98ee78ad510d9bbfa89d6a02456acc870843c43c9705a77064cafb6d0a"
+            "sha256": "299fb0abc3acadca9817544cecb69fdb5423f6185d0c850b6a2fdcfe658aaa8b"
           },
           {
             "phase": "scrub",
-            "sha256": "94ab4fd47d047ccd725992ab3236842019b0eecabe60bd6ff87cd064191fbc85"
+            "sha256": "c74eb70593172139adb3ede9adec0a702cbd3b26af2ad1febe5b245d95d00ec2"
           },
           {
             "phase": "revisit",
-            "sha256": "74192e98ee78ad510d9bbfa89d6a02456acc870843c43c9705a77064cafb6d0a"
+            "sha256": "299fb0abc3acadca9817544cecb69fdb5423f6185d0c850b6a2fdcfe658aaa8b"
           },
           {
             "phase": "rested-transient",
-            "sha256": "73307210009cf42559ec4d93743e51b6f31b5621e1c9f4ec93032d082a52b95e"
+            "sha256": "26d63e50a56808d008e6ff6ec53e0c23b0456ca1688b95bf0f3ed656b9ef01d8"
           }
         ]
       },
@@ -4654,8 +4654,8 @@
         "matrix": [
           {
             "token": "base",
-            "sha256": "5c7aab0ac772aaec726657aa4f34fdfd85145aa8299d2055c43253f4403f8403",
-            "triangles": 748,
+            "sha256": "edeb9ccb44d4a1a00b1ff15e473f2604ce9ac7f1ebfe7a0a196f8142f7017054",
+            "triangles": 1284,
             "shape": {
               "topology": [
                 {
@@ -4682,15 +4682,15 @@
                   -0.029999999329447746, -0.004999999888241291, -0.019999999552965164, 0.06300000101327896,
                   0.029999999329447746, 0.019999999552965164
                 ],
-                "area": 0.014900472959578167,
-                "volume": 4.715606682482499e-5
+                "area": 0.014900471395276041,
+                "volume": 4.715249833121546e-5
               }
             }
           },
           {
             "token": "A",
-            "sha256": "840927cd46496e1b27f16a55dfd03b23aee02e2793372e5e9b600bed5ef25ae0",
-            "triangles": 772,
+            "sha256": "47e93abe8f8b334eb8c65b7c1624252d63dcd9db427c9dcc5f3e851dbce66d9b",
+            "triangles": 1364,
             "shape": {
               "topology": [
                 {
@@ -4717,15 +4717,15 @@
                   -0.029999999329447746, -0.004999999888241291, -0.019999999552965164, 0.06300000101327896,
                   0.029999999329447746, 0.019999999552965164
                 ],
-                "area": 0.014800993076840305,
-                "volume": 4.54026816022879e-5
+                "area": 0.014800167222440637,
+                "volume": 4.5394353694485016e-5
               }
             }
           },
           {
             "token": "base",
-            "sha256": "5c7aab0ac772aaec726657aa4f34fdfd85145aa8299d2055c43253f4403f8403",
-            "triangles": 748,
+            "sha256": "edeb9ccb44d4a1a00b1ff15e473f2604ce9ac7f1ebfe7a0a196f8142f7017054",
+            "triangles": 1284,
             "shape": {
               "topology": [
                 {
@@ -4752,15 +4752,15 @@
                   -0.029999999329447746, -0.004999999888241291, -0.019999999552965164, 0.06300000101327896,
                   0.029999999329447746, 0.019999999552965164
                 ],
-                "area": 0.014900472959578167,
-                "volume": 4.715606682482499e-5
+                "area": 0.014900471395276041,
+                "volume": 4.715249833121546e-5
               }
             }
           },
           {
             "token": "B",
-            "sha256": "9bde25117c1541adf2f510775a6e36396a002ce5a172914dd3aaa876926c01f6",
-            "triangles": 748,
+            "sha256": "5a9e5806d3cfdb3cac2a8dc7a748adaf35aa7319d8a538e6c7bc01930d265b10",
+            "triangles": 1284,
             "shape": {
               "topology": [
                 {
@@ -4787,15 +4787,15 @@
                   -0.029999999329447746, -0.004999999888241291, -0.019999999552965164, 0.06300000101327896,
                   0.029999999329447746, 0.019999999552965164
                 ],
-                "area": 0.014900472958482876,
-                "volume": 4.715606679133007e-5
+                "area": 0.014900471394876819,
+                "volume": 4.7152498319173156e-5
               }
             }
           },
           {
             "token": "base",
-            "sha256": "5c7aab0ac772aaec726657aa4f34fdfd85145aa8299d2055c43253f4403f8403",
-            "triangles": 748,
+            "sha256": "edeb9ccb44d4a1a00b1ff15e473f2604ce9ac7f1ebfe7a0a196f8142f7017054",
+            "triangles": 1284,
             "shape": {
               "topology": [
                 {
@@ -4822,15 +4822,15 @@
                   -0.029999999329447746, -0.004999999888241291, -0.019999999552965164, 0.06300000101327896,
                   0.029999999329447746, 0.019999999552965164
                 ],
-                "area": 0.014900472959578167,
-                "volume": 4.715606682482499e-5
+                "area": 0.014900471395276041,
+                "volume": 4.715249833121546e-5
               }
             }
           },
           {
             "token": "comment",
-            "sha256": "5c7aab0ac772aaec726657aa4f34fdfd85145aa8299d2055c43253f4403f8403",
-            "triangles": 748,
+            "sha256": "edeb9ccb44d4a1a00b1ff15e473f2604ce9ac7f1ebfe7a0a196f8142f7017054",
+            "triangles": 1284,
             "shape": {
               "topology": [
                 {
@@ -4857,15 +4857,15 @@
                   -0.029999999329447746, -0.004999999888241291, -0.019999999552965164, 0.06300000101327896,
                   0.029999999329447746, 0.019999999552965164
                 ],
-                "area": 0.014900472959578167,
-                "volume": 4.715606682482499e-5
+                "area": 0.014900471395276041,
+                "volume": 4.715249833121546e-5
               }
             }
           },
           {
             "token": "literal",
-            "sha256": "7897428c6fee2d462feb8115c2c893141776a76b6be9537ebb358fa7a76e3af2",
-            "triangles": 748,
+            "sha256": "c6d46e775988e10024128b1980593b85bd5c3265cf435001cf3ad597402fc011",
+            "triangles": 1284,
             "shape": {
               "topology": [
                 {
@@ -4892,15 +4892,15 @@
                   -0.029999999329447746, -0.004999999888241291, -0.02199999988079071, 0.06300000101327896,
                   0.029999999329447746, 0.02199999988079071
                 ],
-                "area": 0.016020473118126523,
-                "volume": 5.195606739702954e-5
+                "area": 0.016020471553824366,
+                "volume": 5.1952498903419994e-5
               }
             }
           },
           {
             "token": "original",
-            "sha256": "5c7aab0ac772aaec726657aa4f34fdfd85145aa8299d2055c43253f4403f8403",
-            "triangles": 748,
+            "sha256": "edeb9ccb44d4a1a00b1ff15e473f2604ce9ac7f1ebfe7a0a196f8142f7017054",
+            "triangles": 1284,
             "shape": {
               "topology": [
                 {
@@ -4927,8 +4927,8 @@
                   -0.029999999329447746, -0.004999999888241291, -0.019999999552965164, 0.06300000101327896,
                   0.029999999329447746, 0.019999999552965164
                 ],
-                "area": 0.014900472959578167,
-                "volume": 4.715606682482499e-5
+                "area": 0.014900471395276041,
+                "volume": 4.715249833121546e-5
               }
             }
           }
@@ -4936,7 +4936,7 @@
         "scrub": [
           {
             "phase": "open",
-            "sha256": "5c7aab0ac772aaec726657aa4f34fdfd85145aa8299d2055c43253f4403f8403",
+            "sha256": "edeb9ccb44d4a1a00b1ff15e473f2604ce9ac7f1ebfe7a0a196f8142f7017054",
             "shape": {
               "topology": [
                 {
@@ -4963,14 +4963,14 @@
                   -0.029999999329447746, -0.004999999888241291, -0.019999999552965164, 0.06300000101327896,
                   0.029999999329447746, 0.019999999552965164
                 ],
-                "area": 0.014900472959578167,
-                "volume": 4.715606682482499e-5
+                "area": 0.014900471395276041,
+                "volume": 4.715249833121546e-5
               }
             }
           },
           {
             "phase": "scrub",
-            "sha256": "016a53ad98ca45cd8abc40e83026a01133e8d9a4df158340897ce8c1dba39519",
+            "sha256": "bc8ec774c87719563a2bfa7c0f611e137cdb855f52aaf0b8af4b92d8db82df49",
             "shape": {
               "topology": [
                 {
@@ -4997,14 +4997,14 @@
                   -0.029999999329447746, -0.004999999888241291, -0.019999999552965164, 0.06300000101327896,
                   0.029999999329447746, 0.019999999552965164
                 ],
-                "area": 0.014713513836475211,
-                "volume": 4.433706445656562e-5
+                "area": 0.014712308380892629,
+                "volume": 4.432672981971533e-5
               }
             }
           },
           {
             "phase": "revisit",
-            "sha256": "5c7aab0ac772aaec726657aa4f34fdfd85145aa8299d2055c43253f4403f8403",
+            "sha256": "edeb9ccb44d4a1a00b1ff15e473f2604ce9ac7f1ebfe7a0a196f8142f7017054",
             "shape": {
               "topology": [
                 {
@@ -5031,14 +5031,14 @@
                   -0.029999999329447746, -0.004999999888241291, -0.019999999552965164, 0.06300000101327896,
                   0.029999999329447746, 0.019999999552965164
                 ],
-                "area": 0.014900472959578167,
-                "volume": 4.715606682482499e-5
+                "area": 0.014900471395276041,
+                "volume": 4.715249833121546e-5
               }
             }
           },
           {
             "phase": "rested-transient",
-            "sha256": "353f9017699c44c694bca1ac6b6d46b2384273cd52cc223911afb3fa1ddb848b",
+            "sha256": "e8078b85779abb946111137c617682efb38e99d93388e1a17201a76661a4092b",
             "shape": {
               "topology": [
                 {
@@ -5065,8 +5065,8 @@
                   -0.029999999329447746, -0.004999999888241291, -0.019999999552965164, 0.06300000101327896,
                   0.029999999329447746, 0.019999999552965164
                 ],
-                "area": 0.014885083407008814,
-                "volume": 4.676535826390546e-5
+                "area": 0.014884815360845705,
+                "volume": 4.676004855067179e-5
               }
             }
           }

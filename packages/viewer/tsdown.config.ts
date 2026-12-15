@@ -106,6 +106,7 @@ const baseConfig: UserConfig = {
     'src/lib/renderer-telemetry.ts',
     'src/lib/viewer-load-timing.ts',
     'src/machines/canvas.machine.ts',
+    'src/machines/field-clock.machine.ts',
     'src/machines/graphics.machine.ts',
     'src/machines/kinematics.machine.ts',
     'src/machines/model-interaction.machine.ts',

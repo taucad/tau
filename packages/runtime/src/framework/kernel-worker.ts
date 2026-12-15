@@ -126,7 +126,7 @@ import type {
   ExportRequest,
 } from '#types/runtime-middleware-v2.types.js';
 import { nonemptyExportFiles } from '#types/runtime-kernel-v2.types.js';
-import { asKnownArtifact } from '#types/runtime-artifact.js';
+import { artifactContentIssueCode, asKnownArtifact } from '#types/runtime-artifact.js';
 import type {
   DescribeInput,
   DescribeResult,
@@ -2346,7 +2346,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
                 } catch (error) {
                   projected = createKernelError([
                     {
-                      code: selection.mimeType === 'image/svg+xml' ? 'SVG_DOCUMENT_INVALID' : 'GLTF_BYTES_INVALID',
+                      code: artifactContentIssueCode(selection.mimeType),
                       message: error instanceof Error ? error.message : String(error),
                       type: 'runtime',
                       severity: 'error',

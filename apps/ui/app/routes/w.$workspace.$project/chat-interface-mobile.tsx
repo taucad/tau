@@ -73,9 +73,9 @@ const ModelPanelBody = lazyCode(async () => {
   const module = await import('#routes/w.$workspace.$project/chat-explorer.js');
   return { default: module.ModelPanelBody };
 });
-const KinematicsPanelBody = lazyCode(async () => {
-  const module = await import('#routes/w.$workspace.$project/chat-kinematics.js');
-  return { default: module.KinematicsPanelBody };
+const MotionPanelBody = lazyCode(async () => {
+  const module = await import('#routes/w.$workspace.$project/chat-motion.js');
+  return { default: module.MotionPanelBody };
 });
 const PrintPanelBody = lazyCode(async () => {
   const module = await import('#routes/w.$workspace.$project/chat-print.js');
@@ -165,10 +165,10 @@ function MobileSurface({ id }: { readonly id: MobilePanelId }): React.ReactNode 
         </MobilePane>
       );
     }
-    case 'kinematics': {
+    case 'motion': {
       return (
         <MobilePane id={id}>
-          <KinematicsPanelBody />
+          <MotionPanelBody />
         </MobilePane>
       );
     }

@@ -33,7 +33,7 @@ import type { Node as GltfNode } from '@gltf-transform/core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type * as GltfEngine from '#engine/gltf.js';
-import { measureBoard, measureCircuit, measureModelSources } from '#fixtures/corpus/measure.js';
+import { measureBoard, measureCircuit, measureModelSources, measurePartAlignment } from '#fixtures/corpus/measure.js';
 import type { BoardMeasurement, CircuitMeasurement, CorpusElement } from '#fixtures/corpus/measure.js';
 import { tscircuitKernel } from '#tscircuit.kernel.js';
 
@@ -66,6 +66,19 @@ type EngineBaseline = {
   readonly boards: Record<string, BoardBaseline>;
 };
 
+/**
+ * Parts whose model stands off its copper today, by board component name, and why. The gate fails on any other
+ * misaligned part, even while recording. None is known: every pack model is placed from its own footprint's frame or
+ * its pad fit's pairs (part-alignment audit A1, A2).
+ */
+const knownMisaligned: Readonly<Record<string, Readonly<Record<string, string>>>> = {};
+
+/** The parts a board's alignment record calls misaligned. */
+const misalignedParts = (alignment: Record<string, string> | undefined): string[] =>
+  Object.entries(alignment ?? {})
+    .filter(([, outcome]) => outcome.includes('misaligned'))
+    .map(([name]) => name);
+
 const coreVersion = tscircuitKernel().builtinDependencies?.['@tscircuit/core'];
 const baselinePath = join(corpusDirectory, 'baselines', `core-${coreVersion ?? 'unknown'}.json`);
 
@@ -91,9 +104,13 @@ const readBaseline = async (): Promise<EngineBaseline | undefined> => {
 // Test utilities
 // =============================================================================
 
-// The converter's input of the latest whole-board conversion: the model resolver's output, read for each part's
-// model source. The kernel converts again when a part drew no body, so the latest input is the one the GLB shows.
-const converterInputs = vi.hoisted(() => ({ latest: undefined as readonly unknown[] | undefined }));
+// The converter's input and output of the latest whole-board conversion: the model resolver's output, read for each
+// part's model source, and the GLB it made, read for each part's alignment. The kernel converts again when a part drew
+// no body or a checked model missed its copper, so the latest conversion is the one the board view shows.
+const converterInputs = vi.hoisted(() => ({
+  latest: undefined as readonly unknown[] | undefined,
+  output: undefined as unknown,
+}));
 vi.mock('#engine/gltf.js', async (importOriginal) => {
   const original = await importOriginal<typeof GltfEngine>();
   return {
@@ -101,10 +118,12 @@ vi.mock('#engine/gltf.js', async (importOriginal) => {
     convertCircuitJsonToGltf: async (...input: Parameters<typeof original.convertCircuitJsonToGltf>) => {
       const [circuitJson] = input;
       // A single-part probe (a passed-on model converted alone) is not the board.
+      const output = await original.convertCircuitJsonToGltf(...input);
       if (circuitJson.some((element) => element.type === 'source_component')) {
         converterInputs.latest = circuitJson;
+        converterInputs.output = output;
       }
-      return original.convertCircuitJsonToGltf(...input);
+      return output;
     },
   };
 });
@@ -136,6 +155,7 @@ const measureCorpusBoard = async (files: Record<string, string>) => {
   clients.add(client);
   const document = client.open({ source: { path: boardEntry }, watch: false });
   converterInputs.latest = undefined;
+  converterInputs.output = undefined;
 
   const started = performance.now();
   const pcbView = document.view('pcb');
@@ -173,9 +193,12 @@ const measureCorpusBoard = async (files: Record<string, string>) => {
   }
   document.close();
   const converterInput = converterInputs.latest;
-  if (!isElementArray(converterInput)) {
+  const converterOutput = converterInputs.output;
+  if (!isElementArray(converterInput) || !(converterOutput instanceof ArrayBuffer)) {
     throw new TypeError('The board view did not convert the circuit.');
   }
+  const io = await createNodeIo();
+  const converterGlb = await io.readBinary(new Uint8Array(converterOutput));
 
   return {
     settleTime,
@@ -186,6 +209,7 @@ const measureCorpusBoard = async (files: Record<string, string>) => {
       meshNodeNames,
       issueSeverities: outcome.rendering.issues.map((issue) => issue.severity),
       modelSources: await measureModelSources(parsed, converterInput),
+      alignment: measurePartAlignment(parsed, converterInput, converterGlb),
     }),
   };
 };
@@ -225,6 +249,10 @@ describe(`tscircuit corpus on @tscircuit/core ${coreVersion ?? 'unknown'}`, () =
     expect(Object.keys(files)).toContain(boardEntry);
 
     const measured = await measureCorpusBoard(files);
+    // A new misalignment fails even a recording: it is a defect to fix, not a baseline to accept.
+    expect(misalignedParts(measured.board.alignment).toSorted()).toEqual(
+      Object.keys(knownMisaligned[boardId] ?? {}).toSorted(),
+    );
     const baseline = await readBaseline();
     const recorded = baseline?.provenance === 'tau-kernel' ? baseline.boards[boardId] : undefined;
 

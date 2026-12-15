@@ -90,6 +90,16 @@ describe('collectClippableTargets', () => {
     expect(mesh2.matrixAutoUpdate).toBe(false);
   });
 
+  it('should leave the proxy box of a field presenter out of the mesh clip', () => {
+    const rootGroup = new THREE.Group();
+    const userMesh = createMesh();
+    const fieldBox = createMesh();
+    fieldBox.userData = sceneTagData(sceneTag.fieldPresentation);
+    rootGroup.add(userMesh, fieldBox);
+
+    expect(collectClippableTargets(rootGroup).meshes).toEqual([userMesh]);
+  });
+
   it('should not collect or touch meshes tagged as sectionViewHelper', () => {
     const rootGroup = new THREE.Group();
     const userMesh = createMesh();

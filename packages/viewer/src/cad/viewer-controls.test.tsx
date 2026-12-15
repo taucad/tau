@@ -439,3 +439,32 @@ describe('ViewerControls earlier comments', () => {
     expect(screen.queryByRole('button', { name: 'Hide earlier comments' })).not.toBeInTheDocument();
   });
 });
+
+describe('ViewerControls field clock', () => {
+  it('offers Play and Reset only for a clocked field, plays when pressed and resets to rest', async () => {
+    renderBar();
+    expect(controlNames()).not.toContain('Play clock');
+    const clockRef = actor!.getSnapshot().context.fieldClockRef;
+    act(() => {
+      clockRef.send({ type: 'declare', time: { default: 0.5, loop: 4 } });
+    });
+    const names = controlNames();
+    // First in the line, ahead of Section: the one control that reaches a moving model with the pane closed.
+    expect(names.slice(0, 3)).toEqual(['Play clock', 'Reset clock', 'Section view']);
+    // Nothing plays until asked (Q16), and a clock at rest has nothing to reset.
+    expect(clockRef.getSnapshot().value).toBe('stopped');
+    expect(screen.getByRole('button', { name: 'Reset clock' })).toHaveAttribute('aria-disabled', 'true');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Play clock' }));
+    expect(clockRef.getSnapshot().value).toBe('playing');
+    await userEvent.click(screen.getByRole('button', { name: 'Pause clock' }));
+    expect(clockRef.getSnapshot().value).toBe('paused');
+    await userEvent.click(screen.getByRole('button', { name: 'Reset clock' }));
+    expect(clockRef.getSnapshot().value).toBe('stopped');
+
+    act(() => {
+      clockRef.send({ type: 'declare', time: undefined });
+    });
+    expect(controlNames()).not.toContain('Play clock');
+  });
+});

@@ -39,9 +39,11 @@ const sizes = {
   shared: { x: 1.6, y: 0.6, z: 0.8 },
   queried: { x: 2.2, y: 0.4, z: 1.1 },
 } as const;
+// Authored as a downloaded model must be: in the footprint's frame, centred on its origin, over its pads.
+const centred = (size: { x: number; y: number; z: number }) => [-size.x / 2, -size.y / 2, 0] as const;
 const models: Record<string, string> = {
-  [`${cdn}/shared.obj`]: boxObject(sizes.shared),
-  [`${cdn}/queried.obj?uuid=0`]: boxObject(sizes.queried),
+  [`${cdn}/shared.obj`]: boxObject(sizes.shared, centred(sizes.shared)),
+  [`${cdn}/queried.obj?uuid=0`]: boxObject(sizes.queried, centred(sizes.queried)),
 };
 
 /** Two parts share one model, a third has a query, and a fourth is on a host Tau never downloads from. */

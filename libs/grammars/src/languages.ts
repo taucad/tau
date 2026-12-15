@@ -21,6 +21,8 @@ export const highlightLanguages = [
   'tsx',
   'typescript',
   'usd',
+  'wesl',
+  'wgsl',
   'yaml',
 ] as const;
 

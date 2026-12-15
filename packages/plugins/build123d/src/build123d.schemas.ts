@@ -18,7 +18,7 @@ export const build123dOptionsSchema = pythonKernelOptionsSchema({ supportModules
 
 /**
  * Build123d display tessellation options: a quality preset derived from the shape's bounding-box diagonal, or explicit
- * tolerances in millimetres and degrees, never both. Previews default to `medium`. @public
+ * tolerances in millimetres and degrees, never both. Previews default to `high`. @public
  */
 export const build123dRenderSchema = z.object({ tessellation: occtQualityRenderOptionSchema.shape.tessellation });
 

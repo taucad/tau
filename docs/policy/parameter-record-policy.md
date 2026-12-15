@@ -3,7 +3,7 @@ title: 'Parameter Record Policy'
 description: 'What the parameter sidecar may store, and how concurrency, echoes and rendering are decided around it.'
 status: active
 created: '2026-09-17'
-updated: '2026-10-30'
+updated: '2026-12-15'
 related:
   - docs/research/agent-workbench-control-blueprint.md
 ---
@@ -102,19 +102,20 @@ A watch event whose re-read returns bytes equal to the ones this actor just wrot
 
 Only `base` decides whether the field itself moved. After an uncertain write, the machine re-reads the record and compares bytes: the planned bytes settle as `committed`, the planned-from bytes as `WRITE_FAILED`, and any other valid bytes settle as indeterminate `UNKNOWN_APPLICATION` before work continues from that refreshed record. Only a failed recovery read enters uncertain mode with `RECOVERY_FAILED`; resolving the authority exits that mode.
 
-### 6. Keep three explicit render lanes and one value precedence
+### 6. Keep four explicit render lanes and one value precedence
 
-The three render lanes are:
+The four render lanes are:
 
 - **Watch** for an external sidecar change from an agent, another tab, git or a hand edit.
 - **Staged commit** after this actor's checked write, carrying the exact sidecar bytes just persisted so the UI does not wait for its watch echo.
 - **Transient scrub** carrying a never-persisted preview sample. It may update displayed geometry but never the published artifact.
+- **Uniform preview** for an artifact whose manifest binds every changed parameter to a GPU uniform slot. The viewer writes the preview sample into the uniform block and draws; no kernel runs. It obeys every transient scrub rule: the sample is never persisted, never replaces the published artifact, and ends in a staged commit or a return to the committed values. A change that includes a parameter with no slot, or a value that needs unit conversion, takes the transient scrub lane instead.
 
 Values reach the kernel only as sidecar bytes or as a never-persisted scrub sample. The staged commit is not a second value authority: it carries those same persisted bytes, and the later watch event is hash-equal.
 
 At render time the precedence is `defaults ← stored ← caller overrides`: the resolver merges `parameterRecordInputValues(record)` below caller overrides. After the middleware chain, the worker converts unit-bearing text and fills missing defaults once at the kernel boundary. A unit-bound numeric field accepts a number in its declared unit or text such as `"20 in"`; a record value marked by `sourceUnits` becomes that text. Unit-bearing text for a field with no unit is refused with `SEMANTICS_UNRESOLVED`.
 
-**Why**: The watch owns foreign writes, staging removes latency from an acknowledged local commit, and scrubbing gives live feedback without turning a preview into stored state. One documented precedence keeps all three lanes semantically equal.
+**Why**: The watch owns foreign writes, staging removes latency from an acknowledged local commit, and scrubbing gives live feedback without turning a preview into stored state. One documented precedence keeps all four lanes semantically equal.
 
 ## Summary Checklist
 

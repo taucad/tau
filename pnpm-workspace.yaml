@@ -245,6 +245,8 @@ catalog:
   manifold-3d: 3.4.1
   mermaid: ^11.17.2
   # Also an undeclared runtime import of @tscircuit/infgrid-ijump-astar's dist; @taucad/tscircuit owns it so it hoists.
+  # naga (WGSL validation) compiled to WASM: field contract tests and the raw WGSL kernel.
+  naga-wasm: 31.1.0
   nanoid: ^5.1.16
   netlify-cli: ^27.12.0
   next: ^16.4.0
@@ -303,6 +305,8 @@ catalog:
   vitest-mock-extended: ^6.0.1
   vscode-uri: 3.1.0
   web-vitals: ^5.3.0
+  # WESL linker for the raw WGSL kernel (`import` statements and the `tau` library).
+  wesl: 0.7.31
   ws: ^8.22.0
   isomorphic-git: 1.38.5
   xstate: 6.0.0-alpha.59

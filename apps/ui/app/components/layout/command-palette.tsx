@@ -1,5 +1,4 @@
 import { Search } from 'lucide-react';
-import { CloseIcon } from '@taucad/ui/components/close-icon';
 import {
   useCallback,
   useEffect,
@@ -17,6 +16,7 @@ import { Topic } from '@taucad/events';
 import { Fragment } from 'react/jsx-runtime';
 import { useNavigate } from 'react-router';
 import { Button } from '@taucad/ui/components/button';
+import { HeaderSearch, HeaderSearchClose, HeaderSearchCommandInput } from '@taucad/ui/components/header-search';
 import {
   Command,
   CommandDialog,
@@ -34,7 +34,6 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from '@taucad/ui/components/drawer';
-import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { searchSurfaceFrame, useSearchSurface } from '@taucad/ui/components/search-surface';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
@@ -218,14 +217,6 @@ function CommandPaletteItemLabel({
 /** The phone search sheet's field: every entry to "Search projects and commands" opens it below `md` (OP95). */
 const searchSheetPlaceholder = 'Search projects and commands';
 
-/*
- * OP100: the sheet header's search field is the chrome capsule at the one phone field height (36 px, 2026-12-14), the
- * row text, and a 20 px glyph inset 8 px, as the shared `SearchInput` draws it in a `sheet`; the field is cmdk's own so
- * the list keeps its keyboard. Its height outranks the drawer's touch-row height for command fields (`!`).
- */
-const searchSheetFieldClass =
-  'h-(--field-search-size)! rounded-full pl-[calc((var(--field-search-size)-1.25rem)/2+1.75rem)] text-(length:--text-row) text-ellipsis [box-shadow:var(--sheet-control-shadow)] placeholder:text-(length:--text-row) pointer-coarse:text-(length:--text-row)';
-
 const commandValue = (item: CommandPaletteItem): string => `${item.searchValue ?? item.label} ${item.id}`;
 
 type CommandPaletteRow =
@@ -367,15 +358,16 @@ export function CommandPaletteResults({
       {inputAction ? (
         /* OP100: the shared sheet header, the chrome capsule field in its title place and Close at its end; no hairline
            under it. The field is the list's own, so arrows and Enter drive the rows. */
-        <DrawerBar className='[&_[data-slot=command-input-wrapper]]:min-w-0 [&_[data-slot=command-input-wrapper]]:flex-1 [&_[data-slot=command-input-wrapper]]:p-0 [&_[data-slot=command-input-wrapper]]:touch-reach-y-1 [&_[data-slot=command-input-wrapper]>svg]:left-[calc((var(--field-search-size)-1.25rem)/2)] [&_[data-slot=command-input-wrapper]>svg]:size-5 [&_[data-slot=command-input-wrapper]>svg]:text-muted-foreground [&_[data-slot=command-input-wrapper]>svg]:opacity-100'>
-          <CommandInput
-            autoFocus
-            placeholder={searchSheetPlaceholder}
-            value={search}
-            className={searchSheetFieldClass}
-            onValueChange={onSearchChange}
-          />
-          {inputAction}
+        <DrawerBar>
+          <HeaderSearch>
+            <HeaderSearchCommandInput
+              autoFocus
+              placeholder={searchSheetPlaceholder}
+              value={search}
+              onValueChange={onSearchChange}
+            />
+            {inputAction}
+          </HeaderSearch>
         </DrawerBar>
       ) : (
         <CommandInput
@@ -575,18 +567,10 @@ function CommandPaletteMobile({ isOpen, onOpenChange }: CommandPaletteProperties
           <CommandPaletteResults
             listClassName='max-h-none min-h-0 flex-1'
             inputAction={
-              <ControlSurface surface='chrome' controlSize='chrome'>
-                <DrawerClose asChild>
-                  <Button
-                    variant='ghost'
-                    size='icon'
-                    aria-label='Close'
-                    className='shrink-0 [box-shadow:var(--sheet-control-shadow)]'
-                  >
-                    <CloseIcon aria-hidden />
-                  </Button>
-                </DrawerClose>
-              </ControlSurface>
+              /* The search sheet's X closes the sheet itself, so it is named "Close". */
+              <DrawerClose asChild>
+                <HeaderSearchClose aria-label='Close' />
+              </DrawerClose>
             }
             onRun={runCommand}
           />

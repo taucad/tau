@@ -55,6 +55,8 @@ import type {
   ViewerHoverSuppressionReason,
 } from '#machines/model-interaction.machine.js';
 import { kinematicsMachine } from '#machines/kinematics.machine.js';
+import { fieldClockMachine } from '#machines/field-clock.machine.js';
+import type { FieldClockDeclaration, FieldClockRef } from '#machines/field-clock.machine.js';
 import { canvasMachine } from '#machines/canvas.machine.js';
 import { framingMachine } from '#machines/framing.machine.js';
 import type { FramingEvent, FramingPendingPose } from '#machines/framing.machine.js';
@@ -421,6 +423,8 @@ export interface GraphicsContext {
   modelInteractionUnitId?: string;
   /** Per-view mechanism pose, keyed by the same unit ids as model interaction. */
   kinematicsRef: KinematicsRef;
+  /** The host clock of the field on screen (blueprint section 4.11); the field mesh declares it and drives its ticks. */
+  fieldClockRef: FieldClockRef;
   /** The kinematics revision last observed, which a completed measurement is stamped with. */
   poseRevision: number;
   /**
@@ -496,6 +500,11 @@ export interface GraphicsContext {
    * `presentationRef`'s state.
    */
   gltfPresentation: GltfPresentationProjection;
+  /**
+   * The artifact key of the field on screen. A field with a new module stays behind the previous one until its
+   * pipeline is ready, so the presented geometry is this key, not `artifactKey`, until the field mesh reports it.
+   */
+  fieldPresentedKey?: string;
 }
 
 // Event types
@@ -730,6 +739,9 @@ export type GraphicsEvent =
   | { type: 'gltfPresentationMeasured'; telemetry: GltfPresentationTelemetry }
   /** A committed model's first frame was submitted, at `at` on the page's `performance.now()` clock. */
   | { type: 'gltfFirstFrame'; at: number }
+  /** The field mesh shows the field of the artifact with this key (a new module swapped in, or a same-module adopt). */
+  /** The field on screen drew this artifact (`key`) with this clock, or none. */
+  | { type: 'fieldPresented'; key?: string; time?: FieldClockDeclaration }
   // Model/component interaction events
   | {
       type: 'loadModelComponentManifest';
@@ -927,6 +939,7 @@ export const graphicsEventTypes = [
   'gltfPresentationFailed',
   'gltfPresentationMeasured',
   'gltfFirstFrame',
+  'fieldPresented',
   'loadModelComponentManifest',
   'clearModelComponentManifest',
   'setHoveredModelComponent',
@@ -1167,6 +1180,7 @@ const graphicsActors = {
   ),
   modelInteraction: modelInteractionMachine,
   kinematics: kinematicsMachine,
+  fieldClock: fieldClockMachine,
   canvas: canvasMachine,
   camera: cameraMachine,
   framing: framingMachine,
@@ -1727,6 +1741,7 @@ const graphicsMachineDefinition = setup({
       ownsModelInteractionRef,
       modelInteractionUnitId: undefined,
       kinematicsRef: spawn(actors.kinematics, { id: 'kinematics', input: {} }),
+      fieldClockRef: spawn(actors.fieldClock, { id: 'field-clock' }),
       poseRevision: 0,
       cameraRef,
       framingRef: spawn(actors.framing, {
@@ -1767,6 +1782,7 @@ const graphicsMachineDefinition = setup({
       enq.stop(context.modelInteractionRef);
     }
     enq.stop(context.kinematicsRef);
+    enq.stop(context.fieldClockRef);
     if (context.controlsAdapter) {
       enq.stop(context.controlsAdapter.ref);
     }
@@ -2230,6 +2246,7 @@ const graphicsMachineDefinition = setup({
           }
           const revision = context.gltfPresentation.requestedRevision + 1;
           enq.sendTo(context.presentationRef, { type: 'clear' });
+          enq.sendTo(context.fieldClockRef, { type: 'declare', time: undefined });
           clearLoadedMechanism(context, enq);
           emitPresentedUnitChange(context, enq, { unitId: undefined, mediaType: undefined });
           return {
@@ -2238,6 +2255,7 @@ const graphicsMachineDefinition = setup({
               artifact: undefined,
               artifactKey: '',
               artifactSourceFile: undefined,
+              fieldPresentedKey: undefined,
               gltfPresentation: { requestedRevision: revision, presentedRevision: revision, phase: 'idle' },
               modelInteractionUnitId: undefined,
               presentedManifest: undefined,
@@ -2291,12 +2309,17 @@ const graphicsMachineDefinition = setup({
           if (!isGltf) {
             clearLoadedMechanism(context, enq);
           }
+          if (event.artifact.mimeType !== 'model/vnd.tau.field+json') {
+            enq.sendTo(context.fieldClockRef, { type: 'declare', time: undefined });
+          }
           return {
             context: {
               kinematicsUnitId: isGltf ? context.kinematicsUnitId : undefined,
               artifact: event.artifact,
               artifactKey: event.hash,
               artifactSourceFile: event.sourceFile,
+              fieldPresentedKey:
+                event.artifact.mimeType === 'model/vnd.tau.field+json' ? context.fieldPresentedKey : undefined,
               gltfPresentation:
                 event.artifact.mimeType === 'model/gltf-binary'
                   ? withGltfPresentationPhase(
@@ -2323,6 +2346,16 @@ const graphicsMachineDefinition = setup({
               cadUnits: { length: { symbol: event.artifact.units?.length ?? 'mm' } },
             },
           };
+        },
+        fieldPresented: ({ context, event }, enq) => {
+          if (context.artifact?.mimeType !== 'model/vnd.tau.field+json') {
+            return {};
+          }
+          // The clock belongs to the field on screen: a module with none has nothing to play.
+          enq.sendTo(context.fieldClockRef, { type: 'declare', time: event.time });
+          return event.key === undefined || context.fieldPresentedKey === event.key
+            ? {}
+            : { context: { fieldPresentedKey: event.key } };
         },
         presentationHostAttached: ({ context, event }, enq) => {
           enq.sendTo(context.presentationRef, { type: 'hostAttached', hostId: event.hostId, host: event.host });
@@ -3230,7 +3263,7 @@ export const graphicsMachine = checkedGraphicsMachineDefinition as unknown as Gr
  * @public
  */
 export const selectPresentedGeometryKey = (snapshot: GraphicsSnapshot): string =>
-  snapshot.context.gltfPresentation.presentedKey ?? snapshot.context.artifactKey;
+  snapshot.context.gltfPresentation.presentedKey ?? snapshot.context.fieldPresentedKey ?? snapshot.context.artifactKey;
 
 /**
  * Whether the person is dragging the view's camera: a pose their held gesture made, read at the moment it is needed.

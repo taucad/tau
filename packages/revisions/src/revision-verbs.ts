@@ -534,10 +534,9 @@ export const rowsOf = async (
  */
 export const readRevisionDiff = async (
   port: RevisionPort,
-  from: string | undefined,
-  to: string,
-): Promise<readonly RevisionDiffEntry[]> =>
-  port.diff({ from: from === undefined ? undefined : revisionId(from), to: revisionId(to) });
+  from: RevisionId | undefined,
+  to: RevisionId,
+): Promise<readonly RevisionDiffEntry[]> => port.diff({ from, to });
 
 /**
  * Read where the live tree is and what else the project holds.

@@ -2184,6 +2184,12 @@ describe('a restore refusal over the host channel', () => {
       await expect(revisions.history.conflict('-not a revision')).rejects.toMatchObject({
         code: 'INVALID_REVISION_REQUEST',
       });
+      await expect(revisions.history.diff(undefined, '-not a revision')).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
+      await expect(revisions.history.diff('a b', '0'.repeat(40))).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
       /* A revision this store never held: the cheapest refusal a restore mints. */
       await revisions.channel.request({ command: 'restore', revisionId: '0'.repeat(40) });
 

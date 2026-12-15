@@ -557,6 +557,25 @@ const revisionJson = (value: unknown): JsonValue =>
 export const hostDeviceId = `${hostname()}:${userInfo().username}`;
 
 /**
+ * A revision id a caller names, parsed where it arrives (ID3): a value that is not one is refused as a bad request,
+ * the same `INVALID_REVISION_REQUEST` every revision request answers, never thrown as a bare parse error.
+ *
+ * @param value - The id the caller sent.
+ * @param key - The request field it came in, for the message.
+ * @returns The revision id.
+ * @throws {Error} With code `INVALID_REVISION_REQUEST` when `value` is not a revision id.
+ */
+const parsedRevisionId = (value: string, key: string): RevisionId => {
+  const parsed = revisionIdSchema.safeParse(value);
+  if (!parsed.success) {
+    throw Object.assign(new Error(`Revision request ${key} is not a revision id.`), {
+      code: 'INVALID_REVISION_REQUEST',
+    });
+  }
+  return parsed.data;
+};
+
+/**
  * The store a disk host's project is recorded in (S12, OQ-B8).
  *
  * Native git over the project directory — the one backend on every disk host,
@@ -1566,16 +1585,6 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
     }
     return value;
   };
-  /* A revision id the page names is parsed here, so a value that is not one is refused as a bad request (ID3). */
-  const parsedRevisionId = (value: string, key: string): RevisionId => {
-    const parsed = revisionIdSchema.safeParse(value);
-    if (!parsed.success) {
-      throw Object.assign(new Error(`Revision request ${key} is not a revision id.`), {
-        code: 'INVALID_REVISION_REQUEST',
-      });
-    }
-    return parsed.data;
-  };
   const requiredRevisionId = (request: Record<string, JsonValue>, key: string): RevisionId =>
     parsedRevisionId(requiredText(request, key), key);
   const optionalText = (request: Record<string, JsonValue>, key: string): string | undefined => {
@@ -2169,7 +2178,8 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
   const revisions: ProjectRevisions = {
     history: Object.freeze({
       log: async (request?: RevisionLogRequest) => readRevisionLog(port, request),
-      diff: async (from: string | undefined, to: string) => readRevisionDiff(port, from, to),
+      diff: async (from: string | undefined, to: string) =>
+        readRevisionDiff(port, from === undefined ? undefined : parsedRevisionId(from, 'from'), parsedRevisionId(to, 'to')),
       describe: async () => readRevisionPlace(port),
       conflict: async (revision: string | undefined) => {
         const { line, conflicts } = selectRevisionStatus(actor.getSnapshot());
@@ -2950,7 +2960,8 @@ export const openProjectRevisions = async (
   return {
     describeEngine: async () => port.describe(),
     log: async (request) => readRevisionLog(port, request),
-    diff: async (from, to) => readRevisionDiff(port, from, to),
+    diff: async (from, to) =>
+      readRevisionDiff(port, from === undefined ? undefined : parsedRevisionId(from, 'from'), parsedRevisionId(to, 'to')),
     describe: async () => readRevisionPlace(port),
     switchTo,
     discard,

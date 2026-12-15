@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-15T02:25:09.109Z",
+  "updatedAt": "2026-12-15T02:30:58.479Z",
   "ingested": [
     {
       "run": 46557107458,
@@ -12,18 +12,6 @@
       "conclusion": "cancelled",
       "artifacts": 1,
       "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46557320234,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-      "at": "2026-12-01T02:25:34Z",
-      "conclusion": "failure",
-      "artifacts": 4,
-      "counted": 320,
       "replayed": 0,
       "rejected": 0
     },
@@ -19587,6 +19575,18 @@
       "rejected": 0
     },
     {
+      "run": 49444916670,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "04381f9cd59128b52a1b4b157dc0c006c14f1ac7",
+      "at": "2026-12-15T02:30:51Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 49446360915,
       "attempt": 1,
       "event": "push",
@@ -19596,6 +19596,19 @@
       "conclusion": "cancelled",
       "artifacts": 0,
       "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 49446538309,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "87edffd039bf6b6976f1b3a8d873f48e6e74ca59",
+      "at": "2026-12-15T02:30:48Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
       "replayed": 0,
       "rejected": 0
     }
@@ -19944,14 +19957,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 636,
-      "tests": 636,
+      "executions": 637,
+      "tests": 637,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-15T02:13:17Z",
+      "lastSeen": "2026-12-15T02:30:48Z",
       "targets": {
-        "vitest linux-x64 project=suites": 603
+        "vitest linux-x64 project=suites": 604
       }
     },
     "archive-core:test": {

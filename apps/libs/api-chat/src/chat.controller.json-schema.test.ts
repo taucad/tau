@@ -836,7 +836,7 @@ describe('chatTurnRequestSchema JSON Schema contract (R13)', () => {
                     "layoutDigest": {
                       "anyOf": [
                         {
-                          "pattern": "^sha256:[\\da-f]{64}$",
+                          "pattern": "^sha256:[0-9a-f]{64}$",
                           "type": "string",
                         },
                         {

@@ -6,6 +6,7 @@ import { parseSigningKey } from '#forwarding/contract/keys.js';
 import { signReceipt } from '#forwarding/contract/receipt.js';
 import { JsonLineLogger } from '#worker/json-logger.js';
 import { findLogLeaks } from '#worker/log-leaks.js';
+import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 
 /**
  * DC1 (W9 review FR20): no log line from the forwarder, the worker or the LFS
@@ -17,9 +18,9 @@ import { findLogLeaks } from '#worker/log-leaks.js';
 const grant = mintGrant(
   {
     method: 'POST',
-    path: storagePath('proj-dc1-log', 'git-receive-pack'),
+    path: storagePath(testRepositoryId('proj-dc1-log'), 'git-receive-pack'),
     owner: 'user-dc1-log',
-    project: 'proj-dc1-log',
+    project: testRepositoryId('proj-dc1-log'),
     callerId: 'user-dc1-log',
     committedBy: 'user-dc1-log',
     remainingBytes: 0,
@@ -35,7 +36,7 @@ const receipt = signReceipt(
     rid: 'a'.repeat(32),
     kind: 'commit',
     owner: 'user-dc1-log',
-    project: 'proj-dc1-log',
+    project: testRepositoryId('proj-dc1-log'),
     generation: 1,
     incarnation: 'b'.repeat(32),
     manifestSha256: 'c'.repeat(64),
@@ -70,12 +71,12 @@ describe('the storage log-sample check (DC1)', () => {
     const lines: string[] = [];
     const logger = new JsonLineLogger('tau-storage', (line) => lines.push(line));
     logger.warn({ grant, operation: 'git-receive-pack' }, 'A storage grant was refused before its body was read');
-    logger.log({ token: receipt, projectId: 'proj-dc1-log' }, 'A receipt was posted');
+    logger.log({ token: receipt, projectId: testRepositoryId('proj-dc1-log') }, 'A receipt was posted');
     logger.error({ err: new Error(`upload failed for ${presigned} after ${grant}`) }, 'A pack upload failed');
     logger.log({ headers: { [grantHeader]: grant }, note: `carried ${receipt}` }, 'A request arrived');
     expect(lines).toHaveLength(4);
     expect(findLogLeaks(lines.join('\n'))).toEqual([]);
-    expect(lines.join('\n')).toContain('proj-dc1-log');
+    expect(lines.join('\n')).toContain(testRepositoryId('proj-dc1-log'));
   });
 
   it('should redact the grant header and a posted receipt from the API request log', () => {

@@ -26,8 +26,10 @@ import {
   snapshotVersions,
 } from '#mirror/snapshots.js';
 import type { CopyIndex, ObjectDigest } from '#mirror/snapshots.js';
-import { candidateColumns, defaultAccount, notTombstoned, toCandidate } from '#mirror/watermark.js';
+import { candidateColumns, defaultAccount, notTombstoned, toCandidateRows } from '#mirror/watermark.js';
 import type { CopyCandidate, PendingLfsObject } from '#mirror/watermark.js';
+import { warnSetAsideRepositoryId } from '@taucad/api-git-core/project-repository-id';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * DR2-lite: the verify drill `tau-mirror` runs today (W13 DR2's read half). The
@@ -73,7 +75,7 @@ export type DrillLedger = {
   /** Up to `limit` random repositories the copy has caught: copied, trusted, Tau's account, owner not erased. */
   sample(limit: number): Promise<CopyCandidate[]>;
   /** A project's copied LFS objects with their recorded sizes. */
-  copiedLfsObjects(projectId: string): Promise<PendingLfsObject[]>;
+  copiedLfsObjects(projectId: ProjectRepositoryId): Promise<PendingLfsObject[]>;
   /** Records a run's start; returns its id. */
   start(environment: string, at: Date): Promise<string>;
   finish(id: string, run: DrillRun): Promise<void>;
@@ -693,10 +695,15 @@ export class PostgresDrillLedger implements DrillLedger {
       )
       .orderBy(sql`random()`)
       .limit(limit);
-    return rows.map((row) => toCandidate(row));
+    // A sampled row whose project is not a project repository id is left out of this run's sample, and said so.
+    const { candidates, setAside } = toCandidateRows(rows);
+    for (const stored of setAside) {
+      warnSetAsideRepositoryId(stored, 'drill sample');
+    }
+    return [...candidates];
   }
 
-  public async copiedLfsObjects(projectId: string): Promise<PendingLfsObject[]> {
+  public async copiedLfsObjects(projectId: ProjectRepositoryId): Promise<PendingLfsObject[]> {
     return this.database
       .select({ oid: projectGitLfsObject.oid, sizeBytes: projectGitLfsObject.sizeBytes })
       .from(projectGitLfsObject)

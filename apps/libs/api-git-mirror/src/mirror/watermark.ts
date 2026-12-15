@@ -8,6 +8,8 @@ import {
   projectGitLfsObject,
   storageTombstone,
 } from '@taucad/api-database/schema';
+import { parseStoredRepositoryId } from '@taucad/api-git-core/project-repository-id';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * The copy's work signal and watermark in Postgres (W13 B4), behind a port so the
@@ -32,7 +34,7 @@ export const copyPendingOnAdvance = (generation: number): SQL =>
 
 /** One repository the copier may copy. */
 export type CopyCandidate = {
-  readonly projectId: string;
+  readonly projectId: ProjectRepositoryId;
   readonly ownerId: string;
   readonly generation: number;
   readonly copiedGeneration: number;
@@ -41,6 +43,25 @@ export type CopyCandidate = {
   readonly copiedManifestSha256: string | undefined;
   /** Rows that predate the migration have no pending time: their first copy is backfill (W13 Finding 2). */
   readonly phase: 'steady' | 'backfill';
+};
+
+/**
+ * Candidates as the ledger read them. `setAside` holds, as the database holds them, the projects of rows that are not
+ * project repository ids: each one is still a row the pass met, which the caller reports and counts as it always
+ * reported a row the locator refused (a failed round that backs off, a failed reconcile, a failed sweep), so a bad row
+ * is never silently dropped and never takes a claim slot for free.
+ */
+export type CandidateRows = {
+  readonly candidates: readonly CopyCandidate[];
+  readonly setAside: readonly string[];
+};
+
+/**
+ * One keyset page of candidates. `after` is the last row's project as the database holds it, whether or not it
+ * parsed, so a page whose rows were all set aside still moves the cursor past them (`undefined`: no more rows).
+ */
+export type CandidatePage = CandidateRows & {
+  readonly after: string | undefined;
 };
 
 /** An owner whose account was deleted, as `storage_tombstone` records it. */
@@ -78,9 +99,9 @@ export type MirrorLedger = {
    * Up to `limit` repositories behind the copy: steady rows oldest pending first,
    * then backfill rows most recently active first, at most `backfillLimit` of them.
    */
-  claim(args: { limit: number; backfillLimit: number; exclude: ReadonlySet<string> }): Promise<CopyCandidate[]>;
+  claim(args: { limit: number; backfillLimit: number; exclude: ReadonlySet<string> }): Promise<CandidateRows>;
   /** One repository's row, or `undefined` when it has none (the project was deleted). */
-  candidate(projectId: string): Promise<CopyCandidate | undefined>;
+  candidate(projectId: ProjectRepositoryId): Promise<CopyCandidate | undefined>;
   /** The owner's `storage_tombstone` row, if any: its locks are never extended again (W13 B6). */
   tombstone(ownerId: string): Promise<TombstonedOwner | undefined>;
   /**
@@ -91,26 +112,31 @@ export type MirrorLedger = {
    * 100 MiB finding, 2026-10-24). Erased owners and owner-supplied accounts are
    * never returned.
    */
-  lfsStragglers(args: { limit: number; finalizedBefore: Date; exclude: ReadonlySet<string> }): Promise<CopyCandidate[]>;
+  lfsStragglers(args: { limit: number; finalizedBefore: Date; exclude: ReadonlySet<string> }): Promise<CandidateRows>;
   /** Finalized, uncopied LFS objects of a project finalized at or before `finalizedBy`, oid order, after `after`. */
-  pendingLfs(projectId: string, finalizedBy: Date, limit: number, after?: string): Promise<PendingLfsObject[]>;
-  markLfsCopied(projectId: string, oids: readonly string[], at: Date): Promise<void>;
+  pendingLfs(
+    projectId: ProjectRepositoryId,
+    finalizedBy: Date,
+    limit: number,
+    after?: string,
+  ): Promise<PendingLfsObject[]>;
+  markLfsCopied(projectId: ProjectRepositoryId, oids: readonly string[], at: Date): Promise<void>;
   /** Every copied LFS object of a project that still has its row: the live set retention keeps locked. */
-  copiedLfs(projectId: string): Promise<ReadonlySet<string>>;
+  copiedLfs(projectId: ProjectRepositoryId): Promise<ReadonlySet<string>>;
   /** Advances the watermark monotonically and clears the pending time once the row is caught up. */
-  recordCopy(projectId: string, record: CopyRecord): Promise<void>;
+  recordCopy(projectId: ProjectRepositoryId, record: CopyRecord): Promise<void>;
   /** Clears a pending time the store does not justify (the store is not ahead of the copy). */
-  settle(projectId: string, storeGeneration: number): Promise<void>;
+  settle(projectId: ProjectRepositoryId, storeGeneration: number): Promise<void>;
   unmarkedTombstones(limit: number): Promise<TombstonedOwner[]>;
   markTombstone(ownerId: string, at: Date): Promise<void>;
   /** Live repositories whose newest snapshot's earliest lock is before `floor`, project order, after `after`. */
-  sweepCandidates(floor: Date, limit: number, after?: string): Promise<CopyCandidate[]>;
+  sweepCandidates(floor: Date, limit: number, after?: string): Promise<CandidatePage>;
   /** Moves `copy_locked_until` forward for the snapshot of `generation`, if that is still the newest. */
-  advanceLock(projectId: string, generation: number, lockedUntil: Date): Promise<void>;
+  advanceLock(projectId: ProjectRepositoryId, generation: number, lockedUntil: Date): Promise<void>;
   /** Repositories for the reconciler: recently written (`since`) or all, project order, after `after`. */
-  reconcileCandidates(since: Date | undefined, limit: number, after?: string): Promise<CopyCandidate[]>;
+  reconcileCandidates(since: Date | undefined, limit: number, after?: string): Promise<CandidatePage>;
   /** Starts the lag clock for a repository whose store is ahead of its row (a lost receipt). */
-  markStoreAhead(projectId: string, storeGeneration: number): Promise<void>;
+  markStoreAhead(projectId: ProjectRepositoryId, storeGeneration: number): Promise<void>;
   backlog(): Promise<BacklogReading>;
 };
 
@@ -137,15 +163,58 @@ export type CandidateRow = {
   copiedManifestSha256: string | null;
 };
 
-export const toCandidate = (row: CandidateRow): CopyCandidate => ({
-  projectId: row.projectId,
-  ownerId: row.ownerId,
-  generation: row.generation,
-  copiedGeneration: row.copiedGeneration,
-  copyPendingSince: row.copyPendingSince ?? undefined,
-  copyLockedUntil: row.copyLockedUntil ?? undefined,
-  copiedManifestSha256: row.copiedManifestSha256 ?? undefined,
-  phase: row.copyPendingSince === null ? 'backfill' : 'steady',
+/**
+ * One row as a candidate, its project parsed on its own (silently: the caller reports a row set aside in its own
+ * pass's words).
+ *
+ * @param row - The row as the database returned it.
+ * @returns The candidate, or `undefined` for a row whose project is not a project repository id.
+ */
+export const toCandidate = (row: CandidateRow): CopyCandidate | undefined => {
+  const projectId = parseStoredRepositoryId(row.projectId);
+  return projectId === undefined
+    ? undefined
+    : {
+        projectId,
+        ownerId: row.ownerId,
+        generation: row.generation,
+        copiedGeneration: row.copiedGeneration,
+        copyPendingSince: row.copyPendingSince ?? undefined,
+        copyLockedUntil: row.copyLockedUntil ?? undefined,
+        copiedManifestSha256: row.copiedManifestSha256 ?? undefined,
+        phase: row.copyPendingSince === null ? 'backfill' : 'steady',
+      };
+};
+
+/**
+ * Rows as candidates, each parsed on its own (`toCandidate`); the rest are set aside with their stored text.
+ *
+ * @param rows - The rows as the database returned them.
+ * @returns The candidates whose projects parsed and the projects that did not, each in row order.
+ */
+export const toCandidateRows = (rows: readonly CandidateRow[]): CandidateRows => {
+  const candidates: CopyCandidate[] = [];
+  const setAside: string[] = [];
+  for (const row of rows) {
+    const candidate = toCandidate(row);
+    if (candidate === undefined) {
+      setAside.push(row.projectId);
+    } else {
+      candidates.push(candidate);
+    }
+  }
+  return { candidates, setAside };
+};
+
+/**
+ * One keyset page: its candidates, the projects set aside, and the cursor past its last row.
+ *
+ * @param rows - The page's rows, in project order.
+ * @returns The page.
+ */
+export const toCandidatePage = (rows: readonly CandidateRow[]): CandidatePage => ({
+  ...toCandidateRows(rows),
+  after: rows.at(-1)?.projectId,
 });
 
 /** Only the Tau default account is copied; an owner-supplied bucket is the owner's (D26). */
@@ -161,7 +230,7 @@ export class PostgresMirrorLedger implements MirrorLedger {
     limit: number;
     backfillLimit: number;
     exclude: ReadonlySet<string>;
-  }): Promise<CopyCandidate[]> {
+  }): Promise<CandidateRows> {
     /*
      * No row lock is held across a round: a round streams objects for longer than
      * the role's idle-in-transaction timeout. Two copiers are safe anyway, because
@@ -195,10 +264,10 @@ export class PostgresMirrorLedger implements MirrorLedger {
             )
             .orderBy(desc(projectGit.updatedAt))
             .limit(room);
-    return [...steady, ...backfill].map((row) => toCandidate(row));
+    return toCandidateRows([...steady, ...backfill]);
   }
 
-  public async candidate(projectId: string): Promise<CopyCandidate | undefined> {
+  public async candidate(projectId: ProjectRepositoryId): Promise<CopyCandidate | undefined> {
     const [row] = await this.database
       .select(candidateColumns)
       .from(projectGit)
@@ -212,7 +281,7 @@ export class PostgresMirrorLedger implements MirrorLedger {
     limit: number;
     finalizedBefore: Date;
     exclude: ReadonlySet<string>;
-  }): Promise<CopyCandidate[]> {
+  }): Promise<CandidateRows> {
     const excluded = [...args.exclude];
     // The partial index `project_git_lfs_object_copy_pending_idx` serves the `exists`.
     const pendingLfs = sql`exists (select 1 from ${projectGitLfsObject} where ${projectGitLfsObject.projectId} = ${projectGit.projectId} and ${projectGitLfsObject.copiedAt} is null and ${projectGitLfsObject.finalizedAt} is not null and ${projectGitLfsObject.finalizedAt} <= ${args.finalizedBefore.toISOString()}::timestamptz)`;
@@ -237,7 +306,7 @@ export class PostgresMirrorLedger implements MirrorLedger {
       )
       .orderBy(asc(projectGit.projectId))
       .limit(args.limit);
-    return rows.map((row) => toCandidate(row));
+    return toCandidateRows(rows);
   }
 
   public async tombstone(ownerId: string): Promise<TombstonedOwner | undefined> {
@@ -256,7 +325,7 @@ export class PostgresMirrorLedger implements MirrorLedger {
 
   // oxlint-disable-next-line max-params -- keyset paging beside the project and the commit time
   public async pendingLfs(
-    projectId: string,
+    projectId: ProjectRepositoryId,
     finalizedBy: Date,
     limit: number,
     after?: string,
@@ -280,7 +349,7 @@ export class PostgresMirrorLedger implements MirrorLedger {
       .limit(limit);
   }
 
-  public async markLfsCopied(projectId: string, oids: readonly string[], at: Date): Promise<void> {
+  public async markLfsCopied(projectId: ProjectRepositoryId, oids: readonly string[], at: Date): Promise<void> {
     if (oids.length === 0) {
       return;
     }
@@ -290,7 +359,7 @@ export class PostgresMirrorLedger implements MirrorLedger {
       .where(and(eq(projectGitLfsObject.projectId, projectId), inArray(projectGitLfsObject.oid, [...oids])));
   }
 
-  public async copiedLfs(projectId: string): Promise<ReadonlySet<string>> {
+  public async copiedLfs(projectId: ProjectRepositoryId): Promise<ReadonlySet<string>> {
     const rows = await this.database
       .select({ oid: projectGitLfsObject.oid })
       .from(projectGitLfsObject)
@@ -298,7 +367,7 @@ export class PostgresMirrorLedger implements MirrorLedger {
     return new Set(rows.map((row) => row.oid));
   }
 
-  public async recordCopy(projectId: string, record: CopyRecord): Promise<void> {
+  public async recordCopy(projectId: ProjectRepositoryId, record: CopyRecord): Promise<void> {
     const newest = sql`${record.generation} >= ${projectGit.copiedGeneration}`;
     await this.database
       .update(projectGit)
@@ -314,7 +383,7 @@ export class PostgresMirrorLedger implements MirrorLedger {
       .where(eq(projectGit.projectId, projectId));
   }
 
-  public async settle(projectId: string, storeGeneration: number): Promise<void> {
+  public async settle(projectId: ProjectRepositoryId, storeGeneration: number): Promise<void> {
     await this.database
       .update(projectGit)
       .set({ copyPendingSince: null })
@@ -349,7 +418,7 @@ export class PostgresMirrorLedger implements MirrorLedger {
       .where(and(eq(storageTombstone.ownerId, ownerId), isNull(storageTombstone.copyMarkedAt)));
   }
 
-  public async sweepCandidates(floor: Date, limit: number, after?: string): Promise<CopyCandidate[]> {
+  public async sweepCandidates(floor: Date, limit: number, after?: string): Promise<CandidatePage> {
     const rows = await this.database
       .select(candidateColumns)
       .from(projectGit)
@@ -366,17 +435,17 @@ export class PostgresMirrorLedger implements MirrorLedger {
       )
       .orderBy(asc(projectGit.projectId))
       .limit(limit);
-    return rows.map((row) => toCandidate(row));
+    return toCandidatePage(rows);
   }
 
-  public async advanceLock(projectId: string, generation: number, lockedUntil: Date): Promise<void> {
+  public async advanceLock(projectId: ProjectRepositoryId, generation: number, lockedUntil: Date): Promise<void> {
     await this.database
       .update(projectGit)
       .set({ copyLockedUntil: lockedUntil })
       .where(and(eq(projectGit.projectId, projectId), eq(projectGit.copiedGeneration, generation)));
   }
 
-  public async reconcileCandidates(since: Date | undefined, limit: number, after?: string): Promise<CopyCandidate[]> {
+  public async reconcileCandidates(since: Date | undefined, limit: number, after?: string): Promise<CandidatePage> {
     const rows = await this.database
       .select(candidateColumns)
       .from(projectGit)
@@ -390,10 +459,10 @@ export class PostgresMirrorLedger implements MirrorLedger {
       )
       .orderBy(asc(projectGit.projectId))
       .limit(limit);
-    return rows.map((row) => toCandidate(row));
+    return toCandidatePage(rows);
   }
 
-  public async markStoreAhead(projectId: string, storeGeneration: number): Promise<void> {
+  public async markStoreAhead(projectId: ProjectRepositoryId, storeGeneration: number): Promise<void> {
     await this.database
       .update(projectGit)
       .set({

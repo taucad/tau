@@ -2,6 +2,7 @@ import type { ObjectStorageService, StorageTier } from '@taucad/api-object-stora
 import type { StorageNamespace } from '@taucad/api-object-storage/constants';
 import { gitLfsObjectKey } from '#git.constants.js';
 import { repositoryLocator } from '#store/locator.js';
+import type { ProjectRepositoryId } from '#project-repository-id.js';
 
 /**
  * Where an LFS object's bytes live, and how they get there — the whole of the
@@ -23,16 +24,16 @@ import { repositoryLocator } from '#store/locator.js';
  *
  * Both ids go through `repositoryLocator`, which is where NI14/NI15 put the
  * check: they land verbatim in an object key, so a separator or a traversal is
- * refused here rather than at each call site, and no key can leave its tenant
- * prefix.
+ * refused there (the owner) or by the project's kind rather than at each call
+ * site, and no key can leave its tenant prefix.
  *
  * @param ownerId - The account whose storage holds the object.
  * @param projectId - The project that reserved it.
  * @param oid - git-lfs's own SHA-256 object identity.
  * @returns The key, relative to the `tenants` namespace.
- * @throws RangeError - When either id is not a storable identifier.
+ * @throws RangeError - When the owner id is not a storable identifier.
  */
-export const tenantLfsObjectKey = (ownerId: string, projectId: string, oid: string): string => {
+export const tenantLfsObjectKey = (ownerId: string, projectId: ProjectRepositoryId, oid: string): string => {
   const locator = repositoryLocator({ ownerId, projectId });
   return `${locator.ownerId}/lfs/${locator.projectId}/${oid}`;
 };
@@ -57,7 +58,7 @@ export type LfsObjectLocation = {
  */
 export const lfsObjectLocations = (
   ownerId: string,
-  projectId: string,
+  projectId: ProjectRepositoryId,
   oid: string,
 ): readonly [LfsObjectLocation, LfsObjectLocation] => [
   { namespace: 'tenants', key: tenantLfsObjectKey(ownerId, projectId, oid), tier: 'private' },
@@ -82,7 +83,7 @@ export const resolveLfsObjectLocation = async (
   storage: ObjectStorageService,
   args: {
     readonly ownerId: string;
-    readonly projectId: string;
+    readonly projectId: ProjectRepositoryId;
     readonly oid: string;
     readonly signal?: AbortSignal;
     readonly checksum?: boolean;

@@ -48,6 +48,7 @@ import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/public
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -213,7 +214,7 @@ beforeAll(async () => {
   writeFileSync(path.join(client, 'main.scad'), 'cube(10);\n');
   run('add', '.');
   run('commit', '--quiet', '-m', 'first revision');
-  const locator = repositoryLocator({ ownerId, projectId });
+  const locator = repositoryLocator({ ownerId, projectId: repositoryIdOfProject(projectId) });
   const lease = await hydrateLease({ store: seeded, locator });
   try {
     run('push', lease.directory, 'main');

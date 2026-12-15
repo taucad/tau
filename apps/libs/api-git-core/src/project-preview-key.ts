@@ -4,6 +4,8 @@
  * write under `repos/`.
  */
 
+import type { ProjectRepositoryId } from '#project-repository-id.js';
+
 /** A catalog image is bounded separately from optional generated exports. */
 export const projectPreviewMaximumBytes = 256 * 1024;
 
@@ -11,8 +13,10 @@ export const projectPreviewMaximumBytes = 256 * 1024;
  * @param input - The project's owner and id.
  * @returns The preview's key in the private `tenants` namespace.
  */
-export const projectPreviewKey = (input: { readonly ownerId: string; readonly projectId: string }): string =>
-  `${input.ownerId}/repos/${input.projectId}/catalog-preview.webp`;
+export const projectPreviewKey = (input: {
+  readonly ownerId: string;
+  readonly projectId: ProjectRepositoryId;
+}): string => `${input.ownerId}/repos/${input.projectId}/catalog-preview.webp`;
 
 /**
  * Injection token for the preview writer: tau-storage's in tau-api (DC1). Here, not beside the writer in

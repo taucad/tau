@@ -14,6 +14,7 @@ import { resolveLfsObjectLocation, tenantLfsObjectKey } from '@taucad/api-git-co
 import { projectFileLimitBytes, quotaRefusalSentence } from '@taucad/api-git-core/git.constants';
 import { GitRepositoryService } from '#api/git/git.service.js';
 import type { GitAccess } from '#api/git/git.service.js';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 /** Presigned transfers are short-lived; a push uploads immediately. */
 const transferExpirySeconds = 900;
@@ -247,7 +248,11 @@ export class GitLfsService {
                 upload: {
                   href: await this.objectStorage.presignPut({
                     namespace: 'tenants',
-                    key: tenantLfsObjectKey(args.access.ownerId, args.access.projectId, object.oid),
+                    key: tenantLfsObjectKey(
+                      args.access.ownerId,
+                      repositoryIdOfProject(args.access.projectId),
+                      object.oid,
+                    ),
                     contentType: objectContentType,
                     contentLength: object.size,
                     checksumSha256: Buffer.from(object.oid, 'hex').toString('base64'),
@@ -408,7 +413,7 @@ export class GitLfsService {
   ): Promise<{ location: LfsObjectLocation; size: number; etag: string; checksumSha256?: string } | undefined> {
     return resolveLfsObjectLocation(this.objectStorage, {
       ownerId: access.ownerId,
-      projectId: access.projectId,
+      projectId: repositoryIdOfProject(access.projectId),
       oid,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
       ...(options.checksum === true ? { checksum: true } : {}),

@@ -9,6 +9,7 @@ import {
 } from '@taucad/api-git-core/project-preview-key';
 import type { PreviewWriter } from '@taucad/api-git-core/project-preview-store';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 /* oxlint-disable no-bitwise -- WebP header fields are packed bit ranges. */
 /** Small, non-animated WebP; no SVG/script, full model, or unbounded decoder allocation. */
@@ -126,7 +127,7 @@ export class ProjectPreviewService {
     const version = createHash('sha256').update(bytes).digest('hex');
     const result = await this.writer({
       ownerId: input.ownerId,
-      projectId: input.projectId,
+      projectId: repositoryIdOfProject(input.projectId),
       bytes,
       createOnly: input.createOnly === true,
     });
@@ -137,7 +138,7 @@ export class ProjectPreviewService {
   }
 
   public async get(input: { ownerId: string; projectId: ProjectId }): Promise<Uint8Array<ArrayBuffer> | undefined> {
-    const key = projectPreviewKey(input);
+    const key = projectPreviewKey({ ownerId: input.ownerId, projectId: repositoryIdOfProject(input.projectId) });
     const metadata = await this.storage.headBlob({ namespace: 'tenants', key, tier: 'private' });
     if (!metadata) {
       return undefined;

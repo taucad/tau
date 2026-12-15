@@ -48,6 +48,8 @@ import {
   publicationIdSchema,
 } from '@taucad/project-core/publication-id';
 import { shareIdPipe } from '#id-pipes.js';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 const publicationIdOf = (seed: string) => publicationIdSchema.parse(examplePrefixedId(idPrefix.publication, seed));
@@ -132,7 +134,7 @@ function seededRevision(repositoryPath: string, tag = 'v1'): string {
  */
 function createStoreStub(repositoryPath: string): PublicationsServiceDeps[8] {
   const store = createMemoryRepositoryStore();
-  const only = { ownerId: 'seeded', projectId: 'seeded' };
+  const only = { ownerId: 'seeded', projectId: testRepositoryId('seeded') };
   let seeding: Promise<void> | undefined;
   const ready = async (): Promise<void> => {
     seeding ??= (async () => {
@@ -185,7 +187,10 @@ function leaseDependencies(repositoryPath: string): readonly [PublicationsServic
       access: { ownerId: string; projectId: string },
       work: (lease: RepositoryLease) => Promise<T>,
     ): Promise<T> => {
-      const lease = await hydrateLease({ store, locator: repositoryLocator(access) });
+      const lease = await hydrateLease({
+        store,
+        locator: repositoryLocator({ ownerId: access.ownerId, projectId: testRepositoryId(access.projectId) }),
+      });
       try {
         return await work(lease);
       } finally {
@@ -638,7 +643,10 @@ function createManifestStorageStub(): PublicationsServiceDeps[1] {
  */
 function lfsResolver(storage: PublicationsServiceDeps[1]): MaterializerDependencies['resolveLfsObject'] {
   return async (object) => {
-    const held = await resolveLfsObjectLocation(storage, object);
+    const held = await resolveLfsObjectLocation(storage, {
+      ...object,
+      projectId: repositoryIdOfProject(object.projectId),
+    });
     return held?.location;
   };
 }
@@ -793,7 +801,11 @@ describe('publication tree rules', () => {
     const storage = createStorageStub();
     /* The push uploaded it under the owner's tenant prefix (D24), which is
        where the shared resolver looks first. */
-    const held = { namespace: 'tenants', key: tenantLfsObjectKey('user_1', projectIdOf('1'), oid), tier: 'private' };
+    const held = {
+      namespace: 'tenants',
+      key: tenantLfsObjectKey('user_1', repositoryIdOfProject(projectIdOf('1')), oid),
+      tier: 'private',
+    };
     vi.mocked(storage.headBlob).mockImplementation(async (args) =>
       args.namespace === held.namespace && args.key === held.key
         ? { contentType: 'application/octet-stream', size: stepBytes.byteLength, etag: 'etag', cacheControl: '' }
@@ -818,7 +830,7 @@ describe('publication tree rules', () => {
     expect(files.get('part.step')).toStrictEqual(stepBytes);
     expect(vi.mocked(storage.getBlob).mock.calls[0]?.[0]).toMatchObject({
       namespace: 'tenants',
-      key: tenantLfsObjectKey('user_1', projectIdOf('1'), oid),
+      key: tenantLfsObjectKey('user_1', repositoryIdOfProject(projectIdOf('1')), oid),
       tier: 'private',
     });
   });

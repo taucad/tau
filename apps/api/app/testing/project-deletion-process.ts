@@ -4,6 +4,7 @@ import postgres from 'postgres';
 import * as schema from '@taucad/api-database/schema';
 import { requestProjectDeletion } from '@taucad/api-git-core/project-deletion';
 import { assertDeletionDatabase } from '@taucad/api-testing';
+import { storableProjectId } from '@taucad/api-git-core/project-repository-id';
 
 const connection = assertDeletionDatabase(process.env.DATABASE_URL);
 const [projectId, userId] = process.argv.slice(2);
@@ -12,7 +13,7 @@ if (!projectId || !userId || !process.send) {
 }
 const client = postgres(connection, { max: 1, prepare: false });
 const database = drizzle(client, { schema });
-await requestProjectDeletion({ database, projectId, userId, enabled: true });
+await requestProjectDeletion({ database, projectId: storableProjectId(projectId), userId, enabled: true });
 process.send({ state: 'intent-committed' });
 // The parent kills this process before any storage fence or graceful shutdown.
 setInterval(() => undefined, 1000);

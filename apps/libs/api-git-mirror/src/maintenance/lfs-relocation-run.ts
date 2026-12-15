@@ -2,6 +2,7 @@ import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { lfsObjectLocations } from '@taucad/api-git-core/lfs-keys';
 import type { LfsReservation } from '#maintenance/lfs-reservation-scope.js';
 import { parseConcurrency } from '#maintenance/lfs-reservation-scope.js';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /*
  * The `relocate-lfs` operator run around `relocateLegacyLfsObjects`: which
@@ -11,7 +12,7 @@ import { parseConcurrency } from '#maintenance/lfs-reservation-scope.js';
  */
 
 /** One project that holds LFS reservations in this account. */
-export type LfsRelocationProject = { readonly ownerId: string; readonly projectId: string };
+export type LfsRelocationProject = { readonly ownerId: string; readonly projectId: ProjectRepositoryId };
 
 /** One LFS reservation of a project, as the survey reads it. */
 export type LfsRelocationRow = { readonly oid: string; readonly size: number };
@@ -41,7 +42,7 @@ export type LfsRelocationSurvey = {
 export type LfsRelocationOutcome = LfsRelocationSurvey & {
   readonly event: 'revisions_maintenance.lfs_relocation';
   readonly ownerId: string;
-  readonly projectId: string;
+  readonly projectId: ProjectRepositoryId;
   /** `planned`: a dry run found legacy keys; `relocated`: a confirmed run moved them; `clean`: nothing to move. */
   readonly outcome: 'planned' | 'relocated' | 'clean' | 'failed';
   readonly moved: number;
@@ -53,7 +54,7 @@ export type LfsRelocationOutcome = LfsRelocationSurvey & {
    * including it finished without failing. A dry run moves nothing, so it
    * never carries one.
    */
-  readonly resumeAfter?: string;
+  readonly resumeAfter?: ProjectRepositoryId;
 };
 
 /** The run's last line. */
@@ -67,8 +68,8 @@ export type LfsRelocationSummary = {
   readonly legacyBytes: number;
   readonly moved: number;
   readonly missing: number;
-  readonly failed: readonly string[];
-  readonly resumeAfter?: string;
+  readonly failed: readonly ProjectRepositoryId[];
+  readonly resumeAfter?: ProjectRepositoryId;
 };
 
 /** Worker bounds per mode: a survey only HEADs, a relocation buffers whole objects. */
@@ -103,7 +104,7 @@ export const parseLfsRelocationConcurrency = (value: string | undefined, confirm
 export async function* lfsRelocationProjects(
   pages: AsyncIterable<readonly LfsReservation[]>,
 ): AsyncGenerator<LfsRelocationTarget> {
-  let current: { ownerId: string; projectId: string; rows: LfsRelocationRow[] } | undefined;
+  let current: { ownerId: string; projectId: ProjectRepositoryId; rows: LfsRelocationRow[] } | undefined;
   for await (const page of pages) {
     for (const row of page) {
       if (current?.projectId !== row.projectId) {
@@ -200,12 +201,12 @@ export const relocateLegacyLfsInventory = async (
   },
 ): Promise<LfsRelocationSummary> => {
   const iterator = dependencies.projects[Symbol.asyncIterator]();
-  const started: string[] = [];
-  const succeeded = new Set<string>();
+  const started: ProjectRepositoryId[] = [];
+  const succeeded = new Set<ProjectRepositoryId>();
   let watermark = 0;
-  let resumeAfter: string | undefined;
+  let resumeAfter: ProjectRepositoryId | undefined;
   const totals = { projects: 0, withLegacy: 0, legacyObjects: 0, legacyBytes: 0, moved: 0, missing: 0 };
-  const failed: string[] = [];
+  const failed: ProjectRepositoryId[] = [];
   /** The first error a worker could not report as a project line; it stops every worker. */
   let fault: { readonly error: unknown } | undefined;
 

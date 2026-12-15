@@ -22,6 +22,7 @@ import {
 } from '#maintenance/purge.js';
 
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 const purgeTombstonedTenants = async (...args: Parameters<typeof streamTombstonedTenants>) =>
   Array.fromAsync(streamTombstonedTenants(...args));
@@ -54,7 +55,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('tenant purge', () => {
   const seedTenant = async (): Promise<{ locator: RepositoryLocator; objects: number; bytes: number }> => {
     const locator = repositoryLocator({
       ownerId: `user-w6p-${randomBytes(6).toString('hex')}`,
-      projectId: `proj-${randomBytes(6).toString('hex')}`,
+      projectId: testRepositoryId(`proj-${randomBytes(6).toString('hex')}`),
     });
     owners.push(locator.ownerId);
 
@@ -144,6 +145,27 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('tenant purge', () => {
     const outcome = outcomes.find((candidate) => candidate.ownerId === locator.ownerId);
     expect(outcome?.status).toBe('purged');
     expect(outcome?.plan?.objects).toBe(objects);
+    expect(await objectsUnder(locator.ownerId)).toStrictEqual([]);
+  }, 120_000);
+
+  it('should still remove the objects under a key segment that is not a repository id, fencing only the others', async () => {
+    const { locator, objects } = await seedTenant();
+    const stray = `${locator.ownerId}/repos/not.an.id/manifest`;
+    await driver.putBlob({
+      namespace: 'tenants',
+      key: stray,
+      body: new Uint8Array(new ArrayBuffer(4)),
+      contentType: 'application/octet-stream',
+      tier: 'private',
+    });
+    await seedTombstone(locator.ownerId, { purgeAfter: new Date(Date.now() - 1000) });
+
+    const outcomes = await purgeTombstonedTenants({ database, driver, ownerIds: owners });
+
+    const outcome = outcomes.find((candidate) => candidate.ownerId === locator.ownerId);
+    expect(outcome?.status).toBe('purged');
+    expect(outcome?.plan?.objects).toBe(objects + 1);
+    expect(outcome?.plan?.projectIds).toStrictEqual([locator.projectId]);
     expect(await objectsUnder(locator.ownerId)).toStrictEqual([]);
   }, 120_000);
 

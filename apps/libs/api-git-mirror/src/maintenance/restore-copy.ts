@@ -36,6 +36,8 @@ import {
 } from '#mirror/snapshots.js';
 import type { CopyIndex, ObjectDigest, ReadSnapshot } from '#mirror/snapshots.js';
 import { assertSingletonProcessGroup } from '#maintenance/singleton.js';
+import { readStoredRepositoryId } from '@taucad/api-git-core/project-repository-id';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * DR1, restore v2: rebuild one repository in the primary from the B2 second
@@ -145,7 +147,7 @@ const chainLimit = 100_000;
 
 type Row = { generation: number; copiedGeneration: number; copiedManifestSha256: string | undefined };
 
-const readRow = async (database: Database, projectId: string): Promise<Row | undefined> => {
+const readRow = async (database: Database, projectId: ProjectRepositoryId): Promise<Row | undefined> => {
   const [row] = await database
     .select({
       generation: projectGit.generation,
@@ -186,11 +188,17 @@ const refuseErased = async (
 };
 
 /** Every project of `ownerId` the copy holds a snapshot for, by version listing, sorted. */
-export const copiedProjects = async (copy: CopyReader, ownerId: string, signal?: AbortSignal): Promise<string[]> => {
+export const copiedProjects = async (
+  copy: CopyReader,
+  ownerId: string,
+  signal?: AbortSignal,
+): Promise<ProjectRepositoryId[]> => {
   const prefix = `tenants/${storableOwnerId(ownerId)}/repos/`;
-  const projects = new Set<string>();
+  const projects = new Set<ProjectRepositoryId>();
   for await (const version of copy.listVersions(prefix, signal)) {
-    const projectId = /^([^/]+)\/manifests\//u.exec(version.key.slice(prefix.length))?.[1];
+    const segment = /^([^/]+)\/manifests\//u.exec(version.key.slice(prefix.length))?.[1];
+    // A key whose segment is not a project repository id names no repository the copier wrote: set aside alone.
+    const projectId = segment === undefined ? undefined : readStoredRepositoryId(segment, 'copy listing');
     if (projectId !== undefined) {
       projects.add(projectId);
     }

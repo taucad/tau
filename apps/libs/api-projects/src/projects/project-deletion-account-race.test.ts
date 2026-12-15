@@ -15,6 +15,7 @@ import * as schema from '@taucad/api-database/schema';
 import type { ObjectStorageServiceContract } from '@taucad/api-object-storage';
 import { createDeletionDatabase, seedDeletionProject } from '@taucad/api-testing';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 describe.skipIf(!process.env['CPD_ACCEPTANCE_POSTGRES_CONTAINER'])('project deletion during account closure', () => {
   let observer: postgres.Sql;
@@ -101,7 +102,7 @@ describe.skipIf(!process.env['CPD_ACCEPTANCE_POSTGRES_CONTAINER'])('project dele
     );
     const requested = requestProjectDeletion({
       database,
-      projectId: fixture.projectId,
+      projectId: repositoryIdOfProject(fixture.projectId),
       userId: fixture.ownerId,
       enabled: true,
     });
@@ -133,12 +134,17 @@ describe.skipIf(!process.env['CPD_ACCEPTANCE_POSTGRES_CONTAINER'])('project dele
     const completed = await completeProjectDeletion({
       database,
       fence: storeTombstoneFence(createMemoryRepositoryStore()),
-      projectId: fixture.projectId,
+      projectId: repositoryIdOfProject(fixture.projectId),
     });
     expect(completed.state).toBe('deleted');
     expect(await readProjectDeletion(database, fixture.projectId)).toMatchObject({ retainedBytes: 1370 });
     // A durable retry still works after the owner row has disappeared and admission is disabled.
-    await requestProjectDeletion({ database, projectId: fixture.projectId, userId: fixture.ownerId, enabled: false });
+    await requestProjectDeletion({
+      database,
+      projectId: repositoryIdOfProject(fixture.projectId),
+      userId: fixture.ownerId,
+      enabled: false,
+    });
     const release = { database, storage, projectId: fixture.projectId, at: new Date(Date.now() + 31 * 86_400_000) };
     expect(await releaseDeletedProjectPublicationReferences(release)).toBe(1);
     expect(await releaseDeletedProjectPublicationReferences(release)).toBe(0);
@@ -151,7 +157,12 @@ describe.skipIf(!process.env['CPD_ACCEPTANCE_POSTGRES_CONTAINER'])('project dele
     const fixture = await seedDeletionProject(database);
     await closureDatabase.delete(schema.user).where(eq(schema.user.id, fixture.ownerId));
     await expect(
-      requestProjectDeletion({ database, projectId: fixture.projectId, userId: fixture.ownerId, enabled: true }),
+      requestProjectDeletion({
+        database,
+        projectId: repositoryIdOfProject(fixture.projectId),
+        userId: fixture.ownerId,
+        enabled: true,
+      }),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(await readProjectDeletion(database, fixture.projectId)).toBeUndefined();
   });

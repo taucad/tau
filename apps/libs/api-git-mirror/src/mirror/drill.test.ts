@@ -14,6 +14,8 @@ import { MirrorMetrics } from '#mirror/metrics.js';
 import { harness, last, recordingMeter, total } from '#mirror/mirror.fixture.js';
 import type { Harness } from '#mirror/mirror.fixture.js';
 import type { CopyCandidate, PendingLfsObject } from '#mirror/watermark.js';
+import { projectRepositoryIdSchema } from '@taucad/api-git-core/project-repository-id';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 /**
  * DR2-lite, the verify drill `tau-mirror` runs daily: a random sample of copied
@@ -22,8 +24,8 @@ import type { CopyCandidate, PendingLfsObject } from '#mirror/watermark.js';
  * PostgreSQL and `git index-pack` are `drill.integration.test.ts`.
  */
 
-const alice = repositoryLocator({ ownerId: 'user_alice', projectId: 'proj_one' });
-const bob = repositoryLocator({ ownerId: 'user_bob', projectId: 'proj_two' });
+const alice = repositoryLocator({ ownerId: 'user_alice', projectId: testRepositoryId('proj_one') });
+const bob = repositoryLocator({ ownerId: 'user_bob', projectId: testRepositoryId('proj_two') });
 
 class FakeDrillLedger implements DrillLedger {
   public readonly runs = new Map<string, DrillRun & { environment: string; startedAt: Date }>();
@@ -34,7 +36,11 @@ class FakeDrillLedger implements DrillLedger {
     const rows = [...this.h.ledger.rows.values()].filter(
       (row) => row.copiedGeneration > 0 && row.copiedManifestSha256 !== undefined,
     );
-    return Promise.all(rows.slice(0, limit).map(async (row) => (await this.h.ledger.candidate(row.projectId))!));
+    return Promise.all(
+      rows
+        .slice(0, limit)
+        .map(async (row) => (await this.h.ledger.candidate(projectRepositoryIdSchema.parse(row.projectId)))!),
+    );
   }
 
   public async copiedLfsObjects(projectId: string): Promise<PendingLfsObject[]> {
@@ -170,7 +176,7 @@ describe('runVerifyDrill', () => {
     const passing = await runVerifyDrill(drill(h).context);
     expect(passing.outcome).toBe('pass');
 
-    h.ledger.row('proj_one').copiedManifestSha256 = '0'.repeat(64);
+    h.ledger.row(testRepositoryId('proj_one')).copiedManifestSha256 = '0'.repeat(64);
     const failing = await runVerifyDrill(drill(h).context);
 
     expect(failing).toMatchObject({ outcome: 'fail', failed: { snapshot: 1 } });

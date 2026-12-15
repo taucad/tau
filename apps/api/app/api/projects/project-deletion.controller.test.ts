@@ -21,6 +21,7 @@ import type { FakeSessionLookup } from '@taucad/api-auth/testing';
 import type { Environment } from '@taucad/api-core';
 import { DatabaseService } from '@taucad/api-database';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 // The HTTP adapter, guard and exception filter are real. The durable deletion
 // protocol is mocked here; its PostgreSQL and storage semantics have separate tests.
@@ -84,8 +85,12 @@ describe('ProjectDeletionController over HTTP', () => {
     config.get.mockReturnValue(true);
     getSession.mockResolvedValue(signedIn);
     vi.mocked(requestProjectDeletion).mockResolvedValue();
-    vi.mocked(completeProjectDeletion).mockResolvedValue({ projectId, state: 'deleted', deletedAt });
-    vi.mocked(readOwnedProjectDeletion).mockResolvedValue({ projectId, state: 'active' });
+    vi.mocked(completeProjectDeletion).mockResolvedValue({
+      projectId: testRepositoryId(projectId),
+      state: 'deleted',
+      deletedAt,
+    });
+    vi.mocked(readOwnedProjectDeletion).mockResolvedValue({ projectId: testRepositoryId(projectId), state: 'active' });
   });
 
   afterAll(async () => {
@@ -133,7 +138,11 @@ describe('ProjectDeletionController over HTTP', () => {
   it.each(['legacy-repo_7', 'a', 'a'.repeat(64)])(
     'should accept existing storage-safe repository id %s without a manifest prefix',
     async (id) => {
-      vi.mocked(completeProjectDeletion).mockResolvedValue({ projectId: id, state: 'deleted', deletedAt });
+      vi.mocked(completeProjectDeletion).mockResolvedValue({
+        projectId: testRepositoryId(id),
+        state: 'deleted',
+        deletedAt,
+      });
       const response = await app.inject({ method: 'DELETE', url: `/v1/projects/${id}` });
       expect(response.statusCode).toBe(200);
       expect(response.json<ProjectDeletionStatus>()).toEqual({ projectId: id, state: 'deleted', deletedAt });
@@ -149,7 +158,11 @@ describe('ProjectDeletionController over HTTP', () => {
   it.each(['active', 'deleting', 'deleted'] as const)(
     'should return %s status with 200 and private no-store caching',
     async (state) => {
-      const result: ProjectDeletionStatus = { projectId, state, ...(state === 'deleted' ? { deletedAt } : {}) };
+      const result: ProjectDeletionStatus = {
+        projectId: testRepositoryId(projectId),
+        state,
+        ...(state === 'deleted' ? { deletedAt } : {}),
+      };
       vi.mocked(readOwnedProjectDeletion).mockResolvedValue(result);
       // Status and retries must stay available when admission is switched off.
       config.get.mockReturnValue(false);
@@ -169,7 +182,11 @@ describe('ProjectDeletionController over HTTP', () => {
   ] as const)(
     'should return $status only after intent and storage completion yield $state',
     async ({ state, status }) => {
-      const result: ProjectDeletionStatus = { projectId, state, ...(state === 'deleted' ? { deletedAt } : {}) };
+      const result: ProjectDeletionStatus = {
+        projectId: testRepositoryId(projectId),
+        state,
+        ...(state === 'deleted' ? { deletedAt } : {}),
+      };
       const events: string[] = [];
       vi.mocked(requestProjectDeletion).mockImplementation(async () => {
         events.push('intent');
@@ -195,7 +212,7 @@ describe('ProjectDeletionController over HTTP', () => {
       /* DC1: the fence is tau-storage's tombstone, under a grant for the requester. */
       executor.tombstone.mockResolvedValue({ tombstonedAt: deletedAt, purgeAfter: deletedAt });
       await completion?.fence(
-        { locator: { ownerId, projectId }, committedBy: ownerId, at: new Date(deletedAt) },
+        { locator: { ownerId, projectId: testRepositoryId(projectId) }, committedBy: ownerId, at: new Date(deletedAt) },
         AbortSignal.timeout(5000),
       );
       expect(executor.tombstone).toHaveBeenCalledWith(

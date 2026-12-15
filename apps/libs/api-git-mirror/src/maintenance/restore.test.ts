@@ -31,6 +31,7 @@ import {
 import type { RepositoryLocator, RepositoryStore } from '@taucad/api-git-core/store/port';
 import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-store';
 import { restoreRepository } from '#maintenance/restore.js';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 /**
  * S6/S10, proven locally: a repository is rebuilt into the primary from a
@@ -115,7 +116,7 @@ describe('repository restore from a second bucket', () => {
   const newRepository = (): RepositoryLocator => {
     const locator = repositoryLocator({
       ownerId: `user-w6-${randomBytes(6).toString('hex')}`,
-      projectId: `proj-${randomBytes(6).toString('hex')}`,
+      projectId: testRepositoryId(`proj-${randomBytes(6).toString('hex')}`),
     });
     written.push(locator);
     return locator;

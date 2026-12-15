@@ -1,5 +1,5 @@
 import type { RefCallback } from 'react';
-import { memo, useCallback, useId } from 'react';
+import { memo, useCallback, useId, useState } from 'react';
 import type { CanvasProps } from '@react-three/fiber';
 import { asKnownArtifact } from '@taucad/runtime';
 import type { Artifact } from '@taucad/runtime';
@@ -92,6 +92,11 @@ export const CadViewer = memo(
     const isGpuProbeSettled = useGraphicsSelector((state) => !state.hasTag('backend-probing'));
 
     const graphicsBackendEffective = resolveGraphicsBackendPreference(graphicsBackend, gpuAvailable);
+    // A canvas whose WebGPU start fell back to WebGL reports it from the field mesh: the probe alone cannot tell.
+    const [isFieldBackendRefused, setFieldBackendRefused] = useState(false);
+    const refuseFieldBackend = useCallback(() => {
+      setFieldBackendRefused(true);
+    }, []);
 
     const known = artifact === undefined ? undefined : asKnownArtifact(artifact);
     if (known?.mimeType === 'image/svg+xml') {
@@ -100,7 +105,7 @@ export const CadViewer = memo(
 
     let scene: React.ReactNode;
     if (known?.mimeType === 'model/vnd.tau.field+json') {
-      if (isGpuProbeSettled && graphicsBackendEffective !== 'webgpu') {
+      if (isFieldBackendRefused || (isGpuProbeSettled && graphicsBackendEffective !== 'webgpu')) {
         // A field is ray-marched by a WebGPU shader; the WebGL2 presenter is a later stage (blueprint Q13).
         return (
           <ViewerStatus>
@@ -109,7 +114,7 @@ export const CadViewer = memo(
           </ViewerStatus>
         );
       }
-      scene = <FieldMesh artifact={known} />;
+      scene = <FieldMesh artifact={known} artifactKey={artifactHash} onBackendUnsupported={refuseFieldBackend} />;
     } else if (known?.mimeType === 'model/gltf-binary') {
       scene = (
         <GltfMesh

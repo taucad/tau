@@ -23,8 +23,16 @@ vi.mock('#environment/viewer-environment.jsx', () => ({
 }));
 
 vi.mock('#graphics/three/three-context.jsx', () => ({
-  ThreeProvider: ({ graphicsBackend }: { readonly graphicsBackend: string }) => (
-    <div role='img' aria-label={`Canvas on ${graphicsBackend}`} />
+  ThreeProvider: ({
+    graphicsBackend,
+    children,
+  }: {
+    readonly graphicsBackend: string;
+    readonly children?: React.ReactNode;
+  }) => (
+    <div role='img' aria-label={`Canvas on ${graphicsBackend}`}>
+      {children}
+    </div>
   ),
 }));
 
@@ -34,7 +42,22 @@ vi.mock('#graphics/svg/svg-viewer.jsx', () => ({
 
 vi.mock('#graphics/three/react/gltf-mesh.jsx', () => ({ GltfMesh: () => null }));
 
-vi.mock('#graphics/three/react/field-mesh.jsx', () => ({ FieldMesh: () => null }));
+const fieldMesh = vi.hoisted(() => ({ backendUnsupported: false }));
+
+vi.mock('#graphics/three/react/field-mesh.jsx', async () => {
+  const { useEffect } = await import('react');
+  return {
+    // The real mesh reports a canvas that started on WebGL though the probe found an adapter.
+    FieldMesh: ({ onBackendUnsupported }: { readonly onBackendUnsupported?: () => void }) => {
+      useEffect(() => {
+        if (fieldMesh.backendUnsupported) {
+          onBackendUnsupported?.();
+        }
+      }, [onBackendUnsupported]);
+      return null;
+    },
+  };
+});
 
 const fieldArtifact = {
   mimeType: 'model/vnd.tau.field+json',
@@ -56,6 +79,7 @@ describe('CadViewer capability wait', () => {
     graphics.context = { webGpuAvailable: false, gltfPresentation: { requestedRevision: 0 } };
     graphics.probing = true;
     graphics.backend = 'webgpu';
+    fieldMesh.backendUnsupported = false;
   });
 
   it('should mount no canvas while the WebGPU probe runs, and keep the stage waiting meanwhile', () => {
@@ -116,6 +140,15 @@ describe('CadViewer capability wait', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('This model draws as a GPU field, which needs WebGPU.');
     expect(screen.queryByRole('img')).toBeNull();
+  });
+
+  it('should say a field needs WebGPU when the canvas started on WebGL though the probe found an adapter', () => {
+    graphics.context = { ...graphics.context, webGpuAvailable: true };
+    graphics.probing = false;
+    fieldMesh.backendUnsupported = true;
+    render(<CadViewer artifact={fieldArtifact} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('This model draws as a GPU field, which needs WebGPU.');
   });
 
   it('should name a media type it cannot draw', () => {

@@ -53,12 +53,8 @@
   "dependencies": {
     "@taucad/cache-core": "workspace:*"
   },
-  "peerDependencies": {
-    "zod": "^4.1.0"
-  },
   "devDependencies": {
     "@taucad/revisions": "workspace:*",
-    "@taucad/utils": "workspace:*",
-    "zod": "catalog:"
+    "@taucad/utils": "workspace:*"
   }
 }

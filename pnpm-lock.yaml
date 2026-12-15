@@ -7101,9 +7101,6 @@ importers:
       '@taucad/utils':
         specifier: workspace:*
         version: link:../../libs/utils
-      zod:
-        specifier: 'catalog:'
-        version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
 
   packages/jobs-solvers:
     dependencies:
@@ -7113,10 +7110,6 @@ importers:
       '@taucad/jobs':
         specifier: workspace:*
         version: link:../jobs
-    devDependencies:
-      zod:
-        specifier: 'catalog:'
-        version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
 
   packages/kinematics:
     dependencies:
@@ -8455,9 +8448,6 @@ importers:
       vitest-mock-extended:
         specifier: 'catalog:'
         version: 6.0.1(typescript@5.9.3)(vitest@5.1.2)
-      zod:
-        specifier: 'catalog:'
-        version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
 
   packages/skills:
     dependencies:

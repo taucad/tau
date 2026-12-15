@@ -70,9 +70,9 @@ export function ChatActivityElapsed({
  * @returns The glyph.
  */
 export function ChatActivityLeading({ kind }: { readonly kind: ChatActivityCue['kind'] }): React.JSX.Element {
-  /* It hangs in the row's gutter (`ChatRow`'s marker), so it takes no width from the words. */
+  /* With the line's gap-1.5, a full gap-3 between glyph and words, as the composer status it replaced had. */
   return (
-    <span data-slot='activity-leading' className='flex shrink-0 items-center'>
+    <span data-slot='activity-leading' className='me-1.5 flex shrink-0 items-center'>
       {kind === 'waiting' ? (
         <CirclePause aria-hidden data-slot='activity-waiting' className='size-4 shrink-0' />
       ) : (
@@ -168,12 +168,12 @@ type ChatActivityStatusProperties = {
 export const ChatActivityStatus = ({ cue, startedAt, className }: ChatActivityStatusProperties): React.JSX.Element => {
   const { leading, label, meta } = chatActivityLiveParts(cue, startedAt);
   return (
-    <ChatRow marker={leading} className={className}>
+    <ChatRow className={className}>
       <div
         data-slot='activity-live-line'
         className='flex min-w-0 flex-1 items-center gap-1.5 text-sm font-normal text-muted-foreground'
       >
-        <ChatActivityLineContent label={label} meta={meta} isCollapsible={false} />
+        <ChatActivityLineContent leading={leading} label={label} meta={meta} isCollapsible={false} />
       </div>
     </ChatRow>
   );

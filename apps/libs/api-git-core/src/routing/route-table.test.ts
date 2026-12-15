@@ -1,3 +1,4 @@
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { randomBytes } from 'node:crypto';
 import process from 'node:process';
 import { eq, sql } from 'drizzle-orm';
@@ -19,6 +20,7 @@ import {
   unfreezeAll,
   unfreezeRoute,
 } from '#routing/route-table.js';
+import { testProjectId } from '#testing/project-id.fixture.js';
 
 /**
  * The route table in Postgres (DW1, W10 R1). Its own database, because the
@@ -30,9 +32,9 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the repos
   let client: postgres.Sql;
   let database: ReturnType<typeof drizzle<typeof schema>>;
 
-  const seedProject = async (): Promise<string> => {
+  const seedProject = async (): Promise<ProjectId> => {
     const ownerId = `user_dw1_${randomBytes(4).toString('hex')}`;
-    const projectId = `proj_dw1_${randomBytes(4).toString('hex')}`;
+    const projectId = testProjectId(`proj_dw1_${randomBytes(4).toString('hex')}`);
     await database.insert(user).values({ id: ownerId, name: 'DW1', email: `${ownerId}@test.invalid` });
     await database.insert(project).values({ id: projectId, ownerId, name: 'Route' });
     return projectId;
@@ -68,7 +70,9 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the repos
     });
 
     it('serves a project that does not exist the same way, so the lookup never decides authorization', async () => {
-      expect(await readRoute(database, `proj_missing_${randomBytes(4).toString('hex')}`)).toStrictEqual(defaultRoute);
+      expect(await readRoute(database, testProjectId(`proj_missing_${randomBytes(4).toString('hex')}`))).toStrictEqual(
+        defaultRoute,
+      );
     });
 
     it('refuses a store no build serves at the database', async () => {

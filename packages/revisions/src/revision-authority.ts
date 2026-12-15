@@ -13,6 +13,7 @@
 import { idSchema, opaqueIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 import type { ImmutableRevisionTree, RevisionId } from '#algorithms/index.js';
+import type { TurnId } from '@taucad/project-core/chat-history-id';
 
 /** A branch-head name owned by one revision authority (TypeScript policy § 14). @public */
 export type RevisionBranchName = Id<'RevisionBranchName'>;
@@ -232,7 +233,7 @@ export type RevisionProvenance = Readonly<{
    * `log(branch)` alone, on every host and after every reload. Absent for a
    * `save`, `idle`, `close`, `restore` or `merge` cut, which no turn owns.
    */
-  turnId?: string;
+  turnId?: TurnId;
   /**
    * The revision a restore brought back (D1).
    *
@@ -240,7 +241,7 @@ export type RevisionProvenance = Readonly<{
    * checkout *before* the restore carries the same `restore` capture and no
    * `restoredFrom`, so this — never the capture — is what names a *Restored* row.
    */
-  restoredFrom?: string;
+  restoredFrom?: RevisionId;
   /** Milliseconds since the Unix epoch. */
   createdAt: number;
 }>;

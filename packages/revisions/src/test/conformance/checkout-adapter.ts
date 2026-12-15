@@ -19,7 +19,7 @@ import type { SpecView, WalkPath } from '@taucad/formal/graph';
 import { revisionId } from '#algorithms/index.js';
 import type { RevisionId } from '#algorithms/index.js';
 import { checkoutIgnoredEvents } from '#checkout.machine.js';
-import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
 import type { CheckoutMachine, CheckoutMachineEvent } from '#checkout.machine.js';
 import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
@@ -32,7 +32,7 @@ const branches = ['main', 'feature'] as const;
 /* The cfg's outside-writer bound: the switch is the only move. */
 const maxExternal = 0;
 
-const key = { chatId: 'chat-1', turnId: 'turn-1', runId: 'run-1', attempt: 0 } as const;
+const key = { chatId: exampleChatId('chat-1'), turnId: exampleTurnId('turn-1'), runId: 'run-1', attempt: 0 } as const;
 
 /** How many D4 comparisons the harness has answered, for the conformance test's coverage check. */
 export const captureTreeAnswers = { count: 0 };

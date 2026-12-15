@@ -1,5 +1,6 @@
 import type { RevisionId } from '#algorithms/index.js';
-import type { CheckoutId } from '#revision-ids.types.js';
+import type { ChatName } from '#chat-name.js';
+import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
 /**
  * The attempt a turn event addresses, and the record its lease leaves on disk.
  *
@@ -12,11 +13,21 @@ import type { CheckoutId } from '#revision-ids.types.js';
  *
  * A run id alone is ambiguous across attempts and a turn id alone across runs
  * (L7 F9), so the actor id, the lease record and a revision's provenance all
- * name the whole key.
+ * name the whole key. The chat and turn ids are kinds (`@taucad/project-core`); the run id is text, because its kind
+ * is declared in `@taucad/agent-host/wire`, which this package cannot import.
  *
  * @public
  */
-export type TurnAttemptKey = Readonly<{ chatId: string; turnId: string; runId: string; attempt: number }>;
+export type TurnAttemptKey = Readonly<{ chatId: ChatId; turnId: TurnId; runId: string; attempt: number }>;
+
+/**
+ * The attempt a lease record names (`TurnLease`): a {@link TurnAttemptKey} whose chat is read as the record names it, a
+ * chat id or the legacy name an earlier build wrote. Where an attempt is found from a record rather than from a live
+ * turn: the lease that holds a checkout, a hold reconciliation reports, an execution the host releases.
+ *
+ * @public
+ */
+export type LeasedAttemptKey = Readonly<Omit<TurnAttemptKey, 'chatId'> & { chatId: ChatName }>;
 
 /** Whether a turn's revision is the dirty base its placement found, or its result (RM-R9). @public */
 export type TurnCut = 'base' | 'result';
@@ -42,8 +53,12 @@ export type TurnCutOf = Readonly<{
  */
 export type TurnLease = Readonly<{
   runId: string;
-  turnId: string;
-  chatId: string;
+  turnId: TurnId;
+  /**
+   * The chat, as the record names it: a chat id, or the legacy name an earlier build wrote (a run left by a crashed
+   * build from before chat ids had a format), which still holds its checkout.
+   */
+  chatId: ChatName;
   checkoutId: CheckoutId;
   /** The run's attempt; `0` on a record written before W5 (W8 TS-Q5). */
   attempt: number;

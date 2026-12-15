@@ -365,6 +365,10 @@ const mount = (): ReturnType<typeof render> =>
     </UnloadProvider>,
   );
 
+/** A host's answer to `request`: no history rows to a `log` read, which answers a list, and nothing to the others. */
+const answerOf = (request: JsonValue): JsonValue =>
+  typeof request === 'object' && request !== null && 'command' in request && request['command'] === 'log' ? [] : null;
+
 describe('the page client of the worker revision root', () => {
   it.each(['status', 'open', 'subscribe'])('should keep the candidate private until %s settles', async (held) => {
     const entered = Promise.withResolvers<void>();
@@ -423,7 +427,7 @@ describe('the page client of the worker revision root', () => {
         ) {
           throw new Error('The history write was refused.');
         }
-        return { result: null, status: { projectId, branch: 'main' } };
+        return { result: answerOf(request), status: { projectId, branch: 'main' } };
       },
       async *revisionEvents() {
         yield { kind: 'status', value: { projectId, branch: 'main' } };
@@ -790,7 +794,7 @@ describe('the page client of the worker revision root', () => {
       return {
         result:
           typeof request === 'object' && request !== null && 'command' in request && request['command'] === 'log'
-            ? [{ id: 'revision-1', revisionNumber: 1 }]
+            ? [{ revisionId: 'revision-1', revisionNumber: 1 }]
             : null,
         status: { projectId, branch: 'main', headRevisionId: 'revision-1' },
       };
@@ -817,7 +821,7 @@ describe('the page client of the worker revision root', () => {
     });
     client.send({ command: 'createBranch', name: 'isolated-run' });
     await expect.poll(() => revision.mock.calls.length).toBe(3);
-    await expect(client.log({ limit: 8 })).resolves.toEqual([{ id: 'revision-1', revisionNumber: 1 }]);
+    await expect(client.log({ limit: 8 })).resolves.toEqual([{ revisionId: 'revision-1', revisionNumber: 1 }]);
     await settle();
     expect(seen).toEqual([
       { command: 'status' },
@@ -1213,6 +1217,22 @@ describe('the page client of the worker revision root', () => {
     revisionClient.close();
   });
 
+  /* The host path refuses a history read answered with something else; the worker path does the same, never an empty
+   * history that would read as a project with none. */
+  it('should refuse a history read the worker answers with something else', async () => {
+    const { worker, ports } = controlledWorker();
+    const revisionClient = getRevisionClient({ projectId, worker });
+    revisionClient.open();
+    const request = revisionClient.log();
+    ports[0]?.postMessage({
+      type: 'result',
+      id: 1,
+      result: { kind: 'materialized' },
+    } satisfies WorkerRevisionResponse);
+    await expect(request).rejects.toMatchObject({ code: 'INVALID_REVISION_RESPONSE' });
+    revisionClient.close();
+  });
+
   it('should share what did not change between two status frames, and keep a repeated frame whole (U2)', () => {
     const { worker, ports } = controlledWorker();
     const revisionClient = getRevisionClient({ projectId, worker });
@@ -1324,7 +1344,7 @@ describe('the page client of the worker revision root', () => {
   it('should tell its listeners only of a host status that changed the projection (U2)', async () => {
     const value = { projectId, headRevisionId: 'revision-1', remote: { kind: 'none' } };
     /* The status answer, the stream's replayed first frame and each request's answer all carry the same projection. */
-    const revision = vi.fn(async () => ({ result: null, status: value }));
+    const revision = vi.fn(async (request: JsonValue) => ({ result: answerOf(request), status: value }));
     const channel = revisionChannel({
       revision,
       async *revisionEvents() {

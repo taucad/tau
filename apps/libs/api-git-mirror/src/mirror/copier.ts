@@ -151,8 +151,11 @@ type RoundState = {
   objects: number;
 };
 
+/** What copying one object needs: an owner marker belongs to no repository, so it has no locator. */
+type CopyState = Omit<RoundState, 'locator'>;
+
 const copyOne = async (
-  state: RoundState,
+  state: CopyState,
   args: {
     key: string;
     kind: MirrorObjectKind;
@@ -465,9 +468,8 @@ export const ensureOwnerMarker = async (context: CopierContext, owner: Tombstone
       erasure: owner.erasure,
     }),
   );
-  const state: RoundState = {
+  const state: CopyState = {
     context,
-    locator: repositoryLocator({ ownerId: owner.ownerId, projectId: 'marker' }),
     clock: retentionClock(context),
     written: new Map(),
     reused: new Set(),

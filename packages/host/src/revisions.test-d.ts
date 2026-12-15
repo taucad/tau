@@ -19,10 +19,10 @@ type Fact =
 type Row = Extract<Fact, { kind: 'settled' }>['row'];
 
 describe('the turn-placement contract across its two declarations', () => {
-  /* The placement stores the chat id the agent host hands it and answers it as text, which the agent host parses. */
+  /* Both name the chat and turn by their kinds; an answer across a channel names them as text, which the agent host parses. */
   it('should keep the attempt key equal in both directions', () => {
-    expectTypeOf<PlacedAttemptKey>().toEqualTypeOf<RevisionsAttemptKey>();
-    expectTypeOf<TurnAttemptKey>().toExtend<RevisionsAttemptKey>();
+    expectTypeOf<TurnAttemptKey>().toEqualTypeOf<RevisionsAttemptKey>();
+    expectTypeOf<RevisionsAttemptKey>().toExtend<PlacedAttemptKey>();
   });
 
   it('should let the adapter serve as the agent host port', () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type {
   RevisionActor,
   RevisionIdentity,
@@ -20,6 +20,8 @@ import {
   unrecordedAuthorOf,
 } from '#revision-headers.js';
 import type { RevisionCommitAuthor, RevisionTrailer } from '#revision-headers.js';
+import { exampleTurnId } from '#test/example-ids.js';
+import { revisionId } from '#algorithms/index.js';
 
 const createdAt = Date.UTC(2026, 10, 11, 9, 30, 0);
 const person = { kind: 'user', id: 'usr_ada', name: 'Ada Lovelace' } as const;
@@ -78,7 +80,9 @@ describe('the commit trailer, version 2 (B1)', () => {
         actor,
         capture,
         via: 'browser',
-        ...(actor.kind === 'agent' ? { runId: actor.runId, attempt: 0, turnCut: 'result', turnId: 'turn-1' } : {}),
+        ...(actor.kind === 'agent'
+          ? { runId: actor.runId, attempt: 0, turnCut: 'result', turnId: exampleTurnId('turn-1') }
+          : {}),
         createdAt,
       };
 
@@ -102,7 +106,7 @@ describe('the commit trailer, version 2 (B1)', () => {
       capture: 'restore',
       via: 'desktop',
       heldRunIds: ['run-a', 'run-b'],
-      restoredFrom: 'b'.repeat(40),
+      restoredFrom: revisionId('b'.repeat(40)),
       createdAt,
     };
 
@@ -175,6 +179,28 @@ describe('the commit trailer, version 2 (B1)', () => {
       const provenance = { ...(record['provenance'] as Record<string, unknown>), actor: { kind: 'user', id: '' } };
 
       expect(parseRevisionCommitMessage(messageWith({ ...record, provenance }))).toBeUndefined();
+    });
+
+    /* A field of a kind is set aside on its own (ID3): who made the revision, and why, still read. */
+    it.each([
+      ['turnId', ''],
+      ['restoredFrom', '../rev'],
+    ])('reads a record whose %s %j is not its kind without it, keeping the rest', (field, value) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const record = written();
+        const provenance = { ...(record['provenance'] as Record<string, unknown>), [field]: value };
+
+        const parsed = parseRevisionCommitMessage(messageWith({ ...record, provenance }));
+
+        expect(parsed?.provenance[field as 'turnId' | 'restoredFrom']).toBeUndefined();
+        expect(parsed?.provenance.actor).toStrictEqual(person);
+        expect(parsed?.provenance.capture).toBe('save');
+        expect(parsed?.summary).toStrictEqual(record['summary']);
+        expect(warn).toHaveBeenCalledOnce();
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it('reads a commit with no trailer as one Tau did not record', () => {

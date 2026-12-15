@@ -9,6 +9,7 @@
 import type { RevisionConflictFacet, RevisionGraph, RevisionGraphRow, RevisionRow } from '@taucad/revisions';
 import { revisionId } from '@taucad/revisions/algorithms';
 import type { RevisionId } from '@taucad/revisions/algorithms';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 import { treeIdSchema } from '@taucad/project-core/checkout-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
 
@@ -32,29 +33,41 @@ const treeIdOf = (revision: string): TreeId =>
       .slice(0, 40),
   );
 
-type Seed = Partial<Omit<RevisionRow, 'revisionId'>> &
-  Pick<RevisionRow, 'createdAt' | 'summary'> & { revisionId: string };
+type Seed = Partial<Omit<RevisionRow, 'revisionId' | 'parent' | 'otherParents'>> &
+  Pick<RevisionRow, 'createdAt' | 'summary'> & {
+    revisionId: string;
+    parent?: string;
+    otherParents?: readonly string[];
+  };
 
-const entry = (seed: Seed): RevisionRow => ({
+const entry = ({ revisionId: id, parent, otherParents, ...seed }: Seed): RevisionRow => ({
   revisionNumber: undefined,
-  changeId: `change-${seed.revisionId}`,
+  changeId: `change-${id}`,
   who: { kind: 'recorded', identity: { kind: 'user', id: 'usr_me' } },
   source: 'user',
   conflicted: false,
   turnId: undefined,
   tags: [],
   capture: 'save',
-  treeId: treeIdOf(seed.revisionId),
+  treeId: treeIdOf(id),
   ...seed,
-  revisionId: revisionId(seed.revisionId),
+  revisionId: revisionId(id),
+  ...(parent === undefined ? {} : { parent: revisionId(parent) }),
+  ...(otherParents === undefined ? {} : { otherParents: otherParents.map((other) => revisionId(other)) }),
 });
 
 const agent = (seed: Seed): RevisionRow =>
-  entry({ source: 'agent', capture: 'turn', turnId: `t-${seed.revisionId}`, turnCut: 'result', ...seed });
+  entry({
+    source: 'agent',
+    capture: 'turn',
+    turnId: turnIdSchema.parse(`t-${seed.revisionId}`),
+    turnCut: 'result',
+    ...seed,
+  });
 
 /** Oldest first: each entry follows the one before it, the first follows `from`. */
 const line = (from: string | undefined, ...seeds: readonly RevisionRow[]): RevisionRow[] => {
-  let parent = from;
+  let parent = from === undefined ? undefined : revisionId(from);
   return seeds.map((row) => {
     const next = parent === undefined ? row : { ...row, parent };
     parent = row.revisionId;

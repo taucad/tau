@@ -145,7 +145,7 @@ describe('the Start version', () => {
 
   it('is titled Start, and a restore of it is Restored V1', () => {
     const start = card({ revisionId: revisionId('r1'), n: 1, start: 'created' });
-    const restore = card({ revisionId: revisionId('r3'), n: 3, capture: 'restore', restoredFrom: 'r1' });
+    const restore = card({ revisionId: revisionId('r3'), n: 3, capture: 'restore', restoredFrom: revisionId('r1') });
 
     expect(revisionTitle(start, [restore, start])).toBe('Start');
     expect(revisionTitle(restore, [restore, start])).toBe('Restored V1');
@@ -370,9 +370,9 @@ describe('the copy table', () => {
         'Undid “Thicker walls for the lid”',
       );
       expect(undidSentence(undefined)).toBe('Undid an earlier change');
-      expect(undidSentence(card({ revisionId: revisionId('r'), summary: 'Restored V1', restoredFrom: 'v1' }))).toBe(
-        'Undid the restore',
-      );
+      expect(
+        undidSentence(card({ revisionId: revisionId('r'), summary: 'Restored V1', restoredFrom: revisionId('v1') })),
+      ).toBe('Undid the restore');
     });
 
     it('says an Undo restore undid the restore, and every toast that acted at once offers Undo (I11)', () => {

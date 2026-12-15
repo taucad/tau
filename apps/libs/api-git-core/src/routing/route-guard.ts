@@ -1,4 +1,5 @@
 /* oxlint-disable new-cap -- NestJS's Logger is a class the module instantiates once */
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { HttpException } from '@nestjs/common';
 import { Logger } from '@nestjs/common';
@@ -19,8 +20,8 @@ import type { Manifest } from '#store/manifest.js';
 
 /** How the guard reads routes: through the per-Machine cache, or past it. `RouteCache` is the deployment's. */
 export type RouteLookup = {
-  lookup(projectId: string): Promise<RepositoryRoute>;
-  lookupAuthoritative(projectId: string): Promise<RepositoryRoute>;
+  lookup(projectId: ProjectId): Promise<RepositoryRoute>;
+  lookupAuthoritative(projectId: ProjectId): Promise<RepositoryRoute>;
 };
 
 /** The hold's bounds; the defaults are DW2's (about 5 s, re-checked every 100 ms). */
@@ -107,7 +108,7 @@ export class RepositoryRouteGuard {
    * @returns The release, which every path must call.
    * @throws HttpException `429 GIT_REPOSITORY_FROZEN` with `retryAfterSeconds: 1` when the hold is spent.
    */
-  public async admit(projectId: string): Promise<() => void> {
+  public async admit(projectId: ProjectId): Promise<() => void> {
     await this.#holdWhileFrozen(projectId);
     try {
       return await this.#registry.register(projectId);
@@ -126,7 +127,7 @@ export class RepositoryRouteGuard {
    * @param hydrated - The manifest the committing lease was hydrated from.
    * @throws HttpException `429 GIT_REPOSITORY_FROZEN` while a freeze holds, or when the route names a store this build does not serve.
    */
-  public async assertCommittable(projectId: string, hydrated: Manifest | undefined): Promise<void> {
+  public async assertCommittable(projectId: ProjectId, hydrated: Manifest | undefined): Promise<void> {
     if (!isFenceManifest(hydrated)) {
       return;
     }
@@ -148,7 +149,7 @@ export class RepositoryRouteGuard {
    * @throws HttpException `429 GIT_REPOSITORY_FROZEN` for a frozen write or an unserved store.
    */
   public async grantRoute(
-    projectId: string,
+    projectId: ProjectId,
     authoritative: boolean,
   ): Promise<{ readonly store: string; readonly frozenUntil?: number; readonly authoritative: boolean }> {
     const route = authoritative
@@ -173,7 +174,7 @@ export class RepositoryRouteGuard {
    * @param projectId - The repository's project.
    * @returns The freeze answer, or `undefined` to answer the lost race as usual.
    */
-  public async refusalForLostRace(projectId: string): Promise<HttpException | undefined> {
+  public async refusalForLostRace(projectId: ProjectId): Promise<HttpException | undefined> {
     try {
       return isFrozen(await this.#routes.lookupAuthoritative(projectId), Date.now()) ? frozenRefusal() : undefined;
     } catch {
@@ -181,7 +182,7 @@ export class RepositoryRouteGuard {
     }
   }
 
-  async #holdWhileFrozen(projectId: string): Promise<void> {
+  async #holdWhileFrozen(projectId: ProjectId): Promise<void> {
     let route = await this.#routes.lookup(projectId);
     if (!isServedStore(route.store)) {
       /* A newer build routed this repository to a store this one cannot reach (N/N-1). */

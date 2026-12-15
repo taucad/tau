@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -213,7 +214,13 @@ describe('createRevisionHistoryHooks', () => {
 
   it('should number the selected branch, label each card through the injected authorship and hold the rows read', async () => {
     state.rows = [
-      row({ revisionId: 'rev-2', revisionNumber: 2, parent: 'rev-1', source: 'agent', turnId: 'u2' }),
+      row({
+        revisionId: 'rev-2',
+        revisionNumber: 2,
+        parent: 'rev-1',
+        source: 'agent',
+        turnId: turnIdSchema.parse('u2'),
+      }),
       ...line(1),
     ];
     state.status = statusOn('rev-2');

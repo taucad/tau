@@ -21,6 +21,9 @@ import type {
   RevisionPushSession,
 } from '#revision-port.js';
 import type { SyncRefOutcome } from '#sync.types.js';
+import { chatIdsOfNames, parseChatName } from '#chat-name.js';
+import type { ChatName } from '#chat-name.js';
+import { revisionBranchNameSchema } from '#revision-authority.js';
 import type { RevisionActorsOptions, RevisionFileSystem } from '#revision-effects.types.js';
 
 /**
@@ -109,7 +112,7 @@ export const createChatEffects = (
   ) => readonly SyncRefOutcome[];
   replayRejectedChat: (
     input: Readonly<{
-      chatId: string;
+      chatId: ChatName;
       name: string;
       remote: string;
       repositoryUrl?: string;
@@ -161,6 +164,22 @@ export const createChatEffects = (
     }
   };
 
+  /* The unrecordable chat directories already warned about: every push debounce reads them again, so each warns once.
+   * Bounded, then it starts again. */
+  const warnedUnrecordable = new Set<string>();
+  const warnUnrecordable = (entry: string): void => {
+    if (warnedUnrecordable.has(entry)) {
+      return;
+    }
+    if (warnedUnrecordable.size >= 256) {
+      warnedUnrecordable.clear();
+    }
+    warnedUnrecordable.add(entry);
+    console.warn(
+      `[revisions] .tau/chats/${entry} has a name git cannot carry as a chat ref; it is kept but not recorded.`,
+    );
+  };
+
   /**
    * Record every chat this device holds onto its own ref, before they are offered.
    *
@@ -177,13 +196,24 @@ export const createChatEffects = (
       return [];
     }
     const person = identity.resolve({ runId: undefined, trigger: 'save' });
-    const chats = await (async (): Promise<readonly string[]> => {
+    const entries = await (async (): Promise<readonly string[]> => {
       try {
         return await context.filesystem.readdir('.tau/chats');
       } catch {
         return [];
       }
     })();
+    /* A directory is recorded under the name it has: a chat id, or the legacy name an earlier build gave its chat. One
+     * whose name git cannot carry as a ref (`my chat@1`) stays here, unrecorded, with a warning, and every other chat
+     * records; offering it would refuse every push of it forever. */
+    const chats = entries.flatMap((entry): ChatName[] => {
+      const name = parseChatName(entry);
+      if (name !== undefined && revisionBranchNameSchema.safeParse(entry).success) {
+        return [name];
+      }
+      warnUnrecordable(entry);
+      return [];
+    });
     return Promise.all(
       chats.map(async (chatId): Promise<SyncRefOutcome> => {
         const name = chatRefName(chatId);
@@ -416,7 +446,7 @@ export const createChatEffects = (
    */
   const replayRejectedChat = async (
     input: Readonly<{
-      chatId: string;
+      chatId: ChatName;
       name: string;
       remote: string;
       repositoryUrl?: string;
@@ -450,13 +480,13 @@ export const createChatEffects = (
     input.signal?.throwIfAborted();
     const fetched = await port.fetch({ remote: input.remote, refs: [input.name], signal: input.signal });
     input.signal?.throwIfAborted();
-    const written: string[] = [];
+    const written: ChatName[] = [];
     try {
       await projectChats({ ...context, refs: fetched.refs, onWritten: (id) => written.push(id) });
     } finally {
       /* A conflicted record still wrote its segments (RV-W7 #5). */
       if (written.length > 0) {
-        onChatsProjected?.(written);
+        onChatsProjected?.(chatIdsOfNames(written));
       }
     }
     const remoteHead = await port.readRef(remoteTrackingRef(input.remote, input.name));

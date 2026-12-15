@@ -36,6 +36,7 @@ import type { RevisionId } from '@taucad/revisions/algorithms';
 import { treeIdSchema } from '@taucad/project-core/checkout-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
 
 const projectSnapshot = { context: { project: { syncChats: true } } };
 const projectRef = {
@@ -241,7 +242,7 @@ describe('Revisions pane', () => {
       conflicted: false,
       tags: [],
       capture: isSetup ? 'idle' : 'save',
-      ...(parent === undefined ? {} : { parent }),
+      ...(parent === undefined ? {} : { parent: revisionId(parent) }),
       ...(isSetup ? { isSetup: true } : {}),
     });
     const revisions = [
@@ -305,7 +306,7 @@ describe('Revisions pane', () => {
           head: 'rev-3',
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
-          leaseChatIds: ['chat-1'],
+          leaseChatIds: [testChatId('chat-1')],
         },
       ],
     };
@@ -626,7 +627,13 @@ describe('Revisions pane', () => {
      same table. `turn.machine`'s own sentence names a checkout (Rule 1). */
   it('phrases a turn that saved nothing from its code, never from the machine', () => {
     turnOutcomes = [
-      { projectId: routeKey, kind: 'failed', turnId: 'turn-1', chatId: 'chat-1', code: 'BASE_CUT_FAILED' },
+      {
+        projectId: routeKey,
+        kind: 'failed',
+        turnId: testTurnId('turn-1'),
+        chatId: testChatId('chat-1'),
+        code: 'BASE_CUT_FAILED',
+      },
     ];
     renderPane();
 
@@ -789,7 +796,7 @@ describe('Revisions pane', () => {
         revisionNumber: 5,
         summary: 'Restore',
         source: 'restore',
-        restoredFrom: 'rev-3',
+        restoredFrom: revisionId('rev-3'),
       }),
       row({ revisionId: revisionId('rev-4'), revisionNumber: 4 }),
       row({ revisionId: revisionId('rev-3'), revisionNumber: 3 }),
@@ -1000,7 +1007,7 @@ describe('Revisions pane closeout', () => {
   /* A5, fixture B4: a turn's base cut is the person's autosave; the agent's result beside it is unchanged. */
   it('reads a turn base cut as an autosave that folds with autosaves, under the agent’s result', async () => {
     const user = userEvent.setup();
-    const turn = { capture: 'turn', turnId: 'u1' } as const;
+    const turn = { capture: 'turn', turnId: testTurnId('u1') } as const;
     revisionStatusHarness.rows = [
       row({
         ...turn,
@@ -1043,7 +1050,7 @@ describe('History over a long line (B2)', () => {
       revisionNumber: n,
       createdAt: 1_788_220_800_000 + n * 60_000,
       summary: `Change ${String(n)}`,
-      ...(n === 1 ? {} : { parent: `rev-${String(n - 1)}` }),
+      ...(n === 1 ? {} : { parent: revisionId(`rev-${String(n - 1)}`) }),
     });
   });
   const onLongLine = (over: Partial<typeof revisionStatusHarness.status> = {}): void => {
@@ -1112,7 +1119,12 @@ describe('History over a long line (B2)', () => {
     });
     onLongLine();
     revisionStatusHarness.rowsByBranch.set('fillet', [
-      row({ revisionId: revisionId('fillet-2'), revisionNumber: 2, summary: 'Fillet work', parent: 'fillet-1' }),
+      row({
+        revisionId: revisionId('fillet-2'),
+        revisionNumber: 2,
+        summary: 'Fillet work',
+        parent: revisionId('fillet-1'),
+      }),
       row({ revisionId: revisionId('fillet-1'), revisionNumber: 1, summary: 'Fillet start' }),
     ]);
     act(() => {
@@ -1146,8 +1158,8 @@ describe('History over a long line (B2)', () => {
         revisionNumber: 121,
         source: 'restore',
         capture: 'restore',
-        restoredFrom: 'rev-3',
-        parent: 'rev-120',
+        restoredFrom: revisionId('rev-3'),
+        parent: revisionId('rev-120'),
       }),
       ...long,
     ];
@@ -1164,8 +1176,8 @@ describe('History over a long line (B2)', () => {
         revisionNumber: 121,
         source: 'restore',
         capture: 'restore',
-        restoredFrom: 'rev-3',
-        parent: 'rev-120',
+        restoredFrom: revisionId('rev-3'),
+        parent: revisionId('rev-120'),
       }),
       ...long,
     ];
@@ -1200,14 +1212,14 @@ describe('History lanes past the first page (D2)', () => {
         revisionId: revisionId(`rev-${String(n)}`),
         createdAt: 1_788_220_800_000 + n * 60_000,
         summary: `Change ${String(n)}`,
-        ...(n === 1 ? {} : { parent: `rev-${String(n - 1)}` }),
+        ...(n === 1 ? {} : { parent: revisionId(`rev-${String(n - 1)}`) }),
       });
     });
     const fix = row({
       revisionId: revisionId('fix-1'),
       createdAt: 1_788_220_800_000 + 5 * 60_000 + 30_000,
       summary: 'Patch the lid',
-      parent: 'rev-5',
+      parent: revisionId('rev-5'),
     });
     const all = [...mainRows, fix].toSorted((left, right) => right.createdAt - left.createdAt);
     revisionStatusHarness.rows = mainRows;
@@ -1751,7 +1763,12 @@ describe('History header (C2)', () => {
     summary: 'Ready for print',
     versions: [{ number: 3, name: 'Ready for print' }],
   });
-  const entry = row({ revisionId: revisionId('rev-4'), revisionNumber: 4, summary: 'Thicker base', parent: 'rev-3' });
+  const entry = row({
+    revisionId: revisionId('rev-4'),
+    revisionNumber: 4,
+    summary: 'Thicker base',
+    parent: revisionId('rev-3'),
+  });
   const states = [
     { id: 'at-rest', status: { headRevisionId: 'rev-4' }, sentence: 'Saved · Backed up', verbs: [] },
     {

@@ -19,7 +19,7 @@ import type { ChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import { requestRevisionReveal } from '@taucad/project-workspace/utils/revision-reveal';
 import { initialChatProjection, reduceChatProjection } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
-import { testChatId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
 
@@ -111,7 +111,7 @@ const revision = (over: Partial<RevisionCard> = {}): RevisionCard => ({
   createdAt: 200,
   summary: 'Wider mounting holes',
   actor: 'tau-browser-agent-host',
-  turnId: 'u1',
+  turnId: testTurnId('u1'),
   conflicted: false,
   capture: 'turn',
   ...over,
@@ -146,7 +146,7 @@ const changed = (): unknown[] => [
   ...placed(),
   logRow(3, {
     type: 'turn.changed',
-    turnId: 'u1',
+    turnId: testTurnId('u1'),
     chatId: testChatId('chat-1'),
     attempt: 1,
     checkoutId: 'live',
@@ -157,7 +157,7 @@ const saved = (): unknown[] => [...changed(), lifecycleRow(4, 'completed'), sett
 const settlementRow = (sequence: number, fields: Readonly<Record<string, unknown>>): unknown =>
   logRow(sequence, {
     type: 'turn.finalized',
-    turnId: 'u1',
+    turnId: testTurnId('u1'),
     chatId: testChatId('chat-1'),
     projectId: 'p',
     changedPaths: [],
@@ -404,7 +404,7 @@ describe('ChatRevisionMarker', () => {
   });
 
   it('should render nothing for a turn not anchored by a user message', () => {
-    setRevisions({ byTurnId: new Map([['a1', revision({ turnId: 'a1' })]]) });
+    setRevisions({ byTurnId: new Map([['a1', revision({ turnId: testTurnId('a1') })]]) });
     const { container } = render(<ChatRevisionMarker userMessageId='a1' isLatestTurn />);
     expect(container.firstChild).toBeNull();
   });
@@ -535,7 +535,7 @@ describe('ChatRevisionMarker', () => {
       dirty: false,
     };
     setRevisions({
-      revisions: [revision({ revisionId: revisionId('rev-1'), n: 1, turnId: 'u1' })],
+      revisions: [revision({ revisionId: revisionId('rev-1'), n: 1, turnId: testTurnId('u1') })],
       byTurnId: new Map([['u1', revision({ revisionId: revisionId('rev-1'), n: 1 })]]),
     });
     const { container } = render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
@@ -588,7 +588,7 @@ describe('ChatRevisionMarker', () => {
       lifecycleRow(3, 'cancelled'),
       logRow(4, {
         type: 'turn.failed',
-        turnId: 'u1',
+        turnId: testTurnId('u1'),
         chatId: testChatId('chat-1'),
         attempt: 1,
         reason: 'Stopped before it started',
@@ -655,7 +655,7 @@ describe('ChatRevisionMarker', () => {
       lifecycleRow(4, 'completed'),
       logRow(5, {
         type: 'turn.conflicted',
-        turnId: 'u1',
+        turnId: testTurnId('u1'),
         runId: 'run_1',
         chatId: testChatId('chat-1'),
         checkoutId: 'live',

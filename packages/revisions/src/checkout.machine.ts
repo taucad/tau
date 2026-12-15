@@ -25,7 +25,7 @@ import type { AnyActorRef, AnyEventObject, EnqueueObject, SnapshotFrom } from 'x
 import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionGitOperation } from '#revision-port.js';
-import type { TurnAttemptKey, TurnCutOf } from '#turn.types.js';
+import type { LeasedAttemptKey, TurnCutOf } from '#turn.types.js';
 import type { CheckoutId, RevisionBranchName, RevisionId, TreeId } from '#revision-ids.types.js';
 
 /** What asked for a cut. @public */
@@ -87,7 +87,7 @@ export type CheckoutCutRequest = Readonly<{
   /** Run ids of the leases on this checkout when the request was made. */
   leaseIds: readonly string[];
   /** The revision whose tree a restore applied, when this cut records that restore (D1). */
-  restoredFrom?: string;
+  restoredFrom?: RevisionId;
 }>;
 
 /**
@@ -204,7 +204,7 @@ export type CheckoutMachineEvent =
       turn?: TurnCutOf;
       leaseIds: readonly string[];
       /** The revision a restore applied, on the cut that records that restore (D1). */
-      restoredFrom?: string;
+      restoredFrom?: RevisionId;
     }>
   /** Withdraw a queued request; a running mint answers for itself (RM-R4). */
   | Readonly<{ type: 'cancelCut'; requestId: string }>
@@ -227,7 +227,7 @@ export type CheckoutMachineEmitted =
   | (Readonly<{ type: 'revisionMinted'; revisionId: RevisionId; branch: RevisionBranchName | undefined }> & Addressed)
   /* `heldBy`: a trigger-only cut found a lease on this checkout after its capture and wrote nothing (RM-R16).
    * `waitFor`: a leaving cut found a Git operation in progress, and the page cannot wait for it to end. */
-  | (Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }> & Addressed)
+  | (Readonly<{ type: 'nothingToSave'; heldBy?: LeasedAttemptKey; waitFor?: RevisionGitOperation }> & Addressed)
   | (Readonly<{ type: 'cutFailed'; reason: string }> & Addressed)
   | (Readonly<{ type: 'casLost' }> & Addressed)
   | Readonly<{ type: 'cutCancelled'; checkoutId: CheckoutId; requestId: string; turn?: TurnCutOf }>
@@ -318,13 +318,13 @@ export type CheckoutWriteRevisionActorInput = Readonly<{
   turn?: TurnCutOf;
   leaseIds: readonly string[];
   /** The revision a restore applied; only a `restore` cut that records one carries it (D1). */
-  restoredFrom?: string;
+  restoredFrom?: RevisionId;
 }>;
 
 /** Output of the injected `writeRevision` actor; `held`: a trigger-only cut found a lease after its capture and wrote nothing (RM-R16). @public */
 export type CheckoutWriteRevisionActorOutput =
   | Readonly<{ status: 'written'; revisionId: RevisionId }>
-  | Readonly<{ status: 'held'; heldBy: TurnAttemptKey }>;
+  | Readonly<{ status: 'held'; heldBy: LeasedAttemptKey }>;
 
 /** Input of the injected `casHead` actor: publish the branch head expected-old (I7). @public */
 export type CheckoutCasHeadActorInput = Readonly<{
@@ -421,7 +421,7 @@ type CheckoutEnqueue = EnqueueObject<CheckoutMachineEvent, CheckoutMachineEmitte
 
 type Answer =
   | Readonly<{ type: 'revisionMinted'; revisionId: RevisionId; branch: RevisionBranchName | undefined }>
-  | Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }>
+  | Readonly<{ type: 'nothingToSave'; heldBy?: LeasedAttemptKey; waitFor?: RevisionGitOperation }>
   | Readonly<{ type: 'cutFailed'; reason: string }>
   | Readonly<{ type: 'casLost' }>;
 

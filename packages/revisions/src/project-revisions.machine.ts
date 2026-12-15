@@ -40,14 +40,14 @@ import type { SyncFacet, SyncPushOutcome, VersionRenumbering } from '#sync.types
 import type { CheckoutRecord, ConflictRecord, RevisionGitOperation, RevisionPortErrorCode } from '#revision-port.js';
 import { turnMachine } from '#turn.machine.js';
 import type { TurnFailureCode, TurnOutcome, TurnSettlement } from '#turn.machine.js';
-import type { TurnAttemptKey, TurnCutOf } from '#turn.types.js';
+import type { LeasedAttemptKey, TurnAttemptKey, TurnCutOf } from '#turn.types.js';
 import type {
   RevisionStatusProjection,
   RevisionBranchFacet,
   RevisionConflictFacet,
   RevisionLine,
 } from '#project-revisions.types.js';
-import type { CheckoutId, RevisionBranchName, RevisionId, TreeId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId, RevisionBranchName, RevisionId, TreeId, TurnId } from '#revision-ids.types.js';
 
 /** What one checkout last reported about itself: the root's only source of its branch and head (RM-R5). @public */
 export type CheckoutStatusEntry = Readonly<{
@@ -176,7 +176,7 @@ export type ProjectRevisionsMachineEvent =
       checkoutId: CheckoutId | undefined;
       leaseIds: readonly string[];
       /** The revision a restore applied, on the cut that mints that restore (D1). */
-      restoredFrom?: string;
+      restoredFrom?: RevisionId;
     }>
   | Readonly<{ type: 'cancelCut'; requestId: string; checkoutId: CheckoutId | undefined }>
   /** The `restore` child finished a verb, so the admissions it held can run (A2). */
@@ -187,7 +187,7 @@ export type ProjectRevisionsMachineEvent =
       branch: string | undefined;
     }> &
       CutAnswerFields)
-  | (Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }> & CutAnswerFields)
+  | (Readonly<{ type: 'nothingToSave'; heldBy?: LeasedAttemptKey; waitFor?: RevisionGitOperation }> & CutAnswerFields)
   | (Readonly<{
       type: 'cutFailed';
       reason: string;
@@ -203,7 +203,7 @@ export type ProjectRevisionsMachineEvent =
       checkoutId: CheckoutId | undefined;
       leaseIds: readonly string[];
       /** Other attempts' records on the checkout, each announced as `leaseHeld` (RM-R16). */
-      held?: readonly TurnAttemptKey[];
+      held?: readonly LeasedAttemptKey[];
     }> &
       TurnAnswer)
   | (Readonly<{
@@ -218,8 +218,8 @@ export type ProjectRevisionsMachineEvent =
   | (Readonly<{ type: 'turnConflicted' }> & TurnSettlement)
   | (Readonly<{
       type: 'turnReleased';
-      turnId: string;
-      chatId: string;
+      turnId: TurnId;
+      chatId: ChatId;
       checkoutId: CheckoutId | undefined;
       runId: string;
       attempt: number;
@@ -258,7 +258,7 @@ export type ProjectRevisionsMachineEvent =
   | Readonly<{ type: 'addCheckout'; requestId: string; branch: string; from: string }>
   | Readonly<{ type: 'removeCheckout'; requestId: string; id: CheckoutId | undefined }>
   | Readonly<{ type: 'switch'; requestId: string; branch: string }>
-  | Readonly<{ type: 'followChat'; chatId: string }>
+  | Readonly<{ type: 'followChat'; chatId: ChatId }>
   | Readonly<{ type: 'pinTo'; checkoutId: CheckoutId }>
   /* The remote child's own verbs, routed through the root: a host holds the
    * root and nothing else (A38), so the Sync region's events arrive here. */
@@ -318,7 +318,7 @@ export type ProjectRevisionsMachineEmitted =
       branch: string | undefined;
     }> &
       CutAnswerFields)
-  | (Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }> & CutAnswerFields)
+  | (Readonly<{ type: 'nothingToSave'; heldBy?: LeasedAttemptKey; waitFor?: RevisionGitOperation }> & CutAnswerFields)
   | (Readonly<{
       type: 'cutFailed';
       reason: string;
@@ -338,8 +338,8 @@ export type ProjectRevisionsMachineEmitted =
   | Readonly<{
       type: 'turnReleased';
       key: TurnAttemptKey;
-      turnId: string;
-      chatId: string;
+      turnId: TurnId;
+      chatId: ChatId;
       checkoutId: CheckoutId | undefined;
       runId: string;
       attempt: number;
@@ -375,7 +375,11 @@ export type ProjectRevisionsMachineEmitted =
       reason: string;
     }>
   /* A lease held a checkout another request wanted (RM-R16). */
-  | Readonly<{ type: 'leaseHeld'; key: TurnAttemptKey; checkoutId: CheckoutId }>
+  | Readonly<{
+      type: 'leaseHeld';
+      key: LeasedAttemptKey;
+      checkoutId: CheckoutId;
+    }>
   | Readonly<{
       type: 'switchResolved';
       requestId: string;
@@ -395,8 +399,8 @@ export type ProjectRevisionsMachineEmitted =
   | Readonly<{
       type: 'turnRefused';
       key: TurnAttemptKey;
-      turnId: string;
-      chatId: string;
+      turnId: TurnId;
+      chatId: ChatId;
       runId: string;
       code: TurnFailureCode | 'TURN_ALREADY_LEASED' | undefined;
       reason: string;
@@ -763,7 +767,7 @@ const settleTurn = (context: ProjectRevisionsMachineContext, key: TurnAttemptKey
   withFact(context, key, { settled: true });
 
 const keyOf = (
-  event: Readonly<{ turnId: string; chatId: string; runId: string; attempt: number }>,
+  event: Readonly<{ turnId: TurnId; chatId: ChatId; runId: string; attempt: number }>,
 ): TurnAttemptKey => ({
   chatId: event.chatId,
   turnId: event.turnId,

@@ -14,6 +14,7 @@ import type { RevisionRow } from '@taucad/revisions';
 import { RevisionRestore } from '#routes/w.$workspace.$project/revision-restore.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
 
 type ToastOptions = { description?: string; action?: { label: string; onClick: () => void } };
 const toastSuccess = vi.hoisted(() => vi.fn<(title: string, options?: ToastOptions) => void>());
@@ -334,7 +335,7 @@ describe('RevisionRestore', () => {
   /* V5 A6, TS-R17: a save another run's lease held names that run, never "Nothing to save". */
   it('names the run a held save waits for, and says Nothing to save only for a clean tree', () => {
     render(<RevisionRestore />);
-    const heldBy = { chatId: 'chat-mount', turnId: 'u7', runId: 'run-7', attempt: 1 };
+    const heldBy = { chatId: testChatId('chat-mount'), turnId: testTurnId('u7'), runId: 'run-7', attempt: 1 };
 
     for (const listener of revisionStatusHarness.toasts) {
       listener({ type: 'nothingToSave', heldBy });

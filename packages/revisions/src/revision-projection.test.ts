@@ -11,7 +11,7 @@ import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import { revisionId } from '#algorithms/index.js';
 import { sameRevisionStatus, versionedChangePaths } from '#revision-projection.js';
 import type { RevisionStatusProjection } from '#project-revisions.types.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId } from '#test/example-ids.js';
 
 describe('the projection comparator (P52, W18 DEF-6)', () => {
   /*
@@ -78,7 +78,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
         head: 'rev-1',
         checkoutId: exampleCheckoutId('checkout-1'),
         checkoutRoot: '/projects/proj_1',
-        leaseChatIds: ['chat-1'],
+        leaseChatIds: [exampleChatId('chat-1')],
       },
     ],
     branchVerb: { busy: true, operation: 'switch', branch: 'feature' },
@@ -224,7 +224,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
       'branches.leaseChatIds',
       (status) => ({
         ...status,
-        branches: [{ ...status.branches[0]!, leaseChatIds: ['chat-2'] }],
+        branches: [{ ...status.branches[0]!, leaseChatIds: [exampleChatId('chat-2')] }],
       }),
     ],
     ['branches.remoteHead', (status) => ({ ...status, branches: [{ ...status.branches[0]!, remoteHead: 'rev-1' }] })],

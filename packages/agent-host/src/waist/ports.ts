@@ -543,10 +543,10 @@ export type HostRunSnapshot = HostRun & {
 export type TurnAttemptKey = Readonly<{ chatId: ChatId; turnId: TurnId; runId: string; attempt: number }>;
 
 /**
- * An attempt key as the placement answers it. The placement stores the key in its lease records, and
- * `@taucad/revisions` declares it again without the chat and turn id kinds, so the chat and turn ids it answers are
- * text: a consumer reads them against the attempt it asked about, or parses them and leaves the one lease that does not
- * parse.
+ * An attempt key as the placement answers it. The placement stores the key in its lease records and `@taucad/revisions`
+ * parses their chat and turn ids, but a placement across a channel answers them as text, so the chat and turn ids here
+ * are text: a consumer reads them against the attempt it asked about, or parses them and leaves the one lease that does
+ * not parse.
  *
  * @public
  */

@@ -227,7 +227,7 @@ export type RestoreMachineParentEvent =
       leaseIds: readonly string[];
       /** Echoed on the checkout's answer, which is how this verb knows it is its own (N2). */
       requestId: string;
-      restoredFrom?: string;
+      restoredFrom?: RevisionId;
     }>
   | Readonly<{ type: 'restoreSettled'; checkoutId: CheckoutId | undefined }>;
 
@@ -316,7 +316,7 @@ type RestoreEnqueue = EnqueueObject<RestoreMachineEvent, RestoreMachineEmitted>;
 const askCut = (
   context: RestoreMachineContext,
   enq: RestoreEnqueue,
-  restoredFrom?: string,
+  restoredFrom?: RevisionId,
 ): Partial<RestoreMachineContext> => {
   const cutCount = context.cutCount + 1;
   const requestId = `restore-${String(cutCount)}`;

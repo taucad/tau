@@ -1,3 +1,5 @@
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { z } from 'zod';
 
 /**
@@ -62,9 +64,40 @@ export const revisionCaptureSchema = z.enum([
  */
 export const revisionViaSchema = z.enum(['browser', 'desktop', 'cli', 'serve', 'cloud']);
 
+/** The refused ids already warned about, by field; at most {@link warnedLimit}, then it starts again. */
+const warned = new Set<string>();
+const warnedLimit = 256;
+
+/**
+ * An optional id field that a record keeps without: a value its kind refuses reads as absent, with a warning once per
+ * field and value, so the rest of the record (who made it, and why) still reads (branded ids ID3).
+ *
+ * @param schema - The id's schema.
+ * @param field - The field, for the warning.
+ * @returns The field's schema.
+ */
+const setAsideIfRefused = <Kind>(schema: z.ZodType<Kind, string>, field: string) =>
+  z.union([
+    schema.optional(),
+    z.unknown().transform((value) => {
+      const key = `${field}\u0000${JSON.stringify(value)}`;
+      if (!warned.has(key)) {
+        if (warned.size >= warnedLimit) {
+          warned.clear();
+        }
+        warned.add(key);
+        console.warn(`[revisions] a revision record's ${field} is not one, so it is set aside`);
+      }
+      return undefined;
+    }),
+  ]);
+
 /**
  * A revision's provenance, version 2 (blueprint B1): identity, capture and leg
- * required. There is no version 1 reader (I7).
+ * required. There is no version 1 reader (I7). Its turn is a turn id
+ * (`@taucad/project-core/chat-history-id`) and its restore source a revision id: a
+ * value its kind refuses is set aside with a warning, and the rest of the record
+ * still reads.
  *
  * @public
  */
@@ -77,8 +110,8 @@ export const revisionProvenanceSchema = z.object({
   attempt: z.number().optional(),
   turnCut: z.enum(['base', 'result']).optional(),
   heldRunIds: z.array(z.string()).optional(),
-  turnId: z.string().optional(),
-  restoredFrom: z.string().optional(),
+  turnId: setAsideIfRefused(turnIdSchema, 'turn id'),
+  restoredFrom: setAsideIfRefused(revisionIdSchema, 'restore source'),
   createdAt: z.number(),
 });
 

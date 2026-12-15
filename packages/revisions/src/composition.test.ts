@@ -43,7 +43,7 @@ import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from
 import type { FakeCallbackActors, FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { fileHeavyTimeout, gitToolchainOnPath, removalRetries } from '#test/native-git-harness.js';
 import { testIdentity, testPerson } from '#test/identity.js';
-import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 /** Let every queued microtask and the actors' promise handlers run. */
@@ -180,8 +180,8 @@ const openRegistry = async (tree: Tree, checkouts: readonly CheckoutRecord[] = [
 
 /** The attempt key today's hosts send: the turn's run, first attempt (RM-S10's interim). */
 const keyOf = (turnId: string, chatId = 'chat-1', runId = 'run-1'): TurnAttemptKey => ({
-  chatId,
-  turnId,
+  chatId: exampleChatId(chatId),
+  turnId: exampleTurnId(turnId),
   runId,
   attempt: 0,
 });
@@ -258,7 +258,12 @@ describe('revision machine composition (S48 Node set)', () => {
       output: { leases: { 'refs/heads/main': 'rev-1' }, integration: 'upToDate' },
     });
     await flush();
-    await leaseTurn(tree, { turnId: 'turn-1', chatId: 'chat-1', runId: 'run-1', leaseIds: ['run-1'] });
+    await leaseTurn(tree, {
+      turnId: exampleTurnId('turn-1'),
+      chatId: exampleChatId('chat-1'),
+      runId: 'run-1',
+      leaseIds: ['run-1'],
+    });
     await completeTurn(tree, 'turn-1');
     await mint(tree, 'rev-2');
     await flush();
@@ -308,8 +313,18 @@ describe('revision machine composition (S48 Node set)', () => {
   it('records one revision for two chats sharing a checkout, with both leases in its provenance', async () => {
     const tree = startTree();
     await openRegistry(tree);
-    await leaseTurn(tree, { turnId: 'turn-1', chatId: 'chat-1', runId: 'run-1', leaseIds: ['run-1'] });
-    await leaseTurn(tree, { turnId: 'turn-2', chatId: 'chat-2', runId: 'run-2', leaseIds: ['run-1', 'run-2'] });
+    await leaseTurn(tree, {
+      turnId: exampleTurnId('turn-1'),
+      chatId: exampleChatId('chat-1'),
+      runId: 'run-1',
+      leaseIds: ['run-1'],
+    });
+    await leaseTurn(tree, {
+      turnId: exampleTurnId('turn-2'),
+      chatId: exampleChatId('chat-2'),
+      runId: 'run-2',
+      leaseIds: ['run-1', 'run-2'],
+    });
     await completeTurn(tree, 'turn-2', keyOf('turn-2', 'chat-2', 'run-2'));
     await mint(tree, 'rev-2');
     await flush();
@@ -332,7 +347,12 @@ describe('revision machine composition (S48 Node set)', () => {
   it('re-reads the head a concurrent writer moved instead of minting a second revision', async () => {
     const tree = startTree();
     await openRegistry(tree);
-    await leaseTurn(tree, { turnId: 'turn-1', chatId: 'chat-1', runId: 'run-1', leaseIds: ['run-1'] });
+    await leaseTurn(tree, {
+      turnId: exampleTurnId('turn-1'),
+      chatId: exampleChatId('chat-1'),
+      runId: 'run-1',
+      leaseIds: ['run-1'],
+    });
     await completeTurn(tree, 'turn-1');
     tree.callbacks.sendBack('fence', { type: 'fenceGranted' });
     tree.promises.settle('cut', { output: { treeId: exampleTreeId('tree-2'), cutId: 'cut-2' } });
@@ -357,7 +377,12 @@ describe('revision machine composition (S48 Node set)', () => {
   it('lets every held resource go when the project closes during a running turn', async () => {
     const tree = startTree();
     await openRegistry(tree);
-    await leaseTurn(tree, { turnId: 'turn-1', chatId: 'chat-1', runId: 'run-1', leaseIds: ['run-1'] });
+    await leaseTurn(tree, {
+      turnId: exampleTurnId('turn-1'),
+      chatId: exampleChatId('chat-1'),
+      runId: 'run-1',
+      leaseIds: ['run-1'],
+    });
     expect(tree.callbacks.active('lease')).toBe(1);
 
     tree.actor.stop();
@@ -471,7 +496,12 @@ describe('revision machine composition (S48 Node set)', () => {
     const run = async (): Promise<Readonly<{ calls: readonly string[]; emitted: readonly string[] }>> => {
       const tree = startTree();
       await openRegistry(tree);
-      await leaseTurn(tree, { turnId: 'turn-1', chatId: 'chat-1', runId: 'run-1', leaseIds: ['run-1'] });
+      await leaseTurn(tree, {
+        turnId: exampleTurnId('turn-1'),
+        chatId: exampleChatId('chat-1'),
+        runId: 'run-1',
+        leaseIds: ['run-1'],
+      });
       await completeTurn(tree, 'turn-1');
       await mint(tree, 'rev-2');
       await flush();

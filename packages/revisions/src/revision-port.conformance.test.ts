@@ -49,7 +49,7 @@ import { gitToolchainOnPath, nativeHarness } from '#test/native-git-harness.js';
 import { generatedGitattributesContent, generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
 import { recordedBy } from '#test/identity.js';
 import { shellWord, writeShellExecutable } from '#test/script-executable.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleTurnId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 const encoder = new TextEncoder();
@@ -338,7 +338,7 @@ const conformance = (adapter: Adapter): void => {
       const receipt = await port.writeRevision({
         parents: [child],
         tree: tree({ 'a.txt': 'a3\n' }),
-        provenance: { ...provenance('agent'), turnId: 'turn-lane-1' },
+        provenance: { ...provenance('agent'), turnId: exampleTurnId('turn-lane-1') },
         summary: summary('Turn revision'),
       });
       const settled = revisionId(receipt.commitId);
@@ -359,7 +359,7 @@ const conformance = (adapter: Adapter): void => {
     it('should round-trip run, attempt, cut and held leases in the trailer', async () => {
       const written: RevisionProvenance = {
         ...provenance('agent'),
-        turnId: 'turn-lane-2',
+        turnId: exampleTurnId('turn-lane-2'),
         runId: 'run-lane-2',
         attempt: 1,
         turnCut: 'result',

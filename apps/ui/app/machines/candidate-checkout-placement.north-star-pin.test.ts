@@ -21,6 +21,7 @@ import { MemoryProvider } from '@taucad/filesystem/backend';
 import { classify } from '@taucad/filesystem/path-registry';
 import type { RootedFileSystem } from '@taucad/filesystem';
 import { createWorkerProjectRevisions } from '#machines/file-manager.worker.revisions.js';
+import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
 
 const disposers: Array<() => void> = [];
 
@@ -91,7 +92,7 @@ describe('candidate checkouts and the project tree (north star W0 pin 4)', () =>
     await project.writeFile('main.scad', 'cube(10);');
 
     const session = await revisions.placementSession();
-    const key = { turnId: 'turn-pin-4', chatId: 'chat-pin-4', runId: 'run-pin-4', attempt: 1 };
+    const key = { turnId: testTurnId('turn-pin-4'), chatId: testChatId('chat-pin-4'), runId: 'run-pin-4', attempt: 1 };
     await expect(session.admit({ requestId: 'admit:run-pin-4:1', key })).resolves.toMatchObject({ status: 'applied' });
     await settle();
 

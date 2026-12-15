@@ -33,6 +33,7 @@ import type { ProjectSidebarRow } from '#hooks/use-sidebar-status.js';
 import type { RevisionToast, WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
 
 /** The two things M11 forbids in copy. */
 const forbidden = [/\bRev \d/u, /\brevisions?\b/iu] as const;
@@ -159,7 +160,7 @@ const line: readonly RevisionRow[] = [
     summary: 'Restore',
     source: 'restore',
     capture: 'restore',
-    restoredFrom: 'rev-3',
+    restoredFrom: revisionId('rev-3'),
   }),
   row({ revisionId: revisionId('rev-5'), revisionNumber: 5, summary: 'Saved changes (idle)', capture: 'idle' }),
   row({ revisionId: revisionId('rev-4'), revisionNumber: 4, summary: 'Saved changes (hidden)', capture: 'hidden' }),
@@ -175,7 +176,7 @@ const line: readonly RevisionRow[] = [
     revisionNumber: 2,
     summary: 'Agent change',
     source: 'agent',
-    turnId: 't-1',
+    turnId: testTurnId('t-1'),
     capture: 'turn',
   }),
   row({ revisionId: revisionId('rev-1'), revisionNumber: 1, summary: 'Set up this project', start: 'created' }),
@@ -364,21 +365,27 @@ describe('History copy (C8, M11)', () => {
       }
     });
     const outcomes: readonly WorkerRevisionEvent[] = [
-      { type: 'turn.conflicted', turnId: 't-2', runId: 'r-2', chatId: 'chat-1', checkoutId: testCheckoutId('live') },
+      {
+        type: 'turn.conflicted',
+        turnId: testTurnId('t-2'),
+        runId: 'r-2',
+        chatId: testChatId('chat-1'),
+        checkoutId: testCheckoutId('live'),
+      },
       {
         type: 'turn.failed',
-        turnId: 't-3',
+        turnId: testTurnId('t-3'),
         runId: 'r-3',
-        chatId: 'chat-1',
+        chatId: testChatId('chat-1'),
         checkoutId: testCheckoutId('live'),
         reason: 'diagnostic',
       },
       ...[...revisionFailureCopy.turn.codes.keys()].map(
         (code, index): WorkerRevisionEvent => ({
           type: 'turn.failed',
-          turnId: `t-${String(index + 4)}`,
+          turnId: testTurnId(`t-${String(index + 4)}`),
           runId: `r-${String(index + 4)}`,
-          chatId: 'chat-1',
+          chatId: testChatId('chat-1'),
           checkoutId: testCheckoutId('live'),
           reason: 'diagnostic',
           code,

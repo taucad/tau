@@ -23,6 +23,7 @@ import { hostRevisionActor } from '#revision-actor.js';
 import { createProjectRevisionPort, openProjectRevisions, requireRevisionToolchain } from '#revisions.js';
 import { openNodeProjectFileSystem, resolveNodeProjectIdentity } from '#project-identity.js';
 import type { RevisionSaveOutcome } from '#index.js';
+import { testChatId } from '#wire-ids.fixture.js';
 
 const roots: string[] = [];
 
@@ -95,7 +96,7 @@ const remoteWithOneRevision = async (
       port,
       filesystem: new NodeFsProvider(first),
       deviceId: 'browser-fixture',
-      chatId: 'chat-remote',
+      chatId: testChatId('chat-remote'),
       syncChats: true,
       actor: { kind: 'user', id: 'ada' },
       via: 'desktop',

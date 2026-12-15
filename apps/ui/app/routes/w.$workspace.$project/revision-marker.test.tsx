@@ -20,6 +20,7 @@ import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.j
 import type * as UseFeatureModule from '#flags/use-feature.js';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import { testTurnId } from '#services/agent-ids.fixture.js';
 
 const projectSnapshot = { context: { project: { name: 'Bracket', assets: { main: { entryPath: 'main.scad' } } } } };
 const projectRef = {
@@ -75,7 +76,7 @@ const card = (over: Partial<RevisionCard> = {}): RevisionCard => ({
   createdAt: Date.now() - 60_000,
   summary: 'Thicker base',
   actor: 'Agent',
-  turnId: 'u1',
+  turnId: testTurnId('u1'),
   conflicted: false,
   capture: 'turn',
   ...over,
@@ -446,7 +447,7 @@ describe('RevisionRow', () => {
       n: 5,
       summary: 'Restore',
       capture: 'restore',
-      restoredFrom: 'rev-3',
+      restoredFrom: revisionId('rev-3'),
     });
     const target = card({ revisionId: revisionId('rev-3'), n: 3 });
     expect(revisionTitle(restored, [restored, target])).toBe('Restored “Thicker base”');
@@ -464,7 +465,7 @@ describe('RevisionRow', () => {
       restore: { ...revisionStatusHarness.status.restore, undoable: true },
     };
     renderRow({
-      revision: card({ restoredFrom: 'rev-1', capture: 'restore' }),
+      revision: card({ restoredFrom: revisionId('rev-1'), capture: 'restore' }),
       title: 'Restored “Thicker base”',
       isCurrent: true,
       isAtFiles: true,
@@ -523,7 +524,7 @@ describe('RevisionRow', () => {
     const user = userEvent.setup();
     const id = revisionId('a'.repeat(40));
     const tree = treeIdSchema.parse('b'.repeat(40));
-    const parent = 'c'.repeat(40);
+    const parent = revisionId('c'.repeat(40));
     renderRow({ revision: card({ revisionId: id, treeId: tree, parent, trailer: 'Tau-Metadata: {"version":2}' }) });
     await openRow(user);
     expect(screen.queryByRole('definition')).toBeNull();
@@ -542,7 +543,9 @@ describe('RevisionRow', () => {
     it('names the ids it is stored under, and the trailer it records (B5)', async () => {
       const user = userEvent.setup();
       const trailer = 'Tau-Metadata: {"version":2}\nTau-Actor: user ada\nTau-Trigger: turn';
-      renderRow({ revision: card({ parent: 'rev-1', treeId: treeIdSchema.parse('a'.repeat(40)), trailer }) });
+      renderRow({
+        revision: card({ parent: revisionId('rev-1'), treeId: treeIdSchema.parse('a'.repeat(40)), trailer }),
+      });
       await openRow(user);
       const diagnostics = document.querySelector('dl[aria-label="Diagnostics"]');
       expect(diagnostics).toMatchTextContent(/ID\s*rev-2/u);

@@ -30,7 +30,7 @@ import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
-import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 /*
@@ -266,8 +266,8 @@ const readyRegistry = async (
 };
 
 const attemptKey = (runId = 'run-1', turnId = 'turn-1', attempt = 0): TurnAttemptKey => ({
-  chatId: 'chat-1',
-  turnId,
+  chatId: exampleChatId('chat-1'),
+  turnId: exampleTurnId(turnId),
   runId,
   attempt,
 });
@@ -488,8 +488,8 @@ describe('projectRevisionsMachine', () => {
 
     expect(Object.keys(harness.actor.getSnapshot().context.turnRefs)).toEqual(['run-1/0']);
     expect(harness.emitted.find((event) => event.type === 'turnRefused')).toMatchObject({
-      turnId: 'turn-1',
-      chatId: 'chat-1',
+      turnId: exampleTurnId('turn-1'),
+      chatId: exampleChatId('chat-1'),
       runId: 'run-1',
       code: 'TURN_ALREADY_LEASED',
     });
@@ -548,8 +548,8 @@ describe('projectRevisionsMachine', () => {
 
     expect(Object.keys(harness.actor.getSnapshot().context.turnRefs)).toEqual(['run-1/0']);
     expect(harness.emitted.find((event) => event.type === 'turnRefused')).toMatchObject({
-      turnId: 'turn-2',
-      chatId: 'chat-1',
+      turnId: exampleTurnId('turn-2'),
+      chatId: exampleChatId('chat-1'),
       runId: 'run-1',
       code: 'TURN_ALREADY_LEASED',
     });
@@ -672,14 +672,14 @@ describe('projectRevisionsMachine', () => {
     expect(harness.actor.getSnapshot().context.selectedCheckoutId).toBe('checkout-b');
     expect(harness.actor.getSnapshot().context.follow).toBe('pinned');
 
-    harness.actor.send({ type: 'followChat', chatId: 'chat-1' });
+    harness.actor.send({ type: 'followChat', chatId: exampleChatId('chat-1') });
     expect(harness.actor.getSnapshot().context.follow).toBe('chat');
     expect(harness.actor.getSnapshot().context.selectedCheckoutId).toBe('checkout-b');
 
     registerCheckouts(harness, [live]);
     expect(harness.actor.getSnapshot().context.chatCheckouts).toEqual({});
 
-    harness.actor.send({ type: 'followChat', chatId: 'chat-unknown' });
+    harness.actor.send({ type: 'followChat', chatId: exampleChatId('chat-unknown') });
     expect(harness.actor.getSnapshot().context.selectedCheckoutId).toBe('checkout-live');
 
     harness.actor.stop();
@@ -1668,7 +1668,7 @@ describe('projectRevisionsMachine', () => {
     /* A conflicted turn retires like every other outcome (W8 `turnEnded`). */
     harness.actor.send({
       type: 'turnRetired',
-      key: { chatId: 'chat-7', turnId: 'turn-7', runId: 'run-7', attempt: 0 },
+      key: { chatId: exampleChatId('chat-7'), turnId: exampleTurnId('turn-7'), runId: 'run-7', attempt: 0 },
       checkoutId: exampleCheckoutId('checkout-live'),
     });
     await flush();
@@ -1714,7 +1714,7 @@ describe('projectRevisionsMachine', () => {
 
   it('cannot spin the pull over a lease another tab holds and a dirty checkout (RV-W5b F2)', async () => {
     const harness = start();
-    const heldBy = { chatId: 'chat-7', turnId: 'turn-7', runId: 'run-7', attempt: 0 };
+    const heldBy = { chatId: exampleChatId('chat-7'), turnId: exampleTurnId('turn-7'), runId: 'run-7', attempt: 0 };
     registerCheckouts(harness, [
       { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1'), leaseRunIds: ['run-7'] },
     ]);
@@ -2081,7 +2081,7 @@ describe('projectRevisionsMachine', () => {
   it('makes a new branch asked for while a lease is retiring, once the retirement lands', async () => {
     const harness = start();
     await readyRegistry(harness, [live, { ...linked, leaseRunIds: ['run-9'] }]);
-    const retiring = { chatId: 'chat-9', turnId: 'turn-9', runId: 'run-9', attempt: 0 };
+    const retiring = { chatId: exampleChatId('chat-9'), turnId: exampleTurnId('turn-9'), runId: 'run-9', attempt: 0 };
     harness.actor.send({ type: 'turnRetired', key: retiring, checkoutId: exampleCheckoutId('checkout-b') });
     await flush();
     expect(harness.promises.inputsFor('retireRegistryLease')).toEqual([
@@ -2328,7 +2328,7 @@ describe('projectRevisionsMachine', () => {
     /* No `turnPrepared`: the chips must come from the leases the registry read
        off disk, or a reload loses them and *Follow chat* with them (I3, S26;
        review R9). This is exactly the state a rehydrated host is in. */
-    registerCheckouts(harness, [live, { ...linked, leaseRunIds: ['run-1'], leaseChatIds: ['chat-1'] }]);
+    registerCheckouts(harness, [live, { ...linked, leaseRunIds: ['run-1'], leaseChatIds: [exampleChatId('chat-1')] }]);
     await flush();
 
     expect(selectRevisionStatus(harness.actor.getSnapshot()).branches).toEqual([
@@ -3033,8 +3033,8 @@ describe('projectRevisionsMachine', () => {
   it('should answer every public event in every reachable state', () => {
     const settlement = {
       key: key1,
-      turnId: 'turn-1',
-      chatId: 'chat-1',
+      turnId: exampleTurnId('turn-1'),
+      chatId: exampleChatId('chat-1'),
       checkoutId: exampleCheckoutId('checkout-b'),
       runId: 'run-1',
       attempt: 0,
@@ -3106,8 +3106,8 @@ describe('projectRevisionsMachine', () => {
       {
         type: 'turnReleased',
         key: key1,
-        turnId: 'turn-1',
-        chatId: 'chat-1',
+        turnId: exampleTurnId('turn-1'),
+        chatId: exampleChatId('chat-1'),
         checkoutId: exampleCheckoutId('checkout-b'),
         runId: 'run-1',
         attempt: 0,
@@ -3122,7 +3122,7 @@ describe('projectRevisionsMachine', () => {
       { type: 'addCheckout', requestId: 'add-1', branch: 'enclosure-v2', from: 'rev-12' },
       { type: 'removeCheckout', requestId: 'remove-1', id: exampleCheckoutId('checkout-b') },
       { type: 'switch', requestId: 'switch-1', branch: 'agent/b' },
-      { type: 'followChat', chatId: 'chat-1' },
+      { type: 'followChat', chatId: exampleChatId('chat-1') },
       { type: 'pinTo', checkoutId: exampleCheckoutId('checkout-b') },
       { type: 'remote', event: { type: 'connect', kind: 'tau' } },
       { type: 'branch', event: { type: 'create', requestId: 'create-1', name: 'enclosure-v2', from: 'rev-12' } },

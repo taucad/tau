@@ -9,7 +9,7 @@ import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { revisionBranchNameSchema } from '@taucad/revisions';
-import type { RevisionBranchName, RevisionStatusProjection } from '@taucad/revisions';
+import type { RevisionBranchName, RevisionLine, RevisionStatusProjection } from '@taucad/revisions';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import type { RevisionId } from '@taucad/project-core/revision-id';
 
@@ -31,6 +31,7 @@ type Textual<T> = T extends ParsedKind
  */
 type ParsedField =
   | 'projectId'
+  | 'line'
   | 'checkoutId'
   | 'liveCheckoutId'
   | 'waiting'
@@ -85,6 +86,21 @@ const idOf = <Kind>(
   return parsed.data;
 };
 
+/**
+ * The line a frame names: a line whose branch is not a branch name reads as unknown, with a warning, and a frame that
+ * names no line, as one validated only for its project may, reads as unknown too.
+ *
+ * @param line - The line as it arrived.
+ * @returns The line the page reads.
+ */
+const lineOf = (line: RevisionStatusFrame['line'] | undefined): RevisionLine => {
+  if (line === undefined || line.kind === 'unknown') {
+    return { kind: 'unknown' };
+  }
+  const name = idOf(revisionBranchNameSchema, line.name, 'line');
+  return name === undefined ? { kind: 'unknown' } : { kind: line.kind, name };
+};
+
 /** The publish facet of a frame that carries none: idle, with no versions. */
 const noPublish: RevisionStatusProjection['publish'] = {
   phase: 'idle',
@@ -106,8 +122,18 @@ const noPublish: RevisionStatusProjection['publish'] = {
  * @public
  */
 export const parseRevisionStatusFrame = (frame: RevisionStatusFrame): RevisionStatusProjection => {
-  const { projectId, checkoutId, liveCheckoutId, waiting, headRevisionId, branches, conflicts, publish, ...rest } =
-    frame;
+  const {
+    projectId,
+    line,
+    checkoutId,
+    liveCheckoutId,
+    waiting,
+    headRevisionId,
+    branches,
+    conflicts,
+    publish,
+    ...rest
+  } = frame;
   const project = projectIdSchema.safeParse(projectId);
   if (!project.success) {
     throw Object.assign(new Error('The host returned a revision projection for no project.'), {
@@ -138,12 +164,16 @@ export const parseRevisionStatusFrame = (frame: RevisionStatusFrame): RevisionSt
           },
         }),
     headRevisionId: idOf(revisionIdSchema, headRevisionId, 'head revision id'),
-    /* A frame is validated only for the project it names, so a frame with no branch or conflict list reads as none. */
+    line: lineOf(line as RevisionStatusFrame['line'] | undefined),
+    /* A frame is validated only for the project it names, so a frame with no branch or conflict list reads as none.
+     * A row whose name is not a branch name is set aside: the row is the branch. */
     branches:
-      (branches as RevisionStatusFrame['branches'] | undefined)?.map((branch) => ({
-        ...branch,
-        checkoutId: idOf(checkoutIdSchema, branch.checkoutId, `branch ${branch.name} checkout id`),
-      })) ?? [],
+      (branches as RevisionStatusFrame['branches'] | undefined)?.flatMap((branch) => {
+        const name = idOf(revisionBranchNameSchema, branch.name, 'branch name');
+        return name === undefined
+          ? []
+          : [{ ...branch, name, checkoutId: idOf(checkoutIdSchema, branch.checkoutId, `branch ${name} checkout id`) }];
+      }) ?? [],
     conflicts:
       (conflicts as RevisionStatusFrame['conflicts'] | undefined)?.flatMap((conflict) => {
         const revisionId = idOf(revisionIdSchema, conflict.revisionId, 'conflict revision id');

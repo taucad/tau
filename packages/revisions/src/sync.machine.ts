@@ -44,7 +44,14 @@ import type {
   SyncFailureReason,
   VersionRenumbering,
 } from '#sync.types.js';
-import type { CheckoutId, LeasedRunName, ProjectId, RevisionId, TreeId } from '#revision-ids.types.js';
+import type {
+  CheckoutId,
+  LeasedRunName,
+  ProjectId,
+  RevisionBranchName,
+  RevisionId,
+  TreeId,
+} from '#revision-ids.types.js';
 
 /** Input accepted when creating the syncMachine actor. @public */
 export type SyncMachineInput = Readonly<{
@@ -464,7 +471,7 @@ export type SyncFetchActorOutput = Readonly<{
    * Local branch refs after remote branch reconciliation, including ref-only branches.
    * `onRemote` is whether this fetch found the branch on the remote (D93).
    */
-  branches?: ReadonlyArray<Readonly<{ name: string; head: string; onRemote?: boolean }>>;
+  branches?: ReadonlyArray<Readonly<{ name: RevisionBranchName; head: string; onRemote?: boolean }>>;
   /** Independent record projections attempted after the fetch. */
   records?: readonly SyncRefOutcome[];
   /** Deferred optional records, projected only after authored integration succeeds. */

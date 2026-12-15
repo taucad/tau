@@ -6,7 +6,7 @@ import type { SyncFacet } from '#sync.types.js';
 import type { RevisionGitOperation } from '#revision-port.js';
 import type { RevisionId } from '#algorithms/index.js';
 import type { ChatName } from '#chat-name.js';
-import type { CheckoutId, ProjectId } from '#revision-ids.types.js';
+import type { CheckoutId, ProjectId, RevisionBranchName } from '#revision-ids.types.js';
 
 /**
  * The coalesced status one project publishes to its UI.
@@ -114,6 +114,10 @@ export type RevisionStatusProjection = Readonly<{
   branchVerb: Readonly<{
     busy: boolean;
     operation: BranchOperation | undefined;
+    /**
+     * The branch the verb acts on. Text, not a `RevisionBranchName`: for `create` it is the name the person proposed,
+     * which only the write makes a branch name (`branchNameOf`).
+     */
     branch: string | undefined;
   }>;
   /**
@@ -249,13 +253,13 @@ export type LargeObjectsReport = Readonly<{
  * @public
  */
 export type RevisionLine =
-  | Readonly<{ kind: 'branch'; name: string }>
-  | Readonly<{ kind: 'unborn'; name: string }>
+  | Readonly<{ kind: 'branch'; name: RevisionBranchName }>
+  | Readonly<{ kind: 'unborn'; name: RevisionBranchName }>
   | Readonly<{ kind: 'unknown' }>;
 
 /** One branch as the *Branches* region renders it. @public */
 export type RevisionBranchFacet = Readonly<{
-  name: string;
+  name: RevisionBranchName;
   /** The revision the branch names, or `undefined` while unborn. */
   head: string | undefined;
   /** The checkout that tracks it; `undefined` when no checkout does. */

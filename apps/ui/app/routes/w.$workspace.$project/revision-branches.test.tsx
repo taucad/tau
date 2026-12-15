@@ -26,6 +26,7 @@ import type { ProjectId } from '@taucad/project-core/project-id';
 import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 const projectSnapshot = { context: { project: { syncChats: true } } };
 const editorSnapshot = { context: { focusedChatId: undefined } };
@@ -221,12 +222,12 @@ const renderPane = async (id: string, options: PaneOptions = {}): Promise<void> 
   revisionStatusHarness.graph = graph;
   revisionStatusHarness.status = {
     ...revisionStatusHarness.status,
-    line: { kind: 'branch', name: current },
+    line: { kind: 'branch', name: revisionBranchName(current) },
     headRevisionId: isScenarioPlace ? head : mainHistory[0]!.revisionId,
     checkoutId: testCheckoutId(`checkout-${current}`),
     liveCheckoutId: testCheckoutId(`checkout-${current}`),
     branches: graph.branches.map((branch) => ({
-      name: branch.name,
+      name: revisionBranchName(branch.name),
       head: branch.head,
       checkoutId: branch.name === conflictLine ? undefined : testCheckoutId(`checkout-${branch.name}`),
       checkoutRoot: branch.name === conflictLine ? undefined : `/checkouts/${branch.name}`,

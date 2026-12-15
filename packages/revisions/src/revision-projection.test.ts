@@ -5,6 +5,7 @@
  * carries its own rows) — they were the browser worker's, and the Node daemon
  * now gates its status frames on the same comparator.
  */
+import { revisionBranchName } from '#revision-authority.js';
 import { describe, expect, it } from 'vitest';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 
@@ -25,7 +26,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
     projectId: exampleProjectId('proj_1'),
     checkoutId: exampleCheckoutId('checkout-1'),
     checkoutRoot: '/projects/proj_1',
-    line: { kind: 'branch', name: 'main' },
+    line: { kind: 'branch', name: revisionBranchName('main') },
     registrySettled: true,
     projectDirty: false,
     dirty: false,
@@ -74,7 +75,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
     } as const,
     branches: [
       {
-        name: 'main',
+        name: revisionBranchName('main'),
         head: 'rev-1',
         checkoutId: exampleCheckoutId('checkout-1'),
         checkoutRoot: '/projects/proj_1',
@@ -100,8 +101,8 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
     ['projectId', (status) => ({ ...status, projectId: exampleProjectId('proj_2') })],
     ['checkoutId', (status) => ({ ...status, checkoutId: exampleCheckoutId('checkout-2') })],
     ['checkoutRoot', (status) => ({ ...status, checkoutRoot: '/checkouts/checkout-2' })],
-    ['line.name', (status) => ({ ...status, line: { kind: 'branch', name: 'feature' } })],
-    ['line.kind', (status) => ({ ...status, line: { kind: 'unborn', name: 'main' } })],
+    ['line.name', (status) => ({ ...status, line: { kind: 'branch', name: revisionBranchName('feature') } })],
+    ['line.kind', (status) => ({ ...status, line: { kind: 'unborn', name: revisionBranchName('main') } })],
     ['projectDirty', (status) => ({ ...status, projectDirty: true })],
     ['dirty', (status) => ({ ...status, dirty: true })],
     ['minting', (status) => ({ ...status, minting: true })],
@@ -204,7 +205,10 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
     ['sync.hasAppliedRemote', (status) => ({ ...status, sync: { ...status.sync, hasAppliedRemote: true } })],
     ['sync.chats', (status) => ({ ...status, sync: { ...status.sync, chats: 'loading' } })],
     ['sync.reason', (status) => ({ ...status, sync: { ...status.sync, reason: 'quota' } })],
-    ['branches.name', (status) => ({ ...status, branches: [{ ...status.branches[0]!, name: 'feature' }] })],
+    [
+      'branches.name',
+      (status) => ({ ...status, branches: [{ ...status.branches[0]!, name: revisionBranchName('feature') }] }),
+    ],
     ['branches.head', (status) => ({ ...status, branches: [{ ...status.branches[0]!, head: 'rev-2' }] })],
     [
       'branches.checkoutId',

@@ -15,6 +15,7 @@ import { RevisionRestore } from '#routes/w.$workspace.$project/revision-restore.
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 type ToastOptions = { description?: string; action?: { label: string; onClick: () => void } };
 const toastSuccess = vi.hoisted(() => vi.fn<(title: string, options?: ToastOptions) => void>());
@@ -294,7 +295,13 @@ describe('RevisionRestore', () => {
       ...revisionStatusHarness.status,
       branches: [
         ...revisionStatusHarness.status.branches,
-        { name: 'enclosure-v2', head: 'rev-8', checkoutId: undefined, checkoutRoot: undefined, leaseChatIds: [] },
+        {
+          name: revisionBranchName('enclosure-v2'),
+          head: 'rev-8',
+          checkoutId: undefined,
+          checkoutRoot: undefined,
+          leaseChatIds: [],
+        },
       ],
     };
     render(<RevisionRestore />);

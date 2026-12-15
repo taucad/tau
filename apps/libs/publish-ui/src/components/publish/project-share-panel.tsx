@@ -46,7 +46,7 @@ import { toast } from '@taucad/ui/components/sonner';
 import { GithubGistManagement } from '#components/share/github-gist-management.js';
 import { GithubGistServicesProvider } from '#components/share/github-gist-services.js';
 import { useTickAnimation } from '@taucad/ui/hooks/use-tick-animation';
-import { publishFailureMessage, versionNumberOfTag } from '@taucad/revisions';
+import { publishFailureMessage, trunkBranchName, versionNumberOfTag } from '@taucad/revisions';
 import type {
   PublishDraft,
   PublishFacet,
@@ -312,7 +312,7 @@ const parseProjectShareEnvelope = (value: unknown): ProjectShareEnvelope | undef
 };
 
 /** The branch a publish names the head of (`publish.machine`'s default). */
-const publishedBranch = 'main';
+const publishedBranch = trunkBranchName;
 
 /**
  * The head of `main`: the selected line's head on `main`, else the branch list's.

@@ -319,3 +319,10 @@ export type BranchHeadUpdateResult =
  * @public
  */
 export const revisionBranchName = (value: string): RevisionBranchName => revisionBranchNameSchema.parse(value);
+
+/**
+ * The branch a project's history starts on, and the trunk History draws first.
+ *
+ * @public
+ */
+export const trunkBranchName: RevisionBranchName = revisionBranchName('main');

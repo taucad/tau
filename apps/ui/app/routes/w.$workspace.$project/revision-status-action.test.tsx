@@ -24,6 +24,7 @@ import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.j
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
 import { testChatId } from '#services/agent-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 let focusedChatId: string | undefined = 'chat-1';
 const editorRef = {
@@ -438,14 +439,14 @@ describe('RevisionStatusAction', () => {
       ...revisionStatusHarness.status,
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: undefined,
           checkoutId: testCheckoutId('live'),
           checkoutRoot: '/projects/p',
           leaseChatIds: [],
         },
         {
-          name: 'bracket-fillet',
+          name: revisionBranchName('bracket-fillet'),
           head: undefined,
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',

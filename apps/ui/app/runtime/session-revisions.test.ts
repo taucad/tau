@@ -44,6 +44,7 @@ import type { ChatRevisionFacts } from '#services/chat-session-store.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 /* The session's route key as the root table files it, spelled out because the mock is hoisted: `routeKeyFixture('prj_revisions')`. */
 const { tableKey } = vi.hoisted(() => ({ tableKey: 'wc_prjrevisions000000000' }));
@@ -886,17 +887,17 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
     return {
       checkoutId,
       checkoutRoot: `/checkouts/${projectId}/${checkoutId}`,
-      line: { kind: 'branch', name: checkoutId },
+      line: { kind: 'branch', name: revisionBranchName(name) },
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: undefined,
           checkoutId: testCheckoutId('live'),
           checkoutRoot: `/projects/${projectId}`,
           leaseChatIds: [],
         },
         {
-          name: checkoutId,
+          name: revisionBranchName(name),
           head: undefined,
           checkoutId,
           checkoutRoot: `/checkouts/${projectId}/${checkoutId}`,
@@ -918,7 +919,7 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
 
     client.setStatus({
       projectDirty: true,
-      line: { kind: 'branch', name: 'fillet' },
+      line: { kind: 'branch', name: revisionBranchName('fillet') },
       sync: { ...revisionStatusHarness.status.sync, state: 'pending', pendingCount: 3 },
     });
     expect(received.at(-1)).toEqual({

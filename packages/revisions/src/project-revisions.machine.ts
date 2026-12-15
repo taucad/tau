@@ -101,7 +101,7 @@ type ProjectRevisionsMachineContextFields = Readonly<{
   /** Every conflicted revision no decision has landed yet, from the registry's last listing (D14). */
   conflicts: readonly ConflictRecord[];
   /** Local branch refs learned from fetch that do not need a checkout yet. */
-  availableBranches: ReadonlyArray<Readonly<{ name: string; head: string; onRemote?: boolean }>>;
+  availableBranches: ReadonlyArray<Readonly<{ name: RevisionBranchName; head: string; onRemote?: boolean }>>;
   checkoutStatus: Readonly<Record<string, CheckoutStatusEntry>>;
   liveCheckoutId: CheckoutId | undefined;
   selectedCheckoutId: CheckoutId | undefined;
@@ -158,7 +158,7 @@ export type ProjectRevisionsMachineEvent =
   | Readonly<{ type: 'checkoutsChanged'; checkouts: readonly CheckoutRecord[]; conflicts: readonly ConflictRecord[] }>
   | Readonly<{
       type: 'branchesFetched';
-      branches: ReadonlyArray<Readonly<{ name: string; head: string; onRemote?: boolean }>>;
+      branches: ReadonlyArray<Readonly<{ name: RevisionBranchName; head: string; onRemote?: boolean }>>;
     }>
   | Readonly<{
       type: 'checkoutStatusChanged';
@@ -925,10 +925,7 @@ const projectRevisionsMachineDefinition = setup({
           { context, event }: RootArgs<'branchesFetched'>,
           enq: ProjectRevisionsEnqueue,
         ): RootTransition => {
-          if (
-            context.conflicts.length > 0 ||
-            event.branches.some((branch) => branch.name === 'conflicts' || branch.name.startsWith('conflicts/'))
-          ) {
+          if (context.conflicts.length > 0 || event.branches.some((branch) => isConflictLine(branch.name))) {
             enq.sendTo('checkouts', { type: 'open' });
           }
           return { context: { availableBranches: event.branches } };
@@ -1693,13 +1690,20 @@ export interface ProjectRevisionsMachine extends ProjectRevisionsMachineDefiniti
 export const projectRevisionsMachine: ProjectRevisionsMachine = projectRevisionsMachineDefinition;
 
 /**
+ * Whether a branch is a conflict line: `conflicts` or a name under it (D14).
+ *
+ * @param name - The branch name.
+ * @returns `true` for a conflict line.
+ */
+const isConflictLine = (name: string): boolean => name === 'conflicts' || name.startsWith('conflicts/');
+/**
  * The line the selected checkout is on, as {@link RevisionLine} names it.
  *
  * @param branch - The branch its record tracks, if any.
  * @param head - Its head revision, if any.
  * @returns `unknown` with no branch to name, `unborn` before the first revision, else `branch`.
  */
-const lineOf = (branch: string | undefined, head: string | undefined): RevisionLine =>
+const lineOf = (branch: RevisionBranchName | undefined, head: string | undefined): RevisionLine =>
   branch === undefined
     ? { kind: 'unknown' }
     : head === undefined
@@ -1824,13 +1828,12 @@ const selectBranches = (snapshot: SnapshotFrom<typeof projectRevisionsMachine>):
   const known = new Set<string>(checkedOut.map((branch) => branch.name));
   /* A conflict line is listed while it holds a decision nobody landed, and
    * hidden once the line it decides contains it (D14). */
-  const undecided = new Map<string, string>();
+  const undecided = new Map<RevisionBranchName, string>();
   for (const conflict of context.conflicts) {
     if (!undecided.has(conflict.line)) {
       undecided.set(conflict.line, conflict.revisionId);
     }
   }
-  const isConflictLine = (name: string): boolean => name === 'conflicts' || name.startsWith('conflicts/');
   const refOnly = [
     ...context.availableBranches.filter((branch) => !isConflictLine(branch.name) || undecided.has(branch.name)),
     ...[...undecided]

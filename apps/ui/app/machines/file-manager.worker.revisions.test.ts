@@ -821,7 +821,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     );
 
     const status = root.status();
-    const created = status.branches.find((row) => row.name === 'bracket-fillet');
+    const created = status.branches.find((row) => row.name === revisionBranchName('bracket-fillet'));
     expect(created).toBeDefined();
     /* Under the working copy's key (OQ6), over the tree its registry records under the project's area. */
     expect(created?.checkoutRoot).toBe(`/checkouts/${alphaKey}/${created?.checkoutId ?? ''}`);
@@ -854,7 +854,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     }
 
     expect(alpha.frames.filter((frame) => frame.type === 'error')).toEqual([]);
-    const created = root.status().branches.find((row) => row.name === 'isolated-run');
+    const created = root.status().branches.find((row) => row.name === revisionBranchName('isolated-run'));
     expect(created?.checkoutId).toBeDefined();
     const checkout = fixture.service.createRootedFileSystem(created?.checkoutRoot ?? '');
     expect(await checkout.readFile('main.scad', 'utf8')).toBe('cube(10);');
@@ -883,7 +883,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       await alpha.settle();
     }
 
-    const created = root.status().branches.find((row) => row.name === 'isolated-run');
+    const created = root.status().branches.find((row) => row.name === revisionBranchName('isolated-run'));
     const checkout = fixture.service.createRootedFileSystem(created?.checkoutRoot ?? '');
     expect(await checkout.readFile('main.scad', 'utf8')).toBe('cube(20);');
     /* The live checkout moved too: the edits are in a revision on it now. */
@@ -946,7 +946,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       await alpha.settle();
     }
 
-    const created = root.status().branches.find((row) => row.name === 'isolated-run');
+    const created = root.status().branches.find((row) => row.name === revisionBranchName('isolated-run'));
     expect(alpha.frames.find((frame) => 'id' in frame && frame.id === 91)).toEqual({
       type: 'result',
       id: 91,

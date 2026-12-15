@@ -18,6 +18,7 @@ import { askDeadlineMilliseconds } from '#lib/ask-deadline.js';
 import { ProjectSharePanel } from '#components/publish/project-share-panel.js';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testProjectId } from '#services/revision-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 const idlePublish: Record<string, unknown> = {
   phase: 'idle',
@@ -46,7 +47,7 @@ vi.mock('#hooks/use-revision-status.js', () => ({
   useRevisionStatus: (): Partial<RevisionStatusProjection> => ({
     projectId: testProjectId('p'),
     headRevisionId: revisionId('rev_1'),
-    line: { kind: 'branch', name: 'main' },
+    line: { kind: 'branch', name: revisionBranchName('main') },
     publish: (harness.publish ?? idlePublish) as RevisionStatusProjection['publish'],
   }),
   useRevisionCommands: () => ({

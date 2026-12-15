@@ -124,6 +124,22 @@ describe('parseRevisionStatusFrame (ID3)', () => {
     expect(warn).toHaveBeenCalledTimes(4);
   });
 
+  it('reads a line that names no branch as unknown, and sets aside a row that names none, with a warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const good = frame();
+    const parsed = parseRevisionStatusFrame(
+      frame({
+        line: { kind: 'branch', name: 'a b' },
+        branches: [good.branches[0]!, { ...good.branches[1]!, name: 'not..one' }],
+      }),
+    );
+
+    expect(parsed.line).toStrictEqual({ kind: 'unknown' });
+    expect(parsed.branches.map((branch) => branch.name)).toStrictEqual(['main']);
+    expect(parsed.headRevisionId).toBe(head);
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
   it('sets aside a version whose revision is not a revision id, with a warning, and keeps the others', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const version = (name: string, revisionId: string): RevisionStatusFrame['publish']['tags'][number] => ({

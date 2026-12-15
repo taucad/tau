@@ -8170,12 +8170,20 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         }
         const branches = [...reported]
           .filter(([name]) => !isHostLocalRef(name))
-          .map(([name, head]) => ({
-            name: name.slice('refs/heads/'.length),
-            head,
-            /* Every listed branch has a local ref by now; this is what *Remote only* may claim (D93). */
-            onRemote: advertisedBranches.has(name as `refs/heads/${string}`),
-          }));
+          .flatMap(([name, head]) => {
+            /* A ref git made names a branch git made; one that names none is not listed (ID3). */
+            const branch = revisionBranchNameSchema.safeParse(name.slice('refs/heads/'.length));
+            return branch.success
+              ? [
+                  {
+                    name: branch.data,
+                    head,
+                    /* Every listed branch has a local ref by now; this is what *Remote only* may claim (D93). */
+                    onRemote: advertisedBranches.has(name as `refs/heads/${string}`),
+                  },
+                ]
+              : [];
+          });
         /* The lease is keyed by the ref this host would *offer*, not by the
          * remote-tracking ref it landed in (P18). */
         const leases = Object.fromEntries(advertised.map((entry) => [entry.name, String(entry.head)]));

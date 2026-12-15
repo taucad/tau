@@ -16,7 +16,7 @@ import { createActor, setup, types } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
 import { useEffect } from 'react';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
-import { createIsomorphicGitRevisionPort, createRevisionHttpClient } from '@taucad/revisions';
+import { createIsomorphicGitRevisionPort, createRevisionHttpClient, revisionBranchName } from '@taucad/revisions';
 import { ChangeEventBus, MountTable, ProviderRegistry, ResourceQueue, WorkspaceFileService } from '@taucad/filesystem';
 import { MemoryProvider } from '@taucad/filesystem/backend';
 import { createCheckoutRoutes, createWorkerRevisionRegistry } from '#machines/file-manager.worker.revisions.js';
@@ -1632,8 +1632,8 @@ describe('the page client of the worker revision root', () => {
     const root = await fixture.root(registry);
     expect(created).toEqual({
       branch: 'isolated-run',
-      checkoutId: root.status().branches.find((row) => row.name === 'isolated-run')?.checkoutId,
-      checkoutRoot: root.status().branches.find((row) => row.name === 'isolated-run')?.checkoutRoot,
+      checkoutId: root.status().branches.find((row) => row.name === revisionBranchName('isolated-run'))?.checkoutId,
+      checkoutRoot: root.status().branches.find((row) => row.name === revisionBranchName('isolated-run'))?.checkoutRoot,
     });
   }, 20_000);
 

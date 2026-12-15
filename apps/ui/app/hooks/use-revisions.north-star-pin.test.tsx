@@ -25,6 +25,7 @@ import { MirroredChatSessionStoreProvider as ChatSessionStoreProvider } from '#h
 import { useRevisions } from '#hooks/use-revisions.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { revisionBranchName } from '@taucad/revisions';
 
 vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p' }) }));
 vi.mock('#hooks/use-revision-status.js', async () => {
@@ -75,7 +76,7 @@ beforeEach(() => {
   revisionStatusHarness.rows = [row('u2', 'rev-u2', 2), row('u1', 'rev-u1', 1)];
   revisionStatusHarness.status = {
     ...revisionStatusHarness.status,
-    line: { kind: 'branch', name: 'main' },
+    line: { kind: 'branch', name: revisionBranchName('main') },
     headRevisionId: revisionId('rev-u2'),
   };
   chatsRef.current = [chat('chat_first'), chat('chat_second')];

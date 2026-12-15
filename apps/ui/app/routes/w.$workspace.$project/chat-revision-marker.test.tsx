@@ -1,8 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { WorkspaceFileService, ProviderRegistry, MountTable, ResourceQueue, ChangeEventBus } from '@taucad/filesystem';
-import { createIsomorphicGitRevisionPort } from '@taucad/revisions';
+import { ChangeEventBus, MountTable, ProviderRegistry, ResourceQueue, WorkspaceFileService } from '@taucad/filesystem';
+import { createIsomorphicGitRevisionPort, revisionBranchName } from '@taucad/revisions';
 import { createProjectRevisionsActor } from '@taucad/revisions/revision-effects';
 import type { RevisionFileSystem } from '@taucad/revisions/revision-effects';
 import { createTurnPlacementPort } from '@taucad/revisions/turn-placement';
@@ -175,7 +175,7 @@ const setRevisions = (view: Partial<RevisionsView>): void => {
     loadOlder: async () => undefined,
     byTurnId,
     headRevisionId: view.headRevisionId,
-    line: view.line ?? { kind: 'branch', name: 'main' },
+    line: view.line ?? { kind: 'branch', name: revisionBranchName('main') },
     isDirty: false,
     isLoading: false,
   });

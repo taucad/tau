@@ -2410,18 +2410,18 @@ describe('projectRevisionsMachine', () => {
     harness.actor.send({
       type: 'branchesFetched',
       branches: [
-        { name: 'main', head: 'rev-1', onRemote: true },
-        { name: 'agent/b', head: 'rev-2', onRemote: false },
+        { name: revisionBranchName('main'), head: 'rev-1', onRemote: true },
+        { name: revisionBranchName('agent/b'), head: 'rev-2', onRemote: false },
       ],
     });
     await flush();
 
     const rows = selectRevisionStatus(harness.actor.getSnapshot()).branches;
-    expect(rows.find((row) => row.name === 'main')).toMatchObject({
+    expect(rows.find((row) => row.name === revisionBranchName('main'))).toMatchObject({
       checkoutId: exampleCheckoutId('checkout-live'),
       onRemote: true,
     });
-    expect(rows.find((row) => row.name === 'agent/b')).toMatchObject({
+    expect(rows.find((row) => row.name === revisionBranchName('agent/b'))).toMatchObject({
       checkoutId: exampleCheckoutId('checkout-b'),
       onRemote: false,
     });
@@ -3095,7 +3095,7 @@ describe('projectRevisionsMachine', () => {
     } as const;
     const publicEvents: readonly ProjectRevisionsMachineEvent[] = [
       { type: 'checkoutsChanged', checkouts: [live, linked], conflicts: [] },
-      { type: 'branchesFetched', branches: [{ name: 'remote-feature', head: 'rev-remote' }] },
+      { type: 'branchesFetched', branches: [{ name: revisionBranchName('remote-feature'), head: 'rev-remote' }] },
       {
         type: 'checkoutStatusChanged',
         checkoutId: exampleCheckoutId('checkout-live'),

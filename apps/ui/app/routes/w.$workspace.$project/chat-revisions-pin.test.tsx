@@ -14,6 +14,7 @@ import type { RevisionStatusProjection } from '@taucad/revisions';
 import { WorkbenchCheckoutRoot } from '#routes/w.$workspace.$project/workbench-checkout-root.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import { testCheckoutId, testProjectId } from '#services/revision-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 /* The copy's route key and the project it holds: a migrated copy's key is its project id, a minted one's is its own. */
 const project = { routeKey: 'p', cloudProjectId: testProjectId('p') };
@@ -31,14 +32,14 @@ vi.mock('#hooks/use-revision-status.js', async () => {
 });
 
 const mainRow = {
-  name: 'main',
+  name: revisionBranchName('main'),
   head: undefined,
   checkoutId: testCheckoutId('live'),
   checkoutRoot: '/projects/p',
   leaseChatIds: [],
 };
 const linkedRow = {
-  name: 'bracket-fillet',
+  name: revisionBranchName('bracket-fillet'),
   head: undefined,
   checkoutId: testCheckoutId('co-2'),
   checkoutRoot: '/checkouts/co-2',
@@ -52,7 +53,7 @@ const reloaded = (project: string, branches = [mainRow, linkedRow]): RevisionSta
   checkoutId: testCheckoutId('live'),
   liveCheckoutId: testCheckoutId('live'),
   checkoutRoot: `/projects/${project}`,
-  line: { kind: 'branch', name: 'main' },
+  line: { kind: 'branch', name: revisionBranchName('main') },
   registrySettled: true,
   follow: 'chat',
   branches,
@@ -63,7 +64,7 @@ const pinned = (project: string): RevisionStatusProjection => ({
   ...reloaded(project),
   checkoutId: testCheckoutId('co-2'),
   checkoutRoot: '/checkouts/co-2',
-  line: { kind: 'branch', name: 'bracket-fillet' },
+  line: { kind: 'branch', name: revisionBranchName('bracket-fillet') },
   follow: 'pinned',
 });
 

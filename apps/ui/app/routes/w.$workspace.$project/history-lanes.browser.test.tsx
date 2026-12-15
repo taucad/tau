@@ -22,6 +22,7 @@ import { lanesScenarios, oneBranchRows } from '@taucad/revisions-ui/lib/history-
 import type { LanesScenario } from '@taucad/revisions-ui/lib/history-lanes.test-harness';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 /* eslint-disable @typescript-eslint/naming-convention -- `window.ENV`'s keys are the deployment's own environment variable names. */
 vi.hoisted(() => {
@@ -100,7 +101,7 @@ const checkoutIdStandIn = (name: string) => testCheckoutId(`checkout-${name.repl
 
 const branchStatus = (name: string, head: string) =>
   ({
-    name,
+    name: revisionBranchName(name),
     head,
     checkoutId: checkoutIdStandIn(name),
     checkoutRoot: `/checkouts/${name}`,
@@ -124,7 +125,7 @@ const renderPane = async (scenario: LanesScenario | undefined, width: number): P
     revisionStatusHarness.graph = scenario.graph;
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: scenario.current },
+      line: { kind: 'branch', name: revisionBranchName(scenario.current) },
       headRevisionId: revisionId(scenario.head),
       branches: scenario.graph.branches.map((branch) => branchStatus(branch.name, branch.head)),
       conflicts: scenario.conflicts ?? [],

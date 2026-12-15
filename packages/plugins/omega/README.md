@@ -82,6 +82,10 @@ pnpm nx run omega:prepare-layer-all
 Both need the Go toolchain `omega-source.pin.json` names, on `PATH` or named by `TAU_OMEGA_GO`. Pins in
 `tau-plugin.json` are rewritten by `scripts/prepare-omega-worker.mts --compose`, never by hand.
 
+Nobody uploads a layer by hand. On `main`, `.github/workflows/omega-layer-publish.yml` builds every target twice,
+publishes each archive as the immutable GitHub Release `omega-layer-<16 hex>` and on both dependency hosts under
+`blobs/sha256/<hex>`, and opens a bot pull request when `main` does not pin the bytes it built.
+
 ## Environment
 
 | Host           | Supported | Notes                                                                                                     |

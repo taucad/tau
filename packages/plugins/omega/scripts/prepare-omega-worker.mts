@@ -107,7 +107,8 @@ const compose = (): void => {
     const text = `${JSON.stringify(value, undefined, 2)}\n`;
     const path = join(packageRoot, name);
     if (flag('--check')) {
-      if (!existsSync(path) || readFileSync(path, 'utf8') !== text) {
+      // The committed files are formatted by the workspace formatter, so a pin is compared as JSON, not as text.
+      if (!existsSync(path) || JSON.stringify(JSON.parse(readFileSync(path, 'utf8'))) !== JSON.stringify(value)) {
         process.stderr.write(`prepare-omega-worker: ${name} differs from the layer records\n`);
         stale = true;
       }

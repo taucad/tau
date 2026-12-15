@@ -59,6 +59,7 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 
 - The worker is Go source in `go/cmd/tau-omega-worker`, built by `scripts/prepare-omega-worker.mts` from the Omega Core commit `omega-source.pin.json` names. Change the pin, `go/go.mod` and `go/go.sum` together; the script refuses a mismatch.
 - `tau-plugin.json`, `tau-plugin.variants.json` and `tau-plugin.cdx.json` are composed from layer records (`--compose`); `tau-plugin.golden.json` is recorded with `TAU_OMEGA_RECORD_GOLDEN=1` on the closure suite. A worker source change moves all four.
+- Layers are published only by `.github/workflows/omega-layer-publish.yml` from `main`; a bot pin pull request cannot record `tau-plugin.golden.json`, so a change that moves the archive bytes records it in the same pull request.
 - Wire names follow the workspace's time policy: milliseconds carry no unit suffix (`timings.read`, `budget`).
 - The native suites need the layer (`omega:prepare-layer`) and a host where the native sandbox starts: bubblewrap, socat and ripgrep on Linux, and not uid 0.
 - The sandbox and lifecycle suites drive the probe worker (`-tags omega_probe`), because GSL cannot open a file or a socket by itself.

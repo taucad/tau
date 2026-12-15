@@ -2,7 +2,9 @@
 
 /**
  * A part alignment sweep board (2026-12-15): through-hole and asymmetric parts, in `kicad:` and footprinter form, each
- * turned 90, 180 and 270 degrees on the top layer and placed on the bottom layer unturned and at 90 degrees. The corpus
+ * turned 90, 180 and 270 degrees on the top layer and placed on the bottom layer unturned and at 90 degrees. The
+ * footprinter rows cover every string whose origin is not its pad centre and that takes a pack model: `to92`,
+ * `to92_inline`, `to220` and `sot89` (`to92_p1.27mm` and `to220_3` draw the pads of `to92` and `to220`). The corpus
  * baseline records each part's alignment with its own copper.
  *
  * @returns The board.
@@ -16,9 +18,9 @@ export function Rotations() {
     { suffix: 'B90', rotation: 90, layer: 'bottom' },
   ] as const;
   const column = (index: number) => -48 + index * 24;
-  const row = (index: number) => 104 - index * 19;
+  const row = (index: number) => 114 - index * 19;
   return (
-    <board width='124mm' height='232mm'>
+    <board width='124mm' height='252mm'>
       {placements.map(({ suffix, rotation, layer }, index) => {
         const at = { pcbX: column(index), pcbRotation: rotation, layer };
         return [
@@ -103,6 +105,14 @@ export function Rotations() {
             maxResistance='10k'
             footprint='potentiometer'
             pcbY={row(11)}
+            {...at}
+          />,
+          <transistor
+            key={`Q_TO92_INLINE_${suffix}`}
+            name={`Q_TO92_INLINE_${suffix}`}
+            type='npn'
+            footprint='to92_inline'
+            pcbY={row(12)}
             {...at}
           />,
         ];

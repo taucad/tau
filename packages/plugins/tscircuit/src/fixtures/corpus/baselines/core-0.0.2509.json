@@ -91,7 +91,7 @@
           "SMA_chip": "smd 0.00",
           "SOT89_builtin": "smd 0.00",
           "SOT89_pack": "smd 0.00",
-          "TO92_builtin": "tht 1.46 misaligned",
+          "TO92_builtin": "tht 0.00",
           "TO92_pack": "tht 0.00",
           "TSSOP_builtin": "smd 0.00",
           "TSSOP_pack": "smd 0.00",
@@ -226,7 +226,7 @@
           "LED5MM": "tht 0.00",
           "Q_SOT23": "smd 0.00",
           "Q_SOT89": "smd 0.00",
-          "Q_TO92": "tht 1.46 misaligned",
+          "Q_TO92": "tht 0.00",
           "U_dip8": "tht 0.00",
           "U_DPAK": "smd 0.00",
           "U_lqfp48": "smd 0.00",
@@ -235,7 +235,7 @@
           "U_soic8": "smd 0.00",
           "U_SOT223": "smd 0.00",
           "U_sot363": "smd 0.00",
-          "U_TO220": "tht 0.83 misaligned",
+          "U_TO220": "tht 0.05",
           "U_tssop16": "smd 0.00",
           "WS2812B": "smd 0.00"
         }
@@ -368,13 +368,13 @@
         "pcbVia": 0,
         "routeSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
         "schematicSheets": 0,
-        "cadComponents": 60
+        "cadComponents": 65
       },
       "board": {
         "rendered": true,
         "componentsWithoutBody": [],
         "issues": {
-          "warning": 246
+          "warning": 266
         },
         "modelSources": {
           "D_DO41_B0": "kicad:Diode_THT/D_DO-41_SOD81_P10.16mm_Horizontal",
@@ -414,6 +414,11 @@
           "Q_SOT89_R90": "pack Package_TO_SOT_SMD/SOT-89-3 turn 0",
           "Q_TO92_B0": "pack Package_TO_SOT_THT/TO-92 turn 0",
           "Q_TO92_B90": "pack Package_TO_SOT_THT/TO-92 turn 0",
+          "Q_TO92_INLINE_B0": "pack Package_TO_SOT_THT/TO-92_Inline turn 0",
+          "Q_TO92_INLINE_B90": "pack Package_TO_SOT_THT/TO-92_Inline turn 0",
+          "Q_TO92_INLINE_R180": "pack Package_TO_SOT_THT/TO-92_Inline turn 0",
+          "Q_TO92_INLINE_R270": "pack Package_TO_SOT_THT/TO-92_Inline turn 0",
+          "Q_TO92_INLINE_R90": "pack Package_TO_SOT_THT/TO-92_Inline turn 0",
           "Q_TO92_R180": "pack Package_TO_SOT_THT/TO-92 turn 0",
           "Q_TO92_R270": "pack Package_TO_SOT_THT/TO-92 turn 0",
           "Q_TO92_R90": "pack Package_TO_SOT_THT/TO-92 turn 0",
@@ -474,11 +479,16 @@
           "Q_SOT89_R180": "smd 0.00",
           "Q_SOT89_R270": "smd 0.00",
           "Q_SOT89_R90": "smd 0.00",
-          "Q_TO92_B0": "tht 1.46 misaligned",
-          "Q_TO92_B90": "tht 1.46 misaligned",
-          "Q_TO92_R180": "tht 1.46 misaligned",
-          "Q_TO92_R270": "tht 1.46 misaligned",
-          "Q_TO92_R90": "tht 1.46 misaligned",
+          "Q_TO92_B0": "tht 0.00",
+          "Q_TO92_B90": "tht 0.00",
+          "Q_TO92_INLINE_B0": "tht 0.00",
+          "Q_TO92_INLINE_B90": "tht 0.00",
+          "Q_TO92_INLINE_R180": "tht 0.00",
+          "Q_TO92_INLINE_R270": "tht 0.00",
+          "Q_TO92_INLINE_R90": "tht 0.00",
+          "Q_TO92_R180": "tht 0.00",
+          "Q_TO92_R270": "tht 0.00",
+          "Q_TO92_R90": "tht 0.00",
           "R_DIN0207_B0": "tht 0.00",
           "R_DIN0207_B90": "tht 0.00",
           "R_DIN0207_R180": "tht 0.00",
@@ -494,11 +504,11 @@
           "TO92_INLINE_R180": "tht 0.00",
           "TO92_INLINE_R270": "tht 0.00",
           "TO92_INLINE_R90": "tht 0.00",
-          "U_TO220_B0": "tht 0.83 misaligned",
-          "U_TO220_B90": "tht 0.83 misaligned",
-          "U_TO220_R180": "tht 0.83 misaligned",
-          "U_TO220_R270": "tht 0.83 misaligned",
-          "U_TO220_R90": "tht 0.83 misaligned"
+          "U_TO220_B0": "tht 0.05",
+          "U_TO220_B90": "tht 0.05",
+          "U_TO220_R180": "tht 0.05",
+          "U_TO220_R270": "tht 0.05",
+          "U_TO220_R90": "tht 0.05"
         }
       }
     }

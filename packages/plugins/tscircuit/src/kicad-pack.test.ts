@@ -4,10 +4,10 @@ import { fp } from '@tscircuit/footprinter';
 import { describe, expect, it } from 'vitest';
 
 import {
-  centredPads,
   entryKind,
   entryNameKey,
   familyLinks,
+  fitOrigin,
   kicadCathodePin,
   padFit,
   padOfElement,
@@ -20,7 +20,6 @@ import {
   loadKicadPack,
   loadPackFootprint,
   loadPackModel,
-  loadPackPadCentre,
   packFootprintElements,
   packModelUrl,
   resolvePackModel,
@@ -92,26 +91,11 @@ describe('KiCad pack', () => {
     expect(pack.ofModelUrl(packModelUrl(entry!))).toBe(entry);
     expect(pack.ofModelUrl('tau-models:kicad/Unknown/Part.glb')).toBeUndefined();
   });
-
-  it('finds the pad centre of a KiCad footprint whose origin is pin 1', async () => {
-    const header = pack.entry('Connector_PinHeader_2.54mm/PinHeader_1x02_P2.54mm_Vertical')!;
-    expect(await loadPackPadCentre(header, noFetch)).toEqual({ x: 0, y: -1.27 });
-    const terminal = pack.entry('TerminalBlock_Phoenix/TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal')!;
-    expect(await loadPackPadCentre(terminal, noFetch)).toEqual({ x: 2.54, y: 0 });
-    // A centred SMD footprint keeps its origin.
-    const soic = await loadPackPadCentre(pack.entry('Package_SO/SOIC-8_3.9x4.9mm_P1.27mm')!, noFetch);
-    expect(soic.x).toBeCloseTo(0, 6);
-    expect(soic.y).toBeCloseTo(0, 6);
-  });
 });
 
-/** A footprinter string's own pads, centred, as footprinter draws them. */
+/** A footprinter string's own pads about its origin, as footprinter draws them. */
 const padsOfString = (value: string): PackPad[] =>
-  centredPads(
-    (fp.string(value).circuitJson() as Array<Record<string, unknown>>).flatMap(
-      (element) => padOfElement(element) ?? [],
-    ),
-  );
+  (fp.string(value).circuitJson() as Array<Record<string, unknown>>).flatMap((element) => padOfElement(element) ?? []);
 
 const resolveString = async (footprinterString: string, ftype?: string, cathodePin?: string) =>
   resolvePackModel(
@@ -252,6 +236,47 @@ describe('pack resolution by kind, name and pad fit', () => {
     expect(
       padFit([smd(-1, '1'), smd(1, '2'), { ...smd(0, '0'), pin: undefined }], [smd(-1, '1'), smd(1, '2'), smd(0, '9')]),
     ).toBeDefined();
+  });
+
+  it('places a model by its pad pairs, wherever either footprint has its origin', () => {
+    const tht = (x: number, y: number, pin: string): PackPad => ({
+      tht: true,
+      pin,
+      x,
+      y,
+      width: 1.5,
+      height: 1.5,
+      hole: 0.8,
+    });
+    // A KiCad TO-92 with its origin on pin 1 and the bulge to +Y; a part whose origin is 1.6 mm off its pad centre,
+    // turned a quarter, pins along Y.
+    const model = [tht(0, 0, '1'), tht(1.27, 0, '2'), tht(2.54, 0, '3')];
+    const part = [tht(-0.5, 1.6 - 1.27, '1'), tht(-0.5, 1.6, '2'), tht(-0.5, 1.6 + 1.27, '3')];
+    const fit = padFit(part, model)!;
+    expect(fit.turn).toBe(90);
+    expect(fit.offset.x).toBeCloseTo(-0.5, 9);
+    expect(fit.offset.y).toBeCloseTo(0.33, 9);
+    expect(fit.residual).toBeCloseTo(0, 9);
+    // The model point the pairs put at the part's origin: turned and offset, it is the origin.
+    const origin = fitOrigin(fit);
+    expect(origin.x).toBeCloseTo(-0.33, 9);
+    expect(origin.y).toBeCloseTo(-0.5, 9);
+    // Holes of one size weigh alike: an outer pad drawn 0.1 mm wide of its partner leaves two thirds of it.
+    const wide = padFit([...part.slice(0, 2), tht(-0.5, 1.6 + 1.37, '3')], model)!;
+    expect(wide.residual).toBeCloseTo(0.1 - 0.1 / 3, 9);
+  });
+
+  it('fits the footprinter strings whose origin is not their pad centre on their pins', async () => {
+    for (const value of ['to92', 'to220', 'to92_inline']) {
+      // oxlint-disable-next-line no-await-in-loop -- one string at a time.
+      const resolved = await resolveString(value, 'simple_chip');
+      // TO-220's pitch is 2.6 mm in footprinter and 2.54 mm in KiCad.
+      expect(resolved?.residual, value).toBeLessThan(0.07);
+    }
+    // SOT-89: pins 1 and 3 place the model, not the tab, which KiCad draws as two pads of pin 2.
+    const sot89 = await resolveString('sot89', 'simple_chip');
+    expect(sot89?.offset.x).toBeCloseTo(0, 1);
+    expect(sot89?.offset.y).toBeCloseTo(0, 6);
   });
 });
 

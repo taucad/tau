@@ -16,14 +16,7 @@
 import type { KernelIssue } from '@taucad/runtime/types';
 
 import type { PackPad } from '#engine/pack-resolver.js';
-import {
-  kicadNameOfModelUrl,
-  loadKicadPack,
-  loadPackPadCentre,
-  packModelScheme,
-  packModelUrl,
-  resolvePackModel,
-} from '#kicad-pack.js';
+import { kicadNameOfModelUrl, loadKicadPack, packModelScheme, packModelUrl, resolvePackModel } from '#kicad-pack.js';
 import type { KicadPack, KicadPackEntry, PackModel } from '#kicad-pack.js';
 import { projectPathOfReference } from '#project-files.js';
 import type { ReadProjectFile } from '#project-files.js';
@@ -146,9 +139,8 @@ export type ResolvedModels = {
   /** Every remote reference the resolver reported a placeholder for, so the fetch guard does not repeat it. */
   readonly reported: ReadonlySet<string>;
   /**
-   * `cad_component_id`s of the parts whose model the kernel checks against their copper after conversion: a KiCad model
-   * placed in its footprint's frame (a pack model by KiCad name, a kicad-mod-cache model) and any downloaded model.
-   * Footprinter parts resolved to a pack model by pad fit are placed on their pad centre and are not checked yet.
+   * `cad_component_id`s of the parts whose model the kernel checks against their copper after conversion: every pack
+   * model (by KiCad name, or a footprinter part's by pad fit), a kicad-mod-cache model and any downloaded model.
    */
   readonly alignmentChecked: ReadonlySet<string>;
 };
@@ -583,23 +575,22 @@ const footprintFrameOrigin = { model_origin_position: { x: 0, y: 0, z: 0 } } as 
 
 // A KiCad model the pack carries (by its kicad-mod-cache STEP/WRL URL), or the pack model a footprinter part resolved
 // to, as a `tau-models:` GLB. A model by KiCad name keeps its footprint frame; a resolved model turns by the pad fit's
-// turn and sits on its pad centre.
-const packModelElement = async (
+// turn, and its origin is the model point the fit's pad pairs put at the footprint origin (`fitOrigin`).
+const packModelElement = (
   element: ResolverElement,
   { entry, fitted }: { entry: KicadPackEntry; fitted: PackModel | undefined },
-  fetchAsset: typeof globalThis.fetch,
-): Promise<ResolverElement> => {
+  { fitOrigin }: KicadPack['resolver'],
+): ResolverElement => {
   const rest = without(element, (key) => key === 'model_step_url' || key === wrlField);
   const turn = fitted?.turn ?? 0;
   const rotation: unknown = Reflect.get(element, 'rotation');
   const z: unknown = isRecord(rotation) ? rotation['z'] : undefined;
   const turned =
     turn !== 0 && isRecord(rotation) ? { rotation: { ...rotation, z: (typeof z === 'number' ? z : 0) + turn } } : {};
-  // A footprinter footprint is centred on its pads; KiCad's origin is often pin 1 (headers, terminals).
   // The converter reads the origin in its loaded mesh frame: Y up, the KiCad model's Y along Z.
-  const centre = fitted ? await loadPackPadCentre(fitted.entry, fetchAsset) : undefined;
-  const origin = centre ? { model_origin_position: { x: centre.x, y: 0, z: centre.y } } : footprintFrameOrigin;
-  return { ...rest, ...turned, ...origin, type: element.type, model_glb_url: packModelUrl(entry) };
+  const origin = fitted ? fitOrigin(fitted) : undefined;
+  const frame = origin ? { model_origin_position: { x: origin.x, y: 0, z: origin.y } } : footprintFrameOrigin;
+  return { ...rest, ...turned, ...frame, type: element.type, model_glb_url: packModelUrl(entry) };
 };
 
 /**
@@ -623,32 +614,41 @@ const hasHint = (element: ResolverElement, hint: string): boolean => {
 };
 
 /**
- * A part's pads in its footprint's own frame: turned back by the component's rotation, mirrored back for the bottom
- * layer (core mirrors a bottom footprint about Y before turning it), about the centre of their bounds. Each pad's pin
- * number comes from its port.
+ * A part's pads in its footprint's own frame: about the `cad_component`'s position (the footprint origin, where the
+ * converter puts the model's origin), turned back by the component's rotation and mirrored back for the bottom layer
+ * (core mirrors a bottom footprint about Y before turning it). Each pad's pin number comes from its port.
  */
 const footprintPads = (
-  { resolver: { centredPads, padOfElement } }: KicadPack,
+  { resolver: { padOfElement } }: KicadPack,
   pads: readonly ResolverElement[],
   {
+    origin,
     pcbComponent,
     pinOfPort,
   }: {
+    origin: { x: number; y: number };
     pcbComponent: ResolverElement | undefined;
     pinOfPort: (pcbPortId: string | undefined) => string | undefined;
   },
 ): PackPad[] => {
   const rotation = typeof pcbComponent?.['rotation'] === 'number' ? pcbComponent['rotation'] : 0;
   const bottom = pcbComponent !== undefined && stringField(pcbComponent, 'layer') === 'bottom';
-  return centredPads(
-    pads.flatMap((element) => {
-      const pad = padOfElement(element, {
-        pin: pinOfPort(stringField(element, 'pcb_port_id')),
-        frameRotation: rotation,
-      });
-      return pad ? [bottom ? { ...pad, x: -pad.x } : pad] : [];
-    }),
-  );
+  const back = (-rotation * Math.PI) / 180;
+  const at = {
+    x: origin.x * Math.cos(back) - origin.y * Math.sin(back),
+    y: origin.x * Math.sin(back) + origin.y * Math.cos(back),
+  };
+  return pads.flatMap((element) => {
+    const pad = padOfElement(element, {
+      pin: pinOfPort(stringField(element, 'pcb_port_id')),
+      frameRotation: rotation,
+    });
+    if (!pad) {
+      return [];
+    }
+    const x = pad.x - at.x;
+    return [{ ...pad, x: bottom ? -x : x, y: pad.y - at.y }];
+  });
 };
 
 /**
@@ -724,8 +724,14 @@ export const resolveModels = async (
       return undefined;
     }
     const pcbComponentId = stringField(element, 'pcb_component_id');
+    const pcbComponent = pcbComponents.get(pcbComponentId);
+    const origin = pointOf(Reflect.get(element, 'position')) ?? (pcbComponent && pointOf(pcbComponent['center']));
+    if (!origin) {
+      return undefined;
+    }
     const pads = footprintPads(pack, padsByComponent.get(pcbComponentId) ?? [], {
-      pcbComponent: pcbComponents.get(pcbComponentId),
+      origin,
+      pcbComponent,
       pinOfPort,
     });
     const ftype = ftypeOf(element);
@@ -832,10 +838,13 @@ export const resolveModels = async (
         ? await fittedModel(element)
         : undefined;
     if (packModel) {
-      if (!packModel.fitted) {
-        checkAlignment(element);
+      if (residual !== undefined) {
+        // A fitted model the converter placed off its copper: the reference is the pack model the fit chose.
+        const model: { format: ModelFormat; url: string } = { format: 'glb', url: packModelUrl(packModel.entry) };
+        return placeholder({ element, index }, { reason: 'model-misaligned', residual }, model);
       }
-      return packModelElement(element, packModel, options.fetchAsset);
+      checkAlignment(element);
+      return packModelElement(element, packModel, pack.resolver);
     }
     if (reference === undefined) {
       const generic = bodilessBody(element, index);

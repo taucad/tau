@@ -26,7 +26,9 @@ import type { GitCommandResult } from '#git-command.js';
 import { NativeGitError } from '#native-git.types.js';
 import { gitObjectIdSchema } from '#git-object-id.js';
 import type { GitObjectId } from '#git-object-id.js';
-import { leasedRunIdSchema, parseLeasedRunName } from '@taucad/project-core/chat-history-id';
+import { parseLeasedRunName } from '@taucad/project-core/chat-history-id';
+import { idSchema, opaqueIdFormat } from '@taucad/ids';
+import type { Id, IdSchema } from '@taucad/ids';
 import type { LeasedRunName } from '#revision-ids.types.js';
 import type {
   BindNativeGitWorkspaceInput,
@@ -56,7 +58,7 @@ type InitializedRepository = Readonly<{
 type OwnershipRecord = Readonly<{
   version: number;
   workspaceId: string;
-  runId: LeasedRunName;
+  runId: OwnerRunId;
   baseRevisionId: RevisionId;
 }>;
 
@@ -94,6 +96,19 @@ const hasControlCharacter = (value: string): boolean =>
     const codePoint = character.codePointAt(0);
     return codePoint !== undefined && (codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f));
   });
+
+/**
+ * The run a workspace ownership record names, as it was bound: a run name this build binds, or a run an earlier build
+ * bound, which then admitted any 1 to 256 characters without a control character, so its record still reads (OQ-B6).
+ * It is only compared with the run that asks.
+ */
+export type OwnerRunId = Id<'OwnerRunId'>;
+const ownerRunIdSchema: IdSchema<OwnerRunId> = idSchema(
+  opaqueIdFormat({ noun: 'workspace owner run id', maxLength: 256, alphabet: 'any' }).refine(
+    (value) => !hasControlCharacter(value),
+  ),
+);
+const ownerRunId = (runId: LeasedRunName): OwnerRunId => ownerRunIdSchema.parse(runId);
 
 const transportValueSchema = z
   .string()
@@ -133,8 +148,7 @@ const revisionSchema = revisionMetadataSchema.extend({
 const ownershipRecordSchema = z.object({
   version: z.literal(1),
   workspaceId: z.string(),
-  /* A run id, or the legacy run id an earlier build bound the workspace to. */
-  runId: leasedRunIdSchema,
+  runId: ownerRunIdSchema,
   baseRevisionId: revisionIdSchema,
 });
 
@@ -794,7 +808,7 @@ export const createNativeGitAdapter = (options: NativeGitAdapterOptions): Native
     if (ownership === undefined) {
       throw new NativeGitError('WORKSPACE_NOT_FOUND', 'Managed workspace ownership does not exist.');
     }
-    if (ownership.record.runId !== workspace.runId) {
+    if (ownership.record.runId !== ownerRunId(workspace.runId)) {
       throw new NativeGitError('WORKSPACE_OWNED', 'Managed workspace is owned by another Tau run.');
     }
     return ownership;
@@ -885,7 +899,7 @@ export const createNativeGitAdapter = (options: NativeGitAdapterOptions): Native
       const expectedRecord: OwnershipRecord = {
         version: 1,
         workspaceId: input.workspaceId,
-        runId: input.runId,
+        runId: ownerRunId(input.runId),
         baseRevisionId: input.baseRevision.id,
       };
       const repository = await initialize();
@@ -989,7 +1003,7 @@ export const createNativeGitAdapter = (options: NativeGitAdapterOptions): Native
       if (ownership === undefined) {
         return false;
       }
-      if (ownership.record.runId !== workspace.runId) {
+      if (ownership.record.runId !== ownerRunId(workspace.runId)) {
         throw new NativeGitError('WORKSPACE_OWNED', 'Managed workspace is owned by another Tau run.');
       }
       const expectedPath = await workspacePath(workspace.workspaceId);

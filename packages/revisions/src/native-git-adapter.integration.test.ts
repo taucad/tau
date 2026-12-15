@@ -316,6 +316,38 @@ nativeGitIntegration('native Git adapter integration', () => {
     }
   });
 
+  /*
+   * An ownership record an earlier build bound kept its run as any text it then admitted (1 to 256 characters, no
+   * control characters), and read it as text: such a record still reads, so a run that is not its owner is refused
+   * as WORKSPACE_OWNED, never as a corrupt workspace.
+   */
+  it('reads a workspace ownership record an earlier build bound to a run outside the run kinds', async () => {
+    const adapter = createNativeGitAdapter({ repositoryPath, worktreeRoot });
+    const base = makeRevision({ id: 'legacy-owner-base', entries: [['part.ts', 'base']] });
+    const workspaceId = exampleCheckoutId('legacy-owned-workspace');
+    const workspace = await adapter.bindWorkspace({ workspaceId, runId: exampleRunId('owner-a'), baseRevision: base });
+    const ownerRef = `refs/tau/owners/${createHash('sha256').update(workspaceId).digest('hex')}`;
+    const current = await git(repositoryPath, 'rev-parse', ownerRef);
+    const legacyRecord = JSON.stringify({
+      version: 1,
+      workspaceId,
+      runId: `run ${'é'.repeat(200)}`,
+      baseRevisionId: base.id,
+    });
+    const recordPath = join(temporaryRoot, 'legacy-owner.json');
+    await writeFile(recordPath, legacyRecord);
+    const legacyBlob = await git(repositoryPath, 'hash-object', '-w', recordPath);
+    await git(repositoryPath, 'update-ref', ownerRef, legacyBlob, current);
+
+    await expect(
+      createNativeGitAdapter({ repositoryPath, worktreeRoot }).commitWorkspace({
+        workspace,
+        expectedHead: base.id,
+        revision: makeRevision({ id: 'legacy-owner-next', parents: [base.id], entries: [['part.ts', 'next']] }),
+      }),
+    ).rejects.toEqual(expect.objectContaining<Partial<NativeGitError>>({ code: 'WORKSPACE_OWNED' }));
+  });
+
   it('stores logically identical revision metadata deterministically across adapter instances', async () => {
     const first = createNativeGitAdapter({ repositoryPath, worktreeRoot });
     const second = createNativeGitAdapter({ repositoryPath, worktreeRoot });

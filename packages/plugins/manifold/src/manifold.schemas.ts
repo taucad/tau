@@ -21,11 +21,11 @@ export const manifoldOptionsSchema = z.object({
 });
 
 /**
- * Manifold render options: a tessellation preset or explicit circular detail; previews default to `medium`.
+ * Manifold render options: a tessellation preset or explicit circular detail; previews default to `high`.
  * @public
  */
 export const manifoldRenderSchema = z.object({
-  tessellation: manifoldTessellationSchema.default('medium').describe('Tessellation quality for preview rendering'),
+  tessellation: manifoldTessellationSchema.default('high').describe('Tessellation quality for preview rendering'),
 });
 
 /**

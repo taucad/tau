@@ -622,7 +622,9 @@ export const opencascadeKernel = defineKernel({
   name: 'OpenCascadeKernel',
   // 1.3.0: the model view and GLB export claim `includeEdges` and draw B-rep edge lines themselves,
   // so a render cached by 1.2.0 with fallback overlay lines stops matching and ages out.
-  version: '1.4.0',
+  // 1.5.0: views default to the `high` tessellation preset; the version keys every cached entry, so meshes made at the
+  // old `medium` default stop matching and age out.
+  version: '1.5.0',
   optionsSchema: opencascadeOptionsSchema,
   views: {
     model: {

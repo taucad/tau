@@ -145,12 +145,12 @@ Per-frame work returns early when its inputs are unchanged. A `useFrame` callbac
 
 A kernel view or export option `tessellation` is a quality preset or the kernel's explicit object, never both (ruling R1). The TypeScript type is the union, the Zod schema is a union of the preset enum and a strict object, and the JSON Schema is a `oneOf`; a value carrying a preset and a tolerance together is a type error and a `VALIDATION_ERROR` naming both forms. The OCCT kernels (replicad, opencascade, build123d) share `occtTessellationSchema` in `@taucad/occt-core`.
 
-| Preset       | Linear tolerance (D = bounding-box diagonal) | Angular tolerance | Use                                                       |
-| ------------ | -------------------------------------------- | ----------------- | --------------------------------------------------------- |
-| `low`        | D / 500                                      | 30°               | First look, thumbnails, large assemblies                  |
-| `medium`     | D / 2000                                     | 20°               | Viewer preview, `evaluate_model` and `screenshot` default |
-| `high`       | D / 8000                                     | 12°               | `export_model` default, GeoSpec evidence                  |
-| `extra-high` | D / 32000                                    | 6°                | Explicit request only                                     |
+| Preset       | Linear tolerance (D = bounding-box diagonal) | Angular tolerance | Use                                                                                         |
+| ------------ | -------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------- |
+| `low`        | D / 500                                      | 30°               | First look, thumbnails, large assemblies                                                    |
+| `medium`     | D / 2000                                     | 20°               | Quicker look at a heavy model                                                               |
+| `high`       | D / 8000                                     | 12°               | Viewer preview, `evaluate_model`, `screenshot` and `export_model` default, GeoSpec evidence |
+| `extra-high` | D / 32000                                    | 6°                | Explicit request only                                                                       |
 
 Preset linear tolerances are clamped to 0.001–50 mm. The explicit object is absolute: `linearTolerance` is millimetres and `angularTolerance` degrees in every kernel, and OCCT always meshes in absolute mode, so a plugin that needs another representation converts inside itself. An explicit object that omits a field takes the kernel's absolute default for it (0.02 mm and 20° to view, 0.01 mm and 20° to export).
 

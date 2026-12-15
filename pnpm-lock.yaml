@@ -1067,7 +1067,7 @@ patchedDependencies:
   react-remove-scroll@2.7.2: 6e6f678dcd1e2f477ab0226c9d0ee9c4ce28d9f7db1b71824550497f92af2e19
   react-router@8.5.1: de12d9d98d7258f314ca54e2b476cf2b06daaf269f9d1012efd4e8d36cd0aa53
   three@0.184.0: 30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a
-  vaul@1.1.2: 4d7c126bc95e7c5da45a5950038e40ad0e127dbf041cd91a85fd7d8fe64380a4
+  vaul@1.1.2: c243f76f288c8e3accf93e4d1e1901775d9c4b5e6c5cb52be43299afc0c05fbd
   vite-plugin-mkcert@2.0.0: 03b480d5b58a772a5b8d09aa61601839139c389c323e1d4fe6e70d399a4a2128
   zod@4.4.3: d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315
 
@@ -8548,7 +8548,7 @@ importers:
         version: 3.7.0
       vaul:
         specifier: ^1.1.2
-        version: 1.1.2(patch_hash=4d7c126bc95e7c5da45a5950038e40ad0e127dbf041cd91a85fd7d8fe64380a4)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 1.1.2(patch_hash=c243f76f288c8e3accf93e4d1e1901775d9c4b5e6c5cb52be43299afc0c05fbd)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@taucad/nx':
         specifier: workspace:*
@@ -50686,7 +50686,7 @@ snapshots:
 
   vary@1.1.2: {}
 
-  vaul@1.1.2(patch_hash=4d7c126bc95e7c5da45a5950038e40ad0e127dbf041cd91a85fd7d8fe64380a4)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  vaul@1.1.2(patch_hash=c243f76f288c8e3accf93e4d1e1901775d9c4b5e6c5cb52be43299afc0c05fbd)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       '@radix-ui/react-dialog': 1.3.0(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1

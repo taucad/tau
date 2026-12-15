@@ -738,6 +738,9 @@ catalogs:
     n8ao:
       specifier: 1.10.2
       version: 1.10.2
+    naga-wasm:
+      specifier: 31.1.0
+      version: 31.1.0
     nanoid:
       specifier: ^5.1.16
       version: 5.1.16
@@ -6744,6 +6747,12 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
+
+  packages/core/field:
+    devDependencies:
+      naga-wasm:
+        specifier: 'catalog:'
+        version: 31.1.0
 
   packages/core/geometry:
     dependencies:
@@ -24130,6 +24139,9 @@ packages:
     peerDependencies:
       postprocessing: '>=6.30.0'
       three: '>=0.137'
+
+  naga-wasm@31.1.0:
+    resolution: {integrity: sha512-Qc3SvXZ34oRVZpLtt9U9D+IQlOPptLR/cI071DPzbL41PgEzKkj7NYZpq9mw7ZE3e05FHOWWRlbZgKIv31ngLQ==}
 
   nan@2.29.0:
     resolution: {integrity: sha512-GlGk3HIvitbvs+LT3g6XUP1kpirKNvmDFwF/bmo6XNWSb/eYEs/O4bfgIEIXCZ+lIOTS5xNwDvSGMw6FJdAhtA==}
@@ -45863,6 +45875,8 @@ snapshots:
     dependencies:
       postprocessing: 6.39.1(three@0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a))
       three: 0.184.0(patch_hash=30222e62b4ba49db07d2ce0b1b494980496d59a992b069880ba82bdcc8e37e8a)
+
+  naga-wasm@31.1.0: {}
 
   nan@2.29.0:
     optional: true

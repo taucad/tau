@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { repositoryLocator } from '#store/locator.js';
+import { repositoryLocator, storableOwnerId } from '#store/locator.js';
 
 describe('repositoryLocator', () => {
   it('should carry the tenant and the project through unchanged', () => {
@@ -33,5 +33,15 @@ describe('repositoryLocator', () => {
     expect(() => {
       repositoryLocator(args);
     }).toThrow(/not a storable identifier/u);
+  });
+});
+
+describe('storableOwnerId', () => {
+  it('should return an owner id that can name a tenant prefix', () => {
+    expect(storableOwnerId('user_abc')).toBe('user_abc');
+  });
+
+  it.each(['', '../other', 'user/abc'])('should refuse the owner %j', (ownerId) => {
+    expect(() => storableOwnerId(ownerId)).toThrow(/not a storable identifier/u);
   });
 });

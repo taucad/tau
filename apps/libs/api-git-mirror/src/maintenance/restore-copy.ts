@@ -7,7 +7,7 @@ import { projectGit, storageTombstone } from '@taucad/api-database/schema';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { lfsObjectLocations, tenantLfsObjectKey } from '@taucad/api-git-core/lfs-keys';
 import { writeSpilledPushLog } from '@taucad/api-git-core/store/commit';
-import { repositoryLocator } from '@taucad/api-git-core/store/locator';
+import { storableOwnerId } from '@taucad/api-git-core/store/locator';
 import { RepositoryStoreError } from '@taucad/api-git-core/store/errors';
 import {
   decodeManifest,
@@ -187,7 +187,7 @@ const refuseErased = async (
 
 /** Every project of `ownerId` the copy holds a snapshot for, by version listing, sorted. */
 export const copiedProjects = async (copy: CopyReader, ownerId: string, signal?: AbortSignal): Promise<string[]> => {
-  const prefix = `tenants/${repositoryLocator({ ownerId, projectId: 'owner' }).ownerId}/repos/`;
+  const prefix = `tenants/${storableOwnerId(ownerId)}/repos/`;
   const projects = new Set<string>();
   for await (const version of copy.listVersions(prefix, signal)) {
     const projectId = /^([^/]+)\/manifests\//u.exec(version.key.slice(prefix.length))?.[1];

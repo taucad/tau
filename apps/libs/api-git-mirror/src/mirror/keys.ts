@@ -1,4 +1,4 @@
-import { repositoryLocator } from '@taucad/api-git-core/store/locator';
+import { storableOwnerId } from '@taucad/api-git-core/store/locator';
 import type { RepositoryLocator } from '@taucad/api-git-core/store/port';
 
 /**
@@ -53,18 +53,12 @@ export const lfsKey = (locator: RepositoryLocator, oid: string): string => `${lf
  * same deletion names the same key.
  */
 export const ownerMarkerKey = (ownerId: string, deletedAt: Date): string => {
-  const { ownerId: checked } = repositoryLocator({
-    ownerId,
-    projectId: 'marker',
-  });
+  const checked = storableOwnerId(ownerId);
   return `tenants/${checked}/tombstone-${String(deletedAt.getTime())}.json`;
 };
 
 /** The prefix every marker of an owner shares. */
 export const ownerMarkerPrefix = (ownerId: string): string => {
-  const { ownerId: checked } = repositoryLocator({
-    ownerId,
-    projectId: 'marker',
-  });
+  const checked = storableOwnerId(ownerId);
   return `tenants/${checked}/tombstone-`;
 };

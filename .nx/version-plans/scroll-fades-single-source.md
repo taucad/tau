@@ -1,7 +1,7 @@
 ---
 taucad-ui: minor
-workbench-panes: patch
-agent-plugin: patch
+workbench-panes: minor
+agent-plugin: minor
 ---
 
 Scroll fades no longer shade an edge with nothing beyond it. The workbench and Viewer tab strips restated the horizontal fade with a duration-less `animation` shorthand; an engine whose initial `animation-duration` is still `0s` pinned that scroll timeline to its last keyframe, so an overflowing strip faded its leading tab at rest and cut its trailing tab without a fade. A strip that overflowed by a rounding sliver also reached the full leading fade at the end of its 1px scroll range.

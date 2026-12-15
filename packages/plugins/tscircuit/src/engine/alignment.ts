@@ -210,16 +210,13 @@ export const padOf = (element: Element): Region | undefined => {
 };
 
 /**
- * A part's drills and pads from circuit JSON, or `undefined` when an element of it has a shape this module cannot
- * read (the part is then not judged).
+ * A part's drills and pads from its circuit JSON elements (those of its `pcb_component`), or `undefined` when one of
+ * them has a shape this module cannot read (the part is then not judged).
  */
-export const partCopper = (circuitJson: readonly Element[], pcbComponentId: string): PartCopper | undefined => {
+export const partCopper = (elements: readonly Element[]): PartCopper | undefined => {
   const drills: Region[] = [];
   const pads: Region[] = [];
-  for (const element of circuitJson) {
-    if (element['pcb_component_id'] !== pcbComponentId) {
-      continue;
-    }
+  for (const element of elements) {
     if (element.type === 'pcb_smtpad') {
       const pad = padOf(element);
       if (!pad) {

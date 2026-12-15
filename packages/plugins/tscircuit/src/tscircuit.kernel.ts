@@ -1060,7 +1060,10 @@ const misalignedParts = async (
     const id = stringField(element, 'cad_component_id') ?? '';
     const pcbComponentId = stringField(element, 'pcb_component_id');
     const node = byId.get(id);
-    const copper = pcbComponentId === undefined ? undefined : partCopper(circuitJson, pcbComponentId);
+    const copper =
+      pcbComponentId === undefined
+        ? undefined
+        : partCopper(circuitJson.filter((part) => stringField(part, 'pcb_component_id') === pcbComponentId));
     if (!node || !copper) {
       continue;
     }

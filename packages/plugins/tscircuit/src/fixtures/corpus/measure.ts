@@ -302,7 +302,7 @@ export const measurePartAlignment = (
     if (!node || pcbComponentId === undefined) {
       return 'none';
     }
-    const copper = partCopper(circuitJson, pcbComponentId);
+    const copper = partCopper(circuitJson.filter((part) => part['pcb_component_id'] === pcbComponentId));
     if (!copper) {
       return 'unjudged unread-copper';
     }

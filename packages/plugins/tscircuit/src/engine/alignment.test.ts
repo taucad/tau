@@ -141,8 +141,8 @@ describe('copper', () => {
       { type: 'pcb_smtpad', pcb_component_id: 'pcb_2', shape: 'blob', x: 0, y: 0 },
     ];
 
-    expect(partCopper(circuit, 'pcb_1')?.pads).toHaveLength(1);
-    expect(partCopper(circuit, 'pcb_2')).toBeUndefined();
+    expect(partCopper(circuit.slice(0, 1))?.pads).toHaveLength(1);
+    expect(partCopper(circuit)).toBeUndefined();
   });
 });
 
@@ -251,11 +251,7 @@ describe('the KiCad pack', () => {
           }
         }
       }
-      const elements = (footprint as Array<{ type: string } & Record<string, unknown>>).map((element) => ({
-        ...element,
-        pcb_component_id: 'pcb',
-      }));
-      const copper = partCopper(elements, 'pcb');
+      const copper = partCopper(footprint as Array<{ type: string } & Record<string, unknown>>);
       const alignment = copper && measureAlignment({ positions, triangles }, copper, top);
       if (!alignment || alignment.rule === 'unjudged' || !alignment.aligned) {
         refused.push(`${entry.name}: ${JSON.stringify(alignment)}`);

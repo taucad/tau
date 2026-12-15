@@ -1,13 +1,17 @@
 import type { RefCallback } from 'react';
-import { memo, useCallback, useId, useState } from 'react';
+import { memo, useCallback, useId, useState, useSyncExternalStore } from 'react';
 import type { CanvasProps } from '@react-three/fiber';
 import { asKnownArtifact, readFieldProgram } from '@taucad/runtime';
 import type { Artifact } from '@taucad/runtime';
+import { Button } from '@taucad/ui/components/button';
 import { GltfMesh } from '#graphics/three/react/gltf-mesh.jsx';
 import { FieldMesh } from '#graphics/three/react/field-mesh.jsx';
-import type { FieldShaderCheck } from '#graphics/three/materials/field-shader-check.js';
-import { locateFieldSource } from '@taucad/field-core';
-import type { FieldProgram } from '@taucad/field-core';
+import type { FieldGpuIssue, FieldGpuReport } from '#graphics/three/react/field-mesh.jsx';
+import {
+  isFieldQuarantined,
+  listenFieldQuarantine,
+  releaseFieldQuarantine,
+} from '#graphics/three/materials/field-guards.js';
 import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
 import { ThreeProvider } from '#graphics/three/three-context.jsx';
 import type { ThreeViewerProperties } from '#graphics/three/three-viewer-properties.js';
@@ -31,6 +35,8 @@ type CadViewerProperties = Omit<ThreeViewerProperties, 'graphicsBackend'> &
     readonly onModelComponentSecondaryPointerCandidate?: (
       target: ModelComponentSecondaryPointerTarget | undefined,
     ) => void;
+    /** The GPU's issues for a field module, published under the `gpu` diagnostics owner. */
+    readonly onFieldGpuIssues?: (report: FieldGpuReport) => void;
   };
 
 /**
@@ -63,38 +69,52 @@ function CanvasPendingCapability(): React.JSX.Element {
  * @param props - The message.
  * @returns The status element.
  */
-function ViewerStatus({ children }: Readonly<{ children: React.ReactNode }>): React.JSX.Element {
+function ViewerStatus({
+  children,
+  action,
+}: Readonly<{ children: React.ReactNode; action?: React.ReactNode }>): React.JSX.Element {
   return (
     <div
       role='status'
-      className='flex size-full items-center justify-center bg-background p-6 text-center text-sm text-muted-foreground'
+      className='flex size-full flex-col items-center justify-center gap-3 bg-background p-6 text-center text-sm text-muted-foreground'
     >
       <p className='max-w-md'>{children}</p>
+      {action}
     </div>
   );
 }
 
 /**
- * Why the field on screen did not change: the GPU's first error on the module, with its line.
+ * Why the field on screen did not change: the first error the GPU reported for the module, on the author's line.
  *
- * @param props - The GPU's verdict and the program it judged, whose sources locate the author's line.
+ * @param props - The error, already located in the author's file.
  * @returns A status over the canvas.
  */
-function FieldRefusal({
-  check,
-  program,
-}: Readonly<{ check: FieldShaderCheck; program: FieldProgram }>): React.JSX.Element {
-  const first = check.messages.find((message) => message.type === 'error') ?? check.messages[0];
-  const located = first?.inModule === true ? locateFieldSource(program, { line: first.line, column: 1 }) : undefined;
-  const where = located === undefined ? '' : ` (${located.file}, line ${String(located.line)})`;
+function FieldRefusal({ issue }: Readonly<{ issue: FieldGpuIssue }>): React.JSX.Element {
+  const where = issue.file === undefined ? '' : ` (${issue.file}, line ${String(issue.line ?? 1)})`;
+  const verdict =
+    issue.code === 'SHADER_INVALID'
+      ? 'The GPU refused this version of the field'
+      : 'This version of the field was not drawn';
   return (
     <div
       role='status'
       className='pointer-events-none absolute inset-x-0 top-0 border-b border-border bg-background/90 px-3 py-1.5 text-center text-xs text-muted-foreground'
     >
-      The GPU refused this version of the field{first === undefined ? '' : `: ${first.message}${where}`}. The last
-      version that drew stays on screen.
+      {`${verdict}: ${issue.message}${where}. The last version that drew stays on screen.`}
     </div>
+  );
+}
+
+/**
+ * Whether a field module is quarantined, following changes.
+ *
+ * @param moduleHash - The module, or `undefined` for none.
+ * @returns `true` while it may not be drawn.
+ */
+function useFieldQuarantined(moduleHash: string | undefined): boolean {
+  return useSyncExternalStore(listenFieldQuarantine, () =>
+    moduleHash === undefined ? false : isFieldQuarantined(moduleHash),
   );
 }
 
@@ -112,6 +132,7 @@ export const CadViewer = memo(
     enableLines = true,
     enableMatcap = false,
     onModelComponentSecondaryPointerCandidate,
+    onFieldGpuIssues,
     ...properties
   }: CadViewerProperties): React.JSX.Element => {
     const { graphicsBackend } = useViewerEnvironment();
@@ -127,19 +148,20 @@ export const CadViewer = memo(
     }, [artifact]);
     // The GPU's refusal of a module: the last field that drew stays on screen, and the viewer says why it did not change.
     const [shaderRefusal, setShaderRefusal] = useState<
-      Readonly<{ moduleHash: string; check: FieldShaderCheck }> | undefined
+      Readonly<{ moduleHash: string; issue: FieldGpuIssue }> | undefined
     >(undefined);
 
     const known = artifact === undefined ? undefined : asKnownArtifact(artifact);
     const fieldModuleHash =
       known?.mimeType === 'model/vnd.tau.field+json' ? readFieldProgram(known).module.hash : undefined;
-    const refuseFieldShader = useCallback(
-      (check: FieldShaderCheck) => {
-        if (fieldModuleHash !== undefined) {
-          setShaderRefusal({ moduleHash: fieldModuleHash, check });
-        }
+    const isFieldQuarantined = useFieldQuarantined(fieldModuleHash);
+    const reportFieldGpuIssues = useCallback(
+      (report: FieldGpuReport) => {
+        const error = report.issues.find((issue) => issue.severity === 'error');
+        setShaderRefusal(error === undefined ? undefined : { moduleHash: report.moduleHash, issue: error });
+        onFieldGpuIssues?.(report);
       },
-      [fieldModuleHash],
+      [onFieldGpuIssues],
     );
     if (known?.mimeType === 'image/svg+xml') {
       return <SvgViewer enableGrid={properties.enableGrid} enableAxes={properties.enableAxes} artifact={known} />;
@@ -156,12 +178,32 @@ export const CadViewer = memo(
           </ViewerStatus>
         );
       }
+      if (isFieldQuarantined && fieldModuleHash !== undefined) {
+        return (
+          <ViewerStatus
+            action={
+              <Button
+                variant='outline'
+                size='sm'
+                onClick={() => {
+                  releaseFieldQuarantine(fieldModuleHash);
+                }}
+              >
+                Draw it again
+              </Button>
+            }
+          >
+            The graphics device stopped while this field was drawn, so it is not drawn again on its own. A change to its
+            WGSL draws the new version; drawing this one again may stop the device again.
+          </ViewerStatus>
+        );
+      }
       scene = (
         <FieldMesh
           artifact={known}
           artifactKey={artifactHash}
           onBackendUnsupported={refuseFieldBackend}
-          onShaderRefused={refuseFieldShader}
+          onGpuIssues={reportFieldGpuIssues}
         />
       );
     } else if (known?.mimeType === 'model/gltf-binary') {
@@ -185,7 +227,7 @@ export const CadViewer = memo(
       return <CanvasPendingCapability />;
     }
 
-    const refusal = shaderRefusal?.moduleHash === fieldModuleHash ? shaderRefusal?.check : undefined;
+    const refusal = shaderRefusal?.moduleHash === fieldModuleHash ? shaderRefusal?.issue : undefined;
     const canvas = (
       <WebglErrorBoundary fallback={(errorProps) => <WebglErrorFallback {...errorProps} />}>
         <ThreeProvider {...properties} graphicsBackend={graphicsBackendEffective}>
@@ -198,9 +240,7 @@ export const CadViewer = memo(
     ) : (
       <div className='relative size-full'>
         {canvas}
-        {known?.mimeType === 'model/vnd.tau.field+json' ? (
-          <FieldRefusal check={refusal} program={readFieldProgram(known)} />
-        ) : undefined}
+        {known?.mimeType === 'model/vnd.tau.field+json' ? <FieldRefusal issue={refusal} /> : undefined}
       </div>
     );
   },

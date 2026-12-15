@@ -35,7 +35,13 @@ import type { FieldProgram } from '@taucad/field-core';
 import { installWebGpuDepthSampling } from '#graphics/three/webgpu-depth-sampling.js';
 import { installWebGpuStencilState } from '#graphics/three/webgpu-stencil-state.js';
 import { encodeAoNormal } from '#graphics/three/ao-normal.js';
-import { countFieldTextures, createFieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
+import {
+  FieldTextureBudgetError,
+  countFieldTextures,
+  createFieldPresenter,
+  measureFieldTextures,
+  setFieldTextureBudget,
+} from '#graphics/three/materials/field-presenter.node.js';
 import type { FieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
 import { checkFieldShader } from '#graphics/three/materials/field-shader-check.js';
@@ -947,6 +953,57 @@ struct Ray { ro: vec4f, rd: vec4f }
     expect(refused.ok).toBe(false);
     expect(refused.messages.find((message) => message.type === 'error')).toMatchObject({ line: 2, inModule: true });
     // The refusal is the check's own: nothing reaches the device's uncaptured errors.
+    expect(stage.errors).toEqual([]);
+  });
+});
+
+describe('the field presenter guards', () => {
+  it('should keep released textures within the budget, least recently used first, and refuse past it', () => {
+    // Each textured program holds 320 bytes: a 256-byte noise tile that varies by seed and a 64-byte height map.
+    // Earlier rows left released textures kept for reuse: start from an empty cache.
+    setFieldTextureBudget(0);
+    setFieldTextureBudget(400);
+    try {
+      const first = createFieldPresenter(texturedProgram(1));
+      expect(() => createFieldPresenter(texturedProgram(3))).toThrow(FieldTextureBudgetError);
+      expect(countFieldTextures()).toBe(2);
+
+      first.dispose();
+      // Released, and kept for reuse while the cache fits.
+      expect(countFieldTextures()).toBe(0);
+      expect(measureFieldTextures()).toEqual({ count: 2, bytes: 320 });
+
+      const second = createFieldPresenter(texturedProgram(3));
+      // The height map came back from the cache; the first noise tile went to make room.
+      expect(countFieldTextures()).toBe(2);
+      expect(measureFieldTextures()).toEqual({ count: 2, bytes: 320 });
+      second.dispose();
+    } finally {
+      setFieldTextureBudget(0);
+      setFieldTextureBudget(undefined);
+    }
+    expect(measureFieldTextures()).toEqual({ count: 0, bytes: 0 });
+  });
+
+  it('should lower the step cap with a uniform write, and draw the full march again after', async () => {
+    const camera = createPerspective();
+    stage.render(camera);
+    const full = await stage.readDepth();
+    const before = { ...stage.counts };
+
+    presenter.setStepShare(0.01);
+    stage.render(camera);
+    const starved = await stage.readDepth();
+    presenter.setStepShare(1);
+    stage.render(camera);
+    const restored = await stage.readDepth();
+    await (
+      stage.renderer.backend as unknown as { device: { queue: { onSubmittedWorkDone: () => Promise<void> } } }
+    ).device.queue.onSubmittedWorkDone();
+
+    expect(countDifferent(starved, full)).toBeGreaterThan(100);
+    expect(countDifferent(restored, full)).toBe(0);
+    expect(stage.counts).toEqual(before);
     expect(stage.errors).toEqual([]);
   });
 });

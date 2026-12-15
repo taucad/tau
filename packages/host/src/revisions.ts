@@ -72,6 +72,7 @@ import {
   registerProjectOverHttp,
   registrationOrigin,
   RevisionPortError,
+  revisionBranchNameSchema,
   revisionCommitAuthorSchema,
   tauRemoteUrl,
   watchRevisionStream,
@@ -96,6 +97,7 @@ import type {
   RevisionCommitAuthor,
   RevisionDiffEntry,
   RevisionEngineDescriptor,
+  RevisionBranchName,
   RevisionLogRequest,
   RevisionPlace,
   RevisionPort,
@@ -405,7 +407,7 @@ export type ProjectRevisions = {
    * here writes: an agent has no branch, merge, restore, discard or sync (I10).
    */
   readonly history: Readonly<{
-    log(request?: RevisionLogRequest): Promise<readonly RevisionRow[]>;
+    log(request?: RevisionHistoryLogRequest): Promise<readonly RevisionRow[]>;
     diff(from: string | undefined, to: string): Promise<readonly RevisionDiffEntry[]>;
     describe(): Promise<RevisionPlace>;
     /** Both sides of a conflicted revision as text; absent `revision` reads the one waiting on this branch. */
@@ -575,6 +577,37 @@ const parsedRevisionId = (value: string, key: string): RevisionId => {
     });
   }
   return parsed.data;
+};
+
+/* A branch name a caller sends is parsed where it arrives and refused the same way (ID3). */
+const parsedBranchName = (value: string, key: string): RevisionBranchName => {
+  const parsed = revisionBranchNameSchema.safeParse(value);
+  if (!parsed.success) {
+    throw Object.assign(new Error(`Revision request ${key} is not a branch name.`), {
+      code: 'INVALID_REVISION_REQUEST',
+    });
+  }
+  return parsed.data;
+};
+
+/**
+ * What a caller asks one branch's history for: the branch as the caller spelled it, parsed by the history it reaches.
+ *
+ * @public
+ */
+export type RevisionHistoryLogRequest = Readonly<{
+  /** Defaults to the branch the live tree is on; refused with `INVALID_REVISION_REQUEST` when it is not a branch name. */
+  branch?: string | undefined;
+  limit?: number | undefined;
+  from?: string | undefined;
+}>;
+
+const logRequestOf = (request: RevisionHistoryLogRequest | undefined): RevisionLogRequest | undefined => {
+  if (request === undefined) {
+    return undefined;
+  }
+  const { branch, ...rest } = request;
+  return branch === undefined ? rest : { ...rest, branch: parsedBranchName(branch, 'branch') };
 };
 
 /**
@@ -1666,7 +1699,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         projectId,
         root: checkout.root,
         kind: checkout.kind,
-        branch: status.line.kind === 'branch' ? status.line.name : undefined,
+        branch: status.line.kind === 'branch' ? revisionBranchNameSchema.safeParse(status.line.name).data : undefined,
         baseRevisionId: status.headRevisionId === undefined ? undefined : revisionId(status.headRevisionId),
       }),
       status.headRevisionId === undefined ? undefined : port.readTree(revisionId(status.headRevisionId)),
@@ -1756,7 +1789,9 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         }
         return revisionJson(
           await readRevisionLog(port, {
-            ...(optionalText(request, 'branch') === undefined ? {} : { branch: optionalText(request, 'branch') }),
+            ...(optionalText(request, 'branch') === undefined
+              ? {}
+              : { branch: parsedBranchName(optionalText(request, 'branch') ?? '', 'branch') }),
             ...(optionalText(request, 'from') === undefined ? {} : { from: optionalText(request, 'from') }),
             ...(limit === undefined ? {} : { limit }),
           }),
@@ -1780,7 +1815,9 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         }
         return revisionJson(
           await readRevisionGraph(port, {
-            ...(branches === undefined ? {} : { branches }),
+            ...(branches === undefined
+              ? {}
+              : { branches: branches.map((name, index) => parsedBranchName(name, `branches[${index}]`)) }),
             ...(limit === undefined ? {} : { limit }),
           }),
         );
@@ -1909,7 +1946,11 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
         });
         break;
       case 'switch':
-        actor.send({ type: 'switch', requestId: requestIdOf(request), branch: text('branch') });
+        actor.send({
+          type: 'switch',
+          requestId: requestIdOf(request),
+          branch: parsedBranchName(text('branch'), 'branch'),
+        });
         break;
       case 'followChat':
         actor.send({ type: 'followChat', chatId: text('chatId') });
@@ -1966,7 +2007,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
           event: {
             type: 'discard',
             requestId: requestIdOf(request),
-            branch: text('branch'),
+            branch: parsedBranchName(text('branch'), 'branch'),
             ...(checkoutId === undefined ? {} : { checkoutId }),
           },
         });
@@ -1975,13 +2016,18 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
       case 'mergeBranch':
         actor.send({
           type: 'branch',
-          event: { type: 'merge', requestId: requestIdOf(request), branch: text('branch') },
+          event: { type: 'merge', requestId: requestIdOf(request), branch: parsedBranchName(text('branch'), 'branch') },
         });
         break;
       case 'renameBranch':
         actor.send({
           type: 'branch',
-          event: { type: 'rename', requestId: requestIdOf(request), branch: text('branch'), name: text('name') },
+          event: {
+            type: 'rename',
+            requestId: requestIdOf(request),
+            branch: parsedBranchName(text('branch'), 'branch'),
+            name: text('name'),
+          },
         });
         break;
       case 'connectRemote': {
@@ -2203,7 +2249,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
 
   const revisions: ProjectRevisions = {
     history: Object.freeze({
-      log: async (request?: RevisionLogRequest) => readRevisionLog(port, request),
+      log: async (request?: RevisionHistoryLogRequest) => readRevisionLog(port, logRequestOf(request)),
       diff: async (from: string | undefined, to: string) =>
         readRevisionDiff(
           port,
@@ -2386,7 +2432,7 @@ export type ProjectRevisionVerbs = {
   /** What the engine behind this project is. */
   describeEngine(): Promise<RevisionEngineDescriptor>;
   /** One branch's history, newest first, numbered by its first-parent line. */
-  log(request?: RevisionLogRequest): Promise<readonly RevisionRow[]>;
+  log(request?: RevisionHistoryLogRequest): Promise<readonly RevisionRow[]>;
   /** Which paths changed between two revisions. */
   diff(from: string | undefined, to: string): Promise<readonly RevisionDiffEntry[]>;
   /** Where the live tree is, and every branch this project holds. */
@@ -2989,7 +3035,7 @@ export const openProjectRevisions = async (
 
   return {
     describeEngine: async () => port.describe(),
-    log: async (request) => readRevisionLog(port, request),
+    log: async (request) => readRevisionLog(port, logRequestOf(request)),
     diff: async (from, to) =>
       readRevisionDiff(
         port,

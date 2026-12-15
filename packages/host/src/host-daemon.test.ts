@@ -16,7 +16,7 @@ import { acquireNodeAuthorityWriter } from '@taucad/filesystem/backend/node';
 import type { NodeFsWatchEvent } from '@taucad/filesystem/backend/node';
 import { parseProjectIdentityBytes } from '@taucad/project-core/identity';
 import { projectIdSchema } from '@taucad/project-core/project-id';
-import { tauRemoteUrl } from '@taucad/revisions';
+import { revisionBranchName, tauRemoteUrl } from '@taucad/revisions';
 import workbenchBundles from '@taucad/workbench/agent/resources.js';
 import { defineConfiguration } from '@taucad/runtime/schema';
 import { connectMachineChannel, defineMachine } from '@taucad/runtime/machine';
@@ -615,7 +615,7 @@ describe('startHostDaemon', () => {
       projectId: 'workspace',
       root: candidateRoot,
       kind: 'linked',
-      branch: 'candidate',
+      branch: revisionBranchName('candidate'),
       baseRevisionId: undefined,
     } as const;
 
@@ -658,7 +658,7 @@ describe('startHostDaemon', () => {
       projectId: 'workspace',
       root: workspaceRoot,
       kind: 'live',
-      branch: 'main',
+      branch: revisionBranchName('main'),
       baseRevisionId: undefined,
     } as const;
     const [first, second] = await Promise.all([Promise.resolve(filesystem(live)), Promise.resolve(filesystem(live))]);
@@ -2321,7 +2321,7 @@ describe('startHostDaemon', () => {
         projectId: 'workspace',
         root: workspaceRoot,
         kind: 'live',
-        branch: 'main',
+        branch: revisionBranchName('main'),
         baseRevisionId: undefined,
       }),
     );
@@ -2354,7 +2354,7 @@ describe('startHostDaemon', () => {
       projectId: 'workspace',
       root,
       kind: 'linked',
-      branch: 'candidate',
+      branch: revisionBranchName('candidate'),
       baseRevisionId: undefined,
     } as const;
     checkouts.set('run-1', { cwd: root, mode: 'candidate', baseRevisionId: '' });

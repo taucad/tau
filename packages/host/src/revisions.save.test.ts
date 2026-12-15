@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
-import { writeChatRef } from '@taucad/revisions';
+import { revisionBranchName, writeChatRef } from '@taucad/revisions';
 import type { RevisionPort } from '@taucad/revisions';
 import { ImmutableRevisionTree, revisionId } from '@taucad/revisions/algorithms';
 
@@ -64,7 +64,7 @@ const remoteWithOneRevision = async (
   const projectId = 'proj_SSSSSSSSSSSSSSSSSSSSS';
   const port = createProjectRevisionPort({ workspaceRoot: first, projectId });
   await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-  await port.setHead('main');
+  await port.setHead(revisionBranchName('main'));
   const receipt = await port.writeRevision({
     parents: [],
     tree: new ImmutableRevisionTree([

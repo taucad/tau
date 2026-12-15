@@ -17,7 +17,9 @@ import {
   RenderTarget,
   Scene,
   UnsignedByteType,
+  Vector2,
   Vector3,
+  Vector4,
   WebGPUCoordinateSystem,
 } from 'three';
 import type { Camera } from 'three';
@@ -1005,5 +1007,113 @@ describe('the field presenter guards', () => {
     expect(countDifferent(restored, full)).toBe(0);
     expect(stage.counts).toEqual(before);
     expect(stage.errors).toEqual([]);
+  });
+});
+
+// ---- WP-07: the section clip over the field ----
+
+/** A 10 mm ball at the origin; its distance is exact, so a bound. */
+const ballProgram = (): FieldProgram =>
+  createFieldProgram({
+    code: 'fn m_field(p: vec3f) -> f32 { return length(p) - 10.0; }',
+    entries: { field: 'm_field' },
+    uniforms: [],
+    bounds: { min: [-12, -12, -12], max: [12, 12, 12] },
+    distance: { quality: 'bound', stepScale: 1 },
+    part: { id: 'ball', name: 'Ball' },
+  });
+
+/** The viewer's clip storage, as `section-clip.ts` lays it out, holding `pieces` in the render frame. */
+const sectionOf = (
+  pieces: ReadonlyArray<
+    readonly [readonly [number, number, number, number], (readonly [number, number, number, number])?]
+  >,
+) => {
+  const first = Array.from({ length: 8 }, () => new Vector4());
+  const second = Array.from({ length: 8 }, () => new Vector4());
+  for (const [index, [a, b = a]] of pieces.entries()) {
+    first[index]!.set(...a);
+    second[index]!.set(...b);
+  }
+  return { settings: new Vector2(pieces.length, 0), first, second };
+};
+
+describe('the field presenter section', () => {
+  // From (-50, 0, 0) mm looking along +x, with +z up: screen right is -y. The stage's slab lies beyond the ball.
+  const sideCamera = (): PerspectiveCamera => {
+    const camera = new PerspectiveCamera(40, width / height, 0.001, 10);
+    camera.up.set(0, 0, 1);
+    camera.position.set(-0.05, 0, 0);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    return camera;
+  };
+  const row = Math.floor(height / 2);
+  const centre = row * width + Math.floor(width / 2);
+  // 20 pixels either side of the centre are about 5 mm off the axis, inside the ball's 10 mm section.
+  const left = row * width + Math.floor(width / 2) - 20;
+  const right = row * width + Math.floor(width / 2) + 20;
+
+  it('should cut the ball where the clip removes x < 0 and show the cap facing the eye at the plane', async () => {
+    const ball = createFieldPresenter(ballProgram());
+    const camera = sideCamera();
+    const whole = await drawAlone(ball, camera);
+    ball.writeSection(sectionOf([[[-1, 0, 0, 0]]]));
+    const cut = await drawAlone(ball, camera);
+    ball.dispose();
+
+    expect(stage.errors).toEqual([]);
+    // Whole, the ball's surface is 40 mm away; cut, every cap pixel lies on the plane x = 0, 50 mm away.
+    expect(Math.abs(-depthToViewZ(camera, whole.depth[centre]!) - 0.04) * 1000).toBeLessThanOrEqual(0.05);
+    for (const index of [centre, left, right]) {
+      expect(Math.abs(-depthToViewZ(camera, cut.depth[index]!) - 0.05) * 1000).toBeLessThanOrEqual(0.05);
+      expect(decodeNormal(cut.normal[index * 4]!, cut.normal[index * 4 + 1]!)[2]).toBeGreaterThan(0.95);
+    }
+  });
+
+  it('should remove a two-plane piece beside a one-plane piece, as the mesh clip does', async () => {
+    const ball = createFieldPresenter(ballProgram());
+    const camera = sideCamera();
+    // Piece 1 removes x < 0; piece 2 the quarter x > 0, y > 0. Rays at y > 0 (left) leave nothing; rays at y < 0
+    // (right) meet the cap.
+    ball.writeSection(
+      sectionOf([
+        [[-1, 0, 0, 0]],
+        [
+          [1, 0, 0, 0],
+          [0, 1, 0, 0],
+        ],
+      ]),
+    );
+    const cut = await drawAlone(ball, camera);
+    ball.dispose();
+    const [removed, kept] = [left, right].map((index) => cut.depth[index]!);
+
+    expect(stage.errors).toEqual([]);
+    expect(Math.abs(-depthToViewZ(camera, kept!) - 0.05) * 1000).toBeLessThanOrEqual(0.05);
+    // Through the removed quarter the ray reaches the stage's slab, whose face x = 22 mm is 72 mm away.
+    expect(Math.abs(-depthToViewZ(camera, removed!) - 0.072) * 1000).toBeLessThanOrEqual(0.05);
+  });
+
+  it('should move and clear the cut with uniform writes and no shader module or pipeline', async () => {
+    const camera = sideCamera();
+    const ball = createFieldPresenter(ballProgram());
+    const whole = await drawAlone(ball, camera);
+    const before = { ...stage.counts };
+    ball.writeSection(sectionOf([[[-1, 0, 0, 0.005]]]));
+    const moved = await drawAlone(ball, camera);
+    ball.writeSection(sectionOf([]));
+    const cleared = await drawAlone(ball, camera);
+    await (
+      stage.renderer.backend as unknown as { device: { queue: { onSubmittedWorkDone: () => Promise<void> } } }
+    ).device.queue.onSubmittedWorkDone();
+    const after = { ...stage.counts };
+    ball.dispose();
+
+    expect(stage.errors).toEqual([]);
+    // The plane x = -5 mm is 45 mm away.
+    expect(Math.abs(-depthToViewZ(camera, moved.depth[centre]!) - 0.045) * 1000).toBeLessThanOrEqual(0.05);
+    expect(countDifferent(cleared.depth, whole.depth)).toBe(0);
+    expect(after).toEqual(before);
   });
 });

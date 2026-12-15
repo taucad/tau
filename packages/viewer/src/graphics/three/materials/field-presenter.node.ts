@@ -85,7 +85,23 @@ export type FieldPresenter = Readonly<{
   setStepShare: (share: number) => void;
   /** Set the matrix from module millimetres to world units; the host derives it from the box's parent. */
   setModuleToWorld: (matrix: Matrix4) => void;
+  /**
+   * Copy the viewer's section clip (its pieces in the render frame, as `section-clip.ts` writes them) into the march:
+   * the field keeps what the clip keeps of a mesh and shows the cap where a cut meets it. A uniform write.
+   */
+  writeSection: (clip: FieldSectionClip) => void;
   dispose: () => void;
+}>;
+
+/**
+ * The viewer's section clip as the presenter reads it: `settings` = (pieces in use, epsilon in render units), and per
+ * piece its two half-spaces `(normal, constant)` in the render frame.
+ * @public
+ */
+export type FieldSectionClip = Readonly<{
+  settings: Vector2;
+  first: readonly Vector4[];
+  second: readonly Vector4[];
 }>;
 
 const nodeType: Readonly<Record<FieldUniformType, string>> = {
@@ -301,7 +317,16 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   const flags = uniform(new Vector4(program.distance.quality === 'unknown' ? 1 : 0, 0, 0, 0));
   const stepCap = Math.min(options.maxSteps ?? fieldLimits.defaultSteps, fieldLimits.maximumSteps);
   const maxSteps = new UniformNode(stepCap, 'uint');
-  const section = uniform(new Vector4(0, 0, 1, 0));
+  const section = uniform(new Vector2());
+  const sectionArguments: Record<string, Node> = {};
+  const sectionHalfSpaces: Array<UniformNode<'vec4', Vector4>> = [];
+  for (const names of source.sectionParameters) {
+    for (const name of [names.first, names.second]) {
+      const node = uniform(new Vector4());
+      sectionHalfSpaces.push(node);
+      sectionArguments[name] = node;
+    }
+  }
   const time = uniform(program.time?.default ?? 0);
   // Whether the host drives the clock; while it does not, the clock rests at the adopted program's `time.default`.
   let clockHeld = false;
@@ -382,7 +407,9 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
       march,
       flags,
       maxSteps,
+      toWorld: moduleToWorld,
       section,
+      ...sectionArguments,
       ...(program.time ? { clock: time } : {}),
       ...slotArguments,
       ...textureArguments,
@@ -483,6 +510,16 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     setTime(seconds) {
       clockHeld = seconds !== undefined;
       time.value = seconds ?? programTime?.default ?? 0;
+    },
+    writeSection({ settings, first, second }) {
+      section.value.copy(settings);
+      for (const [index, node] of sectionHalfSpaces.entries()) {
+        const piece = Math.floor(index / 2);
+        const halfSpace = index % 2 === 0 ? first[piece] : second[piece];
+        if (halfSpace !== undefined) {
+          node.value.copy(halfSpace);
+        }
+      }
     },
     setModuleToWorld(matrix) {
       if (moduleToWorld.value.equals(matrix)) {

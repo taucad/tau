@@ -39,6 +39,7 @@ const baseConfig: UserConfig = {
     'src/components/field-trigger.tsx',
     'src/components/format-badge.tsx',
     'src/components/header-bar.tsx',
+    'src/components/header-search.tsx',
     'src/components/heading.tsx',
     'src/components/heading.variants.ts',
     'src/components/highlight-text.tsx',

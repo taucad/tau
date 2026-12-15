@@ -283,7 +283,8 @@ const requireSettledArtifact = (
     throw new Error('The selected CAD view has no committed rendering');
   }
   const artifact = asKnownArtifact(rendering.artifact);
-  if (!artifact) {
+  // A field has no picture route until the image service learns one (WP-12).
+  if (!artifact || artifact.mimeType === 'model/vnd.tau.field+json') {
     throw new Error(`Unsupported CAD artifact: ${rendering.artifact.mimeType}`);
   }
   return { artifact, rendering, entryPath };

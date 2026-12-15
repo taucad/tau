@@ -47,6 +47,8 @@ const harness = async (
     notFoundStatus?: number;
     /** No registration seam, as a host that cannot register a project. */
     noRegistration?: boolean;
+    /** What registering answers instead of succeeding. */
+    registrationRefusal?: Error;
     remoteUrl?: (projectId: string) => string | undefined;
   }> = {},
 ): Promise<Harness> => {
@@ -98,6 +100,10 @@ const harness = async (
       ? {}
       : {
           registerRemoteProject: async () => {
+            if (options.registrationRefusal !== undefined) {
+              steps.push('register:refused');
+              throw options.registrationRefusal;
+            }
             steps.push('register');
           },
         }),
@@ -224,6 +230,25 @@ describe('a cold Tau Cloud connect lists the remote beside the store work (STO-2
       'list:tau@' + tauUrl,
       'register',
       'list:tau',
+    ]);
+  });
+
+  /* A refused registration is the connect's answer: the listing's `404` is what every unregistered project hears, so
+   * reporting it instead turned a plan, a role or a sign-in refusal into "Project not found". */
+  it('reports what registering answered, not the listing 404 it registered on', async () => {
+    const refusal = new RevisionPortError('REMOTE_NOT_ENTITLED', 'Syncing files to the cloud is a paid plan feature.', {
+      status: 403,
+    });
+    const { actors, steps, releaseInit } = await harness({ unregistered: true, registrationRefusal: refusal });
+    releaseInit();
+    await start(actors.remote.writeRemote, tauConnect);
+    await expect(start(actors.remote.validate, { remote: 'tau', url: tauUrl })).rejects.toMatchObject({
+      code: 'REMOTE_NOT_ENTITLED',
+      message: 'Syncing files to the cloud is a paid plan feature.',
+    });
+    expect(steps.filter((step) => step.startsWith('list:') || step.startsWith('register'))).toStrictEqual([
+      'list:tau@' + tauUrl,
+      'register:refused',
     ]);
   });
 

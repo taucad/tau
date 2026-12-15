@@ -686,7 +686,7 @@ describe('ProjectWorkspaceProvider', () => {
 
   it.each([
     ['model', 'model-tree'],
-    ['kinematics', 'kinematics'],
+    ['motion', 'motion'],
     ['print', 'print'],
     ['agents', 'agents'],
     ['kernel', 'kernel'],
@@ -1008,7 +1008,7 @@ describe('ProjectWorkspaceProvider', () => {
 
   it.each([
     ['a', 'model'],
-    ['m', 'kinematics'],
+    ['m', 'motion'],
   ] as const)('should leave Ctrl+%s to focused text and open %s elsewhere', (key, panel) => {
     keyboard.useKeybinding.mockImplementation(keyboardActual.useKeybinding);
     render(

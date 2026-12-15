@@ -33,7 +33,7 @@ describe('no-test-bridge-redeclaration', () => {
         {
           name: 'a configured list replaces the default',
           filename: specFile,
-          options: [{ globals: ['__TAU_KINEMATICS_TEST__'] }],
+          options: [{ globals: ['__TAU_MOTION_TEST__'] }],
           code: 'type Page = { __TAU_SECTION_VIEW_TEST__?: unknown };',
         },
       ],
@@ -56,9 +56,9 @@ describe('no-test-bridge-redeclaration', () => {
         {
           name: 'a configured global',
           filename: specFile,
-          options: [{ globals: ['__TAU_KINEMATICS_TEST__'] }],
-          code: 'type Page = { __TAU_KINEMATICS_TEST__?: unknown };',
-          errors: [{ messageId: 'violation', data: { name: '__TAU_KINEMATICS_TEST__' } }],
+          options: [{ globals: ['__TAU_MOTION_TEST__'] }],
+          code: 'type Page = { __TAU_MOTION_TEST__?: unknown };',
+          errors: [{ messageId: 'violation', data: { name: '__TAU_MOTION_TEST__' } }],
         },
       ],
     });

@@ -140,7 +140,7 @@ vi.mock('#routes/w.$workspace.$project/project-share-action.js', () => ({
 }));
 vi.mock('#routes/w.$workspace.$project/chat-revisions.js', () => ({ ChatRevisions: () => <p>Revision list</p> }));
 vi.mock('#routes/w.$workspace.$project/chat-explorer.js', () => ({ ModelPanelBody: () => <p>Component tree</p> }));
-vi.mock('#routes/w.$workspace.$project/chat-kinematics.js', () => ({ KinematicsPanelBody: () => <p>Joint list</p> }));
+vi.mock('#routes/w.$workspace.$project/chat-motion.js', () => ({ MotionPanelBody: () => <p>Joint list</p> }));
 vi.mock('#routes/w.$workspace.$project/chat-print.js', () => ({ PrintPanelBody: () => <p>Machine list</p> }));
 vi.mock('#components/browser/browser-pane.js', () => ({ BrowserPane: () => <p>Browse in Tau desktop</p> }));
 vi.mock('#routes/w.$workspace.$project/chat-agents.js', () => ({ AgentsPanelBody: () => <p>Agent list</p> }));
@@ -646,7 +646,7 @@ describe('ChatInterfaceMobile', () => {
   const paneBodies = {
     browser: 'Browse in Tau desktop',
     parameters: 'Parameter form',
-    kinematics: 'Joint list',
+    motion: 'Joint list',
     files: 'File tree',
     model: 'Component tree',
     print: 'Machine list',
@@ -663,7 +663,7 @@ describe('ChatInterfaceMobile', () => {
   const paneTitles = {
     browser: 'Browser',
     parameters: 'Parameters',
-    kinematics: 'Kinematics',
+    motion: 'Motion',
     files: 'Files',
     model: 'Model tree',
     print: 'Print',
@@ -692,7 +692,7 @@ describe('ChatInterfaceMobile', () => {
 
   it.each([
     ['model-tree', 'Model tree'],
-    ['kinematics', 'Kinematics'],
+    ['motion', 'Motion'],
     ['print', 'Print'],
     ['browser', 'Browser'],
     ['agents', 'Agents'],

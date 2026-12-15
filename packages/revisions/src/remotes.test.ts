@@ -27,6 +27,7 @@ import {
   readRemoteStorageOverHttp,
   registerProjectFailureMessage,
   registerProjectOverHttp,
+  registerProjectRefusal,
   remoteCarriesLargeObjects,
   remoteKindOf,
   remoteRefusalSaid,
@@ -851,6 +852,37 @@ describe('registerProjectFailureMessage', () => {
     expect(registerProjectFailureMessage(404)).toBe('This project isn’t in the cloud for this account.');
     expect(registerProjectFailureMessage(500)).toBe('Couldn’t start backing up this project. Try again.');
   });
+
+  it('says a 403 it does not name in the server’s own sentence, never "Try again"', () => {
+    expect(registerProjectFailureMessage(403, 'SOME_NEW_REFUSAL', 'This account can’t back up right now.')).toBe(
+      'This account can’t back up right now.',
+    );
+    expect(registerProjectFailureMessage(410, 'PROJECT_DELETED', 'This project has been deleted from the cloud.')).toBe(
+      'This project has been deleted from the cloud.',
+    );
+    expect(registerProjectFailureMessage(403, 'FORBIDDEN', 'Forbidden resource')).toBe(
+      'Couldn’t start backing up this project. Try again.',
+    );
+  });
+});
+
+describe('registerProjectRefusal', () => {
+  it.each([
+    { status: 401, code: undefined, portCode: 'REMOTE_UNAUTHORIZED', reason: 'unauthorized' },
+    { status: 403, code: 'GIT_SYNC_NOT_ENTITLED', portCode: 'REMOTE_NOT_ENTITLED', reason: 'notEntitled' },
+    { status: 403, code: 'PROJECT_ROLE_INSUFFICIENT', portCode: 'REMOTE_FORBIDDEN', reason: 'forbidden' },
+    { status: 404, code: 'PROJECT_NOT_FOUND', portCode: 'REMOTE_NOT_FOUND', reason: 'notFound' },
+    { status: 410, code: 'PROJECT_DELETED', portCode: 'REMOTE_NOT_FOUND', reason: 'notFound' },
+    { status: 429, code: 'PROJECT_REGISTRATION_RATE_LIMITED', portCode: 'REMOTE_UNAVAILABLE', reason: 'unknown' },
+  ] as const)('classes a $status $code as $portCode', ({ status, code, portCode, reason }) => {
+    const refusal = registerProjectRefusal(status, code);
+
+    expect(refusal).toBeInstanceOf(RevisionPortError);
+    expect(refusal.code).toBe(portCode);
+    expect(refusal.status).toBe(status);
+    expect(refusal.message).toBe(registerProjectFailureMessage(status, code));
+    expect(syncFailureReason(refusal)).toBe(reason);
+  });
 });
 
 /**
@@ -1041,11 +1073,27 @@ describe('the Tau Cloud publish and register legs', () => {
           { kind: 'bearer', authorization: 'Bearer t' },
           { id: p1, name: undefined },
         ),
-      ).rejects.toThrow('Only the project owner can back this project up to the cloud.');
+      ).rejects.toMatchObject({
+        code: 'REMOTE_FORBIDDEN',
+        status: 403,
+        message: 'Only the project owner can back this project up to the cloud.',
+      });
 
       expect(refused.urls).toEqual([`https://api.test/v1/projects/${p1}`, `https://api.test/v1/projects/${p1}`]);
       expect(refused.calls[0]?.body).toBe(JSON.stringify({ name: 'Alpha' }));
       expect(refused.calls[1]?.body).toBe(JSON.stringify({}));
+    } finally {
+      refused.restore();
+    }
+  });
+
+  /* The API's envelope names its sentence `error`: a refusal the ladder does not name is still said in it. */
+  it('reads the sentence of a refusal from the API envelope’s `error` field', async () => {
+    const refused = capture(403, { error: 'This account can’t back up right now.', code: 'SOME_NEW_REFUSAL' });
+    try {
+      await expect(
+        registerProjectOverHttp('https://api.test', { kind: 'cookie' }, { id: p1, name: 'Alpha' }),
+      ).rejects.toMatchObject({ code: 'REMOTE_FORBIDDEN', message: 'This account can’t back up right now.' });
     } finally {
       refused.restore();
     }

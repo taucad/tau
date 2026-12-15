@@ -30,6 +30,8 @@ describe('source language selection', () => {
     ['part.stl', 'stl'],
     ['part.usd', 'usd'],
     ['system.sysml', 'sysml'],
+    ['model.wgsl', 'wgsl'],
+    ['lib/sdf.wesl', 'wesl'],
     ['config.yaml', 'yaml'],
     ['config.yml', 'yaml'],
   ])('should select %s as %s without starting an editor', (path, expected) => {

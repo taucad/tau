@@ -15,8 +15,8 @@ import { summarizeExternalCall } from '#utils/external-call-summary.js';
 import { agentToolName } from '#utils/agent-tool-name.js';
 import { isQuestionTool } from '#utils/question-tool.js';
 import { isTaskListPart } from '#utils/task-list-source.js';
-import { failedSuffix, formatCount } from '#utils/count-of.js';
-import { externalToolKind as toolKindOf, failedOutcomeOf } from '#utils/tool-outcome.js';
+import { formatCount } from '#utils/count-of.js';
+import { externalToolKind as toolKindOf } from '#utils/tool-outcome.js';
 
 export type ActivityCategory = 'text' | 'reasoning' | 'research' | 'write' | 'data' | 'skip';
 
@@ -55,10 +55,8 @@ export type AggregatedGroup = {
   readonly category: 'reasoning' | 'research';
   readonly parts: readonly MyMessagePart[];
   readonly partIndices: readonly number[];
-  /** The families the group ran ("Read files, ran commands"), without the failure count. */
+  /** The families the group ran ("Read files, ran commands"). */
   readonly summary: string;
-  /** How many of the group's steps failed, by {@link failedOutcomeOf}: the line's "· N failed". */
-  readonly failures: number;
   readonly families: readonly ActivityFamily[];
 };
 
@@ -498,8 +496,7 @@ const otherPhrase = (parts: readonly MyMessagePart[], state: SummaryState): stri
 /**
  * Describe every live family represented by an adjacent tool group, in the order each first ran.
  *
- * A failed or denied call reads as the work it did: the line names the work, as Claude's do. How many calls failed is
- * a separate fact ({@link countFailedActivity}) that each line draws in its own segment, never inside these words.
+ * A failed or denied call reads as the work it did: the line names the work and never counts what failed.
  *
  * @param parts - The group's tool parts.
  * @param options - `settled` reads a call the turn ended without settling (a steered segment's) as done, never as
@@ -534,25 +531,6 @@ export const describeActivity = (
     })
     .join(', ');
 };
-
-/**
- * How many steps failed, by {@link failedOutcomeOf}: the count every activity line shows as "· N failed".
- *
- * @param parts - The steps.
- * @returns The number that failed.
- */
-export const countFailedActivity = (parts: readonly MyMessagePart[]): number =>
-  parts.filter((part) => failedOutcomeOf(part)).length;
-
-/**
- * An activity line's whole text: its summary and, when steps failed, their count. Lines draw the count in a segment
- * of its own; this is the text for a region's name or a fallback that has no segments.
- *
- * @param summary - The families, from {@link describeActivity}.
- * @param failures - How many steps failed.
- * @returns "Ran commands · 3 failed", or the summary alone.
- */
-export const activityLineText = (summary: string, failures: number): string => `${summary}${failedSuffix(failures)}`;
 
 /** Last message-part index that produces visible assistant history. */
 export const findLastMeaningfulPartIndex = (parts: readonly MyMessagePart[]): number => {
@@ -597,7 +575,6 @@ export const groupAssistantParts = (
       parts: pendingParts,
       partIndices: pendingIndices,
       summary: isReasoning ? '' : describeActivity(toolParts),
-      failures: isReasoning ? 0 : countFailedActivity(toolParts),
       families: [...new Set(toolParts.map((part) => activityFamily(part)))],
     });
     pendingParts = [];
@@ -665,8 +642,6 @@ export type WorkingNarrative = {
   readonly answer: readonly ActivityGroup[];
   /** The fold line's detail, naming every tool family the narrative ran. */
   readonly summary: string;
-  /** How many of the narrative's steps failed: the fold line's "· N failed", the sum of its group lines' counts. */
-  readonly failures: number;
 };
 
 /**
@@ -716,7 +691,6 @@ export const splitWorkingNarrative = (groups: readonly ActivityGroup[]): Working
     kept,
     answer,
     summary: describeActivity(toolParts, { settled: true }),
-    failures: countFailedActivity(toolParts),
   };
 };
 

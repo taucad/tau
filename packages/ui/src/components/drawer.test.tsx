@@ -14,6 +14,7 @@ import {
   DrawerList,
   DrawerTitle,
   DrawerGrabStrip,
+  DrawerHandle,
   DrawerTrigger,
   drawerListItemClass,
   drawerRowClass,
@@ -279,6 +280,46 @@ describe('drawer grabber target', () => {
     expect(handle).toHaveAttribute('aria-valuetext', 'Half');
     fireEvent.keyDown(handle, { key: 'Enter' });
     expect(handle).toHaveAttribute('aria-valuetext', 'Full');
+  });
+
+  it('should drop a tap’s pending cycle when the handle unmounts inside vaul’s double-tap wait', () => {
+    vi.useFakeTimers();
+    try {
+      // oxlint-disable-next-line @typescript-eslint/no-restricted-types -- Vaul API
+      const setActiveSnapPoint = vi.fn<(point: number | string | null) => void>();
+      const renderCycling = (): ReturnType<typeof render> =>
+        render(
+          <Drawer open snapPoints={[0.5, 1]} activeSnapPoint={0.5} setActiveSnapPoint={setActiveSnapPoint}>
+            <DrawerContent>
+              <DrawerTitle>Workbench</DrawerTitle>
+              <DrawerDescription>Review panes</DrawerDescription>
+              <DrawerHandle preventCycle={false} data-testid='cycling-handle' />
+            </DrawerContent>
+          </Drawer>,
+        );
+      const tap = (): void => {
+        fireEvent.click(screen.getByTestId('cycling-handle'), { detail: 1 });
+      };
+
+      // A tap that waits out the double-tap window cycles, so the second half is not blind.
+      const mounted = renderCycling();
+      tap();
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(setActiveSnapPoint).toHaveBeenLastCalledWith(1);
+      mounted.unmount();
+      setActiveSnapPoint.mockClear();
+
+      // Unmounted inside the window, the tap's timer must not fire: it would reach a torn-down `window` and drawer.
+      const unmounted = renderCycling();
+      tap();
+      unmounted.unmount();
+      vi.advanceTimersByTime(200);
+      expect(setActiveSnapPoint).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

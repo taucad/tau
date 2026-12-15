@@ -328,22 +328,6 @@ const holeOf = (element: Record<string, unknown>): number | undefined => {
   return Number.isFinite(hole) ? hole : undefined;
 };
 
-/**
- * Pads about the centre of their centres' bounds, the frame a footprinter footprint and a pack model are placed in.
- *
- * @public
- */
-export const centredPads = (pads: readonly PackPad[]): PackPad[] => {
-  if (pads.length === 0) {
-    return [];
-  }
-  const xs = pads.map((pad) => pad.x);
-  const ys = pads.map((pad) => pad.y);
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  return pads.map((pad) => ({ ...pad, x: pad.x - cx, y: pad.y - cy }));
-};
-
 /** A pad turned `quarter` quarter turns counter-clockwise about the frame's origin. */
 const quarterTurn = (pad: PackPad, quarter: number): PackPad => {
   switch (quarter) {
@@ -362,66 +346,181 @@ const quarterTurn = (pad: PackPad, quarter: number): PackPad => {
   }
 };
 
-/** How a model sits on a part's pads: the turn about +Z that lands it, and the worst pad-centre error (mm). @public */
-export type PadFit = { readonly turn: 0 | 90 | 180 | 270; readonly centreError: number };
+/**
+ * How a model sits on a part's pads, from the pairs of model and part pads: the turn about +Z and then the offset (mm)
+ * that carry each model pad onto its part pad, `part = turn(model) + offset`, and the residual, the largest distance
+ * (mm) of a turned and offset model pad's centre from its partner's. The offset is a weighted mean over the pairs
+ * (`pairOffset`), so no centre of either footprint enters the placement. @public
+ */
+export type PadFit = {
+  readonly turn: 0 | 90 | 180 | 270;
+  readonly offset: { readonly x: number; readonly y: number };
+  readonly residual: number;
+};
 
 const tolerance = 1e-6;
 
-// Whether two paired pads are one land: SMD centres each within the other's copper on both axes, THT centres within a
-// quarter of the smaller hole.
-const lands = (part: PackPad, model: PackPad, distance: number): boolean =>
+/**
+ * The fit tolerance: whether a paired model pad, turned and offset, is one land with its part pad. SMD centres each
+ * within the other's copper on both axes; THT centres within a quarter of the smaller hole. A fit any of whose pairs
+ * exceeds it is not used.
+ */
+const lands = (part: PackPad, model: PackPad): boolean =>
   part.tht
-    ? distance <= Math.min(part.hole ?? 1, model.hole ?? 1) / 4 + tolerance
+    ? Math.hypot(part.x - model.x, part.y - model.y) <= Math.min(part.hole ?? 1, model.hole ?? 1) / 4 + tolerance
     : Math.abs(part.x - model.x) <= Math.min(part.width, model.width) / 2 + tolerance &&
       Math.abs(part.y - model.y) <= Math.min(part.height, model.height) / 2 + tolerance;
 
+const shifted = (pad: PackPad, { x, y }: { readonly x: number; readonly y: number }): PackPad => ({
+  ...pad,
+  x: pad.x + x,
+  y: pad.y + y,
+});
+
+const shiftedPads = (pads: readonly PackPad[], offset: { readonly x: number; readonly y: number }): PackPad[] =>
+  pads.map((pad) => shifted(pad, offset));
+
+/** The middle of the bounds of pads' centres: only the first guess of the offset, before any pad is paired. */
+const middle = (pads: readonly PackPad[]): { x: number; y: number } => {
+  const xs = pads.map((pad) => pad.x);
+  const ys = pads.map((pad) => pad.y);
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+};
+
 /**
- * Whether a model's footprint pads sit on a part's pads, and at which quarter turn. Every part pad pairs with a model
- * pad of the same pin number and mounting that lands on it ({@link lands}); a part pad without a pin number pairs
- * with the nearest model pad left over. Model pads with no partner (an exposed pad, mounting pads) are allowed.
+ * Each part pad's partner among the model pads at an offset: the nearest unclaimed model pad of the same mounting and
+ * pin number. Numbered part pads claim first, so an unnumbered one only takes a model pad no numbered pad claimed.
+ */
+const pairPads = (part: readonly PackPad[], model: readonly PackPad[]): number[] | undefined => {
+  const order = part
+    .map((_, index) => index)
+    .sort((a, b) => Number(part[a]!.pin === undefined) - Number(part[b]!.pin === undefined));
+  const partners: number[] = [];
+  const used = new Set<number>();
+  for (const index of order) {
+    const pad = part[index]!;
+    let partner = -1;
+    let distance = Infinity;
+    for (const [candidate, other] of model.entries()) {
+      if (used.has(candidate) || other.tht !== pad.tht || (pad.pin !== undefined && other.pin !== pad.pin)) {
+        continue;
+      }
+      const d = Math.hypot(pad.x - other.x, pad.y - other.y);
+      if (d < distance) {
+        distance = d;
+        partner = candidate;
+      }
+    }
+    if (partner < 0) {
+      return undefined;
+    }
+    used.add(partner);
+    partners[index] = partner;
+  }
+  return partners;
+};
+
+/**
+ * The offset the pairs give: on each axis, the mean of the pairs' centre differences weighted by the inverse square of
+ * the pair's extent there (the larger pad's copper, or a hole's size). A contact may sit anywhere on its land, so a
+ * small land places the model more exactly than a large one: SOT-89's pins 1 and 3 place it, not its tab, which
+ * footprinter and KiCad draw differently. Pads of one size give the plain mean.
+ */
+const pairOffset = (
+  part: readonly PackPad[],
+  turned: readonly PackPad[],
+  partners: readonly number[],
+): { x: number; y: number } => {
+  const sums = { x: 0, y: 0, wx: 0, wy: 0 };
+  for (const [index, pad] of part.entries()) {
+    const other = turned[partners[index]!]!;
+    const hole = pad.tht ? Math.max(pad.hole ?? 1, other.hole ?? 1) : undefined;
+    const wx = 1 / (hole ?? Math.max(pad.width, other.width, tolerance)) ** 2;
+    const wy = 1 / (hole ?? Math.max(pad.height, other.height, tolerance)) ** 2;
+    sums.x += wx * (pad.x - other.x);
+    sums.y += wy * (pad.y - other.y);
+    sums.wx += wx;
+    sums.wy += wy;
+  }
+  return { x: sums.x / sums.wx, y: sums.y / sums.wy };
+};
+
+/** Pairings settle in a step or two; this bounds the search if they alternate. */
+const maxPairings = 4;
+
+/**
+ * The fit of turned model pads to part pads: pair them (from the bounds' middles first), take the offset the pairs give
+ * ({@link pairOffset}), and pair again at that offset until the pairs hold.
+ */
+const fitTurned = (
+  part: readonly PackPad[],
+  turned: readonly PackPad[],
+): { offset: { x: number; y: number }; residual: number } | undefined => {
+  const [a, b] = [middle(part), middle(turned)];
+  let offset = { x: a.x - b.x, y: a.y - b.y };
+  let partners: readonly number[] | undefined;
+  for (let step = 0; step < maxPairings; step++) {
+    const next = pairPads(part, shiftedPads(turned, offset));
+    if (!next || next.join(',') === partners?.join(',')) {
+      break;
+    }
+    partners = next;
+    offset = pairOffset(part, turned, partners);
+  }
+  if (!partners) {
+    return undefined;
+  }
+  let residual = 0;
+  for (const [index, pad] of part.entries()) {
+    const other = shifted(turned[partners[index]!]!, offset);
+    if (!lands(pad, other)) {
+      return undefined;
+    }
+    residual = Math.max(residual, Math.hypot(pad.x - other.x, pad.y - other.y));
+  }
+  return { offset, residual };
+};
+
+/**
+ * Whether a model's footprint pads sit on a part's pads, at which quarter turn and offset. Every part pad pairs with a
+ * model pad of the same pin number and mounting (a part pad without a pin number with the nearest model pad left over),
+ * and the pairs give the offset; each pair, turned and offset, must be one land ({@link lands}). Model pads with no
+ * partner (an exposed pad, mounting pads) are allowed. Neither set of pads needs centring: the offset is fitted.
  *
- * @param part - The part's pads, centred, in its footprint's frame.
- * @param model - The entry's footprint pads, centred.
- * @returns The turn with the smallest centre error, or `undefined` when no turn fits.
+ * @param part - The part's pads in its footprint's frame.
+ * @param model - The entry's footprint pads in the model's frame.
+ * @returns The turn with the smallest residual and its offset, or `undefined` when no turn fits.
  * @public
  */
 export const padFit = (part: readonly PackPad[], model: readonly PackPad[]): PadFit | undefined => {
-  if (part.length === 0) {
+  if (part.length === 0 || model.length === 0) {
     return undefined;
   }
-  // Numbered pads pair first, so an unnumbered one only takes a model pad no numbered pad claimed.
-  const ordered = [...part].sort((a, b) => Number(a.pin === undefined) - Number(b.pin === undefined));
   let best: PadFit | undefined;
   for (const quarter of [0, 1, 2, 3] as const) {
-    const turned = model.map((pad) => quarterTurn(pad, quarter));
-    const used = new Set<number>();
-    let centreError = 0;
-    const fits = ordered.every((pad) => {
-      let index = -1;
-      let distance = Infinity;
-      for (const [candidate, other] of turned.entries()) {
-        if (used.has(candidate) || other.tht !== pad.tht || (pad.pin !== undefined && other.pin !== pad.pin)) {
-          continue;
-        }
-        const d = Math.hypot(pad.x - other.x, pad.y - other.y);
-        if (d < distance) {
-          distance = d;
-          index = candidate;
-        }
-      }
-      const other = turned[index];
-      if (!other || !lands(pad, other, distance)) {
-        return false;
-      }
-      used.add(index);
-      centreError = Math.max(centreError, distance);
-      return true;
-    });
-    if (fits && (!best || centreError < best.centreError - 1e-9)) {
-      best = { turn: (quarter * 90) as PadFit['turn'], centreError };
+    const fit = fitTurned(
+      part,
+      model.map((pad) => quarterTurn(pad, quarter)),
+    );
+    if (fit && (!best || fit.residual < best.residual - 1e-9)) {
+      best = { turn: (quarter * 90) as PadFit['turn'], ...fit };
     }
   }
   return best;
+};
+
+/**
+ * The point of a model's frame that a fit puts at the part's footprint origin: the inverse of `turn` then `offset`
+ * applied to the origin, so `turn(origin) + offset` is zero.
+ *
+ * @param fit - The pad fit.
+ * @returns The model-frame point, in millimetres.
+ * @public
+ */
+export const fitOrigin = ({ turn, offset }: Pick<PadFit, 'turn' | 'offset'>): { x: number; y: number } => {
+  const { x, y } = quarterTurn({ tht: false, x: -offset.x, y: -offset.y, width: 0, height: 0 }, (4 - turn / 90) % 4);
+  // Normalise -0 so equal origins compare equal.
+  return { x: x + 0, y: y + 0 };
 };
 
 /**

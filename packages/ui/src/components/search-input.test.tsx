@@ -87,14 +87,14 @@ describe('SearchInput phone sizes', () => {
     expect(field.className).not.toMatch(/max-md:h-/);
   });
 
-  it('should draw the 44px field with the row text in a sheet', () => {
+  it('should draw the 36px search token with the row text in a sheet', () => {
     render(
       <DensityProvider density='sheet'>
         <SearchInput readOnly aria-label='Search' onClear={() => undefined} />
       </DensityProvider>,
     );
 
-    // A page or sheet search reads its own token, so moving it to 36 is one line in tokens.css.
+    // A page or sheet search reads its own token (36), which a header placement raises to 44.
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveClass(
       'max-md:[--field-height:var(--field-search-size)]',
       'max-md:text-(length:--text-row)',
@@ -111,6 +111,28 @@ describe('SearchInput phone sizes', () => {
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveClass(
       'max-md:[--field-height:var(--control-size)]',
       'max-md:text-base',
+    );
+  });
+
+  it('should draw a header search at the 44px header size, chrome type, whatever its density', () => {
+    render(
+      <DensityProvider density='pane'>
+        <SearchInput readOnly placement='header' controlSize='control' aria-label='Search' onClear={() => undefined} />
+      </DensityProvider>,
+    );
+
+    const field = screen.getByRole('searchbox', { name: 'Search' });
+    expect(field).toHaveClass('max-md:[--field-height:var(--field-search-size)]', 'max-md:text-(length:--text-row)');
+    expect(field.closest('[data-slot=input-host]')).toHaveClass(
+      'max-md:[--field-search-size:var(--field-header-search-size)]',
+    );
+  });
+
+  it('should keep an inline search at the page size', () => {
+    render(<SearchInput readOnly controlSize='chrome' aria-label='Search' onClear={() => undefined} />);
+
+    expect(screen.getByRole('searchbox', { name: 'Search' }).closest('[data-slot=input-host]')).not.toHaveClass(
+      'max-md:[--field-search-size:var(--field-header-search-size)]',
     );
   });
 

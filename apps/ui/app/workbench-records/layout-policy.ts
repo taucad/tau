@@ -17,6 +17,18 @@ const lanes = ['chat', 'workbench'] as const;
 
 const same = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right);
 
+/**
+ * The panes a layout's bytes named that this build does not know. The codec drops them and reads the rest; this is
+ * what a reader reports.
+ *
+ * @param bytes - The record's bytes.
+ * @returns Each dropped pane id once; empty when there are none or the bytes are refused.
+ */
+export const unknownPanesOf = (bytes: Uint8Array<ArrayBuffer>): readonly string[] => {
+  const result = workbenchRecords.layout.read(bytes);
+  return result.status === 'current' ? (result.unknownPanes ?? []) : [];
+};
+
 /** The layout record's codec and patch algebra. */
 export const layoutPolicy: RecordPolicy<WorkbenchLayout, WorkbenchLayoutPatch> = {
   read(bytes) {

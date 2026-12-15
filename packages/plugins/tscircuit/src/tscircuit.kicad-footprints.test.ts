@@ -40,9 +40,10 @@ const base = `https://kicad-mod-cache.tscircuit.com/${name}`;
 const footprintUrl = `${base}.kicad_mod`;
 const modelUrl = `${base}.step`;
 const body = { x: 3.2, y: 1.4, z: 0.9 };
+// Authored in the footprint's frame, as KiCad models are: centred on the footprint origin, over every pad.
 const upstream: Record<string, string> = {
   [footprintUrl]: twoPadKicadFootprint,
-  [modelUrl]: boxStep(body),
+  [modelUrl]: boxStep(body, [-body.x / 2, -body.y / 2, 0]),
 };
 
 /**
@@ -278,6 +279,35 @@ describe('kicad: footprints outside the pack', () => {
     await expectStepBody(await rendered(fresh));
     await expectPlaced(fresh);
     expect(server).not.toHaveBeenCalled();
+  }, 60_000);
+
+  it('shows a placeholder body and a model-misaligned warning for a KiCad model that misses its pads', async () => {
+    // The same box, authored 3 mm beside the footprint: placed in the footprint's frame it covers no pad.
+    const server = cacheStub({ ...upstream, [modelUrl]: boxStep(body, [3, -body.y / 2, 0]) });
+    vi.stubGlobal('fetch', server);
+    const session = open(fromNodeFs(await projectOnDisk()));
+
+    const rendering = await rendered(session);
+
+    await expectPlaced(session);
+    expect(rendering.issues.filter((issue) => issue.message.includes('placeholder body'))).toEqual([
+      expect.objectContaining({
+        severity: 'warning',
+        message: expect.stringContaining("misses the part's pads and holes when placed on its footprint"),
+        details: expect.objectContaining({
+          producer: 'tscircuit',
+          kind: 'model-placeholder',
+          reason: 'model-misaligned',
+          components: ['U1'],
+          host: 'kicad-mod-cache.tscircuit.com',
+          residual: expect.any(Number),
+        }),
+      }),
+    ]);
+    // The placeholder is the generic body, not the 3.2 mm box.
+    const extent = await extentOfU1(rendering);
+    expect(extent).toBeDefined();
+    expect(extent!.at(-1)).not.toBeCloseTo(body.x, 1);
   }, 60_000);
 
   it('reports one warning naming the footprint when locked with an empty store, and keeps the rest of the board', async () => {

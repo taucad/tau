@@ -13,7 +13,8 @@ describe('scene-tags', () => {
       expect(sceneTag.sectionViewHelper).toBe('isSectionViewHelper');
       expect(sceneTag.measurementUi).toBe('isMeasurementUi');
       expect(sceneTag.gltfSurfacePresentation).toBe('isGltfSurfacePresentation');
-      expect(Object.keys(sceneTag)).toHaveLength(3);
+      expect(sceneTag.fieldPresentation).toBe('isFieldPresentation');
+      expect(Object.keys(sceneTag)).toHaveLength(4);
     });
   });
 

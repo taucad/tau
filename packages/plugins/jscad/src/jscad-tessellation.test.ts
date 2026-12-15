@@ -115,8 +115,26 @@ describe('JSCAD tessellation presets (P2)', () => {
     ]);
   });
 
+  it('renders previews at high by default', async () => {
+    expect(reportOf(await renderModel(sphere(5))).requested).toBe('high');
+  });
+
+  it('renders the default view from the evaluated model without running it again', async () => {
+    // Each run of main() builds a finer sphere, so a second run would show in the triangle count.
+    const counting = `import { primitives } from '@jscad/modeling';
+let runs = 0;
+export default function main() {
+  runs += 1;
+  return primitives.sphere({ radius: 5, segments: 16 * runs });
+}`;
+    const rendered = reportOf(await renderModel(counting));
+    const once = reportOf(await renderModel(sphere(5, 16), { tessellation: 'extra-high' }));
+    expect(rendered.requested).toBe('high');
+    expect(rendered.triangles).toBe(once.triangles);
+  });
+
   it('renders medium as the model is written', async () => {
-    const medium = reportOf(await renderModel(sphere(5)));
+    const medium = reportOf(await renderModel(sphere(5), { tessellation: 'medium' }));
     const written = reportOf(await renderModel(sphere(5, 32), { tessellation: 'extra-high' }));
     expect(medium.requested).toBe('medium');
     expect(medium.triangles).toBe(written.triangles);

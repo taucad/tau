@@ -416,7 +416,7 @@ const mount = (scene: Scene, theme: 'light' | 'dark' = 'light'): HTMLElement => 
                             </div>
                           ))}
                         {/* The latest turn's standalone live line, always mounted, as `ChatTurnGroup` draws it. */}
-                        <ChatMessagePlanning className='mx-4' />
+                        <ChatMessagePlanning />
                       </div>
                     </FirstUnseenMessageContext>
                   </div>
@@ -641,6 +641,13 @@ describe('Activity feed screenshots', () => {
     expect(getComputedStyle(line).color).toBe(resting);
     await shoot('03-live-tool-running');
     await open('Reading files');
+    // What an opened line reveals stands as far below it as the prose above stands from the line: the stack's gap.
+    const group = line.closest('[data-slot="activity-group"]')!;
+    const row = group.querySelector('[data-slot="chat-row"]')!.getBoundingClientRect();
+    const rows = group.querySelector('[data-slot="activity-rows"]')!.getBoundingClientRect();
+    const prose = group.previousElementSibling!.getBoundingClientRect();
+    expect(rows.top - row.bottom).toBe(8);
+    expect(row.top - prose.bottom).toBe(8);
     await shoot('03-live-tool-running-expanded');
   });
 
@@ -765,6 +772,12 @@ describe('Activity feed screenshots', () => {
     expect(foldPreview?.querySelectorAll('img')).toHaveLength(3);
     await shoot('09-settled-folded');
     await open(/^Worked for 5m 3\ds/u);
+    // The opened narrative stands the stack's gap below its line, as an opened group's rows do.
+    const foldRow = document
+      .querySelector('[data-slot="worked-fold"] > [data-slot="chat-row"]')!
+      .getBoundingClientRect();
+    const narrative = screen.getByRole('region', { name: 'Working narrative' }).getBoundingClientRect();
+    expect(narrative.top - foldRow.bottom).toBe(8);
     await shoot('09-settled-folded-open');
   });
 
@@ -902,16 +915,14 @@ describe('Activity feed screenshots', () => {
       run: 'done',
     });
     const fold = screen.getByRole('button', { name: /^Worked for 2m 1\ds/u });
-    // The families name the work; the count of what failed is its own segment, never cut.
-    expect(fold).toHaveAccessibleName(/read files, ran commands, captured images · 1 failed$/u);
-    expect(fold.querySelector('[data-slot="activity-line-failures"]')).toBeVisible();
+    // The families name the work; what failed is never counted on the line.
+    expect(fold).toHaveAccessibleName(/read files, ran commands, captured images$/u);
+    expect(fold.textContent).not.toMatch(/failed/u);
     expect(document.body.textContent).not.toMatch(/denied/u);
     await shoot('14-failed-call-folded');
     await open(/^Worked for/u);
-    await open(/^Read files, ran commands, captured images · 1 failed$/u);
-    expect(
-      screen.getByRole('region', { name: 'Read files, ran commands, captured images · 1 failed details' }),
-    ).toBeVisible();
+    await open(/^Read files, ran commands, captured images$/u);
+    expect(screen.getByRole('region', { name: 'Read files, ran commands, captured images details' })).toBeVisible();
     await shoot('14-failed-call-open');
   });
 
@@ -971,8 +982,8 @@ describe('Activity feed screenshots', () => {
     await userEvent.keyboard('{ArrowLeft}');
     await expect.poll(count).toBe('1 / 6');
     await page.screenshot({ path: `${evidence}/16-carousel-front.png` });
-    // A capture that lands while it is open joins the end: one step past the newest.
-    rerenderScene([...messages.slice(0, 3), turn([capture('s3', images.slice(6, 7))])]);
+    // A capture that lands while it is open joins the end: one step past the newest. It lands in the same turn message.
+    rerenderScene([...messages.slice(0, 3), { ...turn([capture('s3', images.slice(6, 7))]), id: messages[3]!.id }]);
     await expect.poll(count).toBe('1 / 7');
     await userEvent.keyboard('{ArrowRight}'.repeat(6));
     await expect.poll(count).toBe('7 / 7');
@@ -2283,5 +2294,127 @@ describe('Delivery', () => {
       await userEvent.keyboard('{Escape}');
       cleanup();
     }
+  });
+});
+
+/*
+ * The live line moves between owners as a turn runs: the turn's tail draws it until the answer's trailing thought or
+ * tool row takes it over. Each handoff draws the line exactly where it stood: its row, spinner and words, and the turn's
+ * height, stay put. (A row that settles drops its spinner and its words move left to the column: an accepted shift.)
+ */
+describe('Live line geometry', () => {
+  type Rect = Readonly<{ x: number; y: number; height: number }>;
+  const rectOf = (element: Element | undefined, origin: DOMRect): Rect | undefined => {
+    if (element === undefined) {
+      return undefined;
+    }
+    const rect = element.getBoundingClientRect();
+    return { x: Math.round(rect.x - origin.x), y: Math.round(rect.y - origin.y), height: Math.round(rect.height) };
+  };
+  type Frame = Readonly<{
+    owner: 'tail' | 'row' | 'none';
+    row: Rect | undefined;
+    spinner: Rect | undefined;
+    words: Rect | undefined;
+    frame: Rect;
+  }>;
+  const measureFrame = (): Frame => {
+    const frame = screen.getByTestId('frame');
+    const origin = frame.getBoundingClientRect();
+    const live =
+      document.querySelector('[data-slot="activity-live-line"]') ?? document.querySelector('button[aria-busy="true"]');
+    const row = live?.closest('[data-slot="chat-row"]');
+    return {
+      owner: live?.matches('[data-slot="activity-live-line"]') ? 'tail' : live ? 'row' : 'none',
+      row: rectOf(row ?? undefined, origin),
+      spinner: rectOf(row?.querySelector('[data-slot="activity-leading"]') ?? undefined, origin),
+      words: rectOf(row?.querySelector('[data-slot="activity-line-label"]') ?? undefined, origin),
+      frame: rectOf(frame, origin)!,
+    };
+  };
+  const steps = [{ type: 'step-start' }] as MyMessagePart[];
+  const read = [...steps, thought('**Sizing the blade**'), readFile('r1', 'main.ts')];
+  const commentary = [...read, text('Checking the socket next.')];
+  const approval = {
+    type: 'dynamic-tool',
+    toolName: 'exec',
+    toolCallId: 'c1',
+    state: 'approval-requested',
+    input: { command: 'pnpm format' },
+    approval: { id: 'approval-1' },
+    toolMetadata: { tau: { kind: 'execute', title: 'pnpm format' } },
+  } as unknown as MyMessagePart;
+  /* One turn, frame by frame: what the transcript holds, the chat's status and the run's state. */
+  const frames: ReadonlyArray<readonly [string, MyMessagePart[] | undefined, ChatStatus, ChatSidebarState]> = [
+    ['sent', undefined, 'submitted', 'queued'],
+    ['step-start', steps, 'streaming', 'working'],
+    ['empty thought', [...steps, thought('', 'streaming')], 'streaming', 'working'],
+    ['thinking', [...steps, thought('**Sizing the blade**', 'streaming')], 'streaming', 'working'],
+    ['reading', [...steps, thought('**Sizing the blade**'), readFile('r1', 'main.ts', true)], 'streaming', 'working'],
+    ['read', read, 'streaming', 'working'],
+    ['commentary', commentary, 'streaming', 'working'],
+    ['approval', [...commentary, approval], 'streaming', 'approval'],
+    ['reading again', [...commentary, readFile('r2', 'socket.ts', true)], 'streaming', 'working'],
+    [
+      'writing',
+      [...commentary, readFile('r2', 'socket.ts'), text('The shovel is', 'streaming')],
+      'streaming',
+      'working',
+    ],
+  ];
+  const replay = async (isMobile: boolean): Promise<Map<string, Frame>> => {
+    const started = request(2 * second);
+    const live = answer([]);
+    const measured = new Map<string, Frame>();
+    for (const [name, parts, status, run] of frames) {
+      /* A memoized message reads the store, which this harness stubs: each frame mounts afresh. */
+      cleanup();
+      mount({
+        messages: parts === undefined ? [started] : [started, { ...live, parts }],
+        status,
+        run,
+        transcript: true,
+        isMobile,
+        width: isMobile ? 390 : 440,
+      });
+      // oxlint-disable-next-line no-await-in-loop -- one frame at a time
+      await expect.poll(() => measureFrame().owner !== 'none' || name === 'writing').toBe(true);
+      measured.set(name, measureFrame());
+    }
+    return measured;
+  };
+  const expectStill = (measured: Map<string, Frame>, names: readonly string[]): void => {
+    const [first, ...rest] = names.map((name) => ({ name, frame: measured.get(name)! }));
+    for (const { name, frame } of rest) {
+      expect({ name, row: frame.row, spinner: frame.spinner, words: frame.words, height: frame.frame.height }).toEqual({
+        name,
+        row: first!.frame.row,
+        spinner: first!.frame.spinner,
+        words: first!.frame.words,
+        height: first!.frame.frame.height,
+      });
+    }
+  };
+  const assertTurn = (measured: Map<string, Frame>): void => {
+    /* The tail hands the line to the answer's first row, which stands where the tail stood: nothing moves. */
+    expect(
+      ['sent', 'step-start', 'empty thought', 'thinking', 'reading', 'read'].map((name) => measured.get(name)!.owner),
+    ).toEqual(['tail', 'tail', 'tail', 'row', 'row', 'row']);
+    expectStill(measured, ['sent', 'step-start', 'empty thought', 'thinking', 'reading', 'read']);
+    /* After the answer has drawn, the tail is the surface's next block, and the row that takes it over stands there. */
+    expect(['commentary', 'approval', 'reading again'].map((name) => measured.get(name)!.owner)).toEqual([
+      'tail',
+      'row',
+      'row',
+    ]);
+    expectStill(measured, ['commentary', 'approval', 'reading again']);
+  };
+  it('moves nothing as the line changes owner, on a desktop', async () => {
+    assertTurn(await replay(false));
+  });
+  it('moves nothing as the line changes owner, on a phone', async () => {
+    await withTouch(async () => {
+      assertTurn(await replay(true));
+    });
   });
 });

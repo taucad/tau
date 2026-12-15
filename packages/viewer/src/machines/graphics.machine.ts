@@ -496,6 +496,11 @@ export interface GraphicsContext {
    * `presentationRef`'s state.
    */
   gltfPresentation: GltfPresentationProjection;
+  /**
+   * The artifact key of the field on screen. A field with a new module stays behind the previous one until its
+   * pipeline is ready, so the presented geometry is this key, not `artifactKey`, until the field mesh reports it.
+   */
+  fieldPresentedKey?: string;
 }
 
 // Event types
@@ -730,6 +735,8 @@ export type GraphicsEvent =
   | { type: 'gltfPresentationMeasured'; telemetry: GltfPresentationTelemetry }
   /** A committed model's first frame was submitted, at `at` on the page's `performance.now()` clock. */
   | { type: 'gltfFirstFrame'; at: number }
+  /** The field mesh shows the field of the artifact with this key (a new module swapped in, or a same-module adopt). */
+  | { type: 'fieldPresented'; key: string }
   // Model/component interaction events
   | {
       type: 'loadModelComponentManifest';
@@ -927,6 +934,7 @@ export const graphicsEventTypes = [
   'gltfPresentationFailed',
   'gltfPresentationMeasured',
   'gltfFirstFrame',
+  'fieldPresented',
   'loadModelComponentManifest',
   'clearModelComponentManifest',
   'setHoveredModelComponent',
@@ -2238,6 +2246,7 @@ const graphicsMachineDefinition = setup({
               artifact: undefined,
               artifactKey: '',
               artifactSourceFile: undefined,
+              fieldPresentedKey: undefined,
               gltfPresentation: { requestedRevision: revision, presentedRevision: revision, phase: 'idle' },
               modelInteractionUnitId: undefined,
               presentedManifest: undefined,
@@ -2297,6 +2306,8 @@ const graphicsMachineDefinition = setup({
               artifact: event.artifact,
               artifactKey: event.hash,
               artifactSourceFile: event.sourceFile,
+              fieldPresentedKey:
+                event.artifact.mimeType === 'model/vnd.tau.field+json' ? context.fieldPresentedKey : undefined,
               gltfPresentation:
                 event.artifact.mimeType === 'model/gltf-binary'
                   ? withGltfPresentationPhase(
@@ -2324,6 +2335,10 @@ const graphicsMachineDefinition = setup({
             },
           };
         },
+        fieldPresented: ({ context, event }) =>
+          context.artifact?.mimeType === 'model/vnd.tau.field+json' && context.fieldPresentedKey !== event.key
+            ? { context: { fieldPresentedKey: event.key } }
+            : {},
         presentationHostAttached: ({ context, event }, enq) => {
           enq.sendTo(context.presentationRef, { type: 'hostAttached', hostId: event.hostId, host: event.host });
           return {};
@@ -3230,7 +3245,7 @@ export const graphicsMachine = checkedGraphicsMachineDefinition as unknown as Gr
  * @public
  */
 export const selectPresentedGeometryKey = (snapshot: GraphicsSnapshot): string =>
-  snapshot.context.gltfPresentation.presentedKey ?? snapshot.context.artifactKey;
+  snapshot.context.gltfPresentation.presentedKey ?? snapshot.context.fieldPresentedKey ?? snapshot.context.artifactKey;
 
 /**
  * Whether the person is dragging the view's camera: a pose their held gesture made, read at the moment it is needed.

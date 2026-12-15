@@ -191,6 +191,7 @@ export default defineConfig({
     'pack-resolver': 'src/engine/pack-resolver.ts',
     'generic-body': 'src/engine/generic-body.ts',
     'kicad-footprint': 'src/engine/kicad-footprint.ts',
+    alignment: 'src/engine/alignment.ts',
   },
   outDir: 'dist/engine',
   format: 'esm',

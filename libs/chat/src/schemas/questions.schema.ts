@@ -222,28 +222,45 @@ export const parseStoredQuestionsFile = (text: string | undefined): StoredQuesti
     asks: [],
   };
 
-/** A questions record read for display, and how many of its asks this build could not read. @public */
-export type ReadQuestionsFile = Readonly<{ file: QuestionsFile; skippedAsks: number }>;
+/**
+ * A questions record read for display, how many of its asks this build could not read, and a key for each of those
+ * asks: its stored `id` when it has a string one, otherwise its stored entry as JSON, so a copy of the same ask in
+ * another record has the same key. @public
+ */
+export type ReadQuestionsFile = Readonly<{
+  file: QuestionsFile;
+  skippedAsks: number;
+  skippedAskKeys: readonly string[];
+}>;
+
+/* The identity of a stored ask this build cannot read; a migrated record copies the entry as stored. */
+const skippedAskKey = (entry: unknown): string =>
+  typeof entry === 'object' && entry !== null && 'id' in entry && typeof entry.id === 'string'
+    ? `id:${entry.id}`
+    : `entry:${JSON.stringify(entry)}`;
 
 /**
  * Read `questions.yaml` text ask by ask; missing or empty text reads as no asks; invalid records are refused, and an
  * ask that does not parse is skipped with a warning and counted, so the rest of the record still reads.
  *
  * @param text - The file's text, or `undefined` when it does not exist.
- * @returns The readable asks and the number skipped.
+ * @returns The readable asks, the number skipped and their keys.
  * @public
  */
 export const readQuestionsFile = (text: string | undefined): ReadQuestionsFile => {
   const stored = parseStoredQuestionsFile(text);
-  const asks = stored.asks.flatMap((entry, index) => {
+  const asks: Ask[] = [];
+  const skippedAskKeys: string[] = [];
+  for (const [index, entry] of stored.asks.entries()) {
     const parsed = askSchema.safeParse(entry);
     if (parsed.success) {
-      return [parsed.data];
+      asks.push(parsed.data);
+      continue;
     }
     console.warn(`[questions] Ask ${index} of questions.yaml is not one this build reads; it is skipped.`);
-    return [];
-  });
-  return { file: { version: stored.version, asks }, skippedAsks: stored.asks.length - asks.length };
+    skippedAskKeys.push(skippedAskKey(entry));
+  }
+  return { file: { version: stored.version, asks }, skippedAsks: skippedAskKeys.length, skippedAskKeys };
 };
 
 /**

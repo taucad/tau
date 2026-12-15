@@ -11,11 +11,11 @@ import { gltfExportConventionSchema } from '@taucad/runtime/kernel';
 import { jscadTessellationSchema } from '#jscad-tessellation.js';
 
 /**
- * JSCAD render options: a tessellation preset or an explicit default segment count; previews default to `medium`.
+ * JSCAD render options: a tessellation preset or an explicit default segment count; previews default to `high`.
  * @public
  */
 export const jscadRenderSchema = z.object({
-  tessellation: jscadTessellationSchema.default('medium').describe('Tessellation quality for preview rendering'),
+  tessellation: jscadTessellationSchema.default('high').describe('Tessellation quality for preview rendering'),
 });
 
 /**

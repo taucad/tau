@@ -43,6 +43,7 @@
     "./stl": "./src/stl/index.ts",
     "./sysml": "./src/sysml/index.ts",
     "./usd": "./src/usd/index.ts",
+    "./wgsl": "./src/wgsl/index.ts",
     "./fixtures": "./src/fixtures.ts",
     "./package.json": "./package.json"
   },
@@ -98,6 +99,11 @@
         "types": "./dist/usd/index.d.mts",
         "import": "./dist/usd/index.mjs",
         "default": "./dist/usd/index.mjs"
+      },
+      "./wgsl": {
+        "types": "./dist/wgsl/index.d.mts",
+        "import": "./dist/wgsl/index.mjs",
+        "default": "./dist/wgsl/index.mjs"
       },
       "./fixtures": {
         "types": "./dist/fixtures.d.mts",

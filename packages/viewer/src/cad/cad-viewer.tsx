@@ -1,9 +1,10 @@
 import type { RefCallback } from 'react';
-import { memo, useCallback, useId } from 'react';
+import { memo, useCallback, useId, useState } from 'react';
 import type { CanvasProps } from '@react-three/fiber';
 import { asKnownArtifact } from '@taucad/runtime';
 import type { Artifact } from '@taucad/runtime';
 import { GltfMesh } from '#graphics/three/react/gltf-mesh.jsx';
+import { FieldMesh } from '#graphics/three/react/field-mesh.jsx';
 import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
 import { ThreeProvider } from '#graphics/three/three-context.jsx';
 import type { ThreeViewerProperties } from '#graphics/three/three-viewer-properties.js';
@@ -54,7 +55,24 @@ function CanvasPendingCapability(): React.JSX.Element {
 }
 
 /**
- * Renders a CAD artifact: SVG artifacts in the SVG viewer and GLTF artifacts in a Three.js canvas on the resolved graphics backend, behind a WebGL error boundary.
+ * A centred status line in place of the canvas, for an artifact this viewer cannot draw.
+ *
+ * @param props - The message.
+ * @returns The status element.
+ */
+function ViewerStatus({ children }: Readonly<{ children: React.ReactNode }>): React.JSX.Element {
+  return (
+    <div
+      role='status'
+      className='flex size-full items-center justify-center bg-background p-6 text-center text-sm text-muted-foreground'
+    >
+      <p className='max-w-md'>{children}</p>
+    </div>
+  );
+}
+
+/**
+ * Renders a CAD artifact: SVG artifacts in the SVG viewer, GLTF artifacts in a Three.js canvas on the resolved graphics backend, and field artifacts ray-marched in that canvas on WebGPU, behind a WebGL error boundary.
  *
  * @public
  */
@@ -74,6 +92,11 @@ export const CadViewer = memo(
     const isGpuProbeSettled = useGraphicsSelector((state) => !state.hasTag('backend-probing'));
 
     const graphicsBackendEffective = resolveGraphicsBackendPreference(graphicsBackend, gpuAvailable);
+    // A canvas whose WebGPU start fell back to WebGL reports it from the field mesh: the probe alone cannot tell.
+    const [isFieldBackendRefused, setFieldBackendRefused] = useState(false);
+    const refuseFieldBackend = useCallback(() => {
+      setFieldBackendRefused(true);
+    }, []);
 
     const known = artifact === undefined ? undefined : asKnownArtifact(artifact);
     if (known?.mimeType === 'image/svg+xml') {
@@ -81,7 +104,18 @@ export const CadViewer = memo(
     }
 
     let scene: React.ReactNode;
-    if (known?.mimeType === 'model/gltf-binary') {
+    if (known?.mimeType === 'model/vnd.tau.field+json') {
+      if (isFieldBackendRefused || (isGpuProbeSettled && graphicsBackendEffective !== 'webgpu')) {
+        // A field is ray-marched by a WebGPU shader; the WebGL2 presenter is a later stage (blueprint Q13).
+        return (
+          <ViewerStatus>
+            This model draws as a GPU field, which needs WebGPU. This browser is showing the viewer with WebGL, so the
+            field cannot be drawn here yet.
+          </ViewerStatus>
+        );
+      }
+      scene = <FieldMesh artifact={known} artifactKey={artifactHash} onBackendUnsupported={refuseFieldBackend} />;
+    } else if (known?.mimeType === 'model/gltf-binary') {
       scene = (
         <GltfMesh
           sourceFile={sourceFile}
@@ -93,14 +127,7 @@ export const CadViewer = memo(
         />
       );
     } else if (artifact !== undefined) {
-      return (
-        <div
-          role='status'
-          className='flex size-full items-center justify-center bg-background text-sm text-muted-foreground'
-        >
-          No viewer is available for {artifact.mimeType}.
-        </div>
-      );
+      return <ViewerStatus>No viewer is available for {artifact.mimeType}.</ViewerStatus>;
     }
 
     if (graphicsBackend === 'webgpu' && !isGpuProbeSettled) {

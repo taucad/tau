@@ -50,6 +50,12 @@ const partOf = (name: string, model: Record<string, unknown>, ftype = 'simple_ch
   },
 ];
 
+/** An element as the resolver's post-condition hands it on: with its model origin named, the authored one by default. */
+const withOrigin = (element: ResolverElement | undefined): ResolverElement => ({
+  ...element!,
+  model_origin_position: { x: 0, y: 0, z: 0 },
+});
+
 const reasonOf = (issue: KernelIssue): unknown => (isRecordObject(issue.details) ? issue.details['reason'] : undefined);
 
 const cadOf = (input: readonly ResolverElement[], name: string): ResolverElement => {
@@ -331,8 +337,8 @@ describe('resolveModels', () => {
 
     expect(cadOf(input, 'U1')).toMatchObject({ model_glb_url: `tau-models:kicad/${kicad}.glb` });
     expect(cadOf(input, 'U1')).not.toHaveProperty('model_wrl_url');
-    expect(cadOf(input, 'U2')).toBe(circuit[7]);
-    expect(cadOf(input, 'U3')).toBe(circuit[11]);
+    expect(cadOf(input, 'U2')).toEqual(withOrigin(circuit[7]));
+    expect(cadOf(input, 'U3')).toEqual(withOrigin(circuit[11]));
     // A part with no model at all gets a body from its courtyard, as before, without a warning.
     expect(parseGenericBodyUrl(String(cadOf(input, 'U4')['model_glb_url']))).toMatchObject({ width: 3.5 });
     expect(issues).toEqual([]);
@@ -356,10 +362,10 @@ describe('resolveModels', () => {
       depth: 2.5,
     });
     expect(cadOf(input, 'J1')).toMatchObject({ footprinter_string: 'usbmicro' });
-    // Not in the set, JSCAD, and copper only: as tscircuit made them.
-    expect(cadOf(input, 'J2')).toBe(circuit[7]);
-    expect(cadOf(input, 'U2')).toBe(circuit[11]);
-    expect(cadOf(input, 'TP1')).toBe(circuit[15]);
+    // Not in the set, JSCAD, and copper only: as tscircuit made them, with their origin named.
+    expect(cadOf(input, 'J2')).toEqual(withOrigin(circuit[7]));
+    expect(cadOf(input, 'U2')).toEqual(withOrigin(circuit[11]));
+    expect(cadOf(input, 'TP1')).toEqual(withOrigin(circuit[15]));
     expect(issues).toEqual([
       {
         message: 'J1 shows a generic body: tscircuit draws no 3D body for its footprint usbmicro.',
@@ -397,6 +403,79 @@ describe('resolveModels', () => {
     expect(String(cadOf(admitted.input, 'J1')['model_step_url'])).toMatch(/^data:model\/step;base64,/u);
     expect(cadOf(admitted.input, 'J1')).not.toHaveProperty('model_wrl_url');
     expect(admitted.issues).toEqual([]);
+  });
+
+  it('should place KiCad models in their footprint frame and check them, with downloaded models, after conversion', async () => {
+    const kicad = 'Package_SO/SOIC-8_3.9x4.9mm_P1.27mm';
+    const circuit = [
+      ...partOf('U1', { model_step_url: `${kicadFootprintCacheUrl}/${kicad}.step` }),
+      ...partOf('U2', { model_step_url: `${kicadFootprintCacheUrl}/Synthetic_Library/Synthetic_Part.step` }),
+      ...partOf('U3', { model_obj_url: `${cdn}/hit.obj` }),
+      ...partOf('U4', { model_obj_url: 'data:model/obj,v%200%200%200' }),
+    ];
+    const storedModel = vi.fn(async (): Promise<StoredModel> => ({ kind: 'stored', bytes: triangleBytes }));
+
+    const { input, issues, alignmentChecked } = await resolveModels(circuit, {
+      ...offline,
+      isAdmittedUrl: admittedOf('kicad-mod-cache.tscircuit.com', 'modelcdn.tscircuit.com'),
+      storedModel,
+    });
+
+    // The footprint origin, as @tscircuit/3d-viewer reads a KiCad model; the converter would centre the lead tips there.
+    expect(cadOf(input, 'U1')).toMatchObject({
+      model_glb_url: `tau-models:kicad/${kicad}.glb`,
+      model_origin_position: { x: 0, y: 0, z: 0 },
+    });
+    expect(cadOf(input, 'U2')).toMatchObject({ model_origin_position: { x: 0, y: 0, z: 0 } });
+    // Every model names its origin; an authored model without one keeps its own, as the viewer reads it.
+    expect(cadOf(input, 'U3')).toMatchObject({ model_origin_position: { x: 0, y: 0, z: 0 } });
+    expect(cadOf(input, 'U4')).toMatchObject({ model_origin_position: { x: 0, y: 0, z: 0 } });
+    // KiCad models and downloads are checked against their copper; an inline model is the author's.
+    expect([...alignmentChecked].toSorted()).toEqual(['cad_U1', 'cad_U2', 'cad_U3']);
+    expect(issues).toEqual([]);
+  });
+
+  it('should keep an authored model origin and leave an inline model unchecked', async () => {
+    const origin = { x: 1, y: 0, z: -2 };
+    const circuit = partOf('U1', { model_obj_url: 'data:model/obj,v%200%200%200', model_origin_position: origin });
+
+    const { input, alignmentChecked } = await resolveModels(circuit, offline);
+
+    expect(cadOf(input, 'U1')['model_origin_position']).toEqual(origin);
+    expect(alignmentChecked.size).toBe(0);
+  });
+
+  it('should give a part whose model was placed off its copper a placeholder body and a model-misaligned warning', async () => {
+    const kicad = 'Package_SO/SOIC-8_3.9x4.9mm_P1.27mm';
+    const circuit = partOf('U1', { model_step_url: `${kicadFootprintCacheUrl}/${kicad}.step` });
+
+    const { input, issues, alignmentChecked } = await resolveModels(circuit, {
+      ...offline,
+      misaligned: new Map([['cad_U1', 1.27]]),
+    });
+
+    expect(parseGenericBodyUrl(String(cadOf(input, 'U1')['model_glb_url']))).toMatchObject({ width: 3.5 });
+    expect(cadOf(input, 'U1')).not.toHaveProperty('model_step_url');
+    expect(alignmentChecked.size).toBe(0);
+    expect(issues).toEqual([
+      {
+        message:
+          "U1 shows a placeholder body: its 3D model from kicad-mod-cache.tscircuit.com misses the part's pads and holes when placed on its footprint (by 1.27 mm).",
+        code: 'RUNTIME',
+        type: 'runtime',
+        severity: 'warning',
+        details: {
+          producer: 'tscircuit',
+          kind: 'model-placeholder',
+          reason: 'model-misaligned',
+          components: ['U1'],
+          host: 'kicad-mod-cache.tscircuit.com',
+          format: 'step',
+          url: `${kicadFootprintCacheUrl}/${kicad}.step`,
+          residual: 1.27,
+        },
+      },
+    ]);
   });
 });
 

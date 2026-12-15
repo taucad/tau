@@ -30,7 +30,7 @@ const phoneBodyClassName =
  * The Parameters pane's group card: a header row with the title, a trailing status such as a count and a chevron
  * that turns; opening it adds the border and `bg-background`, and its body slides open.
  *
- * `ObjectFieldTemplate` in `rjsf-theme.tsx` renders every Parameters group with it; the Kinematics pane reuses it.
+ * `ObjectFieldTemplate` in `rjsf-theme.tsx` renders every Parameters group with it; the Motion pane reuses it.
  * @public
  */
 export function ParameterGroupCard({

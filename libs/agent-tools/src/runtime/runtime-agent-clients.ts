@@ -53,6 +53,9 @@ import { captureFilesToDataUrls } from '#capture/capture-data-urls.js';
 
 const captureSize = 1600;
 
+/** The media the screenshot tool makes pictures of. */
+const capturedMimeTypes: ReadonlySet<string> = new Set(['model/gltf-binary', 'image/svg+xml']);
+
 /**
  * Run a capture, and when a section was requested, name what a cut needs in any failure: the
  * renderer caps the cut, which it refuses on an open or degenerate mesh (some kernels' output).
@@ -1055,7 +1058,11 @@ export const createRuntimeAgentClients = (
             message: issueMessage(evaluation.issues, 'Evaluation failed'),
           };
         }
-        const selectedView = captureInput.view ?? evaluation.views[0]?.id;
+        // The first view a picture can be made of; a model that offers only a field keeps its first view and is
+        // refused below by name.
+        const selectedView =
+          captureInput.view ??
+          (evaluation.views.find((offer) => capturedMimeTypes.has(offer.mimeType)) ?? evaluation.views[0])?.id;
         if (selectedView === undefined) {
           return {
             success: false,
@@ -1088,6 +1095,14 @@ export const createRuntimeAgentClients = (
               success: false,
               errorCode: rpcClientErrorCode.unknown,
               message: `Cannot capture ${rendering.artifact.mimeType}`,
+            };
+          }
+          // A field has no picture route until the image service learns one (WP-12).
+          if (artifact.mimeType === 'model/vnd.tau.field+json') {
+            return {
+              success: false,
+              errorCode: rpcClientErrorCode.unknown,
+              message: `Cannot capture ${artifact.mimeType}: this model draws as a GPU field in the viewer, and pictures of a field are not available yet.`,
             };
           }
           const provenance = rendering.sourceRevision === undefined ? {} : { sourceRevision: rendering.sourceRevision };

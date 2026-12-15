@@ -33,6 +33,7 @@ import type {
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import type { WorkerCodeLoadError } from '@taucad/ui-core/lib/worker-factory';
 import { workerReplacement, workerReplacementBound } from '#lib/worker-realm-recovery.js';
+import { defaultWorkbenchView } from '#lib/workbench-view.js';
 export type LatestRenderingOutcome = 'success' | 'failure' | undefined;
 
 type CadTag = 'cad-loading' | 'cad-runtime-error';
@@ -516,7 +517,7 @@ const renderModelActor = fromSafeAsync<void, RenderModelInput>(async ({ input, s
       if (!evaluation.success) {
         return;
       }
-      const offer = evaluation.views[0];
+      const offer = defaultWorkbenchView(evaluation.views);
       const content = interactiveViewContent({
         mimeType: offer?.mimeType,
         kernelId,

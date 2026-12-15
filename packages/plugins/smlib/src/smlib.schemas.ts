@@ -26,7 +26,7 @@ export const smlibOptionsSchema = z.object({
 });
 
 /**
- * SMLib render option schema: `tessellation` is a quality preset (default `medium`) or explicit
+ * SMLib render option schema: `tessellation` is a quality preset (default `high`) or explicit
  * tolerances in millimetres and degrees, never both.
  * @public
  */

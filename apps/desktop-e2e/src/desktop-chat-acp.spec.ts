@@ -900,7 +900,7 @@ test.skipIf(!codexAvailable || turbojetSourcePath === undefined)(
 );
 
 test.skipIf(!codexAvailable || !packaged || process.env['TAU_E2E_ACP_KINEMATICS'] !== 'true')(
-  'animates a Codex GPT-5.6-Sol hinged model in the packaged Kinematics pane',
+  'animates a Codex GPT-5.6-Sol hinged model in the packaged Motion pane',
   async () => {
     const account = tauTestAccount('acp-kinematics');
     seededEmail = account.email;
@@ -940,29 +940,27 @@ test.skipIf(!codexAvailable || !packaged || process.env['TAU_E2E_ACP_KINEMATICS'
       expect(readFileSync(sourcePath, 'utf8')).toMatch(/export\s+(?:async\s+)?(?:function|const)\s+mechanism\b/u);
 
       await page.keyboard.press('Control+m');
-      await expectVisible(page.getByTestId('kinematics-pane'), 60_000);
-      await expect
-        .poll(async () => page.locator('[data-testid^="kinematics-dof-"]').count(), { timeout: 60_000 })
-        .toBe(1);
+      await expectVisible(page.getByTestId('motion-pane'), 60_000);
+      await expect.poll(async () => page.locator('[data-testid^="motion-dof-"]').count(), { timeout: 60_000 }).toBe(1);
       const state = async () =>
         page.evaluate(() =>
           (
             globalThis as typeof globalThis & {
-              __TAU_KINEMATICS_TEST__?: {
+              __TAU_MOTION_TEST__?: {
                 getState(unitId: string): { revision: number; coordinates: Record<string, number> } | undefined;
               };
             }
-          ).__TAU_KINEMATICS_TEST__?.getState('file:main.ts'),
+          ).__TAU_MOTION_TEST__?.getState('file:main.ts'),
         );
       const lidMatrix = async () =>
         page.evaluate(() =>
           (
             globalThis as typeof globalThis & {
-              __TAU_KINEMATICS_TEST__?: {
+              __TAU_MOTION_TEST__?: {
                 getComponentWorldMatrix(unitId: string, componentId: string): number[] | undefined;
               };
             }
-          ).__TAU_KINEMATICS_TEST__?.getComponentWorldMatrix('file:main.ts', 'component:lid'),
+          ).__TAU_MOTION_TEST__?.getComponentWorldMatrix('file:main.ts', 'component:lid'),
         );
       await expect.poll(state, { timeout: 60_000 }).toBeDefined();
       const before = await state();
@@ -973,8 +971,8 @@ test.skipIf(!codexAvailable || !packaged || process.env['TAU_E2E_ACP_KINEMATICS'
       const clips = page.getByRole('option');
       await expect.poll(async () => clips.count()).toBeGreaterThan(1);
       await clips.first().click();
-      if ((await page.getByTestId('kinematics-play').count()) > 0) {
-        await page.getByTestId('kinematics-play').click();
+      if ((await page.getByTestId('motion-play').count()) > 0) {
+        await page.getByTestId('motion-play').click();
       }
       await expect
         .poll(

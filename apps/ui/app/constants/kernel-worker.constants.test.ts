@@ -57,6 +57,7 @@ describe('kernel-worker constants', () => {
       'replicad',
       'zoo',
       'tscircuit',
+      'wgsl',
     ]);
     for (const kernel of resolvedRuntime.kernels) {
       expect(typeof kernel.id).toBe('string');

@@ -140,8 +140,8 @@ export function useChatQuestions(chatId: ChatId, deliver: (text: string) => Prom
       const legacy = readQuestionsFile(textOf(legacyQuestionsContent));
       const current = readQuestionsFile(textOf(questionsContent));
       const mergedAsks = mergeQuestionHistory(legacy.file.asks, current.file.asks);
-      /* A migrated record repeats its legacy asks, so the larger count is the one the person is missing. */
-      const skippedAsks = Math.max(legacy.skippedAsks, current.skippedAsks);
+      /* A migrated record repeats its legacy asks, so an unreadable ask in both records counts once. */
+      const skippedAsks = new Set([...legacy.skippedAskKeys, ...current.skippedAskKeys]).size;
       return {
         asks: mergedAsks,
         answers: mergeAnswerHistory(

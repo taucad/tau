@@ -557,7 +557,7 @@ const panes = [
   'Parameters',
   'Files',
   'Model tree',
-  'Kinematics',
+  'Motion',
   'History',
   'Share',
   'Export',

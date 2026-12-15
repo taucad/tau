@@ -9,6 +9,8 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { Button } from '@taucad/ui/components/button';
 import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
 import { ThumbsDown, ThumbsUp } from 'lucide-react';
+import { initialChatProjection, reduceChatProjection } from '#machines/chat-projection.logic.js';
+import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import { buildTurnGroups } from '#routes/w.$workspace.$project/chat-turn-groups.js';
 import { measureTurnRhythm } from '#routes/w.$workspace.$project/chat-turn-rhythm.probe.js';
 import type * as revisionMarker from '#routes/w.$workspace.$project/chat-revision-marker.js';
@@ -25,6 +27,7 @@ type ChatStatus = 'ready' | 'streaming';
 const chat = vi.hoisted(() => ({
   messages: [] as MyUIMessage[],
   status: 'ready' as ChatStatus,
+  projection: undefined as unknown,
 }));
 
 const chatState = () => ({
@@ -36,6 +39,7 @@ const chatState = () => ({
   status: chat.status,
   departingMessageId: undefined,
   hostWait: undefined,
+  projection: chat.projection,
 });
 
 vi.mock('#hooks/use-chat.js', () => ({
@@ -125,7 +129,6 @@ vi.mock('#routes/w.$workspace.$project/chat-revision-marker.js', async (importOr
       ) : undefined,
   };
 });
-vi.mock('#routes/w.$workspace.$project/chat-turn-ending.js', () => ({ ChatTurnEnding: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-error.js', () => ({
   ChatError: () => null,
   selectVisibleChatError: () => undefined,
@@ -266,6 +269,7 @@ const settle = async (): Promise<void> => {
 afterEach(async () => {
   cleanup();
   saved.clear();
+  chat.projection = undefined;
   await emulateTouch(false);
 });
 
@@ -306,6 +310,125 @@ describe('Chat turn rhythm', () => {
       }
       /* On a phone the Tasks sheet holds the latest task list, so the answer that is only that list draws nothing. */
       expect(frame.querySelectorAll('[data-slot="chat-message"]')).toHaveLength(layout.isMobile ? 7 : 8);
+    });
+  }
+});
+
+/** The chat's log for turn `u1`: admitted, running, then ended `terminal`. */
+const endTurn = (terminal: 'completed' | 'cancelled' | 'failed'): void => {
+  const rows = [
+    lifecycleRow(0, 'admitted'),
+    logRow(1, { type: 'message.appended', message: { id: 'u1', role: 'user', content: 'Blend the rib' } }),
+    lifecycleRow(2, 'running'),
+    lifecycleRow(3, terminal),
+  ];
+  chat.projection = reduceChatProjection(initialChatProjection, {
+    type: 'batch',
+    answer: { status: 'batch', cursor: 0, nextCursor: rows.length, endCursor: rows.length, events: rows },
+  }).state;
+};
+
+describe('A turn that did not complete', () => {
+  const stoppedTurn = (): MyUIMessage[] => [
+    request('u1', 'Blend the rib into the head.', 3 * minute),
+    answer(
+      'a1',
+      [
+        text('I’ll replace the ball joint with one smooth curve into the cone.'),
+        readFile('r1', 'main.ts'),
+        command('c1', 'pnpm build'),
+      ],
+      { ago: 3 * minute },
+    ),
+  ];
+
+  it('folds a completed turn under its "Worked for" line', async () => {
+    endTurn('completed');
+    mount(stoppedTurn(), { status: 'ready', width: 440, isMobile: false });
+    await settle();
+    expect(screen.getByText(/^Worked for/u)).toBeVisible();
+  });
+
+  it.each(['cancelled', 'failed'] as const)(
+    'never folds a %s turn: its words and steps stay in view, with no "Worked for" line',
+    async (terminal) => {
+      endTurn(terminal);
+      mount(stoppedTurn(), { status: 'ready', width: 440, isMobile: false });
+      await settle();
+      expect(screen.queryByText(/^Worked for/u)).toBeNull();
+      expect(screen.getByText('I’ll replace the ball joint with one smooth curve into the cone.')).toBeVisible();
+      expect(screen.queryByText(/stopped before it finished/u)).toBeNull();
+    },
+  );
+});
+
+/** A small solid image, as a capture returns one. */
+const pixel = (hue: number): string => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = 32;
+  const context = canvas.getContext('2d')!;
+  context.fillStyle = `hsl(${String(hue)} 60% 40%)`;
+  context.fillRect(0, 0, 32, 32);
+  return canvas.toDataURL('image/png');
+};
+const capture = (id: string, count: number): MyMessagePart =>
+  ({
+    type: 'tool-screenshot',
+    toolCallId: id,
+    state: 'output-available',
+    input: { angles: ['front'], targetFile: 'main.ts' },
+    output: {
+      images: Array.from({ length: count }, (_, index) => ({
+        view: '3d',
+        angle: 'front',
+        dataUrl: pixel(index * 50),
+      })),
+    },
+  }) as unknown as MyMessagePart;
+
+describe('The "Worked for" line at any width', () => {
+  for (const width of [440, 320, 260, 220, 180]) {
+    it(`never lets its words run under its previews (${String(width)}px)`, async () => {
+      await page.viewport(1024, 768);
+      endTurn('completed');
+      const frame = mount(
+        [
+          request('u1', 'What kind of electric drill do you want?', 3 * minute),
+          answer(
+            'a1',
+            [
+              text('Sketching the drill.'),
+              readFile('r1', 'main.ts'),
+              command('c1', 'pnpm geospec run'),
+              capture('s1', 6),
+              text('Here are two takes on the drill.'),
+            ],
+            { ago: 3 * minute },
+          ),
+        ],
+        { status: 'ready', width, isMobile: false },
+      );
+      await settle();
+      const line = frame.querySelector<HTMLElement>('[data-slot="worked-fold"] button')!;
+      expect(line).toHaveAccessibleName(/^Worked for 1m 4s · /u);
+      const box = line.getBoundingClientRect();
+      const label = line.querySelector<HTMLElement>('[data-slot="activity-line-label"]')!.getBoundingClientRect();
+      const trailing = line.querySelector<HTMLElement>('[data-slot="activity-line-trailing"]');
+      /* Every part of the line paints inside it, and the words end before the previews begin. */
+      for (const child of line.children) {
+        const rect = child.getBoundingClientRect();
+        const name = child instanceof HTMLElement ? (child.dataset['slot'] ?? child.tagName) : child.tagName;
+        if (rect.width > 0) {
+          expect.soft(rect.right, name).toBeLessThanOrEqual(box.right + 1);
+        }
+      }
+      if (trailing !== null && trailing.getBoundingClientRect().width > 0) {
+        expect(label.right).toBeLessThanOrEqual(trailing.getBoundingClientRect().left);
+      }
+      /* The words are never squeezed out: the previews give way first. */
+      expect(label.width).toBeGreaterThan(40);
+      await page.screenshot({ element: line, path: `${evidence}/worked-for-${String(width)}.png` });
     });
   }
 });

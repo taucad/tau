@@ -310,15 +310,19 @@ const reportablePathKey = (key: PropertyKey): string | number => {
   return typeof key === 'string' && pathKeyPattern.test(key) ? key : '*';
 };
 
-/** An issue's code and path keys, each only when it looks like a code or a key. */
-const reportableIssue = (issue: ToolPartIssue): Readonly<{ code: string; path: Array<string | number> }> => ({
-  code: codePattern.test(issue.code) ? issue.code : 'unknown',
-  path: issue.path.slice(0, pathDepthLimit).map((key) => reportablePathKey(key)),
-});
+/**
+ * An issue as one string, `code@key.key`: its code and path keys, each only when it looks like a code or a key. A
+ * string, because Sentry normalizes context three levels deep and an issue object at the fourth arrives as `[Object]`.
+ */
+const reportableIssue = (issue: ToolPartIssue): string => {
+  const code = codePattern.test(issue.code) ? issue.code : 'unknown';
+  const path = issue.path.slice(0, pathDepthLimit).map((key) => String(reportablePathKey(key)));
+  return path.length === 0 ? code : `${code}@${path.join('.')}`;
+};
 
 /**
  * Report a tool part the gate demoted, once per part identity: as `chat.tool_part_unreadable` at `warning`, grouped
- * by tool, state and reason, with the schema issues' codes and path keys only.
+ * by tool, state and reason, with the schema issues' codes and path keys only, each as `code@key.key`.
  *
  * @param context - The part, the reason and the schema issues.
  * @returns What `reportUiError` returns.

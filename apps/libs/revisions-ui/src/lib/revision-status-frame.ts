@@ -82,6 +82,15 @@ const idOf = <Kind>(
   return parsed.data;
 };
 
+/** The publish facet of a frame that carries none: idle, with no versions. */
+const noPublish: RevisionStatusProjection['publish'] = {
+  phase: 'idle',
+  tags: [],
+  publicationId: undefined,
+  shareUrl: undefined,
+  error: undefined,
+};
+
 /**
  * Give a status frame's ids their kinds, one field and one row at a time (ID3): a checkout id, branch name or revision
  * id its kind refuses reads as none, a conflict row or a version whose revision id is refused is set aside, and each
@@ -93,6 +102,9 @@ const idOf = <Kind>(
  */
 export const parseRevisionStatusFrame = (frame: RevisionStatusFrame): RevisionStatusProjection => {
   const { checkoutId, liveCheckoutId, waiting, headRevisionId, branches, conflicts, publish, ...rest } = frame;
+  const publishFacet = publish as RevisionStatusFrame['publish'] | undefined;
+  /* A frame that carries a publish facet carries its versions too, but one from an older host may not. */
+  const versions: RevisionStatusFrame['publish']['tags'] | undefined = publishFacet?.tags;
   const waitingBranch =
     waiting?.branch === undefined ? undefined : idOf(revisionBranchNameSchema, waiting.branch, 'waiting branch');
   return {
@@ -124,9 +136,10 @@ export const parseRevisionStatusFrame = (frame: RevisionStatusFrame): RevisionSt
         const revisionId = idOf(revisionIdSchema, conflict.revisionId, 'conflict revision id');
         return revisionId === undefined ? [] : [{ ...conflict, revisionId }];
       }) ?? [],
+    /* Likewise a frame with no publish facet, or none of its versions, reads as an idle one with no versions. */
     publish: {
-      ...publish,
-      tags: publish.tags.flatMap((tag) => {
+      ...(publishFacet ?? noPublish),
+      tags: (versions ?? []).flatMap((tag) => {
         const revisionId = idOf(revisionIdSchema, tag.revisionId, `version ${tag.name} revision id`);
         return revisionId === undefined ? [] : [{ ...tag, revisionId }];
       }),

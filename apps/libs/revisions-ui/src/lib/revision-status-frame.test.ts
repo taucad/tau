@@ -138,6 +138,24 @@ describe('parseRevisionStatusFrame (ID3)', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
+  /* A frame is validated only for the project it names: one with no publish facet reads as an idle one with no versions. */
+  it('reads a frame with no publish facet, or one with no versions, as having none', () => {
+    const { publish: _publish, ...withoutPublish } = frame();
+    const good = frame();
+    const { tags: _tags, ...withoutTags } = good.publish;
+
+    expect(parseRevisionStatusFrame(withoutPublish as RevisionStatusFrame).publish).toStrictEqual({
+      phase: 'idle',
+      tags: [],
+      publicationId: undefined,
+      shareUrl: undefined,
+      error: undefined,
+    });
+    expect(
+      parseRevisionStatusFrame(frame({ publish: withoutTags as RevisionStatusFrame['publish'] })).publish.tags,
+    ).toStrictEqual([]);
+  });
+
   it('warns once for a refused value every frame repeats, and again for another', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 

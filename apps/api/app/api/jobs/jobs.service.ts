@@ -1,15 +1,27 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import { and, asc, desc, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import type {
+  DurableStreamId,
+  JobArtifactId,
   JobArtifactManifest,
+  JobAttemptId,
   JobCapabilityValue,
   JobDefinition,
+  JobId,
   JobProgress,
   JobProviderExecutionOutcome,
+  JobRunnerId,
 } from '@taucad/jobs';
-import { digestJobDefinition, matchJobCapabilities } from '@taucad/jobs';
-import { idPrefix } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
+import {
+  digestJobDefinition,
+  durableStreamIdSchema,
+  generateDurableEventId,
+  generateDurableStreamId,
+  generateJobId,
+  jobIdSchema,
+  matchJobCapabilities,
+} from '@taucad/jobs';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type { DatabaseType } from '@taucad/api-database';
 import { DatabaseService } from '@taucad/api-database';
 import { ObjectStorageService } from '@taucad/api-object-storage';
@@ -43,7 +55,7 @@ type AttemptTransactionOutcome = {
 export type JobDispatchClaim = {
   readonly dispatchAttempt: number;
   readonly ownerId: string;
-  readonly jobId: string;
+  readonly jobId: JobId;
   readonly idempotencyKey: string;
   readonly definitionDigest: `sha256:${string}`;
   readonly definition: JobDefinition;
@@ -54,10 +66,10 @@ export type JobAttemptMutationOutcome =
   | { readonly accepted: false; readonly reason: string };
 
 type AttemptIdentity = {
-  readonly jobId: string;
-  readonly attemptId: string;
+  readonly jobId: JobId;
+  readonly attemptId: JobAttemptId;
   readonly attempt: number;
-  readonly runnerId: string;
+  readonly runnerId: JobRunnerId;
 };
 
 const terminalJobStates = new Set(['completed', 'failed', 'cancelled']);
@@ -88,6 +100,8 @@ const jobSnapshot = (row: JobRow, current: Record<string, unknown> = {}): Record
 
 @Injectable()
 export class JobsService {
+  readonly #logger = new Logger(JobsService.name);
+
   public constructor(
     private readonly databaseService: DatabaseService,
     private readonly durableEvents: DurableEventsService,
@@ -96,7 +110,7 @@ export class JobsService {
 
   public async submit(input: {
     readonly ownerId: string;
-    readonly projectId: string;
+    readonly projectId: ProjectId;
     readonly idempotencyKey: string;
     readonly definitionDigest: `sha256:${string}`;
     readonly definition: JobDefinition;
@@ -106,9 +120,9 @@ export class JobsService {
       throw new BadRequestException({ code: 'JOB_DEFINITION_DIGEST_MISMATCH', expectedDigest: actualDigest });
     }
 
-    const jobId = generatePrefixedId(idPrefix.job);
-    const streamId = generatePrefixedId(idPrefix.stream);
-    const eventId = generatePrefixedId(idPrefix.event);
+    const jobId = generateJobId();
+    const streamId = generateDurableStreamId();
+    const eventId = generateDurableEventId();
     const occurredAt = new Date();
     const transactionOutcome: AdmissionTransactionOutcome = await this.databaseService.database.transaction(
       async (transaction) => {
@@ -224,7 +238,7 @@ export class JobsService {
 
   public async get(input: {
     readonly ownerId: string;
-    readonly jobId: string;
+    readonly jobId: JobId;
   }): Promise<Record<string, unknown> | undefined> {
     const rows = await this.databaseService.database
       .select({ snapshot: durableStream.snapshot })
@@ -238,8 +252,8 @@ export class JobsService {
 
   public async getArtifact(input: {
     readonly ownerId: string;
-    readonly jobId: string;
-    readonly artifactId: string;
+    readonly jobId: JobId;
+    readonly artifactId: JobArtifactId;
   }): Promise<
     | {
         readonly digest: string;
@@ -272,7 +286,7 @@ export class JobsService {
 
   public async registerRunner(input: {
     readonly ownerId: string;
-    readonly runnerId: string;
+    readonly runnerId: JobRunnerId;
     readonly capabilities: Readonly<Record<string, JobCapabilityValue>>;
     readonly slots: number;
   }): Promise<{ readonly accepted: true } | { readonly accepted: false; readonly reason: string }> {
@@ -321,7 +335,7 @@ export class JobsService {
 
   public async heartbeatRunner(input: {
     readonly ownerId: string;
-    readonly runnerId: string;
+    readonly runnerId: JobRunnerId;
   }): Promise<{ readonly accepted: true } | { readonly accepted: false; readonly reason: string }> {
     const rows = await this.databaseService.database
       .update(jobRunner)
@@ -338,14 +352,17 @@ export class JobsService {
     return rows.length === 1 ? { accepted: true } : { accepted: false, reason: 'runner-not-active' };
   }
 
-  public async drainRunner(input: { readonly ownerId: string; readonly runnerId: string }): Promise<void> {
+  public async drainRunner(input: { readonly ownerId: string; readonly runnerId: JobRunnerId }): Promise<void> {
     await this.databaseService.database
       .update(jobRunner)
       .set({ drainingAt: new Date() })
       .where(and(eq(jobRunner.id, input.runnerId), eq(jobRunner.ownerId, input.ownerId)));
   }
 
-  public async isRunnerAuthorized(input: { readonly ownerId: string; readonly runnerId: string }): Promise<boolean> {
+  public async isRunnerAuthorized(input: {
+    readonly ownerId: string;
+    readonly runnerId: JobRunnerId;
+  }): Promise<boolean> {
     const heartbeatAfter = new Date(Date.now() - runnerHeartbeatLifetime);
     const rows = await this.databaseService.database
       .select({ id: jobRunner.id })
@@ -372,7 +389,7 @@ export class JobsService {
 
   public async requestCancellation(input: {
     readonly ownerId: string;
-    readonly jobId: string;
+    readonly jobId: JobId;
     readonly reason: string;
   }): Promise<'accepted' | 'not-found' | 'terminal'> {
     const result: CancellationTransactionOutcome = await this.databaseService.database.transaction(
@@ -444,10 +461,16 @@ export class JobsService {
         .update(jobDispatchOutbox)
         .set({ attempts: dispatchAttempt, claimedUntil })
         .where(eq(jobDispatchOutbox.jobId, row.job.id));
+      const jobId = jobIdSchema.safeParse(row.job.id);
+      if (!jobId.success) {
+        // Set aside alone: the claim holds the row for one claim duration, so other jobs dispatch meanwhile.
+        this.#logger.warn({ jobId: row.job.id }, 'Set aside a queued job whose stored id does not parse');
+        return undefined;
+      }
       return {
         dispatchAttempt,
         ownerId: row.job.ownerId,
-        jobId: row.job.id,
+        jobId: jobId.data,
         idempotencyKey: row.job.idempotencyKey,
         definitionDigest: row.job.definitionHash as `sha256:${string}`,
         definition: row.job.definition as JobDefinition,
@@ -529,9 +552,7 @@ export class JobsService {
     }
   }
 
-  public async claimCancellation(): Promise<
-    { readonly jobId: string; readonly orchestratorRunId: string } | undefined
-  > {
+  public async claimCancellation(): Promise<{ readonly jobId: JobId; readonly orchestratorRunId: string } | undefined> {
     const retryBefore = new Date(Date.now() - 30_000);
     return this.databaseService.database.transaction(async (transaction) => {
       const rows = await transaction
@@ -551,11 +572,17 @@ export class JobsService {
         return undefined;
       }
       await transaction.update(jobRun).set({ cancellationDispatchedAt: new Date() }).where(eq(jobRun.id, row.id));
-      return { jobId: row.id, orchestratorRunId: row.orchestratorRunId };
+      const jobId = jobIdSchema.safeParse(row.id);
+      if (!jobId.success) {
+        // Set aside alone: the dispatch mark holds the row for one retry interval, so other cancellations proceed.
+        this.#logger.warn({ jobId: row.id }, 'Set aside a cancellation whose stored job id does not parse');
+        return undefined;
+      }
+      return { jobId: jobId.data, orchestratorRunId: row.orchestratorRunId };
     });
   }
 
-  public async releaseCancellation(jobId: string): Promise<void> {
+  public async releaseCancellation(jobId: JobId): Promise<void> {
     await this.databaseService.database
       .update(jobRun)
       .set({ cancellationDispatchedAt: null })
@@ -768,7 +795,8 @@ export class JobsService {
         slotCost: definition.slotCost,
         occupiedSlots: runner.usedSlots,
         runner: {
-          runnerId: runner.id,
+          // The row was selected by this runner's id.
+          runnerId: input.runnerId,
           capabilities: runner.capabilities as Readonly<Record<string, JobCapabilityValue>>,
           slots: runner.totalSlots,
         },
@@ -1037,7 +1065,7 @@ export class JobsService {
 
   private async loadLockedJob(
     transaction: DatabaseTransaction,
-    jobId: string,
+    jobId: JobRow['id'],
     ownerId?: string,
   ): Promise<{ readonly job: JobRow; readonly stream: StreamRow } | undefined> {
     const predicate = ownerId ? and(eq(jobRun.id, jobId), eq(jobRun.ownerId, ownerId)) : eq(jobRun.id, jobId);
@@ -1049,7 +1077,7 @@ export class JobsService {
     return { job, stream: await this.loadStream(transaction, job.streamId) };
   }
 
-  private async loadStream(transaction: DatabaseTransaction, streamId: string): Promise<StreamRow> {
+  private async loadStream(transaction: DatabaseTransaction, streamId: StreamRow['id']): Promise<StreamRow> {
     const streams = await transaction
       .select()
       .from(durableStream)
@@ -1063,6 +1091,18 @@ export class JobsService {
     return stream;
   }
 
+  /**
+   * The id of a job's stream as its row stores it. Only the `str_` mint has written job streams; a row whose id does
+   * not parse refuses this one job's mutation, as a missing stream does, and nothing else.
+   */
+  private storedStreamId(stream: StreamRow): DurableStreamId {
+    const parsed = durableStreamIdSchema.safeParse(stream.id);
+    if (!parsed.success) {
+      throw new Error(`Durable stream ${stream.id} has a stored id that does not parse.`);
+    }
+    return parsed.data;
+  }
+
   private async appendLocked(
     transaction: DatabaseTransaction,
     input: {
@@ -1074,8 +1114,9 @@ export class JobsService {
       readonly snapshot: Record<string, unknown>;
     },
   ): Promise<DurableStreamEvent> {
+    const streamId = this.storedStreamId(input.stream);
     const sequence = input.stream.nextSequence + 1;
-    const eventId = generatePrefixedId(idPrefix.event);
+    const eventId = generateDurableEventId();
     const occurredAt = new Date();
     await transaction.insert(durableStreamEvent).values({
       streamId: input.stream.id,
@@ -1091,7 +1132,7 @@ export class JobsService {
       .set({ nextSequence: sequence, snapshotSequence: sequence, snapshot: input.snapshot, updatedAt: occurredAt })
       .where(eq(durableStream.id, input.stream.id));
     return {
-      streamId: input.stream.id,
+      streamId,
       sequence,
       eventId,
       ...(input.attempt === undefined ? {} : { attempt: input.attempt }),

@@ -3,8 +3,8 @@ import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { and, asc, desc, eq, gt, lte, ne } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import { Topic } from '@taucad/events';
-import { idPrefix } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { durableEventIdSchema, durableStreamIdSchema, generateDurableEventId } from '@taucad/jobs';
+import type { DurableStreamId } from '@taucad/jobs';
 import type { DatabaseType } from '@taucad/api-database';
 import { DatabaseService } from '@taucad/api-database';
 import { durableStream, durableStreamEvent } from '@taucad/api-database/schema';
@@ -26,14 +26,16 @@ import {
   revisionStreamProjectId,
 } from '#api/durable-events/durable-events.types.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 const durableEventChannel = 'tau:durable-events:v1';
 /** Snapshot-complete streams retain this many replayable events after compaction. */
 const retainedTailEventLimit = 1000;
 type DatabaseTransaction = Parameters<Parameters<DatabaseType['transaction']>[0]>[0];
+type StreamRow = typeof durableStream.$inferSelect;
 
 type CreateStreamInput = {
-  readonly streamId: string;
+  readonly streamId: DurableStreamId;
   readonly ownerId: string;
   readonly kind: DurableStreamKind;
   readonly subjectId: string;
@@ -41,7 +43,7 @@ type CreateStreamInput = {
 };
 
 type AppendEventInput = {
-  readonly streamId: string;
+  readonly streamId: DurableStreamId;
   readonly ownerId: string;
   readonly expectedSequence?: number;
   readonly attempt?: number;
@@ -51,7 +53,7 @@ type AppendEventInput = {
 };
 
 type ReadEventsInput = {
-  readonly streamId: string;
+  readonly streamId: DurableStreamId;
   readonly ownerId: string;
   readonly afterSequence: number;
   readonly limit?: number;
@@ -74,7 +76,7 @@ type WaitForCallerEventsInput = Omit<WaitForEventsInput, 'ownerId'> & {
 @Injectable()
 export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
   readonly #logger = new Logger(DurableEventsService.name);
-  readonly #topics = new Map<string, Topic<DurableStreamEvent>>();
+  readonly #topics = new Map<DurableStreamId, Topic<DurableStreamEvent>>();
   #subscriber: Redis | undefined;
 
   public constructor(
@@ -138,7 +140,7 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
 
     const inserted = rows[0];
     if (inserted) {
-      return this.toSnapshot(inserted);
+      return this.toSnapshot(inserted, input.streamId);
     }
     const existingRows = await this.databaseService.database
       .select()
@@ -150,13 +152,18 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
     if (!row || row.ownerId !== input.ownerId) {
       throw new Error(`Durable stream subject "${input.subjectId}" is already owned by another account.`);
     }
+    // The subject's stream was created earlier, under the id stored then.
+    const storedId = durableStreamIdSchema.safeParse(row.id);
+    if (!storedId.success) {
+      throw new Error(`Durable stream subject "${input.subjectId}" has a stored stream id that does not parse.`);
+    }
 
-    return this.toSnapshot(row);
+    return this.toSnapshot(row, storedId.data);
   }
 
   public async append(input: AppendEventInput): Promise<DurableAppendOutcome> {
     const occurredAt = new Date();
-    const eventId = generatePrefixedId(idPrefix.event);
+    const eventId = generateDurableEventId();
     const outcome = await this.databaseService.database.transaction(async (transaction) => {
       const lockedRows = await transaction
         .select()
@@ -285,16 +292,30 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
 
         return {
           found: true,
-          snapshot: this.toSnapshot(row),
-          events: rows.map((event) => ({
-            streamId: event.streamId,
-            sequence: event.sequence,
-            eventId: event.eventId,
-            ...(event.attempt === null ? {} : { attempt: event.attempt }),
-            type: event.type,
-            occurredAt: event.occurredAt.toISOString(),
-            payload: event.payload,
-          })),
+          // Both rows were selected by this stream's id, so they carry the id the caller parsed.
+          snapshot: this.toSnapshot(row, input.streamId),
+          events: rows.flatMap((event) => {
+            const eventId = durableEventIdSchema.safeParse(event.eventId);
+            if (!eventId.success) {
+              // Only the evt_ mint has ever written events; a row that does not parse is set aside alone.
+              this.#logger.warn(
+                { streamId: input.streamId, sequence: event.sequence },
+                'Set aside a durable event whose stored id does not parse',
+              );
+              return [];
+            }
+            return [
+              {
+                streamId: input.streamId,
+                sequence: event.sequence,
+                eventId: eventId.data,
+                ...(event.attempt === null ? {} : { attempt: event.attempt }),
+                type: event.type,
+                occurredAt: event.occurredAt.toISOString(),
+                payload: event.payload,
+              },
+            ];
+          }),
           ...(truncatedBeforeSequence === undefined ? {} : { truncatedBeforeSequence }),
           nextSequence: row.nextSequence,
         };
@@ -313,7 +334,7 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
    * @returns The appended event.
    */
   public async appendRevision(
-    input: RevisionCommittedPayload & { readonly projectId: string; readonly ownerId: string },
+    input: RevisionCommittedPayload & { readonly projectId: ProjectId; readonly ownerId: string },
   ): Promise<DurableAppendOutcome> {
     const payload: RevisionCommittedPayload = { generation: input.generation, refs: input.refs, heads: input.heads };
     const entry = {
@@ -418,7 +439,7 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
    * @param projectId - The project.
    * @param ownerId - Its current owner, from `ProjectAccessService`.
    */
-  private async ensureRevisionStream(projectId: string, ownerId: string): Promise<void> {
+  private async ensureRevisionStream(projectId: ProjectId, ownerId: string): Promise<void> {
     await this.databaseService.database
       .insert(durableStream)
       .values({
@@ -435,7 +456,7 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
       });
   }
 
-  private subscribe(streamId: string, onEvent: (event: DurableStreamEvent) => void): () => void {
+  private subscribe(streamId: DurableStreamId, onEvent: (event: DurableStreamEvent) => void): () => void {
     let topic = this.#topics.get(streamId);
     if (!topic) {
       topic = new Topic<DurableStreamEvent>({ name: `durable-events[${streamId}]` });
@@ -451,7 +472,7 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  private async compactSnapshotCompleteStream(streamId: string): Promise<void> {
+  private async compactSnapshotCompleteStream(streamId: DurableStreamId): Promise<void> {
     await this.databaseService.database.transaction(async (transaction) => {
       const rows = await transaction
         .select({ id: durableStream.id, nextSequence: durableStream.nextSequence })
@@ -467,7 +488,11 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private async compactLocked(transaction: DatabaseTransaction, streamId: string, nextSequence: number): Promise<void> {
+  private async compactLocked(
+    transaction: DatabaseTransaction,
+    streamId: StreamRow['id'],
+    nextSequence: number,
+  ): Promise<void> {
     const compactThrough = nextSequence - retainedTailEventLimit;
     if (compactThrough < 1) {
       return;
@@ -477,9 +502,9 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
       .where(and(eq(durableStreamEvent.streamId, streamId), lte(durableStreamEvent.sequence, compactThrough)));
   }
 
-  private toSnapshot(row: typeof durableStream.$inferSelect): DurableStreamSnapshot {
+  private toSnapshot(row: StreamRow, streamId: DurableStreamId): DurableStreamSnapshot {
     return {
-      streamId: row.id,
+      streamId,
       kind: row.kind as DurableStreamKind,
       subjectId: row.subjectId,
       sequence: row.snapshotSequence,

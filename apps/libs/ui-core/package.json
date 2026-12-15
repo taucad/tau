@@ -138,6 +138,8 @@
     "@taucad/events": "workspace:*",
     "@taucad/filesystem": "workspace:*",
     "@taucad/fs-client": "workspace:*",
+    "@taucad/ids": "workspace:*",
+    "@taucad/jobs": "workspace:*",
     "@taucad/kinematics": "workspace:*",
     "@taucad/parameters": "workspace:*",
     "@taucad/project-core": "workspace:*",

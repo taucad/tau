@@ -1,4 +1,14 @@
 import { z } from 'zod';
+import { sha256DigestFormat } from '@taucad/ids';
+import {
+  durableEventIdSchema,
+  durableStreamIdSchema,
+  jobArtifactIdSchema,
+  jobAttemptIdSchema,
+  jobIdSchema,
+  jobRunnerIdSchema,
+} from '@taucad/jobs';
+import type { DurableEventId } from '@taucad/jobs';
 
 export const jobStates = [
   'queued',
@@ -13,7 +23,7 @@ export const jobStates = [
 
 export type JobState = (typeof jobStates)[number];
 
-const sha256Schema = z.string().regex(/^sha256:[\da-f]{64}$/u);
+const sha256Schema = sha256DigestFormat({ noun: 'content digest' });
 const timestampSchema = z.iso.datetime();
 const nullableTimestampSchema = timestampSchema.nullable();
 const logicalPathSchema = z
@@ -66,7 +76,7 @@ const jobProgressSchema = z
 
 const jobArtifactSchema = z
   .object({
-    artifactId: z.string().min(1),
+    artifactId: jobArtifactIdSchema,
     digest: sha256Schema,
     size: z.number().int().nonnegative(),
     mediaType: z.string().min(1),
@@ -75,10 +85,10 @@ const jobArtifactSchema = z
     storageKey: z.string().min(1),
     provenance: z
       .object({
-        jobId: z.string().min(1),
-        attemptId: z.string().min(1),
+        jobId: jobIdSchema,
+        attemptId: jobAttemptIdSchema,
         attempt: z.number().int().positive(),
-        runnerId: z.string().min(1),
+        runnerId: jobRunnerIdSchema,
         providerId: z.string().min(1),
         providerVersion: z.string().min(1),
         inputDigest: sha256Schema,
@@ -97,16 +107,16 @@ const jobFailureSchema = z
 
 export const jobSnapshotSchema = z
   .object({
-    jobId: z.string().min(1),
+    jobId: jobIdSchema,
     projectId: z.string().min(1),
-    streamId: z.string().min(1),
+    streamId: durableStreamIdSchema,
     idempotencyKey: z.string().min(1),
     definitionDigest: sha256Schema,
     definition: jobDefinitionSchema,
     state: z.enum(jobStates),
     currentAttempt: z.number().int().nonnegative(),
     orchestratorRunId: z.string().min(1).nullable(),
-    runnerId: z.string().min(1).nullable(),
+    runnerId: jobRunnerIdSchema.nullable(),
     leaseUntil: nullableTimestampSchema,
     createdAt: timestampSchema,
     updatedAt: timestampSchema,
@@ -136,9 +146,9 @@ export const jobArtifactDownloadSchema = z
 
 const durableEventSchema = z
   .object({
-    streamId: z.string().min(1),
+    streamId: durableStreamIdSchema,
     sequence: z.number().int().positive(),
-    eventId: z.string().min(1),
+    eventId: durableEventIdSchema,
     attempt: z.number().int().positive().optional(),
     type: z.string().min(1),
     occurredAt: timestampSchema,
@@ -151,9 +161,10 @@ const durableReadSchema = z
     found: z.literal(true),
     snapshot: z
       .object({
-        streamId: z.string().min(1),
+        streamId: durableStreamIdSchema,
         kind: z.literal('job'),
-        subjectId: z.string().min(1),
+        // A job stream's subject is its job.
+        subjectId: jobIdSchema,
         sequence: z.number().int().nonnegative(),
         data: jobSnapshotSchema,
       })
@@ -166,7 +177,7 @@ const durableReadSchema = z
 
 export type DurableJobRead = z.infer<typeof durableReadSchema>;
 export type JobActivity = {
-  readonly eventId: string;
+  readonly eventId: DurableEventId;
   readonly sequence: number;
   readonly type: string;
   readonly occurredAt: string;
@@ -204,8 +215,23 @@ const parseOrThrow = <Output>(schema: z.ZodType<Output>, value: unknown, label: 
   return result.data;
 };
 
+/**
+ * Parses the API's job listing one job at a time: a stored job that does not parse is set aside alone, with a warning,
+ * and never hides the others.
+ *
+ * @param value - The listing as the API sent it.
+ * @returns Every job that parsed, in listing order.
+ * @throws {JobProjectionProtocolError} When the listing is not an array.
+ */
 export const parseJobList = (value: unknown): readonly JobSnapshot[] =>
-  parseOrThrow(z.array(jobSnapshotSchema), value, 'job list');
+  parseOrThrow(z.array(z.unknown()), value, 'job list').flatMap((entry, index) => {
+    const parsed = jobSnapshotSchema.safeParse(entry);
+    if (parsed.success) {
+      return [parsed.data];
+    }
+    console.warn(`Set aside job ${String(index)} of the job list: it does not parse.`, parsed.error);
+    return [];
+  });
 
 export const parseJobSnapshot = (value: unknown): JobSnapshot => parseOrThrow(jobSnapshotSchema, value, 'job snapshot');
 

@@ -2,19 +2,23 @@ import { describe, expect, it, vi } from 'vitest';
 import { mock, mockDeep } from 'vitest-mock-extended';
 import type { Redis } from 'ioredis';
 import { DurableEventsService } from '#api/durable-events/durable-events.service.js';
-import { revisionStreamId } from '#api/durable-events/durable-events.types.js';
 import type { DurableStreamReadOutcome } from '#api/durable-events/durable-events.types.js';
 import type { DatabaseService, DatabaseType } from '@taucad/api-database';
 import type { RedisService } from '@taucad/api-redis';
 import type { ProjectAccessService } from '@taucad/api-projects/collaboration/project-access.service';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { durableEventIdSchema, durableStreamIdSchema } from '@taucad/jobs';
+
+const testEventId = (seed: string) => durableEventIdSchema.parse(examplePrefixedId(idPrefix.event, seed));
 
 type DatabaseTransaction = Parameters<Parameters<DatabaseType['transaction']>[0]>[0];
 
 const emptyRead: DurableStreamReadOutcome = {
   found: true,
   snapshot: {
-    streamId: 'stream-1',
+    streamId: durableStreamIdSchema.parse('stream-1'),
     kind: 'job',
     subjectId: 'job-1',
     sequence: 0,
@@ -27,7 +31,7 @@ const emptyRead: DurableStreamReadOutcome = {
 const eventRead: DurableStreamReadOutcome = {
   found: true,
   snapshot: {
-    streamId: 'stream-1',
+    streamId: durableStreamIdSchema.parse('stream-1'),
     kind: 'job',
     subjectId: 'job-1',
     sequence: 1,
@@ -35,9 +39,9 @@ const eventRead: DurableStreamReadOutcome = {
   },
   events: [
     {
-      streamId: 'stream-1',
+      streamId: durableStreamIdSchema.parse('stream-1'),
       sequence: 1,
-      eventId: 'event-1',
+      eventId: testEventId('1'),
       type: 'job-started',
       occurredAt: '2026-08-28T00:00:00.000Z',
       payload: {},
@@ -69,7 +73,7 @@ describe('DurableEventsService', () => {
 
       await expect(
         service.waitForCallerEvents({
-          streamId: revisionStreamId(named),
+          streamId: durableStreamIdSchema.parse(`revision:${named}`),
           userId: 'user-1',
           afterSequence: 0,
           limit: 10,
@@ -106,9 +110,9 @@ describe('DurableEventsService', () => {
       committedNextSequence = 2;
       return [
         {
-          streamId: 'stream-1',
+          streamId: durableStreamIdSchema.parse('stream-1'),
           sequence: 1,
-          eventId: 'event-1',
+          eventId: testEventId('1'),
           attempt: 1,
           type: 'job.started',
           occurredAt: new Date('2026-08-28T00:00:00.000Z'),
@@ -130,7 +134,11 @@ describe('DurableEventsService', () => {
       return operation(transaction as unknown as DatabaseTransaction);
     });
 
-    const outcome = await service.read({ streamId: 'stream-1', ownerId: 'owner-1', afterSequence: 0 });
+    const outcome = await service.read({
+      streamId: durableStreamIdSchema.parse('stream-1'),
+      ownerId: 'owner-1',
+      afterSequence: 0,
+    });
 
     expect(committedNextSequence).toBe(2);
     expect(transactionConfig).toEqual({ isolationLevel: 'repeatable read', accessMode: 'read write' });
@@ -141,6 +149,60 @@ describe('DurableEventsService', () => {
       events: [{ sequence: 1, type: 'job.started' }],
       nextSequence: 1,
     });
+  });
+
+  it('sets aside, alone, a stored event whose id does not parse', async () => {
+    const { databaseService, service } = createService();
+    const streamRow = {
+      id: 'stream-1',
+      ownerId: 'owner-1',
+      kind: 'job',
+      subjectId: 'job-1',
+      nextSequence: 2,
+      snapshotSequence: 2,
+      snapshot: { state: 'running' },
+      createdAt: new Date('2026-08-28T00:00:00.000Z'),
+      updatedAt: new Date('2026-08-28T00:00:00.000Z'),
+    };
+    const eventRow = (sequence: number, eventId: string) => ({
+      streamId: 'stream-1',
+      sequence,
+      eventId,
+      attempt: null,
+      type: 'job.progress',
+      occurredAt: new Date('2026-08-28T00:00:00.000Z'),
+      payload: {},
+    });
+    const transaction = {
+      select: vi
+        .fn()
+        .mockReturnValueOnce({ from: () => ({ where: () => ({ limit: async () => [streamRow] }) }) })
+        .mockReturnValueOnce({
+          from: () => ({
+            where: () => ({
+              orderBy: () => ({ limit: async () => [eventRow(1, 'event-legacy'), eventRow(2, testEventId('2'))] }),
+            }),
+          }),
+        }),
+    };
+    databaseService.database.transaction.mockImplementation(async (operation) =>
+      operation(transaction as unknown as DatabaseTransaction),
+    );
+
+    const outcome = await service.read({
+      streamId: durableStreamIdSchema.parse('stream-1'),
+      ownerId: 'owner-1',
+      afterSequence: 0,
+      delivery: 'forward',
+    });
+
+    expect(outcome).toMatchObject({
+      found: true,
+      snapshot: { streamId: 'stream-1', sequence: 2 },
+      events: [{ sequence: 2, eventId: testEventId('2') }],
+      nextSequence: 2,
+    });
+    expect(outcome.found && outcome.events).toHaveLength(1);
   });
 
   it('does not request a PostgreSQL row lock from a forward read-only transaction', async () => {
@@ -177,7 +239,7 @@ describe('DurableEventsService', () => {
 
     await expect(
       service.read({
-        streamId: 'stream-1',
+        streamId: durableStreamIdSchema.parse('stream-1'),
         ownerId: 'owner-1',
         afterSequence: 0,
         delivery: 'forward',
@@ -220,9 +282,9 @@ describe('DurableEventsService', () => {
               orderBy: () => ({
                 limit: async () => [
                   {
-                    streamId: 'stream-1',
+                    streamId: durableStreamIdSchema.parse('stream-1'),
                     sequence: 1205,
-                    eventId: 'event-1205',
+                    eventId: testEventId('1205'),
                     attempt: 1,
                     type: 'job.progress',
                     occurredAt: new Date('2026-08-28T00:00:00.000Z'),
@@ -240,7 +302,7 @@ describe('DurableEventsService', () => {
     );
 
     const outcome = await service.read({
-      streamId: 'stream-1',
+      streamId: durableStreamIdSchema.parse('stream-1'),
       ownerId: 'owner-1',
       afterSequence: 0,
       limit: 1,
@@ -262,7 +324,7 @@ describe('DurableEventsService', () => {
 
     await expect(
       service.waitForEvents({
-        streamId: 'stream-1',
+        streamId: durableStreamIdSchema.parse('stream-1'),
         ownerId: 'owner-1',
         afterSequence: 0,
         longPollDuration: 25_000,
@@ -282,7 +344,7 @@ describe('DurableEventsService', () => {
         .mockResolvedValueOnce(eventRead);
 
       const outcome = service.waitForEvents({
-        streamId: 'stream-1',
+        streamId: durableStreamIdSchema.parse('stream-1'),
         ownerId: 'owner-1',
         afterSequence: 0,
         longPollDuration: 25,
@@ -304,7 +366,7 @@ describe('DurableEventsService', () => {
       .mockResolvedValueOnce(emptyRead)
       .mockResolvedValueOnce(emptyRead);
     const outcome = service.waitForEvents({
-      streamId: 'stream-1',
+      streamId: durableStreamIdSchema.parse('stream-1'),
       ownerId: 'owner-1',
       afterSequence: 0,
       longPollDuration: 25_000,
@@ -325,7 +387,12 @@ describe('DurableEventsService', () => {
     vi.spyOn(service, 'read').mockResolvedValue(emptyRead);
 
     await expect(
-      service.waitForEvents({ streamId: 'stream-1', ownerId: 'owner-1', afterSequence: 0, longPollDuration: 25_000 }),
+      service.waitForEvents({
+        streamId: durableStreamIdSchema.parse('stream-1'),
+        ownerId: 'owner-1',
+        afterSequence: 0,
+        longPollDuration: 25_000,
+      }),
     ).resolves.toEqual(emptyRead);
   });
 
@@ -353,7 +420,7 @@ describe('DurableEventsService', () => {
       const watchers = Promise.all(
         Array.from({ length: 100 }, async (_, index) =>
           service.waitForEvents({
-            streamId: `stream-${String(index)}`,
+            streamId: durableStreamIdSchema.parse(`stream-${String(index)}`),
             ownerId: 'owner-1',
             afterSequence: 0,
             longPollDuration: 25,

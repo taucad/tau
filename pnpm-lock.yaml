@@ -4769,6 +4769,12 @@ importers:
       '@taucad/fs-client':
         specifier: workspace:*
         version: link:../fs-client
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
+      '@taucad/jobs':
+        specifier: workspace:*
+        version: link:../../../packages/jobs
       '@taucad/kinematics':
         specifier: workspace:*
         version: link:../../../packages/kinematics
@@ -5319,6 +5325,9 @@ importers:
       '@taucad/image':
         specifier: workspace:*
         version: link:../../packages/plugins/image
+      '@taucad/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
       '@taucad/jscad':
         specifier: workspace:*
         version: link:../../packages/plugins/jscad

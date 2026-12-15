@@ -1,6 +1,16 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import {
+  durableEventIdSchema,
+  durableStreamIdSchema,
+  jobArtifactIdSchema,
+  jobAttemptIdSchema,
+  jobIdSchema,
+  jobRunnerIdSchema,
+} from '@taucad/jobs';
 import type { JobProjection, JobSnapshot } from '@taucad/ui-core/lib/jobs-projection';
 import type * as JobsHookModule from '#hooks/use-jobs.js';
 import { useJobs } from '#hooks/use-jobs.js';
@@ -27,9 +37,9 @@ const mocks = vi.hoisted(() => ({
 const digest = `sha256:${'a'.repeat(64)}`;
 const timestamp = '2026-08-28T00:00:00.000Z';
 const snapshot = (overrides: Partial<JobSnapshot> = {}): JobSnapshot => ({
-  jobId: 'job-1',
+  jobId: jobIdSchema.parse('job-1'),
   projectId: 'project-1',
-  streamId: 'stream-1',
+  streamId: durableStreamIdSchema.parse('stream-1'),
   idempotencyKey: 'job-key-1',
   definitionDigest: digest,
   definition: {
@@ -45,7 +55,7 @@ const snapshot = (overrides: Partial<JobSnapshot> = {}): JobSnapshot => ({
   state: 'running',
   currentAttempt: 2,
   orchestratorRunId: 'run-1',
-  runnerId: 'runner-1',
+  runnerId: jobRunnerIdSchema.parse('runner-1'),
   leaseUntil: timestamp,
   createdAt: timestamp,
   updatedAt: timestamp,
@@ -87,7 +97,7 @@ describe('Jobs workbench', () => {
     const artifactDigest = `sha256:${[...artifactHash].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`;
     mocks.readFile.mockResolvedValue(artifactBytes);
     const artifact = {
-      artifactId: 'artifact-1',
+      artifactId: jobArtifactIdSchema.parse('artifact-1'),
       digest: artifactDigest,
       size: 2048,
       mediaType: 'model/gltf-binary',
@@ -95,10 +105,10 @@ describe('Jobs workbench', () => {
       logicalPath: 'results/bracket.glb',
       storageKey: 'jobs/job-1/artifacts/bracket.glb',
       provenance: {
-        jobId: 'job-1',
-        attemptId: 'attempt-2',
+        jobId: jobIdSchema.parse('job-1'),
+        attemptId: jobAttemptIdSchema.parse('attempt-2'),
         attempt: 2,
-        runnerId: 'runner-1',
+        runnerId: jobRunnerIdSchema.parse('runner-1'),
         providerId: 'openfoam',
         providerVersion: 'v2406',
         inputDigest: digest,
@@ -112,7 +122,7 @@ describe('Jobs workbench', () => {
       }),
       activity: [
         {
-          eventId: 'event-2',
+          eventId: durableEventIdSchema.parse(examplePrefixedId(idPrefix.event, '2')),
           sequence: 2,
           type: 'job.progress',
           occurredAt: timestamp,
@@ -159,8 +169,8 @@ describe('Jobs workbench', () => {
     const jobs = states.map((state, index) =>
       projection({
         snapshot: snapshot({
-          jobId: `job-${index}`,
-          streamId: `stream-${index}`,
+          jobId: jobIdSchema.parse(`job-${index}`),
+          streamId: durableStreamIdSchema.parse(`stream-${index}`),
           state,
           ...(state === 'failed'
             ? { failure: { code: 'SOLVER_DIVERGED', message: 'Residual increased.', retryable: false } }
@@ -202,7 +212,7 @@ describe('Jobs workbench', () => {
       error: 'Snapshot refresh failed.',
       retry,
       cancel: vi.fn(async () => undefined),
-      cancellingJobIds: new Set(['job-1']),
+      cancellingJobIds: new Set([jobIdSchema.parse('job-1')]),
       cancellationErrors: { 'job-1': 'Cancellation request failed.' },
     });
     const populatedRender = render(<JobsPanelBody />);

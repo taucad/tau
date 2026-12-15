@@ -6,7 +6,14 @@ import type { PinoLogger } from 'nestjs-pino';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import type { JobArtifactManifest, JobDefinition } from '@taucad/jobs';
-import { digestJobDefinition } from '@taucad/jobs';
+import {
+  digestJobDefinition,
+  jobArtifactIdSchema,
+  jobAttemptIdSchema,
+  jobIdSchema,
+  jobRunnerIdSchema,
+} from '@taucad/jobs';
+import { generateProjectId } from '@taucad/project-core/project-id';
 import type { Environment } from '@taucad/api-core';
 import { durableStreamEvent, jobArtifact, user } from '@taucad/api-database/schema';
 import { DatabaseService } from '@taucad/api-database';
@@ -83,7 +90,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
   });
 
   it('atomically deduplicates admission, fences attempts, and publishes one ordered result', async () => {
-    const projectId = `project-${randomUUID()}`;
+    const projectId = generateProjectId();
     const idempotencyKey = randomUUID();
     const definition = createDefinition();
     const definitionDigest = await digestJobDefinition(definition);
@@ -103,11 +110,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
       }),
     ).rejects.toMatchObject({ response: { code: 'JOB_IDEMPOTENCY_CONFLICT' } });
 
-    const jobId = [...jobIds][0];
-    expect(jobId).toEqual(expect.any(String));
-    if (typeof jobId !== 'string') {
-      throw new TypeError('Job admission did not return a job ID.');
-    }
+    const jobId = jobIdSchema.parse([...jobIds][0]);
 
     const claims = await Promise.all(Array.from({ length: 8 }, async () => jobs.claimDispatch()));
     const claim = claims.find((candidate) => candidate !== undefined);
@@ -124,9 +127,9 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
     const identity = {
       ownerId,
       jobId,
-      attemptId: `attempt-${randomUUID()}`,
+      attemptId: jobAttemptIdSchema.parse(`attempt-${randomUUID()}`),
       attempt: 1,
-      runnerId: `runner-${randomUUID()}`,
+      runnerId: jobRunnerIdSchema.parse(`runner-${randomUUID()}`),
     };
     await expect(
       jobs.registerRunner({
@@ -143,7 +146,12 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
       accepted: true,
     });
     await expect(
-      jobs.startAttempt({ ...identity, runnerId: 'runner-conflict', workflowRunId, definitionDigest }),
+      jobs.startAttempt({
+        ...identity,
+        runnerId: jobRunnerIdSchema.parse('runner-conflict'),
+        workflowRunId,
+        definitionDigest,
+      }),
     ).resolves.toEqual({ accepted: false, reason: 'attempt-conflict' });
     await expect(
       jobs.reportProgress({
@@ -154,7 +162,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
 
     const artifactDigest = `sha256:${createHash('sha256').update('{}').digest('hex')}` as const;
     const artifact: JobArtifactManifest = {
-      artifactId: `artifact-${randomUUID()}`,
+      artifactId: jobArtifactIdSchema.parse(`artifact-${randomUUID()}`),
       digest: artifactDigest,
       size: 2,
       mediaType: 'application/json',
@@ -207,15 +215,12 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
     const definition = createDefinition();
     const submission = await jobs.submit({
       ownerId,
-      projectId: `project-${randomUUID()}`,
+      projectId: generateProjectId(),
       idempotencyKey: randomUUID(),
       definition,
       definitionDigest: await digestJobDefinition(definition),
     });
-    const { jobId } = submission.job;
-    if (typeof jobId !== 'string') {
-      throw new TypeError('Job admission did not return a job ID.');
-    }
+    const jobId = jobIdSchema.parse(submission.job['jobId']);
 
     await expect(jobs.requestCancellation({ ownerId, jobId, reason: 'integration-test' })).resolves.toBe('accepted');
     await expect(jobs.get({ ownerId, jobId })).resolves.toMatchObject({ state: 'cancelled' });

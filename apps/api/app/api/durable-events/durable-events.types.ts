@@ -1,13 +1,16 @@
 import { z } from 'zod';
+import { durableEventIdSchema, durableStreamIdSchema } from '@taucad/jobs';
+import type { DurableStreamId } from '@taucad/jobs';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 export const durableStreamKindSchema = z.enum(['job', 'revision']);
 
 export type DurableStreamKind = z.infer<typeof durableStreamKindSchema>;
 
 export const durableStreamEventSchema = z.object({
-  streamId: z.string().min(1),
+  streamId: durableStreamIdSchema,
   sequence: z.number().int().positive(),
-  eventId: z.string().min(1),
+  eventId: durableEventIdSchema,
   attempt: z.number().int().positive().optional(),
   type: z.string().min(1),
   occurredAt: z.iso.datetime(),
@@ -17,7 +20,7 @@ export const durableStreamEventSchema = z.object({
 export type DurableStreamEvent = z.infer<typeof durableStreamEventSchema>;
 
 export type DurableStreamSnapshot = {
-  readonly streamId: string;
+  readonly streamId: DurableStreamId;
   readonly kind: DurableStreamKind;
   readonly subjectId: string;
   readonly sequence: number;
@@ -51,7 +54,8 @@ const revisionStreamPrefix = 'revision:';
  * @param projectId - The project whose committed manifests the stream announces.
  * @returns The stream id to long-poll at `GET /v1/streams/:streamId/events`.
  */
-export const revisionStreamId = (projectId: string): string => `${revisionStreamPrefix}${projectId}`;
+export const revisionStreamId = (projectId: ProjectId): DurableStreamId =>
+  durableStreamIdSchema.parse(`${revisionStreamPrefix}${projectId}`);
 
 /**
  * The project a stream id names, when it is a `revision` stream.
@@ -59,7 +63,7 @@ export const revisionStreamId = (projectId: string): string => `${revisionStream
  * @param streamId - The id a caller asked for.
  * @returns The project id, or `undefined` for every other stream.
  */
-export const revisionStreamProjectId = (streamId: string): string | undefined =>
+export const revisionStreamProjectId = (streamId: DurableStreamId): string | undefined =>
   streamId.startsWith(revisionStreamPrefix) && streamId.length > revisionStreamPrefix.length
     ? streamId.slice(revisionStreamPrefix.length)
     : undefined;

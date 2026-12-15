@@ -1,9 +1,11 @@
 import { Readable } from 'node:stream';
 
-import { ConflictException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { HostsService } from '@taucad/api-hosts';
+import { jobAttemptIdSchema, jobIdSchema } from '@taucad/jobs';
+import { durableStreamIdPipe, jobArtifactIdPipe, jobIdPipe } from '#api/jobs/job-id-pipes.js';
 import { JobsController } from '#api/jobs/jobs.controller.js';
 import type { JobsService } from '#api/jobs/jobs.service.js';
 import type { WorkerActionPublishDto } from '#api/jobs/jobs.dto.js';
@@ -26,7 +28,7 @@ const harness = () => {
     hosts as unknown as HostsService,
     storage as ObjectStorageService,
   );
-  return { controller, jobs };
+  return { controller, hosts, jobs };
 };
 
 const submission = {
@@ -40,18 +42,20 @@ describe('JobsController paired-runner authorization', () => {
   it('overwrites a spoofed runner identity with the authenticated paired device', async () => {
     const { controller, jobs } = harness();
     const body = {
-      attemptId: 'attempt-1',
+      attemptId: jobAttemptIdSchema.parse('attempt-1'),
       attempt: 1,
       runnerId: 'attacker-controlled',
       progress: { phase: 'solve', completed: 1, total: 2, message: 'running' },
     };
 
-    await expect(controller.reportProgress('job-1', body, 'Bearer credential')).resolves.toEqual({ accepted: true });
+    await expect(controller.reportProgress(jobIdSchema.parse('job-1'), body, 'Bearer credential')).resolves.toEqual({
+      accepted: true,
+    });
     expect(jobs.reportProgress).toHaveBeenCalledWith({
       ownerId: 'owner-1',
       runnerId: 'device-authenticated',
-      jobId: 'job-1',
-      attemptId: 'attempt-1',
+      jobId: jobIdSchema.parse('job-1'),
+      attemptId: jobAttemptIdSchema.parse('attempt-1'),
       attempt: 1,
       progress: body.progress,
     });
@@ -71,8 +75,8 @@ describe('JobsController paired-runner authorization', () => {
     await expect(
       controller.createWorkerArtifactUpload(
         {
-          jobId: 'job-1',
-          attemptId: 'attempt-other',
+          jobId: jobIdSchema.parse('job-1'),
+          attemptId: jobAttemptIdSchema.parse('attempt-other'),
           attempt: 1,
           digest: `sha256:${'0'.repeat(64)}`,
           size: 1,
@@ -110,7 +114,7 @@ describe('JobsController paired-runner authorization', () => {
 
     await expect(
       controller.publishWorkerAction(
-        { jobId: 'job-1', attemptId: 'attempt-1', attempt: 1, record },
+        { jobId: jobIdSchema.parse('job-1'), attemptId: jobAttemptIdSchema.parse('attempt-1'), attempt: 1, record },
         'Bearer credential',
       ),
     ).resolves.toEqual({ status: 'published' });
@@ -131,8 +135,8 @@ describe('JobsController paired-runner authorization', () => {
     expect(jobs.isArtifactAttemptAuthorized).toHaveBeenCalledWith({
       ownerId: 'owner-1',
       runnerId: 'device-authenticated',
-      jobId: 'job-1',
-      attemptId: 'attempt-1',
+      jobId: jobIdSchema.parse('job-1'),
+      attemptId: jobAttemptIdSchema.parse('attempt-1'),
       attempt: 1,
     });
   });
@@ -156,8 +160,8 @@ describe('JobsController paired-runner authorization', () => {
     await expect(
       controller.publishWorkerAction(
         {
-          jobId: 'job-1',
-          attemptId: 'attempt-1',
+          jobId: jobIdSchema.parse('job-1'),
+          attemptId: jobAttemptIdSchema.parse('attempt-1'),
           attempt: 1,
           record: {
             schemaVersion: 1,
@@ -216,7 +220,12 @@ describe('JobsController paired-runner authorization', () => {
 
     await expect(
       controller.readWorkerAction(
-        { jobId: 'job-1', attemptId: 'attempt-2', attempt: 2, actionDigest },
+        {
+          jobId: jobIdSchema.parse('job-1'),
+          attemptId: jobAttemptIdSchema.parse('attempt-2'),
+          attempt: 2,
+          actionDigest,
+        },
         'Bearer credential',
       ),
     ).resolves.toEqual({ status: 'hit', record });
@@ -268,7 +277,12 @@ describe('JobsController paired-runner authorization', () => {
 
     await expect(
       controller.readWorkerAction(
-        { jobId: 'job-1', attemptId: 'attempt-2', attempt: 2, actionDigest },
+        {
+          jobId: jobIdSchema.parse('job-1'),
+          attemptId: jobAttemptIdSchema.parse('attempt-2'),
+          attempt: 2,
+          actionDigest,
+        },
         'Bearer credential',
       ),
     ).resolves.toEqual({ status: 'hit', record });
@@ -281,8 +295,8 @@ describe('JobsController paired-runner authorization', () => {
     await expect(
       controller.readWorkerAction(
         {
-          jobId: 'job-other',
-          attemptId: 'attempt-other',
+          jobId: jobIdSchema.parse('job-other'),
+          attemptId: jobAttemptIdSchema.parse('attempt-other'),
           attempt: 1,
           actionDigest: `sha256:${'e'.repeat(64)}`,
         },
@@ -307,5 +321,26 @@ describe('JobsController retired dispatch', () => {
       expect(error.getResponse()).toMatchObject({ code: 'JOB_DISPATCH_UNAVAILABLE' });
     }
     expect(jobs.submit).not.toHaveBeenCalled();
+  });
+});
+
+describe('JobsController path ids', () => {
+  it('answers an id no job, artifact or stream could have as an unknown one', () => {
+    for (const pipe of [jobIdPipe, jobArtifactIdPipe, durableStreamIdPipe]) {
+      expect(() => pipe.transform('')).toThrow(NotFoundException);
+    }
+    expect(() => jobIdPipe.transform('job/../other')).toThrow(NotFoundException);
+    expect(() => durableStreamIdPipe.transform('revision/x')).toThrow(NotFoundException);
+    expect(jobIdPipe.transform('job-1')).toBe('job-1');
+  });
+
+  it('refuses a paired device whose stored id is no runner id', async () => {
+    const { controller, hosts, jobs } = harness();
+    hosts.authenticateDevice.mockResolvedValueOnce({ id: '', ownerId: 'owner-1' });
+
+    await expect(controller.registerRunner({ capabilities: {}, slots: 1 }, 'Bearer credential')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(jobs.registerRunner).not.toHaveBeenCalled();
   });
 });

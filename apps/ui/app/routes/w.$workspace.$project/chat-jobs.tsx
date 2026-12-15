@@ -21,6 +21,7 @@ import { useProject } from '#hooks/use-project.js';
 import { useFileManager } from '#hooks/use-file-manager.js';
 import { fetchJobArtifact, useJobs } from '#hooks/use-jobs.js';
 import { digestBytes } from '@taucad/ui-core/utils/crypto.utils';
+import type { JobId } from '@taucad/jobs';
 import type { JobArtifact, JobProjection, JobState } from '@taucad/ui-core/lib/jobs-projection';
 import { isTerminalJobState } from '@taucad/ui-core/lib/jobs-projection';
 import { formatFileSize } from '#components/geometry/converter/converter-utils.js';
@@ -184,9 +185,9 @@ export const JobList = ({
   onCancel,
 }: {
   readonly jobs: readonly JobProjection[];
-  readonly cancellingJobIds: ReadonlySet<string>;
+  readonly cancellingJobIds: ReadonlySet<JobId>;
   readonly cancellationErrors: Readonly<Record<string, string>>;
-  readonly onCancel: (jobId: string) => Promise<void>;
+  readonly onCancel: (jobId: JobId) => Promise<void>;
 }): React.JSX.Element => (
   <ol aria-label='Jobs' className='flex list-none flex-col gap-2'>
     {jobs.map((job) => (
@@ -211,7 +212,7 @@ const JobCard = ({
   readonly job: JobProjection;
   readonly isCancelling: boolean;
   readonly cancellationError?: string;
-  readonly onCancel: (jobId: string) => Promise<void>;
+  readonly onCancel: (jobId: JobId) => Promise<void>;
 }): React.JSX.Element => {
   const { snapshot } = job;
   const state = statePresentation[snapshot.state];
@@ -372,7 +373,7 @@ const ArtifactManifestEntry = ({
   jobId,
   artifact,
 }: {
-  readonly jobId: string;
+  readonly jobId: JobId;
   readonly artifact: JobArtifact;
 }): React.JSX.Element => {
   const { editorRef } = useProject();

@@ -2099,6 +2099,18 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     expect(await root.compare(head!, 'main.scad', { against: 'checkout' })).toMatchObject({ change: 'unchanged' });
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.every((paths) => paths?.length === 1 && paths[0] === 'main.scad')).toBe(true);
+
+    /* A read naming a value that is not a revision id is refused as the host refuses it (ID3), before the store. */
+    asked.length = 0;
+    const refused = { code: 'INVALID_REVISION_REQUEST' };
+    await expect(root.compare('-not a revision', 'main.scad')).rejects.toMatchObject(refused);
+    await expect(root.compare(head!, 'main.scad', { from: 'a b' })).rejects.toMatchObject(refused);
+    await expect(root.diff('-not a revision')).rejects.toMatchObject(refused);
+    await expect(root.diff(head!, '')).rejects.toMatchObject(refused);
+    await expect(root.divergence(head!, 'a/b')).rejects.toMatchObject(refused);
+    await expect(root.divergence('-x', head!)).rejects.toMatchObject(refused);
+    await expect(root.tag({ name: 'v1', revisionId: '-not a revision' })).rejects.toMatchObject(refused);
+    expect(asked).toEqual([]);
   });
 
   it('should compare a recorded revision against the files as they are now (S38)', async () => {

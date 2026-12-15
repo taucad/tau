@@ -170,6 +170,26 @@ const commandRevisionId = (command: WorkerRevisionCommand['command'], value: str
   return parsed.data;
 };
 
+/**
+ * The revision id a page read names (`divergence`, `diff`, `compare`, `tag`), parsed where it arrives (ID3). A read
+ * answers, so a value that is not one is refused with the host's `INVALID_REVISION_REQUEST`, which the request frame
+ * carries back as its error code, never thrown as a bare parse error.
+ *
+ * @param value - The id the page sent.
+ * @param key - The request field it came in, for the message.
+ * @returns The revision id.
+ * @throws {Error} With code `INVALID_REVISION_REQUEST` when `value` is not a revision id.
+ */
+const requestRevisionId = (value: string, key: string): RevisionId => {
+  const parsed = revisionIdSchema.safeParse(value);
+  if (!parsed.success) {
+    throw Object.assign(new Error(`Revision request ${key} is not a revision id.`), {
+      code: 'INVALID_REVISION_REQUEST',
+    });
+  }
+  return parsed.data;
+};
+
 /** How long a comparison against the checkout waits for a large object a running fill is fetching (D9). */
 const compareWaitMilliseconds = 10_000;
 
@@ -2064,7 +2084,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     tag: async (input) => {
       const written = await options.port.tag({
         name: input.name,
-        revisionId: revisionId(input.revisionId),
+        revisionId: requestRevisionId(input.revisionId, 'revisionId'),
         ...(input.note === undefined ? {} : { note: input.note }),
         ...(input.number === undefined ? {} : { number: input.number }),
         ...(person === undefined ? {} : { actor: person }),
@@ -2076,11 +2096,14 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     },
     log: async (request) => readRevisionLog(options.port, request),
     graph: async (request) => readRevisionGraph(options.port, request),
-    divergence: async (head, base) => options.port.divergence({ head: revisionId(head), base: revisionId(base) }),
-    diff: async (revision, from, compareOptions) => {
+    divergence: async (head, base) =>
+      options.port.divergence({ head: requestRevisionId(head, 'head'), base: requestRevisionId(base, 'base') }),
+    diff: async (requested, requestedFrom, compareOptions) => {
+      const revision = requestRevisionId(requested, 'revisionId');
+      const from = requestedFrom === undefined ? undefined : requestRevisionId(requestedFrom, 'from');
       if (compareOptions?.against === 'checkout') {
         /* From this device alone: a large object is compared by its pointer, so nothing is fetched to list paths. */
-        const original = await options.port.readTree(revisionId(revision), { largeObjects: 'local' });
+        const original = await options.port.readTree(revision, { largeObjects: 'local' });
         if (original === undefined) {
           throw new Error('The selected revision is unavailable.');
         }
@@ -2099,16 +2122,18 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       /* Against the revision's own first parent by default, which the store
        * knows: a caller that remembered a base would diff the wrong tree when a
        * dirty checkout was minted between placement and settlement. */
-      const record = await options.port.readRevision(revisionId(revision));
+      const record = await options.port.readRevision(revision);
       return readRevisionDiff(options.port, from ?? record?.parents[0], revision);
     },
-    compare: async (revision, path, compareOptions) => {
+    compare: async (requested, path, compareOptions) => {
+      const revision = requestRevisionId(requested, 'revisionId');
+      const from = compareOptions?.from === undefined ? undefined : requestRevisionId(compareOptions.from, 'from');
       /* S38's second half: the right-hand side is the working copy rather than
        * another revision, so a reader can see what they have changed since the
        * revision they are looking at. One round trip, same viewer. */
       /* One path's objects, never two whole trees (S11): the store reads only the compared path. */
       if (compareOptions?.against === 'checkout') {
-        const tree = await comparePort.readTree(revisionId(revision), { paths: [path] });
+        const tree = await comparePort.readTree(revision, { paths: [path] });
         if (tree === undefined) {
           throw new Error('The selected revision is unavailable.');
         }
@@ -2130,14 +2155,14 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
           modified: working === undefined ? undefined : { content: working, mode },
         });
       }
-      const record = await options.port.readRevision(revisionId(revision));
+      const record = await options.port.readRevision(revision);
       if (record === undefined) {
         throw new Error('The selected revision is unavailable.');
       }
-      const base = compareOptions?.from ?? record.parents[0];
+      const base = from ?? record.parents[0];
       const [before, after] = await Promise.all([
-        base === undefined ? undefined : comparePort.readTree(revisionId(base), { paths: [path] }),
-        comparePort.readTree(revisionId(revision), { paths: [path] }),
+        base === undefined ? undefined : comparePort.readTree(base, { paths: [path] }),
+        comparePort.readTree(revision, { paths: [path] }),
       ]);
       if (after === undefined || (base !== undefined && before === undefined)) {
         throw new Error('The selected revision tree is unavailable.');

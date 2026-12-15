@@ -3129,8 +3129,8 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     }
   });
 
-  /* ID3: a checkout id or branch name that is not one is dropped from a command and refused by a request. */
-  it('should drop a command naming a value that is not a checkout or branch, and refuse such a request', async () => {
+  /* ID3: a checkout id or branch name that is not one is refused to the page, by a command's toast and a request's error. */
+  it('should refuse a command or request naming a value that is not a checkout or branch', async () => {
     const fixture = harness(['alpha']);
     const project = fixture.service.createRootedFileSystem('/projects/alpha');
     await project.writeFile('main.scad', 'cube(10);');
@@ -3145,18 +3145,35 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     try {
       alpha.send({ command: 'switch', branch: 'my branch' });
       alpha.send({ command: 'mergeBranch', branch: 'a..b' });
-      alpha.send({ command: 'renameBranch', branch: '-main', name: 'other' });
+      alpha.send({ command: 'renameBranch', branch: 'main~1', name: 'other' });
       alpha.send({ command: 'discardBranch', branch: 'main', checkoutId: '../outside' });
       alpha.send({ command: 'pinTo', checkoutId: 'a b' });
       await vi.waitFor(() => {
         expect(warn).toHaveBeenCalledTimes(5);
       });
       expect(warn.mock.calls.map((call) => String(call[0]))).toStrictEqual([
-        '[revisions] the switch command names no branch, so it is dropped',
-        '[revisions] the mergeBranch command names no branch, so it is dropped',
-        '[revisions] the renameBranch command names no branch, so it is dropped',
-        '[revisions] the discardBranch command names no checkout id, so it is dropped',
-        '[revisions] the pinTo command names no checkout id, so it is dropped',
+        '[revisions] the switch command names no branch, so it is refused',
+        '[revisions] the mergeBranch command names no branch, so it is refused',
+        '[revisions] the renameBranch command names no branch, so it is refused',
+        '[revisions] the discardBranch command names no checkout id, so it is refused',
+        '[revisions] the pinTo command names no checkout id, so it is refused',
+      ]);
+      /* No click silently does nothing: each is answered on the toast channel a refused branch verb answers on. */
+      await vi.waitFor(() => {
+        expect(alpha.frames.filter((frame) => frame.type === 'toast')).toHaveLength(5);
+      });
+      expect(
+        alpha.frames.flatMap((frame) =>
+          frame.type === 'toast' && frame.toast.type === 'error'
+            ? [[frame.toast.subject, frame.toast.operation, frame.toast.branch, frame.toast.code]]
+            : [],
+        ),
+      ).toStrictEqual([
+        ['branch', 'switch', 'my branch', 'BRANCH_NAME_INVALID'],
+        ['branch', 'merge', 'a..b', 'BRANCH_NAME_INVALID'],
+        ['branch', 'rename', 'main~1', 'BRANCH_NAME_INVALID'],
+        ['branch', 'discard', 'main', 'INVALID_REVISION_REQUEST'],
+        ['branch', undefined, undefined, 'INVALID_REVISION_REQUEST'],
       ]);
       alpha.send({ command: 'readContent', id: 81, checkoutId: '../outside', path: 'main.scad' });
       alpha.send({ command: 'materialize', id: 82, checkoutId: 'a b', paths: ['main.scad'] });

@@ -52,6 +52,7 @@ import type {
   KeepalivePushOutcome,
   LargeObjectsReport,
   PlaceholderRequest,
+  BranchOperation,
   ProjectReadinessReading,
   ReadOutcome,
   RevisionBranchName,
@@ -195,8 +196,8 @@ const requestRevisionId = (value: string, key: string): RevisionId => {
 };
 
 /**
- * The checkout a page command names, or `undefined` when the value is not one (ID3): dropped with a warning, as a
- * revision id that is not one is.
+ * The checkout a page command names, or `undefined` when the value is not one (ID3), with a warning; the command is then
+ * refused to the page (`refuseCommand`).
  *
  * @param command - The command's name, for the warning.
  * @param value - The checkout id the page sent.
@@ -205,15 +206,15 @@ const requestRevisionId = (value: string, key: string): RevisionId => {
 const commandCheckoutId = (command: WorkerRevisionCommand['command'], value: string): CheckoutId | undefined => {
   const parsed = checkoutIdSchema.safeParse(value);
   if (!parsed.success) {
-    console.warn(`[revisions] the ${command} command names no checkout id, so it is dropped`);
+    console.warn(`[revisions] the ${command} command names no checkout id, so it is refused`);
     return undefined;
   }
   return parsed.data;
 };
 
 /**
- * The branch a page command names, or `undefined` when git would refuse it as a branch name (ID3): dropped with a
- * warning. A *New branch* or *Rename*'s new name is not read here: it is a person's proposal, which the branch verb
+ * The branch a page command names, or `undefined` when git would refuse it as a branch name (ID3), with a warning; the
+ * command is then refused to the page (`refuseCommand`). A *New branch* or *Rename*'s new name is not read here: it is a person's proposal, which the branch verb
  * refuses in its own words (`BRANCH_NAME_INVALID`) on the toast channel.
  *
  * @param command - The command's name, for the warning.
@@ -226,7 +227,7 @@ const commandBranchName = (
 ): RevisionBranchName | undefined => {
   const parsed = revisionBranchNameSchema.safeParse(value);
   if (!parsed.success) {
-    console.warn(`[revisions] the ${command} command names no branch, so it is dropped`);
+    console.warn(`[revisions] the ${command} command names no branch, so it is refused`);
     return undefined;
   }
   return parsed.data;
@@ -839,6 +840,31 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
   const listeners = new Topic<RevisionStatusProjection>({ name: 'WorkerProjectRevisions' });
   const events = new Topic<WorkerRevisionEvent>({ name: 'WorkerProjectRevisionEvents' });
   const toasts = new Topic<RevisionToast>({ name: 'WorkerProjectRevisionToasts' });
+  /**
+   * Answer a page command whose branch or checkout is not one (ID3) on the channel a refused branch verb answers on, so a
+   * click never silently does nothing; the page words it from the code.
+   *
+   * @param operation - The branch verb refused, or `undefined` for a pin.
+   * @param branch - The branch the command named, as sent.
+   * @param code - `BRANCH_NAME_INVALID` for a branch git would refuse, `INVALID_REVISION_REQUEST` for a checkout id.
+   */
+  const refuseCommand = (
+    operation: BranchOperation | undefined,
+    branch: string | undefined,
+    code: 'BRANCH_NAME_INVALID' | 'INVALID_REVISION_REQUEST',
+  ): void => {
+    toasts.emit({
+      type: 'error',
+      subject: 'branch',
+      ...(operation === undefined ? {} : { operation }),
+      ...(branch === undefined ? {} : { branch }),
+      message:
+        code === 'BRANCH_NAME_INVALID'
+          ? 'That is not a name a branch can have.'
+          : 'That checkout is not one this project has.',
+      code,
+    });
+  };
   /* Each checkout's large-object fill, as the effects last told it; the selected one rides the projection. */
   const largeObjects = new Map<string, LargeObjectsReport>();
   /* Checkouts whose fill has given its word; until then an absent facet is silence, not "filled" (D10). */
@@ -2056,6 +2082,11 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
           const checkoutId =
             command.checkoutId === undefined ? undefined : commandCheckoutId(command.command, command.checkoutId);
           if (branch === undefined || (command.checkoutId !== undefined && checkoutId === undefined)) {
+            refuseCommand(
+              'discard',
+              command.branch,
+              branch === undefined ? 'BRANCH_NAME_INVALID' : 'INVALID_REVISION_REQUEST',
+            );
             return;
           }
           actor.send({
@@ -2071,33 +2102,41 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         }
         case 'mergeBranch': {
           const branch = commandBranchName(command.command, command.branch);
-          if (branch !== undefined) {
-            actor.send({ type: 'branch', event: { type: 'merge', requestId: randomUuid(), branch } });
+          if (branch === undefined) {
+            refuseCommand('merge', command.branch, 'BRANCH_NAME_INVALID');
+            return;
           }
+          actor.send({ type: 'branch', event: { type: 'merge', requestId: randomUuid(), branch } });
           return;
         }
         case 'renameBranch': {
           const branch = commandBranchName(command.command, command.branch);
-          if (branch !== undefined) {
-            actor.send({
-              type: 'branch',
-              event: { type: 'rename', requestId: randomUuid(), branch, name: command.name },
-            });
+          if (branch === undefined) {
+            refuseCommand('rename', command.branch, 'BRANCH_NAME_INVALID');
+            return;
           }
+          actor.send({
+            type: 'branch',
+            event: { type: 'rename', requestId: randomUuid(), branch, name: command.name },
+          });
           return;
         }
         case 'pinTo': {
           const checkoutId = commandCheckoutId(command.command, command.checkoutId);
-          if (checkoutId !== undefined) {
-            actor.send({ type: 'pinTo', checkoutId });
+          if (checkoutId === undefined) {
+            refuseCommand(undefined, undefined, 'INVALID_REVISION_REQUEST');
+            return;
           }
+          actor.send({ type: 'pinTo', checkoutId });
           return;
         }
         case 'switch': {
           const branch = commandBranchName(command.command, command.branch);
-          if (branch !== undefined) {
-            actor.send({ type: 'switch', requestId: randomUuid(), branch });
+          if (branch === undefined) {
+            refuseCommand('switch', command.branch, 'BRANCH_NAME_INVALID');
+            return;
           }
+          actor.send({ type: 'switch', requestId: randomUuid(), branch });
           return;
         }
         case 'undo':

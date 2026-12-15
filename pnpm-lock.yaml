@@ -8267,6 +8267,9 @@ importers:
       '@taucad/cache-core':
         specifier: workspace:*
         version: link:../core/cache
+      '@taucad/field-core':
+        specifier: workspace:*
+        version: link:../core/field
       '@taucad/filesystem':
         specifier: workspace:*
         version: link:../filesystem

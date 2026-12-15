@@ -1083,7 +1083,8 @@ export const createRuntimeAgentClients = (
           }
           context?.signal?.throwIfAborted();
           const artifact = asKnownArtifact(rendering.artifact);
-          if (artifact === undefined) {
+          // A field has no picture route until the image service learns one (WP-12).
+          if (artifact === undefined || artifact.mimeType === 'model/vnd.tau.field+json') {
             return {
               success: false,
               errorCode: rpcClientErrorCode.unknown,

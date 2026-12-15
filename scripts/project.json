@@ -241,6 +241,7 @@
             "project-core",
             "units",
             "parameters",
+            "field-core",
             "runtime",
             "archive-core",
             "bundler-core",

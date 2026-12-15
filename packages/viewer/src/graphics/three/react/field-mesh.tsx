@@ -18,6 +18,7 @@ import type { FieldPresenter } from '#graphics/three/materials/field-presenter.n
 import { checkFieldShader } from '#graphics/three/materials/field-shader-check.js';
 import type { FieldShaderCheck, FieldShaderDevice } from '#graphics/three/materials/field-shader-check.js';
 import { useFieldClockRef, useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
+import { useSectionClip } from '#graphics/three/react/section-clipping-group.jsx';
 import { selectFieldPreview } from '#machines/graphics.machine.js';
 import { fieldValuesOnScreen } from '#graphics/three/react/field-mesh.utils.js';
 import { selectFieldClockStatus, selectFieldClockValue } from '#machines/field-clock.machine.js';
@@ -241,12 +242,16 @@ export function FieldMesh({
   useFieldClockFrames(clockRef, presenter, gl.domElement);
   useFieldGovernor(presenter, { device, clockRef, reportRef });
 
-  // The module-to-world matrix follows the render frame above the group.
+  const sectionClip = useSectionClip();
+
+  // The module-to-world matrix follows the render frame above the group; the section follows the viewer's clip, which
+  // the clipping group writes before the frame draws.
   useFrame(() => {
     const group = groupRef.current;
     if (!group || !presenter) {
       return;
     }
+    presenter.writeSection(sectionClip);
     if (unreported.current !== undefined) {
       graphics.send({ type: 'fieldPresented', ...unreported.current });
       unreported.current = undefined;

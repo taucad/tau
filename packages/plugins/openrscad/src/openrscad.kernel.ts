@@ -75,14 +75,14 @@ const openrscadLibraryTracePolicy = defineLibraryTracePolicy({
 });
 
 /**
- * Render-time OpenSCAD tessellation options. Left out, previews use the `medium` preset for whatever the script does
+ * Render-time OpenSCAD tessellation options. Left out, previews use the `high` preset for whatever the script does
  * not set itself: a script's own `$fn`, `$fa` and `$fs` win over the default, never over a requested value.
  * @public
  */
 export const openrscadRenderSchema = z.object({
   tessellation: openrscadTessellationSchema
     .optional()
-    .meta({ default: 'medium' })
+    .meta({ default: 'high' })
     .describe("Tessellation quality for preview rendering; left out, the script's own $fn, $fa and $fs are kept"),
 });
 
@@ -763,7 +763,7 @@ export const createOpenrscadKernel = ({
       const started = performance.now();
       const requested = resolveOpenrscadRequest({
         tessellation: options.tessellation,
-        laneDefault: 'medium',
+        laneDefault: 'high',
         diagonal: nativeHandle.diagonal ?? Number.NaN,
         owned: scriptOwnedResolution([nativeHandle.source, ...Object.values(nativeHandle.files)]),
       });

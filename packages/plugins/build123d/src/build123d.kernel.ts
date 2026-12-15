@@ -442,7 +442,7 @@ const build123dKernelDefinition = defineKernel({
       const meshed = await meshTessellation(
         {
           tessellation: options.tessellation,
-          fallback: 'medium',
+          fallback: 'high',
           explicitDefaults: occtExplicitTessellationDefaults.preview,
           staleCode: 'VIEW_OPTIONS_INVALID',
           measureDiagonal,

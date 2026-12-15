@@ -94,10 +94,10 @@ describe('OpenCascade tessellation request (R1)', () => {
 describe('OpenCascade tessellation presets (P2)', () => {
   it('reports the requested form and the effective tolerances', async () => {
     const report = reportOf(await renderModel(sphere(5)));
-    expect(report).toMatchObject({ requested: 'medium', angularTolerance: 20 });
+    expect(report).toMatchObject({ requested: 'high', angularTolerance: 12 });
     expect(report).not.toHaveProperty('downgraded');
-    // Bounding-box diagonal of a radius-5 sphere is 10 * sqrt(3) mm; medium divides it by 2000.
-    expect(report.linearTolerance).toBeCloseTo((10 * Math.sqrt(3)) / 2000, 6);
+    // Bounding-box diagonal of a radius-5 sphere is 10 * sqrt(3) mm; high, the view default, divides it by 8000.
+    expect(report.linearTolerance).toBeCloseTo((10 * Math.sqrt(3)) / 8000, 6);
     expect(report.triangles).toBeGreaterThan(0);
     expect(report.vertices).toBeGreaterThan(0);
     expect(report.elapsed).toBeGreaterThanOrEqual(0);

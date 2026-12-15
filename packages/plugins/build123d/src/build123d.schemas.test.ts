@@ -5,7 +5,7 @@ import { build123dExportSchemas, build123dRenderSchema } from '#build123d.schema
 
 describe('build123d tessellation schema', () => {
   it.each([
-    ['render', build123dRenderSchema, 'medium'],
+    ['render', build123dRenderSchema, 'high'],
     ['GLB export', build123dExportSchemas.glb, 'high'],
   ] as const)('declares %s tessellation as a preset or millimetres and degrees', (_name, schema, preset) => {
     expect(toJSONSchema(schema, { target: 'draft-7', io: 'input' })).toMatchObject({
@@ -28,7 +28,7 @@ describe('build123d tessellation schema', () => {
   });
 
   it.each([
-    ['render', build123dRenderSchema, 'medium'],
+    ['render', build123dRenderSchema, 'high'],
     ['GLB export', build123dExportSchemas.glb, 'high'],
   ] as const)('defaults %s to its preset and keeps explicit tolerances whole', (_name, schema, preset) => {
     expect(schema.parse({}).tessellation).toBe(preset);

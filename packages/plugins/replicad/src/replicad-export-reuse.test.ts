@@ -37,6 +37,7 @@ const assembly = `
 
 type Step =
   | 'render'
+  | 'render:medium'
   | 'render:high'
   | 'render:high:edgeless'
   | 'glb'
@@ -79,7 +80,7 @@ const exportSession = async (computeReuse: boolean, steps: readonly Step[], para
           step === 'render'
             ? {}
             : {
-                options: { tessellation: 'high' },
+                options: { tessellation: step === 'render:medium' ? 'medium' : 'high' },
                 ...(step === 'render:high:edgeless'
                   ? { content: { includeEdges: false, includeTopology: false } }
                   : {}),
@@ -135,7 +136,7 @@ describe('replicad exports compose kept meshes', () => {
   it(
     'should export the bytes reuse off exports while taking meshes a render or an earlier export made',
     async () => {
-      const steps: Step[] = ['render:high', 'glb', 'gltf', 'glb:z-up', 'stl', 'render'];
+      const steps: Step[] = ['render:high', 'glb', 'gltf', 'glb:z-up', 'stl', 'render', 'render:medium'];
       const off = await exportSession(false, steps);
       const on = await exportSession(true, steps);
 
@@ -145,14 +146,16 @@ describe('replicad exports compose kept meshes', () => {
       // Reuse off meshes every part on every glTF export.
       expect(off.filter(({ step }) => step.startsWith('gl')).every(({ meshed }) => meshed > 0)).toBe(true);
       // Reuse on: a view rendered at the export's tolerances meshes once, and every glTF export composes its meshes;
-      // a z-up export changes only the packing. The medium view meshes at its own tolerances.
+      // a z-up export changes only the packing. The default view is `high` too, so it takes the same meshes; the medium
+      // view meshes at its own tolerances.
       expect(on.map(({ step, meshed }) => [step, meshed > 0])).toStrictEqual([
         ['render:high', true],
         ['glb', false],
         ['gltf', false],
         ['glb:z-up', false],
         ['stl', false],
-        ['render', true],
+        ['render', false],
+        ['render:medium', true],
       ]);
     },
     renderTimeout,

@@ -124,6 +124,15 @@ const iconConfigMap: Partial<Record<string, IconConfig>> = {
     type: 'lib',
     id: 'webassembly',
   },
+  // WebGPU shaders: raw WGSL fields, and WESL (WGSL with imports and conditions) on its own mark.
+  wgsl: {
+    type: 'lib',
+    id: 'wgsl',
+  },
+  wesl: {
+    type: 'lib',
+    id: 'wesl',
+  },
 
   // Special lib types for 3D formats
   gltf: {

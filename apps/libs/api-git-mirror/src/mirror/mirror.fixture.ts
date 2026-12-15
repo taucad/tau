@@ -11,6 +11,7 @@ import {
 } from '@taucad/api-git-core/store/manifest';
 import type { Manifest, ManifestPack } from '@taucad/api-git-core/store/manifest';
 import type { ObjectSource, RepositoryLocator, StoredObject } from '@taucad/api-git-core/store/port';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 import type {
   DestinationHead,
   DestinationProbe,
@@ -23,6 +24,7 @@ import { MirrorMetrics } from '#mirror/metrics.js';
 import type { MirrorSource } from '#mirror/source.js';
 import type {
   BacklogReading,
+  CandidatePage,
   CopyCandidate,
   CopyRecord,
   MirrorLedger,
@@ -332,7 +334,7 @@ export class FakeSource implements MirrorSource {
 const repo = (locator: RepositoryLocator): string => `${locator.ownerId}/${locator.projectId}/`;
 
 type LedgerRow = {
-  projectId: string;
+  projectId: ProjectRepositoryId;
   ownerId: string;
   generation: number;
   copiedGeneration: number;
@@ -343,7 +345,7 @@ type LedgerRow = {
 };
 
 type LfsRow = {
-  projectId: string;
+  projectId: ProjectRepositoryId;
   oid: string;
   sizeBytes: number;
   finalizedAt: Date | undefined;
@@ -352,7 +354,7 @@ type LfsRow = {
 
 /** The ledger's SQL rules, in memory. */
 export class FakeLedger implements MirrorLedger {
-  public readonly rows = new Map<string, LedgerRow>();
+  public readonly rows = new Map<ProjectRepositoryId, LedgerRow>();
 
   public readonly lfs: LfsRow[] = [];
 
@@ -391,7 +393,7 @@ export class FakeLedger implements MirrorLedger {
     });
   }
 
-  public row(projectId: string): LedgerRow {
+  public row(projectId: ProjectRepositoryId): LedgerRow {
     const row = this.rows.get(projectId);
     if (row === undefined) {
       throw new Error(`no row for ${projectId}`);
@@ -402,7 +404,7 @@ export class FakeLedger implements MirrorLedger {
   public async claim(args: {
     limit: number;
     backfillLimit: number;
-    exclude: ReadonlySet<string>;
+    exclude: ReadonlySet<ProjectRepositoryId>;
   }): Promise<CopyCandidate[]> {
     const rows = [...this.rows.values()].filter((row) => !args.exclude.has(row.projectId));
     const steady = rows
@@ -417,7 +419,7 @@ export class FakeLedger implements MirrorLedger {
     return [...steady, ...backfill].map((row) => this.toCandidate(row));
   }
 
-  public async candidate(projectId: string): Promise<CopyCandidate | undefined> {
+  public async candidate(projectId: ProjectRepositoryId): Promise<CopyCandidate | undefined> {
     const row = this.rows.get(projectId);
     return row === undefined ? undefined : this.toCandidate(row);
   }
@@ -425,7 +427,7 @@ export class FakeLedger implements MirrorLedger {
   public async lfsStragglers(args: {
     limit: number;
     finalizedBefore: Date;
-    exclude: ReadonlySet<string>;
+    exclude: ReadonlySet<ProjectRepositoryId>;
   }): Promise<CopyCandidate[]> {
     return [...this.rows.values()]
       .filter(
@@ -454,7 +456,7 @@ export class FakeLedger implements MirrorLedger {
 
   // oxlint-disable-next-line max-params -- the port's own signature
   public async pendingLfs(
-    projectId: string,
+    projectId: ProjectRepositoryId,
     finalizedBy: Date,
     limit: number,
     after?: string,
@@ -473,7 +475,7 @@ export class FakeLedger implements MirrorLedger {
       .map(({ oid, sizeBytes }) => ({ oid, sizeBytes }));
   }
 
-  public async markLfsCopied(projectId: string, oids: readonly string[], at: Date): Promise<void> {
+  public async markLfsCopied(projectId: ProjectRepositoryId, oids: readonly string[], at: Date): Promise<void> {
     for (const row of this.lfs) {
       if (row.projectId === projectId && oids.includes(row.oid)) {
         row.copiedAt = at;
@@ -481,13 +483,13 @@ export class FakeLedger implements MirrorLedger {
     }
   }
 
-  public async copiedLfs(projectId: string): Promise<ReadonlySet<string>> {
+  public async copiedLfs(projectId: ProjectRepositoryId): Promise<ReadonlySet<string>> {
     return new Set(
       this.lfs.filter((row) => row.projectId === projectId && row.copiedAt !== undefined).map((row) => row.oid),
     );
   }
 
-  public async recordCopy(projectId: string, record: CopyRecord): Promise<void> {
+  public async recordCopy(projectId: ProjectRepositoryId, record: CopyRecord): Promise<void> {
     const row = this.rows.get(projectId);
     if (row === undefined) {
       return;
@@ -503,7 +505,7 @@ export class FakeLedger implements MirrorLedger {
     }
   }
 
-  public async settle(projectId: string, storeGeneration: number): Promise<void> {
+  public async settle(projectId: ProjectRepositoryId, storeGeneration: number): Promise<void> {
     const row = this.rows.get(projectId);
     if (row !== undefined && row.generation <= row.copiedGeneration && storeGeneration <= row.copiedGeneration) {
       row.copyPendingSince = undefined;
@@ -521,37 +523,41 @@ export class FakeLedger implements MirrorLedger {
     }
   }
 
-  public async sweepCandidates(floor: Date, limit: number, after?: string): Promise<CopyCandidate[]> {
-    return [...this.rows.values()]
-      .filter(
-        (row) =>
-          row.copiedGeneration > 0 &&
-          row.copiedManifestSha256 !== undefined &&
-          (row.copyLockedUntil === undefined || row.copyLockedUntil < floor) &&
-          !this.tombstones.has(row.ownerId) &&
-          (after === undefined || row.projectId > after),
-      )
-      .sort((left, right) => (left.projectId < right.projectId ? -1 : 1))
-      .slice(0, limit)
-      .map((row) => this.toCandidate(row));
+  public async sweepCandidates(floor: Date, limit: number, after?: string): Promise<CandidatePage> {
+    return this.page(
+      [...this.rows.values()]
+        .filter(
+          (row) =>
+            row.copiedGeneration > 0 &&
+            row.copiedManifestSha256 !== undefined &&
+            (row.copyLockedUntil === undefined || row.copyLockedUntil < floor) &&
+            !this.tombstones.has(row.ownerId) &&
+            (after === undefined || row.projectId > after),
+        )
+        .sort((left, right) => (left.projectId < right.projectId ? -1 : 1))
+        .slice(0, limit),
+    );
   }
 
-  public async advanceLock(projectId: string, generation: number, lockedUntil: Date): Promise<void> {
+  public async advanceLock(projectId: ProjectRepositoryId, generation: number, lockedUntil: Date): Promise<void> {
     const row = this.rows.get(projectId);
     if (row !== undefined && row.copiedGeneration === generation) {
       row.copyLockedUntil = lockedUntil;
     }
   }
 
-  public async reconcileCandidates(since: Date | undefined, limit: number, after?: string): Promise<CopyCandidate[]> {
-    return [...this.rows.values()]
-      .filter((row) => (since === undefined || row.updatedAt > since) && (after === undefined || row.projectId > after))
-      .sort((left, right) => (left.projectId < right.projectId ? -1 : 1))
-      .slice(0, limit)
-      .map((row) => this.toCandidate(row));
+  public async reconcileCandidates(since: Date | undefined, limit: number, after?: string): Promise<CandidatePage> {
+    return this.page(
+      [...this.rows.values()]
+        .filter(
+          (row) => (since === undefined || row.updatedAt > since) && (after === undefined || row.projectId > after),
+        )
+        .sort((left, right) => (left.projectId < right.projectId ? -1 : 1))
+        .slice(0, limit),
+    );
   }
 
-  public async markStoreAhead(projectId: string, storeGeneration: number): Promise<void> {
+  public async markStoreAhead(projectId: ProjectRepositoryId, storeGeneration: number): Promise<void> {
     const row = this.rows.get(projectId);
     if (row !== undefined && row.copiedGeneration < storeGeneration) {
       row.copyPendingSince ??= this.now();
@@ -573,6 +579,10 @@ export class FakeLedger implements MirrorLedger {
       lfsBacklog: this.lfs.filter((row) => row.copiedAt === undefined && row.finalizedAt !== undefined).length,
       earliestLockedUntil: locks.length === 0 ? undefined : new Date(Math.min(...locks)),
     };
+  }
+
+  private page(rows: readonly LedgerRow[]): CandidatePage {
+    return { candidates: rows.map((row) => this.toCandidate(row)), after: rows.at(-1)?.projectId };
   }
 
   private toCandidate(row: LedgerRow): CopyCandidate {

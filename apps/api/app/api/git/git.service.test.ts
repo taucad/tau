@@ -90,6 +90,7 @@ import { project, projectDeletion, projectGit, user } from '@taucad/api-database
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { generateProjectId, projectIdSchema } from '@taucad/project-core/project-id';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -321,7 +322,7 @@ const holdLease = async <T>(
   ).runLease(
     operation,
     {
-      locator: async () => repositoryLocator({ ownerId: who.ownerId, projectId: who.projectId }),
+      locator: async () => repositoryLocator({ ownerId: who.ownerId, projectId: repositoryIdOfProject(who.projectId) }),
       ownerId: who.ownerId,
       remainingBytes: who.remainingBytes,
     },
@@ -530,7 +531,7 @@ describe('abandoned lease directories', () => {
 
 describe('GitRepositoryService derived state (D19)', () => {
   const store = memoryStore();
-  const locator = repositoryLocator({ ownerId, projectId });
+  const locator = repositoryLocator({ ownerId, projectId: repositoryIdOfProject(projectId) });
   let committedBytes = 0;
   /* The heads a repair re-announces (W13e): every ref of the manifest, as it now stands. */
   let heads: Record<string, string> = {};
@@ -799,7 +800,7 @@ describe('GitRepositoryService derived state (D19)', () => {
  */
 describe('storage receipts and the repair after a lost one (DC1)', () => {
   const store = memoryStore();
-  const locator = repositoryLocator({ ownerId, projectId });
+  const locator = repositoryLocator({ ownerId, projectId: repositoryIdOfProject(projectId) });
   const receiptKey = parseSigningKey(developmentSigningKeyJson('receipt'), 'receipt');
   let manifestBytes: Uint8Array<ArrayBuffer>;
 
@@ -836,7 +837,7 @@ describe('storage receipts and the repair after a lost one (DC1)', () => {
         rid: randomBytes(16).toString('hex'),
         kind: 'commit',
         owner: ownerId,
-        project: projectId,
+        project: repositoryIdOfProject(projectId),
         generation: manifest.generation,
         incarnation: manifest.incarnation,
         manifestSha256: createHash('sha256').update(manifestBytes).digest('hex'),
@@ -919,13 +920,15 @@ describe('storage receipts and the repair after a lost one (DC1)', () => {
   it('should refuse a receipt for another repository, and one signed with a key it does not hold', async () => {
     const row: GitRow = { generation: 0, derivedGeneration: 0, storageBytes: 0 };
     const service = createService(store, databaseStub(row, { failTransaction: false }));
-    expect(await service.applyReceipt(receiptFor({ project: projectIdOf('another') }), access)).toBe('rejected');
+    expect(
+      await service.applyReceipt(receiptFor({ project: repositoryIdOfProject(projectIdOf('another')) }), access),
+    ).toBe('rejected');
     const forged = signReceipt(
       {
         rid: randomBytes(16).toString('hex'),
         kind: 'commit',
         owner: ownerId,
-        project: projectId,
+        project: repositoryIdOfProject(projectId),
         generation: 1,
         incarnation: decodeManifest(manifestBytes as ManifestBytes).incarnation,
         manifestSha256: createHash('sha256').update(manifestBytes).digest('hex'),
@@ -1038,7 +1041,7 @@ describe('a push receipt and the deferred compaction after it', () => {
     follow: (committedBy?: string) => Promise<Uint8Array<ArrayBuffer>>;
   }> => {
     const store = memoryStore();
-    const locator = repositoryLocator({ ownerId, projectId });
+    const locator = repositoryLocator({ ownerId, projectId: repositoryIdOfProject(projectId) });
     const client = scratch('compaction-receipt-client');
     git(client, 'init', '--quiet', '--initial-branch=main', '.');
     git(client, 'config', 'user.name', 'F2');
@@ -1087,7 +1090,7 @@ describe('a push receipt and the deferred compaction after it', () => {
         rid: randomBytes(16).toString('hex'),
         kind: 'commit',
         owner: ownerId,
-        project: projectId,
+        project: repositoryIdOfProject(projectId),
         generation: manifest.generation,
         incarnation: manifest.incarnation,
         manifestSha256: createHash('sha256').update(bytes).digest('hex'),
@@ -1207,7 +1210,7 @@ describe('a push receipt and the deferred compaction after it', () => {
 describe('read sessions (DC1 review S1)', () => {
   it('should run every read of one withLease over one lease that a push in between does not move', async () => {
     const store = memoryStore();
-    const locator = repositoryLocator({ ownerId, projectId });
+    const locator = repositoryLocator({ ownerId, projectId: repositoryIdOfProject(projectId) });
     const client = scratch('s1-client');
     git(client, 'init', '--quiet', '--initial-branch=main', '.');
     git(client, 'config', 'user.name', 'S1');
@@ -1369,7 +1372,7 @@ describe('retained packs after a compacting sweep (D18)', () => {
   it('should record the bytes of the retired packs the sweep keeps', async () => {
     const store = memoryStore();
     const retainedProject = projectIdOf('w8retained');
-    const locator = repositoryLocator({ ownerId, projectId: retainedProject });
+    const locator = repositoryLocator({ ownerId, projectId: repositoryIdOfProject(retainedProject) });
     const client = scratch('retained-client');
     git(client, 'init', '--quiet', '--initial-branch=main', '.');
     git(client, 'config', 'user.name', 'W8');
@@ -1444,7 +1447,7 @@ describe('GitRepositoryService advertisement from the manifest (DB1)', () => {
   const store = memoryStore();
   const advertisedProject = projectIdOf('db1');
   const advertisedAccess: GitAccess = { ...access, projectId: advertisedProject };
-  const locator = repositoryLocator({ ownerId, projectId: advertisedProject });
+  const locator = repositoryLocator({ ownerId, projectId: repositoryIdOfProject(advertisedProject) });
   const directories: string[] = [];
   let heads: Record<string, string> = {};
 
@@ -1673,7 +1676,7 @@ describe('GitRepositoryService advertisement from the manifest (DB1)', () => {
 
 describe('GitRepositoryService security floor (W9)', () => {
   const store = memoryStore();
-  const locator = repositoryLocator({ ownerId, projectId });
+  const locator = repositoryLocator({ ownerId, projectId: repositoryIdOfProject(projectId) });
   const caughtUp = (): DatabaseService =>
     databaseStub({ generation: 1, derivedGeneration: 1, storageBytes: 0 }, { failTransaction: false });
 
@@ -1941,7 +1944,7 @@ describe('GitRepositoryService security floor (W9)', () => {
 
       const lease = await hydrateLease({
         store: memoryStore(),
-        locator: repositoryLocator({ ownerId, projectId: projectIdOf('w9chat') }),
+        locator: repositoryLocator({ ownerId, projectId: repositoryIdOfProject(projectIdOf('w9chat')) }),
         parentDirectory: scratch('chat-lease'),
       });
       leaseDirectory = lease.directory;
@@ -2190,7 +2193,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('derived_generation is 
 
   it('refuses a stale deriver’s write and keeps the newer marker and its bytes', async () => {
     const casStore = memoryStore();
-    const casLocator = repositoryLocator({ ownerId: casOwnerId, projectId: casProjectId });
+    const casLocator = repositoryLocator({ ownerId: casOwnerId, projectId: repositoryIdOfProject(casProjectId) });
     const casAccess: GitAccess = { ...access, projectId: casProjectId, ownerId: casOwnerId };
 
     const client2 = scratch('cas-client');
@@ -2305,7 +2308,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('derived_generation is 
       // oxlint-disable-next-line no-await-in-loop -- two seeded repositories, one after the other
       const lease = await hydrateLease({
         store: idleStore,
-        locator: repositoryLocator({ ownerId: casOwnerId, projectId: target }),
+        locator: repositoryLocator({ ownerId: casOwnerId, projectId: repositoryIdOfProject(target) }),
         parentDirectory: scratch('dc1-idle-lease'),
       });
       try {
@@ -2361,7 +2364,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('derived_generation is 
 describe('GitRepositoryService cloud host attribution (W10)', () => {
   it('should hold a host at write and record its device on the push it commits, and none on the owner own', async () => {
     const store = memoryStore();
-    const locator = repositoryLocator({ ownerId, projectId });
+    const locator = repositoryLocator({ ownerId, projectId: repositoryIdOfProject(projectId) });
     const service = createService(
       store,
       databaseStub({ generation: 0, derivedGeneration: 0, storageBytes: 0 }, { failTransaction: false }),
@@ -2431,7 +2434,7 @@ describe('GitRepositoryService admission and commit telemetry (DA2)', () => {
   const store = memoryStore();
   const telemetryProjectId = projectIdOf('da2');
   const telemetryAccess: GitAccess = { ...access, projectId: telemetryProjectId };
-  const locator = repositoryLocator({ ownerId, projectId: telemetryProjectId });
+  const locator = repositoryLocator({ ownerId, projectId: repositoryIdOfProject(telemetryProjectId) });
   let committedBytes = 0;
   const caughtUp = (): DatabaseService =>
     databaseStub({ generation: 1, derivedGeneration: 1, storageBytes: 0 }, { failTransaction: false });
@@ -2676,7 +2679,7 @@ describe('GitRepositoryService admission by kind and real bytes (DA3)', () => {
   const store = memoryStore();
   const bytesProjectId = projectIdOf('da3');
   const bytesAccess: GitAccess = { ...access, projectId: bytesProjectId };
-  const locator = repositoryLocator({ ownerId, projectId: bytesProjectId });
+  const locator = repositoryLocator({ ownerId, projectId: repositoryIdOfProject(bytesProjectId) });
   const mebibyte = 1024 ** 2;
   const gibibyte = 1024 ** 3;
   /** Free root disk on a staging `app` Machine (capacity report 2026-10-22; BP Finding 3). */

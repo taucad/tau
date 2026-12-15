@@ -1,6 +1,8 @@
 import { formatStorageLimit } from '@taucad/billing';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import { projectRepositoryIdPattern } from '#project-repository-id.js';
+import type { ProjectRepositoryId } from '#project-repository-id.js';
 
 /** Inclusive project-file ceiling, shared by Git and LFS admission on every client. */
 export const projectFileLimitBytes = 100 * 1024 * 1024;
@@ -179,7 +181,7 @@ export const incompleteRepositoryMarker = "Tau: this project's cloud copy is dam
  * that package, so every bundle that reads a marker stays free of it.
  * `git.constants.test.ts` pins the two spellings together.
  */
-export const gitLfsObjectKey = (projectId: string, oid: string): string =>
+export const gitLfsObjectKey = (projectId: ProjectRepositoryId, oid: string): string =>
   `git-lfs/${projectId}/lfs/objects/${oid.slice(0, 2)}/${oid.slice(2, 4)}/${oid}`;
 
 /**
@@ -204,11 +206,14 @@ export const quotaOverrunSlackBytes = 64 * 1024 * 1024;
 export const negotiationInputLimitBytes = quotaOverrunSlackBytes;
 
 /**
- * Project ids are `proj_<nanoid>`; anything else never reaches a storage key.
- * Both halves of a locator go through this predicate (`store/locator.ts`), so
- * no separator and no traversal can leave a tenant prefix (NI15).
+ * Whether text may name a repository or its owner in a storage key: the
+ * project repository id's format (`project-repository-id.ts`), which a project
+ * id always fits and an older project id format still does. The owner half of
+ * a locator goes through this predicate and the project half through that
+ * kind's schema (`store/locator.ts`), so no separator and no traversal can
+ * leave a tenant prefix (NI15).
  */
-export const isProjectRepositoryId = (value: string): boolean => /^[A-Za-z\d][\w-]{0,63}$/u.test(value);
+export const isProjectRepositoryId = (value: string): boolean => projectRepositoryIdPattern.test(value);
 
 /**
  * `<repo>` as a client spells it, with or without the conventional suffix: the project id it names, parsed, or

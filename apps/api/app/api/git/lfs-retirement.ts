@@ -13,6 +13,7 @@ import { repositoryLocator } from '@taucad/api-git-core/store/locator';
 import type { RepositoryStore } from '@taucad/api-git-core/store/port';
 import { lfsObjectLocations } from '@taucad/api-git-core/lfs-keys';
 import { referencedLfsOids } from '@taucad/api-git-core/lfs-references';
+import { storableProjectId } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * How long an object stays after the last tree that reached it (charter D16,
@@ -129,7 +130,8 @@ export const retireLfsObjects = async function* (
   }
   const locator = repositoryLocator({
     ownerId: args.ownerId,
-    projectId: args.projectId,
+    // A project that is not storable refuses here, as the locator always did; the pass records it and goes on.
+    projectId: storableProjectId(args.projectId),
     ...(row.storageAccountId === null ? {} : { accountId: row.storageAccountId }),
   });
   let cursor: string | undefined;
@@ -226,7 +228,7 @@ export const retireLfsObjects = async function* (
         // Both keys: a project whose objects predate D24 still has its bytes at
         // the legacy key, and deleting a key that was never written is not an
         // error on either store.
-        for (const location of lfsObjectLocations(args.ownerId, args.projectId, row.oid)) {
+        for (const location of lfsObjectLocations(args.ownerId, locator.projectId, row.oid)) {
           // oxlint-disable-next-line no-await-in-loop -- the lock is held; these run in order, briefly
           await dependencies.storage.deleteBlob(location);
         }

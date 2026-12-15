@@ -93,10 +93,10 @@ export const runRetentionSweep = async (context: CopierContext, pageSize = 200):
   for (;;) {
     // oxlint-disable-next-line no-await-in-loop -- keyset pages
     const page = await context.ledger.sweepCandidates(floor, pageSize, after);
-    if (page.length === 0) {
+    if (page.after === undefined) {
       break;
     }
-    for (const candidate of page) {
+    for (const candidate of page.candidates) {
       context.signal?.throwIfAborted();
       try {
         // oxlint-disable-next-line no-await-in-loop -- one repository at a time; the calls are free and bounded
@@ -115,7 +115,7 @@ export const runRetentionSweep = async (context: CopierContext, pageSize = 200):
         });
       }
     }
-    after = page.at(-1)?.projectId;
+    ({ after } = page);
   }
   context.report?.({ event: 'tau_mirror.retention_sweep', swept, failed });
   return { swept, failed };

@@ -8,6 +8,8 @@ import { repositoryLocator } from '@taucad/api-git-core/store/locator';
 import type { RepositoryStore } from '@taucad/api-git-core/store/port';
 import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-store';
 import { assertSingletonProcessGroup } from '#maintenance/singleton.js';
+import { readStoredRepositoryId } from '@taucad/api-git-core/project-repository-id';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * The tenant purge job deletes exact keys while preserving permanent project fences
@@ -57,7 +59,7 @@ export type TenantPurgePlan = {
   objects: number;
   bytes: number;
   /** Discovered from the `repos/` prefix, because the project rows are already gone. */
-  projectIds: readonly string[];
+  projectIds: readonly ProjectRepositoryId[];
   /** Whether the repository list was capped; object and byte totals remain exact. */
   projectIdsTruncated: boolean;
 };
@@ -127,7 +129,7 @@ export const planTenantPurge = async (
   projectLimit = maxPurgeObjectsWithoutConfirmation,
 ): Promise<TenantPurgePlan> => {
   const prefixes = tenantPrefixes(ownerId);
-  const projectIds = new Set<string>();
+  const projectIds = new Set<ProjectRepositoryId>();
   let projectIdsTruncated = false;
   let objects = 0;
   let bytes = 0;
@@ -138,8 +140,14 @@ export const planTenantPurge = async (
       objects += 1;
       bytes += object.bytes;
       // `<ownerId>/repos/<projectId>/…`; anything shallower is not a repository.
-      const projectId = object.key.split('/')[2];
-      if (prefix.endsWith('/repos/') && projectId !== undefined && projectId !== '') {
+      const segment = object.key.split('/')[2];
+      /* A segment that is not a project repository id names no repository Tau wrote, so it gets no fence; its
+         objects are still counted here and removed with the prefix. */
+      const projectId =
+        prefix.endsWith('/repos/') && segment !== undefined && segment !== ''
+          ? readStoredRepositoryId(segment, 'tenant purge listing')
+          : undefined;
+      if (projectId !== undefined) {
         if (projectIds.size < projectLimit) {
           projectIds.add(projectId);
         } else if (!projectIds.has(projectId)) {

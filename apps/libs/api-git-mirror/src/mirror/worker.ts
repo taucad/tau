@@ -4,6 +4,7 @@ import type { CopierContext } from '#mirror/copier.js';
 import { reconcile } from '#mirror/reconcile.js';
 import { runRetentionSweep } from '#mirror/retention.js';
 import type { CopyCandidate } from '#mirror/watermark.js';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * The long-running `tau-mirror` loop (W13 B4): every poll it probes the copy,
@@ -113,7 +114,7 @@ const probeDestination = async (context: CopierContext, state: ProbeState): Prom
 // oxlint-disable-next-line max-params -- the worker's state across polls, each optional for a single poll
 export const pollOnce = async (
   options: Pick<WorkerOptions, 'context' | 'concurrency' | 'backfillShare'>,
-  retry = new Map<string, { failures: number; at: number }>(),
+  retry = new Map<ProjectRepositoryId, { failures: number; at: number }>(),
   pollMilliseconds = 10_000,
   probe?: ProbeState,
 ): Promise<boolean> => {
@@ -253,7 +254,7 @@ export const runMirrorWorker = async (options: WorkerOptions): Promise<void> => 
     // Detached on purpose: the drill streams for minutes and must not hold up a copy poll.
     drilling = running();
   };
-  const retry = new Map<string, { failures: number; at: number }>();
+  const retry = new Map<ProjectRepositoryId, { failures: number; at: number }>();
   const probe: ProbeState = { up: false, checkedAt: undefined };
   let downPolls = 0;
   while (!signal.aborted) {

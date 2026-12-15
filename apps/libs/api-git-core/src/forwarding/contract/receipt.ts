@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { SigningKey, VerificationKeys } from '#forwarding/contract/keys.js';
 import { acceptedVersions, openToken, signToken } from '#forwarding/contract/signed-token.js';
 import type { EnvelopeRejection } from '#forwarding/contract/signed-token.js';
+import { projectRepositoryIdSchema } from '#project-repository-id.js';
 
 /**
  * The storage receipt: what tau-storage tells tau-api after a committed push,
@@ -53,7 +54,8 @@ const factsSchema = z.object({
   rid: z.string().regex(/^[\da-f]{32}$/u),
   kind: z.enum(receiptKinds),
   owner: z.string().min(1).max(256),
-  project: z.string().min(1).max(256),
+  /** The project's repository: what every key the request touches names it by (`project-repository-id.ts`). */
+  project: projectRepositoryIdSchema,
   account: z.string().min(1).max(256).optional(),
   generation: z.number().int().positive(),
   incarnation: z.string().regex(/^[\da-f]{32}$/u),

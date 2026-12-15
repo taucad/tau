@@ -13,6 +13,7 @@ import { ReplayGuard } from '#forwarding/contract/replay-guard.js';
 import type { StorageGitService } from '#worker/storage-git.service.js';
 import { createStorageRequestHandler } from '#worker/storage-server.js';
 import type { StorageServerOptions } from '#worker/storage-server.js';
+import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 
 /**
  * DC1 acceptance, over HTTP: tau-storage refuses a bad grant **before it reads
@@ -37,8 +38,8 @@ const strangerKey = (): SigningKey => {
   );
 };
 
-const project = 'proj-dc1-server';
-const otherProject = 'proj-dc1-other';
+const project = testRepositoryId('proj-dc1-server');
+const otherProject = testRepositoryId('proj-dc1-other');
 
 const factsFor = (operation: StorageOperation, target = project): StorageGrantFacts => ({
   method: 'POST',

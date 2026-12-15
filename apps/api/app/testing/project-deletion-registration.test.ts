@@ -18,6 +18,7 @@ import * as schema from '@taucad/api-database/schema';
 import { createDeletionDatabase, seedDeletionProject } from '@taucad/api-testing';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
 import { generateProjectId } from '@taucad/project-core/project-id';
+import { repositoryProject } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 /** Real controller queries and access authority; billing/rate-limit boundaries are deterministic. */
 const createController = (database: Database) => {
@@ -69,13 +70,17 @@ describe('project deletion registration and listing on isolated PostgreSQL', () 
     config.set('TAU_PROJECT_DELETION_ENABLED', false);
     const disabledList = await controller.list(fixture.ownerId);
     expect(disabledList.every((row) => !row.canDeleteCloud)).toBe(true);
-    await requestProjectDeletion({ database, ...fixture, userId: fixture.ownerId, enabled: true });
+    await requestProjectDeletion({ database, ...repositoryProject(fixture), userId: fixture.ownerId, enabled: true });
     const pendingList = await controller.list(fixture.ownerId);
     expect(pendingList.find((row) => row.id === fixture.projectId)?.cloudState).toBe('deleting');
     const retiredReaderList = await controller.list(fixture.readerId);
     expect(retiredReaderList.map((row) => row.id)).toEqual([fixture.neighborId]);
     expect(await controller.list(fixture.writerId)).toEqual([]);
-    await completeProjectDeletion({ database, fence: storeTombstoneFence(createMemoryRepositoryStore()), ...fixture });
+    await completeProjectDeletion({
+      database,
+      fence: storeTombstoneFence(createMemoryRepositoryStore()),
+      ...repositoryProject(fixture),
+    });
     const completedList = await controller.list(fixture.ownerId);
     expect(completedList.map((row) => row.id)).toEqual([fixture.neighborId]);
   });
@@ -95,7 +100,7 @@ describe('project deletion registration and listing on isolated PostgreSQL', () 
     const rejected = expect(registration).rejects.toThrow(GoneException);
     await admitted.promise;
     try {
-      await requestProjectDeletion({ database, ...fixture, userId: fixture.ownerId, enabled: true });
+      await requestProjectDeletion({ database, ...repositoryProject(fixture), userId: fixture.ownerId, enabled: true });
     } finally {
       resume.resolve();
     }
@@ -112,8 +117,12 @@ describe('project deletion registration and listing on isolated PostgreSQL', () 
   it('should reserve deleted IDs across account cascade and permit a distinct new identity', async () => {
     const fixture = await seedDeletionProject(database);
     const { controller } = createController(database);
-    await requestProjectDeletion({ database, ...fixture, userId: fixture.ownerId, enabled: true });
-    await completeProjectDeletion({ database, fence: storeTombstoneFence(createMemoryRepositoryStore()), ...fixture });
+    await requestProjectDeletion({ database, ...repositoryProject(fixture), userId: fixture.ownerId, enabled: true });
+    await completeProjectDeletion({
+      database,
+      fence: storeTombstoneFence(createMemoryRepositoryStore()),
+      ...repositoryProject(fixture),
+    });
     const receipt = await readProjectDeletion(database, fixture.projectId);
     await database.delete(schema.user).where(eq(schema.user.id, fixture.ownerId));
     expect(await database.select().from(schema.project).where(eq(schema.project.id, fixture.projectId))).toEqual([]);

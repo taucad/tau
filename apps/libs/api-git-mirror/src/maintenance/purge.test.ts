@@ -22,6 +22,7 @@ import {
 } from '#maintenance/purge.js';
 
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 const purgeTombstonedTenants = async (...args: Parameters<typeof streamTombstonedTenants>) =>
   Array.fromAsync(streamTombstonedTenants(...args));
@@ -54,7 +55,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('tenant purge', () => {
   const seedTenant = async (): Promise<{ locator: RepositoryLocator; objects: number; bytes: number }> => {
     const locator = repositoryLocator({
       ownerId: `user-w6p-${randomBytes(6).toString('hex')}`,
-      projectId: `proj-${randomBytes(6).toString('hex')}`,
+      projectId: testRepositoryId(`proj-${randomBytes(6).toString('hex')}`),
     });
     owners.push(locator.ownerId);
 

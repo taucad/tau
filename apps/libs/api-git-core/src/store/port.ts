@@ -1,4 +1,5 @@
 import type { Readable } from 'node:stream';
+import type { ProjectRepositoryId } from '#project-repository-id.js';
 
 /**
  * The durable state of one project's repository, addressed without naming a
@@ -40,7 +41,7 @@ import type { Readable } from 'node:stream';
  */
 export type RepositoryLocator = {
   readonly ownerId: string;
-  readonly projectId: string;
+  readonly projectId: ProjectRepositoryId;
   readonly accountId?: string;
 };
 

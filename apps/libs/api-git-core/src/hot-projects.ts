@@ -1,3 +1,5 @@
+import type { ProjectRepositoryId } from '#project-repository-id.js';
+
 /** How many of the busiest projects the rank gauges carry (W14 N11, N12). */
 export const hotProjectRanks = 10;
 
@@ -5,7 +7,7 @@ const minuteMilliseconds = 60_000;
 
 /** One project's committed writes in one minute. */
 export type HotProject = {
-  readonly projectId: string;
+  readonly projectId: ProjectRepositoryId;
   readonly commits: number;
   readonly writers: number;
 };
@@ -37,7 +39,7 @@ const topBy = (projects: readonly HotProject[], key: 'commits' | 'writers'): Hot
  */
 export class HotProjects {
   #minute: number | undefined;
-  #current = new Map<string, { commits: number; writers: Set<string> }>();
+  #current = new Map<ProjectRepositoryId, { commits: number; writers: Set<string> }>();
   #closed: HotProjectMinute | undefined;
 
   /**
@@ -52,7 +54,7 @@ export class HotProjects {
    * @param writer - Who wrote it, distinct per device that can race another.
    * @param now - Epoch milliseconds.
    */
-  public record(projectId: string, writer: string, now: number = Date.now()): void {
+  public record(projectId: ProjectRepositoryId, writer: string, now: number = Date.now()): void {
     this.roll(now);
     const entry = this.#current.get(projectId) ?? {
       commits: 0,

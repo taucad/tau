@@ -21,6 +21,7 @@ import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/public
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -169,7 +170,7 @@ describe('the catalogue', () => {
 
   it('should read the sizes from one listing of packs and one of listings, keeping only the tips', async () => {
     const store = createMemoryRepositoryStore();
-    const locator = repositoryLocator({ ownerId: 'user_owner', projectId: projectIdOf('cat') });
+    const locator = repositoryLocator({ ownerId: 'user_owner', projectId: repositoryIdOfProject(projectIdOf('cat')) });
     const put = async (key: string, size: number): Promise<void> =>
       store.putObject(locator, key, new Uint8Array(size), { contentLength: size, sha256: '' });
     await put(indexKeyFor(packA), 11);
@@ -192,7 +193,7 @@ describe('GET /v1/projects/:projectId/git/catalogue', () => {
     remainingBytes: 1024,
     storageLimitBytes: 1024,
   };
-  const locator = repositoryLocator({ ownerId: 'user_owner', projectId: projectIdOf('cat') });
+  const locator = repositoryLocator({ ownerId: 'user_owner', projectId: repositoryIdOfProject(projectIdOf('cat')) });
 
   const route = async (options: { enabled?: boolean; allowed?: boolean; account?: string } = {}) => {
     const store = createMemoryRepositoryStore();

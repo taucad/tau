@@ -1,6 +1,8 @@
 import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import type { Database } from '@taucad/api-database/owner-lock';
 import { project, projectDeletion, projectGitLfsObject } from '@taucad/api-database/schema';
+import { readStoredRepositoryId } from '@taucad/api-git-core/project-repository-id';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /*
  * What the LFS maintenance commands (`relocate-lfs`, `lfs-integrity`) visit:
@@ -11,7 +13,7 @@ import { project, projectDeletion, projectGitLfsObject } from '@taucad/api-datab
 /** One reservation, with the owner its tenant key is under. */
 export type LfsReservation = {
   readonly ownerId: string;
-  readonly projectId: string;
+  readonly projectId: ProjectRepositoryId;
   readonly oid: string;
   readonly size: number;
   /** Whether the upload finished (`finalized_at` set); an unfinalized reservation may hold no bytes yet. */
@@ -51,11 +53,16 @@ const reservationPageSize = 500;
  *
  * @param database - The database the reservations live in.
  * @param args - The driver's storage account, a project to resume after, and one project to limit it to.
- * @yields One non-empty page of rows at a time.
+ * @yields One non-empty page of rows at a time. A row whose project is not a project repository id is set aside
+ *   (warned) on its own; the cursor still moves past it.
  */
 export async function* activeLfsReservationPages(
   database: Database,
-  args: { readonly accountId: string; readonly afterProjectId?: string; readonly projectId?: string },
+  args: {
+    readonly accountId: string;
+    readonly afterProjectId?: ProjectRepositoryId;
+    readonly projectId?: ProjectRepositoryId;
+  },
 ): AsyncGenerator<readonly LfsReservation[]> {
   let cursor: { projectId: string; oid: string } | undefined;
   for (;;) {
@@ -87,8 +94,12 @@ export async function* activeLfsReservationPages(
       )
       .orderBy(asc(projectGitLfsObject.projectId), asc(projectGitLfsObject.oid))
       .limit(reservationPageSize);
-    if (page.length > 0) {
-      yield page;
+    const reservations = page.flatMap((row) => {
+      const projectId = readStoredRepositoryId(row.projectId, 'LFS reservation');
+      return projectId === undefined ? [] : [{ ...row, projectId }];
+    });
+    if (reservations.length > 0) {
+      yield reservations;
     }
     if (page.length < reservationPageSize) {
       return;

@@ -8,6 +8,7 @@ import * as schema from '@taucad/api-database/schema';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
 import { lfsRelocationProjects } from '#maintenance/lfs-relocation-run.js';
 import { activeLfsReservationPages } from '#maintenance/lfs-reservation-scope.js';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 /**
  * Which reservations the LFS maintenance commands visit, against a migrated
@@ -35,7 +36,13 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS reservation scope'
 
   const visited = async (args: { accountId?: string; afterProjectId?: string; projectId?: string } = {}) => {
     const projects = await Array.fromAsync(
-      lfsRelocationProjects(activeLfsReservationPages(database, { accountId: 'tau-default', ...args })),
+      lfsRelocationProjects(
+        activeLfsReservationPages(database, {
+          accountId: args.accountId ?? 'tau-default',
+          ...(args.afterProjectId === undefined ? {} : { afterProjectId: testRepositoryId(args.afterProjectId) }),
+          ...(args.projectId === undefined ? {} : { projectId: testRepositoryId(args.projectId) }),
+        }),
+      ),
     );
     return projects.filter((candidate) => mine.has(candidate.projectId));
   };

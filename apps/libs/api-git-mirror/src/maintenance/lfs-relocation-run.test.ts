@@ -10,6 +10,7 @@ import {
 } from '#maintenance/lfs-relocation-run.js';
 import type { LfsRelocationProject, LfsRelocationTarget } from '#maintenance/lfs-relocation-run.js';
 import type { LfsReservation } from '#maintenance/lfs-reservation-scope.js';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 /**
  * The `relocate-lfs` operator run. The relocation itself (copy, then verify
@@ -59,7 +60,7 @@ describe('lfsRelocationProjects', () => {
   it('should yield each project once with every row, across page boundaries', async () => {
     const row = (projectId: string, index: number): LfsReservation => ({
       ownerId: `owner-${projectId}`,
-      projectId,
+      projectId: testRepositoryId(projectId),
       oid: oid(index),
       size: index,
       finalized: true,
@@ -86,7 +87,7 @@ describe('lfsRelocationProjects', () => {
 
 describe('surveyLegacyLfsObjects', () => {
   it('should count each reservation by where its bytes are', async () => {
-    const target = { ownerId: 'owner-a', projectId: 'project-a' };
+    const target = { ownerId: 'owner-a', projectId: testRepositoryId('project-a') };
     const rows = [
       { oid: oid(1), size: 10 },
       { oid: oid(2), size: 30 },
@@ -139,7 +140,7 @@ describe('parseLfsRelocationConcurrency', () => {
 describe('relocateLegacyLfsInventory', () => {
   const target = (ownerId: string, projectId: string): LfsRelocationTarget => ({
     ownerId,
-    projectId,
+    projectId: testRepositoryId(projectId),
     rows: [{ oid: oid(Number(projectId.at(-1))), size: 4 }],
   });
   const projects: LfsRelocationTarget[] = [
@@ -241,7 +242,7 @@ describe('relocateLegacyLfsInventory', () => {
 
   it('should report a failed first project, go on, and give no resume cursor', async () => {
     const relocate = vi.fn(async (each: LfsRelocationProject) => {
-      if (each.projectId === 'project-1') {
+      if (each.projectId === testRepositoryId('project-1')) {
         throw new Error('legacy lfs object does not match its reservation');
       }
       return { moved: ['x'] };
@@ -265,7 +266,7 @@ describe('relocateLegacyLfsInventory', () => {
 
   it('should hold the resume cursor at project-1 when project-2 fails', async () => {
     const relocate = vi.fn(async (each: LfsRelocationProject) => {
-      if (each.projectId === 'project-2') {
+      if (each.projectId === testRepositoryId('project-2')) {
         throw new Error('relocated lfs object did not store its bytes');
       }
       return { moved: ['x'] };
@@ -306,17 +307,17 @@ describe('relocateLegacyLfsInventory', () => {
       expect(relocate).toHaveBeenCalledTimes(2);
     });
     // Project-2 finishes while project-1 is still in flight: nothing is safe to skip yet.
-    gates.get('project-2')!.resolve();
+    gates.get(testRepositoryId('project-2'))!.resolve();
     await settledLines(1);
     expect(lines[0]).toMatchObject({ projectId: 'project-2', outcome: 'relocated' });
     expect(lines[0]).not.toHaveProperty('resumeAfter');
     // Project-3 starts and finishes; project-1 still holds the cursor back.
-    gates.get('project-3')!.resolve();
+    gates.get(testRepositoryId('project-3'))!.resolve();
     await settledLines(2);
     expect(lines[1]).toMatchObject({ projectId: 'project-3' });
     expect(lines[1]).not.toHaveProperty('resumeAfter');
     // Project-1 finishes: the whole prefix is done at once.
-    gates.get('project-1')!.resolve();
+    gates.get(testRepositoryId('project-1'))!.resolve();
     const summary = await run;
 
     expect(lines[2]).toMatchObject({ projectId: 'project-1', resumeAfter: 'project-3' });
@@ -396,7 +397,7 @@ describe('relocateLegacyLfsInventory', () => {
     const release = Promise.withResolvers<void>();
     const settled: string[] = [];
     const relocate = vi.fn(async (each: LfsRelocationProject) => {
-      if (each.projectId === 'project-2') {
+      if (each.projectId === testRepositoryId('project-2')) {
         await release.promise;
       }
       settled.push(each.projectId);

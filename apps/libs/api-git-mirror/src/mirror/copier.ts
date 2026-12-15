@@ -21,6 +21,7 @@ import type { MirrorSource } from '#mirror/source.js';
 import { packNameHash, transferObject } from '#mirror/transfer.js';
 import type { Verification } from '#mirror/transfer.js';
 import type { CopyCandidate, MirrorLedger, TombstonedOwner } from '#mirror/watermark.js';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * DM1, the generation-driven key copier (W13 B1–B6, Finding 2): one copy round
@@ -650,7 +651,7 @@ const runRound = async (context: CopierContext, candidate: CopyCandidate): Promi
 
 const record = async (
   context: CopierContext,
-  projectId: string,
+  projectId: ProjectRepositoryId,
   copy: {
     generation: number;
     manifestSha256: string;

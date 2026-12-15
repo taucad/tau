@@ -29,6 +29,7 @@ import type { MetricsService } from '@taucad/api-observability/metrics';
 import { createScratchDatabase } from '@taucad/api-database/testing/scratch-database';
 import type { ScratchDatabase } from '@taucad/api-database/testing/scratch-database';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 const key = Uint8Array.from(randomBytes(32));
 const environment = 'test';
@@ -147,7 +148,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('evidence 
     const sent = await admitted(userId, projectId, 1);
     const traceId = await delivered(sent);
 
-    await requestProjectDeletion({ database, projectId, userId, enabled: true });
+    await requestProjectDeletion({ database, projectId: testRepositoryId(projectId), userId, enabled: true });
     /* Kept for debugging until Langfuse's retention expires it; only account deletion erases. */
     expect(await outbox(sent)).toMatchObject({ state: 'confirmed', traceId });
     const erasures = await database

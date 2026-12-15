@@ -5,6 +5,8 @@ import type { SigningKey, VerificationKeys } from '#forwarding/contract/keys.js'
 import type { ReplayGuard } from '#forwarding/contract/replay-guard.js';
 import { acceptedVersions, openToken, signToken } from '#forwarding/contract/signed-token.js';
 import type { EnvelopeRejection } from '#forwarding/contract/signed-token.js';
+import { projectRepositoryIdSchema } from '#project-repository-id.js';
+import type { ProjectRepositoryId } from '#project-repository-id.js';
 
 /**
  * The storage grant: what tau-api tells tau-storage about one forwarded
@@ -50,11 +52,11 @@ export type StorageOperation = (typeof storageOperations)[number];
  * The path a request for `operation` on `project` is forwarded to, and the
  * path its grant names: a grant minted for one path verifies on no other.
  *
- * @param project - The project id.
+ * @param project - The project's repository id.
  * @param operation - The storage operation.
  * @returns The request path.
  */
-export const storagePath = (project: string, operation: StorageOperation): string =>
+export const storagePath = (project: ProjectRepositoryId, operation: StorageOperation): string =>
   `/v1/storage/${encodeURIComponent(project)}/${operation}`;
 
 /** Where tau-storage answers the dialect of its git (DB1), with no grant. */
@@ -76,7 +78,8 @@ const factsSchema = z.object({
   method: z.literal('POST'),
   path: z.string().min(1).max(512),
   owner: identifier,
-  project: identifier,
+  /** The project's repository: what every key the request touches names it by (`project-repository-id.ts`). */
+  project: projectRepositoryIdSchema,
   /** The project's storage account when it is not Tau's default (D26). */
   account: identifier.optional(),
   /** Who is asking: keys owner fairness on the worker, as it keyed the hydrate budget on the API. */

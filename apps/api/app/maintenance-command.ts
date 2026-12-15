@@ -53,6 +53,7 @@ import { applicationNameOf } from '@taucad/api-database/application-name';
 import { reapExpiredEmailEvents } from '@taucad/api-email/retention';
 import { pruneDesktopRefreshTokens } from '@taucad/api-auth/desktop-sign-in-retention';
 import { optionValue, optionalOperand as optionalOperandOf, requiredOperand } from '#maintenance-arguments.js';
+import { storableProjectId } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * `revisions-maintenance`: the singleton entry for everything that must happen
@@ -352,7 +353,7 @@ async function main(): Promise<void> {
     if (held.storageAccountId !== null) {
       throw new Error('The second copy holds only repositories in the Tau default account');
     }
-    return repositoryLocator({ ownerId, projectId });
+    return repositoryLocator({ ownerId, projectId: storableProjectId(projectId) });
   };
   /** `restore-owner`'s step: one repository, reported as one line; false when it was refused or failed. */
   const restoreOneOfOwner = async (copy: S3MirrorDestination, ownerId: string, projectId: string): Promise<boolean> => {
@@ -548,14 +549,14 @@ async function main(): Promise<void> {
               driver,
               store: new S3RepositoryStore(driver),
               releasePublicationReferences: releaseDeletedProjectPublicationReferences,
-              projectId,
+              projectId: storableProjectId(projectId),
               dryRun: args.includes('--dry-run'),
               ...(option(args, 'confirm-plan') === undefined
                 ? {}
                 : {
                     confirmation: {
                       ownerId: required(args, 'confirm-owner'),
-                      projectId: required(args, 'confirm-project'),
+                      projectId: storableProjectId(required(args, 'confirm-project')),
                       fingerprint: required(args, 'confirm-plan'),
                     },
                   }),
@@ -656,7 +657,7 @@ async function main(): Promise<void> {
           database,
           locator: repositoryLocator({
             ownerId,
-            projectId,
+            projectId: storableProjectId(projectId),
             ...(held.storageAccountId === null ? {} : { accountId: held.storageAccountId }),
           }),
           operator: option(args, 'operator') ?? 'operator',
@@ -728,7 +729,7 @@ async function main(): Promise<void> {
           }
           return repositoryLocator({
             ownerId: target.ownerId,
-            projectId: target.projectId,
+            projectId: storableProjectId(target.projectId),
             ...(target.storageAccountId === null ? {} : { accountId: target.storageAccountId }),
           });
         };
@@ -805,8 +806,8 @@ async function main(): Promise<void> {
               projects: lfsRelocationProjects(
                 activeLfsReservationPages(database, {
                   accountId: driver.account.id,
-                  ...(after === undefined ? {} : { afterProjectId: after }),
-                  ...(projectId === undefined ? {} : { projectId }),
+                  ...(after === undefined ? {} : { afterProjectId: storableProjectId(after) }),
+                  ...(projectId === undefined ? {} : { projectId: storableProjectId(projectId) }),
                 }),
               ),
               storage: driver,

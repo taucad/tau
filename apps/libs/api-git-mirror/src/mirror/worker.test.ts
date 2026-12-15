@@ -5,10 +5,12 @@ import { lfsKey, ownerMarkerKey } from '#mirror/keys.js';
 import { harness, last, total } from '#mirror/mirror.fixture.js';
 import { backoffMilliseconds, pollOnce, probeTtlMilliseconds, runMirrorWorker } from '#mirror/worker.js';
 import type { ProbeState } from '#mirror/worker.js';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 const alice = repositoryLocator({
   ownerId: 'user_alice',
-  projectId: 'proj_one',
+  projectId: testRepositoryId('proj_one'),
 });
 const options = { concurrency: 2, backfillShare: 0.5 };
 
@@ -50,7 +52,7 @@ describe('pollOnce', () => {
 
     await pollOnce({ context: h.context, ...options });
 
-    expect(h.ledger.row('proj_one').copiedGeneration).toBe(1);
+    expect(h.ledger.row(testRepositoryId('proj_one')).copiedGeneration).toBe(1);
     expect(h.destination.keys()).toContain(ownerMarkerKey('user_gone', h.time.now()));
     expect(total(h.recorded, 'tau.mirror.rounds', { outcome: 'copied' })).toBe(1);
   });
@@ -125,18 +127,18 @@ describe('pollOnce', () => {
     const h = harness();
     const bob = repositoryLocator({
       ownerId: 'user_bob',
-      projectId: 'proj_two',
+      projectId: testRepositoryId('proj_two'),
     });
     h.ledger.recordGeneration(alice, 3);
-    const retry = new Map<string, { failures: number; at: number }>();
+    const retry = new Map<ProjectRepositoryId, { failures: number; at: number }>();
 
     await pollOnce({ context: h.context, ...options }, retry);
-    expect(retry.get('proj_one')?.failures).toBe(1);
+    expect(retry.get(testRepositoryId('proj_one'))?.failures).toBe(1);
 
     h.ledger.recordGeneration(bob, h.source.push(bob, h.time.now()).generation);
     await pollOnce({ context: h.context, ...options }, retry);
 
-    expect(h.ledger.row('proj_two').copiedGeneration).toBe(1);
+    expect(h.ledger.row(testRepositoryId('proj_two')).copiedGeneration).toBe(1);
     // The failing project was excluded while its backoff ran, so it failed only once.
     expect(
       total(h.recorded, 'tau.mirror.copy_failures', {
@@ -158,7 +160,7 @@ describe('pollOnce and LFS finalized after the newest copied generation', () => 
     const h = harness();
     h.ledger.recordGeneration(alice, h.source.push(alice, h.time.now()).generation);
     await pollOnce({ context: h.context, ...options });
-    expect(h.ledger.row('proj_one').copiedGeneration).toBe(1);
+    expect(h.ledger.row(testRepositoryId('proj_one')).copiedGeneration).toBe(1);
 
     h.time.advance(60_000);
     const late = h.source.addLfs(alice, 'a 100 MiB object, verified after its push');
@@ -168,10 +170,10 @@ describe('pollOnce and LFS finalized after the newest copied generation', () => 
     await pollOnce({ context: h.context, ...options });
 
     expect(h.destination.keys(`tenants/${alice.ownerId}/lfs/`)).toStrictEqual([lfsKey(alice, late.oid)]);
-    expect([...(await h.ledger.copiedLfs('proj_one'))]).toStrictEqual([late.oid]);
+    expect([...(await h.ledger.copiedLfs(testRepositoryId('proj_one')))]).toStrictEqual([late.oid]);
     expect(last(h.recorded, 'tau.mirror.lfs_backlog_objects')).toBe(0);
     // No new generation, so no new snapshot and no watermark move.
-    expect(h.ledger.row('proj_one').copiedGeneration).toBe(1);
+    expect(h.ledger.row(testRepositoryId('proj_one')).copiedGeneration).toBe(1);
     expect(h.destination.keys(`tenants/${alice.ownerId}/repos/${alice.projectId}/manifests/`)).toHaveLength(1);
   });
 
@@ -249,8 +251,8 @@ describe('pollOnce and LFS finalized after the newest copied generation', () => 
 
     await pollOnce({ context: h.context, ...options });
 
-    expect([...(await h.ledger.copiedLfs('proj_one'))]).toStrictEqual([late!.oid]);
-    const recorded = h.ledger.row('proj_one').copyLockedUntil!;
+    expect([...(await h.ledger.copiedLfs(testRepositoryId('proj_one')))]).toStrictEqual([late!.oid]);
+    const recorded = h.ledger.row(testRepositoryId('proj_one')).copyLockedUntil!;
     expect(h.destination.objects.get(lfsKey(alice, late!.oid))).toHaveLength(1);
     expect(h.destination.latest(lfsKey(alice, late!.oid))!.retainUntil.getTime()).toBeGreaterThanOrEqual(
       recorded.getTime(),

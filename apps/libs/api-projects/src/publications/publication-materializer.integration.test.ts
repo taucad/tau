@@ -48,6 +48,8 @@ import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { generatePublicationId, publicationIdSchema } from '@taucad/project-core/publication-id';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 const publicationIdOf = (seed: string) => publicationIdSchema.parse(examplePrefixedId(idPrefix.publication, seed));
@@ -129,7 +131,7 @@ afterAll(async () => {
 /** The lease a request would be handed for this project, disposed at the end. */
 const leaseFor = async (source: string, projectId: string): Promise<RepositoryLease> => {
   const store = createMemoryRepositoryStore();
-  const lease = await seedLease({ store, ownerId: 'user_w4c', projectId, source });
+  const lease = await seedLease({ store, ownerId: 'user_w4c', projectId: testRepositoryId(projectId), source });
   leases.push(lease);
   return lease;
 };
@@ -140,7 +142,7 @@ const openRepository = async (
   projectId: string,
 ): Promise<{ store: ReturnType<typeof createMemoryRepositoryStore>; lease: RepositoryLease }> => {
   const store = createMemoryRepositoryStore();
-  const lease = await seedLease({ store, ownerId: 'user_w4c', projectId, source });
+  const lease = await seedLease({ store, ownerId: 'user_w4c', projectId: testRepositoryId(projectId), source });
   leases.push(lease);
   return { store, lease };
 };
@@ -346,7 +348,8 @@ const createRecordingStorage = (
       git: realGit,
       /* The LFS endpoint's order, over whichever key this fixture seeded: the
          tenant one every upload lands at, then the pre-D24 one (W4b). */
-      resolveLfsObject: async ({ ownerId, projectId, oid }) => {
+      resolveLfsObject: async ({ ownerId, projectId: project, oid }) => {
+        const projectId = repositoryIdOfProject(project);
         const candidates = [
           { namespace: 'tenants', key: tenantLfsObjectKey(ownerId, projectId, oid), tier: 'private' },
           { namespace: 'blobs', key: gitLfsObjectKey(projectId, oid), tier: 'private' },
@@ -593,7 +596,9 @@ describe('publication materializer against real git', () => {
     );
     /* Where every upload lands since D24; the resolver looks here first. */
     const { dependencies, written } = createRecordingStorage(
-      new Map([[`tenants/${tenantLfsObjectKey('user_w4c', projectIdOf('lfs'), oid)}`, objectBytes]]),
+      new Map([
+        [`tenants/${tenantLfsObjectKey('user_w4c', repositoryIdOfProject(projectIdOf('lfs')), oid)}`, objectBytes],
+      ]),
     );
 
     await materializePublication(
@@ -635,7 +640,7 @@ describe('publication materializer against real git', () => {
     /* Only the pre-D24 key, which is what a project the relocation has not
        reached yet still has. */
     const { dependencies, written, copied, streamed } = createRecordingStorage(
-      new Map([[`blobs/${gitLfsObjectKey(projectIdOf('lfslegacy'), oid)}`, objectBytes]]),
+      new Map([[`blobs/${gitLfsObjectKey(repositoryIdOfProject(projectIdOf('lfslegacy')), oid)}`, objectBytes]]),
     );
 
     await materializePublication(
@@ -707,7 +712,12 @@ describe('publication materializer against real git', () => {
     /* The object is exactly where the resolver says it is; reading it is what
        fails, so telling the publisher to push again would be a lie. */
     const { dependencies } = createRecordingStorage(
-      new Map([[`tenants/${tenantLfsObjectKey('user_w4c', projectIdOf('lfsoutage'), oid)}`, objectBytes]]),
+      new Map([
+        [
+          `tenants/${tenantLfsObjectKey('user_w4c', repositoryIdOfProject(projectIdOf('lfsoutage')), oid)}`,
+          objectBytes,
+        ],
+      ]),
       { failReads: true },
     );
 
@@ -763,7 +773,7 @@ describe('publication materializer against real git', () => {
         ),
         projectId,
       );
-      const key = `tenants/${tenantLfsObjectKey('user_w4c', projectId, sha256HexFromBytes(objectBytes))}`;
+      const key = `tenants/${tenantLfsObjectKey('user_w4c', testRepositoryId(projectId), sha256HexFromBytes(objectBytes))}`;
       return { lease, objects: new Map([[key, objectBytes]]), key };
     };
 
@@ -863,7 +873,7 @@ describe('publication materializer against real git', () => {
       const storage = createRecordingStorage(
         new Map([
           [
-            `tenants/${tenantLfsObjectKey('user_w4c', projectIdOf('shortobject'), sha256HexFromBytes(objectBytes))}`,
+            `tenants/${tenantLfsObjectKey('user_w4c', repositoryIdOfProject(projectIdOf('shortobject')), sha256HexFromBytes(objectBytes))}`,
             objectBytes,
           ],
         ]),
@@ -1565,7 +1575,12 @@ describe('materializing the tags a push moved', () => {
     git(source, 'add', '-A');
     git(source, 'commit', '-m', 'second');
     git(source, 'tag', '-f', '-a', 'v1', '-m', 'moved');
-    const moved = await seedLease({ store, ownerId: 'user_w4c', projectId: projectIdOf('move'), source });
+    const moved = await seedLease({
+      store,
+      ownerId: 'user_w4c',
+      projectId: repositoryIdOfProject(projectIdOf('move')),
+      source,
+    });
     leases.push(moved);
 
     const second = createRecordingStorage();

@@ -1,5 +1,6 @@
 import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { projectPreviewKey } from '#project-preview-key.js';
+import type { ProjectRepositoryId } from '#project-repository-id.js';
 
 /**
  * Where a project's catalog preview lives, and the one writer of it (DC1).
@@ -13,7 +14,7 @@ import { projectPreviewKey } from '#project-preview-key.js';
 /** Stores a validated preview; `lost` when `createOnly` met an existing one. */
 export type PreviewWriter = (input: {
   readonly ownerId: string;
-  readonly projectId: string;
+  readonly projectId: ProjectRepositoryId;
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly createOnly: boolean;
 }) => Promise<{ readonly lost: boolean }>;

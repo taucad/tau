@@ -23,6 +23,8 @@ import type { RepositoryLocator, RepositoryStore } from '@taucad/api-git-core/st
 import type { ObjectStorageService } from '@taucad/api-object-storage';
 import type { StorageNamespace } from '@taucad/api-object-storage/constants';
 import { assertSingletonProcessGroup } from '#maintenance/singleton.js';
+import { readStoredRepositoryId, storableProjectId } from '@taucad/api-git-core/project-repository-id';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /** Objects above this bound require approval of this exact owner, project and inventory. */
 export const projectPurgeObjectBound = 10_000;
@@ -37,15 +39,24 @@ type PlannedObject = {
 };
 export type ProjectPurgePlan = {
   ownerId: string;
-  projectId: string;
+  projectId: ProjectRepositoryId;
   objects: number;
   bytes: number;
   fingerprint: string;
 };
 export type ProjectPurgeOutcome = {
-  projectId: string;
+  projectId: ProjectRepositoryId;
   status: 'planned' | 'refused' | 'purged' | 'pending';
   plan?: ProjectPurgePlan;
+};
+/**
+ * A deletion receipt whose project is not a project repository id: it names no repository Tau could have stored, so
+ * the pass reports it, as it reads it, and goes on with the rest.
+ */
+export type SetAsideProjectPurge = {
+  /** The receipt's project, as the database holds it. */
+  stored: string;
+  status: 'set-aside';
 };
 /**
  * Releases the deleted project's captured publication references (publications own the manifests,
@@ -54,7 +65,7 @@ export type ProjectPurgeOutcome = {
 export type ReleasePublicationReferences = (args: {
   database: Database;
   storage: Pick<ObjectStorageService, 'getBlob'>;
-  projectId: string;
+  projectId: ProjectRepositoryId;
   at: Date;
 }) => Promise<number>;
 type Dependencies = {
@@ -71,7 +82,7 @@ const locatorFor = (deletion: Deletion, driver: ObjectStorageService): Repositor
   }
   return repositoryLocator({
     ownerId: deletion.ownerId,
-    projectId: deletion.projectId,
+    projectId: storableProjectId(deletion.projectId),
     ...(deletion.storageAccountId === null ? {} : { accountId: deletion.storageAccountId }),
   });
 };
@@ -174,7 +185,13 @@ const planInventory = async (args: Dependencies, deletion: Deletion, file?: stri
   if (file !== undefined) {
     await appendFile(file, lines.join(''));
   }
-  return { ownerId: deletion.ownerId, projectId: deletion.projectId, objects, bytes, fingerprint: hash.digest('hex') };
+  return {
+    ownerId: deletion.ownerId,
+    projectId: storableProjectId(deletion.projectId),
+    objects,
+    bytes,
+    fingerprint: hash.digest('hex'),
+  };
 };
 
 /** Keep the existing incarnation and deadline while removing every pointer to purged content. */
@@ -254,11 +271,11 @@ const deletePlan = async (args: Dependencies, deletion: Deletion, file: string):
 /** Purge one due receipt, or audit a completed one for late transfers. */
 export const purgeDeletedProject = async (
   args: Dependencies & {
-    projectId: string;
+    projectId: ProjectRepositoryId;
     at?: Date;
     dryRun?: boolean;
     objectBound?: number;
-    confirmation?: { ownerId: string; projectId: string; fingerprint: string };
+    confirmation?: { ownerId: string; projectId: ProjectRepositoryId; fingerprint: string };
   },
 ): Promise<ProjectPurgeOutcome> => {
   assertSingletonProcessGroup();
@@ -337,7 +354,7 @@ export const purgeDeletedProject = async (
 /** Keyset pages include completed receipts: an expired upload must not leave a permanent orphan. */
 export const purgeDeletedProjects = async function* (
   args: Dependencies & { at?: Date },
-): AsyncGenerator<ProjectPurgeOutcome> {
+): AsyncGenerator<ProjectPurgeOutcome | SetAsideProjectPurge> {
   assertSingletonProcessGroup();
   const at = args.at ?? new Date();
   let cursor = '';
@@ -360,11 +377,16 @@ export const purgeDeletedProjects = async function* (
     }
     cursor = rows.at(-1)!.projectId;
     for (const row of rows) {
+      const projectId = readStoredRepositoryId(row.projectId, 'project purge');
+      if (projectId === undefined) {
+        yield { stored: row.projectId, status: 'set-aside' };
+        continue;
+      }
       try {
         // oxlint-disable-next-line no-await-in-loop -- one project in memory, and one shared-reference release at a time.
-        yield await purgeDeletedProject({ ...args, projectId: row.projectId, at });
+        yield await purgeDeletedProject({ ...args, projectId, at });
       } catch {
-        yield { projectId: row.projectId, status: 'pending' };
+        yield { projectId, status: 'pending' };
       }
     }
   }

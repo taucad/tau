@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { generateProjectId } from '@taucad/project-core/project-id';
 import { generatePublicationId } from '@taucad/project-core/publication-id';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * One release per superseded manifest, against a real PostgreSQL (review F2,
@@ -200,7 +201,7 @@ describe.skipIf(!reachable)('publication reference counting on a real PostgreSQL
     git(source, 'commit', '-m', 'seed');
     git(source, 'tag', '-a', 'v1', '-m', 'named');
     const store = createMemoryRepositoryStore();
-    const lease = await seedLease({ store, ownerId: userId, projectId, source });
+    const lease = await seedLease({ store, ownerId: userId, projectId: repositoryIdOfProject(projectId), source });
     leases.push(lease);
     const newDigest = sha256HexFromBytes(utf8(`// ${suffix}\n`));
     shas.push(newDigest);

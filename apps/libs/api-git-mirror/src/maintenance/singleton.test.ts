@@ -9,6 +9,7 @@ import { purgeTombstonedTenants as streamTombstonedTenants } from '#maintenance/
 
 import { restoreRepository } from '#maintenance/restore.js';
 import { assertSingletonProcessGroup, maintenanceProcessGroup } from '#maintenance/singleton.js';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 const purgeTombstonedTenants = async (...args: Parameters<typeof streamTombstonedTenants>) =>
   Array.fromAsync(streamTombstonedTenants(...args));
@@ -61,7 +62,7 @@ describe('singleton maintenance group', () => {
         database,
         source: store,
         primary: store,
-        locator: repositoryLocator({ ownerId: 'owner', projectId: 'project' }),
+        locator: repositoryLocator({ ownerId: 'owner', projectId: testRepositoryId('project') }),
         operator: 'tester',
       }),
     ).rejects.toThrow(/revisions-maintenance/u);

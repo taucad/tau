@@ -4,17 +4,18 @@ import { copyRepository } from '#mirror/copier.js';
 import { repositoryKey } from '#mirror/keys.js';
 import { day, harness, last, total } from '#mirror/mirror.fixture.js';
 import { reconcile } from '#mirror/reconcile.js';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 const alice = repositoryLocator({
   ownerId: 'user_alice',
-  projectId: 'proj_one',
+  projectId: testRepositoryId('proj_one'),
 });
 
 const copied = async () => {
   const h = harness();
   const manifest = h.source.push(alice, h.time.now());
   h.ledger.recordGeneration(alice, manifest.generation);
-  await copyRepository(h.context, (await h.ledger.candidate('proj_one'))!);
+  await copyRepository(h.context, (await h.ledger.candidate(testRepositoryId('proj_one')))!);
   return { h, manifest };
 };
 
@@ -66,12 +67,12 @@ describe('reconcile', () => {
     const { h } = await copied();
     // A push whose `recordGeneration` never landed: the row still says the copy is current.
     h.source.push(alice, h.time.now());
-    expect(h.ledger.row('proj_one').copyPendingSince).toBeUndefined();
+    expect(h.ledger.row(testRepositoryId('proj_one')).copyPendingSince).toBeUndefined();
 
     const result = await reconcile(h.context, 'active');
 
     expect(result.storeAhead).toBe(1);
-    expect(h.ledger.row('proj_one').copyPendingSince).toStrictEqual(h.time.now());
+    expect(h.ledger.row(testRepositoryId('proj_one')).copyPendingSince).toStrictEqual(h.time.now());
     const [claimed] = await h.ledger.claim({
       limit: 4,
       backfillLimit: 2,
@@ -88,7 +89,7 @@ describe('reconcile', () => {
     // Compaction replaces the first pack before the copier ever saw it.
     const second = h.source.push(alice, h.time.now(), { compact: true });
     h.ledger.recordGeneration(alice, second.generation);
-    await copyRepository(h.context, (await h.ledger.candidate('proj_one'))!);
+    await copyRepository(h.context, (await h.ledger.candidate(testRepositoryId('proj_one')))!);
     const retiredPack = first.packs[0]!.key;
     expect(h.destination.keys()).not.toContain(repositoryKey(alice, retiredPack));
     const markerKey = `retired/${String(h.time.now().getTime())}-${retiredPack.slice('packs/'.length)}`;
@@ -153,12 +154,12 @@ describe('reconcile', () => {
 
   it('should count a repository it cannot reconcile and go on with the rest', async () => {
     const { h } = await copied();
-    const bob = repositoryLocator({ ownerId: 'user_bob', projectId: 'proj_two' });
+    const bob = repositoryLocator({ ownerId: 'user_bob', projectId: testRepositoryId('proj_two') });
     h.ledger.recordGeneration(bob, h.source.push(bob, h.time.now()).generation);
-    await copyRepository(h.context, (await h.ledger.candidate('proj_two'))!);
+    await copyRepository(h.context, (await h.ledger.candidate(testRepositoryId('proj_two')))!);
     const read = h.source.readManifest.bind(h.source);
     h.source.readManifest = async (locator) => {
-      if (locator.projectId === 'proj_one') {
+      if (locator.projectId === testRepositoryId('proj_one')) {
         throw Object.assign(new Error('SlowDown'), { $metadata: { httpStatusCode: 503 } });
       }
       return read(locator);
@@ -169,7 +170,10 @@ describe('reconcile', () => {
     expect(result).toMatchObject({ repositories: 1, failed: 1 });
     expect(total(h.recorded, 'tau.mirror.copy_failures', { stage: 'reconcile', reason: 'http_5xx' })).toBe(1);
     expect(h.events).toContainEqual(
-      expect.objectContaining({ event: 'tau_mirror.reconcile_repository_failed', projectId: 'proj_one' }),
+      expect.objectContaining({
+        event: 'tau_mirror.reconcile_repository_failed',
+        projectId: testRepositoryId('proj_one'),
+      }),
     );
     expect(h.events).toContainEqual(expect.objectContaining({ event: 'tau_mirror.reconcile', failed: 1 }));
   });

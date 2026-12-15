@@ -22,6 +22,7 @@ import type { Database } from '@taucad/api-database/owner-lock';
 import * as schema from '@taucad/api-database/schema';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
 import { createDeletionDatabase, seedDeletionProject } from '@taucad/api-testing';
+import { repositoryProject } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 /** Real migrations/transactions plus the existing conditional-write repository port fixture. */
 describe('project deletion against isolated PostgreSQL and repository CAS', () => {
@@ -39,7 +40,7 @@ describe('project deletion against isolated PostgreSQL and repository CAS', () =
   });
 
   it('should refuse collaborators, strangers and disabled admission without changing project access', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     const before = await database
       .select()
       .from(schema.projectCollaborator)
@@ -72,7 +73,7 @@ describe('project deletion against isolated PostgreSQL and repository CAS', () =
   });
 
   it('should atomically retire memberships, invitations and every publication while retaining fork ancestry and neighbors', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     const firstId = `pub_${fixture.projectId}`;
     const secondId = `${firstId}_old`;
     const neighborPublicationId = `${firstId}_neighbor`;
@@ -209,7 +210,7 @@ describe('project deletion against isolated PostgreSQL and repository CAS', () =
   });
 
   it('should complete a registered-only legacy identity with an empty permanent storage fence', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     const store = createMemoryRepositoryStore();
     const at = new Date('2026-10-24T00:00:00.000Z');
     expect(await store.readManifest(fixture)).toBeUndefined();
@@ -237,7 +238,7 @@ describe('project deletion against isolated PostgreSQL and repository CAS', () =
   });
 
   it('should preserve the original deadline and receipt across concurrent requests and completion retries', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     const store = createMemoryRepositoryStore();
     await Promise.all(
       Array.from({ length: 5 }, async () =>
@@ -276,7 +277,7 @@ describe('project deletion against isolated PostgreSQL and repository CAS', () =
   });
 
   it('should recover committed intent after the requesting process is killed', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     /* eslint-disable @typescript-eslint/naming-convention -- process environment keys */
     const childEnvironment: Record<string, string | undefined> = {
       PATH: process.env['PATH'],
@@ -347,7 +348,7 @@ describe('project deletion against isolated PostgreSQL and repository CAS', () =
   });
 
   it('should leave an inaccessible durable pending receipt on store failure and recover without recording secrets', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     const store = createMemoryRepositoryStore();
     const broken: RepositoryStore = {
       ...store,
@@ -379,7 +380,7 @@ describe('project deletion against isolated PostgreSQL and repository CAS', () =
   });
 
   it('should recover a lost CAS acknowledgement without replacing the committed tombstone or its deadline', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     const store = createMemoryRepositoryStore();
     const lostAcknowledgement: RepositoryStore = {
       ...store,
@@ -416,7 +417,7 @@ describe('project deletion against isolated PostgreSQL and repository CAS', () =
   });
 
   it('should exclude completed project bytes from quota while preserving retained accounting and neighbor usage', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     expect(
       await withOwnerLock(database, fixture.ownerId, async (transaction) =>
         readOwnerUsage(transaction, fixture.ownerId),
@@ -438,7 +439,7 @@ describe('project deletion against isolated PostgreSQL and repository CAS', () =
   });
 
   it('should retry lost CAS writes against newer generations and fence the last admitted refs', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     const store = createMemoryRepositoryStore();
     const signals: Array<AbortSignal | undefined> = [];
     let competingWrites = 0;
@@ -482,7 +483,7 @@ describe('project deletion against isolated PostgreSQL and repository CAS', () =
   });
 
   it('should await the five-second storage cancellation before returning durable pending status', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     const store = createMemoryRepositoryStore();
     let canceled = false;
     const stalled: RepositoryStore = {

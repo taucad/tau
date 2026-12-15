@@ -3,6 +3,9 @@
  * (`scripts/acceptance.mts`), so a corpus baseline, a Tau render of the acceptance project and an
  * upstream run of either report the same numbers.
  */
+import type { Document as GltfDocument, Node as GltfNode } from '@gltf-transform/core';
+
+import { boardMeshOfNode, measureAlignment, partCopper } from '#engine/alignment.js';
 import { genericBodyPrefix } from '#engine/generic-body.js';
 import { kicadNameOfModelUrl, loadKicadPack } from '#kicad-pack.js';
 
@@ -39,6 +42,11 @@ export type BoardMeasurement = {
    * ({@link measureModelSources}). Present when the converter's input was captured.
    */
   readonly modelSources?: Record<string, string>;
+  /**
+   * How far each modelled component's drawn model stands off its own copper ({@link measurePartAlignment}), by name,
+   * keys sorted. Present when the converter's input and output were captured.
+   */
+  readonly alignment?: Record<string, string>;
 };
 
 /**
@@ -233,6 +241,8 @@ export const measureBoard = (input: {
   readonly issueSeverities: readonly string[];
   /** The view's {@link measureModelSources}, when the converter's input was captured. */
   readonly modelSources?: Record<string, string>;
+  /** The view's {@link measurePartAlignment}, when the converter's input and output were captured. */
+  readonly alignment?: Record<string, string>;
 }): BoardMeasurement => ({
   rendered: input.rendered,
   componentsWithoutBody: modelledComponentNames(input.circuitJson)
@@ -240,4 +250,82 @@ export const measureBoard = (input: {
     .toSorted((left, right) => left.localeCompare(right)),
   issues: countBy(input.issueSeverities, (severity) => severity),
   ...(input.modelSources === undefined ? {} : { modelSources: input.modelSources }),
+  ...(input.alignment === undefined ? {} : { alignment: input.alignment }),
 });
+
+/**
+ * Each modelled component's alignment with its own copper, measured on the converter's GLB with the check the kernel
+ * applies to KiCad and downloaded models (`engine/alignment.ts`), for every part whatever its model:
+ *
+ * - `tht <mm>` or `smd <mm>`: the rule and the residual; ` misaligned` follows when it is over tolerance.
+ * - `generic`: Tau's generic body, which stands for a missing model and is not judged.
+ * - `unjudged <reason>`: no copper, no vertices, or copper of a shape the check does not read.
+ * - `none`: no part node in the GLB.
+ *
+ * @param circuitJson - The settled circuit (the handle's circuit JSON).
+ * @param converterInput - The converter's input for that circuit (the resolver's output).
+ * @param glb - The converter's GLB of that input, read.
+ * @returns Each part's alignment, keys sorted; a name shared by several parts joins theirs with `, `.
+ */
+export const measurePartAlignment = (
+  circuitJson: readonly CorpusElement[],
+  converterInput: readonly CorpusElement[],
+  glb: GltfDocument,
+): Record<string, string> => {
+  const names = new Map(
+    circuitJson
+      .filter((element) => element.type === 'source_component')
+      .map((element) => [element['source_component_id'], stringOf(element, 'name')] as const),
+  );
+  const nodes = new Map<unknown, GltfNode>();
+  for (const node of glb.getRoot().listNodes()) {
+    const metadata: unknown = node.getMesh() ? Reflect.get(node.getExtras(), 'tscircuit') : undefined;
+    const id: unknown =
+      metadata !== null && typeof metadata === 'object' ? Reflect.get(metadata, 'cad_component_id') : undefined;
+    if (typeof id === 'string') {
+      nodes.set(id, node);
+    }
+  }
+  const board = circuitJson.find((element) => element.type === 'pcb_board');
+  const thickness = typeof board?.['thickness'] === 'number' ? board['thickness'] : 1.6;
+  const layers = new Map(
+    circuitJson
+      .filter((element) => element.type === 'pcb_component')
+      .map((element) => [element['pcb_component_id'], stringOf(element, 'layer')] as const),
+  );
+  const alignmentOf = (element: CorpusElement): string => {
+    if (stringOf(element, 'model_glb_url')?.startsWith(genericBodyPrefix)) {
+      return 'generic';
+    }
+    const node = nodes.get(element['cad_component_id']);
+    const pcbComponentId = stringOf(element, 'pcb_component_id');
+    if (!node || pcbComponentId === undefined) {
+      return 'none';
+    }
+    const copper = partCopper(circuitJson, pcbComponentId);
+    if (!copper) {
+      return 'unjudged unread-copper';
+    }
+    const bottom = layers.get(pcbComponentId) === 'bottom';
+    const { position } = element;
+    const z: unknown = position !== null && typeof position === 'object' ? Reflect.get(position, 'z') : undefined;
+    const alignment = measureAlignment(boardMeshOfNode(node), copper, {
+      surface: typeof z === 'number' ? z : (bottom ? -thickness : thickness) / 2,
+      inward: bottom ? 1 : -1,
+      thickness,
+    });
+    return alignment.rule === 'unjudged'
+      ? `unjudged ${alignment.reason}`
+      : `${alignment.rule} ${alignment.residual.toFixed(2)}${alignment.aligned ? '' : ' misaligned'}`;
+  };
+  const alignments = new Map<string, string[]>();
+  for (const element of converterInput.filter((candidate) => candidate.type === 'cad_component')) {
+    const name = names.get(element['source_component_id']) ?? String(element['source_component_id']);
+    alignments.set(name, [...(alignments.get(name) ?? []), alignmentOf(element)]);
+  }
+  return Object.fromEntries(
+    [...alignments]
+      .toSorted(([left], [right]) => left.localeCompare(right))
+      .map(([name, each]) => [name, each.join(', ')]),
+  );
+};

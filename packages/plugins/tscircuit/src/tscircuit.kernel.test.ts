@@ -969,6 +969,8 @@ describe('TscircuitKernel', () => {
     // Synthetic parts only: a 4 x 3 mm courtyard around two pads, and model URLs that name no real asset.
     const cdn = 'https://modelcdn.tscircuit.com/synthetic';
     const triangleObject = 'v 0 0 0\nv 0.5 0 0\nv 0 0.5 0.5\nf 1 2 3\n';
+    // A downloaded model is checked against its copper, so it is authored over both pads: a 2.5 x 1 mm plate.
+    const plateObject = 'v -1.25 -0.5 0\nv 1.25 -0.5 0\nv 1.25 0.5 0\nv -1.25 0.5 0\nf 1 2 3\nf 1 3 4\n';
     const forms: ReadonlyArray<{ part: string; cadModel: string; host: string; reason: string }> = [
       {
         part: 'M_OBJ',
@@ -1114,7 +1116,7 @@ describe('TscircuitKernel', () => {
       const online = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
         const url = urlOf(input);
         if (url === `${cdn}/good.obj`) {
-          return new Response(triangleObject);
+          return new Response(plateObject);
         }
         if (url === `${cdn}/missing.obj`) {
           return new Response('not found', { status: 404 });
@@ -1162,7 +1164,7 @@ describe('TscircuitKernel', () => {
         ]);
       }
       const bodyOf = await bodiesOf(glb);
-      expect(bodyOf('M_GOOD')!.x[1]! - bodyOf('M_GOOD')!.x[0]!).toBeCloseTo(0.5, 2);
+      expect(bodyOf('M_GOOD')!.x[1]! - bodyOf('M_GOOD')!.x[0]!).toBeCloseTo(2.5, 2);
       expectInside(bodyOf('M_MISSING'), 1, 'M_MISSING');
       expectInside(bodyOf('M_DOWN'), 2, 'M_DOWN');
     }, 30_000);
@@ -1254,16 +1256,17 @@ describe('TscircuitKernel', () => {
       // A valid GLB that is one translucent box, the shape of the converter's unloaded-model box, keeps its model.
       const model = new GltfDocument();
       const buffer = model.createBuffer();
-      // Corner n of the 0.5 mm cube: x, y and z are the 1, 2 and 4 digits of n in binary.
+      // Corner n of a 2.5 x 1 x 0.5 mm box over both pads (the converter reads a GLB Z up, as KiCad's frame): x, y
+      // and z are the 1, 2 and 4 digits of n in binary.
       const corners = [
-        [0, 0, 0],
-        [0.5, 0, 0],
-        [0, 0.5, 0],
-        [0.5, 0.5, 0],
-        [0, 0, 0.5],
-        [0.5, 0, 0.5],
-        [0, 0.5, 0.5],
-        [0.5, 0.5, 0.5],
+        [-1.25, -0.5, 0],
+        [1.25, -0.5, 0],
+        [-1.25, 0.5, 0],
+        [1.25, 0.5, 0],
+        [-1.25, -0.5, 0.5],
+        [1.25, -0.5, 0.5],
+        [-1.25, 0.5, 0.5],
+        [1.25, 0.5, 0.5],
       ].flat();
       const positions = model.createAccessor().setType('VEC3').setArray(new Float32Array(corners)).setBuffer(buffer);
       const faces = [

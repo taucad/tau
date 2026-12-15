@@ -1202,7 +1202,7 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
     client.setStatus({
       ...branched,
       branches: (branched.branches ?? []).map((row) =>
-        row.checkoutId === 'co-4' ? { ...row, checkoutTree: tree } : row,
+        row.checkoutId === testCheckoutId('co-4') ? { ...row, checkoutTree: tree } : row,
       ),
     });
     await settle();

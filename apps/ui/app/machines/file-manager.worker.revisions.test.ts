@@ -3150,7 +3150,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       await vi.waitFor(() => {
         expect(warn).toHaveBeenCalledTimes(5);
       });
-      expect(warn.mock.calls.map(([message]) => message)).toStrictEqual([
+      expect(warn.mock.calls.map((call) => String(call[0]))).toStrictEqual([
         '[revisions] the switch command names no branch, so it is dropped',
         '[revisions] the mergeBranch command names no branch, so it is dropped',
         '[revisions] the renameBranch command names no branch, so it is dropped',

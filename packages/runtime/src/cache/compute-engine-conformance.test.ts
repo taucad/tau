@@ -1785,8 +1785,9 @@ describe.each(retentionStores)('compute store retention order — $name', ({ cre
 
 /*
  * Branded ids ID4: the engines parse every digest they read back from storage. A stored row whose digest does not
- * parse is set aside on its own, as the miss it always ended in (no content row is keyed by such a digest, and every
- * reader recomputes a record's digests before a hit), and the rest of the fetch is served.
+ * parse is set aside on its own, and the rest of the fetch is served. Each damaged row below also has a content row
+ * keyed by the same text, so the engine's own joins and lookups still find it: only the per-row parse sets it aside.
+ * Before ID4 such a record came back as a hit carrying the damaged text, typed as a digest.
  */
 describe('stored digests that do not parse', () => {
   const unreadable = 'sha256:NOT-A-DIGEST';
@@ -1805,109 +1806,240 @@ describe('stored digests that do not parse', () => {
     removeOriginQuota();
   });
 
-  const expectSetAside = async (
-    engine: ComputeStoreEngine,
-    entries: { readonly damaged: ComputeStoreEntry; readonly intact: ComputeStoreEntry },
-  ): Promise<void> => {
-    const session = await engine.open({ workspace });
-    const get = await session.get({
-      digests: [entries.damaged.actionDigest],
-      discovery,
-      maxEntries: 8,
-      maxBytes: 4096,
-      generation: session.generation,
-    });
-    expect(get.status).toBe('ok');
-    if (get.status === 'ok') {
-      expect(get.entries.map(({ actionDigest }) => actionDigest)).toStrictEqual([entries.intact.actionDigest]);
-      expect(get.omitted).toStrictEqual([{ digest: entries.damaged.actionDigest, reason: 'missing' }]);
-    }
-    await session.close();
+  /** Writes made behind an engine's back, between two engines over the same storage. */
+  type Tamper = {
+    /** Point a record at `unreadable`, and store its bytes under that key too. */
+    readonly recordContent: (entry: ComputeStoreEntry) => Promise<void>;
+    /** Point a record's required-content row at `unreadable`, and store the required bytes under that key too. */
+    readonly dependency: (entry: ComputeStoreEntry, required: ComputeStoreEntry) => Promise<void>;
+    /** Index `unreadable` as a discovery candidate. */
+    readonly discovery: () => Promise<void>;
   };
 
-  const publish = async (
-    engine: ComputeStoreEngine,
-  ): Promise<{ damaged: ComputeStoreEntry; intact: ComputeStoreEntry }> => {
-    const damaged = await makeEntry({ operation: 'damaged', bytes: 'damaged-bytes' });
-    const intact = await makeEntry({ operation: 'intact', bytes: 'intact-bytes' });
-    const session = await engine.open({ workspace });
-    const put = await session.put({
-      entries: [damaged, intact],
-      discovery,
-      generation: session.generation,
-      durability: 'disposable',
-    });
-    expect(put.status).toBe('committed');
-    await session.close();
-    return { damaged, intact };
+  type TamperHarness = {
+    readonly engine: () => { readonly engine: ComputeStoreEngine; readonly dispose: () => Promise<void> };
+    readonly tamper: () => Promise<Tamper>;
   };
 
-  it('sqlite: sets aside a record whose stored content digest does not parse, and a discovery row that does not', async () => {
+  const sqliteHarness = async (): Promise<TamperHarness> => {
     const directory = await mkdtemp(join(tmpdir(), 'tau-compute-'));
     directories.push(directory);
-    const first = createSqliteComputeEngine({ directory });
-    const entries = await publish(first.engine);
-    await first.dispose();
-
-    const sqlite = await import('node:sqlite');
     const file = join(directory, `${await opaqueWorkspaceName(workspace)}.sqlite`);
-    const database = new sqlite.DatabaseSync(file);
-    database
-      .prepare('UPDATE record SET content_digest = ? WHERE action_digest = ?')
-      .run(unreadable, entries.damaged.actionDigest);
-    database
-      .prepare('INSERT INTO discovery (context, action_digest) VALUES (?, ?)')
-      .run(computeDiscoveryKey(discovery), unreadable);
-    database.close();
+    return {
+      engine: () => createSqliteComputeEngine({ directory }),
+      tamper: async () => {
+        const sqlite = await import('node:sqlite');
+        const write = (statements: (database: InstanceType<typeof sqlite.DatabaseSync>) => void): void => {
+          const database = new sqlite.DatabaseSync(file);
+          try {
+            statements(database);
+          } finally {
+            database.close();
+          }
+        };
+        const storeUnreadable = (
+          database: InstanceType<typeof sqlite.DatabaseSync>,
+          bytes: Uint8Array<ArrayBuffer>,
+        ): void => {
+          database
+            .prepare('INSERT INTO content (content_digest, bytes, byte_length, refs) VALUES (?, ?, ?, 1)')
+            .run(unreadable, bytes, bytes.byteLength);
+        };
+        return {
+          recordContent: async (entry) => {
+            write((database) => {
+              storeUnreadable(database, entry.bytes);
+              database
+                .prepare('UPDATE record SET content_digest = ? WHERE action_digest = ?')
+                .run(unreadable, entry.actionDigest);
+            });
+          },
+          dependency: async (entry, required) => {
+            write((database) => {
+              storeUnreadable(database, required.bytes);
+              database
+                .prepare('UPDATE dependency SET content_digest = ? WHERE action_digest = ? AND content_digest = ?')
+                .run(unreadable, entry.actionDigest, required.contentDigest);
+            });
+          },
+          discovery: async () => {
+            write((database) => {
+              database
+                .prepare('INSERT INTO discovery (context, action_digest) VALUES (?, ?)')
+                .run(computeDiscoveryKey(discovery), unreadable);
+            });
+          },
+        };
+      },
+    };
+  };
 
-    const second = createSqliteComputeEngine({ directory });
-    try {
-      await expectSetAside(second.engine, entries);
-    } finally {
-      await second.dispose();
-    }
-  });
-
-  it('indexeddb: sets aside a record whose stored content digest does not parse, and a discovery row that does not', async () => {
+  const indexedDbHarness = async (): Promise<TamperHarness> => {
     const factory = new IDBFactory();
     const prefix = `tau-compute-${Math.random().toString(36).slice(2)}-`;
     const options = { factory, databasePrefix: prefix, persisted: async () => true };
-    const first = createIndexedDbComputeEngine(options);
-    const entries = await publish(first.engine);
+    const name = `${prefix}${await opaqueWorkspaceName(workspace)}`;
+    const write = async (
+      stores: readonly string[],
+      statements: (transaction: IDBTransaction) => void,
+    ): Promise<void> => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const open = factory.open(name);
+        open.addEventListener('success', () => {
+          resolve(open.result);
+        });
+        open.addEventListener('error', () => {
+          reject(open.error ?? new Error('open failed'));
+        });
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const transaction = database.transaction([...stores], 'readwrite');
+          statements(transaction);
+          transaction.addEventListener('complete', () => {
+            resolve();
+          });
+          transaction.addEventListener('error', () => {
+            reject(transaction.error ?? new Error('write failed'));
+          });
+        });
+      } finally {
+        database.close();
+      }
+    };
+    const storeUnreadable = (transaction: IDBTransaction, bytes: Uint8Array<ArrayBuffer>): void => {
+      transaction.objectStore('content').put({
+        contentDigest: unreadable,
+        bytes: new Uint8Array(bytes).buffer,
+        byteLength: bytes.byteLength,
+        refs: 1,
+      });
+    };
+    return {
+      engine: () => createIndexedDbComputeEngine(options),
+      tamper: async () => ({
+        recordContent: async (entry) => {
+          await write(['content', 'record'], (transaction) => {
+            storeUnreadable(transaction, entry.bytes);
+            const records = transaction.objectStore('record');
+            const read = records.get(entry.actionDigest);
+            read.addEventListener('success', () => {
+              records.put({ ...(read.result as Record<string, unknown>), contentDigest: unreadable });
+            });
+          });
+        },
+        dependency: async (entry, required) => {
+          await write(['content', 'dependency'], (transaction) => {
+            storeUnreadable(transaction, required.bytes);
+            const dependencies = transaction.objectStore('dependency');
+            dependencies.delete([entry.actionDigest, required.contentDigest]);
+            dependencies.put({ actionDigest: entry.actionDigest, contentDigest: unreadable });
+          });
+        },
+        discovery: async () => {
+          await write(['discovery'], (transaction) => {
+            transaction
+              .objectStore('discovery')
+              .put({ context: computeDiscoveryKey(discovery), actionDigest: unreadable });
+          });
+        },
+      }),
+    };
+  };
+
+  /** Publish `entries` through one engine, tamper, and fetch `digests` through a second over the same storage. */
+  const fetchAfterTamper = async (input: {
+    readonly harness: TamperHarness;
+    readonly entries: readonly ComputeStoreEntry[];
+    readonly tamper: (tamper: Tamper) => Promise<void>;
+    readonly digests: readonly ActionDigest[];
+  }): Promise<{ readonly served: readonly ComputeStoreEntry[]; readonly omitted: readonly unknown[] }> => {
+    const first = input.harness.engine();
+    const writer = await first.engine.open({ workspace });
+    const put = await writer.put({
+      entries: [...input.entries],
+      discovery,
+      generation: writer.generation,
+      durability: 'disposable',
+    });
+    expect(put.status).toBe('committed');
+    await writer.close();
     await first.dispose();
 
-    const name = `${prefix}${await opaqueWorkspaceName(workspace)}`;
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const open = factory.open(name);
-      open.addEventListener('success', () => {
-        resolve(open.result);
-      });
-      open.addEventListener('error', () => {
-        reject(open.error ?? new Error('open failed'));
-      });
-    });
-    await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction(['record', 'discovery'], 'readwrite');
-      const records = transaction.objectStore('record');
-      const read = records.get(entries.damaged.actionDigest);
-      read.addEventListener('success', () => {
-        records.put({ ...(read.result as Record<string, unknown>), contentDigest: unreadable });
-      });
-      transaction.objectStore('discovery').put({ context: computeDiscoveryKey(discovery), actionDigest: unreadable });
-      transaction.addEventListener('complete', () => {
-        resolve();
-      });
-      transaction.addEventListener('error', () => {
-        reject(transaction.error ?? new Error('write failed'));
-      });
-    });
-    database.close();
+    await input.tamper(await input.harness.tamper());
 
-    const second = createIndexedDbComputeEngine(options);
+    const second = input.harness.engine();
     try {
-      await expectSetAside(second.engine, entries);
+      const reader = await second.engine.open({ workspace });
+      const get = await reader.get({
+        digests: [...input.digests],
+        discovery,
+        maxEntries: 8,
+        maxBytes: 4096,
+        generation: reader.generation,
+      });
+      await reader.close();
+      expect(get.status).toBe('ok');
+      return get.status === 'ok' ? { served: get.entries, omitted: get.omitted } : { served: [], omitted: [] };
     } finally {
       await second.dispose();
     }
+  };
+
+  describe.each([
+    ['sqlite', sqliteHarness],
+    ['indexeddb', indexedDbHarness],
+  ] as const)('%s', (_name, harness) => {
+    it('should set aside a record whose stored content digest does not parse, even when a content row has that key', async () => {
+      const damaged = await makeEntry({ operation: 'damaged', bytes: 'damaged-bytes' });
+      const intact = await makeEntry({ operation: 'intact', bytes: 'intact-bytes' });
+      const result = await fetchAfterTamper({
+        harness: await harness(),
+        entries: [damaged, intact],
+        tamper: async (tamper) => {
+          await tamper.recordContent(damaged);
+        },
+        digests: [damaged.actionDigest],
+      });
+      expect(result.served.map(({ actionDigest }) => actionDigest)).toStrictEqual([intact.actionDigest]);
+      expect(result.omitted).toStrictEqual([{ digest: damaged.actionDigest, reason: 'missing' }]);
+    });
+
+    it('should set aside a record whose stored required-content digest does not parse, even when a content row has that key', async () => {
+      const leaf = await makeEntry({ operation: 'leaf', bytes: 'leaf-bytes' });
+      const dependent = await makeEntry({
+        operation: 'dependent',
+        bytes: 'dependent-bytes',
+        requiredContent: [leaf.contentDigest],
+      });
+      const result = await fetchAfterTamper({
+        harness: await harness(),
+        entries: [leaf, dependent],
+        tamper: async (tamper) => {
+          await tamper.dependency(dependent, leaf);
+        },
+        digests: [dependent.actionDigest],
+      });
+      expect(result.served.map(({ actionDigest }) => actionDigest)).toStrictEqual([leaf.actionDigest]);
+      expect(result.omitted).toStrictEqual([{ digest: dependent.actionDigest, reason: 'missing' }]);
+    });
+
+    /*
+     * No build indexes such a row: a put indexes discovery under the action digest it recomputed. The candidate names
+     * no action, so it is not listed among the requested identities the fetch omits.
+     */
+    it('should skip a discovery row whose digest does not parse and serve the rest', async () => {
+      const intact = await makeEntry({ operation: 'intact', bytes: 'intact-bytes' });
+      const result = await fetchAfterTamper({
+        harness: await harness(),
+        entries: [intact],
+        tamper: async (tamper) => {
+          await tamper.discovery();
+        },
+        digests: [],
+      });
+      expect(result.served.map(({ actionDigest }) => actionDigest)).toStrictEqual([intact.actionDigest]);
+      expect(result.omitted).toStrictEqual([]);
+    });
   });
 });

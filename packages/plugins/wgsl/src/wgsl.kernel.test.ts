@@ -14,6 +14,8 @@ const bracket = readFileSync(new URL('fixtures/bracket.wgsl', import.meta.url), 
 const terrain = readFileSync(new URL('fixtures/terrain.wgsl', import.meta.url), 'utf8');
 
 const definition = await resolveRuntimePluginDefinition('kernel', wgslKernel());
+/** The kernel's own context (naga loaded), made once for the hook-level tests. */
+const kernelContext = await definition.initialize({}, createMockKernelRuntime());
 const testRuntime = defineRuntime({ kernels: [wgslKernel()] });
 const clients = new Set<ReturnType<typeof createTestRuntimeClient<typeof testRuntime>>>();
 
@@ -149,9 +151,7 @@ describe('wgslKernel resolve', () => {
       }
       return [...names].map(([name, type]) => ({ name, type, path: `${directory}/${name}`, size: 0, mtimeMs: 0 }));
     });
-    // `resolve` never reads the kernel context (naga), so the test does not load it.
-    const context = {} as unknown as Parameters<typeof definition.resolve>[2];
-    return definition.resolve({ entryPath: 'models/main.wgsl' }, services, context);
+    return definition.resolve({ entryPath: 'models/main.wgsl' }, services, kernelContext);
   };
 
   it('should list the entry and the files it imports, not its sibling models', async () => {

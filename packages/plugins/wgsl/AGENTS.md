@@ -56,6 +56,6 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 
 Record durable project-specific facts here after verifying them in current source. Keep task progress in its existing execution record. Route learning candidates through the learning-maintenance owner above, promoting broader rules to their narrowest canonical owner.
 
-- The envelope contract (limits, glue, hashes) is `@taucad/field-core`'s; this package only compiles a source into it. `src/compile.ts` runs the stages in a fixed order (declarations, link, textures, lowering, contract check, naga, prefix, envelope, naga with glue) and every refusal is a `SHADER_INVALID` issue at the authored file and line (`RESOURCE_LIMIT` for a breached limit).
+- The envelope contract (limits, glue, hashes) is `@taucad/field-core`'s; this package only compiles a source into it. `src/compile.ts` runs the stages in a fixed order (declarations, link, the override check over the files the link read (never an unimported sibling model), textures, lowering, contract check, naga, prefix, envelope, naga with glue) and every refusal is a `SHADER_INVALID` issue at the authored file and line (`RESOURCE_LIMIT` for a breached limit).
 - `naga-wasm` loads in `initialize()` only; nothing at module scope touches it. `src/library/tau-library.ts` is the WESL text of the `tau` library and carries no source spans, so an error inside it is reported at the model line that called it.
 - PNG decoding is Tau's own (`src/png.ts`, over `fflate`): no colour management or gamma, so every host gets the same texels.

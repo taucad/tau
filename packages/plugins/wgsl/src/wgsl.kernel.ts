@@ -9,6 +9,7 @@ import {
 import type { KernelFileSystem, KernelIssue } from '@taucad/runtime/kernel';
 
 import { compileModel } from '#compile.js';
+import { linkModel } from '#link.js';
 import type { Naga } from '#naga.js';
 import { readDeclarations } from '#source.js';
 import type { SourceParameter } from '#source.js';
@@ -102,12 +103,15 @@ export const wgslKernel = defineKernel({
 
   async resolve({ entryPath }, services) {
     const files = await readModelFiles(services.filesystem, entryPath);
+    // The entry's import closure, so editing a sibling model does not render this one again. A model that does not
+    // link yet depends on every candidate, so the edit that fixes its import renders it.
+    const linked = await linkModel({ entry: entryPath, files });
     const { textures } = readDeclarations(files.get(entryPath) ?? '');
     const texturePaths = textures.flatMap((texture) => {
       const resolved = resolveTexturePath(entryPath, texture.file);
       return 'path' in resolved ? [resolved.path] : [];
     });
-    return { resolved: [...files.keys(), ...texturePaths], unresolved: [] };
+    return { resolved: [...('files' in linked ? linked.files : files.keys()), ...texturePaths], unresolved: [] };
   },
 
   async describe({ entryPath }, services) {

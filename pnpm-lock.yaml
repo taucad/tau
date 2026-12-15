@@ -8477,6 +8477,9 @@ importers:
       '@taucad/tscircuit':
         specifier: workspace:*
         version: link:../plugins/tscircuit
+      '@taucad/wgsl':
+        specifier: workspace:*
+        version: link:../plugins/wgsl
       '@taucad/workbench':
         specifier: workspace:*
         version: link:../workbench

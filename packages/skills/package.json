@@ -78,6 +78,7 @@
     "@taucad/smlib": "workspace:*",
     "@taucad/smlibpy": "workspace:*",
     "@taucad/tscircuit": "workspace:*",
+    "@taucad/wgsl": "workspace:*",
     "@taucad/workbench": "workspace:*",
     "@taucad/zoo": "workspace:*",
     "geospec": "catalog:"

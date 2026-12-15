@@ -140,6 +140,7 @@ export const builtInSkillSlugs = [
   'cad-smlib',
   'cad-smlibpy',
   'cad-tscircuit',
+  'cad-wgsl',
   'cad-zoo',
   'geospec-authoring',
   'workbench',

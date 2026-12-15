@@ -18,6 +18,7 @@ import replicad from '@taucad/replicad/agent/resources.js';
 import smlib from '@taucad/smlib/agent/resources.js';
 import smlibpy from '@taucad/smlibpy/agent/resources.js';
 import tscircuit from '@taucad/tscircuit/agent/resources.js';
+import wgsl from '@taucad/wgsl/agent/resources.js';
 import workbench from '@taucad/workbench/agent/resources.js';
 import zoo from '@taucad/zoo/agent/resources.js';
 import geospec from 'geospec/agent/resources.js';
@@ -66,5 +67,6 @@ export const systemSkillBundles: readonly SystemSkillBundle[] = Object.freeze([
   ...smlibpy,
   ...zoo,
   ...tscircuit,
+  ...wgsl,
   ...geospec,
 ]);

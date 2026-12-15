@@ -30,4 +30,4 @@ It is separate from the earlier Build123d appearance fixture.
 `override` parameter becomes a `var<private>` slot. The model text is otherwise unmodified. It is retained with the
 owner's authorization to fix and test that regression: a 2.4 mm bell shell with a 0.8 mm inner skin and a diamond
 lattice cut by `atan2`, whose inner wall near the top plate and outer flank are seen at grazing angles from below.
-`field-presenter.browser.test.ts` compares the presenter's hits with a CPU port of the same field.
+`field-grazing.browser.test.ts` compares the presenter's hits with a CPU port of the same field.

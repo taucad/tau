@@ -246,6 +246,10 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',
       // Grazing rays on thin walls at every governor rung, against a CPU sign-change walk with no step cap.
       'packages/viewer/src/graphics/three/materials/field-grazing.browser.test.ts::should draw every surface the CPU trace sees %s, at a step share of %s',
+      // The trace entry alone in a compute pass: a probe past a thin wall, an understated bound, a section span.
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should find the face of a wall thinner than the probe step, not stop where the ray settled',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should not take the closest approach of a field whose value understates its distance as a hit',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should enter a removed span that starts at the settled sample, and cap the solid where it leaves',
     ],
     'generated-source': [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should call tau_trace once and the field from two call sites, with hits assigned at function scope',

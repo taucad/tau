@@ -61,6 +61,7 @@ export default defineConfig({
       'src/graphics/three/materials/field-presenter.browser.test.ts',
       'src/graphics/three/materials/field-harness.browser.test.ts',
       'src/graphics/three/materials/field-grazing.browser.test.ts',
+      'src/graphics/three/materials/field-trace.browser.test.ts',
       'src/graphics/three/fxaa.browser.test.ts',
       'src/graphics/three/ground/ground-shadow-bake.browser.test.ts',
       'src/graphics/three/controls/viewport-gizmo-cube.browser.test.ts',

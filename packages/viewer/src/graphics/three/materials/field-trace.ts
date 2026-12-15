@@ -23,7 +23,7 @@ export type FieldTraceSource = Readonly<{
   sectionParameters: ReadonlyArray<Readonly<{ first: string; second: string }>>;
 }>;
 
-/** How many samples in a row a ray within half a pixel of the surface must close in before it is a hit. @public */
+/** How many samples in a row a ray within half a pixel of the surface must close in before it probes ahead. @public */
 export const fieldSettleSamples = 8;
 
 /** The over-relaxed step of a field that bounds its distance, in safe radii (Keinert et al. 2014). @public */
@@ -44,12 +44,14 @@ const sectionParameters = Array.from({ length: maxSectionPieces }, (_, index) =>
  * ray distance `t`, `cone.x + cone.y * t`. The result is (t, kind, steps, 0): kind 0 is a miss, 1 the surface, 2 the
  * section cap.
  *
- * A sample within `hitEpsilon` of the surface is a hit, and so is one within half a pixel whose distance fell for
- * {@link fieldSettleSamples} samples in a row: a grazing ray creeps towards a thin shell or a wall it runs along by ever
- * smaller steps and would otherwise run out of steps, which drew no surface (the frame governor's lower step caps
- * made that worse). A field that bounds its distance steps {@link fieldRelaxation} times the safe radius while the safe
- * spheres overlap, and goes back to the safe step when they do not. A ray that runs out of steps takes its closest
- * approach when that came within half a pixel.
+ * A sample within `hitEpsilon` of the surface is a hit. A grazing ray creeps towards a thin shell or a wall it runs
+ * along by ever smaller steps and would otherwise run out of steps, which drew no surface (the frame governor's lower
+ * step caps made that worse): one within half a pixel whose distance fell for {@link fieldSettleSamples} samples in a
+ * row probes ahead where the tangent plane of its last two samples meets it, twice as far, and bisects the surface
+ * when the probe lands inside the solid; otherwise it marches on. A field that bounds its distance steps
+ * {@link fieldRelaxation} times the safe radius while the safe spheres overlap, and goes back to the safe step when
+ * they do not. A ray that runs out of steps takes its closest approach when the first-order distance there, the value
+ * over the gradient's length, came within half a pixel: a bound field's value may understate its distance.
  *
  * The section is the viewer's own clip (`section-clip.ts`): `section` = (pieces in use, epsilon in render units), and
  * per piece two half-spaces `(normal, constant)` in the render frame, a point removed where it is above both by more
@@ -239,17 +241,17 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
   var r_prev = 0.0;
   var relaxed = false;
   // The pixel's cone, footprint cone.x + cone.y * t in module units: a sample nearer the surface than half the
-  // footprint whose distance kept falling for ${String(fieldSettleSamples)} samples is the surface this pixel sees. A grazing ray creeps
-  // towards it by ever smaller steps, and would run out of them first; a ray that passes an edge rises again and
-  // marches on. A ray that runs out of steps still takes its closest approach when that came within the cone.
+  // footprint whose distance kept falling for ${String(fieldSettleSamples)} samples has settled. A grazing ray creeps towards the
+  // surface by ever smaller steps, and would run out of them first; a ray that passes an edge rises again and marches
+  // on. A ray that runs out of steps still takes its closest approach when that came within the cone.
   var settle = 0u;
   var d_settle = 3.0e38;
   var close_ratio = 3.0e38;
   var close_t = t0;
   var ended = false;
   // A settled ray probes where the tangent plane of its last two samples meets it, twice as far: a probe inside the
-  // solid brackets the surface, which the march bisects to the hit epsilon; one still outside leaves the hit where the
-  // ray settled, an edge the pixel's cone covers.
+  // solid brackets the surface, which the march bisects to the hit epsilon; one still outside proves nothing, and the
+  // march goes on from where the ray settled.
   var probing = false;
   var t_settled = 0.0;
   if (t0 <= t1) {
@@ -302,18 +304,22 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
         kind = 1.0;
         break;
       } else if (probed) {
+        // The probe stayed outside: the ray passes an edge, or a wall thinner than the probe's step. The march goes
+        // on by safe steps from where the ray settled.
         t = t_settled;
-        kind = 1.0;
-        break;
+        settle = 0u;
+        d_settle = 3.0e38;
+        continue;
       } else if (!cut) {
         let half_pixel = 0.5 * (cone.x + cone.y * t);
         if (d < half_pixel && d < d_settle) {
           d_settle = d;
           settle += 1u;
-          if (settle >= ${String(fieldSettleSamples)}u) {
-            let rate = (d_prev - d) / max(t - t_prev, 1.0e-30);
-            let probe = t + 2.0 * d / max(rate, 1.0e-6);
-            if (at_end || probe > t1 || tau_next_cut(t) <= probe) { kind = 1.0; break; }
+          // A probe stays in visible space, short of the interval's end and of the next removed span; a sample at the
+          // start of a removed span enters it first.
+          let rate = (d_prev - d) / max(t - t_prev, 1.0e-30);
+          let probe = min(min(t + 2.0 * d / max(rate, 1.0e-6), t1), tau_next_cut(t));
+          if (settle >= ${String(fieldSettleSamples)}u && !at_end && !on_start && probe > t) {
             t_settled = t;
             t_prev = t;
             d_prev = d;
@@ -361,8 +367,13 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
       t = b;
       kind = 1.0;
     } else if (kind < 0.5 && !ended && close_ratio < 1.0) {
-      t = close_t;
-      kind = 1.0;
+      // The value of a bound field may understate its distance: the closest approach is a hit only when the
+      // first-order distance, the value over the gradient's length, lies within the cone.
+      let slope = length(tau_taps(ro + rd * close_t, march.x${textureArguments})) / (4.0 * march.x);
+      if (close_ratio < slope) {
+        t = close_t;
+        kind = 1.0;
+      }
     }
   }
   if (kind > 0.5) {

@@ -460,6 +460,8 @@ function useFieldGovernor(
   const applied = useRef(initialFieldGovernor);
   // The frame at rest: asked for once frames stop below the full cap, and whether the frame just drawn was it.
   const rest = useRef({ isPending: false, isDrawn: false, share: 1 });
+  // Whether this canvas drew since the last after-render hook, which runs for every canvas's frames.
+  const isFrameDrawn = useRef(false);
   const restLogic = useMemo(
     () =>
       fieldRestMachine.provide({
@@ -478,6 +480,7 @@ function useFieldGovernor(
     governor.current = initialFieldGovernor;
     applied.current = initialFieldGovernor;
     rest.current = { isPending: false, isDrawn: false, share: 1 };
+    isFrameDrawn.current = false;
     presenter?.setStepShare(1);
     const queue = device?.queue;
     if (presenter === undefined || queue === undefined) {
@@ -507,6 +510,11 @@ function useFieldGovernor(
       }
     };
     const stop = addAfterEffect(() => {
+      // Another canvas's frame neither times this field nor consumes its frame at rest.
+      if (!isFrameDrawn.current) {
+        return;
+      }
+      isFrameDrawn.current = false;
       // async-iife: bootstrap -- the after-render hook cannot await; the next frame reads what the timing found.
       void measure();
     });
@@ -521,6 +529,7 @@ function useFieldGovernor(
     if (presenter === undefined) {
       return;
     }
+    isFrameDrawn.current = true;
     const isRestFrame = rest.current.isPending;
     rest.current.isPending = false;
     rest.current.isDrawn = isRestFrame;

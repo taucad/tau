@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { sha256DigestFormat } from '@taucad/ids';
 import { projectPathSchema, workbenchIdSchema, workbenchLanesSchema, workbenchTabSchema } from '@taucad/workbench';
 import {
   entryPatchSchema,
@@ -7,8 +8,13 @@ import {
   workbenchGroupSchema,
 } from '#schemas/tools/arrange-workbench.parts.js';
 
-/** @public */
-export const fileDigestSchema = z.union([z.string().regex(/^sha256:[0-9a-f]{64}$/u), z.enum(['missing'])]);
+/**
+ * A record's digest, or `'missing'`: the content digest format `@taucad/cache-core`'s `contentDigestSchema` brands, kept
+ * as text in the tool contract.
+ *
+ * @public
+ */
+export const recordRevisionSchema = z.union([sha256DigestFormat({ noun: 'content digest' }), z.enum(['missing'])]);
 
 /**
  * A lane the agent arranges: one group, or a split of groups and inner splits (two levels: no `$ref` in tool
@@ -83,7 +89,7 @@ export const arrangeWorkbenchInputSchema = z
       .partial()
       .optional()
       .describe('Show or hide the chat and workbench lanes. Cannot hide a lane this call opens into.'),
-    basedOn: fileDigestSchema
+    basedOn: recordRevisionSchema
       .optional()
       .describe(
         'layout.json digest from the workbench snapshot or your last read; the call is refused with RECORD_CONFLICT if the person rearranged since. Views and entries are always written against the bytes just read.',
@@ -101,7 +107,9 @@ export type ArrangeWorkbenchInput = z.input<typeof arrangeWorkbenchInputSchema>;
 export const arrangeWorkbenchOutputSchema = z.strictObject({
   status: z.enum(['written']),
   revisions: z
-    .array(z.strictObject({ path: projectPathSchema, digest: fileDigestSchema, previousDigest: fileDigestSchema }))
+    .array(
+      z.strictObject({ path: projectPathSchema, digest: recordRevisionSchema, previousDigest: recordRevisionSchema }),
+    )
     .min(1)
     .describe('Every record written or deleted (digest "missing"): views first, then entries.json, then layout.json.'),
   visible: z

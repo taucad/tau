@@ -1481,7 +1481,7 @@ export const tscircuitKernel = defineKernel({
   // 1.9: a part the converter draws no body for gets the generic body or a placeholder, with a warning.
   // 1.10: KiCad models sit in their footprint's frame, every model names its origin, and a KiCad or downloaded model
   // that misses its part's copper gets the placeholder body with a `model-misaligned` warning.
-  version: `1.10.0+kicad.${kicadPackVersion}`,
+  version: `1.11.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {

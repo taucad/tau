@@ -5,6 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { padOfElement } from '#engine/pack-resolver.js';
+import { loadKicadPack, loadPackFootprint } from '#kicad-pack.js';
 import { resolveModels } from '#model-resolver.js';
 import type { ResolveModelsOptions, ResolverElement } from '#model-resolver.js';
 
@@ -16,7 +18,7 @@ const offline: ResolveModelsOptions = { isAdmittedUrl: () => false, fetchAsset: 
 type Part = { readonly element: string; readonly name: string } & Record<string, unknown>;
 
 /** Renders parts on one board with core and resolves its models; answers each part's converter input. */
-const renderParts = async (parts: readonly Part[]) => {
+const renderParts = async (parts: readonly Part[], options: Partial<ResolveModelsOptions> = {}) => {
   const [{ RootCircuit }, { React }] = await Promise.all([import('#engine/core.js'), import('#engine/react.js')]);
   const circuit = new RootCircuit();
   circuit.add(
@@ -35,7 +37,8 @@ const renderParts = async (parts: readonly Part[]) => {
   );
   await circuit.renderUntilSettled();
   const circuitJson = circuit.getCircuitJson() as ResolverElement[];
-  const { input } = await resolveModels(circuitJson, offline);
+  const resolution = await resolveModels(circuitJson, { ...offline, ...options });
+  const { input } = resolution;
   const sourceIds = new Map(
     circuitJson
       .filter((element) => element.type === 'source_component')
@@ -51,6 +54,10 @@ const renderParts = async (parts: readonly Part[]) => {
     return cad;
   };
   return {
+    circuitJson,
+    resolution,
+    /** The `cad_component_id` of a part. */
+    id: (name: string) => String(of(circuitJson, name)['cad_component_id']),
     /** The converter input of a part. */
     resolved: (name: string) => of(input, name),
     /** The pack entry a part's model names, or `undefined` for tscircuit's own body. */
@@ -206,5 +213,112 @@ describe('pack models for circuits core renders', () => {
     expect(board.entry('D1')).toBe('Diode_SMD/D_MELF');
     expect(board.entry('L1')).toBe('LED_SMD/LED_RGB_5050-6');
     expect(board.entry('Q1')).toBe('Package_TO_SOT_THT/TO-92');
+  }, 60_000);
+
+  // Audit Finding 2: footprinter's origin is not its pad centre for these, so only the pad pairs place them.
+  it('places a fitted model by its pad pairs at every turn and on the bottom layer', async () => {
+    const placements = [
+      { pcbRotation: 0, layer: 'top' },
+      { pcbRotation: 90, layer: 'top' },
+      { pcbRotation: 180, layer: 'top' },
+      { pcbRotation: 270, layer: 'top' },
+      { pcbRotation: 0, layer: 'bottom' },
+      { pcbRotation: 90, layer: 'bottom' },
+    ];
+    const footprints = ['to92', 'to92_inline', 'to220', 'sot89'];
+    const board = await renderParts(
+      footprints.flatMap((footprint) =>
+        placements.map((placement, index) => ({
+          element: 'chip',
+          name: `${footprint}_${index}`,
+          footprint,
+          ...placement,
+        })),
+      ),
+    );
+    const pack = await loadKicadPack();
+    const pcbOf = (name: string) =>
+      board.circuitJson.find(
+        (element) =>
+          element.type === 'pcb_component' && element['pcb_component_id'] === board.resolved(name)['pcb_component_id'],
+      )!;
+
+    for (const footprint of footprints) {
+      for (const index of placements.keys()) {
+        const name = `${footprint}_${index}`;
+        const cad = board.resolved(name);
+        const entry = pack.entry(board.entry(name) ?? '');
+        expect(entry, name).toBeDefined();
+        const pcb = pcbOf(name);
+        const rotation = Number(pcb['rotation'] ?? 0);
+        const bottom = pcb['layer'] === 'bottom';
+        const position = cad['position'] as { x: number; y: number };
+        const origin = cad['model_origin_position'] as { x: number; z: number };
+        // The model's frame onto the board as the converter places it: about its origin, turned by the fit, mirrored
+        // for the bottom layer and turned by the part.
+        const place = ({ x, y }: { x: number; y: number }) => {
+          const turn = (board.turn(name) * Math.PI) / 180;
+          const [fx, fy] = [
+            (x - origin.x) * Math.cos(turn) - (y - origin.z) * Math.sin(turn),
+            (x - origin.x) * Math.sin(turn) + (y - origin.z) * Math.cos(turn),
+          ];
+          const mx = bottom ? -fx : fx;
+          const angle = (rotation * Math.PI) / 180;
+          return {
+            x: position.x + mx * Math.cos(angle) - fy * Math.sin(angle),
+            y: position.y + mx * Math.sin(angle) + fy * Math.cos(angle),
+          };
+        };
+        // oxlint-disable-next-line no-await-in-loop -- footprints are cached per entry.
+        const modelPads = ((await loadPackFootprint(entry!, noFetch)) as Array<Record<string, unknown>>).flatMap(
+          (element) => padOfElement(element) ?? [],
+        );
+        const partPads = board.circuitJson.filter(
+          (element) =>
+            (element.type === 'pcb_plated_hole' || element.type === 'pcb_smtpad') &&
+            element['pcb_component_id'] === pcb['pcb_component_id'],
+        );
+        for (const element of partPads) {
+          const pad = padOfElement(element)!;
+          // SOT-89's tab is drawn differently by footprinter and KiCad; its pins 1 and 3 place it.
+          if (footprint === 'sot89' && pad.pin === '2') {
+            continue;
+          }
+          const nearest = Math.min(
+            ...modelPads
+              .filter((model) => model.pin === pad.pin)
+              .map((model) => {
+                const placed = place(model);
+                return Math.hypot(placed.x - pad.x, placed.y - pad.y);
+              }),
+          );
+          // TO-220's pitch is 2.6 mm in footprinter and 2.54 mm in KiCad.
+          expect(nearest, `${name} pin ${pad.pin}`).toBeLessThan(0.07);
+        }
+      }
+    }
+  }, 60_000);
+
+  it('checks fitted models after conversion and refuses one placed off its copper', async () => {
+    const parts = [
+      { element: 'chip', name: 'Q1', footprint: 'to92' },
+      { element: 'chip', name: 'Q2', footprint: 'to92' },
+    ];
+    const first = await renderParts(parts);
+    expect([...first.resolution.alignmentChecked].toSorted()).toEqual([first.id('Q1'), first.id('Q2')].toSorted());
+
+    const refused = await renderParts(parts, { misaligned: new Map([['cad_component_0', 1.61]]) });
+    const q1 = refused.id('Q1') === 'cad_component_0' ? 'Q1' : 'Q2';
+    const other = q1 === 'Q1' ? 'Q2' : 'Q1';
+    expect(String(refused.resolved(q1)['model_glb_url'])).toMatch(/^tau-models:generic\//u);
+    expect(refused.entry(other)).toBe('Package_TO_SOT_THT/TO-92');
+    expect(refused.resolution.issues).toHaveLength(1);
+    expect(refused.resolution.issues[0]?.severity).toBe('warning');
+    expect(refused.resolution.issues[0]?.details).toMatchObject({
+      reason: 'model-misaligned',
+      components: [q1],
+      url: 'tau-models:kicad/Package_TO_SOT_THT/TO-92.glb',
+      residual: 1.61,
+    });
   }, 60_000);
 });

@@ -67,28 +67,11 @@ type EngineBaseline = {
 };
 
 /**
- * Parts whose model stands off its copper today, by board, and why. The gate fails on any other misaligned part, even
- * while recording. Footprinter strings resolved to a pack model sit on their pad centre, which is not the footprinter
- * origin for these (part-alignment audit Finding 2); placing them from the pad fit's pairs clears them. Built-in bodies
- * come from tscircuit's converter (jscad-electronics).
+ * Parts whose model stands off its copper today, by board component name, and why. The gate fails on any other
+ * misaligned part, even while recording. None is known: every pack model is placed from its own footprint's frame or
+ * its pad fit's pairs (part-alignment audit A1, A2).
  */
-/* eslint-disable @typescript-eslint/naming-convention -- keys are the boards' component names. */
-const knownMisaligned: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  'part-sweep-semis': {
-    Q_TO92: 'to92 pack model on its pad centre, not the footprinter origin (audit Finding 2)',
-    U_TO220: 'to220 pack model on its pad centre, not the footprinter origin (audit Finding 2)',
-  },
-  'part-sweep-compare': {
-    TO92_builtin: 'to92 pack model on its pad centre, not the footprinter origin (audit Finding 2)',
-  },
-  'part-sweep-rotations': Object.fromEntries(
-    ['R90', 'R180', 'R270', 'B0', 'B90'].flatMap((placement) => [
-      [`Q_TO92_${placement}`, 'to92 pack model on its pad centre, not the footprinter origin (audit Finding 2)'],
-      [`U_TO220_${placement}`, 'to220 pack model on its pad centre, not the footprinter origin (audit Finding 2)'],
-    ]),
-  ),
-};
-/* eslint-enable @typescript-eslint/naming-convention -- end of component names. */
+const knownMisaligned: Readonly<Record<string, Readonly<Record<string, string>>>> = {};
 
 /** The parts a board's alignment record calls misaligned. */
 const misalignedParts = (alignment: Record<string, string> | undefined): string[] =>

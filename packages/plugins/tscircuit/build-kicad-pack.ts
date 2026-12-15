@@ -8,7 +8,9 @@
  * origin), which is the frame circuit-json-to-gltf expects for `model_glb_url` and `model_step_url`.
  *
  * Entries whose footprint and model are already in `src/assets/kicad/` are kept as they are; pass `--all` to rebuild
- * every entry (after a tessellation change). The mirror rate-limits bursts, so requests go one at a time, at most one
+ * every entry (after a tessellation change). Every entry, built or kept, must then pass the pack check
+ * (`src/kicad-pack-check.ts`): its model, in its own frame, sits on its own footprint's drills and pads. The build fails
+ * naming each entry that does not. The mirror rate-limits bursts, so requests go one at a time, at most one
  * every three seconds, and a refused request (HTTP 429) waits and retries.
  *
  * The pack is versioned by `kicadPackVersion` in `src/kicad-pack.ts`; bump it whenever entries or
@@ -18,7 +20,7 @@
 // oxlint-disable-next-line typescript/triple-slash-reference -- occt-import-js ships no declarations; reuse the brep kernel's.
 /// <reference path='../brep/src/types/occt-import-js.d.ts' />
 import { createHash } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { Document, NodeIO, VertexLayout } from '@gltf-transform/core';
@@ -28,6 +30,7 @@ import occtImportJs from 'occt-import-js';
 import type { OcctImportJs, RgbColor } from 'occt-import-js';
 
 import { kicadCatalog as kicadPack } from '#engine/kicad-catalog.js';
+import { packEntryFailure } from '#kicad-pack-check.js';
 import { kicadFootprintCacheUrl, packFootprintElements } from '#kicad-pack.js';
 import type { KicadPackEntry } from '#kicad-pack.js';
 
@@ -166,3 +169,19 @@ for (const entry of kicadPack) {
     await buildEntry(occt, entry);
   }
 }
+
+// The pack check (part-alignment audit A4): a model off its own footprint would be placed off every part it serves.
+const io = new NodeIO();
+const failures: string[] = [];
+for (const entry of kicadPack) {
+  const footprint = JSON.parse(readFileSync(entry.footprint, 'utf8')) as unknown[];
+  // oxlint-disable-next-line eslint/no-await-in-loop -- one model at a time keeps the heap small.
+  const failure = packEntryFailure(entry.name, footprint, await io.readBinary(readFileSync(entry.model)));
+  if (failure) {
+    failures.push(failure);
+  }
+}
+if (failures.length > 0) {
+  throw new Error(`Pack models off their own footprint:\n${failures.join('\n')}`);
+}
+console.log(`${kicadPack.length} entries sit on their own footprints.`);

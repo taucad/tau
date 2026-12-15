@@ -11,6 +11,7 @@ import {
   partCopper,
 } from '#engine/alignment.js';
 import type { BoardMesh, Mount, PartCopper } from '#engine/alignment.js';
+import { packEntryAlignment, packEntryFailure } from '#kicad-pack-check.js';
 import { loadKicadPack, loadPackFootprint, loadPackModel } from '#kicad-pack.js';
 
 /** A 1.6 mm board's top surface. */
@@ -218,46 +219,40 @@ describe('the KiCad pack', () => {
     throw new Error('pack assets load from disk in Node');
   };
 
-  // Every pack model, in KiCad's frame (Z-up millimetres, the footprint origin at the origin), sits on its own
-  // footprint's copper: so a `kicad:` part placed in its footprint's frame is never refused (A3 has no false positive).
+  // The pack build's check (A4), over every shipped entry: each model, in KiCad's frame (Z-up millimetres, the
+  // footprint origin at the origin), sits on its own footprint's copper. So a `kicad:` part placed in its footprint's
+  // frame is never refused (A3 has no false positive), and a fitted part can only be misplaced by its placement.
   it('should hold models that sit on their own footprint in its frame', { timeout: 120_000 }, async () => {
     const pack = await loadKicadPack();
     const io = new NodeIO();
-    const refused: string[] = [];
+    const failures: string[] = [];
     for (const entry of pack.entries) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- one model at a time keeps the heap small.
       const [footprint, glb] = await Promise.all([loadPackFootprint(entry, noFetch), loadPackModel(entry, noFetch)]);
       // oxlint-disable-next-line eslint/no-await-in-loop -- as above.
-      const document = await io.readBinary(glb);
-      const positions: number[] = [];
-      const triangles: number[] = [];
-      for (const node of document.getRoot().listNodes()) {
-        const m = node.getWorldMatrix();
-        for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
-          const position = primitive.getAttribute('POSITION')!;
-          const base = positions.length / 3;
-          const array = position.getArray()!;
-          for (let index = 0; index < position.getCount(); index++) {
-            const [x, y, z] = [array[index * 3]!, array[index * 3 + 1]!, array[index * 3 + 2]!];
-            positions.push(
-              m[0] * x + m[4] * y + m[8] * z + m[12],
-              m[1] * x + m[5] * y + m[9] * z + m[13],
-              m[2] * x + m[6] * y + m[10] * z + m[14] + top.surface,
-            );
-          }
-          const indices = primitive.getIndices()?.getArray();
-          for (let index = 0; index < (indices?.length ?? 0); index++) {
-            triangles.push(base + indices![index]!);
-          }
-        }
-      }
-      const copper = partCopper(footprint as Array<{ type: string } & Record<string, unknown>>);
-      const alignment = copper && measureAlignment({ positions, triangles }, copper, top);
-      if (!alignment || alignment.rule === 'unjudged' || !alignment.aligned) {
-        refused.push(`${entry.name}: ${JSON.stringify(alignment)}`);
+      const failure = packEntryFailure(entry.name, footprint as unknown[], await io.readBinary(glb));
+      if (failure) {
+        failures.push(failure);
       }
     }
 
-    expect(refused).toEqual([]);
+    expect(failures).toEqual([]);
+  });
+
+  it('should fail an entry whose model is off its footprint or whose copper it cannot read', async () => {
+    const pack = await loadKicadPack();
+    const entry = pack.entry('Package_TO_SOT_THT/TO-92_Inline')!;
+    const [footprint, glb] = await Promise.all([loadPackFootprint(entry, noFetch), loadPackModel(entry, noFetch)]);
+    const document = await new NodeIO().readBinary(glb);
+    expect(packEntryAlignment(footprint as unknown[], document)).toMatchObject({ rule: 'tht', aligned: true });
+    // The same model, 1.27 mm along its pin row: a lead lands between two holes.
+    for (const node of document.getRoot().listNodes()) {
+      const [x, y, z] = node.getTranslation();
+      node.setTranslation([x + 1.27, y, z]);
+    }
+    expect(packEntryFailure(entry.name, footprint as unknown[], document)).toMatch(
+      /^Package_TO_SOT_THT\/TO-92_Inline: tht residual /u,
+    );
+    expect(packEntryFailure(entry.name, [], document)).toBe('Package_TO_SOT_THT/TO-92_Inline: not judged (no-copper)');
   });
 });

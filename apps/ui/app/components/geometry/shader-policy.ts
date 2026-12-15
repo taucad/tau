@@ -267,6 +267,8 @@ export const shaderEvidence = {
     ],
     lifecycle: [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should adopt an equal module hash and write new values without a shader module or pipeline',
+      // The governor's lower step cap is not the picture at rest.
+      'packages/viewer/src/machines/field-rest.machine.test.ts::should ask for one frame at the full cap once lowered frames stop, and none while they come',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw a textured, clocked module and share each texture until its last user goes',
     ],
   },

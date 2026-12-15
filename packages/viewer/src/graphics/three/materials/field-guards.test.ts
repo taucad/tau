@@ -8,7 +8,6 @@ import {
   initialFieldGovernor,
   isFieldQuarantined,
   listenFieldQuarantine,
-  needsFieldRestFrame,
   quarantineFieldsOnScreen,
   releaseFieldQuarantine,
 } from '#graphics/three/materials/field-guards.js';
@@ -115,14 +114,5 @@ describe('field frame at rest', () => {
     expect(fieldStepShare(lowest, false)).toBe(fieldStepRungs.at(-1));
     expect(fieldStepShare(lowest, true)).toBe(1);
     expect(fieldStepShare({ ...lowest, isExhausted: true }, true)).toBe(1);
-  });
-
-  it('should ask for a frame at rest after a frame below the full cap only', () => {
-    const lowered = frames(initialFieldGovernor, [slow, slow]);
-
-    expect(needsFieldRestFrame(lowered, false)).toBe(true);
-    // The frame at rest does not ask again, and a frame at the full cap is already complete.
-    expect(needsFieldRestFrame(lowered, true)).toBe(false);
-    expect(needsFieldRestFrame(initialFieldGovernor, false)).toBe(false);
   });
 });

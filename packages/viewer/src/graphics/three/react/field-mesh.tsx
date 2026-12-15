@@ -1,19 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type * as THREE from 'three';
 import { addAfterEffect, useFrame, useThree } from '@react-three/fiber';
-import { useSelector } from '@xstate/react';
+import { useActorRef, useSelector } from '@xstate/react';
 import { readFieldProgram } from '@taucad/runtime';
 import type { FieldArtifact } from '@taucad/runtime';
 import type { FieldProgram } from '@taucad/field-core';
 import { FieldTextureBudgetError, createFieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import {
-  fieldRestMilliseconds,
   fieldStepShare,
   governFieldFrame,
   holdFieldOnScreen,
   initialFieldGovernor,
-  needsFieldRestFrame,
 } from '#graphics/three/materials/field-guards.js';
+import { fieldRestMachine } from '#machines/field-rest.machine.js';
 import type { FieldGovernor } from '#graphics/three/materials/field-guards.js';
 import {
   endFieldSession,
@@ -436,9 +435,9 @@ function useFieldClockFrames(
  * The frame governor (blueprint section 4.4): after each frame it times the GPU work that frame submitted, and steps
  * the presenter's step cap down a rung after two frames over budget, back up after a run of fast ones. When the
  * lowest rung still misses the budget the clock pauses and the module reports `RESOURCE_LIMIT`; the field still draws.
- * A frame below the full cap may leave rays that ran out of steps undrawn, so once no frame follows it for
- * {@link fieldRestMilliseconds} the view draws one more at the full cap, which the governor does not time: the
- * picture at rest is complete, and the next moving frame takes the rung again.
+ * A frame below the full cap may leave rays that ran out of steps undrawn, so once no frame follows it the field rest
+ * actor asks for one more at the full cap, which the governor does not time: the picture at rest is complete, and
+ * the next moving frame takes the rung again.
  *
  * @param presenter - The presenter on screen.
  * @param host - The canvas's WebGPU device, the view's field clock (paused when the budget cannot be met) and the
@@ -461,6 +460,19 @@ function useFieldGovernor(
   const applied = useRef(initialFieldGovernor);
   // The frame at rest: asked for once frames stop below the full cap, and whether the frame just drawn was it.
   const rest = useRef({ isPending: false, isDrawn: false, share: 1 });
+  const restLogic = useMemo(
+    () =>
+      fieldRestMachine.provide({
+        actions: {
+          requestRestFrame: () => {
+            rest.current.isPending = true;
+            invalidate();
+          },
+        },
+      }),
+    [invalidate],
+  );
+  const restActor = useActorRef(restLogic);
 
   useEffect(() => {
     governor.current = initialFieldGovernor;
@@ -472,17 +484,9 @@ function useFieldGovernor(
       return;
     }
     const live = { stopped: false };
-    let restTimer: ReturnType<typeof setTimeout> | undefined;
     const measure = async (): Promise<void> => {
       const isRestFrame = rest.current.isDrawn;
       rest.current.isDrawn = false;
-      clearTimeout(restTimer);
-      if (needsFieldRestFrame(applied.current, isRestFrame)) {
-        restTimer = setTimeout(() => {
-          rest.current.isPending = true;
-          invalidate();
-        }, fieldRestMilliseconds);
-      }
       const submitted = performance.now();
       await queue.onSubmittedWorkDone();
       if (live.stopped) {
@@ -508,7 +512,6 @@ function useFieldGovernor(
     });
     return () => {
       live.stopped = true;
-      clearTimeout(restTimer);
       stop();
     };
   }, [presenter, device, invalidate]);
@@ -526,6 +529,7 @@ function useFieldGovernor(
       presenter.setStepShare(share);
       rest.current.share = share;
     }
+    restActor.send({ type: 'frameDrawn', isComplete: share >= 1 });
   });
 }
 

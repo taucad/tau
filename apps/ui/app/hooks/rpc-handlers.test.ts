@@ -1509,6 +1509,7 @@ describe('rpc-handlers', () => {
               modelInteractionUnitId: 'file:src/pen.ts',
               modelInteractionRef: modelRef,
               kinematicsRef: { getSnapshot: () => ({ context: { unitsById: {} } }) },
+              fieldClockRef: { getSnapshot: () => ({ value: 'stopped', context: { played: 0, speed: 1 } }) },
             },
           }),
         };

@@ -63,7 +63,7 @@ export const scriptedRuntime = (
   options: Readonly<{
     kernelId?: string;
     topology?: boolean;
-    views?: ReadonlyArray<Readonly<{ id: string; title: string; mimeType: string }>>;
+    views?: Extract<Evaluation, { success: true }>['views'];
     render?: (entryPath: string, count: number) => ScriptedRender;
   }> = {},
 ): ScriptedRuntime => {

@@ -1,7 +1,8 @@
 import type { KnownArtifact } from '@taucad/runtime';
+import type { Evaluation } from '@taucad/runtime/client';
 
 /** What every view offer carries that a default choice reads. */
-type ViewOffer = Readonly<{ id: string; mimeType: string }>;
+type ViewOffer = Pick<Extract<Evaluation, { success: true }>['views'][number], 'id' | 'mimeType'>;
 
 /** The media the workbench viewer presents: GLB and SVG, and a field on WebGPU (a stated condition elsewhere). */
 const workbenchMimeTypes: ReadonlySet<string> = new Set<KnownArtifact['mimeType']>([

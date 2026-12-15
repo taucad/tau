@@ -47,6 +47,7 @@ import type {
   WorkerRevisionRequest,
   WorkerRevisionResponse,
 } from '@taucad/revisions-ui/types/revision-worker-protocol';
+import type { RevisionStatusFrame } from '@taucad/revisions-ui/lib/revision-status-frame';
 import type { TurnPlacementAdapter } from '@taucad/revisions/turn-placement';
 import type * as RevisionEffects from '@taucad/revisions/revision-effects';
 import { createFileSystemBridgeProxy } from '@taucad/fs-bridge';
@@ -1643,7 +1644,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     await project.writeFile('tau.json', manifestOf('Placeholder'));
     await project.writeFile('lib/a.scad', 'b();');
     await settle(10);
-    const latest = (): RevisionStatusProjection | undefined =>
+    const latest = (): RevisionStatusFrame | undefined =>
       alpha.frames.findLast((frame) => frame.type === 'status')?.status;
     /* The turn's finish applied `Alpha`'s tau.json into the checkout's own tree: an apply names no manifest. */
     expect(alpha.frames.some((frame) => frame.type === 'status' && frame.status.entryManifest !== undefined)).toBe(
@@ -1652,7 +1653,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
     /* A failed write landed its closure, then failed: its manifest is never named once it has. */
     failNext = true;
-    let atEntryReady: RevisionStatusProjection | undefined;
+    let atEntryReady: RevisionStatusFrame | undefined;
     gate = async () => {
       await vi.waitFor(
         () => {
@@ -1766,10 +1767,10 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     await project.writeFile('tau.json', '{}');
     await project.writeFile('lib/a.scad', 'b();');
     await settle(10);
-    const latest = (): RevisionStatusProjection | undefined =>
+    const latest = (): RevisionStatusFrame | undefined =>
       alpha.frames.findLast((frame) => frame.type === 'status')?.status;
 
-    let inWindow: RevisionStatusProjection | undefined;
+    let inWindow: RevisionStatusFrame | undefined;
     window = async () => {
       /* Told at the failure itself, not by whatever publishes next. */
       await settle(10);
@@ -2935,7 +2936,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       },
     }));
     const alpha = await fixture.open(cloudAlpha);
-    const statuses = (): RevisionStatusProjection[] =>
+    const statuses = (): RevisionStatusFrame[] =>
       alpha.frames.flatMap((frame) => (frame.type === 'status' ? [frame.status] : []));
     expect(statuses().at(-1)).toMatchObject({ remote: { phase: 'none' }, readiness: 'filled' });
     expect(statuses().at(-1)?.headRevisionId).toBeUndefined();

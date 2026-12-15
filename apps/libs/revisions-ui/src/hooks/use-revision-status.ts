@@ -51,6 +51,8 @@ import type {
 } from '#types/revision-worker-protocol.js';
 import type { RevisionClient, RevisionCredentialSource, RevisionSessionUser } from '#types/revision-client.types.js';
 import { revisionClients } from '#services/revision-client-registry.js';
+import { parseRevisionStatusFrame } from '#lib/revision-status-frame.js';
+import type { RevisionStatusFrame } from '#lib/revision-status-frame.js';
 import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
@@ -541,7 +543,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       }
       const shared = shareStatus(
         status,
-        copyRoutedStatus(value as unknown as RevisionStatusProjection, projectId, input.projectId),
+        copyRoutedStatus(parseRevisionStatusFrame(value as unknown as RevisionStatusFrame), projectId, input.projectId),
       );
       /* Every answer carries the projection, and the stream replays it on subscribing: most repeat the stored one. */
       if (shared === status) {
@@ -1508,7 +1510,7 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
         return;
       }
       if (data.type === 'status') {
-        const shared = shareStatus(status, data.status);
+        const shared = shareStatus(status, parseRevisionStatusFrame(data.status));
         /* A port that connects is sent the projection it may already hold. */
         if (shared !== status) {
           status = shared;

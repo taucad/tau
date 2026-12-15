@@ -27,12 +27,12 @@ import type {
   RevisionDivergence,
   RevisionGraph,
   RevisionRow,
-  RevisionStatusProjection,
   RevisionTag,
   RevisionUserActor,
   TurnAttemptKey,
 } from '@taucad/revisions';
 import type { RevisionFileComparison } from '@taucad/revisions/algorithms';
+import type { RevisionStatusFrame } from '#lib/revision-status-frame.js';
 
 /**
  * A command the page sends to one project's revision root.
@@ -468,7 +468,7 @@ export type BranchCreated = Readonly<{ branch: string; checkoutId: CheckoutId; c
 
 /** One response frame on a revision port. @public */
 export type WorkerRevisionResponse =
-  | Readonly<{ type: 'status'; status: RevisionStatusProjection }>
+  | Readonly<{ type: 'status'; status: RevisionStatusFrame }>
   | Readonly<{ type: 'event'; event: WorkerRevisionEvent }>
   | Readonly<{ type: 'toast'; toast: RevisionToast }>
   | Readonly<{ type: 'result'; id: number; result: WorkerRevisionResult }>

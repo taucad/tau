@@ -9,6 +9,7 @@
 import type { RevisionConflictFacet, RevisionGraph, RevisionGraphRow, RevisionRow } from '@taucad/revisions';
 import { revisionId } from '@taucad/revisions/algorithms';
 import type { RevisionId } from '@taucad/revisions/algorithms';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 import { treeIdSchema } from '@taucad/project-core/checkout-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
 
@@ -50,7 +51,7 @@ const entry = (seed: Seed): RevisionRow => ({
 });
 
 const agent = (seed: Seed): RevisionRow =>
-  entry({ source: 'agent', capture: 'turn', turnId: `t-${seed.revisionId}`, turnCut: 'result', ...seed });
+  entry({ source: 'agent', capture: 'turn', turnId: turnIdSchema.parse(`t-${seed.revisionId}`), turnCut: 'result', ...seed });
 
 /** Oldest first: each entry follows the one before it, the first follows `from`. */
 const line = (from: string | undefined, ...seeds: readonly RevisionRow[]): RevisionRow[] => {

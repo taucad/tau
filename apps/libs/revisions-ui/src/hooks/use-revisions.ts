@@ -22,6 +22,7 @@
  * records ({@link RevisionPushRecords}). Each is read when it is used.
  */
 
+import type { TurnId } from '@taucad/project-core/chat-history-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -63,7 +64,7 @@ export type RevisionCard = {
   /** Object id of the tree it carries; absent on a remote settlement's card. */
   readonly treeId?: TreeId;
   /** The turn this revision recorded, when a turn did. */
-  readonly turnId: string | undefined;
+  readonly turnId: TurnId | undefined;
   readonly conflicted: boolean;
   readonly tags?: readonly string[];
   /** The versions naming it with their project-wide numbers, lowest first (B6); absent on an entry no version names. */
@@ -430,7 +431,7 @@ export type RevisionHistoryHooks = Readonly<{
   /** The cards, plus each restore target among them they do not hold (B4). */
   useWithRestoreTargets: (cards: readonly RevisionCard[]) => readonly RevisionCard[];
   /** The revision one chat turn saved, found by the revision its settlement names. */
-  useTurnRevision: (turnId: string) => RevisionCard | undefined;
+  useTurnRevision: (turnId: TurnId) => RevisionCard | undefined;
   /** Which paths one revision changed, against its own first parent. */
   useRevisionChanges: (card: RevisionCard | undefined) => readonly RevisionDiffEntry[];
   /** Paths that differ between a revision and the selected live checkout. */
@@ -966,7 +967,7 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
    * @param turnId - The user message that anchors the turn.
    * @returns The turn's card, or `undefined` while nothing names one.
    */
-  function useTurnRevision(turnId: string): RevisionCard | undefined {
+  function useTurnRevision(turnId: TurnId): RevisionCard | undefined {
     const { byTurnId, revisions } = useRevisions();
     const held = byTurnId.get(turnId);
     const isLoaded = held === undefined || revisions.some((card) => card.revisionId === held.revisionId);

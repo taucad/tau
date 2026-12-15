@@ -8,6 +8,7 @@ import { deriveTurnRevisionState, turnRevisionDetail, turnRevisionLabel } from '
 import type { TurnRevisionFacts, TurnRevisionLog } from '#lib/chat-turn-revision-state.js';
 import type { RevisionCard } from '#hooks/use-revisions.js';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 
 const revision: RevisionCard = {
   revisionId: revisionId('rev-5'),
@@ -15,7 +16,7 @@ const revision: RevisionCard = {
   createdAt: 1,
   summary: 'Wider holes',
   actor: 'Tau',
-  turnId: 'u1',
+  turnId: turnIdSchema.parse('u1'),
   conflicted: false,
   capture: 'turn',
 };

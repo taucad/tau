@@ -1031,6 +1031,22 @@ describe('execution custody in turn records', () => {
     },
   );
 
+  it.each([
+    ['headRevisionId', '-option'],
+    ['baseRevisionId', ''],
+  ])(
+    'should block a lease whose %s %j is not a revision id rather than read its checkout as free',
+    async (field, head) => {
+      const { actors, filesystem } = await fixture();
+      await run(actors.turn.writeLease, { key, checkoutId: 'live' });
+      const corrupt = JSON.stringify({ ...key, checkoutId: 'live', startedAt: 1, [field]: head });
+      await filesystem.writeFile(recordPath, corrupt);
+      await expect(actors.turns.leases()).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
+      await expect(actors.turns.retire(key)).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
+      expect(await filesystem.readFile(recordPath, 'utf8')).toBe(corrupt);
+    },
+  );
+
   it('should block corrupt JSON and retain valid legacy attempt and head normalization', async () => {
     const { actors, filesystem } = await fixture();
     await run(actors.turn.writeLease, { key, checkoutId: 'live' });

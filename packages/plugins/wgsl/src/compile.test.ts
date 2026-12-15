@@ -222,6 +222,19 @@ describe('compileModel', () => {
     ).toBe(true);
   });
 
+  it('checks the `.wesl` file an import reads when a `.wgsl` file of the same name sits beside it', async () => {
+    const found = await issues(
+      {
+        'main.wgsl': importsOther,
+        'other.wesl': 'fn unused() {}\n\noverride k: f32 = 1.0;\nfn g(p: vec3f) -> f32 { return length(p) - k; }',
+        'other.wgsl': 'fn g(p: vec3f) -> f32 { return length(p); }',
+      },
+      { entry: 'main.wgsl' },
+    );
+
+    expect(found.map(({ location }) => [location?.fileName, location?.startLineNumber])).toEqual([['other.wesl', 3]]);
+  });
+
   it('compiles each of two sibling models with parameters, neither refusing the other', async () => {
     const files = { 'models/bracket.wgsl': bracket, 'models/terrain.wgsl': terrain };
 

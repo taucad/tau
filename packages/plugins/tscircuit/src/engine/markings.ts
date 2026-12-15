@@ -119,6 +119,22 @@ const numberOf = (element: Element | undefined, key: string): number | undefined
 // Stroke font
 // =============================================================================
 
+/** The least and greatest of some numbers, by a loop: a dense model's vertices overflow a spread argument list. */
+const extent = (values: Iterable<number>): Vec2 => {
+  let [low, high] = [Infinity, -Infinity];
+  for (const value of values) {
+    low = Math.min(low, value);
+    high = Math.max(high, value);
+  }
+  return [low, high];
+};
+
+/** Whether the stroke font draws every character of a text (spaces aside), so no character is silently left out. */
+export const hasGlyphs = (text: string): boolean =>
+  [...text].every(
+    (char) => char === ' ' || lineAlphabet[char] !== undefined || lineAlphabet[char.toUpperCase()] !== undefined,
+  );
+
 const glyphMetrics = (() => {
   let width = 0;
   for (const segments of Object.values(lineAlphabet)) {
@@ -128,8 +144,8 @@ const glyphMetrics = (() => {
   }
   const capital = lineAlphabet['H'] ?? [];
   const ys = capital.flatMap((segment) => [segment.y1, segment.y2]);
-  const baseline = Math.min(...ys);
-  return { width, baseline, cap: Math.max(...ys) - baseline };
+  const [baseline, top] = extent(ys);
+  return { width, baseline, cap: top - baseline };
 })();
 
 /** A text block at cap height 1: its stroke segments about the block's centre, and its inked width and height. */
@@ -164,15 +180,16 @@ const layoutBlock = (lines: readonly string[]): TextBlock => {
   if (raw.length === 0) {
     return { lines, segments: [], width: 0, height: 0 };
   }
-  const [cx, cy] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  const [[minX, maxX], [minY, maxY]] = [extent(xs), extent(ys)];
+  const [cx, cy] = [(minX + maxX) / 2, (minY + maxY) / 2];
   return {
     lines,
     segments: raw.map(([a, b]) => [
       [a[0] - cx, a[1] - cy],
       [b[0] - cx, b[1] - cy],
     ]),
-    width: Math.max(...xs) - Math.min(...xs) + strokeRatio,
-    height: Math.max(...ys) - Math.min(...ys) + strokeRatio,
+    width: maxX - minX + strokeRatio,
+    height: maxY - minY + strokeRatio,
   };
 };
 
@@ -385,8 +402,9 @@ const clearOfBands = (
   let [minU, maxU, minV, maxV] = [-rect.halfU, rect.halfU, -rect.halfV, rect.halfV];
   /** The clear range along one axis: up to a band across the other, on one side of the centre. */
   const cut = (along: readonly number[], across: readonly number[], [half, halfAcross]: Vec2): [number, number] => {
-    const [low, high] = [Math.min(...along), Math.max(...along)];
-    if (Math.max(...across) - Math.min(...across) < bandSpan * 2 * halfAcross) {
+    const [low, high] = extent(along);
+    const [acrossLow, acrossHigh] = extent(across);
+    if (acrossHigh - acrossLow < bandSpan * 2 * halfAcross) {
       return [-half, half];
     }
     if (low > 0) {
@@ -641,14 +659,14 @@ const fitText = (text: string, space: FitSpace): Fitted | undefined =>
 
 /**
  * The marking text of a face: the whole part number when it fits, else its longest shortened form that fits
- * ({@link partNumberPrefixes}), else none.
+ * ({@link partNumberPrefixes}), else none. A text with a character the stroke font cannot draw is never marked.
  *
  * @param text - The manufacturer's part number to mark.
  * @param space - The face less its margin, the largest cap height and the dot's reserve.
  * @returns The setting of the longest text that fits, or `undefined`.
  */
 const fitPartNumber = (text: string, space: FitSpace): Fitted | undefined => {
-  for (const candidate of [text, ...partNumberPrefixes(text)]) {
+  for (const candidate of [text, ...partNumberPrefixes(text)].filter((candidate) => hasGlyphs(candidate))) {
     const fitted = fitText(candidate, space);
     if (fitted) {
       return fitted;

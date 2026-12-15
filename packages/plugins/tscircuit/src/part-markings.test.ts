@@ -11,7 +11,7 @@ import { createMockKernelRuntime } from '@taucad/runtime-testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { boardMeshOfNode } from '#engine/alignment.js';
-import { minCapHeight, partNumberPrefixes, textSettings } from '#engine/markings.js';
+import { hasGlyphs, minCapHeight, partNumberPrefixes, textSettings } from '#engine/markings.js';
 import { tscircuitKernel } from '#tscircuit.kernel.js';
 
 type Element = { readonly type: string } & Record<string, unknown>;
@@ -332,6 +332,13 @@ describe('part markings', () => {
       }
     }
   }, 120_000);
+
+  it('marks only text the stroke font can draw', () => {
+    expect(hasGlyphs('AP2112K-3.3TRG1')).toBe(true);
+    expect(hasGlyphs('PTS810 SJM')).toBe(true);
+    expect(hasGlyphs('RES 1%')).toBe(false);
+    expect(hasGlyphs('A&B')).toBe(false);
+  });
 
   it('sets a long part number on two lines, broken after a separator', () => {
     expect(textSettings('MCP73831T-2ACI/OT')).toContainEqual(['MCP73831T-2ACI/', 'OT']);

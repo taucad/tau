@@ -5928,9 +5928,14 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * @param requested - The conflicted revision's id, as the caller gives it: parsed here.
    * @returns Its files as text, choose-one files without any.
    * @throws RevisionPortError When the revision records no conflict.
+   * @throws Error With code `INVALID_REVISION_REQUEST` when `requested` is not a revision id.
    */
   const readConflict = async (requested: string): Promise<RevisionConflictRead> => {
-    const revision = revisionId(requested);
+    const parsed = revisionIdSchema.safeParse(requested);
+    if (!parsed.success) {
+      throw Object.assign(new Error('The conflict read names no revision id.'), { code: 'INVALID_REVISION_REQUEST' });
+    }
+    const revision = parsed.data;
     const terms = await conflictTermsOf(revision);
     const decoder = new TextDecoder();
     const text = (tree: ImmutableRevisionTree, path: string): string | undefined => {

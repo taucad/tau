@@ -19,7 +19,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentLauncher } from '@taucad/agent-host/launcher';
 
 import { createNodeLauncher } from '#node-launcher.fixture.js';
-import type { ToolRegistry, TurnPlacementPort } from '@taucad/agent-host';
+import type { JsonObject, ToolRegistry, TurnPlacementPort } from '@taucad/agent-host';
 import type { ChatId, CommandAnswer, RunId } from '@taucad/agent-host/wire';
 import { RevisionPortError, createIsomorphicGitRevisionPort, readRevisionLog } from '@taucad/revisions';
 import { createNativeGitRevisionPort } from '@taucad/revisions/node';
@@ -2165,6 +2165,23 @@ describe('a restore refusal over the host channel', () => {
       await expect(
         revisions.channel.request({ command: 'restore', revisionId: '-not a revision' }),
       ).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
+      /* The reads refuse the same way: a value that is not a revision id never reaches the store as a bare parse failure. */
+      const badReads: readonly JsonObject[] = [
+        { command: 'divergence', head: '-not a revision', base: '0'.repeat(40) },
+        { command: 'divergence', head: '0'.repeat(40), base: 'a/b' },
+        { command: 'diff', revisionId: '-not a revision' },
+        { command: 'diff', revisionId: '0'.repeat(40), from: '' },
+        { command: 'compare', revisionId: 'a b', path: 'main.ts' },
+        { command: 'compare', revisionId: '0'.repeat(40), path: 'main.ts', from: '-x' },
+      ];
+      await Promise.all(
+        badReads.map(async (request) =>
+          expect(revisions.channel.request(request)).rejects.toMatchObject({ code: 'INVALID_REVISION_REQUEST' }),
+        ),
+      );
+      await expect(revisions.history.conflict('-not a revision')).rejects.toMatchObject({
         code: 'INVALID_REVISION_REQUEST',
       });
       /* A revision this store never held: the cheapest refusal a restore mints. */

@@ -22,7 +22,7 @@ import type {
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
 import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
-import { selectCadFieldOnScreen, selectCadFieldSampleIsUniform } from '#machines/cad.machine.js';
+import { isUniformFieldSample, selectCadFieldRendering } from '#machines/cad.machine.js';
 import type { ParameterManifest } from '@taucad/parameters';
 import type { FileParameterEntry, JSONValue } from '@taucad/types';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
@@ -179,7 +179,9 @@ function useScrubDispatch(
     );
   });
   const isLastRenderWithinBudget = useLastRenderWithinBudget(cadRef);
-  const isFieldOnScreen = useSelector(cadRef, (state) => (state === undefined ? false : selectCadFieldOnScreen(state)));
+  const fieldRendering = useSelector(cadRef, (state) =>
+    state === undefined ? undefined : selectCadFieldRendering(state),
+  );
   const isKernelLive = isCooperative || isLastRenderWithinBudget;
 
   const pending = useRef<Readonly<{ generation: number; parameters: Record<string, unknown> }> | undefined>(undefined);
@@ -257,18 +259,18 @@ function useScrubDispatch(
     if (isKernelLive) {
       return { scrub: lane.scrub, endScrub: lane.stop };
     }
-    if (!isFieldOnScreen) {
+    if (fieldRendering === undefined) {
       return { endScrub: lane.stop };
     }
     return {
       scrub(field: Readonly<{ pointer: string; value: JSONValue }>): void {
-        if (selectCadFieldSampleIsUniform(cadRef.getSnapshot(), withPointerValue({}, field.pointer, field.value))) {
+        if (isUniformFieldSample(fieldRendering, withPointerValue({}, field.pointer, field.value))) {
           lane.scrub(field);
         }
       },
       endScrub: lane.stop,
     };
-  }, [cadRef, isFieldOnScreen, isKernelLive, lane]);
+  }, [cadRef, fieldRendering, isKernelLive, lane]);
 }
 
 // ---------------------------------------------------------------------------

@@ -1217,6 +1217,22 @@ describe('the page client of the worker revision root', () => {
     revisionClient.close();
   });
 
+  /* The host path refuses a history read answered with something else; the worker path does the same, never an empty
+   * history that would read as a project with none. */
+  it('should refuse a history read the worker answers with something else', async () => {
+    const { worker, ports } = controlledWorker();
+    const revisionClient = getRevisionClient({ projectId, worker });
+    revisionClient.open();
+    const request = revisionClient.log();
+    ports[0]?.postMessage({
+      type: 'result',
+      id: 1,
+      result: { kind: 'materialized' },
+    } satisfies WorkerRevisionResponse);
+    await expect(request).rejects.toMatchObject({ code: 'INVALID_REVISION_RESPONSE' });
+    revisionClient.close();
+  });
+
   it('should share what did not change between two status frames, and keep a repeated frame whole (U2)', () => {
     const { worker, ports } = controlledWorker();
     const revisionClient = getRevisionClient({ projectId, worker });

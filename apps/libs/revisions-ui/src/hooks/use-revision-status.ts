@@ -1674,7 +1674,12 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
           ...(request?.limit === undefined ? {} : { limit: request.limit }),
           ...(request?.from === undefined ? {} : { from: request.from }),
         });
-        return result.kind === 'log' ? result.rows : [];
+        if (result.kind !== 'log') {
+          throw Object.assign(new Error('The revision root answered a history read with something else.'), {
+            code: 'INVALID_REVISION_RESPONSE',
+          });
+        }
+        return result.rows;
       },
       graph: async (request) => {
         const result = await ask({

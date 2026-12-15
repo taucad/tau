@@ -2,8 +2,20 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createJobProviderHost, createMemoryJobArtifactStore } from '@taucad/jobs';
-import type { JobArtifactStore, JobAttemptLease, JobDefinition, JobProviderExecutionOutcome } from '@taucad/jobs';
+import {
+  createJobProviderHost,
+  createMemoryJobArtifactStore,
+  jobAttemptIdSchema,
+  jobIdSchema,
+  jobRunnerIdSchema,
+} from '@taucad/jobs';
+import type {
+  JobArtifactStore,
+  JobAttemptLease,
+  JobDefinition,
+  JobId,
+  JobProviderExecutionOutcome,
+} from '@taucad/jobs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createOpenFoamJobDefinition } from '#openfoam-definition.js';
@@ -54,12 +66,12 @@ const definitionFor = (
 
 const leaseFor = (
   definition: JobDefinition,
-  input: { readonly jobId: string; readonly attempt: number },
+  input: { readonly jobId: JobId; readonly attempt: number },
 ): JobAttemptLease => ({
   jobId: input.jobId,
-  attemptId: `${input.jobId}-attempt-${String(input.attempt)}`,
+  attemptId: jobAttemptIdSchema.parse(`${input.jobId}-attempt-${String(input.attempt)}`),
   attempt: input.attempt,
-  runnerId: `runner-${String(input.attempt)}`,
+  runnerId: jobRunnerIdSchema.parse(`runner-${String(input.attempt)}`),
   definition,
   leaseExpiresAt: Date.now() + 60_000,
 });
@@ -109,7 +121,7 @@ const executeAttempt = async (input: {
   readonly definition: JobDefinition;
   readonly executor: SolverProcessExecutor;
   readonly workspaceRoot: string;
-  readonly jobId: string;
+  readonly jobId: JobId;
   readonly attempt: number;
   readonly image?: string;
 }): Promise<JobProviderExecutionOutcome> => {
@@ -146,7 +158,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition,
       executor: lost.executor,
       workspaceRoot,
-      jobId: 'job-retry',
+      jobId: jobIdSchema.parse('job-retry'),
       attempt: 1,
     });
     expect(first.status).toBe('failed');
@@ -158,7 +170,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition,
       executor: retry.executor,
       workspaceRoot,
-      jobId: 'job-retry',
+      jobId: jobIdSchema.parse('job-retry'),
       attempt: 2,
     });
     expect(second.status).toBe('completed');
@@ -174,7 +186,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition: definitionFor('block-simple-foam'),
       executor: cold.executor,
       workspaceRoot,
-      jobId: 'job-late-edit',
+      jobId: jobIdSchema.parse('job-late-edit'),
       attempt: 1,
     });
 
@@ -184,7 +196,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition: definitionFor('block-rho-central-foam'),
       executor: edited.executor,
       workspaceRoot,
-      jobId: 'job-late-edit',
+      jobId: jobIdSchema.parse('job-late-edit'),
       attempt: 2,
     });
     expect(outcome.status).toBe('completed');
@@ -200,7 +212,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition: definitionFor('block-simple-foam'),
       executor: cold.executor,
       workspaceRoot,
-      jobId: 'job-environment',
+      jobId: jobIdSchema.parse('job-environment'),
       attempt: 1,
     });
 
@@ -210,7 +222,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition: definitionFor('block-simple-foam', { ranks: 2 }),
       executor: edited.executor,
       workspaceRoot,
-      jobId: 'job-environment',
+      jobId: jobIdSchema.parse('job-environment'),
       attempt: 2,
     });
     expect(edited.commands).toEqual(['blockMesh', 'checkMesh', 'decomposePar', 'mpirun', 'reconstructPar']);
@@ -226,7 +238,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition,
       executor: cold.executor,
       workspaceRoot,
-      jobId: 'job-image',
+      jobId: jobIdSchema.parse('job-image'),
       attempt: 1,
     });
 
@@ -236,7 +248,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition,
       executor: edited.executor,
       workspaceRoot,
-      jobId: 'job-image',
+      jobId: jobIdSchema.parse('job-image'),
       attempt: 2,
       image: `example.invalid/openfoam@sha256:${'f'.repeat(64)}`,
     });
@@ -253,7 +265,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition,
       executor: first.executor,
       workspaceRoot,
-      jobId: 'job-owner-a',
+      jobId: jobIdSchema.parse('job-owner-a'),
       attempt: 1,
     });
 
@@ -263,7 +275,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition,
       executor: second.executor,
       workspaceRoot,
-      jobId: 'job-owner-b',
+      jobId: jobIdSchema.parse('job-owner-b'),
       attempt: 1,
     });
     expect(second.commands).toEqual(['blockMesh', 'checkMesh', 'simpleFoam']);
@@ -303,7 +315,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition,
       executor: failed.executor,
       workspaceRoot,
-      jobId: 'job-failure',
+      jobId: jobIdSchema.parse('job-failure'),
       attempt: 1,
     });
     expect(first).toMatchObject({
@@ -319,7 +331,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition,
       executor: retry.executor,
       workspaceRoot,
-      jobId: 'job-failure',
+      jobId: jobIdSchema.parse('job-failure'),
       attempt: 2,
     });
     expect(retry.commands).toEqual(['checkMesh', 'simpleFoam']);
@@ -335,7 +347,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition,
       executor: cancelled.executor,
       workspaceRoot,
-      jobId: 'job-cancelled',
+      jobId: jobIdSchema.parse('job-cancelled'),
       attempt: 1,
     });
     expect(first.status).toBe('cancelled');
@@ -346,7 +358,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition,
       executor: retry.executor,
       workspaceRoot,
-      jobId: 'job-cancelled',
+      jobId: jobIdSchema.parse('job-cancelled'),
       attempt: 2,
     });
     expect(retry.commands).toEqual(['checkMesh', 'simpleFoam']);
@@ -362,7 +374,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition,
       executor: cold.executor,
       workspaceRoot,
-      jobId: 'job-parity',
+      jobId: jobIdSchema.parse('job-parity'),
       attempt: 1,
     });
 
@@ -372,7 +384,7 @@ describe('OpenFOAM deterministic stage reuse', () => {
       definition,
       executor: warm.executor,
       workspaceRoot,
-      jobId: 'job-parity',
+      jobId: jobIdSchema.parse('job-parity'),
       attempt: 2,
     });
     expect(warm.commands).toEqual([]);

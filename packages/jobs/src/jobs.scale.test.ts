@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { digestJobDefinition } from '#job-definition-digest.js';
+import { jobRunnerIdSchema } from '#job-ids.js';
+import type { JobId } from '#job-ids.js';
 import { createInMemoryJobCoordinator } from '#job-coordinator.js';
 import type { JobAttemptLease, JobDefinition } from '#job.types.js';
 
@@ -30,7 +32,7 @@ describe('durable job scale conformance', () => {
       now: () => 1,
       createId: (kind) => `${kind}-${String(++nextId)}`,
     });
-    const runnerIds = Array.from({ length: 8 }, (_, index) => `runner-${String(index + 1)}`);
+    const runnerIds = Array.from({ length: 8 }, (_, index) => jobRunnerIdSchema.parse(`runner-${String(index + 1)}`));
     await Promise.all(
       runnerIds.map(async (runnerId) =>
         coordinator.registerRunner({
@@ -48,7 +50,7 @@ describe('durable job scale conformance', () => {
     );
     expect(submitted.every((outcome) => outcome.accepted && !outcome.deduplicated)).toBe(true);
 
-    const completedJobIds: string[] = [];
+    const completedJobIds: JobId[] = [];
     let peakActive = 0;
     while (completedJobIds.length < submitted.length) {
       const leases: JobAttemptLease[] = [];

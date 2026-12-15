@@ -1081,19 +1081,15 @@
       "branded-id-signature:requestId": 12,
       "branded-id-signature:revisionId": 1,
       "branded-id-signature:runId": 6,
-      "branded-id-signature:runnerId": 5,
+      "branded-id-signature:runnerId": 4,
       "branded-id-signature:sessionId": 9,
       "branded-id-signature:transcoderId": 1,
       "id-declaration:modelIdSchema": 1,
       "id-declaration:PinnedDigest": 2
     },
     "packages/jobs": {
-      "branded-id-signature:artifactId": 1,
-      "branded-id-signature:attemptId": 1,
       "branded-id-signature:id": 1,
-      "branded-id-signature:jobId": 11,
       "branded-id-signature:providerId": 1,
-      "branded-id-signature:runnerId": 4,
       "id-declaration:ContentDigest": 1
     },
     "packages/kinematics": {

@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  durableEventIdSchema,
+  durableStreamIdSchema,
+  generateDurableEventId,
+  generateDurableStreamId,
+  generateJobId,
+  jobArtifactIdSchema,
+  jobAttemptIdSchema,
+  jobIdSchema,
+  jobRunnerIdSchema,
+} from '#job-ids.js';
+
+describe('job ids', () => {
+  it('should mint job, stream and event ids with their prefixes', () => {
+    expect(generateJobId()).toMatch(/^job_[\dA-Za-z]{21}$/u);
+    expect(generateDurableStreamId()).toMatch(/^str_[\dA-Za-z]{21}$/u);
+    expect(generateDurableEventId()).toMatch(/^evt_[\dA-Za-z]{21}$/u);
+  });
+
+  it('should accept job ids another coordinator chooses', () => {
+    for (const value of ['job-1', 'job-1700000000000-1', `job_${'a'.repeat(21)}`, 'x'.repeat(256)]) {
+      expect(jobIdSchema.safeParse(value).success).toBe(true);
+    }
+  });
+
+  it('should refuse job ids that are empty, too long or path-like', () => {
+    for (const value of ['', 'x'.repeat(257), 'job/1', '..', 'job 1']) {
+      expect(jobIdSchema.safeParse(value).success).toBe(false);
+    }
+  });
+
+  it('should bound attempt, artifact and runner ids by length only', () => {
+    for (const schema of [jobAttemptIdSchema, jobArtifactIdSchema, jobRunnerIdSchema]) {
+      expect(schema.safeParse('attempt 1/with:any chars').success).toBe(true);
+      expect(schema.safeParse('x'.repeat(256)).success).toBe(true);
+      expect(schema.safeParse('').success).toBe(false);
+      expect(schema.safeParse('x'.repeat(257)).success).toBe(false);
+    }
+  });
+
+  it("should accept a job's stream and a project's revision stream", () => {
+    expect(durableStreamIdSchema.safeParse(`str_${'a'.repeat(21)}`).success).toBe(true);
+    expect(durableStreamIdSchema.safeParse(`revision:proj_${'a'.repeat(21)}`).success).toBe(true);
+    expect(durableStreamIdSchema.safeParse('revision/x').success).toBe(false);
+  });
+
+  it('should accept only minted event ids', () => {
+    expect(durableEventIdSchema.safeParse(`evt_${'a'.repeat(21)}`).success).toBe(true);
+    expect(durableEventIdSchema.safeParse('event-1').success).toBe(false);
+    expect(durableEventIdSchema.safeParse(`evt_${'a'.repeat(20)}`).success).toBe(false);
+  });
+});

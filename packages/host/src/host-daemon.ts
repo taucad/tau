@@ -124,7 +124,7 @@ export type HostDaemonEvent =
   | {
       readonly type: 'jobs';
       readonly state: 'starting' | 'ready' | 'draining' | 'stopped';
-      readonly runnerId?: string;
+      readonly runnerId?: HostJobWorkerHandle['registration']['runnerId'];
       readonly slots?: number;
       readonly capabilities?: Readonly<Record<string, boolean | number | string>>;
       readonly profiles?: readonly string[];

@@ -13,6 +13,18 @@ export type {
   JobArtifactStore,
   JobComputeActionRecord,
 } from '#job-artifact-store.js';
+export {
+  durableEventIdSchema,
+  durableStreamIdSchema,
+  generateDurableEventId,
+  generateDurableStreamId,
+  generateJobId,
+  jobArtifactIdSchema,
+  jobAttemptIdSchema,
+  jobIdSchema,
+  jobRunnerIdSchema,
+} from '#job-ids.js';
+export type { DurableEventId, DurableStreamId, JobArtifactId, JobAttemptId, JobId, JobRunnerId } from '#job-ids.js';
 export { matchJobCapabilities } from '#job-capability-matching.js';
 export type { JobCapabilityMatchOutcome } from '#job-capability-matching.js';
 export { createJobClient } from '#job-client.js';

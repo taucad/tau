@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+import { jobRunnerIdSchema } from '@taucad/jobs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 import { NodeFsChannel, NodeFsProviderClient } from '@taucad/filesystem/backend';
@@ -2902,7 +2903,7 @@ describe('startHostDaemon', () => {
       runtimeHost: { modulePath: fileURLToPath(new URL('fixtures/runtime-host-proof-child.mjs', import.meta.url)) },
       jobWorker: {
         start: async () => ({
-          registration: { runnerId: 'device-1', capabilities: {}, slots: 1 },
+          registration: { runnerId: jobRunnerIdSchema.parse('device-1'), capabilities: {}, slots: 1 },
           profiles: [],
           ready: Promise.resolve(),
           closed: workerClosed.promise,
@@ -3022,7 +3023,7 @@ describe('startHostDaemon', () => {
     const jobWorkerClosed = Promise.withResolvers<{ readonly cause: 'requested' }>();
     const startJobWorker = vi.fn<HostJobWorkerFactory['start']>(async (input) => ({
       registration: {
-        runnerId: `${input.credential.deviceId}-jobs`,
+        runnerId: jobRunnerIdSchema.parse(`${input.credential.deviceId}-jobs`),
         capabilities: { 'container.engine': 'docker' },
         slots: 2,
       },

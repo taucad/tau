@@ -21,7 +21,7 @@ import {
   WebGLRenderTarget,
   WebGLCoordinateSystem,
 } from 'three';
-import type { Camera, Material, WebGLRenderer } from 'three';
+import type { Camera, WebGLRenderer } from 'three';
 import { QuadMesh } from 'three/webgpu';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
@@ -50,6 +50,7 @@ import type { SectionClip } from '#graphics/three/materials/section-clip.js';
 import { createEmphasisMaskCrop } from '#graphics/three/materials/model-emphasis-crop.js';
 import { createEmphasisCompositeRegion } from '#graphics/three/materials/model-emphasis-region.js';
 import { useSectionClip } from '#graphics/three/react/section-clipping-group.jsx';
+import { getModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
 
 /** Frame-loop slots: after the main/post pass (1), before grid/axes overlays (2). */
 export const modelEmphasisMaskPriority = 1.4;
@@ -199,8 +200,9 @@ function createWashDepthMaterial(): MeshBasicMaterial {
   return material;
 }
 
-function createProxy(source: Mesh, material: Material): Mesh {
-  const proxy = new Mesh(source.geometry, material);
+/** A mesh that draws its own surface (a field's proxy box) takes its own variant of the pass's material. */
+function createProxy(source: Mesh, material: MeshBasicMaterial): Mesh {
+  const proxy = new Mesh(source.geometry, getModelOwnMaterials(source)?.basic(material) ?? material);
   proxy.matrixAutoUpdate = false;
   proxy.matrixWorldAutoUpdate = false;
   proxy.frustumCulled = false;

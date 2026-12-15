@@ -103,7 +103,7 @@ export const createCanvasHostLogic = ({ root, isRetired }: CanvasHostRoot): Canv
         }
         previousOnDeviceLost.call(webGpuRenderer, info);
         // A field module on screen may have caused the loss: it is not drawn again until a person asks (section 4.4).
-        quarantineFieldsOnScreen();
+        quarantineFieldsOnScreen(info.reason ?? 'unknown');
         viewerContextLost();
         report({ type: 'contextLost' });
       };

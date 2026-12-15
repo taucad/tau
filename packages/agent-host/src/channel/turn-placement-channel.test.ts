@@ -8,9 +8,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connectTurnPlacementChannel, serveTurnPlacementChannel } from '#channel/turn-placement-channel.js';
 import type { TurnPlacementSession } from '#channel/turn-placement-channel.js';
 import type { ToolRegistry, TurnPlacementFact } from '#waist/ports.js';
-import { testChatId, testPlacementRequestId, testTurnId } from '#test/wire-ids.fixture.js';
+import { testChatId, testPlacementRequestId, testRunId, testTurnId } from '#test/wire-ids.fixture.js';
 
-const key = { chatId: testChatId('chat-1'), turnId: testTurnId('turn-1'), runId: 'run-1', attempt: 1 };
+const key = { chatId: testChatId('chat-1'), turnId: testTurnId('turn-1'), runId: testRunId('run-1'), attempt: 1 };
 const registry: ToolRegistry = { list: () => [], invoke: async () => ({ content: null, isError: false }) };
 const closers: Array<() => void> = [];
 
@@ -245,7 +245,13 @@ describe('the placement session channel', () => {
     const change: TurnPlacementFact = { kind: 'changed', key, checkoutId: 'live' };
     /* A lease record whose chat id is no chat id still streams: its reader leaves that one lease, not the listen. */
     const unparsed: TurnPlacementFact = { kind: 'leaseHeld', key: { ...key, chatId: 'my chat' }, checkoutId: 'live' };
-    const { client, handle } = connect(session([change, unparsed, fact]));
+    /* So does one whose run is no run name (OQ-B6): the facts after it still arrive. */
+    const unparsedRun: TurnPlacementFact = {
+      kind: 'changed',
+      key: { ...key, runId: 'r'.repeat(95) },
+      checkoutId: 'live',
+    };
+    const { client, handle } = connect(session([change, unparsed, unparsedRun, fact]));
     const closed = vi.fn();
     handle.onClose(closed);
 
@@ -253,7 +259,7 @@ describe('the placement session channel', () => {
     for await (const heard of client.settlements({ signal: new AbortController().signal })) {
       facts.push(heard);
     }
-    expect(facts).toEqual([change, unparsed, fact]);
+    expect(facts).toEqual([change, unparsed, unparsedRun, fact]);
 
     client.close();
     await vi.waitFor(() => {

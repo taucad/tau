@@ -836,12 +836,12 @@ for (const row of ports) {
         status: RevisionStatusProjection;
       }>;
       expect(linkedStatus.status.checkoutRoot).toMatch(/^\/checkouts\//u);
-      expect(linkedStatus.status.branches.find((branch) => branch.name === 'main')?.checkoutRoot).toBe(
-        '/projects/proj_AAAAAAAAAAAAAAAAAAAAA',
-      );
-      expect(linkedStatus.status.branches.find((branch) => branch.name === 'isolated-run')?.checkoutRoot).toMatch(
-        /^\/checkouts\//u,
-      );
+      expect(
+        linkedStatus.status.branches.find((branch) => branch.name === revisionBranchName('main'))?.checkoutRoot,
+      ).toBe('/projects/proj_AAAAAAAAAAAAAAAAAAAAA');
+      expect(
+        linkedStatus.status.branches.find((branch) => branch.name === revisionBranchName('isolated-run'))?.checkoutRoot,
+      ).toMatch(/^\/checkouts\//u);
 
       /* The page sends the person's checkout with the start; the switch alone places nothing (TS-R12). */
       await startTurn(held.launcher, {
@@ -964,9 +964,12 @@ for (const row of ports) {
         await held.settlementFor(testRunId('run-1'));
         await held.revisions.channel.request({ command: 'createBranch', name: 'isolated-run' });
         await expect
-          .poll(() => held.revisions.status().branches.some((branch) => branch.name === 'isolated-run'), {
-            timeout: 10_000,
-          })
+          .poll(
+            () => held.revisions.status().branches.some((branch) => branch.name === revisionBranchName('isolated-run')),
+            {
+              timeout: 10_000,
+            },
+          )
           .toBe(true);
         const checkouts = await held.port.listCheckouts?.();
         const linked = checkouts?.find((checkout) => checkout.kind === 'linked');
@@ -994,9 +997,12 @@ for (const row of ports) {
         await held.settlementFor(testRunId('run-1'));
         await held.revisions.channel.request({ command: 'createBranch', name: 'isolated-run' });
         await expect
-          .poll(() => held.revisions.status().branches.some((branch) => branch.name === 'isolated-run'), {
-            timeout: 10_000,
-          })
+          .poll(
+            () => held.revisions.status().branches.some((branch) => branch.name === revisionBranchName('isolated-run')),
+            {
+              timeout: 10_000,
+            },
+          )
           .toBe(true);
         const checkouts = await held.port.listCheckouts?.();
         const linked = checkouts?.find((checkout) => checkout.kind === 'linked');
@@ -1267,9 +1273,12 @@ for (const row of ports) {
           });
           /* The second registry has read the lease: what survives its open is measured, never waited out. */
           await expect
-            .poll(() => second.status().branches.find((branch) => branch.name === 'main')?.leaseChatIds, {
-              timeout: 10_000,
-            })
+            .poll(
+              () => second.status().branches.find((branch) => branch.name === revisionBranchName('main'))?.leaseChatIds,
+              {
+                timeout: 10_000,
+              },
+            )
             .toEqual(['chat-1']);
           const surviving = await readdir(join(workspaceRoot, '.tau', 'runs'));
           leasesAfterSecondOpen = surviving.toSorted();

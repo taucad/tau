@@ -17,6 +17,7 @@ import {
 import type { RevisionHttpClient, RevisionHttpRequest, RevisionHttpResponse } from '#http-client.js';
 import { recordedBy } from '#test/identity.js';
 import { revisionBranchName } from '#revision-authority.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 const encoder = new TextEncoder();
 const author = { name: 'Tau', email: 'noreply@tau.new' };
@@ -473,7 +474,7 @@ describe('removing a linked checkout', () => {
     providers.push(filesystem, checkoutRoot);
     const port = createIsomorphicGitRevisionPort({
       filesystem,
-      checkouts: { projectId: 'project-1', root: () => checkoutRoot },
+      checkouts: { projectId: exampleProjectId('project-1'), root: () => checkoutRoot },
     });
     await port.init({ author });
     const receipt = await port.writeRevision({

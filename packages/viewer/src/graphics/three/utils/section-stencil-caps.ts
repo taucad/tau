@@ -1,6 +1,7 @@
 /* oxlint-disable eslint/no-bitwise -- Stencil references and masks are bit fields. */
 import * as THREE from 'three';
-import type { Node } from 'three/webgpu';
+import type { MeshBasicNodeMaterial, Node, UniformNode } from 'three/webgpu';
+import { clamp, fwidth, max, mix, select, uniform } from 'three/tsl';
 import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
 import { isSameSectionHalfSpace, resolveSectionFaces, resolveSectionTrimmingPieces } from '#graphics/section-cuts.js';
 import type { SectionFace, SectionHalfSpace, SectionPiece } from '#graphics/section-cuts.js';
@@ -30,6 +31,9 @@ import {
   setVertexColoredStripedMaterialStripes,
 } from '#graphics/three/materials/striped-material.js';
 import type { StripedCapStripes } from '#graphics/three/materials/striped-material.js';
+import { createVertexColoredStripedNodeMaterial } from '#graphics/three/materials/striped-material.node.js';
+import { applySectionCapDepthState } from '#graphics/three/materials/section-cap-depth-state.js';
+import type { FieldSectionCap } from '#graphics/three/materials/field-presenter.node.js';
 import { sectionCapOpenChainColor, sectionCapOpenChainWidthScale } from '#graphics/three/overlay-colors.constants.js';
 import { getBvhGeometryBounds } from '#graphics/three/utils/bvh-cache.js';
 import { resolveSectionCapStyle } from '#graphics/three/utils/section-cap-style.js';
@@ -54,6 +58,12 @@ export type SectionStencilCapSource = Readonly<{
   hatch?: SectionCapHatch;
   /** The outline colour where the cut meets the source's surfaces. */
   edgeHex: number;
+  /**
+   * Set for a field (WebGPU only): its `meshes` are the proxy box, which bounds the cap, and the field itself is the
+   * inside test in place of the stencil count, evaluated once per cap pixel. Its outline is drawn by the same
+   * fragment where the field's zero contour is within the outline width; a field takes no part in overlap marks.
+   */
+  field?: FieldSectionCap;
 }>;
 
 export type SectionStencilCapFrame = Readonly<{
@@ -551,6 +561,14 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
   const stencilMaterials = new Map<SectionStencilPass, THREE.Material>();
   let overlapCapMaterial: THREE.Material | undefined;
   let stripes: StripedCapStripes | undefined;
+  type FieldCapMaterial = Readonly<{
+    material: MeshBasicNodeMaterial;
+    edge: UniformNode<'color', THREE.Color>;
+    width: UniformNode<'float', number>;
+  }>;
+  /** Per field and face slot: the field's cap material, its outline colour and width. */
+  const fieldCapMaterials = new Map<FieldSectionCap, Map<number, FieldCapMaterial>>();
+  const fieldCapsUsed = new Set<FieldSectionCap>();
 
   const own = <T extends THREE.Material>(material: T): T => {
     ownedMaterials.push(material);
@@ -613,6 +631,53 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
       capSlots[index] = slot;
     }
     return slot;
+  };
+
+  /**
+   * A field's cap on one face: the mesh caps' striped material, trimmed by the other cuts as theirs are, with the field
+   * at the plane point as the inside test and its zero contour as the outline (`-d / fwidth(d)` is the distance in
+   * pixels to it, inside the cap).
+   */
+  const fieldCapMaterial = (cap: FieldSectionCap, slot: number): FieldCapMaterial => {
+    let bySlot = fieldCapMaterials.get(cap);
+    if (!bySlot) {
+      bySlot = new Map();
+      fieldCapMaterials.set(cap, bySlot);
+    }
+    let entry = bySlot.get(slot);
+    if (!entry) {
+      const material = createVertexColoredStripedNodeMaterial();
+      if (stripes) {
+        setVertexColoredStripedMaterialStripes(material, stripes);
+      }
+      material.toneMapped = false;
+      applySectionCapDepthState(material, 'webgpu');
+      const edge = uniform(new THREE.Color());
+      const width = uniform(1);
+      const pixels = cap.distance.negate().div(max(fwidth(cap.distance), 1e-12));
+      // A zero width hides the outline, as it does for meshes; a positive one is filtered over half a pixel.
+      const coverage = select(width.greaterThan(0), clamp(width.sub(pixels).add(0.5), 0, 1), 0);
+      material.colorNode = mix(material.colorNode as Node<'vec3'>, edge, coverage);
+      material.maskNode = cap.inside;
+      installSectionClip(material, capSlot(slot).clip);
+      entry = { material, edge, width };
+      bySlot.set(slot, entry);
+    }
+    return entry;
+  };
+
+  /** Disposes the cap materials of fields the last build did not draw. */
+  const retireFieldCaps = (): void => {
+    for (const [cap, bySlot] of fieldCapMaterials) {
+      if (fieldCapsUsed.has(cap)) {
+        continue;
+      }
+      for (const { material } of bySlot.values()) {
+        material.dispose();
+      }
+      fieldCapMaterials.delete(cap);
+    }
+    fieldCapsUsed.clear();
   };
 
   const createOutlineMaterial = (faces: SectionCapOutlineFaces, color: number): THREE.Material => {
@@ -752,6 +817,7 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
       feed(source.edgeHex);
       feed(source.hatch?.angle);
       feed(source.hatch?.spacingScale);
+      feed(source.field);
       feed(source.meshes.length);
       for (const mesh of source.meshes) {
         feed(mesh.geometry);
@@ -855,9 +921,16 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
           setVertexColoredStripedMaterialStripes(material, stripes);
         }
       }
+      for (const bySlot of fieldCapMaterials.values()) {
+        for (const { material } of bySlot.values()) {
+          setVertexColoredStripedMaterialStripes(material, stripes);
+        }
+      }
     }
 
-    const boxes: SourceBox[] = frame.sources.flatMap((source, index) => {
+    // A field needs the node renderer: its inside test is a WGSL evaluation of the module.
+    const drawnSources = frame.sources.filter((source) => source.field === undefined || backend === 'webgpu');
+    const boxes: SourceBox[] = drawnSources.flatMap((source, index) => {
       const box = writeSourceBox(source, (sourceBoxes[index] ??= new THREE.Box3()), boxScratch);
       return box.isEmpty() ? [] : [{ source, box }];
     });
@@ -950,7 +1023,28 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
             if (!entry) {
               continue;
             }
-            const { loops } = entry.source;
+            const { loops, field } = entry.source;
+            if (field) {
+              fieldCapsUsed.add(field);
+              const fieldStyle = resolveSectionCapStyle({
+                tintHex: entry.source.tintHex,
+                stripeFrequency: frame.stripes.stripeFrequency,
+                stripeWidth: frame.stripes.stripeWidth,
+                stripeAngle: entry.source.hatch?.angle,
+                stripeSpacingScale: entry.source.hatch?.spacingScale,
+              });
+              for (const { face, slot } of faces) {
+                const cap = fieldCapMaterial(field, slot);
+                cap.edge.value.setHex(entry.source.edgeHex);
+                cap.width.value = frame.outlineWidthPixels;
+                takePolygon(face.plane, entry.box, face.bounds, cap.material, capOrder, {
+                  base: fieldStyle.normalBaseColor,
+                  stripe: fieldStyle.normalStripeColor,
+                  axis: fieldStyle.normalStripeAxis,
+                });
+              }
+              continue;
+            }
             if (loops) {
               stats.loopSourceCount++;
               for (const { slot } of faces) {
@@ -1034,6 +1128,10 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
       writeSectionClip(outlineClip, frame.pieces);
       const outlineOrder = order++;
       for (const { source, box } of boxes) {
+        // A field's outline is drawn by its cap fragment; its box is not its surface.
+        if (source.field) {
+          continue;
+        }
         const isCut = allFaces.some((face) => {
           const [low, high] = boxDistanceRange(box, face.plane);
           return low <= 0 && high >= 0;
@@ -1081,6 +1179,7 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
     polygonBatches.clear();
     stats.meshDrawCount = meshesUsed;
     stats.polygonDrawCount = polygonsUsed;
+    retireFieldCaps();
     outlineGeometry?.retireUnused();
     stats.buildMilliseconds = performance.now() - startedAt;
     builtStats = { ...stats };
@@ -1109,6 +1208,8 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
       fillSlots.length = 0;
       capSlots.length = 0;
       outlineMaterials.clear();
+      fieldCapsUsed.clear();
+      retireFieldCaps();
       outlineGeometry?.dispose();
       openChainMaterial = undefined;
       stencilMaterials.clear();

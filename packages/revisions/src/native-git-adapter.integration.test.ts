@@ -13,7 +13,7 @@ import { ImmutableRevisionTree, mergeRevisionTrees, revisionId } from '#algorith
 import { revisionBranchName } from '#revision-authority.js';
 import type { RevisionId } from '#algorithms/index.js';
 import type { Revision, RevisionProvenance } from '#revision-authority.js';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RevisionPort } from '#revision-port.js';
 import { createNativeGitAdapter } from '#native-git-adapter.js';
 import { createNativeGitRevisionPort } from '#node/index.js';
@@ -25,7 +25,7 @@ import {
   generatedIgnorePath,
 } from '#workspace-config.js';
 import { recordedBy } from '#test/identity.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId, exampleRunId } from '#test/example-ids.js';
 
 const execute = promisify(execFile);
 const createdAt = Date.UTC(2026, 7, 28, 12, 0, 0);
@@ -49,7 +49,7 @@ const makeRevision = (options: {
     provenance: Object.freeze({
       source: options.source ?? 'agent',
       ...recordedBy('actor-local'),
-      runId: 'run-local',
+      runId: exampleRunId('run-local'),
       createdAt,
     }),
     summary: Object.freeze({ generated: `Revision ${options.id}` }),
@@ -116,7 +116,7 @@ nativeGitIntegration('native Git adapter integration', () => {
     const revisionPort = createNativeGitRevisionPort({
       repositoryPath,
       checkouts: {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         directory: worktreeRoot,
         withMutationAuthority: async (target, mutation) =>
           authority.run({ root: target.parentRoot, paths: [target.targetPath] }, async () => {
@@ -213,12 +213,12 @@ nativeGitIntegration('native Git adapter integration', () => {
     const [leftWorkspace, rightWorkspace] = await Promise.all([
       adapter.bindWorkspace({
         workspaceId: exampleCheckoutId('workspace-left'),
-        runId: 'run-left',
+        runId: exampleRunId('run-left'),
         baseRevision: base,
       }),
       adapter.bindWorkspace({
         workspaceId: exampleCheckoutId('workspace-right'),
-        runId: 'run-right',
+        runId: exampleRunId('run-right'),
         baseRevision: base,
       }),
     ]);
@@ -247,8 +247,8 @@ nativeGitIntegration('native Git adapter integration', () => {
     const base = makeRevision({ id: 'ownership-base', entries: [['part.ts', 'base']] });
     const workspaceId = exampleCheckoutId('owned-workspace');
     const outcomes = await Promise.allSettled([
-      first.bindWorkspace({ workspaceId, runId: 'owner-a', baseRevision: base }),
-      second.bindWorkspace({ workspaceId, runId: 'owner-b', baseRevision: base }),
+      first.bindWorkspace({ workspaceId, runId: exampleRunId('owner-a'), baseRevision: base }),
+      second.bindWorkspace({ workspaceId, runId: exampleRunId('owner-b'), baseRevision: base }),
     ]);
     expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
     const rejected = outcomes.find((outcome) => outcome.status === 'rejected');
@@ -259,6 +259,93 @@ nativeGitIntegration('native Git adapter integration', () => {
         expect(rejected.reason.code).toBe('WORKSPACE_OWNED');
       }
     }
+  });
+
+  /*
+   * Earlier builds wrote an agent's run as any non-empty text (OQ-B6): a record whose actor names one the run kinds
+   * refuse still reads, as that agent and person without the run, where it used to throw UNMANAGED_REVISION.
+   */
+  it('reads a revision whose agent names a run an earlier build wrote outside the run kinds, without that run', async () => {
+    const adapter = createNativeGitAdapter({ repositoryPath, worktreeRoot });
+    const person = { kind: 'user', id: 'usr_ada' } as const;
+    const provenance: RevisionProvenance = {
+      source: 'agent',
+      actor: { kind: 'agent', id: 'agent', runId: exampleRunId('run-1'), onBehalfOf: person },
+      capture: 'turn',
+      via: 'desktop',
+      runId: exampleRunId('run-1'),
+      createdAt,
+    };
+    const revision: Revision = Object.freeze({
+      ...makeRevision({ id: 'legacy-actor-run', entries: [['part.ts', 'base']] }),
+      provenance: Object.freeze(provenance),
+    });
+    const stored = await adapter.storeRevision(revision);
+    const prefix = 'Tau-Metadata: ';
+    const message = await git(repositoryPath, 'log', '-1', '--format=%B', stored.commit);
+    const line = message.split('\n').findLast((candidate) => candidate.startsWith(prefix))!;
+    const record = JSON.parse(Buffer.from(line.slice(prefix.length), 'base64url').toString('utf8')) as {
+      provenance: { actor: Record<string, unknown> };
+    };
+    record.provenance.actor['runId'] = `run ${'é'.repeat(120)}`;
+    const rewritten = message.replace(line, `${prefix}${Buffer.from(JSON.stringify(record)).toString('base64url')}`);
+    const rewrittenCommit = await git(
+      repositoryPath,
+      '-c',
+      'user.name=Tau',
+      '-c',
+      'user.email=tau@example.com',
+      'commit-tree',
+      `${stored.commit}^{tree}`,
+      '-m',
+      rewritten,
+    );
+    const revisionRef = `refs/tau/revisions/${createHash('sha256').update(revision.id).digest('hex')}`;
+    await git(repositoryPath, 'update-ref', revisionRef, rewrittenCommit, stored.commit);
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const read = await createNativeGitAdapter({ repositoryPath, worktreeRoot }).readRevision(revision.id);
+
+      expect(read?.provenance.actor).toEqual({ kind: 'agent', id: 'agent', runId: undefined, onBehalfOf: person });
+      expect(read?.provenance.runId).toBe(exampleRunId('run-1'));
+      expect(read?.provenance.capture).toBe('turn');
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  /*
+   * An ownership record an earlier build bound kept its run as any text it then admitted (1 to 256 characters, no
+   * control characters), and read it as text: such a record still reads, so a run that is not its owner is refused
+   * as WORKSPACE_OWNED, never as a corrupt workspace.
+   */
+  it('reads a workspace ownership record an earlier build bound to a run outside the run kinds', async () => {
+    const adapter = createNativeGitAdapter({ repositoryPath, worktreeRoot });
+    const base = makeRevision({ id: 'legacy-owner-base', entries: [['part.ts', 'base']] });
+    const workspaceId = exampleCheckoutId('legacy-owned-workspace');
+    const workspace = await adapter.bindWorkspace({ workspaceId, runId: exampleRunId('owner-a'), baseRevision: base });
+    const ownerRef = `refs/tau/owners/${createHash('sha256').update(workspaceId).digest('hex')}`;
+    const current = await git(repositoryPath, 'rev-parse', ownerRef);
+    const legacyRecord = JSON.stringify({
+      version: 1,
+      workspaceId,
+      runId: `run ${'é'.repeat(200)}`,
+      baseRevisionId: base.id,
+    });
+    const recordPath = join(temporaryRoot, 'legacy-owner.json');
+    await writeFile(recordPath, legacyRecord);
+    const legacyBlob = await git(repositoryPath, 'hash-object', '-w', recordPath);
+    await git(repositoryPath, 'update-ref', ownerRef, legacyBlob, current);
+
+    await expect(
+      createNativeGitAdapter({ repositoryPath, worktreeRoot }).commitWorkspace({
+        workspace,
+        expectedHead: base.id,
+        revision: makeRevision({ id: 'legacy-owner-next', parents: [base.id], entries: [['part.ts', 'next']] }),
+      }),
+    ).rejects.toEqual(expect.objectContaining<Partial<NativeGitError>>({ code: 'WORKSPACE_OWNED' }));
   });
 
   it('stores logically identical revision metadata deterministically across adapter instances', async () => {
@@ -302,6 +389,23 @@ nativeGitIntegration('native Git adapter integration', () => {
       corrupt: (revision: Revision): unknown => ({
         ...revision,
         provenance: { ...revision.provenance, runId: 42 },
+      }),
+    },
+    {
+      name: 'provenance.heldRunIds',
+      corrupt: (revision: Revision): unknown => ({
+        ...revision,
+        provenance: { ...revision.provenance, heldRunIds: [exampleRunId('run-held'), 'r'.repeat(95)] },
+      }),
+    },
+    {
+      name: 'provenance.actor.runId',
+      corrupt: (revision: Revision): unknown => ({
+        ...revision,
+        provenance: {
+          ...revision.provenance,
+          actor: { kind: 'agent', id: 'agent', runId: 'run é', onBehalfOf: { kind: 'user', id: 'usr_ada' } },
+        },
       }),
     },
     {
@@ -380,7 +484,12 @@ nativeGitIntegration('native Git adapter integration', () => {
     const receipt = await port.writeRevision({
       parents: options.parents,
       tree: new ImmutableRevisionTree([['part.ts', options.content]]),
-      provenance: { source: 'agent', ...recordedBy(options.label), runId: `run-${options.label}`, createdAt },
+      provenance: {
+        source: 'agent',
+        ...recordedBy(options.label),
+        runId: exampleRunId(`run-${options.label}`),
+        createdAt,
+      },
       summary: { generated: `Revision ${options.label}` },
     });
     return revisionId(receipt.commitId);
@@ -646,7 +755,7 @@ exec git "$@"
     const storedResult = await first.storeRevision(result);
     const initial = await first.bindWorkspace({
       workspaceId: exampleCheckoutId('restart-workspace'),
-      runId: 'restart-run',
+      runId: exampleRunId('restart-run'),
       baseRevision: base,
     });
     const workspaceHeadRef = await git(repositoryPath, 'for-each-ref', '--format=%(refname)', 'refs/tau/workspaces');
@@ -687,7 +796,7 @@ exec git "$@"
 
     const rebound = await recoveredAdapter.bindWorkspace({
       workspaceId: recovered.workspaceId,
-      runId: 'restart-rebound-run',
+      runId: exampleRunId('restart-rebound-run'),
       baseRevision: result,
     });
     expect(await readFile(join(rebound.rootPath, 'part.ts'), 'utf8')).toBe('result');
@@ -709,7 +818,7 @@ exec git "$@"
     const stored = await adapter.storeRevision(revision);
     const workspace = await adapter.bindWorkspace({
       workspaceId: exampleCheckoutId('large-workspace'),
-      runId: 'large-run',
+      runId: exampleRunId('large-run'),
       baseRevision: revision,
     });
 
@@ -957,7 +1066,7 @@ exec git "$@"
 
     const port = createNativeGitRevisionPort({
       repositoryPath,
-      checkouts: { projectId: 'project-1', directory: worktreeRoot },
+      checkouts: { projectId: exampleProjectId('project-1'), directory: worktreeRoot },
     });
     await port.init({ author: { name: 'Tau', email: 'tau@example.com' } });
     const crlf = 'first\r\nsecond\n';

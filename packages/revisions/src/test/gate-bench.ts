@@ -47,7 +47,7 @@ import { createProjectRevisionsActor, createRevisionActors } from '#revision-eff
 import type { RevisionFileSystem } from '#revision-effects.js';
 import { createActor } from 'xstate';
 import { recordedBy, testIdentity } from '#test/identity.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
 
 const argument = (name: string, fallback: string): string => {
   const hit = process.argv.find((value) => value.startsWith(`--${name}=`));
@@ -199,7 +199,7 @@ const measureSave = async (variant: string): Promise<Record<string, number>> => 
   const { actor } = createProjectRevisionsActor({
     identity: testIdentity,
     port,
-    projectId: 'gate-bench',
+    projectId: exampleProjectId('gate-bench'),
     // oxlint-disable-next-line typescript/consistent-type-assertions -- the in-memory provider is the checkout the worker's rooted view wraps.
     filesystem: async () => filesystem as unknown as RevisionFileSystem,
     completeChanges: variant === 'save',
@@ -286,7 +286,7 @@ const measureNativeParts = async (): Promise<Record<string, number>> => {
   const actors = createRevisionActors({
     identity: testIdentity,
     port,
-    projectId: 'gate-bench',
+    projectId: exampleProjectId('gate-bench'),
     // oxlint-disable-next-line typescript/consistent-type-assertions -- the provider is the live checkout.
     filesystem: async () => filesystem as unknown as RevisionFileSystem,
   });
@@ -340,7 +340,7 @@ const measurePlan = async (): Promise<Record<string, number>> => {
   const actors = createRevisionActors({
     identity: testIdentity,
     port,
-    projectId: 'gate-bench',
+    projectId: exampleProjectId('gate-bench'),
     // oxlint-disable-next-line typescript/consistent-type-assertions -- the provider is the live checkout.
     filesystem: async () => filesystem as unknown as RevisionFileSystem,
     completeChanges: true,

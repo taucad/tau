@@ -49,14 +49,14 @@ import { gitToolchainOnPath, nativeHarness } from '#test/native-git-harness.js';
 import { generatedGitattributesContent, generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
 import { recordedBy } from '#test/identity.js';
 import { shellWord, writeShellExecutable } from '#test/script-executable.js';
-import { exampleCheckoutId, exampleTurnId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const author = { name: 'Tau', email: 'tau@example.com' };
 const createdAt = Date.UTC(2026, 8, 8, 12, 0, 0);
-const projectId = 'project-conformance';
+const projectId = exampleProjectId('project-conformance');
 
 const gitExitCode = (cwd: string, args: readonly string[]): number => {
   try {
@@ -70,7 +70,7 @@ const gitExitCode = (cwd: string, args: readonly string[]): number => {
 const provenance = (source: RevisionProvenance['source'] = 'agent'): RevisionProvenance => ({
   source,
   ...recordedBy('actor-lane'),
-  runId: 'run-lane',
+  runId: exampleRunId('run-lane'),
   createdAt,
 });
 const summary = (generated: string): RevisionSummary => ({ generated });
@@ -360,10 +360,10 @@ const conformance = (adapter: Adapter): void => {
       const written: RevisionProvenance = {
         ...provenance('agent'),
         turnId: exampleTurnId('turn-lane-2'),
-        runId: 'run-lane-2',
+        runId: exampleRunId('run-lane-2'),
         attempt: 1,
         turnCut: 'result',
-        heldRunIds: ['run-other'],
+        heldRunIds: [exampleRunId('run-other')],
       };
       const receipt = await port.writeRevision({
         parents: [child],
@@ -387,8 +387,8 @@ const conformance = (adapter: Adapter): void => {
       const identities: readonly RevisionIdentity[] = [
         person,
         anonymous,
-        { kind: 'agent', id: 'agent', runId: 'run-lane-3', onBehalfOf: person },
-        { kind: 'agent', id: 'agent', runId: 'run-lane-4', onBehalfOf: anonymous },
+        { kind: 'agent', id: 'agent', runId: exampleRunId('run-lane-3'), onBehalfOf: person },
+        { kind: 'agent', id: 'agent', runId: exampleRunId('run-lane-4'), onBehalfOf: anonymous },
       ];
       const captures: readonly RevisionTrigger[] = [
         'turn',
@@ -579,7 +579,7 @@ const conformance = (adapter: Adapter): void => {
         tree: tree({ 'a.txt': 'a-smuggled\n' }),
         provenance: {
           ...provenance('agent'),
-          actor: { kind: 'agent', id: 'agent', runId: 'run-lane', onBehalfOf: smuggled },
+          actor: { kind: 'agent', id: 'agent', runId: exampleRunId('run-lane'), onBehalfOf: smuggled },
           capture: 'turn',
         },
         summary: summary('Smuggled address'),
@@ -592,7 +592,7 @@ const conformance = (adapter: Adapter): void => {
       expect(record?.provenance.actor).toStrictEqual({
         kind: 'agent',
         id: 'agent',
-        runId: 'run-lane',
+        runId: exampleRunId('run-lane'),
         onBehalfOf: person,
       });
       const listed = await port.listTags();
@@ -644,7 +644,7 @@ const conformance = (adapter: Adapter): void => {
       const seconds = Math.floor(createdAt / 1000);
 
       const forPerson = await authorOf(
-        { kind: 'agent', id: 'agent', runId: 'run-lane', onBehalfOf: person },
+        { kind: 'agent', id: 'agent', runId: exampleRunId('run-lane'), onBehalfOf: person },
         'a-linked\n',
       );
       expect(forPerson.actual).toBe(forPerson.expected({ ...linked, seconds, offsetMinutes: 0 }));

@@ -14,6 +14,7 @@ import { idSchema, opaqueIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 import type { ImmutableRevisionTree, RevisionId } from '#algorithms/index.js';
 import type { TurnId } from '@taucad/project-core/chat-history-id';
+import type { LeasedRunName } from '#revision-ids.types.js';
 
 /** A branch-head name owned by one revision authority (TypeScript policy § 14). @public */
 export type RevisionBranchName = Id<'RevisionBranchName'>;
@@ -139,7 +140,8 @@ export type RevisionAgentActor = Readonly<{
   kind: 'agent';
   /** The model id. */
   id: string;
-  runId?: string;
+  /** The run, as the tag names it: a run id, or the legacy run id an earlier build wrote. */
+  runId?: LeasedRunName;
   onBehalfOf?: RevisionUserActor;
 }>;
 
@@ -157,7 +159,12 @@ export type RevisionAgentIdentity = Readonly<{
   kind: 'agent';
   /** The model id. */
   id: string;
-  runId: string;
+  /**
+   * The run holding the cut: a live turn's run id, or a lease's run as an earlier build named it. A capture always
+   * records it; it is absent only from a record an earlier build wrote whose run is not a run name, which reads
+   * without it (branded ids ID3, OQ-B6).
+   */
+  runId?: LeasedRunName;
   onBehalfOf: RevisionUserActor;
 }>;
 
@@ -199,7 +206,7 @@ export type RevisionCaptureIdentity = Readonly<{
    * The identity of one capture. An agent turn is resolved by `runId`, which is
    * how the model behind a turn reaches the revision at all.
    */
-  resolve: (input: Readonly<{ runId: string | undefined; trigger: RevisionTrigger }>) => RevisionIdentity;
+  resolve: (input: Readonly<{ runId: LeasedRunName | undefined; trigger: RevisionTrigger }>) => RevisionIdentity;
 }>;
 
 /**
@@ -216,14 +223,17 @@ export type RevisionProvenance = Readonly<{
   capture: RevisionTrigger;
   /** Which Tau leg recorded it. */
   via: RevisionVia;
-  /** The admitting run; absent for `save`, `idle` and `close` (RM-R9). */
-  runId?: string;
+  /**
+   * The admitting run; absent for `save`, `idle` and `close` (RM-R9). A run id, or the legacy run id a revision an
+   * earlier build recorded names.
+   */
+  runId?: LeasedRunName;
   /** That run's attempt (D10). */
   attempt?: number;
   /** Whether a turn revision is the dirty base its placement found, or its result (RM-R9). */
   turnCut?: 'base' | 'result';
   /** The checkout's other leases at the cut, sorted (AC9). */
-  heldRunIds?: readonly string[];
+  heldRunIds?: readonly LeasedRunName[];
   /**
    * Stable user-message id of the turn this revision recorded, when a turn did.
    *
@@ -313,3 +323,10 @@ export type BranchHeadUpdateResult =
  * @public
  */
 export const revisionBranchName = (value: string): RevisionBranchName => revisionBranchNameSchema.parse(value);
+
+/**
+ * The branch a project's history starts on, and the trunk History draws first.
+ *
+ * @public
+ */
+export const trunkBranchName: RevisionBranchName = revisionBranchName('main');

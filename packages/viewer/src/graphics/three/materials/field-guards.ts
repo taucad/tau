@@ -7,6 +7,8 @@
  * person's explicit choice presents it again.
  */
 
+import { recordRendererSpan } from '#lib/renderer-telemetry.js';
+
 /** Module hashes drawn on some canvas now, with how many presenters hold each. */
 const onScreen = new Map<string, number>();
 const quarantined = new Set<string>();
@@ -43,17 +45,24 @@ export function holdFieldOnScreen(moduleHash: string): () => void {
 }
 
 /**
- * Quarantine every module on screen: the GPU device was lost while they were drawn.
+ * Quarantine every module on screen: the GPU device was lost while they were drawn. Records `renderer.field-quarantine`
+ * with the loss reason and the number of modules (blueprint section 4.9).
  *
+ * @param reason - The reason the browser gave for the loss (`GPUDeviceLostInfo.reason`).
  * @public
  */
-export function quarantineFieldsOnScreen(): void {
+export function quarantineFieldsOnScreen(reason: string): void {
   if (onScreen.size === 0) {
     return;
   }
   for (const moduleHash of onScreen.keys()) {
     quarantined.add(moduleHash);
   }
+  recordRendererSpan('renderer.field-quarantine', {
+    startTime: performance.now(),
+    duration: 0,
+    attributes: { reason, modules: onScreen.size },
+  });
   notify();
 }
 
@@ -76,6 +85,7 @@ export function isFieldQuarantined(moduleHash: string): boolean {
  */
 export function releaseFieldQuarantine(moduleHash: string): void {
   if (quarantined.delete(moduleHash)) {
+    recordRendererSpan('renderer.field-quarantine-release', { startTime: performance.now(), duration: 0 });
     notify();
   }
 }

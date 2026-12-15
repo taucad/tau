@@ -13,15 +13,29 @@ import {
   initialFieldGovernor,
 } from '#graphics/three/materials/field-guards.js';
 import type { FieldGovernor } from '#graphics/three/materials/field-guards.js';
+import {
+  endFieldSession,
+  noteFieldDrawing,
+  noteFieldFrameDrawn,
+  noteFieldFrameTime,
+  recordFieldCompile,
+  recordFieldRung,
+  startFieldCompile,
+} from '#graphics/three/materials/field-telemetry.js';
 import { locateFieldSource } from '@taucad/field-core';
 import type { FieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import { checkFieldShader } from '#graphics/three/materials/field-shader-check.js';
 import type { FieldShaderCheck, FieldShaderDevice } from '#graphics/three/materials/field-shader-check.js';
 import { useFieldClockRef, useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
+import { useSectionClip } from '#graphics/three/react/section-clipping-group.jsx';
 import { selectFieldPreview } from '#machines/graphics.machine.js';
 import { fieldValuesOnScreen } from '#graphics/three/react/field-mesh.utils.js';
 import { selectFieldClockStatus, selectFieldClockValue } from '#machines/field-clock.machine.js';
 import type { FieldClockDeclaration, FieldClockRef } from '#machines/field-clock.machine.js';
+import { deriveModelInteractionUnitId } from '#machines/model-interaction.machine.js';
+import { createFieldComponentManifest } from '#graphics/metadata/field-component-manifest.js';
+import { useFieldInteraction } from '#graphics/three/react/use-field-interaction.js';
+import { setSectionFieldCap } from '#graphics/three/utils/section-field-caps.js';
 
 /** Module millimetres to Tau's world metres; the stage's render frame sits above this group. */
 const millimetresToMetres = 0.001;
@@ -34,6 +48,8 @@ type FieldMeshProperties = Readonly<{
   artifact: FieldArtifact;
   /** The artifact's key, reported to graphics once the field on screen is this artifact's. */
   artifactKey?: string;
+  /** The source file of the field, naming its model-interaction unit as a glTF's source file does. */
+  sourceFile?: string;
   /** Called when the canvas runs a backend that cannot draw a field (a WebGPU start that fell back to WebGL). */
   onBackendUnsupported?: () => void;
   /**
@@ -101,6 +117,7 @@ type WebGpuRendererLike = Readonly<{
 export function FieldMesh({
   artifact,
   artifactKey,
+  sourceFile,
   onBackendUnsupported,
   onGpuIssues,
 }: FieldMeshProperties): React.JSX.Element {
@@ -135,9 +152,11 @@ export function FieldMesh({
     }
     const run = { cancelled: false };
     const next = programRef.current;
+    const compile = startFieldCompile();
     let created: FieldPresenter;
     try {
-      created = createFieldPresenter(next);
+      // The section caps pass draws the cap in the overlay phase, with the mesh caps' tint, hatch and outline.
+      created = createFieldPresenter(next, { sceneCap: false });
     } catch (error) {
       if (!(error instanceof FieldTextureBudgetError)) {
         throw error;
@@ -160,6 +179,7 @@ export function FieldMesh({
         return;
       }
       reportRef.current?.({ moduleHash: next.module.hash, issues: shaderIssues(next, check) });
+      recordFieldCompile(created, { ...compile, ok: check.ok, textures: next.textures?.length ?? 0 });
       if (!check.ok) {
         created.dispose();
         return;
@@ -181,13 +201,27 @@ export function FieldMesh({
     const release = presenter === undefined ? undefined : holdFieldOnScreen(presenter.moduleHash);
     return () => {
       release?.();
-      presenter?.dispose();
+      if (presenter !== undefined) {
+        endFieldSession(presenter);
+        presenter.dispose();
+      }
     };
   }, [presenter]);
 
   // A committed artifact with the same module only writes uniforms; the next frame draws it and reports it presented,
   // with its clock.
-  const unreported = useRef<Readonly<{ key?: string; time?: FieldClockDeclaration }> | undefined>(undefined);
+  const unreported = useRef<
+    | Readonly<{
+        key?: string;
+        time?: FieldClockDeclaration;
+        unitId: string;
+        manifest: ReturnType<typeof createFieldComponentManifest>;
+      }>
+    | undefined
+  >(undefined);
+  // The field is one unit with one part (contract v0), named as a glTF unit is.
+  const unitId = deriveModelInteractionUnitId({ sourceFile, geometryHash: artifactKey });
+  const [part] = program.parts;
   // The program the presenter on screen last adopted: its committed values, while another module is requested.
   const adopted = useRef<FieldProgram | undefined>(undefined);
   useLayoutEffect(() => {
@@ -209,13 +243,18 @@ export function FieldMesh({
     adopted.current = program;
     const { time } = program;
     unreported.current = {
+      unitId,
+      manifest: createFieldComponentManifest(program.parts[0], {
+        ...(sourceFile === undefined ? {} : { sourceFile }),
+        ...(artifactKey === undefined ? {} : { geometryHash: artifactKey }),
+      }),
       ...(artifactKey === undefined ? {} : { key: artifactKey }),
       ...(time === undefined
         ? {}
         : { time: { default: time.default, ...(time.loop === undefined ? {} : { loop: time.loop }) } }),
     };
     invalidate();
-  }, [presenter, program, artifactKey, invalidate]);
+  }, [presenter, program, artifactKey, sourceFile, unitId, invalidate]);
 
   // A drag sample of this artifact writes its slots: no kernel run, shader or pipeline (uniform preview lane). When the
   // drag ends without a commit, the committed values return, also to a presenter kept while another module compiles.
@@ -241,12 +280,32 @@ export function FieldMesh({
   useFieldClockFrames(clockRef, presenter, gl.domElement);
   useFieldGovernor(presenter, { device, clockRef, reportRef });
 
-  // The module-to-world matrix follows the render frame above the group.
+  const sectionClip = useSectionClip();
+  const handlers = useFieldInteraction({ presenter, groupRef, unitId, part });
+
+  // The section caps pass caps the field from its presenter, tinted by its part's hover and selection.
+  useLayoutEffect(() => {
+    if (presenter === undefined) {
+      return undefined;
+    }
+    setSectionFieldCap(presenter.mesh, {
+      cap: presenter.sectionCap,
+      owner: { unitId, componentId: part.id },
+    });
+    invalidate();
+    return () => {
+      setSectionFieldCap(presenter.mesh, undefined);
+    };
+  }, [invalidate, part.id, presenter, unitId]);
+
+  // The module-to-world matrix follows the render frame above the group; the section follows the viewer's clip, which
+  // the clipping group writes before the frame draws.
   useFrame(() => {
     const group = groupRef.current;
     if (!group || !presenter) {
       return;
     }
+    presenter.writeSection(sectionClip);
     if (unreported.current !== undefined) {
       graphics.send({ type: 'fieldPresented', ...unreported.current });
       unreported.current = undefined;
@@ -256,7 +315,15 @@ export function FieldMesh({
   });
 
   return (
-    <group ref={groupRef} scale={millimetresToMetres} name='TauField'>
+    <group
+      ref={groupRef}
+      scale={millimetresToMetres}
+      name='TauField'
+      onPointerMove={handlers.onPointerMove}
+      onPointerOut={handlers.onPointerOut}
+      onClick={handlers.onClick}
+      onPointerMissed={handlers.onPointerMissed}
+    >
       {presenter ? <primitive object={presenter.mesh} /> : undefined}
     </group>
   );
@@ -346,6 +413,7 @@ function useFieldClockFrames(
     if (!presenter) {
       return;
     }
+    noteFieldFrameDrawn(presenter);
     const now = performance.now();
     const last = lastFrameAt.current;
     const isRunning = advanceFieldClock(clockRef, presenter, {
@@ -354,6 +422,9 @@ function useFieldClockFrames(
     });
     lastFrameAt.current = isRunning ? now : undefined;
     if (isRunning) {
+      if (last !== undefined) {
+        noteFieldDrawing(presenter, now - last);
+      }
       invalidate();
     }
   });
@@ -399,7 +470,12 @@ function useFieldGovernor(
       if (live.stopped) {
         return;
       }
-      const next = governFieldFrame(governor.current, performance.now() - submitted);
+      const milliseconds = performance.now() - submitted;
+      noteFieldFrameTime(presenter, milliseconds);
+      const next = governFieldFrame(governor.current, milliseconds);
+      if (next.rung !== governor.current.rung) {
+        recordFieldRung(presenter, { rung: next.rung, frameMilliseconds: milliseconds, isExhausted: next.isExhausted });
+      }
       governor.current = next;
       if (next.rung !== applied.current.rung || next.isExhausted !== applied.current.isExhausted) {
         invalidate();

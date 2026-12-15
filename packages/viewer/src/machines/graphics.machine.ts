@@ -754,7 +754,17 @@ export type GraphicsEvent =
   | { type: 'gltfFirstFrame'; at: number }
   /** The field mesh shows the field of the artifact with this key (a new module swapped in, or a same-module adopt). */
   /** The field on screen drew this artifact (`key`) with this clock, or none. */
-  | { type: 'fieldPresented'; key?: string; time?: FieldClockDeclaration }
+  /**
+   * The field mesh's first frame of an adopted field artifact: its key, its clock, and its one-part unit and manifest,
+   * which model interaction loads so the part can be hovered, selected and hidden.
+   */
+  | {
+      type: 'fieldPresented';
+      key?: string;
+      time?: FieldClockDeclaration;
+      unitId?: string;
+      manifest?: GeometryComponentManifest;
+    }
   /** The host's preview of the field artifact on screen during a drag, or `undefined` when the drag ended. */
   | { type: 'fieldPreviewSampled'; preview: FieldPreview | undefined }
   // Model/component interaction events
@@ -2372,9 +2382,25 @@ const graphicsMachineDefinition = setup({
           }
           // The clock belongs to the field on screen: a module with none has nothing to play.
           enq.sendTo(context.fieldClockRef, { type: 'declare', time: event.time });
-          return event.key === undefined || context.fieldPresentedKey === event.key
-            ? {}
-            : { context: { fieldPresentedKey: event.key } };
+          const presentedKey =
+            event.key === undefined || context.fieldPresentedKey === event.key ? {} : { fieldPresentedKey: event.key };
+          if (event.unitId === undefined || event.manifest === undefined) {
+            return 'fieldPresentedKey' in presentedKey ? { context: presentedKey } : {};
+          }
+          forwardToModelInteraction(context, enq, {
+            type: 'loadManifest',
+            unitId: event.unitId,
+            manifest: event.manifest,
+            source: 'viewer',
+          });
+          emitPresentedUnitChange(context, enq, { unitId: event.unitId, mediaType: context.artifact.mimeType });
+          return {
+            context: {
+              ...presentedKey,
+              modelInteractionUnitId: event.unitId,
+              presentedManifest: event.manifest,
+            },
+          };
         },
         fieldPreviewSampled: ({ context, event }) => {
           const isField = context.artifact?.mimeType === 'model/vnd.tau.field+json';

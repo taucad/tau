@@ -150,6 +150,7 @@ export const wgslKernel = defineKernel({
       parameters,
       readFile: async (path) => services.filesystem.readFile(path),
       naga: context.naga,
+      tracer: services.tracer,
     });
     if ('issues' in result) {
       throw new WgslModelError(result.issues);

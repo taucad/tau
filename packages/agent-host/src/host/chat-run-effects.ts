@@ -30,7 +30,7 @@ import type { CommandAnswer } from '#wire/commands.schema.js';
 import { generatePlacementRequestId } from '#wire/ids.js';
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
-import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import { parseLeasedRunName, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import type { MessageId, TurnId } from '@taucad/project-core/chat-history-id';
 
 /** A turn id the placement answers as text, read from a lease record; `undefined` for one no turn id parses. */
@@ -189,16 +189,18 @@ export const createChatRunEffects = (
       if (fact.key.chatId !== input.chatId || (fact.kind === 'settled' && fact.row.chatId !== input.chatId)) {
         continue;
       }
-      /* Its turn id is text too: a fact whose turn id does not parse names no attempt here, and is skipped alone. */
+      /* Its turn and run ids are text too: a fact whose turn id or run does not parse names no attempt here, and is
+       * skipped alone. */
       const turnId = placedTurnIdOf(fact.key.turnId);
       const rowTurnId = fact.kind === 'settled' ? placedTurnIdOf(fact.row.turnId) : turnId;
-      if (turnId === undefined || rowTurnId === undefined) {
+      const runId = parseLeasedRunName(fact.key.runId);
+      if (turnId === undefined || rowTurnId === undefined || runId === undefined) {
         console.warn(
-          `[agent-host] A placed ${fact.kind} fact for run ${fact.key.runId} attempt ${String(fact.key.attempt)} names no turn id this build reads; it is skipped.`,
+          `[agent-host] A placed ${fact.kind} fact for run ${fact.key.runId} attempt ${String(fact.key.attempt)} names no turn id or run this build reads; it is skipped.`,
         );
         continue;
       }
-      const key: TurnAttemptKey = { ...fact.key, chatId: input.chatId, turnId };
+      const key: TurnAttemptKey = { ...fact.key, chatId: input.chatId, turnId, runId };
       if (fact.kind === 'changed') {
         try {
           const { ledger, messageIds } = await services.append({
@@ -250,13 +252,14 @@ export const createChatRunEffects = (
         continue;
       }
       const turnId = placedTurnIdOf(placed.turnId);
-      if (turnId === undefined) {
+      const runId = parseLeasedRunName(placed.runId);
+      if (turnId === undefined || runId === undefined) {
         console.warn(
-          `[agent-host] Lease ${placed.runId} attempt ${String(placed.attempt)} on checkout ${checkoutId} names no turn id this build reads; it is left for its owner.`,
+          `[agent-host] Lease ${placed.runId} attempt ${String(placed.attempt)} on checkout ${checkoutId} names no turn id or run this build reads; it is left for its owner.`,
         );
         continue;
       }
-      const key: TurnAttemptKey = { ...placed, chatId: input.chatId, turnId };
+      const key: TurnAttemptKey = { ...placed, chatId: input.chatId, turnId, runId };
       const run = ledger.runs[key.runId];
       if (run === undefined) {
         console.warn(

@@ -10,14 +10,13 @@
  */
 
 import { testChatId } from '#services/agent-ids.fixture.js';
-import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { createActor, setup, types } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
 import { useEffect } from 'react';
 import { eventSchemas } from '@taucad/ui-core/lib/xstate.lib';
-import { createIsomorphicGitRevisionPort, createRevisionHttpClient } from '@taucad/revisions';
+import { createIsomorphicGitRevisionPort, createRevisionHttpClient, revisionBranchName } from '@taucad/revisions';
 import { ChangeEventBus, MountTable, ProviderRegistry, ResourceQueue, WorkspaceFileService } from '@taucad/filesystem';
 import { MemoryProvider } from '@taucad/filesystem/backend';
 import { createCheckoutRoutes, createWorkerRevisionRegistry } from '#machines/file-manager.worker.revisions.js';
@@ -40,7 +39,13 @@ import type { fileManagerMachine as realFileManagerMachine } from '#machines/fil
 import type { GitRemoteCredential } from '@taucad/revisions';
 import type { AgentChannelClient, JsonValue } from '@taucad/agent-host';
 import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
-import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import {
+  migratedWorkingCopyId,
+  projectIdSchema,
+  workingCopyIdSchema,
+  workingCopyKeysSchema,
+} from '@taucad/project-core/project-id';
+import { testProjectId } from '#services/revision-ids.fixture.js';
 
 type RevisionAnswer = Awaited<ReturnType<AgentChannelClient['revision']>>;
 
@@ -66,7 +71,8 @@ const revisionChannel = (
   ...fields,
 });
 
-const projectId = routeKeyFixture('alpha');
+/* A migrated copy: its key is its own project id, as the worker's keys check admits (OQ3). */
+const projectId = migratedWorkingCopyId(testProjectId('alpha'));
 
 /** The file-manager's own context, as far as this hook reads it. */
 const fileManagerMachine = setup({
@@ -282,9 +288,13 @@ const harness = (
         observe: () => () => undefined,
       });
       const worker = {
-        postMessage: (message: { type: string; projectId: string; port: MessagePort }) => {
+        postMessage: (message: { type: string; workingCopyId: string; projectId: string; port: MessagePort }) => {
           if (message.type === 'revisionsConnect') {
-            registry.connect(message.port, message.projectId);
+            /* As `file-manager.worker.ts` does: the copy's two keys, parsed together. */
+            registry.connect(
+              message.port,
+              workingCopyKeysSchema.parse({ workingCopyId: message.workingCopyId, projectId: message.projectId }),
+            );
           }
         },
       } as unknown as Worker;
@@ -1622,8 +1632,8 @@ describe('the page client of the worker revision root', () => {
     const root = await fixture.root(registry);
     expect(created).toEqual({
       branch: 'isolated-run',
-      checkoutId: root.status().branches.find((row) => row.name === 'isolated-run')?.checkoutId,
-      checkoutRoot: root.status().branches.find((row) => row.name === 'isolated-run')?.checkoutRoot,
+      checkoutId: root.status().branches.find((row) => row.name === revisionBranchName('isolated-run'))?.checkoutId,
+      checkoutRoot: root.status().branches.find((row) => row.name === revisionBranchName('isolated-run'))?.checkoutRoot,
     });
   }, 20_000);
 

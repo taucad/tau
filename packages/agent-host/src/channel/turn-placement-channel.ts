@@ -29,7 +29,7 @@ import type {
   TurnReconcileInput,
 } from '#waist/ports.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
-import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import { leasedRunIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
 
 /** An attempt's tools as they cross a port: the filesystem bridge the session minted over its checkout. @public */
 export type TurnPlacementToolPort = Readonly<{ port: MessagePort }>;
@@ -113,7 +113,8 @@ const text = z.string().min(1);
 const keySchema = z.strictObject({
   chatId: chatIdSchema,
   turnId: turnIdSchema,
-  runId: text,
+  /* A run id, or the legacy run id a lease an earlier build left names, which the placement still settles. */
+  runId: leasedRunIdSchema,
   attempt: z.number().int().positive(),
 });
 const attemptSchema = z.strictObject({ requestId: placementRequestIdSchema, key: keySchema });
@@ -135,10 +136,12 @@ const requests = {
 /* Answers and facts are the session's own; the client checks only what it routes on. */
 const answerSchema = z.looseObject({ requestId: text, status: z.enum(['applied', 'replayed', 'refused']) });
 /*
- * A fact's key is read from a lease record, so its chat and turn ids stay text (`PlacedAttemptKey`): the facts replay on
- * every subscribe, and one lease whose chat or turn id does not parse must not end the listen for every other lease.
+ * A fact's key is read from a lease record, so its chat and turn ids stay text (`PlacedAttemptKey`) and its run is not
+ * read here: each fact is a frame, the facts replay on every subscribe, and one lease whose chat, turn or run id does
+ * not parse must not end the listen for every other lease. The listener parses the run as a leased run name and skips
+ * the one fact whose ids do not parse.
  */
-const placedKeySchema = keySchema.extend({ chatId: text, turnId: text });
+const placedKeySchema = keySchema.omit({ runId: true }).extend({ chatId: text, turnId: text }).loose();
 const factSchema = z.discriminatedUnion('kind', [
   z.looseObject({ kind: z.literal('settled'), key: placedKeySchema }),
   z.looseObject({ kind: z.literal('leaseHeld'), key: placedKeySchema, checkoutId: text }),

@@ -29,6 +29,7 @@ import { revisionBranchName } from '#revision-authority.js';
 import type { Checkout } from '#revision-port.js';
 import { createSyncQueue } from '#sync-queue.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 /* Every library object reader and writer, recorded: none may be reached. */
 const libraryObjectCalls = vi.hoisted((): string[] => []);
@@ -264,7 +265,7 @@ describe('reading revisions through the object store (W2)', () => {
     let store: ObjectStore | undefined;
     const port = createIsomorphicGitRevisionPort({
       filesystem: rooted,
-      checkouts: { projectId: 'project-1', root: linkedFilesystem },
+      checkouts: { projectId: exampleProjectId('project-1'), root: linkedFilesystem },
       onObjectStore: (opened) => {
         store = opened;
       },
@@ -320,7 +321,7 @@ describe('reading revisions through the object store (W2)', () => {
     const revisions = createProjectRevisionsActor({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async (checkout: Checkout): Promise<RevisionFileSystem> =>
         checkout.kind === 'live' ? rooted : linkedFilesystem(checkout.id),
     });

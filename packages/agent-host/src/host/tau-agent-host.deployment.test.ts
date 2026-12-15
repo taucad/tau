@@ -17,9 +17,9 @@ import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gatewa
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import type { DeploymentModeAnswer, ModelTransport } from '#waist/ports.js';
 import { refusalOf } from '#wire/refusals.js';
-import type { RunId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { testChatId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
+import type { RunId } from '@taucad/project-core/chat-history-id';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 

@@ -6,6 +6,7 @@ import {
   validateLegacyProjectIdentity,
   verifyPreparedProjectManifest,
 } from '#project-manifest-conversion.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 const services: WorkspaceFileService[] = [];
 afterEach(() => {
@@ -28,8 +29,8 @@ const createFilesystem = async () => {
   return service.createRootedFileSystem('/');
 };
 
-const projectId = 'proj_AAAAAAAAAAAAAAAAAAAAA';
-const otherProjectId = 'proj_BBBBBBBBBBBBBBBBBBBBB';
+const projectId = exampleProjectId('proj_AAAAAAAAAAAAAAAAAAAAA');
+const otherProjectId = exampleProjectId('proj_BBBBBBBBBBBBBBBBBBBBB');
 const oldBytes = new TextEncoder().encode(
   JSON.stringify({
     $schema: 'https://tau.new/schemas/tau-schema-v1.json',

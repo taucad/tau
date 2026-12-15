@@ -26,6 +26,7 @@ import { hostRevisionActor } from '#revision-actor.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import { testRunId } from '#wire-ids.fixture.js';
 
 /* The same `git` + `git lfs` probe the host refuses on (OQ-B8), so a machine
  * without `git-lfs` skips these rows instead of failing them. */
@@ -341,10 +342,10 @@ describe.runIf(gitToolchainOnPath)('a Node host records the account it is handed
   it('records the account it was wired with until a session replaces it', () => {
     const resolve = hostRevisionActor({ kind: 'user', id: 'usr_token1' });
     expect(resolve({ runId: undefined, trigger: 'save' })).toStrictEqual({ kind: 'user', id: 'usr_token1' });
-    expect(resolve({ runId: 'run-1', trigger: 'turn' })).toStrictEqual({
+    expect(resolve({ runId: testRunId('run-1'), trigger: 'turn' })).toStrictEqual({
       kind: 'agent',
       id: 'agent',
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       onBehalfOf: { kind: 'user', id: 'usr_token1' },
     });
   });
@@ -369,9 +370,9 @@ describe.runIf(gitToolchainOnPath)('a cloud host records the owner it runs for',
   it('authors an agent turn as the owner, with the agent run in the actor trailer', async () => {
     Object.assign(process.env, ownerEnvironment);
     const person = hostRevisionActor();
-    const turnActor = person({ runId: 'run-1', trigger: 'turn' });
+    const turnActor = person({ runId: testRunId('run-1'), trigger: 'turn' });
     const owner = { kind: 'user', id: 'usr_owner1', name: 'Ada Owner' } as const;
-    expect(turnActor).toStrictEqual({ kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: owner });
+    expect(turnActor).toStrictEqual({ kind: 'agent', id: 'agent', runId: testRunId('run-1'), onBehalfOf: owner });
     /* A save outside any run is the owner's own. */
     expect(person({ runId: undefined, trigger: 'save' })).toStrictEqual(owner);
 
@@ -392,7 +393,7 @@ describe.runIf(gitToolchainOnPath)('a cloud host records the owner it runs for',
         actor: turnActor,
         capture: 'turn',
         via: 'cloud',
-        runId: 'run-1',
+        runId: testRunId('run-1'),
         createdAt: Date.UTC(2026, 8, 27, 12, 0, 0),
       },
       summary: { generated: 'Agent turn' },
@@ -407,7 +408,7 @@ describe.runIf(gitToolchainOnPath)('a cloud host records the owner it runs for',
       cwd: workspaceRoot,
       encoding: 'utf8',
     });
-    expect(body).toContain('Tau-Actor: agent agent run run-1 for Ada Owner');
+    expect(body).toContain(`Tau-Actor: agent agent run ${testRunId('run-1')} for Ada Owner`);
   }, 60_000);
 });
 

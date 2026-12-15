@@ -39,13 +39,13 @@ import type { RevisionId } from '#algorithms/index.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { legacyChatNameSchema } from '#chat-name.js';
 import type { ChatName } from '#chat-name.js';
-import { exampleChatId } from '#test/example-ids.js';
+import { exampleChatId, exampleProjectId } from '#test/example-ids.js';
 import type { RevisionPort } from '#revision-port.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
 
 const decoder = new TextDecoder();
-const projectId = 'project-chat-refs';
+const projectId = exampleProjectId('project-chat-refs');
 const chatId = exampleChatId('chat_one');
 const actorId = 'actor-w17';
 const now = Date.UTC(2026, 8, 13, 6, 0, 0);

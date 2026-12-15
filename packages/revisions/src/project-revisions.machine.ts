@@ -47,7 +47,16 @@ import type {
   RevisionConflictFacet,
   RevisionLine,
 } from '#project-revisions.types.js';
-import type { ChatId, CheckoutId, RevisionBranchName, RevisionId, TreeId, TurnId } from '#revision-ids.types.js';
+import type {
+  ChatId,
+  CheckoutId,
+  LeasedRunName,
+  ProjectId,
+  RevisionBranchName,
+  RevisionId,
+  TreeId,
+  TurnId,
+} from '#revision-ids.types.js';
 
 /** What one checkout last reported about itself: the root's only source of its branch and head (RM-R5). @public */
 export type CheckoutStatusEntry = Readonly<{
@@ -76,7 +85,7 @@ export type TurnFact = Readonly<{
 
 /** Input accepted when creating the projectRevisionsMachine actor. @public */
 export type ProjectRevisionsMachineInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The checkout that is the project directory itself. */
   liveCheckoutId?: CheckoutId;
   selectedCheckoutId?: CheckoutId;
@@ -86,13 +95,13 @@ type Admission = Readonly<{ key: TurnAttemptKey; checkoutId?: CheckoutId; reques
 
 /* The fields of {@link ProjectRevisionsMachineContext}, named by the interface below. */
 type ProjectRevisionsMachineContextFields = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The registry's records; branch, head and head tree are read from `checkoutStatus` first (RM-R5). */
   checkouts: readonly CheckoutRecord[];
   /** Every conflicted revision no decision has landed yet, from the registry's last listing (D14). */
   conflicts: readonly ConflictRecord[];
   /** Local branch refs learned from fetch that do not need a checkout yet. */
-  availableBranches: ReadonlyArray<Readonly<{ name: string; head: string; onRemote?: boolean }>>;
+  availableBranches: ReadonlyArray<Readonly<{ name: RevisionBranchName; head: string; onRemote?: boolean }>>;
   checkoutStatus: Readonly<Record<string, CheckoutStatusEntry>>;
   liveCheckoutId: CheckoutId | undefined;
   selectedCheckoutId: CheckoutId | undefined;
@@ -149,7 +158,7 @@ export type ProjectRevisionsMachineEvent =
   | Readonly<{ type: 'checkoutsChanged'; checkouts: readonly CheckoutRecord[]; conflicts: readonly ConflictRecord[] }>
   | Readonly<{
       type: 'branchesFetched';
-      branches: ReadonlyArray<Readonly<{ name: string; head: string; onRemote?: boolean }>>;
+      branches: ReadonlyArray<Readonly<{ name: RevisionBranchName; head: string; onRemote?: boolean }>>;
     }>
   | Readonly<{
       type: 'checkoutStatusChanged';
@@ -174,7 +183,7 @@ export type ProjectRevisionsMachineEvent =
       /** Absent for a trigger-only cut: `save`, `hidden` and `close` have no turn. */
       turn?: TurnCutOf;
       checkoutId: CheckoutId | undefined;
-      leaseIds: readonly string[];
+      leaseIds: readonly LeasedRunName[];
       /** The revision a restore applied, on the cut that mints that restore (D1). */
       restoredFrom?: RevisionId;
     }>
@@ -201,7 +210,7 @@ export type ProjectRevisionsMachineEvent =
   | (Readonly<{
       type: 'leaseWritten';
       checkoutId: CheckoutId | undefined;
-      leaseIds: readonly string[];
+      leaseIds: readonly LeasedRunName[];
       /** Other attempts' records on the checkout, each announced as `leaseHeld` (RM-R16). */
       held?: readonly LeasedAttemptKey[];
     }> &
@@ -221,7 +230,7 @@ export type ProjectRevisionsMachineEvent =
       turnId: TurnId;
       chatId: ChatId;
       checkoutId: CheckoutId | undefined;
-      runId: string;
+      runId: LeasedRunName;
       attempt: number;
       outcome: TurnOutcome;
       reason?: string;
@@ -242,7 +251,7 @@ export type ProjectRevisionsMachineEvent =
     }>
   /* R9: the verb a host drives most. */
   | Readonly<{ type: 'changed'; checkoutId: CheckoutId; paths: readonly string[]; generation: number }>
-  | Readonly<{ type: 'leaseRetired'; runId: string }>
+  | Readonly<{ type: 'leaseRetired'; runId: LeasedRunName }>
   | Readonly<{ type: 'removalOffered'; checkoutId: CheckoutId }>
   | Readonly<{
       type: 'checkoutFailed';
@@ -341,7 +350,7 @@ export type ProjectRevisionsMachineEmitted =
       turnId: TurnId;
       chatId: ChatId;
       checkoutId: CheckoutId | undefined;
-      runId: string;
+      runId: LeasedRunName;
       attempt: number;
       outcome: TurnOutcome;
       /** Why it ended, when the machine had a reason to give. A diagnostic. */
@@ -401,11 +410,11 @@ export type ProjectRevisionsMachineEmitted =
       key: TurnAttemptKey;
       turnId: TurnId;
       chatId: ChatId;
-      runId: string;
+      runId: LeasedRunName;
       code: TurnFailureCode | 'TURN_ALREADY_LEASED' | undefined;
       reason: string;
     }>
-  | Readonly<{ type: 'leaseRetired'; runId: string }>
+  | Readonly<{ type: 'leaseRetired'; runId: LeasedRunName }>
   | Readonly<{ type: 'removalOffered'; checkoutId: CheckoutId }>
   /** A remote or resolution child's toast, re-emitted because a host holds the root and nothing else (L2-F8, A38). */
   | RevisionChildToast
@@ -767,7 +776,7 @@ const settleTurn = (context: ProjectRevisionsMachineContext, key: TurnAttemptKey
   withFact(context, key, { settled: true });
 
 const keyOf = (
-  event: Readonly<{ turnId: TurnId; chatId: ChatId; runId: string; attempt: number }>,
+  event: Readonly<{ turnId: TurnId; chatId: ChatId; runId: LeasedRunName; attempt: number }>,
 ): TurnAttemptKey => ({
   chatId: event.chatId,
   turnId: event.turnId,
@@ -916,10 +925,7 @@ const projectRevisionsMachineDefinition = setup({
           { context, event }: RootArgs<'branchesFetched'>,
           enq: ProjectRevisionsEnqueue,
         ): RootTransition => {
-          if (
-            context.conflicts.length > 0 ||
-            event.branches.some((branch) => branch.name === 'conflicts' || branch.name.startsWith('conflicts/'))
-          ) {
+          if (context.conflicts.length > 0 || event.branches.some((branch) => isConflictLine(branch.name))) {
             enq.sendTo('checkouts', { type: 'open' });
           }
           return { context: { availableBranches: event.branches } };
@@ -1007,7 +1013,7 @@ const projectRevisionsMachineDefinition = setup({
             next = { ...next, ...releaseAdmissions(next, enq) };
           }
           /* A retired attempt is remembered only while the registry still lists its run. */
-          const listed = new Set(checkouts.flatMap((checkout) => checkout.leaseRunIds));
+          const listed = new Set<string>(checkouts.flatMap((checkout) => checkout.leaseRunIds));
           return {
             context: {
               retiredAttempts: context.retiredAttempts.filter((id) => listed.has(id.slice(0, id.lastIndexOf('/')))),
@@ -1684,13 +1690,20 @@ export interface ProjectRevisionsMachine extends ProjectRevisionsMachineDefiniti
 export const projectRevisionsMachine: ProjectRevisionsMachine = projectRevisionsMachineDefinition;
 
 /**
+ * Whether a branch is a conflict line: `conflicts` or a name under it (D14).
+ *
+ * @param name - The branch name.
+ * @returns `true` for a conflict line.
+ */
+const isConflictLine = (name: string): boolean => name === 'conflicts' || name.startsWith('conflicts/');
+/**
  * The line the selected checkout is on, as {@link RevisionLine} names it.
  *
  * @param branch - The branch its record tracks, if any.
  * @param head - Its head revision, if any.
  * @returns `unknown` with no branch to name, `unborn` before the first revision, else `branch`.
  */
-const lineOf = (branch: string | undefined, head: string | undefined): RevisionLine =>
+const lineOf = (branch: RevisionBranchName | undefined, head: string | undefined): RevisionLine =>
   branch === undefined
     ? { kind: 'unknown' }
     : head === undefined
@@ -1815,13 +1828,12 @@ const selectBranches = (snapshot: SnapshotFrom<typeof projectRevisionsMachine>):
   const known = new Set<string>(checkedOut.map((branch) => branch.name));
   /* A conflict line is listed while it holds a decision nobody landed, and
    * hidden once the line it decides contains it (D14). */
-  const undecided = new Map<string, string>();
+  const undecided = new Map<RevisionBranchName, string>();
   for (const conflict of context.conflicts) {
     if (!undecided.has(conflict.line)) {
       undecided.set(conflict.line, conflict.revisionId);
     }
   }
-  const isConflictLine = (name: string): boolean => name === 'conflicts' || name.startsWith('conflicts/');
   const refOnly = [
     ...context.availableBranches.filter((branch) => !isConflictLine(branch.name) || undecided.has(branch.name)),
     ...[...undecided]

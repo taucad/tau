@@ -45,11 +45,11 @@ import type {
   PublishFacet,
   PublishVisibility,
 } from '#publish.types.js';
-import type { RevisionId } from '#revision-ids.types.js';
+import type { ProjectId, RevisionId } from '#revision-ids.types.js';
 
 /** Input accepted when creating the publishMachine actor. @public */
 export type PublishMachineInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The branch whose head is published. Defaults to `main`. */
   branch?: string;
   /**
@@ -66,7 +66,7 @@ export type PublishPushSettledOutcome = SyncPushOutcome;
 
 /** Serializable state owned by publishMachine. @public */
 export type PublishMachineContext = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   branch: string;
   /** Names this project already has, for the dialog's picker. */
   tags: readonly RevisionTag[];
@@ -147,6 +147,9 @@ export type PublishVersionsActorOutput = Readonly<{
    */
   remoteTags: Readonly<Record<string, string>>;
 }>;
+
+/** Input of the injected `listVersions` actor: the branch whose versions to list. @public */
+export type PublishVersionsActorInput = Readonly<{ projectId: ProjectId; branch: string }>;
 
 /**
  * What `createTag` is asked to name: a new version, or with `number` the
@@ -301,7 +304,7 @@ const publishMachineDefinition = setup({
     tags: types<'busy'>(),
   },
   actors: {
-    listVersions: createAsyncLogic<PublishVersionsActorOutput, Readonly<{ projectId: string; branch: string }>>({
+    listVersions: createAsyncLogic<PublishVersionsActorOutput, PublishVersionsActorInput>({
       run: unsupported,
     }),
     createTag: createAsyncLogic<RevisionTag, PublishTagActorInput>({ run: unsupported }),

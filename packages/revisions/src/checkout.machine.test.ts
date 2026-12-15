@@ -28,7 +28,14 @@ import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
 import type { TreeId } from '@taucad/project-core/checkout-id';
-import { exampleChatId, exampleCheckoutId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
+import {
+  exampleChatId,
+  exampleCheckoutId,
+  exampleProjectId,
+  exampleRunId,
+  exampleTreeId,
+  exampleTurnId,
+} from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 import type { RevisionBranchName } from '#revision-authority.js';
 
@@ -105,7 +112,7 @@ const headTreeId = exampleTreeId('tree-head');
 const nextTreeId = exampleTreeId('tree-next');
 
 const turnOf = (turnId: string, runId = `run-${turnId}`): TurnCutOf => ({
-  key: { chatId: exampleChatId('chat-1'), turnId: exampleTurnId(turnId), runId, attempt: 1 },
+  key: { chatId: exampleChatId('chat-1'), turnId: exampleTurnId(turnId), runId: exampleRunId(runId), attempt: 1 },
   turnCut: 'result',
 });
 
@@ -235,7 +242,13 @@ describe('checkoutMachine', () => {
     const { actor, promises, callbacks } = harness;
 
     actor.send({ type: 'changed', paths: ['a.ts'], generation: 1 });
-    actor.send({ type: 'cut', requestId: 'r-1', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: ['run-1'] });
+    actor.send({
+      type: 'cut',
+      requestId: 'r-1',
+      trigger: 'turn',
+      turn: turnOf('turn-1'),
+      leaseIds: [exampleRunId('run-1')],
+    });
 
     expect(actor.getSnapshot().matches({ minting: 'acquiring' })).toBe(true);
     expect(callbacks.active('fence')).toBe(1);
@@ -256,7 +269,7 @@ describe('checkoutMachine', () => {
         parents: ['rev-1'],
         trigger: 'turn',
         turn: turnOf('turn-1'),
-        leaseIds: ['run-1'],
+        leaseIds: [exampleRunId('run-1')],
       },
     ]);
     expect(promises.inputsFor('casHead')).toEqual([
@@ -271,7 +284,13 @@ describe('checkoutMachine', () => {
     const { actor, promises, emitted, parent } = harness;
 
     actor.send({ type: 'changed', paths: ['a.ts'], generation: 1 });
-    actor.send({ type: 'cut', requestId: 'r-1', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: ['run-1'] });
+    actor.send({
+      type: 'cut',
+      requestId: 'r-1',
+      trigger: 'turn',
+      turn: turnOf('turn-1'),
+      leaseIds: [exampleRunId('run-1')],
+    });
     harness.callbacks.sendBack('fence', { type: 'fenceGranted' });
     promises.settle('cut', { output: { treeId: headTreeId, cutId: 'cut-1' } });
     await flush();
@@ -694,7 +713,13 @@ describe('checkoutMachine', () => {
     const harness = start();
     const { actor, promises, parent } = harness;
 
-    actor.send({ type: 'cut', requestId: 'r-1', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: ['run-1'] });
+    actor.send({
+      type: 'cut',
+      requestId: 'r-1',
+      trigger: 'turn',
+      turn: turnOf('turn-1'),
+      leaseIds: [exampleRunId('run-1')],
+    });
     await mintToCas(harness);
     actor.send({ type: 'headMoved' });
     await flush();
@@ -734,7 +759,13 @@ describe('checkoutMachine', () => {
     const harness = start();
     const { actor, promises, callbacks, parent } = harness;
 
-    actor.send({ type: 'cut', requestId: 'r-1', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: ['run-1'] });
+    actor.send({
+      type: 'cut',
+      requestId: 'r-1',
+      trigger: 'turn',
+      turn: turnOf('turn-1'),
+      leaseIds: [exampleRunId('run-1')],
+    });
     callbacks.sendBack('fence', { type: 'fenceGranted' });
     actor.send({ type: 'headMoved' });
     promises.settle('cut', { error: new Error('EIO') });
@@ -775,7 +806,13 @@ describe('checkoutMachine', () => {
     const harness = start();
     const { actor, promises, emitted, parent } = harness;
 
-    actor.send({ type: 'cut', requestId: 'r-1', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: ['run-1'] });
+    actor.send({
+      type: 'cut',
+      requestId: 'r-1',
+      trigger: 'turn',
+      turn: turnOf('turn-1'),
+      leaseIds: [exampleRunId('run-1')],
+    });
     await mintToCas(harness);
     promises.settle('casHead', { output: { status: 'updated', head: 'rev-2' } });
     await flush();
@@ -915,11 +952,23 @@ describe('checkoutMachine', () => {
     const harness = start();
     const { actor } = harness;
 
-    actor.send({ type: 'cut', requestId: 't-1', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: ['run-1'] });
+    actor.send({
+      type: 'cut',
+      requestId: 't-1',
+      trigger: 'turn',
+      turn: turnOf('turn-1'),
+      leaseIds: [exampleRunId('run-1')],
+    });
     actor.send({ type: 'cut', requestId: 's-1', trigger: 'save', leaseIds: [] });
     actor.send({ type: 'cut', requestId: 'i-1', trigger: 'idle', leaseIds: [] });
     actor.send({ type: 'cut', requestId: 'c-1', trigger: 'close', leaseIds: [] });
-    actor.send({ type: 'cut', requestId: 't-2', trigger: 'turn', turn: turnOf('turn-2'), leaseIds: ['run-2'] });
+    actor.send({
+      type: 'cut',
+      requestId: 't-2',
+      trigger: 'turn',
+      turn: turnOf('turn-2'),
+      leaseIds: [exampleRunId('run-2')],
+    });
     actor.send({ type: 'cut', requestId: 'h-1', trigger: 'hidden', leaseIds: [] });
 
     /* Three trigger-only wishes are one mint recording the later trigger; the
@@ -938,7 +987,7 @@ describe('checkoutMachine', () => {
         trigger: 'turn',
         requesters: [{ requestId: 't-2', trigger: 'turn' }],
         turn: turnOf('turn-2'),
-        leaseIds: ['run-2'],
+        leaseIds: [exampleRunId('run-2')],
       },
       { trigger: 'hidden', requesters: [{ requestId: 'h-1', trigger: 'hidden' }], leaseIds: [] },
     ]);
@@ -951,7 +1000,13 @@ describe('checkoutMachine', () => {
     const harness = start();
     const { actor, promises, parent } = harness;
 
-    actor.send({ type: 'cut', requestId: 't-1', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: ['run-1'] });
+    actor.send({
+      type: 'cut',
+      requestId: 't-1',
+      trigger: 'turn',
+      turn: turnOf('turn-1'),
+      leaseIds: [exampleRunId('run-1')],
+    });
     /* Two ambient wishes coalesce; an operation's cut would keep its own place (D1). */
     actor.send({ type: 'cut', requestId: 'hidden-1', trigger: 'hidden', leaseIds: [] });
     actor.send({ type: 'cut', requestId: 'save-1', trigger: 'save', leaseIds: [] });
@@ -1016,7 +1071,13 @@ describe('checkoutMachine', () => {
     const { actor, promises, parent } = harness;
 
     actor.send({ type: 'cut', requestId: 'save-1', trigger: 'save', leaseIds: [] });
-    actor.send({ type: 'cut', requestId: 't-1', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: ['run-1'] });
+    actor.send({
+      type: 'cut',
+      requestId: 't-1',
+      trigger: 'turn',
+      turn: turnOf('turn-1'),
+      leaseIds: [exampleRunId('run-1')],
+    });
     actor.send({ type: 'cancelCut', requestId: 't-1' });
 
     expect(answersOf(parent.events)).toEqual([
@@ -1059,7 +1120,12 @@ describe('checkoutMachine', () => {
   it('writes nothing, names the lease and stays dirty when a save finds a lease', async () => {
     const harness = start();
     const { actor, promises, parent } = harness;
-    const heldBy = { chatId: exampleChatId('chat-2'), turn: turnOf('turn-9'), runId: 'run-9', attempt: 1 };
+    const heldBy = {
+      chatId: exampleChatId('chat-2'),
+      turn: turnOf('turn-9'),
+      runId: exampleRunId('run-9'),
+      attempt: 1,
+    };
 
     actor.send({ type: 'changed', paths: ['a.ts'], generation: 1 });
     actor.send({ type: 'cut', requestId: 'save-1', trigger: 'save', leaseIds: [] });
@@ -1121,7 +1187,13 @@ describe('checkoutMachine', () => {
     const harness = start();
     const { actor } = harness;
 
-    actor.send({ type: 'cut', requestId: 'c-6', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: ['run-1'] });
+    actor.send({
+      type: 'cut',
+      requestId: 'c-6',
+      trigger: 'turn',
+      turn: turnOf('turn-1'),
+      leaseIds: [exampleRunId('run-1')],
+    });
     actor.send({ type: 'cut', requestId: 'r-2', trigger: 'restore', leaseIds: [], restoredFrom: revisionId('rev-0') });
     actor.send({ type: 'cut', requestId: 'r-3', trigger: 'save', leaseIds: [] });
 
@@ -1613,7 +1685,7 @@ describe('checkoutMachine', () => {
     const captureInvokes = [invokeId('clean.comparing'), invokeId('clean.comparingWrite'), invokeId('dirty.comparing')];
     const publicEvents: readonly CheckoutMachineEvent[] = [
       { type: 'changed', paths: ['a.ts'], generation: 1 },
-      { type: 'cut', requestId: 'r-1', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: ['run-1'] },
+      { type: 'cut', requestId: 'r-1', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: [exampleRunId('run-1')] },
       { type: 'cancelCut', requestId: 'r-1' },
       { type: 'headMoved' },
       { type: 'fenceGranted' },
@@ -1644,7 +1716,7 @@ describe('checkoutMachine', () => {
           type: `xstate.done.actor.${writeInvoke}`,
           output: {
             status: 'held',
-            heldBy: { chatId: exampleChatId('c'), turnId: exampleTurnId('t'), runId: 'r', attempt: 1 },
+            heldBy: { chatId: exampleChatId('c'), turnId: exampleTurnId('t'), runId: exampleRunId('r'), attempt: 1 },
           },
         },
         { type: `xstate.error.actor.${writeInvoke}`, error: new Error('the store is out of space') },
@@ -1794,7 +1866,10 @@ describe('checkoutMachine mints are not paced (D11 as amended)', () => {
       connectivity: holds.actor('connectivity'),
       remoteMoves: holds.actor('remoteMoves'),
     };
-    const sync = createActor(syncMachine.provide({ actors }), { clock, input: { projectId: 'project-1' } });
+    const sync = createActor(syncMachine.provide({ actors }), {
+      clock,
+      input: { projectId: exampleProjectId('project-1') },
+    });
     sync.start();
     await vi.waitFor(() => {
       expect(effects.running('fetch')).toBe(1);
@@ -1947,7 +2022,13 @@ describe('checkoutMachine waits out a Git operation in progress', () => {
     const { actor, parent } = harness;
 
     actor.send({ type: 'cut', requestId: 'c-1', trigger: 'close', leaseIds: [] });
-    actor.send({ type: 'cut', requestId: 't-1', trigger: 'turn', turn: turnOf('turn-1'), leaseIds: ['run-1'] });
+    actor.send({
+      type: 'cut',
+      requestId: 't-1',
+      trigger: 'turn',
+      turn: turnOf('turn-1'),
+      leaseIds: [exampleRunId('run-1')],
+    });
 
     expect(answersOf(parent.events)).toMatchObject([{ type: 'nothingToSave', requestId: 'c-1', waitFor: merging }]);
     expect(

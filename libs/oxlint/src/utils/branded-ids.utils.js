@@ -318,14 +318,28 @@ export const referenceName = (node) => {
 
 /**
  * Whether `node`, unwrapped, is a reference to a kind's schema: an identifier or member named `…IdSchema`,
- * `…IdsSchema` or `…DigestSchema`.
+ * `…IdsSchema` or `…DigestSchema`, or a `z.union` of such references (a value that is one of several kinds, such as a
+ * stored name that is a current id or the legacy id an earlier build wrote).
  *
  * @param {any} node - A schema expression.
  * @param {ZodBindings} bindings
  * @returns {boolean}
  */
 export const isKindSchemaReference = (node, bindings) => {
-  const name = referenceName(unwrapSchema(node, bindings));
+  const inner = unwrapSchema(node, bindings);
+  if (zodFunctionName(inner, bindings) === 'union') {
+    const [members] = inner.arguments;
+    return (
+      members?.type === 'ArrayExpression' &&
+      members.elements.length > 0 &&
+      members.elements.every(
+        (/** @type {any} */ member) =>
+          member !== null && member.type !== 'SpreadElement' && isKindSchemaReference(member, bindings),
+      ) &&
+      !boundsOtherThanAnArray(node, bindings)
+    );
+  }
+  const name = referenceName(inner);
   return name !== undefined && KIND_SCHEMA_NAME.test(name) && !boundsOtherThanAnArray(node, bindings);
 };
 

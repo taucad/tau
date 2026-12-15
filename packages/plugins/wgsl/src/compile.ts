@@ -1,6 +1,6 @@
 import type { FieldEntries, FieldRender } from '@taucad/field-core';
 import { FieldProgramError, createFieldGlue, createFieldProgram, fieldLimits } from '@taucad/field-core';
-import type { KernelIssue } from '@taucad/runtime/kernel';
+import type { KernelIssue, KernelServices } from '@taucad/runtime/kernel';
 
 import { checkContract, entryNames } from '#contract-check.js';
 import { linkModel, mapModuleLine } from '#link.js';
@@ -28,6 +28,8 @@ export type CompileInput = Readonly<{
   /** Read a texture file's bytes; rejects when it is missing. */
   readFile: (path: string) => Promise<Uint8Array<ArrayBuffer>>;
   naga: Naga;
+  /** Times the link (`wgsl.link`) and naga validation (`wgsl.validate`) stages (blueprint section 4.9). */
+  tracer?: KernelServices['tracer'];
 }>;
 
 /** A compiled model: the envelope's JSON text, or the located issues that stopped it. */
@@ -141,7 +143,9 @@ export async function compileModel(input: CompileInput): Promise<CompileResult> 
     return { issues: declarationIssues };
   }
 
+  const linkSpan = input.tracer?.startSpan('wgsl.link', { files: input.files.size });
   const linkedResult = await linkModel({ entry: input.entry, files: input.files });
+  linkSpan?.end({ ok: !('problem' in linkedResult) });
   if ('problem' in linkedResult) {
     const { problem } = linkedResult;
     return { issues: [shaderIssue(problem.message, site(problem.file, problem.position))] };
@@ -204,7 +208,9 @@ export async function compileModel(input: CompileInput): Promise<CompileResult> 
   if (contractProblems.length > 0) {
     return { issues: contractProblems.map((problem) => moduleIssue(linked, problem.message, problem.position)) };
   }
+  const validateSpan = input.tracer?.startSpan('wgsl.validate', { pass: 'module' });
   const alone = validateWithNaga(input.naga, lowered);
+  validateSpan?.end({ ok: alone === undefined });
   if (alone) {
     return { issues: [moduleIssue(linked, alone.message, alone.position)] };
   }
@@ -258,7 +264,9 @@ export async function compileModel(input: CompileInput): Promise<CompileResult> 
       ],
     };
   }
+  const glueSpan = input.tracer?.startSpan('wgsl.validate', { pass: 'glue' });
   const withGlue = validateWithNaga(input.naga, `${code}\n${createFieldGlue(program, { entries: true })}`);
+  glueSpan?.end({ ok: withGlue === undefined });
   if (withGlue) {
     return { issues: [moduleIssue(linked, withGlue.message, withGlue.position)] };
   }

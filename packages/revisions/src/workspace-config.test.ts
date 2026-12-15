@@ -25,6 +25,7 @@ import { parseRevisionCommitMessage, revisionCommitMessage } from '#revision-hea
 import type { RevisionTrailer } from '#revision-headers.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
+import { exampleRunId } from '#test/example-ids.js';
 
 /* The one rule over a lone root attributes file. */
 const tracks = (path: string, attributes: string | undefined): boolean =>
@@ -270,7 +271,7 @@ node_modules/
 describe('provenance trailer', () => {
   const trailer: RevisionTrailer = {
     parents: ['a'.repeat(40)],
-    provenance: { source: 'agent', ...recordedBy('actor'), runId: 'run', createdAt: 1_700_000_000_000 },
+    provenance: { source: 'agent', ...recordedBy('actor'), runId: exampleRunId('run'), createdAt: 1_700_000_000_000 },
     summary: { generated: 'Generated title', edited: 'Edited title' },
   };
 

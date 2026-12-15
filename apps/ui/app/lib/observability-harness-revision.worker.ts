@@ -1,5 +1,6 @@
 import { ChangeEventBus, MountTable, ProviderRegistry, ResourceQueue, WorkspaceFileService } from '@taucad/filesystem';
 import { createMemoryProvider } from '@taucad/filesystem/backend';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { createIsomorphicGitRevisionPort } from '@taucad/revisions';
 import {
   createCheckoutRoutes,
@@ -41,17 +42,20 @@ globalThis.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
     !('type' in data) ||
     data.type !== 'revisionsConnect' ||
     !('projectId' in data) ||
-    typeof data.projectId !== 'string' ||
-    !data.projectId.startsWith('observability-') ||
     !('port' in data) ||
     !(data.port instanceof MessagePort)
   ) {
     return;
   }
-  mountTable.mount(`/projects/${data.projectId}`, provider, {
+  /* The harness mints a disposable project id for its in-memory project; anything else is not the harness's. */
+  const projectId = projectIdSchema.safeParse(data.projectId);
+  if (!projectId.success) {
+    return;
+  }
+  mountTable.mount(`/projects/${projectId.data}`, provider, {
     class: 'authored',
     backend: 'memory',
-    storageRootKey: `memory:${data.projectId}`,
+    storageRootKey: `memory:${projectId.data}`,
   });
-  registry.connect(data.port, data.projectId);
+  registry.connect(data.port, projectId.data);
 });

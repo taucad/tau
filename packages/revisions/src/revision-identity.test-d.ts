@@ -19,6 +19,8 @@ import type {
 import { createRevisionActors } from '#revision-effects.js';
 import type { RevisionActorsOptions } from '#revision-effects.types.js';
 import type { WriteRevisionInput } from '#revision-port.js';
+import type { LeasedRunName } from '#revision-ids.types.js';
+import { exampleRunId } from '#test/example-ids.js';
 
 declare const base: Omit<RevisionActorsOptions, 'identity'>;
 declare const person: RevisionUserActor;
@@ -82,11 +84,14 @@ test('revision-identity types', () => {
     createdAt: 0,
   };
 
-  /* An agent always names its run and the person it ran for. */
+  /*
+   * An agent always names the person it ran for. Its run is a run name, absent only when a record an earlier build
+   * wrote named one the kind refuses (OQ-B6).
+   */
   expectTypeOf<RevisionAgentIdentity['onBehalfOf']>().toEqualTypeOf<RevisionUserActor>();
-  expectTypeOf<RevisionAgentIdentity['runId']>().toEqualTypeOf<string>();
+  expectTypeOf<RevisionAgentIdentity['runId']>().toEqualTypeOf<LeasedRunName | undefined>();
   // @ts-expect-error -- an agent with no person.
-  const unowned: RevisionAgentIdentity = { kind: 'agent', id: 'agent', runId: 'run-1' };
+  const unowned: RevisionAgentIdentity = { kind: 'agent', id: 'agent', runId: exampleRunId('run-1') };
 
   expectTypeOf([unattributed, undefinedActor, uncaptured, noLeg, legacy, unowned]).toBeArray();
 });

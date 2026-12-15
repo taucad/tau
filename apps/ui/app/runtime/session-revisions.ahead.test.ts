@@ -96,12 +96,12 @@ const createClient = (log: string[]) => {
     },
     /** Publish a projection with `patch` over the harness's (the apply's roots, readiness, …). */
     publishStatus: (patch: Partial<RevisionStatusProjection>) => {
-      status = { ...revisionStatusHarness.status, projectId, ...patch };
+      status = { ...revisionStatusHarness.status, ...patch };
       listeners.emit();
     },
     publish: (remote: Partial<RevisionStatusProjection['remote']>) => {
       const moved: RevisionStatusProjection['remote'] = { ...revisionStatusHarness.status.remote, ...remote };
-      status = { ...revisionStatusHarness.status, projectId, remote: moved };
+      status = { ...revisionStatusHarness.status, remote: moved };
       listeners.emit();
     },
   };

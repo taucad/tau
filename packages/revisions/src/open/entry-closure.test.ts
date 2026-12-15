@@ -9,6 +9,7 @@ import { entryClosurePaths, readEntryClosure } from '#open/entry-closure.js';
 import type { ReadTreeOptions, RevisionPort } from '#revision-port.js';
 import { gitToolchainOnPath, nativeHarness } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 const author = { name: 'Tau', email: 'noreply@tau.new' };
 const provenance = { source: 'user', ...recordedBy('entry-closure-test'), createdAt: 1_756_742_400_000 } as const;
@@ -72,7 +73,7 @@ describe('a revision’s tree listing (D10)', () => {
 
 describe.runIf(gitToolchainOnPath)('a revision’s tree listing on native git (D10)', () => {
   it('lists each file with the size git reads from its object header', async () => {
-    const harness = await nativeHarness('project-1', 'tau-listing-');
+    const harness = await nativeHarness(exampleProjectId('project-1'), 'tau-listing-');
     try {
       await harness.port.init({ author });
       const receipt = await harness.port.writeRevision({

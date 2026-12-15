@@ -1659,13 +1659,21 @@ type PendingModelPick = Intersection & { readonly tauPickPending: true };
  * The intersection the model reports while its pick is pending. It names the object the pointer was last over, so R3F
  * keeps that hover, and lies past everything else, so scene UI in front still takes the event; a click on it is not a
  * miss, so `onPointerMissed` cannot clear the selection.
+ *
+ * @param object - The object the pointer was last over.
+ * @param raycaster - The pending ray.
+ * @returns The pending intersection.
+ * @public
  */
-const createPendingModelPick = (object: Object3D, raycaster: Raycaster): PendingModelPick => ({
-  distance: Number.POSITIVE_INFINITY,
-  point: raycaster.ray.origin.clone(),
-  object,
-  tauPickPending: true,
-});
+export const createPendingModelPick = (object: Object3D, raycaster: Raycaster): Intersection => {
+  const pending: PendingModelPick = {
+    distance: Number.POSITIVE_INFINITY,
+    point: raycaster.ray.origin.clone(),
+    object,
+    tauPickPending: true,
+  };
+  return pending;
+};
 
 /**
  * Whether an R3F event came from a pending model pick, which handlers leave alone.
@@ -2123,12 +2131,22 @@ export function createPresentationAttach(
   };
 }
 
-/** Whether the person is dragging the view's camera, read at the moment a query needs it. */
-const selectCameraDragging = (cameraRef: GraphicsCameraRef): boolean =>
+/**
+ * Whether the person is dragging the view's camera, read at the moment a query needs it.
+ *
+ * @param cameraRef - The view's camera actor.
+ * @returns `true` while the camera is dragged.
+ * @public
+ */
+export const selectCameraDragging = (cameraRef: GraphicsCameraRef): boolean =>
   cameraRef.getSnapshot().matches({ input: 'dragging' });
 
-/** The graphics facts a pointer on the model reads: the camera, the hover and click guards, and the section clip. */
-type PointerContext = Pick<
+/**
+ * The graphics facts a pointer on the model reads: the camera, the hover and click guards, and the section clip.
+ *
+ * @public
+ */
+export type PointerContext = Pick<
   GraphicsContext,
   | 'cameraRef'
   | 'viewerHoverSuppressionReasons'
@@ -2141,8 +2159,12 @@ type PointerContext = Pick<
 /**
  * The graphics state a pointer handler reads when the pointer moves, not when it renders: a selected value would
  * re-render the model on every section drag step and click guard.
+ *
+ * @param graphicsActor - The view's graphics actor.
+ * @returns The camera, the hover and click guards and the section state.
+ * @public
  */
-const selectPointerContext = (graphicsActor: ReturnType<typeof useGraphics>): PointerContext => {
+export const selectPointerContext = (graphicsActor: ReturnType<typeof useGraphics>): PointerContext => {
   const {
     cameraRef,
     viewerHoverSuppressionReasons,

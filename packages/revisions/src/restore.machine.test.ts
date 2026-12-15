@@ -12,7 +12,7 @@ import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
-import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId, exampleTreeId } from '#test/example-ids.js';
 import type { CheckoutId } from '#revision-ids.types.js';
 
 /*
@@ -98,7 +98,11 @@ const start = (): Harness => {
     }),
     {
       clock,
-      input: { projectId: 'project-1', checkoutId: exampleCheckoutId('checkout-1'), parentRef: parent.ref },
+      input: {
+        projectId: exampleProjectId('project-1'),
+        checkoutId: exampleCheckoutId('checkout-1'),
+        parentRef: parent.ref,
+      },
       inspect: guard.inspect,
     },
   );
@@ -639,7 +643,11 @@ describe('restoreMachine', () => {
       ]),
     ];
     const options = {
-      input: { projectId: 'project-1', checkoutId: exampleCheckoutId('checkout-1'), parentRef: undefined },
+      input: {
+        projectId: exampleProjectId('project-1'),
+        checkoutId: exampleCheckoutId('checkout-1'),
+        parentRef: undefined,
+      },
       /* Effect outcomes reach the states behind each invoke; they are not public. */
       events: [
         ...publicEvents,
@@ -673,7 +681,14 @@ describe('restoreMachine — Undo (D15)', () => {
           readUndoable: promises.actor('readUndoable'),
         },
       }),
-      { clock, input: { projectId: 'project-1', checkoutId: exampleCheckoutId('checkout-1'), parentRef: parent.ref } },
+      {
+        clock,
+        input: {
+          projectId: exampleProjectId('project-1'),
+          checkoutId: exampleCheckoutId('checkout-1'),
+          parentRef: parent.ref,
+        },
+      },
     );
     const emitted = recordEmitted(actor);
     actor.start();

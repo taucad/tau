@@ -24,6 +24,7 @@ import type { RevisionActors, RevisionFileSystem } from '#revision-effects.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { diskKeepsExecutableBit, fileHeavyTimeout } from '#test/native-git-harness.js';
 import { generatedGitattributesContent, generatedGitattributesPath } from '#workspace-config.js';
+import { exampleProjectId, exampleRunId } from '#test/example-ids.js';
 
 const author = { name: 'Tau', email: 'noreply@tau.new' };
 
@@ -122,7 +123,7 @@ const fixture = async (initial: Readonly<Record<string, string>>, options: Reado
     };
     const port: RevisionPort = createIsomorphicGitRevisionPort({
       filesystem: rooted,
-      ...(options.linked === true ? { checkouts: { projectId: 'project-1', root: linkedView } } : {}),
+      ...(options.linked === true ? { checkouts: { projectId: exampleProjectId('project-1'), root: linkedView } } : {}),
     });
     if (!initialized) {
       initialized = true;
@@ -201,7 +202,7 @@ const fixture = async (initial: Readonly<Record<string, string>>, options: Reado
     const actors: RevisionActors = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async (checkout) => (checkout.kind === 'linked' ? linkedView(checkout.id) : counted),
       onLargeObjects: (report) => {
         reports.push(report);
@@ -212,7 +213,7 @@ const fixture = async (initial: Readonly<Record<string, string>>, options: Reado
     const walking = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async () => Object.assign(Object.create(rooted) as RevisionFileSystem, { changedSince: undefined }),
     });
     const close = async (): Promise<void> => {
@@ -617,7 +618,12 @@ describe('a warm reopen of a checkout an earlier session compared (Tau #2013)', 
     const receipt = await second.port.writeRevision({
       parents: head === undefined ? [] : [head],
       tree: new ImmutableRevisionTree([['other.txt', 'elsewhere\n']]),
-      provenance: { source: 'user', ...recordedBy('actor-1'), runId: 'run-1', createdAt: Date.UTC(2026, 10, 7) },
+      provenance: {
+        source: 'user',
+        ...recordedBy('actor-1'),
+        runId: exampleRunId('run-1'),
+        createdAt: Date.UTC(2026, 10, 7),
+      },
       summary: { generated: 'Moved' },
     });
     await second.port.updateRef({ name: 'main', expectedHead: head, head: revisionId(receipt.commitId) });
@@ -636,7 +642,7 @@ describe('a removed checkout’s comparison record (Tau #2013)', () => {
     await mint(first);
     const head = await first.port.readRef('main');
     const { checkout } = await run<{ checkout: { id: string } }>(first.actors.checkouts.addCheckout, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       branch: 'candidate',
       from: head ?? '',
     });
@@ -649,7 +655,7 @@ describe('a removed checkout’s comparison record (Tau #2013)', () => {
       { timeout: 5000 },
     );
 
-    await run(first.actors.checkouts.removeCheckout, { projectId: 'project-1', id: checkout.id });
+    await run(first.actors.checkouts.removeCheckout, { projectId: exampleProjectId('project-1'), id: checkout.id });
     await first.close();
 
     await expect(readFile(recordPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });

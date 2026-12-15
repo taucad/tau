@@ -8,9 +8,9 @@ import { z } from 'zod';
 import { jsonValueSchema, userProviderMessageSchema } from '#log/event-schema.js';
 import type { UserProviderMessage } from '#log/event-types.js';
 import { agentChannelAdmissionConfigSchema, agentChannelModelSchema } from '#wire/admission.schema.js';
-import { commandIdSchema, runIdSchema } from '#wire/ids.js';
+import { commandIdSchema } from '#wire/ids.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
-import { messageIdSchema } from '@taucad/project-core/chat-history-id';
+import { messageIdSchema, runIdSchema } from '@taucad/project-core/chat-history-id';
 import type { CommandId } from '#wire/ids.js';
 
 const id = z.string().min(1);

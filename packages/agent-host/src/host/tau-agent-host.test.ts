@@ -49,8 +49,8 @@ import {
   testToolCallId,
   testTurnId,
 } from '#test/wire-ids.fixture.js';
-import type { RunId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { RunId } from '@taucad/project-core/chat-history-id';
 
 /**
  * M1's append of one settlement row (`appendChatRows`, the host's only writer of `turn.*` rows; W8 M2) under a new

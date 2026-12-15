@@ -62,7 +62,7 @@ import type { RevisionStreamHandlers } from '#revision-stream.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
-import { exampleChatId, exampleCheckoutId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 /** Exercise the two owned effects when this fixture inspects optional records directly. */
@@ -78,7 +78,7 @@ const fetchRecords = async (actors: RevisionActors) => {
   };
 };
 
-const projectId = 'proj_123456789012345678901';
+const projectId = exampleProjectId('proj_123456789012345678901');
 const author = { name: 'Tau', email: 'tau@example.com' };
 const chatId = exampleChatId('c1');
 const chatRef = `refs/tau/chats/${chatId}`;

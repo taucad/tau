@@ -24,6 +24,7 @@ import { generatedGitattributesContent, generatedGitattributesPath, generatedIgn
 import { recordedBy } from '#test/identity.js';
 import { shellWord, writeShellExecutable } from '#test/script-executable.js';
 import { revisionBranchName } from '#revision-authority.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 const author = { name: 'Tau', email: 'tau@example.com' };
 const roots: string[] = [];
@@ -332,7 +333,7 @@ describe.runIf(gitToolchainOnPath)('an adopted repository', () => {
     git(project, ['worktree', 'add', '--quiet', '-b', 'side', join(root, 'mine')]);
     const port = createNativeGitRevisionPort({
       repositoryPath: project,
-      checkouts: { projectId: 'adopted', directory: join(root, 'checkouts') },
+      checkouts: { projectId: exampleProjectId('adopted'), directory: join(root, 'checkouts') },
     });
     await port.init({ author });
 
@@ -516,7 +517,7 @@ describe.runIf(gitToolchainOnPath)('a store this port creates', () => {
     const marker = join(root, 'hook-ran');
     const port = createNativeGitRevisionPort({
       repositoryPath: project,
-      checkouts: { projectId: 'hooks', directory: join(root, 'checkouts') },
+      checkouts: { projectId: exampleProjectId('hooks'), directory: join(root, 'checkouts') },
       ...(gitLfsInstalled === undefined ? {} : { gitLfsInstalled }),
     });
     await port.init({ author });

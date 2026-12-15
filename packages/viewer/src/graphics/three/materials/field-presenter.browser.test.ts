@@ -14,10 +14,13 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
   RGFormat,
+  Raycaster,
   RenderTarget,
   Scene,
   UnsignedByteType,
+  Vector2,
   Vector3,
+  Vector4,
   WebGPUCoordinateSystem,
 } from 'three';
 import type { Camera } from 'three';
@@ -45,6 +48,12 @@ import {
 import type { FieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
 import { checkFieldShader } from '#graphics/three/materials/field-shader-check.js';
+import { createModelGpuPicker } from '#graphics/three/utils/model-gpu-pick.js';
+import type { ModelPickResult } from '#graphics/three/utils/model-gpu-pick.js';
+import { createFieldComponentManifest } from '#graphics/metadata/field-component-manifest.js';
+import { resolveSectionPieces } from '#graphics/section-cuts.js';
+import { createSectionClip, writeSectionClip } from '#graphics/three/materials/section-clip.js';
+import { createSectionStencilCaps } from '#graphics/three/utils/section-stencil-caps.js';
 import type { FieldShaderDevice } from '#graphics/three/materials/field-shader-check.js';
 // Read as text: the spec tsconfig lists no WGSL files.
 import bracketCode from '#graphics/three/fixtures/field-bracket.module.wgsl?raw';
@@ -253,6 +262,24 @@ type Stage = {
   readDepth: () => Promise<Float32Array>;
   readNormal: () => Promise<Uint8Array<ArrayBuffer>>;
   dispose: () => void;
+};
+
+/**
+ * Waits for the GPU work submitted so far. Three's published `Backend` declaration omits `device`, so the queue is
+ * checked here rather than asserted.
+ */
+const settle = async (renderer: WebGPURenderer): Promise<void> => {
+  const device: unknown = Reflect.get(renderer.backend, 'device');
+  const queue: unknown = typeof device === 'object' && device !== null ? Reflect.get(device, 'queue') : undefined;
+  if (
+    typeof queue !== 'object' ||
+    queue === null ||
+    !('onSubmittedWorkDone' in queue) ||
+    typeof queue.onSubmittedWorkDone !== 'function'
+  ) {
+    throw new TypeError('The renderer has no WebGPU queue.');
+  }
+  await queue.onSubmittedWorkDone();
 };
 
 const readMessages = async (module: any): Promise<Array<{ type: string; message: string }>> => {
@@ -558,9 +585,7 @@ describe('the field presenter lifecycle', () => {
     stage.render(camera);
     presenter.writeValues({ m_width: 40 });
     stage.render(camera);
-    await (
-      stage.renderer.backend as unknown as { device: { queue: { onSubmittedWorkDone: () => Promise<void> } } }
-    ).device.queue.onSubmittedWorkDone();
+    await settle(stage.renderer);
 
     expect(stage.counts).toEqual(before);
     expect(stage.errors).toEqual([]);
@@ -603,9 +628,7 @@ describe('the field presenter lifecycle', () => {
     presenter.writeValues(committed.uniforms.values);
     stage.render(camera);
     expect(countDifferent(await stage.readLinear(), atRest)).toBe(0);
-    await (
-      stage.renderer.backend as unknown as { device: { queue: { onSubmittedWorkDone: () => Promise<void> } } }
-    ).device.queue.onSubmittedWorkDone();
+    await settle(stage.renderer);
     expect(stage.counts).toEqual(before);
     expect(stage.errors).toEqual([]);
     presenter.adopt(committed);
@@ -997,13 +1020,393 @@ describe('the field presenter guards', () => {
     presenter.setStepShare(1);
     stage.render(camera);
     const restored = await stage.readDepth();
-    await (
-      stage.renderer.backend as unknown as { device: { queue: { onSubmittedWorkDone: () => Promise<void> } } }
-    ).device.queue.onSubmittedWorkDone();
+    await settle(stage.renderer);
 
     expect(countDifferent(starved, full)).toBeGreaterThan(100);
     expect(countDifferent(restored, full)).toBe(0);
     expect(stage.counts).toEqual(before);
     expect(stage.errors).toEqual([]);
+  });
+});
+
+// ---- WP-07: the section clip over the field ----
+
+/** A 10 mm ball at the origin; its distance is exact, so a bound. */
+const ballProgram = (): FieldProgram =>
+  createFieldProgram({
+    code: 'fn m_field(p: vec3f) -> f32 { return length(p) - 10.0; }',
+    entries: { field: 'm_field' },
+    uniforms: [],
+    bounds: { min: [-12, -12, -12], max: [12, 12, 12] },
+    distance: { quality: 'bound', stepScale: 1 },
+    part: { id: 'ball', name: 'Ball' },
+  });
+
+/** The viewer's clip storage, as `section-clip.ts` lays it out, holding `pieces` in the render frame. */
+const sectionOf = (
+  pieces: ReadonlyArray<
+    readonly [readonly [number, number, number, number], (readonly [number, number, number, number])?]
+  >,
+) => {
+  const first = Array.from({ length: 8 }, () => new Vector4());
+  const second = Array.from({ length: 8 }, () => new Vector4());
+  for (const [index, [a, b = a]] of pieces.entries()) {
+    first[index]!.set(...a);
+    second[index]!.set(...b);
+  }
+  return { settings: new Vector2(pieces.length, 0), first, second };
+};
+
+describe('the field presenter section', () => {
+  // From (-50, 0, 0) mm looking along +x, with +z up: screen right is -y. The stage's slab lies beyond the ball.
+  const sideCamera = (): PerspectiveCamera => {
+    const camera = new PerspectiveCamera(40, width / height, 0.001, 10);
+    camera.up.set(0, 0, 1);
+    camera.position.set(-0.05, 0, 0);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    return camera;
+  };
+  const row = Math.floor(height / 2);
+  const centre = row * width + Math.floor(width / 2);
+  // 20 pixels either side of the centre are about 5 mm off the axis, inside the ball's 10 mm section.
+  const left = row * width + Math.floor(width / 2) - 20;
+  const right = row * width + Math.floor(width / 2) + 20;
+
+  it('should cut the ball where the clip removes x < 0 and show the cap facing the eye at the plane', async () => {
+    const ball = createFieldPresenter(ballProgram());
+    const camera = sideCamera();
+    const whole = await drawAlone(ball, camera);
+    ball.writeSection(sectionOf([[[-1, 0, 0, 0]]]));
+    const cut = await drawAlone(ball, camera);
+    ball.dispose();
+
+    expect(stage.errors).toEqual([]);
+    // Whole, the ball's surface is 40 mm away; cut, every cap pixel lies on the plane x = 0, 50 mm away.
+    expect(Math.abs(-depthToViewZ(camera, whole.depth[centre]!) - 0.04) * 1000).toBeLessThanOrEqual(0.05);
+    for (const index of [centre, left, right]) {
+      expect(Math.abs(-depthToViewZ(camera, cut.depth[index]!) - 0.05) * 1000).toBeLessThanOrEqual(0.05);
+      expect(decodeNormal(cut.normal[index * 4]!, cut.normal[index * 4 + 1]!)[2]).toBeGreaterThan(0.95);
+    }
+  });
+
+  it('should remove a two-plane piece beside a one-plane piece, as the mesh clip does', async () => {
+    const ball = createFieldPresenter(ballProgram());
+    const camera = sideCamera();
+    // Piece 1 removes x < 0; piece 2 the quarter x > 0, y > 0. Rays at y > 0 (left) leave nothing; rays at y < 0
+    // (right) meet the cap.
+    ball.writeSection(
+      sectionOf([
+        [[-1, 0, 0, 0]],
+        [
+          [1, 0, 0, 0],
+          [0, 1, 0, 0],
+        ],
+      ]),
+    );
+    const cut = await drawAlone(ball, camera);
+    ball.dispose();
+    const [removed, kept] = [left, right].map((index) => cut.depth[index]!);
+
+    expect(stage.errors).toEqual([]);
+    expect(Math.abs(-depthToViewZ(camera, kept!) - 0.05) * 1000).toBeLessThanOrEqual(0.05);
+    // Through the removed quarter the ray reaches the stage's slab, whose face x = 22 mm is 72 mm away.
+    expect(Math.abs(-depthToViewZ(camera, removed!) - 0.072) * 1000).toBeLessThanOrEqual(0.05);
+  });
+
+  it('should not take the exit of a solid hidden inside a removed span for a surface (review of #3736)', async () => {
+    // The eye at (0, 1, 0) mm is inside the ball; the wedge x - 2y > 0, -x + 12y > 0 removes x from 2 to 12 mm along
+    // the centre ray, and the ball's exit near x = 9.95 mm lies inside it. Past the wedge the ray is outside the solid,
+    // so it reaches the stage's slab, whose face x = 22 mm is 22 mm away.
+    const ball = createFieldPresenter(ballProgram());
+    const camera = new PerspectiveCamera(40, width / height, 0.0001, 10);
+    camera.up.set(0, 0, 1);
+    camera.position.set(0, 0.001, 0);
+    camera.lookAt(1, 0.001, 0);
+    camera.updateMatrixWorld(true);
+    ball.writeSection(
+      sectionOf([
+        [
+          [1 / Math.sqrt(5), -2 / Math.sqrt(5), 0, 0],
+          [-1 / Math.sqrt(145), 12 / Math.sqrt(145), 0, 0],
+        ],
+      ]),
+    );
+    const { depth } = await drawAlone(ball, camera);
+    ball.dispose();
+
+    expect(stage.errors).toEqual([]);
+    expect(Math.abs(-depthToViewZ(camera, depth[centre]!) - 0.022) * 1000).toBeLessThanOrEqual(0.05);
+  });
+
+  it('should not step from the start of a removed span past its end (review of #3736)', async () => {
+    // The quadric dot(p, p) - 100 grows faster than distance. From the eye at (5, 0, 0) mm, the first step stops at
+    // the start of the removed span x = 6 to 11 mm; the next field step from there, 64 / 12 mm, would pass the whole
+    // span and bracket the exit at x = 10 mm inside it. The march leaves the span at 11 mm instead, outside the
+    // solid, and reaches the slab 17 mm away.
+    const quadric = createFieldPresenter(
+      createFieldProgram({
+        code: 'fn m_field(p: vec3f) -> f32 { return dot(p, p) - 100.0; }',
+        entries: { field: 'm_field' },
+        uniforms: [],
+        bounds: { min: [-12, -12, -12], max: [12, 12, 12] },
+        distance: { quality: 'unknown', stepScale: 1 },
+        part: { id: 'ball', name: 'Ball' },
+      }),
+    );
+    const camera = new PerspectiveCamera(40, width / height, 0.0001, 10);
+    camera.up.set(0, 0, 1);
+    camera.position.set(0.005, 0, 0);
+    camera.lookAt(1, 0, 0);
+    camera.updateMatrixWorld(true);
+    quadric.writeSection(
+      sectionOf([
+        [
+          [1, 0, 0, 0.006],
+          [-1, 0, 0, -0.011],
+        ],
+      ]),
+    );
+    const { depth } = await drawAlone(quadric, camera);
+    quadric.dispose();
+
+    expect(stage.errors).toEqual([]);
+    expect(Math.abs(-depthToViewZ(camera, depth[centre]!) - 0.017) * 1000).toBeLessThanOrEqual(0.05);
+  });
+
+  it('should move and clear the cut with uniform writes and no shader module or pipeline', async () => {
+    const camera = sideCamera();
+    const ball = createFieldPresenter(ballProgram());
+    const whole = await drawAlone(ball, camera);
+    const before = { ...stage.counts };
+    ball.writeSection(sectionOf([[[-1, 0, 0, 0.005]]]));
+    const moved = await drawAlone(ball, camera);
+    ball.writeSection(sectionOf([]));
+    const cleared = await drawAlone(ball, camera);
+    await settle(stage.renderer);
+    const after = { ...stage.counts };
+    ball.dispose();
+
+    expect(stage.errors).toEqual([]);
+    // The plane x = -5 mm is 45 mm away.
+    expect(Math.abs(-depthToViewZ(camera, moved.depth[centre]!) - 0.045) * 1000).toBeLessThanOrEqual(0.05);
+    expect(countDifferent(cleared.depth, whole.depth)).toBe(0);
+    expect(after).toEqual(before);
+  });
+});
+
+// ---- WP-07: pick (T-07b) ----
+
+/** Picks one pixel through the viewer's GPU picker, drawing its pass when the answer is pending. */
+const pickPixel = async (
+  picker: ReturnType<typeof createModelGpuPicker>,
+  { camera, meshes, ray }: Readonly<{ camera: Camera; meshes: readonly Mesh[]; ray: Ray }>,
+): Promise<ModelPickResult> => {
+  const raycaster = new Raycaster(new Vector3(...ray.origin), new Vector3(...ray.direction));
+  picker.frame({ camera, width, height, meshes });
+  let result = picker.pick(raycaster);
+  for (let attempt = 0; attempt < 3 && result.status === 'pending'; attempt++) {
+    // oxlint-disable-next-line no-await-in-loop -- a pending answer waits for its own pass.
+    await picker.refresh();
+    picker.frame({ camera, width, height, meshes });
+    result = picker.pick(raycaster);
+  }
+  return result;
+};
+
+describe.each([
+  ['perspective', createPerspective],
+  ['orthographic', createOrthographic],
+] as const)('the field presenter pick, %s camera', (_name, createCamera) => {
+  it('should pick the part at the marched surface within 0.05 mm, through the viewer GPU picker', async () => {
+    const camera = createCamera();
+    const picker = createModelGpuPicker({ renderer: stage.renderer, sectionClip: undefined });
+    const meshes = [presenter.mesh];
+    const errors: number[] = [];
+    let misses = 0;
+    let wrongObject = 0;
+    // Interior pixels only: the eight neighbours one pixel away hit the field too, within 2.5 mm of depth.
+    const hitAt = (x: number, y: number) => traceCpu(pixelRay(camera, x, y), values);
+    for (let y = 4; y < height - 4; y += 7) {
+      for (let x = 4; x < width - 4; x += 7) {
+        const ray = pixelRay(camera, x, y);
+        const hit = traceCpu(ray, values);
+        // oxlint-disable-next-line no-await-in-loop -- one picker answers one pixel at a time, as the pointer asks.
+        const result = await pickPixel(picker, { camera, meshes, ray });
+        if (hit === undefined) {
+          const isOpen = [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => hitAt(x + dx, y + dy) === undefined));
+          if (isOpen && result.status !== 'miss') {
+            misses++;
+          }
+          continue;
+        }
+        const isInterior = [-1, 0, 1].every((dy) =>
+          [-1, 0, 1].every((dx) => {
+            const other = hitAt(x + dx, y + dy);
+            return other !== undefined && Math.abs(other.t - hit.t) < 0.0025;
+          }),
+        );
+        if (!isInterior) {
+          continue;
+        }
+        if (result.status !== 'hit' || result.intersection.object !== presenter.mesh) {
+          wrongObject++;
+          continue;
+        }
+        const point = result.intersection.point.toArray().map((value) => value * 1000);
+        errors.push(Math.hypot(...point.map((value, axis) => value - hit.point[axis]!)));
+      }
+    }
+    picker.dispose();
+
+    expect(stage.errors).toEqual([]);
+    expect(errors.length).toBeGreaterThan(60);
+    expect(wrongObject).toBe(0);
+    expect(misses).toBe(0);
+    // S-08's tolerance, declared before it measured: the picked point within 0.05 mm of the visible surface.
+    expect(Math.max(...errors)).toBeLessThanOrEqual(0.05);
+  });
+});
+
+describe('the field presenter pick through a cut', () => {
+  it('should pick the cap on the plane, and pick again after the cut moves with no new presenter', async () => {
+    const camera = new PerspectiveCamera(40, width / height, 0.001, 10);
+    camera.up.set(0, 0, 1);
+    camera.position.set(-0.05, 0, 0);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    const ball = createFieldPresenter(ballProgram());
+    group.visible = false;
+    const holder = place(stage, ball);
+    const picker = createModelGpuPicker({ renderer: stage.renderer, sectionClip: undefined });
+    const ray = pixelRay(camera, Math.floor(width / 2) + 12, Math.floor(height / 2) - 9);
+    const capAt = async (planeX: number): Promise<number[]> => {
+      ball.writeSection(sectionOf([[[-1, 0, 0, -planeX / 1000]]]));
+      const result = await pickPixel(picker, { camera, meshes: [ball.mesh], ray });
+      expect(result.status).toBe('hit');
+      return result.status === 'hit' ? result.intersection.point.toArray().map((value) => value * 1000) : [];
+    };
+    const atZero = await capAt(0);
+    const atMinusFive = await capAt(-5);
+    picker.dispose();
+    stage.scene.remove(holder);
+    holder.remove(ball.mesh);
+    group.visible = true;
+    ball.dispose();
+
+    // The ray meets each plane inside the ball; the picked point is that plane point.
+    const onPlane = (planeX: number): number[] => {
+      const t = (planeX / 1000 - ray.origin[0]!) / ray.direction[0]!;
+      return [0, 1, 2].map((axis) => (ray.origin[axis]! + ray.direction[axis]! * t) * 1000);
+    };
+    expect(stage.errors).toEqual([]);
+    for (const [picked, planeX] of [
+      [atZero, 0],
+      [atMinusFive, -5],
+    ] as const) {
+      expect(Math.hypot(...picked.map((value, axis) => value - onPlane(planeX)[axis]!))).toBeLessThanOrEqual(0.05);
+    }
+  });
+});
+
+describe('the field component manifest', () => {
+  it('should name one model with the field part as its only child', () => {
+    const manifest = createFieldComponentManifest({ id: 'bracket', name: 'Bracket' }, { sourceFile: 'main.wgsl' });
+
+    expect(manifest.nodeOrder).toEqual(['root', 'bracket']);
+    expect(manifest.nodesById['root']?.childIds).toEqual(['bracket']);
+    expect(manifest.nodesById['bracket']).toMatchObject({ kind: 'part', name: 'Bracket', parentId: 'root' });
+    expect(manifest.nodesById['bracket']?.reference?.filePath).toBe('main.wgsl');
+  });
+});
+
+// ---- WP-07: the overlay-phase section cap (T-07b) ----
+
+describe('the field section cap in the overlay phase', () => {
+  it('should cap the field where the cut meets it, in the cap tint, with the outline on its rim', async () => {
+    const camera = new PerspectiveCamera(40, width / height, 0.001, 10);
+    camera.up.set(0, 0, 1);
+    camera.position.set(-0.05, 0, 0);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    // The yz plane through the origin, flipped: it removes x < 0, the half facing the camera.
+    const pieces = resolveSectionPieces([{ id: 'cut', kind: 'plane', plane: 'yz', offset: 0, isFlipped: true }]);
+    const clip = createSectionClip('webgpu');
+    writeSectionClip(clip, pieces);
+    const ball = createFieldPresenter(ballProgram(), { sceneCap: false });
+    ball.writeSection(clip);
+    group.visible = false;
+    const holder = place(stage, ball);
+    const caps = createSectionStencilCaps('webgpu');
+    const target = new RenderTarget(width, height, { depthBuffer: true, stencilBuffer: true });
+    const { renderer } = stage;
+    const draw = async (withCaps: boolean, outlineWidthPixels = 2): Promise<Uint8Array<ArrayBuffer>> => {
+      renderer.setRenderTarget(target);
+      renderer.render(stage.scene, camera);
+      if (withCaps) {
+        caps.render(renderer, {
+          camera,
+          pieces,
+          sources: [
+            {
+              key: 'ball',
+              ownerKey: 'ball',
+              meshes: [ball.mesh],
+              tintHex: 0x00_ff_00,
+              edgeHex: 0x00_00_ff,
+              field: ball.sectionCap,
+            },
+          ],
+          stripes: { stripeFrequency: 1e6, stripeWidth: 0 },
+          outlineWidthPixels,
+          viewportHeightPixels: height,
+        });
+      }
+      renderer.setRenderTarget(null);
+      const pixels = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+      return new Uint8Array(pixels.buffer as ArrayBuffer);
+    };
+    const bare = await draw(false);
+    const capped = await draw(true);
+    const unlined = await draw(true, 0);
+    await settle(renderer);
+    stage.scene.remove(holder);
+    holder.remove(ball.mesh);
+    group.visible = true;
+    caps.dispose();
+    target.dispose();
+    ball.dispose();
+
+    const row = Math.floor(height / 2);
+    const rgb = (pixels: Uint8Array<ArrayBuffer>, x: number): number[] => [
+      ...pixels.subarray((row * width + x) * 4, (row * width + x) * 4 + 3),
+    ];
+    const isCap = ([r, g, b]: number[]): boolean => g! > 200 && r! < 60 && b! < 60;
+    const isEdge = ([r, g, b]: number[]): boolean => b! > 120 && b! > g! && r! < 60;
+    const centre = Math.floor(width / 2);
+    expect(stage.errors).toEqual([]);
+    // With the cap left to the overlay, the scene pass shows nothing of the field on the plane.
+    expect(isCap(rgb(bare, centre))).toBe(false);
+    // The cap: the 10 mm disk, 50 mm away, about 39.6 pixels in radius at this camera (72 pixels for 18.2 mm).
+    for (const x of [centre - 15, centre, centre + 15]) {
+      expect(isCap(rgb(capped, x))).toBe(true);
+    }
+    // Walking out from the centre, the last pixels of the disk are the outline, and past the rim nothing is capped.
+    for (const direction of [-1, 1]) {
+      let x = centre;
+      while (isCap(rgb(capped, x))) {
+        x += direction;
+      }
+      expect(isEdge(rgb(capped, x))).toBe(true);
+      expect(Math.abs(x - centre)).toBeGreaterThan(35);
+      expect(Math.abs(x - centre)).toBeLessThan(41);
+      expect(isCap(rgb(capped, x + direction * 4)) || isEdge(rgb(capped, x + direction * 4))).toBe(false);
+    }
+    // A zero outline width hides the outline, as it does for meshes: each pixel is the cap or the frame without it.
+    const tinted = Array.from({ length: width }, (_, x) => x).filter((x) => {
+      const pixel = rgb(unlined, x);
+      return !isCap(pixel) && pixel.some((value, channel) => Math.abs(value - rgb(bare, x)[channel]!) > 8);
+    });
+    expect(tinted).toEqual([]);
   });
 });

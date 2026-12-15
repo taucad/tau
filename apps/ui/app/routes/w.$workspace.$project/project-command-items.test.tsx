@@ -11,6 +11,7 @@ import { consumeBranchControl, getBranchControlRequest } from '@taucad/revisions
 import { zipDownloadCeiling } from '@taucad/ui-core/utils/zip-download.utils';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 let registeredItems: CommandPaletteItem[] = [];
 let isTauDebugEnabled = false;
@@ -356,7 +357,7 @@ describe('ProjectCommandPaletteItems', () => {
       branches: [
         ...revisionStatusHarness.status.branches,
         {
-          name: 'enclosure-v2',
+          name: revisionBranchName('enclosure-v2'),
           head: 'rev-4',
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
@@ -391,7 +392,7 @@ describe('ProjectCommandPaletteItems', () => {
       branches: [
         ...revisionStatusHarness.status.branches,
         {
-          name: 'conflicts/main/device-b',
+          name: revisionBranchName('conflicts/main/device-b'),
           head: 'rev-c',
           checkoutId: undefined,
           checkoutRoot: undefined,
@@ -479,7 +480,10 @@ describe('ProjectCommandPaletteItems', () => {
     expect(registeredItems.find((item) => item.id === 'change-backup')?.visible).toBe(false);
     expect(registeredItems.find((item) => item.id === 'disconnect-remote')?.visible).toBe(false);
 
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, line: { kind: 'branch', name: 'main' } };
+    revisionStatusHarness.status = {
+      ...revisionStatusHarness.status,
+      line: { kind: 'branch', name: revisionBranchName('main') },
+    };
     rerender(<ProjectCommandPaletteItems paletteId='focused-project' />);
     expect(registeredItems.find((item) => item.id === 'change-backup')?.visible).toBe(true);
   });

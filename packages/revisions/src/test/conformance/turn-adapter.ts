@@ -24,14 +24,19 @@ import {
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { revisionId } from '#algorithms/index.js';
 import type { RevisionId } from '#algorithms/index.js';
-import { exampleChatId, exampleCheckoutId, exampleTurnId } from '#test/example-ids.js';
+import { exampleChatId, exampleCheckoutId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
 
 /** A protocol action label, as `TurnProtocol.tla` writes `act`. */
 export type ActionLabel = readonly [string, ...Array<string | boolean>];
 
 export const portCodes = ['NONE', 'ENGINE_UNAVAILABLE'] as const;
 
-const key = { chatId: exampleChatId('chat-1'), turnId: exampleTurnId('turn-1'), runId: 'run-1', attempt: 0 } as const;
+const key = {
+  chatId: exampleChatId('chat-1'),
+  turnId: exampleTurnId('turn-1'),
+  runId: exampleRunId('run-1'),
+  attempt: 0,
+} as const;
 
 /** A fresh attempt's input. */
 export const turnInput: TurnMachineInput = { key };
@@ -50,7 +55,7 @@ export const preparedOutput = (dirty: boolean): Record<string, unknown> => ({
 });
 
 const lease = { key, checkoutId: 'checkout-1', headRevisionId: revisionId('rev-1') };
-const writtenOutput = { lease, leaseIds: ['run-1'], held: [] };
+const writtenOutput = { lease, leaseIds: [exampleRunId('run-1')], held: [] };
 
 /** The value a rejected effect throws for a port code; `NONE` is an unclassified failure. */
 export const failure = (code: string): Error =>
@@ -58,7 +63,7 @@ export const failure = (code: string): Error =>
 
 /* The id of the cut the attempt waits on, in the wire format (RM-R1). */
 const pendingCutId = (context: Record<string, unknown>, phase: string): string =>
-  `run-1/0/${phase === 'basing' ? 'base' : 'result'}/${String(Number(context['cutSequence']) - 1)}`;
+  `${exampleRunId('run-1')}/0/${phase === 'basing' ? 'base' : 'result'}/${String(Number(context['cutSequence']) - 1)}`;
 
 /** A cut answer as the parent routes it, naming the cut it answers. */
 export const answer = (kind: string, requestId: string, revisionId: RevisionId): AnyEventObject => ({
@@ -330,7 +335,7 @@ const perform = (harness: TurnHarness, action: readonly unknown[]): void => {
     case 'LateAnswer': {
       /* The cut the attempt stopped waiting on: its id is no longer pending, so the answer is ignored (RM-R1). */
       if (actor.getSnapshot().status === 'active') {
-        send(harness, answer(String(first), 'run-1/0/late/0', revisionId('rev-late')));
+        send(harness, answer(String(first), `${exampleRunId('run-1')}/0/late/0`, revisionId('rev-late')));
       }
       return;
     }

@@ -87,6 +87,7 @@ import type {
   RemoteRecord,
   RemoteValidateActorOutput,
 } from '#remote.machine.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 const tauRemote: RemoteRecord = { name: 'tau', url: 'https://api.tau.new/v1/git/p1.git', kind: 'tau' };
 
@@ -225,7 +226,7 @@ const start = (
   const guard = guardActors({ ignore: ignoredEvents });
   const clock = new StepClock();
   const actor = createActor(remoteMachine.provide({ actors }), {
-    input: { projectId: 'p1', ...(parentRef === undefined ? {} : { parentRef }) },
+    input: { projectId: exampleProjectId('p1'), ...(parentRef === undefined ? {} : { parentRef }) },
     clock,
     inspect: guard.inspect,
   });
@@ -262,7 +263,7 @@ describe('remoteMachine', () => {
       { inspect: guard.inspect },
     ).start();
     const actor = createActor(remoteMachine.provide({ actors: start().actor.logic.sources.actors as RemoteActors }), {
-      input: { projectId: 'p1', parentRef: parent },
+      input: { projectId: exampleProjectId('p1'), parentRef: parent },
       clock: new StepClock(),
       inspect: guard.inspect,
     });
@@ -786,7 +787,7 @@ describe('remoteMachine', () => {
     /* Serializable means a host can persist it; `undefined` is the absence of a
      * value rather than a value that would be lost. */
     expect(() => JSON.stringify(context)).not.toThrow();
-    expect(JSON.stringify(context)).toContain('"projectId":"p1"');
+    expect(JSON.stringify(context)).toContain(`"projectId":"${exampleProjectId('p1')}"`);
     expect(Object.values(machineModule).filter((value) => isMachine(value))).toEqual([remoteMachine]);
 
     actor.stop();
@@ -1015,7 +1016,7 @@ describe('remoteMachine', () => {
       { type: 'sessionChanged' },
     ];
     const options = {
-      input: { projectId: 'p1' },
+      input: { projectId: exampleProjectId('p1') },
       events: [...publicEvents, ...outcomes],
       limit: 5000,
       serializeState: (snapshot: AnyMachineSnapshot) => JSON.stringify(snapshot.value),
@@ -1270,7 +1271,13 @@ describe('remoteMachine', () => {
       await settle();
 
       expect(probes).toStrictEqual([
-        { projectId: 'p1', kind: 'git', url: replacement.url, provider: 'github', repositoryId: '99' },
+        {
+          projectId: exampleProjectId('p1'),
+          kind: 'git',
+          url: replacement.url,
+          provider: 'github',
+          repositoryId: '99',
+        },
       ]);
       expect(writes).toStrictEqual([]);
       expect(removals).toStrictEqual([]);
@@ -1332,7 +1339,13 @@ describe('remoteMachine', () => {
 
       expect(order).toStrictEqual(['probe', 'write']);
       expect(writes).toStrictEqual([
-        { projectId: 'p1', kind: 'git', url: replacement.url, provider: 'github', repositoryId: '99' },
+        {
+          projectId: exampleProjectId('p1'),
+          kind: 'git',
+          url: replacement.url,
+          provider: 'github',
+          repositoryId: '99',
+        },
       ]);
       expect(actor.getSnapshot().matches('connected')).toBe(true);
       expect(selectRemoteFacet(actor.getSnapshot())).toMatchObject({ url: replacement.url });

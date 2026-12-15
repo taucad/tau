@@ -31,6 +31,7 @@ import type { RevisionPort } from '#revision-port.js';
 import { gitToolchainOnPath, removalRetries } from '#test/native-git-harness.js';
 import { recordedBy, testPerson } from '#test/identity.js';
 import { revisionBranchName } from '#revision-authority.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 /* Seams on the port's own file reads, writes, renames, links and copies: a write or a link that fails, or a step held
  * while another copy goes on. */
@@ -71,7 +72,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   };
 });
 
-const projectId = 'proj_NativeTreesAAAAAAAAA';
+const projectId = exampleProjectId('NativeTrees');
 const sourceDevice = '00000000-0000-4000-8000-0000000000aa';
 const rotatedDevice = '00000000-0000-4000-8000-0000000000bb';
 

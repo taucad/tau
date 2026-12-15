@@ -26,7 +26,7 @@ import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionGitOperation } from '#revision-port.js';
 import type { LeasedAttemptKey, TurnCutOf } from '#turn.types.js';
-import type { CheckoutId, RevisionBranchName, RevisionId, TreeId } from '#revision-ids.types.js';
+import type { CheckoutId, LeasedRunName, RevisionBranchName, RevisionId, TreeId } from '#revision-ids.types.js';
 
 /** What asked for a cut. @public */
 export type CheckoutCutTrigger = 'turn' | 'save' | 'idle' | 'hidden' | 'close' | 'merge' | 'restore' | 'switch';
@@ -85,7 +85,7 @@ export type CheckoutCutRequest = Readonly<{
   /** The attempt a turn's cut is minted for, and which of its two revisions it is (RM-R9). */
   turn?: TurnCutOf;
   /** Run ids of the leases on this checkout when the request was made. */
-  leaseIds: readonly string[];
+  leaseIds: readonly LeasedRunName[];
   /** The revision whose tree a restore applied, when this cut records that restore (D1). */
   restoredFrom?: RevisionId;
 }>;
@@ -202,7 +202,7 @@ export type CheckoutMachineEvent =
       trigger: CheckoutCutTrigger;
       /** Present when a turn asks: the attempt and which of its revisions this is. */
       turn?: TurnCutOf;
-      leaseIds: readonly string[];
+      leaseIds: readonly LeasedRunName[];
       /** The revision a restore applied, on the cut that records that restore (D1). */
       restoredFrom?: RevisionId;
     }>
@@ -316,7 +316,7 @@ export type CheckoutWriteRevisionActorInput = Readonly<{
   trigger: CheckoutCutTrigger;
   /** The attempt a turn's cut is for; its provenance names it (RM-R9). */
   turn?: TurnCutOf;
-  leaseIds: readonly string[];
+  leaseIds: readonly LeasedRunName[];
   /** The revision a restore applied; only a `restore` cut that records one carries it (D1). */
   restoredFrom?: RevisionId;
 }>;

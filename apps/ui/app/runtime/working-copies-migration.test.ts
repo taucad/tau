@@ -22,7 +22,7 @@ import type { ProjectRouteVerification } from '@taucad/filesystem';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import * as workerThreads from 'node:worker_threads';
-import { createIsomorphicGitRevisionPort } from '@taucad/revisions';
+import { createIsomorphicGitRevisionPort, revisionBranchName } from '@taucad/revisions';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
 import { composerRecordPaths } from '@taucad/chat-ui/db/composer-record-store';
@@ -673,7 +673,7 @@ describe('W11: two working copies of one project are live at once (I7)', () => {
     const twinFiles = [...profile.roots.workspace.snapshot().keys()];
     /* Each copy records its checkout in its own `.git` and keeps its tree in its own storage root (OQ6). */
     const treeOf = (root: WorkerProjectRevisions): string =>
-      root.status().branches.find((branch) => branch.name === 'feature')?.checkoutTree ?? '';
+      root.status().branches.find((branch) => branch.name === revisionBranchName('feature'))?.checkoutTree ?? '';
     expect(treeOf(homeRoot)).not.toBe(treeOf(twinRoot));
     expect(homeFiles).toContain(`${pairDirectory(pair, 'home')}/.git/tau-checkouts/${homeBranch.checkoutId}.json`);
     expect(twinFiles).toContain(`${pairDirectory(pair, 'workspace')}/.git/tau-checkouts/${twinBranch.checkoutId}.json`);

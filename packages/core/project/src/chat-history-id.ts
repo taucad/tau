@@ -18,6 +18,7 @@
  */
 import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
+import { z } from 'zod';
 
 /** The most characters a history id may have: room for every id stored history is expected to hold. */
 const historyIdMaxLength = 8192;
@@ -124,3 +125,61 @@ export const runIdSchema: IdSchema<RunId> = idSchema(prefixedIdFormat({ prefix: 
  * @public
  */
 export const generateRunId = (): RunId => runIdSchema.parse(generatePrefixedId(idPrefix.run));
+
+/**
+ * A run name an earlier build wrote that is not a run id: 1 to 94 printable ASCII characters, such as a `req_` run. No
+ * current run is named by one; it is carried as text so its records are kept and its lease still settles.
+ *
+ * @public
+ */
+export type LegacyRunId = Id<'LegacyRunId'>;
+
+/**
+ * The name a run's stored records carry, and the run an attempt key names: a run id, or a {@link LegacyRunId}.
+ *
+ * @public
+ */
+export type LeasedRunName = RunId | LegacyRunId;
+
+/**
+ * The most characters a legacy run id has: the agent-host wire's bound before R6, so a model attempt key
+ * (`${runId}:${attempt}:${position}`) fits the gateway's 128.
+ */
+const legacyRunIdMaxLength = 94;
+
+/**
+ * A legacy run id: what the agent-host wire accepted as a run id before R6 (`/^[!-~]{1,94}$/`).
+ *
+ * @public
+ */
+export const legacyRunIdSchema: IdSchema<LegacyRunId> = idSchema(
+  opaqueIdFormat({
+    noun: 'legacy run id',
+    maxLength: legacyRunIdMaxLength,
+    alphabet: 'any',
+  }).regex(/^[!-~]+$/u, 'A legacy run id is printable ASCII.'),
+);
+
+/**
+ * A run name, as a schema: a run id, or a legacy run id. For readers that parse a whole record at once.
+ *
+ * @public
+ */
+export const leasedRunIdSchema: z.ZodType<LeasedRunName, string> = z.union([runIdSchema, legacyRunIdSchema]);
+
+/**
+ * Read a stored run name: as a run id when it is one, otherwise as the legacy run id an earlier build wrote.
+ *
+ * @param value - The stored value.
+ * @returns The run name, or `undefined` when the value is no run name at all (not text, empty, longer than 94
+ *   characters, or holding a space, a control character or a character outside ASCII).
+ * @public
+ */
+export const parseLeasedRunName = (value: unknown): LeasedRunName | undefined => {
+  const run = runIdSchema.safeParse(value);
+  if (run.success) {
+    return run.data;
+  }
+  const legacy = legacyRunIdSchema.safeParse(value);
+  return legacy.success ? legacy.data : undefined;
+};

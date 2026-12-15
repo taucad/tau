@@ -30,6 +30,7 @@ const expectedHeapHooks: Record<string, ReadonlyArray<(typeof heapHooks)[number]
   openrscad: [],
   smlib: [],
   tscircuit: [],
+  wgsl: [],
 };
 
 describe('browser kernel heap coverage', () => {

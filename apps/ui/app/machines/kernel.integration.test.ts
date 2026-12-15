@@ -26,7 +26,7 @@
 
 import { describe, it, expect, afterEach } from 'vitest';
 
-import { asKnownArtifact, createRuntimeClient } from '@taucad/runtime';
+import { asKnownArtifact, createRuntimeClient, readFieldProgram } from '@taucad/runtime';
 import type { ViewUpdateOutcome } from '@taucad/runtime';
 import { defineRuntime } from '@taucad/runtime/worker';
 import { fromMemoryFs } from '@taucad/runtime/filesystem';
@@ -286,6 +286,48 @@ describe('Kernel Integration — v6 zero-arg connect + transport-owned FS', { ti
       // Engine 0.11 keeps the solid's EXT_mesh_manifold mesh triangles-only and writes its feature lines as a
       // separate LINES-only mesh: one native line primitive and no JavaScript fallback edges.
       expect(glbPrimitiveModes(expectNonEmptyGlb(await view.rendering()))).toEqual([[4], [1]]);
+    } finally {
+      view.close();
+      document.close();
+    }
+  });
+  it('routes a raw WGSL file to the field kernel and renders its field view', async () => {
+    client = createUiRuntimeClient(
+      fromMemoryFs({
+        'field.wgsl': [
+          'import tau::sdf::{round_box, cylinder_z};',
+          'import tau::op::subtract_sharp;',
+          '',
+          '// Plate width.',
+          '// @param min=30 max=90 step=1 unit=mm',
+          'override width: f32 = 60.0;',
+          '',
+          'const bounds_min = vec3f(-46.0, -21.0, -9.0);',
+          'const bounds_max = vec3f(46.0, 21.0, 9.0);',
+          '',
+          'fn field(p: vec3f) -> f32 {',
+          '  return subtract_sharp(round_box(p, vec3f(0.5 * width, 20.0, 8.0), 3.0), cylinder_z(p, 5.0));',
+          '}',
+          '',
+        ].join('\n'),
+      }),
+    );
+    await client.connect();
+
+    const document = client.open({ source: { path: 'field.wgsl' } });
+    const view = document.view();
+    try {
+      const outcome = await view.rendering();
+      if (outcome.superseded || !outcome.rendering.success) {
+        throw new Error(`Expected a field rendering, got ${JSON.stringify(outcome)}`);
+      }
+      const artifact = asKnownArtifact(outcome.rendering.artifact);
+      if (artifact?.mimeType !== 'model/vnd.tau.field+json') {
+        throw new Error(`Expected a field artifact, got ${artifact?.mimeType}`);
+      }
+      const program = readFieldProgram(artifact);
+      expect(program.uniforms.values).toEqual({ m_width: 60 });
+      expect(program.bounds).toMatchObject({ min: [-46, -21, -9], max: [46, 21, 9] });
     } finally {
       view.close();
       document.close();

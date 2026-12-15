@@ -112,6 +112,7 @@
     "@taucad/utils": "workspace:*",
     "@taucad/viewer": "workspace:*",
     "@taucad/warehouse": "workspace:*",
+    "@taucad/wgsl": "workspace:*",
     "@taucad/workbench": "workspace:*",
     "@taucad/workbench-panes": "workspace:*",
     "@taucad/zoo": "workspace:*",

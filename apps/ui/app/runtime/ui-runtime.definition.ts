@@ -15,6 +15,7 @@ import { picogk } from '@taucad/picogk/browser';
 import { picovoxel } from '@taucad/picovoxel';
 import { replicad } from '@taucad/replicad';
 import { tscircuit } from '@taucad/tscircuit';
+import { wgsl } from '@taucad/wgsl';
 import { slicer } from '@taucad/slicer';
 import { smlib } from '@taucad/smlib';
 import { zoo } from '@taucad/zoo';
@@ -104,6 +105,12 @@ const createUiRuntimeOptions = (config: UiRuntimeConfig, options: UiRuntimeOptio
     }),
     // The acquisition profile governs 3D models too: a locked page downloads none into the project's asset store.
     tscircuit({ kernels: { default: { parts: config.acquisition === 'locked' ? 'local' : 'online' } } }),
+    /*
+     * Raw WGSL fields (`.wgsl`, `.wesl`): the kernel links and validates the module and the viewer ray-marches it on
+     * WebGPU. Naga's WebAssembly loads only when a field model is first opened. Not in the kernel picker yet; a file
+     * reaches it through Open in Viewer.
+     */
+    wgsl(),
   ],
   middleware: [parameterFileResolver(), parameterUnits(), geometryCache(), gltfEdgeDetection()],
 });

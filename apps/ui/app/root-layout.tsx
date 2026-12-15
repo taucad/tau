@@ -28,7 +28,6 @@ import { buildFrameHintScript } from '#lib/frame-hint.js';
 import { buildBootWatchdogScript, bootWatchdogStripHtml } from '#lib/boot-watchdog.js';
 import { safeModeHref } from '#lib/boot-signals.js';
 import { isDesktopTarget } from '#lib/build-target.js';
-import { SafeModeNotice } from '#components/layout/safe-mode-bar.js';
 import { documentScrollClass } from '#components/layout/document-scroll.js';
 import { Page } from '#components/layout/page.js';
 import { useDocumentFact } from '#lib/client-facts.js';
@@ -54,11 +53,7 @@ import { SvgSpriteMount } from '#components/icons/svg-sprite-mount.js';
 import { HeadlessImageProvider } from '#providers/headless-image-provider.js';
 import { CloudPaymentReturn, CloudRootBoundary } from '#cloud/root-billing.js';
 import { isRemoteHostHarness } from '#utils/remote-host-harness.js';
-import {
-  selectRuntimeIdleFileManagers,
-  selectRuntimeQueryClient,
-  selectRuntimeSafeMode,
-} from '#runtime/app-runtime.js';
+import { selectRuntimeIdleFileManagers, selectRuntimeQueryClient } from '#runtime/app-runtime.js';
 import { useAppRuntime, useOptionalAppRuntime } from '#runtime/app-runtime-provider.js';
 import { publishRoute } from '#lib/sentry-context.lib.js';
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
@@ -265,16 +260,8 @@ function ProductProviders({ children }: { readonly children: ReactNode }): React
 export function ProductApp(): React.JSX.Element {
   const data = useRouteLoaderData<RootLoaderData>('root');
   const { pathname } = useLocation();
-  const runtime = useOptionalAppRuntime();
-  const isSafeMode = runtime !== undefined && selectRuntimeSafeMode(runtime);
-  /* Desktop safe mode is main's, with its reason and the recovery window behind the bar (D0). Both are read in the
-   * browser only, so the bar mounts after hydration. */
-  const shell = (
-    <>
-      <ProductShell />
-      <SafeModeNotice isRequested={isSafeMode} />
-    </>
-  );
+  /* The safe-mode notice sits in the sidebar's notice band (`AppSidebar`). */
+  const shell = <ProductShell />;
   if (isRemoteHostHarness(data?.env.TAU_DEBUG, pathname)) {
     return shell;
   }

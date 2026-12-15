@@ -81,8 +81,8 @@ import {
   readRevisionGraph,
   readRevisionLog,
   readinessOf,
-  registerProjectFailureMessage,
   registerProjectOverHttp,
+  registerProjectRefusal,
   registrationOrigin,
   revisionCommitAuthorSchema,
   settleReadiness,
@@ -1023,12 +1023,12 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       if (apiBaseUrl === undefined) {
         /* No origin means no session: the same sentence the API's own 401
          * answers, from the one ladder both hosts read (C6). */
-        throw new Error(registerProjectFailureMessage(401));
+        throw registerProjectRefusal(401);
       }
       const registeredProjectId = cloudProjectOfId(id);
       if (registeredProjectId === undefined) {
         /* A root whose id names no cloud project registers nothing: the cloud would only refuse it. */
-        throw new Error(registerProjectFailureMessage(404));
+        throw registerProjectRefusal(404);
       }
       /* B4c: a project its linked import tied to a GitHub repository says so, so
        * the push check admits the commits Tau did not record (B4). */

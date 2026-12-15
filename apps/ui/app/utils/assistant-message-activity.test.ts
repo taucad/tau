@@ -10,9 +10,7 @@ import { initialChatProjection, reduceChatProjection, selectTranscript } from '#
 import { projectAgentHostEvent, projectAgentHostLiveEvent } from '@taucad/chat-ui/services/agent-host-event-projection';
 import {
   activityFamily,
-  activityLineText,
   classifyActivityPart,
-  countFailedActivity,
   describeActivity,
   findLastMeaningfulPartIndex,
   groupAssistantParts,
@@ -269,8 +267,8 @@ describe('assistant message activity', () => {
       output: { result: { isError: true, content: [{ type: 'text', text: 'Bad credentials' }] } },
     } as unknown as Part;
     expect(describeActivity([failed])).toBe('Called github tools');
-    expect(countFailedActivity([failed])).toBe(1);
-    expect(groupAssistantParts([failed])[0]).toMatchObject({ summary: 'Called github tools', failures: 1 });
+    expect(failedOutcomeOf(failed)).toBe(true);
+    expect(groupAssistantParts([failed])[0]).toMatchObject({ summary: 'Called github tools' });
   });
 
   it('names the servers of an mcp family: one, two, never three or a name that is not plain words', () => {
@@ -322,7 +320,7 @@ describe('assistant message activity', () => {
     expect(toolIdWords('listIssues')).toBe('list issues');
   });
 
-  it("tallies failed calls on a group's own line, never on the fold line", () => {
+  it('names failed calls as the work they did and never counts them, on a group line or the fold line', () => {
     const failedShell = {
       ...tool('tool-shell'),
       toolCallId: 'shell-failed',
@@ -346,25 +344,10 @@ describe('assistant message activity', () => {
 
     const groups = groupAssistantParts(parts);
 
-    expect(groups[0]).toMatchObject({ summary: 'Read files, ran commands', failures: 3 });
-    expect(splitWorkingNarrative(groups)).toMatchObject({ summary: 'Read files, ran commands', failures: 3 });
-    expect(countFailedActivity([passed, tool('tool-shell', 'output-denied')])).toBe(0);
-    expect(activityLineText('Read files, ran commands', 3)).toBe('Read files, ran commands · 3 failed');
-    expect(activityLineText('Ran commands', 0)).toBe('Ran commands');
-    expect(activityLineText('Ran commands', 1240)).toBe('Ran commands · 1,240 failed');
-  });
-
-  it('folds to the sum of its group lines’ counts', () => {
-    const failedRead = { ...tool('tool-read_file', 'output-error'), toolCallId: 'read-failed' } as unknown as Part;
-    const failedRender = {
-      ...tool('tool-evaluate_model'),
-      toolCallId: 'render-failed',
-      output: { status: 'error' },
-    } as unknown as Part;
-    const groups = groupAssistantParts([failedRead, text('Trying again.'), failedRender, text('Done.')]);
-
-    expect(groups.flatMap((group) => (group.kind === 'aggregated' ? [group.failures] : []))).toEqual([1, 1]);
-    expect(splitWorkingNarrative(groups)?.failures).toBe(2);
+    expect(groups[0]).toMatchObject({ summary: 'Read files, ran commands' });
+    expect(groups[0]).not.toHaveProperty('failures');
+    expect(splitWorkingNarrative(groups)).toMatchObject({ summary: 'Read files, ran commands' });
+    expect(splitWorkingNarrative(groups)).not.toHaveProperty('failures');
   });
 
   it('counts a model evaluation whose verdict is error, never a ready or preliminary one', () => {
@@ -376,8 +359,8 @@ describe('assistant message activity', () => {
         output: { status },
       }) as unknown as Part;
 
-    expect(countFailedActivity([evaluation('error'), evaluation('ready')])).toBe(1);
-    expect(countFailedActivity([evaluation('ready'), evaluation('error', true)])).toBe(0);
+    expect([evaluation('error'), evaluation('ready')].map((part) => failedOutcomeOf(part))).toEqual([true, false]);
+    expect(failedOutcomeOf(evaluation('error', true))).toBe(false);
     expect(describeActivity([evaluation('error')])).toBe('Rendered models');
   });
 
@@ -388,7 +371,7 @@ describe('assistant message activity', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0]?.kind === 'aggregated' && groups[0].parts).toHaveLength(2);
     expect(groups[0]?.kind === 'aggregated' && groups[0].parts[1]).toBe(failed);
-    expect(groups[0]).toMatchObject({ summary: 'Read files, updated tasks', failures: 1 });
+    expect(groups[0]).toMatchObject({ summary: 'Read files, updated tasks' });
   });
 
   it('retains unknown ACP titles and never falls back to Activity or Working', () => {
@@ -863,7 +846,6 @@ describe('failedOutcomeOf: a step counts as failed exactly when its row draws th
     ],
   ])('%s → %s', (_name, part, isFailed) => {
     expect(failedOutcomeOf(part)).toBe(isFailed);
-    expect(countFailedActivity([part])).toBe(isFailed ? 1 : 0);
   });
 
   it('tells a partly read browse from an unread one', () => {

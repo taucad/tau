@@ -35,6 +35,7 @@ import { readViewLevels } from '#workbench-records/view-levels.js';
 import { resolvedViewFields } from '#workbench-records/view-record-binding-changes.js';
 import { viewTabTitle } from '#workbench-records/view-titles.js';
 import type { ObservablePort } from '#runtime/project-runtime.js';
+import { defaultWorkbenchView } from '#lib/workbench-view.js';
 
 /** Params passed to each viewer panel via Dockview. */
 export type ViewerPanelParameters = {
@@ -56,7 +57,7 @@ export function viewerPanelTitle(
   if (siblingCount < 2 || !evaluation?.success || evaluation.views.length < 2) {
     return title;
   }
-  const id = record.selectedKernelView ?? evaluation.views[0]?.id;
+  const id = record.selectedKernelView ?? defaultWorkbenchView(evaluation.views)?.id;
   const offer = evaluation.views.find((view) => view.id === id);
   return id ? `${title} · ${offer?.title ?? id}` : title;
 }

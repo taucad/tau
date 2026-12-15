@@ -39,6 +39,9 @@ export const kernelIssueCodeValues = [
   'RENDER_ARTIFACT_MISSING',
   'GLTF_BYTES_INVALID',
   'SVG_DOCUMENT_INVALID',
+  'FIELD_PROGRAM_INVALID',
+  // WGSL a field kernel refused: a link, contract or validation error located in the author's file.
+  'SHADER_INVALID',
   'HANDLE_MISSING',
   'VIEW_UNKNOWN',
   'VIEW_UNAVAILABLE',

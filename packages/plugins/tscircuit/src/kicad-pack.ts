@@ -194,49 +194,11 @@ export const loadPackModel = async (
   fetchAsset: typeof globalThis.fetch,
 ): Promise<Uint8Array<ArrayBuffer>> => readAsset(entry.model, fetchAsset);
 
-type PadElement = { type?: unknown; x?: unknown; y?: unknown; points?: unknown };
-
-const padCentres = new WeakMap<KicadPackEntry, Promise<{ x: number; y: number }>>();
-
-/**
- * The centre of an entry's pad bounds in its model frame (KiCad's footprint origin is often pin 1). A footprinter
- * footprint is centred on its pads, so the model's origin moves here to sit on them.
- */
-export const loadPackPadCentre = async (
-  entry: KicadPackEntry,
-  fetchAsset: typeof globalThis.fetch,
-): Promise<{ x: number; y: number }> => {
-  const cached = padCentres.get(entry);
-  if (cached) {
-    return cached;
-  }
-  const centre = (async () => {
-    const footprint = await loadPackFootprint(entry, fetchAsset);
-    const points = (Array.isArray(footprint) ? (footprint as PadElement[]) : [])
-      .filter((element) => element.type === 'pcb_smtpad' || element.type === 'pcb_plated_hole')
-      .flatMap((element) =>
-        Array.isArray(element.points)
-          ? (element.points as Array<{ x: number; y: number }>)
-          : typeof element.x === 'number' && typeof element.y === 'number'
-            ? [{ x: element.x, y: element.y }]
-            : [],
-      );
-    if (points.length === 0) {
-      return { x: 0, y: 0 };
-    }
-    const xs = points.map((point) => point.x);
-    const ys = points.map((point) => point.y);
-    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
-  })();
-  padCentres.set(entry, centre);
-  return centre;
-};
-
 const packPads = new WeakMap<KicadPackEntry, Promise<PackPad[]>>();
 
-/** An entry's footprint pads, centred (`centredPads`). */
+/** An entry's footprint pads in its model's frame. */
 const loadPackPads = async (
-  { resolver: { centredPads, padOfElement } }: KicadPack,
+  { resolver: { padOfElement } }: KicadPack,
   entry: KicadPackEntry,
   fetchAsset: typeof globalThis.fetch,
 ): Promise<readonly PackPad[]> => {
@@ -247,10 +209,8 @@ const loadPackPads = async (
   const pads = (async () => {
     const footprint = await loadPackFootprint(entry, fetchAsset);
     const elements = Array.isArray(footprint) ? (footprint as unknown[]) : [];
-    return centredPads(
-      elements.flatMap((element) =>
-        typeof element === 'object' && element !== null ? (padOfElement(element as Record<string, unknown>) ?? []) : [],
-      ),
+    return elements.flatMap((element) =>
+      typeof element === 'object' && element !== null ? (padOfElement(element as Record<string, unknown>) ?? []) : [],
     );
   })();
   packPads.set(entry, pads);
@@ -263,24 +223,24 @@ export type PackPart = {
   readonly footprinterString: string;
   /** `source_component.ftype`. */
   readonly ftype?: string;
-  /** The part's pads, centred, in its footprint's frame (before the component's rotation and layer flip). */
+  /** The part's pads in its footprint's frame: about the part's origin, before its rotation and layer flip. */
   readonly pads: readonly PackPad[];
   /** The pin number of the `source_port` hinted `cathode`; a diode or LED model's pad 1 pairs with it (`padsByRole`). */
   readonly cathodePin?: string;
 };
 
-/** The pack model a part resolves to, and the turn about +Z that lands it on the part's pads. @public */
+/** The pack model a part resolves to, and the turn and offset that land it on the part's pads. @public */
 export type PackModel = { readonly entry: KicadPackEntry } & PadFit;
 
 /**
  * The pack model for a part: among the entries its kind and name nominate ({@link KicadPack.nominate}), the one whose
- * pads fit the part's (`padFit`, a diode or LED model by its cathode: `padsByRole`) with the smallest centre error,
- * then the first in catalogue order.
+ * pads fit the part's (`padFit`, a diode or LED model by its cathode: `padsByRole`) with the smallest residual, then
+ * the first in catalogue order.
  *
  * @param pack - The loaded pack.
  * @param part - The part's footprint string, ftype, pads and cathode pin.
  * @param fetchAsset - Fetches the pack's bundled footprints.
- * @returns The model and its turn, or `undefined` when no entry fits.
+ * @returns The model, its turn and offset, or `undefined` when no entry fits.
  * @public
  */
 export const resolvePackModel = async (
@@ -301,7 +261,7 @@ export const resolvePackModel = async (
   );
   let best: PackModel | undefined;
   for (const fit of fits) {
-    if (fit && (!best || fit.centreError < best.centreError - 1e-9)) {
+    if (fit && (!best || fit.residual < best.residual - 1e-9)) {
       best = fit;
     }
   }

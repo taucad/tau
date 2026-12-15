@@ -79,6 +79,17 @@ the store does not hold under `parts: 'local'` or a failed download leaves the p
 `warning` naming the footprint. A STEP model renders only where the host reads STEP, else as a
 placeholder body. `jlcpcb:` references produce a `warning` and an unplaced part.
 
+A KiCad model (a `kicad:` footprint's pack or downloaded model) sits in its footprint's frame, its origin on
+the footprint origin, as tscircuit's own 3D viewer places it; every model the kernel hands the converter
+names its origin, and one that names none keeps its authored origin. A pack model a plain footprint string
+takes is placed by its pads: the fit pairs each model pad with the part's pad of the same pin, and those
+pairs alone give the model's turn and position, whatever origin footprinter gives the string (`to92`,
+`to220`). After conversion the kernel checks every pack model, and each downloaded model, against its part's
+copper: where the model passes through the board it
+must lie inside the part's drills, and a surface-mount model must have a contact on every pad. A model
+that misses its copper renders as the placeholder body with a `model-misaligned` warning giving the
+residual in millimetres.
+
 Models and footprints in the project load offline. Importing a `.glb`, `.gltf`, `.obj`, `.stl`, `.step`,
 `.stp` or `.kicad_mod` file evaluates to its root-relative project path (`import body from './part.step'`
 gives `'/part.step'`), and a `cadModel` path string starting with `./` or `/` names a project file too;

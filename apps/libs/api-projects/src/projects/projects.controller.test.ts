@@ -17,7 +17,6 @@ import type { OwnerLockTransaction } from '@taucad/api-database/owner-lock';
 import { projectDeletion } from '@taucad/api-database/schema';
 import type { project } from '@taucad/api-database/schema';
 import type { CommercialEntitlementsService } from '#entitlements/commercial-entitlements.js';
-import { registeredProjectLimitPerOwner } from '@taucad/api-git-core/git.constants';
 import { ProjectAccessService } from '#collaboration/project-access.service.js';
 import type { PublicationRateLimiterService } from '@taucad/api-redis';
 import { ProjectsController } from '#projects/projects.controller.js';
@@ -204,31 +203,12 @@ describe('ProjectsController', () => {
     expect(inserted).toEqual([]);
   });
 
-  it('should enforce the account ceiling while allowing existing owner retries at the limit', async () => {
-    owned = registeredProjectLimitPerOwner;
-    const registration = controller.register(projectId, {}, ownerId);
-    await expect(registration).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(registration).rejects.toMatchObject({
-      response: {
-        code: 'PROJECT_LIMIT_REACHED',
-        message: `This account has reached its limit of ${String(registeredProjectLimitPerOwner)} projects in the cloud.`,
-      },
-    });
-    expect(inserted).toEqual([]);
-    expect(countCondition).toBeDefined();
-    if (!countCondition) {
-      throw new Error('Missing account ceiling query');
-    }
-    expect(dialect.sqlToQuery(countCondition)).toMatchObject({
-      sql: '("project"."owner_id" = $1 and "project_deletion"."deleted_at" is null)',
-      params: [ownerId],
-    });
-    owned -= 1;
-    await expect(controller.register(projectId, {}, ownerId)).resolves.toEqual({ id: projectId });
-    owned = registeredProjectLimitPerOwner;
-    inserted = [];
-    await expect(controller.register(projectId, {}, ownerId)).resolves.toEqual({ id: projectId });
-    expect(inserted).toEqual([]);
+  it('should register a new project however many the account already owns', async () => {
+    owned = 10_000;
+    await expect(controller.register(projectId, { name: 'One more' }, ownerId)).resolves.toEqual({ id: projectId });
+    expect(inserted).toEqual([expect.objectContaining({ id: projectId, ownerId, name: 'One more' })]);
+    /* No project count is asked: the account holds as many projects as it likes. */
+    expect(countCondition).toBeUndefined();
   });
 
   it('should refuse an exhausted daily budget before entering the write transaction', async () => {

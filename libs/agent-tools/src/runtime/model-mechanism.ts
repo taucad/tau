@@ -80,7 +80,7 @@ const mechanismOfChunks = (chunks: GlbChunks): GlbMechanism => {
 };
 
 /**
- * Read the mechanism a GLB carries for the viewer's Kinematics pane.
+ * Read the mechanism a GLB carries for the viewer's Motion pane.
  *
  * Reads the JSON chunk and the topology payload's bytes only. The writer admitted the mechanism
  * against the delivered parts before writing it, so a mechanism present here is one the viewer loads.

@@ -11,6 +11,10 @@ import { useChatContext, useChatSelector } from '#hooks/use-chat.js';
 import { useProject } from '#hooks/use-project.js';
 import { useChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import { selectLiveLine } from '@taucad/chat-ui/utils/chat-live-line';
+import { selectMessageShows } from '#routes/w.$workspace.$project/chat-message-shows.js';
+import { chatBlockStackClassName } from '@taucad/chat-ui/components/chat-block-stack';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
+import { cn } from '@taucad/ui/utils/cn';
 import type { ChatActivityCue } from '@taucad/chat-ui/utils/chat-activity-cue';
 import type { LiveLinePlacement } from '@taucad/chat-ui/utils/chat-live-line';
 
@@ -21,6 +25,8 @@ export type ChatActivity = Readonly<{
   placement: LiveLinePlacement;
   /** The latest request's submission time, epoch milliseconds: the live line's time counts from it. */
   startedAt: number | undefined;
+  /** The latest message is an answer that draws its surface, so a standalone line continues that surface. */
+  isAnswerDrawn: boolean;
 }>;
 
 /**
@@ -44,6 +50,15 @@ export function useChatActivity(): ChatActivity {
   const request = useChatSelector((state) => state.messages.findLast((message) => message.role === messageRole.user));
   const sending = useChatSelector((state) => state.departingMessageId !== undefined);
   const queued = useChatSelector((state) => state.hostWait);
+  const isMobile = useIsMobile();
+  const isAnswerDrawn = useChatSelector((state) => {
+    const lastId = state.messageOrder.at(-1);
+    return (
+      lastId !== undefined &&
+      state.messagesById.get(lastId)?.role === messageRole.assistant &&
+      selectMessageShows(state, lastId, isMobile) !== 'nothing'
+    );
+  });
   const { cue, placement } = selectLiveLine({
     runState: run?.state,
     chatStatus,
@@ -53,18 +68,25 @@ export function useChatActivity(): ChatActivity {
     ...(displayed?.role === messageRole.assistant ? { answer: displayed } : {}),
     ...(promotedPart === undefined ? {} : { promotedPart }),
   });
-  return { cue, placement, startedAt: request?.metadata?.createdAt };
+  return { cue, placement, startedAt: request?.metadata?.createdAt, isAnswerDrawn };
 }
 
 /**
  * The latest turn's standalone live line: the only component that draws it. It stands at the turn's end whenever the
  * line is not merged into the streaming answer's trailing thought or tool row, so a message that draws nothing (only
  * `step-start` or an empty thought yet, a phone's hidden task list) never takes the line with it.
+ *
+ * It stands where the row that takes it over will stand, so the handoff moves nothing: in the answer's column (`mx-4`)
+ * and on the answer surface's 4 px of padding below it. Before the answer draws, it also takes the padding above, as
+ * the first block of the surface that answer will draw; after, that surface's own padding stands above it, and its last
+ * block and the line are the stack's 8 px apart.
  */
-export function ChatMessagePlanning({ className }: { readonly className?: string }): React.JSX.Element | undefined {
-  const { cue, placement, startedAt } = useChatActivity();
+export function ChatMessagePlanning(): React.JSX.Element | undefined {
+  const { cue, placement, startedAt, isAnswerDrawn } = useChatActivity();
   return cue && placement.at === 'tail' ? (
-    <ChatActivityStatus cue={cue} startedAt={startedAt} className={className} />
+    <div data-slot='chat-live-tail' className={cn('mx-4', chatBlockStackClassName, isAnswerDrawn ? 'pb-1' : 'py-1')}>
+      <ChatActivityStatus cue={cue} startedAt={startedAt} />
+    </div>
   ) : undefined;
 }
 

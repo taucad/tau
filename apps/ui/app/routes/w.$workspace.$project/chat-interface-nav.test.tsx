@@ -85,7 +85,7 @@ describe('All surfaces', () => {
         ]),
     );
     expect(groups).toEqual({
-      Design: ['Model tree', 'Kinematics', 'Print'],
+      Design: ['Model tree', 'Motion', 'Print'],
       Activity: ['History', 'Agents'],
       Project: ['Files', 'Editor', 'Export', 'Share', 'Details'],
       Diagnostics: ['Telemetry', 'Console'],

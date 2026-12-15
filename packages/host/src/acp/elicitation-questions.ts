@@ -317,8 +317,13 @@ export const askOfElicitation = (
   if (!Number.isFinite(wait) || wait < 0 || !Number.isFinite(context.now + wait)) {
     return undefined;
   }
-  /* A call id this build does not read leaves the ask without one; the card then finds its ask by content. */
-  const toolCallId = 'toolCallId' in request ? toolCallIdSchema.safeParse(request.toolCallId).data : undefined;
+  /* A call id this build does not read is declined, as an over-long id was before: the transcript card finds an ACP
+   * ask by its call id alone, so an ask recorded without the id it named would have no card. */
+  const suppliedCallId = 'toolCallId' in request ? stringOf(request.toolCallId) : undefined;
+  const toolCallId = suppliedCallId === undefined ? undefined : toolCallIdSchema.safeParse(suppliedCallId).data;
+  if (suppliedCallId !== undefined && toolCallId === undefined) {
+    return undefined;
+  }
   const result: ElicitationAsk = {
     dialect,
     fields,

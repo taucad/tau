@@ -337,7 +337,7 @@ describe('model component action menu (app adapter)', () => {
     expect(screen.queryByText('Reveal in model tree')).not.toBeInTheDocument();
   });
 
-  it('should reveal the joint that moves a part in the Kinematics pane only for parts in a mechanism link', async () => {
+  it('should reveal the joint that moves a part in the Motion pane only for parts in a mechanism link', async () => {
     const user = userEvent.setup();
     const node = createNode();
     const data = {
@@ -360,7 +360,7 @@ describe('model component action menu (app adapter)', () => {
       />,
     );
 
-    expect(screen.getByRole('menuitem', { name: 'Show kinematics' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: 'Show motion' })).toBeDisabled();
 
     const mechanism: GeometryComponentManifest['mechanism'] = {
       schemaVersion: 1,
@@ -391,11 +391,11 @@ describe('model component action menu (app adapter)', () => {
         onOpenChange={vi.fn()}
       />,
     );
-    await user.click(screen.getByRole('menuitem', { name: 'Show kinematics' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Show motion' }));
 
-    expect(mocks.openPanel).toHaveBeenCalledWith('kinematics');
+    expect(mocks.openPanel).toHaveBeenCalledWith('motion');
     expect(mocks.editorSend).toHaveBeenCalledWith({
-      type: 'revealModelComponentInKinematics',
+      type: 'revealModelComponentInMotion',
       entryPath: 'src/main.ts',
       unitId,
       componentId,

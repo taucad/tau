@@ -311,6 +311,13 @@ it('should refuse secret-bearing fields before writing a project record', () => 
   ).toBeUndefined();
 });
 
+it('should decline a request whose tool-call id is too long to record rather than record an ask no card can find', () => {
+  expect(askOfElicitation({ ...claudeRequest, toolCallId: 'x'.repeat(8193) }, context)).toBeUndefined();
+  expect(askOfElicitation({ ...claudeRequest, toolCallId: 'x'.repeat(8192) }, context)?.ask.callId).toBe(
+    'x'.repeat(8192),
+  );
+});
+
 it('should refuse a secret companion field even when its choice field is ordinary', () => {
   const { properties } = codexRequest.requestedSchema;
   expect(

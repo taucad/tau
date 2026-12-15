@@ -68,6 +68,7 @@ import type { ViewerStageStatus } from '@taucad/workbench-panes/shell/viewer-sta
 import { ExactMeasurementProvider } from '@taucad/viewer/graphics/three/react/exact-measurement';
 import type { ExactOccurrenceDistanceRequest } from '@taucad/viewer/graphics/three/react/exact-measurement';
 import { measureExactOccurrenceDistance } from '#workers/measurement-exact.client.js';
+import { defaultWorkbenchView } from '#lib/workbench-view.js';
 
 const emptyViewerPreviewSnapshot: ReadonlyMap<string, PartThumbnailState> = new Map();
 
@@ -103,7 +104,7 @@ function usePaneRuntimeView({
   const offered = evaluation?.success
     ? selectedId
       ? evaluation.views.find((view) => view.id === selectedId)
-      : evaluation.views[0]
+      : defaultWorkbenchView(evaluation.views)
     : undefined;
   const requestedId = selectedId ?? offered?.id;
   const content = interactiveViewContent({
@@ -901,7 +902,8 @@ const ViewerContent = memo(function ({
   const kernelId = useCadSelector(selectCadActiveKernelId, undefined);
   const savedView = viewRecords.get(viewId);
   const selectedKernelView = savedView?.selectedKernelView;
-  const offeredViewId = selectedKernelView ?? (evaluation?.success ? evaluation.views[0]?.id : undefined);
+  const offeredViewId =
+    selectedKernelView ?? (evaluation?.success ? defaultWorkbenchView(evaluation.views)?.id : undefined);
   const selectedState = savedView?.kernelViews?.find((state) => state.id === offeredViewId);
   // The options panel's live draft leads the saved record, so edits re-render as they happen.
   const liveOptions = useLiveViewOptions(viewId);

@@ -74,11 +74,11 @@ export const occtTessellationSchema = z.xor(
 export type OcctTessellation = z.output<typeof occtTessellationSchema>;
 
 /**
- * OCCT render options whose tessellation is a preset or explicit tolerances; previews default to `medium`.
+ * OCCT render options whose tessellation is a preset or explicit tolerances; previews default to `high`.
  * @public
  */
 export const occtQualityRenderOptionSchema = z.object({
-  tessellation: occtTessellationSchema.default('medium').describe('Tessellation quality for preview rendering'),
+  tessellation: occtTessellationSchema.default('high').describe('Tessellation quality for preview rendering'),
 });
 
 /**

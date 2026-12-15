@@ -501,7 +501,9 @@ export const replicadKernel = defineKernel({
   name: 'ReplicadKernel',
   // 1.5.0: native-handle snapshots are binary BRep. The version keys every cached entry, so text
   // snapshots from 1.4.0 stop matching and age out; there is nothing to migrate.
-  version: '1.6.0',
+  // 1.7.0: views default to the `high` tessellation preset; the version keys every cached entry, so meshes made at the
+  // old `medium` default stop matching and age out.
+  version: '1.7.0',
   optionsSchema: replicadOptionsSchema,
   views: {
     model: {

@@ -94,7 +94,7 @@ describe('PreviewWorkbenchLayout on a phone (Mobile UI Policy, Rule 14)', () => 
           .getAllByRole('button')
           .map((button) => button.textContent)
           .filter((label) => label !== ''),
-      ).toEqual(['Model tree', 'Kinematics', 'Files', 'Export', 'Details']);
+      ).toEqual(['Model tree', 'Motion', 'Files', 'Export', 'Details']);
     });
     expect(within(all).queryByRole('heading', { name: 'Views' })).toBeNull();
   });

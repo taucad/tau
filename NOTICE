@@ -128,3 +128,19 @@ libcascade / Open CASCADE Technology
 GeoSpec (`geospec`) and the `@taucad/picovoxel` adapter surface (the `tau-api-*`
 files beside the picovoxel corpus) are first-party Tau code under the
 Apache-2.0 grant above and carry no separate upstream attribution.
+
+-------------------------------------------------------------------------------
+
+SOURCE GRAMMARS — UPSTREAM ATTRIBUTION
+
+WebGPU Shading Language (WGSL) grammar (gpuweb/gpuweb)
+  This software includes material copied from or derived from WebGPU Shading
+  Language, https://www.w3.org/TR/WGSL/. Copyright © 2026 World Wide Web
+  Consortium. https://www.w3.org/copyright/software-license-2023/
+  https://github.com/gpuweb/gpuweb (wgsl/, revision e868a14cc11c)
+  `libs/grammars/src/wgsl` derives its Lezer grammar and tokenizer from the
+  specification's grammar, token lists and comment scanner, and copies its
+  code examples as a test corpus. The specification is licensed under the W3C
+  Software and Document License and its software under the GPU for the Web
+  3-Clause BSD License; both texts are in
+  `libs/grammars/src/wgsl/THIRD-PARTY-NOTICE.txt`.

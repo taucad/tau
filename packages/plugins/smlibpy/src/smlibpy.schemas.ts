@@ -23,7 +23,7 @@ export const smlibpyOptionsSchema = pythonKernelOptionsSchema({ supportModules }
 
 /**
  * SMLibPy display tessellation options: a quality preset derived from the shapes' bounding-box diagonal, or explicit
- * tolerances in millimetres and degrees, never both. Previews default to `medium`. @public
+ * tolerances in millimetres and degrees, never both. Previews default to `high`. @public
  */
 export const smlibpyRenderSchema = z.object({ tessellation: occtQualityRenderOptionSchema.shape.tessellation });
 

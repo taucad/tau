@@ -62,7 +62,7 @@ try {
 | `OcKernelError`                            | class     | the error kernels surface; `OcExceptionInstance`                                                                                             |
 | `wrapOcForExceptions`, `wrapOcWithTracing` | functions | exception translation and call tracing; `OcTracingConfig`, `OcTracingResult`, `OcTracingSummary`                                             |
 | `occtTessellationSchema`                   | schema    | a quality preset (`low` to `extra-high`) or explicit `{ linearTolerance?, angularTolerance? }`, never both; `OcctTessellation`               |
-| `occtQualityRenderOptionSchema`            | schema    | render options with that union, default `medium`; `occtQualityStlExportSchema` and `occtQualityGltfExportSchema` default to `high`           |
+| `occtQualityRenderOptionSchema`            | schema    | render options with that union, default `high`, as do `occtQualityStlExportSchema` and `occtQualityGltfExportSchema`                         |
 | `resolveOcctTessellation`                  | function  | a preset to absolute tolerances from the bounding-box diagonal; explicit tolerances pass through whole                                       |
 
 ## Environment

@@ -1,6 +1,6 @@
 import '#components/select.browser.css';
 import { useState } from 'react';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { commands, page, userEvent } from 'vitest/browser';
 import { ComboBoxResponsive } from '#components/combobox-responsive.js';
@@ -221,17 +221,21 @@ describe('ComboBoxResponsive sheet details at phone width', () => {
     );
   });
 
-  it('draws the open search’s Cancel as a capsule (Rule 3)', async () => {
+  it('draws the open search as a 44px capsule with a 44px X circle beside it (the shared header search)', async () => {
     render(<LongPicker onSelect={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Open' }));
     const dialog = await screen.findByRole('dialog');
     await settle(dialog);
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
 
-    const cancel = await screen.findByRole('button', { name: 'Cancel' });
-    const { height } = cancel.getBoundingClientRect();
-    expect(height).toBe(44);
-    expect(Number.parseFloat(getComputedStyle(cancel).borderTopLeftRadius)).toBeGreaterThanOrEqual(height / 2);
+    const close = await screen.findByRole('button', { name: 'Close search' });
+    const field = within(dialog).getByRole('combobox');
+    const closeBox = close.getBoundingClientRect();
+    expect(closeBox.height).toBe(44);
+    expect(closeBox.width).toBe(44);
+    expect(field.getBoundingClientRect().height).toBe(44);
+    expect(Number.parseFloat(getComputedStyle(field).borderTopLeftRadius)).toBeGreaterThanOrEqual(22);
+    expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull();
   });
 
   it('cross-fades a pushed view under reduced motion, with no slide (OP19)', async () => {

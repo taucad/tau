@@ -101,6 +101,15 @@ const loaders: Readonly<Record<HighlightLanguage, Loader>> = {
     const { usd } = await import('#usd/index.js');
     return usd();
   },
+  // WESL reads `.wgsl` and `.wesl` files alike, and a field model may import, so both ids parse WESL.
+  async wesl() {
+    const { wesl } = await import('#wgsl/index.js');
+    return wesl();
+  },
+  async wgsl() {
+    const { wesl } = await import('#wgsl/index.js');
+    return wesl();
+  },
   async yaml() {
     const { yaml } = await import('@codemirror/lang-yaml');
     return yaml();

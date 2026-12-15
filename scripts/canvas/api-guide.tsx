@@ -37,7 +37,7 @@ import { Textarea } from '@taucad/ui/components/textarea';
 export type Sketch = Readonly<{
   file: string;
   source: string;
-  language?: 'typescript' | 'tsx' | 'csharp' | 'python' | 'kcl' | 'openscad' | 'json';
+  language?: 'typescript' | 'tsx' | 'csharp' | 'python' | 'kcl' | 'openscad' | 'json' | 'wgsl';
 }>;
 
 /** Output of `check-design.mjs`, imported from `design/evidence.json`. */

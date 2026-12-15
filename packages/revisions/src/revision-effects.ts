@@ -3672,12 +3672,10 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       if (!isRegistrable(kind, error) || options.registerRemoteProject === undefined) {
         throw error;
       }
-      /* A refused registration is reported as the listing's own refusal, which says what the remote answered. */
-      try {
-        await options.registerRemoteProject(projectId);
-      } catch {
-        throw error;
-      }
+      /* A refused registration is reported as itself. The listing's `404` is
+       * the answer every unregistered project gets, so re-throwing it turned
+       * every refusal (a plan, a role, a sign-in) into "Project not found". */
+      await options.registerRemoteProject(projectId);
       return list();
     }
   };

@@ -124,7 +124,6 @@ vi.mock('#routes/w.$workspace.$project/chat-message-planning.js', () => ({
   ChatMessageFailedLiveLine: () => null,
 }));
 vi.mock('#routes/w.$workspace.$project/chat-revision-marker.js', () => ({ ChatRevisionMarker: () => null }));
-vi.mock('#routes/w.$workspace.$project/chat-turn-ending.js', () => ({ ChatTurnEnding: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-error.js', () => ({
   ChatError: () => null,
   ChatErrorAnnouncement: ({ children }: { readonly children: ReactNode }) => <div>{children}</div>,

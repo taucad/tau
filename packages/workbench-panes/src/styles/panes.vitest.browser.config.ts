@@ -16,7 +16,7 @@ export default defineConfig({
     reporters: testReporters('default'),
     retry: testRetry(),
     include: [
-      'src/kinematics/kinematics-pane.browser.test.tsx',
+      'src/motion/motion-pane.browser.test.tsx',
       'src/paneview/dockview-theme.browser.test.tsx',
       'src/paneview/paneview.browser.test.tsx',
     ],

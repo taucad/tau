@@ -55,13 +55,15 @@ export const markedGlb = (mark: number, size = 16): Uint8Array<ArrayBuffer> => {
 /**
  * Create the scripted runtime.
  *
- * @param options - The kernel the entries describe as, whether its render takes topology, and each render's outcome.
+ * @param options - The kernel the entries describe as, the views it offers, whether its render takes topology, and each
+ *   render's outcome.
  * @returns The runtime.
  */
 export const scriptedRuntime = (
   options: Readonly<{
     kernelId?: string;
     topology?: boolean;
+    views?: Extract<Evaluation, { success: true }>['views'];
     render?: (entryPath: string, count: number) => ScriptedRender;
   }> = {},
 ): ScriptedRuntime => {
@@ -142,7 +144,7 @@ export const scriptedRuntime = (
       evaluation = {
         id: `evaluation-${String(evaluations)}`,
         success: true,
-        views: [{ id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }],
+        views: [...(options.views ?? [{ id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }])],
         exports: [],
         transient,
         issues: [],

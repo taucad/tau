@@ -68,6 +68,9 @@ export type {
 
 export type { KernelPlugin } from '#plugins/plugin-types.js';
 export { createKernelError, createKernelSuccess } from '#kernels/kernel-helpers.js';
+// A kernel that offers a field view returns `createFieldRender(...)` from `render` (field contract v0).
+export { createFieldRender, fieldMimeType, fieldViewId } from '@taucad/field-core';
+export type { FieldRender } from '@taucad/field-core';
 export {
   bindKernelModuleCode,
   convertRawIssuesToKernelIssues,

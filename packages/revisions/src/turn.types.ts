@@ -1,6 +1,6 @@
 import type { RevisionId } from '#algorithms/index.js';
 import type { ChatName } from '#chat-name.js';
-import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId, LeasedRunName, TurnId } from '#revision-ids.types.js';
 /**
  * The attempt a turn event addresses, and the record its lease leaves on disk.
  *
@@ -13,12 +13,13 @@ import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
  *
  * A run id alone is ambiguous across attempts and a turn id alone across runs
  * (L7 F9), so the actor id, the lease record and a revision's provenance all
- * name the whole key. The chat and turn ids are kinds (`@taucad/project-core`); the run id is text, because its kind
- * is declared in `@taucad/agent-host/wire`, which this package cannot import.
+ * name the whole key. The chat and turn ids are kinds (`@taucad/project-core`). The run is a run name
+ * (`LeasedRunName`): a run id, or the legacy run id an earlier build admitted a run under (`req_…`), because a key
+ * also addresses a lease such a run left, which the agent host settles and acknowledges like any other.
  *
  * @public
  */
-export type TurnAttemptKey = Readonly<{ chatId: ChatId; turnId: TurnId; runId: string; attempt: number }>;
+export type TurnAttemptKey = Readonly<{ chatId: ChatId; turnId: TurnId; runId: LeasedRunName; attempt: number }>;
 
 /**
  * The attempt a lease record names (`TurnLease`): a {@link TurnAttemptKey} whose chat is read as the record names it, a
@@ -52,7 +53,11 @@ export type TurnCutOf = Readonly<{
  * @public
  */
 export type TurnLease = Readonly<{
-  runId: string;
+  /**
+   * The run, as the record names it: a run id, or the legacy run id an earlier build wrote (a `req_` run left by a
+   * crashed build from before run ids had their own prefix), which still holds its checkout.
+   */
+  runId: LeasedRunName;
   turnId: TurnId;
   /**
    * The chat, as the record names it: a chat id, or the legacy name an earlier build wrote (a run left by a crashed

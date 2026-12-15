@@ -54,7 +54,7 @@ import { generatedGitattributesContent, generatedGitattributesPath, tauRevisionP
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { diskKeepsExecutableBit, fileHeavyTimeout, removalRetries } from '#test/native-git-harness.js';
-import { exampleCheckoutId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 /** A clock stopped at `time`: these rows read only its `now()`. */
@@ -264,7 +264,9 @@ const project = async (
   const { checkout, counts, reset } = countingCheckout(tree, options);
   const port = createIsomorphicGitRevisionPort({
     filesystem: tree,
-    ...(options.linkedCheckouts === true ? { checkouts: { projectId: 'project-1', root: () => tree } } : {}),
+    ...(options.linkedCheckouts === true
+      ? { checkouts: { projectId: exampleProjectId('project-1'), root: () => tree } }
+      : {}),
   });
   return {
     tree,
@@ -276,7 +278,7 @@ const project = async (
       createRevisionActors({
         identity: testIdentity,
         port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         clock: clockAt(clockReading),
         filesystem: async () => checkout,
       }),
@@ -285,7 +287,7 @@ const project = async (
 
 const liveCheckout: Checkout = {
   id: exampleCheckoutId('live'),
-  projectId: 'project-1',
+  projectId: exampleProjectId('project-1'),
   root: '',
   kind: 'live',
   branch: revisionBranchName('main'),
@@ -436,9 +438,9 @@ describe('what a cut reads', () => {
     await context.tree.writeFile('main.ts', 'new!');
     context.reset();
 
-    await expect(run(actors.checkouts.removeCheckout, { projectId: 'project-1', id: linked.id })).rejects.toThrow(
-      /not in a revision yet/u,
-    );
+    await expect(
+      run(actors.checkouts.removeCheckout, { projectId: exampleProjectId('project-1'), id: linked.id }),
+    ).rejects.toThrow(/not in a revision yet/u);
     expect(context.counts.reads).toBeGreaterThan(0);
     expect(await context.tree.readFile('main.ts', 'utf8')).toBe('new!');
   }, 30_000);
@@ -1615,7 +1617,7 @@ describe('a cold open written from its listing (STO-25)', () => {
     const actors = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       clock: clockAt(clockReading),
       filesystem: async () => watched,
       onApplyingTree: (_place, _paths, bracket) => {

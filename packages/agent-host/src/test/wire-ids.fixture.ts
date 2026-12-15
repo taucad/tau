@@ -6,12 +6,12 @@
 
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
-import { commandIdSchema, modelAttemptIdSchema, placementRequestIdSchema, runIdSchema } from '#wire/ids.js';
+import { commandIdSchema, modelAttemptIdSchema, placementRequestIdSchema } from '#wire/ids.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
-import type { CommandId, ModelAttemptId, PlacementRequestId, RunId } from '#wire/ids.js';
+import type { CommandId, ModelAttemptId, PlacementRequestId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
-import { messageIdSchema, toolCallIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
-import type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
+import { messageIdSchema, runIdSchema, toolCallIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { MessageId, RunId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
 
 /** A short, stable tag for a seed too long to keep whole. */
 const tagOf = (seed: string): string => {

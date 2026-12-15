@@ -23,12 +23,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import type { RevisionIdentity, RevisionUserActor, RevisionVia } from '@taucad/revisions';
+import type { LeasedRunName } from '@taucad/project-core/chat-history-id';
 import { z } from 'zod';
 
 import { defaultConfigDirectory } from '#credential-store.js';
 
 /** What a mint asks the resolver: the run holding the cut, if any, and what asked for it. @public */
-export type HostRevisionActorInput = Readonly<{ runId: string | undefined; trigger: string }>;
+export type HostRevisionActorInput = Readonly<{ runId: LeasedRunName | undefined; trigger: string }>;
 
 /** The resolver every mint of a project is authored by: it always names someone (blueprint B1, I1). @public */
 export type HostRevisionActorResolver = (input: HostRevisionActorInput) => RevisionIdentity;
@@ -144,7 +145,7 @@ export const daemonRevisionVia = (): RevisionVia =>
  * @param runId - The run holding the cut, if any.
  * @returns The actor of that cut.
  */
-export const actorFor = (person: RevisionUserActor, runId: string | undefined): RevisionIdentity =>
+export const actorFor = (person: RevisionUserActor, runId: LeasedRunName | undefined): RevisionIdentity =>
   runId === undefined ? person : { kind: 'agent', id: 'agent', runId, onBehalfOf: person };
 
 /**

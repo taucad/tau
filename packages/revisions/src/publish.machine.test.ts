@@ -56,6 +56,7 @@ import { StepClock } from '@taucad/xstate-testing/clock';
 import { createFakeParent } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
+import { exampleProjectId } from '#test/example-ids.js';
 
 /* V2, on the older revision; the remote holds its tag object `tag-v2` (B6). */
 const tagV2: RevisionTag = {
@@ -133,7 +134,7 @@ const startPushing = (overrides: Partial<PublishActors> = {}): Started =>
     {
       value: 'pushing',
       context: {
-        projectId: 'p1',
+        projectId: exampleProjectId('p1'),
         branch: 'main',
         tags: [tagV2],
         revisionId: revisionId('rev-2'),
@@ -215,7 +216,7 @@ const start = (
     { inspect: guard.inspect },
   );
   parent.start();
-  const input = { projectId: 'p1', parentRef: parent };
+  const input = { projectId: exampleProjectId('p1'), parentRef: parent };
   const actor =
     from === undefined
       ? createActor(provided, { clock, input, inspect: guard.inspect })
@@ -292,7 +293,7 @@ describe('publishMachine', () => {
     expect(calls[0]?.input).toStrictEqual({ name: 'Lid fit', revisionId: 'rev-2' });
     expect(calls[1]?.input).toStrictEqual({ branch: 'main', tag: 'v3', expected: 'rev-1', expectedTag: undefined });
     expect(calls[2]?.input).toStrictEqual({
-      projectId: 'p1',
+      projectId: exampleProjectId('p1'),
       projectName: 'Bracket',
       tag: 'v3',
       revisionId: 'rev-2',
@@ -401,7 +402,7 @@ describe('publishMachine', () => {
       createPublication: pending(),
     };
     const actor = createActor(publishMachine.provide({ actors }), {
-      input: { projectId: 'p1' },
+      input: { projectId: exampleProjectId('p1') },
       clock: new StepClock(),
       inspect: guardActors().inspect,
     });
@@ -653,7 +654,7 @@ describe('publishMachine', () => {
     await settle();
 
     expect(calls.find((call) => call.name === 'createPublication')?.input).toStrictEqual({
-      projectId: 'p1',
+      projectId: exampleProjectId('p1'),
       projectName: 'Bracket',
       tag: 'v3',
       revisionId: 'rev-2',
@@ -798,7 +799,7 @@ describe('publishMachine', () => {
   it('15: starts headlessly, keeps a serializable context and exports one machine', () => {
     const guard = guardActors();
     const actor = createActor(publishMachine, {
-      input: { projectId: 'p1' },
+      input: { projectId: exampleProjectId('p1') },
       clock: new StepClock(),
       inspect: guard.inspect,
     });
@@ -862,7 +863,7 @@ describe('publishMachine', () => {
     /* A root to push for it, or `pushing` never waits and `publishing` is unreachable. */
     const parent = createFakeParent();
     const options = {
-      input: { projectId: 'p1', parentRef: parent.ref },
+      input: { projectId: exampleProjectId('p1'), parentRef: parent.ref },
       /* Effect outcomes reach the states behind each invoke; they are not public. */
       events: [
         ...publicEvents,

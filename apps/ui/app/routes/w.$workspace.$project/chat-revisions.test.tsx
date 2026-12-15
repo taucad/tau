@@ -37,6 +37,7 @@ import { treeIdSchema } from '@taucad/project-core/checkout-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
 import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 const projectSnapshot = { context: { project: { syncChats: true } } };
 const projectRef = {
@@ -291,18 +292,18 @@ describe('Revisions pane', () => {
     ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       headRevisionId: revisionId('rev-4'),
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: 'rev-4',
           checkoutId: testCheckoutId('live'),
           checkoutRoot: '/projects/p',
           leaseChatIds: [],
         },
         {
-          name: 'bracket-fillet',
+          name: revisionBranchName('bracket-fillet'),
           head: 'rev-3',
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
@@ -333,17 +334,17 @@ describe('Revisions pane', () => {
   it('asks for a decision on a conflicted branch head, naming the line (HQ1, HQ2)', async () => {
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: undefined,
           checkoutId: testCheckoutId('live'),
           checkoutRoot: '/projects/p',
           leaseChatIds: [],
         },
         {
-          name: 'bracket-fillet',
+          name: revisionBranchName('bracket-fillet'),
           head: 'rev-c',
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
@@ -386,17 +387,17 @@ describe('Revisions pane', () => {
     const user = userEvent.setup();
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: undefined,
           checkoutId: testCheckoutId('live'),
           checkoutRoot: '/projects/p',
           leaseChatIds: [],
         },
         {
-          name: 'bracket-fillet',
+          name: revisionBranchName('bracket-fillet'),
           head: 'rev-c',
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
@@ -434,17 +435,17 @@ describe('Revisions pane', () => {
     const user = userEvent.setup();
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: undefined,
           checkoutId: testCheckoutId('live'),
           checkoutRoot: '/projects/p',
           leaseChatIds: [],
         },
         {
-          name: 'bracket-fillet',
+          name: revisionBranchName('bracket-fillet'),
           head: 'rev-c',
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
@@ -479,17 +480,17 @@ describe('Revisions pane', () => {
     const user = userEvent.setup();
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: undefined,
           checkoutId: testCheckoutId('live'),
           checkoutRoot: '/projects/p',
           leaseChatIds: [],
         },
         {
-          name: 'bracket-fillet',
+          name: revisionBranchName('bracket-fillet'),
           head: 'rev-c',
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
@@ -562,17 +563,17 @@ describe('Revisions pane', () => {
     const user = userEvent.setup();
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: undefined,
           checkoutId: testCheckoutId('live'),
           checkoutRoot: '/projects/p',
           leaseChatIds: [],
         },
         {
-          name: 'bracket-fillet',
+          name: revisionBranchName('bracket-fillet'),
           head: 'rev-c',
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
@@ -646,17 +647,17 @@ describe('Revisions pane', () => {
     const user = userEvent.setup();
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: undefined,
           checkoutId: testCheckoutId('live'),
           checkoutRoot: '/projects/p',
           leaseChatIds: [],
         },
         {
-          name: 'bracket-fillet',
+          name: revisionBranchName('bracket-fillet'),
           head: undefined,
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
@@ -677,17 +678,17 @@ describe('Revisions pane', () => {
     const user = userEvent.setup();
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: undefined,
           checkoutId: testCheckoutId('live'),
           checkoutRoot: '/projects/p',
           leaseChatIds: [],
         },
         {
-          name: 'bracket-fillet',
+          name: revisionBranchName('bracket-fillet'),
           head: undefined,
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
@@ -713,7 +714,7 @@ describe('Revisions pane', () => {
     revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       headRevisionId: revisionId('rev-1'),
     };
 
@@ -734,17 +735,17 @@ describe('Revisions pane', () => {
     const user = userEvent.setup();
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: undefined,
           checkoutId: testCheckoutId('live'),
           checkoutRoot: '/projects/p',
           leaseChatIds: [],
         },
         {
-          name: 'bracket-fillet',
+          name: revisionBranchName('bracket-fillet'),
           head: undefined,
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
@@ -773,7 +774,7 @@ describe('Revisions pane', () => {
     revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-4'), revisionNumber: 4 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       headRevisionId: revisionId('rev-4'),
       dirty: true,
     };
@@ -803,7 +804,7 @@ describe('Revisions pane', () => {
     ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       headRevisionId: revisionId('rev-5'),
       /* This device's restore minted the head, so the machine holds its undo target. */
       restore: { ...revisionStatusHarness.status.restore, undoable: true },
@@ -826,7 +827,7 @@ describe('Revisions pane', () => {
     revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-1'), revisionNumber: 1 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       headRevisionId: revisionId('rev-1'),
     };
 
@@ -846,18 +847,18 @@ describe('Revisions pane', () => {
     revisionStatusHarness.rows = [row({ revisionId: revisionId('rev-4'), revisionNumber: 4 })];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       headRevisionId: revisionId('rev-4'),
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: 'rev-4',
           checkoutId: testCheckoutId('live'),
           checkoutRoot: '/projects/p',
           leaseChatIds: [],
         },
         {
-          name: 'bracket-fillet',
+          name: revisionBranchName('bracket-fillet'),
           head: undefined,
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
@@ -880,13 +881,13 @@ describe('Revisions pane closeout', () => {
   it('offers a resolution surface for a conflict on the only branch (C35)', async () => {
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       /* A sync divergence records its conflict on the *same* branch
        * (`sync.machine.ts` `conflictRef = refs/heads/${branch}`), so a
        * one-branch project announced *Needs resolution* with nowhere to go. */
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: 'rev-c',
           checkoutId: testCheckoutId('live'),
           checkoutRoot: '/projects/p',
@@ -1057,11 +1058,11 @@ describe('History over a long line (B2)', () => {
     revisionStatusHarness.rows = long;
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       headRevisionId: revisionId('rev-120'),
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: 'rev-120',
           checkoutId: testCheckoutId('live'),
           checkoutRoot: '/projects/p',
@@ -1235,10 +1236,11 @@ describe('History lanes past the first page (D2)', () => {
     };
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      line: { kind: 'branch', name: 'main' },
+      line: { kind: 'branch', name: revisionBranchName('main') },
       headRevisionId: revisionId('rev-70'),
       branches: revisionStatusHarness.graph.branches.map((branch) => ({
         ...branch,
+        name: revisionBranchName(branch.name),
         checkoutId: testCheckoutId(branch.name),
         checkoutRoot: `/checkouts/${branch.name}`,
         leaseChatIds: [],
@@ -1374,7 +1376,10 @@ describe('Revisions pane vocabulary and History', () => {
     expect(card).toHaveAttribute('aria-busy', 'true');
 
     now.mockReturnValue(1200);
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, line: { kind: 'branch', name: 'main' } };
+    revisionStatusHarness.status = {
+      ...revisionStatusHarness.status,
+      line: { kind: 'branch', name: revisionBranchName('main') },
+    };
     rerender(<RevisionsPanelBody />);
 
     await waitFor(() => {
@@ -1495,7 +1500,7 @@ describe('Revisions pane vocabulary and History', () => {
         sync: { ...revisionStatusHarness.status.sync, state: 'queued', online: false, pendingCount: 1 },
         branches: [
           {
-            name: 'main',
+            name: revisionBranchName('main'),
             head: 'rev-3',
             checkoutId: testCheckoutId('live'),
             checkoutRoot: '/projects/p',
@@ -1909,21 +1914,21 @@ describe('History header (C2)', () => {
       headRevisionId: revisionId('rev-4'),
       branches: [
         {
-          name: 'main',
+          name: revisionBranchName('main'),
           head: 'rev-4',
           checkoutId: testCheckoutId('live'),
           checkoutRoot: '/projects/p',
           leaseChatIds: [],
         },
         {
-          name: 'enclosure-v2',
+          name: revisionBranchName('enclosure-v2'),
           head: 'rev-4',
           checkoutId: testCheckoutId('co-2'),
           checkoutRoot: '/checkouts/co-2',
           leaseChatIds: [],
         },
         {
-          name: 'conflicts/main/device-2',
+          name: revisionBranchName('conflicts/main/device-2'),
           head: 'merge-1',
           checkoutId: undefined,
           checkoutRoot: undefined,

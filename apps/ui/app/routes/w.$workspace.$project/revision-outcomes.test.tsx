@@ -7,7 +7,7 @@
  * silent on browser and desktop alike. The pin is the notice.
  */
 
-import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render } from '@testing-library/react';
@@ -127,7 +127,7 @@ describe('RevisionOutcomes', () => {
     publish({
       type: 'turn.failed',
       turnId: testTurnId('turn-1'),
-      runId: 'run-1',
+      runId: testRunId('run-1'),
       chatId: testChatId('chat-1'),
       checkoutId: testCheckoutId('live'),
       reason: 'The turn ended before it recorded anything.',
@@ -155,7 +155,7 @@ describe('RevisionOutcomes', () => {
       const event: WorkerRevisionEvent = {
         type: 'turn.failed',
         turnId: testTurnId('turn-stopped'),
-        runId: 'run-stopped',
+        runId: testRunId('run-stopped'),
         chatId: testChatId('chat-1'),
         checkoutId: testCheckoutId('live'),
         reason: 'The turn ended before it recorded a revision.',
@@ -168,7 +168,7 @@ describe('RevisionOutcomes', () => {
           return stoppedByPerson;
         }),
       ).toBe(silent);
-      expect(asked).toEqual(code === 'TURN_RELEASED' ? ['chat-1:run-stopped'] : []);
+      expect(asked).toEqual(code === 'TURN_RELEASED' ? [`chat-1:${testRunId('run-stopped')}`] : []);
     },
   );
 
@@ -178,7 +178,7 @@ describe('RevisionOutcomes', () => {
     publish({
       type: 'turn.failed',
       turnId: testTurnId('turn-stopped'),
-      runId: 'run-stopped',
+      runId: testRunId('run-stopped'),
       chatId: testChatId('chat-1'),
       checkoutId: testCheckoutId('live'),
       reason: 'The turn ended before it recorded a revision.',
@@ -194,7 +194,7 @@ describe('RevisionOutcomes', () => {
     const released: WorkerRevisionEvent = {
       type: 'turn.failed',
       turnId: testTurnId('turn-stopped'),
-      runId: 'run-stopped',
+      runId: testRunId('run-stopped'),
       chatId: testChatId('chat-1'),
       checkoutId: testCheckoutId('live'),
       reason: 'The turn ended before it recorded a revision.',
@@ -263,7 +263,7 @@ describe('RevisionOutcomes', () => {
     publish({
       type: 'turn.failed',
       turnId: testTurnId('turn-4'),
-      runId: 'run-4',
+      runId: testRunId('run-4'),
       chatId: testChatId('chat-1'),
       checkoutId: testCheckoutId('live'),
       reason: 'The checkout could not record its earlier edits before the turn.',
@@ -292,7 +292,7 @@ describe('RevisionOutcomes', () => {
     publish({
       type: 'turn.conflicted',
       turnId: testTurnId('turn-2'),
-      runId: 'run-2',
+      runId: testRunId('run-2'),
       chatId: testChatId('chat-1'),
       checkoutId: testCheckoutId('live'),
     });
@@ -311,14 +311,14 @@ describe('RevisionOutcomes', () => {
     publish({
       type: 'turn.finalized',
       turnId: testTurnId('turn-3'),
-      runId: 'run-3',
+      runId: testRunId('run-3'),
       chatId: testChatId('chat-1'),
       projectId: 'p',
       checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-1'),
       changedPaths: [],
       trigger: 'turn',
-      runIds: ['run-3'],
+      runIds: [testRunId('run-3')],
     });
 
     expect(errors).toEqual([]);

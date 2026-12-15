@@ -28,6 +28,7 @@ import type { RevisionWhere } from '#routes/w.$workspace.$project/revision-vocab
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
 import { testChatId } from '#services/agent-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 let focusedChatId: string | undefined = 'chat-1';
 let panelState: { mobileActiveTab?: string } = {};
@@ -131,14 +132,14 @@ const onBranch = (): void => {
   revisionStatusHarness.status = status({
     branches: [
       {
-        name: 'main',
+        name: revisionBranchName('main'),
         head: undefined,
         checkoutId: testCheckoutId('live'),
         checkoutRoot: '/projects/p',
         leaseChatIds: [],
       },
       {
-        name: 'planetary-carrier',
+        name: revisionBranchName('planetary-carrier'),
         head: undefined,
         checkoutId: testCheckoutId('co-2'),
         checkoutRoot: '/checkouts/co-2',
@@ -427,7 +428,9 @@ describe('MobileProjectTopBar', () => {
     {
       name: 'a non-default branch',
       setup: () => {
-        revisionStatusHarness.status = status({ line: { kind: 'branch', name: 'planetary-carrier' } });
+        revisionStatusHarness.status = status({
+          line: { kind: 'branch', name: revisionBranchName('planetary-carrier') },
+        });
       },
       words: 'on planetary-carrier',
     },

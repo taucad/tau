@@ -185,7 +185,7 @@ type EntryProvenance = Readonly<{
   /** `undefined` for a commit Tau did not write: nothing stands in for the identity it lacks. */
   identity:
     | ProvenancePerson
-    | Readonly<{ kind: 'agent'; id: string; runId: string; onBehalfOf: ProvenancePerson }>
+    | Readonly<{ kind: 'agent'; id: string; runId?: string; onBehalfOf: ProvenancePerson }>
     | undefined;
   capture: RecordedProvenance['capture'];
   via: RecordedProvenance['via'];
@@ -220,7 +220,12 @@ const identityOf = (actor: RecordedProvenance['actor']): EntryProvenance['identi
   if (actor.kind === 'user') {
     return personOf(actor);
   }
-  return { kind: 'agent', id: actor.id, runId: actor.runId, onBehalfOf: personOf(actor.onBehalfOf) };
+  return {
+    kind: 'agent',
+    id: actor.id,
+    ...(actor.runId === undefined ? {} : { runId: actor.runId }),
+    onBehalfOf: personOf(actor.onBehalfOf),
+  };
 };
 
 /**
@@ -319,7 +324,7 @@ const provenanceLines = (provenance: EntryProvenance | undefined): readonly stri
         ? notRecorded
         : identity.kind === 'user'
           ? personWords(identity)
-          : `agent ${identity.id} run ${identity.runId} for ${personWords(identity.onBehalfOf)}`,
+          : `agent ${identity.id}${identity.runId === undefined ? '' : ` run ${identity.runId}`} for ${personWords(identity.onBehalfOf)}`,
     ],
     ['capture', provenance.capture ?? notRecorded],
     ['via', provenance.via ?? notRecorded],

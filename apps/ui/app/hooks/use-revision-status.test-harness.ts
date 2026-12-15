@@ -27,13 +27,14 @@ import type {
   WorkerRevisionEvent,
 } from '@taucad/revisions-ui/types/revision-worker-protocol';
 import type { ProjectAccessRole } from '#hooks/use-cloud-projects.js';
-import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { testCheckoutId, testProjectId } from '#services/revision-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 const emptyStatus = (): RevisionStatusProjection => ({
-  projectId: 'p',
+  projectId: testProjectId('p'),
   checkoutId: testCheckoutId('live'),
   checkoutRoot: '/projects/p',
-  line: { kind: 'branch', name: 'main' },
+  line: { kind: 'branch', name: revisionBranchName('main') },
   registrySettled: true,
   projectDirty: false,
   dirty: false,
@@ -62,7 +63,7 @@ const emptyStatus = (): RevisionStatusProjection => ({
   },
   branches: [
     {
-      name: 'main',
+      name: revisionBranchName('main'),
       head: undefined,
       checkoutId: testCheckoutId('live'),
       checkoutRoot: '/projects/p',

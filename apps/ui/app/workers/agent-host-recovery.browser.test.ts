@@ -18,6 +18,7 @@ import type { BrowserProjectHost } from '#workers/agent-host.impl.js';
 import { disposeOpfsProject, opfsProject, opfsProvider } from '#workers/test/agent-host-resident.fixture.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
 import { testChatId, testCommandId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
+import { testProjectId } from '#services/revision-ids.fixture.js';
 import { generateCommandId } from '@taucad/agent-host/wire';
 
 afterEach(disposeOpfsProject);
@@ -26,6 +27,8 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
   'should recover %s interruption with the same attempt and no repeated model invocation',
   async (lost) => {
     const options = await opfsProject(`lost-${lost}`);
+    /* The revision root's project: one per case, as each case has its own storage. */
+    const revisionsProject = testProjectId(`lost${lost}`);
     const mounts = new MountTable();
     mounts.mount('/', rootedProvider(opfsProvider(), options.projectStorage.providerBasePath), {
       class: 'authored',
@@ -41,13 +44,13 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
     const root = filesystem.createRootedFileSystem('/');
     const revisions = createIsomorphicGitRevisionPort({
       filesystem: root,
-      checkouts: { projectId: options.authority.projectId, root: () => root },
+      checkouts: { projectId: revisionsProject, root: () => root },
     });
     await revisions.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     let tree = createProjectRevisionsActor({
       port: revisions,
       identity: { via: 'browser', resolve: () => ({ kind: 'user', id: 'usr_test' }) },
-      projectId: options.authority.projectId,
+      projectId: revisionsProject,
       filesystem: () => root,
     });
     tree.actor.start();
@@ -69,7 +72,7 @@ it.each(['admit', 'complete', 'acknowledge', 'bridges', 'active', 'restart', 're
         tree = createProjectRevisionsActor({
           port: revisions,
           identity: { via: 'browser', resolve: () => ({ kind: 'user', id: 'usr_test' }) },
-          projectId: options.authority.projectId,
+          projectId: revisionsProject,
           filesystem: () => root,
         });
         tree.actor.start();

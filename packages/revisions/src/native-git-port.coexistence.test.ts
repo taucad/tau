@@ -29,6 +29,7 @@ import type { RevisionPort } from '#revision-port.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
 import { revisionBranchName } from '#revision-authority.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 const author = { name: 'Tau', email: 'tau@example.com' };
 const roots: string[] = [];
@@ -80,7 +81,7 @@ const repository = async (files: Record<string, string>): Promise<Repository> =>
   const root = await mkdtemp(join(tmpdir(), 'tau-coexist-'));
   roots.push(root);
   const path = join(root, 'project');
-  const checkouts = { projectId: 'coexist', directory: join(root, 'checkouts') };
+  const checkouts = { projectId: exampleProjectId('coexist'), directory: join(root, 'checkouts') };
   spawnSync('mkdir', ['-p', path]);
   const port = createNativeGitRevisionPort({ repositoryPath: path, checkouts });
   await port.init({ author });

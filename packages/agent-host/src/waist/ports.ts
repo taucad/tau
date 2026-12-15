@@ -17,7 +17,7 @@ import type {
 import type { GatewayTurnLabels, InvocationResolution } from '#wire/gateway.js';
 import type { ModelAttemptId, PlacementRequestId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
-import type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
+import type { LeasedRunName, MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
 
 /** W1: ordered, durable event-log port owned by the active host. @public */
 export type DurableEventLog = EventLogAppender;
@@ -539,19 +539,23 @@ export type HostRunSnapshot = HostRun & {
   readonly failure?: HostRunFailure | undefined;
 };
 
-/** One attempt of one agent run against one checkout (I9, D15). `turnId` is the user message id. @public */
-export type TurnAttemptKey = Readonly<{ chatId: ChatId; turnId: TurnId; runId: string; attempt: number }>;
+/**
+ * One attempt of one agent run against one checkout (I9, D15). `turnId` is the user message id. The run is a run name: a
+ * run id, or the legacy run id a run an earlier build admitted carries (`req_…`), whose lease still settles. @public
+ */
+export type TurnAttemptKey = Readonly<{ chatId: ChatId; turnId: TurnId; runId: LeasedRunName; attempt: number }>;
 
 /**
  * An attempt key as the placement answers it. The placement stores the key in its lease records and `@taucad/revisions`
- * parses their chat and turn ids, but a placement across a channel answers them as text, so the chat and turn ids here
- * are text: a consumer reads them against the attempt it asked about, or parses them and leaves the one lease that does
- * not parse.
+ * parses their chat, turn and run ids, but a placement across a channel answers them as text, so they are text here: a
+ * consumer reads them against the attempt it asked about, or parses them and leaves the one lease that does not parse.
  *
  * @public
  */
 export type PlacedAttemptKey = {
-  readonly [Field in keyof TurnAttemptKey]: Field extends 'chatId' | 'turnId' ? string : TurnAttemptKey[Field];
+  readonly [Field in keyof TurnAttemptKey]: Field extends 'chatId' | 'turnId' | 'runId'
+    ? string
+    : TurnAttemptKey[Field];
 };
 
 /** What every verb that addresses one attempt takes: the request id every answer echoes (D14), and the key. @public */

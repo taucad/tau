@@ -24,7 +24,8 @@ import { errorCategoryTitles, httpStatusToCategory } from '@taucad/chat/utils';
 import { errorCategory } from '@taucad/types/constants';
 import type { TurnConflictedEvent, TurnFailedEvent, TurnFinalizedEvent } from '@taucad/revisions/revision-effects';
 import { isRecord } from '@taucad/utils/schema';
-import { turnIdOf } from '@taucad/project-core/chat-history-id';
+import { parseLeasedRunName, turnIdOf } from '@taucad/project-core/chat-history-id';
+import type { LeasedRunName } from '@taucad/project-core/chat-history-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
@@ -816,6 +817,21 @@ const settledCheckoutId = (checkoutId: string | undefined): CheckoutId | undefin
   return parsed.data;
 };
 
+/*
+ * The runs a settlement names, as the log recorded them: a run id, or the legacy run id an earlier build admitted a
+ * run under. A run no build wrote is dropped from the list, with a warning.
+ */
+const settledRunIds = (runIds: readonly string[]): LeasedRunName[] => {
+  const runs = runIds.flatMap((runId) => {
+    const run = parseLeasedRunName(runId);
+    return run === undefined ? [] : [run];
+  });
+  if (runs.length !== runIds.length) {
+    console.warn('[chat] A settled turn names a lease run this build does not read; it is dropped from the turn.');
+  }
+  return runs;
+};
+
 /** One host-attested turn outcome. @public */
 export type ProjectedTurnSettlement = TurnConflictedEvent | TurnFailedEvent | TurnFinalizedEvent;
 
@@ -833,6 +849,15 @@ export type ProjectedTurnSettlement = TurnConflictedEvent | TurnFailedEvent | Tu
  * @public
  */
 export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSettlement | undefined => {
+  if (event.type !== 'turn.finalized' && event.type !== 'turn.conflicted' && event.type !== 'turn.failed') {
+    return undefined;
+  }
+  /* The turn's own run is the settlement's key: a run no build wrote names no turn this build can show. */
+  const runId = parseLeasedRunName(event.runId);
+  if (runId === undefined) {
+    console.warn('[chat] A settled turn names a run this build does not read; it is not shown.');
+    return undefined;
+  }
   switch (event.type) {
     case 'turn.finalized': {
       /* A stored checkout, revision or tree id that is not one drops only that field: the card still shows the settled turn. */
@@ -852,7 +877,7 @@ export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSe
       return {
         type: 'turn.finalized',
         turnId: event.turnId,
-        runId: event.runId,
+        runId,
         chatId: event.chatId,
         projectId: event.projectId,
         checkoutId: checkout?.success === true ? checkout.data : undefined,
@@ -861,14 +886,14 @@ export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSe
         changedPaths: event.changedPaths,
         ...(tree?.success === true ? { treeId: tree.data } : {}),
         trigger: 'turn',
-        runIds: event.runIds,
+        runIds: settledRunIds(event.runIds),
       };
     }
     case 'turn.conflicted': {
       return {
         type: 'turn.conflicted',
         turnId: event.turnId,
-        runId: event.runId,
+        runId,
         chatId: event.chatId,
         checkoutId: settledCheckoutId(event.checkoutId),
       };
@@ -877,7 +902,7 @@ export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSe
       return {
         type: 'turn.failed',
         turnId: event.turnId,
-        runId: event.runId,
+        runId,
         chatId: event.chatId,
         checkoutId: settledCheckoutId(event.checkoutId),
         reason: event.reason,

@@ -57,6 +57,10 @@ describe('branded-id-field', () => {
         { code: 'z.object({ chatIds: ids.chatIdsSchema.nonempty() })', name: "a non-empty member kind's array schema" },
         { code: 'z.object({ chatIds: chatIdSchema.array().nonempty().max(8) })', name: 'a bounded kind array' },
         {
+          code: 'z.object({ runId: z.union([runIdSchema, legacyRunIdSchema]).optional() })',
+          name: 'a union of kinds',
+        },
+        {
           code: "z.object({ mode: z.union([z.literal('a'), z.literal('b')]), paneId: z.union([z.literal('a'), z.enum(more)]) })",
           name: 'a union of closed sets',
         },
@@ -235,6 +239,11 @@ describe('branded-id-field', () => {
           code: "z.object({ rId: z.union([z.string(), z.literal('x')]), sId: z.literal('a').or(z.string()), tId: z.templateLiteral(['p_', z.string()]) })",
           errors: [{ messageId: 'inlineId' }, { messageId: 'inlineId' }, { messageId: 'inlineId' }],
           name: 'open unions and template literals are not closed sets',
+        },
+        {
+          code: 'z.object({ runId: z.union([runIdSchema, z.string()]) })',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'a union of a kind and open text',
         },
         {
           code: "import { z } from 'zod'; const envelope = { runId: nonEmptyString }; const nonEmptyString = z.string().min(1);",

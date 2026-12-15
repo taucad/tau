@@ -34,6 +34,7 @@ import type { ChatId } from '@taucad/project-core/chat-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { RevisionStatusProjection } from '@taucad/revisions';
+import { trunkBranchName } from '@taucad/revisions';
 import { selectChatBranch } from '#machines/chat-session.machine.js';
 import type { ChatSessionActorRef } from '#machines/chat-session.machine.js';
 import type { ChatError } from '@taucad/types';
@@ -268,7 +269,7 @@ export const selectProjectedChatStatus = (
           ? undefined
           : selectRunFailure(projection, run.runId)
         : refusalReason(turnRefusal),
-    branch: branch === 'main' ? undefined : branch,
+    branch: branch === trunkBranchName ? undefined : branch,
     dirty: revisions?.dirty ?? false,
   };
 };

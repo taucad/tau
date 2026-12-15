@@ -53,10 +53,10 @@ import { createApplyTreeEffects } from '@taucad/revisions/apply-tree';
 import type { Checkout } from '@taucad/revisions';
 import { projectManifestSchemaUrl, serializeProjectManifest } from '@taucad/types';
 import type { ChangeEvent } from '@taucad/types';
-import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { testCheckoutId, testProjectId } from '#services/revision-ids.fixture.js';
 import { revisionBranchName } from '@taucad/revisions';
 
-const projectId = 'alpha';
+const projectId = testProjectId('alpha');
 const root = `/projects/${projectId}`;
 const fileCount = 2000;
 /** Four facts a replaced file: past the bridge window's 10,000-fact bound. */

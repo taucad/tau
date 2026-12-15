@@ -59,12 +59,13 @@ const pinnedLinkedCheckout = (status: RevisionStatusProjection): string | undefi
  * so the pin returns whether or not the Revisions pane is open.
  */
 export function useRevisionPinMemory(): void {
-  const { routeKey } = useProject();
+  const { routeKey, cloudProjectId } = useProject();
   const status = useRevisionStatus();
   const { pinTo } = useRevisionCommands();
   /* The project whose remembered pin was already offered, so it is offered once per load. */
   const restoredFor = useRef<string | undefined>(undefined);
-  const isCurrent = status !== undefined && status.projectId === routeKey && status.registrySettled;
+  /* The status names the project the copy holds, never the copy's route key: a minted copy's key is its own (ID3). */
+  const isCurrent = status !== undefined && status.projectId === cloudProjectId && status.registrySettled;
   const pinned = isCurrent ? pinnedLinkedCheckout(status) : undefined;
   const selected = isCurrent ? status.checkoutId : undefined;
   const listedIds = isCurrent

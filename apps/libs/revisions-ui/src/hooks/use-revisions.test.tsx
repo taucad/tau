@@ -5,6 +5,7 @@ import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
+import { revisionBranchName } from '@taucad/revisions';
 import type { RevisionGraph, RevisionRow, RevisionStatusProjection } from '@taucad/revisions';
 import { createRevisionHistoryHooks, revisionPageSize } from '#hooks/use-revisions.js';
 import type { RevisionAuthorship, RevisionHistoryServices, RevisionSettlementStore } from '#hooks/use-revisions.js';
@@ -54,10 +55,10 @@ const state = {
 const cloud: { projectId: ProjectId | undefined } = { projectId: cloudProject };
 
 const emptyStatus: RevisionStatusProjection = {
-  projectId: 'p',
+  projectId: cloudProject,
   checkoutId: checkoutIdSchema.parse('live'),
   checkoutRoot: '/projects/p',
-  line: { kind: 'branch', name: 'main' },
+  line: { kind: 'branch', name: revisionBranchName('main') },
   registrySettled: true,
   projectDirty: false,
   dirty: false,
@@ -94,7 +95,7 @@ const emptyStatus: RevisionStatusProjection = {
 };
 
 const branchAt = (name: string, head: string | undefined): RevisionStatusProjection['branches'][number] => ({
-  name,
+  name: revisionBranchName(name),
   head,
   checkoutId: checkoutIdSchema.parse(name),
   checkoutRoot: `/projects/${name}`,

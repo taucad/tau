@@ -121,19 +121,26 @@ import type {
   BranchCheckActorInput,
   BranchCheckActorOutput,
   BranchFailureCode,
+  BranchMergeActorInput,
   BranchMergeActorOutput,
+  BranchRenameActorInput,
   BranchRenameActorOutput,
 } from '#branch.machine.js';
 import type {
+  AddCheckoutActorInput,
   AddCheckoutActorOutput,
+  ListCheckoutsActorInput,
   CheckoutsActors,
   ListCheckoutsActorOutput,
   RemoveCheckoutActorInput,
+  CheckoutsRetireLeaseInput,
 } from '#checkouts.machine.js';
 import { chatProjectionConcurrency, settleBounded } from '#chat-projection-pool.js';
 import { chatIdOfRef, chatRefName, chatRefPrefix, projectChats } from '#chat-ref.js';
 import { chatIdsOfNames, parseChatName } from '#chat-name.js';
 import type { ChatName } from '#chat-name.js';
+import { parseLeasedRunName, turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { ChatId, CheckoutId, LeasedRunName, ProjectId, TurnId } from '#revision-ids.types.js';
 import { LfsQuotaError } from '#lfs-client.js';
 import {
   cleanLargeObjects,
@@ -153,6 +160,7 @@ import type {
   PublishPushActorInput,
   PublishPushActorOutput,
   PublishTagActorInput,
+  PublishVersionsActorInput,
   PublishVersionsActorOutput,
 } from '#publish.machine.js';
 import type { PublishPublicationActorInput, PublishPublicationActorOutput } from '#publish.types.js';
@@ -162,6 +170,7 @@ import type {
   RemoteAuthorizeActorInput,
   RemoteInitialSyncActorInput,
   RemoteInitialSyncActorOutput,
+  RemoteReadActorInput,
   RemoteReadActorOutput,
   RemoteReadStorageActorInput,
   RemoteValidateActorInput,
@@ -216,6 +225,7 @@ import type {
   SyncPushActorInput,
   SyncPushActorOutput,
   SyncReadPendingActorInput,
+  SyncReadRemoteActorInput,
   SyncReadRemoteActorOutput,
   SyncRemoteMovesActorInput,
   SyncWritePendingActorInput,
@@ -292,10 +302,8 @@ import {
   serializeCompareRecord,
 } from '#compare-record.js';
 import type { CompareObservation, CompareReading, CompareRecord } from '#compare-record.js';
-import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
-import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
 
 /**
  * What a capture asks of the head it inherits modes from: each path's mode and whether the head tracks it.
@@ -365,8 +373,12 @@ export type TurnFinalizedEvent = Readonly<{
   type: 'turn.finalized';
   /** The client's own stable user-message id for the turn. */
   turnId: TurnId;
-  runId: string;
+  runId: LeasedRunName;
   chatId: ChatId;
+  /*
+   * Text, not a `ProjectId`: a Node host writes this event into the chat's durable log, where an earlier build's
+   * record keeps the project as that build named it, and nothing reads it back (OQ-B6).
+   */
   projectId: string;
   checkoutId: CheckoutId | undefined;
   /** Absent when the turn changed nothing, so nothing was minted (I5). */
@@ -378,14 +390,14 @@ export type TurnFinalizedEvent = Readonly<{
   treeId?: TreeId;
   trigger: 'turn';
   /** Every lease on the checkout when the turn was placed (AC9). */
-  runIds: readonly string[];
+  runIds: readonly LeasedRunName[];
 }>;
 
 /** A turn whose writes could not be merged into the checkout it ran on. @public */
 export type TurnConflictedEvent = Readonly<{
   type: 'turn.conflicted';
   turnId: TurnId;
-  runId: string;
+  runId: LeasedRunName;
   chatId: ChatId;
   checkoutId: CheckoutId | undefined;
 }>;
@@ -394,7 +406,7 @@ export type TurnConflictedEvent = Readonly<{
 export type TurnFailedEvent = Readonly<{
   type: 'turn.failed';
   turnId: TurnId;
-  runId: string;
+  runId: LeasedRunName;
   chatId: ChatId;
   checkoutId: CheckoutId | undefined;
   /** The diagnostic a console reads. Never shown to a person (Rule 1, E5). */
@@ -471,7 +483,7 @@ export const writePublishTag = async (
  */
 export const describeTurnSettlement = async (
   port: RevisionPort,
-  projectId: string,
+  projectId: ProjectId,
   settlement: TurnSettlement,
 ): Promise<TurnFinalizedEvent> => {
   const record =
@@ -519,7 +531,7 @@ export const describeTurnRelease = (
   event: Readonly<{
     turnId: TurnId;
     chatId: ChatId;
-    runId: string;
+    runId: LeasedRunName;
     checkoutId: CheckoutId | undefined;
     outcome: TurnOutcome;
     reason?: string;
@@ -723,14 +735,14 @@ export type TurnStore = Readonly<{
    * Make this root the holder of the run's record before it adopts it (RM-R14): `held` while another root's liveness
    * mark is held, and nothing changes. A missing record, or one this root holds, is `free`.
    */
-  claim: (runId: string) => Promise<'free' | 'held'>;
+  claim: (runId: LeasedRunName) => Promise<'free' | 'held'>;
   /**
    * Delete the record naming this attempt, for an acknowledge with no actor (TS-R5): `held` while another root's mark
    * is held, `absent` when no record names the attempt. A record written before W5 names every attempt of its run.
    */
   retire: (key: TurnAttemptKey) => Promise<'retired' | 'absent' | 'held'>;
   /** Resolves once the root that holds the run's record has stopped; at once when none does. */
-  holderReleased: (runId: string, signal: AbortSignal) => Promise<void>;
+  holderReleased: (runId: LeasedRunName, signal: AbortSignal) => Promise<void>;
   /**
    * The branch a checkout id derives from, when this device knows that branch (XD4). A chat record synced from another
    * device can name a linked checkout this device never opened; its branch is the portable fact. `unborn` when the
@@ -992,19 +1004,24 @@ const nonEmptyString = (value: unknown): value is string => typeof value === 'st
  * id, or a turn that is not a turn id makes the record malformed, like any other field: the listing refuses rather
  * than reading the checkout as free (I7). The chat is read as an earlier build wrote it (`parseChatName`): before ID2c
  * a chat was named by any single path segment, and a lease a crashed run left under such a name still holds its
- * checkout. Only a chat that is no path segment at all is malformed.
+ * checkout. Only a chat that is no path segment at all is malformed. The run is read the same way
+ * (`parseLeasedRunName`): before R6 a run was named by any 1 to 94 printable ASCII characters (`req_…` as the agent
+ * host minted it), and a lease a crashed run left under such a name still holds, lists and releases its checkout. Only
+ * a run that is no run name at all is malformed.
  */
 const parseLeaseIds = (
-  stored: Readonly<{ headRevisionId: unknown; checkoutId: unknown; chatId: unknown; turnId: unknown }>,
-): Pick<TurnLease, 'checkoutId' | 'chatId' | 'turnId' | 'headRevisionId'> | undefined => {
+  stored: Readonly<{ headRevisionId: unknown; checkoutId: unknown; chatId: unknown; turnId: unknown; runId: unknown }>,
+): Pick<TurnLease, 'checkoutId' | 'chatId' | 'turnId' | 'headRevisionId' | 'runId'> | undefined => {
   const head = stored.headRevisionId === undefined ? undefined : revisionIdSchema.safeParse(stored.headRevisionId);
   const checkout = checkoutIdSchema.safeParse(stored.checkoutId);
   const chat = parseChatName(stored.chatId);
   const turn = turnIdSchema.safeParse(stored.turnId);
-  if (head?.success === false || !checkout.success || chat === undefined || !turn.success) {
+  const run = parseLeasedRunName(stored.runId);
+  if (head?.success === false || !checkout.success || chat === undefined || !turn.success || run === undefined) {
     return undefined;
   }
   return {
+    runId: run,
     checkoutId: checkout.data,
     chatId: chat,
     turnId: turn.data,
@@ -1046,7 +1063,7 @@ const parseLeaseRecord = (name: string, text: string): TurnLease | undefined => 
   ) {
     return undefined;
   }
-  const ids = parseLeaseIds({ headRevisionId, checkoutId, chatId, turnId });
+  const ids = parseLeaseIds({ headRevisionId, checkoutId, chatId, turnId, runId });
   if (ids === undefined) {
     return undefined;
   }
@@ -1060,7 +1077,7 @@ const parseLeaseRecord = (name: string, text: string): TurnLease | undefined => 
     executions = Object.freeze(valid);
   }
   return Object.freeze({
-    runId,
+    runId: ids.runId,
     turnId: ids.turnId,
     chatId: ids.chatId,
     checkoutId: ids.checkoutId,
@@ -4046,7 +4063,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     }
   };
 
-  const leasePathOf = (runId: string): string => `${leaseDirectory}/${encodeURIComponent(runId)}.json`;
+  const leasePathOf = (runId: LeasedRunName): string => `${leaseDirectory}/${encodeURIComponent(runId)}.json`;
 
   /* The project's own root: `.tau/runs` is a records row inside the project. */
   const recordsFileSystem = async (opening: 'question' | 'background' = 'question'): Promise<RevisionFileSystem> => {
@@ -4759,7 +4776,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     return leases.filter((lease): lease is TurnLease => lease !== undefined);
   };
 
-  const leaseOf = async (runId: string): Promise<TurnLease | undefined> => {
+  const leaseOf = async (runId: LeasedRunName): Promise<TurnLease | undefined> => {
     const leases = await readLeases();
     return leases.find((lease) => lease.runId === runId);
   };
@@ -4784,7 +4801,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    */
   const knownExecutions = new Map<string, readonly string[]>();
   /* Call only inside the run's record section. Failure to delete is not successful retirement. */
-  const dropLease = async (runId: string): Promise<void> => {
+  const dropLease = async (runId: LeasedRunName): Promise<void> => {
     refuseHeldExecutions(await leaseOf(runId));
     const records = await recordsFileSystem();
     if (await records.exists(leasePathOf(runId))) {
@@ -4849,7 +4866,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       ? !heldMarks.has(name)
       : locks.request(name, { ifAvailable: true }, (lock) => lock !== null);
   };
-  const inRecordSection = async <T>(runId: string, operation: () => Promise<T>): Promise<T> => {
+  const inRecordSection = async <T>(runId: LeasedRunName, operation: () => Promise<T>): Promise<T> => {
     const name = `tau:revisions-lease:${routeKey}:${runId}`;
     return recordSections.queueFor(name, async () => {
       const locks = lockManager();
@@ -5316,7 +5333,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    */
   const provenanceOf = (
     trigger: CheckoutCutTrigger,
-    leaseIds: readonly string[],
+    leaseIds: readonly LeasedRunName[],
     about: Readonly<{ turn?: TurnCutOf | undefined; restoredFrom?: RevisionId | undefined }> = {},
   ): RevisionProvenance => {
     const { turn, restoredFrom } = about;
@@ -6702,7 +6719,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     },
 
     checkouts: {
-      listCheckouts: fromAuthorityPromise<ListCheckoutsActorOutput, Readonly<{ projectId: string }>>(async () => {
+      listCheckouts: fromAuthorityPromise<ListCheckoutsActorOutput, ListCheckoutsActorInput>(async () => {
         await ensureStore();
         const leases = await readLeases();
         const places = await listPlaces();
@@ -6715,10 +6732,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         };
       }),
 
-      addCheckout: fromAuthorityPromise<
-        AddCheckoutActorOutput,
-        Readonly<{ projectId: string; branch: string; from: string }>
-      >(async ({ input }) => {
+      addCheckout: fromAuthorityPromise<AddCheckoutActorOutput, AddCheckoutActorInput>(async ({ input }) => {
         refuseReservedName(input.branch);
         /* Opening a branch that exists proposes no name: one git made is opened whatever `git branch` would make. */
         const named = branchNameOf(input.branch);
@@ -6774,13 +6788,14 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
       }),
 
       /* A turn's retirement names its attempt and is checked like the turn's own; a run-only one drops the record. */
-      retireLease: fromAuthorityPromise<void, Readonly<{ projectId: string; runId: string; key?: TurnAttemptKey }>>(
-        async ({ input }) => {
-          await (input.key === undefined
-            ? inRecordSection(input.runId, async () => dropLease(input.runId))
-            : retireAttempt(input.key));
-        },
-      ),
+      retireLease: fromAuthorityPromise<void, CheckoutsRetireLeaseInput>(async ({ input }) => {
+        const { runId, key } = input;
+        if (key !== undefined) {
+          await retireAttempt(key);
+        } else if (runId !== undefined) {
+          await inRecordSection(runId, async () => dropLease(runId));
+        }
+      }),
     },
 
     /*
@@ -6870,10 +6885,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
        * touches neither `<current>` nor its checkout (A22, AC14). The conflict
        * terms travel in `jj:trees`, so the graph alone says what collided.
        */
-      merge: fromAuthorityPromise<
-        BranchMergeActorOutput,
-        Readonly<{ projectId: string; branch: string; into: string }>
-      >(async ({ input }) => {
+      merge: fromAuthorityPromise<BranchMergeActorOutput, BranchMergeActorInput>(async ({ input }) => {
         /* The moved checkout is named so its actor re-heads at once; the registry is re-read on `branchMerged`. */
         const outcome = await mergeBranches({ ...input, undone: 'refuse' });
         if (outcome.status === 'conflicted') {
@@ -6897,10 +6909,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
        * record are its branch's, and a remote keeps the old name because no
        * push removes a ref (rule 19). Renamed anyway, the checkout sat on a
        * branch with no revision and the remote held both names. */
-      rename: fromAuthorityPromise<
-        BranchRenameActorOutput,
-        Readonly<{ projectId: string; branch: string; name: string }>
-      >(async ({ input }) => {
+      rename: fromAuthorityPromise<BranchRenameActorOutput, BranchRenameActorInput>(async ({ input }) => {
         refuseReservedName(input.name);
         const name = proposedBranchNameOf(input.name);
         const branch = branchNameOf(input.branch);
@@ -7191,7 +7200,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     remote: {
       /* Git's own remotes list is the record (D29). One remote is exposed; the
        * list can hold several and a later program can show them (A23). */
-      readRemote: fromAuthorityPromise<RemoteReadActorOutput, Readonly<{ projectId: string }>>(async () => {
+      readRemote: fromAuthorityPromise<RemoteReadActorOutput, RemoteReadActorInput>(async () => {
         await ensureStore();
         const [remote] = await port.listRemotes();
         return { remote };
@@ -7450,28 +7459,26 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
     publish: {
       /* The versions a project already has, the revision about to get one, and
        * the leases for the push, the tag's by its `v<number>` name. */
-      listVersions: fromAuthorityPromise<PublishVersionsActorOutput, Readonly<{ projectId: string; branch: string }>>(
-        async ({ input }) => {
-          await ensureStore();
-          const remote = await publishRemote();
-          const [tags, head, expected, advertised] = await Promise.all([
-            port.listTags(),
-            port.readRef(input.branch),
-            port.readRef(remoteTrackingRef(remote, `refs/heads/${input.branch}`)),
-            /* The tag leases (P38). A remote that cannot be reached answers
+      listVersions: fromAuthorityPromise<PublishVersionsActorOutput, PublishVersionsActorInput>(async ({ input }) => {
+        await ensureStore();
+        const remote = await publishRemote();
+        const [tags, head, expected, advertised] = await Promise.all([
+          port.listTags(),
+          port.readRef(input.branch),
+          port.readRef(remoteTrackingRef(remote, `refs/heads/${input.branch}`)),
+          /* The tag leases (P38). A remote that cannot be reached answers
                nothing, which leases "must not exist" — a re-publish is then
                refused with a sentence rather than forced over whatever is
                there. */
-            port.listRemoteRefs(remote).catch(() => []),
-          ]);
-          const remoteTags = Object.fromEntries(
-            advertised
-              .filter((ref) => ref.name.startsWith('refs/tags/'))
-              .map((ref) => [ref.name.slice('refs/tags/'.length), String(ref.head)]),
-          );
-          return { tags, revisionId: head, expected, remoteTags };
-        },
-      ),
+          port.listRemoteRefs(remote).catch(() => []),
+        ]);
+        const remoteTags = Object.fromEntries(
+          advertised
+            .filter((ref) => ref.name.startsWith('refs/tags/'))
+            .map((ref) => [ref.name.slice('refs/tags/'.length), String(ref.head)]),
+        );
+        return { tags, revisionId: head, expected, remoteTags };
+      }),
 
       /* W6's tag members, on a revision that already exists. */
       createTag: fromAuthorityPromise<RevisionTag, PublishTagActorInput>(async ({ input }) => {
@@ -7543,7 +7550,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
 
       /* Git's own remotes list again — reading a record twice is not a second
        * model, and `remote.machine` does not announce a *rehydrated* remote. */
-      readRemote: fromAuthorityPromise<SyncReadRemoteActorOutput, Readonly<{ projectId: string }>>(async () => {
+      readRemote: fromAuthorityPromise<SyncReadRemoteActorOutput, SyncReadRemoteActorInput>(async () => {
         await ensureStore();
         const [[remote], head] = await Promise.all([port.listRemotes(), port.readHead()]);
         return {
@@ -8163,12 +8170,20 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
         }
         const branches = [...reported]
           .filter(([name]) => !isHostLocalRef(name))
-          .map(([name, head]) => ({
-            name: name.slice('refs/heads/'.length),
-            head,
-            /* Every listed branch has a local ref by now; this is what *Remote only* may claim (D93). */
-            onRemote: advertisedBranches.has(name as `refs/heads/${string}`),
-          }));
+          .flatMap(([name, head]) => {
+            /* A ref git made names a branch git made; one that names none is not listed (ID3). */
+            const branch = revisionBranchNameSchema.safeParse(name.slice('refs/heads/'.length));
+            return branch.success
+              ? [
+                  {
+                    name: branch.data,
+                    head,
+                    /* Every listed branch has a local ref by now; this is what *Remote only* may claim (D93). */
+                    onRemote: advertisedBranches.has(name as `refs/heads/${string}`),
+                  },
+                ]
+              : [];
+          });
         /* The lease is keyed by the ref this host would *offer*, not by the
          * remote-tracking ref it landed in (P18). */
         const leases = Object.fromEntries(advertised.map((entry) => [entry.name, String(entry.head)]));

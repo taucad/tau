@@ -12,7 +12,7 @@ import type { FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
-import { exampleCheckoutId, exampleTreeId } from '#test/example-ids.js';
+import { exampleCheckoutId, exampleProjectId, exampleTreeId } from '#test/example-ids.js';
 
 /*
  * Path table — `branch.machine` (S47).
@@ -85,7 +85,7 @@ const start = (): Harness => {
       },
     }),
     {
-      input: { projectId: 'project-1', currentBranch: 'main', parentRef: parent.ref },
+      input: { projectId: exampleProjectId('project-1'), currentBranch: 'main', parentRef: parent.ref },
       clock,
       inspect: guard.inspect,
     },
@@ -131,7 +131,7 @@ describe('branchMachine', () => {
     await flush();
 
     expect(promises.inputsFor('checkBranch')).toEqual([
-      { projectId: 'project-1', operation: 'switch', branch: 'bracket-fillet', into: 'main' },
+      { projectId: exampleProjectId('project-1'), operation: 'switch', branch: 'bracket-fillet', into: 'main' },
     ]);
     expect(parent.events).toContainEqual({
       type: 'cut',
@@ -143,7 +143,7 @@ describe('branchMachine', () => {
     answerSwitchCut(actor, 'nothingToSave');
     await flush();
     expect(promises.inputsFor('applySwitch')).toEqual([
-      { projectId: 'project-1', branch: 'bracket-fillet', checkoutId: undefined },
+      { projectId: exampleProjectId('project-1'), branch: 'bracket-fillet', checkoutId: undefined },
     ]);
     expect(types(emitted)).toEqual(['checkoutChanged', 'toast.branch']);
     expect(parent.events).toContainEqual({
@@ -193,7 +193,7 @@ describe('branchMachine', () => {
     await flush();
 
     expect(promises.inputsFor('applySwitch')).toEqual([
-      { projectId: 'project-1', branch: 'bracket-fillet', checkoutId: 'live' },
+      { projectId: exampleProjectId('project-1'), branch: 'bracket-fillet', checkoutId: 'live' },
     ]);
     expect(emitted.at(-1)).toEqual({
       type: 'toast.branch',
@@ -754,7 +754,9 @@ describe('branchMachine', () => {
     actor.send({ type: 'merge', requestId: 'req-1', branch: 'bracket-fillet' });
     await flush();
 
-    expect(promises.inputsFor('merge')).toEqual([{ projectId: 'project-1', branch: 'bracket-fillet', into: 'main' }]);
+    expect(promises.inputsFor('merge')).toEqual([
+      { projectId: exampleProjectId('project-1'), branch: 'bracket-fillet', into: 'main' },
+    ]);
     expect(emitted).toEqual([
       { type: 'branchMerged', branch: 'bracket-fillet', into: 'main', revisionId: 'rev-13' },
       { type: 'toast.branch', requestId: 'req-1', operation: 'merge', branch: 'bracket-fillet' },
@@ -900,7 +902,7 @@ describe('branchMachine', () => {
     await flush();
 
     expect(promises.inputsFor('rename')).toEqual([
-      { projectId: 'project-1', branch: 'bracket-fillet', name: 'bracket-fillet-r3' },
+      { projectId: exampleProjectId('project-1'), branch: 'bracket-fillet', name: 'bracket-fillet-r3' },
     ]);
     expect(emitted).toEqual([
       { type: 'toast.branch', requestId: 'req-1', operation: 'rename', branch: 'bracket-fillet-r3' },
@@ -938,7 +940,7 @@ describe('branchMachine', () => {
     await flush();
 
     expect(promises.inputsFor('merge')).toEqual([
-      { projectId: 'project-1', branch: 'bracket-fillet', into: 'release' },
+      { projectId: exampleProjectId('project-1'), branch: 'bracket-fillet', into: 'release' },
     ]);
     actor.stop();
   });
@@ -952,7 +954,7 @@ describe('branchMachine', () => {
     actor.send({ type: 'create', requestId: 'req-3', name: 'enclosure-v3' });
 
     expect(promises.inputsFor('checkBranch')).toEqual([
-      { projectId: 'project-1', operation: 'switch', branch: 'bracket-fillet', into: 'main' },
+      { projectId: exampleProjectId('project-1'), operation: 'switch', branch: 'bracket-fillet', into: 'main' },
     ]);
     expect(emitted).toEqual([
       {
@@ -993,7 +995,7 @@ describe('branchMachine', () => {
     const parent = createFakeParent();
     const guard = guardActors();
     const actor = createActor(branchMachine, {
-      input: { projectId: 'project-1', parentRef: parent.ref },
+      input: { projectId: exampleProjectId('project-1'), parentRef: parent.ref },
       clock: new StepClock(),
       inspect: guard.inspect,
     });
@@ -1099,7 +1101,7 @@ describe('branchMachine', () => {
       { type: 'casLost', checkoutId: exampleCheckoutId('checkout-live'), trigger: 'switch', requestId: 'req-1/cut' },
     ];
     const options = {
-      input: { projectId: 'project-1', currentBranch: 'main', parentRef: parent.ref },
+      input: { projectId: exampleProjectId('project-1'), currentBranch: 'main', parentRef: parent.ref },
       events: [...publicEvents, ...outcomes],
       limit: 20_000,
       /* The verb and its base pick the `applying` branch, so the projection keeps both. */

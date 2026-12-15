@@ -37,7 +37,7 @@ import type { TurnAnnouncement, TurnFailureCode } from '#turn.machine.js';
 import type { LeasedAttemptKey, TurnAttemptKey } from '#turn.types.js';
 import type { RevisionId } from '#algorithms/index.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
-import type { ChatId, CheckoutId, TurnId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId, LeasedRunName, TurnId } from '#revision-ids.types.js';
 
 type Attempted<Row> = Row & Readonly<{ attempt: number }>;
 type SettlementRow =
@@ -205,7 +205,7 @@ export type TurnAdmissionTiming = Readonly<{
   requestId: string;
   chatId: ChatId;
   turnId: TurnId;
-  runId: string;
+  runId: LeasedRunName;
   attempt: number;
   /** How the admission was answered; `failed` when it threw. */
   status: 'applied' | 'replayed' | 'refused' | 'failed';
@@ -318,7 +318,7 @@ type Revocable = Readonly<{
 
 type ToolEntry<Tools> = Readonly<{ placement: Omit<Placement<Tools>, 'tools'>; tools: Tools; revocable: Revocable }>;
 
-const attemptIdOf = (key: Pick<TurnAttemptKey, 'runId' | 'attempt'>): string => `${key.runId}/${String(key.attempt)}`;
+const attemptIdOf = (key: Pick<LeasedAttemptKey, 'runId' | 'attempt'>): string => `${key.runId}/${String(key.attempt)}`;
 
 const toolPortRevoked = (): Error =>
   Object.assign(new Error('This turn has ended, so its files can no longer be changed. Nothing was written.'), {

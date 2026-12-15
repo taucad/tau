@@ -18,7 +18,7 @@ const conflict = (revisionId: string, branch: string | undefined): RevisionStatu
 
 /** A host's frame, ids as text, the way JSON carries them. */
 const frame = (over: Partial<RevisionStatusFrame> = {}): RevisionStatusFrame => ({
-  projectId: 'p',
+  projectId: 'proj_p00000000000000000001',
   checkoutId: 'live',
   checkoutRoot: '/projects/p',
   line: { kind: 'branch', name: 'main' },
@@ -95,6 +95,12 @@ describe('parseRevisionStatusFrame (ID3)', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('refuses a frame whose project is not a project id, as no projection at all', () => {
+    expect(() => parseRevisionStatusFrame(frame({ projectId: 'p' }))).toThrow(
+      expect.objectContaining({ code: 'INVALID_REVISION_RESPONSE' }),
+    );
+  });
+
   it('sets aside each refused id on its own, with a warning, and keeps every other field and row', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const good = frame();
@@ -116,6 +122,22 @@ describe('parseRevisionStatusFrame (ID3)', () => {
     ]);
     expect(parsed.conflicts.map((conflict) => conflict.revisionId)).toStrictEqual([head]);
     expect(warn).toHaveBeenCalledTimes(4);
+  });
+
+  it('reads a line that names no branch as unknown, and sets aside a row that names none, with a warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const good = frame();
+    const parsed = parseRevisionStatusFrame(
+      frame({
+        line: { kind: 'branch', name: 'a b' },
+        branches: [good.branches[0]!, { ...good.branches[1]!, name: 'not..one' }],
+      }),
+    );
+
+    expect(parsed.line).toStrictEqual({ kind: 'unknown' });
+    expect(parsed.branches.map((branch) => branch.name)).toStrictEqual(['main']);
+    expect(parsed.headRevisionId).toBe(head);
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 
   it('sets aside a version whose revision is not a revision id, with a warning, and keeps the others', () => {

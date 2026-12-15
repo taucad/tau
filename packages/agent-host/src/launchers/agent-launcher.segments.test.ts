@@ -45,7 +45,8 @@ import {
   testToolCallId,
   testTurnId,
 } from '#test/wire-ids.fixture.js';
-import type { CommandId, RunId } from '#wire/ids.js';
+import type { CommandId } from '#wire/ids.js';
+import type { RunId } from '@taucad/project-core/chat-history-id';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };

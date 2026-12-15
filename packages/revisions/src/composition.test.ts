@@ -43,7 +43,14 @@ import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from
 import type { FakeCallbackActors, FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { fileHeavyTimeout, gitToolchainOnPath, removalRetries } from '#test/native-git-harness.js';
 import { testIdentity, testPerson } from '#test/identity.js';
-import { exampleChatId, exampleCheckoutId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
+import {
+  exampleChatId,
+  exampleCheckoutId,
+  exampleProjectId,
+  exampleRunId,
+  exampleTreeId,
+  exampleTurnId,
+} from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 /** Let every queued microtask and the actors' promise handlers run. */
@@ -55,7 +62,7 @@ const flush = async (): Promise<void> => {
 
 const live: CheckoutRecord = {
   id: exampleCheckoutId('checkout-live'),
-  projectId: 'project-1',
+  projectId: exampleProjectId('project-1'),
   root: '/projects/project-1',
   kind: 'live',
   branch: revisionBranchName('main'),
@@ -164,7 +171,7 @@ const startTree = (options: Readonly<{ scheduler?: boolean }> = {}): Tree => {
             { publish: publishMachine, sync: syncMachine }),
       },
     }),
-    { clock, input: { projectId: 'project-1', liveCheckoutId: exampleCheckoutId('checkout-live') } },
+    { clock, input: { projectId: exampleProjectId('project-1'), liveCheckoutId: exampleCheckoutId('checkout-live') } },
   );
   const emitted = recordEmitted(actor);
   actor.start();
@@ -182,7 +189,7 @@ const openRegistry = async (tree: Tree, checkouts: readonly CheckoutRecord[] = [
 const keyOf = (turnId: string, chatId = 'chat-1', runId = 'run-1'): TurnAttemptKey => ({
   chatId: exampleChatId(chatId),
   turnId: exampleTurnId(turnId),
-  runId,
+  runId: exampleRunId(runId),
   attempt: 0,
 });
 
@@ -261,8 +268,8 @@ describe('revision machine composition (S48 Node set)', () => {
     await leaseTurn(tree, {
       turnId: exampleTurnId('turn-1'),
       chatId: exampleChatId('chat-1'),
-      runId: 'run-1',
-      leaseIds: ['run-1'],
+      runId: exampleRunId('run-1'),
+      leaseIds: [exampleRunId('run-1')],
     });
     await completeTurn(tree, 'turn-1');
     await mint(tree, 'rev-2');
@@ -316,16 +323,16 @@ describe('revision machine composition (S48 Node set)', () => {
     await leaseTurn(tree, {
       turnId: exampleTurnId('turn-1'),
       chatId: exampleChatId('chat-1'),
-      runId: 'run-1',
-      leaseIds: ['run-1'],
+      runId: exampleRunId('run-1'),
+      leaseIds: [exampleRunId('run-1')],
     });
     await leaseTurn(tree, {
       turnId: exampleTurnId('turn-2'),
       chatId: exampleChatId('chat-2'),
-      runId: 'run-2',
-      leaseIds: ['run-1', 'run-2'],
+      runId: exampleRunId('run-2'),
+      leaseIds: [exampleRunId('run-1'), exampleRunId('run-2')],
     });
-    await completeTurn(tree, 'turn-2', keyOf('turn-2', 'chat-2', 'run-2'));
+    await completeTurn(tree, 'turn-2', keyOf('turn-2', 'chat-2', exampleRunId('run-2')));
     await mint(tree, 'rev-2');
     await flush();
 
@@ -334,8 +341,8 @@ describe('revision machine composition (S48 Node set)', () => {
     expect(tree.promises.inputsFor('writeRevision')).toEqual([
       expect.objectContaining({
         checkoutId: 'checkout-live',
-        turn: { key: keyOf('turn-2', 'chat-2', 'run-2'), turnCut: 'result' },
-        leaseIds: ['run-1', 'run-2'],
+        turn: { key: keyOf('turn-2', 'chat-2', exampleRunId('run-2')), turnCut: 'result' },
+        leaseIds: [exampleRunId('run-1'), exampleRunId('run-2')],
       }),
     ]);
     expect(tree.promises.inputsFor('addCheckout')).toEqual([]);
@@ -350,8 +357,8 @@ describe('revision machine composition (S48 Node set)', () => {
     await leaseTurn(tree, {
       turnId: exampleTurnId('turn-1'),
       chatId: exampleChatId('chat-1'),
-      runId: 'run-1',
-      leaseIds: ['run-1'],
+      runId: exampleRunId('run-1'),
+      leaseIds: [exampleRunId('run-1')],
     });
     await completeTurn(tree, 'turn-1');
     tree.callbacks.sendBack('fence', { type: 'fenceGranted' });
@@ -380,8 +387,8 @@ describe('revision machine composition (S48 Node set)', () => {
     await leaseTurn(tree, {
       turnId: exampleTurnId('turn-1'),
       chatId: exampleChatId('chat-1'),
-      runId: 'run-1',
-      leaseIds: ['run-1'],
+      runId: exampleRunId('run-1'),
+      leaseIds: [exampleRunId('run-1')],
     });
     expect(tree.callbacks.active('lease')).toBe(1);
 
@@ -407,7 +414,7 @@ describe('revision machine composition (S48 Node set)', () => {
     const tree = startTree();
     const branched: CheckoutRecord = {
       id: exampleCheckoutId('checkout-fillet'),
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       root: '/checkouts/checkout-fillet',
       kind: 'linked',
       branch: revisionBranchName('bracket-fillet'),
@@ -499,8 +506,8 @@ describe('revision machine composition (S48 Node set)', () => {
       await leaseTurn(tree, {
         turnId: exampleTurnId('turn-1'),
         chatId: exampleChatId('chat-1'),
-        runId: 'run-1',
-        leaseIds: ['run-1'],
+        runId: exampleRunId('run-1'),
+        leaseIds: [exampleRunId('run-1')],
       });
       await completeTurn(tree, 'turn-1');
       await mint(tree, 'rev-2');
@@ -546,7 +553,7 @@ describe('revision machine composition (S48 Node set)', () => {
     const tree = startTree();
     const branched: CheckoutRecord = {
       id: exampleCheckoutId('checkout-fillet'),
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       root: '/checkouts/checkout-fillet',
       kind: 'linked',
       branch: revisionBranchName('bracket-fillet'),
@@ -597,7 +604,7 @@ describe('revision machine composition (S48 Node set)', () => {
       expect.objectContaining({ checkoutId: 'checkout-live', trigger: 'switch' }),
     ]);
     expect(tree.promises.inputsFor('applySwitch')).toEqual([
-      { projectId: 'project-1', branch: 'bracket-fillet', checkoutId: 'checkout-live' },
+      { projectId: exampleProjectId('project-1'), branch: 'bracket-fillet', checkoutId: 'checkout-live' },
     ]);
     const order = names(tree.promises.calls);
     expect(order.lastIndexOf('casHead')).toBeLessThan(order.indexOf('applySwitch'));
@@ -774,7 +781,7 @@ const runScriptedTurn = async (set: ActorSet): Promise<Dump> => {
     set === 'browser'
       ? createIsomorphicGitRevisionPort({
           filesystem,
-          checkouts: { projectId: 'project-1', root: () => filesystem },
+          checkouts: { projectId: exampleProjectId('project-1'), root: () => filesystem },
         })
       : createNativeGitRevisionPort({ repositoryPath: root });
   await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
@@ -794,12 +801,12 @@ const runScriptedTurn = async (set: ActorSet): Promise<Dump> => {
   const startActor = () =>
     createProjectRevisionsActor({
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => filesystem,
       clock: stoppedClock(),
       identity: {
         via: 'browser',
-        resolve: () => ({ kind: 'agent', id: 'model-1', runId: 'run-1', onBehalfOf: testPerson }),
+        resolve: () => ({ kind: 'agent', id: 'model-1', runId: exampleRunId('run-1'), onBehalfOf: testPerson }),
       },
       deviceId: () => 'device-1',
       onPlacement: (placement) => {
@@ -943,7 +950,7 @@ describe('composition root options (MC-R4)', () => {
       const filesystem: RevisionFileSystem = new NodeFsProvider(root);
       const port = createIsomorphicGitRevisionPort({
         filesystem,
-        checkouts: { projectId: 'project-1', root: () => filesystem },
+        checkouts: { projectId: exampleProjectId('project-1'), root: () => filesystem },
       });
       await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
       const clock = new StepClock();
@@ -952,7 +959,7 @@ describe('composition root options (MC-R4)', () => {
       const { actor, settled } = createProjectRevisionsActor({
         identity: testIdentity,
         port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => filesystem,
         clock,
         inspect: (event) => {
@@ -990,7 +997,7 @@ describe('placement over a real port (RM-R12)', () => {
       const filesystem: RevisionFileSystem = new NodeFsProvider(root);
       const port = createIsomorphicGitRevisionPort({
         filesystem,
-        checkouts: { projectId: 'project-1', root: () => filesystem },
+        checkouts: { projectId: exampleProjectId('project-1'), root: () => filesystem },
       });
       await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
       /* Unsaved edits the person made before sending: the base the turn builds on. */
@@ -999,7 +1006,7 @@ describe('placement over a real port (RM-R12)', () => {
       const { actor, settled } = createProjectRevisionsActor({
         identity: testIdentity,
         port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => filesystem,
         onPlacement: (placement) => {
           order.push(placement.status);

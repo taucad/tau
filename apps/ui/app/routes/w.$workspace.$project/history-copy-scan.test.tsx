@@ -33,7 +33,7 @@ import type { ProjectSidebarRow } from '#hooks/use-sidebar-status.js';
 import type { RevisionToast, WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
-import { testChatId, testTurnId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 
 /** The two things M11 forbids in copy. */
 const forbidden = [/\bRev \d/u, /\brevisions?\b/iu] as const;
@@ -368,14 +368,14 @@ describe('History copy (C8, M11)', () => {
       {
         type: 'turn.conflicted',
         turnId: testTurnId('t-2'),
-        runId: 'r-2',
+        runId: testRunId('r-2'),
         chatId: testChatId('chat-1'),
         checkoutId: testCheckoutId('live'),
       },
       {
         type: 'turn.failed',
         turnId: testTurnId('t-3'),
-        runId: 'r-3',
+        runId: testRunId('r-3'),
         chatId: testChatId('chat-1'),
         checkoutId: testCheckoutId('live'),
         reason: 'diagnostic',
@@ -384,7 +384,7 @@ describe('History copy (C8, M11)', () => {
         (code, index): WorkerRevisionEvent => ({
           type: 'turn.failed',
           turnId: testTurnId(`t-${String(index + 4)}`),
-          runId: `r-${String(index + 4)}`,
+          runId: testRunId(`r-${String(index + 4)}`),
           chatId: testChatId('chat-1'),
           checkoutId: testCheckoutId('live'),
           reason: 'diagnostic',

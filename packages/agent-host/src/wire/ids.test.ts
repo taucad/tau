@@ -5,16 +5,20 @@ import {
   commandIdSchema,
   generateCommandId,
   generatePlacementRequestId,
-  generateRunId,
   modelAttemptIdSchema,
   placementRequestIdSchema,
-  runIdSchema,
   startCommandIdOf,
 } from '#wire/ids.js';
 import { chatIdSchema, generateChatId } from '@taucad/project-core/chat-id';
-import { chatIdSchema as wireChatIdSchema, generateChatId as wireGenerateChatId } from '#wire/index.js';
+import {
+  chatIdSchema as wireChatIdSchema,
+  generateChatId as wireGenerateChatId,
+  generateRunId as wireGenerateRunId,
+  runIdSchema as wireRunIdSchema,
+} from '#wire/index.js';
 import { commandFrameSchema } from '#wire/commands.schema.js';
 import { testRunId } from '#test/wire-ids.fixture.js';
+import { generateRunId, runIdSchema } from '@taucad/project-core/chat-history-id';
 
 /* Branded ids R6: a placement request id is minted fresh by the agent host for every request and stored nowhere, so it
  * has the strict format of its own prefix; the `reconcile:…` and `publish:…` ids older builds composed are refused. */
@@ -115,5 +119,14 @@ describe('chat ids', () => {
     expect(wireChatIdSchema).toBe(chatIdSchema);
     expect(wireGenerateChatId).toBe(generateChatId);
     expect(wireChatIdSchema.parse('chat-1')).toBe('chat-1');
+  });
+});
+
+/* The run id kind is declared in `@taucad/project-core/chat-history-id`, so the revisions engine can name a run; the wire
+ * re-exports that one kind, and its format and mint are unchanged. */
+describe('run id home', () => {
+  it("should re-export the project core's run id kind from the wire", () => {
+    expect(wireRunIdSchema).toBe(runIdSchema);
+    expect(wireGenerateRunId).toBe(generateRunId);
   });
 });

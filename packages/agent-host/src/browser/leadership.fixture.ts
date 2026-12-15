@@ -17,8 +17,9 @@ import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gatewa
 import type { ToolRegistry } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import { testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
-import type { CommandId, RunId } from '#wire/ids.js';
+import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { RunId } from '@taucad/project-core/chat-history-id';
 
 export const model = {
   id: 'fixture-model',

@@ -24,7 +24,7 @@ import type { AgentLogEvent } from '#log/event-types.js';
 import type { ModelTransport, ToolRegistry } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import { testChatId, testCommandId, testMessageId, testRunId } from '#test/wire-ids.fixture.js';
-import type { RunId } from '#wire/ids.js';
+import type { RunId } from '@taucad/project-core/chat-history-id';
 
 const emptyTools: ToolRegistry = { list: () => [], invoke: async () => ({ content: 'no tools', isError: true }) };
 

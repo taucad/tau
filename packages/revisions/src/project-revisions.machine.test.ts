@@ -30,7 +30,14 @@ import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
-import { exampleChatId, exampleCheckoutId, exampleTreeId, exampleTurnId } from '#test/example-ids.js';
+import {
+  exampleChatId,
+  exampleCheckoutId,
+  exampleProjectId,
+  exampleRunId,
+  exampleTreeId,
+  exampleTurnId,
+} from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
 /*
@@ -110,7 +117,7 @@ const flush = async (): Promise<void> => {
 
 const live: CheckoutRecord = {
   id: exampleCheckoutId('checkout-live'),
-  projectId: 'project-1',
+  projectId: exampleProjectId('project-1'),
   root: '/projects/project-1',
   kind: 'live',
   branch: revisionBranchName('main'),
@@ -119,7 +126,7 @@ const live: CheckoutRecord = {
 };
 const linked: CheckoutRecord = {
   id: exampleCheckoutId('checkout-b'),
-  projectId: 'project-1',
+  projectId: exampleProjectId('project-1'),
   root: '/checkouts/checkout-b',
   kind: 'linked',
   branch: revisionBranchName('agent/b'),
@@ -236,7 +243,7 @@ const start = (options?: Readonly<{ captureTree?: boolean }>): Harness => {
       },
     }),
     {
-      input: { projectId: 'project-1', liveCheckoutId: exampleCheckoutId('checkout-live') },
+      input: { projectId: exampleProjectId('project-1'), liveCheckoutId: exampleCheckoutId('checkout-live') },
       clock: new StepClock(),
       inspect: guard.inspect,
     },
@@ -268,7 +275,7 @@ const readyRegistry = async (
 const attemptKey = (runId = 'run-1', turnId = 'turn-1', attempt = 0): TurnAttemptKey => ({
   chatId: exampleChatId('chat-1'),
   turnId: exampleTurnId(turnId),
-  runId,
+  runId: exampleRunId(runId),
   attempt,
 });
 const key1 = attemptKey();
@@ -325,7 +332,7 @@ describe('projectRevisionsMachine', () => {
     const harness = start();
 
     /* `open` reached `checkouts`, which lists the records with the project id and sweeps nothing (W8 TS-S7). */
-    expect(harness.promises.inputsFor('listCheckouts')).toEqual([{ projectId: 'project-1' }]);
+    expect(harness.promises.inputsFor('listCheckouts')).toEqual([{ projectId: exampleProjectId('project-1') }]);
 
     await readyRegistry(harness);
     expect(harness.actor.getSnapshot().context.checkouts).toEqual([live, linked]);
@@ -413,7 +420,7 @@ describe('projectRevisionsMachine', () => {
     admit(harness);
     admit(harness);
 
-    expect(Object.keys(harness.actor.getSnapshot().context.turnRefs)).toEqual(['run-1/0']);
+    expect(Object.keys(harness.actor.getSnapshot().context.turnRefs)).toEqual([`${exampleRunId('run-1')}/0`]);
     expect(harness.promises.inputsFor('prepare')).toEqual([{ key: key1 }]);
 
     harness.actor.stop();
@@ -426,7 +433,7 @@ describe('projectRevisionsMachine', () => {
    */
   it('should end only the named attempt when a turn id is reused', () => {
     const [initial] = initialTransition(projectRevisionsMachine, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       liveCheckoutId: exampleCheckoutId('checkout-live'),
     });
     const second = attemptKey('run-2');
@@ -440,7 +447,10 @@ describe('projectRevisionsMachine', () => {
       [admitted] = transition(projectRevisionsMachine, admitted, event);
     }
 
-    expect(Object.keys(admitted.context.turnFacts)).toEqual(['run-1/0', 'run-2/0']);
+    expect(Object.keys(admitted.context.turnFacts)).toEqual([
+      `${exampleRunId('run-1')}/0`,
+      `${exampleRunId('run-2')}/0`,
+    ]);
 
     const [ended, actions] = transition(projectRevisionsMachine, admitted, { type: 'turnAbandoned', key: second });
     const targets = actions.flatMap((action) => {
@@ -448,8 +458,8 @@ describe('projectRevisionsMachine', () => {
       return event?.type === 'turnAbandoned' ? [target?.id] : [];
     });
 
-    expect(targets).toEqual(['turn:run-2:0']);
-    expect(Object.keys(ended.context.turnFacts)).toEqual(['run-1/0', 'run-2/0']);
+    expect(targets).toEqual([`turn:${exampleRunId('run-2')}:0`]);
+    expect(Object.keys(ended.context.turnFacts)).toEqual([`${exampleRunId('run-1')}/0`, `${exampleRunId('run-2')}/0`]);
   });
 
   /*
@@ -486,11 +496,11 @@ describe('projectRevisionsMachine', () => {
     await turnToRequesting(harness);
     admit(harness, attemptKey('run-1', 'turn-1', 1));
 
-    expect(Object.keys(harness.actor.getSnapshot().context.turnRefs)).toEqual(['run-1/0']);
+    expect(Object.keys(harness.actor.getSnapshot().context.turnRefs)).toEqual([`${exampleRunId('run-1')}/0`]);
     expect(harness.emitted.find((event) => event.type === 'turnRefused')).toMatchObject({
       turnId: exampleTurnId('turn-1'),
       chatId: exampleChatId('chat-1'),
-      runId: 'run-1',
+      runId: exampleRunId('run-1'),
       code: 'TURN_ALREADY_LEASED',
     });
 
@@ -546,11 +556,11 @@ describe('projectRevisionsMachine', () => {
     await turnToRequesting(harness);
     admit(harness, attemptKey('run-1', 'turn-2'));
 
-    expect(Object.keys(harness.actor.getSnapshot().context.turnRefs)).toEqual(['run-1/0']);
+    expect(Object.keys(harness.actor.getSnapshot().context.turnRefs)).toEqual([`${exampleRunId('run-1')}/0`]);
     expect(harness.emitted.find((event) => event.type === 'turnRefused')).toMatchObject({
       turnId: exampleTurnId('turn-2'),
       chatId: exampleChatId('chat-1'),
-      runId: 'run-1',
+      runId: exampleRunId('run-1'),
       code: 'TURN_ALREADY_LEASED',
     });
 
@@ -567,7 +577,7 @@ describe('projectRevisionsMachine', () => {
       trigger: 'turn',
       turn: { key: key1, turnCut: 'result' },
       checkoutId: exampleCheckoutId('checkout-b'),
-      leaseIds: ['run-1'],
+      leaseIds: [exampleRunId('run-1')],
     });
 
     const references = harness.actor.getSnapshot().context.checkoutRefs;
@@ -633,7 +643,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
 
     expect(harness.promises.inputsFor('retireRegistryLease')).toEqual([
-      { projectId: 'project-1', runId: 'run-1', key: key1 },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-1'), key: key1 },
     ]);
     expect(harness.actor.getSnapshot().context.turnRefs).toEqual({});
     /* The attempt reached its final state, and the root dropped it. */
@@ -761,7 +771,7 @@ describe('projectRevisionsMachine', () => {
   it('refuses a switch while a lease holds the live checkout', () => {
     const harness = start();
 
-    registerCheckouts(harness, [{ ...live, leaseRunIds: ['run-1'] }, linked]);
+    registerCheckouts(harness, [{ ...live, leaseRunIds: [exampleRunId('run-1')] }, linked]);
     harness.actor.send({ type: 'switch', requestId: 'switch-1', branch: 'agent/new' });
 
     expect(harness.emitted.find((event) => event.type === 'switchRefused')).toMatchObject({
@@ -1021,7 +1031,12 @@ describe('projectRevisionsMachine', () => {
     const harness = start();
     const { actor, promises } = harness;
     registerCheckouts(harness, [
-      { ...live, headRevisionId: revisionId('rev-5'), headTreeId: exampleTreeId('tree-5'), leaseRunIds: ['run-1'] },
+      {
+        ...live,
+        headRevisionId: revisionId('rev-5'),
+        headTreeId: exampleTreeId('tree-5'),
+        leaseRunIds: [exampleRunId('run-1')],
+      },
       linked,
     ]);
     const restoreRef = actor.getSnapshot().children['restore'];
@@ -1052,7 +1067,7 @@ describe('projectRevisionsMachine', () => {
     restoreRef?.send({ type: 'restore', revisionId: revisionId('rev-3') });
     actor.send({ type: 'admitTurn', key: key1 });
 
-    expect(actor.getSnapshot().context.turnRefs['run-1/0']).toBeUndefined();
+    expect(actor.getSnapshot().context.turnRefs[`${exampleRunId('run-1')}/0`]).toBeUndefined();
     expect(actor.getSnapshot().context.pendingAdmissions).toEqual([{ key: key1 }]);
 
     callbacks.sendBack('fence', { type: 'fenceGranted' });
@@ -1062,7 +1077,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
 
     expect(restoreRef?.getSnapshot().matches('idle')).toBe(true);
-    expect(actor.getSnapshot().context.turnRefs['run-1/0']).toBeDefined();
+    expect(actor.getSnapshot().context.turnRefs[`${exampleRunId('run-1')}/0`]).toBeDefined();
     expect(actor.getSnapshot().context.pendingAdmissions).toEqual([]);
 
     actor.stop();
@@ -1090,12 +1105,12 @@ describe('projectRevisionsMachine', () => {
 
     /* The files are being rewritten; a chat turn arrives for the same files. */
     actor.send({ type: 'admitTurn', key: key1 });
-    expect(actor.getSnapshot().context.turnRefs['run-1/0']).toBeUndefined();
+    expect(actor.getSnapshot().context.turnRefs[`${exampleRunId('run-1')}/0`]).toBeUndefined();
 
     promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: exampleTreeId('tree-3') } });
     await flush();
     /* The turn still waits: the files are the target's, and the restore row is not minted yet. */
-    expect(actor.getSnapshot().context.turnRefs['run-1/0']).toBeUndefined();
+    expect(actor.getSnapshot().context.turnRefs[`${exampleRunId('run-1')}/0`]).toBeUndefined();
 
     callbacks.sendBack('fence', { type: 'fenceGranted' });
     promises.settle('cut', { output: { treeId: exampleTreeId('tree-3'), cutId: 'cut-2' } });
@@ -1106,7 +1121,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
 
     expect(restoreRef?.getSnapshot().context.restoredRevisionId).toBe('rev-6');
-    expect(actor.getSnapshot().context.turnRefs['run-1/0']).toBeDefined();
+    expect(actor.getSnapshot().context.turnRefs[`${exampleRunId('run-1')}/0`]).toBeDefined();
     expect(actor.getSnapshot().context.pendingAdmissions).toEqual([]);
 
     actor.stop();
@@ -1159,7 +1174,7 @@ describe('projectRevisionsMachine', () => {
     });
 
     expect(selectRevisionStatus(harness.actor.getSnapshot())).toEqual({
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       checkoutId: exampleCheckoutId('checkout-b'),
       liveCheckoutId: 'checkout-live',
       checkoutRoot: '/checkouts/checkout-b',
@@ -1365,7 +1380,7 @@ describe('projectRevisionsMachine', () => {
     /* A25/I9: the registry now knows the live checkout is held. */
     expect(harness.actor.getSnapshot().context.checkouts[0]).toMatchObject({
       id: 'checkout-live',
-      leaseRunIds: ['run-1'],
+      leaseRunIds: [exampleRunId('run-1')],
       leaseChatIds: [],
     });
 
@@ -1497,7 +1512,7 @@ describe('projectRevisionsMachine', () => {
   it('should leave a lease it does not hold to the fresh fence rather than the registry list', () => {
     const harness = start();
 
-    registerCheckouts(harness, [{ ...live, leaseRunIds: ['run-elsewhere'] }, linked]);
+    registerCheckouts(harness, [{ ...live, leaseRunIds: [exampleRunId('run-elsewhere')] }, linked]);
     harness.actor.send({
       type: 'cut',
       requestId: 'close-1',
@@ -1537,7 +1552,7 @@ describe('projectRevisionsMachine', () => {
       trigger: 'turn',
       turn: { key: key1, turnCut: 'result' },
       checkoutId: exampleCheckoutId('checkout-ghost'),
-      leaseIds: ['run-1'],
+      leaseIds: [exampleRunId('run-1')],
     });
 
     const turnRef = turnRefOf(harness);
@@ -1587,7 +1602,7 @@ describe('projectRevisionsMachine', () => {
     expect(harness.actor.getSnapshot().context.turnRefs).toEqual({});
     expect(turnRef?.getSnapshot().status).not.toBe('active');
     expect(harness.promises.inputsFor('retireRegistryLease')).toEqual([
-      { projectId: 'project-1', runId: 'run-1', key: key1 },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-1'), key: key1 },
     ]);
 
     harness.promises.settle('retireRegistryLease', { output: undefined });
@@ -1636,7 +1651,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
     expect(selectRevisionStatus(harness.actor.getSnapshot()).sync.arrived).toBe('remote-2');
 
-    harness.actor.send({ type: 'leaseRetired', runId: 'run-1' });
+    harness.actor.send({ type: 'leaseRetired', runId: exampleRunId('run-1') });
     await flush();
     expect(harness.promises.inputsFor('syncFetch')).toHaveLength(3);
 
@@ -1646,7 +1661,12 @@ describe('projectRevisionsMachine', () => {
   it('resumes a scheduler parked behind a turn that ended conflicted (rule 9, RV-W5b F1)', async () => {
     const harness = start();
     await readyRegistry(harness, [
-      { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1'), leaseRunIds: ['run-7'] },
+      {
+        ...live,
+        headRevisionId: revisionId('rev-1'),
+        headTreeId: exampleTreeId('tree-1'),
+        leaseRunIds: [exampleRunId('run-7')],
+      },
     ]);
     harness.promises.settle('readPending', { output: { version: 1, entries: [] } });
     await flush();
@@ -1668,7 +1688,12 @@ describe('projectRevisionsMachine', () => {
     /* A conflicted turn retires like every other outcome (W8 `turnEnded`). */
     harness.actor.send({
       type: 'turnRetired',
-      key: { chatId: exampleChatId('chat-7'), turnId: exampleTurnId('turn-7'), runId: 'run-7', attempt: 0 },
+      key: {
+        chatId: exampleChatId('chat-7'),
+        turnId: exampleTurnId('turn-7'),
+        runId: exampleRunId('run-7'),
+        attempt: 0,
+      },
       checkoutId: exampleCheckoutId('checkout-live'),
     });
     await flush();
@@ -1714,9 +1739,19 @@ describe('projectRevisionsMachine', () => {
 
   it('cannot spin the pull over a lease another tab holds and a dirty checkout (RV-W5b F2)', async () => {
     const harness = start();
-    const heldBy = { chatId: exampleChatId('chat-7'), turnId: exampleTurnId('turn-7'), runId: 'run-7', attempt: 0 };
+    const heldBy = {
+      chatId: exampleChatId('chat-7'),
+      turnId: exampleTurnId('turn-7'),
+      runId: exampleRunId('run-7'),
+      attempt: 0,
+    };
     registerCheckouts(harness, [
-      { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1'), leaseRunIds: ['run-7'] },
+      {
+        ...live,
+        headRevisionId: revisionId('rev-1'),
+        headTreeId: exampleTreeId('tree-1'),
+        leaseRunIds: [exampleRunId('run-7')],
+      },
     ]);
     harness.promises.settle('readPending', { output: { version: 1, entries: [] } });
     await flush();
@@ -1777,18 +1812,20 @@ describe('projectRevisionsMachine', () => {
     const harness = start();
     harness.actor.send({ type: 'admitTurn', key: attemptKey('run-0', 'turn-0') });
 
-    expect(releaseUnplacedTurns(harness.actor)).toEqual(['run-0']);
+    expect(releaseUnplacedTurns(harness.actor)).toEqual([exampleRunId('run-0')]);
     expect(harness.actor.getSnapshot().context.pendingAdmissions).toEqual([]);
 
     await readyRegistry(harness);
     harness.actor.send({ type: 'admitTurn', key: key1 });
-    expect(Object.keys(harness.actor.getSnapshot().context.turnRefs)).toEqual(['run-1/0']);
+    expect(Object.keys(harness.actor.getSnapshot().context.turnRefs)).toEqual([`${exampleRunId('run-1')}/0`]);
 
-    expect(releaseUnplacedTurns(harness.actor)).toEqual(['run-1']);
+    expect(releaseUnplacedTurns(harness.actor)).toEqual([exampleRunId('run-1')]);
     await flush();
     /* The attempt releases whatever it is granted (TS-R1), so nothing is left
      * holding every checkout and a close cuts them all; a second close asks nothing again. */
-    expect(harness.actor.getSnapshot().context.turnFacts['run-1/0']).toMatchObject({ abandoned: true });
+    expect(harness.actor.getSnapshot().context.turnFacts[`${exampleRunId('run-1')}/0`]).toMatchObject({
+      abandoned: true,
+    });
     expect(releaseUnplacedTurns(harness.actor)).toEqual([]);
     expect(harness.promises.inputsFor('prepare')).toEqual([{ key: key1 }]);
 
@@ -1819,7 +1856,7 @@ describe('projectRevisionsMachine', () => {
 
     expect(harness.actor.getSnapshot().context.checkouts[0]).toMatchObject({
       id: 'checkout-live',
-      leaseRunIds: ['run-1'],
+      leaseRunIds: [exampleRunId('run-1')],
       leaseChatIds: [],
     });
 
@@ -1902,7 +1939,10 @@ describe('projectRevisionsMachine', () => {
   it('should adopt a lease record and settle it without a second cut', async () => {
     const harness = start();
 
-    await readyRegistry(harness, [{ ...live, headRevisionId: revisionId('rev-1'), leaseRunIds: ['run-1'] }, linked]);
+    await readyRegistry(harness, [
+      { ...live, headRevisionId: revisionId('rev-1'), leaseRunIds: [exampleRunId('run-1')] },
+      linked,
+    ]);
     harness.actor.send({ type: 'turnCompleted', key: key1 });
     const turnRef = turnRefOf(harness);
 
@@ -1969,7 +2009,7 @@ describe('projectRevisionsMachine', () => {
     expect(
       harness.actor.getSnapshot().context.checkouts.find((checkout) => checkout.id === exampleCheckoutId('checkout-b')),
     ).toMatchObject({
-      leaseRunIds: ['run-1'],
+      leaseRunIds: [exampleRunId('run-1')],
     });
 
     harness.actor.send({ type: 'turnCompleted', key: key1 });
@@ -1990,7 +2030,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
     harness.promises.settle('retireTurnLease', { output: undefined });
     await flush();
-    expect(harness.actor.getSnapshot().context.retiredAttempts).toEqual(['run-1/0']);
+    expect(harness.actor.getSnapshot().context.retiredAttempts).toEqual([`${exampleRunId('run-1')}/0`]);
 
     registerCheckouts(harness, [live, linked]);
 
@@ -2025,14 +2065,14 @@ describe('projectRevisionsMachine', () => {
 
     /* The registry is the one writer: `branch` never calls the port itself. */
     expect(harness.promises.inputsFor('addCheckout')).toEqual([
-      { projectId: 'project-1', branch: 'enclosure-v2', from: 'rev-12' },
+      { projectId: exampleProjectId('project-1'), branch: 'enclosure-v2', from: 'rev-12' },
     ]);
 
     harness.promises.settle('addCheckout', {
       output: {
         checkout: {
           id: 'checkout-c',
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           root: '/checkouts/checkout-c',
           kind: 'linked',
           branch: 'enclosure-v2',
@@ -2065,7 +2105,7 @@ describe('projectRevisionsMachine', () => {
     await readyRegistry(harness);
 
     expect(harness.promises.inputsFor('addCheckout')).toEqual([
-      { projectId: 'project-1', branch: 'enclosure-v2', from: 'rev-12' },
+      { projectId: exampleProjectId('project-1'), branch: 'enclosure-v2', from: 'rev-12' },
     ]);
     harness.promises.settle('addCheckout', {
       error: Object.assign(new Error('no such revision'), { code: 'UNKNOWN_REVISION' }),
@@ -2080,12 +2120,17 @@ describe('projectRevisionsMachine', () => {
    * forever instead of failing at its 30 s bound (W4 a3c). */
   it('makes a new branch asked for while a lease is retiring, once the retirement lands', async () => {
     const harness = start();
-    await readyRegistry(harness, [live, { ...linked, leaseRunIds: ['run-9'] }]);
-    const retiring = { chatId: exampleChatId('chat-9'), turnId: exampleTurnId('turn-9'), runId: 'run-9', attempt: 0 };
+    await readyRegistry(harness, [live, { ...linked, leaseRunIds: [exampleRunId('run-9')] }]);
+    const retiring = {
+      chatId: exampleChatId('chat-9'),
+      turnId: exampleTurnId('turn-9'),
+      runId: exampleRunId('run-9'),
+      attempt: 0,
+    };
     harness.actor.send({ type: 'turnRetired', key: retiring, checkoutId: exampleCheckoutId('checkout-b') });
     await flush();
     expect(harness.promises.inputsFor('retireRegistryLease')).toEqual([
-      { projectId: 'project-1', runId: 'run-9', key: retiring },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-9'), key: retiring },
     ]);
 
     harness.actor.send({
@@ -2098,7 +2143,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
 
     expect(harness.promises.inputsFor('addCheckout')).toEqual([
-      { projectId: 'project-1', branch: 'enclosure-v2', from: 'rev-12' },
+      { projectId: exampleProjectId('project-1'), branch: 'enclosure-v2', from: 'rev-12' },
     ]);
 
     harness.actor.stop();
@@ -2159,7 +2204,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
 
     expect(harness.promises.inputsFor('addCheckout')).toEqual([
-      { projectId: 'project-1', branch: 'isolated-run', from: 'rev-1' },
+      { projectId: exampleProjectId('project-1'), branch: 'isolated-run', from: 'rev-1' },
     ]);
 
     harness.actor.stop();
@@ -2187,7 +2232,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
 
     expect(harness.promises.inputsFor('addCheckout')).toEqual([
-      { projectId: 'project-1', branch: 'isolated-run', from: 'rev-1' },
+      { projectId: exampleProjectId('project-1'), branch: 'isolated-run', from: 'rev-1' },
     ]);
 
     harness.actor.stop();
@@ -2298,13 +2343,13 @@ describe('projectRevisionsMachine', () => {
     harness.actor.send({ type: 'addCheckout', requestId: 'add-1', branch: 'enclosure-v2', from: 'rev-12' });
     await flush();
     expect(harness.promises.inputsFor('addCheckout')).toEqual([
-      { projectId: 'project-1', branch: 'enclosure-v2', from: 'rev-12' },
+      { projectId: exampleProjectId('project-1'), branch: 'enclosure-v2', from: 'rev-12' },
     ]);
     harness.promises.settle('addCheckout', {
       output: {
         checkout: {
           id: 'checkout-c',
-          projectId: 'project-1',
+          projectId: exampleProjectId('project-1'),
           root: '/checkouts/checkout-c',
           kind: 'linked',
           branch: 'enclosure-v2',
@@ -2317,7 +2362,9 @@ describe('projectRevisionsMachine', () => {
 
     harness.actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: exampleCheckoutId('checkout-c') });
     await flush();
-    expect(harness.promises.inputsFor('removeCheckout')).toEqual([{ projectId: 'project-1', id: 'checkout-c' }]);
+    expect(harness.promises.inputsFor('removeCheckout')).toEqual([
+      { projectId: exampleProjectId('project-1'), id: 'checkout-c' },
+    ]);
 
     harness.actor.stop();
   });
@@ -2328,7 +2375,10 @@ describe('projectRevisionsMachine', () => {
     /* No `turnPrepared`: the chips must come from the leases the registry read
        off disk, or a reload loses them and *Follow chat* with them (I3, S26;
        review R9). This is exactly the state a rehydrated host is in. */
-    registerCheckouts(harness, [live, { ...linked, leaseRunIds: ['run-1'], leaseChatIds: [exampleChatId('chat-1')] }]);
+    registerCheckouts(harness, [
+      live,
+      { ...linked, leaseRunIds: [exampleRunId('run-1')], leaseChatIds: [exampleChatId('chat-1')] },
+    ]);
     await flush();
 
     expect(selectRevisionStatus(harness.actor.getSnapshot()).branches).toEqual([
@@ -2360,18 +2410,18 @@ describe('projectRevisionsMachine', () => {
     harness.actor.send({
       type: 'branchesFetched',
       branches: [
-        { name: 'main', head: 'rev-1', onRemote: true },
-        { name: 'agent/b', head: 'rev-2', onRemote: false },
+        { name: revisionBranchName('main'), head: 'rev-1', onRemote: true },
+        { name: revisionBranchName('agent/b'), head: 'rev-2', onRemote: false },
       ],
     });
     await flush();
 
     const rows = selectRevisionStatus(harness.actor.getSnapshot()).branches;
-    expect(rows.find((row) => row.name === 'main')).toMatchObject({
+    expect(rows.find((row) => row.name === revisionBranchName('main'))).toMatchObject({
       checkoutId: exampleCheckoutId('checkout-live'),
       onRemote: true,
     });
-    expect(rows.find((row) => row.name === 'agent/b')).toMatchObject({
+    expect(rows.find((row) => row.name === revisionBranchName('agent/b'))).toMatchObject({
       checkoutId: exampleCheckoutId('checkout-b'),
       onRemote: false,
     });
@@ -2388,7 +2438,7 @@ describe('projectRevisionsMachine', () => {
 
     expect(Object.keys(harness.actor.getSnapshot().context.resolutionRefs)).toEqual(['rev-conflict']);
     expect(harness.promises.inputsFor('loadConflict')).toEqual([
-      { projectId: 'project-1', revisionId: 'rev-conflict' },
+      { projectId: exampleProjectId('project-1'), revisionId: 'rev-conflict' },
     ]);
     /* Not spawned twice for the same head. */
     registerCheckouts(harness, [live, linked], [undecided]);
@@ -2519,7 +2569,7 @@ describe('projectRevisionsMachine', () => {
     await flush();
 
     expect(harness.promises.inputsFor('applyResolution')).toEqual([
-      { projectId: 'project-1', revisionId: 'rev-conflict', path: 'enclosure.ts', side: 'mine' },
+      { projectId: exampleProjectId('project-1'), revisionId: 'rev-conflict', path: 'enclosure.ts', side: 'mine' },
     ]);
     /* A verb for a revision this project holds no card for is dropped, not thrown. */
     harness.actor.send({
@@ -3036,16 +3086,16 @@ describe('projectRevisionsMachine', () => {
       turnId: exampleTurnId('turn-1'),
       chatId: exampleChatId('chat-1'),
       checkoutId: exampleCheckoutId('checkout-b'),
-      runId: 'run-1',
+      runId: exampleRunId('run-1'),
       attempt: 0,
       revisionId: revisionId('rev-2'),
       trigger: 'turn',
       branch: 'agent/b',
-      runIds: ['run-1'],
+      runIds: [exampleRunId('run-1')],
     } as const;
     const publicEvents: readonly ProjectRevisionsMachineEvent[] = [
       { type: 'checkoutsChanged', checkouts: [live, linked], conflicts: [] },
-      { type: 'branchesFetched', branches: [{ name: 'remote-feature', head: 'rev-remote' }] },
+      { type: 'branchesFetched', branches: [{ name: revisionBranchName('remote-feature'), head: 'rev-remote' }] },
       {
         type: 'checkoutStatusChanged',
         checkoutId: exampleCheckoutId('checkout-live'),
@@ -3094,7 +3144,12 @@ describe('projectRevisionsMachine', () => {
       { type: 'turnCompleted', key: key1 },
       { type: 'turnAbandoned', key: key1 },
       { type: 'acknowledge', key: key1 },
-      { type: 'leaseWritten', key: key1, checkoutId: exampleCheckoutId('checkout-live'), leaseIds: ['run-1'] },
+      {
+        type: 'leaseWritten',
+        key: key1,
+        checkoutId: exampleCheckoutId('checkout-live'),
+        leaseIds: [exampleRunId('run-1')],
+      },
       {
         type: 'turnPlaced',
         key: key1,
@@ -3109,14 +3164,14 @@ describe('projectRevisionsMachine', () => {
         turnId: exampleTurnId('turn-1'),
         chatId: exampleChatId('chat-1'),
         checkoutId: exampleCheckoutId('checkout-b'),
-        runId: 'run-1',
+        runId: exampleRunId('run-1'),
         attempt: 0,
         outcome: 'released',
       },
       { type: 'turnRefused', key: key1, code: 'LEASE_UNAVAILABLE', reason: 'held elsewhere' },
       { type: 'turnRetired', key: key1, checkoutId: exampleCheckoutId('checkout-b') },
       { type: 'acknowledgeRefused', key: key1, code: 'REVISIONS_BUSY', reason: 'This turn has not settled yet.' },
-      { type: 'leaseRetired', runId: 'run-0' },
+      { type: 'leaseRetired', runId: exampleRunId('run-0') },
       { type: 'removalOffered', checkoutId: exampleCheckoutId('checkout-b') },
       { type: 'checkoutFailed', operation: 'add', reason: 'That branch already has a checkout.' },
       { type: 'addCheckout', requestId: 'add-1', branch: 'enclosure-v2', from: 'rev-12' },
@@ -3162,7 +3217,7 @@ describe('projectRevisionsMachine', () => {
     /* The root is one `ready` state whose invokes never leave it, so the public
      * events are the whole sample: no invoke outcome is needed to reach a state. */
     const options = {
-      input: { projectId: 'project-1', liveCheckoutId: 'checkout-live' },
+      input: { projectId: exampleProjectId('project-1'), liveCheckoutId: 'checkout-live' },
       events: publicEvents,
       limit: 1000,
       serializeState: (snapshot: AnyMachineSnapshot) => JSON.stringify(snapshot.value),

@@ -17,8 +17,8 @@ import type { FakeCallbackActors, FakePromiseActors } from '@taucad/xstate-testi
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { revisionId } from '#algorithms/index.js';
-import { exampleChatId, exampleCheckoutId, exampleTurnId } from '#test/example-ids.js';
-import type { CheckoutId } from '#revision-ids.types.js';
+import { exampleChatId, exampleCheckoutId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
+import type { CheckoutId, LeasedRunName } from '#revision-ids.types.js';
 
 /*
  * Path table — `turn.machine` (catalogue: 14; W5 target, `TurnProtocol.target.cfg`).
@@ -63,7 +63,7 @@ import type { CheckoutId } from '#revision-ids.types.js';
 const key: TurnAttemptKey = {
   chatId: exampleChatId('chat-1'),
   turnId: exampleTurnId('turn-1'),
-  runId: 'run-1',
+  runId: exampleRunId('run-1'),
   attempt: 0,
 };
 
@@ -128,7 +128,7 @@ const preparedOutput = {
 };
 
 const lease: TurnLease = {
-  runId: 'run-1',
+  runId: exampleRunId('run-1'),
   turnId: exampleTurnId('turn-1'),
   chatId: exampleChatId('chat-1'),
   checkoutId: exampleCheckoutId('checkout-1'),
@@ -137,7 +137,10 @@ const lease: TurnLease = {
   startedAt: 1,
 };
 
-const written = (leaseIds: readonly string[] = ['run-1'], held: readonly TurnAttemptKey[] = []) => ({
+const written = (
+  leaseIds: readonly LeasedRunName[] = [exampleRunId('run-1')],
+  held: readonly TurnAttemptKey[] = [],
+) => ({
   output: { lease, leaseIds, held },
 });
 
@@ -149,7 +152,7 @@ const lastCutId = (harness: Harness): string => String(cutsOf(harness).at(-1)?.[
 /** Drive a turn to `held`, placed, with the live-tree lease granted. */
 const toHeld = async (
   harness: Harness,
-  options: Readonly<{ leaseIds?: readonly string[]; dirty?: boolean }> = {},
+  options: Readonly<{ leaseIds?: readonly LeasedRunName[]; dirty?: boolean }> = {},
 ): Promise<void> => {
   harness.promises.settle('prepare', { output: { ...preparedOutput, dirty: options.dirty === true } });
   await flush();
@@ -203,11 +206,11 @@ describe('turnMachine', () => {
     expect(cutsOf(harness)).toEqual([
       {
         type: 'cut',
-        requestId: 'run-1/0/base/0',
+        requestId: `${exampleRunId('run-1')}/0/base/0`,
         trigger: 'turn',
         checkoutId: exampleCheckoutId('checkout-1'),
         turn: { key, turnCut: 'base' },
-        leaseIds: ['run-1'],
+        leaseIds: [exampleRunId('run-1')],
       },
     ]);
     actor.stop();
@@ -218,27 +221,30 @@ describe('turnMachine', () => {
     const other: TurnAttemptKey = {
       chatId: exampleChatId('chat-2'),
       turnId: exampleTurnId('turn-9'),
-      runId: 'run-2',
+      runId: exampleRunId('run-2'),
       attempt: 0,
     };
 
-    await toHeld(harness, { dirty: true, leaseIds: ['run-1', 'run-2'] });
+    await toHeld(harness, { dirty: true, leaseIds: [exampleRunId('run-1'), exampleRunId('run-2')] });
 
     /* RM-R9: the base cut names this attempt, not the first lease on the checkout. */
-    expect(cutsOf(harness)[0]).toMatchObject({ turn: { key, turnCut: 'base' }, leaseIds: ['run-1', 'run-2'] });
+    expect(cutsOf(harness)[0]).toMatchObject({
+      turn: { key, turnCut: 'base' },
+      leaseIds: [exampleRunId('run-1'), exampleRunId('run-2')],
+    });
     expect(harness.parent.events.find((event) => event.type === 'leaseWritten')).toMatchObject({ key });
     harness.actor.stop();
 
     const listing = start();
     listing.promises.settle('prepare', { output: preparedOutput });
     await flush();
-    listing.promises.settle('writeLease', written(['run-1', 'run-2'], [other]));
+    listing.promises.settle('writeLease', written([exampleRunId('run-1'), exampleRunId('run-2')], [other]));
     await flush();
     expect(listing.parent.events.find((event) => event.type === 'leaseWritten')).toEqual({
       type: 'leaseWritten',
       key,
       checkoutId: exampleCheckoutId('checkout-1'),
-      leaseIds: ['run-1', 'run-2'],
+      leaseIds: [exampleRunId('run-1'), exampleRunId('run-2')],
       held: [other],
     });
     listing.actor.stop();
@@ -374,11 +380,11 @@ describe('turnMachine', () => {
     expect(cutsOf(harness)).toEqual([
       {
         type: 'cut',
-        requestId: 'run-1/0/result/0',
+        requestId: `${exampleRunId('run-1')}/0/result/0`,
         trigger: 'turn',
         checkoutId: exampleCheckoutId('checkout-1'),
         turn: { key, turnCut: 'result' },
-        leaseIds: ['run-1'],
+        leaseIds: [exampleRunId('run-1')],
       },
     ]);
     harness.actor.stop();
@@ -404,7 +410,7 @@ describe('turnMachine', () => {
     const harness = start();
     const { actor, promises, parent, emitted } = harness;
 
-    await toHeld(harness, { leaseIds: ['run-1', 'run-2'] });
+    await toHeld(harness, { leaseIds: [exampleRunId('run-1'), exampleRunId('run-2')] });
     await toRequesting(harness);
     actor.send({ type: 'revisionMinted', requestId: lastCutId(harness), revisionId: revisionId('rev-2') });
 
@@ -416,12 +422,12 @@ describe('turnMachine', () => {
         turnId: exampleTurnId('turn-1'),
         chatId: exampleChatId('chat-1'),
         checkoutId: exampleCheckoutId('checkout-1'),
-        runId: 'run-1',
+        runId: exampleRunId('run-1'),
         attempt: 0,
         revisionId: 'rev-2',
         trigger: 'turn',
         branch: 'main',
-        runIds: ['run-1', 'run-2'],
+        runIds: [exampleRunId('run-1'), exampleRunId('run-2')],
       },
     ]);
     expect(promises.inputsFor('retireLease')).toEqual([]);
@@ -564,7 +570,7 @@ describe('turnMachine', () => {
     await flush();
 
     expect(actor.getSnapshot().matches('requesting')).toBe(true);
-    expect(lastCutId(harness)).toBe('run-1/0/result/1');
+    expect(lastCutId(harness)).toBe(`${exampleRunId('run-1')}/0/result/1`);
 
     actor.send({ type: 'casLost', requestId: lastCutId(harness) });
     promises.settle('find', { output: {} });
@@ -581,7 +587,11 @@ describe('turnMachine', () => {
 
     await toHeld(harness);
     await toRequesting(harness);
-    actor.send({ type: 'revisionMinted', requestId: 'run-1/0/base/0', revisionId: revisionId('rev-stale') });
+    actor.send({
+      type: 'revisionMinted',
+      requestId: `${exampleRunId('run-1')}/0/base/0`,
+      revisionId: revisionId('rev-stale'),
+    });
     actor.send({ type: 'revisionMinted', revisionId: revisionId('rev-idle') });
 
     expect(actor.getSnapshot().matches('requesting')).toBe(true);
@@ -618,7 +628,7 @@ describe('turnMachine', () => {
       key,
       turnId: exampleTurnId('turn-1'),
       chatId: exampleChatId('chat-1'),
-      runId: 'run-1',
+      runId: exampleRunId('run-1'),
       attempt: 0,
       checkoutId: exampleCheckoutId('checkout-1'),
       outcome: 'released',
@@ -790,7 +800,7 @@ describe('turnMachine', () => {
 
     await toHeld(harness, { dirty: true });
     actor.send({ type: 'casLost', requestId: lastCutId(harness) });
-    expect(lastCutId(harness)).toBe('run-1/0/base/1');
+    expect(lastCutId(harness)).toBe(`${exampleRunId('run-1')}/0/base/1`);
     actor.send({ type: 'casLost', requestId: lastCutId(harness) });
 
     expect(actor.getSnapshot().matches('refusing')).toBe(true);
@@ -807,10 +817,14 @@ describe('turnMachine', () => {
 
     expect(parent.events.at(-1)).toEqual({
       type: 'cancelCut',
-      requestId: 'run-1/0/base/0',
+      requestId: `${exampleRunId('run-1')}/0/base/0`,
       checkoutId: exampleCheckoutId('checkout-1'),
     });
-    actor.send({ type: 'revisionMinted', requestId: 'run-1/0/base/0', revisionId: revisionId('rev-base') });
+    actor.send({
+      type: 'revisionMinted',
+      requestId: `${exampleRunId('run-1')}/0/base/0`,
+      revisionId: revisionId('rev-base'),
+    });
 
     expect(actor.getSnapshot().matches('settled')).toBe(true);
     /* The release names the base it minted (RM-S15). */
@@ -890,12 +904,12 @@ describe('turnMachine', () => {
       { type: 'acknowledge' },
       { type: 'leaseGranted' },
       { type: 'leaseRefused', reason: 'held elsewhere' },
-      { type: 'revisionMinted', requestId: 'run-1/0/base/0', revisionId: revisionId('rev-base') },
-      { type: 'revisionMinted', requestId: 'run-1/0/result/0', revisionId: revisionId('rev-2') },
-      { type: 'nothingToSave', requestId: 'run-1/0/result/0' },
-      { type: 'cutFailed', requestId: 'run-1/0/result/0', reason: 'disk full' },
-      { type: 'casLost', requestId: 'run-1/0/result/0' },
-      { type: 'cutCancelled', requestId: 'run-1/0/result/0' },
+      { type: 'revisionMinted', requestId: `${exampleRunId('run-1')}/0/base/0`, revisionId: revisionId('rev-base') },
+      { type: 'revisionMinted', requestId: `${exampleRunId('run-1')}/0/result/0`, revisionId: revisionId('rev-2') },
+      { type: 'nothingToSave', requestId: `${exampleRunId('run-1')}/0/result/0` },
+      { type: 'cutFailed', requestId: `${exampleRunId('run-1')}/0/result/0`, reason: 'disk full' },
+      { type: 'casLost', requestId: `${exampleRunId('run-1')}/0/result/0` },
+      { type: 'cutCancelled', requestId: `${exampleRunId('run-1')}/0/result/0` },
     ];
     const effects = (id: string, output: unknown) => [
       { type: `xstate.done.actor.${id}`, output },

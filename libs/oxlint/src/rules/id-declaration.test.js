@@ -67,6 +67,11 @@ describe('id-declaration', () => {
           filename: owner,
           name: 'a union of literals',
         },
+        {
+          code: 'export const leasedRunIdSchema = z.union([runIdSchema, legacyRunIdSchema]);',
+          filename: owner,
+          name: 'a union of kinds',
+        },
         { code: "export type MobilePanelId = 'chat' | 'files';", filename: owner, name: 'a literal union' },
         { code: 'export type KernelId = keyof typeof kernels;', filename: owner, name: 'keyof typeof' },
         { code: "export type BuiltinId = Extract<KernelId, 'replicad'>;", filename: owner, name: 'Extract' },

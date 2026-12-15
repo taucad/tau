@@ -6,13 +6,15 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 import type { ShareProjectSnapshot } from '@taucad/share/snapshot';
+import { generateProjectId, generateWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import { ShareError } from '@taucad/share/provider';
 import type { ShareProvider, ShareProviderContext } from '@taucad/share/provider';
 import { mock } from 'vitest-mock-extended';
+import { revisionBranchName } from '@taucad/revisions';
 import type { PublishDraft, RevisionRow, RevisionStatusProjection, RevisionTag } from '@taucad/revisions';
 import {
   ProjectSharePanel,
@@ -21,7 +23,6 @@ import {
 } from '#components/publish/project-share-panel.js';
 import { ProjectShareServicesProvider } from '#components/publish/project-share-services.js';
 import type { ProjectShareServices } from '#components/publish/project-share-services.js';
-import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import {
@@ -56,10 +57,10 @@ const portableProviderLoad = vi.fn(async (_providerId: string): Promise<SharePro
 const shareMethodPreference = new Map<'method', unknown>();
 
 const emptyStatus = (): RevisionStatusProjection => ({
-  projectId: 'p',
+  projectId: projectIdSchema.parse('proj_p00000000000000000001'),
   checkoutId: checkoutIdSchema.parse('live'),
   checkoutRoot: '/projects/p',
-  line: { kind: 'branch', name: 'main' },
+  line: { kind: 'branch', name: revisionBranchName('main') },
   registrySettled: true,
   projectDirty: false,
   dirty: false,
@@ -88,7 +89,7 @@ const emptyStatus = (): RevisionStatusProjection => ({
   },
   branches: [
     {
-      name: 'main',
+      name: revisionBranchName('main'),
       head: undefined,
       checkoutId: checkoutIdSchema.parse('live'),
       checkoutRoot: '/projects/p',
@@ -314,7 +315,7 @@ const headOfMainAt = (revisionId: string): void => {
     ...status,
     headRevisionId: revisionId as (typeof status)['headRevisionId'],
     branches: status.branches.map((branch) =>
-      branch.name === 'main' ? { ...branch, head: revisionId as (typeof branch)['head'] } : branch,
+      branch.name === revisionBranchName('main') ? { ...branch, head: revisionId as (typeof branch)['head'] } : branch,
     ),
   };
 };
@@ -1273,14 +1274,14 @@ describe('ProjectSharePanel', () => {
     const { status } = revisionStatusHarness;
     revisionStatusHarness.status = {
       ...status,
-      line: { kind: 'branch', name: 'lid-fit' },
+      line: { kind: 'branch', name: revisionBranchName('lid-fit') },
       headRevisionId: 'rev_lid' as (typeof status)['headRevisionId'],
       /* Typed from the harness's own `main` row, so the fixture is checked against the projection. */
       branches: status.branches.flatMap((branch) => [
         { ...branch, head: 'rev_v2' as (typeof status)['headRevisionId'] },
         {
           ...branch,
-          name: 'lid-fit',
+          name: revisionBranchName('lid-fit'),
           checkoutId: checkoutIdSchema.parse('lid-fit'),
           head: 'rev_lid' as (typeof status)['headRevisionId'],
         },

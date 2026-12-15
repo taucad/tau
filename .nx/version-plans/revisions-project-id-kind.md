@@ -1,0 +1,5 @@
+---
+revisions: minor
+---
+
+`@taucad/revisions` names the project a revision root serves by the `ProjectId` kind from `@taucad/project-core` (branded ids ID3): the root's options and machine input (`createProjectRevisionsActor`, `createRevisionActors`, `ProjectRevisionsMachineInput`), the isomorphic and native git ports' `checkouts.projectId`, `Checkout.projectId`, `RevisionStatusProjection.projectId`, every machine's context and actor input, the publish row, `revisionStreamId` and the host callbacks that address Tau Cloud (`remoteUrl`, `registerRemoteProject`, `remoteMoves`). A host parses the project where it arrives: every host already opened a root only for a parsed project id. The checkouts, branch, publish, remote and sync machines name the actor inputs that carry a project (`ListCheckoutsActorInput`, `AddCheckoutActorInput`, `BranchMergeActorInput`, `BranchRenameActorInput`, `PublishVersionsActorInput`, `RemoteReadActorInput`, `SyncReadRemoteActorInput`). `TurnFinalizedEvent.projectId` stays text: a Node host writes the event into the chat's durable log, where an earlier build's record keeps the project as that build named it.

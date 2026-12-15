@@ -17,6 +17,7 @@
 import { remoteTransportError, tauRemoteName } from '#remotes.js';
 import type { TauCloudAuth } from '#remotes.js';
 import type { RevisionPortError } from '#revision-port.js';
+import type { ProjectId } from '#revision-ids.types.js';
 
 /**
  * The durable-events stream id of one project's `revision` entries.
@@ -30,7 +31,7 @@ import type { RevisionPortError } from '#revision-port.js';
  * @returns `revision:<projectId>`.
  * @public
  */
-export const revisionStreamId = (projectId: string): string => `revision:${projectId}`;
+export const revisionStreamId = (projectId: ProjectId): string => `revision:${projectId}`;
 
 /**
  * One wake-up: the newest generation a page announced, every ref it moved and,
@@ -60,7 +61,7 @@ export type RevisionStreamHandlers = Readonly<{
 
 /** Where the loop reads from, and as whom. @public */
 export type RevisionStreamOptions = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** Read per request; `undefined` waits out one backoff and asks again. */
   apiBaseUrl: () => string | undefined;
   /** Read per request, so a refreshed session takes effect on the next poll. */

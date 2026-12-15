@@ -58,6 +58,7 @@ import { createActor } from 'xstate';
 import { projectToManifest, serializeProjectManifest } from '@taucad/project-core';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { randomUuid } from '@taucad/utils/id';
 import { instrumentWrites, versionedInRoot } from '#filesystem-testing/instrumented-writes.js';
 import type { InstrumentedWrites } from '#filesystem-testing/instrumented-writes.js';
@@ -254,7 +255,7 @@ const percentile = (values: readonly number[], fraction: number): number => {
  * @param projectId - The project.
  * @returns `materialize(entries)`, which writes the tree over an empty checkout.
  */
-const checkoutMaterializer = (projectId: string) => {
+const checkoutMaterializer = (projectId: ProjectId) => {
   const live = service.createRootedFileSystem(`/projects/${projectId}`, undefined, { placeholders: 'raw' });
   const memo = createCaptureMemo();
   const exclude = (path: string): boolean => !tauPathPolicy.classify(path).versioned;
@@ -304,7 +305,7 @@ const checkoutMaterializer = (projectId: string) => {
 };
 
 /** {@link checkoutMaterializer} over an empty checkout, writing the fixture's tree. */
-const checkoutApply = (projectId: string) => {
+const checkoutApply = (projectId: ProjectId) => {
   const materialize = checkoutMaterializer(projectId);
   return async (entries: readonly FixtureEntry[]): Promise<number> =>
     materialize(
@@ -916,7 +917,7 @@ const drive = async <Output>(actor: unknown, input: unknown): Promise<Output> =>
   });
 
 /** The checkout raw, as `revision-effects.ts` opens it, and a store over it, as the file-manager worker makes one. */
-const revisionsOver = (projectId: string, view?: (raw: RootedFileSystem) => RevisionFileSystem) => {
+const revisionsOver = (projectId: ProjectId, view?: (raw: RootedFileSystem) => RevisionFileSystem) => {
   const raw = service.createRootedFileSystem(`/projects/${projectId}`, undefined, { placeholders: 'raw' });
   const port = createIsomorphicGitRevisionPort({ filesystem: raw });
   const viewed = view?.(raw) ?? raw;
@@ -962,7 +963,7 @@ const countingComparisonReads = (raw: RootedFileSystem) => {
   return { view, read, placeholderReads };
 };
 
-const run = async (runner: RunnerName, projectId: string, parameters: Readonly<Record<string, number>>) => {
+const run = async (runner: RunnerName, projectId: ProjectId, parameters: Readonly<Record<string, number>>) => {
   const live = rootedFor(projectId);
   const { entries } = fixturePlan();
   const saveSize = parameters['saveBytes'] ?? 1024 * 1024;
@@ -1381,7 +1382,7 @@ const handle = async (command: WorkerCommand): Promise<unknown> => {
       return true;
     }
     case 'run': {
-      return run(command.runner, command.projectId, command.parameters ?? {});
+      return run(command.runner, projectIdSchema.parse(command.projectId), command.parameters ?? {});
     }
     case 'probe-start': {
       /* The second tab's writer gates count from here, as the first tab's count from a measurement's start. */

@@ -1,6 +1,11 @@
 import type { CheckoutId as ProjectCheckoutId, TreeId as CheckoutTreeId } from '@taucad/project-core/checkout-id';
-import type { TurnId as HistoryTurnId } from '@taucad/project-core/chat-history-id';
+import type {
+  LeasedRunName as HistoryLeasedRunName,
+  RunId as HistoryRunId,
+  TurnId as HistoryTurnId,
+} from '@taucad/project-core/chat-history-id';
 import type { ChatId as ProjectChatId } from '@taucad/project-core/chat-id';
+import type { ProjectId as CoreProjectId } from '@taucad/project-core/project-id';
 import type { RevisionId as ProjectRevisionId } from '@taucad/project-core/revision-id';
 import type { RevisionBranchName as AuthorityBranchName } from '#revision-authority.js';
 
@@ -26,3 +31,15 @@ export type ChatId = ProjectChatId;
 
 /** One turn of a chat (`@taucad/project-core/chat-history-id`). @public */
 export type TurnId = HistoryTurnId;
+
+/** One run of the agent host (`@taucad/project-core/chat-history-id`). @public */
+export type RunId = HistoryRunId;
+
+/**
+ * The run an attempt key, a lease record or a revision's provenance names: a run id, or the legacy run id an earlier
+ * build wrote (`@taucad/project-core/chat-history-id`). @public
+ */
+export type LeasedRunName = HistoryLeasedRunName;
+
+/** The project a revision root serves (`@taucad/project-core/project-id`). @public */
+export type ProjectId = CoreProjectId;

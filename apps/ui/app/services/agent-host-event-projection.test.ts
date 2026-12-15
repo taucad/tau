@@ -1564,6 +1564,37 @@ describe('projectTurnFinalized', () => {
     warn.mockRestore();
   });
 
+  it('sets aside a stored checkout id that is not one, and keeps the rest of each settlement (ID3)', () => {
+    const settled = {
+      ...base,
+      turnId: testTurnId('user-turn-6'),
+      runId: 'run-7',
+      chatId: testChatId('chat-1'),
+      checkoutId: '../not a checkout',
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const card = projectTurnFinalized(
+      parseLogEvent({
+        ...settled,
+        type: 'turn.finalized',
+        projectId: 'project-1',
+        changedPaths: ['main.scad'],
+        trigger: 'turn',
+        runIds: ['run-7'],
+      }),
+    );
+    expect(card?.checkoutId).toBeUndefined();
+    expect(card?.changedPaths).toEqual(['main.scad']);
+    expect(projectTurnSettlement(parseLogEvent({ ...settled, type: 'turn.conflicted' }))).toMatchObject({
+      type: 'turn.conflicted',
+      checkoutId: undefined,
+    });
+    expect(warn).toHaveBeenCalledWith(
+      '[chat] A settled turn names a checkoutId this build does not read; it is dropped from the turn.',
+    );
+    warn.mockRestore();
+  });
+
   it('renders no transcript chunk of its own, and reads nothing out of another record', () => {
     expect(projectAgentHostEvent(record)).toEqual([]);
     expect(projectTurnFinalized({ ...base, type: 'run.lifecycle', state: 'completed' })).toBe(undefined);

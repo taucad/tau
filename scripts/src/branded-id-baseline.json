@@ -1215,7 +1215,7 @@
       "id-declaration:sceneDigestSchema": 1
     },
     "packages/plugins/tscircuit": {
-      "branded-id-signature:pcbComponentId": 1
+      "branded-id-signature:pcbComponentId": 2
     },
     "packages/plugins/zoo": {
       "branded-id-signature:_id": 2,

@@ -18,7 +18,7 @@ import type { Document, Material, Node } from '@gltf-transform/core';
 import type { CrossSection, ManifoldToplevel, SimplePolygon, Vec2 } from '@tscircuit/manifold-2d';
 
 import { contactBand } from '#engine/alignment.js';
-import type { BoardMesh } from '#engine/alignment.js';
+import type { BoardMesh, PartMetal } from '#engine/alignment.js';
 import {
   addRelief,
   distanceToContours,
@@ -645,7 +645,7 @@ export type PadJointContext = {
   /** The circuit JSON, for the pads' paste apertures ({@link pasteAreas}). */
   readonly elements: readonly Element[];
   /** A placed part's metal in the board frame, by `pcb_component_id`. */
-  readonly meshOf: (pcbComponentId: string) => BoardMesh | undefined;
+  readonly meshOf: PartMetal;
   /** Takes ownership of a cross-section this builds, so the board frees it. */
   readonly own: (section: CrossSection) => CrossSection;
   /** The glTF document and board node the joints join, as one primitive. */

@@ -15,7 +15,7 @@
 
 import type { Document, Extension, Material, Node } from '@gltf-transform/core';
 import { lineAlphabet } from '#engine/alphabet.js';
-import type { BoardMesh } from '#engine/alignment.js';
+import type { PartMetal } from '#engine/alignment.js';
 import type { CrossSection, ManifoldToplevel, Vec2 } from '@tscircuit/manifold-2d';
 import { allExtensions } from '@taucad/geometry-core';
 
@@ -51,7 +51,7 @@ export type BoardParts = {
    * A placed part's metal (or, without metal, its whole model) in the board frame, by `pcb_component_id`; read only
    * when solder joints are built.
    */
-  meshOf: (pcbComponentId: string) => BoardMesh | undefined;
+  meshOf: PartMetal;
 };
 
 /** Whether a board's populated pads get solder joints: assembled (the default) and solder on (the default). */

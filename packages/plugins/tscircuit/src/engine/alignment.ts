@@ -583,6 +583,9 @@ export const boardMeshOfNode = (
   return { positions: Float64Array.from(positions), triangles: Uint32Array.from(triangles) };
 };
 
+/** A placed part's metal in the board frame, looked up by its `pcb_component_id`. */
+export type PartMetal = (pcbComponentId: string) => BoardMesh | undefined;
+
 /**
  * Each placed part's metal in the board frame, read on first request: the primitives whose material is metallic
  * (leads, end caps, pins), or the whole model when it has none. Solder joints wet it.
@@ -594,7 +597,7 @@ export const boardMeshOfNode = (
 export const partMetal = (
   nodes: ReadonlyMap<string, GltfNode>,
   elements: ReadonlyArray<{ type: string }>,
-): ((pcbComponentId: string) => BoardMesh | undefined) => {
+): PartMetal => {
   const byPart = new Map<unknown, GltfNode | undefined>();
   for (const element of elements as Element[]) {
     const id = element['cad_component_id'];

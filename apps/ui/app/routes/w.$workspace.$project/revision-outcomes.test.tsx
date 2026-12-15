@@ -21,6 +21,7 @@ import {
 import { revisionFailureCopy } from '@taucad/ui-core/lib/revision-failure-copy';
 import type { WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
 
 const listeners = new Set<(event: WorkerRevisionEvent) => void>();
 const publish = (event: WorkerRevisionEvent): void => {
@@ -128,7 +129,7 @@ describe('RevisionOutcomes', () => {
       turnId: 'turn-1',
       runId: 'run-1',
       chatId: 'chat-1',
-      checkoutId: 'live',
+      checkoutId: testCheckoutId('live'),
       reason: 'The turn ended before it recorded anything.',
     });
 
@@ -156,7 +157,7 @@ describe('RevisionOutcomes', () => {
         turnId: 'turn-stopped',
         runId: 'run-stopped',
         chatId: 'chat-1',
-        checkoutId: 'live',
+        checkoutId: testCheckoutId('live'),
         reason: 'The turn ended before it recorded a revision.',
         code,
       };
@@ -179,7 +180,7 @@ describe('RevisionOutcomes', () => {
       turnId: 'turn-stopped',
       runId: 'run-stopped',
       chatId: 'chat-1',
-      checkoutId: 'live',
+      checkoutId: testCheckoutId('live'),
       reason: 'The turn ended before it recorded a revision.',
       code: 'TURN_RELEASED',
     });
@@ -195,7 +196,7 @@ describe('RevisionOutcomes', () => {
       turnId: 'turn-stopped',
       runId: 'run-stopped',
       chatId: 'chat-1',
-      checkoutId: 'live',
+      checkoutId: testCheckoutId('live'),
       reason: 'The turn ended before it recorded a revision.',
       code: 'TURN_RELEASED',
     };
@@ -264,7 +265,7 @@ describe('RevisionOutcomes', () => {
       turnId: 'turn-4',
       runId: 'run-4',
       chatId: 'chat-1',
-      checkoutId: 'live',
+      checkoutId: testCheckoutId('live'),
       reason: 'The checkout could not record its earlier edits before the turn.',
       code: 'BASE_CUT_FAILED',
     });
@@ -288,7 +289,13 @@ describe('RevisionOutcomes', () => {
   it('says so when a turn conflicts, in document words', () => {
     const { getByTestId } = renderTurnOutcomes();
 
-    publish({ type: 'turn.conflicted', turnId: 'turn-2', runId: 'run-2', chatId: 'chat-1', checkoutId: 'live' });
+    publish({
+      type: 'turn.conflicted',
+      turnId: 'turn-2',
+      runId: 'run-2',
+      chatId: 'chat-1',
+      checkoutId: testCheckoutId('live'),
+    });
 
     expect(errors).toHaveLength(1);
     expect(errors[0]?.title).toBe('Needs your decision');
@@ -307,7 +314,7 @@ describe('RevisionOutcomes', () => {
       runId: 'run-3',
       chatId: 'chat-1',
       projectId: 'p',
-      checkoutId: 'live',
+      checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-1'),
       changedPaths: [],
       trigger: 'turn',

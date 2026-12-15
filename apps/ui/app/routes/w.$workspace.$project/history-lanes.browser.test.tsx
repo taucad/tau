@@ -21,6 +21,7 @@ import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.j
 import { lanesScenarios, oneBranchRows } from '@taucad/revisions-ui/lib/history-lanes.test-harness';
 import type { LanesScenario } from '@taucad/revisions-ui/lib/history-lanes.test-harness';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
 
 /* eslint-disable @typescript-eslint/naming-convention -- `window.ENV`'s keys are the deployment's own environment variable names. */
 vi.hoisted(() => {
@@ -92,7 +93,13 @@ const settle = async (ms = 300): Promise<void> => {
 };
 
 const branchStatus = (name: string, head: string) =>
-  ({ name, head, checkoutId: `checkout-${name}`, checkoutRoot: `/checkouts/${name}`, leaseChatIds: [] }) as const;
+  ({
+    name,
+    head,
+    checkoutId: testCheckoutId(`checkout-${name}`),
+    checkoutRoot: `/checkouts/${name}`,
+    leaseChatIds: [],
+  }) as const;
 
 /** Script the client with one scenario and render the pane at `width`. */
 const renderPane = async (scenario: LanesScenario | undefined, width: number): Promise<void> => {

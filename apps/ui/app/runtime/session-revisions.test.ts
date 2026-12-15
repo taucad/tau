@@ -43,6 +43,7 @@ import type {
 import type { ChatRevisionFacts } from '#services/chat-session-store.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
 
 /* The session's route key as the root table files it, spelled out because the mock is hoisted: `routeKeyFixture('prj_revisions')`. */
 const { tableKey } = vi.hoisted(() => ({ tableKey: 'wc_prjrevisions000000000' }));
@@ -881,21 +882,30 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
 
   const setRoot = (path: string) => ({ type: 'setRoot', path, routeKey: projectId });
 
-  const onBranch = (checkoutId: string): Partial<RevisionStatusProjection> => ({
-    checkoutId,
-    checkoutRoot: `/checkouts/${projectId}/${checkoutId}`,
-    line: { kind: 'branch', name: checkoutId },
-    branches: [
-      { name: 'main', head: undefined, checkoutId: 'live', checkoutRoot: `/projects/${projectId}`, leaseChatIds: [] },
-      {
-        name: checkoutId,
-        head: undefined,
-        checkoutId,
-        checkoutRoot: `/checkouts/${projectId}/${checkoutId}`,
-        leaseChatIds: [],
-      },
-    ],
-  });
+  const onBranch = (name: string): Partial<RevisionStatusProjection> => {
+    const checkoutId = testCheckoutId(name);
+    return {
+      checkoutId,
+      checkoutRoot: `/checkouts/${projectId}/${checkoutId}`,
+      line: { kind: 'branch', name: checkoutId },
+      branches: [
+        {
+          name: 'main',
+          head: undefined,
+          checkoutId: testCheckoutId('live'),
+          checkoutRoot: `/projects/${projectId}`,
+          leaseChatIds: [],
+        },
+        {
+          name: checkoutId,
+          head: undefined,
+          checkoutId,
+          checkoutRoot: `/checkouts/${projectId}/${checkoutId}`,
+          leaseChatIds: [],
+        },
+      ],
+    };
+  };
 
   it('S3: should tell the session and its chats each projection, and the recording, with nothing mounted', async () => {
     const { client, fake, received, session, guard } = await startSession();
@@ -1543,7 +1553,7 @@ describe('session revisions take a close cut owed by an earlier document (A7d)',
     expect(debts.port.read(adaKey)).toBeDefined();
 
     /* The registry is read again and holds the checkout: the owed cut is asked and settles the debt. */
-    next.client.setStatus({ checkoutId: 'live', checkoutRoot: `/projects/${projectId}` });
+    next.client.setStatus({ checkoutId: testCheckoutId('live'), checkoutRoot: `/projects/${projectId}` });
     await settle();
     expect(cuts(log)).toEqual(['b:saveRevision:close', 'b:saveRevision:close']);
     expect(debts.port.read(adaKey)).toBeUndefined();

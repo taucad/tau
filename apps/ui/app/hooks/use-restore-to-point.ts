@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 
 export type UseRestoreToPoint = {
   /** Restore one recorded revision by id; a risky plan asks first (S19). */
-  restore: (revisionId: string) => void;
+  restore: (revisionId: RevisionId) => void;
   undo: () => void;
   isDirty: boolean;
   isBusy: boolean;

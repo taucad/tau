@@ -32,6 +32,7 @@ import { selectProjectFacts } from '#hooks/use-sidebar-status.js';
 import type { ProjectSidebarRow } from '#hooks/use-sidebar-status.js';
 import type { RevisionToast, WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
 
 /** The two things M11 forbids in copy. */
 const forbidden = [/\bRev \d/u, /\brevisions?\b/iu] as const;
@@ -291,7 +292,7 @@ describe('History copy (C8, M11)', () => {
 
   it('the chat marker says no save number and no “revision” in any state', () => {
     const saved: RevisionCard = {
-      revisionId: 'rev-5',
+      revisionId: revisionId('rev-5'),
       n: 5,
       createdAt: 1,
       summary: 'Thicker base',
@@ -334,10 +335,10 @@ describe('History copy (C8, M11)', () => {
     });
 
     const signals: readonly RevisionToast[] = [
-      { type: 'restored', mode: 'restore', revisionId: 'rev-3', revisionNumber: 3 },
-      { type: 'restored', mode: 'restore', revisionId: 'rev-5', revisionNumber: 5 },
-      { type: 'restored', mode: 'restore', revisionId: 'rev-gone', revisionNumber: undefined },
-      { type: 'restored', mode: 'undoRestore', revisionId: 'rev-5', revisionNumber: 5 },
+      { type: 'restored', mode: 'restore', revisionId: revisionId('rev-3'), revisionNumber: 3 },
+      { type: 'restored', mode: 'restore', revisionId: revisionId('rev-5'), revisionNumber: 5 },
+      { type: 'restored', mode: 'restore', revisionId: revisionId('rev-gone'), revisionNumber: undefined },
+      { type: 'restored', mode: 'undoRestore', revisionId: revisionId('rev-5'), revisionNumber: 5 },
       { type: 'undone', revisionNumber: 2 },
       { type: 'undone', revisionNumber: 6 },
       { type: 'undone', revisionNumber: undefined },
@@ -363,15 +364,22 @@ describe('History copy (C8, M11)', () => {
       }
     });
     const outcomes: readonly WorkerRevisionEvent[] = [
-      { type: 'turn.conflicted', turnId: 't-2', runId: 'r-2', chatId: 'chat-1', checkoutId: 'live' },
-      { type: 'turn.failed', turnId: 't-3', runId: 'r-3', chatId: 'chat-1', checkoutId: 'live', reason: 'diagnostic' },
+      { type: 'turn.conflicted', turnId: 't-2', runId: 'r-2', chatId: 'chat-1', checkoutId: testCheckoutId('live') },
+      {
+        type: 'turn.failed',
+        turnId: 't-3',
+        runId: 'r-3',
+        chatId: 'chat-1',
+        checkoutId: testCheckoutId('live'),
+        reason: 'diagnostic',
+      },
       ...[...revisionFailureCopy.turn.codes.keys()].map(
         (code, index): WorkerRevisionEvent => ({
           type: 'turn.failed',
           turnId: `t-${String(index + 4)}`,
           runId: `r-${String(index + 4)}`,
           chatId: 'chat-1',
-          checkoutId: 'live',
+          checkoutId: testCheckoutId('live'),
           reason: 'diagnostic',
           code,
         }),

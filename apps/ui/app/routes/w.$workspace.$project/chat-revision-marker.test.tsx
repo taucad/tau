@@ -21,6 +21,7 @@ import { initialChatProjection, reduceChatProjection } from '#machines/chat-proj
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import { testChatId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
 
 const chatState = vi.hoisted(() => ({
   messagesById: new Map<string, { role: string }>([
@@ -105,7 +106,7 @@ vi.mock('@taucad/files-ui/components/files/file-link', () => ({
 }));
 
 const revision = (over: Partial<RevisionCard> = {}): RevisionCard => ({
-  revisionId: 'rev-5',
+  revisionId: revisionId('rev-5'),
   n: 5,
   createdAt: 200,
   summary: 'Wider mounting holes',
@@ -296,7 +297,7 @@ describe('ChatRevisionMarker', () => {
         setLog(answer.events);
       };
       vi.mocked(useRevisionCards).mockImplementation(
-        (ids) => new Map(ids.map((id) => [id, revision({ revisionId: id, n: 2, turnId: undefined })])),
+        (ids) => new Map(ids.map((id) => [id, revision({ revisionId: revisionId(id), n: 2, turnId: undefined })])),
       );
       const mounted = render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
       try {
@@ -340,7 +341,7 @@ describe('ChatRevisionMarker', () => {
 
   it('should appear only after the placed checkout changes files', () => {
     setLog(placed());
-    setRevisions({ revisions: [revision({ revisionId: 'rev-4', n: 4, turnId: undefined })] });
+    setRevisions({ revisions: [revision({ revisionId: revisionId('rev-4'), n: 4, turnId: undefined })] });
     revisionStatusHarness.status = { ...revisionStatusHarness.status, dirty: false };
     const { container } = render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
     expect(container.firstChild).toBeNull();
@@ -377,12 +378,16 @@ describe('ChatRevisionMarker', () => {
 
   it('should not attribute another checkout or pre-turn edits to the request', () => {
     setLog(placed());
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, checkoutId: 'other', dirty: true };
+    revisionStatusHarness.status = {
+      ...revisionStatusHarness.status,
+      checkoutId: testCheckoutId('other'),
+      dirty: true,
+    };
     const { container } = render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
     expect(container.firstChild).toBeNull();
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      checkoutId: 'live',
+      checkoutId: testCheckoutId('live'),
       headRevisionId: revisionId('rev-3'),
     };
     refreshRevisionStatus();
@@ -412,7 +417,11 @@ describe('ChatRevisionMarker', () => {
 
   it('should say a saved request in one line whose View opens the entry in History (C5)', () => {
     setLog(saved());
-    setRevisions({ revisions: [revision()], byTurnId: new Map([['u1', revision()]]), headRevisionId: 'rev-9' });
+    setRevisions({
+      revisions: [revision()],
+      byTurnId: new Map([['u1', revision()]]),
+      headRevisionId: revisionId('rev-9'),
+    });
     render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
 
     /* The live region holds the lifecycle only; the file count arrives after
@@ -437,9 +446,9 @@ describe('ChatRevisionMarker', () => {
   ] as const)('should render no menu and no definition list while %s', (_name, rows) => {
     setLog(rows());
     setRevisions({
-      revisions: [revision(), revision({ revisionId: 'rev-4', n: 4, turnId: undefined })],
+      revisions: [revision(), revision({ revisionId: revisionId('rev-4'), n: 4, turnId: undefined })],
       byTurnId: new Map([['u1', revision()]]),
-      headRevisionId: 'rev-5',
+      headRevisionId: revisionId('rev-5'),
     });
     const { container } = render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
     expect(container.firstChild).not.toBeNull();
@@ -457,7 +466,7 @@ describe('ChatRevisionMarker', () => {
     unmount();
 
     setLog(changed());
-    setRevisions({ revisions: [revision({ revisionId: 'rev-4', n: 4, turnId: undefined })] });
+    setRevisions({ revisions: [revision({ revisionId: revisionId('rev-4'), n: 4, turnId: undefined })] });
     chatState.persistedError = { category: 'generic', title: 'Error', message: 'Network error', code: 'ERR' };
     render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />, { wrapper: TooltipProvider });
     const glyph = document.querySelector('[data-slot="marker-glyph"]')?.getAttribute('class') ?? '';
@@ -473,7 +482,11 @@ describe('ChatRevisionMarker', () => {
       sync: { ...revisionStatusHarness.status.sync, state: 'pending', pendingCount: 1 },
     };
     setLog(saved());
-    setRevisions({ revisions: [revision()], byTurnId: new Map([['u1', revision()]]), headRevisionId: 'rev-5' });
+    setRevisions({
+      revisions: [revision()],
+      byTurnId: new Map([['u1', revision()]]),
+      headRevisionId: revisionId('rev-5'),
+    });
     const { container } = render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
     expect(container.textContent).not.toMatch(/Tau Cloud|the cloud|backed up|Backing up/u);
   });
@@ -490,7 +503,7 @@ describe('ChatRevisionMarker', () => {
 
   it('should show the confirmed starting revision while work runs', () => {
     setLog(changed());
-    setRevisions({ revisions: [revision({ revisionId: 'rev-4', n: 4, turnId: undefined })] });
+    setRevisions({ revisions: [revision({ revisionId: revisionId('rev-4'), n: 4, turnId: undefined })] });
     render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
     const status = screen.getByRole('status');
     expect(status.textContent).toBe('Working…');
@@ -500,10 +513,10 @@ describe('ChatRevisionMarker', () => {
   /* B2: the base a turn started from can sit below History's loaded page; it is read on its own. */
   it('should name a starting revision older than the loaded page, read by its id', () => {
     setLog(changed());
-    setRevisions({ revisions: [revision({ revisionId: 'rev-60', n: 60, turnId: undefined })] });
+    setRevisions({ revisions: [revision({ revisionId: revisionId('rev-60'), n: 60, turnId: undefined })] });
     vi.mocked(useRevisionCards).mockImplementation((ids) =>
       ids.includes('rev-4')
-        ? new Map([['rev-4', revision({ revisionId: 'rev-4', n: 4, turnId: undefined })]])
+        ? new Map([['rev-4', revision({ revisionId: revisionId('rev-4'), n: 4, turnId: undefined })]])
         : new Map(),
     );
     render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
@@ -522,8 +535,8 @@ describe('ChatRevisionMarker', () => {
       dirty: false,
     };
     setRevisions({
-      revisions: [revision({ revisionId: 'rev-1', n: 1, turnId: 'u1' })],
-      byTurnId: new Map([['u1', revision({ revisionId: 'rev-1', n: 1 })]]),
+      revisions: [revision({ revisionId: revisionId('rev-1'), n: 1, turnId: 'u1' })],
+      byTurnId: new Map([['u1', revision({ revisionId: revisionId('rev-1'), n: 1 })]]),
     });
     const { container } = render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
     expect(container.firstChild).toBeNull();
@@ -534,7 +547,7 @@ describe('ChatRevisionMarker', () => {
       ...changed(),
       logRow(4, { type: 'interrupt.recorded', interruptId: 'i1', phase: 'requested', reason: 'approval' }),
     ]);
-    setRevisions({ revisions: [revision({ revisionId: 'rev-4', n: 4, turnId: undefined })] });
+    setRevisions({ revisions: [revision({ revisionId: revisionId('rev-4'), n: 4, turnId: undefined })] });
     const { rerender } = render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
     expect(screen.getByRole('status').textContent).toBe('Waiting for you');
 
@@ -591,7 +604,7 @@ describe('ChatRevisionMarker', () => {
 
   it('should reset pending visibility on retry and restore change proof after remount', () => {
     setLog(changed());
-    setRevisions({ revisions: [revision({ revisionId: 'rev-4', n: 4, turnId: undefined })] });
+    setRevisions({ revisions: [revision({ revisionId: revisionId('rev-4'), n: 4, turnId: undefined })] });
     const mounted = render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);
     expect(screen.getByRole('status').textContent).toBe('Working…');
     mounted.unmount();
@@ -614,7 +627,9 @@ describe('ChatRevisionMarker', () => {
     const user = userEvent.setup();
     const confirmedAt = 1_789_225_647_000;
     setLog(changed());
-    setRevisions({ revisions: [revision({ revisionId: 'rev-4', n: 4, turnId: undefined, createdAt: confirmedAt })] });
+    setRevisions({
+      revisions: [revision({ revisionId: revisionId('rev-4'), n: 4, turnId: undefined, createdAt: confirmedAt })],
+    });
     chatState.persistedError = { category: 'generic', title: 'Error', message: 'Network error', code: 'ERR' };
     render(
       <TooltipProvider>
@@ -655,7 +670,7 @@ describe('ChatRevisionMarker', () => {
 
   it('does not turn a caught-up healthy run into an unconfirmed save because of a legacy error', () => {
     setLog([...changed(), lifecycleRow(4, 'completed')]);
-    setRevisions({ revisions: [revision({ revisionId: 'rev-4', n: 4, turnId: undefined })] });
+    setRevisions({ revisions: [revision({ revisionId: revisionId('rev-4'), n: 4, turnId: undefined })] });
     chatState.persistedError = { category: 'generic', title: 'Error', message: 'Old channel closed', code: 'ERR' };
     chatState.attachmentStatus = 'attached';
     render(<ChatRevisionMarker userMessageId='u1' isLatestTurn />);

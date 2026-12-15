@@ -119,7 +119,7 @@ describe('RevisionRestore', () => {
     ];
     render(<RevisionRestore />);
 
-    emit({ type: 'restored', mode: 'restore', revisionId: 'rev-2', revisionNumber: 2 });
+    emit({ type: 'restored', mode: 'restore', revisionId: revisionId('rev-2'), revisionNumber: 2 });
 
     await waitFor(() => {
       expect(toastSuccess).toHaveBeenCalledOnce();
@@ -134,7 +134,7 @@ describe('RevisionRestore', () => {
   it('names a restore of a loaded entry by its title without reading its row', () => {
     render(<RevisionRestore />);
 
-    emit({ type: 'restored', mode: 'restore', revisionId: 'rev-3', revisionNumber: 3 });
+    emit({ type: 'restored', mode: 'restore', revisionId: revisionId('rev-3'), revisionNumber: 3 });
 
     const [title, options] = toastSuccess.mock.calls[0] ?? [];
     expect(title).toBe('Restored “Add vent slots”');
@@ -153,8 +153,8 @@ describe('RevisionRestore', () => {
     ];
     render(<RevisionRestore />);
 
-    emit({ type: 'restored', mode: 'restore', revisionId: 'rev-9', revisionNumber: 9 });
-    emit({ type: 'restored', mode: 'restore', revisionId: 'rev-gone', revisionNumber: undefined });
+    emit({ type: 'restored', mode: 'restore', revisionId: revisionId('rev-9'), revisionNumber: 9 });
+    emit({ type: 'restored', mode: 'restore', revisionId: revisionId('rev-gone'), revisionNumber: undefined });
 
     await waitFor(() => {
       expect(toastSuccess).toHaveBeenCalledTimes(2);
@@ -168,7 +168,7 @@ describe('RevisionRestore', () => {
   it('says an Undo restore undid the restore, and offers no second Undo', () => {
     render(<RevisionRestore />);
 
-    emit({ type: 'restored', mode: 'undoRestore', revisionId: 'rev-1', revisionNumber: 1 });
+    emit({ type: 'restored', mode: 'undoRestore', revisionId: revisionId('rev-1'), revisionNumber: 1 });
 
     expect(toastSuccess.mock.calls).toEqual([['Undid the restore']]);
   });
@@ -210,7 +210,13 @@ describe('RevisionRestore', () => {
   it('says a merge landed, with no dialog before it, and its Undo returns the branch to its head before the merge', () => {
     render(<RevisionRestore />);
 
-    emit({ type: 'branch', operation: 'merge', branch: 'enclosure-v2', revisionId: 'rev-merge', before: 'rev-12' });
+    emit({
+      type: 'branch',
+      operation: 'merge',
+      branch: 'enclosure-v2',
+      revisionId: revisionId('rev-merge'),
+      before: revisionId('rev-12'),
+    });
 
     const [title, options] = toastSuccess.mock.calls[0] ?? [];
     expect(title).toBe('Merged enclosure-v2');
@@ -223,7 +229,7 @@ describe('RevisionRestore', () => {
     render(<RevisionRestore />);
 
     emit({ type: 'branch', operation: 'merge', branch: 'enclosure-v2' });
-    emit({ type: 'restored', mode: 'undoMerge', revisionId: 'rev-12', revisionNumber: 12 });
+    emit({ type: 'restored', mode: 'undoMerge', revisionId: revisionId('rev-12'), revisionNumber: 12 });
 
     expect(toastSuccess.mock.calls).toEqual([['Merged enclosure-v2', undefined], ['Undid the merge']]);
   });

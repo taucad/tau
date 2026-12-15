@@ -44,16 +44,19 @@ export function useFollowChat(
   }
   const focusedChat = chats.find((chat) => chat.id === focusedChatId);
   const chatCheckoutId = focusedChat?.checkoutId;
-  const chatBranch =
-    chatCheckoutId === undefined ? undefined : status.branches.find((row) => row.checkoutId === chatCheckoutId)?.name;
-  if (focusedChat === undefined || chatCheckoutId === undefined || chatBranch === undefined || chatBranch === branch) {
+  /* The projection's own row names the checkout the chat records, so the pin sends the id the root listed. */
+  const chatRow =
+    chatCheckoutId === undefined ? undefined : status.branches.find((row) => row.checkoutId === chatCheckoutId);
+  const chatBranch = chatRow?.name;
+  const rowCheckoutId = chatRow?.checkoutId;
+  if (focusedChat === undefined || rowCheckoutId === undefined || chatBranch === undefined || chatBranch === branch) {
     return undefined;
   }
   return {
     chatName: focusedChat.name,
     branch: chatBranch,
     follow: () => {
-      commands.pinTo(chatCheckoutId);
+      commands.pinTo(rowCheckoutId);
     },
   };
 }

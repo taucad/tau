@@ -29,6 +29,7 @@ import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.j
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { resetPushRecords } from '#lib/revision-pushes.js';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
 
 /* The route key 'p', and the cloud project its copy holds: push records are read by the latter. */
 vi.mock('#hooks/use-project.js', () => ({
@@ -221,8 +222,20 @@ describe('useRevisions', () => {
       line: { kind: 'branch', name: 'main' },
       headRevisionId: revisionId('main-2'),
       branches: [
-        { name: 'main', head: 'main-2', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] },
-        { name: 'feature', head: 'feature-2', checkoutId: 'co-2', checkoutRoot: '/checkouts/co-2', leaseChatIds: [] },
+        {
+          name: 'main',
+          head: 'main-2',
+          checkoutId: testCheckoutId('live'),
+          checkoutRoot: '/projects/p',
+          leaseChatIds: [],
+        },
+        {
+          name: 'feature',
+          head: 'feature-2',
+          checkoutId: testCheckoutId('co-2'),
+          checkoutRoot: '/checkouts/co-2',
+          leaseChatIds: [],
+        },
       ],
     };
 
@@ -249,8 +262,20 @@ describe('useRevisions', () => {
       line: { kind: 'branch', name: 'main' },
       headRevisionId: revisionId('main-2'),
       branches: [
-        { name: 'main', head: 'main-2', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] },
-        { name: 'feature', head: 'feature-2', checkoutId: 'co-2', checkoutRoot: '/checkouts/co-2', leaseChatIds: [] },
+        {
+          name: 'main',
+          head: 'main-2',
+          checkoutId: testCheckoutId('live'),
+          checkoutRoot: '/projects/p',
+          leaseChatIds: [],
+        },
+        {
+          name: 'feature',
+          head: 'feature-2',
+          checkoutId: testCheckoutId('co-2'),
+          checkoutRoot: '/checkouts/co-2',
+          leaseChatIds: [],
+        },
       ],
     };
     const { useRevisionClient } = await import('#hooks/use-revision-status.js');
@@ -283,7 +308,7 @@ describe('useRevisions', () => {
       runId: 'run-9',
       chatId: 'chat-1',
       projectId: 'p',
-      checkoutId: 'live',
+      checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-remote'),
       branch: 'main',
       changedPaths: ['main.scad'],
@@ -313,7 +338,7 @@ describe('useRevisions', () => {
       runId: 'run-1',
       chatId: 'chat-1',
       projectId: 'p',
-      checkoutId: 'live',
+      checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-1'),
       changedPaths: ['main.scad'],
       trigger: 'turn',
@@ -363,7 +388,7 @@ describe('useRevisions', () => {
       runId: 'run-1',
       chatId: 'chat-1',
       projectId: 'p',
-      checkoutId: 'live',
+      checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-2'),
       changedPaths: ['main.scad'],
       trigger: 'turn',
@@ -394,7 +419,7 @@ describe('useRevisions', () => {
       runId: 'run-3',
       chatId: 'chat-1',
       projectId: 'p',
-      checkoutId: 'candidate-1',
+      checkoutId: testCheckoutId('candidate-1'),
       revisionId: revisionId('rev-3'),
       branch: 'isolated-run',
       changedPaths: ['main.scad'],
@@ -413,11 +438,17 @@ describe('useRevisions', () => {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
       branches: [
-        { name: 'main', head: 'rev-2', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] },
+        {
+          name: 'main',
+          head: 'rev-2',
+          checkoutId: testCheckoutId('live'),
+          checkoutRoot: '/projects/p',
+          leaseChatIds: [],
+        },
         {
           name: 'isolated-run',
           head: 'rev-3',
-          checkoutId: 'candidate-1',
+          checkoutId: testCheckoutId('candidate-1'),
           checkoutRoot: '/checkouts/candidate-1',
           leaseChatIds: ['chat-1'],
         },
@@ -444,7 +475,7 @@ describe('useRevisions', () => {
       runId: 'run-3',
       chatId: 'chat-1',
       projectId: 'p',
-      checkoutId: 'candidate-1',
+      checkoutId: testCheckoutId('candidate-1'),
       revisionId: revisionId('rev-3'),
       branch: 'isolated-run',
       changedPaths: ['main.scad'],
@@ -458,11 +489,17 @@ describe('useRevisions', () => {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
       branches: [
-        { name: 'main', head: 'rev-2', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] },
+        {
+          name: 'main',
+          head: 'rev-2',
+          checkoutId: testCheckoutId('live'),
+          checkoutRoot: '/projects/p',
+          leaseChatIds: [],
+        },
         {
           name: 'isolated-run',
           head: 'rev-1',
-          checkoutId: 'candidate-1',
+          checkoutId: testCheckoutId('candidate-1'),
           checkoutRoot: '/checkouts/candidate-1',
           leaseChatIds: ['chat-1'],
         },
@@ -572,7 +609,15 @@ describe('useRevisions after a mint (E6)', () => {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
       headRevisionId: revisionId('rev-2'),
-      branches: [{ name: 'main', head: 'rev-2', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] }],
+      branches: [
+        {
+          name: 'main',
+          head: 'rev-2',
+          checkoutId: testCheckoutId('live'),
+          checkoutRoot: '/projects/p',
+          leaseChatIds: [],
+        },
+      ],
     };
     const { useRevisionClient } = await import('#hooks/use-revision-status.js');
     const client = (
@@ -606,7 +651,15 @@ describe('useRevisions after a mint (E6)', () => {
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
       headRevisionId: revisionId('rev-3'),
-      branches: [{ name: 'main', head: 'rev-3', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] }],
+      branches: [
+        {
+          name: 'main',
+          head: 'rev-3',
+          checkoutId: testCheckoutId('live'),
+          checkoutRoot: '/projects/p',
+          leaseChatIds: [],
+        },
+      ],
     };
     rerender();
 
@@ -681,7 +734,15 @@ describe('useRevisions after a mint (E6)', () => {
     ];
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      branches: [{ name: 'main', head: 'rev-3', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] }],
+      branches: [
+        {
+          name: 'main',
+          head: 'rev-3',
+          checkoutId: testCheckoutId('live'),
+          checkoutRoot: '/projects/p',
+          leaseChatIds: [],
+        },
+      ],
     };
     rerender();
 
@@ -731,7 +792,15 @@ describe('useRevisions over a long history (B4)', () => {
       ...revisionStatusHarness.status,
       line: { kind: 'branch', name: 'main' },
       headRevisionId: revisionId('rev-500'),
-      branches: [{ name: 'main', head: 'rev-500', checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] }],
+      branches: [
+        {
+          name: 'main',
+          head: 'rev-500',
+          checkoutId: testCheckoutId('live'),
+          checkoutRoot: '/projects/p',
+          leaseChatIds: [],
+        },
+      ],
     };
   };
 
@@ -792,7 +861,7 @@ describe('useRevisions over a long history (B4)', () => {
       runId: 'run-50',
       chatId: 'chat-1',
       projectId: 'p',
-      checkoutId: 'live',
+      checkoutId: testCheckoutId('live'),
       revisionId: revisionId('rev-50'),
       branch: 'main',
       changedPaths: ['main.scad'],
@@ -824,7 +893,7 @@ describe('useRevisionChangesSince', () => {
   /* Live comparison needs a selected checkout, and includes unsaved changes before a head exists. */
   it('should compare the selected checkout even before its head is known', async () => {
     const card: RevisionCard = {
-      revisionId: 'rev-1',
+      revisionId: revisionId('rev-1'),
       n: 1,
       createdAt: 0,
       summary: '',
@@ -859,7 +928,7 @@ describe('useRevisionChanges', () => {
       { path: 'part.scad', kind: 'added' },
     ];
     const card: RevisionCard = {
-      revisionId: 'rev-1',
+      revisionId: revisionId('rev-1'),
       n: 1,
       createdAt: 0,
       summary: '',
@@ -888,7 +957,7 @@ describe('useRevisionChanges', () => {
       notices: [],
     };
     const card: RevisionCard = {
-      revisionId: 'rev-1',
+      revisionId: revisionId('rev-1'),
       n: 1,
       createdAt: 0,
       summary: '',
@@ -898,7 +967,10 @@ describe('useRevisionChanges', () => {
       capture: 'save',
     };
     const { result } = renderHook(
-      () => ({ paths: useRevisionChangesSince(card), file: useRevisionFileComparison('rev-1', 'main.ts', 'checkout') }),
+      () => ({
+        paths: useRevisionChangesSince(card),
+        file: useRevisionFileComparison(revisionId('rev-1'), 'main.ts', 'checkout'),
+      }),
       { wrapper },
     );
     await waitFor(() => {
@@ -909,13 +981,13 @@ describe('useRevisionChanges', () => {
     revisionStatusHarness.comparison = { ...revisionStatusHarness.comparison, modified: 'second' };
     act(() => {
       for (const listener of revisionStatusHarness.events) {
-        listener({ type: 'checkout.changed', checkoutId: 'other', paths: ['main.ts'] });
+        listener({ type: 'checkout.changed', checkoutId: testCheckoutId('other'), paths: ['main.ts'] });
       }
     });
     expect(result.current.file.modified).toBe('first');
     act(() => {
       for (const listener of revisionStatusHarness.events) {
-        listener({ type: 'checkout.changed', checkoutId: 'live', paths: ['main.ts'] });
+        listener({ type: 'checkout.changed', checkoutId: testCheckoutId('live'), paths: ['main.ts'] });
       }
     });
     await waitFor(() => {
@@ -931,13 +1003,15 @@ describe('useRevisionChanges', () => {
     let reads = 0;
     revisionStatusHarness.comparisonRead = async () =>
       ++reads === 1 ? pending.promise : { ...initial, modified: 'second' };
-    const { result } = renderHook(() => useRevisionFileComparison('rev-1', 'main.ts', 'checkout'), { wrapper });
+    const { result } = renderHook(() => useRevisionFileComparison(revisionId('rev-1'), 'main.ts', 'checkout'), {
+      wrapper,
+    });
     await waitFor(() => {
       expect(reads).toBe(1);
     });
     act(() => {
       for (const listener of revisionStatusHarness.events) {
-        listener({ type: 'checkout.changed', checkoutId: 'live', paths: ['main.ts'] });
+        listener({ type: 'checkout.changed', checkoutId: testCheckoutId('live'), paths: ['main.ts'] });
       }
     });
     pending.resolve(initial);
@@ -955,13 +1029,16 @@ describe('useRevisionChanges', () => {
       change: 'modified',
       notices: [],
     };
-    const { result, rerender } = renderHook(() => useRevisionFileComparison('rev-1', 'main.ts', 'checkout'), {
-      wrapper,
-    });
+    const { result, rerender } = renderHook(
+      () => useRevisionFileComparison(revisionId('rev-1'), 'main.ts', 'checkout'),
+      {
+        wrapper,
+      },
+    );
     await waitFor(() => {
       expect(result.current.modified).toBe('live');
     });
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, checkoutId: 'linked' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, checkoutId: testCheckoutId('linked') };
     revisionStatusHarness.comparison = { ...revisionStatusHarness.comparison, modified: 'linked' };
     rerender();
     await waitFor(() => {
@@ -983,7 +1060,9 @@ describe('useRevisionChanges', () => {
       notices: [],
     };
 
-    const first = renderHook(() => useRevisionFileComparison('rev-1', 'main.scad', 'checkout'), { wrapper });
+    const first = renderHook(() => useRevisionFileComparison(revisionId('rev-1'), 'main.scad', 'checkout'), {
+      wrapper,
+    });
     await waitFor(() => {
       expect(first.result.current.modified).toBe('first edit');
       expect(first.result.current.comparison?.change).toBe('modified');
@@ -1000,7 +1079,9 @@ describe('useRevisionChanges', () => {
       notices: [],
     };
 
-    const second = renderHook(() => useRevisionFileComparison('rev-1', 'main.scad', 'checkout'), { wrapper });
+    const second = renderHook(() => useRevisionFileComparison(revisionId('rev-1'), 'main.scad', 'checkout'), {
+      wrapper,
+    });
 
     await waitFor(() => {
       expect(second.result.current.modified).toBe('second edit');
@@ -1011,7 +1092,7 @@ describe('useRevisionChanges', () => {
   it('serves a remote settlement from the paths its host attested, without asking a graph that lacks it', async () => {
     revisionStatusHarness.diff = [{ path: 'never-read.scad', kind: 'modified' }];
     const card: RevisionCard = {
-      revisionId: 'rev-remote',
+      revisionId: revisionId('rev-remote'),
       n: undefined,
       createdAt: 0,
       summary: '',
@@ -1087,7 +1168,7 @@ describe('useRevisionChanges', () => {
         runId: 'run-7',
         chatId: 'chat-1',
         projectId: 'p',
-        checkoutId: 'live',
+        checkoutId: testCheckoutId('live'),
         revisionId: revisionId('rev-1'),
         branch: 'main',
         changedPaths: ['main.scad'],
@@ -1443,7 +1524,7 @@ describe('useRevisionGraph pages (D2)', () => {
       ...revisionStatusHarness.status,
       branches: revisionStatusHarness.graph.branches.map((branch) => ({
         ...branch,
-        checkoutId: branch.name,
+        checkoutId: testCheckoutId(branch.name),
         checkoutRoot: `/checkouts/${branch.name}`,
         leaseChatIds: [],
       })),

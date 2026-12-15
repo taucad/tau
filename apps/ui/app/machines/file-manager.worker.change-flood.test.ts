@@ -53,6 +53,8 @@ import { createApplyTreeEffects } from '@taucad/revisions/apply-tree';
 import type { Checkout } from '@taucad/revisions';
 import { projectManifestSchemaUrl, serializeProjectManifest } from '@taucad/types';
 import type { ChangeEvent } from '@taucad/types';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 const projectId = 'alpha';
 const root = `/projects/${projectId}`;
@@ -62,11 +64,11 @@ const overflowCount = 2600;
 const directoryCount = 40;
 
 const liveCheckout: Checkout = {
-  id: 'live',
+  id: testCheckoutId('live'),
   projectId,
   root: '',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   baseRevisionId: undefined,
 };
 

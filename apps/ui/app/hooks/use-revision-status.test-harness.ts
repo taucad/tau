@@ -27,10 +27,11 @@ import type {
   WorkerRevisionEvent,
 } from '@taucad/revisions-ui/types/revision-worker-protocol';
 import type { ProjectAccessRole } from '#hooks/use-cloud-projects.js';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
 
 const emptyStatus = (): RevisionStatusProjection => ({
   projectId: 'p',
-  checkoutId: 'live',
+  checkoutId: testCheckoutId('live'),
   checkoutRoot: '/projects/p',
   line: { kind: 'branch', name: 'main' },
   registrySettled: true,
@@ -59,7 +60,15 @@ const emptyStatus = (): RevisionStatusProjection => ({
     repositoryId: undefined,
     quota: undefined,
   },
-  branches: [{ name: 'main', head: undefined, checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] }],
+  branches: [
+    {
+      name: 'main',
+      head: undefined,
+      checkoutId: testCheckoutId('live'),
+      checkoutRoot: '/projects/p',
+      leaseChatIds: [],
+    },
+  ],
   branchVerb: { busy: false, operation: undefined, branch: undefined },
   publish: { phase: 'idle', tags: [], publicationId: undefined, shareUrl: undefined, error: undefined },
   sync: {
@@ -125,7 +134,7 @@ export const revisionStatusHarness = {
     /* Resolves like the real verb does (P4); a caller places a chat on it. */
     createBranch: vi.fn<(name: string, from?: string) => Promise<BranchCreated>>(async (name) => ({
       branch: name,
-      checkoutId: `checkout-${name}`,
+      checkoutId: testCheckoutId(`checkout-${name}`),
       checkoutRoot: `/checkouts/checkout-${name}`,
     })),
     discardBranch: vi.fn<(branch: string, checkoutId?: string) => void>(),

@@ -31,6 +31,7 @@ it('keeps the approved issue registry exact and validates only its members', () 
     'GLTF_BYTES_INVALID',
     'SVG_DOCUMENT_INVALID',
     'FIELD_PROGRAM_INVALID',
+    'SHADER_INVALID',
     'HANDLE_MISSING',
     'VIEW_UNKNOWN',
     'VIEW_UNAVAILABLE',

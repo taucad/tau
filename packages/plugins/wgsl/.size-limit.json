@@ -1,0 +1,7 @@
+[
+  {
+    "name": "total (ESM JS) — measured 12.68 kB brotlied on 2026-12-15 (linker glue, contract check, PNG decoder, tau library; naga-wasm and wesl are dependencies)",
+    "path": "dist/**/*.mjs",
+    "limit": "14 kB"
+  }
+]

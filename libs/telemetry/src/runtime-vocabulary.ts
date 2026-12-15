@@ -18,6 +18,7 @@ export const runtimeKernelIds = [
   'smlib',
   'smlibpy',
   'tscircuit',
+  'wgsl',
   'zoo',
 ] as const;
 
@@ -139,6 +140,8 @@ export const fileFormats = [
   'usdz',
   'vdb',
   'webp',
+  'wesl',
+  'wgsl',
   'xgl',
 ] as const;
 
@@ -273,6 +276,7 @@ export const kernelIssueCodes = [
   'RUNTIME',
   'RUNTIME_CONTENT_UNSUPPORTED',
   'SEMANTICS_UNRESOLVED',
+  'SHADER_INVALID',
   'SOURCE_SNAPSHOT_CHANGED',
   'SOURCE_SNAPSHOT_INVALID',
   'SVG_DOCUMENT_INVALID',

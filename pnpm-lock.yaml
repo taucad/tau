@@ -963,6 +963,9 @@ catalogs:
     web-vitals:
       specifier: ^5.3.0
       version: 5.3.0
+    wesl:
+      specifier: 0.7.31
+      version: 0.7.31
     workbox-build:
       specifier: 7.4.1
       version: 7.4.1
@@ -8131,6 +8134,28 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
+
+  packages/plugins/wgsl:
+    dependencies:
+      '@taucad/field-core':
+        specifier: workspace:*
+        version: link:../../core/field
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.3
+      naga-wasm:
+        specifier: 'catalog:'
+        version: 31.1.0
+      wesl:
+        specifier: 'catalog:'
+        version: 0.7.31
+    devDependencies:
+      '@taucad/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@taucad/runtime-testing':
+        specifier: workspace:*
+        version: link:../../runtime-testing
 
   packages/plugins/zoo:
     dependencies:
@@ -24159,6 +24184,12 @@ packages:
     engines: {node: ^18 || >=20}
     hasBin: true
 
+  nanoraster-android-arm-eabi@0.11.3:
+    resolution: {integrity: sha512-i0AiMCJy3bD/XjtzKE/9aQ6j1zuFoBuIUWRrgzFNmlbgBFZ6lY9P+Eac41RXK3EEd2aYPLRL6U6FET37FhTu7Q==}
+    engines: {node: '>=22.13.0'}
+    cpu: [arm]
+    os: [android]
+
   nanoraster-android-arm64@0.11.3:
     resolution: {integrity: sha512-K/CW167a3AZ0Es4ufRYZp2a05KrWEHnm+zX1bZ8otPZHasooAKoq2QIFM1SZzLcsc3C2xRPx+ymfMKQurs4/WQ==}
     engines: {node: '>=22.13.0'}
@@ -24189,12 +24220,32 @@ packages:
     cpu: [arm]
     os: [linux]
 
+  nanoraster-linux-arm-musleabihf@0.11.3:
+    resolution: {integrity: sha512-Run76eQWmGEI8D4HKG/HxCe3cLZO9/bE8/rXVKbiq3T0A/zj3cQXYXH9JvbyAgj1fAGTYaQ08ZNBH76NVRF13A==}
+    engines: {node: '>=22.13.0'}
+    cpu: [arm]
+    os: [linux]
+
+  nanoraster-linux-arm64-gnu@0.11.3:
+    resolution: {integrity: sha512-Gk8XI3KYOV6EZFMqn83c0Jqp036ZMcfWlMvQMoB30pJLi2XFR8QysEsfM75pe5sb+H8R3OTLTkDOQhRYO8If2A==}
+    engines: {node: '>=22.13.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
   nanoraster-linux-arm64-musl@0.11.3:
     resolution: {integrity: sha512-N+IjGx3XGZVfol+auUhEcjL7dOX+XQob1YhEVy0SQEgzHpKbaLdeVa33U4Z2UjA6Z+JqagnpmXQov7jj2DuLig==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
+
+  nanoraster-linux-ppc64-gnu@0.11.3:
+    resolution: {integrity: sha512-njF5hXjhLuMe++ThyzuSb1qKGBLygO+U9O4AMe0fNFuXMwCRiDZY0+Vi1Uq69Ce4qEGXuMT7gmBmXLMBWxh7Bw==}
+    engines: {node: '>=22.13.0'}
+    cpu: [ppc64]
+    os: [linux]
+    libc: [glibc]
 
   nanoraster-linux-s390x-gnu@0.11.3:
     resolution: {integrity: sha512-vA7cqZi/XccHwPiFHzXo8H2msBtYltZWtlkPxubfnG8dUciPYcs3xgjvlkqaDuKij9yQLjYstvQ6W6JTqqcgUA==}
@@ -24216,6 +24267,12 @@ packages:
     cpu: [x64]
     os: [linux]
     libc: [musl]
+
+  nanoraster-win32-arm64-msvc@0.11.3:
+    resolution: {integrity: sha512-eqrOHaF3s1knhpBYTkcLy1z/QsPc5PS45Y/eTagm0CfKsba37PzT5o+9C/9B5R6nst8SnPKRuy3HIqVkl20ETA==}
+    engines: {node: '>=22.13.0'}
+    cpu: [arm64]
+    os: [win32]
 
   nanoraster-win32-ia32-msvc@0.11.3:
     resolution: {integrity: sha512-lKvtQNxSgOGFJecBnil16GLGT7nzwPrLtg+p2ctZ/keZEFkJL7t5bnzLUM/a+Lq9F9iDwLIThBlTY35RV8YCVQ==}
@@ -28553,6 +28610,9 @@ packages:
   websocket-extensions@0.1.4:
     resolution: {integrity: sha512-OqedPIGOfsDlo31UNwYbCFMSaO9m9G/0faIHj5/dZFDMFqPTcx6UwqyOy3COEaEOg/9VsGIpdqn62W5KhoKSpg==}
     engines: {node: '>=0.8.0'}
+
+  wesl@0.7.31:
+    resolution: {integrity: sha512-raDIkgW3HkOMGLKm4M7RllKVW/1Zc/L2S0FijknKY7IKEagbc4nMyKIjCiVncgRDGAIbEswo6btcGvzOf7Cyvg==}
 
   whatwg-encoding@2.0.0:
     resolution: {integrity: sha512-p41ogyeMUrw3jWclHWTQg1k05DSVXPLcVxRTYsXUk+ZooOCZLcoYgPZ/HL/D/N+uQPOtcp1me1WhBEaX02mhWg==}
@@ -45888,6 +45948,9 @@ snapshots:
 
   nanoid@5.1.16: {}
 
+  nanoraster-android-arm-eabi@0.11.3:
+    optional: true
+
   nanoraster-android-arm64@0.11.3:
     optional: true
 
@@ -45902,7 +45965,16 @@ snapshots:
   nanoraster-linux-arm-gnueabihf@0.11.3:
     optional: true
 
+  nanoraster-linux-arm-musleabihf@0.11.3:
+    optional: true
+
+  nanoraster-linux-arm64-gnu@0.11.3:
+    optional: true
+
   nanoraster-linux-arm64-musl@0.11.3:
+    optional: true
+
+  nanoraster-linux-ppc64-gnu@0.11.3:
     optional: true
 
   nanoraster-linux-s390x-gnu@0.11.3:
@@ -45914,6 +45986,9 @@ snapshots:
   nanoraster-linux-x64-musl@0.11.3:
     optional: true
 
+  nanoraster-win32-arm64-msvc@0.11.3:
+    optional: true
+
   nanoraster-win32-ia32-msvc@0.11.3:
     optional: true
 
@@ -45922,15 +45997,20 @@ snapshots:
 
   nanoraster@0.11.3:
     optionalDependencies:
+      nanoraster-android-arm-eabi: 0.11.3
       nanoraster-android-arm64: 0.11.3
       nanoraster-darwin-arm64: 0.11.3
       nanoraster-darwin-x64: 0.11.3
       nanoraster-freebsd-x64: 0.11.3
       nanoraster-linux-arm-gnueabihf: 0.11.3
+      nanoraster-linux-arm-musleabihf: 0.11.3
+      nanoraster-linux-arm64-gnu: 0.11.3
       nanoraster-linux-arm64-musl: 0.11.3
+      nanoraster-linux-ppc64-gnu: 0.11.3
       nanoraster-linux-s390x-gnu: 0.11.3
       nanoraster-linux-x64-gnu: 0.11.3
       nanoraster-linux-x64-musl: 0.11.3
+      nanoraster-win32-arm64-msvc: 0.11.3
       nanoraster-win32-ia32-msvc: 0.11.3
       nanoraster-win32-x64-msvc: 0.11.3
 
@@ -50983,6 +51063,8 @@ snapshots:
 
   websocket-extensions@0.1.4:
     optional: true
+
+  wesl@0.7.31: {}
 
   whatwg-encoding@2.0.0:
     dependencies:

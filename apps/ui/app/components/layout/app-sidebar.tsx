@@ -13,6 +13,9 @@ import { Commands } from '#components/layout/command-palette.js';
 import { BrowserUpdate, BrowserUpdateReveal } from '#components/nav/browser-update.js';
 import { DesktopUpdate } from '#components/nav/desktop-update.js';
 import { SidebarNotices } from '#components/nav/sidebar-notices.js';
+import { SafeModeNotice } from '#components/nav/safe-mode-notice.js';
+import { selectRuntimeSafeMode } from '#runtime/app-runtime.js';
+import { useOptionalAppRuntime } from '#runtime/app-runtime-provider.js';
 import { DesktopAppNotice } from '#components/desktop/desktop-app-notice.js';
 import { NavUser } from '#components/nav/nav-user.js';
 import { isDesktopTarget } from '#lib/build-target.js';
@@ -70,6 +73,8 @@ export function AppSidebar({ ...properties }: React.ComponentProps<typeof Sideba
   const isCompact = desktopTarget && !isMobile;
   const isNonMobileCollapsed = !isMobile && state === 'collapsed';
   const billingNavRoutes = useBillingNavRoutes();
+  const runtime = useOptionalAppRuntime();
+  const isSafeMode = runtime !== undefined && selectRuntimeSafeMode(runtime);
   const navMoreItems = React.useMemo(
     () =>
       [...navRoutes.navMore, ...billingNavRoutes].filter(
@@ -127,6 +132,8 @@ export function AppSidebar({ ...properties }: React.ComponentProps<typeof Sideba
           </div>
         </SidebarContent>
         <SidebarNotices>
+          {/* Desktop safe mode is main's, with its reason and the recovery window behind the notice (D0). */}
+          <SafeModeNotice isRequested={isSafeMode} />
           <DesktopAppNotice />
           {desktopTarget ? <DesktopUpdate /> : <BrowserUpdate />}
         </SidebarNotices>

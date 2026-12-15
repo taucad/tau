@@ -60,6 +60,16 @@ describe('parseRevisionRows (ID3)', () => {
     expect(warn).toHaveBeenCalledOnce();
   });
 
+  it('reads other parents that are no list as none, warning once for the value, and keeps the row', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { otherParents: _others, ...kept } = row();
+    const rows: unknown[] = [{ ...row(), otherParents: other }];
+
+    expect(parseRevisionRows(rows as RevisionRowFrame[])).toStrictEqual([kept]);
+    expect(parseRevisionRows(rows as RevisionRowFrame[])).toStrictEqual([kept]);
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
   it('keeps the fields a graph row adds', () => {
     expect(parseRevisionRows([{ ...row(), line: 'main', branch: 'main' }])[0]).toMatchObject({
       line: 'main',

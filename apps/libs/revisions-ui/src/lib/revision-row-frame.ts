@@ -33,6 +33,24 @@ const warned = new Set<string>();
 const warnedLimit = 256;
 
 /**
+ * Warn that a field's value is set aside: once per field and value, since every read repeats the history.
+ *
+ * @param field - The field, for the warning.
+ * @param value - The value it held.
+ */
+const warnSetAside = (field: string, value: unknown): void => {
+  const key = `${field}\u0000${JSON.stringify(value)}`;
+  if (warned.has(key)) {
+    return;
+  }
+  if (warned.size >= warnedLimit) {
+    warned.clear();
+  }
+  warned.add(key);
+  console.warn(`[revisions] a revision row's ${field} is not one, so it is set aside`);
+};
+
+/**
  * Parse one id field: its kind, or `undefined` set aside with a warning (once per field and value).
  *
  * @param schema - The id's schema.
@@ -51,23 +69,36 @@ const idOf = <Kind>(
   }
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
-    /* Every read repeats the history: a refused value warns once, not once per read. */
-    const key = `${field}\u0000${JSON.stringify(value)}`;
-    if (!warned.has(key)) {
-      if (warned.size >= warnedLimit) {
-        warned.clear();
-      }
-      warned.add(key);
-      console.warn(`[revisions] a revision row's ${field} is not one, so it is set aside`);
-    }
+    warnSetAside(field, value);
     return undefined;
   }
   return parsed.data;
 };
 
 /**
+ * Parse a row's other parents: each its kind refuses is left out with a warning, and a value that is no list at all is
+ * set aside whole, read as none.
+ *
+ * @param value - What the row held, or `undefined` when it held none.
+ * @returns The other parents, or `undefined` when there were none or the value was no list.
+ */
+const otherParentsOf = (value: unknown): RevisionRow['otherParents'] => {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(value)) {
+    warnSetAside('other parents', value);
+    return undefined;
+  }
+  return value.flatMap((other: unknown) => {
+    const id = idOf(revisionIdSchema, other, 'other parent');
+    return id === undefined ? [] : [id];
+  });
+};
+
+/**
  * Give one history row's ids their kinds (ID3). A tree id, turn id, restore source or parent its kind refuses reads as
- * none, and each other parent so refused is left out, each with a warning; every other field is kept as it came.
+ * none, and each other parent so refused is left out (other parents that are no list read as none), each with a warning; every other field is kept as it came.
  *
  * @param row - The row as it arrived, with whatever fields of its own a reader adds (`line`, `branch`).
  * @returns The row the page reads, or `undefined` when its own revision id is refused.
@@ -84,6 +115,7 @@ export const parseRevisionRow = <Row extends RevisionRowFrame>(
   const tree = idOf(treeIdSchema, treeId, 'tree id');
   const source = idOf(revisionIdSchema, restoredFrom, 'restore source');
   const first = idOf(revisionIdSchema, parent, 'parent');
+  const others = otherParentsOf(otherParents);
   return {
     ...rest,
     revisionId,
@@ -91,14 +123,7 @@ export const parseRevisionRow = <Row extends RevisionRowFrame>(
     ...(tree === undefined ? {} : { treeId: tree }),
     ...(source === undefined ? {} : { restoredFrom: source }),
     ...(first === undefined ? {} : { parent: first }),
-    ...(otherParents === undefined
-      ? {}
-      : {
-          otherParents: otherParents.flatMap((other) => {
-            const id = idOf(revisionIdSchema, other, 'other parent');
-            return id === undefined ? [] : [id];
-          }),
-        }),
+    ...(others === undefined ? {} : { otherParents: others }),
   };
 };
 

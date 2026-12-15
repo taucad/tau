@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-15T02:07:23.426Z",
+  "updatedAt": "2026-12-15T02:08:52.947Z",
   "ingested": [
-    {
-      "run": 46554937176,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3191",
-      "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-      "at": "2026-12-01T02:07:46Z",
-      "conclusion": "success",
-      "artifacts": 65,
-      "counted": 20790,
-      "replayed": 10996,
-      "rejected": 0
-    },
     {
       "run": 46555302818,
       "attempt": 1,
@@ -19561,6 +19548,19 @@
       "rejected": 0
     },
     {
+      "run": 49440881401,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "ae05a46e851b405caca637c002d3d66454746d16",
+      "at": "2026-12-15T02:07:24Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 49441559404,
       "attempt": 1,
       "event": "merge_group",
@@ -24648,20 +24648,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "17298994524845843983",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 17,
-          "variantExecution": 17,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -25428,20 +25414,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "6577840735431372646",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 16,
-          "variantExecution": 16,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -26167,20 +26139,6 @@
       ],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "6577840735431372646",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 146,
-          "variantExecution": 146,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -26863,20 +26821,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "6577840735431372646",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 16,
-          "variantExecution": 16,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -27558,20 +27502,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "6577840735431372646",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 16,
-          "variantExecution": 16,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -32170,20 +32100,6 @@
       ],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "6577840735431372646",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 212,
-          "variantExecution": 212,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -32865,20 +32781,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "6577840735431372646",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 16,
-          "variantExecution": 16,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -33591,20 +33493,6 @@
       ],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "6577840735431372646",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 149,
-          "variantExecution": 149,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -34287,20 +34175,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "6577840735431372646",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 16,
-          "variantExecution": 16,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -34982,20 +34856,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "17298994524845843983",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 17,
-          "variantExecution": 17,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -35762,20 +35622,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "6577840735431372646",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 218,
-          "variantExecution": 218,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -36664,20 +36510,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "12643511437946248903",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 23,
-          "variantExecution": 23,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -37513,20 +37345,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "12643511437946248903",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 23,
-          "variantExecution": 23,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -38423,20 +38241,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "4590465287429213514",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 16,
-          "variantExecution": 16,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -39147,20 +38951,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "4590465287429213514",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 16,
-          "variantExecution": 16,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -39870,20 +39660,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "4590465287429213514",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 16,
-          "variantExecution": 16,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -40775,20 +40551,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "4590465287429213514",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 16,
-          "variantExecution": 16,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -41498,20 +41260,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "4590465287429213514",
-          "variant": "linux-x64",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 16,
-          "variantExecution": 16,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -85501,20 +85249,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "4127532293301913163",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 9,
-          "variantExecution": 9,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -93026,20 +92760,6 @@
       ],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "17429819869652003971",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 270,
-          "variantExecution": 270,
-          "error": "Error: expect.poll() function didn't resolve in time.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -93399,20 +93119,6 @@
       ],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "6180583483503192652",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 75,
-          "variantExecution": 75,
-          "error": "Error: expect.poll() function didn't resolve in time.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -93661,20 +93367,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "6180583483503192652",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 75,
-          "variantExecution": 75,
-          "error": "Error: expect.poll() function didn't resolve in time.",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -104841,20 +104533,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "13597033099838830733",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 45,
-          "variantExecution": 45,
-          "error": "AssertionError: expected [ 'Add at 13,580', …(7) ] to deeply equal []",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -138698,20 +138376,6 @@
       ],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "10728029157848339699",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 89,
-          "variantExecution": 89,
-          "error": "Error: expect.poll() function didn't resolve in time.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -139385,20 +139049,6 @@
       ],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "10728029157848339699",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 89,
-          "variantExecution": 89,
-          "error": "Error: expect.poll() function didn't resolve in time.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -139752,20 +139402,6 @@
       ],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "10728029157848339699",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 89,
-          "variantExecution": 89,
-          "error": "Error: expect.poll() function didn't resolve in time.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -140013,20 +139649,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "10728029157848339699",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 89,
-          "variantExecution": 89,
-          "error": "Error: expect.poll() function didn't resolve in time.",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -140374,20 +139996,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "10728029157848339699",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 89,
-          "variantExecution": 89,
-          "error": "Error: expect.poll() function didn't resolve in time.",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -141740,20 +141348,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "10728029157848339699",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 89,
-          "variantExecution": 89,
-          "error": "Error: expect.poll() function didn't resolve in time.",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -149898,20 +149492,6 @@
       ],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "18027327079680253188",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 88,
-          "variantExecution": 88,
-          "error": "Error: expect.poll() function didn't resolve in time.",
-          "shadow": true
-        },
-        {
           "run": 46555302818,
           "attempt": 1,
           "at": "2026-12-01T02:11:03Z",
@@ -151896,20 +151476,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "13867726214704692419",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 85,
-          "variantExecution": 85,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -157353,20 +156919,6 @@
       ],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "2069795167973664689",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 297,
-          "variantExecution": 297,
-          "error": "Error: expect.poll() function didn't resolve in time.",
-          "shadow": true
-        },
-        {
           "run": 46564913565,
           "attempt": 1,
           "at": "2026-12-01T03:14:01Z",
@@ -158885,20 +158437,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "2069795167973664689",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 82,
-          "variantExecution": 82,
-          "error": "Error: expect.poll() function didn't resolve in time.",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -160673,20 +160211,6 @@
       ],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "17429819869652003971",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 74,
-          "variantExecution": 74,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 46564913565,
           "attempt": 1,
           "at": "2026-12-01T03:14:01Z",
@@ -160908,20 +160432,6 @@
       ],
       "openFailures": [
         {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "17429819869652003971",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 74,
-          "variantExecution": 74,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 46557939702,
           "attempt": 1,
           "at": "2026-12-01T02:20:38Z",
@@ -161072,20 +160582,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "17429819869652003971",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 74,
-          "variantExecution": 74,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 46564913565,
           "attempt": 1,
@@ -174619,20 +174115,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 46554937176,
-          "attempt": 1,
-          "at": "2026-12-01T02:07:46Z",
-          "hash": "2069795167973664689",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "3847b53ca48291cdba6be493f2a7cfdad0e546ff",
-          "lineage": "pr-3191",
-          "base": "6def5fa521adea17e11587845a70081d0eb62c08",
-          "execution": 264,
-          "variantExecution": 264,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 46555302818,
           "attempt": 1,
@@ -203318,7 +202800,6 @@
     }
   },
   "shadowTimedRuns": [
-    48225936424,
     48226101666,
     48228546230,
     48228548568,
@@ -203717,6 +203198,7 @@
     49434045918,
     49434806369,
     49439966979,
+    49440881401,
     49441559404
   ],
   "quarantineTracks": {

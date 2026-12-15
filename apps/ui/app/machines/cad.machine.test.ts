@@ -1123,15 +1123,24 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
       part: { id: 'sphere', name: 'Sphere' },
     }).content;
 
+  /** The mock document's rendering, drawn as a sphere field of `radius`. */
+  const sphereRendering = (f: ReturnType<typeof fixture>, radius: number): Rendering => {
+    const { rendering: base } = f.runtime;
+    if (!base.success) {
+      throw new Error('The mock document renders successfully.');
+    }
+    return {
+      ...base,
+      hash: `sphere-${radius}`,
+      artifact: { mimeType: 'model/vnd.tau.field+json', content: sphere(radius) },
+    };
+  };
+
   /** A unit whose committed rendering is a sphere field of `radius`, settled and idle. */
   const onField = async (radius = 10) => {
     const f = await opened(fixture());
     await waitFor(f.actor, (snapshot) => snapshot.value === 'idle');
-    const committed: Rendering = {
-      ...f.runtime.rendering,
-      hash: `sphere-${radius}`,
-      artifact: { mimeType: 'model/vnd.tau.field+json', content: sphere(radius) },
-    };
+    const committed = sphereRendering(f, radius);
     f.runtime.emitRendered(committed);
     expect(f.actor.getSnapshot().context.rendering).toBe(committed);
     vi.mocked(f.runtime.document.update).mockClear();
@@ -1154,11 +1163,7 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
       expect(f.runtime.document.update).toHaveBeenCalledWith({ stage });
     });
     expect(selectCadFieldPreview(f.actor.getSnapshot())).toBeDefined();
-    f.runtime.emitRendered({
-      ...f.runtime.rendering,
-      hash: 'sphere-14',
-      artifact: { mimeType: 'model/vnd.tau.field+json', content: sphere(14) },
-    });
+    f.runtime.emitRendered(sphereRendering(f, 14));
     expect(selectCadFieldPreview(f.actor.getSnapshot())).toBeUndefined();
     f.actor.stop();
   });

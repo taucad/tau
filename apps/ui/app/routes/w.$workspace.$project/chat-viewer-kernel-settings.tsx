@@ -14,6 +14,7 @@ import {
 import type { LiveViewOptions } from '#workbench-records/live-view-options.js';
 import { newViewRecord } from '@taucad/workbench-panes/records/view-record';
 import { useWorkbenchViewCommands } from '#workbench-records/view-actions.js';
+import { defaultWorkbenchView } from '#lib/workbench-view.js';
 
 /** How long setting edits rest before the view record is written; closing the menu writes at once. */
 export const viewOptionsSaveDelay = 300;
@@ -38,7 +39,9 @@ export function ViewerKernelSettings({
   const liveOptions = useLiveViewOptions(viewId);
   const record = viewRecords.get(viewId);
   const views = evaluation?.success ? evaluation.views : [];
-  const offered = record?.selectedKernelView ? views.find((view) => view.id === record.selectedKernelView) : views[0];
+  const offered = record?.selectedKernelView
+    ? views.find((view) => view.id === record.selectedKernelView)
+    : defaultWorkbenchView(views);
   const options = offered?.options;
   const groups = useMemo(() => (options ? kernelSettingsGroups(options.schema, options.defaults) : []), [options]);
   // Evaluate options are the document's: a change re-evaluates it, so edits rest before they are sent.

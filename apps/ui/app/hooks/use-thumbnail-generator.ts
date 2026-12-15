@@ -250,6 +250,10 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
         return;
       }
       const artifact = asKnownArtifact(event.rendering.artifact);
+      // A field has no picture route until the image service learns one (WP-12): the stored thumbnail stays.
+      if (artifact?.mimeType === 'model/vnd.tau.field+json') {
+        return;
+      }
       if (artifact?.mimeType === 'model/gltf-binary' && isEmptyGlb(artifact.content)) {
         clearThumbnail(event.rendering.evaluationId);
         return;

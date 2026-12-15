@@ -111,6 +111,11 @@ export type UseRuntimeOptions<
   readonly clientOptions: UseRuntimeClientOptionsProvider<Runtime, Transport>;
   readonly source: RuntimeSource<Files>;
   readonly enabled?: boolean;
+  /**
+   * The view to render. Omitted, the document's default view renders: the kernel's first offer, whatever its media. A
+   * field kernel offers `field` (`model/vnd.tau.field+json`) first, which `ModelViewer` presents only on WebGPU; name
+   * the view whose media your surface reads (for example `model`) when it cannot present a field.
+   */
   readonly view?: UseRuntimeView<Runtime, Transport>;
 } & UseRuntimeParameterOptions;
 

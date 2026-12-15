@@ -7,6 +7,7 @@ import {
 } from '#graphics/three/materials/model-pick.material.js';
 import type { ModelPickMaterial } from '#graphics/three/materials/model-pick.material.js';
 import { createModelPickNodeMaterial } from '#graphics/three/materials/model-pick.node.js';
+import { getModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
 import { installSectionClip } from '#graphics/three/materials/section-clip.js';
 import type { SectionClip } from '#graphics/three/materials/section-clip.js';
 import { getGltfOccurrenceLayers } from '#graphics/three/utils/gltf-surface-batches.js';
@@ -287,8 +288,11 @@ export const createModelGpuPicker = ({
     return material;
   };
 
+  // A mesh that draws its own surface (a field's proxy box) is picked with its own material; it has a node variant only.
   const isDrawn = (mesh: THREE.Mesh, camera: THREE.Camera): boolean =>
-    isWorldVisible(mesh) && camera.layers.test(getGltfOccurrenceLayers(mesh));
+    isWorldVisible(mesh) &&
+    camera.layers.test(getGltfOccurrenceLayers(mesh)) &&
+    (!isWebGl || getModelOwnMaterials(mesh) === undefined);
 
   /** Everything the pass draws apart from the camera: size, meshes and their state, and the clip's cuts. */
   const writeSceneInput = ({ camera, width, height, meshes }: ModelGpuPickerFrame): void => {
@@ -308,6 +312,7 @@ export const createModelGpuPicker = ({
       sceneInput.push(versionOf(geometry.getAttribute('position')));
       sceneInput.push(geometry.index?.version ?? -1);
       sceneInput.push(sideOf(mesh));
+      sceneInput.push(getModelOwnMaterials(mesh)?.revision() ?? -1);
       sceneInput.pushMatrix(mesh.matrixWorld);
     }
     if (sectionClip) {
@@ -388,7 +393,7 @@ export const createModelGpuPicker = ({
         }
       }
       proxy.geometry = mesh.geometry;
-      proxy.material = materialFor(sideOf(mesh));
+      proxy.material = getModelOwnMaterials(mesh)?.pick() ?? materialFor(sideOf(mesh));
       proxy.matrix.copy(mesh.matrixWorld);
       proxy.matrixWorld.copy(mesh.matrixWorld);
       setModelPickId(proxy, drawn.length);

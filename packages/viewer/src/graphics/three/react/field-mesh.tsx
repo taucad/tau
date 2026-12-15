@@ -23,6 +23,9 @@ import { selectFieldPreview } from '#machines/graphics.machine.js';
 import { fieldValuesOnScreen } from '#graphics/three/react/field-mesh.utils.js';
 import { selectFieldClockStatus, selectFieldClockValue } from '#machines/field-clock.machine.js';
 import type { FieldClockDeclaration, FieldClockRef } from '#machines/field-clock.machine.js';
+import { deriveModelInteractionUnitId } from '#machines/model-interaction.machine.js';
+import { createFieldComponentManifest } from '#graphics/metadata/field-component-manifest.js';
+import { useFieldInteraction } from '#graphics/three/react/use-field-interaction.js';
 
 /** Module millimetres to Tau's world metres; the stage's render frame sits above this group. */
 const millimetresToMetres = 0.001;
@@ -35,6 +38,8 @@ type FieldMeshProperties = Readonly<{
   artifact: FieldArtifact;
   /** The artifact's key, reported to graphics once the field on screen is this artifact's. */
   artifactKey?: string;
+  /** The source file of the field, naming its model-interaction unit as a glTF's source file does. */
+  sourceFile?: string;
   /** Called when the canvas runs a backend that cannot draw a field (a WebGPU start that fell back to WebGL). */
   onBackendUnsupported?: () => void;
   /**
@@ -102,6 +107,7 @@ type WebGpuRendererLike = Readonly<{
 export function FieldMesh({
   artifact,
   artifactKey,
+  sourceFile,
   onBackendUnsupported,
   onGpuIssues,
 }: FieldMeshProperties): React.JSX.Element {
@@ -188,7 +194,18 @@ export function FieldMesh({
 
   // A committed artifact with the same module only writes uniforms; the next frame draws it and reports it presented,
   // with its clock.
-  const unreported = useRef<Readonly<{ key?: string; time?: FieldClockDeclaration }> | undefined>(undefined);
+  const unreported = useRef<
+    | Readonly<{
+        key?: string;
+        time?: FieldClockDeclaration;
+        unitId: string;
+        manifest: ReturnType<typeof createFieldComponentManifest>;
+      }>
+    | undefined
+  >(undefined);
+  // The field is one unit with one part (contract v0), named as a glTF unit is.
+  const unitId = deriveModelInteractionUnitId({ sourceFile, geometryHash: artifactKey });
+  const [part] = program.parts;
   // The program the presenter on screen last adopted: its committed values, while another module is requested.
   const adopted = useRef<FieldProgram | undefined>(undefined);
   useLayoutEffect(() => {
@@ -210,13 +227,18 @@ export function FieldMesh({
     adopted.current = program;
     const { time } = program;
     unreported.current = {
+      unitId,
+      manifest: createFieldComponentManifest(program.parts[0], {
+        ...(sourceFile === undefined ? {} : { sourceFile }),
+        ...(artifactKey === undefined ? {} : { geometryHash: artifactKey }),
+      }),
       ...(artifactKey === undefined ? {} : { key: artifactKey }),
       ...(time === undefined
         ? {}
         : { time: { default: time.default, ...(time.loop === undefined ? {} : { loop: time.loop }) } }),
     };
     invalidate();
-  }, [presenter, program, artifactKey, invalidate]);
+  }, [presenter, program, artifactKey, sourceFile, unitId, invalidate]);
 
   // A drag sample of this artifact writes its slots: no kernel run, shader or pipeline (uniform preview lane). When the
   // drag ends without a commit, the committed values return, also to a presenter kept while another module compiles.
@@ -243,6 +265,7 @@ export function FieldMesh({
   useFieldGovernor(presenter, { device, clockRef, reportRef });
 
   const sectionClip = useSectionClip();
+  const handlers = useFieldInteraction({ presenter, groupRef, unitId, part });
 
   // The module-to-world matrix follows the render frame above the group; the section follows the viewer's clip, which
   // the clipping group writes before the frame draws.
@@ -261,7 +284,15 @@ export function FieldMesh({
   });
 
   return (
-    <group ref={groupRef} scale={millimetresToMetres} name='TauField'>
+    <group
+      ref={groupRef}
+      scale={millimetresToMetres}
+      name='TauField'
+      onPointerMove={handlers.onPointerMove}
+      onPointerOut={handlers.onPointerOut}
+      onClick={handlers.onClick}
+      onPointerMissed={handlers.onPointerMissed}
+    >
       {presenter ? <primitive object={presenter.mesh} /> : undefined}
     </group>
   );

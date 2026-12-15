@@ -3,6 +3,7 @@ import {
   BackSide,
   BoxGeometry,
   ClampToEdgeWrapping,
+  Color,
   Data3DTexture,
   DataTexture,
   HalfFloatType,
@@ -12,6 +13,7 @@ import {
   MirroredRepeatWrapping,
   NearestFilter,
   NearestMipmapNearestFilter,
+  NoBlending,
   NoColorSpace,
   RGBAFormat,
   RedFormat,
@@ -22,7 +24,8 @@ import {
   Vector3,
   Vector4,
 } from 'three';
-import { MeshStandardNodeMaterial, UniformNode } from 'three/webgpu';
+import type { Material, MeshBasicMaterial } from 'three';
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, UniformNode } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import {
   Fn,
@@ -47,6 +50,8 @@ import { decodeFieldTexels, fieldLimits } from '@taucad/field-core';
 import type { FieldProgram, FieldTexture, FieldUniformType, FieldUniformValue } from '@taucad/field-core';
 import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
+import { getModelPickId } from '#graphics/three/materials/model-pick.material.js';
+import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
 
 /** Host march settings, fixed when the presenter is created. */
 export type FieldPresenterOptions = Readonly<{
@@ -67,6 +72,12 @@ export type FieldPresenter = Readonly<{
   /** The proxy box. Its local transform maps the unit box to `bounds` in module millimetres. */
   mesh: Mesh;
   material: MeshStandardNodeMaterial;
+  /**
+   * The pick variant on the same box and module (blueprint section 4.4, Picking): the pick record `(id, world
+   * position)` of the marched hit, cap included, and the hit's depth. The viewer's GPU picker draws it through
+   * `ModelOwnMaterials`.
+   */
+  pickMaterial: MeshBasicNodeMaterial;
   /** The compile identity this presenter was built for. */
   moduleHash: string;
   /** Write slot values by slot name (already scaled). Creates no shader, pipeline or material. */
@@ -438,11 +449,74 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   material.metalnessNode = Fn(() => surface().y)();
   material.normalNode = Fn(() => normal)();
   // The camera's projection matrix already carries the renderer's convention (reversed-Z, WebGPU clip range).
-  material.depthNode = Fn(() => {
+  const hitDepth = Fn(() => {
     const clip = cameraProjectionMatrix.mul(vec4(view, 1));
     return clip.z.div(clip.w);
   })();
+  material.depthNode = hitDepth;
   mesh.material = material;
+
+  // The variants share every node above, so a uniform write reaches each of them; each is one more pipeline.
+  const isHit = hit.y.greaterThan(0.5);
+  const pickId = uniform(0).onObjectUpdate(({ object }) => (object ? getModelPickId(object) : 0));
+  const pickMaterial = new MeshBasicNodeMaterial({
+    name: 'TauFieldPick',
+    side: BackSide,
+    blending: NoBlending,
+    transparent: false,
+    depthTest: true,
+    depthWrite: true,
+    toneMapped: false,
+    fog: false,
+  });
+  pickMaterial.lights = false;
+  pickMaterial.maskNode = isHit;
+  pickMaterial.depthNode = hitDepth;
+  pickMaterial.outputNode = vec4(pickId, world);
+
+  const overlayVariants = new Map<MeshBasicMaterial, MeshBasicNodeMaterial>();
+  const overlayVariant = (base: MeshBasicMaterial): MeshBasicNodeMaterial => {
+    let variant = overlayVariants.get(base);
+    if (variant === undefined) {
+      variant = new MeshBasicNodeMaterial({
+        name: `TauField-${base.name}`,
+        side: BackSide,
+        blending: base.blending,
+        blendSrc: base.blendSrc,
+        blendDst: base.blendDst,
+        blendEquation: base.blendEquation,
+        blendSrcAlpha: base.blendSrcAlpha,
+        blendDstAlpha: base.blendDstAlpha,
+        blendEquationAlpha: base.blendEquationAlpha,
+        premultipliedAlpha: base.premultipliedAlpha,
+        transparent: base.transparent,
+        colorWrite: base.colorWrite,
+        forceSinglePass: base.forceSinglePass,
+        depthTest: base.depthTest,
+        depthWrite: base.depthWrite,
+        toneMapped: false,
+        fog: false,
+      });
+      variant.lights = false;
+      // The base owns colour and opacity (the emphasis overlay repacks its mask channels in place).
+      variant.colorNode = uniform(new Color()).onRenderUpdate(() => base.color);
+      variant.opacityNode = uniform(1).onRenderUpdate(() => base.opacity);
+      variant.maskNode = isHit;
+      variant.depthNode = hitDepth;
+      overlayVariants.set(base, variant);
+    }
+    return variant;
+  };
+  /** Counts uniform writes that change what the box shows, for passes that cache what they drew. */
+  let revision = 0;
+  const changed = (): void => {
+    revision += 1;
+  };
+  setModelOwnMaterials(mesh, {
+    pick: (): Material => pickMaterial,
+    basic: overlayVariant,
+    revision: () => revision,
+  });
 
   const writeBounds = (bounds: FieldProgram['bounds']): void => {
     const [x0, y0, z0] = bounds.min;
@@ -456,6 +530,7 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   };
 
   const writeValues = (values: Readonly<Record<string, FieldUniformValue>>): void => {
+    changed();
     for (const [name, value] of Object.entries(values)) {
       const slot = slots[name];
       if (!slot) {
@@ -477,6 +552,7 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     }
     writeValues(next.uniforms.values);
     writeBounds(next.bounds);
+    changed();
     march.value.y = next.distance.stepScale;
     flags.value.x = next.distance.quality === 'unknown' ? 1 : 0;
     programTime = next.time;
@@ -501,23 +577,37 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   return {
     mesh,
     material,
+    pickMaterial,
     moduleHash: program.module.hash,
     writeValues,
     adopt,
     setStepShare(share) {
-      maxSteps.value = Math.max(1, Math.round(stepCap * Math.min(Math.max(share, 0), 1)));
+      const next = Math.max(1, Math.round(stepCap * Math.min(Math.max(share, 0), 1)));
+      if (next !== maxSteps.value) {
+        maxSteps.value = next;
+        changed();
+      }
     },
     setTime(seconds) {
       clockHeld = seconds !== undefined;
-      time.value = seconds ?? programTime?.default ?? 0;
+      const next = seconds ?? programTime?.default ?? 0;
+      if (next !== time.value) {
+        time.value = next;
+        changed();
+      }
     },
     writeSection({ settings, first, second }) {
-      section.value.copy(settings);
+      // Called every frame: only a changed clip counts as a change.
+      if (!section.value.equals(settings)) {
+        section.value.copy(settings);
+        changed();
+      }
       for (const [index, node] of sectionHalfSpaces.entries()) {
         const piece = Math.floor(index / 2);
         const halfSpace = index % 2 === 0 ? first[piece] : second[piece];
-        if (halfSpace !== undefined) {
+        if (halfSpace !== undefined && !node.value.equals(halfSpace)) {
           node.value.copy(halfSpace);
+          changed();
         }
       }
     },
@@ -527,10 +617,17 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
       }
       moduleToWorld.value.copy(matrix);
       worldToModule.value.copy(matrix).invert();
+      changed();
     },
     dispose() {
+      setModelOwnMaterials(mesh, undefined);
       mesh.geometry.dispose();
       material.dispose();
+      pickMaterial.dispose();
+      for (const variant of overlayVariants.values()) {
+        variant.dispose();
+      }
+      overlayVariants.clear();
       for (const each of held.splice(0)) {
         releaseTexture(each);
       }

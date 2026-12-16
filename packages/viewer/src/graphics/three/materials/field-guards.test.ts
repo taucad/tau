@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fieldFrameBudgetMilliseconds,
   fieldStepRungs,
-  fieldStepShare,
   governFieldFrame,
   holdFieldOnScreen,
   initialFieldGovernor,
@@ -107,12 +108,11 @@ describe('field frame governor', () => {
   });
 });
 
-describe('field frame at rest', () => {
-  it('should march a moving frame at the rung and the frame at rest at the full cap', () => {
-    const lowest = frames(initialFieldGovernor, [slow, slow, slow, slow]);
+describe('field step cap', () => {
+  it('should never let the frame governor change the step cap', () => {
+    const source = readFileSync(resolve(import.meta.dirname, '../react/field-mesh.tsx'), 'utf8');
+    const calls = [...source.matchAll(/setStepShare\(([^)]*)\)/gu)].map((match) => match[1]);
 
-    expect(fieldStepShare(lowest, false)).toBe(fieldStepRungs.at(-1));
-    expect(fieldStepShare(lowest, true)).toBe(1);
-    expect(fieldStepShare({ ...lowest, isExhausted: true }, true)).toBe(1);
+    expect(calls).toEqual(['1']);
   });
 });

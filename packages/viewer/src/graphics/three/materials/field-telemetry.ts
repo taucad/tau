@@ -8,7 +8,6 @@
 
 import { fieldLimits } from '@taucad/field-core';
 
-import { fieldStepRungs } from '#graphics/three/materials/field-guards.js';
 import { readFieldTextureBytesUploaded } from '#graphics/three/materials/field-presenter.node.js';
 import type { FieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import { recordRendererSpan } from '#lib/renderer-telemetry.js';
@@ -26,15 +25,6 @@ type FieldSession = {
 };
 
 const sessions = new WeakMap<FieldPresenter, FieldSession>();
-
-/**
- * The march step cap a rung allows, for the host's default cap.
- *
- * @param rung - Index into the governor's rungs.
- * @returns Steps per ray.
- */
-const stepCapAt = (rung: number): number =>
-  Math.max(1, Math.round(fieldLimits.defaultSteps * (fieldStepRungs[rung] ?? 1)));
 
 /**
  * Begin timing a presenter's compile.
@@ -153,7 +143,7 @@ export const recordFieldRung = (
   recordRendererSpan('renderer.field-governor', {
     startTime: performance.now(),
     duration: change.frameMilliseconds,
-    attributes: { rung: change.rung, stepCap: stepCapAt(change.rung), isExhausted: change.isExhausted },
+    attributes: { rung: change.rung, stepCap: fieldLimits.defaultSteps, isExhausted: change.isExhausted },
   });
 };
 
@@ -179,7 +169,7 @@ export const endFieldSession = (presenter: FieldPresenter): void => {
       meanFrameMilliseconds: session.frames === 0 ? 0 : session.frameMilliseconds / session.frames,
       slowestFrameMilliseconds: session.slowestFrameMilliseconds,
       lowestRung: session.lowestRung,
-      stepCap: stepCapAt(session.lowestRung),
+      stepCap: fieldLimits.defaultSteps,
       drawingSeconds: session.drawingMilliseconds / 1000,
       textureBytesUploaded: readFieldTextureBytesUploaded() - session.textureBytesAtStart,
     },

@@ -1,5 +1,5 @@
 import { definePlugin } from '@taucad/runtime/plugin';
-import { renderTranscoder } from '#image.transcoder.js';
+import { fieldTranscoder, renderTranscoder } from '#image.transcoder.js';
 import { rasterTranscoder } from '#raster/raster.transcoder.js';
 import { svgTranscoder } from '#svg.transcoder.js';
 
@@ -11,11 +11,12 @@ export const image = definePlugin({
 
   transcoders: {
     render: renderTranscoder,
+    field: fieldTranscoder,
     svg: svgTranscoder,
     raster: rasterTranscoder,
   },
 
   presets: {
-    default: ['transcoders.render', 'transcoders.svg', 'transcoders.raster'],
+    default: ['transcoders.render', 'transcoders.field', 'transcoders.svg', 'transcoders.raster'],
   },
 });

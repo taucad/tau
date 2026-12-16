@@ -187,6 +187,16 @@ describe('colour3mf', () => {
     expect(xml).toContain('pid="9" p1="0"');
   });
 
+  it('merges PLY vertices split at a crease, as the 3MF writer does, keeping the first colour', () => {
+    const split = {
+      positions: Float64Array.from([0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0]),
+      colors: Uint8Array.from([255, 0, 0, 0, 255, 0, 9, 9, 9, 0, 0, 255, 9, 9, 9]),
+    };
+    expect(read(colour3mf(archive(model(object(2, triangle))), split)!)).toContain(
+      '<mat:colorgroup id="3"><mat:color color="#FF0000"/><mat:color color="#00FF00"/><mat:color color="#0000FF"/></mat:colorgroup>',
+    );
+  });
+
   it('accepts a single repeated vertex', () => {
     const point = [
       [1, 1, 1],

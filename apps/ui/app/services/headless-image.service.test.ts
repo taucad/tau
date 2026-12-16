@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMockRuntimeClient } from '@taucad/runtime-testing';
 import type { ExportFile } from '@taucad/types';
 import type { imageRuntime } from '#runtime/image-runtime.definition.js';
-import { HeadlessImageError, HeadlessImageService } from '#services/headless-image.service.js';
+import {
+  fieldImageDeadlineMilliseconds,
+  HeadlessImageError,
+  HeadlessImageService,
+} from '#services/headless-image.service.js';
 import type { HeadlessImageJob, HeadlessImageServiceDependencies } from '#services/headless-image.service.js';
 
 const activeServices = new Set<HeadlessImageService>();
@@ -32,6 +36,19 @@ const captureJob = (identity: string, overrides: Partial<WebpGlbJob> = {}): Webp
   format: 'webp',
   exportOptions: { width: 16, height: 16 },
   ...overrides,
+});
+
+type WebpFieldJob = Extract<HeadlessImageJob, { readonly sourceFormat: 'field'; readonly format: 'webp' }>;
+const fieldEnvelope = '{"version":0}';
+const fieldJob = (identity: string, geometryHash = 'field-hash'): WebpFieldJob => ({
+  kind: 'capture',
+  identity,
+  sourceFormat: 'field',
+  sourcePath: 'main.wgsl',
+  geometryHash,
+  content: fieldEnvelope,
+  format: 'webp',
+  exportOptions: { width: 16, height: 16, route: 'auto' },
 });
 
 const createFixture = (dependencies: HeadlessImageServiceDependencies = {}) => {
@@ -409,6 +426,64 @@ describe('HeadlessImageService', () => {
     }
   });
 
+  it('sends a field envelope through the field edge and reads a cost refusal as the code that asks for the mesh', async () => {
+    const { imageClient, service } = createFixture();
+    await expect(service.export(fieldJob('field'))).resolves.toEqual(files());
+    expect(imageClient.transcode).toHaveBeenCalledWith({
+      from: 'field',
+      to: 'webp',
+      files: [
+        { name: 'field.json', bytes: new TextEncoder().encode(fieldEnvelope), mimeType: 'model/vnd.tau.field+json' },
+      ],
+      options: { width: 16, height: 16, route: 'auto' },
+    });
+
+    vi.mocked(imageClient.transcode).mockResolvedValueOnce({
+      success: false,
+      issues: [
+        {
+          message: 'This field is estimated to take 45 s to draw as a field',
+          code: 'RESOURCE_LIMIT',
+          type: 'runtime',
+          severity: 'error',
+          details: { type: 'render', code: 'cost' },
+        },
+      ],
+    });
+    const refusal = service.export(fieldJob('costly', 'costly-hash'));
+    await expect(refusal).rejects.toBeInstanceOf(HeadlessImageError);
+    await expect(refusal).rejects.toMatchObject({ code: 'cost' });
+  });
+
+  it('stops a field picture past its deadline by terminating the image worker, and the next job gets a fresh one', async () => {
+    vi.useFakeTimers();
+    try {
+      const clients: Array<ReturnType<typeof createMockRuntimeClient<typeof imageRuntime>>> = [];
+      const createImageClient = vi.fn(async () => {
+        const client = createMockRuntimeClient<typeof imageRuntime>();
+        /* The first worker's shader never returns. */
+        vi.mocked(client.transcode).mockImplementation(
+          clients.length === 0
+            ? async () => Promise.withResolvers<never>().promise
+            : async () => ({ success: true, data: files(), issues: [] }),
+        );
+        clients.push(client);
+        return client;
+      });
+      const { service } = createFixture({ createImageClient });
+      const hung = service.export(fieldJob('hung'));
+      const outcome = expect(hung).rejects.toMatchObject({ code: 'timeout' });
+      await vi.advanceTimersByTimeAsync(fieldImageDeadlineMilliseconds);
+      await outcome;
+      expect(clients[0]?.terminate).toHaveBeenCalled();
+
+      await expect(service.export(fieldJob('next', 'next-hash'))).resolves.toEqual(files());
+      expect(createImageClient).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('terminates a client whose connection fails', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { imageClient, service } = createFixture();
@@ -568,6 +643,28 @@ describe('HeadlessImageService', () => {
     await expect(service.export(thumbnailJob('broken'))).rejects.toMatchObject({ code: 'encode' });
     await expect(service.export(thumbnailJob('broken'))).resolves.toBeUndefined();
     expect(imageClient.transcode).toHaveBeenCalledOnce();
+  });
+
+  it('lets an automatic thumbnail fall back to the mesh under the identity a cost refusal left', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { imageClient, service } = createFixture();
+    vi.mocked(imageClient.transcode).mockResolvedValueOnce({
+      success: false,
+      issues: [
+        {
+          message: 'This field is estimated to take 45 s to draw as a field',
+          code: 'RESOURCE_LIMIT',
+          type: 'runtime',
+          severity: 'error',
+          details: { type: 'render', code: 'cost' },
+        },
+      ],
+    });
+    await expect(
+      service.export({ ...fieldJob('costly-thumbnail'), kind: 'automatic-thumbnail', projectId: 'project-1' }),
+    ).rejects.toMatchObject({ code: 'cost' });
+    await expect(service.export(thumbnailJob('costly-thumbnail'))).resolves.toEqual(files());
+    expect(imageClient.transcode).toHaveBeenCalledTimes(2);
   });
 
   it('evicts the oldest automatic failure identity after the bounded history fills', async () => {

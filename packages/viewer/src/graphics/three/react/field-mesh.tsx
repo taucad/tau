@@ -6,12 +6,7 @@ import { readFieldProgram } from '@taucad/runtime';
 import type { FieldArtifact } from '@taucad/runtime';
 import type { FieldProgram } from '@taucad/field-core';
 import { FieldTextureBudgetError, createFieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
-import {
-  fieldStepShare,
-  governFieldFrame,
-  holdFieldOnScreen,
-  initialFieldGovernor,
-} from '#graphics/three/materials/field-guards.js';
+import { governFieldFrame, holdFieldOnScreen, initialFieldGovernor } from '#graphics/three/materials/field-guards.js';
 import { fieldRestMachine } from '#machines/field-rest.machine.js';
 import type { FieldGovernor } from '#graphics/three/materials/field-guards.js';
 import {
@@ -435,9 +430,10 @@ function useFieldClockFrames(
  * The frame governor (blueprint section 4.4): after each frame it times the GPU work that frame submitted, and steps
  * the presenter's step cap down a rung after two frames over budget, back up after a run of fast ones. When the
  * lowest rung still misses the budget the clock pauses and the module reports `RESOURCE_LIMIT`; the field still draws.
- * A frame below the full cap may leave rays that ran out of steps undrawn, so once no frame follows it the field rest
- * actor asks for one more at the full cap, which the governor does not time: the picture at rest is complete, and
- * the next moving frame takes the rung again.
+ * A frame below the full cap draws the rays that ran out of steps as surface, where they came closest to it, so its
+ * silhouettes may carry a fringe of a few pixels; once no frame follows it the field rest actor asks for one more at
+ * the full cap, which the governor does not time: the picture at rest is the sharp one, and the next moving frame
+ * takes the rung again.
  *
  * @param presenter - The presenter on screen.
  * @param host - The canvas's WebGPU device, the view's field clock (paused when the budget cannot be met) and the
@@ -459,7 +455,7 @@ function useFieldGovernor(
   const governor = useRef(initialFieldGovernor);
   const applied = useRef(initialFieldGovernor);
   // The frame at rest: asked for once frames stop below the full cap, and whether the frame just drawn was it.
-  const rest = useRef({ isPending: false, isDrawn: false, share: 1 });
+  const rest = useRef({ isPending: false, isDrawn: false });
   // Whether this canvas drew since the last after-render hook, which runs for every canvas's frames.
   const isFrameDrawn = useRef(false);
   const restLogic = useMemo(
@@ -479,7 +475,7 @@ function useFieldGovernor(
   useEffect(() => {
     governor.current = initialFieldGovernor;
     applied.current = initialFieldGovernor;
-    rest.current = { isPending: false, isDrawn: false, share: 1 };
+    rest.current = { isPending: false, isDrawn: false };
     isFrameDrawn.current = false;
     presenter?.setStepShare(1);
     const queue = device?.queue;
@@ -533,17 +529,13 @@ function useFieldGovernor(
     const isRestFrame = rest.current.isPending;
     rest.current.isPending = false;
     rest.current.isDrawn = isRestFrame;
-    const share = fieldStepShare(applied.current, isRestFrame);
-    if (share !== rest.current.share) {
-      presenter.setStepShare(share);
-      rest.current.share = share;
-    }
-    restActor.send({ type: 'frameDrawn', isComplete: share >= 1 });
+    // The step cap is fixed: every frame, governed or at rest, marches with the full cap (owner ruling 2026-12-16).
+    restActor.send({ type: 'frameDrawn', isComplete: true });
   });
 }
 
 /**
- * Apply a governor change on the frame after it was measured; the frame's step share follows from it.
+ * Apply a governor change on the frame after it was measured: its rung's telemetry, the clock and the issue.
  *
  * @param presenter - The presenter on screen.
  * @param host - The view's field clock and the host's GPU issue callback.

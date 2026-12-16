@@ -13,13 +13,14 @@ import { Separator } from '#components/separator.js';
 import { Skeleton } from '#components/skeleton.js';
 import {
   revealDistance,
-  revealInsetClass,
+  revealPageClass,
   SidebarRevealLayer,
   useEdgeSwipe,
   useSidebarRevealController,
 } from '#components/sidebar-reveal.js';
 import type { SidebarRevealValue } from '#components/sidebar-reveal.js';
 import { Tooltip, TooltipContent, TooltipTrigger } from '#components/tooltip.js';
+import { pageOverlayContext } from '#hooks/responsive-surface.js';
 import { keyHintRowClassName } from '#components/key-shortcut.js';
 
 const sidebarDefaultOpen = true;
@@ -95,6 +96,11 @@ function SidebarProvider({
   const [openMobile, setOpenMobile] = React.useState(false);
   const reveal = useSidebarRevealController(setOpenMobile);
   useEdgeSwipe(reveal, isMobile && !openMobile);
+  /* The page's own overlay root, inside the sliding wrapper at phone width (`pageOverlayContext`). */
+  const [pageOverlayRoot, setPageOverlayRoot] = React.useState<HTMLElement | undefined>(undefined);
+  const attachPageOverlayRoot = React.useCallback<React.RefCallback<HTMLDivElement>>((element) => {
+    setPageOverlayRoot(element ?? undefined);
+  }, []);
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen);
 
   const open = openProperty ?? uncontrolledOpen;
@@ -161,8 +167,9 @@ function SidebarProvider({
     <SidebarContext.Provider value={contextValue}>
       <SidebarRevealContext.Provider value={reveal}>
         <div
+          ref={reveal.setPage}
           data-slot='sidebar-wrapper'
-          /* The phone push-reveal's state, which slides the page (`SidebarInset`). */
+          /* The phone push-reveal's state, which slides this wrapper: the page and its overlays, as one piece. */
           data-sidebar-reveal={isMobile ? (openMobile ? 'open' : 'closed') : undefined}
           /* Constants only: a value that changed with the open state would restyle every element of the application
              under the wrapper. The open state reaches the sidebar through its own `data-state`. */
@@ -174,10 +181,22 @@ function SidebarProvider({
               ...style,
             } as CssVariableProperties
           }
-          className={cn('group/sidebar-wrapper flex min-h-svh w-full', className)}
+          className={cn('group/sidebar-wrapper flex min-h-svh w-full', revealPageClass, className)}
           {...properties}
         >
-          {children}
+          <pageOverlayContext.Provider value={isMobile ? pageOverlayRoot : undefined}>
+            {children}
+          </pageOverlayContext.Provider>
+          {isMobile ? (
+            /* Every surface opened from the page mounts here, so it slides with the page; covered by the open sidebar,
+               it takes no input, as the page does. */
+            <div
+              ref={attachPageOverlayRoot}
+              data-slot='page-overlay-root'
+              inert={openMobile || undefined}
+              aria-hidden={openMobile || undefined}
+            />
+          ) : null}
         </div>
       </SidebarRevealContext.Provider>
     </SidebarContext.Provider>
@@ -226,14 +245,17 @@ function Sidebar({
   if (isMobile && reveal) {
     /* Rule 11 (OP70): at phone width the page pushes to reveal a fixed sidebar layer under it, with no Close. */
     return (
-      <SidebarRevealLayer isOpen={openMobile} reveal={reveal} side={side} onOpenChange={setOpenMobile}>
-        {/* Rule 13 (OP37): the sidebar is navigation, the `sheet` tier. */}
-        <DensityProvider density='sheet'>
-          <div className={cn('flex size-full flex-col', className)} {...properties}>
-            {children}
-          </div>
-        </DensityProvider>
-      </SidebarRevealLayer>
+      /* The sidebar and what opens from it stay in the overlay root: only the page slides. */
+      <pageOverlayContext.Provider value={undefined}>
+        <SidebarRevealLayer isOpen={openMobile} reveal={reveal} side={side} onOpenChange={setOpenMobile}>
+          {/* Rule 13 (OP37): the sidebar is navigation, the `sheet` tier. */}
+          <DensityProvider density='sheet'>
+            <div className={cn('flex size-full flex-col', className)} {...properties}>
+              {children}
+            </div>
+          </DensityProvider>
+        </SidebarRevealLayer>
+      </pageOverlayContext.Provider>
     );
   }
 
@@ -370,8 +392,8 @@ function SidebarRail({ className, ...properties }: React.ComponentProps<'button'
 }
 
 /**
- * Renders the main-page surface beside an inset sidebar. At phone width it is the page that slides to reveal the
- * sidebar.
+ * Renders the main-page surface beside an inset sidebar. At phone width it slides with the provider's wrapper to
+ * reveal the sidebar.
  *
  * @public
  * @example <caption>Render sidebar-adjacent page content.</caption>
@@ -382,32 +404,18 @@ function SidebarRail({ className, ...properties }: React.ComponentProps<'button'
  * createElement(SidebarInset, null, 'Page content');
  * ```
  */
-function SidebarInset({ className, ref, ...properties }: React.ComponentProps<'main'>): React.JSX.Element {
+function SidebarInset({ className, ...properties }: React.ComponentProps<'main'>): React.JSX.Element {
   const { isMobile, openMobile } = useSidebar();
-  const reveal = React.useContext(SidebarRevealContext);
-  const setInset = React.useCallback<React.RefCallback<HTMLElement>>(
-    (element) => {
-      reveal?.setInset(element);
-      if (typeof ref === 'function') {
-        ref(element);
-      } else if (ref) {
-        ref.current = element;
-      }
-    },
-    [reveal, ref],
-  );
   const isCovered = isMobile && openMobile;
 
   return (
     <main
-      ref={setInset}
       data-slot='sidebar-inset'
       /* While the phone sidebar is open the page takes no input: its visible strip is the sidebar's close target. */
       inert={isCovered || undefined}
       aria-hidden={isCovered || undefined}
       className={cn(
         'relative flex w-full flex-1 flex-col bg-background',
-        revealInsetClass,
         'md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2',
         className,
       )}

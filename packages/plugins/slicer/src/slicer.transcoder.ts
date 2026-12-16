@@ -39,10 +39,14 @@ const issue = (message: string, code: KernelIssue['code'], details?: KernelIssue
   severity: 'error',
   ...(details === undefined ? {} : { details }),
 });
-
-// A model whose colours print as one: the whole mesh is sliced and records its first colour.
+// A model whose colours print as one: the whole mesh is sliced and records the model's colour.
+// Vertex colours (a meshed field's `material`) can give hundreds of parts, so the message names the first few.
+const namedColors = 8;
+const detailedColors = 64;
 const mergedColors = (model: TriangleModel, reason: string, engine: ResolvedSlicerOptions['engine']): KernelIssue => {
-  const colors = model.parts.map(({ color }) => color ?? 'uncoloured').join(', ');
+  const named = model.parts.slice(0, namedColors).map(({ color }) => color ?? 'uncoloured');
+  const more = model.parts.length - named.length;
+  const colors = `${named.join(', ')}${more > 0 ? ` and ${String(more)} more` : ''}`;
   return {
     ...issue(
       `${reason}, so the model's ${model.parts.length} colours (${colors}) print as one${model.color === undefined ? '' : `, in ${model.color}`}.`,
@@ -50,7 +54,7 @@ const mergedColors = (model: TriangleModel, reason: string, engine: ResolvedSlic
       {
         operation: 'transcode',
         engine,
-        colors: model.parts.flatMap(({ color }) => (color === undefined ? [] : [color])),
+        colors: model.parts.slice(0, detailedColors).flatMap(({ color }) => (color === undefined ? [] : [color])),
       },
     ),
     severity: 'warning',

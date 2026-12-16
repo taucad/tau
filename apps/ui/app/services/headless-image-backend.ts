@@ -89,7 +89,7 @@ export const headlessImageBackend: HeadlessImageBackend = {
       },
       on: (event, handler) => client.on(event, handler),
       transcode: async (input) => {
-        if (input.from !== 'glb') {
+        if (input.from === 'svg') {
           throw new Error(`Image worker cannot transcode ${input.from}; SVG uses the direct renderer`);
         }
         return client.transcode(input);

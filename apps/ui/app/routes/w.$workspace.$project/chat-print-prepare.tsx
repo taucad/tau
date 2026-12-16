@@ -260,6 +260,17 @@ export type SlicedArtifact = Readonly<{
 }>;
 
 const noColors: readonly string[] = [];
+
+/**
+ * Whether a mapping made against the preview's colours still holds for the slice's. One filament prints from the one
+ * slot chosen whatever its colour, and its default is the first loaded slot, not a colour match: a field's preview
+ * reads the GLB's base colour while the slice records its vertex colour, so a one-slot choice is kept across them.
+ */
+const sameFilamentColors = (previewColors: readonly string[], slicedColors: readonly string[]): boolean =>
+  previewColors.length === 0 ||
+  (previewColors.length === 1 && slicedColors.length <= 1) ||
+  (previewColors.length === slicedColors.length &&
+    previewColors.every((color, index) => color === slicedColors[index]));
 /**
  * Values owned by the machine or the visible Prepare controls, not separate Advanced choices: Bambu's own keys, and the
  * start options the provider declares as on/off, which Start options shows.
@@ -630,11 +641,7 @@ export const usePrintPrepare = ({
      * gives way to the defaults for this slice's filaments. */
     const ownMapping = bambuSubmissionSlots(provider, submission);
     const own = withBambuSubmissionSlots(provider, submission, []);
-    const colorsConfirmed =
-      slice?.rendering !== rendering ||
-      modelColors.length === 0 ||
-      (modelColors.length === filamentColors.length &&
-        modelColors.every((color, index) => color === filamentColors[index]));
+    const colorsConfirmed = slice?.rendering !== rendering || sameFilamentColors(modelColors, filamentColors);
     const isOwnMapping =
       (filamentColors.length < 2 || ownMapping.length === 0 || ownMapping.length === filamentColors.length) &&
       colorsConfirmed;
@@ -897,10 +904,7 @@ export const usePrintPrepare = ({
       const defaults =
         provider && entry ? submissionDefaults(provider, entry, { filamentColors: summary.filamentColors }) : {};
       const ownMapping = bambuSubmissionSlots(provider, submission);
-      const colorsMatch =
-        modelColors.length === 0 ||
-        (modelColors.length === summary.filamentColors.length &&
-          modelColors.every((color, index) => color === summary.filamentColors[index]));
+      const colorsMatch = sameFilamentColors(modelColors, summary.filamentColors);
       const mapping =
         ownMapping.length === Math.max(1, summary.filamentColors.length) && colorsMatch
           ? ownMapping

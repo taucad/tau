@@ -4,8 +4,10 @@ import {
   createKernelSuccess,
   defineKernel,
   fieldMimeType,
+  gltfExportConventionSchema,
   joinRelativePath,
 } from '@taucad/runtime/kernel';
+import { createExportFile } from '@taucad/runtime/types';
 import type { KernelFileSystem, KernelIssue } from '@taucad/runtime/kernel';
 
 import { compileModel } from '#compile.js';
@@ -89,11 +91,28 @@ export const defineWgslKernel = (loadValidator: () => Promise<WgslValidator>) =>
     id: 'wgsl',
     extensions: ['wgsl', 'wesl'],
     name: 'WgslKernel',
-    version: '1.0.0',
+    // 1.1.0: a build offers the meshed `model` view and mesh exports beside the field.
+    version: '1.1.0',
     views: {
       field: { title: 'Field', mimeType: fieldMimeType },
+      // The field meshed on the GPU (blueprint WP-11), for every consumer that reads a GLB and not a field.
+      model: { title: 'Model', mimeType: 'model/gltf-binary' },
     },
-    exports: {},
+    // STL, 3MF and the other mesh formats reach these through the GLB transcoders, with the colour.
+    exports: {
+      glb: {
+        title: 'glTF binary',
+        mimeType: 'model/gltf-binary',
+        extension: 'glb',
+        optionsSchema: gltfExportConventionSchema,
+      },
+      gltf: {
+        title: 'glTF JSON',
+        mimeType: 'model/gltf+json',
+        extension: 'gltf',
+        optionsSchema: gltfExportConventionSchema,
+      },
+    },
 
     async initialize(): Promise<{ validate: WgslValidator }> {
       return { validate: await loadValidator() };
@@ -157,11 +176,27 @@ export const defineWgslKernel = (loadValidator: () => Promise<WgslValidator>) =>
       if ('issues' in result) {
         throw new WgslModelError(result.issues);
       }
-      return { handle: result.content, views: ['field'] };
+      return { handle: result.content, views: ['field', 'model'] };
     },
 
-    async render({ handle }) {
-      return { content: handle };
+    async render(input, services) {
+      if (input.view === 'field') {
+        return { content: input.handle };
+      }
+      // The mesher loads only when a mesh is asked for.
+      const { fieldMeshCells, meshField, writeFieldMesh } = await import('#mesh.js');
+      const meshed = await meshField(input.handle, { cells: fieldMeshCells.view, signal: services.signal });
+      return { content: writeFieldMesh(meshed, 'glb') };
+    },
+
+    async export(input, services) {
+      const { fieldMeshCells, meshField, writeFieldMesh } = await import('#mesh.js');
+      const meshed = await meshField(input.handle, { cells: fieldMeshCells.export, signal: services.signal });
+      const bytes = writeFieldMesh(meshed, input.exportId, {
+        coordinateSystem: input.options.coordinateSystem,
+        unit: input.options.unit,
+      });
+      return { files: [createExportFile(input.exportId, `model.${input.exportId}`, bytes)] };
     },
   });
 /**

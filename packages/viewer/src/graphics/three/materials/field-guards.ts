@@ -105,8 +105,11 @@ export function listenFieldQuarantine(listener: () => void): () => void {
 }
 
 /**
- * The governor's rungs: the share of the step cap each allows. The last rung that still misses the budget ends the
- * march at the `RESOURCE_LIMIT` issue.
+ * The governor's rungs. They count how far the frame time is over budget; the last rung that still misses it pauses
+ * the clock and reports `RESOURCE_LIMIT`. No rung changes the step cap: a ray's budget never depends on the frame time,
+ * so a slow frame draws the same surface as a fast one (owner ruling 2026-12-16). Which lever a rung will apply
+ * (render resolution or nothing) waits on hardware measurements. The values are the step shares the rungs applied
+ * before, kept so the coverage rows can still march at those caps.
  *
  * @public
  */
@@ -118,19 +121,6 @@ export const fieldStepRungs = [1, 0.5, 0.25] as const;
  * @public
  */
 export const fieldFrameBudgetMilliseconds = 50;
-
-/**
- * The share of the step cap one frame marches with: the governor's rung, or the full cap for the frame drawn once the
- * view comes to rest (`field-rest.machine.ts`).
- *
- * @param state - The governor applied to the frame.
- * @param isRestFrame - Whether this is the frame drawn at rest.
- * @returns The share, from 0 to 1.
- * @public
- */
-export function fieldStepShare(state: FieldGovernor, isRestFrame: boolean): number {
-  return isRestFrame ? 1 : (fieldStepRungs[state.rung] ?? 1);
-}
 
 /** Consecutive frames over budget that step down a rung. */
 const slowFramesToStepDown = 2;

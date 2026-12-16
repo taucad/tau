@@ -308,6 +308,13 @@ describe('assimp transcoder', () => {
       expect(result.success ? result.data.map(({ bytes }) => [...bytes]) : undefined).toEqual([[1, 2, 3]]);
       expect(assimpMock.convert.mock.calls.at(-1)?.[1]).toMatchObject({ to: 'ply', exportOptions: { binary: true } });
       expect(runtime.logger.warn).toHaveBeenCalledWith(expect.stringContaining('without vertex colours'));
+      expect(result.issues).toEqual([
+        expect.objectContaining({
+          code: 'REPRESENTATION_UNSUPPORTED',
+          severity: 'warning',
+          message: "Exported model.3mf without vertex colours: its vertices do not match the model's.",
+        }),
+      ]);
     });
   });
 

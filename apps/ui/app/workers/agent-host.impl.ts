@@ -710,6 +710,18 @@ const createRuntimeRpcClients = (options: {
       if (job.sourceFormat === 'svg') {
         return options.imageService.export(job);
       }
+      if (job.sourceFormat === 'field') {
+        /* A field's picture (WP-12): the field edges take the capture options with the route and the clock. */
+        const { route, time, ...captureOptions } = job.exportOptions;
+        return options.imageService.export({
+          ...job,
+          exportOptions: {
+            ...materializeImageOptions(captureOptions),
+            route,
+            ...(time === undefined ? {} : { time }),
+          },
+        });
+      }
       /* A capture, and a delivery card's picture, go to the image service as an explicit capture: queued, cached and failed alike. */
       return options.imageService.export({
         ...job,

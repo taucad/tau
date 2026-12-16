@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CheckedFileWriteResult } from '@taucad/types';
 
-import { createRuntimeAgentClients, createRuntimeParameterAgentClient } from '#runtime/runtime-agent-clients.js';
+import {
+  createRuntimeAgentClients,
+  createRuntimeParameterAgentClient,
+  fieldCostRefusalCode,
+  fieldPictureDeadline,
+  withFieldPictureDeadline,
+} from '#runtime/runtime-agent-clients.js';
 import { buildImageWarmup } from '#runtime/card-look.js';
 import type { RuntimeAgentClient, RuntimeAgentImageExporter } from '#runtime/runtime-agent-clients.js';
 import { glbChunks } from '#runtime/glb-chunks.js';
@@ -585,29 +591,156 @@ describe('createRuntimeAgentClients', () => {
     }
   });
 
-  it('captures the first pictured view when a field is offered first, and refuses a field-only model by name', async () => {
+  it('draws a field through the field edges, and its mesh when the field is too costly or a pose is asked', async () => {
     const fieldView = { id: 'field', title: 'Field', mimeType: 'model/vnd.tau.field+json' };
+    const modelView = { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' };
+    const render = (_path: string, view: string | undefined) =>
+      view === 'field'
+        ? rendering({ mimeType: 'model/vnd.tau.field+json', content: fieldEnvelope }, view, 'field-hash')
+        : rendering({ mimeType: 'model/gltf-binary', content: glb() }, view, 'mesh-hash');
+
+    const both = clientsFor(runtimeFixture({ evaluate: () => evaluation([fieldView, modelView]), render }));
+    await expect(both.images.captureImages({ targetFile: 'field.wgsl', angles: ['isometric'] })).resolves.toMatchObject(
+      { success: true, images: [{ view: 'field', angle: 'isometric' }] },
+    );
+    expect(both.viewRequests.map(({ id }) => id)).toEqual(['field']);
+    expect(both.captureJobs()).toEqual([
+      expect.objectContaining({
+        sourceFormat: 'field',
+        content: fieldEnvelope,
+        geometryHash: 'field-hash',
+        format: 'webp',
+        exportOptions: expect.objectContaining({ route: 'auto', lines: false }) as unknown,
+      }),
+    ]);
+    // A field has no time option in an agent capture: every agent still draws the field's default clock.
+    expect(both.captureJobs()[0]?.exportOptions).not.toHaveProperty('time');
+
+    /* The image service estimates the field too costly to march: the capture comes from the meshed model view. */
+    const costly = clientsFor(
+      runtimeFixture({ evaluate: () => evaluation([fieldView, modelView]), render }),
+      async (job) => {
+        if (job.sourceFormat === 'field') {
+          throw Object.assign(new Error('estimated 45 s'), { code: fieldCostRefusalCode });
+        }
+        return [{ name: 'render.webp', mimeType: 'image/webp', bytes: Uint8Array.of(1) }];
+      },
+    );
+    await expect(
+      costly.images.captureImages({ targetFile: 'field.wgsl', angles: ['isometric'] }),
+    ).resolves.toMatchObject({ success: true, images: [{ view: 'model' }] });
+    expect(costly.viewRequests.map(({ id }) => id)).toEqual(['field', 'model']);
+    expect(costly.captureJobs().map((job) => job.sourceFormat)).toEqual(['field', 'glb']);
+
+    /* The section guidance that wraps a refusal keeps it a cost refusal, so a cut still falls back to the mesh. */
+    const costlySection = clientsFor(
+      runtimeFixture({ evaluate: () => evaluation([fieldView, modelView]), render }),
+      async (job) => {
+        if (job.sourceFormat === 'field') {
+          throw Object.assign(new Error('estimated 45 s'), { code: fieldCostRefusalCode });
+        }
+        return [{ name: 'render.webp', mimeType: 'image/webp', bytes: Uint8Array.of(1) }];
+      },
+    );
+    await expect(
+      costlySection.images.captureImages({
+        targetFile: 'field.wgsl',
+        angles: ['isometric'],
+        section: { plane: 'xy', offset: 0.006 },
+      }),
+    ).resolves.toMatchObject({ success: true, images: [{ view: 'model' }] });
+    expect(costlySection.captureJobs().map((job) => job.sourceFormat)).toEqual(['field', 'glb']);
+
+    /* A pose moves mesh components, so it draws the mesh from the start. */
+    const posed = clientsFor(runtimeFixture({ evaluate: () => evaluation([fieldView, modelView]), render }));
+    await posed.images.captureImages({
+      targetFile: 'field.wgsl',
+      angles: ['isometric'],
+      pose: { animation: { id: 'spin', time: 0 } },
+    });
+    expect(posed.viewRequests.map(({ id }) => id)).toEqual(['model']);
+
+    /* A model that offers only the field always marches it: there is no mesh to fall back to. */
+    const fieldOnly = clientsFor(runtimeFixture({ evaluate: () => evaluation([fieldView]), render }));
+    await expect(
+      fieldOnly.images.captureImages({ targetFile: 'field.wgsl', angles: ['isometric'] }),
+    ).resolves.toMatchObject({ success: true });
+    expect(fieldOnly.captureJobs()[0]).toMatchObject({ sourceFormat: 'field', exportOptions: { route: 'field' } });
+  });
+
+  it('stops a field picture past its deadline and kills the renderer that holds it', async () => {
+    vi.useFakeTimers();
+    try {
+      const kill = vi.fn();
+      const pending = withFieldPictureDeadline(Promise.withResolvers<never>().promise, kill);
+      const outcome = expect(pending).rejects.toMatchObject({ code: 'timeout' });
+      await vi.advanceTimersByTimeAsync(fieldPictureDeadline);
+      await outcome;
+      expect(kill).toHaveBeenCalledOnce();
+      await expect(withFieldPictureDeadline(Promise.resolve(7), kill)).resolves.toBe(7);
+      expect(kill).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('measures a field through its meshed model view, and a field-only model through nothing', async () => {
+    const fieldView = { id: 'field', title: 'Field', mimeType: 'model/vnd.tau.field+json' };
+    const meshed = (_path: string, view: string | undefined): Rendering =>
+      view === 'model'
+        ? rendering({ mimeType: 'model/gltf-binary', content: planetaryGlb() }, view)
+        : rendering({ mimeType: 'model/vnd.tau.field+json', content: fieldEnvelope }, view);
     const both = clientsFor(
       runtimeFixture({
         evaluate: () => evaluation([fieldView, { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }]),
+        render: meshed,
       }),
     );
-    await expect(both.images.captureImages({ targetFile: 'field.wgsl', angles: ['isometric'] })).resolves.toMatchObject(
-      { success: true },
-    );
+    const result = await both.kernelClient.evaluateModel({ targetFile: 'main.wgsl' });
+    if (!result.success) {
+      expect.fail(result.message);
+    }
+    expect(result.status).toBe('ready');
+    expect(result.views).toEqual(['field', 'model']);
+    expect(result.summary).toMatchObject({ componentCount: expect.any(Number) as number });
     expect(both.viewRequests.map(({ id }) => id)).toEqual(['model']);
 
-    const fieldOnly = clientsFor(
+    const options = { meshAdaptivity: 0.5 };
+    await both.kernelClient.evaluateModel({ targetFile: 'main.wgsl', options });
+    expect(both.viewRequests.at(-1)).toMatchObject({ id: 'model', request: { options } });
+
+    const fieldOnly = clientsFor(runtimeFixture({ evaluate: () => evaluation([fieldView]), render: meshed }));
+    const unmeasured = await fieldOnly.kernelClient.evaluateModel({ targetFile: 'main.wgsl' });
+    expect(unmeasured).not.toHaveProperty('summary');
+    expect(fieldOnly.viewRequests.map(({ id }) => id)).toEqual([undefined]);
+  });
+
+  it('keeps a valid field ready and warns when its mesh is unavailable', async () => {
+    const fieldView = { id: 'field', title: 'Field', mimeType: 'model/vnd.tau.field+json' };
+    const noMesh = clientsFor(
       runtimeFixture({
-        evaluate: () => evaluation([fieldView]),
-        render: (_path, view) => rendering({ mimeType: 'model/vnd.tau.field+json', content: fieldEnvelope }, view),
+        evaluate: () => evaluation([fieldView, { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }]),
+        render: (_path, view): Rendering =>
+          view === 'model'
+            ? {
+                success: false,
+                view,
+                requestId: 'render-1',
+                evaluationId: 'evaluation-1',
+                transient: false,
+                issues: [{ code: 'GPU_UNAVAILABLE', message: 'No WebGPU or WebGL2.', severity: 'error' }],
+              }
+            : rendering({ mimeType: 'model/vnd.tau.field+json', content: fieldEnvelope }, view),
       }),
     );
-    const refusal = await fieldOnly.images.captureImages({ targetFile: 'field.wgsl', angles: ['isometric'] });
-    expect(refusal.success).toBe(false);
-    expect(refusal).toHaveProperty('message', expect.stringContaining('draws as a GPU field') as string);
-    expect(fieldOnly.viewRequests.map(({ id }) => id)).toEqual(['field']);
-    expect(fieldOnly.exporter).not.toHaveBeenCalled();
+    const result = await noMesh.kernelClient.evaluateModel({ targetFile: 'main.wgsl' });
+    if (!result.success) {
+      expect.fail(result.message);
+    }
+    expect(result.status).toBe('ready');
+    expect(result).not.toHaveProperty('summary');
+    expect(result.kernelIssues).toEqual([expect.objectContaining({ code: 'GPU_UNAVAILABLE', severity: 'warning' })]);
+    expect(noMesh.viewRequests.map(({ id }) => id)).toEqual(['model', undefined]);
   });
 
   it('passes exact GLB bytes and validates the complete ordered multi-angle batch', async () => {

@@ -252,23 +252,33 @@ export const shaderEvidence = {
   'field-presenter': {
     reference: [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',
-      // Grazing rays on thin walls at every governor rung, against a CPU sign-change walk with no step cap.
-      'packages/viewer/src/graphics/three/materials/field-grazing.browser.test.ts::should draw every surface the CPU trace sees %s, at a step share of %s',
-      // The trace entry alone in a compute pass: a probe past a thin wall, an understated bound, a section span.
+      // Grazing rays on thin walls at every governor rung and two footprints, against a CPU sign-change walk with no
+      // step cap: nothing it sees is lost, edges included, and the fringe a rung adds is bounded (oracle O1).
+      'packages/viewer/src/graphics/three/materials/field-grazing.browser.test.ts::should draw every surface the CPU trace sees $name, at $resolution and a step share of $share',
+      // The trace entry alone in a compute pass: a probe past a thin wall, a section span.
       'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should find the face of a wall thinner than the probe step, not stop where the ray settled',
-      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should not take the closest approach of a field whose value understates its distance as a hit',
       'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should enter a removed span that starts at the settled sample, and cap the solid where it leaves',
+      // A ray that runs out of steps is unresolved, drawn as surface, never a miss: analytic fixtures (O4) and random
+      // rays (O5) at every step cap, and a search that ends at the next removed span.
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should draw a 0.2 mm slab and a 0.2 mm shell met at 0.5, 1 and 2 degrees, never behind the face, at a cap of %s',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should draw a cylinder met within 0.01 to 2 pixels of its silhouette, and pass it within 2 pixels, at a cap of %s',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should draw the ball of a field whose value understates its distance a hundredfold, at a cap of %s',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should end the search of an unresolved ray where the next removed span starts, not find the solid inside it',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should draw every random ray that meets %s, at every step cap and footprint',
+      // The pick variant reports the point the scene drew for an unresolved ray (O7).
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should pick the point the scene drew for a ray that ran out of steps, and draw it as surface',
     ],
     'generated-source': [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should call tau_trace once and the field from two call sites, with hits assigned at function scope',
       'packages/viewer/src/graphics/three/materials/field-trace.test.ts::should thread textures, the clock and the slots through every field call',
+      'packages/viewer/src/graphics/three/materials/field-trace.test.ts::should take a ray that runs out of steps as unresolved surface, searched through the march call, never a miss',
     ],
     'real-compile': [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw a textured, clocked module and share each texture until its last user goes',
     ],
     pixels: [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',
-      'packages/viewer/src/graphics/three/materials/field-grazing.browser.test.ts::should draw every surface the CPU trace sees %s, at a step share of %s',
+      'packages/viewer/src/graphics/three/materials/field-grazing.browser.test.ts::should draw every surface the CPU trace sees $name, at $resolution and a step share of $share',
       // The section cap's per-pixel tint: the module's material(p), Tau's default without one, emphasis mixed in.
       "packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should tint the cap with the module's material(p), Tau's default without one, and mix in the emphasis",
     ],

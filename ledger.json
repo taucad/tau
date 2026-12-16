@@ -1,57 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-16T08:01:26.315Z",
+  "updatedAt": "2026-12-16T08:18:25.070Z",
   "ingested": [
-    {
-      "run": 46826591819,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "cbecfd478f39a9dac64c4e47221a6e9c54c54906",
-      "at": "2026-12-02T08:08:11Z",
-      "conclusion": "success",
-      "artifacts": 4,
-      "counted": 320,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46830890103,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "62e0738c8fe0a4d5ae4990cdc4ef5ab0dc9e3d8b",
-      "at": "2026-12-02T08:08:19Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46837071932,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3269",
-      "sha": "4efb8c50aed8d3268a8df5769a68c8d9d8ea30c9",
-      "at": "2026-12-02T08:03:20Z",
-      "conclusion": "cancelled",
-      "artifacts": 8,
-      "counted": 7842,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46837076114,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3267",
-      "sha": "69bf5e2e417d927b87b14de1a9cb12d2e03a9237",
-      "at": "2026-12-02T08:03:44Z",
-      "conclusion": "cancelled",
-      "artifacts": 9,
-      "counted": 10514,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 46837776837,
       "attempt": 1,
@@ -20365,6 +20315,19 @@
       "counted": 37040,
       "replayed": 11843,
       "rejected": 0
+    },
+    {
+      "run": 49749119022,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "72173e727a0828f66d36ae9caa6a660195ed3104",
+      "at": "2026-12-16T08:18:16Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -20711,14 +20674,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 682,
-      "tests": 682,
+      "executions": 683,
+      "tests": 683,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-16T07:09:36Z",
+      "lastSeen": "2026-12-16T08:18:16Z",
       "targets": {
-        "vitest linux-x64 project=suites": 649
+        "vitest linux-x64 project=suites": 650
       }
     },
     "archive-core:test": {

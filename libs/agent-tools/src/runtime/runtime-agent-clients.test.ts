@@ -653,7 +653,7 @@ describe('createRuntimeAgentClients', () => {
     vi.useFakeTimers();
     try {
       const kill = vi.fn();
-      const pending = withFieldPictureDeadline(new Promise<never>(() => undefined), kill);
+      const pending = withFieldPictureDeadline(Promise.withResolvers<never>().promise, kill);
       const outcome = expect(pending).rejects.toMatchObject({ code: 'timeout' });
       await vi.advanceTimersByTimeAsync(fieldPictureDeadline);
       await outcome;

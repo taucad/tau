@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceSelector } from '#components/filesystem/workspace-selector.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const nativeNavigation = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock('react-router', async (importOriginal) => ({
@@ -32,7 +33,7 @@ const readyState = (overrides: Partial<CapableReadyState> = {}): CapableReadySta
   options: [
     { location: { kind: 'home' }, status: 'ready', label: 'Home', detail: 'in this browser' },
     {
-      location: { kind: 'workspace', workspaceId: 'wsp_workshop' },
+      location: { kind: 'workspace', workspaceId: testWorkspaceId('workshop') },
       status: 'connected',
       label: 'A very long workshop folder name',
       detail: 'on your disk',
@@ -132,9 +133,9 @@ describe('WorkspaceSelector', () => {
   it('remembers the shown location and draws it on the next load', async () => {
     globalThis.localStorage.clear();
     const workshop = readyState({
-      value: { kind: 'workspace', workspaceId: 'wsp_workshop' },
+      value: { kind: 'workspace', workspaceId: testWorkspaceId('workshop') },
       selectedOption: {
-        location: { kind: 'workspace', workspaceId: 'wsp_workshop' },
+        location: { kind: 'workspace', workspaceId: testWorkspaceId('workshop') },
         status: 'connected',
         label: 'Workshop',
         detail: 'on your disk',
@@ -155,9 +156,9 @@ describe('WorkspaceSelector', () => {
     globalThis.localStorage.clear();
     /* A connect lands in one composer's state before another's; each chip remembers what it shows once. */
     const workshop = readyState({
-      value: { kind: 'workspace', workspaceId: 'wsp_workshop' },
+      value: { kind: 'workspace', workspaceId: testWorkspaceId('workshop') },
       selectedOption: {
-        location: { kind: 'workspace', workspaceId: 'wsp_workshop' },
+        location: { kind: 'workspace', workspaceId: testWorkspaceId('workshop') },
         status: 'connected',
         label: 'Workshop',
         detail: 'on your disk',
@@ -282,7 +283,7 @@ describe('WorkspaceSelector', () => {
     const options: CapableReadyState['options'] = [
       base.options[0]!,
       ...Array.from({ length: optionCount - 1 }, (_, index): CapableReadyState['options'][number] => ({
-        location: { kind: 'workspace', workspaceId: `wsp_${index}` },
+        location: { kind: 'workspace', workspaceId: testWorkspaceId(`w${index + 1}`) },
         status: 'connected',
         label: `Workspace ${index + 1}`,
         detail: 'on your disk',
@@ -308,7 +309,7 @@ describe('WorkspaceSelector', () => {
     await user.click(screen.getByRole('button', { name: 'Create in Home' }));
     await user.click(screen.getByRole('option', { name: /A very long workshop folder name/u }));
 
-    expect(state.select).toHaveBeenCalledWith({ kind: 'workspace', workspaceId: 'wsp_workshop' });
+    expect(state.select).toHaveBeenCalledWith({ kind: 'workspace', workspaceId: testWorkspaceId('workshop') });
     expect(onSelectionComplete).toHaveBeenCalledOnce();
     expect(screen.queryByRole('option')).not.toBeInTheDocument();
   });
@@ -317,7 +318,7 @@ describe('WorkspaceSelector', () => {
     const user = userEvent.setup();
     const onSelectionComplete = vi.fn();
     const permissionOption: CapableReadyState['options'][number] = {
-      location: { kind: 'workspace', workspaceId: 'wsp_permission' },
+      location: { kind: 'workspace', workspaceId: testWorkspaceId('permission') },
       status: 'permission',
       label: 'Permission folder',
       detail: 'on your disk',
@@ -328,7 +329,7 @@ describe('WorkspaceSelector', () => {
     await user.click(screen.getByRole('button', { name: 'Create in Home' }));
     await user.click(screen.getByRole('option', { name: /Permission folder/u }));
 
-    expect(state.select).toHaveBeenCalledWith({ kind: 'workspace', workspaceId: 'wsp_permission' });
+    expect(state.select).toHaveBeenCalledWith({ kind: 'workspace', workspaceId: testWorkspaceId('permission') });
     expect(onSelectionComplete).not.toHaveBeenCalled();
     expect(screen.getByText('Create in')).toBeVisible();
   });
@@ -338,7 +339,7 @@ describe('WorkspaceSelector', () => {
     const run = vi.fn(async () => undefined);
     const onSelectionComplete = vi.fn();
     const selected: CapableReadyState['selectedOption'] = {
-      location: { kind: 'workspace', workspaceId: 'wsp_workshop' },
+      location: { kind: 'workspace', workspaceId: testWorkspaceId('workshop') },
       status: 'permission',
       label: 'Workshop',
       detail: 'on your disk',

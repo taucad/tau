@@ -18,6 +18,7 @@ const progressiveDisclosureSkillNames = [
   'cad-jscad',
   'cad-opencascadejs',
   'cad-tscircuit',
+  'cad-wgsl',
   'geospec-authoring',
 ] as const;
 

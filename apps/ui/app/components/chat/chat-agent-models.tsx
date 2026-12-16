@@ -7,6 +7,7 @@ import { useMemo } from 'react';
 import { Bot, Check, ChevronRight } from 'lucide-react';
 import type { AgentHostId } from '@taucad/project-core/agent-host-id';
 import type { ExternalAgentDescriptor } from '@taucad/agent-host/wire';
+import { ComboBoxRowContent } from '@taucad/ui/components/combobox-responsive';
 import { CommandGroup, CommandItem } from '@taucad/ui/components/command';
 import {
   comboboxViewTriggerClass,
@@ -206,16 +207,22 @@ export function ModelRow({
   readonly pinned?: { readonly isOn: boolean; readonly toggle: () => void } | undefined;
 }): React.JSX.Element {
   return (
-    <span className='flex w-full min-w-0 items-center justify-between gap-2'>
-      <span className='flex min-w-0 items-center gap-2'>
-        {glyph}
-        <span className='truncate'>{name}</span>
+    <span className='flex w-full min-w-0 items-center gap-2'>
+      {/* The shared rich row draws the glyph and name, so a model row takes the list's row geometry and type in a
+          popover and in a drawer alike, as every combobox row does, never a size of its own. */}
+      <span className='flex min-w-0 flex-1'>
+        <ComboBoxRowContent row={{ value: name, title: name, leading: { icon: glyph } }} />
       </span>
       <span className='flex shrink-0 items-center gap-2'>
         {isInUse ? (
           <>
-            {level ? <span className='text-xs text-muted-foreground'>{level}</span> : null}
-            <Check aria-hidden='true' />
+            {/* The level reads as a rich row's value: muted, at the row's own size, never cut (OP81). */}
+            {level ? (
+              <span data-slot='model-row-level' className='whitespace-nowrap text-muted-foreground'>
+                {level}
+              </span>
+            ) : null}
+            <Check aria-hidden='true' className='size-4' />
           </>
         ) : null}
         {/* F1: pulled into the row's padding so the row stays as tall; shown on a pinned row, else while highlighted. */}

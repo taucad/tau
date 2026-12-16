@@ -48,7 +48,7 @@ import type {
   MachineSettingsService,
   MachineSettingsValue,
 } from '@taucad/types';
-import { projectIdSchema, projectManifestSchema, projectManifestSchemaUrl } from '@taucad/types';
+import { projectIdSchema, projectManifestSchema, projectManifestSchemaUrl, workspaceIdSchema } from '@taucad/types';
 import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { filesystemBackends } from '@taucad/types/constants';
 import type { BridgeLongCall, BridgeProgress, BridgeProtocolSchemas } from '@taucad/rpc/bridge';
@@ -883,7 +883,11 @@ const directoryHandleSchema = z.custom<FileSystemDirectoryHandle>(
   (value) => value !== null && typeof value === 'object' && !Array.isArray(value),
 );
 const storageRootConfigSchema: z.ZodType<StorageRootConfig> = z.discriminatedUnion('backend', [
-  z.looseObject({ backend: z.literal('webaccess'), directoryHandle: directoryHandleSchema, workspaceId: z.string() }),
+  z.looseObject({
+    backend: z.literal('webaccess'),
+    directoryHandle: directoryHandleSchema,
+    workspaceId: workspaceIdSchema,
+  }),
   z.looseObject({ backend: z.literal('indexeddb') }),
   z.looseObject({ backend: z.literal('opfs') }),
   z.looseObject({ backend: z.literal('node'), path: z.string() }),
@@ -918,49 +922,57 @@ const withRouteKeys = <Value extends Readonly<{ routeId?: string | undefined; pr
 };
 /*
  * A configuration entry is validated by the authority, which skips and reports an invalid entry instead of failing the
- * whole configuration (blueprint B3). Its two keys are parsed here; an entry whose keys do not parse crosses as the
- * strings it was sent, its route id defaulting to its project id, so the authority's own check of the pair skips it and
- * names it in `skipped` (`invalid-project-id`). The type cannot say that one entry is unparsed without widening every
- * reader of a configuration, so the authority holds the brand to its check, not to this cast.
+ * whole configuration (blueprint B3). Its two keys, and a webaccess entry's workspace id, are parsed here; an entry
+ * whose keys do not parse crosses as the strings it was sent, its route id defaulting to its project id, so the
+ * authority's own check of the pair skips it and names it in `skipped` (`invalid-project-id`). An entry whose workspace
+ * id does not parse crosses as sent too, and the authority's own check of that id skips it as `invalid-workspace-id`.
+ * The type cannot say that one entry is unparsed without widening every reader of a configuration,
+ * so the authority holds the brands to its checks, not to this cast.
  */
-const routeEntry = <Value extends Readonly<{ routeId?: string | undefined; projectId: string }>>(
-  value: Value,
-): Value & ProjectRouteKeys => {
+const projectRouteEntrySchema = z.discriminatedUnion('backend', [
+  z.looseObject({
+    ...routeKeysShape,
+    backend: z.literal('webaccess'),
+    workspaceId: z.string(),
+    providerBasePath: z.string(),
+    directoryHandle: z.undefined().optional(),
+  }),
+  z.looseObject({ ...routeKeysShape, backend: z.literal('indexeddb'), providerBasePath: z.string() }),
+  z.looseObject({ ...routeKeysShape, backend: z.literal('opfs'), providerBasePath: z.string() }),
+  z.looseObject({
+    ...routeKeysShape,
+    backend: z.literal('memory'),
+    storageRootKey: z.string(),
+    providerBasePath: z.string(),
+  }),
+  z.looseObject({ ...routeKeysShape, backend: z.literal('node'), path: z.string(), providerBasePath: z.string() }),
+]);
+/** An entry as it crossed (B3): its keys parsed, or the strings it was sent, its route id defaulting to its project id. */
+const routeEntry = (value: z.output<typeof projectRouteEntrySchema>): ProjectRootConfig => {
   const keys = workingCopyKeysSchema.safeParse({
     workingCopyId: value.routeId ?? value.projectId,
     projectId: value.projectId,
   });
-  return keys.success
-    ? { ...value, routeId: keys.data.workingCopyId, projectId: keys.data.projectId }
-    : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- B3: an unparsed entry the authority skips and reports.
-      ({ ...value, routeId: value.routeId ?? value.projectId } as unknown as Value & ProjectRouteKeys);
+  if (keys.success) {
+    const routeKeys = { routeId: keys.data.workingCopyId, projectId: keys.data.projectId };
+    if (value.backend !== 'webaccess') {
+      return { ...value, ...routeKeys };
+    }
+    const workspace = workspaceIdSchema.safeParse(value.workspaceId);
+    if (workspace.success) {
+      return { ...value, ...routeKeys, workspaceId: workspace.data };
+    }
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- B3: an unparsed entry the authority skips and reports.
+  return { ...value, routeId: value.routeId ?? value.projectId } as unknown as ProjectRootConfig;
 };
-const projectRootConfigSchema: z.ZodType<ProjectRootConfig> = z
-  .discriminatedUnion('backend', [
-    z.looseObject({
-      ...routeKeysShape,
-      backend: z.literal('webaccess'),
-      workspaceId: z.string(),
-      providerBasePath: z.string(),
-      directoryHandle: z.undefined().optional(),
-    }),
-    z.looseObject({ ...routeKeysShape, backend: z.literal('indexeddb'), providerBasePath: z.string() }),
-    z.looseObject({ ...routeKeysShape, backend: z.literal('opfs'), providerBasePath: z.string() }),
-    z.looseObject({
-      ...routeKeysShape,
-      backend: z.literal('memory'),
-      storageRootKey: z.string(),
-      providerBasePath: z.string(),
-    }),
-    z.looseObject({ ...routeKeysShape, backend: z.literal('node'), path: z.string(), providerBasePath: z.string() }),
-  ])
-  .transform((value) => routeEntry(value));
+const projectRootConfigSchema: z.ZodType<ProjectRootConfig> = projectRouteEntrySchema.transform(routeEntry);
 const projectLocatorSchema: z.ZodType<ProjectLocator> = z.discriminatedUnion('backend', [
   z.looseObject({
     backend: z.literal('webaccess'),
     storageRootKey: z.string(),
     relativeDirectory: projectDirectoryPathSchema,
-    workspaceId: z.string(),
+    workspaceId: workspaceIdSchema,
   }),
   z.looseObject({
     backend: z.literal('indexeddb'),
@@ -980,7 +992,12 @@ const projectLocatorSchema: z.ZodType<ProjectLocator> = z.discriminatedUnion('ba
   }),
 ]);
 const workspaceScopeVariants = [
-  z.looseObject({ backend: z.literal('webaccess'), directoryHandle: directoryHandleSchema, workspaceId: z.string() }),
+  z.looseObject({
+    backend: z.literal('webaccess'),
+    directoryHandle: directoryHandleSchema,
+    /* A connected folder's id, or `''` for a picked folder no workspace names. */
+    workspaceId: workspaceIdSchema.or(z.literal('')),
+  }),
   z.looseObject({ backend: z.literal('indexeddb') }),
   z.looseObject({ backend: z.literal('opfs') }),
   z.looseObject({ backend: z.literal('memory'), storageRootKey: z.string() }),
@@ -1360,6 +1377,7 @@ const projectRootConfigurationResultSchema: z.ZodType<ProjectRootConfigurationRe
       reason: z.enum([
         'duplicate-root',
         'invalid-project-id',
+        'invalid-workspace-id',
         'duplicate-route',
         'non-canonical-path',
         'checkout-rule',

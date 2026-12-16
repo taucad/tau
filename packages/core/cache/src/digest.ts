@@ -1,13 +1,26 @@
+import type { IdSchema } from '@taucad/ids';
 import { canonicalizeCacheValue, encodeCacheValue } from '#cache-value.js';
-import type { ActionDigest, CacheValue, ComputeAction, ContentDigest, SceneDigest } from '#types.js';
+import { actionDigestSchema, contentDigestSchema, sceneDigestSchema } from '#digest-kinds.js';
+import type { ActionDigest, ContentDigest, SceneDigest } from '#digest-kinds.js';
+import type { CacheValue, ComputeAction } from '#types.js';
 
-const digestPattern = /^sha256:[0-9a-f]{64}$/u;
-
-const parseDigest = (value: string, name: string): `sha256:${string}` => {
-  if (!digestPattern.test(value)) {
+/**
+ * Parse a digest with its kind's schema, refusing anything else with the `TypeError` these parsers always threw.
+ * @param schema - The kind's schema.
+ * @param value - The digest text.
+ * @param name - The name the refusal message gives the value.
+ * @returns The digest as its kind.
+ */
+const parseDigest = <Digest extends ContentDigest | ActionDigest | SceneDigest>(
+  schema: IdSchema<Digest>,
+  value: string,
+  name: string,
+): Digest => {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
     throw new TypeError(`${name} must be a lowercase sha256: digest.`);
   }
-  return value as `sha256:${string}`;
+  return parsed.data;
 };
 
 const validateIdentityPart = (value: string, path: string): void => {
@@ -79,7 +92,7 @@ const actionValue = (action: ComputeAction): CacheValue => {
 export const canonicalizeComputeAction = (action: ComputeAction): string =>
   canonicalizeCacheValue({ value: actionValue(action) });
 
-const sha256 = async (bytes: Uint8Array<ArrayBuffer>): Promise<`sha256:${string}`> => {
+const sha256 = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> => {
   // WebCrypto copies its input before hashing, so the caller's buffer needs no defensive copy.
   const hash = await globalThis.crypto.subtle.digest('SHA-256', bytes);
   const hexadecimal = [...new Uint8Array(hash)].map((value) => value.toString(16).padStart(2, '0')).join('');
@@ -93,7 +106,7 @@ const sha256 = async (bytes: Uint8Array<ArrayBuffer>): Promise<`sha256:${string}
  * @public
  */
 export const contentDigest = (input: { readonly value: string; readonly name?: string }): ContentDigest =>
-  parseDigest(input.value, input.name ?? 'ContentDigest') as ContentDigest;
+  parseDigest(contentDigestSchema, input.value, input.name ?? 'ContentDigest');
 
 /**
  * Validate and brand an externally supplied action digest.
@@ -102,7 +115,7 @@ export const contentDigest = (input: { readonly value: string; readonly name?: s
  * @public
  */
 export const actionDigest = (input: { readonly value: string; readonly name?: string }): ActionDigest =>
-  parseDigest(input.value, input.name ?? 'ActionDigest') as ActionDigest;
+  parseDigest(actionDigestSchema, input.value, input.name ?? 'ActionDigest');
 
 /**
  * Validate and brand an externally supplied scene digest.
@@ -111,7 +124,7 @@ export const actionDigest = (input: { readonly value: string; readonly name?: st
  * @public
  */
 export const sceneDigest = (input: { readonly value: string; readonly name?: string }): SceneDigest =>
-  parseDigest(input.value, input.name ?? 'SceneDigest') as SceneDigest;
+  parseDigest(sceneDigestSchema, input.value, input.name ?? 'SceneDigest');
 
 /**
  * Hash immutable bytes into a content digest.
@@ -120,7 +133,7 @@ export const sceneDigest = (input: { readonly value: string; readonly name?: str
  * @public
  */
 export const digestContent = async (input: { readonly bytes: Uint8Array<ArrayBuffer> }): Promise<ContentDigest> =>
-  (await sha256(input.bytes)) as ContentDigest;
+  contentDigestSchema.parse(await sha256(input.bytes));
 
 /**
  * Validate, canonicalize, and hash a compute action.
@@ -129,7 +142,7 @@ export const digestContent = async (input: { readonly bytes: Uint8Array<ArrayBuf
  * @public
  */
 export const digestAction = async (input: { readonly action: ComputeAction }): Promise<ActionDigest> =>
-  (await sha256(new TextEncoder().encode(canonicalizeComputeAction(input.action)))) as ActionDigest;
+  actionDigestSchema.parse(await sha256(new TextEncoder().encode(canonicalizeComputeAction(input.action))));
 
 /**
  * Canonicalize and hash a scene identity value.
@@ -138,4 +151,4 @@ export const digestAction = async (input: { readonly action: ComputeAction }): P
  * @public
  */
 export const digestScene = async (input: { readonly value: CacheValue }): Promise<SceneDigest> =>
-  (await sha256(encodeCacheValue(input))) as SceneDigest;
+  sceneDigestSchema.parse(await sha256(encodeCacheValue(input)));

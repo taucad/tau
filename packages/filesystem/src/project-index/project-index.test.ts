@@ -19,6 +19,14 @@ import { tauPathPolicy } from '#path-registry.js';
 import type { WorkspaceFileService } from '#workspace-file-service.js';
 import { projectIdSchema } from '@taucad/types';
 import { migratedRouteKeys } from '#testing/route-keys.js';
+import { exampleTabId } from '#testing/example-ids.js';
+import { tabIdSchema } from '#tab-id.js';
+import type { TabId } from '#tab-id.js';
+
+const tabIdA = exampleTabId('a');
+const tabIdB = exampleTabId('b');
+const tabIdC = exampleTabId('c');
+const tabIdZ = exampleTabId('z');
 
 const file = (path: string, size: number, mtimeMs: number): ObservedRow => ({ path, kind: 'file', size, mtimeMs });
 const directory = (path: string): ObservedRow => ({ path, kind: 'dir', size: 0, mtimeMs: 0 });
@@ -518,8 +526,8 @@ const durableRoot = async (): Promise<{ provider: MemoryProvider; reads: () => n
   };
 };
 
-const defaultTab = { tabId: 'tab-a', seq: 0 };
-const indexesOver = (provider: FileSystemProvider, tab: { tabId: string; seq: number } = defaultTab): ProjectIndexes =>
+const defaultTab = { tabId: tabIdA, seq: 0 };
+const indexesOver = (provider: FileSystemProvider, tab: { tabId: TabId; seq: number } = defaultTab): ProjectIndexes =>
   new ProjectIndexes({
     resolve: () => ({ provider, path: 'project', persist: { lockName: 'tau-index:test:project' } }),
     policy: tauPathPolicy,
@@ -1073,7 +1081,7 @@ describe('ProjectIndexes', () => {
     await provider.writeFile('project/added.ts', 'new');
     const readsBefore = reads();
 
-    const second = indexesOver(provider, { tabId: 'tab-b', seq: 0 });
+    const second = indexesOver(provider, { tabId: tabIdB, seq: 0 });
     const index = await second.ready('/p');
     const facts = await second.facts('/p', ['kept.ts']);
 
@@ -1111,7 +1119,7 @@ describe('ProjectIndexes', () => {
     });
     written.mockRestore();
 
-    const reload = indexesOver(provider, { tabId: 'tab-b', seq: 0 });
+    const reload = indexesOver(provider, { tabId: tabIdB, seq: 0 });
     /* A cold root's compare is its load's. */
     const loaded = await reload.compare('/p');
     expect(loaded.mismatched).toEqual([]);
@@ -1121,8 +1129,8 @@ describe('ProjectIndexes', () => {
   it('should never let a tab that is behind overwrite a newer snapshot', async () => {
     const { provider } = await durableRoot();
     await provider.writeFile('project/a.ts', 'a');
-    const tabA = { tabId: 'tab-a', seq: 0 };
-    const tabB = { tabId: 'tab-b', seq: 0 };
+    const tabA = { tabId: tabIdA, seq: 0 };
+    const tabB = { tabId: tabIdB, seq: 0 };
     const a = indexesOver(provider, tabA);
     const b = indexesOver(provider, tabB);
     await a.ready('/p');
@@ -1136,12 +1144,32 @@ describe('ProjectIndexes', () => {
 
     expect(await b.persist('/p')).toBe('stale');
     const stored = await readIndexSnapshot(provider, 'project');
-    expect(stored?.vector.seqByTab).toEqual({ 'tab-a': 1 });
+    expect(stored?.vector.seqByTab).toEqual({ [tabIdA]: 1 });
     expect(stored?.entries.map(([path]) => path)).toContain('b.ts');
 
     /* Once B accounts for A's notice it is no longer behind. */
-    b.noteNotice('tab-a', 1, false);
+    b.noteNotice(tabIdA, 1, false);
     expect(await b.persist('/p')).toBe('written');
+  });
+
+  /* Branded ids ID5 (OQ-B6): a snapshot's vector keys stay stored text, so one an earlier build wrote keeps its UUIDs. */
+  it("should load and extend a snapshot keyed by an earlier build's UUID tab id", async () => {
+    const { provider } = await durableRoot();
+    await provider.writeFile('project/a.ts', 'a');
+    const earlierTab = '0b8f6a2e-5d3c-4c1e-9a7b-2f4d6e8a0c1b';
+    const earlier = { tabId: tabIdSchema.parse(earlierTab), seq: 0 };
+    const writer = indexesOver(provider, earlier);
+    await writer.ready('/p');
+    earlier.seq = 1;
+    expect(await writer.persist('/p')).toBe('written');
+
+    const reader = indexesOver(provider, { tabId: tabIdB, seq: 0 });
+    await reader.ready('/p');
+    expect(reader.vector('/p').seqByTab).toEqual({ [earlierTab]: 1 });
+    reader.noteNotice(tabIdSchema.parse(earlierTab), 2, false);
+    expect(await reader.persist('/p')).toBe('written');
+    const stored = await readIndexSnapshot(provider, 'project');
+    expect(stored?.vector.seqByTab).toEqual({ [earlierTab]: 2 });
   });
 
   /* D9, I3: a reload knows its pending entries from the snapshot, reading no file to find them. */
@@ -1211,13 +1239,13 @@ describe('ProjectIndexes', () => {
     await indexes.ready('/p');
     /* Another tab's notice names b.ts: the index knows only that it is unknown. */
     await provider.writeFile('project/b.ts', 'bb');
-    indexes.noteNotice('tab-b', 1, false);
+    indexes.noteNotice(tabIdB, 1, false);
     indexes.invalidate('/p/b.ts');
 
     expect(await indexes.persist('/p')).toBe('written');
 
     const stored = await readIndexSnapshot(provider, 'project');
-    expect(stored?.vector.seqByTab).toMatchObject({ 'tab-b': 1 });
+    expect(stored?.vector.seqByTab).toMatchObject({ [tabIdB]: 1 });
     expect(stored?.entries.find(([path]) => path === 'b.ts')?.slice(0, 3)).toEqual(['b.ts', 'f', 2]);
     expect(reads()).toBe(0);
   });
@@ -1225,17 +1253,17 @@ describe('ProjectIndexes', () => {
   it('should mark a snapshot from two incomparable tabs for a rescan', async () => {
     const { provider } = await durableRoot();
     await provider.writeFile('project/a.ts', 'a');
-    const a = indexesOver(provider, { tabId: 'tab-a', seq: 1 });
-    const b = indexesOver(provider, { tabId: 'tab-b', seq: 1 });
+    const a = indexesOver(provider, { tabId: tabIdA, seq: 1 });
+    const b = indexesOver(provider, { tabId: tabIdB, seq: 1 });
     await a.ready('/p');
     await b.ready('/p');
     expect(await a.persist('/p')).toBe('written');
     expect(await b.persist('/p')).toBe('written');
 
     const stored = await readIndexSnapshot(provider, 'project');
-    expect(stored).toMatchObject({ rescan: true, vector: { seqByTab: { 'tab-a': 1, 'tab-b': 1 } } });
+    expect(stored).toMatchObject({ rescan: true, vector: { seqByTab: { [tabIdA]: 1, [tabIdB]: 1 } } });
     const loads = vi.spyOn(ProjectIndex, 'fromSnapshot');
-    await indexesOver(provider, { tabId: 'tab-c', seq: 0 }).ready('/p');
+    await indexesOver(provider, { tabId: tabIdC, seq: 0 }).ready('/p');
     expect(loads).not.toHaveBeenCalled();
     expect(snapshotPath('project')).toBe('project/.tau/index/snapshot.json');
   });
@@ -1244,14 +1272,14 @@ describe('ProjectIndexes', () => {
   it('should clear the rescan mark once a later tab has scanned and stored its view', async () => {
     const { provider } = await durableRoot();
     await provider.writeFile('project/a.ts', 'a');
-    const a = indexesOver(provider, { tabId: 'tab-a', seq: 1 });
-    const b = indexesOver(provider, { tabId: 'tab-b', seq: 1 });
+    const a = indexesOver(provider, { tabId: tabIdA, seq: 1 });
+    const b = indexesOver(provider, { tabId: tabIdB, seq: 1 });
     await a.ready('/p');
     await b.ready('/p');
     await a.persist('/p');
     await b.persist('/p');
 
-    const tabC = { tabId: 'tab-c', seq: 0 };
+    const tabC = { tabId: tabIdC, seq: 0 };
     const c = indexesOver(provider, tabC);
     await c.ready('/p');
     expect(await c.persist('/p')).toBe('written');
@@ -1264,7 +1292,7 @@ describe('ProjectIndexes', () => {
 
     expect(await readIndexSnapshot(provider, 'project')).toMatchObject({
       rescan: false,
-      vector: { seqByTab: { 'tab-a': 1, 'tab-b': 1, 'tab-c': 1 } },
+      vector: { seqByTab: { [tabIdA]: 1, [tabIdB]: 1, [tabIdC]: 1 } },
     });
   });
 
@@ -1281,7 +1309,7 @@ describe('ProjectIndexes', () => {
     });
     await provider.writeFile('project/dir/x.ts', 'two\n');
 
-    const second = indexesOver(provider, { tabId: 'tab-b', seq: 0 });
+    const second = indexesOver(provider, { tabId: tabIdB, seq: 0 });
     const listRoot = provider.readdirWithStats.bind(provider);
     let renamed = false;
     vi.spyOn(provider, 'readdirWithStats').mockImplementation(async (path: string) => {
@@ -1364,7 +1392,7 @@ describe('ProjectIndexes', () => {
     await indexes.ready('/p');
     /* Another tab wrote; its notice was lost. */
     await provider.writeFile('project/b.ts', 'b');
-    indexes.noteNotice('tab-z', 5, true);
+    indexes.noteNotice(tabIdZ, 5, true);
 
     const index = await indexes.ready('/p');
 

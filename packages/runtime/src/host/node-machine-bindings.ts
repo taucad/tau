@@ -7,11 +7,12 @@
 
 import { randomUUID } from 'node:crypto';
 
+import { contentDigestSchema } from '@taucad/cache-core';
 import type { CacheValue } from '@taucad/cache-core';
 import { z } from 'zod';
 
 import { cloneBoundedJson } from '@taucad/parameters/json';
-import { digest, identity } from '#host/node-machine-context.js';
+import { identity } from '#host/node-machine-context.js';
 import type {
   CompleteNodeMachineBindingInput,
   NodeMachineHostContext,
@@ -42,7 +43,7 @@ const candidateSchema = z.strictObject({
 });
 const trustSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('system') }),
-  z.strictObject({ type: z.literal('pinned'), digest }),
+  z.strictObject({ type: z.literal('pinned'), digest: contentDigestSchema }),
 ]);
 const discoveryEventSchema = z.discriminatedUnion('type', [
   z.strictObject({

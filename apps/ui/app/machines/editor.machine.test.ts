@@ -7,19 +7,20 @@ import type {
   WorkbenchAdapterInput,
   WorkbenchDockReady,
 } from '#workbench-records/workbench-adapter.js';
-import type { EditorState, EditorStateInput } from '@taucad/ui-core/types/editor.types';
+import type { EditorState, EditorStateInput, OpenFile } from '@taucad/ui-core/types/editor.types';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { editorMachine } from '#machines/editor.machine.js';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import type { MachineActors } from '@taucad/ui-core/lib/xstate.lib';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 
 // ---------------------------------------------------------------------------
 // Stubs
 // ---------------------------------------------------------------------------
 
-const stubPaneIdMain = 'pane-main';
-const stubPaneIdUtils = 'pane-utils';
+const stubPaneIdMain = editorPaneIdSchema.parse('pane-main');
+const stubPaneIdUtils = editorPaneIdSchema.parse('pane-utils');
 
 const stubEditorState: EditorState = {
   workingCopyId: workingCopyIdSchema.parse('wc_testbuild000000000000'),
@@ -196,15 +197,25 @@ describe('editorMachine', () => {
         loadResult: {
           ...stubEditorState,
           openFiles: [
-            { paneId: 'pane-relative', path: 'main.ts', name: 'main.ts', lastAccessedAt: 1000 },
-            { paneId: 'pane-legacy', path: '/main.ts', name: 'main.ts', lastAccessedAt: 2000 },
+            {
+              paneId: editorPaneIdSchema.parse('pane-relative'),
+              path: 'main.ts',
+              name: 'main.ts',
+              lastAccessedAt: 1000,
+            },
+            {
+              paneId: editorPaneIdSchema.parse('pane-legacy'),
+              path: '/main.ts',
+              name: 'main.ts',
+              lastAccessedAt: 2000,
+            },
           ],
-          activePaneId: 'pane-legacy',
+          activePaneId: editorPaneIdSchema.parse('pane-legacy'),
         },
       });
 
       expect(actor.getSnapshot().context.openFiles).toEqual([
-        expect.objectContaining({ paneId: 'pane-legacy', path: 'main.ts' }),
+        expect.objectContaining({ paneId: editorPaneIdSchema.parse('pane-legacy'), path: 'main.ts' }),
       ]);
       expect(actor.getSnapshot().context.activePaneId).toBe('pane-legacy');
       actor.stop();
@@ -215,10 +226,15 @@ describe('editorMachine', () => {
         loadResult: {
           ...stubEditorState,
           openFiles: [
-            { paneId: 'pane-main', path: 'main.ts', name: 'main.ts', lastAccessedAt: 1000 },
-            { paneId: 'pane-lib', path: '__kcl_std__/sketch.kcl', name: 'sketch.kcl', lastAccessedAt: 2000 },
+            { paneId: editorPaneIdSchema.parse('pane-main'), path: 'main.ts', name: 'main.ts', lastAccessedAt: 1000 },
+            {
+              paneId: editorPaneIdSchema.parse('pane-lib'),
+              path: '__kcl_std__/sketch.kcl',
+              name: 'sketch.kcl',
+              lastAccessedAt: 2000,
+            },
           ],
-          activePaneId: 'pane-lib',
+          activePaneId: editorPaneIdSchema.parse('pane-lib'),
         },
       });
 
@@ -409,11 +425,16 @@ describe('editorMachine', () => {
       const nestedState: EditorState = {
         ...stubEditorState,
         openFiles: [
-          { paneId: 'pane-a', path: 'src/foo/a.ts', name: 'a.ts', lastAccessedAt: 1000 },
-          { paneId: 'pane-b', path: 'src/foo/nested/b.ts', name: 'b.ts', lastAccessedAt: 2000 },
-          { paneId: 'pane-keep', path: 'src/keep.ts', name: 'keep.ts', lastAccessedAt: 3000 },
+          { paneId: editorPaneIdSchema.parse('pane-a'), path: 'src/foo/a.ts', name: 'a.ts', lastAccessedAt: 1000 },
+          {
+            paneId: editorPaneIdSchema.parse('pane-b'),
+            path: 'src/foo/nested/b.ts',
+            name: 'b.ts',
+            lastAccessedAt: 2000,
+          },
+          { paneId: editorPaneIdSchema.parse('pane-keep'), path: 'src/keep.ts', name: 'keep.ts', lastAccessedAt: 3000 },
         ],
-        activePaneId: 'pane-b',
+        activePaneId: editorPaneIdSchema.parse('pane-b'),
       };
       const actor = await startAndLoad({ loadResult: nestedState });
       const paneIdsBefore = new Set(actor.getSnapshot().context.openFiles.map((f) => f.paneId));
@@ -421,7 +442,7 @@ describe('editorMachine', () => {
       actor.send({ type: 'renameFile', oldPath: 'src/foo', newPath: 'src/bar' });
 
       const { context } = actor.getSnapshot();
-      const byTab = new Map(context.openFiles.map((f) => [f.paneId, f]));
+      const byTab = new Map<string, OpenFile>(context.openFiles.map((f) => [f.paneId, f]));
       expect(byTab.get('pane-a')?.path).toBe('src/bar/a.ts');
       expect(byTab.get('pane-a')?.name).toBe('a.ts');
       expect(byTab.get('pane-b')?.path).toBe('src/bar/nested/b.ts');
@@ -438,10 +459,10 @@ describe('editorMachine', () => {
       const nestedState: EditorState = {
         ...stubEditorState,
         openFiles: [
-          { paneId: 'pane-x', path: 'a.ts', name: 'a.ts', lastAccessedAt: 1000 },
-          { paneId: 'pane-y', path: 'b.ts', name: 'b.ts', lastAccessedAt: 2000 },
+          { paneId: editorPaneIdSchema.parse('pane-x'), path: 'a.ts', name: 'a.ts', lastAccessedAt: 1000 },
+          { paneId: editorPaneIdSchema.parse('pane-y'), path: 'b.ts', name: 'b.ts', lastAccessedAt: 2000 },
         ],
-        activePaneId: 'pane-x',
+        activePaneId: editorPaneIdSchema.parse('pane-x'),
       };
       const actor = await startAndLoad({ loadResult: nestedState });
       actor.send({ type: 'closeFile', path: 'a.ts' });
@@ -770,7 +791,7 @@ describe('editorMachine', () => {
   describe('ready – LRU eviction', () => {
     it('should evict least-recently-accessed tab when opening 201st file', async () => {
       const files = Array.from({ length: 200 }, (_, i) => ({
-        paneId: `pane-${i}`,
+        paneId: editorPaneIdSchema.parse(`pane-${i}`),
         path: `src/file-${i}.ts`,
         name: `file-${i}.ts`,
         lastAccessedAt: i,

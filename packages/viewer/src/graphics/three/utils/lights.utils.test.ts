@@ -620,8 +620,11 @@ describe('bakeStudioEnvironmentEquirect', () => {
   });
 
   it('should put the nadir in row 0 and the zenith in the last row', () => {
-    expect(radianceAt(0, 0)).toBeCloseTo(softbox.surround.nadir, 1);
-    expect(radianceAt(height - 1, 0)).toBeGreaterThan(softbox.surround.horizon);
+    // The surround alone, as the floor bounce covers the nadir.
+    const surround = bakeStudioEnvironmentEquirect({ ...softbox, cards: [] }, width, height);
+    const surroundAt = (row: number): number => THREE.DataUtils.fromHalfFloat(surround[row * width * 4]!);
+    expect(surroundAt(0)).toBeCloseTo(softbox.surround.nadir, 1);
+    expect(surroundAt(height - 1)).toBeCloseTo(softbox.surround.zenith, 1);
   });
 
   it('should evaluate each texel at its direction in the three equirectangular convention', () => {

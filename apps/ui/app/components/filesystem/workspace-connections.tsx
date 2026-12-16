@@ -1,3 +1,4 @@
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { ChevronRight, Plus } from 'lucide-react';
 import { Link } from 'react-router';
@@ -117,7 +118,7 @@ export function WorkspaceConnections({
 }): React.JSX.Element | undefined {
   const [rows, setRows] = useState<WorkspaceRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [busyWorkspaceId, setBusyWorkspaceId] = useState<string | undefined>(undefined);
+  const [busyWorkspaceId, setBusyWorkspaceId] = useState((): WorkspaceId | '' | undefined => undefined);
   const [errorMessage, setErrorMessage] = useState<string>();
   const [message, setMessage] = useState<string>();
   /** The workspace whose change an unfinished project operation refused (U7). */
@@ -229,7 +230,7 @@ export function WorkspaceConnections({
   }, [projectManager, reloadRows, telemetry]);
 
   const handleGrantAccess = useCallback(
-    async (workspaceId: string) => {
+    async (workspaceId: WorkspaceId) => {
       setBusyWorkspaceId(workspaceId);
       try {
         const entry = await getWorkspace(workspaceId);

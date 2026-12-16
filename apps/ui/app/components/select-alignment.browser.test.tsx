@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 // Only host/network authorities are fixtures; shipping controls and layout render unchanged.
 const fixtureProject = projectIdSchema.parse('proj_AlignAlignAlignAlign0');
@@ -23,10 +24,13 @@ vi.mock('#utils/workspace-telemetry.utils.js', async (importOriginal) => ({
 vi.mock('#hooks/use-analytics.js', () => ({ useAnalytics: () => ({}) }));
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  listWorkspaces: async () => [
-    { workspaceId: 'first', name: 'Workshop' },
-    { workspaceId: 'last', name: 'A workspace name that is much longer than the available trigger' },
-  ],
+  listWorkspaces: async () => {
+    const { testWorkspaceId: workspaceId } = await import('@taucad/files-ui/testing/workspace-id.fixture');
+    return [
+      { workspaceId: workspaceId('first'), name: 'Workshop' },
+      { workspaceId: workspaceId('last'), name: 'A workspace name that is much longer than the available trigger' },
+    ];
+  },
   getWorkspace: vi.fn(),
   requestHandlePermission: vi.fn(),
 }));
@@ -133,7 +137,7 @@ it.each(
     ) : site === 'Workspace recovery' ? (
       <WorkspaceUnavailableRecovery
         reason='disconnected'
-        workspaceId={narrow ? 'last' : 'first'}
+        workspaceId={testWorkspaceId(narrow ? 'last' : 'first')}
         workspaceName='Workshop'
       />
     ) : (

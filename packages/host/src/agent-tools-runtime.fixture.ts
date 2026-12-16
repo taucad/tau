@@ -31,7 +31,8 @@ export const webpFile = (name: string): HostExportFile => ({
   bytes: new Uint8Array([1, 2, 3]),
 });
 
-const glb = (): Uint8Array<ArrayBuffer> => {
+/** An empty GLB 2 container. */
+export const glb = (): Uint8Array<ArrayBuffer> => {
   const content = new Uint8Array(12);
   const header = new DataView(content.buffer);
   header.setUint32(0, 0x46_54_6c_67, true);

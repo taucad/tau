@@ -6,7 +6,7 @@ import type { GeoSpecNativeModelEngine } from 'geospec/runner/native';
 import type { RuntimeClient } from '@taucad/runtime/client';
 import type { KernelIssue, SourceRevision } from '@taucad/runtime/types';
 
-import { tauClientExporter } from '#geospec/tau-client-exporter.js';
+import { tauClientExporter, withoutCustomAttributes } from '#geospec/tau-client-exporter.js';
 import type { TauExporterClient } from '#geospec/tau-client-exporter.js';
 import type { GeoSpecExportRoute } from '#geospec/tau-export-intent.js';
 
@@ -873,3 +873,55 @@ describe('tauClientExporter reuse within a scope', () => {
     expect(failing.exportModel).toHaveBeenCalledTimes(2);
   });
 });
+
+/* eslint-disable @typescript-eslint/naming-convention -- glTF attribute semantics are fixed upper-case names. */
+describe('withoutCustomAttributes', () => {
+  const glbOf = (json: Record<string, unknown>, bin: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> => {
+    const text = new TextEncoder().encode(JSON.stringify(json));
+    const padded = Math.ceil(text.byteLength / 4) * 4;
+    const bytes = new Uint8Array(20 + padded + 8 + bin.byteLength);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(0, 0x46_54_6c_67, true);
+    view.setUint32(4, 2, true);
+    view.setUint32(8, bytes.byteLength, true);
+    view.setUint32(12, padded, true);
+    view.setUint32(16, 0x4e_4f_53_4a, true);
+    bytes.set(text, 20);
+    bytes.fill(0x20, 20 + text.byteLength, 20 + padded);
+    view.setUint32(20 + padded, bin.byteLength, true);
+    view.setUint32(24 + padded, 0x00_4e_49_42, true);
+    bytes.set(bin, 28 + padded);
+    return bytes;
+  };
+  const read = (bytes: Uint8Array<ArrayBuffer>): unknown => {
+    const length = new DataView(bytes.buffer).getUint32(12, true);
+    return JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + length)));
+  };
+
+  it('should drop underscore attributes from a GLB and keep its binary chunk', () => {
+    const bin = Uint8Array.of(1, 2, 3, 4);
+    const glb = glbOf(
+      {
+        asset: { version: '2.0' },
+        meshes: [{ primitives: [{ attributes: { POSITION: 0, _TAU_ROUGHNESS_METALLIC: 1 } }] }],
+      },
+      bin,
+    );
+    const admitted = withoutCustomAttributes(glb, 'glb');
+    expect(read(admitted)).toEqual({
+      asset: { version: '2.0' },
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    });
+    const view = new DataView(admitted.buffer);
+    expect(view.getUint32(8, true)).toBe(admitted.byteLength);
+    expect(admitted.subarray(admitted.byteLength - 4)).toEqual(bin);
+  });
+
+  it('should return other bytes unchanged', () => {
+    const plain = glbOf({ meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }] }, Uint8Array.of(0, 0, 0, 0));
+    expect(withoutCustomAttributes(plain, 'glb')).toBe(plain);
+    const step = new TextEncoder().encode('ISO-10303-21;');
+    expect(withoutCustomAttributes(step, 'step')).toBe(step);
+  });
+});
+/* eslint-enable @typescript-eslint/naming-convention -- end of the glTF fixtures. */

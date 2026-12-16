@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import {
   actionDigest,
@@ -9,6 +9,8 @@ import {
   digestScene,
   sceneDigest,
 } from '#digest.js';
+import { actionDigestSchema, contentDigestSchema, sceneDigestSchema } from '#digest-kinds.js';
+import type { ActionDigest, ContentDigest, SceneDigest } from '#digest-kinds.js';
 import type { ComputeAction } from '#types.js';
 
 const expectedHelloDigest = 'sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824';
@@ -52,5 +54,27 @@ describe('SHA-256 digests', () => {
     expect(parse({ value: expectedHelloDigest })).toBe(expectedHelloDigest);
     expect(() => parse({ value: expectedHelloDigest.toUpperCase() })).toThrow(TypeError);
     expect(() => parse({ value: 'sha256:1234' })).toThrow(TypeError);
+  });
+
+  it.each([contentDigestSchema, actionDigestSchema, sceneDigestSchema])(
+    'parses only the shape the hashes mint with each kind schema',
+    (schema) => {
+      expect(schema.parse(expectedHelloDigest)).toBe(expectedHelloDigest);
+      expect(schema.safeParse(expectedHelloDigest.toUpperCase()).success).toBe(false);
+      expect(schema.safeParse(expectedHelloDigest.slice('sha256:'.length)).success).toBe(false);
+      expect(schema.safeParse(`${expectedHelloDigest}0`).success).toBe(false);
+      expect(schema.safeParse('sha256:1234').success).toBe(false);
+    },
+  );
+
+  it('mints each kind through its own schema', async () => {
+    const bytes = new TextEncoder().encode('hello');
+    expectTypeOf(await digestContent({ bytes })).toEqualTypeOf<ContentDigest>();
+    expectTypeOf(await digestAction({ action: createAction() })).toEqualTypeOf<ActionDigest>();
+    expectTypeOf(await digestScene({ value: 1 })).toEqualTypeOf<SceneDigest>();
+    expectTypeOf(contentDigestSchema.parse(expectedHelloDigest)).not.toEqualTypeOf<ActionDigest>();
+    expectTypeOf<ContentDigest>().not.toExtend<ActionDigest>();
+    expectTypeOf<ActionDigest>().not.toExtend<SceneDigest>();
+    expectTypeOf<string>().not.toExtend<ContentDigest>();
   });
 });

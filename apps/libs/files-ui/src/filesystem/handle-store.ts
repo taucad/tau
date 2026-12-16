@@ -8,7 +8,7 @@
  * **Workspaces store** (`workspaces`, keyPath `workspaceId`):
  * Holds `{ workspaceId, name, lastConnectedAt }` for every
  * connected directory the user has linked. Identity is a `wsp_*` id minted
- * via `generatePrefixedId(idPrefix.workspace)` — the runtime `wsp_*` shape
+ * via `generateWorkspaceId()` — the runtime `wsp_*` shape
  * is enforced by `createWorkspace` being the only mint site (per the
  * workspaces-foundation policy in `docs/policy/filesystem-authority-policy.md`
  * Rule 11).
@@ -39,10 +39,10 @@
  */
 
 import { Topic } from '@taucad/events';
-import { idPrefix } from '@taucad/types/constants';
 import { generateWorkingCopyId, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { generateWorkspaceId, workspaceIdSchema } from '@taucad/project-core/workspace-id';
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import { assertRootedPath } from '@taucad/utils/path';
 import type {
   CheckoutRootConfig,
@@ -172,10 +172,13 @@ const projectRootConfigurationPublishDebounce = 50;
 let publishTimer: ReturnType<typeof setTimeout> | undefined;
 
 function publishProjectRootConfigurationChange(): void {
+  // Opened when the write lands, not when the timer fires, so the notification goes out on the channel of the context
+  // that wrote.
+  const channel = getProjectRootConfigurationChannel();
   clearTimeout(publishTimer);
   publishTimer = setTimeout(() => {
     publishTimer = undefined;
-    getProjectRootConfigurationChannel()?.postMessage(undefined);
+    channel?.postMessage(undefined);
   }, projectRootConfigurationPublishDebounce);
 }
 
@@ -223,8 +226,8 @@ export async function withProjectRootConfigurationMutation<T>(operation: () => P
  * `docs/policy/filesystem-authority-policy.md` Rule 11).
  */
 export type Workspace = {
-  /** `wsp_<nanoid21>` — minted via `generatePrefixedId(idPrefix.workspace)`. */
-  readonly workspaceId: string;
+  /** `wsp_<nanoid21>` — minted via `generateWorkspaceId()`. */
+  readonly workspaceId: WorkspaceId;
   /** Human label, defaults to `handle.name` at creation; editable. */
   name: string;
   /** `Date.now()` snapshot — sort key + UI freshness signal. */
@@ -307,7 +310,7 @@ export type ProjectFileSystemConfig =
   | {
       readonly projectId: string;
       readonly backend: 'webaccess';
-      readonly workspaceId: string;
+      readonly workspaceId: WorkspaceId;
       readonly providerBasePath: string;
     };
 
@@ -650,7 +653,7 @@ async function readWorkspaceMarker(handle: FileSystemDirectoryHandle): Promise<W
 async function syncWorkspaceMarker(
   handle: FileSystemDirectoryHandle,
   existing: WorkspaceMarker | undefined,
-  next: { workspaceId: string; slug: string },
+  next: { workspaceId: WorkspaceId; slug: string },
 ): Promise<void> {
   if (existing?.workspaceId === next.workspaceId && existing.slug === next.slug) {
     return;
@@ -931,8 +934,34 @@ export async function getProjectCreationLocation(options: {
   if (!repaired && location) {
     return { location, repaired: undefined };
   }
+  if (
+    (repaired === 'invalid' || repaired === 'unknown-workspace') &&
+    (await hasSetAsideWorkspaceRow(stored.location))
+  ) {
+    /* The choice names a workspace row that is stored but set aside (its id does not read as a workspace id): Home is
+     * used and nothing is written, so the stored choice is kept with the row (OQ-B6). */
+    return { location: homeProjectCreationLocation, repaired: 'workspace-unavailable' };
+  }
   await setProjectCreationLocation(homeProjectCreationLocation);
   return { location: homeProjectCreationLocation, repaired };
+}
+
+/**
+ * Whether a stored creation choice names a `workspaces` row that is stored but that the readers set aside.
+ *
+ * @param location - The stored choice, unread.
+ * @returns Whether a row is stored under the id it names.
+ */
+async function hasSetAsideWorkspaceRow(location: unknown): Promise<boolean> {
+  const workspaceId: unknown =
+    typeof location === 'object' && location !== null ? Reflect.get(location, 'workspaceId') : undefined;
+  if (typeof workspaceId !== 'string') {
+    return false;
+  }
+  const value = await withDb<unknown>(async (db) =>
+    readRequest(db.transaction(workspacesStoreName, 'readonly').objectStore(workspacesStoreName).get(workspaceId)),
+  );
+  return value !== undefined && readStoredWorkspace(value) === undefined;
 }
 
 // ============ Workspace CRUD ============
@@ -998,9 +1027,9 @@ async function isNestedStoredEntry(
  * @throws {WorkspaceOverlapError} When the folder is nested with one of them.
  */
 async function assertNoNestedWorkspace(
-  handles: ReadonlyMap<string, FileSystemDirectoryHandle>,
+  handles: ReadonlyMap<WorkspaceId, FileSystemDirectoryHandle>,
   handle: FileSystemDirectoryHandle,
-  excludedWorkspaceId: string | undefined,
+  excludedWorkspaceId: WorkspaceId | undefined,
 ): Promise<void> {
   const matches = await Promise.all(
     [...handles].map(async ([workspaceId, stored]) =>
@@ -1014,10 +1043,10 @@ async function assertNoNestedWorkspace(
 }
 
 async function findSameEntryWorkspaceId(
-  handles: ReadonlyMap<string, FileSystemDirectoryHandle>,
+  handles: ReadonlyMap<WorkspaceId, FileSystemDirectoryHandle>,
   handle: FileSystemDirectoryHandle,
-  excludedWorkspaceId: string,
-): Promise<string | undefined> {
+  excludedWorkspaceId: WorkspaceId,
+): Promise<WorkspaceId | undefined> {
   const matches = await Promise.all(
     [...handles].map(async ([workspaceId, stored]) =>
       workspaceId !== excludedWorkspaceId && (await isSameStoredEntry(stored, handle)) ? workspaceId : undefined,
@@ -1030,7 +1059,7 @@ async function findSameEntryWorkspaceId(
  * Create a new workspace bound to the given handle. Identity resolves in three
  * steps: `isSameEntry` against stored handles, then the on-disk
  * `.tau/workspace.json` marker, then a fresh mint via
- * `generatePrefixedId(idPrefix.workspace)` — the only `wsp_*` mint site in the
+ * `generateWorkspaceId()` — the only `wsp_*` mint site in the
  * codebase. Step two is what makes an IndexedDB eviction recoverable: re-picking
  * the folder resurrects the original id, so every `configs` row stays valid
  * (`docs/research/offline-first-storage-durability-blueprint.md` R2).
@@ -1117,7 +1146,7 @@ async function createWorkspaceLocked(
       // An unknown marker resurrects evicted profile state. A known marker with
       // a different live handle is a copied folder and must receive a fresh id.
       const adopted = marker && markedWorkspace === undefined ? marker : undefined;
-      const workspaceId = adopted?.workspaceId ?? generatePrefixedId(idPrefix.workspace);
+      const workspaceId = adopted?.workspaceId ?? generateWorkspaceId();
       const slug = allocateWorkspaceSlug(handle.name, existing);
       const workspace: Workspace = {
         workspaceId,
@@ -1259,7 +1288,7 @@ export async function createNodeWorkspace(hostPath: string, options?: { name?: s
         const others = existing.filter((workspace) => workspace.workspaceId !== matched?.workspaceId);
         assertNoWorkspaceOverlap(path, others, realOf);
         const workspace: Workspace = {
-          workspaceId: matched?.workspaceId ?? generatePrefixedId(idPrefix.workspace),
+          workspaceId: matched?.workspaceId ?? generateWorkspaceId(),
           name: options?.name ?? matched?.name ?? folderName,
           // Re-slugged every connect so a folder renamed on disk follows the URL
           // grammar, exactly as the webaccess path does.
@@ -1449,7 +1478,7 @@ async function releaseRelinkPick(target: RelinkTarget, ports: Pick<RelinkPorts, 
  * @returns What happened.
  */
 export async function relinkWorkspace(
-  workspaceId: string,
+  workspaceId: WorkspaceId,
   target: RelinkTarget,
   options: RelinkOptions,
 ): Promise<RelinkResult> {
@@ -1493,7 +1522,7 @@ type RelinkDecision =
 /** Judge a Locate target against the stored rows and the folder's evidence, and commit when it is clear (D2 2-6). */
 async function decideRelink(
   db: IDBDatabase,
-  request: { readonly workspaceId: string; readonly target: RelinkTarget; readonly options: RelinkOptions },
+  request: { readonly workspaceId: WorkspaceId; readonly target: RelinkTarget; readonly options: RelinkOptions },
 ): Promise<RelinkDecision> {
   const { workspaceId, target, options } = request;
   const existing = await readAllWorkspaces(db);
@@ -1665,7 +1694,7 @@ export async function syncNodeWorkspaceMarker(
  *
  * @returns Whether the row now carries the marker's id.
  */
-async function reclaimMarkedWorkspaceId(workspace: Workspace, markedId: string): Promise<boolean> {
+async function reclaimMarkedWorkspaceId(workspace: Workspace, markedId: WorkspaceId): Promise<boolean> {
   const reclaimed = await withWorkspaceMintLock(async () =>
     withStorageWrite(async () =>
       withDb(async (db) => {
@@ -1781,8 +1810,7 @@ async function adoptGrantedFolders(grants: readonly string[], hostDeclared = fal
       for (const [index, path] of paths.entries()) {
         const marker = markers[index];
         const markedId = marker === 'late' ? undefined : marker?.workspaceId;
-        const workspaceId =
-          markedId !== undefined && !taken.has(markedId) ? markedId : generatePrefixedId(idPrefix.workspace);
+        const workspaceId = markedId !== undefined && !taken.has(markedId) ? markedId : generateWorkspaceId();
         taken.add(workspaceId);
         const name = hostPathName(path);
         const row: Workspace = {
@@ -1852,7 +1880,7 @@ export async function resetHomeRecords(): Promise<void> {
   await pinHomeStorageBackend(mirrored);
 }
 
-async function readHandle(db: IDBDatabase, workspaceId: string): Promise<FileSystemDirectoryHandle | undefined> {
+async function readHandle(db: IDBDatabase, workspaceId: WorkspaceId): Promise<FileSystemDirectoryHandle | undefined> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(handlesStoreName, 'readonly');
     const request = tx.objectStore(handlesStoreName).get(workspaceId);
@@ -1907,12 +1935,36 @@ async function backfillWorkspaceSlugs(db: IDBDatabase, rows: readonly StoredWork
   return rows.map((row) => byId.get(row.workspaceId)!);
 }
 
+/** Workspace ids already reported as unreadable, so a row is warned about once per session. */
+const warnedUnreadableWorkspaceIds = new Set<unknown>();
+
+/**
+ * One stored `workspaces` row with its id read as the workspace id kind (branded ids ID5). Every build minted the id
+ * as `wsp_` and 21 letters or digits; a row whose id is not one is set aside alone, with a warning, and left in the
+ * store as it is, so the other rows still list.
+ *
+ * @param value - The stored value.
+ * @returns The row, or `undefined` when its id does not read.
+ */
+const readStoredWorkspace = (value: unknown): StoredWorkspace | undefined => {
+  const raw = value as Omit<StoredWorkspace, 'workspaceId'> & { readonly workspaceId: unknown };
+  const workspaceId = workspaceIdSchema.safeParse(raw.workspaceId);
+  if (workspaceId.success) {
+    return { ...raw, workspaceId: workspaceId.data };
+  }
+  if (!warnedUnreadableWorkspaceIds.has(raw.workspaceId)) {
+    warnedUnreadableWorkspaceIds.add(raw.workspaceId);
+    console.warn('[HandleStore] Set aside a workspace row whose id is not a workspace id', workspaceId.error.issues);
+  }
+  return undefined;
+};
+
 async function readAllWorkspaces(db: IDBDatabase): Promise<Workspace[]> {
   const rows = await new Promise<StoredWorkspace[]>((resolve, reject) => {
     const tx = db.transaction(workspacesStoreName, 'readonly');
-    const request = tx.objectStore(workspacesStoreName).getAll();
+    const request = tx.objectStore(workspacesStoreName).getAll() as IDBRequest<unknown[]>;
     request.addEventListener('success', () => {
-      resolve(request.result as StoredWorkspace[]);
+      resolve(request.result.flatMap((value) => readStoredWorkspace(value) ?? []));
     });
     request.addEventListener('error', () => {
       reject(request.error ?? new Error('Failed to read workspaces'));
@@ -1922,7 +1974,7 @@ async function readAllWorkspaces(db: IDBDatabase): Promise<Workspace[]> {
 }
 
 /** Resolve a workspace + its handle by id, or `undefined` if either is missing. */
-export async function getWorkspace(workspaceId: string): Promise<WorkspaceEntry | undefined> {
+export async function getWorkspace(workspaceId: WorkspaceId): Promise<WorkspaceEntry | undefined> {
   return withDb(async (db) => {
     const workspace = await readWorkspace(db, workspaceId);
     const handle = workspace && (await readHandle(db, workspaceId));
@@ -1931,12 +1983,12 @@ export async function getWorkspace(workspaceId: string): Promise<WorkspaceEntry 
 }
 
 /** Resolve workspace identity by id even when its directory handle is disconnected. */
-export async function getWorkspaceMetadata(workspaceId: string): Promise<Workspace | undefined> {
+export async function getWorkspaceMetadata(workspaceId: WorkspaceId): Promise<Workspace | undefined> {
   return withDb(async (db) => readWorkspace(db, workspaceId));
 }
 
 /** Rename a workspace. The id is immutable — only the human label changes. */
-export async function renameWorkspace(workspaceId: string, name: string): Promise<void> {
+export async function renameWorkspace(workspaceId: WorkspaceId, name: string): Promise<void> {
   return withProjectRootConfigurationMutation(async () =>
     withDb(async (db) => {
       const existing = await readWorkspace(db, workspaceId);
@@ -1949,7 +2001,7 @@ export async function renameWorkspace(workspaceId: string, name: string): Promis
 }
 
 /** Remove only the retained handle, preserving workspace identity and every project binding. */
-export async function disconnectWorkspace(workspaceId: string): Promise<WorkspaceEntry | undefined> {
+export async function disconnectWorkspace(workspaceId: WorkspaceId): Promise<WorkspaceEntry | undefined> {
   const disconnected = await withStorageWrite(async () =>
     withDb(async (db) => {
       // Backfill any pre-slug row before the atomic mutation returns it as a current Workspace.
@@ -1985,7 +2037,10 @@ export async function disconnectWorkspace(workspaceId: string): Promise<Workspac
 }
 
 /** Restore an undo handle only while the workspace still exists and remains disconnected. */
-export async function restoreWorkspaceHandle(workspaceId: string, handle: FileSystemDirectoryHandle): Promise<boolean> {
+export async function restoreWorkspaceHandle(
+  workspaceId: WorkspaceId,
+  handle: FileSystemDirectoryHandle,
+): Promise<boolean> {
   const restored = await withWorkspaceMintLock(async () => {
     const marker = await readWorkspaceMarker(handle);
     return withStorageWrite(async () =>
@@ -2046,7 +2101,7 @@ export async function restoreWorkspaceHandle(workspaceId: string, handle: FileSy
  * @param workspaceId - The workspace to forget.
  * @returns Whether a row was removed.
  */
-export async function removeWorkspace(workspaceId: string): Promise<boolean> {
+export async function removeWorkspace(workspaceId: WorkspaceId): Promise<boolean> {
   const removed = await withStorageWrite(async () =>
     withDb(
       async (db) =>
@@ -2109,7 +2164,10 @@ export async function removeWorkspace(workspaceId: string): Promise<boolean> {
  * drive). The workspace identity stays stable so every project bound to
  * it remains valid.
  */
-export async function updateWorkspaceHandle(workspaceId: string, handle: FileSystemDirectoryHandle): Promise<void> {
+export async function updateWorkspaceHandle(
+  workspaceId: WorkspaceId,
+  handle: FileSystemDirectoryHandle,
+): Promise<void> {
   return withWorkspaceMintLock(async () => {
     const marker = await readWorkspaceMarker(handle);
     return withProjectRootConfigurationMutation(async () =>
@@ -2225,6 +2283,23 @@ const locationFields = (config: StoredLocation): LocationFields => {
   }
 };
 
+/** Row keys already reported as naming a workspace id that does not read, so each is warned about once per session. */
+const warnedUnreadableWorkspaceRows = new Set<unknown>();
+
+/**
+ * Report, once per row key, a stored row that has a route config's shape but names a workspace id that does not read
+ * as one (branded ids ID5). The row is set aside alone and left stored as it is, as `readStoredWorkspace` does.
+ *
+ * @param key - The row's key.
+ */
+const warnUnreadableWorkspaceRow = (key: unknown): void => {
+  if (warnedUnreadableWorkspaceRows.has(key)) {
+    return;
+  }
+  warnedUnreadableWorkspaceRows.add(key);
+  console.warn('[HandleStore] Set aside a working-copy row whose workspace id is not a workspace id', key);
+};
+
 /**
  * Read one stored `workingCopies` row back: its locator, its two keys together (I15) with a key shaped like a project id
  * only on a `migrated` row (OQ3), and the optional facts it holds. Fields it does not know are ignored and never make it
@@ -2237,6 +2312,9 @@ const locationFields = (config: StoredLocation): LocationFields => {
  */
 export function readWorkingCopyRow(value: unknown): WorkingCopyRow | undefined {
   if (!isProjectFileSystemConfig(value)) {
+    if (hasRouteConfigShape(value)) {
+      warnUnreadableWorkspaceRow(value['workingCopyId'] ?? value['projectId']);
+    }
     return undefined;
   }
   try {
@@ -2394,7 +2472,7 @@ function upgradeToWorkingCopies(db: IDBDatabase, transaction: IDBTransaction): v
     return;
   }
   const claimed = new Set<string>();
-  const dropped: WorkingCopyRow[] = [];
+  const dropped: Array<Readonly<Record<string, unknown>>> = [];
   const cursorRequest = transaction.objectStore(configsStoreName).openCursor();
   cursorRequest.addEventListener('success', () => {
     const cursor = cursorRequest.result;
@@ -2412,10 +2490,11 @@ function upgradeToWorkingCopies(db: IDBDatabase, transaction: IDBTransaction): v
       isFlatProjectBasePath(providerBasePath.slice(1))
         ? { ...config, providerBasePath: providerBasePath.slice(1) }
         : config;
-    if (isProjectFileSystemConfig(normalized) && projectIdSchema.safeParse(normalized.projectId).success) {
-      const row = storedRow(migratedWorkingCopyRow(normalized));
+    if (hasRouteConfigShape(normalized) && projectIdSchema.safeParse(normalized['projectId']).success) {
+      const row = migratedStoredRow(normalized);
       if (claimed.has(row.locator)) {
-        dropped.push(migratedWorkingCopyRow(normalized));
+        const { locator: _locator, ...unstored } = row;
+        dropped.push(unstored);
       } else {
         claimed.add(row.locator);
         workingCopies.put(row);
@@ -2424,6 +2503,32 @@ function upgradeToWorkingCopies(db: IDBDatabase, transaction: IDBTransaction): v
     cursor.continue();
   });
 }
+
+/**
+ * The migrated row the upgrade stores for one route config. A webaccess config whose workspace id does not read as one
+ * is carried as an earlier build carried it, its id as text (OQ-B6): readers set that row aside with a warning, and it
+ * stays stored.
+ *
+ * @param config - A route config with a parsing project id.
+ * @returns The row, with its locator.
+ */
+const migratedStoredRow = (
+  config: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> & { readonly locator: string } => {
+  if (isProjectFileSystemConfig(config)) {
+    return storedRow(migratedWorkingCopyRow(config));
+  }
+  const { projectId, workspaceId, providerBasePath } = config;
+  return {
+    backend: 'webaccess',
+    workspaceId,
+    providerBasePath,
+    projectId,
+    workingCopyId: projectId,
+    origin: 'migrated',
+    locator: `webaccess\u0000${String(workspaceId)}\u0000${String(providerBasePath)}`,
+  };
+};
 
 /**
  * Persist one working-copy row: its key, project id, origin and location. Webaccess rows MUST supply a `workspaceId`;
@@ -3031,7 +3136,7 @@ export type WorkspaceBindingRepair = {
   /** The row to re-point: a working copy in a workspace row that duplicated another (audit row 12). */
   readonly workingCopyId: WorkingCopyId;
   readonly projectId: string;
-  readonly sourceWorkspaceId: string;
+  readonly sourceWorkspaceId: WorkspaceId;
   readonly providerBasePath: string;
 };
 
@@ -3043,7 +3148,7 @@ export type WorkspaceBindingRepairSkipReason =
 
 export type WorkspaceBindingRepairResult = {
   readonly repairedProjectCount: number;
-  readonly removedWorkspaceIds: readonly string[];
+  readonly removedWorkspaceIds: readonly WorkspaceId[];
   readonly skipped: ReadonlyArray<{ readonly projectId: string; readonly reason: WorkspaceBindingRepairSkipReason }>;
 };
 
@@ -3104,7 +3209,7 @@ function workspaceBindingRepairError(error: unknown): Error {
 
 /** Atomically re-point verified stale workspace bindings; project files are never touched. */
 export async function repairWorkspaceBindings(options: {
-  readonly canonicalWorkspaceId: string;
+  readonly canonicalWorkspaceId: WorkspaceId;
   readonly repairs: readonly WorkspaceBindingRepair[];
 }): Promise<WorkspaceBindingRepairResult> {
   if (options.repairs.length === 0) {
@@ -3129,9 +3234,9 @@ export async function repairWorkspaceBindings(options: {
         const metaStore = tx.objectStore(metaStoreName);
 
         try {
-          const [rawConfigs, workspaces, rawHandleKeys, rawPreference] = await Promise.all([
+          const [rawConfigs, rawWorkspaces, rawHandleKeys, rawPreference] = await Promise.all([
             readRequest(configsStore.getAll() as IDBRequest<unknown[]>),
-            readRequest(workspacesStore.getAll() as IDBRequest<Workspace[]>),
+            readRequest(workspacesStore.getAll() as IDBRequest<unknown[]>),
             readRequest(handlesStore.getAllKeys()),
             readRequest(
               metaStore.get(projectCreationLocationMetaKey) as IDBRequest<
@@ -3140,6 +3245,7 @@ export async function repairWorkspaceBindings(options: {
             ),
           ]);
           const configs = rawConfigs.flatMap((config) => readWorkingCopyRow(config) ?? []);
+          const workspaces = rawWorkspaces.flatMap((value) => readStoredWorkspace(value) ?? []);
           const handleIds = new Set(rawHandleKeys.filter((key): key is string => typeof key === 'string'));
           const skipped: Array<{ projectId: string; reason: WorkspaceBindingRepairSkipReason }> = [];
           if (
@@ -3266,9 +3372,9 @@ async function readAllWorkingCopies(db: IDBDatabase): Promise<WorkingCopyRow[]> 
   return rows;
 }
 
-async function readAllHandles(db: IDBDatabase): Promise<ReadonlyMap<string, FileSystemDirectoryHandle>> {
+async function readAllHandles(db: IDBDatabase): Promise<ReadonlyMap<WorkspaceId, FileSystemDirectoryHandle>> {
   return new Promise((resolve, reject) => {
-    const handles = new Map<string, FileSystemDirectoryHandle>();
+    const handles = new Map<WorkspaceId, FileSystemDirectoryHandle>();
     const tx = db.transaction(handlesStoreName, 'readonly');
     const request = tx.objectStore(handlesStoreName).openCursor();
     request.addEventListener('success', () => {
@@ -3277,8 +3383,10 @@ async function readAllHandles(db: IDBDatabase): Promise<ReadonlyMap<string, File
         resolve(handles);
         return;
       }
-      if (typeof cursor.key === 'string') {
-        handles.set(cursor.key, cursor.value as FileSystemDirectoryHandle);
+      /* A handle is keyed by its workspace's id; a key that is not one belongs to no workspace row (R11). */
+      const workspaceId = workspaceIdSchema.safeParse(cursor.key);
+      if (workspaceId.success) {
+        handles.set(workspaceId.data, cursor.value as FileSystemDirectoryHandle);
       }
       cursor.continue();
     });
@@ -3308,7 +3416,7 @@ function isFlatProjectBasePath(providerBasePath: string): boolean {
 
 /** Why a workspace was left out of the route topology. */
 export type WorkspaceRootSkip = {
-  readonly workspaceId: string;
+  readonly workspaceId: WorkspaceId;
   readonly reason: 'disconnected' | 'permission';
 };
 
@@ -3318,7 +3426,7 @@ const warnedSkippedWorkspaces = new Set<string>();
 
 /** Report a skipped workspace once per session — the skip itself stays silent to callers. */
 function reportWorkspaceRootSkip(
-  skipped: { workspaceId: string; name?: string; reason: WorkspaceRootSkip['reason'] },
+  skipped: { workspaceId: WorkspaceId; name?: string; reason: WorkspaceRootSkip['reason'] },
   onSkip?: (skip: WorkspaceRootSkip) => void,
 ): void {
   const { workspaceId, name, reason } = skipped;
@@ -3539,7 +3647,14 @@ export async function getProjectRootConfigs(
   return { projects, roots, ...(checkouts.length === 0 ? {} : { checkouts }) };
 }
 
-function isProjectFileSystemConfig(value: unknown): value is ProjectFileSystemConfig {
+/**
+ * Whether a stored value has a route config's shape, its webaccess workspace id read only as text: the test every
+ * build before the workspace id kind applied (branded ids ID5), and the one the v4 to v5 upgrade still carries rows by.
+ *
+ * @param value - The stored value.
+ * @returns Whether it has the shape.
+ */
+function hasRouteConfigShape(value: unknown): value is Readonly<Record<string, unknown>> {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
@@ -3561,8 +3676,15 @@ function isProjectFileSystemConfig(value: unknown): value is ProjectFileSystemCo
       : config['backend'] === 'webaccess' && typeof config['workspaceId'] === 'string';
 }
 
+function isProjectFileSystemConfig(value: unknown): value is ProjectFileSystemConfig {
+  return (
+    hasRouteConfigShape(value) &&
+    (value['backend'] !== 'webaccess' || workspaceIdSchema.safeParse(value['workspaceId']).success)
+  );
+}
+
 /** List every webaccess project bound to the given workspace. */
-export async function listProjectsForWorkspace(workspaceId: string): Promise<ProjectFileSystemConfig[]> {
+export async function listProjectsForWorkspace(workspaceId: WorkspaceId): Promise<ProjectFileSystemConfig[]> {
   const all = await getAllProjectFileSystemConfigs();
   return all.filter((c) => c.backend === 'webaccess' && c.workspaceId === workspaceId);
 }
@@ -3570,7 +3692,7 @@ export async function listProjectsForWorkspace(workspaceId: string): Promise<Pro
 // ============ Internal helpers ============
 
 /** Single row, through the same backfilling read so slug allocation sees its siblings. */
-async function readWorkspace(db: IDBDatabase, workspaceId: string): Promise<Workspace | undefined> {
+async function readWorkspace(db: IDBDatabase, workspaceId: WorkspaceId): Promise<Workspace | undefined> {
   const rows = await readAllWorkspaces(db);
   return rows.find((workspace) => workspace.workspaceId === workspaceId);
 }

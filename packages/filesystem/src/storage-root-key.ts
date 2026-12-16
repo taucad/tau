@@ -7,6 +7,8 @@
  */
 export type StorageRootIdentity =
   | { readonly backend: 'indexeddb' | 'opfs' }
+  /* Text, not the workspace id kind: a key is also derived for a journaled operation read back unparsed, and an id that
+   * is not a workspace id still derives the key it always did, which names no root. */
   | { readonly backend: 'webaccess'; readonly workspaceId: string }
   | { readonly backend: 'memory'; readonly storageRootKey: string }
   | { readonly backend: 'node'; readonly path: string };

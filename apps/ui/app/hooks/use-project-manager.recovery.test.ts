@@ -45,6 +45,7 @@ import type { FileManagerProxy } from '#machines/file-manager.machine.types.js';
 import type { PendingProjectOperation } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import { testOperationId } from '@taucad/project-library/types/operation-id.fixture';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 /* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
 const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
@@ -92,7 +93,7 @@ const pendingCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
   },
 };
 /** The same creation, rooted in a workspace folder this tab can lose and get back. */
-const workspaceId = 'wsp_dead';
+const workspaceId = testWorkspaceId('dead');
 const pendingWorkspaceCreate: Extract<PendingProjectOperation, { kind: 'create' }> = {
   ...pendingCreate,
   backend: 'webaccess',

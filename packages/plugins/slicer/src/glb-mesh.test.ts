@@ -44,6 +44,45 @@ describe('readTriangleMesh', () => {
     expect(boundsOf(model)).toEqual({ min: [0, 0, 0], max: [50, 30, 10] });
   });
 
+  it('should colour a primitive with vertex colours per triangle, the model in the colour of most area', async () => {
+    // A meshed field: one primitive, white base, its colour in COLOR_0. A 1 mm blue box comes first, a 10 mm red one
+    // second, so the red covers most area though the blue appears first.
+    const small = boxVertices([20, 0, 0], [21, 1, 1]);
+    const large = boxVertices([0, 0, 0], [10, 10, 10]);
+    const model = await readTriangleMesh(
+      await writeTestGlb([
+        {
+          vertices: [...small, ...large],
+          triangles: [...boxTriangles, ...boxTriangles.map(([a, b, c]) => [a + 8, b + 8, c + 8] as const)],
+          color: 0xff_ff_ff,
+          vertexColors: [...small.map(() => [0, 0, 1] as const), ...large.map(() => [1, 0, 0] as const)],
+        },
+      ]),
+    );
+
+    expect(model.parts.map(({ color }) => color)).toEqual(['#0000FF', '#FF0000']);
+    expect(model.parts.every((part) => isClosedMesh(part))).toBe(true);
+    expect(model.color).toBe('#FF0000');
+  });
+
+  it('should leave parts open where vertex colours change across one solid', async () => {
+    const vertices = boxVertices([0, 0, 0], [10, 10, 10]);
+    const model = await readTriangleMesh(
+      await writeTestGlb([
+        {
+          vertices,
+          triangles: boxTriangles,
+          vertexColors: vertices.map((vertex) => (vertex[2] === 0 ? ([1, 0, 0] as const) : ([0, 0, 1] as const))),
+        },
+      ]),
+    );
+
+    // Bottom, top and the two mixes of the sides.
+    expect(model.parts).toHaveLength(4);
+    expect(model.parts.some((part) => !isClosedMesh(part))).toBe(true);
+    expect(isClosedMesh(model)).toBe(true);
+  });
+
   it('should keep a model of one colour as one part equal to the whole mesh', async () => {
     const model = await readTriangleMesh(Uint8Array.from(readFileSync(join(fixtures, 'cube.glb'))));
 

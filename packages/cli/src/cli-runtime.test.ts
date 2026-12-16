@@ -137,6 +137,7 @@ describe('createCliRuntime', () => {
       'slicer',
       'assimp',
       'render',
+      'field-render',
       'svg',
       'raster',
       'heif',
@@ -168,7 +169,13 @@ describe('createCliRuntime', () => {
   });
 
   it('covers the product catalog, native kernels included', async () => {
-    assertKernelRosterCoverage({ runtime: await composeCli(), catalog: kernelConfigurations });
+    assertKernelRosterCoverage({
+      runtime: await composeCli(),
+      catalog: kernelConfigurations,
+      omitted: {
+        wgsl: 'field: a WGSL field cannot export, mesh, make a thumbnail or run GeoSpec until WP-11 and WP-12; the CLI renders files and checks',
+      },
+    });
   });
 
   it('lists the native kernels as ordinary plugins that carry their deployments, before assimp', async () => {

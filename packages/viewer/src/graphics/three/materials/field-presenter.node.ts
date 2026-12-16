@@ -33,14 +33,18 @@ import {
   cameraProjectionMatrix,
   cameraViewMatrix,
   cameraWorldMatrix,
+  float,
+  int,
   mix,
   normalViewGeometry,
   positionViewDirection,
   positionWorld,
   sampler,
+  screenSize,
   texture,
   texture3D,
   uniform,
+  vec2,
   vec3,
   vec4,
   wgsl,
@@ -80,6 +84,12 @@ export type FieldSectionCap = Readonly<{
   inside: Node<'bool'>;
   /** The field's value there: negative inside, zero on the surface. */
   distance: Node<'float'>;
+  /**
+   * The field's linear colour there: `material(p).color` (blueprint section 10.2: the module's material always wins),
+   * or Tau's default surface colour (0.6 grey) for a module with no `material` entry. A slot or clock write reaches it
+   * as it reaches the surface: no shader or pipeline.
+   */
+  color: Node<'vec3'>;
 }>;
 
 /**
@@ -144,6 +154,50 @@ const nodeType: Readonly<Record<FieldUniformType, string>> = {
   vec2f: 'vec2',
   vec3f: 'vec3',
   vec4f: 'vec4',
+};
+
+/** Tau's surface colour for a module with no `material` entry, linear; the trace's default shades the same. */
+const fieldDefaultColor = 0.6;
+
+/**
+ * `tau_probe_color`: assigns the slots and the clock as `tau_probe` does and returns `material(p).color`, for the
+ * section cap's per-pixel tint (one material evaluation per cap pixel, no march). Its parameters carry the trace's
+ * names, so the presenter binds the same slot, clock and texture nodes to it.
+ */
+const createColorProbeSource = (
+  program: FieldProgram,
+  source: Readonly<{
+    slotParameters: readonly string[];
+    textureParameters: ReadonlyArray<Readonly<{ texture: string; sampler: string }>>;
+  }>,
+  materialEntry: string,
+): string => {
+  const slots = program.uniforms.members;
+  const textures = program.textures ?? [];
+  const parameters = [
+    'p: vec3f',
+    ...(program.time ? ['clock: f32'] : []),
+    ...slots.map((slot, index) => `${source.slotParameters[index]!}: ${slot.type === 'bool' ? 'u32' : slot.type}`),
+    ...source.textureParameters.flatMap(({ texture: textureName, sampler: samplerName }, index) => [
+      `${textureName}: texture_${textures[index]!.dimension}<f32>`,
+      `${samplerName}: sampler`,
+    ]),
+  ];
+  const assignments = [
+    ...slots.map((slot, index) =>
+      slot.type === 'bool'
+        ? `${slot.name} = ${source.slotParameters[index]!} != 0u;`
+        : `${slot.name} = ${source.slotParameters[index]!};`,
+    ),
+    ...(program.time ? [`${program.time.name} = clock;`] : []),
+  ];
+  const textureArguments = source.textureParameters
+    .map(({ texture: textureName, sampler: samplerName }) => `, ${textureName}, ${samplerName}`)
+    .join('');
+  return `fn tau_probe_color(${parameters.join(', ')}) -> vec3f {
+  ${assignments.join('\n  ')}
+  return ${materialEntry}(p${textureArguments}).color;
+}`;
 };
 
 const wrapping = { repeat: RepeatWrapping, mirror: MirroredRepeatWrapping, clamp: ClampToEdgeWrapping } as const;
@@ -443,6 +497,14 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   const rd = mix(toBack.normalize(), forward, orthographic).toVar('tauRayDirection');
   const ro = mix(eye, back.sub(forward.mul(span)), orthographic).toVar('tauRayOrigin');
   const far = mix(toBack.length(), span.mul(2), orthographic).toVar('tauRayFar');
+  // The pixel's footprint along the ray, in module units: 2 / (P[1][1] * height) is the angle one pixel of the target
+  // spans for a perspective camera, and its size in world units for an orthographic one (both with the zoom and any
+  // view offset). The march takes a ray within half of it as the surface this pixel sees.
+  // Column 1 of the projection: its y is P[1][1].
+  const projectionColumn = cameraProjectionMatrix.element(int(1)) as unknown as Node<'vec4'>;
+  const pixelSpan = float(2).div(projectionColumn.y.mul(screenSize.y)).toVar('tauPixelSpan');
+  const moduleUnitsPerWorld = worldToModule.mul(vec4(1, 0, 0, 0)).xyz.length();
+  const cone = mix(vec2(0, pixelSpan), vec2(pixelSpan.mul(moduleUnitsPerWorld), 0), orthographic).toVar('tauCone');
   const hit = (
     trace({
       ro,
@@ -453,6 +515,7 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
       march,
       flags,
       maxSteps,
+      cone,
       toWorld: moduleToWorld,
       section,
       ...sectionArguments,
@@ -470,9 +533,11 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
 
   const material = new MeshStandardNodeMaterial({ side: BackSide });
   material.name = 'TauFieldPresenter';
-  // Hit kind 1 is the surface, 2 the cap.
-  material.maskNode =
-    (options.sceneCap ?? true) ? hit.y.greaterThan(0.5) : hit.y.greaterThan(0.5).and(hit.y.lessThan(1.5));
+  // Hit kind (`fieldTraceKind`) 0 is a proven miss, 1 the surface, 2 the cap, 3 an unresolved ray: one that ran out of
+  // steps, drawn, picked and depth-written as surface, never as background.
+  const isHit = hit.y.greaterThan(0.5);
+  const isCap = hit.y.greaterThan(1.5).and(hit.y.lessThan(2.5));
+  material.maskNode = (options.sceneCap ?? true) ? isHit : isHit.and(isCap.not());
   material.colorNode = Fn(() => {
     // Lighting reads the view direction of the marched hit, not of the proxy box fragment.
     positionViewDirection.assign(mix(view.negate().normalize(), vec3(0, 0, 1), orthographic));
@@ -493,8 +558,8 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   material.depthNode = hitDepth;
   mesh.material = material;
 
-  // The variants share every node above, so a uniform write reaches each of them; each is one more pipeline.
-  const isHit = hit.y.greaterThan(0.5);
+  // The variants share every node above, so a uniform write reaches each of them; each is one more pipeline. The pick
+  // and emphasis variants mask by the same hit as the scene: the surface, the cap and an unresolved ray.
   const pickId = uniform(0).onObjectUpdate(({ object }) => (object ? getModelPickId(object) : 0));
   const pickMaterial = new MeshBasicNodeMaterial({
     name: 'TauFieldPick',
@@ -546,15 +611,28 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   };
   // Three types a `wgslFn` call as an untyped function-call node, with no parameter for its WGSL return type; `tau_probe`
   // returns `f32`, so the call is read as a float node, as the trace's calls above are.
+  const capPoint = worldToModule.mul(vec4(positionWorld, 1)).xyz.toVar('tauCapPoint');
   const capDistance = (
     probe({
-      p: worldToModule.mul(vec4(positionWorld, 1)).xyz,
+      p: capPoint,
       ...(program.time ? { clock: time } : {}),
       ...slotArguments,
       ...textureArguments,
     }) as unknown as Node<'float'>
   ).toVar('tauCapDistance');
-  const sectionCap: FieldSectionCap = { inside: capDistance.lessThan(0), distance: capDistance };
+  const materialEntry = program.module.entries.material;
+  const capColor =
+    materialEntry === undefined
+      ? vec3(fieldDefaultColor, fieldDefaultColor, fieldDefaultColor)
+      : (
+          wgslFn(createColorProbeSource(program, source, materialEntry), [glueNode])({
+            p: capPoint,
+            ...(program.time ? { clock: time } : {}),
+            ...slotArguments,
+            ...textureArguments,
+          }) as unknown as Node<'vec3'>
+        ).toVar('tauCapColor');
+  const sectionCap: FieldSectionCap = { inside: capDistance.lessThan(0), distance: capDistance, color: capColor };
 
   /** Counts uniform writes that change what the box shows, for passes that cache what they drew. */
   let revision = 0;

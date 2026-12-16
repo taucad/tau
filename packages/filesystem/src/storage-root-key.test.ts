@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { resolveStorageRootKey } from '#storage-root-key.js';
 import { ProviderRegistry } from '#provider-registry.js';
+import { exampleWorkspaceId } from '#testing/example-ids.js';
+
+const workspaceId = exampleWorkspaceId('alpha');
 
 /**
  * The library's blocking decision compares a worker-derived storage-root key
@@ -13,9 +16,7 @@ describe('resolveStorageRootKey', () => {
   it('derives the exact key shape for every persistent backend', () => {
     expect(resolveStorageRootKey({ backend: 'indexeddb' }, 'tau-')).toBe('indexeddb:tau-');
     expect(resolveStorageRootKey({ backend: 'opfs' }, 'tau-')).toBe('opfs:origin');
-    expect(resolveStorageRootKey({ backend: 'webaccess', workspaceId: 'wsp_alpha' }, 'tau-')).toBe(
-      'webaccess:wsp_alpha',
-    );
+    expect(resolveStorageRootKey({ backend: 'webaccess', workspaceId }, 'tau-')).toBe(`webaccess:${workspaceId}`);
     expect(resolveStorageRootKey({ backend: 'memory', storageRootKey: 'memory:preview:1' }, 'tau-')).toBe(
       'memory:preview:1',
     );
@@ -51,7 +52,7 @@ describe('resolveStorageRootKey', () => {
     for (const scope of [
       { backend: 'indexeddb' },
       { backend: 'opfs' },
-      { backend: 'webaccess', workspaceId: 'wsp_alpha', directoryHandle: mock<FileSystemDirectoryHandle>() },
+      { backend: 'webaccess', workspaceId, directoryHandle: mock<FileSystemDirectoryHandle>() },
     ] as const) {
       expect(registry.resolveStorageRootKey(scope)).toBe(resolveStorageRootKey(scope, 'tau-'));
     }

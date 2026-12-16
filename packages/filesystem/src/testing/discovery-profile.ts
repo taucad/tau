@@ -17,6 +17,7 @@ import { randomUuid } from '@taucad/utils/id';
 import { projectIdSchema, serializeProjectManifest, projectToManifest } from '@taucad/types';
 import type { ProjectId } from '@taucad/types';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
+import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { MountTable } from '#mount-table.js';
 import type { ProjectRootConfig, ProjectRootConfiguration, StorageRootConfig } from '#mount-table.js';
@@ -215,7 +216,7 @@ export async function createDiscoveryProfile(
     backend: 'webaccess',
     // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- The in-memory handle tree implements only the members a provider calls, not the DOM's whole `FileSystemDirectoryHandle`; this is the one place it stands in for it.
     directoryHandle: workspace.root as unknown as FileSystemDirectoryHandle,
-    workspaceId: 'wsp_discoveryprofile00000',
+    workspaceId: workspaceIdSchema.parse('wsp_discoveryprofile00000'),
   } as const;
   const homeInstance = await providerRegistry.getProvider({ backend: 'opfs' });
   const workspaceInstance = await providerRegistry.getProvider(workspaceScope);

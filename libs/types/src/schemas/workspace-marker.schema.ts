@@ -1,13 +1,11 @@
 import { z } from 'zod';
+import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
 
 /** Canonical JSON Schema URL embedded in every `.tau/workspace.json`. @public */
 export const workspaceMarkerSchemaUrl = 'https://tau.new/schemas/tau-workspace-v1.json';
 
 /** Workspace-root-relative path of the identity marker. @public */
 export const workspaceMarkerPath = '.tau/workspace.json';
-
-/** Runtime validator for stable Tau workspace identifiers. @public */
-export const workspaceIdSchema = z.string().regex(/^wsp_[\dA-Za-z]{21}$/);
 
 /**
  * Disk-side anchor for workspace identity. IndexedDB can be evicted wholesale;

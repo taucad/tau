@@ -21,6 +21,8 @@ import type {
 } from '#types/library-discovery.types.js';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import { declaresManifest } from '@taucad/ui-core/utils/project-manifest-equivalence';
 import type { QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -116,7 +118,7 @@ export type ProjectDiscoveryConflict =
   | Extract<LibraryDiscoveryEntry, { status: 'invalid' }>;
 
 export type WorkspaceBindingRepairGroup = {
-  readonly canonicalWorkspaceId: string;
+  readonly canonicalWorkspaceId: WorkspaceId;
   readonly workspaceName: string;
   readonly projectCount: number;
 };
@@ -175,12 +177,29 @@ const isByteDeterminedInvalid = (entry: LibraryDiscoveryEntry): boolean =>
  */
 const libraryRecoveryConcurrency = 16;
 
+/**
+ * A journaled operation's workspace id, read back unparsed, as the workspace id kind. Every build journaled a workspace
+ * row's id; one that does not read names no workspace, so the operation fails as its folder being gone (the error names
+ * no workspace then), and the row stays listed for the person to discard.
+ *
+ * @param workspaceId - The journaled id.
+ * @returns The workspace id.
+ * @throws {WorkspaceDirectoryRequiredError} `missing` when it is not a workspace id.
+ */
+const journaledWorkspaceId = (workspaceId: string): WorkspaceId => {
+  const parsed = workspaceIdSchema.safeParse(workspaceId);
+  if (!parsed.success) {
+    throw new WorkspaceDirectoryRequiredError('missing');
+  }
+  return parsed.data;
+};
+
 export const pendingStorageToConfig = (projectId: string, storage: PendingProjectStorage): ProjectFileSystemConfig => {
   if (storage.backend === 'webaccess') {
     return {
       projectId,
       backend: storage.backend,
-      workspaceId: storage.workspaceId,
+      workspaceId: journaledWorkspaceId(storage.workspaceId),
       providerBasePath: storage.providerBasePath,
     };
   }
@@ -305,6 +324,7 @@ const readManifestActivityAt = async (client: ProjectLibraryFileClient, projectI
 
 export type PersistentStorageRoot =
   | { readonly backend: 'indexeddb' | 'opfs' }
+  /* Text: a journaled operation's storage, read back unparsed, derives its key here too. */
   | { readonly backend: 'webaccess'; readonly workspaceId: string }
   /** `path` is absent on persisted rows, which name Home implicitly (see `ProjectFileSystemConfig`). */
   | { readonly backend: 'node'; readonly path?: string };
@@ -430,10 +450,12 @@ export const projectOccurrences = (discovery: LibraryDiscoveryResult, projectId:
  * Rows without a live handle are disconnected, not absent — the remedy is
  * re-picking the folder, not connecting a first one (DF4).
  */
-export const resolveWorkspaceForWrite = async (workspaceId: string): Promise<WorkspaceEntry> => {
+export const resolveWorkspaceForWrite = async (journaled: string): Promise<WorkspaceEntry> => {
   if (directoryPicker().backend !== 'webaccess' || !directoryPicker().available) {
-    throw new WorkspaceDirectoryRequiredError('unsupported', { workspaceId });
+    const workspaceId = workspaceIdSchema.safeParse(journaled).data;
+    throw new WorkspaceDirectoryRequiredError('unsupported', workspaceId === undefined ? undefined : { workspaceId });
   }
+  const workspaceId = journaledWorkspaceId(journaled);
   const rows = await listWorkspaces();
   if (!rows.some((workspace) => workspace.workspaceId === workspaceId)) {
     throw new WorkspaceDirectoryRequiredError('missing', { workspaceId });
@@ -459,7 +481,7 @@ export const pendingStorageToScope = async (storage: PendingProjectStorage): Pro
   return {
     backend: 'webaccess',
     directoryHandle: entry.handle,
-    workspaceId: storage.workspaceId,
+    workspaceId: entry.workspace.workspaceId,
   };
 };
 
@@ -475,7 +497,9 @@ export const presentWorkspaceRows = async (rows: readonly RecoveryRowInput[]): P
       if (row.storage.backend !== 'webaccess') {
         return true;
       }
-      return (await getWorkspace(row.storage.workspaceId)) !== undefined;
+      /* A journaled id that is not a workspace id names no folder, so its row is not present. */
+      const workspaceId = workspaceIdSchema.safeParse(row.storage.workspaceId);
+      return workspaceId.success && (await getWorkspace(workspaceId.data)) !== undefined;
     }),
   );
   return rows.flatMap((row, index) => (present[index] ? [row.operationId] : []));

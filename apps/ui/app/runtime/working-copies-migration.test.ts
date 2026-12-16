@@ -52,6 +52,7 @@ import {
   writeProfileRoots,
 } from '#runtime/working-copies-migration.fixture.js';
 import type { DiagnosticPair, ProfileRoots } from '#runtime/working-copies-migration.fixture.js';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 
 vi.mock('@taucad/ui-core/lib/build-target', () => ({ isDesktopTarget: false }));
 
@@ -145,7 +146,7 @@ const seedRouteStoreV4 = async (roots: ProfileRoots): Promise<void> => {
 const layoutOf = (pair: DiagnosticPair) => ({
   workingCopyId: migratedWorkingCopyId(pair.projectId),
   openFiles: [],
-  activePaneId: `pane-${pair.projectId.slice(-2)}`,
+  activePaneId: editorPaneIdSchema.parse(`pane-${pair.projectId.slice(-2)}`),
   focusedChatId: chatOf(pair, 'home'),
   panelState: defaultPanelState,
   fileSidebars: {},
@@ -539,7 +540,7 @@ describe('W11: two working copies of one project are live at once (I7)', () => {
     await profile.worker.updateEditorState({
       ...layoutOf(pair),
       workingCopyId: minted.workingCopyId,
-      activePaneId: 'twin',
+      activePaneId: editorPaneIdSchema.parse('twin'),
     });
     const migratedLayout = await profile.worker.getEditorState(migrated.workingCopyId);
     const mintedLayout = await profile.worker.getEditorState(minted.workingCopyId);

@@ -716,6 +716,15 @@ export const bundleOwners: readonly BundleOwner[] = [
     },
   },
   {
+    slug: 'cad-wgsl',
+    packageDirectory: 'packages/plugins/wgsl',
+    name: 'WGSL field authoring',
+    title: 'WGSL field authoring',
+    description:
+      'Guides WGSL signed distance fields in main.wgsl: the contract, parameters, meshed exports and limits. Use when creating or editing .wgsl or .wesl models.',
+    whenToUse: 'Use when creating or editing .wgsl or .wesl models, or when WGSL or WESL is asked for.',
+  },
+  {
     slug: 'workbench',
     packageDirectory: 'packages/workbench',
     name: 'Workbench',

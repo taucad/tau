@@ -15,7 +15,6 @@ const neverMinted = [
   'observation',
   'data',
   'view',
-  'tab',
   'creditTx',
   'creditRes',
   'turn',
@@ -34,7 +33,7 @@ describe('idPrefix', () => {
   });
 
   it('should list only entries something mints', () => {
-    expect(Object.keys(idPrefix)).toHaveLength(42);
+    expect(Object.keys(idPrefix)).toHaveLength(43);
     for (const name of neverMinted) {
       expect(idPrefix).not.toHaveProperty(name);
     }

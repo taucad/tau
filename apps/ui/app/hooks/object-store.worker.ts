@@ -3,10 +3,9 @@ import type { ChatId } from '@taucad/project-core/chat-id';
 import type { CreatedChat } from '@taucad/project-library/types/chat-storage.types';
 import type { ProjectId, WorkingCopyId, ProjectManifest } from '@taucad/types';
 import { expose } from 'comlink';
-import type { PartialDeep } from 'type-fest';
 import type { Chat } from '@taucad/chat';
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
-import type { AppUiPreferences } from '@taucad/project-library/types/project-library-io.types';
+import type { AppUiPreferences, InitialEditorState } from '@taucad/project-library/types/project-library-io.types';
 import type { EditorState, EditorStateInput, OpenFile } from '@taucad/ui-core/types/editor.types';
 import type {
   ProjectLibraryState,
@@ -22,16 +21,10 @@ import type {
   PendingProjectStorage,
 } from '@taucad/project-library/types/pending-project-operation.types';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
+import { generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 import { mergePanelState } from '@taucad/ui-core/utils/panel-state.utils';
 import { compareChatsByRecency } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { seedInitialWorkbenchFiles } from '#workbench-records/initial-files.js';
-
-/**
- * Type for initial editor state overrides during project creation.
- * Uses PartialDeep to allow partial nested layout objects.
- * Excludes workingCopyId and focusedChatId as those are set automatically.
- */
-export type InitialEditorState = PartialDeep<Omit<EditorStateInput, 'workingCopyId' | 'focusedChatId'>>;
 
 // Create a singleton instance of the storage provider
 const storage = new IndexedDbStorageProvider();
@@ -76,15 +69,25 @@ export function pickDuplicatedFocusedChatId(args: {
   return mostRecent.id;
 }
 
-const createInitialEditorState = (args: {
+/**
+ * The editor layout a new project is stored with: the creation's overrides over the defaults.
+ *
+ * @param args - The created copy, its chat, the creation's overrides and the time of the write.
+ * @returns The layout to store.
+ */
+export const createInitialEditorState = (args: {
   readonly workingCopyId: WorkingCopyId;
   /** Absent when the project was created without a chat (review R5). */
   readonly chatId: ChatId | undefined;
   readonly overrides?: InitialEditorState;
   readonly timestamp: number;
 }): EditorState => {
-  // A new project opens no file: the workbench record seeds Parameters beside a launcher.
-  const openFiles: OpenFile[] = args.overrides?.openFiles ?? [];
+  // A new project opens no file: the workbench record seeds Parameters beside a launcher. A seeded tab that names no
+  // pane id gets a fresh one here.
+  const openFiles: OpenFile[] = (args.overrides?.openFiles ?? []).map((file) => ({
+    ...file,
+    paneId: file.paneId ?? generateEditorPaneId(),
+  }));
 
   const panelState = mergePanelState(defaultPanelState, args.overrides?.panelState);
 

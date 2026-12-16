@@ -173,6 +173,28 @@ export function SummaryRow({
 export const formatBillingDate = (date: Date): string =>
   date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 
+const nearInstant = 48 * 60 * 60 * 1000;
+
+/**
+ * An instant a customer acts by, as billing prints it: the date alone when it is more than 48 hours away, and the
+ * date, time and zone when it is closer, where the day alone could be read either side of the deadline.
+ *
+ * @param instant - The instant to print.
+ * @param now - The current time in milliseconds; the device clock by default.
+ * @returns `December 8, 2026`, or `December 8, 2026 at 10:29 PM UTC` within 48 hours.
+ */
+export const formatBillingInstant = (instant: Date, now: number = Date.now()): string =>
+  Math.abs(instant.getTime() - now) < nearInstant
+    ? instant.toLocaleString(undefined, {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      })
+    : formatBillingDate(instant);
+
 /**
  * Why actions that send a request are disabled while the page is offline, in a status region that is on the page
  * before the text arrives, so going offline is announced (a live region inserted with its text is not reliably read).

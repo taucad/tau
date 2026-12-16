@@ -72,6 +72,8 @@ const agentProtocol = ['agent-host', 'agent-observability', 'agent-tools', 'chat
 const foundationTargets = new Set([
   'events',
   'filesystem',
+  // The private branded-id helper (`@taucad/ids`) that `types` and `project-core` already build on.
+  'ids',
   'json-schema',
   'preferences',
   'project-core',

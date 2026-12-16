@@ -27,8 +27,8 @@ import { AlertTriangle, Box, WifiOff } from 'lucide-react';
 import type { CapabilitiesManifest } from '@taucad/runtime';
 import { sourcePathMatchesExtensions } from '@taucad/utils/file';
 import type { FileEntry } from '@taucad/types';
-import { idPrefix, tauFileDragMime, tauEditorPanelDragMime, tauViewerPanelDragMime } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { tauFileDragMime, tauEditorPanelDragMime, tauViewerPanelDragMime } from '@taucad/types/constants';
+import { generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 import { mintViewRecordId } from '#workbench-records/converters.js';
 import { useWorkbenchViewCommands } from '#workbench-records/view-actions.js';
 import { exceptionsForView, viewExceptions, viewExceptionsStore } from '#workbench-records/view-exceptions.js';
@@ -364,7 +364,7 @@ function ViewerChunkFailed(): React.JSX.Element {
 export function createViewerNewTab({
   api,
   group,
-  id = generatePrefixedId(idPrefix.pane),
+  id = generateEditorPaneId(),
 }: {
   readonly api: DockviewApi;
   readonly group?: DockviewGroupPanel;

@@ -23,6 +23,28 @@ export type FieldTraceSource = Readonly<{
   sectionParameters: ReadonlyArray<Readonly<{ first: string; second: string }>>;
 }>;
 
+/** How many samples in a row a ray within half a pixel of the surface must close in before it probes ahead. @public */
+export const fieldSettleSamples = 8;
+
+/** The over-relaxed step of a field that bounds its distance, in safe radii (Keinert et al. 2014). @public */
+export const fieldRelaxation = 1.4;
+
+/**
+ * The uniform samples a ray that ran out of steps takes over the rest of its visible interval, looking for a sign
+ * change. @public
+ */
+export const fieldSearchSamples = 24;
+
+/** The bisections that place a sign change found by the march or by the search of an unresolved ray. @public */
+export const fieldBisections = 12;
+
+/**
+ * The kinds `tau_trace` returns in its result's `y`: a proven miss, the surface, the section cap, and a ray that ran
+ * out of steps. An unresolved ray has proved nothing about the rest of its path, so it is drawn, picked and
+ * depth-written as surface, never as background (owner ruling, 2026-12-16). @public
+ */
+export const fieldTraceKind = { miss: 0, surface: 1, cap: 2, unresolved: 3 } as const;
+
 const sectionParameters = Array.from({ length: maxSectionPieces }, (_, index) => ({
   first: `tau_section_first_${String(index)}`,
   second: `tau_section_second_${String(index)}`,
@@ -34,8 +56,25 @@ const sectionParameters = Array.from({ length: maxSectionPieces }, (_, index) =>
  * equal hash reuses the presenter. The field has two call sites, the march loop and the tap loop; the material one.
  *
  * `march` = (hit epsilon, step scale, normal epsilon, unused); `flags.x` turns on the slope-corrected step of
- * `distance.quality: 'unknown'` (contract section 5, rule 4). The result is (t, kind, steps, 0): kind 0 is a miss,
- * 1 the surface, 2 the section cap.
+ * `distance.quality: 'unknown'` (contract section 5, rule 4). `cone` is the pixel's footprint in module units at
+ * ray distance `t`, `cone.x + cone.y * t`. The result is (t, kind, steps, placed), kind as {@link fieldTraceKind}:
+ * 0 a proven miss, 1 the surface, 2 the section cap, 3 an unresolved ray drawn as surface; `placed` is 1 when an
+ * unresolved ray was placed by a sign change and 0 when it was placed at its closest approach.
+ *
+ * A sample within `hitEpsilon` of the surface is a hit. A grazing ray creeps towards a thin shell or a wall it runs
+ * along by ever smaller steps and would otherwise run out of steps, which drew no surface (the frame governor's lower
+ * step caps made that worse): one within half a pixel whose distance fell for {@link fieldSettleSamples} samples in a
+ * row probes ahead where the tangent plane of its last two samples meets it, twice as far, and bisects the surface
+ * when the probe lands inside the solid; otherwise it marches on. A field that bounds its distance steps
+ * {@link fieldRelaxation} times the safe radius while the safe spheres overlap, and goes back to the safe step when
+ * they do not.
+ *
+ * Only a ray that leaves its interval by safe steps is a miss. A ray that runs out of steps has proved only that the
+ * surface is not behind it, so it is unresolved, and an unresolved ray is never background: it samples the rest of its
+ * visible interval, up to the interval's end or the next removed section span, {@link fieldSearchSamples} times
+ * evenly, bisects the first sign change it finds, and otherwise takes its closest approach (its march sample with the
+ * least value per pixel footprint, which lies in the space the march proved empty). The search reuses the march's
+ * field call, so the field keeps two call sites.
  *
  * The section is the viewer's own clip (`section-clip.ts`): `section` = (pieces in use, epsilon in render units), and
  * per piece two half-spaces `(normal, constant)` in the render frame, a point removed where it is above both by more
@@ -171,7 +210,7 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
   ];
   const entry = `fn tau_trace(
   ro: vec3f, rd: vec3f, tFar: f32, boundsMin: vec3f, boundsMax: vec3f,
-  march: vec4f, flags: vec4f, maxSteps: u32, toWorld: mat4x4f, section: vec2f${sectionParameters
+  march: vec4f, flags: vec4f, maxSteps: u32, cone: vec2f, toWorld: mat4x4f, section: vec2f${sectionParameters
     .map(({ first, second }) => `, ${first}: vec4f, ${second}: vec4f`)
     .join('')}${program.time ? ', clock: f32' : ''}${slots
     .map((slot, index) => `, ${slotParameters[index]!}: ${argumentType(slot.type)}`)
@@ -202,6 +241,7 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
   tau_hit_surface = vec2f(1.0, 0.0);
   var t = t0;
   var kind = 0.0;
+  var placed = 0.0;
   var steps = 0u;
   // A ray that starts inside the solid at the eye marches to where it leaves by |d|: that exit is the surface it
   // sees, as a mesh shows its inner faces. A start inside a removed span instead hits the cap where it leaves the span.
@@ -218,16 +258,54 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
   // leaves the span, never past it by a field step, so a bracket the march bisects never holds removed space.
   var on_start = false;
   var entering = false;
+  // Over-relaxation (Keinert et al. 2014) for a field that bounds its distance: a step goes ${String(fieldRelaxation)} times the safe
+  // radius while the safe spheres at its two ends overlap. When they do not, something may lie in the gap: the march
+  // goes back to the safe step and relaxes no more. A field with no bound never relaxes.
+  var omega = select(${fieldRelaxation.toFixed(2)}, 1.0, flags.x > 0.5);
+  var r_prev = 0.0;
+  var relaxed = false;
+  // The pixel's cone, footprint cone.x + cone.y * t in module units: a sample nearer the surface than half the
+  // footprint whose distance kept falling for ${String(fieldSettleSamples)} samples has settled. A grazing ray creeps towards the
+  // surface by ever smaller steps, and would run out of them first; a ray that passes an edge rises again and marches
+  // on.
+  var settle = 0u;
+  var d_settle = 3.0e38;
+  var close_ratio = 3.0e38;
+  var close_t = t0;
+  var ended = false;
+  // A settled ray probes where the tangent plane of its last two samples meets it, twice as far: a probe inside the
+  // solid brackets the surface, which the march bisects to the hit epsilon; one still outside proves nothing, and the
+  // march goes on from where the ray settled.
+  var probing = false;
+  var t_settled = 0.0;
+  // A ray that runs out of steps is unresolved, never a miss: past the cap the loop samples the rest of the visible
+  // interval evenly, through the same field call, and bisects the first sign change.
+  let cap = max(min(maxSteps, 1024u), 1u);
+  var searching = false;
+  var search_dt = 0.0;
+  var search_left = 0u;
   if (t0 <= t1) {
-    for (var i = 0u; i < min(maxSteps, 1024u); i++) {
+    for (var i = 0u; i < cap + ${String(fieldSearchSamples + fieldBisections)}u; i++) {
+      if (i == cap) {
+        // Steps that ran out mid-bracket still found the surface within it.
+        if (refine > 0u) { break; }
+        // The march proved [t0, t_prev] empty and nothing past it. The search ends where the visible interval does:
+        // at its end, or where the next removed span starts (at once when the last sample stood at such a start).
+        searching = true;
+        let s1 = select(min(t1, tau_next_cut(t_prev)), t_prev, entering);
+        search_dt = (s1 - t_prev) / ${fieldSearchSamples.toFixed(1)};
+        search_left = ${String(fieldSearchSamples)}u;
+        if (!(search_dt > 0.0)) { break; }
+        t = t_prev + search_dt;
+      }
       // A sample inside a removed span moves to where the ray leaves it; inside the solid there, it is the cap.
       var cut = false;
-      if (refine == 0u) {
+      if (refine == 0u && !searching) {
         let left = tau_leave_cuts(t, entering);
         entering = false;
         cut = left > t;
         t = left;
-        if (t > t1) { break; }
+        if (t > t1) { ended = true; break; }
       }
       let d = ${field}(ro + rd * t${textureArguments});
       steps = i;
@@ -235,10 +313,39 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
         if ((d > 0.0) == (d_prev > 0.0)) { a = t; } else { b = t; }
         refine -= 1u;
         t = select(0.5 * (a + b), b, refine == 0u);
-        if (refine == 0u) { kind = 1.0; break; }
+        if (refine == 0u) { kind = select(1.0, 3.0, searching); break; }
+        continue;
+      }
+      if (searching) {
+        // Only a sign change brackets the surface, and the bisection places it. A small value is no evidence here:
+        // a search sample may lie past a solid its spacing stepped over, beside the far side.
+        if ((d > 0.0) != (d_prev > 0.0)) {
+          a = t_prev;
+          b = t;
+          refine = ${String(fieldBisections)}u;
+          t = 0.5 * (a + b);
+          continue;
+        }
+        search_left -= 1u;
+        if (search_left == 0u) { break; }
+        t_prev = t;
+        d_prev = d;
+        t += search_dt;
         continue;
       }
       if (i == 0u && d < 0.0 && !cut && t0 <= 0.0) { inside = true; }
+      // The relaxed step left a gap between the two safe spheres: back to the safe step from the last sample.
+      if (relaxed && !cut && abs(d) * march.y + r_prev < t - t_prev) {
+        omega = 1.0;
+        relaxed = false;
+        t = t_prev + r_prev;
+        on_start = false;
+        at_end = false;
+        continue;
+      }
+      relaxed = false;
+      let probed = probing;
+      probing = false;
       if (cut && d < march.x) { kind = 2.0; break; }
       // A ray that left the solid inside a removed span is outside where it leaves the span.
       if (cut) { inside = false; }
@@ -246,14 +353,55 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
       if (crossed) {
         a = t_prev;
         b = t;
-        refine = 12u;
+        refine = ${String(fieldBisections)}u;
         t = 0.5 * (a + b);
         continue;
       }
+      // The closest approach, in pixels: where an unresolved ray with no sign change ahead is drawn. Only samples the
+      // march stood on count, so it lies in the space the march proved empty, never behind the surface; a sample where
+      // the ray leaves a removed span counts too, so a ray that starts inside one never falls back to removed space.
+      if (!probed) {
+        let ratio = abs(d) / max(0.5 * (cone.x + cone.y * t), 1.0e-30);
+        if (ratio < close_ratio) {
+          close_ratio = ratio;
+          close_t = t;
+        }
+      }
       if (inside) {
         if (d > -march.x) { kind = 1.0; break; }
-      } else if (d < march.x) { kind = 1.0; break; }
-      if (at_end) { break; }
+      } else if (d < march.x) {
+        kind = 1.0;
+        break;
+      } else if (probed) {
+        // The probe stayed outside: the ray passes an edge, or a wall thinner than the probe's step. The march goes
+        // on by safe steps from where the ray settled.
+        t = t_settled;
+        settle = 0u;
+        d_settle = 3.0e38;
+        continue;
+      } else if (!cut) {
+        let half_pixel = 0.5 * (cone.x + cone.y * t);
+        if (d < half_pixel && d < d_settle) {
+          d_settle = d;
+          settle += 1u;
+          // A probe stays in visible space, short of the interval's end and of the next removed span; a sample at the
+          // start of a removed span enters it first.
+          let rate = (d_prev - d) / max(t - t_prev, 1.0e-30);
+          let probe = min(min(t + 2.0 * d / max(rate, 1.0e-6), t1), tau_next_cut(t));
+          if (settle >= ${String(fieldSettleSamples)}u && !at_end && !on_start && probe > t) {
+            t_settled = t;
+            t_prev = t;
+            d_prev = d;
+            t = probe;
+            probing = true;
+            continue;
+          }
+        } else {
+          settle = 0u;
+          d_settle = 3.0e38;
+        }
+      }
+      if (at_end) { ended = true; break; }
       t_prev = t;
       d_prev = d;
       if (on_start) {
@@ -265,7 +413,9 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
       if (flags.x > 0.5) {
         slope_step = max(1.0, length(tau_taps(ro + rd * t, march.x${textureArguments})) / (4.0 * march.x));
       }
-      t += max(abs(d), select(0.0, march.x, inside)) / slope_step * march.y;
+      r_prev = max(abs(d), select(0.0, march.x, inside)) / slope_step * march.y;
+      relaxed = omega > 1.0 && !inside;
+      t += r_prev * select(1.0, omega, relaxed);
       // A step stops where the next removed span starts, so a crossed bracket never holds removed space.
       let next_cut = tau_next_cut(t_prev);
       on_start = next_cut <= t;
@@ -279,12 +429,20 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
     // Steps that ran out mid-bracket still found the surface within it.
     if (refine > 0u) {
       t = b;
-      kind = 1.0;
+      kind = select(1.0, 3.0, searching);
+      placed = select(0.0, 1.0, searching);
+    } else if (kind > 2.5) {
+      // The search's bisection ran to its end.
+      placed = 1.0;
+    } else if (kind < 0.5 && !ended) {
+      // Unresolved with no sign change ahead: drawn at its closest approach, never as background.
+      t = close_t;
+      kind = 3.0;
     }
   }
   if (kind > 0.5) {
     let p = ro + rd * t;
-    if (kind > 1.5) {
+    if (kind > 1.5 && kind < 2.5) {
       tau_hit_normal = tau_cut_face;
     } else {
       // The exit's outward normal faces away from the eye; it is shaded as the face it shows.
@@ -299,7 +457,7 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
     tau_hit_surface = vec2f(0.5, 0.0);`
     }
   }
-  return vec4f(t, kind, f32(steps), 0.0);
+  return vec4f(t, kind, f32(steps), placed);
 }`;
   const probe = `fn tau_probe(p: vec3f${program.time ? ', clock: f32' : ''}${slots
     .map((slot, index) => `, ${slotParameters[index]!}: ${argumentType(slot.type)}`)

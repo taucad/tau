@@ -433,6 +433,31 @@ describe('trackAgentTurn', () => {
     }
   });
 
+  it('counts a WGSL field written by a turn as its first model write', () => {
+    const { publish, report } = harness('run_wgsl', {
+      identity: { agentId: 'tau', placement: 'browser' },
+      usageMetrics: { kernelId: 'wgsl' },
+    });
+    publish([lifecycleRow(0, 'admitted', 'run_wgsl'), lifecycleRow(0, 'running', 'run_wgsl')], 1200);
+    publish(
+      [
+        ...tauToolRows('s1', 'use_skill', { input: { skillName: 'cad-wgsl' }, output: { ok: true } }),
+        ...tauToolRows('w1', 'create_file', {
+          input: { targetFile: 'main.wgsl', content: 'fn field(p: vec3f) -> f32 { return length(p) - 1.0; }' },
+          output: { ok: true },
+        }),
+      ],
+      1500,
+    );
+    publish([lifecycleRow(0, 'completed', 'run_wgsl')], 2000);
+    const entry = report.mock.calls[0]![0] as Extract<ClientMetricEntry, { name: 'agent.turn' }>;
+    expect(entry.detail.context).toMatchObject({
+      kernelId: 'wgsl',
+      skillsActivated: ['cad-wgsl'],
+      callsBeforeFirstModelWrite: 1,
+    });
+  });
+
   it('folds a Codex PicoGK turn over ACP from its staged skill paths, naming no tool and reading no bytes', () => {
     const { publish, report } = harness('run_acp', { usageMetrics: { kernelId: 'picogk' } });
     publish([lifecycleRow(0, 'admitted', 'run_acp'), lifecycleRow(0, 'running', 'run_acp')], 1200);

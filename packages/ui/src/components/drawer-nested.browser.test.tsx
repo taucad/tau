@@ -88,3 +88,36 @@ it('should keep the floating drawer border on its rounded top corners, clipping 
   expect(getComputedStyle(parent).borderTopLeftRadius).not.toBe('0px');
   expect(getComputedStyle(parent).borderTopWidth).toBe('1px');
 });
+
+it('should let a nested drawer whose list overflows 50% reach full under a parent that fits at 50% (OP69)', async () => {
+  render(
+    <Drawer defaultOpen>
+      <DrawerContent data-testid='parent'>
+        <DrawerBar>
+          <DrawerTitle>Parent</DrawerTitle>
+        </DrawerBar>
+        <DrawerDescription className='sr-only'>Parent sheet</DrawerDescription>
+        <DrawerNestedRoot>
+          <DrawerTrigger>Open picker</DrawerTrigger>
+          <DrawerContent data-testid='picker'>
+            <DrawerBar>
+              <DrawerTitle>Picker</DrawerTitle>
+            </DrawerBar>
+            <DrawerDescription className='sr-only'>Picker sheet</DrawerDescription>
+            {Array.from({ length: 30 }, (_, index) => (
+              <button key={index} type='button' className='block h-11'>
+                Choice {index}
+              </button>
+            ))}
+          </DrawerContent>
+        </DrawerNestedRoot>
+      </DrawerContent>
+    </Drawer>,
+  );
+  await settled();
+  expect(screen.getByTestId('parent')).toHaveAttribute('data-reach', 'half');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Open picker' }));
+
+  await expect.poll(() => screen.getByTestId('picker').dataset['reach']).toBe('full');
+});

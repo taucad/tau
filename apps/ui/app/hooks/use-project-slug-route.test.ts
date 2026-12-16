@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { resolveProjectRoute } from '#hooks/use-project-slug-route.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 /*
  * Migrated rows, keyed by their project id. A `proj_` URL segment is compared with a row's project id, never its key
@@ -29,9 +30,9 @@ const projects: Parameters<typeof resolveProjectRoute>[0]['projects'] = [
     projectId: projectIdSchema.parse(diskKey),
     locator: {
       backend: 'webaccess',
-      storageRootKey: 'webaccess:wsp_disk',
+      storageRootKey: `webaccess:${testWorkspaceId('disk')}`,
       relativeDirectory: '/bracket',
-      workspaceId: 'wsp_disk',
+      workspaceId: testWorkspaceId('disk'),
     },
     slugs: { workspaceSlug: 'my-workspace', projectSlug: 'bracket' },
     lastActivityAt: 0,
@@ -44,14 +45,14 @@ describe('resolveProjectRoute', () => {
   });
 
   it('resolves workspace and project id segments independently', () => {
-    expect(resolveProjectRoute({ projects }, 'wsp_disk', 'bracket')).toBe(diskKey);
+    expect(resolveProjectRoute({ projects }, testWorkspaceId('disk'), 'bracket')).toBe(diskKey);
     expect(resolveProjectRoute({ projects }, 'my-workspace', diskKey)).toBe(diskKey);
-    expect(resolveProjectRoute({ projects }, 'wsp_disk', diskKey)).toBe(diskKey);
+    expect(resolveProjectRoute({ projects }, testWorkspaceId('disk'), diskKey)).toBe(diskKey);
   });
 
   it('does not let an id bypass the other segment', () => {
     expect(resolveProjectRoute({ projects }, 'home', diskKey)).toBeUndefined();
-    expect(resolveProjectRoute({ projects }, 'wsp_disk', homeKey)).toBeUndefined();
+    expect(resolveProjectRoute({ projects }, testWorkspaceId('disk'), homeKey)).toBeUndefined();
   });
 
   it('should reject colliding folded slugs regardless of listing order', () => {
@@ -84,9 +85,9 @@ describe('resolveProjectRoute', () => {
         projectId: projectIdSchema.parse(secondDiskKey),
         locator: {
           backend: 'webaccess',
-          storageRootKey: 'webaccess:wsp_second_disk',
+          storageRootKey: `webaccess:${testWorkspaceId('seconddisk')}`,
           relativeDirectory: '/bracket',
-          workspaceId: 'wsp_second_disk',
+          workspaceId: testWorkspaceId('seconddisk'),
         },
         slugs: { workspaceSlug: 'my-workspace', projectSlug: 'bracket' },
         lastActivityAt: 0,
@@ -95,8 +96,8 @@ describe('resolveProjectRoute', () => {
 
     expect(resolveProjectRoute({ projects: colliding }, 'my-workspace', 'bracket')).toBeUndefined();
     expect(resolveProjectRoute({ projects: colliding.toReversed() }, 'my-workspace', 'bracket')).toBeUndefined();
-    expect(resolveProjectRoute({ projects: colliding }, 'wsp_disk', 'bracket')).toBe(diskKey);
-    expect(resolveProjectRoute({ projects: colliding }, 'wsp_second_disk', 'bracket')).toBe(secondDiskKey);
+    expect(resolveProjectRoute({ projects: colliding }, testWorkspaceId('disk'), 'bracket')).toBe(diskKey);
+    expect(resolveProjectRoute({ projects: colliding }, testWorkspaceId('seconddisk'), 'bracket')).toBe(secondDiskKey);
   });
 
   it('should resolve a project id segment to the minted copy that holds it, never by the copy key', () => {

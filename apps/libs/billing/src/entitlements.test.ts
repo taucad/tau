@@ -18,7 +18,6 @@ describe('entitlementsFromTier', () => {
 
     expect(entitlements).toMatchObject({
       tier: 'free',
-      status: 'none',
       canUseProKernels: false,
       canCreatePrivateShares: false,
       canSyncFiles: true,
@@ -26,9 +25,8 @@ describe('entitlementsFromTier', () => {
       apiCadGatewayMonthlyLimit: 1000,
       conversionApiMonthlyLimit: 0,
       hasPaymentMethod: false,
-      cancelAtPeriodEnd: false,
     });
-    expect(entitlements.paidThrough).toBeUndefined();
+    expect(entitlements.lifecycle).toBeUndefined();
   });
 
   it('grants free tier a bounded hosted-GeoSpec allowance with no CI or evidence access', () => {
@@ -55,7 +53,6 @@ describe('entitlementsFromTier', () => {
 
     expect(entitlements).toMatchObject({
       tier: 'pro',
-      status: 'active',
       canUseProKernels: true,
       canCreatePrivateShares: true,
       canSyncFiles: true,

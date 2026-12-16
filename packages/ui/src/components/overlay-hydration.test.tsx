@@ -89,7 +89,7 @@ const serverRenderThenHydrate = async (app: React.ReactNode): Promise<Hydration>
 };
 
 const reveal: SidebarRevealValue = {
-  setInset: () => undefined,
+  setPage: () => undefined,
   setLayer: () => undefined,
   startDrag: () => undefined,
   takeDragClick: () => false,

@@ -13,7 +13,7 @@
 @import '@taucad/workbench-panes/styles/panes.css';
 @import '../components/layout/application-shell.css';
 @import './client-facts.css';
-@import './scroll-shadows.css';
+@import '@taucad/ui/styles/scroll-shadows.css';
 @import './syntax-highlight.css';
 @import './shiny-text.css';
 @import './tiptap-base.css';

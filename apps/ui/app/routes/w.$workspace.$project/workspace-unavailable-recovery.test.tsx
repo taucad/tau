@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { WorkspaceUnavailableRecovery } from '#routes/w.$workspace.$project/workspace-unavailable-recovery.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const {
   mockBindProjectToWorkspace,
@@ -118,11 +119,17 @@ describe('WorkspaceUnavailableRecovery', () => {
   it('should say Home is the only location, with no dead folder commands, where folders cannot be connected', async () => {
     folderAccess.available = false;
     mockListWorkspaces.mockResolvedValue([
-      { workspaceId: 'wsp_existing', name: 'Existing' },
-      { workspaceId: 'wsp_other', name: 'Other' },
+      { workspaceId: testWorkspaceId('existing'), name: 'Existing' },
+      { workspaceId: testWorkspaceId('other'), name: 'Other' },
     ]);
 
-    render(<WorkspaceUnavailableRecovery reason='disconnected' workspaceId='wsp_existing' workspaceName='Existing' />);
+    render(
+      <WorkspaceUnavailableRecovery
+        reason='disconnected'
+        workspaceId={testWorkspaceId('existing')}
+        workspaceName='Existing'
+      />,
+    );
 
     expect(await screen.findByText('Home only')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
@@ -142,29 +149,29 @@ describe('WorkspaceUnavailableRecovery', () => {
     render(
       <WorkspaceUnavailableRecovery
         reason='disconnected'
-        workspaceId='wsp_existing'
+        workspaceId={testWorkspaceId('existing')}
         workspaceName='Existing Workspace'
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
 
     await waitFor(() => {
-      expect(mockReplaceWorkspaceHandle).toHaveBeenCalledExactlyOnceWith('wsp_existing', handle);
+      expect(mockReplaceWorkspaceHandle).toHaveBeenCalledExactlyOnceWith(testWorkspaceId('existing'), handle);
     });
     expect(globalThis.window.showDirectoryPicker).toHaveBeenCalledExactlyOnceWith({
-      id: 'tau-workspace-wsp_existing',
+      id: `tau-workspace-${testWorkspaceId('existing')}`,
       mode: 'readwrite',
     });
     expect(mockSend).toHaveBeenCalledExactlyOnceWith({ type: 'reloadWorkspace' });
     expect(mockRefreshWorkspaceCatalog).toHaveBeenCalledOnce();
-    expect(mockWorkspaceConnected).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'wsp_existing' });
+    expect(mockWorkspaceConnected).toHaveBeenCalledExactlyOnceWith({ workspaceId: testWorkspaceId('existing') });
     expect(mockBindProjectToWorkspace).not.toHaveBeenCalled();
     expect(mockConnectWorkspace).not.toHaveBeenCalled();
   });
 
   it('says why a folder nested with another workspace was refused (project identity OQ10)', async () => {
     const { WorkspaceOverlapError } = await import('@taucad/ui-core/filesystem/workspace-errors');
-    const refusal = new WorkspaceOverlapError('workspace', { workspaceId: 'wsp_other' });
+    const refusal = new WorkspaceOverlapError('workspace', { workspaceId: testWorkspaceId('other') });
     mockReplaceWorkspaceHandle.mockRejectedValueOnce(refusal);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     Object.defineProperty(globalThis.window, 'showDirectoryPicker', {
@@ -172,7 +179,13 @@ describe('WorkspaceUnavailableRecovery', () => {
       value: vi.fn(async () => mock<FileSystemDirectoryHandle>({ name: 'Parts' })),
     });
 
-    render(<WorkspaceUnavailableRecovery reason='disconnected' workspaceId='wsp_existing' workspaceName='Existing' />);
+    render(
+      <WorkspaceUnavailableRecovery
+        reason='disconnected'
+        workspaceId={testWorkspaceId('existing')}
+        workspaceName='Existing'
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
 
     await waitFor(() => {
@@ -189,12 +202,18 @@ describe('WorkspaceUnavailableRecovery', () => {
       }),
     });
 
-    render(<WorkspaceUnavailableRecovery reason='disconnected' workspaceId='wsp_existing' workspaceName='Existing' />);
+    render(
+      <WorkspaceUnavailableRecovery
+        reason='disconnected'
+        workspaceId={testWorkspaceId('existing')}
+        workspaceName='Existing'
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
 
     await waitFor(() => {
       expect(mockWorkspaceOpenFailed).toHaveBeenCalledExactlyOnceWith({
-        workspaceId: 'wsp_existing',
+        workspaceId: testWorkspaceId('existing'),
         reason: 'aborted',
       });
     });

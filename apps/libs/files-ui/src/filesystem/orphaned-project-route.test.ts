@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FileTreeNode } from '@taucad/filesystem';
 import type { ProjectFileSystemConfig } from '#filesystem/handle-store.js';
 import { isOrphanedProjectRoute } from '#filesystem/orphaned-project-route.js';
+import { testWorkspaceId } from '#testing/workspace-id.fixture.js';
 
 const directory = (id: string): FileTreeNode => ({ id, name: id.split('/').pop()!, size: 0, mtimeMs: 0, children: [] });
 const file = (id: string): FileTreeNode => ({
@@ -76,7 +77,12 @@ describe('isOrphanedProjectRoute', () => {
   });
 
   it.each<ProjectFileSystemConfig>([
-    { projectId: 'proj_ccccccccccccccccccccc', backend: 'webaccess', workspaceId: 'wsp_1', providerBasePath: 'a' },
+    {
+      projectId: 'proj_ccccccccccccccccccccc',
+      backend: 'webaccess',
+      workspaceId: testWorkspaceId('one'),
+      providerBasePath: 'a',
+    },
     { projectId: 'proj_ccccccccccccccccccccc', backend: 'node', providerBasePath: 'a' },
     { projectId: 'proj_ccccccccccccccccccccc', backend: 'memory', storageRootKey: 'memory:1', providerBasePath: 'a' },
   ])('should never judge a $backend route, which the browser does not clear', async (config) => {

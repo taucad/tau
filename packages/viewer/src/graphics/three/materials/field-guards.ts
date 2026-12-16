@@ -105,8 +105,11 @@ export function listenFieldQuarantine(listener: () => void): () => void {
 }
 
 /**
- * The governor's rungs: the share of the step cap each allows. The last rung that still misses the budget ends the
- * march at the `RESOURCE_LIMIT` issue.
+ * The governor's rungs. They count how far the frame time is over budget; the last rung that still misses it pauses
+ * the clock and reports `RESOURCE_LIMIT`. No rung changes the step cap: a ray's budget never depends on the frame time,
+ * so a slow frame draws the same surface as a fast one (owner ruling 2026-12-16). Which lever a rung will apply
+ * (render resolution or nothing) waits on hardware measurements. The values are the step shares the rungs applied
+ * before, kept so the coverage rows can still march at those caps.
  *
  * @public
  */

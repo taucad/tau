@@ -10,6 +10,7 @@ import type * as HandleStore from '#filesystem/handle-store.js';
 import type * as HeldCopyRows from '#filesystem/held-copy-rows.js';
 import type * as WorkingCopyRowModule from '#filesystem/working-copy-row.js';
 import { workingCopyLocatorKey } from '#filesystem/working-copy-row.js';
+import { testWorkspaceId } from '#testing/workspace-id.fixture.js';
 
 vi.mock('@taucad/ui-core/lib/build-target', () => ({ isDesktopTarget: false }));
 
@@ -183,6 +184,27 @@ describe('fs-handles v5: the working-copies store', () => {
       expect(await store.getUpgradeDroppedWorkingCopies()).toEqual([]);
     });
 
+    it('should carry a webaccess route row whose workspace id does not parse, as written (OQ-B6)', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const loose = { projectId: projectA, backend: 'webaccess', workspaceId: 'wsp_loose', providerBasePath: 'alpha' };
+      const store = await loadStore([loose, home(projectB, 'beta')]);
+
+      /* The row is set aside by the readers, alone: the other row still lists. */
+      const rows = await store.getAllProjectFileSystemConfigs();
+      expect(rows.map(({ projectId }) => projectId)).toEqual([projectB]);
+      expect(await rawAll('workingCopies')).toEqual(
+        expect.arrayContaining([
+          {
+            ...loose,
+            workingCopyId: projectA,
+            origin: 'migrated',
+            locator: 'webaccess\u0000wsp_loose\u0000alpha',
+          },
+        ]),
+      );
+      warn.mockRestore();
+    });
+
     it('should carry no route row whose project id does not parse', async () => {
       const store = await loadStore([{ projectId: 'not-a-project', backend: 'indexeddb', providerBasePath: 'x' }]);
 
@@ -235,6 +257,30 @@ describe('fs-handles v5: the working-copies store', () => {
 
       await rawPut({ ...home(projectB, 'b'), workingCopyId: projectA, origin: 'migrated', locator: 'y' });
       expect(await store.getAllProjectFileSystemConfigs()).toEqual([]);
+    });
+
+    it('should set aside a row whose workspace id does not parse, warning once per key and keeping it', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const store = await loadStore();
+      const loose = {
+        projectId: projectA,
+        backend: 'webaccess',
+        workspaceId: 'not-a-workspace',
+        providerBasePath: 'a',
+        workingCopyId: mintedKey,
+        origin: 'discovered',
+        locator: 'webaccess\u0000not-a-workspace\u0000a',
+      };
+      await rawPut(loose);
+      const [kept] = await register(store, [{ location: home(projectB, 'b'), origin: 'discovered' }]);
+
+      expect(await store.getAllProjectFileSystemConfigs()).toEqual([kept]);
+      expect(await store.getProjectFileSystemConfig(mintedKey)).toBeUndefined();
+
+      const setAside = warn.mock.calls.filter(([message]) => String(message).includes('workspace id is not'));
+      expect(setAside).toEqual([[expect.any(String), mintedKey]]);
+      expect(await rawAll('workingCopies')).toEqual(expect.arrayContaining([loose]));
+      warn.mockRestore();
     });
 
     it('should remember the keys of every row it read, for a surface that holds only a route key', async () => {
@@ -1169,7 +1215,7 @@ describe('fs-handles v5: the working-copies store', () => {
           location: {
             projectId: projectA,
             backend: 'webaccess',
-            workspaceId: 'w-copy',
+            workspaceId: testWorkspaceId('copy'),
             providerBasePath: 'pa',
           },
           origin: 'discovered',
@@ -1189,7 +1235,7 @@ describe('fs-handles v5: the working-copies store', () => {
       const elsewhere: WorkingCopyRowModule.WorkingCopyRow = {
         ...before!,
         backend: 'webaccess',
-        workspaceId: 'w-other',
+        workspaceId: testWorkspaceId('other'),
         providerBasePath: 'pa',
       };
       await store.applyProjectFileSystemConfigChanges({
@@ -1197,7 +1243,7 @@ describe('fs-handles v5: the working-copies store', () => {
         deletes: [],
       });
       expect(await store.getProjectFileSystemConfig(key)).toMatchObject({
-        workspaceId: 'w-other',
+        workspaceId: testWorkspaceId('other'),
       });
       expect(await choiceOf(store, key)).toBeUndefined();
     });
@@ -1209,7 +1255,7 @@ describe('fs-handles v5: the working-copies store', () => {
         projectId: string,
         providerBasePath: string,
       ): Parameters<Store['registerWorkingCopies']>[0][number] => ({
-        location: { projectId, backend: 'webaccess', workspaceId: 'w-copy', providerBasePath },
+        location: { projectId, backend: 'webaccess', workspaceId: testWorkspaceId('copy'), providerBasePath },
         origin: 'discovered',
         cloudHeld: { devices: ['d0'] },
       });
@@ -1217,7 +1263,7 @@ describe('fs-handles v5: the working-copies store', () => {
       const [a, b] = rows.map((row) => row!.workingCopyId);
       const offered = await store.getProjectFileSystemConfig(b!);
       await store.applyProjectFileSystemConfigChanges({
-        upserts: [{ ...offered!, backend: 'webaccess', workspaceId: 'w-other', providerBasePath: 'pb' }],
+        upserts: [{ ...offered!, backend: 'webaccess', workspaceId: testWorkspaceId('other'), providerBasePath: 'pb' }],
         deletes: [],
       });
 

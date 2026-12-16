@@ -15,6 +15,9 @@ Raw WGSL field kernel: links, checks and validates a .wgsl model into a GPU fiel
 - **Checked before it reaches a GPU** — the kernel links imports, checks the field contract (v0), and validates the
   module with naga alone and inside the reference glue, so an error arrives as a located `SHADER_INVALID` issue at the
   author's file and line.
+- **A mesh when a file is needed** — the `model` view and the `glb` and `gltf` exports mesh the field on the GPU
+  (dual contouring, closed and 2-manifold) with the module's material in per-vertex colour; STL, 3MF and the other
+  mesh formats follow through Tau's GLB transcoders.
 - **Parameters, textures and time in comments** — an `override` with a `// @param` line becomes a slider with its
   unit; `// @texture` reads a project PNG or raw texels; `// @time` names the model clock.
 
@@ -64,13 +67,40 @@ Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, o
 
 ## API
 
-| Export       | Kind            | Use                                                                           |
-| ------------ | --------------- | ----------------------------------------------------------------------------- |
-| `wgsl`       | toolkit factory | package-named authoring factory; presets select capabilities                  |
-| `plugin`     | toolkit factory | the same factory under its mechanical name, for loaders that read a fixed key |
-| `wgslKernel` | kernel factory  | direct `kernels` composition, with options                                    |
+| Export                       | Kind            | Use                                                                                     |
+| ---------------------------- | --------------- | --------------------------------------------------------------------------------------- |
+| `wgsl`                       | toolkit factory | package-named authoring factory; presets select capabilities                            |
+| `plugin`                     | toolkit factory | the same factory under its mechanical name, for loaders that read a fixed key           |
+| `wgslKernel`                 | kernel factory  | direct `kernels` composition, with options                                              |
+| `createWgslKernel`           | kernel builder  | a kernel that validates with a host's WebGPU compiler; naga is never bundled            |
+| `createWebGpuShaderCompiler` | function        | also `@taucad/wgsl/webgpu`, which imports nothing else: a compiler over `navigator.gpu` |
 
 One preset, `default`, selecting `kernels.default`.
+
+## Meshed model and exports
+
+| View or export | Grid (cells along the longest side of the box) | Contents                                                |
+| -------------- | ---------------------------------------------- | ------------------------------------------------------- |
+| `model` view   | 128                                            | GLB, Y-up metres                                        |
+| `glb`, `gltf`  | 256                                            | `coordinateSystem` and `unit` options, as other kernels |
+
+Each vertex carries linear `COLOR_0` and `_TAU_ROUGHNESS_METALLIC` from the module's `material` entry, or Tau's
+default grey without one; the node's `extras.tauFieldMesh` records the grid, clock value, API and adapter. Over 2.5 million
+triangles is refused with `RESOURCE_LIMIT`. The mesher samples on `navigator.gpu`, or, in `wgslKernel` only, on WebGL2
+(an `OffscreenCanvas` with float render targets, naga loaded lazily) where WebGPU has no adapter; with neither, the view
+and the exports fail with `GPU_UNAVAILABLE`. In Node, install a WebGPU entry first, for example Dawn's:
+
+```typescript
+import { create } from 'webgpu';
+
+Object.defineProperty(globalThis.navigator, 'gpu', { value: create([]) });
+```
+
+The same field gives the same mesh on one adapter; across adapters only exactly rounded fields promise equal topology.
+
+A kernel built with `createWgslKernel` in a host with no WebGPU of its own (Tau Desktop's kernel utility) validates
+through the window's compiler and has no WebGL2 fallback, which would need naga: its `model` view and exports refuse with
+`GPU_UNAVAILABLE` until that host installs a WebGPU entry.
 
 ## Environment
 
@@ -78,6 +108,11 @@ One preset, `default`, selecting `kernels.default`.
 | -------------- | --------- | -------------------------------- |
 | Browser worker | Yes       | no Node built-ins in the payload |
 | Node.js        | Yes       | `>=24`                           |
+
+A host with no WebGPU of its own can validate with a window's instead: `createWgslKernel({ compileShader })` takes any
+function that answers `GPUCompilationMessage`s, and naga-wasm is then never loaded or bundled. Tau Desktop's kernel utility does
+this, reaching Chromium's Tint in a window through the main process. A compiler that cannot run (no WebGPU, no adapter)
+refuses the model with its reason as `SHADER_INVALID`.
 
 ## Versioning and stability
 

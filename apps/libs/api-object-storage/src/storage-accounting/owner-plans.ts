@@ -1,6 +1,6 @@
 import { storageLimitBytesByTier } from '@taucad/billing';
 import type { BillingTier } from '@taucad/billing';
-import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { DatabaseType } from '@taucad/api-database';
 import { billingOwnerBinding, subscription, subscriptionExtension } from '@taucad/api-database/schema';
 import { subscriptionTierOf } from '@taucad/api-billing';
@@ -10,7 +10,7 @@ import type { TierSubscription } from '@taucad/api-billing';
  * Each owner's plan and storage allowance for the usage pass (W14 OB3, N43–N47), read in batched SQL.
  *
  * This is the allowance `GitRepositoryService.authorize` enforces through `storageLimitOf`, projected
- * the way `BillingService.getEntitlements` projects it (shared `subscriptionTierOf`), but without the
+ * the way `BillingService.getEntitlements` projects it (shared lifecycle, `subscriptionTierOf`), but without the
  * per-owner Stripe card lookup that projection makes: nothing here leaves the database.
  */
 
@@ -38,7 +38,7 @@ const ownerBatch = 1000;
  * allowance.
  *
  * @param ownerIds - The owners to resolve.
- * @param rows - Their subscriptions in this environment, each owner's newest `paid_through` first.
+ * @param rows - Their subscriptions in this environment, in any order.
  * @param settings - The deployment's plan settings, and `now` in epoch milliseconds.
  * @returns A plan for every owner id.
  */
@@ -56,8 +56,8 @@ export const ownerPlansOf = (
       if (!settings.tauCloudEnabled) {
         return [ownerId, { plan: 'pro', limitBytes: storageLimitBytesByTier.pro }];
       }
-      const { relevant, tier } = subscriptionTierOf(byOwner.get(ownerId) ?? [], settings.now);
-      const override = tier === 'enterprise' ? relevant?.overrides?.['canSyncFiles'] : undefined;
+      const { row, tier } = subscriptionTierOf(byOwner.get(ownerId) ?? [], settings.now);
+      const override = tier === 'enterprise' ? row?.overrides?.['canSyncFiles'] : undefined;
       const canSyncFiles = override !== false;
       return [ownerId, { plan: tier, limitBytes: canSyncFiles ? storageLimitBytesByTier[tier] : 0 }];
     }),
@@ -84,8 +84,11 @@ export const readOwnerPlans = async (
       const batch = await database
         .select({
           ownerId: billingOwnerBinding.authUserId,
+          id: subscription.id,
           plan: subscription.plan,
+          slotState: subscription.slotState,
           paidThrough: subscription.paidThrough,
+          cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
           failedRenewalInvoiceId: subscription.failedRenewalInvoiceId,
           graceEndsAt: subscription.graceEndsAt,
           overrides: subscriptionExtension.overrides,
@@ -106,8 +109,8 @@ export const readOwnerPlans = async (
             isNull(billingOwnerBinding.revokedAt),
           ),
         )
-        /* `BillingService` orders each account's subscriptions by `paid_through desc`. */
-        .orderBy(asc(billingOwnerBinding.authUserId), desc(subscription.paidThrough));
+        /* The lifecycle fold does not depend on row order; ordering by owner keeps batches stable. */
+        .orderBy(asc(billingOwnerBinding.authUserId), asc(subscription.id));
       for (const row of batch) {
         if (row.ownerId !== null) {
           rows.push({ ...row, ownerId: row.ownerId });

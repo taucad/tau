@@ -1,5 +1,5 @@
 /* oxlint-disable no-bitwise -- PNG rows pack samples as bit fields. */
-import { unzlibSync } from 'fflate';
+import { Unzlib } from 'fflate';
 
 /** A decoded PNG: one channel for grey, four for everything else, 8 bits each, rows top to bottom. */
 export type DecodedPng = Readonly<{ width: number; height: number; channels: 1 | 4; texels: Uint8Array<ArrayBuffer> }>;
@@ -13,6 +13,53 @@ const signature = [137, 80, 78, 71, 13, 10, 26, 10];
 
 /** Samples a pixel carries, by PNG colour type. */
 const samplesByColorType: Readonly<Record<number, number | undefined>> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+
+/**
+ * Compressed bytes fed to the inflater at a time. Deflate expands at most about 1032 to 1, so one slice can produce
+ * at most about 1 MiB before the decoder sees the running total and stops (bug B1: a 256 KiB IDAT once inflated to
+ * 256 MiB in a single call).
+ */
+const inflateSlice = 1024;
+
+/**
+ * Inflate a zlib stream into exactly `expected` bytes. Output past that size is refused as soon as it appears, so a
+ * decompression bomb costs at most one slice of work and never more memory than the image the header declares.
+ *
+ * @param compressed - The concatenated IDAT data.
+ * @param expected - `(stride + 1) * height`: every filtered row with its filter byte.
+ * @returns The filtered rows.
+ */
+const inflateBounded = (compressed: Uint8Array<ArrayBuffer>, expected: number): Uint8Array<ArrayBuffer> => {
+  const raw = new Uint8Array(expected);
+  let written = 0;
+  const inflater = new Unzlib((data) => {
+    if (written + data.length > expected) {
+      throw new PngError(
+        `The PNG holds more image data than its ${String(expected)}-byte header size; it may be a decompression bomb.`,
+      );
+    }
+    raw.set(data, written);
+    written += data.length;
+  });
+  try {
+    if (compressed.length === 0) {
+      inflater.push(compressed, true);
+    }
+    for (let offset = 0; offset < compressed.length; offset += inflateSlice) {
+      const end = Math.min(offset + inflateSlice, compressed.length);
+      inflater.push(compressed.subarray(offset, end), end === compressed.length);
+    }
+  } catch (error) {
+    if (error instanceof PngError) {
+      throw error;
+    }
+    throw new PngError('The PNG image data is corrupt.');
+  }
+  if (written < expected) {
+    throw new PngError('The PNG ends before its last row.');
+  }
+  return raw;
+};
 
 const paeth = (left: number, up: number, upLeft: number): number => {
   const estimate = left + up - upLeft;
@@ -95,10 +142,7 @@ export function decodePng(bytes: Uint8Array<ArrayBuffer>): DecodedPng {
   const bitsPerPixel = samplesPerPixel * depth;
   const stride = Math.ceil((width * bitsPerPixel) / 8);
   const bytesPerPixel = Math.max(1, bitsPerPixel >> 3);
-  const raw = unzlibSync(compressed);
-  if (raw.length < (stride + 1) * height) {
-    throw new PngError('The PNG ends before its last row.');
-  }
+  const raw = inflateBounded(compressed, (stride + 1) * height);
   const rows = new Uint8Array(stride * height);
   for (let row = 0; row < height; row += 1) {
     const filter = raw[row * (stride + 1)]!;

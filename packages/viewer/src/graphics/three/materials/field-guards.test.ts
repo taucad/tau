@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fieldFrameBudgetMilliseconds,
@@ -103,5 +105,14 @@ describe('field frame governor', () => {
 
   it('should keep the same state object while nothing changes', () => {
     expect(governFieldFrame(initialFieldGovernor, fast)).toBe(initialFieldGovernor);
+  });
+});
+
+describe('field step cap', () => {
+  it('should never let the frame governor change the step cap', () => {
+    const source = readFileSync(resolve(import.meta.dirname, '../react/field-mesh.tsx'), 'utf8');
+    const calls = [...source.matchAll(/setStepShare\(([^)]*)\)/gu)].map((match) => match[1]);
+
+    expect(calls).toEqual(['1']);
   });
 });

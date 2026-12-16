@@ -68,11 +68,11 @@ import type {
 } from 'dockview-react';
 import { positionToDirection } from 'dockview-react';
 import { toast } from 'sonner';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 import { fromDockview, toDockview } from '#workbench-records/converters.js';
 import { paneTitle } from '#workbench-records/pane-titles.js';
 import { isSurfaceShipped, withoutUnshippedPanes } from '#workbench-records/surface-availability.js';
-import { tauFileDragMime, tauEditorPanelDragMime, tauViewerPanelDragMime, idPrefix } from '@taucad/types/constants';
+import { tauFileDragMime, tauEditorPanelDragMime, tauViewerPanelDragMime } from '@taucad/types/constants';
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
 import { useProject } from '#hooks/use-project.js';
 import { Dockview } from '#components/panes/dockview.js';
@@ -713,7 +713,7 @@ const visibleWorkbenchSurfaceGroups = (
 export function createWorkbenchNewTab({
   api,
   group,
-  id = generatePrefixedId(idPrefix.pane),
+  id = generateEditorPaneId(),
 }: {
   readonly api: DockviewApi;
   readonly group?: DockviewGroupPanel;
@@ -752,7 +752,7 @@ export function replaceWorkbenchPlaceholderWithUtility({
   const index = group.panels.findIndex((panel) => panel.id === placeholder.id);
   api.addPanel({
     ...definition,
-    ...(panelId === 'browser' ? { id: `browser:${generatePrefixedId(idPrefix.pane)}` } : {}),
+    ...(panelId === 'browser' ? { id: `browser:${generateEditorPaneId()}` } : {}),
     position: { direction: 'within', referenceGroup: group, ...(index === -1 ? {} : { index }) },
   });
   placeholder.api.close();
@@ -794,7 +794,7 @@ export function openWorkbenchFiles({
 
   const referenceGroup = group ?? api.activeGroup ?? api.groups[0];
   api.addPanel({
-    id: generatePrefixedId(idPrefix.pane),
+    id: generateEditorPaneId(),
     component: 'newTab',
     title: 'Open file',
     params: { mode: 'open-file', filesOpen: true },
@@ -1146,7 +1146,7 @@ export function openWorkbenchUtility(
   const referenceGroup = group ?? api.activeGroup ?? api.groups[0];
   api.addPanel({
     ...definition,
-    ...(panelId === 'browser' ? { id: `browser:${generatePrefixedId(idPrefix.pane)}` } : {}),
+    ...(panelId === 'browser' ? { id: `browser:${generateEditorPaneId()}` } : {}),
     ...(referenceGroup ? { position: { direction: 'within', referenceGroup } } : {}),
   });
 }
@@ -1307,7 +1307,8 @@ export function reconcileWorkbenchFiles({
   readonly pendingUserFilePath: string | undefined;
   readonly pendingFilePlacements: Map<string, PendingFilePlacement>;
 }): string | undefined {
-  const desired = new Map(openFiles.map((file) => [file.paneId, file]));
+  /* Keyed as Dockview keys its panels: a file tab's panel id is its pane id. */
+  const desired = new Map<string, OpenFile>(openFiles.map((file) => [file.paneId, file]));
   const present = new Map(
     api.panels.filter((panel) => getFileParameters(panel) !== undefined).map((panel) => [panel.id, panel]),
   );

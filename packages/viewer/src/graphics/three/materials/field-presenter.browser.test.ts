@@ -1268,6 +1268,61 @@ describe.each([
   });
 });
 
+describe('the field presenter pick of an unresolved ray (O7)', () => {
+  it('should pick the point the scene drew for a ray that ran out of steps, and draw it as surface', async () => {
+    // Five steps a ray: nearly every ray that sees the bracket runs out of them and is unresolved, drawn as surface
+    // where its sign search or closest approach placed it (owner ruling 2026-12-16). The pick variant marches the same
+    // entry with the same uniforms, so it must report that point.
+    const camera = createPerspective();
+    stage.render(camera);
+    const full = await stage.readDepth();
+    presenter.setStepShare(5 / 256);
+    stage.render(camera);
+    const starved = await stage.readDepth();
+    const linear = await stage.readLinear();
+    const clearDepth = starved[0]!;
+    const picker = createModelGpuPicker({ renderer: stage.renderer, sectionClip: undefined });
+    const errors: number[] = [];
+    let unresolved = 0;
+    let wrongObject = 0;
+    try {
+      for (let y = 4; y < height - 4; y += 7) {
+        for (let x = 4; x < width - 4; x += 7) {
+          const index = y * width + x;
+          const isSlab =
+            linear[index * 4]! > 2.5 * linear[index * 4 + 1]! && linear[index * 4]! > 2.5 * linear[index * 4 + 2]!;
+          // Only pixels where the scene drew the field, and drew it elsewhere than the full march does: unresolved.
+          if (starved[index] === clearDepth || isSlab || starved[index] === full[index]) {
+            continue;
+          }
+          unresolved++;
+          const ray = pixelRay(camera, x, y);
+          // oxlint-disable-next-line no-await-in-loop -- one picker answers one pixel at a time, as the pointer asks.
+          const result = await pickPixel(picker, { camera, meshes: [presenter.mesh], ray });
+          if (result.status !== 'hit' || result.intersection.object !== presenter.mesh) {
+            wrongObject++;
+            continue;
+          }
+          // The point the scene drew: on the pixel's ray at the view depth it wrote.
+          const viewZ = depthToViewZ(camera, starved[index]!);
+          const along = new Vector3(...ray.direction).transformDirection(camera.matrixWorldInverse).z;
+          const drawn = new Vector3(...ray.origin).addScaledVector(new Vector3(...ray.direction), viewZ / along);
+          errors.push(result.intersection.point.distanceTo(drawn) * 1000);
+        }
+      }
+    } finally {
+      picker.dispose();
+      presenter.setStepShare(1);
+    }
+
+    expect(stage.errors).toEqual([]);
+    expect(unresolved).toBeGreaterThan(60);
+    expect(wrongObject).toBe(0);
+    // S-08's tolerance: the picked point within 0.05 mm of the point the scene drew.
+    expect(Math.max(...errors)).toBeLessThanOrEqual(0.05);
+  });
+});
+
 describe('the field presenter pick through a cut', () => {
   it('should pick the cap on the plane, and pick again after the cut moves with no new presenter', async () => {
     const camera = new PerspectiveCamera(40, width / height, 0.001, 10);
@@ -1322,8 +1377,32 @@ describe('the field component manifest', () => {
 
 // ---- WP-07: the overlay-phase section cap (T-07b) ----
 
+/** A ball of radius 10 mm in a module colour: `color` is WGSL for its linear colour, and may read the slot `m_red`. */
+const colouredBallProgram = (color: string, red = 0.8): FieldProgram =>
+  createFieldProgram({
+    code: `
+var<private> m_red: f32;
+struct m_Material { color: vec3f, roughness: f32, metallic: f32, }
+fn m_field(p: vec3f) -> f32 { return length(p) - 10.0; }
+fn m_material(p: vec3f) -> m_Material { return m_Material(${color}, 0.5, 0.0); }
+`,
+    entries: { field: 'm_field', material: 'm_material' },
+    uniforms: [{ name: 'm_red', type: 'f32', pointer: '/red', value: red }],
+    bounds: { min: [-12, -12, -12], max: [12, 12, 12] },
+    distance: { quality: 'bound', stepScale: 1 },
+    part: { id: 'ball', name: 'Ball' },
+  });
+
 describe('the field section cap in the overlay phase', () => {
-  it('should cap the field where the cut meets it, in the cap tint, with the outline on its rim', async () => {
+  const capRow = Math.floor(height / 2);
+  const capCentre = Math.floor(width / 2);
+  type CapSource = Readonly<{ tintHex?: number; tintMix?: number; edgeHex?: number }>;
+  type CapStage = Readonly<{
+    draw: (withCaps: boolean, source?: CapSource, outlineWidthPixels?: number) => Promise<Uint8Array<ArrayBuffer>>;
+    dispose: () => Promise<void>;
+  }>;
+  /** The viewer's overlay phase on one field: the scene pass, then the section caps pass over it. */
+  const createCapStage = (field: FieldPresenter): CapStage => {
     const camera = new PerspectiveCamera(40, width / height, 0.001, 10);
     camera.up.set(0, 0, 1);
     camera.position.set(-0.05, 0, 0);
@@ -1333,73 +1412,90 @@ describe('the field section cap in the overlay phase', () => {
     const pieces = resolveSectionPieces([{ id: 'cut', kind: 'plane', plane: 'yz', offset: 0, isFlipped: true }]);
     const clip = createSectionClip('webgpu');
     writeSectionClip(clip, pieces);
-    const ball = createFieldPresenter(ballProgram(), { sceneCap: false });
-    ball.writeSection(clip);
+    field.writeSection(clip);
     group.visible = false;
-    const holder = place(stage, ball);
+    const holder = place(stage, field);
     const caps = createSectionStencilCaps('webgpu');
     const target = new RenderTarget(width, height, { depthBuffer: true, stencilBuffer: true });
     const { renderer } = stage;
-    const draw = async (withCaps: boolean, outlineWidthPixels = 2): Promise<Uint8Array<ArrayBuffer>> => {
-      renderer.setRenderTarget(target);
-      renderer.render(stage.scene, camera);
-      if (withCaps) {
-        caps.render(renderer, {
-          camera,
-          pieces,
-          sources: [
-            {
-              key: 'ball',
-              ownerKey: 'ball',
-              meshes: [ball.mesh],
-              tintHex: 0x00_ff_00,
-              edgeHex: 0x00_00_ff,
-              field: ball.sectionCap,
-            },
-          ],
-          stripes: { stripeFrequency: 1e6, stripeWidth: 0 },
-          outlineWidthPixels,
-          viewportHeightPixels: height,
-        });
-      }
-      renderer.setRenderTarget(null);
-      const pixels = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
-      return new Uint8Array(pixels.buffer as ArrayBuffer);
+    return {
+      async draw(withCaps, source = {}, outlineWidthPixels = 2) {
+        renderer.setRenderTarget(target);
+        renderer.render(stage.scene, camera);
+        if (withCaps) {
+          caps.render(renderer, {
+            camera,
+            pieces,
+            sources: [
+              {
+                key: 'ball',
+                ownerKey: 'ball',
+                meshes: [field.mesh],
+                tintHex: source.tintHex ?? 0,
+                ...(source.tintMix === undefined ? {} : { tintMix: source.tintMix }),
+                edgeHex: source.edgeHex ?? 0x00_00_ff,
+                field: field.sectionCap,
+              },
+            ],
+            stripes: { stripeFrequency: 1e6, stripeWidth: 0 },
+            outlineWidthPixels,
+            viewportHeightPixels: height,
+          });
+        }
+        renderer.setRenderTarget(null);
+        const pixels = await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height);
+        return new Uint8Array(pixels.buffer as ArrayBuffer);
+      },
+      async dispose() {
+        await settle(renderer);
+        stage.scene.remove(holder);
+        holder.remove(field.mesh);
+        group.visible = true;
+        caps.dispose();
+        target.dispose();
+      },
     };
-    const bare = await draw(false);
-    const capped = await draw(true);
-    const unlined = await draw(true, 0);
-    await settle(renderer);
-    stage.scene.remove(holder);
-    holder.remove(ball.mesh);
-    group.visible = true;
-    caps.dispose();
-    target.dispose();
+  };
+  const rgb = (pixels: Uint8Array<ArrayBuffer>, x: number): number[] => [
+    ...pixels.subarray((capRow * width + x) * 4, (capRow * width + x) * 4 + 3),
+  ];
+  /** The cap pixels 15 pixels either side of the centre and at it, well inside the 10 mm disk. */
+  const capPixels = (pixels: Uint8Array<ArrayBuffer>): number[][] =>
+    [capCentre - 15, capCentre, capCentre + 15].map((x) => rgb(pixels, x));
+  /** A pixel within 3 levels per channel of `expected`, linear RGB as the half-float-free target stores it. */
+  const isNear = (pixel: number[], expected: readonly number[]): boolean =>
+    pixel.every((value, channel) => Math.abs(value - Math.round(expected[channel]! * 255)) <= 3);
+  // Tau's default 0.6 linear grey.
+  const isDefaultGrey = (pixel: number[]): boolean => isNear(pixel, [0.6, 0.6, 0.6]);
+
+  it('should cap the field where the cut meets it, in the cap tint, with the outline on its rim', async () => {
+    const ball = createFieldPresenter(ballProgram(), { sceneCap: false });
+    const capStage = createCapStage(ball);
+    const bare = await capStage.draw(false);
+    const capped = await capStage.draw(true);
+    const unlined = await capStage.draw(true, {}, 0);
+    await capStage.dispose();
     ball.dispose();
 
-    const row = Math.floor(height / 2);
-    const rgb = (pixels: Uint8Array<ArrayBuffer>, x: number): number[] => [
-      ...pixels.subarray((row * width + x) * 4, (row * width + x) * 4 + 3),
-    ];
-    const isCap = ([r, g, b]: number[]): boolean => g! > 200 && r! < 60 && b! < 60;
-    const isEdge = ([r, g, b]: number[]): boolean => b! > 120 && b! > g! && r! < 60;
-    const centre = Math.floor(width / 2);
+    const isCap = isDefaultGrey;
+    // The outline is blue, filtered over half a pixel into the grey cap at its inner edge.
+    const isEdge = ([r, g, b]: number[]): boolean => b! > 120 && b! > g! + 40 && b! > r! + 40;
     expect(stage.errors).toEqual([]);
     // With the cap left to the overlay, the scene pass shows nothing of the field on the plane.
-    expect(isCap(rgb(bare, centre))).toBe(false);
+    expect(isCap(rgb(bare, capCentre))).toBe(false);
     // The cap: the 10 mm disk, 50 mm away, about 39.6 pixels in radius at this camera (72 pixels for 18.2 mm).
-    for (const x of [centre - 15, centre, centre + 15]) {
-      expect(isCap(rgb(capped, x))).toBe(true);
+    for (const pixel of capPixels(capped)) {
+      expect(pixel).toSatisfy(isCap);
     }
     // Walking out from the centre, the last pixels of the disk are the outline, and past the rim nothing is capped.
     for (const direction of [-1, 1]) {
-      let x = centre;
+      let x = capCentre;
       while (isCap(rgb(capped, x))) {
         x += direction;
       }
       expect(isEdge(rgb(capped, x))).toBe(true);
-      expect(Math.abs(x - centre)).toBeGreaterThan(35);
-      expect(Math.abs(x - centre)).toBeLessThan(41);
+      expect(Math.abs(x - capCentre)).toBeGreaterThan(35);
+      expect(Math.abs(x - capCentre)).toBeLessThan(41);
       expect(isCap(rgb(capped, x + direction * 4)) || isEdge(rgb(capped, x + direction * 4))).toBe(false);
     }
     // A zero outline width hides the outline, as it does for meshes: each pixel is the cap or the frame without it.
@@ -1408,5 +1504,63 @@ describe('the field section cap in the overlay phase', () => {
       return !isCap(pixel) && pixel.some((value, channel) => Math.abs(value - rgb(bare, x)[channel]!) > 8);
     });
     expect(tinted).toEqual([]);
+  });
+
+  it("should tint the cap with the module's material(p), Tau's default without one, and mix in the emphasis", async () => {
+    const red = createFieldPresenter(colouredBallProgram('vec3f(0.8, 0.02, 0.02)'), { sceneCap: false });
+    const redStage = createCapStage(red);
+    const redCap = await redStage.draw(true, { tintHex: 0x00_ff_00 });
+    // Selected: 70 % of the way to blue in sRGB, as mixModelEmphasisTint mixes a part's tint.
+    const selected = await redStage.draw(true, { tintHex: 0x00_00_ff, tintMix: 0.7 });
+    await redStage.dispose();
+    red.dispose();
+    const plain = createFieldPresenter(ballProgram(), { sceneCap: false });
+    const plainStage = createCapStage(plain);
+    const plainCap = await plainStage.draw(true, { tintHex: 0x00_ff_00 });
+    await plainStage.dispose();
+    plain.dispose();
+
+    expect(stage.errors).toEqual([]);
+    // The tint the source names is only the emphasis target: with no mix, the cap is the field's own colour.
+    for (const pixel of capPixels(redCap)) {
+      expect(pixel).toSatisfy((value: number[]) => isNear(value, [0.8, 0.02, 0.02]));
+    }
+    for (const pixel of capPixels(plainCap)) {
+      expect(pixel).toSatisfy(isDefaultGrey);
+    }
+    // Red mixed 70 % toward blue in sRGB, back in linear: the mesh caps' mix, on the field's own colour.
+    const mixed = new Color()
+      .setRGB(0.8, 0.02, 0.02)
+      .convertLinearToSRGB()
+      .lerp(new Color(0, 0, 1), 0.7)
+      .convertSRGBToLinear();
+    for (const pixel of capPixels(selected)) {
+      expect(pixel).toSatisfy((value: number[]) => isNear(value, [mixed.r, mixed.g, mixed.b]));
+    }
+  });
+
+  it('should follow a parameter that changes the colour with a uniform write and no shader module or pipeline', async () => {
+    const ball = createFieldPresenter(colouredBallProgram('vec3f(m_red, 0.02, 0.8 - m_red)', 0.8), {
+      sceneCap: false,
+    });
+    const capStage = createCapStage(ball);
+    const before = await capStage.draw(true);
+    await settle(stage.renderer);
+    const counts = { ...stage.counts };
+    ball.writeValues({ m_red: 0 });
+    const after = await capStage.draw(true);
+    await settle(stage.renderer);
+    const countsAfter = { ...stage.counts };
+    await capStage.dispose();
+    ball.dispose();
+
+    expect(stage.errors).toEqual([]);
+    for (const [r, , b] of capPixels(before)) {
+      expect(r).toBeGreaterThan(b! + 100);
+    }
+    for (const [r, , b] of capPixels(after)) {
+      expect(b).toBeGreaterThan(r! + 100);
+    }
+    expect(countsAfter).toEqual(counts);
   });
 });

@@ -8,6 +8,7 @@ import { ResourceQueue } from '#resource-queue.js';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { WorkspaceFileService } from '#workspace-file-service.js';
 import { migratedRouteKeys } from '#testing/route-keys.js';
+import { exampleCheckoutId } from '#testing/example-ids.js';
 
 /**
  * The route grammar and the mount kind that replaces reading it back out of a
@@ -51,18 +52,18 @@ describe('ProjectRoutes', () => {
       rest: 'src/main.ts',
       head: projectRoute(projectId),
     });
-    expect(parseRoute(checkoutRoute(projectId, 'candidate'))).toEqual({
+    expect(parseRoute(checkoutRoute(projectId, exampleCheckoutId('candidate')))).toEqual({
       kind: 'checkout',
       id: `${projectId}/candidate`,
       rest: '',
-      head: checkoutRoute(projectId, 'candidate'),
+      head: checkoutRoute(projectId, exampleCheckoutId('candidate')),
     });
     /* OQ6: a checkout's identity is its working copy's key and its id, so its descendants keep both. */
-    expect(parseRoute(`${checkoutRoute(projectId, 'candidate')}/src/main.ts`)).toEqual({
+    expect(parseRoute(`${checkoutRoute(projectId, exampleCheckoutId('candidate'))}/src/main.ts`)).toEqual({
       kind: 'checkout',
       id: `${projectId}/candidate`,
       rest: 'src/main.ts',
-      head: checkoutRoute(projectId, 'candidate'),
+      head: checkoutRoute(projectId, exampleCheckoutId('candidate')),
     });
     expect(parseRoute(`/checkouts/${projectId}`)).toEqual({ kind: 'other', rest: '' });
     expect(parseRoute('/previews/card-a')).toEqual({
@@ -172,7 +173,9 @@ describe('MountEntry.kind', () => {
 describe('the head of an id route', () => {
   it('should name the head a path lies under, and nothing for any other path', () => {
     expect(parseRoute(`${projectRoute(projectId)}/src/main.ts`).head).toBe(projectRoute(projectId));
-    expect(parseRoute(checkoutRoute(projectId, 'chk_one')).head).toBe(checkoutRoute(projectId, 'chk_one'));
+    expect(parseRoute(checkoutRoute(projectId, exampleCheckoutId('chk_one'))).head).toBe(
+      checkoutRoute(projectId, exampleCheckoutId('chk_one')),
+    );
     expect(parseRoute('/projects').head).toBeUndefined();
     expect(parseRoute(`${nodeModulesRoute}/pkg`).head).toBeUndefined();
     expect(parseRoute('/scratch/a').head).toBeUndefined();

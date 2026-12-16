@@ -30,6 +30,7 @@ import type { CaptureModelPresentation } from '@taucad/ui-core/services/headless
 import { awaitFreshRender } from '#machines/await-fresh-render.js';
 import type { HeadlessImageJob, HeadlessImageService } from '#services/headless-image.service.js';
 import { recordHeadlessImageTiming } from '#services/headless-image-debug.js';
+import { fieldMimeType, isFieldCostRefusal, renderFieldMeshView } from '#services/field-picture.js';
 import {
   buildGltfComponentManifest,
   listReachableGltfPrimitiveReferences,
@@ -299,8 +300,7 @@ const requireSettledArtifact = (
     throw new Error('The selected CAD view has no committed rendering');
   }
   const artifact = asKnownArtifact(rendering.artifact);
-  // A field has no picture route until the image service learns one (WP-12).
-  if (!artifact || artifact.mimeType === 'model/vnd.tau.field+json') {
+  if (!artifact) {
     throw new Error(`Unsupported CAD artifact: ${rendering.artifact.mimeType}`);
   }
   return { artifact, rendering, entryPath };
@@ -415,13 +415,18 @@ const captureSettled = async (options: CaptureSettledCadImagesOptions): Promise<
     return { files: requireImages(files, { count: 1, mimeType: 'image/png' }) };
   }
 
-  const includeEdges = recipe.purpose === 'agent' ? recipe.includeEdges : true;
+  /* A field draws through the field edges (WP-12): it has no edges, components or presentation GLB. */
+  const fieldContent = artifact.mimeType === fieldMimeType ? artifact.content : undefined;
+  const glbContent = artifact.mimeType === fieldMimeType ? undefined : artifact.content;
+  const includeEdges = fieldContent === undefined && (recipe.purpose === 'agent' ? recipe.includeEdges : true);
   const format = recipe.purpose === 'utility' ? 'png' : 'webp';
   const visiblePrimitives =
-    presentation && (presentation.hiddenComponentIds.length > 0 || presentation.isolatedComponentIds.length > 0)
+    glbContent &&
+    presentation &&
+    (presentation.hiddenComponentIds.length > 0 || presentation.isolatedComponentIds.length > 0)
       ? filterVisibleGltfPrimitives({
-          primitives: listReachableGltfPrimitiveReferences(artifact.content),
-          manifest: buildGltfComponentManifest(artifact.content, {
+          primitives: listReachableGltfPrimitiveReferences(glbContent),
+          manifest: buildGltfComponentManifest(glbContent, {
             sourceFile: entryPath,
             geometryHash: rendering.hash,
           }),
@@ -430,8 +435,8 @@ const captureSettled = async (options: CaptureSettledCadImagesOptions): Promise<
         })
       : undefined;
   const prepared =
-    recipeMode(recipe) === 'current' && presentation?.model
-      ? await prepareCapturePresentation(artifact.content, {
+    glbContent && recipeMode(recipe) === 'current' && presentation?.model
+      ? await prepareCapturePresentation(glbContent, {
           ...presentation.model,
           sourceFile: entryPath,
           geometryHash: rendering.hash,
@@ -494,22 +499,68 @@ const captureSettled = async (options: CaptureSettledCadImagesOptions): Promise<
     } as const;
   }
 
-  const geometryHash = prepared?.geometryHash ?? rendering.hash;
-  const identity = `capture:${entryPath}:${geometryHash}:${recipe.purpose}:${recipeKey(recipe)}`;
+  let geometryHash = prepared?.geometryHash ?? rendering.hash;
+  let identity = `capture:${entryPath}:${geometryHash}:${recipe.purpose}:${recipeKey(recipe)}`;
+  const imageType = {
+    count: recipeImageCount(recipe),
+    mimeType: format === 'webp' ? 'image/webp' : 'image/png',
+  } as const;
+  let meshContent = prepared?.content ?? glbContent;
+  if (fieldContent !== undefined) {
+    /* A workbench capture draws the clock value on screen; every other still draws the field's default. */
+    const fieldTime = recipe.purpose === 'agent' ? undefined : presentation?.fieldTime;
+    const fieldJob = {
+      kind: 'capture',
+      identity: `${identity}:field${fieldTime === undefined ? '' : `:t${String(fieldTime)}`}`,
+      sourceFormat: 'field',
+      sourcePath: entryPath,
+      geometryHash,
+      content: fieldContent,
+      exportOptions: { ...exportOptions, route: 'auto', ...(fieldTime === undefined ? {} : { time: fieldTime }) },
+    } as const;
+    try {
+      return {
+        files: requireImages(
+          await imageService.export(
+            format === 'webp' ? { ...fieldJob, format: 'webp' } : { ...fieldJob, format: 'png' },
+          ),
+          imageType,
+        ),
+      };
+    } catch (error) {
+      if (!isFieldCostRefusal(error)) {
+        throw error;
+      }
+      /* The mesh is the field at its default clock, so it cannot stand in for the frame on screen. */
+      if (fieldTime !== undefined) {
+        throw new Error(
+          `This field is too costly to draw at ${String(fieldTime)} s, and its mesh shows only its default clock. Stop the clock to capture the mesh.`,
+          { cause: error },
+        );
+      }
+    }
+    /* Too costly to march: the picture comes from the kernel's meshed model view. */
+    const mesh = await renderFieldMeshView(cadSnapshot.context.document, cadSnapshot.context.evaluation, {
+      fieldRendering: rendering,
+    });
+    meshContent = mesh.content;
+    geometryHash = mesh.hash;
+    identity = `capture:${entryPath}:${geometryHash}:${recipe.purpose}:${recipeKey(recipe)}`;
+  }
   const job = {
     kind: 'capture',
     identity,
     sourceFormat: 'glb',
     sourcePath: entryPath,
     geometryHash,
-    content: prepared?.content ?? artifact.content,
+    content: meshContent!,
     exportOptions,
   } as const;
   const files = requireImages(
     await imageService.export(format === 'webp' ? { ...job, format: 'webp' } : { ...job, format: 'png' }),
-    { count: recipeImageCount(recipe), mimeType: format === 'webp' ? 'image/webp' : 'image/png' },
+    imageType,
   );
-  if (recipe.purpose !== 'agent') {
+  if (recipe.purpose !== 'agent' || fieldContent !== undefined) {
     return { files };
   }
   /* The card picture shows what the capture shows: its components, cuts and display, never its gizmo or scale bar. */

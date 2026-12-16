@@ -6,6 +6,15 @@ export const responsiveSurfaceContext = createContext<
   { readonly isMobile: boolean; readonly container: HTMLElement | undefined } | undefined
 >(undefined);
 
+/**
+ * The phone page's own overlay root (Mobile UI Policy Rule 11): set by the sidebar provider at phone width to an element
+ * inside the page that the push-reveal slides, so a surface opened from the page (a docked drawer, a menu, a sheet)
+ * moves with the page as one piece. The phone sidebar resets it, so what opens from the sidebar stays put.
+ *
+ * @internal
+ */
+export const pageOverlayContext = createContext<HTMLElement | undefined>(undefined);
+
 /** Marks the application's one overlay root (`OverlayRoot`). */
 export const overlayRootSelector = '[data-slot="overlay-root"]';
 
@@ -80,14 +89,16 @@ export function useHasHydrated(): boolean {
 }
 
 /**
- * Read the portal container of an embedded responsive surface, or else the application's overlay root.
- * @returns The surface container, then the overlay root; undefined (the document body) when there is neither.
+ * Read the portal container of an embedded responsive surface, else the phone page's overlay root, else the
+ * application's overlay root.
+ * @returns The surface container, then the page's, then the overlay root; undefined (the document body) when there is neither.
  * @public
  */
 export function useResponsiveSurfaceContainer(): HTMLElement | undefined {
   const surface = useContext(responsiveSurfaceContext)?.container;
+  const page = useContext(pageOverlayContext);
   const root = useOverlayRoot();
-  return surface ?? root;
+  return surface ?? page ?? root;
 }
 
 /**
@@ -101,13 +112,15 @@ export function useEmbeddedSurfaceContainer(): HTMLElement | undefined {
 
 /**
  * Where a portalled overlay mounts: an embedded surface's container, else the native fullscreen element (so the
- * overlay stays visible in fullscreen), else the overlay root.
+ * overlay stays visible in fullscreen), else the phone page's overlay root (so it slides with the page), else the
+ * overlay root.
  * @internal
  * @returns The container, or undefined (the document body) when there is none of them.
  */
 export function useOverlayContainer(): Element | undefined {
   const surface = useEmbeddedSurfaceContainer();
   const fullscreenElement = useFullscreenElement();
+  const page = useContext(pageOverlayContext);
   const root = useOverlayRoot();
-  return surface ?? fullscreenElement ?? root;
+  return surface ?? fullscreenElement ?? page ?? root;
 }

@@ -18,6 +18,7 @@
   "types": "./dist/index.d.mts",
   "files": [
     "dist",
+    "agent",
     "LICENSE",
     "README.md",
     "CHANGELOG.md"
@@ -37,6 +38,9 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./webgpu": "./src/webgpu.ts",
+    "./agent": "./agent/skills.json",
+    "./agent/*": "./agent/*",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -47,6 +51,13 @@
         "import": "./dist/index.mjs",
         "default": "./dist/index.mjs"
       },
+      "./webgpu": {
+        "types": "./dist/webgpu.d.mts",
+        "import": "./dist/webgpu.mjs",
+        "default": "./dist/webgpu.mjs"
+      },
+      "./agent": "./agent/skills.json",
+      "./agent/*": "./agent/*",
       "./package.json": "./package.json"
     },
     "imports": {}
@@ -57,22 +68,28 @@
   },
   "dependencies": {
     "@taucad/field-core": "workspace:*",
+    "@taucad/geometry-core": "workspace:*",
     "fflate": "catalog:",
     "naga-wasm": "catalog:",
     "wesl": "catalog:"
   },
   "peerDependencies": {
-    "@taucad/runtime": "^0.1.0-beta.0"
+    "@taucad/runtime": "^0.1.0-beta.0",
+    "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@taucad/assimp": "workspace:*",
     "@taucad/runtime": "workspace:*",
-    "@taucad/runtime-testing": "workspace:*"
+    "@taucad/runtime-testing": "workspace:*",
+    "@taucad/types": "workspace:*",
+    "@webgpu/types": "catalog:",
+    "webgpu": "catalog:",
+    "zod": "catalog:"
   },
   "taucad": {
     "hostTarget": "browser"
   },
   "tau": {
-    "skills": null,
-    "reason": "Kernel plugin whose authoring skill bundle lands with its catalogue entry; raw WGSL authoring is documented in the README until then"
+    "skills": "./agent/skills.json"
   }
 }

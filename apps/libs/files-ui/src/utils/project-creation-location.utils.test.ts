@@ -7,6 +7,7 @@ import {
   projectLocationDescriptor,
   projectLocationFullLabel,
 } from '#utils/project-creation-location.utils.js';
+import { testWorkspaceId } from '#testing/workspace-id.fixture.js';
 
 /** The build target the modules under test resolve; each case sets it before loading them. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -29,12 +30,16 @@ describe('project creation location utilities', () => {
 
   it('parses Home and exact workspace locations but rejects malformed metadata', () => {
     expect(parseProjectCreationLocation({ kind: 'home' })).toEqual({ kind: 'home' });
-    expect(parseProjectCreationLocation({ kind: 'workspace', workspaceId: 'wsp_alpha' })).toEqual({
+    expect(parseProjectCreationLocation({ kind: 'workspace', workspaceId: testWorkspaceId('alpha') })).toEqual({
       kind: 'workspace',
-      workspaceId: 'wsp_alpha',
+      workspaceId: testWorkspaceId('alpha'),
     });
     expect(parseProjectCreationLocation({ kind: 'workspace', workspaceId: 'project_alpha' })).toBeUndefined();
-    expect(parseProjectCreationLocation({ kind: 'home', workspaceId: 'wsp_alpha' })).toEqual({ kind: 'home' });
+    /* A stored choice names a workspace row's id, which every build minted as `wsp_` and 21 letters or digits. */
+    expect(parseProjectCreationLocation({ kind: 'workspace', workspaceId: 'wsp_alpha' })).toBeUndefined();
+    expect(parseProjectCreationLocation({ kind: 'home', workspaceId: testWorkspaceId('alpha') })).toEqual({
+      kind: 'home',
+    });
     expect(parseProjectCreationLocation(undefined)).toBeUndefined();
   });
 
@@ -42,14 +47,14 @@ describe('project creation location utilities', () => {
     expect(projectCreationLocationsEqual({ kind: 'home' }, { kind: 'home' })).toBe(true);
     expect(
       projectCreationLocationsEqual(
-        { kind: 'workspace', workspaceId: 'wsp_alpha' },
-        { kind: 'workspace', workspaceId: 'wsp_alpha' },
+        { kind: 'workspace', workspaceId: testWorkspaceId('alpha') },
+        { kind: 'workspace', workspaceId: testWorkspaceId('alpha') },
       ),
     ).toBe(true);
     expect(
       projectCreationLocationsEqual(
-        { kind: 'workspace', workspaceId: 'wsp_alpha' },
-        { kind: 'workspace', workspaceId: 'wsp_beta' },
+        { kind: 'workspace', workspaceId: testWorkspaceId('alpha') },
+        { kind: 'workspace', workspaceId: testWorkspaceId('beta') },
       ),
     ).toBe(false);
   });

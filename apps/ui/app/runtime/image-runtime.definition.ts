@@ -1,5 +1,5 @@
 import { defineRuntime } from '@taucad/runtime/worker';
-import { renderTranscoder } from '@taucad/image';
+import { fieldTranscoder, renderTranscoder } from '@taucad/image';
 
-/** Image-only runtime for direct GLB transcoding. */
-export const imageRuntime = defineRuntime({ transcoders: [renderTranscoder()] });
+/** Image-only runtime for direct GLB and field transcoding. */
+export const imageRuntime = defineRuntime({ transcoders: [renderTranscoder(), fieldTranscoder()] });

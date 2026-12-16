@@ -48,6 +48,7 @@ import { store as preferences } from '#hooks/use-cookie.js';
 import { metaConfig } from '#constants/meta.constants.js';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { modelsQueryKey } from '#lib/model-catalog.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const keyP1 = routeKeyFixture('p1');
 
@@ -245,7 +246,7 @@ describe('app runtime root', () => {
   it('should capture workspace telemetry through its analytics port, and nothing without one (D15)', () => {
     const capture = vi.fn();
     const withPort = createAppRuntime({ environment: () => createFakeEnvironmentHost(), analytics: { capture } });
-    const skipped = { workspaceId: 'w1', reason: 'permission' } as const;
+    const skipped = { workspaceId: testWorkspaceId('w1'), reason: 'permission' } as const;
     selectRootFiles(withPort.getSnapshot()).getSnapshot().context.onRootSkipped?.(skipped);
     expect(capture).toHaveBeenCalledOnce();
     expect(capture).toHaveBeenCalledWith(expect.any(String), expect.objectContaining(skipped));

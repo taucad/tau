@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { z } from 'zod';
 
+import { contentDigestSchema } from '@taucad/cache-core';
 import type { CacheValue, ContentDigest } from '@taucad/cache-core';
 import { cloneBoundedJson } from '@taucad/parameters/json';
 
@@ -46,7 +47,7 @@ const temporaryDirectory = async (): Promise<string> => {
 const operationSchema = z.strictObject({ type: z.literal('fixture'), value: z.string() });
 type Operation = z.infer<typeof operationSchema>;
 const observedAt = '2026-09-14T00:00:00.000Z';
-const digest = (digit: string): ContentDigest => `sha256:${digit.repeat(64)}` as ContentDigest;
+const digest = (digit: string): ContentDigest => contentDigestSchema.parse(`sha256:${digit.repeat(64)}`);
 const descriptorFor = (physicalId: string): MachineDescriptor => {
   const reported = fixtureDescriptor(physicalId);
   return {

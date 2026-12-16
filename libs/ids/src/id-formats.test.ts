@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { idPrefix } from '#id-prefix.js';
 import { opaqueIdFormat, prefixedIdFormat, sha256DigestFormat } from '#id-formats.js';
 import { gitObjectIdFormat } from '#git-object-id-format.js';
@@ -77,6 +78,7 @@ describe('sha256DigestFormat', () => {
     ['a long digest', `sha256:${'a'.repeat(65)}`],
     ['another algorithm', `sha1:${hex}`],
     ['a bare digest', hex],
+    ['non-ASCII decimal digits', `sha256:${'\u0663'.repeat(64)}`],
   ])('should refuse %s with a message naming the shape', (_case, value) => {
     expect(issue(format.safeParse(value))).toEqual([
       {
@@ -84,6 +86,11 @@ describe('sha256DigestFormat', () => {
         message: 'Expected a content digest: sha256: followed by 64 lowercase hex digits.',
       },
     ]);
+  });
+
+  /* The pattern is published in JSON Schema; `\d` reads as any Unicode decimal digit outside ECMAScript. */
+  it('should publish a JSON Schema pattern with ASCII hex digits only', () => {
+    expect(z.toJSONSchema(format)).toMatchObject({ type: 'string', pattern: '^sha256:[0-9a-f]{64}$' });
   });
 });
 

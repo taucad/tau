@@ -1,6 +1,7 @@
 import type { WorkbenchLayout, WorkbenchView } from '@taucad/workbench';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { EditorPaneId } from '#types/editor-pane-id.js';
 
 import type { MobilePanelId } from '#constants/editor.constants.js';
 import type { GraphicsBackendPreference } from '@taucad/viewer/graphics/graphics-settings';
@@ -24,8 +25,8 @@ export type PreviousWorkbenchLayout = Readonly<{
  * `path`, so a rename does not unmount the tab.
  */
 export type OpenFile = {
-  /** Stable pane identity. Minted once via `generatePrefixedId(idPrefix.pane)`. */
-  paneId: string;
+  /** Stable pane identity. Minted once via `generateEditorPaneId()`. */
+  paneId: EditorPaneId;
   /** Current file path (mutable — updated by rename/move participants). */
   path: string;
   name: string;
@@ -103,7 +104,7 @@ export type EditorState = {
   /** Open files/tabs in the editor */
   openFiles: OpenFile[];
   /** Currently active pane id (stable across renames) */
-  activePaneId: string | undefined;
+  activePaneId: EditorPaneId | undefined;
   /** Currently focused chat ID (the chat the user is actively viewing) */
   focusedChatId: ChatId | undefined;
   /** Panel layout state (open/close, sizes, mobile tab) */

@@ -7,9 +7,9 @@ import type { StripedMaterialProperties } from '#graphics/three/materials/stripe
  */
 export const sectionCapStripeLuminanceThreshold = 0.1;
 /** How far a light tint's stripe is scaled toward black, in linear light. */
-const darkStripeScale = 0.3;
+export const sectionCapDarkStripeScale = 0.3;
 /** How far a dark tint's stripe is mixed toward white, in linear light. */
-const lightStripeMix = 0.65;
+export const sectionCapLightStripeMix = 0.65;
 
 const scratchTint = new THREE.Color();
 const white = new THREE.Color(0xff_ff_ff);
@@ -24,8 +24,8 @@ export function resolveContrastStripeColor(tintHex: number): number {
   scratchTint.setHex(tintHex);
   const luminance = 0.2126 * scratchTint.r + 0.7152 * scratchTint.g + 0.0722 * scratchTint.b;
   return luminance > sectionCapStripeLuminanceThreshold
-    ? scratchTint.multiplyScalar(darkStripeScale).getHex()
-    : scratchTint.lerp(white, lightStripeMix).getHex();
+    ? scratchTint.multiplyScalar(sectionCapDarkStripeScale).getHex()
+    : scratchTint.lerp(white, sectionCapLightStripeMix).getHex();
 }
 
 export function resolveStripedAppearance(properties?: StripedMaterialProperties): {

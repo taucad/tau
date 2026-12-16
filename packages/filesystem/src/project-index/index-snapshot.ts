@@ -28,7 +28,9 @@ const snapshotVersion = 1;
 
 /**
  * Cross-tab ordering of what an index has seen (D3, D5): the root's generation
- * and, per tab, the last change notice it accounted for.
+ * and, per tab, the last change notice it accounted for. The keys are tab ids
+ * as stored text, never parsed as `TabId`: an earlier build's snapshot is
+ * keyed by UUIDs and still compares as written (branded ids ID5, OQ-B6).
  *
  * @public
  */

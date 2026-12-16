@@ -10,6 +10,9 @@ import { ProjectIndexes } from '#project-index/project-indexes.js';
 import { tauPathPolicy } from '#path-registry.js';
 import { bindSeeded, newSeededTable, trustStorageRootKey } from '#testing/trust-rows.js';
 import { withWriteScope } from '#write-seam.js';
+import { exampleTabId } from '#testing/example-ids.js';
+
+const tabIdA = exampleTabId('a');
 
 /* A root whose mtimes are trustworthy, with every content read counted (the index's own snapshot aside). */
 const durableRoot = async (): Promise<{ provider: MemoryProvider; reads: () => number }> => {
@@ -27,7 +30,7 @@ const indexesOver = (provider: MemoryProvider): ProjectIndexes =>
   new ProjectIndexes({
     resolve: () => ({ provider, path: 'project', persist: { lockName: 'tau-index:test:project' } }),
     policy: tauPathPolicy,
-    tab: () => ({ tabId: 'tab-a', seq: 0 }),
+    tab: () => ({ tabId: tabIdA, seq: 0 }),
     persistDelayMilliseconds: 60_000,
   });
 

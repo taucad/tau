@@ -10,6 +10,7 @@ import { projectToManifest } from '@taucad/types';
 import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import type { ProjectLibraryObjectStore } from '#types/project-library-io.types.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const projectP = projectIdSchema.parse(`proj_${'p'.repeat(21)}`);
 const projectQ = projectIdSchema.parse(`proj_${'q'.repeat(21)}`);
@@ -27,7 +28,7 @@ const listedRow: WorkingCopyRow = {
 /* In a folder that is not connected: its root contributes no entries to the pass. */
 const awayRow: WorkingCopyRow = {
   backend: 'webaccess',
-  workspaceId: 'w9',
+  workspaceId: testWorkspaceId('w9'),
   providerBasePath: 'twin-shaft',
   workingCopyId: awayKey,
   projectId: projectQ,
@@ -38,7 +39,7 @@ const awayRow: WorkingCopyRow = {
 const rowsRead = vi.fn(async (): Promise<WorkingCopyRow[]> => [listedRow, awayRow]);
 vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  listWorkspaces: async () => [{ workspaceId: 'w9', name: 'Drive' }],
+  listWorkspaces: async () => [{ workspaceId: testWorkspaceId('w9'), name: 'Drive' }],
   getWorkspace: async () => undefined,
   getAllProjectFileSystemConfigs: rowsRead,
 }));
@@ -49,7 +50,7 @@ const homeKey = persistentStorageRootKey({ backend: 'opfs' });
 /* The Drive folder's root, as a pass names it; its handle is never read here. */
 const driveRoot = {
   backend: 'webaccess',
-  workspaceId: 'w9',
+  workspaceId: testWorkspaceId('w9'),
   directoryHandle: mock<FileSystemDirectoryHandle>(),
 } as const;
 const manifest = projectToManifest({ name: 'Gearbox', description: '', tags: [], assets: {} });

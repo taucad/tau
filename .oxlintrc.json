@@ -1172,7 +1172,6 @@
         "libs/telemetry/src/runtime-ingest.ts",
         "libs/types/src/constants/kernel.constants.ts",
         "libs/types/src/desktop-agent-sign-in.ts",
-        "libs/types/src/schemas/workspace-marker.schema.ts",
         "libs/types/src/types/machine-settings.types.ts",
         "libs/types/src/types/publication.types.ts",
         "packages/host/src/mcp-viewer-export.ts",

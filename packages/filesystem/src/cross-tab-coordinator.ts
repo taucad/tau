@@ -8,10 +8,11 @@
  * Progressive enhancement: no-op when `navigator.locks` is unavailable.
  */
 
-import { randomUuid } from '@taucad/utils/id';
 import { z } from 'zod';
 import { assertRootedPath, resolveAuthorityPath } from '@taucad/utils/path';
 import { workerTimings } from '#worker-timings.js';
+import { generateTabId, tabIdSchema } from '#tab-id.js';
+import type { TabId } from '#tab-id.js';
 import { foldedToken, pathTokenFold } from '#backend/trust-table.js';
 
 const lockPrefix = 'tau-fs-write:';
@@ -48,7 +49,7 @@ const changeNotificationSchema = z.object({
 /** Most facts one notice carries; a changeset is bounded well below it (D2). */
 const maximumNoticeChanges = 4096;
 const changeNoticeSchema = z.object({
-  tabId: z.string().min(1),
+  tabId: tabIdSchema,
   seq: z.number().int().nonnegative(),
   changes: z.array(changeNotificationSchema).min(1).max(maximumNoticeChanges),
 });
@@ -70,7 +71,7 @@ export type ChangeNotification = Readonly<
  * @public
  */
 export type ChangeNotice = Readonly<{
-  tabId: string;
+  tabId: TabId;
   seq: number;
   changes: readonly ChangeNotification[];
   /** Set by the receiver when notices from this tab were lost before this one. */
@@ -234,10 +235,10 @@ export const withRequiredCrossTabLocks = async <T>(
 export class CrossTabCoordinator {
   private _channel: BroadcastChannel | undefined;
   private _changeHandler: ((notice: ChangeNotice) => void) | undefined;
-  private readonly _tabId = randomUuid();
+  private readonly _tabId = generateTabId();
   private _seq = 0;
   /** Last sequence number seen from each sibling tab. */
-  private readonly _lastSeen = new Map<string, number>();
+  private readonly _lastSeen = new Map<TabId, number>();
 
   public constructor() {
     if (typeof BroadcastChannel !== 'undefined') {
@@ -246,7 +247,7 @@ export class CrossTabCoordinator {
   }
 
   /** This tab's identity in every notice it publishes. */
-  public get tabId(): string {
+  public get tabId(): TabId {
     return this._tabId;
   }
 

@@ -29,6 +29,7 @@ export {
   projectToManifest,
   readProjectManifestBytes,
   serializeProjectManifest,
+  workspaceIdSchema,
 } from '#schemas/project-manifest.schema.js';
 export type {
   ProjectId,
@@ -37,11 +38,11 @@ export type {
   ProjectManifestParseResult,
   ProjectManifestReadResult,
   WorkingCopyId,
+  WorkspaceId,
 } from '#schemas/project-manifest.schema.js';
 export {
   parseWorkspaceMarker,
   serializeWorkspaceMarker,
-  workspaceIdSchema,
   workspaceMarkerPath,
   workspaceMarkerSchema,
   workspaceMarkerSchemaUrl,

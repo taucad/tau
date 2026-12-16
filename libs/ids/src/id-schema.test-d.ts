@@ -83,8 +83,8 @@ describe('the prefix table', () => {
   });
 
   it('should keep the prefixes nothing mints out of the table', () => {
-    // @ts-expect-error -- `tab` is not minted, so it is not a prefix
-    prefixedIdFormat({ prefix: 'tab', noun: 'tab id' });
+    // @ts-expect-error -- `view` is not minted, so it is not a prefix
+    prefixedIdFormat({ prefix: 'view', noun: 'view id' });
     // @ts-expect-error -- `publicKey` shared `pk` with `passkey` and is deleted
     expectTypeOf(idPrefix.publicKey).toBeString();
   });

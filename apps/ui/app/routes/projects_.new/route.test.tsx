@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const mockCreateProject = vi.fn();
 const mockPresentLocationError = vi.fn(() => false);
@@ -59,9 +60,9 @@ const workspaceState = (): ProjectCreationLocationState => ({
   phase: 'ready',
   hasWebAccessCapability: true,
   shouldShowPicker: true,
-  value: { kind: 'workspace', workspaceId: 'wsp_workshop' },
+  value: { kind: 'workspace', workspaceId: testWorkspaceId('workshop') },
   selectedOption: {
-    location: { kind: 'workspace', workspaceId: 'wsp_workshop' },
+    location: { kind: 'workspace', workspaceId: testWorkspaceId('workshop') },
     status: 'connected',
     label: 'Workshop',
     detail: 'on your disk',
@@ -216,7 +217,7 @@ describe('/projects/new creation location', () => {
 
     expect(mockCreateProject.mock.calls[0]?.[0]?.location).toEqual({
       kind: 'workspace',
-      workspaceId: 'wsp_workshop',
+      workspaceId: testWorkspaceId('workshop'),
     });
     expect(mockPresentLocationError).toHaveBeenCalledWith(error);
     expect(mockRefresh).toHaveBeenCalledOnce();

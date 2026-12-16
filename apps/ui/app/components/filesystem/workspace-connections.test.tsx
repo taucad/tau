@@ -8,6 +8,7 @@ import { WorkspaceConnections } from '#components/filesystem/workspace-connectio
 import { toast } from '@taucad/ui/components/sonner';
 import type { RootStatus } from '@taucad/filesystem';
 import { WorkspaceRecoveryPendingError } from '@taucad/ui-core/filesystem/workspace-errors';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const homePath = vi.hoisted(() => '/Users/tester/Library/Application Support/Tau/home');
 const state = vi.hoisted(() => ({
@@ -50,7 +51,7 @@ const createFileManagerRef = () => ({
 });
 const fileManager = vi.hoisted(() => ({ ref: undefined as unknown }));
 const workspace = {
-  workspaceId: 'wsp_tau',
+  workspaceId: testWorkspaceId('tau'),
   name: 'Tau Workspace',
   path: '/Users/tester/Documents/Tau Workspace',
   slug: 'tau-workspace',
@@ -159,7 +160,7 @@ afterEach(() => {
 
 describe('WorkspaceConnections', () => {
   it('should omit desktop Home from manageable workspaces and location options', async () => {
-    const home = { ...workspace, workspaceId: 'wsp_home', name: 'Home', path: state.homeRoot() };
+    const home = { ...workspace, workspaceId: testWorkspaceId('home'), name: 'Home', path: state.homeRoot() };
     state.listWorkspaces.mockResolvedValue([home, workspace]);
     render(<WorkspaceConnections />);
 
@@ -461,8 +462,20 @@ describe('WorkspaceConnections', () => {
 
   it('should act on the folder each command was invoked on when two folders share a name (T-R3.2)', async () => {
     const name = 'tau-desktop-workspace';
-    const kept = { ...workspace, workspaceId: 'wsp_kept', name, path: `/tmp/a/${name}`, lastConnectedAt: 1 };
-    const missing = { ...workspace, workspaceId: 'wsp_missing', name, path: `/tmp/b/${name}`, lastConnectedAt: 2 };
+    const kept = {
+      ...workspace,
+      workspaceId: testWorkspaceId('kept'),
+      name,
+      path: `/tmp/a/${name}`,
+      lastConnectedAt: 1,
+    };
+    const missing = {
+      ...workspace,
+      workspaceId: testWorkspaceId('missing'),
+      name,
+      path: `/tmp/b/${name}`,
+      lastConnectedAt: 2,
+    };
     state.paths = [kept.path, missing.path];
     state.listWorkspaces.mockResolvedValue([missing, kept]);
     /* The page has just loaded: the rows are read, but the file service has not published a root status yet. */

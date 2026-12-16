@@ -10,6 +10,7 @@ import type { ProjectActions } from '#components/project-library/project-library
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const routerContent = createContext<React.ReactNode>(null);
 
@@ -220,9 +221,9 @@ describe('ProjectLibraryCard', () => {
         ...mockProject,
         locator: {
           backend: 'webaccess',
-          storageRootKey: 'webaccess:wsp_workshop',
+          storageRootKey: `webaccess:${testWorkspaceId('workshop')}`,
           relativeDirectory: 'library',
-          workspaceId: 'wsp_workshop',
+          workspaceId: testWorkspaceId('workshop'),
         },
         slugs: { workspaceSlug: 'workshop', projectSlug: 'library' },
         workspaceName: 'Workshop',

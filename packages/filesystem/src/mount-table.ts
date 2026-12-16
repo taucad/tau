@@ -9,6 +9,8 @@
  */
 
 import type { FileSystemBackend, ProjectId, WorkingCopyId } from '@taucad/types';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import type { FileSystemProvider } from '#types.js';
 import { assertRootedPath, joinRelativePath, resolveAuthorityPath } from '@taucad/utils/path';
 import type { RouteKind } from '#project-routes.js';
@@ -59,7 +61,8 @@ export type MountConfig =
   | (MountConfigCommon & {
       readonly backend: 'webaccess';
       readonly directoryHandle: FileSystemDirectoryHandle;
-      readonly workspaceId: string;
+      /** The connected folder's id, or `''` for a picked folder no workspace names: its creates are staged, no records kept. */
+      readonly workspaceId: WorkspaceId | '';
     })
   | (MountConfigCommon & {
       readonly backend: 'indexeddb' | 'opfs';
@@ -99,7 +102,7 @@ export type ProjectRootConfig = ProjectRouteKeys &
   (
     | {
         readonly backend: 'webaccess';
-        readonly workspaceId: string;
+        readonly workspaceId: WorkspaceId;
         /** Physical project directory: an immediate, non-dot-prefixed child of the workspace root (`<slug>`). */
         readonly providerBasePath: string;
       }
@@ -128,7 +131,7 @@ export type StorageRootConfig =
   | {
       readonly backend: 'webaccess';
       readonly directoryHandle: FileSystemDirectoryHandle;
-      readonly workspaceId: string;
+      readonly workspaceId: WorkspaceId;
     }
   | {
       readonly backend: 'indexeddb' | 'opfs';
@@ -155,7 +158,7 @@ export type StorageRootConfig =
  * @public
  */
 export type CheckoutRootConfig = ProjectRootConfig & {
-  readonly checkoutId: string;
+  readonly checkoutId: CheckoutId;
 };
 
 /** Complete persisted project-route, checkout-route and discovery-root configuration. @public */
@@ -196,6 +199,7 @@ export type SkippedConfigurationEntry = {
   readonly reason:
     | 'duplicate-root'
     | 'invalid-project-id'
+    | 'invalid-workspace-id'
     | 'duplicate-route'
     | 'non-canonical-path'
     | 'checkout-rule'
@@ -273,7 +277,7 @@ export type ProjectLocator =
       readonly backend: 'webaccess';
       readonly storageRootKey: string;
       readonly relativeDirectory: string;
-      readonly workspaceId: string;
+      readonly workspaceId: WorkspaceId;
     }
   | {
       readonly backend: 'node';
@@ -373,7 +377,8 @@ export type WorkspaceScope =
   | {
       readonly backend: 'webaccess';
       readonly directoryHandle: FileSystemDirectoryHandle;
-      readonly workspaceId: string;
+      /** The connected folder's id, or `''` for a picked folder no workspace names: its creates are staged, no records kept. */
+      readonly workspaceId: WorkspaceId | '';
     }
   | {
       readonly backend: 'indexeddb' | 'opfs';

@@ -49,6 +49,7 @@ import {
 } from '#pending-content.js';
 import type { MarkAnswer, PendingObject, SettledFile } from '#pending-content.js';
 import { importFactsMaximumBytes, importFactsPath, parseImportFacts, verifiedImportFacts } from '#importer/facts.js';
+import type { TabId } from '#tab-id.js';
 
 /** Reserved root paths no index ever holds (I9): its own snapshot, and import staging. @public */
 export const reservedIndexPaths: readonly string[] = Object.freeze([projectIndexDirectory, '.tau/staging']);
@@ -90,7 +91,7 @@ export type ProjectIndexesOptions = Readonly<{
   /** The path policy applied at scan time (I9). */
   policy?: PathPolicy;
   /** This tab's identity and its latest published change notice. */
-  tab?: () => Readonly<{ tabId: string; seq: number }>;
+  tab?: () => Readonly<{ tabId: TabId; seq: number }>;
   /** Quiet period before a changed index is persisted. Defaults to 2 s. */
   persistDelayMilliseconds?: number;
 }>;
@@ -746,7 +747,7 @@ export class ProjectIndexes {
    * @param seq - Its notice sequence number.
    * @param gap - Whether notices from it were lost before this one.
    */
-  public noteNotice(tabId: string, seq: number, gap: boolean): void {
+  public noteNotice(tabId: TabId, seq: number, gap: boolean): void {
     this._remoteSeen[tabId] = Math.max(this._remoteSeen[tabId] ?? 0, seq);
     if (gap) {
       for (const state of this._states.values()) {

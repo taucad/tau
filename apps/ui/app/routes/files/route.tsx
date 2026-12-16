@@ -1,3 +1,4 @@
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { WorkspaceConnections } from '#components/filesystem/workspace-connections.js';
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
@@ -86,7 +87,7 @@ const pendingTreeActionHandlers: TreeActionHandlers = {
 };
 
 /** Stable cache key for the loaded-directories map. */
-function makeBackendKey(backend: FileSystemBackend, workspaceId?: string): string {
+function makeBackendKey(backend: FileSystemBackend, workspaceId?: WorkspaceId): string {
   return backend === 'webaccess' && workspaceId ? `webaccess:${workspaceId}` : backend;
 }
 
@@ -572,7 +573,7 @@ function ResolvedFilesRoute({ homeBackend }: { readonly homeBackend: HomeStorage
    * upstream — surface a typed nullable instead).
    */
   const resolveScope = useCallback(
-    async (backend: FileSystemBackend, workspaceId?: string): Promise<WorkspaceScope | undefined> => {
+    async (backend: FileSystemBackend, workspaceId?: WorkspaceId): Promise<WorkspaceScope | undefined> => {
       if (backend !== 'webaccess') {
         return backend === 'memory'
           ? { backend, storageRootKey: 'memory:files' }
@@ -597,7 +598,7 @@ function ResolvedFilesRoute({ homeBackend }: { readonly homeBackend: HomeStorage
   );
 
   const loadDirectory = useCallback(
-    async (backend: FileSystemBackend, directoryPath: string, workspaceId?: string): Promise<void> => {
+    async (backend: FileSystemBackend, directoryPath: string, workspaceId?: WorkspaceId): Promise<void> => {
       const cacheKey = makeBackendKey(backend, workspaceId);
       const inflightKey = `${cacheKey}:${directoryPath}`;
       if (inflightRef.current.has(inflightKey)) {
@@ -666,7 +667,7 @@ function ResolvedFilesRoute({ homeBackend }: { readonly homeBackend: HomeStorage
   );
 
   const handleExpand = useCallback(
-    (id: string, backend: FileSystemBackend, workspaceId?: string) => {
+    (id: string, backend: FileSystemBackend, workspaceId?: WorkspaceId) => {
       const cacheKey = makeBackendKey(backend, workspaceId);
       const directories = loadedDirectories[cacheKey];
       if (directories?.has(id)) {
@@ -678,7 +679,7 @@ function ResolvedFilesRoute({ homeBackend }: { readonly homeBackend: HomeStorage
   );
 
   const loadColumnTree = useCallback(
-    async (backend: FileSystemBackend, workspaceId?: string): Promise<void> => {
+    async (backend: FileSystemBackend, workspaceId?: WorkspaceId): Promise<void> => {
       const cacheKey = makeBackendKey(backend, workspaceId);
       setRootLoading((previous) => ({ ...previous, [cacheKey]: true }));
       await loadDirectory(backend, '/', workspaceId);
@@ -688,7 +689,7 @@ function ResolvedFilesRoute({ homeBackend }: { readonly homeBackend: HomeStorage
   );
 
   const handleRefresh = useCallback(
-    (backend: FileSystemBackend, workspaceId?: string) => {
+    (backend: FileSystemBackend, workspaceId?: WorkspaceId) => {
       const cacheKey = makeBackendKey(backend, workspaceId);
       for (const key of inflightRef.current) {
         if (key.startsWith(`${cacheKey}:`)) {
@@ -830,7 +831,7 @@ function ResolvedFilesRoute({ homeBackend }: { readonly homeBackend: HomeStorage
   );
 
   const buildTreeActionHandlers = useCallback(
-    (backend: FileSystemBackend, workspaceId?: string): TreeActionHandlers => ({
+    (backend: FileSystemBackend, workspaceId?: WorkspaceId): TreeActionHandlers => ({
       projectsByPath: new Map(
         projects
           .filter(

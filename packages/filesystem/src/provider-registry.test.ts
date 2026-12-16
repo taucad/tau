@@ -4,6 +4,7 @@ import { ProviderRegistry } from '#provider-registry.js';
 import { isMissingWorkspaceHandleError } from '#workspace-errors.js';
 import type { FileSystemProvider } from '#types.js';
 import type { WorkspaceScope } from '#mount-table.js';
+import { exampleWorkspaceId } from '#testing/example-ids.js';
 import { serveNodeFsProvider } from '#backend/node/host.js';
 import { tauPathPolicy } from '#path-registry.js';
 
@@ -16,10 +17,11 @@ const invalidMemoryScope = invalidMemoryScopeInput as WorkspaceScope;
 const sharedMemoryScope: WorkspaceScope = { backend: 'memory', storageRootKey: 'memory:shared' };
 const indexeddbScope: WorkspaceScope = { backend: 'indexeddb' };
 const opfsScope: WorkspaceScope = { backend: 'opfs' };
-const webaccessScope = (workspaceId: string, handleName = 'mount-dir'): WorkspaceScope => ({
+/** A connected folder's scope named by a workspace id seed, or `''` for a picked folder no workspace names. */
+const webaccessScope = (seed: string, handleName = 'mount-dir'): WorkspaceScope => ({
   backend: 'webaccess',
   directoryHandle: createMockHandle(handleName),
-  workspaceId,
+  workspaceId: seed === '' ? '' : exampleWorkspaceId(seed),
 });
 
 vi.mock('#backend/direct-idb-provider.js', () => {
@@ -159,8 +161,8 @@ describe('ProviderRegistry', () => {
     });
 
     it('should cache webaccess providers per physical root key', async () => {
-      const scopeA = webaccessScope('wsp_aaa', 'A');
-      const scopeB = webaccessScope('wsp_bbb', 'B');
+      const scopeA = webaccessScope('aaa', 'A');
+      const scopeB = webaccessScope('bbb', 'B');
       const a1 = await registry.getProvider(scopeA);
       const a2 = await registry.getProvider(scopeA);
       const b1 = await registry.getProvider(scopeB);
@@ -194,14 +196,14 @@ describe('ProviderRegistry', () => {
 
   describe('disposeRoot', () => {
     it('should dispose only the selected physical root', async () => {
-      const a = await registry.getProvider(webaccessScope('wsp_aaa', 'A'));
-      const b = await registry.getProvider(webaccessScope('wsp_bbb', 'B'));
-      registry.disposeRoot('webaccess:wsp_aaa');
+      const a = await registry.getProvider(webaccessScope('aaa', 'A'));
+      const b = await registry.getProvider(webaccessScope('bbb', 'B'));
+      registry.disposeRoot(`webaccess:${exampleWorkspaceId('aaa')}`);
       await Promise.resolve();
       expect(a.dispose).toHaveBeenCalled();
       expect(b.dispose).not.toHaveBeenCalled();
-      expect(await registry.getProvider(webaccessScope('wsp_aaa', 'A'))).not.toBe(a);
-      expect(await registry.getProvider(webaccessScope('wsp_bbb', 'B'))).toBe(b);
+      expect(await registry.getProvider(webaccessScope('aaa', 'A'))).not.toBe(a);
+      expect(await registry.getProvider(webaccessScope('bbb', 'B'))).toBe(b);
     });
 
     it('should dispose a provider whose initialization finishes after revocation', async () => {
@@ -265,7 +267,7 @@ describe('ProviderRegistry', () => {
     });
 
     it('should create webaccess mount provider when scope carries an explicit handle', async () => {
-      const provider = await registry.getProvider(webaccessScope('wsp_explicit'));
+      const provider = await registry.getProvider(webaccessScope('explicit'));
       expect(provider.id).toBe('webaccess');
     });
 
@@ -294,9 +296,9 @@ describe('ProviderRegistry', () => {
     };
 
     it('should record a picked root’s creates under its workspace key and recover it as it opens', async () => {
-      const provider = (await registry.getProvider(webaccessScope('wsp_local'))) as RecoveringProvider;
+      const provider = (await registry.getProvider(webaccessScope('local'))) as RecoveringProvider;
 
-      expect(provider.options.uncommitted).toEqual({ root: 'webaccess:wsp_local' });
+      expect(provider.options.uncommitted).toEqual({ root: `webaccess:${exampleWorkspaceId('local')}` });
       expect(provider.recoverUncommitted).toHaveBeenCalledOnce();
     });
 
@@ -310,7 +312,7 @@ describe('ProviderRegistry', () => {
     });
 
     it('should deliver a recovery that ran before the listener was set, then later ones at once', async () => {
-      const provider = (await registry.getProvider(webaccessScope('wsp_local'))) as RecoveringProvider;
+      const provider = (await registry.getProvider(webaccessScope('local'))) as RecoveringProvider;
       provider.options.onRecovered(['a.ts']);
       const listener = vi.fn();
 
@@ -318,8 +320,8 @@ describe('ProviderRegistry', () => {
       provider.options.onRecovered(['b.ts']);
 
       expect(listener.mock.calls).toEqual([
-        ['webaccess:wsp_local', ['a.ts']],
-        ['webaccess:wsp_local', ['b.ts']],
+        [`webaccess:${exampleWorkspaceId('local')}`, ['a.ts']],
+        [`webaccess:${exampleWorkspaceId('local')}`, ['b.ts']],
       ]);
     });
   });
@@ -348,7 +350,7 @@ describe('ProviderRegistry', () => {
     });
 
     it('should create FileSystemAccessProvider for webaccess backend with handle', async () => {
-      const provider = await registry.getProvider(webaccessScope('wsp_local', 'local-dir'));
+      const provider = await registry.getProvider(webaccessScope('local', 'local-dir'));
       expect(provider.id).toBe('webaccess');
       expect(provider.capabilities).toEqual({
         persistent: true,

@@ -5,7 +5,9 @@ import type { BigIntStats } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { assertRootedPath } from '@taucad/utils/path';
 import type { PathPolicy } from '#types.js';
-import type { EntryIdentity, EntryObservation, ObserveEntryInput } from '#backend/node/host.js';
+import type { EntryObservation, ObserveEntryInput } from '#backend/node/host.js';
+import { entryIdentitySchema } from '#backend/node/entry-identity.js';
+import type { EntryIdentity } from '#backend/node/entry-identity.js';
 
 const failure = (code: string, message: string): Error =>
   Object.assign(new Error(message), { code, applicationState: 'known-not-applied' });
@@ -137,10 +139,12 @@ export type EntryObserver = {
 export const createEntryObserver = (options: ObserverOptions): EntryObserver => {
   const salt = randomUUID();
   const identity = (stats: BigIntStats): EntryIdentity => {
-    // The private brand is minted only from a provider salt and native no-follow identity/version facts.
-    return createHash('sha256')
-      .update(`${salt}:${stats.dev}:${stats.ino}:${stats.birthtimeNs}:${stats.ctimeNs}:${stats.mode}`)
-      .digest('hex') as EntryIdentity;
+    // An identity is minted only from a provider salt and native no-follow identity/version facts.
+    return entryIdentitySchema.parse(
+      createHash('sha256')
+        .update(`${salt}:${stats.dev}:${stats.ino}:${stats.birthtimeNs}:${stats.ctimeNs}:${stats.mode}`)
+        .digest('hex'),
+    );
   };
   const close = async (anchors: Anchor[]): Promise<void> => {
     const failures: unknown[] = [];

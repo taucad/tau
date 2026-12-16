@@ -63,6 +63,7 @@ import { sha256Bytes } from '@taucad/utils/hash';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
 import { testOperationId } from '@taucad/project-library/types/operation-id.fixture';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const keyWcRowgonefromstore00000 = routeKeyFixture('wc_rowgonefromstore00000');
 
@@ -108,14 +109,14 @@ const validProjectDiscovery: ProjectDiscoveryResult = {
 };
 const liveWorkspaceRoot = {
   backend: 'webaccess',
-  workspaceId: 'wsp_live',
+  workspaceId: testWorkspaceId('live'),
   directoryHandle: { kind: 'directory', name: 'tau-workspace' } as unknown as FileSystemDirectoryHandle,
 } as const;
 const liveWorkspaceLocator: ProjectLocator = {
   backend: 'webaccess',
-  storageRootKey: 'webaccess:wsp_live',
+  storageRootKey: `webaccess:${testWorkspaceId('live')}`,
   relativeDirectory: 'test-project',
-  workspaceId: 'wsp_live',
+  workspaceId: testWorkspaceId('live'),
 };
 const liveWorkspaceDiscovery: ProjectDiscoveryResult = {
   roots: [{ status: 'complete', root: liveWorkspaceRoot }],
@@ -423,7 +424,7 @@ const mockListWorkspaces = vi.fn<
 >(async () => []);
 const mockPinHomeStorageBackend = vi.fn(async (backend: 'indexeddb' | 'opfs') => backend);
 const mockCreateWorkspaceConnection = vi.fn(async (handle: FileSystemDirectoryHandle) => ({
-  workspaceId: 'wsp_live',
+  workspaceId: testWorkspaceId('live'),
   name: handle.name,
   slug: 'workshop',
   lastConnectedAt: 1,
@@ -431,7 +432,7 @@ const mockCreateWorkspaceConnection = vi.fn(async (handle: FileSystemDirectoryHa
 }));
 const nodeWorkspacePath = '/Users/tester/Projects/Workshop';
 const mockCreateNodeWorkspace = vi.fn(async (path: string) => ({
-  workspaceId: 'wsp_node',
+  workspaceId: testWorkspaceId('node'),
   name: 'Workshop',
   slug: 'workshop',
   lastConnectedAt: 1,
@@ -442,7 +443,7 @@ const mockIsNodeWorkspaceConnected = vi.fn(async () => true);
 const mockGetWorkspaceMetadata = vi.fn(async (_workspaceId: string) => undefined as unknown);
 const mockRepairWorkspaceBindings = vi.fn(async () => ({
   repairedProjectCount: 1,
-  removedWorkspaceIds: ['wsp_disconnected'],
+  removedWorkspaceIds: [testWorkspaceId('disconnected')],
   skipped: [],
 }));
 
@@ -1085,7 +1086,7 @@ describe('useProjectManager.createProject', () => {
     mockRequestHandlePermission.mockResolvedValue(true);
     mockRepairWorkspaceBindings.mockResolvedValue({
       repairedProjectCount: 1,
-      removedWorkspaceIds: ['wsp_disconnected'],
+      removedWorkspaceIds: [testWorkspaceId('disconnected')],
       skipped: [],
     });
     mockGetHomeStorageBackend.mockResolvedValue('opfs');
@@ -1346,7 +1347,9 @@ describe('useProjectManager.createProject', () => {
   it('publishes connected-workspace projects into the one listing key before resolving', async () => {
     mockIsFileSystemAccessSupported = true;
     mockListProjectManifests.mockResolvedValue(liveWorkspaceDiscovery);
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_live', name: 'Workshop', slug: 'workshop' }]);
+    mockListWorkspaces.mockResolvedValue([
+      { workspaceId: testWorkspaceId('live'), name: 'Workshop', slug: 'workshop' },
+    ]);
     const { directoryHandle: handle } = liveWorkspaceRoot;
     const { wrapper, queryClient } = createInspectableWrapper();
     const { result } = renderHook(() => useProjectManager(), { wrapper });
@@ -1357,7 +1360,7 @@ describe('useProjectManager.createProject', () => {
     });
 
     expect(connected).toMatchObject({
-      workspace: { workspaceId: 'wsp_live', name: 'tau-workspace' },
+      workspace: { workspaceId: testWorkspaceId('live'), name: 'tau-workspace' },
       projectCount: 1,
       minted: true,
     });
@@ -1375,7 +1378,7 @@ describe('useProjectManager.createProject', () => {
     mockIsFileSystemAccessSupported = true;
     mockPickerBackend = 'node';
     mockListWorkspaces.mockResolvedValue([
-      { workspaceId: 'wsp_node', name: 'Workshop', slug: 'workshop', path: nodeWorkspacePath },
+      { workspaceId: testWorkspaceId('node'), name: 'Workshop', slug: 'workshop', path: nodeWorkspacePath },
     ]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     mockSyncProjectRoots.mockRejectedValueOnce(new Error('Workspace mounting failed.'));
@@ -1390,7 +1393,7 @@ describe('useProjectManager.createProject', () => {
       connected = await result.current.retryWorkspaceConnection();
     });
 
-    expect(connected).toMatchObject({ workspace: { workspaceId: 'wsp_node', path: nodeWorkspacePath } });
+    expect(connected).toMatchObject({ workspace: { workspaceId: testWorkspaceId('node'), path: nodeWorkspacePath } });
     expect(result.current.workspaceConnection.phase).toBe('ready');
     expect(mockCreateNodeWorkspace).toHaveBeenCalledOnce();
   });
@@ -1411,7 +1414,7 @@ describe('useProjectManager.createProject', () => {
       ],
     });
     mockListWorkspaces.mockResolvedValue([
-      { workspaceId: 'wsp_node', name: 'Workshop', slug: 'workshop', path: nodeWorkspacePath },
+      { workspaceId: testWorkspaceId('node'), name: 'Workshop', slug: 'workshop', path: nodeWorkspacePath },
     ]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
@@ -1424,7 +1427,7 @@ describe('useProjectManager.createProject', () => {
     // A folder handed over by the native dialog has no permission to probe.
     expect(mockCheckHandlePermission).not.toHaveBeenCalled();
     expect(connected).toMatchObject({
-      workspace: { workspaceId: 'wsp_node', name: 'Workshop', path: nodeWorkspacePath },
+      workspace: { workspaceId: testWorkspaceId('node'), name: 'Workshop', path: nodeWorkspacePath },
       projectCount: 1,
       minted: true,
     });
@@ -1457,7 +1460,9 @@ describe('useProjectManager.createProject', () => {
         },
       ],
     });
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_live', name: 'Workshop', slug: 'workshop' }]);
+    mockListWorkspaces.mockResolvedValue([
+      { workspaceId: testWorkspaceId('live'), name: 'Workshop', slug: 'workshop' },
+    ]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
     let connected: ConnectedWorkspace | undefined;
@@ -1479,12 +1484,12 @@ describe('useProjectManager.createProject', () => {
     const staleConfig = {
       projectId: unrelatedProjectId,
       backend: 'webaccess',
-      workspaceId: 'wsp_disconnected',
+      workspaceId: testWorkspaceId('disconnected'),
       providerBasePath: liveWorkspaceLocator.relativeDirectory,
     } as const;
     mockListWorkspaces.mockResolvedValue([
-      { workspaceId: 'wsp_disconnected', name: 'Old Workshop', slug: 'old-workshop' },
-      { workspaceId: 'wsp_live', name: 'Workshop', slug: 'workshop' },
+      { workspaceId: testWorkspaceId('disconnected'), name: 'Old Workshop', slug: 'old-workshop' },
+      { workspaceId: testWorkspaceId('live'), name: 'Workshop', slug: 'workshop' },
     ]);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([staleConfig]);
     mockGetProjectFileSystemConfig.mockImplementation(async (projectId: string) =>
@@ -1520,16 +1525,16 @@ describe('useProjectManager.createProject', () => {
     const staleConfig = {
       projectId: fakeProjectId,
       backend: 'webaccess',
-      workspaceId: 'wsp_disconnected',
+      workspaceId: testWorkspaceId('disconnected'),
       providerBasePath: liveWorkspaceLocator.relativeDirectory,
     } as const;
     mockListWorkspaces.mockResolvedValue([
-      { workspaceId: 'wsp_disconnected', name: 'Old Workshop', slug: 'old-workshop' },
-      { workspaceId: 'wsp_live', name: 'Workshop', slug: 'workshop' },
+      { workspaceId: testWorkspaceId('disconnected'), name: 'Old Workshop', slug: 'old-workshop' },
+      { workspaceId: testWorkspaceId('live'), name: 'Workshop', slug: 'workshop' },
     ]);
     mockGetWorkspace.mockImplementation(async (workspaceId: string) =>
-      workspaceId === 'wsp_live'
-        ? { workspace: { workspaceId: 'wsp_live' }, handle: liveWorkspaceRoot.directoryHandle }
+      workspaceId === testWorkspaceId('live')
+        ? { workspace: { workspaceId: testWorkspaceId('live') }, handle: liveWorkspaceRoot.directoryHandle }
         : undefined,
     );
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([staleConfig]);
@@ -1538,15 +1543,15 @@ describe('useProjectManager.createProject', () => {
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     mockSyncProjectRoots.mockClear();
 
-    const repaired = await result.current.repairWorkspaceBindings('wsp_live');
+    const repaired = await result.current.repairWorkspaceBindings(testWorkspaceId('live'));
 
     expect(mockRepairWorkspaceBindings).toHaveBeenCalledExactlyOnceWith({
-      canonicalWorkspaceId: 'wsp_live',
+      canonicalWorkspaceId: testWorkspaceId('live'),
       repairs: [
         {
           projectId: fakeProjectId,
           workingCopyId: migratedWorkingCopyId(fakeProjectId),
-          sourceWorkspaceId: 'wsp_disconnected',
+          sourceWorkspaceId: testWorkspaceId('disconnected'),
           providerBasePath: liveWorkspaceLocator.relativeDirectory,
         },
       ],
@@ -1558,7 +1563,9 @@ describe('useProjectManager.createProject', () => {
   it('coalesces concurrent connection callers into one workspace operation', async () => {
     mockIsFileSystemAccessSupported = true;
     mockListProjectManifests.mockResolvedValue(liveWorkspaceDiscovery);
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_live', name: 'Workshop', slug: 'workshop' }]);
+    mockListWorkspaces.mockResolvedValue([
+      { workspaceId: testWorkspaceId('live'), name: 'Workshop', slug: 'workshop' },
+    ]);
     const { directoryHandle: handle } = liveWorkspaceRoot;
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
@@ -1859,10 +1866,10 @@ describe('useProjectManager.createProject', () => {
     const configured = {
       projectId: fakeProjectId,
       backend: 'webaccess',
-      workspaceId: 'wsp_unavailable',
+      workspaceId: testWorkspaceId('unavailable'),
       providerBasePath: 'original',
     } as const;
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_unavailable' }]);
+    mockListWorkspaces.mockResolvedValue([{ workspaceId: testWorkspaceId('unavailable') }]);
     mockGetProjectFileSystemConfig.mockResolvedValue(configured);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([configured]);
     mockListProjectManifests.mockResolvedValue(validProjectDiscovery);
@@ -1880,10 +1887,10 @@ describe('useProjectManager.createProject', () => {
     const configured = {
       projectId: fakeProjectId,
       backend: 'webaccess',
-      workspaceId: 'wsp_live',
+      workspaceId: testWorkspaceId('live'),
       providerBasePath: 'original',
     } as const;
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_live' }]);
+    mockListWorkspaces.mockResolvedValue([{ workspaceId: testWorkspaceId('live') }]);
     mockGetProjectFileSystemConfig.mockResolvedValue(configured);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([configured]);
     mockListProjectManifests.mockResolvedValue({
@@ -1906,10 +1913,10 @@ describe('useProjectManager.createProject', () => {
     const dangling = {
       projectId: fakeProjectId,
       backend: 'webaccess',
-      workspaceId: 'wsp_evicted',
+      workspaceId: testWorkspaceId('evicted'),
       providerBasePath: liveWorkspaceLocator.relativeDirectory,
     } as const;
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_live' }]);
+    mockListWorkspaces.mockResolvedValue([{ workspaceId: testWorkspaceId('live') }]);
     mockGetProjectFileSystemConfig.mockResolvedValue(dangling);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([dangling]);
     mockListProjectManifests.mockResolvedValue(liveWorkspaceDiscovery);
@@ -1925,7 +1932,7 @@ describe('useProjectManager.createProject', () => {
       workingCopyId: migratedWorkingCopyId(fakeProjectId),
       origin: 'migrated',
       backend: 'webaccess',
-      workspaceId: 'wsp_live',
+      workspaceId: testWorkspaceId('live'),
       providerBasePath: liveWorkspaceLocator.relativeDirectory,
     });
     expect(mockRegisterWorkingCopies).not.toHaveBeenCalled();
@@ -1933,7 +1940,9 @@ describe('useProjectManager.createProject', () => {
   });
 
   it('carries the workspace display name into project listings', async () => {
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_live', name: 'Workshop', slug: 'workshop' }]);
+    mockListWorkspaces.mockResolvedValue([
+      { workspaceId: testWorkspaceId('live'), name: 'Workshop', slug: 'workshop' },
+    ]);
     mockListProjectManifests.mockResolvedValue(liveWorkspaceDiscovery);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
@@ -1953,10 +1962,10 @@ describe('useProjectManager.createProject', () => {
     const configured = {
       projectId: unrelatedProjectId,
       backend: 'webaccess',
-      workspaceId: 'wsp_unavailable',
+      workspaceId: testWorkspaceId('unavailable'),
       providerBasePath: 'original-1',
     } as const;
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_unavailable' }]);
+    mockListWorkspaces.mockResolvedValue([{ workspaceId: testWorkspaceId('unavailable') }]);
     mockGetAllProjectFileSystemConfigs.mockResolvedValue([configured]);
     mockGetProjectFileSystemConfig.mockImplementation(async (projectId: string) =>
       projectId === unrelatedProject.id ? configured : undefined,
@@ -3220,7 +3229,7 @@ describe('useProjectManager.createProject', () => {
     mockSetProjectFileSystemConfig.mockImplementation(async (config: ProjectFileSystemConfig) => {
       configs.set(config.projectId, config);
     });
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_live' }]);
+    mockListWorkspaces.mockResolvedValue([{ workspaceId: testWorkspaceId('live') }]);
     mockListProjectManifests.mockResolvedValue({
       roots: [
         { status: 'complete', root: { backend: 'opfs' } },
@@ -3240,7 +3249,7 @@ describe('useProjectManager.createProject', () => {
     await result.current.getProjectListing();
 
     expect(mockSetProjectFileSystemConfig).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: fakeProjectId, backend: 'webaccess', workspaceId: 'wsp_live' }),
+      expect.objectContaining({ projectId: fakeProjectId, backend: 'webaccess', workspaceId: testWorkspaceId('live') }),
     );
     expect(mockDeleteProjectFileSystemConfig).not.toHaveBeenCalled();
     expect(mockDeleteProjectResources).not.toHaveBeenCalled();
@@ -4001,19 +4010,19 @@ describe('useProjectManager.createProject', () => {
   it('resolves an omitted location from durable preference immediately before allocation', async () => {
     mockIsFileSystemAccessSupported = true;
     mockGetProjectCreationLocation.mockResolvedValue({
-      location: { kind: 'workspace', workspaceId: 'wsp_preferred' },
+      location: { kind: 'workspace', workspaceId: testWorkspaceId('preferred') },
       repaired: undefined,
     });
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_preferred' }]);
+    mockListWorkspaces.mockResolvedValue([{ workspaceId: testWorkspaceId('preferred') }]);
     const handle = { kind: 'directory', name: 'Preferred' };
     mockGetWorkspace.mockResolvedValue({
-      workspace: { workspaceId: 'wsp_preferred', name: 'Preferred', slug: 'preferred' },
+      workspace: { workspaceId: testWorkspaceId('preferred'), name: 'Preferred', slug: 'preferred' },
       handle,
     });
     mockPrepareProjectCreation.mockResolvedValueOnce({
       ...pendingCreate,
       backend: 'webaccess',
-      workspaceId: 'wsp_preferred',
+      workspaceId: testWorkspaceId('preferred'),
     });
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
 
@@ -4027,11 +4036,11 @@ describe('useProjectManager.createProject', () => {
     expect(mockGetProjectCreationLocation).toHaveBeenCalledWith({ webAccessSupported: true });
     expect(mockPrepareProjectCreation.mock.calls.at(-1)?.[0].storage).toMatchObject({
       backend: 'webaccess',
-      workspaceId: 'wsp_preferred',
+      workspaceId: testWorkspaceId('preferred'),
     });
     expect(mockSetProjectCreationLocation).toHaveBeenCalledWith({
       kind: 'workspace',
-      workspaceId: 'wsp_preferred',
+      workspaceId: testWorkspaceId('preferred'),
     });
   });
 
@@ -4057,9 +4066,9 @@ describe('useProjectManager.createProject', () => {
       result.current.createProject({
         project: fakeProject,
         files: pendingCreate.files,
-        location: { kind: 'workspace', workspaceId: 'wsp_exact' },
+        location: { kind: 'workspace', workspaceId: testWorkspaceId('exact') },
       }),
-    ).rejects.toMatchObject({ code: 'unsupported', workspaceId: 'wsp_exact' });
+    ).rejects.toMatchObject({ code: 'unsupported', workspaceId: testWorkspaceId('exact') });
     expect(mockPrepareProjectCreation).not.toHaveBeenCalled();
     expect(mockGetHomeStorageBackend).not.toHaveBeenCalled();
     expect(mockSetProjectCreationLocation).not.toHaveBeenCalled();
@@ -5137,9 +5146,9 @@ describe('useProjectManager.createProject', () => {
 
   it('persists the location whose concurrent creation completes last', async () => {
     mockIsFileSystemAccessSupported = true;
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_race' }]);
+    mockListWorkspaces.mockResolvedValue([{ workspaceId: testWorkspaceId('race') }]);
     mockGetWorkspace.mockResolvedValue({
-      workspace: { workspaceId: 'wsp_race', name: 'Race', slug: 'race' },
+      workspace: { workspaceId: testWorkspaceId('race'), name: 'Race', slug: 'race' },
       handle: { kind: 'directory', name: 'Race' },
     });
     /* Each creation journals its own minted key, which its commit must register (W7). */
@@ -5175,7 +5184,7 @@ describe('useProjectManager.createProject', () => {
     const diskCreation = result.current.createProject({
       project: fakeProject,
       files: pendingCreate.files,
-      location: { kind: 'workspace', workspaceId: 'wsp_race' },
+      location: { kind: 'workspace', workspaceId: testWorkspaceId('race') },
     });
     await vi.waitFor(() => {
       expect(mockCommitPendingProjectDirectory).toHaveBeenCalledTimes(2);
@@ -5187,7 +5196,7 @@ describe('useProjectManager.createProject', () => {
     await homeCreation;
 
     expect(mockSetProjectCreationLocation.mock.calls).toEqual([
-      [{ kind: 'workspace', workspaceId: 'wsp_race' }],
+      [{ kind: 'workspace', workspaceId: testWorkspaceId('race') }],
       [{ kind: 'home' }],
     ]);
   });
@@ -5195,16 +5204,16 @@ describe('useProjectManager.createProject', () => {
   it('persists the resolved webaccess workspace identity in the pending operation', async () => {
     mockIsFileSystemAccessSupported = true;
     const handle = { kind: 'directory', name: 'Workspace' };
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_default' }]);
+    mockListWorkspaces.mockResolvedValue([{ workspaceId: testWorkspaceId('default') }]);
     mockGetWorkspace.mockResolvedValue({
-      workspace: { workspaceId: 'wsp_default', name: 'Workspace', slug: 'workspace' },
+      workspace: { workspaceId: testWorkspaceId('default'), name: 'Workspace', slug: 'workspace' },
       handle,
     });
 
     const webaccessPending: Extract<PendingProjectOperation, { kind: 'create'; backend: 'webaccess' }> = {
       ...pendingCreate,
       backend: 'webaccess',
-      workspaceId: 'wsp_default',
+      workspaceId: testWorkspaceId('default'),
     };
     mockPrepareProjectCreation.mockResolvedValueOnce(webaccessPending);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
@@ -5217,24 +5226,24 @@ describe('useProjectManager.createProject', () => {
           assets: { main: { entryPath: 'main.ts' } },
         },
         files: {},
-        location: { kind: 'workspace', workspaceId: 'wsp_default' },
+        location: { kind: 'workspace', workspaceId: testWorkspaceId('default') },
       }),
     );
 
     const prepared = mockPrepareProjectCreation.mock.calls.at(-1)?.[0];
     expect(prepared?.storage).toMatchObject({
       backend: 'webaccess',
-      workspaceId: 'wsp_default',
+      workspaceId: testWorkspaceId('default'),
     });
     expect(mockSetProjectCreationLocation).toHaveBeenCalledWith({
       kind: 'workspace',
-      workspaceId: 'wsp_default',
+      workspaceId: testWorkspaceId('default'),
     });
   });
 
   it('refuses creation in a revoked native workspace before writing any files', async () => {
     mockGetWorkspaceMetadata.mockResolvedValue({
-      workspaceId: 'wsp_node',
+      workspaceId: testWorkspaceId('node'),
       name: 'Workshop',
       slug: 'workshop',
       path: nodeWorkspacePath,
@@ -5246,7 +5255,7 @@ describe('useProjectManager.createProject', () => {
         result.current.createProject({
           project: { name: fakeProject.name, description: '', tags: [], assets: { main: { entryPath: 'main.ts' } } },
           files: {},
-          location: { kind: 'workspace', workspaceId: 'wsp_node' },
+          location: { kind: 'workspace', workspaceId: testWorkspaceId('node') },
         }),
       ).rejects.toMatchObject({ code: 'disconnected' });
     });
@@ -5258,10 +5267,10 @@ describe('useProjectManager.createProject', () => {
     mockIsFileSystemAccessSupported = true;
     mockPickerBackend = 'node';
     mockListWorkspaces.mockResolvedValue([
-      { workspaceId: 'wsp_node', name: 'Workshop', slug: 'workshop', path: nodeWorkspacePath },
+      { workspaceId: testWorkspaceId('node'), name: 'Workshop', slug: 'workshop', path: nodeWorkspacePath },
     ]);
     mockGetWorkspaceMetadata.mockResolvedValue({
-      workspaceId: 'wsp_node',
+      workspaceId: testWorkspaceId('node'),
       name: 'Workshop',
       slug: 'workshop',
       lastConnectedAt: 1,
@@ -5283,7 +5292,7 @@ describe('useProjectManager.createProject', () => {
           assets: { main: { entryPath: 'main.ts' } },
         },
         files: {},
-        location: { kind: 'workspace', workspaceId: 'wsp_node' },
+        location: { kind: 'workspace', workspaceId: testWorkspaceId('node') },
       }),
     );
 
@@ -5765,7 +5774,11 @@ describe('useProjectManager.createProject', () => {
         ...twoCopies,
         roots: [
           ...twoCopies.roots,
-          { status: 'inaccessible', root: { backend: 'webaccess', workspaceId: 'wsp_gone' }, reason: 'revoked' },
+          {
+            status: 'inaccessible',
+            root: { backend: 'webaccess', workspaceId: testWorkspaceId('gone') },
+            reason: 'revoked',
+          },
         ],
       } as ProjectDiscoveryResult);
       /* The precheck reads the current pass (FW1): the pass that saw the root go is the one it reads. */
@@ -5785,7 +5798,11 @@ describe('useProjectManager.createProject', () => {
         ...twoCopies,
         roots: [
           ...twoCopies.roots,
-          { status: 'inaccessible', root: { backend: 'webaccess', workspaceId: 'wsp_gone' }, reason: 'revoked' },
+          {
+            status: 'inaccessible',
+            root: { backend: 'webaccess', workspaceId: testWorkspaceId('gone') },
+            reason: 'revoked',
+          },
         ],
       } as ProjectDiscoveryResult);
       await act(async () => result.current.getProjectListing());
@@ -6074,10 +6091,10 @@ describe('useProjectManager.createProject', () => {
     const deadWorkspaceOperation: PendingProjectOperation = {
       ...pendingCreate,
       backend: 'webaccess',
-      workspaceId: 'wsp_dead',
+      workspaceId: testWorkspaceId('dead'),
     };
     mockGetPendingProjectOperations.mockResolvedValue([deadWorkspaceOperation]);
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_dead' }]);
+    mockListWorkspaces.mockResolvedValue([{ workspaceId: testWorkspaceId('dead') }]);
     mockGetWorkspace.mockResolvedValue(undefined);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     await result.current.getProjectListing();
@@ -6090,7 +6107,7 @@ describe('useProjectManager.createProject', () => {
 
     // Re-picking the marked folder resurrects the same workspace id.
     mockGetWorkspace.mockResolvedValue({
-      workspace: { workspaceId: 'wsp_dead', name: 'Workspace' },
+      workspace: { workspaceId: testWorkspaceId('dead'), name: 'Workspace' },
       handle: { kind: 'directory', name: 'tau-workspace' },
     });
     await act(async () => {
@@ -6176,27 +6193,27 @@ describe('useProjectManager.createProject', () => {
 
   it('distinguishes a disconnected workspace from having none at all', async () => {
     mockIsFileSystemAccessSupported = true;
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_stale' }]);
+    mockListWorkspaces.mockResolvedValue([{ workspaceId: testWorkspaceId('stale') }]);
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
     const create = async () =>
       result.current.createProject({
         project: { name: fakeProject.name, description: '', tags: [], assets: { main: { entryPath: 'main.ts' } } },
         files: {},
-        location: { kind: 'workspace', workspaceId: 'wsp_stale' },
+        location: { kind: 'workspace', workspaceId: testWorkspaceId('stale') },
       });
 
-    await expect(create()).rejects.toMatchObject({ code: 'disconnected', workspaceId: 'wsp_stale' });
+    await expect(create()).rejects.toMatchObject({ code: 'disconnected', workspaceId: testWorkspaceId('stale') });
 
     mockListWorkspaces.mockResolvedValue([]);
-    await expect(create()).rejects.toMatchObject({ code: 'missing', workspaceId: 'wsp_stale' });
+    await expect(create()).rejects.toMatchObject({ code: 'missing', workspaceId: testWorkspaceId('stale') });
 
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_stale' }]);
+    mockListWorkspaces.mockResolvedValue([{ workspaceId: testWorkspaceId('stale') }]);
     mockGetWorkspace.mockResolvedValue({
-      workspace: { workspaceId: 'wsp_stale', name: 'Stale', slug: 'stale' },
+      workspace: { workspaceId: testWorkspaceId('stale'), name: 'Stale', slug: 'stale' },
       handle: { kind: 'directory', name: 'Stale' },
     });
     mockCheckHandlePermission.mockResolvedValueOnce('prompt');
-    await expect(create()).rejects.toMatchObject({ code: 'permission', workspaceId: 'wsp_stale' });
+    await expect(create()).rejects.toMatchObject({ code: 'permission', workspaceId: testWorkspaceId('stale') });
   });
 
   it('uses committed chat recency for project activity and refetches the chat queries, not the listing', async () => {

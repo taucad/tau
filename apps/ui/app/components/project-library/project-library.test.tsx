@@ -29,6 +29,7 @@ import type {
   WorkspaceBindingRepairGroup,
 } from '@taucad/project-library/runtime/project-library-storage';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const listedCloudProject = projectIdSchema.parse('proj_cloud1000000000000000');
 const recoveryProject = projectIdSchema.parse('proj_recovery0000000000000');
@@ -111,7 +112,7 @@ const { mockDiscardRecovery, mockRepairWorkspaceBindings, mockCancelled, mockDis
     mockDismissCancelledDelete: vi.fn(),
     mockRepairWorkspaceBindings: vi.fn(async () => ({
       repairedProjectCount: 47,
-      removedWorkspaceIds: ['wsp_previous'],
+      removedWorkspaceIds: [testWorkspaceId('previous')],
       skipped: [],
     })),
   }),
@@ -809,9 +810,9 @@ describe('ProjectLibrary', () => {
     const locator = (name: string) =>
       ({
         backend: 'webaccess',
-        storageRootKey: 'webaccess:wsp_alpha',
+        storageRootKey: `webaccess:${testWorkspaceId('alpha')}`,
         relativeDirectory: `/${name}`,
-        workspaceId: 'wsp_alpha',
+        workspaceId: testWorkspaceId('alpha'),
       }) as const;
     mockUseProjectsResult = {
       ...createUseProjectsResult(),
@@ -864,9 +865,9 @@ describe('ProjectLibrary', () => {
   it('groups eligible historical bindings behind an explicit metadata-only repair confirmation', async () => {
     const locator = {
       backend: 'webaccess',
-      storageRootKey: 'webaccess:wsp_canonical',
+      storageRootKey: `webaccess:${testWorkspaceId('canonical')}`,
       relativeDirectory: 'blocked',
-      workspaceId: 'wsp_canonical',
+      workspaceId: testWorkspaceId('canonical'),
     } as const;
     mockUseProjectsResult = {
       ...createUseProjectsResult(),
@@ -886,7 +887,9 @@ describe('ProjectLibrary', () => {
           locator,
         },
       ],
-      workspaceBindingRepairs: [{ canonicalWorkspaceId: 'wsp_canonical', workspaceName: 'Workshop', projectCount: 47 }],
+      workspaceBindingRepairs: [
+        { canonicalWorkspaceId: testWorkspaceId('canonical'), workspaceName: 'Workshop', projectCount: 47 },
+      ],
     };
 
     render(
@@ -904,7 +907,7 @@ describe('ProjectLibrary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Repair 47 projects' }));
 
     await waitFor(() => {
-      expect(mockRepairWorkspaceBindings).toHaveBeenCalledExactlyOnceWith('wsp_canonical');
+      expect(mockRepairWorkspaceBindings).toHaveBeenCalledExactlyOnceWith(testWorkspaceId('canonical'));
     });
     expect(mockToastSuccess).toHaveBeenCalledWith('Repaired 47 project links');
   });
@@ -1223,9 +1226,9 @@ describe('ProjectLibrary', () => {
         name: 'Relief',
         locator: {
           backend: 'webaccess',
-          storageRootKey: 'webaccess:wsp_alpha',
+          storageRootKey: `webaccess:${testWorkspaceId('alpha')}`,
           relativeDirectory: 'relief-copy',
-          workspaceId: 'wsp_alpha',
+          workspaceId: testWorkspaceId('alpha'),
         },
       }),
       slugs: { workspaceSlug: 'alpha', projectSlug: 'relief-copy' },
@@ -1378,7 +1381,7 @@ describe('ProjectLibrary', () => {
       mockUseProjectsResult = {
         ...createUseProjectsResult(),
         workspaceBindingRepairs: [
-          { canonicalWorkspaceId: 'wsp_canonical', workspaceName: 'Workshop', projectCount: 47 },
+          { canonicalWorkspaceId: testWorkspaceId('canonical'), workspaceName: 'Workshop', projectCount: 47 },
         ],
       };
     };
@@ -1744,7 +1747,7 @@ describe('ProjectLibrary', () => {
       expect(dialog.getByRole('status')).toHaveTextContent('Repairing project links…');
       const settledAt = dialogRenders.length;
       await settle(repair.promise, () => {
-        repair.resolve({ repairedProjectCount: 47, removedWorkspaceIds: ['wsp_previous'], skipped: [] });
+        repair.resolve({ repairedProjectCount: 47, removedWorkspaceIds: [testWorkspaceId('previous')], skipped: [] });
       });
 
       await waitFor(() => {
@@ -1893,9 +1896,9 @@ describe('ProjectLibrary', () => {
           status: 'invalid',
           locator: {
             backend: 'webaccess',
-            storageRootKey: 'webaccess:wsp_alpha',
+            storageRootKey: `webaccess:${testWorkspaceId('alpha')}`,
             relativeDirectory: 'from-the-future',
-            workspaceId: 'wsp_alpha',
+            workspaceId: testWorkspaceId('alpha'),
           },
           issue: {
             code: 'manifest-unknown-schema',

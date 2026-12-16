@@ -37,6 +37,7 @@ import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 /* Route keys for the providers' working copies, by readable seeds. */
 const keyP = routeKeyFixture('p');
@@ -1283,18 +1284,18 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
       origin: 'discovered',
       recordDevices: { current: ['device-a'], retired: [] },
       backend: 'webaccess',
-      workspaceId: 'wsp_prev',
+      workspaceId: testWorkspaceId('prev'),
       providerBasePath: '/proj-bind',
     });
     const { result } = renderProvider(workingCopyIdSchema.parse('wc_bindcopy0000000000000'));
-    setDiscoveredProject('proj-bind', 'wsp_target');
+    setDiscoveredProject('proj-bind', testWorkspaceId('target'));
 
     await vi.waitFor(() => {
-      expect(result.current.activeWorkspaceId).toBe('wsp_prev');
+      expect(result.current.activeWorkspaceId).toBe(testWorkspaceId('prev'));
     });
 
     await act(async () => {
-      await result.current.bindProjectToWorkspace('wsp_target');
+      await result.current.bindProjectToWorkspace(testWorkspaceId('target'));
     });
 
     expect(mockSetProjectFileSystemConfig).toHaveBeenCalledExactlyOnceWith({
@@ -1303,7 +1304,7 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
       origin: 'discovered',
       recordDevices: { current: ['device-a'], retired: [] },
       backend: 'webaccess',
-      workspaceId: 'wsp_target',
+      workspaceId: testWorkspaceId('target'),
       providerBasePath: '/proj-bind',
     });
     // The IDB write completes before the event reaches the actor — call
@@ -1316,11 +1317,11 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
     mockGetProjectFileSystemConfig.mockImplementation(async () => ({
       projectId: 'proj-reload',
       backend: 'webaccess',
-      workspaceId: 'wsp_initial',
+      workspaceId: testWorkspaceId('initial'),
     }));
 
     const { result } = renderProvider(routeKeyFixture('proj-reload'));
-    setDiscoveredProject('proj-reload', 'wsp_next');
+    setDiscoveredProject('proj-reload', testWorkspaceId('next'));
 
     await vi.waitFor(() => {
       expect(mockGetProjectFileSystemConfig).toHaveBeenCalled();
@@ -1330,11 +1331,11 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
     mockGetProjectFileSystemConfig.mockImplementation(async () => ({
       projectId: 'proj-reload',
       backend: 'webaccess',
-      workspaceId: 'wsp_next',
+      workspaceId: testWorkspaceId('next'),
     }));
 
     await act(async () => {
-      await result.current.bindProjectToWorkspace('wsp_next');
+      await result.current.bindProjectToWorkspace(testWorkspaceId('next'));
     });
 
     // After dispatch, the actor's `initializeServicesActor` re-runs and
@@ -1349,24 +1350,24 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
     mockGetProjectFileSystemConfig.mockResolvedValue({
       projectId: 'proj-tele',
       backend: 'webaccess',
-      workspaceId: 'wsp_prev',
+      workspaceId: testWorkspaceId('prev'),
     });
 
     const { result } = renderProvider(routeKeyFixture('proj-tele'));
-    setDiscoveredProject('proj-tele', 'wsp_new');
+    setDiscoveredProject('proj-tele', testWorkspaceId('new'));
 
     // Wait for the initial init so `activeWorkspaceId` is populated.
     await vi.waitFor(() => {
-      expect(result.current.activeWorkspaceId).toBe('wsp_prev');
+      expect(result.current.activeWorkspaceId).toBe(testWorkspaceId('prev'));
     });
 
     await act(async () => {
-      await result.current.bindProjectToWorkspace('wsp_new');
+      await result.current.bindProjectToWorkspace(testWorkspaceId('new'));
     });
 
     expect(workspaceTelemetryMock.workspaceSwap).toHaveBeenCalledExactlyOnceWith({
-      previousWorkspaceId: 'wsp_prev',
-      nextWorkspaceId: 'wsp_new',
+      previousWorkspaceId: testWorkspaceId('prev'),
+      nextWorkspaceId: testWorkspaceId('new'),
     });
   });
 
@@ -1381,7 +1382,7 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
         projectId: 'proj-copied',
         origin: 'migrated',
         backend: 'webaccess',
-        workspaceId: 'wsp_prev',
+        workspaceId: testWorkspaceId('prev'),
         providerBasePath: '/proj-copied',
       });
       const { result } = renderProvider(routeKeyFixture('proj-copied'));
@@ -1396,8 +1397,8 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
         entries: [
           entryAt({
             backend: 'webaccess',
-            workspaceId: 'wsp_target',
-            storageRootKey: 'webaccess:wsp_target',
+            workspaceId: testWorkspaceId('target'),
+            storageRootKey: `webaccess:${testWorkspaceId('target')}`,
             relativeDirectory: '/proj-copied',
           }),
           entryAt({ backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: '/proj-copied-elsewhere' }),
@@ -1405,10 +1406,10 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
       });
 
       await vi.waitFor(() => {
-        expect(result.current.activeWorkspaceId).toBe('wsp_prev');
+        expect(result.current.activeWorkspaceId).toBe(testWorkspaceId('prev'));
       });
 
-      await expect(result.current.bindProjectToWorkspace('wsp_target')).rejects.toThrow(
+      await expect(result.current.bindProjectToWorkspace(testWorkspaceId('target'))).rejects.toThrow(
         /exactly one valid manifest for project wc_projcopied/u,
       );
       expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
@@ -1417,12 +1418,12 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
 
   it('should refuse a route with no working-copy row on this device', async () => {
     const { result } = renderProvider(routeKeyFixture('proj-unknown'));
-    setDiscoveredProject('proj-unknown', 'wsp_target');
+    setDiscoveredProject('proj-unknown', testWorkspaceId('target'));
     await vi.waitFor(() => {
       expect(result.current.contentService).toBeDefined();
     });
 
-    await expect(result.current.bindProjectToWorkspace('wsp_target')).rejects.toThrow(
+    await expect(result.current.bindProjectToWorkspace(testWorkspaceId('target'))).rejects.toThrow(
       /no working copy on this device/u,
     );
     expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
@@ -1431,7 +1432,9 @@ describe('FileManagerProvider — bindProjectToWorkspace', () => {
   it('should reject when called without a project scope', async () => {
     const { result } = renderProvider(undefined);
 
-    await expect(result.current.bindProjectToWorkspace('wsp_any')).rejects.toThrow(/requires a project scope/);
+    await expect(result.current.bindProjectToWorkspace(testWorkspaceId('any'))).rejects.toThrow(
+      /requires a project scope/,
+    );
     expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
   });
 });
@@ -1806,9 +1809,9 @@ describe('FileManagerProvider — client + workspace facades', () => {
     });
 
     await act(async () => {
-      await result.current.workspace.disposeStorageRoot('webaccess:wsp_x');
+      await result.current.workspace.disposeStorageRoot(`webaccess:${testWorkspaceId('x')}`);
     });
-    expect(mockInvalidateStandaloneProvider).toHaveBeenCalledExactlyOnceWith('webaccess:wsp_x');
+    expect(mockInvalidateStandaloneProvider).toHaveBeenCalledExactlyOnceWith(`webaccess:${testWorkspaceId('x')}`);
   });
 
   it('synchronizes the initiating tab after replacing, disconnecting, or restoring a workspace handle', async () => {
@@ -1816,16 +1819,16 @@ describe('FileManagerProvider — client + workspace facades', () => {
     const handle = mock<FileSystemDirectoryHandle>();
 
     await act(async () => {
-      await result.current.workspace.replaceWorkspaceHandle('wsp_x', handle);
+      await result.current.workspace.replaceWorkspaceHandle(testWorkspaceId('x'), handle);
     });
-    expect(handleStoreTestState.updateWorkspaceHandle).toHaveBeenCalledExactlyOnceWith('wsp_x', handle);
-    expect(mockInvalidateStandaloneProvider).toHaveBeenCalledExactlyOnceWith('webaccess:wsp_x');
+    expect(handleStoreTestState.updateWorkspaceHandle).toHaveBeenCalledExactlyOnceWith(testWorkspaceId('x'), handle);
+    expect(mockInvalidateStandaloneProvider).toHaveBeenCalledExactlyOnceWith(`webaccess:${testWorkspaceId('x')}`);
     expect(mockConfigureProjectRoots).toHaveBeenCalledWith(await mockGetProjectRootConfigs());
 
     vi.clearAllMocks();
     handleStoreTestState.disconnectWorkspace.mockResolvedValue({
       workspace: {
-        workspaceId: 'wsp_x',
+        workspaceId: testWorkspaceId('x'),
         name: 'Workspace',
         slug: 'workspace',
         lastConnectedAt: 1,
@@ -1833,19 +1836,19 @@ describe('FileManagerProvider — client + workspace facades', () => {
       handle,
     });
     await act(async () => {
-      await result.current.workspace.disconnectWorkspace('wsp_x');
+      await result.current.workspace.disconnectWorkspace(testWorkspaceId('x'));
     });
-    expect(handleStoreTestState.disconnectWorkspace).toHaveBeenCalledExactlyOnceWith('wsp_x');
-    expect(mockInvalidateStandaloneProvider).toHaveBeenCalledExactlyOnceWith('webaccess:wsp_x');
+    expect(handleStoreTestState.disconnectWorkspace).toHaveBeenCalledExactlyOnceWith(testWorkspaceId('x'));
+    expect(mockInvalidateStandaloneProvider).toHaveBeenCalledExactlyOnceWith(`webaccess:${testWorkspaceId('x')}`);
     expect(mockConfigureProjectRoots).toHaveBeenCalledWith(await mockGetProjectRootConfigs());
 
     vi.clearAllMocks();
     handleStoreTestState.restoreWorkspaceHandle.mockResolvedValue(true);
     await act(async () => {
-      await result.current.workspace.restoreWorkspaceHandle('wsp_x', handle);
+      await result.current.workspace.restoreWorkspaceHandle(testWorkspaceId('x'), handle);
     });
-    expect(handleStoreTestState.restoreWorkspaceHandle).toHaveBeenCalledExactlyOnceWith('wsp_x', handle);
-    expect(mockInvalidateStandaloneProvider).toHaveBeenCalledExactlyOnceWith('webaccess:wsp_x');
+    expect(handleStoreTestState.restoreWorkspaceHandle).toHaveBeenCalledExactlyOnceWith(testWorkspaceId('x'), handle);
+    expect(mockInvalidateStandaloneProvider).toHaveBeenCalledExactlyOnceWith(`webaccess:${testWorkspaceId('x')}`);
     expect(mockConfigureProjectRoots).toHaveBeenCalledWith(await mockGetProjectRootConfigs());
   });
 
@@ -2178,7 +2181,7 @@ describe('FileManagerProvider — client + workspace facades', () => {
       roots: [
         {
           backend: 'webaccess',
-          workspaceId: 'wsp_late',
+          workspaceId: testWorkspaceId('late'),
           directoryHandle: mock<FileSystemDirectoryHandle>(),
         },
       ],

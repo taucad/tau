@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RootStatus } from '@taucad/filesystem';
 import type { Workspace } from '@taucad/files-ui/filesystem/handle-store';
 import { UnavailableFoldersNotice } from '#components/filesystem/unavailable-folders-notice.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const state = vi.hoisted(() => ({
   rootStatuses: [] as RootStatus[],
@@ -25,7 +26,7 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', () => ({
 }));
 
 const nodeWorkspace = (name: string): Workspace => ({
-  workspaceId: `wsp_${name.toLowerCase()}`,
+  workspaceId: testWorkspaceId(name),
   name,
   slug: name.toLowerCase(),
   lastConnectedAt: 1,

@@ -1,3 +1,4 @@
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import { ENV } from '#environment.config.js';
 import { createCallbackLogic, setup, types } from 'xstate';
 import type { EnqueueObject, EventObject, SystemRegistry } from 'xstate';
@@ -216,7 +217,7 @@ type FileManagerContext = {
    * surfaced to UI consumers (chat details, recovery overlay). See
    * `docs/policy/filesystem-authority-policy.md` Rule 11.
    */
-  activeWorkspaceId: string | undefined;
+  activeWorkspaceId: WorkspaceId | undefined;
   /**
    * Human label for `activeWorkspaceId`, derived from the workspace
    * store at init time so consumers read it straight from the FM
@@ -344,7 +345,7 @@ type WorkerConnectedEvent = {
 type WorkerInitializedEvent = {
   type: 'workerInitialized';
   configuredBackend: FileSystemBackend;
-  activeWorkspaceId: string | undefined;
+  activeWorkspaceId: WorkspaceId | undefined;
   activeWorkspaceName: string | undefined;
   contentService: FileContentService;
   treeService: FileTreeService;
@@ -362,7 +363,7 @@ type WorkerInitializedEvent = {
 type WebAccessUnavailableEvent = {
   type: 'webAccessUnavailable';
   reason: WorkspaceUnavailableReason;
-  activeWorkspaceId: string | undefined;
+  activeWorkspaceId: WorkspaceId | undefined;
   activeWorkspaceName: string | undefined;
 };
 
@@ -709,7 +710,7 @@ const initializeServicesActor = fromSafeAsync<
     backend = projectConfig?.backend ?? 'indexeddb';
   }
 
-  let activeWorkspaceId: string | undefined;
+  let activeWorkspaceId: WorkspaceId | undefined;
   let activeWorkspaceName: string | undefined;
 
   if (backend === 'webaccess') {

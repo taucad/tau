@@ -17,6 +17,7 @@ import type {
   PendingProjectStorage,
 } from '@taucad/project-library/types/pending-project-operation.types';
 import { testOperationId } from '@taucad/project-library/types/operation-id.fixture';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const sourceProject: Project = createProjectFixture({
   id: 'proj_bbbbbbbbbbbbbbbbbbbbb',
@@ -398,15 +399,18 @@ describe('useProjectManager.duplicateProject', () => {
     mockGetProjectFileSystemConfig.mockResolvedValue({
       projectId: sourceProject.id,
       backend: 'webaccess',
-      workspaceId: 'wsp_alpha',
+      workspaceId: testWorkspaceId('alpha'),
       providerBasePath: '/source',
     });
-    mockGetWorkspace.mockResolvedValue({ workspace: { workspaceId: 'wsp_alpha', name: 'Workspace' }, handle });
-    mockListWorkspaces.mockResolvedValue([{ workspaceId: 'wsp_alpha' }]);
+    mockGetWorkspace.mockResolvedValue({
+      workspace: { workspaceId: testWorkspaceId('alpha'), name: 'Workspace' },
+      handle,
+    });
+    mockListWorkspaces.mockResolvedValue([{ workspaceId: testWorkspaceId('alpha') }]);
     mockDuplicate.mockResolvedValueOnce({
       ...pendingDuplicate,
       backend: 'webaccess',
-      workspaceId: 'wsp_alpha',
+      workspaceId: testWorkspaceId('alpha'),
     });
 
     const { result } = renderHook(() => useProjectManager(), { wrapper: createWrapper() });
@@ -417,7 +421,7 @@ describe('useProjectManager.duplicateProject', () => {
     expect(duplicateInput?.files).toEqual({ 'main.ts': { content: new Uint8Array([1]) } });
     expect(duplicateInput?.storage).toMatchObject({
       backend: 'webaccess',
-      workspaceId: 'wsp_alpha',
+      workspaceId: testWorkspaceId('alpha'),
     });
     expect(mockPinHomeStorageBackend).not.toHaveBeenCalled();
     expect(mockRequestHomeStoragePersistence).not.toHaveBeenCalled();

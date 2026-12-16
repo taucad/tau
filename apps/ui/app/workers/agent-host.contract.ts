@@ -9,6 +9,7 @@ import type {
   WireProtocolSchemas,
 } from '@taucad/agent-host';
 import type { AgentHostId } from '@taucad/project-core/agent-host-id';
+import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
 import { generatePrefixedId, idPrefix, idSchema, prefixedIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
 import { jsonValueSchema, userProviderMessageSchema } from '@taucad/agent-host';
@@ -382,7 +383,7 @@ const projectStorageSchema = z.discriminatedUnion('backend', [
   z.strictObject({
     projectId: nonEmptyString,
     backend: z.literal('webaccess'),
-    workspaceId: nonEmptyString,
+    workspaceId: workspaceIdSchema,
     providerBasePath: nonEmptyString,
   }),
 ]);

@@ -12,6 +12,7 @@ import { WorkerChangeChannel } from '@taucad/fs-client/worker-change-channel';
 import { fileManagerMachine } from '#machines/file-manager.machine.js';
 import { rootHash } from '#lib/file-service-reports.js';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 /** A route at its project id's migrated key, as every route is until working copies are minted (project identity W2). */
 const routeKeysFor = (projectId: string) => {
@@ -733,7 +734,7 @@ describe('fileManagerMachine', () => {
       roots: [
         {
           backend: 'webaccess',
-          workspaceId: 'wsp_external',
+          workspaceId: testWorkspaceId('external'),
           directoryHandle,
         },
       ],
@@ -1187,10 +1188,10 @@ describe('fileManagerMachine', () => {
       mockGetProjectFileSystemConfig.mockResolvedValue({
         projectId: 'proj-1',
         backend: 'webaccess',
-        workspaceId: 'wsp_bound',
+        workspaceId: testWorkspaceId('bound'),
       });
       mockGetWorkspace.mockResolvedValue({
-        workspace: { workspaceId: 'wsp_bound', name: 'Bound Workspace' },
+        workspace: { workspaceId: testWorkspaceId('bound'), name: 'Bound Workspace' },
         handle: makeHandle('Bound'),
       });
       mockCheckHandlePermission.mockResolvedValue('granted');
@@ -1208,10 +1209,10 @@ describe('fileManagerMachine', () => {
         expect(actor.getSnapshot().value).toBe('ready');
       });
 
-      expect(mockGetWorkspace).toHaveBeenCalledWith('wsp_bound');
+      expect(mockGetWorkspace).toHaveBeenCalledWith(testWorkspaceId('bound'));
       expect(mockMount).not.toHaveBeenCalled();
       const snapshot = actor.getSnapshot();
-      expect(snapshot.context.activeWorkspaceId).toBe('wsp_bound');
+      expect(snapshot.context.activeWorkspaceId).toBe(testWorkspaceId('bound'));
       expect(snapshot.context.activeWorkspaceName).toBe('Bound Workspace');
       expect(snapshot.context.unavailableReason).toBeUndefined();
       actor.stop();
@@ -1224,12 +1225,12 @@ describe('fileManagerMachine', () => {
       mockGetProjectFileSystemConfig.mockResolvedValue({
         projectId: 'proj-pinned',
         backend: 'webaccess',
-        workspaceId: 'wsp_pinned',
+        workspaceId: testWorkspaceId('pinned'),
       });
       mockGetWorkspace.mockImplementation(async (id: string) => {
-        if (id === 'wsp_pinned') {
+        if (id === testWorkspaceId('pinned')) {
           return {
-            workspace: { workspaceId: 'wsp_pinned', name: 'Pinned' },
+            workspace: { workspaceId: testWorkspaceId('pinned'), name: 'Pinned' },
             handle: makeHandle('Pinned'),
           };
         }
@@ -1250,7 +1251,7 @@ describe('fileManagerMachine', () => {
         expect(actor.getSnapshot().value).toBe('ready');
       });
 
-      expect(mockGetWorkspace).toHaveBeenCalledWith('wsp_pinned');
+      expect(mockGetWorkspace).toHaveBeenCalledWith(testWorkspaceId('pinned'));
       expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
       actor.stop();
     });
@@ -1283,7 +1284,7 @@ describe('fileManagerMachine', () => {
       mockGetProjectFileSystemConfig.mockResolvedValue({
         projectId: 'proj-gone',
         backend: 'webaccess',
-        workspaceId: 'wsp_gone',
+        workspaceId: testWorkspaceId('gone'),
       });
       mockGetWorkspace.mockResolvedValue(undefined);
 
@@ -1302,7 +1303,7 @@ describe('fileManagerMachine', () => {
 
       const snapshot = actor.getSnapshot();
       expect(snapshot.context.unavailableReason).toBe('missing');
-      expect(snapshot.context.activeWorkspaceId).toBe('wsp_gone');
+      expect(snapshot.context.activeWorkspaceId).toBe(testWorkspaceId('gone'));
       expect(mockMount).not.toHaveBeenCalled();
       actor.stop();
     });
@@ -1311,11 +1312,11 @@ describe('fileManagerMachine', () => {
       mockGetProjectFileSystemConfig.mockResolvedValue({
         projectId: 'proj-disconnected',
         backend: 'webaccess',
-        workspaceId: 'wsp_disconnected',
+        workspaceId: testWorkspaceId('disconnected'),
       });
       mockGetWorkspace.mockResolvedValue(undefined);
       mockGetWorkspaceMetadata.mockResolvedValue({
-        workspaceId: 'wsp_disconnected',
+        workspaceId: testWorkspaceId('disconnected'),
         name: 'Disconnected Workspace',
         lastConnectedAt: 1,
         slug: 'disconnected-workspace',
@@ -1336,7 +1337,7 @@ describe('fileManagerMachine', () => {
 
       const snapshot = actor.getSnapshot();
       expect(snapshot.context.unavailableReason).toBe('disconnected');
-      expect(snapshot.context.activeWorkspaceId).toBe('wsp_disconnected');
+      expect(snapshot.context.activeWorkspaceId).toBe(testWorkspaceId('disconnected'));
       expect(snapshot.context.activeWorkspaceName).toBe('Disconnected Workspace');
       expect(mockMount).not.toHaveBeenCalled();
       actor.stop();
@@ -1346,10 +1347,10 @@ describe('fileManagerMachine', () => {
       mockGetProjectFileSystemConfig.mockResolvedValue({
         projectId: 'proj-revoked',
         backend: 'webaccess',
-        workspaceId: 'wsp_revoked',
+        workspaceId: testWorkspaceId('revoked'),
       });
       mockGetWorkspace.mockResolvedValue({
-        workspace: { workspaceId: 'wsp_revoked', name: 'Revoked Workspace' },
+        workspace: { workspaceId: testWorkspaceId('revoked'), name: 'Revoked Workspace' },
         handle: makeHandle('Revoked'),
       });
       mockCheckHandlePermission.mockResolvedValue('prompt');
@@ -1369,7 +1370,7 @@ describe('fileManagerMachine', () => {
 
       const snapshot = actor.getSnapshot();
       expect(snapshot.context.unavailableReason).toBe('permission');
-      expect(snapshot.context.activeWorkspaceId).toBe('wsp_revoked');
+      expect(snapshot.context.activeWorkspaceId).toBe(testWorkspaceId('revoked'));
       expect(snapshot.context.activeWorkspaceName).toBe('Revoked Workspace');
       expect(mockMount).not.toHaveBeenCalled();
       actor.stop();
@@ -1383,7 +1384,7 @@ describe('fileManagerMachine', () => {
       mockGetProjectFileSystemConfig.mockResolvedValue({
         projectId: 'proj-recover',
         backend: 'webaccess',
-        workspaceId: 'wsp_initial',
+        workspaceId: testWorkspaceId('initial'),
       });
       mockGetWorkspace.mockResolvedValue(undefined);
       mockCheckHandlePermission.mockResolvedValue('granted');
@@ -1407,10 +1408,10 @@ describe('fileManagerMachine', () => {
       mockGetProjectFileSystemConfig.mockResolvedValue({
         projectId: 'proj-recover',
         backend: 'webaccess',
-        workspaceId: 'wsp_recovered',
+        workspaceId: testWorkspaceId('recovered'),
       });
       mockGetWorkspace.mockResolvedValue({
-        workspace: { workspaceId: 'wsp_recovered', name: 'Recovered Workspace' },
+        workspace: { workspaceId: testWorkspaceId('recovered'), name: 'Recovered Workspace' },
         handle: makeHandle('Recovered'),
       });
 
@@ -1421,7 +1422,7 @@ describe('fileManagerMachine', () => {
       });
 
       const snapshot = actor.getSnapshot();
-      expect(snapshot.context.activeWorkspaceId).toBe('wsp_recovered');
+      expect(snapshot.context.activeWorkspaceId).toBe(testWorkspaceId('recovered'));
       expect(snapshot.context.activeWorkspaceName).toBe('Recovered Workspace');
       expect(snapshot.context.unavailableReason).toBeUndefined();
       expect(mockSetProjectFileSystemConfig).not.toHaveBeenCalled();
@@ -1439,9 +1440,9 @@ describe('fileManagerMachine', () => {
         backend: 'indexeddb',
       }));
       mockGetWorkspace.mockImplementation(async (id: string) => {
-        if (id === 'wsp_B') {
+        if (id === testWorkspaceId('B')) {
           return {
-            workspace: { workspaceId: 'wsp_B', name: 'B Workspace' },
+            workspace: { workspaceId: testWorkspaceId('B'), name: 'B Workspace' },
             handle: makeHandle('B'),
           };
         }
@@ -1467,7 +1468,7 @@ describe('fileManagerMachine', () => {
       mockGetProjectFileSystemConfig.mockImplementation(async () => ({
         projectId: 'proj-B',
         backend: 'webaccess',
-        workspaceId: 'wsp_B',
+        workspaceId: testWorkspaceId('B'),
       }));
       actor.send({ type: 'setRoot', path: '/projects/proj-B', routeKey: routeKeyFixture('proj-B') });
 
@@ -1475,7 +1476,7 @@ describe('fileManagerMachine', () => {
         expect(actor.getSnapshot().value).toBe('ready');
       });
       expect(actor.getSnapshot().context.backendType).toBe('webaccess');
-      expect(actor.getSnapshot().context.activeWorkspaceId).toBe('wsp_B');
+      expect(actor.getSnapshot().context.activeWorkspaceId).toBe(testWorkspaceId('B'));
 
       // Navigate back to project A (indexeddb).
       mockGetProjectFileSystemConfig.mockImplementation(async () => ({
@@ -1504,10 +1505,10 @@ describe('fileManagerMachine', () => {
       mockGetProjectFileSystemConfig.mockResolvedValue({
         projectId: 'proj-B',
         backend: 'webaccess',
-        workspaceId: 'wsp_B',
+        workspaceId: testWorkspaceId('B'),
       });
       mockGetWorkspace.mockResolvedValue({
-        workspace: { workspaceId: 'wsp_B', name: 'B Workspace' },
+        workspace: { workspaceId: testWorkspaceId('B'), name: 'B Workspace' },
         handle: makeHandle('B'),
       });
       mockCheckHandlePermission.mockResolvedValue('granted');
@@ -1524,7 +1525,7 @@ describe('fileManagerMachine', () => {
       await vi.waitFor(() => {
         expect(actor.getSnapshot().value).toBe('ready');
       });
-      expect(actor.getSnapshot().context.activeWorkspaceId).toBe('wsp_B');
+      expect(actor.getSnapshot().context.activeWorkspaceId).toBe(testWorkspaceId('B'));
       expect(actor.getSnapshot().context.activeWorkspaceName).toBe('B Workspace');
 
       actor.send({ type: 'setRoot', path: '/projects/proj-A', routeKey: routeKeyFixture('proj-A') });
@@ -2308,7 +2309,12 @@ describe('fileManagerMachine', () => {
     it('should reach ready with Home available and publish the status of a root that was not found (T-B1.4)', async () => {
       const roots = [
         { storageRootKey: 'indexeddb', backend: 'indexeddb', state: 'available' },
-        { storageRootKey: 'webaccess:wsp_gone', backend: 'webaccess', state: 'notFound', code: 'ENOENT' },
+        {
+          storageRootKey: `webaccess:${testWorkspaceId('gone')}`,
+          backend: 'webaccess',
+          state: 'notFound',
+          code: 'ENOENT',
+        },
       ] as const;
       mockConfigureProjectRoots.mockResolvedValue({ roots, skipped: [] });
       const actor = createActor(fileManagerMachine, { input: { rootDirectory: '/', shouldInitializeOnStart: true } });
@@ -2528,7 +2534,12 @@ describe('fileManagerMachine', () => {
       mockConfigureProjectRoots.mockResolvedValue({
         roots: [
           { storageRootKey: 'indexeddb', backend: 'indexeddb', state: 'available' },
-          { storageRootKey: 'webaccess:wsp_gone', backend: 'webaccess', state: 'notFound', code: 'ENOENT' },
+          {
+            storageRootKey: `webaccess:${testWorkspaceId('gone')}`,
+            backend: 'webaccess',
+            state: 'notFound',
+            code: 'ENOENT',
+          },
         ],
         skipped: [
           {
@@ -2575,14 +2586,17 @@ describe('fileManagerMachine', () => {
     it('should configure Home alone in safe mode', async () => {
       const handle = mock<FileSystemDirectoryHandle>();
       mockGetProjectRootConfigs.mockResolvedValue({
-        roots: [{ backend: 'indexeddb' }, { backend: 'webaccess', workspaceId: 'wsp_1', directoryHandle: handle }],
+        roots: [
+          { backend: 'indexeddb' },
+          { backend: 'webaccess', workspaceId: testWorkspaceId('1'), directoryHandle: handle },
+        ],
         projects: [
           { ...routeKeysFor('proj_home00000000000000000'), backend: 'indexeddb', providerBasePath: 'home-project' },
           {
             ...routeKeysFor('proj_ws0000000000000000000'),
             backend: 'webaccess',
-            workspaceId: 'wsp_1',
-            providerBasePath: 'ws-project',
+            workspaceId: testWorkspaceId('1'),
+            providerBasePath: testWorkspaceId('wsproject'),
           },
         ],
       });

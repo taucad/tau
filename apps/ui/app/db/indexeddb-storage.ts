@@ -1,7 +1,9 @@
 import { convertLegacyProjectManifestBytes } from '@taucad/types';
 import type { StorageProvider } from '#types/storage.types.js';
 import type { AppUiPreferences } from '@taucad/project-library/types/project-library-io.types';
-import type { EditorState, EditorStateInput } from '@taucad/ui-core/types/editor.types';
+import type { EditorState, EditorStateInput, OpenFile } from '@taucad/ui-core/types/editor.types';
+import { editorPaneIdSchema, generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
+import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 import type {
   PendingPermanentDeleteProjectOperation,
   PendingProjectOperation,
@@ -148,6 +150,40 @@ const withAdmittedFocusedChat = (state: EditorState | undefined): EditorState | 
   }
   const focusedChatId = chatIdSchema.safeParse(state.focusedChatId).data;
   return focusedChatId === undefined ? { ...state, focusedChatId: undefined } : state;
+};
+
+/** A stored tab's pane id as the editor pane id kind, or a fresh one when it does not read (branded ids ID5). */
+const admittedPaneId = (paneId: unknown): EditorPaneId => {
+  const parsed = editorPaneIdSchema.safeParse(paneId);
+  return parsed.success ? parsed.data : generateEditorPaneId();
+};
+
+/**
+ * The stored layout with each tab's pane id read as the editor pane id kind (branded ids ID5). Every string a build
+ * stored reads; a tab whose id is not one (a layout from before tabs had ids) keeps its place under a fresh id. A
+ * layout from before tabs had ids named its active tab by `activeFilePath`, so with no active pane id the tab at that
+ * path is active under its new id; otherwise an active pane id that does not read names no tab, so no tab is active
+ * until one is chosen.
+ */
+const withAdmittedPanes = (state: EditorState | undefined): EditorState | undefined => {
+  if (state === undefined) {
+    return state;
+  }
+  const stored = state as Omit<EditorState, 'openFiles' | 'activePaneId'> & {
+    readonly openFiles?: ReadonlyArray<Omit<OpenFile, 'paneId'> & { readonly paneId?: unknown }>;
+    readonly activePaneId?: unknown;
+    readonly activeFilePath?: unknown;
+  };
+  const openFiles = stored.openFiles?.map((file) => ({ ...file, paneId: admittedPaneId(file.paneId) }));
+  const legacyActive =
+    stored.activePaneId === undefined && typeof stored.activeFilePath === 'string'
+      ? openFiles?.find((file) => file.path === stored.activeFilePath)?.paneId
+      : undefined;
+  return {
+    ...state,
+    ...(openFiles === undefined ? {} : { openFiles }),
+    activePaneId: editorPaneIdSchema.safeParse(stored.activePaneId).data ?? legacyActive,
+  };
 };
 
 /**
@@ -720,7 +756,7 @@ export class IndexedDbStorageProvider implements StorageProvider {
       };
 
       request.onsuccess = () => {
-        resolve(withAdmittedFocusedChat(request.result as EditorState | undefined));
+        resolve(withAdmittedPanes(withAdmittedFocusedChat(request.result as EditorState | undefined)));
       };
 
       transaction.addEventListener('abort', () => {

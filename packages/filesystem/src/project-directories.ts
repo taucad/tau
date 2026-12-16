@@ -40,6 +40,7 @@ import type {
   ProjectManifestConversionInput,
 } from '@taucad/project-core/identity';
 import { migratedWorkingCopyId, workingCopyKeysSchema } from '@taucad/project-core/project-id';
+import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
 import {
   parseProjectManifestBytes,
   projectIdSchema,
@@ -304,7 +305,11 @@ const directoryHandleSchema = z.custom<FileSystemDirectoryHandle>(
 );
 const pendingProjectScopeSchema = z
   .discriminatedUnion('backend', [
-    z.object({ backend: z.literal('webaccess'), directoryHandle: directoryHandleSchema, workspaceId: z.string() }),
+    z.object({
+      backend: z.literal('webaccess'),
+      directoryHandle: directoryHandleSchema,
+      workspaceId: workspaceIdSchema.or(z.literal('')),
+    }),
     z.object({ backend: z.literal('indexeddb') }),
     z.object({ backend: z.literal('opfs') }),
     z.object({ backend: z.literal('node'), path: z.string() }),

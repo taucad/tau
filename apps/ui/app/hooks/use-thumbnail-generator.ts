@@ -12,6 +12,7 @@ import { useHeadlessImageService } from '#providers/headless-image-provider.js';
 import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import type { ProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import { isEmptyGlb } from '@taucad/viewer/utils/inspect-glb';
+import { isFieldCostRefusal, renderFieldMeshView } from '#services/field-picture.js';
 
 /** Project-relative path for the generated thumbnail. */
 const thumbnailPath = 'thumbnail.webp';
@@ -115,16 +116,16 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
           !rendering?.success ||
           rendering.transient ||
           !artifact ||
-          // A field has no picture route until the image service learns one (WP-12).
-          artifact.mimeType === 'model/vnd.tau.field+json' ||
           (snapshot.context.evaluation?.success === true && snapshot.context.evaluation.views.length === 0) ||
           (artifact.mimeType === 'model/gltf-binary' && isEmptyGlb(artifact.content))
         ) {
           throw new Error('source-unavailable: committed rendering not ready');
         }
         const generation = generationRef.current;
-        if (request.kind === 'automatic-thumbnail' && artifact.mimeType === 'model/gltf-binary') {
-          await awaitGeometryPresentation(artifact.content, request.signal);
+        if (request.kind === 'automatic-thumbnail' && artifact.mimeType !== 'image/svg+xml') {
+          if (artifact.mimeType === 'model/gltf-binary') {
+            await awaitGeometryPresentation(artifact.content, request.signal);
+          }
           // The first frame of the person's view comes before a background capture on the same GPU.
           await awaitViewportPresented(mainGraphicsRef.current, request.signal);
           if (generation !== generationRef.current) {
@@ -132,39 +133,71 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
           }
         }
         const renderedLocatorIdentity = locatorIdentity(await getProjectFileSystemConfig(routeKey));
-        const files = await imageService.export(
-          artifact.mimeType === 'image/svg+xml'
-            ? {
-                kind: request.kind,
-                identity,
-                projectId: routeKey,
-                signal: request.signal,
-                sourceFormat: 'svg',
-                sourcePath: snapshot.context.entryPath,
-                content: artifact.content,
-                format: 'webp',
-                exportOptions: { width: thumbnailWidth, height: thumbnailHeight, quality: thumbnailQuality },
-              }
-            : {
-                kind: request.kind,
-                identity,
-                projectId: routeKey,
-                signal: request.signal,
-                sourceFormat: 'glb',
-                sourcePath: snapshot.context.entryPath,
-                geometryHash: rendering.hash,
-                content: artifact.content,
-                format: 'webp',
-                exportOptions: {
-                  mode: 'single',
-                  width: thumbnailWidth,
-                  height: thumbnailHeight,
-                  ...thumbnailLook,
-                  camera: createIsometricCaptureCamera(),
-                  quality: thumbnailQuality,
-                },
-              },
-        );
+        const { entryPath } = snapshot.context;
+        const glbExportOptions = {
+          mode: 'single',
+          width: thumbnailWidth,
+          height: thumbnailHeight,
+          ...thumbnailLook,
+          camera: createIsometricCaptureCamera(),
+          quality: thumbnailQuality,
+        } as const;
+        const glbJob = (content: Uint8Array<ArrayBuffer>, geometryHash: string) =>
+          ({
+            kind: request.kind,
+            identity,
+            projectId: routeKey,
+            signal: request.signal,
+            sourceFormat: 'glb',
+            sourcePath: entryPath,
+            geometryHash,
+            content,
+            format: 'webp',
+            exportOptions: glbExportOptions,
+          }) as const;
+        /* A field draws through the field edges at its default clock (WP-12); one too costly to march, from its mesh. */
+        const drawField = async (content: string) => {
+          try {
+            return await imageService.export({
+              kind: request.kind,
+              identity,
+              projectId: routeKey,
+              signal: request.signal,
+              sourceFormat: 'field',
+              sourcePath: entryPath,
+              geometryHash: rendering.hash,
+              content,
+              format: 'webp',
+              exportOptions: { ...glbExportOptions, lines: false, route: 'auto' },
+            });
+          } catch (error) {
+            if (!isFieldCostRefusal(error)) {
+              throw error;
+            }
+            const mesh = await renderFieldMeshView(snapshot.context.document, snapshot.context.evaluation, {
+              fieldRendering: rendering,
+              signal: request.signal,
+            });
+            return imageService.export(glbJob(mesh.content, mesh.hash));
+          }
+        };
+        const files = await (artifact.mimeType === 'model/vnd.tau.field+json'
+          ? drawField(artifact.content)
+          : imageService.export(
+              artifact.mimeType === 'image/svg+xml'
+                ? {
+                    kind: request.kind,
+                    identity,
+                    projectId: routeKey,
+                    signal: request.signal,
+                    sourceFormat: 'svg',
+                    sourcePath: snapshot.context.entryPath,
+                    content: artifact.content,
+                    format: 'webp',
+                    exportOptions: { width: thumbnailWidth, height: thumbnailHeight, quality: thumbnailQuality },
+                  }
+                : glbJob(artifact.content, rendering.hash),
+            ));
         if (!files) {
           throw new Error('thumbnail request was coalesced or suppressed after an unchanged failure');
         }
@@ -250,10 +283,6 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
         return;
       }
       const artifact = asKnownArtifact(event.rendering.artifact);
-      // A field has no picture route until the image service learns one (WP-12): the stored thumbnail stays.
-      if (artifact?.mimeType === 'model/vnd.tau.field+json') {
-        return;
-      }
       if (artifact?.mimeType === 'model/gltf-binary' && isEmptyGlb(artifact.content)) {
         clearThumbnail(event.rendering.evaluationId);
         return;

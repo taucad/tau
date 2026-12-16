@@ -1,7 +1,7 @@
 [
   {
-    "name": "@taucad/workbench-panes runtime \u2014 measured 87.89 kB brotli on 2026-12-15 (the Motion pane's field clock player and body, about 1.08 kB, on 86.81 kB from main's #3645, #3651, #3701 and the field-scale changes; limit raised from 87 kB to 88.9 kB, within the agent band of npm-policy \u00a7 7; before that 85.11 kB on 2026-12-10 with phone drawer pages)",
+    "name": "@taucad/workbench-panes runtime \u2014 measured 89.61 kB brotli on 2026-12-16 (the phone Issues sheet in viewer-issues, its cards, rows and pushed issue page; limit raised from 88.9 kB to 90.6 kB, within the agent band of npm-policy \u00a7 7; before that 87.89 kB on 2026-12-15 with the Motion pane's field clock)",
     "path": "dist/**/*.mjs",
-    "limit": "88.9 kB"
+    "limit": "90.6 kB"
   }
 ]

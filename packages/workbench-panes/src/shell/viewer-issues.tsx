@@ -3,15 +3,36 @@
  * the build's failure and its issue counts, and the list it opens, each issue with its location, its stack trace and
  * the host's fix action. A host keeps where the issues come from and what its actions do.
  */
-import { useId, useRef, useState } from 'react';
-import { ChevronRight, ChevronUp, CircleX, Download, Info, Sparkles, TriangleAlert } from 'lucide-react';
+import { Fragment, useId, useRef, useState } from 'react';
+import { ChevronRight, ChevronUp, CircleX, Download, FileCode, Info, Sparkles, TriangleAlert } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
+import { CloseIcon } from '@taucad/ui/components/close-icon';
+import {
+  Drawer,
+  DrawerAction,
+  DrawerBar,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerDivider,
+  DrawerGroup,
+  DrawerGroupLabel,
+  DrawerList,
+  DrawerPushPage,
+  DrawerTitle,
+  drawerBarTitleClass,
+  drawerRowAttributes,
+  drawerRowClass,
+} from '@taucad/ui/components/drawer';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
 import { KeyShortcut } from '@taucad/ui/components/key-shortcut';
+import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
+import { menuViewTriggerChevronClass } from '@taucad/ui/components/menu.variants';
 import { useModifiers } from '@taucad/ui/components/keyboard';
 import { Progress } from '@taucad/ui/components/progress';
 import { Separator } from '@taucad/ui/components/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
+import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { cn } from '@taucad/ui/utils/cn';
 import { formatKeyCombination } from '@taucad/ui/utils/keys';
 import type { IssueSeverity, KernelIssue, KernelStackFrame } from '@taucad/runtime';
@@ -349,7 +370,7 @@ function IssueRow({
     <li className='flex flex-col gap-1 py-1.5 pr-1 pl-2 text-xs'>
       <div className='flex items-start gap-2'>
         <Icon aria-label={issue.severity} className={cn('mt-0.5 size-3.5 shrink-0', className)} />
-        <div className='flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 text-foreground'>
+        <div className='flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 wrap-anywhere text-foreground'>
           {renderMessage === undefined ? <span>{issue.message}</span> : renderMessage(issue.message)}
           {locationText ? (
             <span className='font-mono text-muted-foreground' title={fileName}>
@@ -432,6 +453,440 @@ function FixAllButton({
   );
 }
 
+/**
+ * An issue's identity across renders of the list, as its row's key.
+ *
+ * @param issue - The issue.
+ * @returns Its message and where it starts.
+ */
+const issueKey = (issue: KernelIssue): string =>
+  `${issue.message}-${issue.location?.startLineNumber ?? 'unknown'}-${issue.location?.startColumn ?? 'unknown'}`;
+
+const severityGroups = [
+  { severity: 'error', one: 'error', many: 'errors', title: 'Error' },
+  { severity: 'warning', one: 'warning', many: 'warnings', title: 'Warning' },
+  { severity: 'info', one: 'note', many: 'notes', title: 'Note' },
+] as const satisfies ReadonlyArray<{ severity: IssueSeverity; one: string; many: string; title: string }>;
+
+/** A drawer card's tappable row: Rule 5's 44px row with its 20px leading icon, text that may wrap to two lines. */
+const issueDrawerRowClass = cn(drawerRowClass, 'h-auto items-start py-2.5 [--drawer-row-icon:1.25rem]');
+
+/** One issue in the phone drawer: its glyph, its message in two lines, its location, and the chevron to its page. */
+function IssueDrawerRow({ issue, onOpen }: Readonly<{ issue: KernelIssue; onOpen: () => void }>): React.JSX.Element {
+  const { Icon, className } = severityGlyphs[issue.severity];
+  const locationText = formatLocation(
+    issue.location?.fileName,
+    issue.location?.startLineNumber,
+    issue.location?.startColumn,
+  );
+  return (
+    <MenuItemButton highlight='focusVisible' {...drawerRowAttributes} className={issueDrawerRowClass} onClick={onOpen}>
+      <Icon aria-hidden='true' className={cn('mt-0.5 size-5 shrink-0', className)} />
+      <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
+        <span className='line-clamp-2 wrap-anywhere'>{issue.message}</span>
+        {locationText ? <span className='truncate font-mono text-xs text-muted-foreground'>{locationText}</span> : null}
+      </span>
+      <ChevronRight aria-hidden='true' className={cn('mt-1', menuViewTriggerChevronClass)} />
+    </MenuItemButton>
+  );
+}
+
+/** One issue's page, pushed in the drawer: the whole message, where it is, its stack, and the host's actions. */
+function IssueDrawerPage({
+  issue,
+  label,
+  onBack,
+  onAct,
+  onPrepare,
+  onOpenLocation,
+  renderMessage,
+}: Readonly<{
+  issue: KernelIssue;
+  label: string;
+  onBack: () => void;
+  onAct: (() => void) | undefined;
+  onPrepare: (() => void) | undefined;
+  onOpenLocation: ViewerIssuesProps['onOpenLocation'];
+  renderMessage: ViewerIssuesProps['renderMessage'];
+}>): React.JSX.Element {
+  const { Icon, className } = severityGlyphs[issue.severity];
+  const group = severityGroups.find(({ severity }) => severity === issue.severity)!;
+  const { location } = issue;
+  const locationText = formatLocation(location?.fileName, location?.startLineNumber, location?.startColumn);
+  return (
+    <DrawerPushPage title={group.title} backLabel='Back to issues' onBack={onBack}>
+      <div data-drawer-scroll='' className='flex min-h-0 flex-col overflow-y-auto pt-2 pb-4'>
+        <DrawerGroup>
+          <div className='flex items-start gap-3 p-4 text-(length:--text-row) leading-(--text-row--line-height)'>
+            <Icon aria-label={issue.severity} className={cn('mt-0.5 size-5 shrink-0', className)} />
+            <div className='min-w-0 flex-1 wrap-anywhere'>
+              {renderMessage === undefined ? <p>{issue.message}</p> : renderMessage(issue.message)}
+            </div>
+          </div>
+        </DrawerGroup>
+        {location === undefined ? null : (
+          <DrawerGroup>
+            {onOpenLocation === undefined ? (
+              <div {...drawerRowAttributes} className={cn(drawerRowClass, 'flex items-center')}>
+                <FileCode aria-hidden='true' className='size-5 shrink-0 text-muted-foreground' />
+                <span className='min-w-0 flex-1 truncate font-mono text-sm' title={location.fileName}>
+                  {locationText}
+                </span>
+              </div>
+            ) : (
+              <MenuItemButton
+                highlight='focusVisible'
+                {...drawerRowAttributes}
+                className={drawerRowClass}
+                onClick={() => {
+                  onOpenLocation({
+                    fileName: location.fileName,
+                    lineNumber: location.startLineNumber,
+                    column: location.startColumn,
+                  });
+                }}
+              >
+                <FileCode aria-hidden='true' className='size-5 shrink-0 text-muted-foreground' />
+                <span className='flex min-w-0 flex-1 flex-col'>
+                  <span>Open in editor</span>
+                  <span className='truncate font-mono text-xs text-muted-foreground' title={location.fileName}>
+                    {locationText}
+                  </span>
+                </span>
+                <ChevronRight aria-hidden='true' className={menuViewTriggerChevronClass} />
+              </MenuItemButton>
+            )}
+          </DrawerGroup>
+        )}
+        {issue.stackFrames && issue.stackFrames.length > 0 ? (
+          <>
+            <DrawerGroupLabel role='heading' aria-level={3}>
+              Stack trace
+            </DrawerGroupLabel>
+            <DrawerGroup className='p-3 [&_[data-slot=button]]:text-xs [&>div]:mb-0 [&>div]:border-0 [&>div]:bg-transparent [&>div]:p-0 [&>div>div]:text-xs'>
+              <StackTraceSection stackFrames={issue.stackFrames} onOpenLocation={onOpenLocation} />
+            </DrawerGroup>
+          </>
+        ) : null}
+        {onPrepare === undefined && onAct === undefined ? null : (
+          /* The page's one primary action (Mobile UI Policy, Rule 7), with Prepare beside it when the kernel waits. */
+          <div className='mt-6 flex flex-wrap justify-center gap-2 px-4'>
+            {onPrepare === undefined ? null : (
+              <Button variant='outline' surface='chrome' controlSize='chrome' onClick={onPrepare}>
+                Prepare
+              </Button>
+            )}
+            {onAct === undefined ? null : (
+              <Button variant='default' surface='chrome' controlSize='chrome' onClick={onAct}>
+                <Sparkles aria-hidden='true' />
+                {label}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </DrawerPushPage>
+  );
+}
+
+/**
+ * The phone's issues: a sheet, as every phone list and menu (Mobile UI Policy, Rule 5), in place of the list that
+ * unfolds in the bar. Close at the start, the action on every issue at the end, then the notices and a card per
+ * severity; a row pushes the issue's own page, which holds its action.
+ */
+function IssuesDrawer({
+  open,
+  listId,
+  onOpenChange,
+  sorted,
+  notices,
+  summary,
+  label,
+  allLabel,
+  canAct,
+  act,
+  onPrepareKernel,
+  onOpenLocation,
+  renderMessage,
+}: Readonly<{
+  open: boolean;
+  /** The list's id, which the segment that opens it controls. */
+  listId: string;
+  onOpenChange: (open: boolean) => void;
+  sorted: readonly KernelIssue[];
+  notices: readonly ViewerNotice[];
+  summary: string;
+  label: string;
+  allLabel: string;
+  /** Whether the host offers an action on issues. */
+  canAct: boolean;
+  act: (targets: readonly KernelIssue[]) => void;
+  onPrepareKernel: ViewerIssuesProps['onPrepareKernel'];
+  onOpenLocation: ViewerIssuesProps['onOpenLocation'];
+  renderMessage: ViewerIssuesProps['renderMessage'];
+}>): React.JSX.Element | undefined {
+  const isMobile = useIsMobile();
+  const [shownKey, setShownKey] = useState<string | undefined>(undefined);
+  /* A page whose issue the next build cleared closes. */
+  const shown = shownKey === undefined ? undefined : sorted.find((issue) => issueKey(issue) === shownKey);
+  /* Each opening starts at the list: a page left open as the sheet closed, by Close, a drag or an action, is gone. */
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    setShownKey(undefined);
+  }
+  const close = (): void => {
+    onOpenChange(false);
+  };
+  /* An action hands the issues to the chat, which the phone shows in place of the viewer: the sheet's work is done. */
+  const actAndClose = canAct
+    ? (targets: readonly KernelIssue[]): void => {
+        act(targets);
+        close();
+      }
+    : undefined;
+  if (!isMobile) {
+    return undefined;
+  }
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      <DrawerContent>
+        <DrawerBar
+          start={
+            <DrawerClose asChild>
+              <DrawerAction aria-label='Close'>
+                <CloseIcon aria-hidden />
+              </DrawerAction>
+            </DrawerClose>
+          }
+          end={
+            sorted.length > 1 && actAndClose !== undefined ? (
+              <DrawerAction
+                aria-label={allLabel}
+                onClick={() => {
+                  actAndClose(sorted);
+                }}
+              >
+                <Sparkles aria-hidden />
+              </DrawerAction>
+            ) : (
+              <span aria-hidden className='size-11' />
+            )
+          }
+        >
+          <DrawerTitle className={cn(drawerBarTitleClass, 'text-center')}>Issues</DrawerTitle>
+        </DrawerBar>
+        <DrawerDivider />
+        <DrawerDescription className='sr-only'>{summary}</DrawerDescription>
+        <DrawerList
+          id={listId}
+          role='region'
+          aria-label='Issues'
+          data-drawer-scroll=''
+          className='flex min-h-0 flex-col overflow-y-auto pt-2 pb-4'
+        >
+          {notices.length === 0 ? null : (
+            <DrawerGroup>
+              {notices.map((shownNotice) => (
+                <div
+                  key={shownNotice.message}
+                  role={shownNotice.progress === undefined ? 'alert' : 'status'}
+                  {...drawerRowAttributes}
+                  className={cn(drawerRowClass, 'flex h-auto items-start py-2.5')}
+                >
+                  {shownNotice.progress === undefined ? (
+                    <TriangleAlert aria-hidden='true' className='mt-0.5 size-5 shrink-0 text-warning' />
+                  ) : (
+                    <Download aria-hidden='true' className='mt-0.5 size-5 shrink-0 text-muted-foreground' />
+                  )}
+                  <div className='flex min-w-0 flex-1 flex-col gap-2 wrap-anywhere'>
+                    <p>{shownNotice.message}</p>
+                    {shownNotice.progress === undefined ? null : (
+                      <Progress aria-label='Download progress' value={shownNotice.progress} className='h-1' />
+                    )}
+                  </div>
+                  {shownNotice.actionLabel === undefined || shownNotice.onAct === undefined ? null : (
+                    <Button variant='outline' className='shrink-0' onClick={shownNotice.onAct}>
+                      {shownNotice.actionLabel}
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </DrawerGroup>
+          )}
+          {severityGroups.map(({ severity, one, many }) => {
+            const issues = sorted.filter((issue) => issue.severity === severity);
+            if (issues.length === 0) {
+              return null;
+            }
+            return (
+              <Fragment key={severity}>
+                <DrawerGroupLabel role='heading' aria-level={3}>
+                  {issues.length} {issues.length === 1 ? one : many}
+                </DrawerGroupLabel>
+                <DrawerGroup>
+                  {issues.map((issue) => (
+                    <IssueDrawerRow
+                      key={issueKey(issue)}
+                      issue={issue}
+                      onOpen={() => {
+                        setShownKey(issueKey(issue));
+                      }}
+                    />
+                  ))}
+                </DrawerGroup>
+              </Fragment>
+            );
+          })}
+        </DrawerList>
+        {shown === undefined ? null : (
+          <IssueDrawerPage
+            key={shownKey}
+            issue={shown}
+            label={label}
+            onBack={() => {
+              setShownKey(undefined);
+            }}
+            onAct={
+              actAndClose === undefined
+                ? undefined
+                : () => {
+                    actAndClose([shown]);
+                  }
+            }
+            onPrepare={
+              onPrepareKernel === undefined || shown.code !== 'KERNEL_NOT_PREPARED'
+                ? undefined
+                : () => {
+                    onPrepareKernel(shown);
+                  }
+            }
+            onOpenLocation={
+              onOpenLocation === undefined
+                ? undefined
+                : (location) => {
+                    onOpenLocation(location);
+                    close();
+                  }
+            }
+            renderMessage={renderMessage}
+          />
+        )}
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+/**
+ * The open list as the bar draws it from a tablet up, above the controls line: the notices, the issues, each with the
+ * host's action, and the action on all of them when there are several. A phone draws {@link IssuesDrawer} instead.
+ */
+function IssuesList({
+  listId,
+  close,
+  notices,
+  sorted,
+  label,
+  allLabel,
+  hasNewChat,
+  fix,
+  act,
+  onPrepareKernel,
+  onOpenLocation,
+  renderMessage,
+}: Readonly<{
+  listId: string;
+  close: (event: React.KeyboardEvent) => void;
+  notices: readonly ViewerNotice[];
+  sorted: readonly KernelIssue[];
+  label: string;
+  allLabel: (count: number) => string;
+  hasNewChat: boolean;
+  fix: ViewerIssuesProps['onFix'];
+  act: (targets: readonly KernelIssue[]) => void;
+  onPrepareKernel: ViewerIssuesProps['onPrepareKernel'];
+  onOpenLocation: ViewerIssuesProps['onOpenLocation'];
+  renderMessage: ViewerIssuesProps['renderMessage'];
+}>): React.JSX.Element | undefined {
+  if (useIsMobile()) {
+    return undefined;
+  }
+  return (
+    /* The list asks the bar for 30rem, which widens a bar its controls line leaves narrow, then takes exactly the bar's
+    width (`min-w-full max-w-full`): a phone's bar beside its toggle, or a narrow pane's, keeps every row inside it. */
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape from anywhere in the list closes it
+    <div
+      id={listId}
+      role='region'
+      aria-label='Issues'
+      className='flex w-[30rem] max-w-full min-w-full flex-col border-b pb-1'
+      onKeyDown={close}
+    >
+      <ul className='max-h-[min(16rem,40svh)] divide-y overflow-y-auto'>
+        {notices.map((shown) => (
+          <li
+            key={shown.message}
+            role={shown.progress === undefined ? 'alert' : 'status'}
+            className='flex items-start gap-2 py-1.5 pr-1 pl-2 text-xs text-foreground'
+          >
+            {shown.progress === undefined ? (
+              <TriangleAlert aria-hidden='true' className='mt-0.5 size-3.5 shrink-0 text-warning' />
+            ) : (
+              <Download aria-hidden='true' className='mt-0.5 size-3.5 shrink-0 text-muted-foreground' />
+            )}
+            <div className='flex min-w-0 flex-1 flex-col gap-1.5 wrap-anywhere'>
+              <p>{shown.message}</p>
+              {shown.progress === undefined ? null : (
+                <Progress aria-label='Download progress' value={shown.progress} className='h-1' />
+              )}
+            </div>
+            {shown.actionLabel === undefined || shown.onAct === undefined ? null : (
+              <Button size='xs' variant='outline' className='shrink-0' onClick={shown.onAct}>
+                {shown.actionLabel}
+              </Button>
+            )}
+          </li>
+        ))}
+        {sorted.map((issue) => (
+          <IssueRow
+            key={issueKey(issue)}
+            issue={issue}
+            label={label}
+            hasNewChat={hasNewChat}
+            onAct={
+              fix === undefined
+                ? undefined
+                : () => {
+                    act([issue]);
+                  }
+            }
+            onPrepare={
+              onPrepareKernel === undefined || issue.code !== 'KERNEL_NOT_PREPARED'
+                ? undefined
+                : () => {
+                    onPrepareKernel(issue);
+                  }
+            }
+            onOpenLocation={onOpenLocation}
+            renderMessage={renderMessage}
+          />
+        ))}
+      </ul>
+      {sorted.length > 1 && fix !== undefined ? (
+        <div className='flex justify-end border-t px-1 pt-1'>
+          <FixAllButton
+            label={allLabel(sorted.length)}
+            hasNewChat={hasNewChat}
+            onAct={() => {
+              act(sorted);
+            }}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 type IssueCounts = Record<IssueSeverity, number>;
 
 function getIssueCounts(issues: readonly KernelIssue[]): IssueCounts {
@@ -485,7 +940,9 @@ const Hairline = (): React.JSX.Element => (
  * The viewer's issues, as part of its bar. Closed, a segment says that the build failed and how many errors, warnings
  * and notes it left; opening it unfolds the list above the controls, notices first, then errors, warnings and notes,
  * each with the host's action, and the action on all of them when there are several. New issues never reopen a closed
- * list; a new notice does. Render it inside the host's `KeyboardProvider` and `TooltipProvider`.
+ * list; a new notice does. On a phone the segment opens the same issues as a sheet instead, a card per severity whose
+ * rows push each issue's page, and `list` is empty. Render it inside the host's `KeyboardProvider` and
+ * `TooltipProvider`.
  *
  * @param props - The issues, the notices, the host's actions and message renderer, and where the two parts go.
  * @returns What `children` places.
@@ -582,80 +1039,39 @@ export function ViewerIssues({
           <IssueGlyphCounts counts={counts} isFailed={isFailed} />
           <ChevronUp className='size-3 transition-transform group-aria-expanded/issues:rotate-180' />
         </Button>
+        <IssuesDrawer
+          open={open}
+          sorted={sorted}
+          notices={notices}
+          summary={summarize(counts)}
+          label={label}
+          allLabel={allLabel(sorted.length)}
+          listId={listId}
+          canAct={fix !== undefined}
+          act={act}
+          onPrepareKernel={onPrepareKernel}
+          onOpenLocation={onOpenLocation}
+          renderMessage={renderMessage}
+          onOpenChange={setIsOpen}
+        />
       </>
     ) : null;
 
   const list = open ? (
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape from anywhere in the list closes it
-    <div
-      id={listId}
-      role='region'
-      aria-label='Issues'
-      className='flex w-full min-w-[min(30rem,calc(100cqw-1.75rem))] flex-col border-b pb-1'
-      onKeyDown={close}
-    >
-      <ul className='max-h-[min(16rem,40svh)] divide-y overflow-y-auto'>
-        {notices.map((shown) => (
-          <li
-            key={shown.message}
-            role={shown.progress === undefined ? 'alert' : 'status'}
-            className='flex items-start gap-2 py-1.5 pr-1 pl-2 text-xs text-foreground'
-          >
-            {shown.progress === undefined ? (
-              <TriangleAlert aria-hidden='true' className='mt-0.5 size-3.5 shrink-0 text-warning' />
-            ) : (
-              <Download aria-hidden='true' className='mt-0.5 size-3.5 shrink-0 text-muted-foreground' />
-            )}
-            <div className='flex min-w-0 flex-1 flex-col gap-1.5'>
-              <p>{shown.message}</p>
-              {shown.progress === undefined ? null : (
-                <Progress aria-label='Download progress' value={shown.progress} className='h-1' />
-              )}
-            </div>
-            {shown.actionLabel === undefined || shown.onAct === undefined ? null : (
-              <Button size='xs' variant='outline' className='shrink-0' onClick={shown.onAct}>
-                {shown.actionLabel}
-              </Button>
-            )}
-          </li>
-        ))}
-        {sorted.map((issue) => (
-          <IssueRow
-            key={`${issue.message}-${issue.location?.startLineNumber ?? 'unknown'}-${issue.location?.startColumn ?? 'unknown'}`}
-            issue={issue}
-            label={label}
-            hasNewChat={onFixInNewChat !== undefined}
-            onAct={
-              fix === undefined
-                ? undefined
-                : () => {
-                    act([issue]);
-                  }
-            }
-            onPrepare={
-              onPrepareKernel === undefined || issue.code !== 'KERNEL_NOT_PREPARED'
-                ? undefined
-                : () => {
-                    onPrepareKernel(issue);
-                  }
-            }
-            onOpenLocation={onOpenLocation}
-            renderMessage={renderMessage}
-          />
-        ))}
-      </ul>
-      {sorted.length > 1 && fix !== undefined ? (
-        <div className='flex justify-end border-t px-1 pt-1'>
-          <FixAllButton
-            label={allLabel(sorted.length)}
-            hasNewChat={onFixInNewChat !== undefined}
-            onAct={() => {
-              act(sorted);
-            }}
-          />
-        </div>
-      ) : null}
-    </div>
+    <IssuesList
+      listId={listId}
+      close={close}
+      notices={notices}
+      sorted={sorted}
+      label={label}
+      allLabel={allLabel}
+      hasNewChat={onFixInNewChat !== undefined}
+      fix={fix}
+      act={act}
+      onPrepareKernel={onPrepareKernel}
+      onOpenLocation={onOpenLocation}
+      renderMessage={renderMessage}
+    />
   ) : null;
 
   return children({ segment, list });

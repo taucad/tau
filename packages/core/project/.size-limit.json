@@ -79,5 +79,10 @@
     "name": "acp-session-id closure (file-only; dependencies excluded): the ACP session id kind and the bundled @taucad/ids files it loads. 471 B brotli on Linux, 2026-12-14, from a clean build (ID2)",
     "path": ["dist/acp-session-id.mjs", "dist/libs/ids/src/id-schema.mjs", "dist/libs/ids/src/id-formats.mjs"],
     "limit": "0.6 kB"
+  },
+  {
+    "name": "shell-execution-id closure (file-only; dependencies excluded): the shell execution id kind, its legacy lease name and the bundled @taucad/ids files it loads. 661 B brotli on Linux, 2026-12-16, from a clean build (ID9)",
+    "path": ["dist/shell-execution-id.mjs", "dist/libs/ids/src/id-schema.mjs", "dist/libs/ids/src/id-formats.mjs"],
+    "limit": "0.7 kB"
   }
 ]

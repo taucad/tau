@@ -42,6 +42,7 @@
     "./chat-history-id": "./src/chat-history-id.ts",
     "./agent-host-id": "./src/agent-host-id.ts",
     "./acp-session-id": "./src/acp-session-id.ts",
+    "./shell-execution-id": "./src/shell-execution-id.ts",
     "./cloud-path": "./src/cloud-path.ts",
     "./share-artifact": "./src/share-artifact.ts",
     "./share-direct": "./src/share-direct.ts",
@@ -98,6 +99,11 @@
         "types": "./dist/acp-session-id.d.mts",
         "import": "./dist/acp-session-id.mjs",
         "default": "./dist/acp-session-id.mjs"
+      },
+      "./shell-execution-id": {
+        "types": "./dist/shell-execution-id.d.mts",
+        "import": "./dist/shell-execution-id.mjs",
+        "default": "./dist/shell-execution-id.mjs"
       },
       "./cloud-path": {
         "types": "./dist/cloud-path.d.mts",

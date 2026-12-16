@@ -37,6 +37,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./mesh": "./src/mesh/index.ts",
+    "./gpu": "./src/gpu/index.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -52,6 +53,11 @@
         "import": "./dist/mesh/index.mjs",
         "default": "./dist/mesh/index.mjs"
       },
+      "./gpu": {
+        "types": "./dist/gpu/index.d.mts",
+        "import": "./dist/gpu/index.mjs",
+        "default": "./dist/gpu/index.mjs"
+      },
       "./package.json": "./package.json"
     },
     "imports": {}
@@ -61,7 +67,9 @@
     "#*": "./src/*"
   },
   "devDependencies": {
-    "naga-wasm": "catalog:"
+    "@webgpu/types": "catalog:",
+    "naga-wasm": "catalog:",
+    "webgpu": "catalog:"
   },
   "taucad": {
     "hostTarget": "browser"

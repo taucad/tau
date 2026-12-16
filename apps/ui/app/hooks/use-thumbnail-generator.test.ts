@@ -16,7 +16,22 @@ vi.mock('@xstate/react', () => ({
 
 const sourceEntryPath = 'src/main.ts';
 const geometryContent = new Uint8Array([0x67, 0x6c, 0x54, 0x46]);
-let geometryFormat: 'gltf' | 'svg' = 'gltf';
+let geometryFormat: 'gltf' | 'svg' | 'field' = 'gltf';
+/* A version 0 sphere with no slots (hashes are checked for shape only). */
+const fieldEnvelope = JSON.stringify({
+  version: 0,
+  requires: [],
+  module: {
+    code: 'fn m_field(p: vec3f) -> f32 { return length(p) - 10.0; }',
+    entries: { field: 'm_field' },
+    hash: `sha256:${'0'.repeat(64)}`,
+  },
+  uniforms: { members: [], byteLength: 0, values: {}, hash: `sha256:${'1'.repeat(64)}` },
+  frame: { length: 'mm', up: '+z' },
+  bounds: { min: [-10, -10, -10], max: [10, 10, 10], quality: 'proven' },
+  distance: { quality: 'bound', stepScale: 1 },
+  parts: [{ id: 'part', name: 'Part' }],
+});
 let snapshotEntryPath: string | undefined = sourceEntryPath;
 const getSnapshot = vi.fn(() => ({
   context: {
@@ -31,7 +46,9 @@ const getSnapshot = vi.fn(() => ({
       artifact:
         geometryFormat === 'gltf'
           ? { mimeType: 'model/gltf-binary', content: geometryContent }
-          : { mimeType: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg"/>' },
+          : geometryFormat === 'field'
+            ? { mimeType: 'model/vnd.tau.field+json', content: fieldEnvelope }
+            : { mimeType: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg"/>' },
       hash: 'geometry-hash',
       issues: [],
     },
@@ -305,6 +322,26 @@ describe('useThumbnailGenerator', () => {
       format: 'webp',
       exportOptions: { width: 1536, height: 1152, quality: 0.95 },
     });
+  });
+
+  it('should draw a field thumbnail through the field edge at its default clock, without edges', async () => {
+    geometryFormat = 'field';
+    renderHook(() => useThumbnailGenerator());
+
+    await expect(renderArtifact()).resolves.toMatchObject({ identity: 'proj_aaaaaaaaaaaaaaaaaaaaa:unsettled' });
+
+    expect(exportImage).toHaveBeenCalledOnce();
+    const job = exportImage.mock.calls[0]![0];
+    expect(job).toMatchObject({
+      kind: 'manual-thumbnail',
+      sourceFormat: 'field',
+      sourcePath: sourceEntryPath,
+      geometryHash: 'geometry-hash',
+      content: fieldEnvelope,
+      format: 'webp',
+      exportOptions: { mode: 'single', width: 1536, height: 1152, lines: false, route: 'auto' },
+    });
+    expect(job.exportOptions).not.toHaveProperty('time');
   });
 
   it('should include the render recipe in the settled thumbnail identity', () => {

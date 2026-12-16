@@ -632,6 +632,25 @@ describe('createRuntimeAgentClients', () => {
     expect(costly.viewRequests.map(({ id }) => id)).toEqual(['field', 'model']);
     expect(costly.captureJobs().map((job) => job.sourceFormat)).toEqual(['field', 'glb']);
 
+    /* The section guidance that wraps a refusal keeps it a cost refusal, so a cut still falls back to the mesh. */
+    const costlySection = clientsFor(
+      runtimeFixture({ evaluate: () => evaluation([fieldView, modelView]), render }),
+      async (job) => {
+        if (job.sourceFormat === 'field') {
+          throw Object.assign(new Error('estimated 45 s'), { code: fieldCostRefusalCode });
+        }
+        return [{ name: 'render.webp', mimeType: 'image/webp', bytes: Uint8Array.of(1) }];
+      },
+    );
+    await expect(
+      costlySection.images.captureImages({
+        targetFile: 'field.wgsl',
+        angles: ['isometric'],
+        section: { plane: 'xy', offset: 0.006 },
+      }),
+    ).resolves.toMatchObject({ success: true, images: [{ view: 'model' }] });
+    expect(costlySection.captureJobs().map((job) => job.sourceFormat)).toEqual(['field', 'glb']);
+
     /* A pose moves mesh components, so it draws the mesh from the start. */
     const posed = clientsFor(runtimeFixture({ evaluate: () => evaluation([fieldView, modelView]), render }));
     await posed.images.captureImages({

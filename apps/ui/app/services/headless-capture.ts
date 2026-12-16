@@ -531,6 +531,13 @@ const captureSettled = async (options: CaptureSettledCadImagesOptions): Promise<
       if (!isFieldCostRefusal(error)) {
         throw error;
       }
+      /* The mesh is the field at its default clock, so it cannot stand in for the frame on screen. */
+      if (fieldTime !== undefined) {
+        throw new Error(
+          `This field is too costly to draw at ${String(fieldTime)} s, and its mesh shows only its default clock. Stop the clock to capture the mesh.`,
+          { cause: error },
+        );
+      }
     }
     /* Too costly to march: the picture comes from the kernel's meshed model view. */
     const mesh = await renderFieldMeshView(cadSnapshot.context.document, cadSnapshot.context.evaluation);

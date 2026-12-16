@@ -31,7 +31,7 @@ export const renderFieldMeshView = async (
   const offer = evaluation?.success
     ? evaluation.views.find((view) => view.mimeType === 'model/gltf-binary')
     : undefined;
-  if (!document || !offer) {
+  if (!document || !evaluation || !offer) {
     throw new Error('This field is too costly to draw as a field, and its model offers no mesh to draw instead.');
   }
   const view = document.view(offer.id);
@@ -41,6 +41,10 @@ export const renderFieldMeshView = async (
       throw new DOMException('The field mesh was superseded.', 'AbortError');
     }
     const { rendering } = projected;
+    /* The view follows the document's latest evaluation; a mesh of a newer one is not this field's picture. */
+    if (rendering.evaluationId !== evaluation.id) {
+      throw new DOMException('The field mesh was superseded by a newer evaluation.', 'AbortError');
+    }
     if (!rendering.success) {
       throw new Error(rendering.issues.map((issue) => issue.message).join('; ') || 'The field mesh failed.');
     }

@@ -102,8 +102,11 @@ export const withFieldPictureDeadline = async <Result>(render: Promise<Result>, 
   }
 };
 
+/** Whether a field picture was refused as too costly to march, also through the section guidance that wraps it. */
 const isFieldCostRefusal = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && 'code' in error && error.code === fieldCostRefusalCode;
+  typeof error === 'object' &&
+  error !== null &&
+  (('code' in error && error.code === fieldCostRefusalCode) || ('cause' in error && isFieldCostRefusal(error.cause)));
 
 /**
  * Run a capture, and when a section was requested, name what a cut needs in any failure: the

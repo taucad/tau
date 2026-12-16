@@ -470,7 +470,8 @@ export class HeadlessImageService {
           if (error instanceof HeadlessImageError && error.isGpuFault) {
             this.terminateClients();
           }
-          if (queued.job.kind === 'automatic-thumbnail') {
+          /* A `cost` refusal asks the caller for the field's mesh under the same identity, so it is not a failure. */
+          if (queued.job.kind === 'automatic-thumbnail' && code !== 'cost') {
             this.failedAutomaticIdentities.add(queued.job.identity);
             if (this.failedAutomaticIdentities.size > failedAutomaticIdentityLimit) {
               this.failedAutomaticIdentities.delete(this.failedAutomaticIdentities.values().next().value!);

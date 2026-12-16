@@ -645,6 +645,28 @@ describe('HeadlessImageService', () => {
     expect(imageClient.transcode).toHaveBeenCalledOnce();
   });
 
+  it('lets an automatic thumbnail fall back to the mesh under the identity a cost refusal left', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { imageClient, service } = createFixture();
+    vi.mocked(imageClient.transcode).mockResolvedValueOnce({
+      success: false,
+      issues: [
+        {
+          message: 'This field is estimated to take 45 s to draw as a field',
+          code: 'RESOURCE_LIMIT',
+          type: 'runtime',
+          severity: 'error',
+          details: { type: 'render', code: 'cost' },
+        },
+      ],
+    });
+    await expect(
+      service.export({ ...fieldJob('costly-thumbnail'), kind: 'automatic-thumbnail', projectId: 'project-1' }),
+    ).rejects.toMatchObject({ code: 'cost' });
+    await expect(service.export(thumbnailJob('costly-thumbnail'))).resolves.toEqual(files());
+    expect(imageClient.transcode).toHaveBeenCalledTimes(2);
+  });
+
   it('evicts the oldest automatic failure identity after the bounded history fills', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { imageClient, service } = createFixture();

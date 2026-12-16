@@ -1078,6 +1078,87 @@ describe('headless capture of a WGSL field', () => {
     expect(exportImage.mock.calls[1]?.[0]).toMatchObject({ geometryHash: 'mesh-hash', content: gltf.content });
     expect(close).toHaveBeenCalledOnce();
   });
+
+  /** A field snapshot that offers a mesh view whose rendering belongs to `meshEvaluationId`. */
+  const costlyFieldSnapshot = (meshEvaluationId: string) => {
+    const base = snapshot(field, '/main.wgsl');
+    const meshRendering = {
+      success: true,
+      artifact: gltf,
+      hash: 'mesh-hash',
+      view: 'model',
+      requestId: 'mesh-request',
+      evaluationId: meshEvaluationId,
+      transient: false,
+      issues: [],
+    } satisfies Rendering;
+    return {
+      ...base,
+      context: {
+        ...base.context,
+        evaluation: {
+          id: 'evaluation',
+          success: true,
+          transient: false,
+          views: [
+            { id: 'field', title: 'Field', mimeType: 'model/vnd.tau.field+json' },
+            { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' },
+          ],
+          exports: [],
+          issues: [],
+        },
+        document: {
+          view: vi.fn(() => ({
+            rendering: async () => ({ superseded: false, rendering: meshRendering }),
+            close: vi.fn(),
+          })),
+        },
+      },
+    } as unknown as typeof base;
+  };
+  const refuseCostlyField = vi.fn<ExportImage>(async (job) => {
+    if (job.sourceFormat === 'field') {
+      throw new HeadlessImageError('cost', 'estimated 45 s');
+    }
+    return [webp(2400, 1350)];
+  });
+
+  it('should refuse a mesh of a newer evaluation in place of the selected field', async () => {
+    vi.mocked(awaitFreshRender).mockResolvedValue(costlyFieldSnapshot('newer-evaluation'));
+    refuseCostlyField.mockClear();
+
+    await expect(
+      captureCadImages({
+        cadRef: {} as Parameters<typeof captureCadImages>[0]['cadRef'],
+        imageService: { export: refuseCostlyField },
+        recipe: { purpose: 'chat', mode: 'isometric' },
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(refuseCostlyField.mock.calls.map(([job]) => job.sourceFormat)).toEqual(['field']);
+  });
+
+  it('should refuse the default-clock mesh for a workbench capture of a running clock', async () => {
+    refuseCostlyField.mockClear();
+
+    await expect(
+      captureSettledCadImages({
+        cadSnapshot: costlyFieldSnapshot('evaluation'),
+        cameraState,
+        presentation: {
+          upDirection: 'z',
+          enableSurfaces: true,
+          enableLines: true,
+          hiddenComponentIds: [],
+          isolatedComponentIds: [],
+          sectionCuts: [],
+          fieldTime: 2,
+        },
+        imageService: { export: refuseCostlyField },
+        recipe: { purpose: 'chat', mode: 'isometric' },
+      }),
+    ).rejects.toThrow('too costly to draw at 2 s');
+    expect(refuseCostlyField.mock.calls.map(([job]) => job.sourceFormat)).toEqual(['field']);
+  });
 });
 
 describe('headless capture of a field clock', () => {

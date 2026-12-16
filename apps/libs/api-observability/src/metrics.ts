@@ -272,6 +272,19 @@ export class MetricsService {
     },
   );
 
+  public readonly billingEntitlementLifecycle = this.apiMeter.createGauge(TauMetrics.billingEntitlementLifecycle.name, {
+    description: TauMetrics.billingEntitlementLifecycle.description,
+    unit: TauMetrics.billingEntitlementLifecycle.unit,
+  });
+
+  public readonly billingEntitlementLifecycleAge = this.apiMeter.createGauge(
+    TauMetrics.billingEntitlementLifecycleAge.name,
+    {
+      description: TauMetrics.billingEntitlementLifecycleAge.description,
+      unit: TauMetrics.billingEntitlementLifecycleAge.unit,
+    },
+  );
+
   public readonly billingFundedOperationRecoveries = this.apiMeter.createCounter(
     TauMetrics.billingFundedOperationRecoveries.name,
     {

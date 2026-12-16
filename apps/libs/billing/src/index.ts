@@ -1,7 +1,14 @@
 /* oxlint-disable no-barrel-files/no-barrel-files -- package entry point */
 export type { BillingTier } from '#billing-tier.js';
 export { billingTiers, tierMeets } from '#billing-tier.js';
-export type { Entitlements, SubscriptionStatus } from '#entitlements.js';
+export type { Entitlements } from '#entitlements.js';
+export type { EntitlementLifecycle, PaidPlan, WireEntitlementLifecycle } from '#entitlement-lifecycle.js';
+export {
+  entitlementLifecycleKinds,
+  parseEntitlementLifecycle,
+  serializeEntitlementLifecycle,
+  wireEntitlementLifecycleSchema,
+} from '#entitlement-lifecycle.js';
 export { entitlementsFromTier, formatStorageLimit, storageLimitBytesByTier } from '#entitlements.js';
 export { getKernelRequiredTier, isKernelAllowed, kernelTierRequirements } from '#kernel-tier-requirements.js';
 export type { RationalCreditAtoms } from '#credit-atoms.js';

@@ -21,6 +21,7 @@ const gaugeSource = (
   openCases: async () => openCases,
   unpricedOperations: async () => unpriced,
   stripeSourceAttention: async () => attention,
+  accountSubscriptions: async () => [],
 });
 
 /** Every Stripe source type the reconciler claims, and every outcome a parked source can carry. */
@@ -243,6 +244,80 @@ describe('billing operations worker', () => {
     });
   });
   /* eslint-enable @typescript-eslint/naming-convention -- End of the Prometheus label assertions */
+
+  describe('entitlement lifecycle gauges', () => {
+    const now = Date.parse('2026-12-16T12:00:00Z');
+    const hour = 60 * 60 * 1000;
+    const day = 24 * hour;
+    const row = (account: number, overrides: Record<string, unknown>) => ({
+      id: `sub-${account}`,
+      account,
+      plan: 'pro',
+      slotState: 'current',
+      paidThrough: new Date(now + day),
+      cancelAtPeriodEnd: false,
+      failedRenewalInvoiceId: null,
+      graceEndsAt: null,
+      ...overrides,
+    });
+    const kinds = ['none', 'active', 'ending', 'rollover', 'grace', 'unsettled', 'lapsed'];
+
+    it('should count accounts by kind and age the oldest renewal in collection and unsettled account', async () => {
+      const metrics = mockDeep<OperationsGaugeMetrics>();
+      await recordOpenCases({
+        source: {
+          ...gaugeSource([]),
+          accountSubscriptions: async () => [
+            row(1, {}),
+            row(2, { paidThrough: new Date(now - 5 * hour) }),
+            row(3, { paidThrough: new Date(now - hour) }),
+            row(4, { paidThrough: new Date(now - 8 * day) }),
+            row(5, {
+              slotState: 'ended',
+              paidThrough: new Date(now - 2 * day),
+            }),
+          ],
+        },
+        metrics,
+        environment: 'staging',
+        now,
+      });
+
+      const counts = new Map(
+        metrics.billingEntitlementLifecycle.record.mock.calls.map(([value, attributes]) => [
+          String(attributes?.['kind']),
+          value,
+        ]),
+      );
+      expect(Object.fromEntries(counts)).toEqual({
+        none: 0,
+        active: 1,
+        ending: 0,
+        rollover: 2,
+        grace: 0,
+        unsettled: 1,
+        lapsed: 1,
+      });
+      expect(metrics.billingEntitlementLifecycleAge.record).toHaveBeenCalledWith(5 * 60 * 60, { kind: 'rollover' });
+      expect(metrics.billingEntitlementLifecycleAge.record).toHaveBeenCalledWith(day / 1000, { kind: 'unsettled' });
+    });
+
+    it('should report every kind and both ages as zero with no subscriptions', async () => {
+      const metrics = mockDeep<OperationsGaugeMetrics>();
+      await recordOpenCases({
+        source: gaugeSource([]),
+        metrics,
+        environment: 'staging',
+        now,
+      });
+
+      expect(metrics.billingEntitlementLifecycle.record.mock.calls).toEqual(kinds.map((kind) => [0, { kind }]));
+      expect(metrics.billingEntitlementLifecycleAge.record.mock.calls).toEqual([
+        [0, { kind: 'rollover' }],
+        [0, { kind: 'unsettled' }],
+      ]);
+    });
+  });
 
   describe('runHourlyOperationsJobs', () => {
     it('should run source reconciliation as the only hourly job, with no supplier sweep or repair', async () => {

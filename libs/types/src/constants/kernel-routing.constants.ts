@@ -20,7 +20,8 @@ export const kernelRoutingRubricVersion = 2;
 // EVAL(kernel-routing-rubric-2): pending the AKS-S1 routing eval (`apps/api/app/testing/live/kernel-routing.live.test.ts`)
 // on live models, which this change's session could not reach — rubric 1 → 2 adds WGSL (`wgsl`) to the web profile,
 // reached only by name like JSCAD (no zone, not an `implicitKernelIds` survivor) while a field cannot export or mesh;
-// the desktop, plugin and `tau mcp` profiles do not list it. Must not regress the development corpus: no write in `wgsl` on any
+// the plugin and `tau mcp` profiles do not list it (desktop lists it since its kernel validates with the window's Tint,
+// FLD-3). Must not regress the development corpus: no write in `wgsl` on any
 // case that does not name it, U8, U12 and U13a above all.
 
 /**

@@ -5,14 +5,13 @@ import type { KernelIssue, KernelServices } from '@taucad/runtime/kernel';
 import { checkContract, entryNames } from '#contract-check.js';
 import { linkModel, mapModuleLine } from '#link.js';
 import type { LinkedModule } from '#link.js';
-import { validateWithNaga } from '#naga.js';
-import type { Naga } from '#naga.js';
 import { blankComments, braceDepths, prefixModuleNames } from '#scan.js';
 import type { Position } from '#scan.js';
 import { readDeclarations } from '#source.js';
 import type { SourceDeclarations } from '#source.js';
 import { loadTexture, resolveTexturePath } from '#textures.js';
 import type { LoadedTexture } from '#textures.js';
+import type { WgslValidator } from '#validator.js';
 
 /** The prefix the kernel gives every module-scope name as its last step (contract section 3). */
 export const modulePrefix = 'm_';
@@ -27,8 +26,9 @@ export type CompileInput = Readonly<{
   parameters: Readonly<Record<string, unknown>>;
   /** Read a texture file's bytes; rejects when it is missing. */
   readFile: (path: string) => Promise<Uint8Array<ArrayBuffer>>;
-  naga: Naga;
-  /** Times the link (`wgsl.link`) and naga validation (`wgsl.validate`) stages (blueprint section 4.9). */
+  /** Validates a whole module: naga by default, or the host GPU's own compiler (Tint) on desktop. */
+  validate: WgslValidator;
+  /** Times the link (`wgsl.link`) and validation (`wgsl.validate`) stages (blueprint section 4.9). */
   tracer?: KernelServices['tracer'];
 }>;
 
@@ -114,11 +114,11 @@ const coerce = (type: string, value: unknown, fallback: number | boolean): numbe
 
 /**
  * Compile a raw `.wgsl` model into a field envelope (blueprint section 4.5, contract section 4): read its
- * declarations, link it, load its textures, lower its parameters, run the contract check and naga on the module
- * alone, prefix its names, build the envelope, and run naga again with the reference glue. Every issue carries the
- * author's file, line and column where one exists; no GPU is used.
+ * declarations, link it, load its textures, lower its parameters, run the contract check and the validator on the
+ * module alone, prefix its names, build the envelope, and validate again with the reference glue. Every issue carries
+ * the author's file, line and column where one exists. naga uses no GPU; a GPU compiler validator is the host's.
  *
- * @param input - The entry, its files, the parameter values, a file reader and naga.
+ * @param input - The entry, its files, the parameter values, a file reader and the validator.
  * @returns The envelope's JSON text, or the issues.
  */
 export async function compileModel(input: CompileInput): Promise<CompileResult> {
@@ -213,7 +213,7 @@ export async function compileModel(input: CompileInput): Promise<CompileResult> 
     return { issues: contractProblems.map((problem) => moduleIssue(linked, problem.message, problem.position)) };
   }
   const validateSpan = input.tracer?.startSpan('wgsl.validate', { pass: 'module' });
-  const alone = validateWithNaga(input.naga, lowered);
+  const alone = await input.validate(lowered);
   validateSpan?.end({ ok: alone === undefined });
   if (alone) {
     return { issues: [moduleIssue(linked, alone.message, alone.position)] };
@@ -269,7 +269,7 @@ export async function compileModel(input: CompileInput): Promise<CompileResult> 
     };
   }
   const glueSpan = input.tracer?.startSpan('wgsl.validate', { pass: 'glue' });
-  const withGlue = validateWithNaga(input.naga, `${code}\n${createFieldGlue(program, { entries: true })}`);
+  const withGlue = await input.validate(`${code}\n${createFieldGlue(program, { entries: true })}`);
   glueSpan?.end({ ok: withGlue === undefined });
   if (withGlue) {
     return { issues: [moduleIssue(linked, withGlue.message, withGlue.position)] };

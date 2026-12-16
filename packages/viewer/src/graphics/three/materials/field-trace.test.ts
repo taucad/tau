@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createFieldProgram } from '@taucad/field-core';
 import type { FieldRender } from '@taucad/field-core';
-import { createFieldTraceSource, fieldRelaxation, fieldSettleSamples } from '#graphics/three/materials/field-trace.js';
+import {
+  createFieldTraceSource,
+  fieldBisections,
+  fieldRelaxation,
+  fieldSearchSamples,
+  fieldSettleSamples,
+  fieldTraceKind,
+} from '#graphics/three/materials/field-trace.js';
 
 const ball: FieldRender = {
   code: 'var<private> m_radius: f32;\nvar<private> m_round: bool;\nfn m_field(p: vec3f) -> f32 { return length(p) - m_radius; }',
@@ -70,8 +77,22 @@ describe('createFieldTraceSource', () => {
   it('should bound the march by the contract step cap and take the slope-corrected step behind a flag', () => {
     const { entry } = createFieldTraceSource(createFieldProgram(ball));
 
-    expect(entry).toContain('i < min(maxSteps, 1024u)');
+    expect(entry).toContain('let cap = max(min(maxSteps, 1024u), 1u);');
+    expect(entry).toContain(`i < cap + ${String(fieldSearchSamples + fieldBisections)}u`);
     expect(entry).toContain('if (flags.x > 0.5)');
+  });
+
+  it('should take a ray that runs out of steps as unresolved surface, searched through the march call, never a miss', () => {
+    const source = createFieldTraceSource(createFieldProgram(ball));
+    const code = `${source.glue}\n${source.entry}`;
+
+    // No gate turns an unresolved ray into a miss: past the cap it searches, else takes its closest approach.
+    expect(source.entry).not.toContain('close_ratio < 1.0');
+    expect(source.entry).toContain(`search_dt = (s1 - t_prev) / ${fieldSearchSamples.toFixed(1)};`);
+    expect(source.entry).toContain('let s1 = select(min(t1, tau_next_cut(t_prev)), t_prev, entering);');
+    expect(source.entry).toContain(`kind = ${fieldTraceKind.unresolved.toFixed(1)};`);
+    // The search reuses the march's field call: the field keeps its two call sites.
+    expect(callSites(code, 'm_field')).toHaveLength(2);
   });
 
   it('should take the pixel cone from a parameter, and relax only the step of a field that bounds its distance', () => {

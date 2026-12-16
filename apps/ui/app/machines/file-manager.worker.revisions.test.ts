@@ -3032,6 +3032,36 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     }
   });
 
+  /* ID9d: the worker parses a connect's repository id. A value that is not a GitHub repository id never reaches the
+   * port, and the remote refuses the GitHub connect exactly as it did when the port read the text. */
+  it('should leave out a repository id that is not decimal, so the remote refuses the GitHub connect', async () => {
+    const asked: Array<Parameters<RevisionPort['setRemote']>[0]> = [];
+    const fixture = harness([alphaKey], (port) => ({
+      ...port,
+      setRemote: async (input) => {
+        asked.push(input);
+        await port.setRemote(input);
+      },
+    }));
+    const alpha = await fixture.open(alphaKey);
+    const statuses = (): RevisionStatusFrame[] =>
+      alpha.frames.flatMap((frame) => (frame.type === 'status' ? [frame.status] : []));
+
+    alpha.send({
+      command: 'connectRemote',
+      kind: 'git',
+      url: 'https://git.example.invalid/owner/repository.git',
+      provider: 'github',
+      repositoryId: 'ghe-abc',
+    });
+
+    await vi.waitFor(() => {
+      expect(statuses().at(-1)?.remote).toMatchObject({ error: 'A GitHub remote requires a decimal repository id.' });
+    });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).not.toHaveProperty('repositoryId');
+  });
+
   /* W4c: History holds one page, so an older row, a turn's card and ahead/behind are asked of the port by id. */
   it('should answer one older revision by id and how far two heads have gone apart', async () => {
     const fixture = harness([alphaKey]);

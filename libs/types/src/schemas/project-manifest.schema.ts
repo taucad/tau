@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { parseProjectManifestBytes, projectManifestSchemaUrl, projectRelativePathSchema } from '@taucad/project-core';
 import type { ProjectManifest, ProjectManifestParseIssue as CoreProjectManifestParseIssue } from '@taucad/project-core';
 
-/* oxlint-disable no-barrel-files/no-barrel-files -- This private entrypoint forwards the public project manifest authority without duplicating schemas. */
+/* oxlint-disable no-barrel-files/no-barrel-files -- This private entrypoint forwards the public project manifest and id authorities without duplicating schemas. */
 export {
   convertLegacyProjectManifestBytes,
   mainEntryPath,
@@ -18,6 +18,8 @@ export {
 export type { ProjectManifest, ProjectManifestParseResult } from '@taucad/project-core';
 export { migratedWorkingCopyId } from '@taucad/project-core/project-id';
 export type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+export { workspaceIdSchema } from '@taucad/project-core/workspace-id';
+export type { WorkspaceId } from '@taucad/project-core/workspace-id';
 /* oxlint-enable no-barrel-files/no-barrel-files */
 
 /** Strict parser issues plus discovery's missing-manifest issue. @public */

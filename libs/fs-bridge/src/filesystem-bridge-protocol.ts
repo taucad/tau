@@ -48,9 +48,8 @@ import type {
   MachineSettingsService,
   MachineSettingsValue,
 } from '@taucad/types';
-import { projectIdSchema, projectManifestSchema, projectManifestSchemaUrl } from '@taucad/types';
+import { projectIdSchema, projectManifestSchema, projectManifestSchemaUrl, workspaceIdSchema } from '@taucad/types';
 import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
-import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
 import { filesystemBackends } from '@taucad/types/constants';
 import type { BridgeLongCall, BridgeProgress, BridgeProtocolSchemas } from '@taucad/rpc/bridge';
 import type { WireValidator } from '@taucad/rpc';
@@ -949,27 +948,25 @@ const projectRouteEntrySchema = z.discriminatedUnion('backend', [
   z.looseObject({ ...routeKeysShape, backend: z.literal('node'), path: z.string(), providerBasePath: z.string() }),
 ]);
 /** An entry as it crossed (B3): its keys parsed, or the strings it was sent, its route id defaulting to its project id. */
-const unparsedRouteEntry = (value: z.output<typeof projectRouteEntrySchema>): ProjectRootConfig =>
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- B3: an unparsed entry the authority skips and reports.
-  ({ ...value, routeId: value.routeId ?? value.projectId }) as unknown as ProjectRootConfig;
 const routeEntry = (value: z.output<typeof projectRouteEntrySchema>): ProjectRootConfig => {
   const keys = workingCopyKeysSchema.safeParse({
     workingCopyId: value.routeId ?? value.projectId,
     projectId: value.projectId,
   });
-  if (!keys.success) {
-    return unparsedRouteEntry(value);
+  if (keys.success) {
+    const routeKeys = { routeId: keys.data.workingCopyId, projectId: keys.data.projectId };
+    if (value.backend !== 'webaccess') {
+      return { ...value, ...routeKeys };
+    }
+    const workspace = workspaceIdSchema.safeParse(value.workspaceId);
+    if (workspace.success) {
+      return { ...value, ...routeKeys, workspaceId: workspace.data };
+    }
   }
-  const routeKeys = { routeId: keys.data.workingCopyId, projectId: keys.data.projectId };
-  if (value.backend !== 'webaccess') {
-    return { ...value, ...routeKeys };
-  }
-  const workspace = workspaceIdSchema.safeParse(value.workspaceId);
-  return workspace.success ? { ...value, ...routeKeys, workspaceId: workspace.data } : unparsedRouteEntry(value);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- B3: an unparsed entry the authority skips and reports.
+  return { ...value, routeId: value.routeId ?? value.projectId } as unknown as ProjectRootConfig;
 };
-const projectRootConfigSchema: z.ZodType<ProjectRootConfig> = projectRouteEntrySchema.transform((value) =>
-  routeEntry(value),
-);
+const projectRootConfigSchema: z.ZodType<ProjectRootConfig> = projectRouteEntrySchema.transform(routeEntry);
 const projectLocatorSchema: z.ZodType<ProjectLocator> = z.discriminatedUnion('backend', [
   z.looseObject({
     backend: z.literal('webaccess'),

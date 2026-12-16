@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-16T00:13:50.015Z",
+  "updatedAt": "2026-12-16T00:18:49.569Z",
   "ingested": [
     {
       "run": 46776467815,
@@ -19849,6 +19849,19 @@
       "rejected": 0
     },
     {
+      "run": 49679917549,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "00c94fb3b9f645b06777df5ceb9a2801404083ad",
+      "at": "2026-12-16T00:18:40Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 49680024463,
       "attempt": 1,
       "event": "merge_group",
@@ -20206,14 +20219,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 665,
-      "tests": 665,
+      "executions": 666,
+      "tests": 666,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-15T23:31:16Z",
+      "lastSeen": "2026-12-16T00:18:40Z",
       "targets": {
-        "vitest linux-x64 project=suites": 632
+        "vitest linux-x64 project=suites": 633
       }
     },
     "archive-core:test": {
@@ -205552,297 +205565,6 @@
         "run": 49434045918,
         "attempt": 1,
         "at": "2026-12-15T00:58:42Z"
-      }
-    },
-    "packages/host/quarantine.json [\"src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename\",null,\"win32\",null] #357 2026-12-02": {
-      "path": "packages/host/quarantine.json",
-      "id": "host › src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename",
-      "since": "2026-12-02T11:00:41.151Z",
-      "executions": 167,
-      "failures": 10,
-      "streak": 46,
-      "streakRuns": [
-        {
-          "run": 49238351170,
-          "attempt": 1,
-          "at": "2026-12-14T07:48:20Z",
-          "passes": 1
-        },
-        {
-          "run": 49254103571,
-          "attempt": 1,
-          "at": "2026-12-14T09:26:05Z",
-          "passes": 1
-        },
-        {
-          "run": 49256921567,
-          "attempt": 1,
-          "at": "2026-12-14T09:41:49Z",
-          "passes": 1
-        },
-        {
-          "run": 49260303198,
-          "attempt": 1,
-          "at": "2026-12-14T10:00:44Z",
-          "passes": 1
-        },
-        {
-          "run": 49263788857,
-          "attempt": 1,
-          "at": "2026-12-14T10:20:03Z",
-          "passes": 1
-        },
-        {
-          "run": 49295485792,
-          "attempt": 1,
-          "at": "2026-12-14T13:18:46Z",
-          "passes": 1
-        },
-        {
-          "run": 49297384090,
-          "attempt": 1,
-          "at": "2026-12-14T13:28:50Z",
-          "passes": 1
-        },
-        {
-          "run": 49321884238,
-          "attempt": 1,
-          "at": "2026-12-14T15:27:34Z",
-          "passes": 1
-        },
-        {
-          "run": 49352992675,
-          "attempt": 1,
-          "at": "2026-12-14T17:51:48Z",
-          "passes": 1
-        },
-        {
-          "run": 49374404809,
-          "attempt": 1,
-          "at": "2026-12-14T19:35:30Z",
-          "passes": 1
-        },
-        {
-          "run": 49389039521,
-          "attempt": 1,
-          "at": "2026-12-14T20:47:35Z",
-          "passes": 1
-        },
-        {
-          "run": 49390116711,
-          "attempt": 1,
-          "at": "2026-12-14T20:53:00Z",
-          "passes": 1
-        },
-        {
-          "run": 49395995947,
-          "attempt": 1,
-          "at": "2026-12-14T21:22:07Z",
-          "passes": 1
-        },
-        {
-          "run": 49404210818,
-          "attempt": 1,
-          "at": "2026-12-14T22:03:52Z",
-          "passes": 1
-        },
-        {
-          "run": 49404338706,
-          "attempt": 1,
-          "at": "2026-12-14T22:04:31Z",
-          "passes": 1
-        },
-        {
-          "run": 49413051583,
-          "attempt": 1,
-          "at": "2026-12-14T22:50:49Z",
-          "passes": 1
-        },
-        {
-          "run": 49427574211,
-          "attempt": 1,
-          "at": "2026-12-15T00:16:54Z",
-          "passes": 1
-        },
-        {
-          "run": 49430096700,
-          "attempt": 1,
-          "at": "2026-12-15T00:33:10Z",
-          "passes": 1
-        },
-        {
-          "run": 49434045918,
-          "attempt": 1,
-          "at": "2026-12-15T00:58:42Z",
-          "passes": 1
-        },
-        {
-          "run": 49437759225,
-          "attempt": 1,
-          "at": "2026-12-15T01:23:12Z",
-          "passes": 1
-        },
-        {
-          "run": 49444078393,
-          "attempt": 1,
-          "at": "2026-12-15T02:07:23Z",
-          "passes": 1
-        },
-        {
-          "run": 49446538153,
-          "attempt": 1,
-          "at": "2026-12-15T02:24:57Z",
-          "passes": 1
-        },
-        {
-          "run": 49450312119,
-          "attempt": 1,
-          "at": "2026-12-15T02:52:01Z",
-          "passes": 1
-        },
-        {
-          "run": 49452910892,
-          "attempt": 1,
-          "at": "2026-12-15T03:11:02Z",
-          "passes": 1
-        },
-        {
-          "run": 49461115500,
-          "attempt": 1,
-          "at": "2026-12-15T04:12:06Z",
-          "passes": 1
-        },
-        {
-          "run": 49481847259,
-          "attempt": 1,
-          "at": "2026-12-15T06:44:47Z",
-          "passes": 1
-        },
-        {
-          "run": 49482102070,
-          "attempt": 1,
-          "at": "2026-12-15T06:46:32Z",
-          "passes": 1
-        },
-        {
-          "run": 49488387104,
-          "attempt": 1,
-          "at": "2026-12-15T07:29:11Z",
-          "passes": 1
-        },
-        {
-          "run": 49510046464,
-          "attempt": 1,
-          "at": "2026-12-15T09:39:44Z",
-          "passes": 1
-        },
-        {
-          "run": 49518626847,
-          "attempt": 1,
-          "at": "2026-12-15T10:27:06Z",
-          "passes": 1
-        },
-        {
-          "run": 49519565924,
-          "attempt": 1,
-          "at": "2026-12-15T10:32:15Z",
-          "passes": 1
-        },
-        {
-          "run": 49524198916,
-          "attempt": 1,
-          "at": "2026-12-15T10:58:11Z",
-          "passes": 1
-        },
-        {
-          "run": 49536324578,
-          "attempt": 1,
-          "at": "2026-12-15T12:07:38Z",
-          "passes": 1
-        },
-        {
-          "run": 49540644594,
-          "attempt": 1,
-          "at": "2026-12-15T12:31:56Z",
-          "passes": 1
-        },
-        {
-          "run": 49555038634,
-          "attempt": 1,
-          "at": "2026-12-15T13:48:15Z",
-          "passes": 1
-        },
-        {
-          "run": 49572312495,
-          "attempt": 1,
-          "at": "2026-12-15T15:10:27Z",
-          "passes": 1
-        },
-        {
-          "run": 49587673063,
-          "attempt": 1,
-          "at": "2026-12-15T16:19:26Z",
-          "passes": 1
-        },
-        {
-          "run": 49593080280,
-          "attempt": 1,
-          "at": "2026-12-15T16:44:06Z",
-          "passes": 1
-        },
-        {
-          "run": 49599277213,
-          "attempt": 1,
-          "at": "2026-12-15T17:12:13Z",
-          "passes": 1
-        },
-        {
-          "run": 49612483704,
-          "attempt": 1,
-          "at": "2026-12-15T18:14:57Z",
-          "passes": 1
-        },
-        {
-          "run": 49627129188,
-          "attempt": 1,
-          "at": "2026-12-15T19:26:02Z",
-          "passes": 1
-        },
-        {
-          "run": 49632368925,
-          "attempt": 1,
-          "at": "2026-12-15T19:51:40Z",
-          "passes": 1
-        },
-        {
-          "run": 49633393949,
-          "attempt": 1,
-          "at": "2026-12-15T19:56:42Z",
-          "passes": 1
-        },
-        {
-          "run": 49665857143,
-          "attempt": 1,
-          "at": "2026-12-15T22:41:36Z",
-          "passes": 1
-        },
-        {
-          "run": 49668040793,
-          "attempt": 1,
-          "at": "2026-12-15T22:53:45Z",
-          "passes": 1
-        },
-        {
-          "run": 49673594757,
-          "attempt": 1,
-          "at": "2026-12-15T23:25:31Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 49234858018,
-        "attempt": 1,
-        "at": "2026-12-14T07:23:59Z"
       }
     },
     "packages/host/quarantine.json [\"src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable\",null,\"win32\",null] #356 2026-12-15": {

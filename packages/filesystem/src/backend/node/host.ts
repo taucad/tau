@@ -8,6 +8,7 @@
  */
 
 import type { NodeFsPort } from '#backend/node/port.js';
+import type { EntryIdentity } from '#backend/node/entry-identity.js';
 import type {
   NodeFsBatchReceipt,
   NodeFsImportCopyReceipt,
@@ -361,11 +362,6 @@ export type NodeFsHostOptions = {
    */
   importSource?(grant: string): ImportSourceGrant | undefined | Promise<ImportSourceGrant | undefined>;
 };
-
-declare const entryIdentityBrand: unique symbol;
-
-/** Provider/root-bound no-follow entry incarnation. Re-observe after mutation; not authority or external-writer CAS. @public */
-export type EntryIdentity = string & { readonly [entryIdentityBrand]: true };
 
 /** Exact stored link bytes and ordered canonical rooted target hops, ending in the effective target. @public */
 export type LinkObservation = Readonly<{

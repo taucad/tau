@@ -104,6 +104,22 @@ describe('route keys and discovery statuses (project identity W2)', () => {
     }
   });
 
+  /* Branded ids ID5: a webaccess route names its folder by the workspace id kind; one that does not read crosses as it
+   * was sent, so the authority skips it alone, as no configured root has that id (B3). */
+  it('should read a webaccess route by its workspace id, and pass one whose id does not read as it was sent', () => {
+    const folder = { backend: 'webaccess', providerBasePath: 'bound', routeId: minted, projectId } as const;
+    const workspaceId = 'wsp_folder00000000000000';
+
+    expect(configure([{ ...folder, workspaceId: `${workspaceId}1` }])).toMatchObject({
+      success: true,
+      data: [{ projects: [{ workspaceId: `${workspaceId}1`, routeId: minted, projectId }] }],
+    });
+    expect(configure([{ ...folder, workspaceId: 'w-legacy' }])).toMatchObject({
+      success: true,
+      data: [{ projects: [{ workspaceId: 'w-legacy', routeId: minted, projectId }] }],
+    });
+  });
+
   it('should carry both keys on a route verification and a permanent delete', () => {
     const { verifyProjectRoute, permanentlyDeleteProjectDirectory } = fileSystemBridgeSchemas.calls;
     expect(verifyProjectRoute.args.parse([{ projectId }])).toEqual([{ routeId: projectId, projectId }]);

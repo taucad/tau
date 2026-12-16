@@ -1,4 +1,4 @@
-import { idPrefix } from '@taucad/types/constants';
+import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
 import type { WorkspaceDirectoryRequiredCode } from '@taucad/ui-core/filesystem/workspace-errors';
 import type { ProjectCreationLocation } from '@taucad/ui-core/types/project-creation-location.types';
 import { isDesktopTarget } from '@taucad/ui-core/lib/build-target';
@@ -20,15 +20,12 @@ export const parseProjectCreationLocation = (value: unknown): ProjectCreationLoc
   if (value.kind === 'home') {
     return { kind: 'home' };
   }
-  if (
-    value.kind === 'workspace' &&
-    'workspaceId' in value &&
-    typeof value.workspaceId === 'string' &&
-    value.workspaceId.startsWith(`${idPrefix.workspace}_`)
-  ) {
-    return { kind: 'workspace', workspaceId: value.workspaceId };
+  if (value.kind !== 'workspace' || !('workspaceId' in value)) {
+    return undefined;
   }
-  return undefined;
+  /* Every stored choice names a workspace row's id, which every build minted as `wsp_` and 21 letters or digits. */
+  const workspaceId = workspaceIdSchema.safeParse(value.workspaceId);
+  return workspaceId.success ? { kind: 'workspace', workspaceId: workspaceId.data } : undefined;
 };
 
 export const projectCreationLocationsEqual = (left: ProjectCreationLocation, right: ProjectCreationLocation): boolean =>

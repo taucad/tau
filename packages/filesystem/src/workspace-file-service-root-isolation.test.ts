@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { MountTable } from '#mount-table.js';
-import type { ProjectRootConfig, ProjectRootConfiguration, RootStatus } from '#mount-table.js';
+import type { CheckoutRootConfig, ProjectRootConfig, ProjectRootConfiguration, RootStatus } from '#mount-table.js';
 import { ProviderRegistry } from '#provider-registry.js';
 import { ResourceQueue } from '#resource-queue.js';
 import { WorkspaceFileService } from '#workspace-file-service.js';
@@ -25,6 +25,7 @@ import { tauPathPolicy } from '#path-registry.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
 import { migratedRouteKeys } from '#testing/route-keys.js';
+import { exampleCheckoutId, exampleWorkspaceId } from '#testing/example-ids.js';
 
 const homeProjectId = projectIdSchema.parse('proj_hhhhhhhhhhhhhhhhhhhhh');
 const lostProjectId = projectIdSchema.parse('proj_lllllllllllllllllllll');
@@ -372,7 +373,7 @@ describe('WorkspaceFileService root isolation', () => {
           backend: 'node',
           path: home,
           ...migratedRouteKeys(homeProjectId),
-          checkoutId: 'chk_one',
+          checkoutId: exampleCheckoutId('chk_one'),
           providerBasePath: 'outside-checkouts',
         },
       ],
@@ -544,7 +545,7 @@ describe('WorkspaceFileService root isolation', () => {
     });
     const home = createRoot('home', homeProjectId);
     const { service, providerRegistry } = createNodeService([home]);
-    const workspaceId = 'wsp_web_root_unavailable';
+    const workspaceId = exampleWorkspaceId('webRootUnavailable');
     /* The mock implements the directory-handle members the provider reads, not the DOM interface's full surface. */
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- last resort: no typed factory for a DOM handle.
     const directoryHandle = createMockRootHandle() as unknown as FileSystemDirectoryHandle;
@@ -707,7 +708,7 @@ describe('WorkspaceFileService root isolation', () => {
           backend: 'node',
           path: home,
           ...migratedRouteKeys(homeProjectId),
-          checkoutId: 'chk_review',
+          checkoutId: exampleCheckoutId('chk_review'),
           providerBasePath: '.tau/checkouts/review',
         },
       ],
@@ -754,13 +755,14 @@ describe('WorkspaceFileService root isolation', () => {
     const result = await service.configureProjectRoots({
       projects: [nodeProject(home, homeProjectId, 'home')],
       checkouts: [
+        /* An untyped caller's route: its id is not one, so the authority skips it and keeps the call. */
         {
           backend: 'node',
           path: home,
           ...migratedRouteKeys(homeProjectId),
           checkoutId: 'chk_bad\u0000id',
           providerBasePath: '.tau/checkouts/bad',
-        },
+        } as unknown as CheckoutRootConfig,
       ],
       roots: [{ backend: 'node', path: home }],
     });

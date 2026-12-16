@@ -7,6 +7,7 @@
  *
  * @module
  */
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import type { ChatId, ChatStartupRequestId } from '@taucad/project-core/chat-id';
 import { createContext, useContext } from 'react';
 import type { PartialDeep } from 'type-fest';
@@ -56,7 +57,7 @@ export type ProjectManagerContextType = {
   connectWorkspace: (handle?: FileSystemDirectoryHandle) => Promise<ConnectedWorkspace | undefined>;
   retryWorkspaceConnection: () => Promise<ConnectedWorkspace | undefined>;
   refreshWorkspaceCatalog: () => Promise<void>;
-  repairWorkspaceBindings: (workspaceId: string) => Promise<WorkspaceBindingRepairResult>;
+  repairWorkspaceBindings: (workspaceId: WorkspaceId) => Promise<WorkspaceBindingRepairResult>;
   createProject: (options: CreateProjectOptions) => Promise<CreatedProject>;
   /** Resolve where a new project named `name` would be created, so an import can stage on that storage root first (W7). */
   prepareImportStaging: (name: string, location?: ProjectCreationLocation) => Promise<ImportStagingTarget>;
@@ -127,7 +128,7 @@ export type ProjectManagerContextType = {
   cancelledDeletes: readonly SoleCopyCancellation[];
   /** The person has read a cancelled delete's notice (FW3). */
   dismissCancelledDelete: (operationId: string) => void;
-  assertWorkspaceMutationAllowed: (workspaceId: string) => Promise<void>;
+  assertWorkspaceMutationAllowed: (workspaceId: WorkspaceId) => Promise<void>;
   /** Read what a folder picked for Locate holds; reads only (blueprint D2). */
   readFolderEvidence: (target: RelinkTarget) => Promise<FolderEvidence>;
   getAppUiPreferences: () => Promise<AppUiPreferences>;

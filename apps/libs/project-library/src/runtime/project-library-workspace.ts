@@ -6,6 +6,7 @@
  * driven through the library's `workspaceConnection` actor, one at a time, with its telemetry, and settles from the
  * actor's snapshots. Nothing here is mounted, so a provider remount never cancels a connection in flight.
  */
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import { generateOperationId } from '#types/pending-project-operation.types.js';
@@ -186,7 +187,7 @@ const handleFolderReader = (root: FileSystemDirectoryHandle): FolderReader => {
 export type WorkspaceConnectionTrace = {
   readonly operationId: OperationId;
   startedAt: number;
-  workspaceId: string | undefined;
+  workspaceId: WorkspaceId | undefined;
   registeringDuration: number;
   mountingDuration: number;
   catalogDuration: number;
@@ -206,7 +207,7 @@ type ConnectionSnapshot = SnapshotFrom<typeof workspaceConnectionMachine>;
  */
 export type WorkspaceJournal = Readonly<{
   getPendingProjectOperations: () => Promise<readonly PendingProjectOperation[]>;
-  hasPendingProjectOperationForWorkspace: (workspaceId: string) => Promise<boolean>;
+  hasPendingProjectOperationForWorkspace: (workspaceId: WorkspaceId) => Promise<boolean>;
 }>;
 
 /** What the workspace commands read from the library that builds them. @public */
@@ -353,7 +354,7 @@ export class WorkspaceCommands {
    * @returns What was repaired, removed and skipped.
    */
   public readonly repairWorkspaceBindings = async (
-    canonicalWorkspaceId: string,
+    canonicalWorkspaceId: WorkspaceId,
   ): Promise<WorkspaceBindingRepairResult> => {
     await this.#host.whenDiscoveryReady();
     const groups = await deriveWorkspaceBindingRepairs(await this.#host.discover());
@@ -391,7 +392,7 @@ export class WorkspaceCommands {
    *
    * @param workspaceId - The workspace.
    */
-  public readonly assertWorkspaceMutationAllowed = async (workspaceId: string): Promise<void> => {
+  public readonly assertWorkspaceMutationAllowed = async (workspaceId: WorkspaceId): Promise<void> => {
     const worker = await this.#host.readiedWorker();
     const workspace = await getWorkspaceMetadata(workspaceId);
     const operations = workspace?.path === undefined ? [] : await worker.getPendingProjectOperations();

@@ -4168,6 +4168,9 @@ importers:
       '@taucad/fs-client':
         specifier: workspace:*
         version: link:../fs-client
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../../../packages/core/project
@@ -6915,6 +6918,9 @@ importers:
       '@taucad/formal':
         specifier: workspace:*
         version: link:../../tools/formal
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../libs/ids
       '@taucad/nx':
         specifier: workspace:*
         version: link:../../tools/nx

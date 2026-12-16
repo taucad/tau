@@ -38,9 +38,16 @@ import type {
   WorkspaceConnectionEvent,
   WorkspaceConnectionServices,
 } from '#machines/workspace-connection.machine.js';
+import { testWorkspaceId } from '#testing/workspace-id.fixture.js';
 
 const workspace: RegisteredWorkspace = {
-  workspace: { workspaceId: 'wsp_1', name: 'Parts', slug: 'parts', lastConnectedAt: 0, path: '/home/person/parts' },
+  workspace: {
+    workspaceId: testWorkspaceId('one'),
+    name: 'Parts',
+    slug: 'parts',
+    lastConnectedAt: 0,
+    path: '/home/person/parts',
+  },
   minted: true,
 };
 const catalog: PreparedWorkspaceCatalog = {

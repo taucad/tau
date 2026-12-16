@@ -23,6 +23,7 @@ import { createDiscoveryProfile, discoveryProfileWorkspaceId } from '#testing/di
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
 import { migratedRouteKeys } from '#testing/route-keys.js';
 import type { DiscoveryProfile } from '#testing/discovery-profile.js';
+import { exampleWorkspaceId } from '#testing/example-ids.js';
 import type { FileSystemProvider } from '#types.js';
 import { WorkspaceFileService } from '#workspace-file-service.js';
 
@@ -576,7 +577,7 @@ describe('alias guard in the browser (OQ10)', () => {
     ).clone();
     const alias: StorageRootConfig = {
       backend: 'webaccess',
-      workspaceId: 'wsp_aliasaliasaliasalias0',
+      workspaceId: exampleWorkspaceId('aliasaliasaliasalias'),
       directoryHandle: sameFolder,
     };
     const isSameEntry = vi.spyOn(sameFolder, 'isSameEntry');
@@ -599,7 +600,9 @@ describe('alias guard in the browser (OQ10)', () => {
     expect(result.roots[2]).toMatchObject({ reason: 'alias' });
     expect(result.entries.filter((entry) => entry.locator.backend === 'webaccess')).toHaveLength(3);
     expect(
-      result.entries.every((entry) => entry.locator.storageRootKey !== 'webaccess:wsp_aliasaliasaliasalias0'),
+      result.entries.every(
+        (entry) => entry.locator.storageRootKey !== `webaccess:${exampleWorkspaceId('aliasaliasaliasalias')}`,
+      ),
     ).toBe(true);
     /* One comparison for the one pair, whichever side asks. */
     expect(isSameEntry.mock.calls.length + earlier.mock.calls.length).toBe(1);
@@ -617,7 +620,7 @@ describe('alias guard in the browser (OQ10)', () => {
     ).clone();
     const alias: StorageRootConfig = {
       backend: 'webaccess',
-      workspaceId: 'wsp_aliasaliasaliasalias0',
+      workspaceId: exampleWorkspaceId('aliasaliasaliasalias'),
       directoryHandle: sameFolder,
     };
     await profile.service.configureProjectRoots({
@@ -635,8 +638,8 @@ describe('alias guard in the browser (OQ10)', () => {
       locations: [
         {
           backend: 'webaccess',
-          storageRootKey: 'webaccess:wsp_aliasaliasaliasalias0',
-          workspaceId: 'wsp_aliasaliasaliasalias0',
+          storageRootKey: `webaccess:${exampleWorkspaceId('aliasaliasaliasalias')}`,
+          workspaceId: exampleWorkspaceId('aliasaliasaliasalias'),
           relativeDirectory: 'folder-000',
         },
       ],
@@ -672,12 +675,12 @@ describe('alias guard in the browser (OQ10)', () => {
       await writeInto(gearbox, 'inner');
       const outerRoot: StorageRootConfig = {
         backend: 'webaccess',
-        workspaceId: 'wsp_outerouterouterouter0',
+        workspaceId: exampleWorkspaceId('outerouterouterouter'),
         directoryHandle: outer as unknown as FileSystemDirectoryHandle,
       };
       const innerRoot: StorageRootConfig = {
         backend: 'webaccess',
-        workspaceId: 'wsp_innerinnerinnerinner0',
+        workspaceId: exampleWorkspaceId('innerinnerinnerinner'),
         directoryHandle: gearbox as unknown as FileSystemDirectoryHandle,
       };
       await profile.service.configureProjectRoots({
@@ -686,12 +689,17 @@ describe('alias guard in the browser (OQ10)', () => {
       });
       await profile.service.pollExternalChanges();
       await profile.service.listProjectManifests();
-      const locator = (root: StorageRootConfig, relativeDirectory: string): ProjectLocator => ({
-        backend: 'webaccess',
-        storageRootKey: `webaccess:${(root as { workspaceId: string }).workspaceId}`,
-        workspaceId: (root as { workspaceId: string }).workspaceId,
-        relativeDirectory,
-      });
+      const locator = (root: StorageRootConfig, relativeDirectory: string): ProjectLocator => {
+        if (root.backend !== 'webaccess') {
+          throw new Error('A nested row is a connected folder.');
+        }
+        return {
+          backend: 'webaccess',
+          storageRootKey: `webaccess:${root.workspaceId}`,
+          workspaceId: root.workspaceId,
+          relativeDirectory,
+        };
+      };
       const deleteCopy = async (scope: StorageRootConfig, directory: string, location: ProjectLocator) =>
         profile.service.permanentlyDeleteProjectDirectory({
           ...migratedRouteKeys(id),
@@ -752,7 +760,7 @@ describe('alias guard in the browser (OQ10)', () => {
       await writeInto(spare, 'gearbox');
       const spareRoot: StorageRootConfig = {
         backend: 'webaccess',
-        workspaceId: 'wsp_sparesparesparespare0',
+        workspaceId: exampleWorkspaceId('sparesparesparespare'),
         directoryHandle: spare as unknown as FileSystemDirectoryHandle,
       };
       await profile.service.configureProjectRoots({
@@ -764,7 +772,7 @@ describe('alias guard in the browser (OQ10)', () => {
 
       await expect(deleteCopy(outerRoot, 'gearbox', locator(spareRoot, 'gearbox'))).resolves.toMatchObject({
         status: 'deleted',
-        remaining: [{ storageRootKey: 'webaccess:wsp_sparesparesparespare0' }],
+        remaining: [{ storageRootKey: `webaccess:${exampleWorkspaceId('sparesparesparespare')}` }],
       });
       await expect(outer.getDirectoryHandle('gearbox')).rejects.toThrow();
       await expect(spare.getDirectoryHandle('gearbox')).resolves.toBeDefined();
@@ -776,7 +784,7 @@ describe('alias guard in the browser (OQ10)', () => {
       await writeInto(apart, 'gearbox');
       const apartRoot: StorageRootConfig = {
         backend: 'webaccess',
-        workspaceId: 'wsp_apartapartapartapart0',
+        workspaceId: exampleWorkspaceId('apartapartapartapart'),
         directoryHandle: apart as unknown as FileSystemDirectoryHandle,
       };
       await profile.service.configureProjectRoots({
@@ -788,7 +796,7 @@ describe('alias guard in the browser (OQ10)', () => {
 
       await expect(deleteCopy(outerRoot, 'gearbox', locator(apartRoot, 'gearbox'))).resolves.toMatchObject({
         status: 'deleted',
-        remaining: [{ storageRootKey: 'webaccess:wsp_apartapartapartapart0' }],
+        remaining: [{ storageRootKey: `webaccess:${exampleWorkspaceId('apartapartapartapart')}` }],
       });
       await expect(outer.getDirectoryHandle('gearbox')).rejects.toThrow();
     });
@@ -802,7 +810,7 @@ describe('alias guard in the browser (OQ10)', () => {
     await bracket.getDirectoryHandle('.tau', { create: true });
     const other: StorageRootConfig = {
       backend: 'webaccess',
-      workspaceId: 'wsp_otherotherotherother0',
+      workspaceId: exampleWorkspaceId('otherotherotherother'),
       directoryHandle: folder as unknown as FileSystemDirectoryHandle,
     };
     await profile.service.configureProjectRoots({
@@ -815,7 +823,7 @@ describe('alias guard in the browser (OQ10)', () => {
 
     expect(result.roots.map((root) => root.status)).toEqual(['complete', 'complete', 'complete']);
     expect(result.entries.map((entry) => entry.locator.storageRootKey)).toContain(
-      'webaccess:wsp_otherotherotherother0',
+      `webaccess:${exampleWorkspaceId('otherotherotherother')}`,
     );
   });
 });

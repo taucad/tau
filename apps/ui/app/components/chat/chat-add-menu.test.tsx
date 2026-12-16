@@ -10,6 +10,7 @@ import { Hand, ShieldAlert } from 'lucide-react';
 import type { KernelPreference } from '@taucad/types/constants';
 import { availableKernelConfigurations } from '#constants/available-kernel-configurations.js';
 import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 /*
  * The composer's + menu, "Add context" (OP32), on its real combobox: the actions at the top level, then the kernel
@@ -40,7 +41,7 @@ vi.mock('#hooks/use-cookie.js', () => ({ useCookie: (_name: string, initial: unk
 
 const { ChatAddMenu } = await import('#components/chat/chat-add-menu.js');
 
-const workshop = { kind: 'workspace', workspaceId: 'wsp_workshop' } as const;
+const workshop = { kind: 'workspace', workspaceId: testWorkspaceId('workshop') } as const;
 const location = (): ProjectCreationLocationState => ({
   phase: 'ready',
   hasWebAccessCapability: true,

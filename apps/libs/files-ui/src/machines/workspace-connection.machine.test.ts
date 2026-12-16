@@ -3,9 +3,10 @@ import { createActor, waitFor } from 'xstate';
 import type { DirectoryPick } from '@taucad/files-ui/constants/browser.constants';
 import type { Workspace } from '@taucad/files-ui/filesystem/handle-store';
 import { selectWorkspaceConnectionState, workspaceConnectionMachine } from '#machines/workspace-connection.machine.js';
+import { testWorkspaceId } from '#testing/workspace-id.fixture.js';
 
 const workspace: Workspace = {
-  workspaceId: 'wsp_aaaaaaaaaaaaaaaaaaaaa',
+  workspaceId: testWorkspaceId('aaaaaaaaaaaaaaaaaaaaa'),
   name: 'Workshop',
   slug: 'workshop',
   lastConnectedAt: 1,

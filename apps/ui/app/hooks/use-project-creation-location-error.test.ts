@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceDirectoryRequiredError } from '@taucad/ui-core/filesystem/workspace-errors';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 type TestHandle = { readonly name: string };
 type ToastAction = { readonly label: string; readonly onClick: () => void | Promise<void> };
@@ -51,12 +52,12 @@ describe('useProjectCreationLocationError', () => {
 
   it('grants the exact selected folder from the toast gesture and asks for explicit retry', async () => {
     const handle = { name: 'Workshop' };
-    mockGetWorkspace.mockResolvedValue({ workspace: { workspaceId: 'wsp_workshop' }, handle });
+    mockGetWorkspace.mockResolvedValue({ workspace: { workspaceId: testWorkspaceId('workshop') }, handle });
     const { result } = renderHook(() => useProjectCreationLocationError());
 
-    expect(result.current(new WorkspaceDirectoryRequiredError('permission', { workspaceId: 'wsp_workshop' }))).toBe(
-      true,
-    );
+    expect(
+      result.current(new WorkspaceDirectoryRequiredError('permission', { workspaceId: testWorkspaceId('workshop') })),
+    ).toBe(true);
     expect(mockBlocked).toHaveBeenCalledWith({ reason: 'permission' });
     const action = mockToastError.mock.calls[0]?.[1]?.action;
     expect(action?.label).toBe('Grant access');
@@ -72,9 +73,9 @@ describe('useProjectCreationLocationError', () => {
   it('opens location management separately so the source surface remains mounted', async () => {
     const open = vi.spyOn(globalThis.window, 'open').mockImplementation(() => null);
     const { result } = renderHook(() => useProjectCreationLocationError());
-    expect(result.current(new WorkspaceDirectoryRequiredError('disconnected', { workspaceId: 'wsp_workshop' }))).toBe(
-      true,
-    );
+    expect(
+      result.current(new WorkspaceDirectoryRequiredError('disconnected', { workspaceId: testWorkspaceId('workshop') })),
+    ).toBe(true);
     const action = mockToastError.mock.calls[0]?.[1]?.action;
     expect(action?.label).toBe('Manage locations');
     await action?.onClick();
@@ -84,9 +85,9 @@ describe('useProjectCreationLocationError', () => {
 
   it('explains unsupported capability without offering an invalid action', () => {
     const { result } = renderHook(() => useProjectCreationLocationError());
-    expect(result.current(new WorkspaceDirectoryRequiredError('unsupported', { workspaceId: 'wsp_workshop' }))).toBe(
-      true,
-    );
+    expect(
+      result.current(new WorkspaceDirectoryRequiredError('unsupported', { workspaceId: testWorkspaceId('workshop') })),
+    ).toBe(true);
     expect(mockToastError).toHaveBeenCalledWith('Home is the only project location available in this browser.');
   });
 });

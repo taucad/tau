@@ -6,6 +6,7 @@
  *
  * @module
  */
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { PartialDeep } from 'type-fest';
 import type { Chat } from '@taucad/chat';
@@ -188,7 +189,7 @@ export type AppUiPreferences = {
 export type ProjectLibraryWorker = ProjectLibraryObjectStore &
   Readonly<{
     getPendingProjectOperations: () => Promise<PendingProjectOperation[]>;
-    hasPendingProjectOperationForWorkspace: (workspaceId: string) => Promise<boolean>;
+    hasPendingProjectOperationForWorkspace: (workspaceId: WorkspaceId) => Promise<boolean>;
     prepareProjectCreation: (request: ProjectCreationRequest) => Promise<PendingCreateProjectOperation>;
     prepareProjectDuplicate: (request: ProjectDuplicateRequest) => Promise<PendingDuplicateProjectOperation>;
     /** Journal a permanent delete; `routeId` is the route it addresses, beside the project id (project identity W2). */

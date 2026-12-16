@@ -506,7 +506,6 @@
       "branded-id-signature:activeKernelId": 3,
       "branded-id-signature:attachmentId": 4,
       "branded-id-signature:attemptId": 4,
-      "branded-id-signature:canonicalWorkspaceId": 1,
       "branded-id-signature:ceremonyId": 1,
       "branded-id-signature:id": 6,
       "branded-id-signature:initialSelectedId": 1,
@@ -515,13 +514,11 @@
       "branded-id-signature:operationId": 12,
       "branded-id-signature:previousWorkspaceId": 1,
       "branded-id-signature:projectId": 17,
-      "branded-id-signature:removedWorkspaceIds": 1,
       "branded-id-signature:requestId": 1,
       "branded-id-signature:rootId": 3,
       "branded-id-signature:runId": 1,
       "branded-id-signature:runtimeKernelIds": 2,
-      "branded-id-signature:sourceWorkspaceId": 1,
-      "branded-id-signature:workspaceId": 20
+      "branded-id-signature:workspaceId": 8
     },
     "apps/libs/lsp-fs": {
       "branded-id-field:requestId": 1
@@ -530,7 +527,6 @@
       "id-declaration:Exclude<GoalId, 'exploring'>": 1
     },
     "apps/libs/project-library": {
-      "branded-id-signature:canonicalWorkspaceId": 2,
       "branded-id-signature:chatId": 18,
       "branded-id-signature:exceptOperationId": 1,
       "branded-id-signature:failedOperationIds": 1,
@@ -540,7 +536,7 @@
       "branded-id-signature:requestId": 25,
       "branded-id-signature:resourceId": 4,
       "branded-id-signature:sourceProjectId": 1,
-      "branded-id-signature:workspaceId": 12
+      "branded-id-signature:workspaceId": 5
     },
     "apps/libs/project-workspace": {
       "branded-id-signature:id": 1,
@@ -593,7 +589,6 @@
       "branded-id-field:subjectId": 1,
       "branded-id-signature:activePaneId": 1,
       "branded-id-signature:buildId": 1,
-      "branded-id-signature:conflictingWorkspaceId": 2,
       "branded-id-signature:deviceId": 2,
       "branded-id-signature:eventId": 1,
       "branded-id-signature:fixtureId": 1,
@@ -604,8 +599,7 @@
       "branded-id-signature:parentSpanId": 1,
       "branded-id-signature:projectId": 10,
       "branded-id-signature:runId": 1,
-      "branded-id-signature:spanId": 1,
-      "branded-id-signature:workspaceId": 7
+      "branded-id-signature:spanId": 1
     },
     "apps/libs/ui-kit": {
       "branded-id-signature:id": 3
@@ -632,7 +626,7 @@
       "branded-id-field:runId": 2,
       "branded-id-field:tabId": 1,
       "branded-id-field:viewId": 1,
-      "branded-id-field:workspaceId": 2,
+      "branded-id-field:workspaceId": 1,
       "branded-id-signature:_nativeKernelId": 1,
       "branded-id-signature:_projectId": 1,
       "branded-id-signature:accountId": 2,
@@ -642,7 +636,6 @@
       "branded-id-signature:activePaneId": 5,
       "branded-id-signature:activeRunId": 1,
       "branded-id-signature:activeUnitId": 1,
-      "branded-id-signature:activeWorkspaceId": 4,
       "branded-id-signature:actorId": 3,
       "branded-id-signature:annotationImageId": 1,
       "branded-id-signature:approvalId": 5,
@@ -742,19 +735,17 @@
       "branded-id-signature:terminalPanelId": 1,
       "branded-id-signature:turnId": 4,
       "branded-id-signature:userId": 2,
-      "branded-id-signature:viewerId": 1,
       "branded-id-signature:viewId": 63,
+      "branded-id-signature:viewerId": 1,
       "branded-id-signature:withdrawnId": 1,
       "branded-id-signature:workerId": 1,
-      "branded-id-signature:workspaceId": 7,
-      "id-declaration:{ _sentryDebugIds?: InjectedDebugIds }": 1,
-      "id-declaration:<{ route: string; panel: WorkbenchPanelId } | undefined>": 1,
+      "branded-id-signature:workspaceId": 2,
       "id-declaration:<KeptJobId['current']>": 2,
       "id-declaration:<KernelId | typeof allKernels>": 1,
       "id-declaration:<MobilePanelId | undefined>": 1,
       "id-declaration:<PrinterPlateId | 'as-sliced'>": 1,
+      "id-declaration:<{ route: string; panel: WorkbenchPanelId } | undefined>": 1,
       "id-declaration:Array<[Exclude<LanguageId, 'none'>, readonly CodeLanguage[]]>": 1,
-      "id-declaration:as any": 1,
       "id-declaration:DefaultKernelId": 1,
       "id-declaration:Exclude<GoalId, 'exploring'>": 1,
       "id-declaration:Exclude<LanguageId, 'none'>": 1,
@@ -775,7 +766,9 @@
       "id-declaration:ToolId": 1,
       "id-declaration:TourAnchorId": 1,
       "id-declaration:WorkbenchPanelId": 2,
-      "id-declaration:WorkbenchPanelId[]": 1
+      "id-declaration:WorkbenchPanelId[]": 1,
+      "id-declaration:as any": 1,
+      "id-declaration:{ _sentryDebugIds?: InjectedDebugIds }": 1
     },
     "apps/ui-e2e": {
       "id-declaration:{\n    readonly digests: Readonly<Record<string, { readonly wasm: FileDigest; readonly gzip: FileDigest }>>;\n  }": 1,
@@ -853,7 +846,7 @@
     },
     "libs/fs-bridge": {
       "branded-id-field:operationId": 1,
-      "branded-id-field:workspaceId": 4,
+      "branded-id-field:workspaceId": 1,
       "id-declaration:machineSettingsTypeIdSchema": 1
     },
     "libs/sandbox": {
@@ -906,14 +899,13 @@
       "branded-id-signature:rootId": 1,
       "branded-id-signature:runtimeKernelId": 1,
       "branded-id-signature:tabId": 1,
-      "id-declaration:[KernelId]": 1,
-      "id-declaration:agentSignInIdSchema": 1,
       "id-declaration:KernelId": 1,
       "id-declaration:MachineProfileId": 1,
       "id-declaration:MachineTypeId": 1,
       "id-declaration:PublicationKernelId": 1,
       "id-declaration:Record<KernelId, CodeLanguage>": 1,
-      "id-declaration:workspaceIdSchema": 1
+      "id-declaration:[KernelId]": 1,
+      "id-declaration:agentSignInIdSchema": 1
     },
     "libs/vite": {
       "branded-id-signature:facadeModuleId": 1,
@@ -1028,15 +1020,11 @@
     "packages/filesystem": {
       "branded-id-field:id": 1,
       "branded-id-field:operationId": 1,
-      "branded-id-field:tabId": 1,
-      "branded-id-field:workspaceId": 1,
       "branded-id-signature:changesetId": 1,
-      "branded-id-signature:checkoutId": 2,
       "branded-id-signature:id": 14,
       "branded-id-signature:operationId": 14,
       "branded-id-signature:originClientId": 2,
-      "branded-id-signature:tabId": 4,
-      "branded-id-signature:workspaceId": 8
+      "branded-id-signature:workspaceId": 1
     },
     "packages/host": {
       "branded-id-field:accountId": 2,

@@ -12,6 +12,7 @@
  */
 
 import { z } from 'zod';
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 
 /**
  * Thrown when a `webaccess` operation is attempted without a usable
@@ -31,9 +32,9 @@ export class MissingWorkspaceHandleError extends Error {
   public get code(): 'missing-workspace-handle' {
     return 'missing-workspace-handle';
   }
-  public readonly workspaceId: string | undefined;
+  public readonly workspaceId: WorkspaceId | '' | undefined;
 
-  public constructor(options?: { workspaceId?: string; cause?: unknown }) {
+  public constructor(options?: { workspaceId?: WorkspaceId | ''; cause?: unknown }) {
     super('Webaccess operation requires an explicit { directoryHandle, workspaceId } scope.');
     this.name = 'MissingWorkspaceHandleError';
     this.workspaceId = options?.workspaceId;

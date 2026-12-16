@@ -34,6 +34,7 @@ import type { AnyMachineSnapshot } from 'xstate';
 import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import { fileManagerEventTypes, fileManagerIgnoredEvents, fileManagerMachine } from '#machines/file-manager.machine.js';
 import type { FileManagerEvent } from '#machines/file-manager.machine.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 vi.mock('#machines/file-manager-worker.js', () => {
   class MockWorker {
@@ -90,7 +91,12 @@ const samples: Samples = {
     },
   ],
   webAccessUnavailable: [
-    { type: 'webAccessUnavailable', reason: 'permission', activeWorkspaceId: 'wsp_1', activeWorkspaceName: 'Parts' },
+    {
+      type: 'webAccessUnavailable',
+      reason: 'permission',
+      activeWorkspaceId: testWorkspaceId('1'),
+      activeWorkspaceName: 'Parts',
+    },
   ],
   rootStatusChanged: [
     { type: 'rootStatusChanged', roots: [{ storageRootKey: 'indexeddb', backend: 'indexeddb', state: 'available' }] },

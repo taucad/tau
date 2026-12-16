@@ -41,12 +41,14 @@ export type {
 export {
   parseWorkspaceMarker,
   serializeWorkspaceMarker,
-  workspaceIdSchema,
   workspaceMarkerPath,
   workspaceMarkerSchema,
   workspaceMarkerSchemaUrl,
 } from '#schemas/workspace-marker.schema.js';
 export type { WorkspaceMarker } from '#schemas/workspace-marker.schema.js';
+/* The workspace id kind, declared in the shared core the marker's schema reads it from (branded ids ID5). */
+export { workspaceIdSchema } from '@taucad/project-core/workspace-id';
+export type { WorkspaceId } from '@taucad/project-core/workspace-id';
 export {
   fileParameterEntrySchema,
   getActiveGroupValues,

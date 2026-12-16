@@ -54,6 +54,7 @@ export type PendingProjectStorage =
     }
   | {
       readonly backend: 'webaccess';
+      /** Journal data, read back unparsed: a `WorkspaceId` only through `workspaceIdSchema`, which a replay applies. */
       readonly workspaceId: string;
       readonly providerBasePath: string;
     };

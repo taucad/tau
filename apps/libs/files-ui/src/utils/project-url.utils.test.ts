@@ -10,9 +10,10 @@ import {
   projectUrl,
   projectUrlOr,
 } from '#utils/project-url.utils.js';
+import { testWorkspaceId } from '#testing/workspace-id.fixture.js';
 
 const workspaceRow: Workspace = {
-  workspaceId: 'wsp_live',
+  workspaceId: testWorkspaceId('live'),
   name: 'Tau Workspace',
   lastConnectedAt: 1,
   slug: 'tau-workspace',
@@ -20,9 +21,9 @@ const workspaceRow: Workspace = {
 
 const webaccessLocator: ProjectLocator = {
   backend: 'webaccess',
-  storageRootKey: 'webaccess:wsp_live',
+  storageRootKey: `webaccess:${testWorkspaceId('live')}`,
   relativeDirectory: '/gearbox',
-  workspaceId: 'wsp_live',
+  workspaceId: testWorkspaceId('live'),
 };
 
 describe('project URL grammar', () => {
@@ -88,7 +89,7 @@ describe('project URL grammar', () => {
 
   it('names the picked node folder that owns the project, not Home', () => {
     const pickedRow: Workspace = {
-      workspaceId: 'wsp_picked',
+      workspaceId: testWorkspaceId('picked'),
       name: 'tau-desktop-workspace',
       lastConnectedAt: 2,
       slug: 'tau-desktop-workspace',

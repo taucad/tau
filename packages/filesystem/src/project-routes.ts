@@ -13,6 +13,7 @@
  */
 
 import type { WorkingCopyId } from '@taucad/types';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import type { PathPolicy } from '#types.js';
 
 /**
@@ -73,7 +74,7 @@ export const projectRoute = (routeId: WorkingCopyId): string => `/projects/${rou
  * @returns Absolute virtual route prefix.
  * @public
  */
-export const checkoutRoute = (routeId: WorkingCopyId, checkoutId: string): string =>
+export const checkoutRoute = (routeId: WorkingCopyId, checkoutId: CheckoutId): string =>
   `/checkouts/${routeId}/${checkoutId}`;
 
 /**

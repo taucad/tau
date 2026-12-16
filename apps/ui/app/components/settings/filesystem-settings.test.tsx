@@ -5,6 +5,7 @@ import { mock } from 'vitest-mock-extended';
 import type { ProjectFileSystemConfig, Workspace, WorkspaceConnection } from '@taucad/files-ui/filesystem/handle-store';
 import type { ConnectedWorkspace } from '@taucad/project-library/runtime/project-library-workspace';
 import { FileSystemSettings } from '#components/settings/filesystem-settings.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 vi.mock('@taucad/files-ui/filesystem/use-persistent-storage-status', () => ({
   usePersistentStorageStatus: () => 'best-effort',
@@ -56,44 +57,48 @@ const {
   mockToastSuccess,
   mockWorkspaceConnected,
   mockWorkspaceCreated,
-} = vi.hoisted(() => ({
-  mockAssertWorkspaceMutationAllowed: vi.fn(),
-  /* The root file manager, as far as the folder rows read it: started, with Home's root status and the connected
-   * folder's published, not in `error` and not in safe mode. One snapshot object, as an actor returns until it changes,
-   * so a selector over it settles. */
-  mockFileManagerRef: {
-    snapshot: {
-      status: 'active',
-      matches: () => false,
-      context: {
-        rootStatuses: [
-          { storageRootKey: 'opfs:origin', backend: 'opfs', state: 'available' },
-          { storageRootKey: 'webaccess:wsp_connected', backend: 'webaccess', state: 'available' },
-        ],
-        safeMode: false,
+} = await vi.hoisted(async () => {
+  /* The fixture is read here: a hoisted factory runs before the file's imports. */
+  const { testWorkspaceId } = await import('@taucad/files-ui/testing/workspace-id.fixture');
+  return {
+    mockAssertWorkspaceMutationAllowed: vi.fn(),
+    /* The root file manager, as far as the folder rows read it: started, with Home's root status and the connected
+     * folder's published, not in `error` and not in safe mode. One snapshot object, as an actor returns until it changes,
+     * so a selector over it settles. */
+    mockFileManagerRef: {
+      snapshot: {
+        status: 'active',
+        matches: () => false,
+        context: {
+          rootStatuses: [
+            { storageRootKey: 'opfs:origin', backend: 'opfs', state: 'available' },
+            { storageRootKey: `webaccess:${testWorkspaceId('connected')}`, backend: 'webaccess', state: 'available' },
+          ],
+          safeMode: false,
+        },
       },
+      getSnapshot() {
+        return this.snapshot;
+      },
+      subscribe: () => ({ unsubscribe: () => undefined }),
+      send: vi.fn(),
     },
-    getSnapshot() {
-      return this.snapshot;
-    },
-    subscribe: () => ({ unsubscribe: () => undefined }),
-    send: vi.fn(),
-  },
-  mockCheckHandlePermission: vi.fn(),
-  mockConnectWorkspace: vi.fn<() => Promise<ConnectedWorkspace | undefined>>(),
-  mockCreateWorkspace: vi.fn<(handle: FileSystemDirectoryHandle) => Promise<WorkspaceConnection>>(),
-  mockDisconnectWorkspace: vi.fn(),
-  mockGetWorkspace: vi.fn(),
-  mockListProjectsForWorkspace: vi.fn<() => Promise<ProjectFileSystemConfig[]>>(async () => []),
-  mockListWorkspaces: vi.fn<() => Promise<Workspace[]>>(async () => []),
-  mockRefreshWorkspaceCatalog: vi.fn(),
-  mockRestoreWorkspaceHandle: vi.fn(async () => true),
-  mockToastError: vi.fn(),
-  mockToastInfo: vi.fn(),
-  mockToastSuccess: vi.fn<(message: string, options?: ToastSuccessOptions) => void>(),
-  mockWorkspaceConnected: vi.fn(),
-  mockWorkspaceCreated: vi.fn(),
-}));
+    mockCheckHandlePermission: vi.fn(),
+    mockConnectWorkspace: vi.fn<() => Promise<ConnectedWorkspace | undefined>>(),
+    mockCreateWorkspace: vi.fn<(handle: FileSystemDirectoryHandle) => Promise<WorkspaceConnection>>(),
+    mockDisconnectWorkspace: vi.fn(),
+    mockGetWorkspace: vi.fn(),
+    mockListProjectsForWorkspace: vi.fn<() => Promise<ProjectFileSystemConfig[]>>(async () => []),
+    mockListWorkspaces: vi.fn<() => Promise<Workspace[]>>(async () => []),
+    mockRefreshWorkspaceCatalog: vi.fn(),
+    mockRestoreWorkspaceHandle: vi.fn(async () => true),
+    mockToastError: vi.fn(),
+    mockToastInfo: vi.fn(),
+    mockToastSuccess: vi.fn<(message: string, options?: ToastSuccessOptions) => void>(),
+    mockWorkspaceConnected: vi.fn(),
+    mockWorkspaceCreated: vi.fn(),
+  };
+});
 
 vi.mock('#utils/workspace-telemetry.utils.js', () => ({
   useWorkspaceTelemetry: () => ({
@@ -212,7 +217,7 @@ describe('FileSystemSettings workspace creation', () => {
 
   it('reports the workspace identity once, and only for a minted workspace', async () => {
     mockCreateWorkspace.mockResolvedValue({
-      workspaceId: 'wsp_new',
+      workspaceId: testWorkspaceId('new'),
       name: 'tau-workspace',
       lastConnectedAt: 1,
       slug: 'tau-workspace',
@@ -222,14 +227,14 @@ describe('FileSystemSettings workspace creation', () => {
     await connect();
 
     await waitFor(() => {
-      expect(mockWorkspaceCreated).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'wsp_new' });
+      expect(mockWorkspaceCreated).toHaveBeenCalledExactlyOnceWith({ workspaceId: testWorkspaceId('new') });
     });
     expect(mockCreateWorkspace).toHaveBeenCalledWith(expect.anything());
   });
 
   it('does not count a reconnect as a creation', async () => {
     mockCreateWorkspace.mockResolvedValue({
-      workspaceId: 'wsp_existing',
+      workspaceId: testWorkspaceId('existing'),
       name: 'tau-workspace',
       lastConnectedAt: 1,
       slug: 'tau-workspace',
@@ -247,7 +252,7 @@ describe('FileSystemSettings workspace creation', () => {
 
 describe('FileSystemSettings workspace disconnect', () => {
   const workspace = {
-    workspaceId: 'wsp_connected',
+    workspaceId: testWorkspaceId('connected'),
     name: 'Workshop',
     lastConnectedAt: 1,
     slug: 'workshop',

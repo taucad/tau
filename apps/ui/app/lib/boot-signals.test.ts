@@ -14,6 +14,8 @@ import {
 } from '#lib/boot-signals.js';
 import type { BootStage } from '#lib/boot-signals.js';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 
 type DesktopHolder = { tau?: { boot?: { report: (stage: BootStage) => void } } };
 type BootHolder = { __tauBoot?: { shellMounted?: boolean; homeReady?: boolean } };
@@ -101,12 +103,20 @@ describe('boot signals', () => {
     const home = { ...keysOf('proj_p10000000000000000000'), backend: 'opfs', providerBasePath: 'one' } as const;
     expect(
       homeOnlyConfiguration({
-        roots: [{ backend: 'opfs' }, { backend: 'webaccess', directoryHandle: handle, workspaceId: 'w1' }],
+        roots: [
+          { backend: 'opfs' },
+          { backend: 'webaccess', directoryHandle: handle, workspaceId: testWorkspaceId('w1') },
+        ],
         projects: [
           home,
-          { ...keysOf('proj_p20000000000000000000'), backend: 'webaccess', workspaceId: 'w1', providerBasePath: 'two' },
+          {
+            ...keysOf('proj_p20000000000000000000'),
+            backend: 'webaccess',
+            workspaceId: testWorkspaceId('w1'),
+            providerBasePath: 'two',
+          },
         ],
-        checkouts: [{ ...home, checkoutId: 'c1' }],
+        checkouts: [{ ...home, checkoutId: checkoutIdSchema.parse('c1') }],
       }),
     ).toEqual({ roots: [{ backend: 'opfs' }], projects: [home] });
   });
@@ -122,7 +132,7 @@ describe('boot signals', () => {
     const configuration = {
       roots: [{ backend: 'opfs' }, { backend: 'node', path: '/srv/parts' }],
       projects: [home, served],
-      checkouts: [{ ...served, checkoutId: 'c1' }],
+      checkouts: [{ ...served, checkoutId: checkoutIdSchema.parse('c1') }],
     } as const;
 
     expect(homeOnlyConfiguration(configuration, true)).toEqual({

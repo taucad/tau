@@ -16,6 +16,8 @@ import type {
   StorageRootConfig,
   WorkspaceScope,
 } from '#mount-table.js';
+import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import { MissingWorkspaceHandleError } from '#workspace-errors.js';
 
 /**
@@ -47,6 +49,17 @@ export function toScope(config: WorkspaceScope | MountConfig): WorkspaceScope {
 }
 
 /**
+ * Whether a persisted route's workspace id reads as the workspace id kind (branded ids ID5). The bridge passes a
+ * webaccess entry whose id does not parse as it was sent (B3), so the authority checks it before resolving the route's
+ * root; a route of another backend names no workspace.
+ *
+ * @param config - The persisted route configuration.
+ * @returns Whether the route's workspace id, if it has one, parses.
+ */
+export const routeWorkspaceIdReads = (config: ProjectRootConfig): boolean =>
+  config.backend !== 'webaccess' || workspaceIdSchema.safeParse(config.workspaceId).success;
+
+/**
  * The storage scope one persisted route names, project or checkout alike.
  *
  * @param config - The persisted route configuration.
@@ -56,7 +69,7 @@ export function toScope(config: WorkspaceScope | MountConfig): WorkspaceScope {
  */
 export function scopeForRouteConfig(
   config: ProjectRootConfig,
-  webAccessRoots: ReadonlyMap<string, Extract<StorageRootConfig, { backend: 'webaccess' }>>,
+  webAccessRoots: ReadonlyMap<WorkspaceId, Extract<StorageRootConfig, { backend: 'webaccess' }>>,
 ): WorkspaceScope {
   if (config.backend === 'webaccess') {
     const root = webAccessRoots.get(config.workspaceId);

@@ -32,6 +32,8 @@ import type { ProjectManifest } from '@taucad/types';
 import { knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import { generatePrefixedId, idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import type { ProjectLibraryRootFiles } from '#runtime/project-library.js';
@@ -168,7 +170,7 @@ export type LibraryProfileShape = Readonly<{ home: number; workspace: number; du
 export const operatorLibraryProfile: LibraryProfileShape = { home: 84, workspace: 302, duplicates: 3 };
 
 /** The folder's workspace id in the profile. @public */
-export const libraryProfileFolderId = 'wsp_libraryprofile0000000';
+export const libraryProfileFolderId: WorkspaceId = workspaceIdSchema.parse('wsp_libraryprofile0000000');
 
 /** The id of the Home project at `index`. @public */
 export const libraryProfileHomeId = (index: number): ProjectId =>

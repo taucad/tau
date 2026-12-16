@@ -1,4 +1,5 @@
 import { describe, expectTypeOf, it } from 'vitest';
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import type { CreateProjectOptions } from '#runtime/project-library-commands.js';
 
 describe('CreateProjectOptions location contract', () => {
@@ -6,7 +7,7 @@ describe('CreateProjectOptions location contract', () => {
     expectTypeOf<{ kernel: 'openscad'; location: { kind: 'home' } }>().toExtend<CreateProjectOptions>();
     expectTypeOf<{
       kernel: 'openscad';
-      location: { kind: 'workspace'; workspaceId: string };
+      location: { kind: 'workspace'; workspaceId: WorkspaceId };
     }>().toExtend<CreateProjectOptions>();
     expectTypeOf<{ kernel: 'openscad' }>().toExtend<CreateProjectOptions>();
   });

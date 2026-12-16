@@ -15,6 +15,7 @@ import { linkModel } from '#link.js';
 import { readDeclarations } from '#source.js';
 import type { SourceParameter } from '#source.js';
 import { resolveTexturePath } from '#textures.js';
+import type { WgslWebGl2SamplerOpener } from '#mesh-sampler.js';
 import { compilerValidator } from '#validator.js';
 import type { WgslValidator } from '#validator.js';
 import type { WgslShaderCompiler } from '#webgpu.js';
@@ -79,14 +80,30 @@ class WgslModelError extends Error {
   }
 }
 
+/**
+ * The WebGL2 fallback, loaded only when a job falls back to it: a host with a WebGPU adapter never loads naga.
+ *
+ * @param load - Loads the opener.
+ * @returns An opener that loads the real one on its first call.
+ */
+const lazyWebGl2 =
+  (load: () => Promise<WgslWebGl2SamplerOpener>): WgslWebGl2SamplerOpener =>
+  async (program, job) =>
+    (await load())(program, job);
+
 /* oxlint-disable typescript/explicit-module-boundary-types -- defineKernel's exact inferred contract is the public type, as in `createOpenrscadKernel`. */
 /**
  * The WGSL kernel over a validator loader: the one definition behind {@link createWgslKernel} and naga's `wgslKernel`.
  *
  * @param loadValidator - Loads the validator when the kernel initializes.
+ * @param loadWebGl2Sampler - Loads the mesher's WebGL2 fallback when a host with no WebGPU adapter meshes; without
+ * one such a host refuses with `GPU_UNAVAILABLE`, and the kernel neither loads nor bundles naga.
  * @returns The kernel factory.
  */
-export const defineWgslKernel = (loadValidator: () => Promise<WgslValidator>) =>
+export const defineWgslKernel = (
+  loadValidator: () => Promise<WgslValidator>,
+  loadWebGl2Sampler?: () => Promise<WgslWebGl2SamplerOpener>,
+) =>
   defineKernel({
     id: 'wgsl',
     extensions: ['wgsl', 'wesl'],
@@ -185,13 +202,21 @@ export const defineWgslKernel = (loadValidator: () => Promise<WgslValidator>) =>
       }
       // The mesher loads only when a mesh is asked for.
       const { fieldMeshCells, meshField, writeFieldMesh } = await import('#mesh.js');
-      const meshed = await meshField(input.handle, { cells: fieldMeshCells.view, signal: services.signal });
+      const meshed = await meshField(input.handle, {
+        cells: fieldMeshCells.view,
+        signal: services.signal,
+        ...(loadWebGl2Sampler ? { webgl2: lazyWebGl2(loadWebGl2Sampler) } : {}),
+      });
       return { content: writeFieldMesh(meshed, 'glb') };
     },
 
     async export(input, services) {
       const { fieldMeshCells, meshField, writeFieldMesh } = await import('#mesh.js');
-      const meshed = await meshField(input.handle, { cells: fieldMeshCells.export, signal: services.signal });
+      const meshed = await meshField(input.handle, {
+        cells: fieldMeshCells.export,
+        signal: services.signal,
+        ...(loadWebGl2Sampler ? { webgl2: lazyWebGl2(loadWebGl2Sampler) } : {}),
+      });
       const bytes = writeFieldMesh(meshed, input.exportId, {
         coordinateSystem: input.options.coordinateSystem,
         unit: input.options.unit,

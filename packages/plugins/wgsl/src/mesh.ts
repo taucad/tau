@@ -13,6 +13,7 @@ import type { GeometryOutputTransformOptions, GlbInput } from '@taucad/geometry-
 import type { KernelIssue } from '@taucad/runtime/kernel';
 
 import { createWgslMeshSampler } from '#mesh-sampler.js';
+import type { WgslWebGl2SamplerOpener } from '#mesh-sampler.js';
 
 /**
  * Cells along the longest side of the box (blueprint section 4.6): 128 for the `model` view, 256 for an export.
@@ -78,17 +79,18 @@ const clampUnit = (values: Float32Array): Float32Array<ArrayBuffer> =>
   Float32Array.from(values, (value) => (value > 0 ? Math.min(value, 1) : 0));
 
 /**
- * Meshes a field envelope: the GPU (WebGPU, or WebGL2 where WebGPU has no adapter) samples it on the grid rule's cells inside its bounds with its own slot values,
+ * Meshes a field envelope: the GPU (WebGPU, or the WebGL2 fallback where WebGPU has no adapter and the kernel has one)
+ * samples it on the grid rule's cells inside its bounds with its own slot values,
  * every texture bound and the clock at `time.default`; the CPU extracts a closed, 2-manifold surface by dual
  * contouring and bakes the module's `material` (Tau's grey only when it has none) into each vertex.
  *
  * @param content - The field envelope's JSON text, the kernel's handle.
- * @param options - Cells along the longest side of the box, and the operation's signal.
+ * @param options - Cells along the longest side of the box, the operation's signal and the WebGL2 fallback, if any.
  * @returns The mesh with its part name, grid, adapter and clock value.
  */
 export const meshField = async (
   content: string,
-  options: Readonly<{ cells: number; signal?: AbortSignal }>,
+  options: Readonly<{ cells: number; signal?: AbortSignal; webgl2?: WgslWebGl2SamplerOpener }>,
 ): Promise<
   Readonly<{
     mesh: FieldMesh;
@@ -107,6 +109,7 @@ export const meshField = async (
     const { api, sampler } = await createWgslMeshSampler(program, {
       grid,
       ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.webgl2 ? { webgl2: options.webgl2 } : {}),
     });
     try {
       const mesh = await extractFieldMesh(sampler, options.signal ? { signal: options.signal } : {});

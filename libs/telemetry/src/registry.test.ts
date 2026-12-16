@@ -8,7 +8,7 @@ describe('TauMetrics', () => {
   const metrics = Object.values(TauMetrics);
 
   it('should define all canonical metrics', () => {
-    expect(metrics).toHaveLength(220);
+    expect(metrics).toHaveLength(222);
   });
 
   /* Hosted Remote Storage DA2/OB2: the W14 catalogue's names, exported as the Prometheus series it lists. */
@@ -622,6 +622,27 @@ describe('TauMetrics', () => {
       }
       expect(gauge.attributes.safeParse({ kind: 'missing_local_payment', attributed: 'unknown' }).success).toBe(false);
     }
+  });
+
+  it('should report accounts by entitlement lifecycle kind and the oldest waiting one', () => {
+    expect(TauMetrics.billingEntitlementLifecycle).toMatchObject({
+      name: 'tau.billing.entitlement_lifecycle',
+      unit: '{account}',
+      type: 'gauge',
+    });
+    expect(toPrometheusName(TauMetrics.billingEntitlementLifecycleAge.name, 'gauge')).toBe(
+      'tau_billing_entitlement_lifecycle_age_seconds',
+    );
+    expect(
+      TauMetrics.billingEntitlementLifecycleAge.attributes.safeParse({
+        kind: 'rollover',
+      }).success,
+    ).toBe(true);
+    expect(
+      TauMetrics.billingEntitlementLifecycleAge.attributes.safeParse({
+        kind: 'active',
+      }).success,
+    ).toBe(false);
   });
 
   it("should report Stripe sources in attention and the oldest one's age per source type and parked outcome", () => {

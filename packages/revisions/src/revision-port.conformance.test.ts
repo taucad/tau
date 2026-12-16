@@ -53,6 +53,8 @@ import { shellWord, writeShellExecutable } from '#test/script-executable.js';
 import { exampleCheckoutId, exampleProjectId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
+const githubRepository1 = githubRepositoryIdSchema.parse('1');
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const author = { name: 'Tau', email: 'tau@example.com' };
@@ -129,6 +131,11 @@ type Harness = Readonly<{
    * by its own effect in W17, so the transport rows put one there by hand.
    */
   writeRawRef: (name: string, head: RevisionId) => Promise<void>;
+  /**
+   * Record one value in the store's git config by hand, as an earlier build or
+   * a person editing `.git/config` could have: what `listRemotes` reads back.
+   */
+  writeConfig: (path: string, value: string) => Promise<void>;
   dispose: () => Promise<void>;
 }>;
 
@@ -168,6 +175,24 @@ const isomorphicHarness = async (fetch?: typeof globalThis.fetch): Promise<Harne
       await filesystem.mkdir(`.git/${name.slice(0, name.lastIndexOf('/'))}`, { recursive: true });
       await filesystem.writeFile(`.git/${name}`, `${head}\n`);
     },
+    writeConfig: async (path, value) => {
+      /* The page's store has no `git` binary: rewrite the one line `git config`
+       * would, in a section `setRemote` already wrote. */
+      const dot = path.lastIndexOf('.');
+      const [section, name] = [path.slice(0, path.indexOf('.')), path.slice(path.indexOf('.') + 1, dot)];
+      const key = path.slice(dot + 1);
+      const config = await filesystem.readFile('.git/config', 'utf8');
+      const lines = config.split('\n');
+      const start = lines.indexOf(`[${section} "${name}"]`);
+      const offset = lines
+        .slice(start + 1)
+        .findIndex((line) => line.trim().toLowerCase().startsWith(`${key.toLowerCase()} =`));
+      if (start === -1 || offset === -1) {
+        throw new Error(`No ${path} in the store's config to rewrite.`);
+      }
+      lines[start + 1 + offset] = `\t${key} = ${value}`;
+      await filesystem.writeFile('.git/config', lines.join('\n'));
+    },
     readGenerated: async (path) => filesystem.readFile(path, 'utf8'),
     liveRoot: `/projects/${projectId}`,
     checkoutFiles: async (checkout) => providerFiles(await checkouts.root(checkout.id)),
@@ -182,7 +207,16 @@ const isomorphicHarness = async (fetch?: typeof globalThis.fetch): Promise<Harne
   };
 };
 
-const createNativeHarness = async (): Promise<Harness> => nativeHarness(projectId, 'tau-revisions-conformance-');
+const createNativeHarness = async (): Promise<Harness> => {
+  const harness = await nativeHarness(projectId, 'tau-revisions-conformance-');
+  return {
+    ...harness,
+    writeConfig: async (path, value) => {
+      execFileSync('git', ['config', path, value], { cwd: join(harness.root, 'project'), stdio: 'ignore' });
+      await Promise.resolve();
+    },
+  };
+};
 
 type Adapter = Readonly<{
   name: 'isomorphic-git' | 'native-git';
@@ -1121,6 +1155,28 @@ const conformance = (adapter: Adapter): void => {
       expect(await harness.checkoutFiles(readded)).toStrictEqual(['a.txt', 'c.txt']);
       await port.removeCheckout!(readded.id);
     }, 180_000);
+
+    /* OQ-B6: a repository id recorded in a shape no writer wrote (another
+     * forge's id, or more digits than a GitHub id can have) reads as no id,
+     * never as a missing remote or a refused listing. */
+    it.each([
+      ['another forge', 'ghe-abc'],
+      ['65 digits', '1'.repeat(65)],
+    ])('lists a GitHub remote whose recorded repository id is %s, without the id', async (label, recorded) => {
+      const name = `recorded-id-${label.replaceAll(' ', '-')}`;
+      await port.setRemote({
+        name,
+        url: 'https://github.com/tau/recorded.git',
+        provider: 'github',
+        repositoryId: githubRepositoryIdSchema.parse('42'),
+      });
+      await harness.writeConfig(`remote.${name}.tauRepositoryId`, recorded);
+
+      const listed = (await port.listRemotes()).find((remote) => remote.name === name);
+
+      expect(listed).toMatchObject({ name, url: 'https://github.com/tau/recorded.git', provider: 'github' });
+      expect(listed).not.toHaveProperty('repositoryId');
+    });
   });
 };
 
@@ -2411,7 +2467,7 @@ describe.runIf(gitToolchainOnPath)('LFS clients over the batch API', () => {
         name: 'origin',
         url: fixture.url,
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('1'),
+        repositoryId: githubRepository1,
       });
       changeRemote = async () =>
         port.setRemote({
@@ -2459,7 +2515,7 @@ describe.runIf(gitToolchainOnPath)('LFS clients over the batch API', () => {
         name: 'origin',
         url: hosted.url,
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('1'),
+        repositoryId: githubRepository1,
       });
       await port.push({ remote: 'origin', refs: [{ name: 'refs/heads/main' }] });
       expect(hosted.uploadCount()).toBe(1);

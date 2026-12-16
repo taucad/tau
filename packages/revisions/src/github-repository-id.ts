@@ -2,8 +2,9 @@
  * The id GitHub gives a repository, as a project's remote records it (branded ids ID9d). GitHub mints it as a number;
  * a remote keeps it as decimal text in git's config (`remote.<name>.tauRepositoryId`), the page sends it when it picks
  * a repository, and a remote's name and the Sync region's binding are derived from it. Another system's id, so the
- * format is bounded opaque (F2): decimal digits, exactly what every reader has admitted and every writer has written
- * (`String` of GitHub's positive integer id), at most 64 of them.
+ * format is bounded opaque (F2): decimal digits, as every reader has admitted and every writer has written (`String`
+ * of GitHub's positive integer id), at most 64 of them. A recorded value of more digits, which no build wrote, reads as
+ * absent like any other value that is not one.
  */
 
 import { idSchema, opaqueIdFormat } from '@taucad/ids';

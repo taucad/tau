@@ -175,7 +175,7 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
               throw error;
             }
             const mesh = await renderFieldMeshView(snapshot.context.document, snapshot.context.evaluation, {
-              fieldEvaluationId: rendering.evaluationId,
+              fieldRendering: rendering,
               signal: request.signal,
             });
             return imageService.export(glbJob(mesh.content, mesh.hash));

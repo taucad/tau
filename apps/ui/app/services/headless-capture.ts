@@ -541,7 +541,7 @@ const captureSettled = async (options: CaptureSettledCadImagesOptions): Promise<
     }
     /* Too costly to march: the picture comes from the kernel's meshed model view. */
     const mesh = await renderFieldMeshView(cadSnapshot.context.document, cadSnapshot.context.evaluation, {
-      fieldEvaluationId: rendering.evaluationId,
+      fieldRendering: rendering,
     });
     meshContent = mesh.content;
     geometryHash = mesh.hash;

@@ -4,7 +4,7 @@
  * picture comes from the kernel's meshed `model` view, the GLB its mesher writes.
  */
 
-import type { Evaluation, RuntimeDocument } from '@taucad/runtime';
+import type { Evaluation, Rendering, RuntimeDocument } from '@taucad/runtime';
 import { asKnownArtifact } from '@taucad/runtime/types';
 import { HeadlessImageError } from '#services/headless-image.service.js';
 
@@ -20,14 +20,14 @@ export const isFieldCostRefusal = (error: unknown): boolean =>
  *
  * @param document - The CAD unit's open document.
  * @param evaluation - Its committed evaluation, which lists the views.
- * @param options - `fieldEvaluationId`, the evaluation the refused field picture came from, which the mesh must be of too,
+ * @param options - `fieldRendering`, the refused field picture, whose evaluation the mesh must be of too,
  *   and `signal`, which cancels the rendering.
  * @returns The GLB bytes and the rendering hash.
  */
 export const renderFieldMeshView = async (
   document: Pick<RuntimeDocument, 'view'> | undefined,
   evaluation: Evaluation | undefined,
-  { fieldEvaluationId, signal }: Readonly<{ fieldEvaluationId: string; signal?: AbortSignal }>,
+  { fieldRendering, signal }: Readonly<{ fieldRendering: Pick<Rendering, 'evaluationId'>; signal?: AbortSignal }>,
 ): Promise<Readonly<{ content: Uint8Array<ArrayBuffer>; hash: string }>> => {
   const offer = evaluation?.success
     ? evaluation.views.find((view) => view.mimeType === 'model/gltf-binary')
@@ -36,7 +36,7 @@ export const renderFieldMeshView = async (
     throw new Error('This field is too costly to draw as a field, and its model offers no mesh to draw instead.');
   }
   /* A held or selected field from an older evaluation has no mesh in the document's current one. */
-  if (evaluation.id !== fieldEvaluationId) {
+  if (evaluation.id !== fieldRendering.evaluationId) {
     throw new DOMException('The field mesh was superseded by a newer evaluation.', 'AbortError');
   }
   const view = document.view(offer.id);

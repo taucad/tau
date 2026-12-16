@@ -383,6 +383,7 @@ describe('Vitest Browser test-runner ownership', () => {
         'libs/tau-examples/vitest.viewer-parity.config.ts',
         'packages/agent-host/vitest.browser.config.ts',
         'packages/core/bundler/vitest.browser.config.ts',
+        'packages/core/field/vitest.browser.config.ts',
         'packages/plugins/openrscad/e2e/vitest.config.ts',
         'packages/plugins/rolldown/vitest.browser.benchmark.config.ts',
         'packages/plugins/rolldown/vitest.browser.config.ts',

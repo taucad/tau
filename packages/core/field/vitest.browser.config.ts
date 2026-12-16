@@ -12,6 +12,7 @@ export default defineConfig({
     include: ['src/**/*.browser.test.ts'],
     testTimeout: 120_000,
     browser: {
+      locators: { exact: false },
       enabled: true,
       headless: true,
       provider: playwright({

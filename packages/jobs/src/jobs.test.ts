@@ -592,4 +592,31 @@ describe('in-memory job coordinator conformance', () => {
 
     await expect(coordinator.submit(submission)).rejects.toThrow('job id');
   });
+
+  it('should fail a lease whose attempt id does not parse without counting an attempt', async () => {
+    let attemptIds = ['', 'attempt-1'];
+    const coordinator = createInMemoryJobCoordinator({
+      createId: (kind) => {
+        if (kind === 'job') {
+          return 'job-1';
+        }
+        const [next, ...rest] = attemptIds;
+        attemptIds = rest;
+        return next ?? 'attempt-unexpected';
+      },
+    });
+    await coordinator.registerRunner({
+      runner: { runnerId: jobRunnerIdSchema.parse('runner-1'), capabilities: { executor: 'deterministic' }, slots: 1 },
+      heartbeatExpiresAt: Number.MAX_SAFE_INTEGER,
+    });
+    const submitted = await coordinator.submit(await createSubmission(createDefinition(), 'malformed-attempt'));
+    expect(submitted.accepted).toBe(true);
+    const runnerId = jobRunnerIdSchema.parse('runner-1');
+
+    await expect(coordinator.leaseNext({ runnerId, leaseDuration: 100 })).rejects.toThrow('job attempt id');
+    expect(await coordinator.leaseNext({ runnerId, leaseDuration: 100 })).toMatchObject({
+      leased: true,
+      lease: { attemptId: 'attempt-1', attempt: 1 },
+    });
+  });
 });

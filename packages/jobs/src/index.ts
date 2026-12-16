@@ -23,8 +23,23 @@ export {
   jobAttemptIdSchema,
   jobIdSchema,
   jobRunnerIdSchema,
+  legacyDurableEventIdSchema,
+  legacyDurableStreamIdSchema,
+  storedDurableEventIdSchema,
+  storedDurableStreamIdSchema,
 } from '#job-ids.js';
-export type { DurableEventId, DurableStreamId, JobArtifactId, JobAttemptId, JobId, JobRunnerId } from '#job-ids.js';
+export type {
+  DurableEventId,
+  DurableStreamId,
+  JobArtifactId,
+  JobAttemptId,
+  JobId,
+  JobRunnerId,
+  LegacyDurableEventId,
+  LegacyDurableStreamId,
+  StoredDurableEventId,
+  StoredDurableStreamId,
+} from '#job-ids.js';
 export { matchJobCapabilities } from '#job-capability-matching.js';
 export type { JobCapabilityMatchOutcome } from '#job-capability-matching.js';
 export { createJobClient } from '#job-client.js';

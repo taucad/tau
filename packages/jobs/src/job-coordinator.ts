@@ -521,10 +521,12 @@ export const createInMemoryJobCoordinator = (
         if (!selected) {
           return { leased: false, reason: 'none-available' };
         }
+        // Mint and parse the attempt id first: an id that does not parse fails the lease before the job counts it.
+        const attemptId = createAttemptId();
         selected.attemptCount += 1;
         const identity: JobAttemptIdentity = {
           jobId: selected.jobId,
-          attemptId: createAttemptId(),
+          attemptId,
           attempt: selected.attemptCount,
           runnerId,
         };

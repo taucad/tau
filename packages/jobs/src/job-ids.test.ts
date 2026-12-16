@@ -10,6 +10,8 @@ import {
   jobAttemptIdSchema,
   jobIdSchema,
   jobRunnerIdSchema,
+  storedDurableEventIdSchema,
+  storedDurableStreamIdSchema,
 } from '#job-ids.js';
 
 describe('job ids', () => {
@@ -50,5 +52,18 @@ describe('job ids', () => {
     expect(durableEventIdSchema.safeParse(`evt_${'a'.repeat(21)}`).success).toBe(true);
     expect(durableEventIdSchema.safeParse('event-1').success).toBe(false);
     expect(durableEventIdSchema.safeParse(`evt_${'a'.repeat(20)}`).success).toBe(false);
+  });
+
+  it('should read a stored event or stream id as it was written', () => {
+    const minted = `evt_${'a'.repeat(21)}`;
+    expect(storedDurableEventIdSchema.parse(minted)).toBe(minted);
+    for (const value of ['event-1', 'evt 1/with:any chars', 'x'.repeat(8192)]) {
+      expect(storedDurableEventIdSchema.parse(value)).toBe(value);
+    }
+    expect(storedDurableStreamIdSchema.parse('stream/legacy 1')).toBe('stream/legacy 1');
+    for (const schema of [storedDurableEventIdSchema, storedDurableStreamIdSchema]) {
+      expect(schema.safeParse('').success).toBe(false);
+      expect(schema.safeParse('x'.repeat(8193)).success).toBe(false);
+    }
   });
 });

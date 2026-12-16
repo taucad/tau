@@ -1,7 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import { and, asc, desc, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import type {
-  DurableStreamId,
   JobArtifactId,
   JobArtifactManifest,
   JobAttemptId,
@@ -11,15 +10,16 @@ import type {
   JobProgress,
   JobProviderExecutionOutcome,
   JobRunnerId,
+  StoredDurableStreamId,
 } from '@taucad/jobs';
 import {
   digestJobDefinition,
-  durableStreamIdSchema,
   generateDurableEventId,
   generateDurableStreamId,
   generateJobId,
   jobIdSchema,
   matchJobCapabilities,
+  storedDurableStreamIdSchema,
 } from '@taucad/jobs';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import type { DatabaseType } from '@taucad/api-database';
@@ -76,6 +76,12 @@ const terminalJobStates = new Set(['completed', 'failed', 'cancelled']);
 const attemptLeaseDuration = 15_000;
 const runnerHeartbeatLifetime = 15_000;
 const dispatchClaimDuration = 30_000;
+/**
+ * Where a claim puts a row whose stored job id does not parse: out of every claim's reach, so it is warned of once and
+ * never holds up the rows behind it, while the row itself is kept for an operator.
+ */
+const setAsideUntil = new Date('9999-12-31T00:00:00.000Z');
+const unparsedJobIdError = 'Set aside: the stored job id does not parse as a job id.';
 
 const isTerminal = (state: string): boolean => terminalJobStates.has(state);
 
@@ -437,45 +443,9 @@ export class JobsService {
   public async claimDispatch(): Promise<JobDispatchClaim | undefined> {
     const now = new Date();
     const claimedUntil = new Date(now.getTime() + dispatchClaimDuration);
-    return this.databaseService.database.transaction(async (transaction) => {
-      const rows = await transaction
-        .select({ outbox: jobDispatchOutbox, job: jobRun })
-        .from(jobDispatchOutbox)
-        .innerJoin(jobRun, eq(jobDispatchOutbox.jobId, jobRun.id))
-        .where(
-          and(
-            lte(jobDispatchOutbox.availableAt, now),
-            or(isNull(jobDispatchOutbox.claimedUntil), lte(jobDispatchOutbox.claimedUntil, now)),
-            eq(jobRun.state, 'queued'),
-          ),
-        )
-        .orderBy(asc(jobDispatchOutbox.createdAt))
-        .for('update', { skipLocked: true })
-        .limit(1);
-      const row = rows[0];
-      if (!row) {
-        return undefined;
-      }
-      const dispatchAttempt = row.outbox.attempts + 1;
-      await transaction
-        .update(jobDispatchOutbox)
-        .set({ attempts: dispatchAttempt, claimedUntil })
-        .where(eq(jobDispatchOutbox.jobId, row.job.id));
-      const jobId = jobIdSchema.safeParse(row.job.id);
-      if (!jobId.success) {
-        // Set aside alone: the claim holds the row for one claim duration, so other jobs dispatch meanwhile.
-        this.#logger.warn({ jobId: row.job.id }, 'Set aside a queued job whose stored id does not parse');
-        return undefined;
-      }
-      return {
-        dispatchAttempt,
-        ownerId: row.job.ownerId,
-        jobId: jobId.data,
-        idempotencyKey: row.job.idempotencyKey,
-        definitionDigest: row.job.definitionHash as `sha256:${string}`,
-        definition: row.job.definition as JobDefinition,
-      };
-    });
+    return this.databaseService.database.transaction(async (transaction) =>
+      this.claimDispatchLocked(transaction, now, claimedUntil),
+    );
   }
 
   public async reportDispatch(input: {
@@ -554,32 +524,9 @@ export class JobsService {
 
   public async claimCancellation(): Promise<{ readonly jobId: JobId; readonly orchestratorRunId: string } | undefined> {
     const retryBefore = new Date(Date.now() - 30_000);
-    return this.databaseService.database.transaction(async (transaction) => {
-      const rows = await transaction
-        .select()
-        .from(jobRun)
-        .where(
-          and(
-            eq(jobRun.state, 'cancel_requested'),
-            or(isNull(jobRun.cancellationDispatchedAt), lte(jobRun.cancellationDispatchedAt, retryBefore)),
-          ),
-        )
-        .orderBy(asc(jobRun.cancelRequestedAt))
-        .for('update', { skipLocked: true })
-        .limit(1);
-      const row = rows[0];
-      if (!row?.orchestratorRunId) {
-        return undefined;
-      }
-      await transaction.update(jobRun).set({ cancellationDispatchedAt: new Date() }).where(eq(jobRun.id, row.id));
-      const jobId = jobIdSchema.safeParse(row.id);
-      if (!jobId.success) {
-        // Set aside alone: the dispatch mark holds the row for one retry interval, so other cancellations proceed.
-        this.#logger.warn({ jobId: row.id }, 'Set aside a cancellation whose stored job id does not parse');
-        return undefined;
-      }
-      return { jobId: jobId.data, orchestratorRunId: row.orchestratorRunId };
-    });
+    return this.databaseService.database.transaction(async (transaction) =>
+      this.claimCancellationLocked(transaction, retryBefore),
+    );
   }
 
   public async releaseCancellation(jobId: JobId): Promise<void> {
@@ -1063,6 +1010,93 @@ export class JobsService {
     );
   }
 
+  /**
+   * Claims the oldest ready dispatch. A row whose stored job id does not parse is set aside alone, and once: it is
+   * marked and put out of every claim's reach, and this claim takes the next row, so a queue behind it never looks
+   * empty. The row itself stays as it was written.
+   */
+  private async claimDispatchLocked(
+    transaction: DatabaseTransaction,
+    now: Date,
+    claimedUntil: Date,
+  ): Promise<JobDispatchClaim | undefined> {
+    const rows = await transaction
+      .select({ outbox: jobDispatchOutbox, job: jobRun })
+      .from(jobDispatchOutbox)
+      .innerJoin(jobRun, eq(jobDispatchOutbox.jobId, jobRun.id))
+      .where(
+        and(
+          lte(jobDispatchOutbox.availableAt, now),
+          or(isNull(jobDispatchOutbox.claimedUntil), lte(jobDispatchOutbox.claimedUntil, now)),
+          eq(jobRun.state, 'queued'),
+        ),
+      )
+      .orderBy(asc(jobDispatchOutbox.createdAt))
+      .for('update', { skipLocked: true })
+      .limit(1);
+    const row = rows[0];
+    if (!row) {
+      return undefined;
+    }
+    const jobId = jobIdSchema.safeParse(row.job.id);
+    if (!jobId.success) {
+      await transaction
+        .update(jobDispatchOutbox)
+        .set({ availableAt: setAsideUntil, claimedUntil: null, lastError: unparsedJobIdError })
+        .where(eq(jobDispatchOutbox.jobId, row.job.id));
+      this.#logger.warn({ jobId: row.job.id }, 'Set aside a queued job whose stored id does not parse');
+      return this.claimDispatchLocked(transaction, now, claimedUntil);
+    }
+    const dispatchAttempt = row.outbox.attempts + 1;
+    await transaction
+      .update(jobDispatchOutbox)
+      .set({ attempts: dispatchAttempt, claimedUntil })
+      .where(eq(jobDispatchOutbox.jobId, row.job.id));
+    return {
+      dispatchAttempt,
+      ownerId: row.job.ownerId,
+      jobId: jobId.data,
+      idempotencyKey: row.job.idempotencyKey,
+      definitionDigest: row.job.definitionHash as `sha256:${string}`,
+      definition: row.job.definition as JobDefinition,
+    };
+  }
+
+  /**
+   * Claims the oldest cancellation to dispatch. A row whose stored job id does not parse is set aside alone, and once:
+   * its dispatch mark is put out of every claim's reach, and this claim takes the next cancellation, so the ones behind
+   * it are never left waiting. The row itself stays as it was written.
+   */
+  private async claimCancellationLocked(
+    transaction: DatabaseTransaction,
+    retryBefore: Date,
+  ): ReturnType<JobsService['claimCancellation']> {
+    const rows = await transaction
+      .select()
+      .from(jobRun)
+      .where(
+        and(
+          eq(jobRun.state, 'cancel_requested'),
+          or(isNull(jobRun.cancellationDispatchedAt), lte(jobRun.cancellationDispatchedAt, retryBefore)),
+        ),
+      )
+      .orderBy(asc(jobRun.cancelRequestedAt))
+      .for('update', { skipLocked: true })
+      .limit(1);
+    const row = rows[0];
+    if (!row?.orchestratorRunId) {
+      return undefined;
+    }
+    const jobId = jobIdSchema.safeParse(row.id);
+    if (!jobId.success) {
+      await transaction.update(jobRun).set({ cancellationDispatchedAt: setAsideUntil }).where(eq(jobRun.id, row.id));
+      this.#logger.warn({ jobId: row.id }, 'Set aside a cancellation whose stored job id does not parse');
+      return this.claimCancellationLocked(transaction, retryBefore);
+    }
+    await transaction.update(jobRun).set({ cancellationDispatchedAt: new Date() }).where(eq(jobRun.id, row.id));
+    return { jobId: jobId.data, orchestratorRunId: row.orchestratorRunId };
+  }
+
   private async loadLockedJob(
     transaction: DatabaseTransaction,
     jobId: JobRow['id'],
@@ -1092,13 +1126,14 @@ export class JobsService {
   }
 
   /**
-   * The id of a job's stream as its row stores it. Only the `str_` mint has written job streams; a row whose id does
-   * not parse refuses this one job's mutation, as a missing stream does, and nothing else.
+   * The id of a job's stream as its row stores it, read as it was written: a stream id, or a legacy one an earlier
+   * build stored. Only an empty or oversized id, which the primary key could hold but no build wrote, refuses this one
+   * job's mutation, as a missing stream does, and nothing else.
    */
-  private storedStreamId(stream: StreamRow): DurableStreamId {
-    const parsed = durableStreamIdSchema.safeParse(stream.id);
+  private storedStreamId(stream: StreamRow): StoredDurableStreamId {
+    const parsed = storedDurableStreamIdSchema.safeParse(stream.id);
     if (!parsed.success) {
-      throw new Error(`Durable stream ${stream.id} has a stored id that does not parse.`);
+      throw new Error('A durable stream has an empty or oversized stored id.');
     }
     return parsed.data;
   }

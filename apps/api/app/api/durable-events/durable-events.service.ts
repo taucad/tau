@@ -3,8 +3,8 @@ import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { and, asc, desc, eq, gt, lte, ne } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import { Topic } from '@taucad/events';
-import { durableEventIdSchema, durableStreamIdSchema, generateDurableEventId } from '@taucad/jobs';
-import type { DurableStreamId } from '@taucad/jobs';
+import { generateDurableEventId, storedDurableEventIdSchema, storedDurableStreamIdSchema } from '@taucad/jobs';
+import type { DurableStreamId, StoredDurableStreamId } from '@taucad/jobs';
 import type { DatabaseType } from '@taucad/api-database';
 import { DatabaseService } from '@taucad/api-database';
 import { durableStream, durableStreamEvent } from '@taucad/api-database/schema';
@@ -76,7 +76,7 @@ type WaitForCallerEventsInput = Omit<WaitForEventsInput, 'ownerId'> & {
 @Injectable()
 export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
   readonly #logger = new Logger(DurableEventsService.name);
-  readonly #topics = new Map<DurableStreamId, Topic<DurableStreamEvent>>();
+  readonly #topics = new Map<StoredDurableStreamId, Topic<DurableStreamEvent>>();
   #subscriber: Redis | undefined;
 
   public constructor(
@@ -152,10 +152,10 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
     if (!row || row.ownerId !== input.ownerId) {
       throw new Error(`Durable stream subject "${input.subjectId}" is already owned by another account.`);
     }
-    // The subject's stream was created earlier, under the id stored then.
-    const storedId = durableStreamIdSchema.safeParse(row.id);
+    // The subject's stream was created earlier, under the id stored then: read as it was written, never refused.
+    const storedId = storedDurableStreamIdSchema.safeParse(row.id);
     if (!storedId.success) {
-      throw new Error(`Durable stream subject "${input.subjectId}" has a stored stream id that does not parse.`);
+      throw new Error(`Durable stream subject "${input.subjectId}" has an empty or oversized stored stream id.`);
     }
 
     return this.toSnapshot(row, storedId.data);
@@ -295,12 +295,13 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
           // Both rows were selected by this stream's id, so they carry the id the caller parsed.
           snapshot: this.toSnapshot(row, input.streamId),
           events: rows.flatMap((event) => {
-            const eventId = durableEventIdSchema.safeParse(event.eventId);
+            // A stored event id is read as it was written (a legacy one too), so the page has no sequence gap.
+            const eventId = storedDurableEventIdSchema.safeParse(event.eventId);
             if (!eventId.success) {
-              // Only the evt_ mint has ever written events; a row that does not parse is set aside alone.
+              // Empty or over 8192 characters: no build wrote one, and the wire refused it before ids had kinds.
               this.#logger.warn(
                 { streamId: input.streamId, sequence: event.sequence },
-                'Set aside a durable event whose stored id does not parse',
+                'Set aside a durable event whose stored id is empty or oversized',
               );
               return [];
             }
@@ -472,7 +473,7 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  private async compactSnapshotCompleteStream(streamId: DurableStreamId): Promise<void> {
+  private async compactSnapshotCompleteStream(streamId: StoredDurableStreamId): Promise<void> {
     await this.databaseService.database.transaction(async (transaction) => {
       const rows = await transaction
         .select({ id: durableStream.id, nextSequence: durableStream.nextSequence })
@@ -502,7 +503,7 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
       .where(and(eq(durableStreamEvent.streamId, streamId), lte(durableStreamEvent.sequence, compactThrough)));
   }
 
-  private toSnapshot(row: StreamRow, streamId: DurableStreamId): DurableStreamSnapshot {
+  private toSnapshot(row: StreamRow, streamId: StoredDurableStreamId): DurableStreamSnapshot {
     return {
       streamId,
       kind: row.kind as DurableStreamKind,

@@ -111,6 +111,23 @@ describe('durable job projection', () => {
     expect(projection.activity.map(({ sequence }) => sequence)).toEqual([3, 4]);
   });
 
+  it('applies a page whose stored event carries a legacy event id, with no sequence gap', () => {
+    const served = page({ sequence: 3, events: [event(1), event(2), event(3)] });
+    const raw = {
+      ...served,
+      events: served.events.map((entry) => (entry.sequence === 2 ? { ...entry, eventId: 'event legacy/2' } : entry)),
+    };
+
+    const projection = applyDurableJobRead({ current: createJobProjection(snapshot()), raw });
+
+    expect(projection.cursor).toBe(3);
+    expect(projection.activity.map(({ sequence, eventId }) => [sequence, eventId])).toEqual([
+      [1, event(1).eventId],
+      [2, 'event legacy/2'],
+      [3, event(3).eventId],
+    ]);
+  });
+
   it('rejects malformed stream envelopes and unknown snapshot fields', () => {
     expect(() => parseDurableJobRead({ found: true })).toThrow(JobProjectionProtocolError);
     expect(() =>

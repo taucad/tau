@@ -1,6 +1,12 @@
 import { Readable } from 'node:stream';
 
-import { ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { HostsService } from '@taucad/api-hosts';
@@ -21,7 +27,7 @@ const harness = () => {
     registerRunner: vi.fn(async () => ({ accepted: true })),
     submit: vi.fn(async () => ({ deduplicated: false, job: {} })),
   };
-  const hosts = { authenticateDevice: vi.fn(async () => device) };
+  const hosts = { authenticateDevice: vi.fn(async (): Promise<typeof device | undefined> => device) };
   const storage = {};
   const controller = new JobsController(
     jobs as unknown as JobsService,
@@ -48,7 +54,7 @@ describe('JobsController paired-runner authorization', () => {
       progress: { phase: 'solve', completed: 1, total: 2, message: 'running' },
     };
 
-    await expect(controller.reportProgress(jobIdSchema.parse('job-1'), body, 'Bearer credential')).resolves.toEqual({
+    await expect(controller.reportProgress('job-1', body, 'Bearer credential')).resolves.toEqual({
       accepted: true,
     });
     expect(jobs.reportProgress).toHaveBeenCalledWith({
@@ -101,7 +107,7 @@ describe('JobsController paired-runner authorization', () => {
       isRunnerAuthorized: vi.fn(async () => true),
       isArtifactAttemptAuthorized: vi.fn(async () => true),
     };
-    const hosts = { authenticateDevice: vi.fn(async () => device) };
+    const hosts = { authenticateDevice: vi.fn(async (): Promise<typeof device | undefined> => device) };
     const storage = {
       headBlob: vi.fn(async () => ({ contentType: 'application/octet-stream', size: 42, etag: 'content' })),
       putBlob: vi.fn(async () => ({ etag: 'action', alreadyExisted: false })),
@@ -146,7 +152,7 @@ describe('JobsController paired-runner authorization', () => {
       isRunnerAuthorized: vi.fn(async () => true),
       isArtifactAttemptAuthorized: vi.fn(async () => true),
     };
-    const hosts = { authenticateDevice: vi.fn(async () => device) };
+    const hosts = { authenticateDevice: vi.fn(async (): Promise<typeof device | undefined> => device) };
     const storage = {
       headBlob: vi.fn(async () => undefined),
       putBlob: vi.fn(),
@@ -196,7 +202,7 @@ describe('JobsController paired-runner authorization', () => {
       isRunnerAuthorized: vi.fn(async () => true),
       isArtifactAttemptAuthorized: vi.fn(async () => true),
     };
-    const hosts = { authenticateDevice: vi.fn(async () => device) };
+    const hosts = { authenticateDevice: vi.fn(async (): Promise<typeof device | undefined> => device) };
     const storage = {
       headBlob: vi
         .fn()
@@ -253,7 +259,7 @@ describe('JobsController paired-runner authorization', () => {
       isRunnerAuthorized: vi.fn(async () => true),
       isArtifactAttemptAuthorized: vi.fn(async () => true),
     };
-    const hosts = { authenticateDevice: vi.fn(async () => device) };
+    const hosts = { authenticateDevice: vi.fn(async (): Promise<typeof device | undefined> => device) };
     const storage = {
       headBlob: vi
         .fn()
@@ -332,6 +338,25 @@ describe('JobsController path ids', () => {
     expect(() => jobIdPipe.transform('job/../other')).toThrow(NotFoundException);
     expect(() => durableStreamIdPipe.transform('revision/x')).toThrow(NotFoundException);
     expect(jobIdPipe.transform('job-1')).toBe('job-1');
+  });
+
+  it('authenticates a runner before it reads an attempt route job id', async () => {
+    const { controller, hosts, jobs } = harness();
+    const body = {
+      attemptId: jobAttemptIdSchema.parse('attempt-1'),
+      attempt: 1,
+      progress: { phase: 'solve', completed: 1, total: 2, message: 'running' },
+    };
+    hosts.authenticateDevice.mockResolvedValueOnce(undefined);
+
+    await expect(controller.reportProgress('job/../other', body, undefined)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    await expect(controller.reportProgress('job/../other', body, 'Bearer credential')).resolves.toEqual({
+      accepted: false,
+      reason: 'attempt-not-active',
+    });
+    expect(jobs.reportProgress).not.toHaveBeenCalled();
   });
 
   it('refuses a paired device whose stored id is no runner id', async () => {

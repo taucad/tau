@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import { sha256DigestFormat } from '@taucad/ids';
 import {
-  durableEventIdSchema,
   durableStreamIdSchema,
   jobArtifactIdSchema,
   jobAttemptIdSchema,
   jobIdSchema,
   jobRunnerIdSchema,
+  storedDurableEventIdSchema,
 } from '@taucad/jobs';
-import type { DurableEventId } from '@taucad/jobs';
+import type { StoredDurableEventId } from '@taucad/jobs';
 
 export const jobStates = [
   'queued',
@@ -148,7 +148,8 @@ const durableEventSchema = z
   .object({
     streamId: durableStreamIdSchema,
     sequence: z.number().int().positive(),
-    eventId: durableEventIdSchema,
+    // A stored event is delivered with the id it was written with, a legacy one too, so a page has no gap.
+    eventId: storedDurableEventIdSchema,
     attempt: z.number().int().positive().optional(),
     type: z.string().min(1),
     occurredAt: timestampSchema,
@@ -177,7 +178,7 @@ const durableReadSchema = z
 
 export type DurableJobRead = z.infer<typeof durableReadSchema>;
 export type JobActivity = {
-  readonly eventId: DurableEventId;
+  readonly eventId: StoredDurableEventId;
   readonly sequence: number;
   readonly type: string;
   readonly occurredAt: string;

@@ -18,7 +18,7 @@ import {
 } from '@nestjs/common';
 import { AuthGuard, AuthoritativeSession, PublicAuth, UseAuth, User } from '@taucad/api-auth';
 import { HostsService } from '@taucad/api-hosts';
-import { jobRunnerIdSchema } from '@taucad/jobs';
+import { jobIdSchema, jobRunnerIdSchema } from '@taucad/jobs';
 import type { JobArtifactId, JobId, JobRunnerId } from '@taucad/jobs';
 import {
   CancelJobDto,
@@ -375,59 +375,89 @@ export class JobsController {
     return { ...artifact, downloadUrl };
   }
 
+  /*
+   * The runner attempt routes authenticate the runner before they read the job id, so an unauthenticated caller is
+   * answered `401` whatever the id; an id no job could have is then refused as an unknown job is, with the `200` the
+   * runner protocol reads (`job-not-found` to start, `attempt-not-active` after), never a `404`.
+   */
   @Post(':jobId/attempts/start')
   @PublicAuth()
   public async startAttempt(
-    @Param('jobId', jobIdPipe) jobId: JobId,
+    @Param('jobId') requestedJob: string,
     @Body() body: StartJobAttemptDto,
     @Headers('authorization') authorization?: string,
   ): Promise<Awaited<ReturnType<JobsService['startAttempt']>>> {
     const device = await this.authenticateRunner(authorization);
-    return this.jobs.startAttempt({ ownerId: device.ownerId, jobId, ...body, runnerId: device.runnerId });
+    const jobId = jobIdSchema.safeParse(requestedJob);
+    if (!jobId.success) {
+      return { accepted: false, reason: 'job-not-found' };
+    }
+    return this.jobs.startAttempt({ ownerId: device.ownerId, jobId: jobId.data, ...body, runnerId: device.runnerId });
   }
 
   @Post(':jobId/attempts/heartbeat')
   @PublicAuth()
   public async heartbeatAttempt(
-    @Param('jobId', jobIdPipe) jobId: JobId,
+    @Param('jobId') requestedJob: string,
     @Body() body: HeartbeatJobAttemptDto,
     @Headers('authorization') authorization?: string,
   ): Promise<Awaited<ReturnType<JobsService['heartbeatAttempt']>>> {
     const device = await this.authenticateRunner(authorization);
-    return this.jobs.heartbeatAttempt({ ownerId: device.ownerId, jobId, ...body, runnerId: device.runnerId });
+    const jobId = jobIdSchema.safeParse(requestedJob);
+    if (!jobId.success) {
+      return { accepted: false, reason: 'attempt-not-active' };
+    }
+    return this.jobs.heartbeatAttempt({
+      ownerId: device.ownerId,
+      jobId: jobId.data,
+      ...body,
+      runnerId: device.runnerId,
+    });
   }
 
   @Post(':jobId/attempts/progress')
   @PublicAuth()
   public async reportProgress(
-    @Param('jobId', jobIdPipe) jobId: JobId,
+    @Param('jobId') requestedJob: string,
     @Body() body: ReportJobProgressDto,
     @Headers('authorization') authorization?: string,
   ): Promise<Awaited<ReturnType<JobsService['reportProgress']>>> {
     const device = await this.authenticateRunner(authorization);
-    return this.jobs.reportProgress({ ownerId: device.ownerId, jobId, ...body, runnerId: device.runnerId });
+    const jobId = jobIdSchema.safeParse(requestedJob);
+    if (!jobId.success) {
+      return { accepted: false, reason: 'attempt-not-active' };
+    }
+    return this.jobs.reportProgress({ ownerId: device.ownerId, jobId: jobId.data, ...body, runnerId: device.runnerId });
   }
 
   @Post(':jobId/attempts/retrying')
   @PublicAuth()
   public async retryAttempt(
-    @Param('jobId', jobIdPipe) jobId: JobId,
+    @Param('jobId') requestedJob: string,
     @Body() body: RetryJobAttemptDto,
     @Headers('authorization') authorization?: string,
   ): Promise<Awaited<ReturnType<JobsService['retryAttempt']>>> {
     const device = await this.authenticateRunner(authorization);
-    return this.jobs.retryAttempt({ ownerId: device.ownerId, jobId, ...body, runnerId: device.runnerId });
+    const jobId = jobIdSchema.safeParse(requestedJob);
+    if (!jobId.success) {
+      return { accepted: false, reason: 'attempt-not-active' };
+    }
+    return this.jobs.retryAttempt({ ownerId: device.ownerId, jobId: jobId.data, ...body, runnerId: device.runnerId });
   }
 
   @Post(':jobId/attempts/finish')
   @PublicAuth()
   public async finishAttempt(
-    @Param('jobId', jobIdPipe) jobId: JobId,
+    @Param('jobId') requestedJob: string,
     @Body() body: FinishJobAttemptDto,
     @Headers('authorization') authorization?: string,
   ): Promise<Awaited<ReturnType<JobsService['finishAttempt']>>> {
     const device = await this.authenticateRunner(authorization);
-    return this.jobs.finishAttempt({ ownerId: device.ownerId, jobId, ...body, runnerId: device.runnerId });
+    const jobId = jobIdSchema.safeParse(requestedJob);
+    if (!jobId.success) {
+      return { accepted: false, reason: 'attempt-not-active' };
+    }
+    return this.jobs.finishAttempt({ ownerId: device.ownerId, jobId: jobId.data, ...body, runnerId: device.runnerId });
   }
 
   @Post('runners/register')

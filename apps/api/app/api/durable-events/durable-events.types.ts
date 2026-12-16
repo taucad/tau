@@ -1,16 +1,20 @@
 import { z } from 'zod';
-import { durableEventIdSchema, durableStreamIdSchema } from '@taucad/jobs';
-import type { DurableStreamId } from '@taucad/jobs';
+import { durableStreamIdSchema, storedDurableEventIdSchema, storedDurableStreamIdSchema } from '@taucad/jobs';
+import type { DurableStreamId, StoredDurableStreamId } from '@taucad/jobs';
 import type { ProjectId } from '@taucad/project-core/project-id';
 
 export const durableStreamKindSchema = z.enum(['job', 'revision']);
 
 export type DurableStreamKind = z.infer<typeof durableStreamKindSchema>;
 
+/*
+ * An event as a stored row carries it, so its stream and event ids are read with their legacy unions: an id an earlier
+ * build stored is delivered as it was written, and a stream is never read with a gap in its sequence.
+ */
 export const durableStreamEventSchema = z.object({
-  streamId: durableStreamIdSchema,
+  streamId: storedDurableStreamIdSchema,
   sequence: z.number().int().positive(),
-  eventId: durableEventIdSchema,
+  eventId: storedDurableEventIdSchema,
   attempt: z.number().int().positive().optional(),
   type: z.string().min(1),
   occurredAt: z.iso.datetime(),
@@ -20,7 +24,7 @@ export const durableStreamEventSchema = z.object({
 export type DurableStreamEvent = z.infer<typeof durableStreamEventSchema>;
 
 export type DurableStreamSnapshot = {
-  readonly streamId: DurableStreamId;
+  readonly streamId: StoredDurableStreamId;
   readonly kind: DurableStreamKind;
   readonly subjectId: string;
   readonly sequence: number;

@@ -151,15 +151,15 @@ describe('DurableEventsService', () => {
     });
   });
 
-  it('sets aside, alone, a stored event whose id does not parse', async () => {
+  it('reads a stored event whose id is no minted event id as it was written, with no sequence gap', async () => {
     const { databaseService, service } = createService();
     const streamRow = {
       id: 'stream-1',
       ownerId: 'owner-1',
       kind: 'job',
       subjectId: 'job-1',
-      nextSequence: 2,
-      snapshotSequence: 2,
+      nextSequence: 3,
+      snapshotSequence: 3,
       snapshot: { state: 'running' },
       createdAt: new Date('2026-08-28T00:00:00.000Z'),
       updatedAt: new Date('2026-08-28T00:00:00.000Z'),
@@ -180,7 +180,13 @@ describe('DurableEventsService', () => {
         .mockReturnValueOnce({
           from: () => ({
             where: () => ({
-              orderBy: () => ({ limit: async () => [eventRow(1, 'event-legacy'), eventRow(2, testEventId('2'))] }),
+              orderBy: () => ({
+                limit: async () => [
+                  eventRow(1, testEventId('1')),
+                  eventRow(2, 'event legacy/2'),
+                  eventRow(3, testEventId('3')),
+                ],
+              }),
             }),
           }),
         }),
@@ -196,13 +202,17 @@ describe('DurableEventsService', () => {
       delivery: 'forward',
     });
 
-    expect(outcome).toMatchObject({
+    expect(outcome).toEqual({
       found: true,
-      snapshot: { streamId: 'stream-1', sequence: 2 },
-      events: [{ sequence: 2, eventId: testEventId('2') }],
-      nextSequence: 2,
+      snapshot: { streamId: 'stream-1', kind: 'job', subjectId: 'job-1', sequence: 3, data: { state: 'running' } },
+      events: [
+        expect.objectContaining({ sequence: 1, eventId: testEventId('1') }),
+        expect.objectContaining({ sequence: 2, eventId: 'event legacy/2' }),
+        expect.objectContaining({ sequence: 3, eventId: testEventId('3') }),
+      ],
+      nextSequence: 3,
     });
-    expect(outcome.found && outcome.events).toHaveLength(1);
+    expect(outcome.found && 'truncatedBeforeSequence' in outcome).toBe(false);
   });
 
   it('does not request a PostgreSQL row lock from a forward read-only transaction', async () => {

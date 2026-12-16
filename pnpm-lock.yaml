@@ -3943,6 +3943,9 @@ importers:
       '@taucad/utils':
         specifier: workspace:*
         version: link:../../../libs/utils
+      '@taucad/wgsl':
+        specifier: workspace:*
+        version: link:../../../packages/plugins/wgsl
       '@taucad/zoo':
         specifier: workspace:*
         version: link:../../../packages/plugins/zoo

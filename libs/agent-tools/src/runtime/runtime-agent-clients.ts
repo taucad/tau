@@ -850,6 +850,7 @@ export const createRuntimeAgentClients = (
         let tessellation: TessellationReport | undefined;
         let summary: ModelSummary | undefined;
         let rendered: RenderedArtifact | undefined;
+        let meshIssues: KernelIssue[] | undefined;
         const [defaultView] = evaluation.success ? evaluation.views : [];
         // A field kernel offers its GPU field first and the field meshed as a GLB `model` after it. The summary and
         // mechanism measure that mesh, the one GeoSpec, exports and the slicer read; options go to it.
@@ -885,9 +886,19 @@ export const createRuntimeAgentClients = (
                 message: issueMessage(refused, 'View options were refused'),
               };
             }
-            issues = [...issues, ...projected.rendering.issues];
             sourceRevision = projected.rendering.sourceRevision ?? sourceRevision;
-            ready = projected.rendering.success;
+            if (!projected.rendering.success && measuredView !== defaultView) {
+              /* The mesh is a measurement of the field, not its verdict: a host without a mesh backend still validates
+               * the field. Its failure is a warning, and the field view below decides the status. */
+              meshIssues = projected.rendering.issues.map((issue) => ({
+                ...issue,
+                severity: 'warning',
+                message: `The field's mesh is unavailable, so there is no summary or measurement: ${issue.message}`,
+              }));
+            } else {
+              issues = [...issues, ...projected.rendering.issues];
+              ready = projected.rendering.success;
+            }
             tessellation = projected.rendering.success ? projected.rendering.artifact.tessellation : undefined;
             rendered = projected.rendering.success ? projected.rendering.artifact : undefined;
             summary = projected.rendering.success
@@ -899,6 +910,20 @@ export const createRuntimeAgentClients = (
               : undefined;
           } finally {
             view.close();
+          }
+        }
+        if (meshIssues !== undefined && defaultView !== undefined) {
+          const fieldView = document.view();
+          try {
+            const projected = await fieldView.rendering({ signal: context?.signal });
+            if (projected.superseded) {
+              throw new Error('Default view rendering was superseded');
+            }
+            issues = [...issues, ...projected.rendering.issues, ...meshIssues];
+            sourceRevision = projected.rendering.sourceRevision ?? sourceRevision;
+            ready = projected.rendering.success;
+          } finally {
+            fieldView.close();
           }
         }
         const mechanism: ModelMechanism | undefined = reportModelMechanism({ artifact: rendered, issues });

@@ -641,6 +641,34 @@ describe('createRuntimeAgentClients', () => {
     expect(fieldOnly.viewRequests.map(({ id }) => id)).toEqual([undefined]);
   });
 
+  it('keeps a valid field ready and warns when its mesh is unavailable', async () => {
+    const fieldView = { id: 'field', title: 'Field', mimeType: 'model/vnd.tau.field+json' };
+    const noMesh = clientsFor(
+      runtimeFixture({
+        evaluate: () => evaluation([fieldView, { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }]),
+        render: (_path, view): Rendering =>
+          view === 'model'
+            ? {
+                success: false,
+                view,
+                requestId: 'render-1',
+                evaluationId: 'evaluation-1',
+                transient: false,
+                issues: [{ code: 'GPU_UNAVAILABLE', message: 'No WebGPU or WebGL2.', severity: 'error' }],
+              }
+            : rendering({ mimeType: 'model/vnd.tau.field+json', content: fieldEnvelope }, view),
+      }),
+    );
+    const result = await noMesh.kernelClient.evaluateModel({ targetFile: 'main.wgsl' });
+    if (!result.success) {
+      expect.fail(result.message);
+    }
+    expect(result.status).toBe('ready');
+    expect(result).not.toHaveProperty('summary');
+    expect(result.kernelIssues).toEqual([expect.objectContaining({ code: 'GPU_UNAVAILABLE', severity: 'warning' })]);
+    expect(noMesh.viewRequests.map(({ id }) => id)).toEqual(['model', undefined]);
+  });
+
   it('passes exact GLB bytes and validates the complete ordered multi-angle batch', async () => {
     const bytes = glb();
     const names = ['front', 'back', 'right', 'left', 'top', 'bottom'] as const;

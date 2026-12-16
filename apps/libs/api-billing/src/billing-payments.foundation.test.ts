@@ -45,6 +45,8 @@ import {
 import { qualifySubscriptionInvoice } from '#billing-payments.recovery.js';
 import { createOperationsGaugeSource } from '#cli/billing-command.operations.js';
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
@@ -804,7 +806,7 @@ afterAll(async () => {
 
 describe('billing payments PostgreSQL foundation', () => {
   it('creates the first financial owner and converges a concurrent Customer and purchase request', async () => {
-    const userId = randomUUID();
+    const userId = testUserId(randomUUID());
     const requestId = randomUUID();
     await database
       .insert(user)
@@ -852,7 +854,7 @@ describe('billing payments PostgreSQL foundation', () => {
 
   // Staging, 2026-10-09: 50 concurrent first top-ups answered one 200, 47 409s and two 500s.
   it('should answer concurrent first top-ups with one prepared action and typed conflicts only', async () => {
-    const userId = randomUUID();
+    const userId = testUserId(randomUUID());
     await database
       .insert(user)
       .values({ id: userId, name: 'Concurrent Top-ups', email: `${userId}@test.invalid`, emailVerified: true });
@@ -991,7 +993,7 @@ describe('billing payments PostgreSQL foundation', () => {
   });
 
   it('retains an ambiguous Customer intent for attention without another provider POST', async () => {
-    const userId = randomUUID();
+    const userId = testUserId(randomUUID());
     await database
       .insert(user)
       .values({ id: userId, name: 'Ambiguous Customer', email: `${userId}@test.invalid`, emailVerified: true });
@@ -1046,7 +1048,7 @@ describe('billing payments PostgreSQL foundation', () => {
   });
 
   it('charges a Checkout-saved card that is not the invoice default', async () => {
-    const userId = randomUUID();
+    const userId = testUserId(randomUUID());
     await database
       .insert(user)
       .values({ id: userId, name: 'Checkout Saved Card', email: `${userId}@test.invalid`, emailVerified: true });
@@ -1065,7 +1067,7 @@ describe('billing payments PostgreSQL foundation', () => {
   });
 
   it('retains verified cash as paid_unfulfilled when its grant fails and grants it once on recovery', async () => {
-    const userId = randomUUID();
+    const userId = testUserId(randomUUID());
     await database
       .insert(user)
       .values({ id: userId, name: 'Payment Recovery', email: `${userId}@test.invalid`, emailVerified: true });
@@ -1202,7 +1204,7 @@ describe('billing payments PostgreSQL foundation', () => {
   });
 
   it('fails a declined saved-card top-up once, cancels its PaymentIntent, and lets the customer buy again', async () => {
-    const userId = randomUUID();
+    const userId = testUserId(randomUUID());
     await database
       .insert(user)
       .values({ id: userId, name: 'Declined Card', email: `${userId}@test.invalid`, emailVerified: true });
@@ -1257,7 +1259,7 @@ describe('billing payments PostgreSQL foundation', () => {
   });
 
   it('commits the Tax Transaction when a paid top-up is recovered after failing before tax', async () => {
-    const userId = randomUUID();
+    const userId = testUserId(randomUUID());
     await database
       .insert(user)
       .values({ id: userId, name: 'Tax Recovery', email: `${userId}@test.invalid`, emailVerified: true });
@@ -1361,7 +1363,7 @@ describe('billing payments PostgreSQL foundation', () => {
   });
 
   it('lets a customer cancel an abandoned Pro Checkout and subscribe again', async () => {
-    const userId = randomUUID();
+    const userId = testUserId(randomUUID());
     await database
       .insert(user)
       .values({ id: userId, name: 'Abandoned Pro', email: `${userId}@test.invalid`, emailVerified: true });
@@ -1394,7 +1396,7 @@ describe('billing payments PostgreSQL foundation', () => {
   });
 
   it('fails a hosted top-up whose Checkout expired and lets the customer buy again', async () => {
-    const userId = randomUUID();
+    const userId = testUserId(randomUUID());
     await database
       .insert(user)
       .values({ id: userId, name: 'Expired Checkout', email: `${userId}@test.invalid`, emailVerified: true });
@@ -1456,7 +1458,7 @@ describe('billing payments PostgreSQL foundation', () => {
     ['replays a lost saved-card create once under its key', false, { leg: 'attention', purchase: 'attention' }],
     ['fails a saved-card create Stripe rejected outright', true, { leg: 'no_charge', purchase: 'failed' }],
   ])('%s', async (_name, rejected, expected) => {
-    const userId = randomUUID();
+    const userId = testUserId(randomUUID());
     await database
       .insert(user)
       .values({ id: userId, name: 'Lost Dispatch', email: `${userId}@test.invalid`, emailVerified: true });
@@ -1521,7 +1523,7 @@ describe('billing payments PostgreSQL foundation', () => {
   });
 
   it('offers hosted continuation only for a source-qualified saved-card authentication requirement', async () => {
-    const userId = randomUUID();
+    const userId = testUserId(randomUUID());
     await database
       .insert(user)
       .values({ id: userId, name: 'SCA Payment', email: `${userId}@test.invalid`, emailVerified: true });
@@ -1597,7 +1599,7 @@ describe('billing payments PostgreSQL foundation', () => {
   });
 
   it('permanently receipts a verified period whose frozen ceiling leaves zero issuance', async () => {
-    const userId = randomUUID();
+    const userId = testUserId(randomUUID());
     await database
       .insert(user)
       .values({ id: userId, name: 'Zero Period', email: `${userId}@test.invalid`, emailVerified: true });
@@ -1707,7 +1709,7 @@ describe('billing payments PostgreSQL foundation', () => {
   });
 
   it('expires unheld plan credit only once every subscription on the account has ended', async () => {
-    const userId = randomUUID();
+    const userId = testUserId(randomUUID());
     await database
       .insert(user)
       .values({ id: userId, name: 'Plan Expiry', email: `${userId}@test.invalid`, emailVerified: true });
@@ -1834,7 +1836,7 @@ describe('billing payments PostgreSQL foundation', () => {
   });
 
   it('receipts a historical invoice without reducing paidThrough and anchors grace only to a current qualified failure', async () => {
-    const userId = randomUUID();
+    const userId = testUserId(randomUUID());
     await database
       .insert(user)
       .values({ id: userId, name: 'Historical Invoice', email: `${userId}@test.invalid`, emailVerified: true });
@@ -2167,7 +2169,7 @@ describe('billing payments PostgreSQL foundation', () => {
       readonly dunningInvoiceId?: string;
       readonly paidThrough?: Date;
     }) => {
-      const userId = randomUUID();
+      const userId = testUserId(randomUUID());
       await database
         .insert(user)
         .values({ id: userId, name: 'Source Outcome', email: `${userId}@test.invalid`, emailVerified: true });
@@ -2514,7 +2516,7 @@ describe('billing payments PostgreSQL foundation', () => {
 
     /** A dispatched hosted top-up whose Stripe Session is still open. */
     const openHostedTopup = async (name: string) => {
-      const userId = randomUUID();
+      const userId = testUserId(randomUUID());
       await database.insert(user).values({ id: userId, name, email: `${userId}@test.invalid`, emailVerified: true });
       const prepared = await payments.prepareTopup(userId, {
         requestId: randomUUID(),
@@ -2704,7 +2706,7 @@ describe('billing payments PostgreSQL foundation', () => {
     });
 
     /** A second hosted top-up request for the same customer. */
-    const anotherTopup = async (userId: string) =>
+    const anotherTopup = async (userId: UserId) =>
       payments.prepareTopup(userId, {
         requestId: randomUUID(),
         returnPath: '/settings/billing',
@@ -2921,7 +2923,7 @@ describe('billing payments PostgreSQL foundation', () => {
     // pins that a settled saved-card charge still waits for its event. The extra conjunct on the fallback (a
     // Checkout leg whose request names a payment method) is forward defence that no fixture can build today.
     it('should keep a saved-card charge waiting for its event although its charge has settled', async () => {
-      const userId = randomUUID();
+      const userId = testUserId(randomUUID());
       await database
         .insert(user)
         .values({ id: userId, name: 'Saved Card Waits', email: `${userId}@test.invalid`, emailVerified: true });
@@ -2969,7 +2971,7 @@ describe('billing payments PostgreSQL foundation', () => {
 
     /** A dispatched hosted Pro Checkout, still open. */
     const openHostedPro = async (name: string) => {
-      const userId = randomUUID();
+      const userId = testUserId(randomUUID());
       await database.insert(user).values({ id: userId, name, email: `${userId}@test.invalid`, emailVerified: true });
       const action = await payments.prepareSubscription(userId, {
         requestId: randomUUID(),
@@ -3166,7 +3168,7 @@ describe('billing payments PostgreSQL foundation', () => {
     });
 
     it('should create a Pro Checkout whose first create failed from the provider-leg sweep', async () => {
-      const userId = randomUUID();
+      const userId = testUserId(randomUUID());
       await database
         .insert(user)
         .values({ id: userId, name: 'Lost Pro Create', email: `${userId}@test.invalid`, emailVerified: true });

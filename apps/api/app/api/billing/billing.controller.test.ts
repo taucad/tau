@@ -18,6 +18,8 @@ import { AuthGuard, SessionResolver } from '@taucad/api-auth';
 import { fakeSessionResolver, testAuthSession, testAuthUser } from '@taucad/api-auth/testing';
 import type { FakeSessionLookup } from '@taucad/api-auth/testing';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { testBillingSubjectId } from '@taucad/billing/testing/billing-ids.fixture';
 
 const instant = new Date('2026-09-05T12:00:00.000Z');
 const owner = testAuthUser({
@@ -44,7 +46,7 @@ const emptyUsage = wireUsageSnapshotSchema.parse({
   schemaVersion: 1,
   environment: 'development',
   ownerId: owner.id,
-  subjectId: 'unfunded:opaque',
+  subjectId: testBillingSubjectId('unfunded:opaque'),
   snapshotRevision: '0',
   asOf: instant.toISOString(),
   query: {
@@ -132,7 +134,7 @@ describe('billing authenticated reporting endpoints', () => {
       const injectedOwner = await app.inject({
         method: 'POST',
         url: '/v1/billing/payment-actions/topup',
-        payload: { ...topup, ownerId: 'other' },
+        payload: { ...topup, ownerId: testUserId('other') },
       });
       expect(injectedOwner.statusCode).toBe(400);
       const validPurchase = await app.inject({
@@ -168,7 +170,7 @@ describe('billing authenticated reporting endpoints', () => {
         actionId: 'action-a',
         environment: 'development',
         ownerId: owner.id,
-        subjectId: 'account-a',
+        subjectId: testBillingSubjectId('account-a'),
         purpose: 'manual_topup',
         state: 'redirect_required',
         frozen: {
@@ -336,7 +338,7 @@ describe('billing routes for Tau Desktop', () => {
     actionId: 'consent-a',
     environment: 'development',
     ownerId: owner.id,
-    subjectId: 'account-a',
+    subjectId: testBillingSubjectId('account-a'),
     purpose: 'reload_setup',
     state: 'redirect_required',
     frozen: {

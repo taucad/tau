@@ -31,12 +31,13 @@ import type {
   SessionRevisionsCloudOpenContinuation,
   SessionRevisionsPorts,
 } from '#runtime/session-revisions.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const projectId = routeKeyFixture('ahead');
 const workspace = 'acme';
 const worker = { name: 'shared-worker' } as unknown as Worker;
-const ada: RevisionSessionUser = { id: 'usr_ada', name: 'Ada' };
-const grace: RevisionSessionUser = { id: 'usr_grace', name: 'Grace' };
+const ada: RevisionSessionUser = { id: testUserId('usr_ada'), name: 'Ada' };
+const grace: RevisionSessionUser = { id: testUserId('usr_grace'), name: 'Grace' };
 
 const createSignal = () => {
   const listeners = new Set<() => void>();

@@ -15,6 +15,8 @@ import {
   creditAccount,
   subscription,
 } from '@taucad/api-database/schema';
+import type { UserId } from '@taucad/types/user-id';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 
 type Database = DatabaseService['database'];
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
@@ -27,7 +29,7 @@ export type ClosureCancellationResult =
 
 export type ClosureCancellationAdapter = {
   /** The pending payment as its owner sees it, for the closure refusal; absent where no customer reads it. */
-  describeAction?(input: { readonly authUserId: string; readonly actionId: string }): Promise<WirePaymentAction>;
+  describeAction?(input: { readonly authUserId: UserId; readonly actionId: string }): Promise<WirePaymentAction>;
   recoverAndCancel(input: {
     readonly closureId: string;
     readonly accountId: string;
@@ -63,7 +65,7 @@ export class BillingAccountClosureService {
   ) {}
 
   public async prepare(input: {
-    readonly authUserId: string;
+    readonly authUserId: UserId;
     readonly requestId: string;
   }): Promise<WireAccountClosure> {
     const discovered = await this.findRetainedBinding(input.authUserId);
@@ -172,7 +174,7 @@ export class BillingAccountClosureService {
 
   /** Better Auth `user.deleteUser.beforeDelete(user, request?)` calls this and must await it. */
   public async prepareForAuthDeletion(input: {
-    readonly authUserId: string;
+    readonly authUserId: UserId;
     readonly request?: Request;
   }): Promise<void> {
     const binding = await this.findRetainedBinding(input.authUserId);
@@ -192,7 +194,7 @@ export class BillingAccountClosureService {
     }
   }
 
-  public async status(input: { readonly authUserId: string; readonly closureId: string }): Promise<WireAccountClosure> {
+  public async status(input: { readonly authUserId: UserId; readonly closureId: string }): Promise<WireAccountClosure> {
     const binding = await this.findRetainedBinding(input.authUserId);
     if (binding === undefined) throw new NotFoundException('account_closure_not_found');
     const row = await this.databaseService.database.query.billingAccountClosure.findFirst({
@@ -207,7 +209,7 @@ export class BillingAccountClosureService {
   }
 
   /** Returns the retained owner's current closure after its active billing binding has been revoked. */
-  public async current(input: { readonly authUserId: string }): Promise<WireAccountClosure | undefined> {
+  public async current(input: { readonly authUserId: UserId }): Promise<WireAccountClosure | undefined> {
     const binding = await this.findRetainedBinding(input.authUserId);
     if (binding === undefined) return undefined;
     const row = await this.databaseService.database.query.billingAccountClosure.findFirst({
@@ -366,7 +368,7 @@ export class BillingAccountClosureService {
     return outcomes;
   }
 
-  private async findRetainedBinding(authUserId: string) {
+  private async findRetainedBinding(authUserId: UserId) {
     return this.databaseService.database.query.billingOwnerBinding.findFirst({
       where: and(eq(billingOwnerBinding.environment, this.environment), eq(billingOwnerBinding.authUserId, authUserId)),
     });
@@ -431,12 +433,13 @@ function digest(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-function project(row: typeof billingAccountClosure.$inferSelect, ownerId: string): WireAccountClosure {
+function project(row: typeof billingAccountClosure.$inferSelect, ownerId: UserId): WireAccountClosure {
   return {
     version: 'account-closure-v1',
     closureId: row.id,
     ownerId,
-    subjectId: row.accountId,
+    // The closing credit account the API minted is the closure's subject; parsed as the wire's subject kind.
+    subjectId: billingSubjectIdSchema.parse(row.accountId),
     environment: row.environment as FinancialEnvironment,
     state: row.state as WireAccountClosure['state'],
     attention:

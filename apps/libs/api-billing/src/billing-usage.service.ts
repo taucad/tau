@@ -30,6 +30,7 @@ import type { BillingEnvironment } from '@taucad/api-database/schema/billing.typ
 import { MetricsService } from '@taucad/api-observability/metrics';
 import { DatabaseService } from '@taucad/api-database';
 import type { DatabaseType } from '@taucad/api-database';
+import type { UserId } from '@taucad/types/user-id';
 
 type Tx = Parameters<Parameters<DatabaseType['transaction']>[0]>[0];
 type QueryDatabase = Pick<DatabaseType, 'transaction'>;
@@ -80,7 +81,7 @@ type CursorPayload = {
   version: 1;
   collection: Collection | 'corrections' | 'balance_history';
   environment: string;
-  ownerId: string;
+  ownerId: UserId;
   subjectId: string;
   bindingId: string;
   snapshotRevision: string;
@@ -345,7 +346,7 @@ const tokenSummary = (row: EventRow): Record<string, unknown> => {
   };
 };
 
-const eventWire = (row: EventRow, identity: { environment: string; ownerId: string; subjectId: string }): unknown => {
+const eventWire = (row: EventRow, identity: { environment: string; ownerId: UserId; subjectId: string }): unknown => {
   const common = {
     schemaVersion: 1,
     ...identity,
@@ -406,7 +407,7 @@ export class BillingUsageService {
   ) {}
 
   /** Reads an immutable, account-revision-scoped usage snapshot. */
-  public async getUsage(input: { authUserId: string; rawQuery: unknown }): Promise<WireUsageSnapshot> {
+  public async getUsage(input: { authUserId: UserId; rawQuery: unknown }): Promise<WireUsageSnapshot> {
     const environment = this.configuredEnvironment();
     const request = this.parseUsageQuery(
       this.parseRawObject(input.rawQuery, [
@@ -560,7 +561,7 @@ export class BillingUsageService {
   }
 
   /** Returns PostgreSQL's plan for the production terminal-operation keyset scan to the isolated foundation test. */
-  public async explainUsageRowsForTest(input: { authUserId: string; rawQuery: unknown }): Promise<string[]> {
+  public async explainUsageRowsForTest(input: { authUserId: UserId; rawQuery: unknown }): Promise<string[]> {
     const environment = this.configuredEnvironment();
     const request = this.parseUsageQuery(
       this.parseRawObject(input.rawQuery, [
@@ -620,7 +621,7 @@ export class BillingUsageService {
   }
 
   /** Reads the all-category balance and bounded journal explanation. */
-  public async getBalance(input: { authUserId: string; rawQuery: unknown }): Promise<WireBalanceExplanation> {
+  public async getBalance(input: { authUserId: UserId; rawQuery: unknown }): Promise<WireBalanceExplanation> {
     const environment = this.configuredEnvironment();
     const raw = this.parseRawObject(input.rawQuery, ['minRevision', 'historyCursor', 'pageSize']);
     const minRevision = raw.minRevision === undefined ? undefined : parseUnsignedInput(raw.minRevision, 'minRevision');
@@ -781,7 +782,7 @@ export class BillingUsageService {
 
   /** Recovers the ordinary receipt identity when a caller lost the admission header. */
   public async getAttemptReceipt(input: {
-    authUserId: string;
+    authUserId: UserId;
     surface: string;
     attemptKey: string;
     rawQuery: unknown;
@@ -825,7 +826,7 @@ export class BillingUsageService {
 
   /** Reads one owner-scoped operation and a bounded correction page. */
   public async getOperationReceipt(input: {
-    authUserId: string;
+    authUserId: UserId;
     operationId: string;
     rawQuery: unknown;
   }): Promise<WireOperationReceipt> {
@@ -842,7 +843,7 @@ export class BillingUsageService {
    * database time ever shows.
    */
   public async getOperationReceipts(input: {
-    authUserId: string;
+    authUserId: UserId;
     rawQuery: unknown;
   }): Promise<WireOperationReceiptBatch> {
     const raw = this.parseRawObject(input.rawQuery, ['operationIds']);
@@ -864,7 +865,7 @@ export class BillingUsageService {
    * (`settlesBy`, set only when the receipt is `pending`).
    */
   private async readOperationReceipt(input: {
-    authUserId: string;
+    authUserId: UserId;
     operationId: string;
     rawQuery: unknown;
   }): Promise<{ readonly receipt: WireOperationReceipt; readonly settlesBy: string | undefined }> {
@@ -1160,7 +1161,7 @@ export class BillingUsageService {
   private async resolveAuthority(
     transaction: Tx,
     environment: string,
-    authUserId: string,
+    authUserId: UserId,
   ): Promise<AuthorityRow | undefined> {
     const [authority] = await rows<AuthorityRow>(
       transaction,
@@ -1342,7 +1343,7 @@ export class BillingUsageService {
       position?: string[];
       cursorContext: Omit<CursorPayload, 'version' | 'collection' | 'position'>;
       secret: string;
-      identity: { environment: string; ownerId: string; subjectId: string };
+      identity: { environment: string; ownerId: UserId; subjectId: string };
     },
   ): Promise<unknown> {
     if (args.name === 'rows') {
@@ -1587,7 +1588,7 @@ export class BillingUsageService {
   private verifyCursor(
     cursor: CursorPayload,
     authority: AuthorityRow,
-    ownerId: string,
+    ownerId: UserId,
     environment: string,
     request: { filterHash: string; minRevision?: string },
   ): void {
@@ -1603,13 +1604,13 @@ export class BillingUsageService {
     }
   }
 
-  private unfundedSubject(environment: string, ownerId: string): string {
+  private unfundedSubject(environment: string, ownerId: UserId): string {
     return `unfunded:${createHash('sha256').update(`tau-billing-unfunded-v1\0${environment}\0${ownerId}`).digest('hex')}`;
   }
 
   private unfundedSnapshot(
     environment: string,
-    ownerId: string,
+    ownerId: UserId,
     request: ReturnType<BillingUsageService['parseUsageQuery']>,
     asOf: string,
   ): WireUsageSnapshot {
@@ -1640,7 +1641,7 @@ export class BillingUsageService {
 
   private unavailableSnapshot(
     environment: string,
-    ownerId: string,
+    ownerId: UserId,
     query: CanonicalQuery,
     reason: 'authority_unavailable' | 'revision_unavailable',
     authority?: AuthorityRow,
@@ -1727,7 +1728,7 @@ export class BillingUsageService {
     };
   }
 
-  private unfundedBalance(environment: string, ownerId: string, asOf: string): Record<string, unknown> {
+  private unfundedBalance(environment: string, ownerId: UserId, asOf: string): Record<string, unknown> {
     const authority: AuthorityRow = {
       binding_id: '',
       account_id: this.unfundedSubject(environment, ownerId),
@@ -1760,7 +1761,7 @@ export class BillingUsageService {
 
   private unavailableBalance(
     environment: string,
-    ownerId: string,
+    ownerId: UserId,
     asOf: string,
     reason: 'authority_unavailable' | 'revision_unavailable',
     authority?: AuthorityRow,
@@ -1781,7 +1782,7 @@ export class BillingUsageService {
 
   private unavailableReceipt(
     environment: string,
-    ownerId: string,
+    ownerId: UserId,
     operationId: string,
     asOf: string,
     reason: 'authority_unavailable' | 'revision_unavailable' | 'not_found',

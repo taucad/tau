@@ -3,6 +3,8 @@ import StripeClient from 'stripe';
 import type { Stripe } from 'stripe';
 import { z } from 'zod';
 import { topupPrincipalBoundsMinor } from '@taucad/billing';
+import { stripeEventIdSchema } from '@taucad/billing/stripe-ids';
+import type { StripeEventId } from '@taucad/billing/stripe-ids';
 
 export const stripeApiVersion = '2026-07-29.dahlia';
 const maximumWebhookBytes = 1024 * 1024;
@@ -149,7 +151,7 @@ export type StripeTaxTransactionEvidence = {
 };
 
 export type CompactStripeEvent = {
-  readonly id: string;
+  readonly id: StripeEventId;
   readonly type: StripeBillingEventType;
   readonly created: number;
   readonly apiVersion: typeof stripeApiVersion;
@@ -917,7 +919,9 @@ export function parseVerifiedStripeEvent(
   }
   const source = parseStripeEventSource(event.data.object);
   return {
-    id: event.id,
+    // Parsed where Tau receives it (branded ids ID7, B3): any 1 to 255 characters, as Stripe documents its ids. One
+    // outside that refuses this delivery alone, as a malformed source does, and Stripe redelivers it.
+    id: stripeEventIdSchema.parse(event.id),
     type: event.type,
     created: event.created,
     apiVersion: stripeApiVersion,

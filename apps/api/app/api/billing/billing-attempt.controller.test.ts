@@ -18,6 +18,7 @@ import { fakeSessionResolver } from '@taucad/api-auth/testing';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { FakeSession, FakeSessionLookup } from '@taucad/api-auth/testing';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
+import { testBillingSubjectId, testCreditOperationId } from '@taucad/billing/testing/billing-ids.fixture';
 
 type Session = NonNullable<FakeSession>;
 type Device = NonNullable<Awaited<ReturnType<HostsService['authenticateDevice']>>>;
@@ -78,7 +79,7 @@ describe('billing attempt lookup route (GI-S3b)', () => {
     expect(answer.headers['cache-control']).toBe('private, no-store');
     expect(attemptReceiptSchema.parse(answer.json())).toEqual({ state: 'not_found', voided: true });
     expect(usage.getAttemptReceipt).toHaveBeenCalledWith({
-      authUserId: 'owner-device',
+      authUserId: testUserId('owner-device'),
       surface: 'gateway',
       attemptKey: 'attempt-a',
       rawQuery: {},
@@ -92,7 +93,9 @@ describe('billing attempt lookup route (GI-S3b)', () => {
     const answer = await app.inject({ method: 'GET', url: '/v1/billing/attempts/gateway/attempt-b' });
 
     expect(answer.statusCode).toBe(200);
-    expect(usage.getAttemptReceipt).toHaveBeenCalledWith(expect.objectContaining({ authUserId: 'owner-session' }));
+    expect(usage.getAttemptReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({ authUserId: testUserId('owner-session') }),
+    );
   });
 
   it('should serve a pending attempt with the settlement instant the host reads (W2)', async () => {
@@ -105,11 +108,11 @@ describe('billing attempt lookup route (GI-S3b)', () => {
       state: 'pending',
       schemaVersion: 1,
       environment: 'staging',
-      ownerId: 'owner-pending',
-      subjectId: 'account-pending',
+      ownerId: testUserId('owner-pending'),
+      subjectId: testBillingSubjectId('account-pending'),
       snapshotRevision: '3',
       asOf: admittedAt,
-      operationId: 'operation-pending',
+      operationId: testCreditOperationId('operation-pending'),
       admittedAt,
       dispatchState: 'accepted',
       authorizedMaxCreditAtoms: '1200',
@@ -121,7 +124,7 @@ describe('billing attempt lookup route (GI-S3b)', () => {
     expect(answer.statusCode).toBe(200);
     expect(attemptReceiptSchema.parse(answer.json())).toMatchObject({
       state: 'pending',
-      operationId: 'operation-pending',
+      operationId: testCreditOperationId('operation-pending'),
       settlesBy,
     });
   });

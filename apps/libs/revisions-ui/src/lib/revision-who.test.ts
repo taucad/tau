@@ -10,9 +10,10 @@ import { runIdSchema } from '@taucad/project-core/chat-history-id';
 import { revisionPushRecordOf, revisionWho } from '#lib/revision-who.js';
 import type { RevisionPushRecord, RevisionWhoContext, RevisionWhoEntry } from '#lib/revision-who.js';
 import type { PushEntry, PushRecordSnapshot } from '#types/revision-push.types.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 describe('revisionWho', () => {
-  const ada = { id: 'user-ada', name: 'Ada' };
+  const ada = { id: testUserId('user-ada'), name: 'Ada' };
   const solo: RevisionWhoContext = { session: ada, pushRecord: undefined, showAnonymousId: false };
   /* B2: a row's who is typed. A bare id is a person Tau recorded under it; a pseudonym says so by its flag, never its prefix. */
   const recorded = (id: string, anonymous?: true): RevisionRowWho => ({
@@ -28,7 +29,7 @@ describe('revisionWho', () => {
   /* A3's slot: the record names who pushed each entry. */
   const pushedBy =
     (accountId: string, name: string): RevisionPushRecord['pushedBy'] =>
-    () => ({ kind: 'account', accountId, name });
+    () => ({ kind: 'account', accountId: testUserId(accountId), name });
   const directory = new Map([
     [ada.id, 'Ada'],
     ['user-maya', 'Maya'],
@@ -142,7 +143,7 @@ describe('revisionWho', () => {
     expect(
       revisionWho(
         git('user-maya'),
-        shared(() => ({ kind: 'account', accountId: 'user-maya', name: 'Maya', viaDevice: true })),
+        shared(() => ({ kind: 'account', accountId: testUserId('user-maya'), name: 'Maya', viaDevice: true })),
       ).line,
     ).toBe('Maya · made with git · by a cloud agent');
   });
@@ -178,7 +179,7 @@ describe('revisionWho', () => {
       expect(revisionWho(entry(actor), one), actor).toEqual({ line: '', isYou: true, isAgent: false });
     }
     /* Read by someone else signed in, the member is still the one named, never the trailer. */
-    expect(revisionWho(entry('user-forged'), { ...one, session: { id: 'user-other' } }).isYou).toBe(false);
+    expect(revisionWho(entry('user-forged'), { ...one, session: { id: testUserId('user-other') } }).isYou).toBe(false);
   });
 
   it('shows the account that pushed an entry recorded as another member, with recorded as beside it', () => {
@@ -207,7 +208,7 @@ describe('revisionWho', () => {
     expect(
       revisionWho(
         entry(pseudonym('anon:3fa9c1')),
-        shared(() => ({ kind: 'account', accountId: 'user-maya', name: 'Maya', recordedAnonymous: true })),
+        shared(() => ({ kind: 'account', accountId: testUserId('user-maya'), name: 'Maya', recordedAnonymous: true })),
       ),
     ).toEqual({ line: 'Maya · recorded as Anonymous', isYou: false, isAgent: false });
     /* A pseudonym the record did not mark for the owner stays a pseudonym. */
@@ -217,7 +218,7 @@ describe('revisionWho', () => {
   it('says a host device pushed it, on a line that names someone', () => {
     const viaHost: RevisionPushRecord['pushedBy'] = () => ({
       kind: 'account',
-      accountId: 'user-maya',
+      accountId: testUserId('user-maya'),
       name: 'Maya',
       viaDevice: true,
     });
@@ -264,16 +265,28 @@ describe('revisionPushRecordOf', () => {
     const record = revisionPushRecordOf(
       snapshot(
         new Map([
-          ['rev-named', push({ kind: 'account', accountId: 'user-bea', name: 'Bea' })],
-          ['rev-directory', push({ kind: 'account', accountId: 'user-maya' })],
-          ['rev-unnamed', push({ kind: 'account', accountId: 'user-sam' })],
+          ['rev-named', push({ kind: 'account', accountId: testUserId('user-bea'), name: 'Bea' })],
+          ['rev-directory', push({ kind: 'account', accountId: testUserId('user-maya') })],
+          ['rev-unnamed', push({ kind: 'account', accountId: testUserId('user-sam') })],
         ]),
       ),
     );
 
-    expect(record.pushedBy('rev-named')).toStrictEqual({ kind: 'account', accountId: 'user-bea', name: 'Bea' });
-    expect(record.pushedBy('rev-directory')).toStrictEqual({ kind: 'account', accountId: 'user-maya', name: 'Maya' });
-    expect(record.pushedBy('rev-unnamed')).toStrictEqual({ kind: 'account', accountId: 'user-sam', name: '' });
+    expect(record.pushedBy('rev-named')).toStrictEqual({
+      kind: 'account',
+      accountId: testUserId('user-bea'),
+      name: 'Bea',
+    });
+    expect(record.pushedBy('rev-directory')).toStrictEqual({
+      kind: 'account',
+      accountId: testUserId('user-maya'),
+      name: 'Maya',
+    });
+    expect(record.pushedBy('rev-unnamed')).toStrictEqual({
+      kind: 'account',
+      accountId: testUserId('user-sam'),
+      name: '',
+    });
     expect(record.pushedBy('rev-never-pushed')).toBeUndefined();
   });
 
@@ -281,7 +294,10 @@ describe('revisionPushRecordOf', () => {
     const record = revisionPushRecordOf(
       snapshot(
         new Map([
-          ['rev-owner', push({ kind: 'account', accountId: 'user-maya' }, { anonymous: true, viaDevice: true })],
+          [
+            'rev-owner',
+            push({ kind: 'account', accountId: testUserId('user-maya') }, { anonymous: true, viaDevice: true }),
+          ],
           ['rev-member', push({ kind: 'anonymous' }, { viaDevice: true })],
           ['rev-plain', push({ kind: 'anonymous' })],
         ]),
@@ -290,7 +306,7 @@ describe('revisionPushRecordOf', () => {
 
     expect(record.pushedBy('rev-owner')).toStrictEqual({
       kind: 'account',
-      accountId: 'user-maya',
+      accountId: testUserId('user-maya'),
       name: 'Maya',
       recordedAnonymous: true,
       viaDevice: true,

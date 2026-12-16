@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { Topic } from '@taucad/events';
+import type { UserId } from '@taucad/types/user-id';
 import { createAskDeadlines } from '#lib/ask-deadline.js';
 import type { AskDeadlineTimer } from '#lib/ask-deadline.js';
 
@@ -11,7 +12,7 @@ import type { AskDeadlineTimer } from '#lib/ask-deadline.js';
  */
 
 /** The financial identity a fact was computed for: origin, environment and owner (D6). @public */
-export type CloudIdentity = Readonly<{ apiBaseUrl: string; environment: string; ownerId: string }>;
+export type CloudIdentity = Readonly<{ apiBaseUrl: string; environment: string; ownerId: UserId }>;
 
 /**
  * One identity as a map key.

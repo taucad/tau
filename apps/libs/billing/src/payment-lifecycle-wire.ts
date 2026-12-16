@@ -1,11 +1,13 @@
 import { z } from 'zod';
+import { userIdSchema } from '@taucad/types/user-id';
+import { billingSubjectIdSchema } from '#billing-ids.js';
 import { financialEnvironmentSchema, financialIdentitySchema, unsignedIntegerStringSchema } from '#financial-wire.js';
 import { paymentActionRequestSchema, wirePaymentActionSchema } from '#payment-action-wire.js';
 
 const ownership = {
   environment: financialEnvironmentSchema,
-  ownerId: financialIdentitySchema,
-  subjectId: financialIdentitySchema,
+  ownerId: userIdSchema,
+  subjectId: billingSubjectIdSchema,
 };
 const card = z.object({ brand: z.string().min(1).max(40), last4: z.string().regex(/^[0-9]{4}$/u) }).strict();
 

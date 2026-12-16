@@ -11,6 +11,7 @@
 import type { RevisionRowWho, RevisionUserActor } from '@taucad/revisions';
 import type { RevisionSessionUser } from '#types/revision-client.types.js';
 import type { PushRecordSnapshot } from '#types/revision-push.types.js';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * Who pushed one entry to Tau Cloud, as the server's push record names them (A3).
@@ -20,7 +21,7 @@ import type { PushRecordSnapshot } from '#types/revision-push.types.js';
 export type RevisionPusher = Readonly<
   | {
       kind: 'account';
-      accountId: string;
+      accountId: UserId;
       /** The directory's name for the account; empty when it has none to show. */
       name: string;
       /** The owner's read of a push that brought an anonymously recorded entry (Q3). */

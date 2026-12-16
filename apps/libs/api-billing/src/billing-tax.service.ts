@@ -20,6 +20,8 @@ import {
   billingStripeSource,
   billingTaxFact,
 } from '@taucad/api-database/schema';
+import type { UserId } from '@taucad/types/user-id';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 
 export type DatabaseTransaction = Parameters<Parameters<DatabaseService['database']['transaction']>[0]>[0];
 
@@ -528,7 +530,7 @@ export class BillingTaxService {
     readonly claim: TaxSourceClaim;
     readonly effectiveAt: Date;
     readonly accountId: string;
-    readonly authUserId: string;
+    readonly authUserId: UserId;
     readonly requestId: string;
   }): Promise<void> {
     await this.databaseService.database.transaction(async (tx) => {
@@ -560,7 +562,7 @@ export class BillingTaxService {
   /** Opens the seller registration case from an authenticated, already-persisted paid Invoice period. */
   public async requestOwnedEnterpriseVatInvoice(input: {
     readonly environment: FinancialEnvironment;
-    readonly authUserId: string;
+    readonly authUserId: UserId;
     readonly invoiceId: string;
     readonly requestId: string;
   }): Promise<WireFinancialCase> {
@@ -1095,7 +1097,7 @@ function quarterEnd(value: Date): Date {
 
 function projectFinancialCase(input: {
   readonly row: typeof billingFinancialCase.$inferSelect;
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   readonly subjectId: string;
   readonly environment: FinancialEnvironment;
 }): WireFinancialCase {
@@ -1104,7 +1106,8 @@ function projectFinancialCase(input: {
     version: 'financial-case-v1',
     environment: input.environment,
     ownerId: input.ownerId,
-    subjectId: input.subjectId,
+    // The credit account the API minted is the case's subject; parsed as the wire's subject kind.
+    subjectId: billingSubjectIdSchema.parse(input.subjectId),
     caseId: row.id,
     state: row.state as WireFinancialCase['state'],
     nextStep: row.nextStep === 'wait' ? 'wait' : 'contact_support',

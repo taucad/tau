@@ -1,4 +1,5 @@
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
+import type { UserId } from '@taucad/types/user-id';
 
 /*
  * The owner's purge of the desktop's pending payment actions (adaptive app deployment mode D14, I5). Core, mounted
@@ -15,7 +16,7 @@ type StoredIdentity = Readonly<{ environment?: unknown; ownerId?: unknown }>;
  * @param keep - The account namespace to keep; omit to forget every one.
  * @public
  */
-export const purgePendingPaymentActions = (keep?: Readonly<{ environment: string; ownerId: string }>): void => {
+export const purgePendingPaymentActions = (keep?: Readonly<{ environment: string; ownerId: UserId }>): void => {
   try {
     const raw = globalThis.localStorage.getItem(storageKey);
     const parsed: unknown = raw === null ? [] : JSON.parse(raw);

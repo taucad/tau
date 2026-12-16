@@ -210,7 +210,7 @@ describe('gateway receipt attribution', () => {
     await new LlmGatewayController(gateway).openai(
       request(headers, rawHeaders),
       reply as unknown as FastifyReply,
-      'user_boundary',
+      testUserId('user_boundary'),
     );
     return intents;
   };

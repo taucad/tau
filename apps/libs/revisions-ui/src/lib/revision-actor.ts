@@ -55,6 +55,7 @@ import type { RevisionPushStore } from '#lib/revision-pushes.js';
 import { revisionPushRecordOf } from '#lib/revision-who.js';
 import type { RevisionWhoContext } from '#lib/revision-who.js';
 import type { RevisionSessionUser } from '#types/revision-client.types.js';
+import type { UserId } from '@taucad/types/user-id';
 
 /** Local-storage key prefix; one entry per workspace (EQ8). @public */
 export const anonymousRevisionsStorageKeyPrefix = 'tau-anonymous-revisions:';
@@ -176,7 +177,7 @@ const saltTopic = new Topic<void>({ name: 'revision-salt' });
 /** Salts for a document whose storage throws, so its pseudonym is still stable for the session. */
 const unstoredSalts = new Map<string, string>();
 
-const saltKey = (workspace: string, userId?: string): string =>
+const saltKey = (workspace: string, userId?: UserId): string =>
   `${revisionSaltStorageKeyPrefix}${workspace}${userId === undefined ? '' : `\0${userId}`}`;
 
 const readSalt = (key: string): string | undefined => {
@@ -239,7 +240,7 @@ const anonymousId = (salt: string): string => {
  * @returns The salt, or `undefined` before the API has answered once.
  * @public
  */
-export const getRevisionSalt = (input: Readonly<{ workspace: string; userId: string }>): string | undefined =>
+export const getRevisionSalt = (input: Readonly<{ workspace: string; userId: UserId }>): string | undefined =>
   readSalt(saltKey(input.workspace, input.userId));
 
 /**
@@ -306,9 +307,9 @@ export type RevisionActorServices = Readonly<{
  */
 export type RevisionActorHooks = Readonly<{
   /** Ask the API for the account's salt once per account and workspace while nothing is held. */
-  requestRevisionSalt: (input: Readonly<{ workspace: string; userId: string }>) => void;
+  requestRevisionSalt: (input: Readonly<{ workspace: string; userId: UserId }>) => void;
   /** The signed-in account's salt for this workspace, fetched once and cached in host state. */
-  useRevisionSalt: (input: Readonly<{ workspace: string; userId: string | undefined }>) => string | undefined;
+  useRevisionSalt: (input: Readonly<{ workspace: string; userId: UserId | undefined }>) => string | undefined;
   /** React binding for one project's {@link RevisionWhoContext}. */
   useRevisionWhoContext: (projectId: string | undefined) => RevisionWhoContext;
 }>;
@@ -348,7 +349,7 @@ export const createRevisionActorHooks = (services: RevisionActorServices): Revis
    *
    * @param input - Workspace slug and the signed-in account.
    */
-  const requestRevisionSalt = (input: Readonly<{ workspace: string; userId: string }>): void => {
+  const requestRevisionSalt = (input: Readonly<{ workspace: string; userId: UserId }>): void => {
     const { workspace } = input;
     const key = saltKey(workspace, input.userId);
     if (workspace === '' || readSalt(key) !== undefined || requestedSalts.has(key)) {
@@ -380,7 +381,7 @@ export const createRevisionActorHooks = (services: RevisionActorServices): Revis
    * @param input - Workspace slug and the signed-in account.
    * @returns The salt, or `undefined` signed out or before the API has answered once.
    */
-  const useRevisionSalt = (input: Readonly<{ workspace: string; userId: string | undefined }>): string | undefined => {
+  const useRevisionSalt = (input: Readonly<{ workspace: string; userId: UserId | undefined }>): string | undefined => {
     const { workspace, userId } = input;
     const key = userId === undefined ? undefined : saltKey(workspace, userId);
     const salt = useSyncExternalStore(

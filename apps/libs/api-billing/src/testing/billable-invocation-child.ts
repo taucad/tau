@@ -11,10 +11,12 @@ import {
 } from '#billable-model-qualification.js';
 import { createBillableModelProviderAdapters } from '#billable-model-provider.js';
 import type { TerminalEvidence } from '#credit-ledger.types.js';
+import { userIdSchema } from '@taucad/types/user-id';
+import type { UserId } from '@taucad/types/user-id';
 
 type Command = {
   providerUrl: string;
-  authUserId: string;
+  authUserId: UserId;
   attemptKey: string;
   digestSecret: string;
   exactCount?: boolean;
@@ -52,7 +54,7 @@ const command = await new Promise<Command>((resolve) => {
     }
     resolve({
       providerUrl: value.providerUrl,
-      authUserId: value.authUserId,
+      authUserId: userIdSchema.parse(value.authUserId),
       attemptKey: value.attemptKey,
       digestSecret: value.digestSecret,
       exactCount: 'exactCount' in value && value.exactCount === true,

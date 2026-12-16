@@ -5,6 +5,8 @@
  */
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
+import type { UserId } from '@taucad/types/user-id';
+import type { BillingSubjectId } from '@taucad/billing/billing-ids';
 
 /** Bumped only when a stored shape changes; older records are then unreadable and dropped. */
 export const schemaVersion = 1;
@@ -37,7 +39,10 @@ let purgeGeneration = 0;
  */
 let allowedScope: SavedUsageScope | undefined;
 
-/** The device's selected local billing profile (B4 R5). Never a credential. */
+/**
+ * The device's selected local billing profile (B4 R5). Never a credential. As stored: `ownerId` is the text an earlier
+ * build wrote, compared with the session's user id and parsed where it is read out as one.
+ */
 export type BillingProfile = {
   readonly schemaVersion: typeof schemaVersion;
   readonly environment: string;
@@ -51,11 +56,12 @@ export type BillingProfile = {
 /** Highest authoritative account revision this device has observed. */
 export type BillingRevisionMinimum = {
   readonly environment: string;
-  readonly ownerId: string;
-  readonly subjectId: string;
+  readonly ownerId: UserId;
+  readonly subjectId: BillingSubjectId;
   readonly revision: string;
 };
 
+/** One saved snapshot, as stored: `ownerId` is the stored text, compared with the session's user id. */
 export type SnapshotRecord = {
   readonly key: string;
   readonly environment: string;
@@ -72,7 +78,7 @@ export type ProfileRecord = BillingProfile & { readonly id: typeof profileId };
 /** The account namespace a purge keeps; everything else is removed. */
 export type SavedUsageScope = {
   readonly environment: string;
-  readonly ownerId: string;
+  readonly ownerId: UserId;
 };
 
 export const awaitRequest = async <T>(request: IDBRequest<T>): Promise<T> =>

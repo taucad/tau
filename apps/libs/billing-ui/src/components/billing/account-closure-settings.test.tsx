@@ -6,6 +6,7 @@ import { AccountClosureSettings } from '#components/billing/account-closure-sett
 import type { AccountClosureServices } from '#components/billing/account-closure-settings.js';
 import { FinancialSessionProvider, FinancialSessionScope } from '#providers/financial-session-provider.js';
 import type { PaymentActionBinding } from '#lib/billing-payment-client.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 type PendingAction = { state: string; purpose?: string; attention?: { action: string } };
 const prepare = vi.hoisted(() => vi.fn());
@@ -31,7 +32,11 @@ vi.mock('#lib/billing-payment-client.js', () => ({
 }));
 /** The host's auth calls, as the app supplies them from its Better Auth client. */
 const services: AccountClosureServices = { deleteUser };
-const binding = { apiBaseUrl: 'https://api.tau.new', environment: 'development', ownerId: 'user-a' } as const;
+const binding = {
+  apiBaseUrl: 'https://api.tau.new',
+  environment: 'development',
+  ownerId: testUserId('user-a'),
+} as const;
 /** What the host says in place of an action that needs the server while the page is offline. */
 const offlineCopy = 'You’re offline. This setting needs a connection. Go online to change it.';
 const renderClosure = (
@@ -283,7 +288,7 @@ describe('AccountClosureSettings', () => {
       )
       .mockResolvedValue(undefined);
     const rendered = renderClosure();
-    rendered.rerenderBinding({ ...binding, ownerId: 'user-b' });
+    rendered.rerenderBinding({ ...binding, ownerId: testUserId('user-b') });
     resolveBody({ state: 'ready_for_auth_deletion', closureId: 'closure-a' });
     expect(await screen.findByText('Cancel your plan now and permanently delete your account.')).toBeInTheDocument();
     expect(screen.queryByText(/your plan is canceled/i)).toBeNull();

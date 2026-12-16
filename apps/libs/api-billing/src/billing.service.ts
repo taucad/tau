@@ -19,6 +19,7 @@ import { stripeReadClientKey } from '#billing.constants.js';
 import { resolveDefaultCard } from '#resolve-default-card.js';
 import { subscriptionTierOf, subscriptionTierAssuranceOf } from '#subscription-tier.js';
 import type { TierAssurance } from '#subscription-tier.js';
+import type { UserId } from '@taucad/types/user-id';
 
 type SubscriptionRow = typeof subscription.$inferSelect;
 
@@ -53,7 +54,7 @@ export class BillingService {
 
   /** Reads PostgreSQL; a stale cached active label cannot extend paid access. */
   @Span()
-  public async getEntitlements(userId: string): Promise<Entitlements> {
+  public async getEntitlements(userId: UserId): Promise<Entitlements> {
     return this.projectEntitlements(userId);
   }
 
@@ -68,7 +69,7 @@ export class BillingService {
    * @returns The tier and its assurance.
    */
   @Span()
-  public async getTierAssurance(userId: string): Promise<TierAssurance> {
+  public async getTierAssurance(userId: UserId): Promise<TierAssurance> {
     const environment = financialEnvironmentSchema.safeParse(
       this.configService.get('BILLING_ENVIRONMENT', { infer: true }),
     );
@@ -104,7 +105,7 @@ export class BillingService {
     return typeof secretKey === 'string' && secretKey.length > 0;
   }
 
-  private async projectEntitlements(userId: string): Promise<Entitlements> {
+  private async projectEntitlements(userId: UserId): Promise<Entitlements> {
     const userRow = await this.databaseService.database.query.user.findFirst({
       where: eq(user.id, userId),
       columns: { allowsAiTraining: true, aiTrainingDecidedAt: true },

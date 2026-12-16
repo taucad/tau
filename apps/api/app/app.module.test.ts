@@ -19,6 +19,7 @@ import { ChatController } from '@taucad/api-chat/chat.controller';
 import { DirectModelInvocationService } from '@taucad/api-llm-gateway';
 import { StorageAccountingScheduler } from '@taucad/api-object-storage/accounting/scheduler';
 import { StorageSeeder } from '@taucad/api-object-storage/seed';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * Whole-graph DI guard. `compile()` instantiates every module, provider and
@@ -92,7 +93,7 @@ describe('AppModule', () => {
     expect(moduleRef.get(accountDeletionGateToken)).toBe(moduleRef.get(BillingAccountClosureService));
     expect(moduleRef.get<AuthRouteExtension[]>(authRouteExtensionsToken)).toHaveLength(2);
     await expect(
-      payments.prepareTopup('user', {
+      payments.prepareTopup(testUserId('user'), {
         requestId: 'request',
         returnPath: '/',
         amountMinor: '500',

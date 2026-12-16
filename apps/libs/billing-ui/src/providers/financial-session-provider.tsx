@@ -3,6 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
+import { userIdSchema } from '@taucad/types/user-id';
+import type { UserId } from '@taucad/types/user-id';
 import { purgeSavedUsage } from '#db/billing-snapshot-database.js';
 import { purgePendingPaymentActions } from '#lib/pending-payment-actions-purge.js';
 import type { SavedUsageScope } from '#db/billing-snapshot-database.js';
@@ -10,7 +12,7 @@ import type { SavedUsageScope } from '#db/billing-snapshot-database.js';
 export type FinancialSessionIdentity = {
   readonly apiBaseUrl: string;
   readonly environment: string;
-  readonly ownerId: string;
+  readonly ownerId: UserId;
 };
 
 export type FinancialSessionRequest = {
@@ -111,8 +113,12 @@ export function FinancialSessionProvider({ children }: { readonly children: Reac
     open.addEventListener('message', (event: MessageEvent) => {
       const message = purgeMessageSchema.safeParse(event.data);
       if (message.success) {
+        /* Another tab, maybe of another build, names the owner it keeps as text. One that is not a user id keeps
+         * nothing: purging saved usage is always safe, keeping another account's never is. */
+        const { keep } = message.data;
+        const ownerId = keep === null ? undefined : userIdSchema.safeParse(keep.ownerId).data;
         // Never re-announce: the sender already reached every other tab.
-        purgeHere(message.data.keep ?? undefined);
+        purgeHere(keep === null || ownerId === undefined ? undefined : { environment: keep.environment, ownerId });
       }
     });
     return () => {
@@ -200,14 +206,11 @@ export function FinancialSessionScope({
 }: {
   readonly identity: FinancialSessionIdentity | undefined;
   /** The signed-in owner, bound or not; `undefined` when signed out. */
-  readonly ownerId?: string | undefined;
+  readonly ownerId?: UserId | undefined;
   readonly children: React.ReactNode;
 }): React.ReactNode {
   const controller = useFinancialSession();
-  const [committed, setCommitted] = useState<{
-    identity: FinancialSessionIdentity | undefined;
-    ownerId: string | undefined;
-  }>({ identity, ownerId });
+  const [committed, setCommitted] = useState({ identity, ownerId });
   const identityChanged = !sameIdentity(committed.identity, identity);
   const ownerChanged = committed.ownerId !== ownerId;
   const changed = identityChanged || ownerChanged;

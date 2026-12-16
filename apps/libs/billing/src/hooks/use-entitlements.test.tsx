@@ -9,6 +9,7 @@ import { BillingSessionProvider } from './billing-session.js';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { useEntitlements, useKernelTierRequirement } from '#hooks/use-entitlements.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const billingQueryClient = new QueryClient();
 const queryWrapper = ({ children }: { readonly children: ReactNode }) => (
@@ -17,7 +18,7 @@ const queryWrapper = ({ children }: { readonly children: ReactNode }) => (
 
 const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Element => (
   <QueryClientProvider client={billingQueryClient}>
-    <BillingSessionProvider value={{ apiBaseUrl: 'https://api.example', userId: 'user' }}>
+    <BillingSessionProvider value={{ apiBaseUrl: 'https://api.example', userId: testUserId('user') }}>
       {children}
     </BillingSessionProvider>
   </QueryClientProvider>

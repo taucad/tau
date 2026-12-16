@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { createRevisionPushStore } from '#lib/revision-pushes.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /* The store's key (`prj_1`) is the project's route key; the read names the cloud project the route's copy holds (D8). */
 const cloudProjectId = generateProjectId();
@@ -48,7 +49,7 @@ describe('the push store', () => {
   const fetchMock = vi.fn<typeof fetch>();
   const answer = (body: unknown, status = 200): Response =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-  const members = [{ accountId: 'user-a', name: 'Ada', role: 'owner' }];
+  const members = [{ accountId: testUserId('user-a'), name: 'Ada', role: 'owner' }];
   const urls = (): string[] =>
     fetchMock.mock.calls.map(([url]) => (typeof url === 'string' ? url : url instanceof URL ? url.href : url.url));
 
@@ -69,7 +70,7 @@ describe('the push store', () => {
         pushes: [
           {
             generation: 4,
-            pusher: { kind: 'account', accountId: 'user-a' },
+            pusher: { kind: 'account', accountId: testUserId('user-a') },
             viaDevice: false,
             tips: [{ ref: 'refs/heads/main', tip: 'm2' }],
           },
@@ -81,23 +82,23 @@ describe('the push store', () => {
       'prj_1',
       [...parents].map(([id, of]) => ({ revisionId: revisionId(id), parents: of.map((parent) => revisionId(parent)) })),
     );
-    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: 'user-a', token: undefined });
+    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: testUserId('user-a'), token: undefined });
     await waitFor(() => {
-      expect(getPushRecords('prj_1', 'user-a')).toBeDefined();
+      expect(getPushRecords('prj_1', testUserId('user-a'))).toBeDefined();
     });
-    expect(getPushRecords('prj_1', 'user-a')?.pushOf('m1')?.generation).toBe(4);
-    expect(getPushRecords('prj_1', 'user-a')?.pushOf('m3')).toBeUndefined();
-    expect(getPushRecords('prj_1', 'user-a')?.memberCount).toBe(1);
+    expect(getPushRecords('prj_1', testUserId('user-a'))?.pushOf('m1')?.generation).toBe(4);
+    expect(getPushRecords('prj_1', testUserId('user-a'))?.pushOf('m3')).toBeUndefined();
+    expect(getPushRecords('prj_1', testUserId('user-a'))?.memberCount).toBe(1);
 
     /* A second open asks for nothing; a settled backup reads what follows generation 4. */
-    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: 'user-a', token: undefined });
+    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: testUserId('user-a'), token: undefined });
     fetchMock.mockResolvedValueOnce(
       answer({
         format: 1,
         pushes: [
           {
             generation: 5,
-            pusher: { kind: 'account', accountId: 'user-a' },
+            pusher: { kind: 'account', accountId: testUserId('user-a') },
             viaDevice: false,
             tips: [{ ref: 'refs/heads/main', tip: 'm5' }],
           },
@@ -105,10 +106,10 @@ describe('the push store', () => {
         members,
       }),
     );
-    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: 'user-a', token: 'backedUp:m5' });
-    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: 'user-a', token: 'backedUp:m5' });
+    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: testUserId('user-a'), token: 'backedUp:m5' });
+    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: testUserId('user-a'), token: 'backedUp:m5' });
     await waitFor(() => {
-      expect(getPushRecords('prj_1', 'user-a')?.pushOf('m5')?.generation).toBe(5);
+      expect(getPushRecords('prj_1', testUserId('user-a'))?.pushOf('m5')?.generation).toBe(5);
     });
     expect(urls()).toEqual([
       `https://api.test.local/v1/projects/${cloudProjectId}/git/pushes?after=0`,
@@ -120,14 +121,16 @@ describe('the push store', () => {
     const page = (generation: number, next?: number): Response =>
       answer({
         format: 1,
-        pushes: [{ generation, pusher: { kind: 'account', accountId: 'user-a' }, viaDevice: false, tips: [] }],
+        pushes: [
+          { generation, pusher: { kind: 'account', accountId: testUserId('user-a') }, viaDevice: false, tips: [] },
+        ],
         members,
         ...(next === undefined ? {} : { next }),
       });
     fetchMock.mockResolvedValueOnce(page(1, 1)).mockResolvedValueOnce(page(2));
-    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: 'user-a', token: undefined });
+    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: testUserId('user-a'), token: undefined });
     await waitFor(() => {
-      expect(getPushRecords('prj_1', 'user-a')).toBeDefined();
+      expect(getPushRecords('prj_1', testUserId('user-a'))).toBeDefined();
     });
     expect(urls()).toEqual([
       `https://api.test.local/v1/projects/${cloudProjectId}/git/pushes?after=0`,
@@ -137,24 +140,24 @@ describe('the push store', () => {
 
   it('resolves nothing for an account that is not a member, and asks no more', async () => {
     fetchMock.mockResolvedValue(answer({ statusCode: 404 }, 404));
-    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: 'user-z', token: undefined });
+    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: testUserId('user-z'), token: undefined });
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
     await Promise.resolve();
-    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: 'user-z', token: 'backedUp:m5' });
-    expect(getPushRecords('prj_1', 'user-z')).toBeUndefined();
+    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: testUserId('user-z'), token: 'backedUp:m5' });
+    expect(getPushRecords('prj_1', testUserId('user-z'))).toBeUndefined();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('keeps each account its own answer for the same project', async () => {
     fetchMock.mockResolvedValueOnce(answer({ format: 1, pushes: [], members }));
-    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: 'user-a', token: undefined });
+    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: testUserId('user-a'), token: undefined });
     await waitFor(() => {
-      expect(getPushRecords('prj_1', 'user-a')).toBeDefined();
+      expect(getPushRecords('prj_1', testUserId('user-a'))).toBeDefined();
     });
-    expect(getPushRecords('prj_1', 'user-b')).toBeUndefined();
-    expect(getPushRecords(undefined, 'user-a')).toBeUndefined();
+    expect(getPushRecords('prj_1', testUserId('user-b'))).toBeUndefined();
+    expect(getPushRecords(undefined, testUserId('user-a'))).toBeUndefined();
   });
 
   /* Route-key cloud identity S1, D8: a working copy's minted route key keys the store, and the read names its project. */
@@ -164,15 +167,15 @@ describe('the push store', () => {
     refreshPushRecords({
       routeKey: copy.routeKey,
       cloudProjectId: copy.projectId,
-      accountId: 'user-a',
+      accountId: testUserId('user-a'),
       token: undefined,
     });
     await waitFor(() => {
-      expect(getPushRecords(copy.routeKey, 'user-a')).toBeDefined();
+      expect(getPushRecords(copy.routeKey, testUserId('user-a'))).toBeDefined();
     });
 
     expect(urls()).toEqual([`https://api.test.local/v1/projects/${copy.projectId}/git/pushes?after=0`]);
     expect(urls().join(' ')).not.toContain(copy.routeKey);
-    expect(getPushRecords(copy.projectId, 'user-a')).toBeUndefined();
+    expect(getPushRecords(copy.projectId, testUserId('user-a'))).toBeUndefined();
   });
 });

@@ -10,6 +10,8 @@
  */
 
 import type { PushEntry, PushPusher } from '#types/revision-push.types.js';
+import { userIdSchema } from '@taucad/types/user-id';
+import type { UserId } from '@taucad/types/user-id';
 
 /** The push-read format this client understands (`apps/api` `pushPageFormat`). */
 const pushPageFormat = 1;
@@ -18,7 +20,7 @@ const pushPageFormat = 1;
 const branchRefPrefix = 'refs/heads/';
 
 /** One member directory entry: an id and a name. @public */
-export type PushMember = Readonly<{ accountId: string; name?: string; isMember: boolean }>;
+export type PushMember = Readonly<{ accountId: UserId; name?: string; isMember: boolean }>;
 
 /** What a page of the route answers, as this client keeps it. @public */
 export type PushPage = Readonly<{ pushes: readonly PushEntry[]; members: readonly PushMember[]; next?: number }>;
@@ -35,11 +37,14 @@ const pusherOf = (value: unknown): PushPusher | undefined => {
   if (value['kind'] === 'anonymous') {
     return { kind: 'anonymous' };
   }
-  if (value['kind'] !== 'account' || typeof value['accountId'] !== 'string') {
+  /* The account is parsed where the page receives it: a pusher whose account is not a user id is unreadable, as one
+   * with no account is, and its entry is left out of this page alone. */
+  const accountId = value['kind'] === 'account' ? userIdSchema.safeParse(value['accountId']).data : undefined;
+  if (accountId === undefined) {
     return undefined;
   }
   const name = typeof value['name'] === 'string' && value['name'] !== '' ? value['name'] : undefined;
-  return { kind: 'account', accountId: value['accountId'], ...(name === undefined ? {} : { name }) };
+  return { kind: 'account', accountId, ...(name === undefined ? {} : { name }) };
 };
 
 const entryOf = (value: unknown): PushEntry[] => {
@@ -88,18 +93,20 @@ export const parsePushPage = (body: unknown): PushPage | undefined => {
   ) {
     return undefined;
   }
-  const members = body['members'].flatMap((member: unknown): PushMember[] =>
-    isRecord(member) && typeof member['accountId'] === 'string'
+  const members = body['members'].flatMap((member: unknown): PushMember[] => {
+    /* A directory entry whose account is not a user id is left out alone; the push it names then shows no name. */
+    const accountId = isRecord(member) ? userIdSchema.safeParse(member['accountId']).data : undefined;
+    return isRecord(member) && accountId !== undefined
       ? [
           {
-            accountId: member['accountId'],
+            accountId,
             ...(typeof member['name'] === 'string' && member['name'] !== '' ? { name: member['name'] } : {}),
             /* The directory also names accounts a push mentions that are no longer members; those carry no role. */
             isMember: typeof member['role'] === 'string',
           },
         ]
-      : [],
-  );
+      : [];
+  });
   const { next } = body;
   return {
     pushes: body['pushes'].flatMap(entryOf),

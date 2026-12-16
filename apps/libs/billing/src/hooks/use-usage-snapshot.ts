@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { wireUsageSnapshotSchema } from '@taucad/billing';
 import type { FinancialActivityKind, WireUsageSnapshot } from '@taucad/billing';
+import type { UserId } from '@taucad/types/user-id';
 // oxlint-disable-next-line no-restricted-imports -- Adjacent TSX provider uses its declared .js import.
 import { useBillingSession } from './billing-session.js';
+import type { BillingSubjectId } from '@taucad/billing/billing-ids';
 
 /** Canonical usage query echoed back by `GET /v1/billing/usage`. */
 export type UsageSnapshotQuery = {
@@ -69,8 +71,8 @@ const buildSearch = (query: UsageSnapshotQuery): URLSearchParams => {
 const acceptSaved = (
   saved: WireUsageSnapshot | undefined,
   checks: {
-    readonly session?: { readonly userId: string; readonly environment: string };
-    readonly minimum?: { environment: string; subjectId: string; revision: string };
+    readonly session?: { readonly userId: UserId; readonly environment: string };
+    readonly minimum?: { environment: string; subjectId: BillingSubjectId; revision: string };
     readonly served: bigint;
   },
 ): WireUsageSnapshot | undefined => {
@@ -104,7 +106,7 @@ const acceptSaved = (
 export const useUsageSnapshot = (
   query: UsageSnapshotQuery,
   options?: {
-    readonly minimum?: { environment: string; subjectId: string; revision: string };
+    readonly minimum?: { environment: string; subjectId: BillingSubjectId; revision: string };
     readonly saved?: WireUsageSnapshot;
   },
 ): UsageSnapshotResult => {

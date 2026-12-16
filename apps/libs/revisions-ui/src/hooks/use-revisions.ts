@@ -43,6 +43,7 @@ import type { RevisionId } from '@taucad/project-core/revision-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { UserId } from '@taucad/types/user-id';
 
 /** One revision, as every card and history row reads it. @public */
 export type RevisionCard = {
@@ -186,7 +187,7 @@ const headLog = (head: string | undefined, rows: readonly RevisionRow[], wanted:
  */
 export type RevisionAuthorship = Readonly<{
   /** The account signed in on this device, or `undefined` signed out: push records are read only for an account. */
-  accountId: string | undefined;
+  accountId: UserId | undefined;
   /** The who line a row shows, empty when it shows none, and whether the entry is the signed-in account's own. */
   whoOf: (row: RevisionRow) => Readonly<{ line: string; isYou: boolean }>;
 }>;
@@ -204,7 +205,7 @@ export type RevisionPushRecords = Readonly<{
   holdRevisionGraph: (routeKey: string, rows: readonly HeldRevision[]) => void;
   /** Read the records that follow the ones held, at one of the page's refresh points; the read names the cloud project. */
   refreshPushRecords: (
-    input: Readonly<{ routeKey: string; cloudProjectId: ProjectId; accountId: string; token: string | undefined }>,
+    input: Readonly<{ routeKey: string; cloudProjectId: ProjectId; accountId: UserId; token: string | undefined }>,
   ) => void;
 }>;
 
@@ -490,7 +491,7 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
     input: Readonly<{
       projectId: string;
       cloudProjectId: ProjectId | undefined;
-      accountId: string | undefined;
+      accountId: UserId | undefined;
       status: RevisionStatusProjection | undefined;
     }>,
   ): void => {

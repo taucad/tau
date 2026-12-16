@@ -114,6 +114,22 @@ describe('parsePushPage', () => {
     expect(JSON.stringify(page)).not.toContain('@');
   });
 
+  it('leaves out alone a push or member whose account is not a user id', () => {
+    const page = parsePushPage({
+      format: 1,
+      pushes: [
+        { generation: 1, pusher: { kind: 'account', accountId: 'a/b' }, viaDevice: false, tips: [] },
+        { generation: 2, pusher: { kind: 'account', accountId: 'user-b' }, viaDevice: false, tips: [] },
+      ],
+      members: [{ accountId: '' }, { accountId: 'user-b', role: 'owner' }],
+    });
+
+    expect(page).toEqual({
+      pushes: [{ generation: 2, pusher: { kind: 'account', accountId: 'user-b' }, viaDevice: false, tips: [] }],
+      members: [{ accountId: 'user-b', isMember: true }],
+    });
+  });
+
   it('reads no format it does not know', () => {
     expect(parsePushPage({ format: 2, pushes: [], members: [] })).toBeUndefined();
   });

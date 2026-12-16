@@ -17,8 +17,19 @@ import {
   useSavedUsage,
   writeSavedUsage,
 } from '#db/billing-snapshot-store.js';
-import { purgeSavedUsage } from '#db/billing-snapshot-database.js';
+import {
+  awaitTransaction,
+  openDatabase,
+  profileId,
+  profileStoreName,
+  purgeSavedUsage,
+  readAll,
+  schemaVersion,
+} from '#db/billing-snapshot-database.js';
 import { FinancialSessionProvider, FinancialSessionScope } from '#providers/financial-session-provider.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
+import { testBillingSubjectId } from '@taucad/billing/testing/billing-ids.fixture';
 
 const timestamp = '2026-09-12T00:00:00.000Z';
 const groupTotals = { accountDeltaCreditAtoms: '-12345', netUsedCreditAtoms: '12345', eventCount: '1' };
@@ -26,8 +37,8 @@ const groupTotals = { accountDeltaCreditAtoms: '-12345', netUsedCreditAtoms: '12
 const receipt = (operationId: string) => ({
   schemaVersion: 1,
   environment: 'development',
-  ownerId: 'user-a',
-  subjectId: 'account-a',
+  ownerId: testUserId('user-a'),
+  subjectId: testBillingSubjectId('account-a'),
   operationId,
   baseTransactionId: `txn_${operationId}`,
   terminalRevision: '7',
@@ -70,8 +81,8 @@ const buildSnapshot = (
   wireUsageSnapshotSchema.parse({
     schemaVersion: 1,
     environment: 'development',
-    ownerId: 'user-a',
-    subjectId: 'account-a',
+    ownerId: testUserId('user-a'),
+    subjectId: testBillingSubjectId('account-a'),
     snapshotRevision: '7',
     asOf: timestamp,
     query: {
@@ -97,7 +108,7 @@ const buildSnapshot = (
   });
 
 const snapshotA = buildSnapshot();
-const session = { environment: 'development', ownerId: 'user-a' };
+const session = { environment: 'development', ownerId: testUserId('user-a') };
 const usageQuery: UsageSnapshotQuery = { range: 'last_30_days', models: [], activities: [], projects: [] };
 const queryKey = canonicalUsageQueryKey(usageQuery);
 
@@ -174,13 +185,17 @@ describe('billing snapshot store', () => {
   it('should never return a record belonging to another owner', async () => {
     await writeSavedUsage(snapshotA, queryKey);
 
-    await expect(readSavedUsage(queryKey, { environment: 'development', ownerId: 'user-b' })).resolves.toBeUndefined();
+    await expect(
+      readSavedUsage(queryKey, { environment: 'development', ownerId: testUserId('user-b') }),
+    ).resolves.toBeUndefined();
   });
 
   it('should never return a record from another environment', async () => {
     await writeSavedUsage(snapshotA, queryKey);
 
-    await expect(readSavedUsage(queryKey, { environment: 'staging', ownerId: 'user-a' })).resolves.toBeUndefined();
+    await expect(
+      readSavedUsage(queryKey, { environment: 'staging', ownerId: testUserId('user-a') }),
+    ).resolves.toBeUndefined();
   });
 
   it('should read the selected profile on a cold start with no resolved session', async () => {
@@ -194,8 +209,8 @@ describe('billing snapshot store', () => {
     const [stored] = await rawRecords();
     await writeRaw(stored?.key ?? '', {
       environment: 'development',
-      ownerId: 'user-a',
-      subjectId: 'account-a',
+      ownerId: testUserId('user-a'),
+      subjectId: testBillingSubjectId('account-a'),
       queryKey,
       savedAt: Date.now(),
       rowCount: 1,
@@ -217,21 +232,43 @@ describe('billing snapshot store', () => {
     await writeSavedUsage(snapshotA, queryKey);
     await recordBillingRevisionMinimum({
       environment: 'development',
-      ownerId: 'user-a',
-      subjectId: 'account-a',
+      ownerId: testUserId('user-a'),
+      subjectId: testBillingSubjectId('account-a'),
       revision: '8',
     });
 
     await expect(readBillingRevisionMinimum(session)).resolves.toEqual({
       environment: 'development',
-      ownerId: 'user-a',
-      subjectId: 'account-a',
+      ownerId: testUserId('user-a'),
+      subjectId: testBillingSubjectId('account-a'),
       revision: '8',
     });
     await expect(readSavedUsage(queryKey, session)).resolves.toBeUndefined();
     await expect(
-      readBillingRevisionMinimum({ environment: 'development', ownerId: 'user-b' }),
+      readBillingRevisionMinimum({ environment: 'development', ownerId: testUserId('user-b') }),
     ).resolves.toBeUndefined();
+  });
+
+  it('should give no fence for a stored profile whose owner is not a user id, and leave the profile in place', async () => {
+    const db = await openDatabase();
+    const profile = {
+      id: profileId,
+      schemaVersion,
+      environment: 'development',
+      ownerId: 'a/b',
+      subjectId: 'account-a',
+      minimumRevision: '8',
+      selectedAt: '2026-10-01T00:00:00.000Z',
+    };
+    const transaction = db!.transaction(profileStoreName, 'readwrite');
+    transaction.objectStore(profileStoreName).put(profile);
+    await awaitTransaction(transaction);
+    db!.close();
+
+    await expect(readBillingRevisionMinimum()).resolves.toBeUndefined();
+    const reopened = await openDatabase();
+    await expect(readAll(reopened!)).resolves.toMatchObject({ profile });
+    reopened!.close();
   });
 
   // ── Local ceiling ────────────────────────────────────────────────────────
@@ -269,16 +306,20 @@ describe('billing snapshot store', () => {
   });
 
   it('should keep the newly bound owner and drop the previous one', async () => {
-    const snapshotB = buildSnapshot({ ownerId: 'user-b', subjectId: 'account-b' }, [
-      { ...receipt('op_b'), ownerId: 'user-b', subjectId: 'account-b' },
+    const snapshotB = buildSnapshot({ ownerId: testUserId('user-b'), subjectId: testBillingSubjectId('account-b') }, [
+      { ...receipt('op_b'), ownerId: testUserId('user-b'), subjectId: testBillingSubjectId('account-b') },
     ]);
     await writeSavedUsage(snapshotA, queryKey);
     await writeSavedUsage(snapshotB, queryKey);
 
-    await purgeSavedUsage({ environment: 'development', ownerId: 'user-b' });
+    await purgeSavedUsage({ environment: 'development', ownerId: testUserId('user-b') });
 
-    await expect(readSavedUsage(queryKey, { environment: 'development', ownerId: 'user-a' })).resolves.toBeUndefined();
-    await expect(readSavedUsage(queryKey, { environment: 'development', ownerId: 'user-b' })).resolves.toMatchObject({
+    await expect(
+      readSavedUsage(queryKey, { environment: 'development', ownerId: testUserId('user-a') }),
+    ).resolves.toBeUndefined();
+    await expect(
+      readSavedUsage(queryKey, { environment: 'development', ownerId: testUserId('user-b') }),
+    ).resolves.toMatchObject({
       snapshot: snapshotB,
     });
     await expect(rawRecords()).resolves.toHaveLength(1);
@@ -287,7 +328,7 @@ describe('billing snapshot store', () => {
   it('should refuse a save for an owner the last purge did not keep', async () => {
     // The other tab still renders user-a; its refetch after the purge broadcast must not write user-a back.
     await writeSavedUsage(snapshotA, queryKey);
-    await purgeSavedUsage({ environment: 'development', ownerId: 'user-b' });
+    await purgeSavedUsage({ environment: 'development', ownerId: testUserId('user-b') });
 
     await expect(writeSavedUsage(snapshotA, queryKey)).resolves.toBe('stale');
 
@@ -317,8 +358,8 @@ describe('billing snapshot store', () => {
   it('should never fence a first owner with the saved minimum read while identity was unknown', async () => {
     await recordBillingRevisionMinimum({
       environment: 'development',
-      ownerId: 'user-b',
-      subjectId: 'account-b',
+      ownerId: testUserId('user-b'),
+      subjectId: testBillingSubjectId('account-b'),
       revision: '9',
     });
     const requests: string[] = [];
@@ -338,7 +379,7 @@ describe('billing snapshot store', () => {
       return undefined;
     };
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const tree = (userId: string | undefined): React.JSX.Element => (
+    const tree = (userId: UserId | undefined): React.JSX.Element => (
       <QueryClientProvider client={queryClient}>
         <FinancialSessionProvider>
           <FinancialSessionScope
@@ -360,7 +401,7 @@ describe('billing snapshot store', () => {
       expect(renders.at(-1)?.minimumOwner).toBe('user-b');
     });
 
-    rerender(tree('user-a'));
+    rerender(tree(testUserId('user-a')));
     await waitFor(() => {
       expect(requests.length).toBeGreaterThan(0);
     });
@@ -370,8 +411,8 @@ describe('billing snapshot store', () => {
   });
 
   it('should never show a first owner the saved usage read while identity was unknown', async () => {
-    const snapshotB = buildSnapshot({ ownerId: 'user-b', subjectId: 'account-b' }, [
-      { ...receipt('op_b'), ownerId: 'user-b', subjectId: 'account-b' },
+    const snapshotB = buildSnapshot({ ownerId: testUserId('user-b'), subjectId: testBillingSubjectId('account-b') }, [
+      { ...receipt('op_b'), ownerId: testUserId('user-b'), subjectId: testBillingSubjectId('account-b') },
     ]);
     await writeSavedUsage(snapshotB, queryKey, 'b@example.test');
     const renders: Array<{
@@ -386,7 +427,7 @@ describe('billing snapshot store', () => {
       return undefined;
     };
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const tree = (userId: string | undefined): React.JSX.Element => (
+    const tree = (userId: UserId | undefined): React.JSX.Element => (
       <QueryClientProvider client={queryClient}>
         <FinancialSessionProvider>
           <FinancialSessionScope
@@ -408,13 +449,13 @@ describe('billing snapshot store', () => {
       expect(renders.at(-1)).toMatchObject({ savedOwner: 'user-b', label: 'b@example.test' });
     });
 
-    rerender(tree('user-a'));
+    rerender(tree(testUserId('user-a')));
     await waitFor(() => {
       expect(renders.at(-1)?.userId).toBe('user-a');
     });
     // The store runs every read behind one lock, so this read settles only after the probe's own read for A.
     await act(async () => {
-      await readSavedUsage(queryKey, { environment: 'development', ownerId: 'user-a' });
+      await readSavedUsage(queryKey, { environment: 'development', ownerId: testUserId('user-a') });
     });
 
     expect(

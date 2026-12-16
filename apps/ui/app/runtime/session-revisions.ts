@@ -76,6 +76,7 @@ import type { fileManagerMachine } from '#machines/file-manager.machine.js';
 import type { ChatSyncState } from '#machines/chat-session.machine.js';
 import type { ChatRevisionFacts } from '#services/chat-session-store.js';
 import type { RevisionClient, RevisionSessionUser } from '@taucad/revisions-ui/types/revision-client.types';
+import type { UserId } from '@taucad/types/user-id';
 
 /** A value that can change: the current value, and a listener called after each change. */
 export type SessionRevisionsObservable<T> = Readonly<{
@@ -84,7 +85,7 @@ export type SessionRevisionsObservable<T> = Readonly<{
 }>;
 
 /** The account's salt for a workspace, as `useRevisionSalt` reads and requests it (EQ10 option (a)). */
-export type SessionRevisionsSaltKey = Readonly<{ workspace: string; userId: string }>;
+export type SessionRevisionsSaltKey = Readonly<{ workspace: string; userId: UserId }>;
 
 /**
  * The account's salt: the held value, its changes, and a request for it. `request` asks the API once per key while

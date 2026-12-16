@@ -7,6 +7,7 @@ import { LlmGatewayError } from '@taucad/api-llm-gateway';
 import type { ModelInvocationIntent, ModelInvocationService } from '@taucad/api-llm-gateway';
 import { CodeOwnedBillableModelQualificationResolver } from '@taucad/api-billing';
 import type { BillableModelProviderAdapter } from '@taucad/api-billing';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /* eslint-disable @typescript-eslint/naming-convention -- synthetic supplier fixture uses exact Responses fields */
 const nativeStream = (terminal: 'completed' | 'incomplete' = 'completed') =>
@@ -89,7 +90,7 @@ it('uses the installed SDK for native text/image input and the actual UI stream 
   ]);
   const result = await service.getBuildNameGenerator(
     messages,
-    'owner',
+    testUserId('owner'),
     'attempt',
     { projectHint: 'project' },
     new AbortController().signal,
@@ -152,7 +153,7 @@ it.each([
 
   await new ChatService(owner)[method](
     [{ role: 'user', content: 'Name this part' }],
-    'owner',
+    testUserId('owner'),
     'attempt',
     { projectHint: 'proj_01J8ZK4E', chatHint: 'chat_01J8ZK4F' },
     new AbortController().signal,
@@ -176,7 +177,7 @@ it('leaves an absent hint off the intent instead of sending an empty one', async
 
   await new ChatService(owner).getBuildNameGenerator(
     [{ role: 'user', content: 'Name this part' }],
-    'owner',
+    testUserId('owner'),
     'attempt',
     { chatHint: 'chat_01J8ZK4F' },
     new AbortController().signal,
@@ -201,7 +202,7 @@ it('returns bounded commit text from a max-output response without retrying', as
   const service = new ChatService(owner);
   const result = await service.getCommitMessageGenerator(
     [{ role: 'user', content: 'Describe the change' }],
-    'owner',
+    testUserId('owner'),
     'attempt',
     { projectHint: 'project' },
     new AbortController().signal,
@@ -292,7 +293,7 @@ describe('secondary generator route and account refusals', () => {
 
     const result = await new ChatService(owner)[method](
       [{ role: 'user', content: 'Name this part' }],
-      'owner',
+      testUserId('owner'),
       'attempt',
       { projectHint: 'project' },
       new AbortController().signal,
@@ -321,7 +322,7 @@ describe('secondary generator route and account refusals', () => {
     await expect(
       new ChatService(owner).getBuildNameGenerator(
         [{ role: 'user', content: 'Name this part' }],
-        'owner',
+        testUserId('owner'),
         'attempt',
         { projectHint: 'project' },
         new AbortController().signal,
@@ -339,7 +340,7 @@ describe('secondary generator admission outcomes', () => {
     await expect(
       service.getCommitMessageGenerator(
         [{ role: 'user', content: 'name it' }],
-        'owner',
+        testUserId('owner'),
         'attempt',
         { projectHint: 'project' },
         new AbortController().signal,
@@ -350,7 +351,7 @@ describe('secondary generator admission outcomes', () => {
     await expect(
       service.getCommitMessageGenerator(
         [{ role: 'user', content: 'name it' }],
-        'owner',
+        testUserId('owner'),
         'other-attempt',
         { projectHint: 'project' },
         new AbortController().signal,
@@ -371,7 +372,7 @@ describe('secondary generator admission outcomes', () => {
     const service = new ChatService(owner);
     const result = await service.getBuildNameGenerator(
       [{ role: 'user', content: 'name it' }],
-      'owner',
+      testUserId('owner'),
       'attempt',
       { projectHint: 'project' },
       new AbortController().signal,
@@ -389,7 +390,13 @@ describe('secondary generator admission outcomes', () => {
     const owner = mock<ModelInvocationService>();
     const service = new ChatService(owner);
     await expect(
-      service.getBuildNameGenerator([], 'owner', 'attempt', { projectHint: 'project' }, new AbortController().signal),
+      service.getBuildNameGenerator(
+        [],
+        testUserId('owner'),
+        'attempt',
+        { projectHint: 'project' },
+        new AbortController().signal,
+      ),
     ).rejects.toThrow();
     expect(owner.invoke).not.toHaveBeenCalled();
   });
@@ -413,7 +420,7 @@ describe('secondary generator admission outcomes', () => {
     const controller = new AbortController();
     const result = service.getBuildNameGenerator(
       [{ role: 'user', content: 'name it' }],
-      'owner',
+      testUserId('owner'),
       'attempt',
       { projectHint: 'project' },
       controller.signal,
@@ -431,7 +438,7 @@ describe('secondary generator admission outcomes', () => {
     await expect(
       service.getBuildNameGenerator(
         [],
-        'owner',
+        testUserId('owner'),
         'attempt',
         { projectHint: 'project' },
         AbortSignal.abort(new Error('Cancelled')),

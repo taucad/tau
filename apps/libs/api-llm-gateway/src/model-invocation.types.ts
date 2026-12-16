@@ -1,6 +1,7 @@
 import type { ModelMessage } from 'ai';
 import type { FinancialActivityKind } from '@taucad/billing';
 import type { agentPlacements, kernelIds, turnGaps, turnSteps } from '@taucad/telemetry';
+import type { UserId } from '@taucad/types/user-id';
 
 export const modelInvocationServiceKey = Symbol('modelInvocationService');
 
@@ -31,7 +32,7 @@ export type HostLabels = {
 };
 
 export type ModelInvocationIntent = {
-  readonly authUserId: string;
+  readonly authUserId: UserId;
   readonly surface: ModelInvocationSurface;
   readonly attempt: { readonly version: 1; readonly key: string };
   readonly providerWire: ModelProviderWire;

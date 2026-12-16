@@ -92,6 +92,7 @@ import {
   subscription,
   user,
 } from '@taucad/api-database/schema';
+import type { UserId } from '@taucad/types/user-id';
 
 type Database = DatabaseService['database'];
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
@@ -188,7 +189,7 @@ export type BillingPaymentsConfig = {
   readonly collection: BillingCollection | null;
 };
 
-type Owner = { readonly ownerId: string; readonly accountId: string; readonly subjectId: string };
+type Owner = { readonly ownerId: UserId; readonly accountId: string; readonly subjectId: string };
 
 export type CashQualificationResult =
   | {
@@ -325,7 +326,7 @@ export class BillingPaymentsService {
       throw new ForbiddenException('payment_origin_mismatch');
   }
 
-  public async prepareReloadConsent(userId: string, input: ReloadConsentRequest): Promise<WirePaymentAction> {
+  public async prepareReloadConsent(userId: UserId, input: ReloadConsentRequest): Promise<WirePaymentAction> {
     this.assertCollectionEnabled();
     const owner = await this.ensureOwner(userId);
     const requestHash = digest(input);
@@ -472,7 +473,7 @@ export class BillingPaymentsService {
     return this.getReloadConsentAction(owner, consentId);
   }
 
-  public async prepareTopup(userId: string, input: TopupRequest): Promise<WirePaymentAction> {
+  public async prepareTopup(userId: UserId, input: TopupRequest): Promise<WirePaymentAction> {
     this.assertCollectionEnabled();
     const owner = await this.ensureOwner(userId);
     const purpose = input.method === 'saved_card' ? 'manual_saved_card' : 'manual_checkout';
@@ -613,7 +614,7 @@ export class BillingPaymentsService {
     });
   }
 
-  public async confirmAction(userId: string, actionId: string): Promise<WirePaymentAction> {
+  public async confirmAction(userId: UserId, actionId: string): Promise<WirePaymentAction> {
     this.assertCollectionEnabled();
     const owner = await this.resolveOwner(userId);
     const consent = await this.databaseService.database
@@ -684,7 +685,7 @@ export class BillingPaymentsService {
    * @param actionId - The id a confirm or recover was called with.
    * @returns `true` for the account's own reload consent; `false` otherwise, including for an account with no owner.
    */
-  public async isReloadConsentAction(userId: string, actionId: string): Promise<boolean> {
+  public async isReloadConsentAction(userId: UserId, actionId: string): Promise<boolean> {
     const owner = await this.findOwner(userId);
     if (owner === undefined) return false;
     const rows = await this.databaseService.database
@@ -695,7 +696,7 @@ export class BillingPaymentsService {
     return rows[0] !== undefined;
   }
 
-  public async getReloadConsent(userId: string): Promise<WireAutoReloadConsent | undefined> {
+  public async getReloadConsent(userId: UserId): Promise<WireAutoReloadConsent | undefined> {
     // An account that never bought anything has no consent to show, not a missing owner.
     const owner = await this.findOwner(userId);
     if (owner === undefined) return undefined;
@@ -708,7 +709,7 @@ export class BillingPaymentsService {
     return rows[0] === undefined ? undefined : this.reloadConsentToWire(owner, rows[0]);
   }
 
-  public async revokeReloadConsent(userId: string, consentId: string): Promise<WireAutoReloadConsent> {
+  public async revokeReloadConsent(userId: UserId, consentId: string): Promise<WireAutoReloadConsent> {
     const owner = await this.resolveOwner(userId);
     const rows = await this.databaseService.database
       .update(billingReloadConsent)
@@ -944,7 +945,7 @@ export class BillingPaymentsService {
     return result;
   }
 
-  public async getSubscriptionOffer(userId: string, subscriptionId: string): Promise<SubscriptionOfferView> {
+  public async getSubscriptionOffer(userId: UserId, subscriptionId: string): Promise<SubscriptionOfferView> {
     const owner = await this.resolveOwner(userId);
     const owned = await this.databaseService.database
       .select()
@@ -980,7 +981,7 @@ export class BillingPaymentsService {
     };
   }
 
-  public async cancelAction(userId: string, actionId: string): Promise<WirePaymentAction> {
+  public async cancelAction(userId: UserId, actionId: string): Promise<WirePaymentAction> {
     const owner = await this.resolveOwner(userId);
     // A hosted Checkout the customer walked away from is closed at Stripe first, so it can never be paid later.
     const [checkoutLeg] = await this.databaseService.database
@@ -1041,7 +1042,7 @@ export class BillingPaymentsService {
     return this.getAction(userId, actionId);
   }
 
-  public async recoverAction(userId: string, actionId: string): Promise<WirePaymentAction> {
+  public async recoverAction(userId: UserId, actionId: string): Promise<WirePaymentAction> {
     this.assertCollectionEnabled();
     const owner = await this.resolveOwner(userId);
     const [setupConsent] = await this.databaseService.database
@@ -1249,7 +1250,7 @@ export class BillingPaymentsService {
     return this.purchaseToWire(owner, await this.ownedPurchase(owner.accountId, actionId));
   }
 
-  public async prepareSubscription(userId: string, input: ActionRequest): Promise<WirePaymentAction> {
+  public async prepareSubscription(userId: UserId, input: ActionRequest): Promise<WirePaymentAction> {
     this.assertCollectionEnabled();
     const owner = await this.ensureOwner(userId);
     const requestHash = digest(input);
@@ -1419,7 +1420,7 @@ export class BillingPaymentsService {
     return this.subscriptionToWire(owner, stored);
   }
 
-  public async createPortal(userId: string, input: PortalRequest): Promise<WirePaymentAction> {
+  public async createPortal(userId: UserId, input: PortalRequest): Promise<WirePaymentAction> {
     this.assertCollectionEnabled();
     const owner = await this.resolveOwner(userId);
     const requestHash = digest(input);
@@ -1539,7 +1540,7 @@ export class BillingPaymentsService {
     return this.portalToWire(owner, stored, result.object.url);
   }
 
-  public async getAction(userId: string, actionId: string): Promise<WirePaymentAction> {
+  public async getAction(userId: UserId, actionId: string): Promise<WirePaymentAction> {
     const owner = await this.resolveOwner(userId);
     const purchase = await this.databaseService.database
       .select()
@@ -1576,7 +1577,7 @@ export class BillingPaymentsService {
     throw new NotFoundException('payment_action_not_found');
   }
 
-  public async listActions(userId: string, purpose?: string): Promise<WirePaymentAction[]> {
+  public async listActions(userId: UserId, purpose?: string): Promise<WirePaymentAction[]> {
     const owner = await this.findOwner(userId);
     if (owner === undefined) return [];
     const actions: WirePaymentAction[] = [];
@@ -2204,7 +2205,7 @@ export class BillingPaymentsService {
   }
 
   public async requestEnterpriseVatInvoice(
-    userId: string,
+    userId: UserId,
     input: { readonly requestId: string; readonly invoiceId: string },
   ): Promise<WireFinancialCase> {
     return this.tax.requestOwnedEnterpriseVatInvoice({
@@ -4429,12 +4430,12 @@ export class BillingPaymentsService {
     );
   }
 
-  private async ensureOwner(userId: string): Promise<Owner> {
+  private async ensureOwner(userId: UserId): Promise<Owner> {
     await this.ledger.ensureAccountBinding({ authUserId: userId, environment: this.config.environment });
     return this.resolveOwner(userId);
   }
 
-  private async findOwner(userId: string): Promise<Owner | undefined> {
+  private async findOwner(userId: UserId): Promise<Owner | undefined> {
     const rows = await this.databaseService.database
       .select({ accountId: billingOwnerBinding.accountId })
       .from(billingOwnerBinding)
@@ -4451,7 +4452,7 @@ export class BillingPaymentsService {
       : { ownerId: userId, accountId: rows[0].accountId, subjectId: rows[0].accountId };
   }
 
-  private async resolveOwner(userId: string): Promise<Owner> {
+  private async resolveOwner(userId: UserId): Promise<Owner> {
     const owner = await this.findOwner(userId);
     if (owner === undefined) throw new ForbiddenException('billing_owner_not_found');
     return owner;

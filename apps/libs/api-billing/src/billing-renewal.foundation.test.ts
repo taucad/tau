@@ -27,6 +27,8 @@ import { CreditLedgerService } from '#credit-ledger.service.js';
 import type { PaymentOfferSnapshot } from '@taucad/api-database/schema/billing-payment.types';
 import { createBillingStripeClient } from '#billing-stripe.js';
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
@@ -466,7 +468,7 @@ describe('billing renewal native foundation', { concurrent: false }, () => {
 });
 
 type OwnedSubscription = {
-  readonly userId: string;
+  readonly userId: UserId;
   readonly accountId: string;
   readonly bindingId: string;
   readonly customerId: string;
@@ -477,7 +479,7 @@ type OwnedSubscription = {
 
 async function seedSubscription(): Promise<OwnedSubscription> {
   sequence += 1;
-  const userId = randomUUID();
+  const userId = testUserId(randomUUID());
   await database
     .insert(user)
     .values({ id: userId, name: 'Renewal', email: `${userId}@test.invalid`, emailVerified: true });

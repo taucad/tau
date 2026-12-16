@@ -7,13 +7,15 @@
  * hands out, so the resolver here reads them without reaching that store.
  */
 
+import type { UserId } from '@taucad/types/user-id';
+
 /**
  * Who pushed, as this viewer may see it: an account, or `anonymous` for a member who is not the owner (Q3).
  *
  * @public
  */
 export type PushPusher =
-  | Readonly<{ kind: 'account'; accountId: string; name?: string }>
+  | Readonly<{ kind: 'account'; accountId: UserId; name?: string }>
   | Readonly<{ kind: 'anonymous' }>;
 
 /** One push record, as a member reads it. @public */
@@ -32,7 +34,7 @@ export type PushEntry = Readonly<{
 export type PushRecordSnapshot = Readonly<{
   /** The push an entry belongs to, or `undefined` for an entry no held push reaches. */
   pushOf: (revisionId: string) => PushEntry | undefined;
-  /** Directory names by account id. */
+  /** Directory names by account id: any text, such as an author account a commit's trailer claims. */
   nameOf: (accountId: string) => string | undefined;
   /** Whether the account is in the directory at all. */
   isNamed: (accountId: string) => boolean;

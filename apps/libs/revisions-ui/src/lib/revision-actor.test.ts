@@ -17,6 +17,7 @@ import { deviceId } from '@taucad/ui-core/lib/device-id';
 import { githubNoreplyAuthor } from '@taucad/ui-core/lib/github-project-binding';
 import { createRevisionActorHooks, revisionUserActor, setRevisionSessionUser } from '#lib/revision-actor.js';
 import { createRevisionPushStore } from '#lib/revision-pushes.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const debugFlag = { on: false };
 const pushStore = createRevisionPushStore({ apiBaseUrl: () => 'https://api.test.local/' });
@@ -59,7 +60,7 @@ describe('revisionUserActor', () => {
   });
 
   it('hides a signed-in person behind one pseudonym on every device and another in another workspace', () => {
-    const person = { id: 'user-1', name: 'Lane Person' };
+    const person = { id: testUserId('user-1'), name: 'Lane Person' };
     /* What `GET /v1/revisions/salt` answers this account, per workspace. */
     const studioSalt = 'a'.repeat(64);
     const workshopSalt = 'b'.repeat(64);
@@ -79,7 +80,7 @@ describe('revisionUserActor', () => {
    * user id, both of which a clone can read. It now moves with a salt the
    * history never records, so the same readable pair gives no fixed answer. */
   it('derives the pseudonym from the salt, not from anything a revision records', () => {
-    const person = { id: 'user-1', name: 'Lane Person' };
+    const person = { id: testUserId('user-1'), name: 'Lane Person' };
     const actor = revisionUserActor({ workspace: 'studio', user: person, anonymous: true, salt: 'c'.repeat(64) });
     const otherSalt = revisionUserActor({ workspace: 'studio', user: person, anonymous: true, salt: 'd'.repeat(64) });
 
@@ -89,7 +90,7 @@ describe('revisionUserActor', () => {
   });
 
   it('stands in with this device’s own salt until the account’s salt arrives, never the device id', () => {
-    const person = { id: 'user-1', name: 'Lane Person' };
+    const person = { id: testUserId('user-1'), name: 'Lane Person' };
     const waiting = revisionUserActor({ workspace: 'studio', user: person, anonymous: true });
 
     expect(waiting.id).toBe(revisionUserActor({ workspace: 'studio', user: undefined, anonymous: false }).id);
@@ -99,7 +100,7 @@ describe('revisionUserActor', () => {
   it('records the signed-in person, without an account address, when anonymity is off (D33)', () => {
     const actor = revisionUserActor({
       workspace: 'studio',
-      user: { id: 'user-1', name: 'Lane Person' },
+      user: { id: testUserId('user-1'), name: 'Lane Person' },
       anonymous: false,
     });
 
@@ -108,7 +109,7 @@ describe('revisionUserActor', () => {
   });
 
   it('names the Tau person alone, with no field for a linked project’s forge address (D33, I3)', () => {
-    const person = { id: 'user-1', name: 'Lane Person' };
+    const person = { id: testUserId('user-1'), name: 'Lane Person' };
     const commitIdentity = githubNoreplyAuthor(42, 'lane');
 
     /* The forge identity travels beside the actor (`setActor`'s `commitAuthor`), never in it. */
@@ -140,7 +141,7 @@ describe('useRevisionSalt', () => {
   });
 
   it('fetches the account’s salt once, with the session, and keeps it in host state', async () => {
-    const { result } = renderHook(() => useRevisionSalt({ workspace: 'my studio', userId: 'user-1' }));
+    const { result } = renderHook(() => useRevisionSalt({ workspace: 'my studio', userId: testUserId('user-1') }));
 
     await waitFor(() => {
       expect(result.current).toBe('e'.repeat(64));
@@ -150,7 +151,7 @@ describe('useRevisionSalt', () => {
     expect(init.credentials).toBe('include');
 
     /* A later mount reads host state rather than asking again. */
-    const again = renderHook(() => useRevisionSalt({ workspace: 'my studio', userId: 'user-1' }));
+    const again = renderHook(() => useRevisionSalt({ workspace: 'my studio', userId: testUserId('user-1') }));
     expect(again.result.current).toBe('e'.repeat(64));
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -161,7 +162,7 @@ describe('useRevisionSalt', () => {
     renderHook(() => useRevisionSalt({ workspace: 'quiet', userId: undefined }));
     expect(fetchMock).not.toHaveBeenCalled();
 
-    const { result } = renderHook(() => useRevisionSalt({ workspace: 'quiet', userId: 'user-1' }));
+    const { result } = renderHook(() => useRevisionSalt({ workspace: 'quiet', userId: testUserId('user-1') }));
     await waitFor(() => {
       expect(result.current).toBe('e'.repeat(64));
     });
@@ -176,13 +177,13 @@ describe('useRevisionWhoContext', () => {
   });
 
   it('reads the session, the injected debug setting and no push record before a page is read', () => {
-    setRevisionSessionUser({ id: 'user-1', name: 'Lane Person' });
+    setRevisionSessionUser({ id: testUserId('user-1'), name: 'Lane Person' });
     debugFlag.on = true;
 
     const { result } = renderHook(() => useRevisionWhoContext('project-1'));
 
     expect(result.current).toStrictEqual({
-      session: { id: 'user-1', name: 'Lane Person' },
+      session: { id: testUserId('user-1'), name: 'Lane Person' },
       pushRecord: undefined,
       showAnonymousId: true,
     });

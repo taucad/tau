@@ -21,6 +21,7 @@ import { BillingUsageService } from '#billing-usage.service.js';
 import { wireBalanceExplanationSchema } from '@taucad/billing';
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 import type { QualifiedAdmissionInput } from '#credit-ledger.types.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
@@ -61,7 +62,7 @@ const tampered = (cursor: string): string => `${cursor.slice(0, 3)}${cursor[3] =
 const createFixture = async () => {
   const suffix = randomUUID();
   const environment = 'development';
-  const userId = `usage-user-${suffix}`;
+  const userId = testUserId(`usage-user-${suffix}`);
   const sku = `usage-sku-${suffix}`;
   const meterContractId = `usage-meter-${suffix}`;
   await database
@@ -384,7 +385,7 @@ describe('BillingUsageService PostgreSQL foundation', () => {
     ).rejects.toThrow('billing cursor');
     await expect(
       usage.getUsage({
-        authUserId: `wrong-${randomUUID()}`,
+        authUserId: testUserId(`wrong-${randomUUID()}`),
         rawQuery: { range: 'all_time', pageSize: '1', collection: 'rows', cursor },
       }),
     ).rejects.toThrow('billing cursor');
@@ -464,7 +465,7 @@ describe('BillingUsageService PostgreSQL foundation', () => {
     expect(
       JSON.stringify(customerReceipt, (_key, value: unknown) => (typeof value === 'bigint' ? value.toString() : value)),
     ).not.toMatch(/supplier/iu);
-    const wrongOwnerId = `wrong-${randomUUID()}`;
+    const wrongOwnerId = testUserId(`wrong-${randomUUID()}`);
     await expect(
       usage.getOperationReceipt({ authUserId: wrongOwnerId, operationId: receipts[1]!.operationId, rawQuery: {} }),
     ).resolves.toMatchObject({
@@ -482,7 +483,7 @@ describe('BillingUsageService PostgreSQL foundation', () => {
   });
 
   it('should return an honest empty snapshot without creating financial identity', async () => {
-    const userId = `unbound-${randomUUID()}`;
+    const userId = testUserId(`unbound-${randomUUID()}`);
     await database.insert(user).values({ id: userId, name: 'Unbound', email: `${userId}@test.invalid` });
     const [before] = await secondDatabase.execute(sql`select count(*)::int count from billing.credit_account`);
     const empty = await usage.getUsage({ authUserId: userId, rawQuery: {} });
@@ -874,7 +875,7 @@ describe('BillingUsageService PostgreSQL foundation', () => {
   });
 
   it('should replace an unfunded subject when the principal later receives a binding', async () => {
-    const userId = `generation-${randomUUID()}`;
+    const userId = testUserId(`generation-${randomUUID()}`);
     await database.insert(user).values({ id: userId, name: 'Generation', email: `${userId}@test.invalid` });
     const unfunded = await usage.getUsage({ authUserId: userId, rawQuery: {} });
     const accountId = await ledger.ensureAccountBinding({ environment: 'development', authUserId: userId });
@@ -954,7 +955,7 @@ it('should recover a legacy completion attempt only for its original owner witho
     throw new Error('Expected admitted legacy invocation');
   }
   const before = await database.select().from(creditAccount).where(eq(creditAccount.id, fixture.accountId));
-  const otherOwner = `unfunded-unknown-owner-${key}`;
+  const otherOwner = testUserId(`unfunded-unknown-owner-${key}`);
   await database.insert(user).values({ id: otherOwner, name: 'Other', email: `${otherOwner}@test.invalid` });
   const recovered = await usage.getAttemptReceipt({
     authUserId: fixture.userId,

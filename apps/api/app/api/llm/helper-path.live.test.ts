@@ -16,6 +16,7 @@ import {
 import type { ModelInvocationIntent, ModelProviderWire } from '@taucad/api-llm-gateway';
 import type { Environment } from '@taucad/api-core';
 import type { Model, ProviderId } from '@taucad/chat/model-catalog';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * Live acceptance for the self-host helper path (Tau Cloud off).
@@ -256,7 +257,7 @@ const toolBody = (wire: ModelProviderWire, routeId: string): unknown => {
 };
 
 const intent = (overrides: Partial<ModelInvocationIntent>): ModelInvocationIntent => ({
-  authUserId: 'live-helper',
+  authUserId: testUserId('live-helper'),
   surface: 'project_name',
   attempt: { version: 1, key: 'live-helper-attempt' },
   providerWire: 'openai-responses',

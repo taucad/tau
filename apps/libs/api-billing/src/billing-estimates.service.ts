@@ -16,6 +16,7 @@ import { BillingPolicyService } from '#billing-policy.service.js';
 import type { MeterQuantity } from '#credit-ledger.types.js';
 import type { BillingEnvironment, JointInputMaximum } from '@taucad/api-database/schema/billing.types';
 import type { Environment } from '@taucad/api-core';
+import type { UserId } from '@taucad/types/user-id';
 
 /* Contract C2 publishes two holds per route, both at the 16,384 requested output
  * tokens every Tau turn asks for.
@@ -154,7 +155,7 @@ export class BillingEstimatesService {
     private readonly configService: ConfigService<Environment, true>,
   ) {}
 
-  public async getModelEstimates(input: { authUserId: string }): Promise<WireModelEstimates> {
+  public async getModelEstimates(input: { authUserId: UserId }): Promise<WireModelEstimates> {
     const environment = this.configuredEnvironment();
     const qualified = this.qualifyRepresentativeTurns(environment);
     const replica = qualified[0]?.replica;

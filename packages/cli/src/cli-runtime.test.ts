@@ -137,6 +137,7 @@ describe('createCliRuntime', () => {
       'slicer',
       'assimp',
       'render',
+      'field-render',
       'svg',
       'raster',
       'heif',

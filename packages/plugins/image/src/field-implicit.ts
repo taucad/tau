@@ -109,6 +109,37 @@ const slotConstants = (
 };
 
 /**
+ * The module's WGSL with every comment blanked; block comments nest, as WGSL allows.
+ *
+ * @param code - The module's WGSL.
+ * @returns The code outside comments.
+ */
+const stripComments = (code: string): string => {
+  let text = '';
+  let depth = 0;
+  for (let index = 0; index < code.length; index += 1) {
+    const pair = code.slice(index, index + 2);
+    if (pair === '/*') {
+      depth += 1;
+      index += 1;
+      text += ' ';
+    } else if (depth > 0 && pair === '*/') {
+      depth -= 1;
+      index += 1;
+    } else if (depth > 0) {
+      continue;
+    } else if (pair === '//') {
+      const end = code.indexOf('\n', index);
+      index = end === -1 ? code.length : end - 1;
+      text += ' ';
+    } else {
+      text += code[index];
+    }
+  }
+  return text;
+};
+
+/**
  * Whether the module declares `name` at module scope: comments are skipped and only declarations outside every
  * brace count, so a local `let material` or a `// fn sdf` comment is not a conflict.
  *
@@ -117,7 +148,7 @@ const slotConstants = (
  * @returns Whether a module-scope declaration takes the name.
  */
 const definesAtModuleScope = (code: string, name: string): boolean => {
-  const text = code.replaceAll(/\/\*[\s\S]*?\*\//gu, ' ').replaceAll(/\/\/[^\n]*/gu, ' ');
+  const text = stripComments(code);
   const declaration = new RegExp(`^(?:fn|var|let|const|override|struct|alias)(?:\\s*<[^>]*>)?\\s+${name}\\b`, 'u');
   let depth = 0;
   for (let index = 0; index < text.length; index += 1) {

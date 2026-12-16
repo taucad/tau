@@ -77,6 +77,9 @@ describe('createWgslValidationRelay', () => {
     const serve = (window: FakeWindow, url = 'tau://app/'): void => {
       ipcMain.emit(desktopWgslValidationChannels.serve, { sender: window, senderFrame: { url } });
     };
+    const stop = (window: FakeWindow): void => {
+      ipcMain.emit(desktopWgslValidationChannels.stop, { sender: window });
+    };
     const reply = (window: FakeWindow, payload: unknown): void => {
       ipcMain.emit(desktopWgslValidationChannels.answer, { sender: window }, payload);
     };
@@ -86,7 +89,7 @@ describe('createWgslValidationRelay', () => {
       mainEnd.emit('message', { data: { id, code } });
       return mainEnd;
     };
-    return { relay, serve, reply, request };
+    return { relay, serve, stop, reply, request };
   };
 
   it('answers that no window can validate when none serves', async () => {
@@ -152,12 +155,40 @@ describe('createWgslValidationRelay', () => {
     expect(late.posted).toEqual([{ id: 2, unavailable: 'the Tau window did not answer in time.' }]);
   });
 
-  it('drops a malformed request and closes every port on dispose', () => {
+  it('refuses a malformed request that names an id, drops one that does not, and closes every port on dispose', () => {
     const { relay, request } = channelOf();
-    const port = request(42 as unknown as string);
+    const port = request(42 as unknown as string, 3);
+    port.emit('message', { data: { code: 'no id' } });
 
+    expect(port.posted).toEqual([{ id: 3, unavailable: 'the module is not text or is too large to validate.' }]);
     relay.dispose();
-    expect(port.posted).toEqual([]);
     expect(port.closed).toBe(true);
+  });
+
+  it('stops asking a window that stops serving, and asks it again once it serves again', async () => {
+    const { serve, stop, request } = channelOf();
+    const older = new FakeWindow();
+    const latest = new FakeWindow();
+    serve(older);
+    serve(latest);
+    const pending = request('a', 1);
+    stop(latest);
+
+    await vi.waitFor(() => {
+      expect(pending.posted).toEqual([
+        { id: 1, unavailable: 'the Tau window validating it stopped serving validation.' },
+      ]);
+    });
+    request('b', 2);
+    expect(older.sent).toHaveLength(1);
+    expect(latest.listenerCount('destroyed')).toBe(0);
+    latest.destroy();
+    request('c', 3);
+    expect(older.sent).toHaveLength(2);
+
+    const again = new FakeWindow();
+    serve(again);
+    request('d', 4);
+    expect(again.sent).toHaveLength(1);
   });
 });

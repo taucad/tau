@@ -52,7 +52,8 @@ export type WgslGpu = Readonly<{
 
 /**
  * A {@link WgslShaderCompiler} over a WebGPU implementation, such as a Chromium window's `navigator.gpu`. The device is
- * requested on the first compile and again after it is lost; no adapter, or no WebGPU at all, rejects with a reason.
+ * requested on the first compile and again after it is lost; no adapter, no WebGPU at all, or a device lost during a
+ * compile rejects with a reason.
  *
  * @param gpu - `navigator.gpu`, or `undefined` where the host has none.
  * @returns The compiler.
@@ -60,9 +61,16 @@ export type WgslGpu = Readonly<{
  */
 export const createWebGpuShaderCompiler = (gpu: WgslGpu | undefined): WgslShaderCompiler => {
   let device: Promise<WgslGpuDevice> | undefined;
+  /** Devices that are lost: a lost device may answer a compile with no messages, which must not read as valid. */
+  const lostDevices = new WeakSet<WgslGpuDevice>();
   const forgetWhenLost = async (opened: WgslGpuDevice): Promise<void> => {
     await opened.lost;
+    lostDevices.add(opened);
     device = undefined;
+  };
+  const whenLost = async (opened: WgslGpuDevice): Promise<undefined> => {
+    await opened.lost;
+    return undefined;
   };
   const open = async (): Promise<WgslGpuDevice> => {
     if (gpu === undefined) {
@@ -86,7 +94,13 @@ export const createWebGpuShaderCompiler = (gpu: WgslGpu | undefined): WgslShader
       device = undefined;
       throw error;
     }
-    const info = await current.createShaderModule({ code, label: 'tau-wgsl-validate' }).getCompilationInfo();
+    const info = await Promise.race([
+      current.createShaderModule({ code, label: 'tau-wgsl-validate' }).getCompilationInfo(),
+      whenLost(current),
+    ]);
+    if (info === undefined || lostDevices.has(current)) {
+      throw new Error('the GPU device was lost while compiling; the next build tries again.');
+    }
     return info.messages.map(({ type, message, lineNum, linePos }) => ({
       type,
       message,

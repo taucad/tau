@@ -1,0 +1,53 @@
+A WGSL model is a signed distance field: `fn field(p: vec3f) -> f32` returns millimetres to the surface, negative inside. Tau checks the module against the field contract and naga, then the viewer ray-marches it on the GPU.
+
+## What a field cannot do yet
+
+Tell the person first:
+
+- No export: `export_model` has no file for a field, so nothing to print or hand on.
+- No picture: `screenshot` refuses it and the project gets no thumbnail. Check with `evaluate_model` and by reasoning, say you could not see it, and ask the person to look.
+- No `test_model` (GeoSpec), and it draws only on WebGPU.
+
+If the request needs any of these, offer OpenSCAD or Replicad (prints, STEP) or PicoVoxel (printable lattices). Write WGSL when asked for WGSL or WESL, or when the project already has a `.wgsl` or `.wesl` model.
+
+## The file
+
+```wgsl
+import tau::sdf::{round_box, cylinder_z};
+import tau::op::subtract_round;
+import tau::material::{Material, pbr};
+import tau::color::srgb;
+
+// Plate width.
+// @param min=30 max=90 step=1 unit=mm
+override width: f32 = 60.0;
+
+const bounds_min = vec3f(-46.0, -21.0, -9.0);
+const bounds_max = vec3f(46.0, 21.0, 9.0);
+
+fn field(p: vec3f) -> f32 {
+  return subtract_round(round_box(p, vec3f(0.5 * width, 20.0, 8.0), 3.0), cylinder_z(p, 5.0), 1.0);
+}
+
+fn material(p: vec3f) -> Material {
+  return pbr(srgb(vec3f(0.16, 0.36, 0.78)), 0.55, 0.0);
+}
+```
+
+- Millimetres, Z up. The entry is `main.wgsl`; `.wesl` works the same.
+- `field` and the `const vec3f` literals `bounds_min` and `bounds_max` are required. The box holds the surface for every parameter value; outside it is cut off. Keep it tight.
+- Optional: `material(p) -> Material`, `gradient(p) -> vec4f` (xyz gradient, w = 1 when valid) and `const step_scale: f32` (above 0, at most 1) for a distance that overshoots.
+
+## Parameters, textures and the clock
+
+- An `override` (`f32`, `i32`, `u32` or `bool`) with a literal default and a `// @param min= max= step= unit=` line above it is a slider; the comment above is its description. No `@id`.
+- `// @texture <name> file=<path>`: a PNG, or raw texels with `size=WxH` or `WxHxD` (3D) and `format=`. It adds `<name>: texture_2d<f32>` (`texture_3d<f32>` for 3D) and `<name>_sampler: sampler` after `p` in `field` and each optional entry, in line order. Sample with `textureSampleLevel`.
+- `// @time loop=<seconds>` above `override time: f32 = 0.0;` is the clock.
+
+## Library
+
+`tau::sdf` (`sphere`, `round_box`, `cylinder_z`, `capped_cylinder_z`), `tau::op` (union, subtract and intersect as `_sharp`, or `_round` with a blend in millimetres), `tau::material` (`pbr(color, roughness, metallic)`, `matte`, `mix_material`; never `Material(...)`; linear RGB) and `tau::color::srgb`. `import package::<file>::<name>;` reaches sibling files. Write anything else (torus, gyroid, noise) yourself.
+
+## Not allowed and errors
+
+No entry-point attributes, `@group` or `@binding`, module-scope `var`, directives, `discard`, derivatives, `textureSample` without a level, or names starting `tau_`. `evaluate_model` reports `SHADER_INVALID` at the file, line and column, and `RESOURCE_LIMIT` over a limit.

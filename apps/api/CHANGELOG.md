@@ -1,5 +1,81 @@
 # Changelog
 
+## 0.18.0 (2026-12-15)
+
+### Features
+
+- feat(viewer): Guard the field presenter and publish its GPU issues (WP-06) (#3733) (858f11354)
+- feat(wgsl): Compile raw WGSL models into field artifacts (#3720) (94fff84e0)
+- feat(ui): Open each surface on the first view whose media it reads (#3719) (8f9d0cad5)
+- feat(runtime): Admit field artifacts with their own content issue code (#3717) (bc6bcc369)
+- feat(grammars): Highlight WGSL and WESL in every code surface (#3711) (e966c721e)
+- feat(occt-core): Default kernel views to the high tessellation preset (#3708) (2b8f454ce)
+- feat(field-core): Add the field artifact contract, version 0 (#3716) (26db0dcc0)
+- feat(workbench-panes)!: Rename the kinematics pane to motion (#3701) (659b75d29)
+- feat(viewer): Size ambient occlusion to the model (#3669) (f02ce56c1)
+- feat(api-llm-gateway): Recommend GPT-6.3 Astra and keep GPT-6.2 Astra unrecommended (#3670) (a6d69267b)
+- feat(viewer): Retire the neutral room from the viewer and its render profile (#3665) (bc314fd4a)
+- feat: Parse project, publication and share ids where they enter the API (ID1) (#3659) (a86efc72f)
+- feat(ui): Let a held copy keep in sync or become a separate project (W9) (#3414) (08aa2e50b)
+- feat(viewer): light models with the softbox studio by default (#3655) (56ceaf45b)
+- feat(image): Map the viewer render profile into captures on nanoraster 0.11.1 (#3653) (47ea0698e)
+- feat(viewer): let lit parts light the floor under Lights on (#3639) (888acad97)
+- feat(viewer): Ground the default scene with a soft overhead shadow and gradient backdrop (#3622) (2340cbf33)
+- feat(viewer): let light sources light the model and add a lights-on presentation (#3627) (469bfb337)
+- feat(viewer): glow lit light sources and keep them bright under AO (#3624) (d8577fb5b)
+- feat(viewer)!: Add the softbox studio, retire the studio environment and fix software-tier reflections (#3616) (365eb74e3)
+- feat(chat): Name each exported file and refuse clashing downloads (#3595) (66663899b)
+- feat(oxlint): Refuse a hand-built Tau Cloud URL outside the cloud-path builder (#3589) (329b87bf0)
+- feat(chat)!: Hand files to the person with send_files and fold every export (#3569) (18fe066cc)
+- feat(chat): Cut the plain-language prose over to every chat and remove the human-prose flag (#3574) (d88873455)
+- feat(tscircuit): render project-file models and .kicad_mod footprints (#3562) (84fbdb43c)
+- feat(agent-host): Send a relaying worker's late subscriber the holder's tail (chat reconnect W3) (#3543) (847b1a8bf)
+- feat(agent-host): Send a late live subscriber the open blocks first (chat reconnect W2) (#3540) (bd6668819)
+- feat(ui): Hold only the turn in the chat session machine and release it from the log and the outbox (turn reduction W6b) (#3524) (d634cf1e8)
+- feat(scripts): open flake owner issues on the private tracker and render INBOX.md (#3499) (9ab36955b)
+- feat(grammars): Highlight C and C++ through the shared grammar registry (#3466) (db2d7ddc1)
+- feat(ui): Close out the tool card audit with one row rhythm and outcome model (#3477) (cef1482e4)
+- feat(tscircuit): Render KiCad parts in their real finishes (#3464) (88ac88cff)
+
+### Fixes
+
+- fix(api): Drop the per-account project ceiling and report a refused backup as itself (#3707) (671705fac)
+- fix(camera): Keep a usable near clip plane when zooming into the model (#3689) (d37a4ab34)
+- fix(project-library): Say the cloud, and finish W9's held-copy follow-ups (W10) (#3656) (f95d638fb)
+- fix(parameters): Bind each tuple item independently before collapsing to /\* (#3654) (040831ffb)
+- fix(bundler-core): Resolve peers as npm does so a project npm installs installs in Tau (#3596) (943da6c55)
+- fix(ui): Name the cloud project, not the route key, at every Tau Cloud call (#3583) (a6d73e6bf)
+- fix(desktop): Answer desktop ratings, read newer rating records and bound the purposes read (#3578) (4576d8555)
+- fix(filesystem): Keep root compares on the registered index (STO-25 W6) (#3532) (7954a6a09)
+- fix(filesystem): Read a new snapshot of a file a concurrent write invalidated (#3238) (4bb3a5469)
+
+### Performance
+
+- perf(revisions): Faster working-tree comparisons (STO-25 W4) (#3514) (420773d73)
+- perf(revisions): Fetch the render closure first; mark only drawn geometry (E4f) (#3299) (c08e5cf72)
+
+### Other changes
+
+- refactor: Name the git storage plane's project by a repository id kind (ID3) (#3745) (da9481d83)
+- refactor: Give run ids, project ids and branch names their kinds in revisions (ID3) (#3742) (63aec99a1)
+- refactor: Give chat, turn and revision ids their kinds in revisions (ID3) (#3732) (d5fcaa117)
+- refactor: Give checkout ids, branch names and revisions request ids their kinds (ID3) (#3730) (7bb93bd8a)
+- refactor: Give revision and tree ids their kinds (ID3) (#3726) (7aa2cf85a)
+- refactor: Give the remaining chat history ids and the worker connection their kinds (ID2) (#3702) (bbe3637bc)
+- refactor: Give the agent host and ACP session ids their kinds (ID2) (#3698) (a3782ce3a)
+- refactor: Give each kind of request id its own kind (ID2) (#3697) (4026bd43f)
+- refactor: Give chat messages, turns and tool calls their id kinds (ID2) (#3696) (08c0145fb)
+- refactor: Give the page's chat ids their kind (ID2) (#3693) (aa21f08c9)
+- refactor: Give model attempt and chat ids their own kinds (ID2) (#3687) (12eb46e0b)
+- refactor: Give run, command and operation ids their own kinds (ID2) (#3663) (84410f344)
+- refactor: Name route keys as working-copy keys and type project ids in the app (ID1) (#3660) (cfa854d7e)
+- test(revisions): Quarantine 1 flaky test (#3606) (3ae6f6957)
+- test(root): Point 15 quarantine entries at the flake tracker (#3603) (aa4d0ff9f)
+- refactor(filesystem)!: Delete row ids and the notice version (STO-25 D4) (#3529) (932869374)
+- refactor(filesystem)!: Delete trust from rows (STO-25 D3) (#3517) (5550d6225)
+- refactor(revisions)!: Delete the tree write's entry ids (STO-25 D2) (#3485) (3913ae63c)
+- test(filesystem): Quarantine 1 flaky test (#3508) (61106fe5a)
+
 ## 0.17.0 (2026-12-08)
 
 ### Features

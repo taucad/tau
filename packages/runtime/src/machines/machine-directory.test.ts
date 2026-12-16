@@ -11,7 +11,7 @@ import {
 import type { MachineDirectory, MachineDirectoryCursor, MachineDirectoryEntry } from '#machines/machine-directory.js';
 import type { MachineProviderDescriptor, MachineSession } from '#machines/machine.js';
 import type { ComponentObservation, MachineObservation, MachineReport } from '#machines/machine-observation.js';
-import type { ContentDigest } from '@taucad/cache-core';
+import { contentDigestSchema } from '@taucad/cache-core';
 import type { MachineOperation } from '#machines/machine-jobs.js';
 import {
   fixtureDescriptor,
@@ -454,7 +454,7 @@ describe('host-owned machine directory', () => {
       operationId: 'operation-1',
       machineId: 'one',
       kind: 'stop',
-      inputDigest: `sha256:${'0'.repeat(64)}` as ContentDigest,
+      inputDigest: contentDigestSchema.parse(`sha256:${'0'.repeat(64)}`),
       state: 'accepted',
       updatedAt: '2026-09-06T00:00:00Z',
     };

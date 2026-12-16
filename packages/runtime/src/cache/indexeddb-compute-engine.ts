@@ -36,6 +36,8 @@ import {
   normalizeValidatedComputeEntries,
   opaqueWorkspaceName,
   planComputeEviction,
+  storedActionDigests,
+  storedRecordDigests,
   validateComputeEntry,
   validateComputeGetInput,
   validateComputePutInput,
@@ -576,14 +578,16 @@ export const createIndexedDbComputeEngine = (options: IndexedDbComputeEngineOpti
           const omitted: Array<{ digest: ActionDigest; reason: 'missing' | 'poisoned' | 'budget' }> = [];
           let bytes = 0;
           const candidates = get.discovery
-            ? (
-                (await request(
-                  transaction
-                    .objectStore('discovery')
-                    .index('context')
-                    .getAll(computeDiscoveryKey(get.discovery), maximumDiscoveryCandidates),
-                )) as Array<{ actionDigest: ActionDigest }>
-              ).map(({ actionDigest }) => actionDigest)
+            ? storedActionDigests(
+                (
+                  (await request(
+                    transaction
+                      .objectStore('discovery')
+                      .index('context')
+                      .getAll(computeDiscoveryKey(get.discovery), maximumDiscoveryCandidates),
+                  )) as Array<{ actionDigest: unknown }>
+                ).map(({ actionDigest }) => actionDigest),
+              )
             : [];
           for (const digest of new Set([...get.digests, ...candidates])) {
             if (resident.has(digest)) {
@@ -598,9 +602,17 @@ export const createIndexedDbComputeEngine = (options: IndexedDbComputeEngineOpti
               omitted.push({ digest, reason: 'missing' });
               continue;
             }
-            const requiredContent = (
-              (await request(dependencies.index('actionDigest').getAll(digest))) as Array<{ contentDigest: string }>
-            ).map(({ contentDigest }) => contentDigest as ComputeStoreEntry['contentDigest']);
+            const stored = storedRecordDigests({
+              contentDigest: row.contentDigest,
+              requiredContent: (
+                (await request(dependencies.index('actionDigest').getAll(digest))) as Array<{ contentDigest: unknown }>
+              ).map(({ contentDigest }) => contentDigest),
+            });
+            if (!stored) {
+              omitted.push({ digest, reason: 'missing' });
+              continue;
+            }
+            const { requiredContent } = stored;
             let complete = true;
             for (const dependency of requiredContent) {
               if ((await request(contents.getKey(dependency))) === undefined) {
@@ -616,7 +628,7 @@ export const createIndexedDbComputeEngine = (options: IndexedDbComputeEngineOpti
               omitted.push({ digest, reason: 'budget' });
               continue;
             }
-            const content = (await request(contents.get(row.contentDigest))) as ContentRow | undefined;
+            const content = (await request(contents.get(stored.contentDigest))) as ContentRow | undefined;
             if (!content) {
               // An incomplete closure is a miss, never a partial hit.
               omitted.push({ digest, reason: 'missing' });
@@ -625,8 +637,7 @@ export const createIndexedDbComputeEngine = (options: IndexedDbComputeEngineOpti
             entries.push({
               action: JSON.parse(row.action) as ComputeAction,
               actionDigest: digest,
-              // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- the field is the stored content digest.
-              contentDigest: row.contentDigest as ComputeStoreEntry['contentDigest'],
+              contentDigest: stored.contentDigest,
               mediaType: row.mediaType,
               bytes: new Uint8Array(content.bytes),
               requiredContent,

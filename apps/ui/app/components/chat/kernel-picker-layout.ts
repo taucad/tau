@@ -64,7 +64,7 @@ const placement: Record<
     more: [
       ['BRep', ['opencascadejs', 'smlib', 'zoo', 'build123d', 'smlibpy']],
       ['Mesh', ['manifold', 'jscad']],
-      ['Implicit', ['picogk']],
+      ['Implicit', ['picogk', 'wgsl']],
     ],
   },
   desktop: {
@@ -77,6 +77,7 @@ const placement: Record<
     more: [
       ['BRep', ['opencascadejs', 'smlib', 'zoo']],
       ['Mesh', ['manifold', 'jscad']],
+      ['Implicit', ['wgsl']],
     ],
   },
 };

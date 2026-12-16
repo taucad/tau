@@ -119,6 +119,19 @@ export const fieldStepRungs = [1, 0.5, 0.25] as const;
  */
 export const fieldFrameBudgetMilliseconds = 50;
 
+/**
+ * The share of the step cap one frame marches with: the governor's rung, or the full cap for the frame drawn once the
+ * view comes to rest (`field-rest.machine.ts`).
+ *
+ * @param state - The governor applied to the frame.
+ * @param isRestFrame - Whether this is the frame drawn at rest.
+ * @returns The share, from 0 to 1.
+ * @public
+ */
+export function fieldStepShare(state: FieldGovernor, isRestFrame: boolean): number {
+  return isRestFrame ? 1 : (fieldStepRungs[state.rung] ?? 1);
+}
+
 /** Consecutive frames over budget that step down a rung. */
 const slowFramesToStepDown = 2;
 /** Consecutive frames under a quarter of the budget that step back up. */

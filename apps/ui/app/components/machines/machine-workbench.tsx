@@ -326,7 +326,7 @@ export function MachineWorkbenchContent({
     /* A pane body (Mobile UI Policy, Rule 4): its controls are 36px at phone width and filled under a coarse pointer. */
     <ControlSurface surface='card'>
       {header(hasSomethingToStop(control) ? <StopButton control={control} /> : undefined)}
-      <div className='relative flex min-h-0 min-w-0 flex-1 scroll-shadows-y flex-col gap-3 overflow-y-auto p-3 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]'>
+      <div className='relative flex min-h-0 min-w-0 flex-1 flex-col gap-3 scroll-shadows-y overflow-y-auto p-3 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]'>
         {errors.map((error, index) =>
           error === undefined ? null : (
             // A fixed list: the directory's error, then the jobs'. Two may read the same.

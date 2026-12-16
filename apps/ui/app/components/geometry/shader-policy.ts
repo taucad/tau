@@ -244,6 +244,12 @@ export const shaderEvidence = {
   'field-presenter': {
     reference: [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',
+      // Grazing rays on thin walls at every governor rung, against a CPU sign-change walk with no step cap.
+      'packages/viewer/src/graphics/three/materials/field-grazing.browser.test.ts::should draw every surface the CPU trace sees %s, at a step share of %s',
+      // The trace entry alone in a compute pass: a probe past a thin wall, an understated bound, a section span.
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should find the face of a wall thinner than the probe step, not stop where the ray settled',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should not take the closest approach of a field whose value understates its distance as a hit',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should enter a removed span that starts at the settled sample, and cap the solid where it leaves',
     ],
     'generated-source': [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should call tau_trace once and the field from two call sites, with hits assigned at function scope',
@@ -254,6 +260,7 @@ export const shaderEvidence = {
     ],
     pixels: [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',
+      'packages/viewer/src/graphics/three/materials/field-grazing.browser.test.ts::should draw every surface the CPU trace sees %s, at a step share of %s',
     ],
     // WebGPU only: the two projections are the differential the one shader must hold (it picks the ray at run time).
     'backend-differential': [
@@ -264,6 +271,8 @@ export const shaderEvidence = {
     ],
     lifecycle: [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should adopt an equal module hash and write new values without a shader module or pipeline',
+      // The governor's lower step cap is not the picture at rest.
+      'packages/viewer/src/machines/field-rest.machine.test.ts::should ask for one frame at the full cap once lowered frames stop, and none while they come',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw a textured, clocked module and share each texture until its last user goes',
     ],
   },

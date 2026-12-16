@@ -396,7 +396,7 @@ const usePersonField = (executionKind: CadAgentConfig['execution']['kind']): Cad
 export const useCadAgentConfig = (): CadAgentConfig => {
   const {
     execution: { execution },
-    kernel: { preference },
+    kernel: { preference, kernelId, unavailableKernel },
     model: { model },
   } = useChatComposer();
   // Mounted for its effect, never to rewrite the execution. Capability gates a
@@ -414,7 +414,8 @@ export const useCadAgentConfig = (): CadAgentConfig => {
   return {
     profile: 'cad',
     execution,
-    kernel: preference,
+    /* A picked kernel this host cannot run falls back to the one the composer shows (the fallback notice). */
+    kernel: preference !== 'auto' && unavailableKernel !== undefined ? kernelId : preference,
     mode,
     toolChoice,
     testingEnabled,

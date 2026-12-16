@@ -1,0 +1,4 @@
+@import 'tailwindcss' source(none);
+@import '@taucad/ui/styles/tokens.css';
+@import '@taucad/ui/styles/scroll-shadows.css';
+@source './scroll-shadows.browser.test.tsx';

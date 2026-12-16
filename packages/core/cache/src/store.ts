@@ -1,4 +1,4 @@
-import type { ActionDigest, ContentDigest } from '#types.js';
+import type { ActionDigest, ContentDigest } from '#digest-kinds.js';
 
 /** Immutable content metadata published by a completed compute action. @public */
 export type ComputeOutputReference = {

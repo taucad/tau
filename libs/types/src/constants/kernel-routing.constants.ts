@@ -16,7 +16,12 @@ import type { KernelId } from '#constants/kernel.constants.js';
  *
  * @public
  */
-export const kernelRoutingRubricVersion = 1;
+export const kernelRoutingRubricVersion = 2;
+// EVAL(kernel-routing-rubric-2): pending the AKS-S1 routing eval (`apps/api/app/testing/live/kernel-routing.live.test.ts`)
+// on live models, which this change's session could not reach — rubric 1 → 2 adds WGSL (`wgsl`) to the web profile,
+// reached only by name like JSCAD (no zone, not an `implicitKernelIds` survivor) while a field cannot export or mesh;
+// the desktop, plugin and `tau mcp` profiles do not list it. Must not regress the development corpus: no write in `wgsl` on any
+// case that does not name it, U8, U12 and U13a above all.
 
 /**
  * Model-read routing copy for one kernel, rendered into the routing rubric on every surface (automatic kernel
@@ -108,15 +113,38 @@ export const kernelRoutingCopy = {
     useWhen: 'Circuit boards: schematics, PCB layouts, netlists, BOM and fabrication files',
     avoidWhen: 'Anything that is not electronics; an enclosure for a board is a separate model',
   },
+  wgsl: {
+    useWhen:
+      'WGSL or WESL is asked for, or a `.wgsl` or `.wesl` field is reused: a signed distance field drawn on the GPU',
+    avoidWhen:
+      'Any file, print, thumbnail or GeoSpec check is needed: a field does not yet export or mesh, and it draws only on WebGPU',
+  },
 } as const satisfies Record<KernelId, KernelRouting>;
 
 /** The kernels whose exports include analytic STEP, in catalog order. @public */
 export const exactGeometryKernelIds: readonly KernelId[] = /* @__PURE__ */ (() =>
   kernelConfigurations.filter(({ exactGeometry }) => exactGeometry).map(({ id }) => id))();
 
-/** The implicit kernels (signed distance fields, voxelised for evaluation), in catalog order. @public */
-export const implicitKernelIds: readonly KernelId[] = /* @__PURE__ */ (() =>
-  kernelConfigurations.filter(({ representation }) => representation === 'implicit').map(({ id }) => id))();
+/**
+ * Kernels in no zone: the agent uses them only when the request names them (D5, "JSCAD is reached only by name").
+ * WGSL joins them while a field cannot export or mesh.
+ *
+ * @public
+ */
+export const kernelsReachedByNameOnly = ['jscad', 'wgsl'] as const satisfies readonly KernelId[];
+
+/**
+ * The implicit kernels a rule routes to (signed distance fields, voxelised for evaluation), in catalog order. A kernel
+ * reached only by name is no rule's survivor.
+ *
+ * @public
+ */
+export const implicitKernelIds: readonly KernelId[] = /* @__PURE__ */ (() => {
+  const byNameOnly: ReadonlySet<string> = new Set(kernelsReachedByNameOnly);
+  return kernelConfigurations
+    .filter(({ id, representation }) => representation === 'implicit' && !byNameOnly.has(id))
+    .map(({ id }) => id);
+})();
 
 /** @public */
 export type KernelRoutingRuleId =
@@ -442,10 +470,3 @@ export const kernelRoutingZones = [
       'Say so in a sentence, offer the nearest thing Tau can build (a stylised version, single architectural elements) and wait for a yes.',
   },
 ] as const satisfies readonly KernelRoutingZone[];
-
-/**
- * Kernels in no zone: the agent uses them only when the request names them (D5, "JSCAD is reached only by name").
- *
- * @public
- */
-export const kernelsReachedByNameOnly = ['jscad'] as const satisfies readonly KernelId[];

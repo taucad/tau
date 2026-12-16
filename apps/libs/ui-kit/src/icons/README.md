@@ -80,6 +80,18 @@ pnpm nx run ui-kit:generate-svg-sprite
   the language icons read as one family: C++ on its brand blue `#00599C`, and Arduino on its
   brand teal `#00878F`. The C++ and Arduino marks are trademarks of the Standard C++
   Foundation and Arduino SA, used here to denote the language.
+- `wgsl.svg` uses the WebGPU logo glyph of [Simple Icons](https://simpleicons.org/) 16.41.0 (npm
+  `simple-icons`, `icons/webgpu.svg`), path data unchanged and set in white on the logo's own blue `#005A9C`
+  in the `cpp.svg` rounded square. The glyph is the W3C WebGPU logo
+  (<https://www.w3.org/2023/02/webgpu-logos.html>), created by Brandon Jones, attributed to the
+  [W3C](https://www.w3.org/) and licensed under CC BY 4.0; WGSL has no mark of its own, and the W3C page
+  names both specifications. `.wgsl` files and the WGSL kernel use it. No endorsement or conformance is implied.
+- `wesl.svg` uses the WESL logomark, `assets/logo/logomark-light.svg` in
+  [webgpu-tools/wesl-spec](https://github.com/webgpu-tools/wesl-spec) at commit
+  `37bf3f3a2164781040e7a42fc6529cb34e2c059b`, licensed under CC BY 4.0 (`assets/logo/LICENSE.md`) and
+  attributed to the [W3C](https://www.w3.org/) and the [WebGPU Tools](https://github.com/webgpu-tools)
+  contributors. Its eight paths are kept unchanged, set in white without their gradient and clip, and placed on
+  the mark's own orange `#FF7700` in the `cpp.svg` rounded square. `.wesl` files use it.
 - `picovoxel.svg` is the canonical project-owned PicoVoxel mark, `assets/logo.svg` in
   [taucad/picovoxel](https://github.com/taucad/picovoxel) at commit
   `802d86da6e6120a472b045fddb306ce0dfa5d5f8` (Apache-2.0), admitted under the project-owned logo

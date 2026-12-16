@@ -276,6 +276,18 @@ describe('useCadAgentConfig', () => {
     });
   });
 
+  it('should send the kernel the composer falls back to when the picked one cannot run here', () => {
+    const composer = buildComposer({ kernelId: 'replicad' });
+    useChatComposerMock.mockReturnValue({
+      ...composer,
+      kernel: { ...composer.kernel, preference: 'wgsl', unavailableKernel: resolveKernel('wgsl') },
+    } as unknown as ChatComposerContextValue);
+
+    const { result } = renderHook(() => useCadAgentConfig());
+
+    expect(result.current.kernel).toBe('replicad');
+  });
+
   it('never downgrades the execution — the browser host is the only Tau placement', async () => {
     useChatComposerMock.mockReturnValue(buildComposer({ execution: branchExecution }));
 

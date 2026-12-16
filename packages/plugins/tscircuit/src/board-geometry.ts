@@ -2,10 +2,12 @@
  * Presentation board geometry.
  *
  * Builds the printed circuit board as a stack of real layers from circuit JSON, in place of
- * `circuit-json-to-gltf`'s single textured slab: an FR-4 core, copper, solder mask (lighter where
- * it covers copper), exposed pad finish, silkscreen and plated barrels, each with its own PBR
- * material. Every layer is polygon geometry, so it stays sharp at any zoom and no raster texture is
- * needed. Polygons are built with Manifold's `CrossSection` booleans and extruded to thin solids.
+ * `circuit-json-to-gltf`'s single textured slab: an FR-4 core, a solder mask that conforms over the
+ * copper (raised by the copper's thickness, bevelled at its edges and toned by the mask's translucency), exposed pad
+ * finish, silkscreen and plated barrels, each with its own PBR material. Every layer is polygon geometry, so it stays
+ * sharp at any zoom and no raster texture is needed. Polygons are built with Manifold's `CrossSection` booleans and
+ * extruded to thin solids; the bevelled mask is a height field from the lazily loaded engine
+ * (`engine/board-relief.ts`).
  *
  * Coordinates match the converter's scene: Y-up millimetres with scene X = -pcb.x and scene Z = pcb.y,
  * so the converter's component bodies sit on this board unchanged.
@@ -17,7 +19,7 @@ import type { CrossSection, ManifoldToplevel, Vec2 } from '@tscircuit/manifold-2
 import { allExtensions } from '@taucad/geometry-core';
 
 import type { Rgb } from '#board-colors.js';
-import { boardColorsOf, lighten } from '#board-colors.js';
+import { boardColorsOf } from '#board-colors.js';
 
 // =============================================================================
 // Style
@@ -37,6 +39,15 @@ const finishColors: Record<BoardFinish, { color: Rgb; roughness: number }> = {
   hasl: { color: [0.86, 0.87, 0.88], roughness: 0.3 },
   bare: { color: [0.85, 0.47, 0.32], roughness: 0.3 },
 };
+
+/**
+ * Natural (unpigmented) FR-4: woven E-glass in an epoxy resin, which a routed edge shows as a pale cream to
+ * yellow-green (NEMA LI 1 grade FR-4 is sold as "natural" in that tone; the board appearance audit's fabricator
+ * photos show the same). Not a spectrophotometer measurement: the value sits in that tone at about 57° hue, kept
+ * clearly off the ENIG finish's 39° so a board edge never reads as gold plating. Matte, as a routed glass-epoxy
+ * edge is.
+ */
+const coreStyle: { color: Rgb; roughness: number } = { color: [0.77, 0.76, 0.58], roughness: 0.85 };
 
 /** Converts sRGB (0–1) to linear, as glTF base colours are linear. */
 const toLinear = (value: number): number => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
@@ -227,13 +238,21 @@ const createShapes = (m: ManifoldToplevel): Shapes => {
 // Board features to 2D regions
 // =============================================================================
 
-type SideRegions = { copper: CrossSection[]; openings: CrossSection[]; silkscreen: CrossSection[] };
+type SideRegions = {
+  copper: CrossSection[];
+  openings: CrossSection[];
+  silkscreen: CrossSection[];
+  /** Drills of tented vias, which the mask caps. */
+  tents: CrossSection[];
+};
 
 type BoardRegions = {
   outline: CrossSection;
   thickness: number;
   maskColor: Rgb;
   bottomMaskColor: Rgb;
+  maskOverCopperColor: Rgb;
+  bottomMaskOverCopperColor: Rgb;
   silkColor: Rgb;
   bottomSilkColor: Rgb;
   drills: CrossSection[];
@@ -444,10 +463,24 @@ const brepPourShape = (shapes: Shapes, brep: BrepShape): CrossSection | undefine
   return consume(() => outer.subtract(holes), outer, holes, ...inner);
 };
 
+/**
+ * Whether the mask caps a via on one side. Vias are tented unless the via (`tented_on_top`, `tented_on_bottom`, or
+ * the deprecated `is_tented`) or the board (`default_via_tented_on_top`, `default_via_tented_on_bottom`) says
+ * `false`, matching KiCad's default and most fabricators' default output.
+ * @param via - The `pcb_via`.
+ * @param board - Its `pcb_board`.
+ * @param side - The board side.
+ * @returns `false` only when the via is to be exposed on that side.
+ */
+const isTented = (via: Element, board: Element, side: Side): boolean => {
+  const flag = via[`tented_on_${side}`] ?? via['is_tented'] ?? board[`default_via_tented_on_${side}`];
+  return flag !== false;
+};
+
 const collectRegions = (shapes: Shapes, elements: Element[], board: Element): BoardRegions => {
   const sides: Record<Side, SideRegions> = {
-    top: { copper: [], openings: [], silkscreen: [] },
-    bottom: { copper: [], openings: [], silkscreen: [] },
+    top: { copper: [], openings: [], silkscreen: [], tents: [] },
+    bottom: { copper: [], openings: [], silkscreen: [], tents: [] },
   };
   const drills: CrossSection[] = [];
   const barrels: CrossSection[] = [];
@@ -469,7 +502,8 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
       switch (element.type) {
         case 'pcb_smtpad': {
           const [side = 'top'] = layersOf(element);
-          push(side, 'copper', smtPadShape(shapes, element, 0));
+          const pad = smtPadShape(shapes, element, 0);
+          push(side, 'copper', pad);
           if (element['is_covered_with_solder_mask'] !== true) {
             push(side, 'openings', smtPadShape(shapes, element, numberOf(element, 'soldermask_margin', maskExpansion)));
           }
@@ -504,11 +538,18 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
         case 'pcb_via': {
           const x = numberOf(element, 'x');
           const y = numberOf(element, 'y');
-          const pad = shapes.circle(x, y, numberOf(element, 'outer_diameter', 0.6) / 2);
+          const outerRadius = numberOf(element, 'outer_diameter', 0.6) / 2;
+          const pad = shapes.circle(x, y, outerRadius);
           const drill = shapes.circle(x, y, numberOf(element, 'hole_diameter', 0.3) / 2);
-          push('top', 'copper', pad);
-          push('bottom', 'copper', pad);
           drills.push(drill);
+          for (const side of ['top', 'bottom'] as const) {
+            push(side, 'copper', pad);
+            if (isTented(element, board, side)) {
+              push(side, 'tents', drill);
+            } else {
+              push(side, 'openings', shapes.circle(x, y, outerRadius + maskExpansion));
+            }
+          }
           const wall = drill.offset(barrelWall, 'Round');
           barrels.push(consume(() => wall.subtract(drill), wall));
           break;
@@ -677,14 +718,10 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
     throw error;
   }
 
-  const { maskColor, bottomMaskColor, silkColor, bottomSilkColor } = boardColorsOf(board);
   return {
     outline,
     thickness: numberOf(board, 'thickness', 1.6),
-    maskColor,
-    bottomMaskColor,
-    silkColor,
-    bottomSilkColor,
+    ...boardColorsOf(board),
     drills,
     barrels,
     sides,
@@ -697,7 +734,6 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
 
 type LayerMaterials = {
   core: Material;
-  copper: Material;
   finish: Material;
   mask: Record<Side, Material>;
   maskOverCopper: Record<Side, Material>;
@@ -766,16 +802,15 @@ const createMaterials = (
   };
   const finish = finishColors[options.finish ?? 'enig'];
   return {
-    core: make('pcb-core', [0.62, 0.52, 0.32], 0.75),
-    copper: make('pcb-copper', [0.85, 0.47, 0.32], 0.35, 1),
+    core: make('pcb-core', coreStyle.color, coreStyle.roughness),
     finish: make('pcb-finish', finish.color, finish.roughness, 1),
     mask: {
       top: makeMask('pcb-mask-top', regions.maskColor),
       bottom: makeMask('pcb-mask-bottom', regions.bottomMaskColor),
     },
     maskOverCopper: {
-      top: makeMask('pcb-mask-copper-top', lighten(regions.maskColor, 0.1)),
-      bottom: makeMask('pcb-mask-copper-bottom', lighten(regions.bottomMaskColor, 0.1)),
+      top: makeMask('pcb-mask-copper-top', regions.maskOverCopperColor),
+      bottom: makeMask('pcb-mask-copper-bottom', regions.bottomMaskOverCopperColor),
     },
     silkscreen: {
       top: make('pcb-silkscreen-top', regions.silkColor, 0.65),
@@ -865,6 +900,10 @@ const addSlab = (
  * Build the layered board for every `pcb_board` in `circuitJson` and return its node, in the
  * converter's scene frame (Y-up millimetres). Returns `undefined` when the circuit has no board.
  *
+ * @param document - The glTF document to add the board to.
+ * @param circuitJson - The settled circuit JSON.
+ * @param options - The pad finish.
+ * @returns The board node, or `undefined` without a board.
  * @public
  */
 export const buildPresentationBoard = async (
@@ -879,6 +918,7 @@ export const buildPresentationBoard = async (
   }
   const { getManifoldModule } = await import('@tscircuit/manifold-2d');
   const m = await getManifoldModule();
+  const { addMaskBevel } = await import('#engine/board-relief.js');
   const shapes = createShapes(m);
   const root = document.createNode('pcb');
 
@@ -889,7 +929,7 @@ export const buildPresentationBoard = async (
       regions.outline,
       ...regions.drills,
       ...regions.barrels,
-      ...Object.values(regions.sides).flatMap((side) => [...side.copper, ...side.openings, ...side.silkscreen]),
+      ...Object.values(regions.sides).flatMap((side) => Object.values(side).flat()),
     ]);
     const own = (section: CrossSection): CrossSection => {
       owned.add(section);
@@ -914,34 +954,46 @@ export const buildPresentationBoard = async (
       );
 
       for (const side of ['top', 'bottom'] as const) {
-        const { copper: copperParts, openings: openingParts, silkscreen: silkParts } = regions.sides[side];
+        const {
+          copper: copperParts,
+          openings: openingParts,
+          silkscreen: silkParts,
+          tents: tentParts,
+        } = regions.sides[side];
         const copper = own(own(shapes.union(copperParts)).intersect(boardArea));
         const openings = own(shapes.union(openingParts));
-        const maskArea = own(boardArea.subtract(openings));
-        const maskOnCopper = own(maskArea.intersect(copper));
-        const maskOnLaminate = own(maskArea.subtract(copper));
+        // A tented via's mask caps its drill, level with the mask over its pad.
+        const tents = own(own(own(shapes.union(tentParts)).intersect(outline)).subtract(openings));
+        const raised = own(copper.add(tents));
+        const maskArea = own(own(boardArea.add(tents)).subtract(openings));
+        const maskOnCopper = own(maskArea.intersect(raised));
+        const maskOnLaminate = own(maskArea.subtract(raised));
         const exposed = own(copper.intersect(openings));
         const silk = own(own(shapes.union(silkParts)).intersect(maskArea));
         // Heights measured outward from the core face; the bottom side mirrors them.
         const span = (from: number, to: number): [number, number] =>
           side === 'top' ? [half + from, half + to] : [-half - to, -half - from];
-        addSlab(document, root, `${side}-copper`, maskOnCopper, ...span(0, copperThickness), materials.copper);
         addSlab(document, root, `${side}-finish`, exposed, ...span(0, copperThickness + 0.004), materials.finish);
-        addSlab(
-          document,
-          root,
-          `${side}-mask-copper`,
-          maskOnCopper,
-          ...span(copperThickness, copperThickness + maskThickness),
-          materials.maskOverCopper[side],
-        );
+        // The mask is conformal: over copper it rises from the core face to the copper's thickness plus its own, so
+        // a trace's sides are mask. Its edge is bevelled: from the laminate mask's height at the copper's outline it
+        // rounds up to the ridge top over a few tens of micrometres, as liquid photoimageable mask thins over a
+        // trace's corner, so a glossy board catches a highlight along each trace. No copper is drawn under the mask,
+        // so no copper wall can show beside the thinner mask over the laminate.
+        addMaskBevel(document, root, maskOnCopper, {
+          side,
+          half,
+          foot: maskThickness,
+          top: copperThickness + maskThickness,
+          elements,
+          material: materials.maskOverCopper[side],
+        });
         addSlab(document, root, `${side}-mask`, maskOnLaminate, ...span(0, maskThickness), materials.mask[side]);
         // Silkscreen is ink printed on the mask, so it follows the mask: one ink thickness above the mask over
         // copper and over laminate. Each slab starts at the mask top rather than inside the board, so the viewer's
         // slope-scaled depth bias, which pushes the board's faces back at grazing angles, has no buried silk wall to
         // reveal through the mask in front of it.
-        const silkOnCopper = own(silk.intersect(copper));
-        const silkOnLaminate = own(silk.subtract(copper));
+        const silkOnCopper = own(silk.intersect(raised));
+        const silkOnLaminate = own(silk.subtract(raised));
         addSlab(
           document,
           root,

@@ -192,6 +192,8 @@ export default defineConfig({
     'generic-body': 'src/engine/generic-body.ts',
     'kicad-footprint': 'src/engine/kicad-footprint.ts',
     alignment: 'src/engine/alignment.ts',
+    markings: 'src/engine/markings.ts',
+    'board-relief': 'src/engine/board-relief.ts',
   },
   outDir: 'dist/engine',
   format: 'esm',

@@ -5064,6 +5064,9 @@ importers:
       '@taucad/bundler-core':
         specifier: workspace:*
         version: link:../../packages/core/bundler
+      '@taucad/cache-core':
+        specifier: workspace:*
+        version: link:../../packages/core/cache
       '@taucad/chat':
         specifier: workspace:*
         version: link:../../libs/chat
@@ -6748,7 +6751,14 @@ importers:
         specifier: 'catalog:'
         version: 7.8.0
 
-  packages/core/cache: {}
+  packages/core/cache:
+    devDependencies:
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
 
   packages/core/dotnet-kernel:
     dependencies:
@@ -8174,6 +8184,9 @@ importers:
       '@taucad/runtime-testing':
         specifier: workspace:*
         version: link:../../runtime-testing
+      '@taucad/types':
+        specifier: workspace:*
+        version: link:../../../libs/types
 
   packages/plugins/zoo:
     dependencies:
@@ -8483,6 +8496,9 @@ importers:
       '@taucad/tscircuit':
         specifier: workspace:*
         version: link:../plugins/tscircuit
+      '@taucad/wgsl':
+        specifier: workspace:*
+        version: link:../plugins/wgsl
       '@taucad/workbench':
         specifier: workspace:*
         version: link:../workbench

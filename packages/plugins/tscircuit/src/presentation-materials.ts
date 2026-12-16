@@ -254,6 +254,11 @@ export type PartAppearance = {
   readonly lens?: LensAppearance;
   /** The LED's lens colour (sRGB), from its source component. */
   readonly ledColor?: Rgb;
+  /**
+   * An IC or transistor package with an authored body: the material at its top, when a mid grey, is moulded black
+   * epoxy, and its near-white materials (uncoloured terminals) are tin.
+   */
+  readonly moulded?: boolean;
   /** A through-hole resistor's colour code, painted onto the material that decodes to `body`. */
   readonly colorBands?: { readonly body: KicadColorName; readonly bands: readonly BandColor[] };
 };
@@ -280,6 +285,22 @@ const sourceColor = ([r, g, b]: readonly number[], source: ColorSource): Rgb =>
     ? [r ?? 0.7, g ?? 0.7, b ?? 0.7]
     : [linearToSrgb(r ?? 0.7), linearToSrgb(g ?? 0.7), linearToSrgb(b ?? 0.7)];
 
+/**
+ * An authored package's finish where it differs from {@link authoredFinish}: footprinter's QFN body is drawn in plain
+ * grey with uncoloured terminals, which read as grey plastic and white paint. Only neutral colours are recast: a mid
+ * grey at the body's top is moulded epoxy, near-white is tinned terminals.
+ */
+const mouldedFinish = ([r, g, b]: Rgb, top: boolean): ResolvedFinish | undefined => {
+  const luminance = (r + g + b) / 3;
+  if (Math.max(r, g, b) - Math.min(r, g, b) >= 0.08) {
+    return undefined;
+  }
+  if (top && luminance >= 0.25 && luminance < 0.55) {
+    return { finish: paletteFinishes['black body'], rule: 'moulded' };
+  }
+  return luminance >= 0.95 ? { finish: paletteFinishes['metal grey pins'], rule: 'tin' } : undefined;
+};
+
 /** The finish a material resolves to, and the rule that chose it (for audits and tests). @public */
 export type ResolvedFinish = { readonly finish: Finish; readonly rule: string };
 
@@ -289,8 +310,16 @@ export type ResolvedFinish = { readonly finish: Finish; readonly rule: string };
  *
  * @public
  */
-export const resolveFinish = (factor: readonly number[], appearance: PartAppearance): ResolvedFinish => {
+export const resolveFinish = (
+  factor: readonly number[],
+  appearance: PartAppearance,
+  { top = false }: { readonly top?: boolean } = {},
+): ResolvedFinish => {
   const color = sourceColor(factor, appearance.source);
+  const moulded = appearance.moulded && appearance.source !== 'kicad' ? mouldedFinish(color, top) : undefined;
+  if (moulded) {
+    return moulded;
+  }
   if (appearance.source !== 'kicad') {
     return { finish: authoredFinish(color), rule: 'authored' };
   }
@@ -674,6 +703,16 @@ export const applyPartAppearances = (
     // A part on the bottom layer hangs below the board (the converter's board sits about y = 0).
     const up: 1 | -1 = (members[0]?.getTranslation()[1] ?? 0) < 0 ? -1 : 1;
     const meshBounds = boundsOf(mesh.listPrimitives());
+    // The primitive reaching highest out of the board: a package's body.
+    let topPrimitive: Primitive | undefined;
+    let topReach = -Infinity;
+    for (const primitive of appearance.moulded ? mesh.listPrimitives() : []) {
+      const bounds = boundsOf([primitive]);
+      const reach = bounds ? (up > 0 ? bounds.max[1] : -bounds.min[1]) : -Infinity;
+      if (reach > topReach) {
+        [topPrimitive, topReach] = [primitive, reach];
+      }
+    }
     for (const primitive of mesh.listPrimitives()) {
       weldSmoothSeams(primitive);
     }
@@ -687,7 +726,7 @@ export const applyPartAppearances = (
         continue;
       }
       const factor = material.getBaseColorFactor();
-      const { finish, rule } = resolveFinish(factor, appearance);
+      const { finish, rule } = resolveFinish(factor, appearance, { top: primitive === topPrimitive });
       const bounds = boundsOf([primitive]);
       const thickness = bounds ? 0.5 * Math.min(...[0, 1, 2].map((axis) => bounds.max[axis]! - bounds.min[axis]!)) : 1;
       primitive.setMaterial(writer.write(material, finish, thickness));

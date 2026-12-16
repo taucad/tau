@@ -10,6 +10,8 @@ export {
   digestScene,
   sceneDigest,
 } from '#digest.js';
+export { actionDigestSchema, contentDigestSchema, sceneDigestSchema } from '#digest-kinds.js';
+export type { ActionDigest, ContentDigest, SceneDigest } from '#digest-kinds.js';
 export { CacheCorruptionError, CacheRequiredError } from '#errors.js';
 export { createMemoryActionStore, createMemoryContentStore } from '#memory-store.js';
 export type { MemoryStoreOptions } from '#memory-store.js';
@@ -31,7 +33,6 @@ export type {
   ContentStore,
 } from '#store.js';
 export type {
-  ActionDigest,
   CacheCodec,
   CachePolicy,
   CacheRetention,
@@ -43,7 +44,5 @@ export type {
   ComputePublicationOutcome,
   ComputePublicationTask,
   ComputeReuseService,
-  ContentDigest,
   EncodedContent,
-  SceneDigest,
 } from '#types.js';

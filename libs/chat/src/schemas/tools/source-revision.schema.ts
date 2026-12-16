@@ -10,19 +10,25 @@
  */
 
 import { z } from 'zod';
+import { sha256DigestFormat } from '@taucad/ids';
 import { rootedFilePathSchema } from '#schemas/rooted-path.schema.js';
 
-const contentDigestSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/u, 'Expected a lowercase sha256 content digest.');
-
-/** A file digest, or `'missing'` where no file exists at that path. @public */
-export const fileDigestSchema = z.union([contentDigestSchema, z.literal('missing')]);
+/**
+ * A file's revision in the tool contract: the content digest of its bytes (`sha256:` and 64 lowercase hex digits, the
+ * format `@taucad/cache-core`'s `contentDigestSchema` brands), or `'missing'` where no file exists at that path. The
+ * text is not branded here: the tool contract is plain JSON, and a host compares it with the runtime's branded digest
+ * as text.
+ *
+ * @public
+ */
+export const fileRevisionSchema = z.union([sha256DigestFormat({ noun: 'content digest' }), z.literal('missing')]);
 
 /** The source closure a kernel-backed result was computed from. @public */
 export const sourceRevisionSchema = z
   .object({
     entry: rootedFilePathSchema.describe('Entry file the kernel evaluated.'),
     files: z
-      .record(rootedFilePathSchema, fileDigestSchema)
+      .record(rootedFilePathSchema, fileRevisionSchema)
       .describe('Digest of every source file in the entry closure, including the entry itself.'),
   })
   .strict();
@@ -31,7 +37,7 @@ export const sourceRevisionSchema = z
 export const writeRevisionSchema = z
   .object({
     path: rootedFilePathSchema.describe('Path the write produced.'),
-    digest: fileDigestSchema.describe('Digest of the bytes written, or "missing" once deleted.'),
+    digest: fileRevisionSchema.describe('Digest of the bytes written, or "missing" once deleted.'),
   })
   .strict();
 

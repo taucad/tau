@@ -1,11 +1,6 @@
-import { actionDigest, contentDigest, sceneDigest } from '@taucad/cache-core';
+import { actionDigestSchema, contentDigestSchema, sceneDigestSchema } from '@taucad/cache-core';
 import { pythonArtifactSchema } from '@taucad/python-kernel-core';
 import { z } from 'zod';
-
-const digestSchema = z.string().regex(/^sha256:[\da-f]{64}$/u);
-const actionDigestSchema = digestSchema.transform((value) => actionDigest({ value }));
-const contentDigestSchema = digestSchema.transform((value) => contentDigest({ value }));
-const sceneDigestSchema = digestSchema.transform((value) => sceneDigest({ value }));
 
 const computeActionInputSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('content'), role: z.string().min(1), digest: contentDigestSchema }),

@@ -70,10 +70,10 @@ describe('the kernel routing surfaces', () => {
     expect(tauMcpKernelDigest).not.toMatch(/\bdefault\b/iu);
   });
 
-  it('should leave only Zoo out of the plugin and tau mcp profiles, in catalog order', () => {
+  it('should leave only Zoo and WGSL out of the plugin and tau mcp profiles, in catalog order', () => {
     const catalog = kernelConfigurations.map(({ id }) => id);
 
-    expect(pluginKernelProfile.available).toEqual(catalog.filter((id) => id !== 'zoo'));
+    expect(pluginKernelProfile.available).toEqual(catalog.filter((id) => id !== 'zoo' && id !== 'wgsl'));
     expect(tauMcpKernelProfile.available).toEqual(pluginKernelProfile.available);
     expect(pluginKernelProfile.withoutSkill).toEqual(['opencascadejs']);
   });

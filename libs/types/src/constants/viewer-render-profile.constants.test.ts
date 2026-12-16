@@ -179,10 +179,60 @@ describe('evaluateViewerStudioRadiance', () => {
     ).toThrow(RangeError);
   });
 
-  it('should ship a six-card softbox whose key is its brightest direction', () => {
+  it('should ship a seven-card softbox whose key is its brightest direction', () => {
     const { softbox } = viewerRenderProfile.lighting;
-    expect(softbox.cards).toHaveLength(6);
+    expect(softbox.cards).toHaveLength(7);
     // Brightest direction is the key card's centre.
-    expect(evaluateViewerStudioRadiance(softbox, [0.47, 0.574, 0.671])).toBeGreaterThan(30);
+    expect(evaluateViewerStudioRadiance(softbox, [0.47, 0.574, 0.671])).toBeGreaterThan(40);
+  });
+
+  /** A unit direction at an elevation above the horizon and an azimuth from the view axis (+Z) toward +X, in degrees. */
+  const at = (elevation: number, azimuth = 0): [number, number, number] => {
+    const up = (elevation * Math.PI) / 180;
+    const around = (azimuth * Math.PI) / 180;
+    return [Math.cos(up) * Math.sin(around), Math.sin(up), Math.cos(up) * Math.cos(around)];
+  };
+
+  it('should keep the sky that upward faces mirror darker than white, so rough metal tops read as metal', () => {
+    const { softbox } = viewerRenderProfile.lighting;
+    // Seen from 25° to 45° above, a top face mirrors the sky 50° to 90° up, behind the subject.
+    for (let elevation = 50; elevation <= 90; elevation += 5) {
+      expect(evaluateViewerStudioRadiance(softbox, at(elevation, 180))).toBeLessThanOrEqual(0.4);
+    }
+  });
+
+  it('should fill a board underside seen from below with a bounce under the subject', () => {
+    const { softbox } = viewerRenderProfile.lighting;
+    // A board seen from 35° to 55° below mirrors the floor 70° to 90° down, in front of it or behind it.
+    for (let elevation = -70; elevation >= -90; elevation -= 5) {
+      for (const azimuth of [0, 180]) {
+        expect(evaluateViewerStudioRadiance(softbox, at(elevation, azimuth))).toBeGreaterThan(2.5);
+      }
+    }
+  });
+
+  it('should keep the bounce out of what polished metal seen from above mirrors', () => {
+    const { softbox } = viewerRenderProfile.lighting;
+    // Seen from 30° above, a convex mirror's silhouette reflects 60° below the view axis; nothing it can mirror below
+    // the horizon may be brighter than the horizon, or a polished copper dome washes pale underneath.
+    for (let elevation = -60; elevation <= 0; elevation += 5) {
+      for (const azimuth of [-90, -45, 0, 45, 90, 180]) {
+        expect(evaluateViewerStudioRadiance(softbox, at(elevation, azimuth))).toBeLessThanOrEqual(
+          softbox.surround.horizon,
+        );
+      }
+    }
+  });
+
+  it('should keep every direction a flat board can mirror below the brightest the board mask reflected before', () => {
+    const { softbox } = viewerRenderProfile.lighting;
+    // An upright camera sees a flat board's normal in the plane of the view axis and view up, so its mirror
+    // direction stays in that plane. Before the dark sky its brightest point was the top card over a 1.2 zenith (3.7);
+    // holding it at 3.1 keeps the board mask's glare from returning.
+    for (let elevation = -90; elevation <= 90; elevation += 1) {
+      for (const azimuth of [0, 180]) {
+        expect(evaluateViewerStudioRadiance(softbox, at(elevation, azimuth))).toBeLessThanOrEqual(3.1);
+      }
+    }
   });
 });

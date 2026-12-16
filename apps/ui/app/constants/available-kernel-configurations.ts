@@ -4,13 +4,20 @@ import type { KernelRoutingProfile } from '@taucad/chat/prompts';
 import { picogkBrowserAssets } from '#runtime/picogk-browser-assets.js';
 import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 
+/** Catalog kernels the desktop runtime does not list: WGSL, until its Electron utility packages naga-wasm. */
+const absentFromDesktop: ReadonlySet<KernelId> = new Set<KernelId>(['wgsl']);
+
 /** Product offerings executable by the active runtime host. */
 export const availableKernelConfigurations = (): readonly KernelEntry[] => {
-  const advertised = new Set(desktopBridge()?.runtimeKernelIds ?? []);
+  const bridge = desktopBridge();
+  const advertised = new Set(bridge?.runtimeKernelIds ?? []);
   if (picogkBrowserAssets()) {
     advertised.add('picogk');
   }
   return kernelConfigurations.filter((configuration) => {
+    if (bridge !== undefined && absentFromDesktop.has(configuration.id)) {
+      return false;
+    }
     const required = 'requiresRuntimeKernelId' in configuration ? configuration.requiresRuntimeKernelId : undefined;
     return !required || advertised.has(required);
   });

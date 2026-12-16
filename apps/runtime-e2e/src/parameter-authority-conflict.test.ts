@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MessageChannel } from 'node:worker_threads';
+import { contentDigestSchema } from '@taucad/cache-core';
 import { NodeFsChannel, NodeFsProviderClient } from '@taucad/filesystem/backend';
 import { NodeFsAuthorityHost, serveNodeFsProvider, toNodeFsPort } from '@taucad/filesystem/backend/node';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
@@ -37,10 +38,9 @@ it('admits one writer across two actual Node transport clients and refreshes the
     return { channel, provider: new NodeFsProviderClient(channel, root) };
   });
   const target = { authority: 'node', root, entry: 'main.ts' };
-  type Digest = Parameters<typeof compileParameterManifest>[0]['dependency'];
-  const digest = `sha256:${'1'.repeat(64)}` as Digest;
+  const digest = contentDigestSchema.parse(`sha256:${'1'.repeat(64)}`);
   // The loader proves the manifest was compiled from the pinned source bytes.
-  const sourceDigest = `sha256:${createHash('sha256').update('source:1').digest('hex')}` as Digest;
+  const sourceDigest = contentDigestSchema.parse(`sha256:${createHash('sha256').update('source:1').digest('hex')}`);
   const manifest = await compileParameterManifest({
     declaration: {
       schema: {

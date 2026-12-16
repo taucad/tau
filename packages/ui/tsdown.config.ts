@@ -119,6 +119,8 @@ const baseConfig: UserConfig = {
     { from: 'src/styles/tokens.css.d.ts', to: `${outDir}/styles` },
     { from: 'src/styles/base.css', to: `${outDir}/styles` },
     { from: 'src/styles/base.css.d.ts', to: `${outDir}/styles` },
+    { from: 'src/styles/scroll-shadows.css', to: `${outDir}/styles` },
+    { from: 'src/styles/scroll-shadows.css.d.ts', to: `${outDir}/styles` },
   ],
   dts: true,
   hooks: {

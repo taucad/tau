@@ -65,17 +65,16 @@ export const dockviewStyleOverrides = cn(
   '[--dv-tabs-container-scrollbar-color:var(--border)]',
   '[--dv-scrollbar-background-color:var(--border)]',
   '[&_.dv-scrollbar-horizontal]:!h-[calc(var(--scrollbar-thickness)/2)]',
-  // ── Tab scroll shadows: horizontal fade preserving top/bottom borders ──
-  // Two mask layers composited with `add` (union):
-  //   Layer 1 – border strips: 1px top + 1px bottom always fully opaque
-  //   Layer 2 – horizontal scroll-fade gradient (animated via scroll-fade-x)
-  // The union ensures tab borders remain crisp at the fade edges.
+  // ── Tab scroll shadows ──
+  // The strip applies the shared `scroll-shadows-x` utility (`@taucad/ui/styles/scroll-shadows.css`), never a copy of
+  // its mask or animations: a restated copy drifted to a duration-less `animation` shorthand, which an engine whose
+  // initial duration is `0s` pins to its last keyframe, fading the leading tab of every overflowing strip at rest.
+  // `--scroll-fade-keep` unions the 1px top and bottom strips into the mask so the strip's border stays crisp under
+  // a faded edge.
+  '[&_.dv-tabs-container]:scroll-shadows-x',
   '[&_.dv-tabs-container]:[--scroll-fade-size:42px]',
   '[&_.dv-tabs-container]:[--scroll-fade-end:transparent]',
-  '[&_.dv-tabs-container]:[mask-image:linear-gradient(to_bottom,#000_1px,transparent_1px,transparent_calc(100%_-_1px),#000_calc(100%_-_1px)),linear-gradient(to_right,var(--scroll-fade-left),#000_var(--scroll-fade-size),#000_calc(100%_-_var(--scroll-fade-size)),var(--scroll-fade-right))]',
-  '[&_.dv-tabs-container]:[mask-composite:add]',
-  '[&_.dv-tabs-container]:[animation:scroll-fade-x_linear]',
-  '[&_.dv-tabs-container]:[animation-timeline:scroll(self_x)]',
+  '[&_.dv-tabs-container]:[--scroll-fade-keep:linear-gradient(to_bottom,#000_1px,transparent_1px,transparent_calc(100%_-_1px),#000_calc(100%_-_1px))]',
   // ── Floating panels ──
   '[--dv-floating-box-shadow:0_4px_12px_color-mix(in_oklch,var(--foreground),transparent_85%)]',
   '[--dv-icon-hover-background-color:var(--accent)]',

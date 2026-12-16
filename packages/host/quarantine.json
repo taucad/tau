@@ -2,19 +2,6 @@
   "$schema": "../../tools/vitest-ci/quarantine.schema.json",
   "entries": [
     {
-      "test": "src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename",
-      "variant": {
-        "os": "win32"
-      },
-      "owner": "rifont",
-      "issue": 357,
-      "tracker": "taucad/tau-brain",
-      "class": "unreproduced",
-      "created": "2026-12-02",
-      "expires": "2026-12-16",
-      "evidence": "2 flake events (retry 2) in its last 17 executions; runs 46776552699, 46855411631"
-    },
-    {
       "test": "src/runtime-child-supervisor.test.ts > native workers brokered for a runtime child (D37, North Star S2) > launches from a store reached through a symbolic link, and still refuses a closure whose real path leaves the store",
       "variant": {
         "os": "win32"
@@ -65,6 +52,19 @@
       "created": "2026-12-15",
       "expires": "2026-12-29",
       "evidence": "5 flake events (same-hash 1, retry 3, lineage 1) in its last 230 executions; runs 47675225658, 48265670641, 48698247140, 49078348428, 49395995947"
+    },
+    {
+      "test": "src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename",
+      "variant": {
+        "os": "win32"
+      },
+      "owner": "rifont",
+      "issue": 357,
+      "tracker": "taucad/tau-brain",
+      "class": "unreproduced",
+      "created": "2026-12-16",
+      "expires": "2026-12-30",
+      "evidence": "7 flake events (retry 7) in its last 230 executions; runs 47655479798, 47697264075, 48261599012, 48665841658, 48673760713, 49179217019, 49234858018"
     }
   ]
 }

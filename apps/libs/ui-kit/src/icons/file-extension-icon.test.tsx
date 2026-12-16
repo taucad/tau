@@ -63,6 +63,12 @@ describe('getIconIdForFilename', () => {
     expect(getIconIdForFilename('firmware/sketch.ino')).toBe('arduino');
   });
 
+  it('resolves WebGPU shader sources to the WGSL and WESL icons', () => {
+    expect(getIconIdForFilename('fields/plate.wgsl')).toBe('wgsl');
+    expect(getIconIdForFilename('PLATE.WGSL')).toBe('wgsl');
+    expect(getIconIdForFilename('lib/noise.wesl')).toBe('wesl');
+  });
+
   it('resolves a sliced print container as G-code, not as its last extension', () => {
     expect(getIconIdForFilename('exports/pyramid.gcode.3mf')).toBe('gcode');
     expect(getIconIdForFilename('PYRAMID.GCODE.3MF')).toBe('gcode');

@@ -27,7 +27,13 @@ const resolveDesktopRuntime = async (frame: NativeKernelsFrame = nativeKernelsFi
 
 describe('desktop runtime kernels', () => {
   it('should cover the product catalog, native kernels included', async () => {
-    assertKernelRosterCoverage({ runtime: await resolveDesktopRuntime(), catalog: kernelConfigurations });
+    assertKernelRosterCoverage({
+      runtime: await resolveDesktopRuntime(),
+      catalog: kernelConfigurations,
+      omitted: {
+        wgsl: 'field: the Electron utility does not package naga-wasm yet; the picker marks WGSL unavailable in this build',
+      },
+    });
   });
 
   it('should compose PicoVoxel after Manifold with its default wasm option', async () => {

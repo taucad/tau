@@ -1094,9 +1094,7 @@
     {
       "files": [
         "apps/libs/api-llm-gateway/src/providers/provider-gateway.ts",
-        "libs/chat/src/schemas/tools/arrange-workbench.tool.schema.ts",
         "libs/chat/src/schemas/tools/pose-model.tool.schema.ts",
-        "libs/chat/src/schemas/tools/source-revision.schema.ts",
         "packages/agent-plugin/app/lane-store.ts",
         "packages/agent-plugin/app/viewer-page.tsx"
       ],
@@ -1105,15 +1103,6 @@
     // Debt: branded-ids ID3
     {
       "files": ["packages/revisions/src/revision-log-order.ts"],
-      "rules": { "tau-lint/id-declaration": "warn" }
-    },
-    // Debt: branded-ids ID4
-    {
-      "files": [
-        "packages/core/cache/src/digest.ts",
-        "packages/core/cache/src/testing.ts",
-        "packages/core/cache/src/types.ts"
-      ],
       "rules": { "tau-lint/id-declaration": "warn" }
     },
     // Debt: branded-ids ID5
@@ -1126,11 +1115,6 @@
       ],
       "rules": { "tau-lint/id-declaration": "warn" }
     },
-    // Debt: branded-ids ID6
-    {
-      "files": ["packages/jobs/src/job-artifact-store.ts"],
-      "rules": { "tau-lint/id-declaration": "warn" }
-    },
     // Debt: branded-ids ID7
     {
       "files": ["apps/libs/api-billing/src/billing-payment-contract.ts", "apps/libs/billing/src/financial-wire.ts"],
@@ -1139,26 +1123,10 @@
     // Debt: branded-ids ID8
     {
       "files": [
-        "apps/runtime-e2e/src/parameter-authority-conflict.test.ts",
-        "packages/runtime/src/cache/compute-engine-conformance.test.ts",
-        "packages/runtime/src/cache/indexeddb-compute-engine.ts",
-        "packages/runtime/src/cache/kernel-compute-runtime.test.ts",
-        "packages/runtime/src/cache/project-compute-store.ts",
-        "packages/runtime/src/cache/sqlite-compute-engine.ts",
         "packages/runtime/src/client/runtime-document-client-core.ts",
         "packages/runtime/src/client/runtime-document.types.ts",
         "packages/runtime/src/framework/error-enrichment.ts",
-        "packages/runtime/src/framework/kernel-worker.ts",
-        "packages/runtime/src/host/node-machine-operations.ts",
-        "packages/runtime/src/host/node-machine-store.test.ts",
-        "packages/runtime/src/host/node-machine-store.ts",
-        "packages/runtime/src/host/node.test.ts",
-        "packages/runtime/src/jobs/job-contract.ts",
-        "packages/runtime/src/machines/machine-channel.ts",
-        "packages/runtime/src/machines/machine-directory.test.ts",
-        "packages/runtime/src/machines/machine-jobs.ts",
         "packages/runtime/src/machines/settings.ts",
-        "packages/runtime/src/types/runtime-wire-common.schemas.ts",
         "packages/runtime/src/types/runtime.types.ts"
       ],
       "rules": { "tau-lint/id-declaration": "warn" }
@@ -1208,12 +1176,7 @@
         "libs/types/src/types/publication.types.ts",
         "packages/host/src/mcp-viewer-export.ts",
         "packages/host/src/rtsps-still.test.ts",
-        "packages/parameters/src/manifest.ts",
         "packages/plugins/bambu/models/x1c/plate.ts",
-        "packages/plugins/build123d/src/build123d.kernel.test.ts",
-        "packages/plugins/build123d/src/build123d.protocol.ts",
-        "packages/plugins/smlibpy/src/smlibpy.kernel.test.ts",
-        "packages/plugins/smlibpy/src/smlibpy.protocol.ts",
         "packages/viewer/src/graphics/three/materials/line2.material.ts",
         "packages/viewer/src/utils/object.ts"
       ],

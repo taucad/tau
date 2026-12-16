@@ -14,7 +14,6 @@
     "apps/libs/api-hosts": "ID1",
     "apps/libs/api-llm-gateway": "ID2",
     "apps/libs/api-object-storage": "ID1",
-    "apps/libs/api-observability": "ID9",
     "apps/libs/api-projects": "ID1",
     "apps/libs/api-redis": "ID9",
     "apps/libs/api-testing": "ID9",
@@ -124,7 +123,6 @@
       "branded-id-signature:ownerId": 37,
       "branded-id-signature:projectId": 17,
       "branded-id-signature:repositoryId": 2,
-      "branded-id-signature:requestId": 4,
       "branded-id-signature:runnerId": 5,
       "branded-id-signature:sessionId": 4,
       "branded-id-signature:signInId": 2,
@@ -379,9 +377,6 @@
       "branded-id-signature:ownerId": 2,
       "branded-id-signature:ownerIds": 2,
       "branded-id-signature:uploadId": 8
-    },
-    "apps/libs/api-observability": {
-      "branded-id-signature:requestId": 1
     },
     "apps/libs/api-projects": {
       "branded-id-field:id": 1,

@@ -2742,6 +2742,9 @@ importers:
       '@taucad/file-links':
         specifier: workspace:*
         version: link:../../../libs/file-links
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/telemetry':
         specifier: workspace:*
         version: link:../../../libs/telemetry

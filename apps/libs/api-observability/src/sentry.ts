@@ -13,6 +13,7 @@ import { randomBytes } from 'node:crypto';
 import process from 'node:process';
 import * as Sentry from '@sentry/node';
 import type { ErrorEvent, EventHint } from '@sentry/node';
+import type { HttpRequestId } from '@taucad/api-core/http-request-id';
 
 /**
  * An error a test harness raises on purpose, such as the staging observability harness's failure route. It reports
@@ -142,10 +143,10 @@ export const traceContextFromHeader = (
  * scope was forked, which is how a readiness warning's fields once reached an unrelated exception (TAU-API-6).
  *
  * @param error - The thrown value.
- * @param requestId - The `req_…` id, so an event joins the `[ERR]` log line and the error body's `requestId`.
+ * @param requestId - The request id, so an event joins the `[ERR]` log line and the error body's `requestId`.
  * @param sentryTrace - The request's `sentry-trace` header, so the error joins the browser trace that caused it.
  */
-export const reportServerError = (error: unknown, requestId?: string, sentryTrace?: string | string[]): void => {
+export const reportServerError = (error: unknown, requestId?: HttpRequestId, sentryTrace?: string | string[]): void => {
   if (!Sentry.isInitialized()) {
     return;
   }

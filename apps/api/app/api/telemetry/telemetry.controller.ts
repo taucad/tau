@@ -10,6 +10,7 @@ import {
 } from '@taucad/telemetry';
 import type { AgentTurnContext, ClientMetricEntry, IngestReceipt, TelemetryPolicyAnswer } from '@taucad/telemetry';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { readHttpRequestId } from '@taucad/api-core/http-request-id';
 import { AuthGuard, OptionalAuth, OptionalUser, PublicAuth } from '@taucad/api-auth';
 import { MetricsService } from '@taucad/api-observability/metrics';
 import { IngestPayloadDto } from '#api/telemetry/telemetry.dto.js';
@@ -90,7 +91,7 @@ export class TelemetryController {
       entries: runtime,
       principal: userId,
       ip: request.ip,
-      requestId: request.id,
+      requestId: readHttpRequestId(request.id),
       bodyBytes: Number.isFinite(declared) ? declared : Buffer.byteLength(JSON.stringify(body)),
       now: new Date(),
     });

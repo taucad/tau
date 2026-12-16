@@ -15,6 +15,7 @@ describe('package exports', () => {
       './constants/cors': './src/constants/cors.constant.ts',
       './constants/http-body': './src/constants/http-body.constant.ts',
       './constants/http-header': './src/constants/http-header.constant.ts',
+      './http-request-id': './src/http-request-id.ts',
       './utils/base62': './src/utils/base62.ts',
       './utils/cors': './src/utils/cors.utils.ts',
       './utils/diff': './src/utils/diff.utils.ts',

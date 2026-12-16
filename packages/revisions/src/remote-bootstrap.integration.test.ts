@@ -13,6 +13,8 @@ import { startGitHttpBackend } from '#test/git-http-backend.js';
 import { generatedGitattributesContent, generatedIgnoreContent } from '#workspace-config.js';
 import { recordedBy } from '#test/identity.js';
 
+const githubRepository99 = githubRepositoryIdSchema.parse('99');
+
 const author = { name: 'Tau', email: 'noreply@tau.new' };
 const provenance = {
   source: 'import',
@@ -81,7 +83,7 @@ describe('bootstrapRemoteRevisionStore', () => {
           name: 'origin',
           url: fixture.url,
           provider: 'github',
-          repositoryId: githubRepositoryIdSchema.parse('99'),
+          repositoryId: githubRepository99,
         },
         sourceRef: 'refs/heads/main',
         sourceHead,
@@ -113,7 +115,7 @@ describe('bootstrapRemoteRevisionStore', () => {
       expect(importedRevision?.parents).toEqual([sourceHead]);
       expect(await destination.readHead()).toEqual({ branch: 'main', head: result.head });
       expect(await destination.listRemotes()).toEqual([
-        expect.objectContaining({ provider: 'github', repositoryId: githubRepositoryIdSchema.parse('99') }),
+        expect.objectContaining({ provider: 'github', repositoryId: githubRepository99 }),
       ]);
 
       const unchanged = createIsomorphicGitRevisionPort({

@@ -90,6 +90,9 @@ import type {
 } from '#remote.machine.js';
 import { exampleProjectId } from '#test/example-ids.js';
 
+const githubRepository12 = githubRepositoryIdSchema.parse('12');
+const githubRepository99 = githubRepositoryIdSchema.parse('99');
+
 const tauRemote: RemoteRecord = { name: 'tau', url: 'https://api.tau.new/v1/git/p1.git', kind: 'tau' };
 
 /**
@@ -1212,14 +1215,14 @@ describe('remoteMachine', () => {
       url: 'https://github.com/o/design.git',
       kind: 'git',
       provider: 'github',
-      repositoryId: githubRepositoryIdSchema.parse('12'),
+      repositoryId: githubRepository12,
     };
     const replacement = {
       type: 'connect',
       kind: 'git',
       url: 'https://github.com/o/r.git',
       provider: 'github',
-      repositoryId: githubRepositoryIdSchema.parse('99'),
+      repositoryId: githubRepository99,
     } as const;
 
     /* Every write and removal the machine asks for, so "nothing was replaced" is an observation. */
@@ -1277,7 +1280,7 @@ describe('remoteMachine', () => {
           kind: 'git',
           url: replacement.url,
           provider: 'github',
-          repositoryId: githubRepositoryIdSchema.parse('99'),
+          repositoryId: githubRepository99,
         },
       ]);
       expect(writes).toStrictEqual([]);
@@ -1345,7 +1348,7 @@ describe('remoteMachine', () => {
           kind: 'git',
           url: replacement.url,
           provider: 'github',
-          repositoryId: githubRepositoryIdSchema.parse('99'),
+          repositoryId: githubRepository99,
         },
       ]);
       expect(actor.getSnapshot().matches('connected')).toBe(true);
@@ -1420,7 +1423,7 @@ describe('remoteMachine', () => {
         kind: 'git',
         url: githubRemote.url,
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('12'),
+        repositoryId: githubRepository12,
       });
       await settle();
       expect(actor.getSnapshot().matches('reconnectRequired')).toBe(true);
@@ -1458,7 +1461,7 @@ describe('remoteMachine', () => {
         kind: 'git',
         url: githubRemote.url,
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('12'),
+        repositoryId: githubRepository12,
         fetchOnly: true,
       });
       await settle();

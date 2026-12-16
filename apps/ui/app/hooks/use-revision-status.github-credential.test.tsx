@@ -33,6 +33,9 @@ import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import type { WorkerRevisionCommand } from '@taucad/revisions-ui/types/revision-worker-protocol';
 
+const githubRepository42 = githubRepositoryIdSchema.parse('42');
+const githubRepository99 = githubRepositoryIdSchema.parse('99');
+
 const projectId = routeKeyFixture('alpha');
 const connectionId = githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001');
 const repositoryUrl = 'https://github.com/o/r.git';
@@ -159,7 +162,7 @@ const githubRemote = {
   kind: 'git',
   url: repositoryUrl,
   provider: 'github',
-  repositoryId: githubRepositoryIdSchema.parse('99'),
+  repositoryId: githubRepository99,
 } as const satisfies Partial<RemoteFacet>;
 
 beforeEach(() => {
@@ -691,7 +694,7 @@ describe('connecting a remote', () => {
     await commands?.connectRemote('git', repositoryUrl, {
       authorization: basic('picked'),
       provider: 'github',
-      repositoryId: githubRepositoryIdSchema.parse('99'),
+      repositoryId: githubRepository99,
       connectionId,
       generation: 3,
       expiresAt,
@@ -713,7 +716,7 @@ describe('connecting a remote', () => {
     await commands?.connectRemote('git', repositoryUrl, {
       authorization: basic('picked'),
       provider: 'github',
-      repositoryId: githubRepositoryIdSchema.parse('99'),
+      repositoryId: githubRepository99,
       connectionId,
       generation: 3,
       expiresAt: expiringIn(eightHours),
@@ -726,7 +729,7 @@ describe('connecting a remote', () => {
         kind: 'git',
         url: repositoryUrl,
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('99'),
+        repositoryId: githubRepository99,
         fetchOnly: true,
       },
     ]);
@@ -743,7 +746,7 @@ describe('connecting a remote', () => {
     await commands?.connectRemote('git', repositoryUrl, {
       authorization: basic('picked'),
       provider: 'github',
-      repositoryId: githubRepositoryIdSchema.parse('99'),
+      repositoryId: githubRepository99,
       connectionId,
       generation: 3,
       expiresAt: expiringIn(eightHours),
@@ -786,7 +789,7 @@ describe('replacing a backup with another remote (R2)', () => {
   const picked = {
     authorization: basic('picked'),
     provider: 'github',
-    repositoryId: githubRepositoryIdSchema.parse('42'),
+    repositoryId: githubRepository42,
     connectionId,
     generation: 3,
     expiresAt: expiringIn(eightHours),
@@ -874,7 +877,7 @@ describe('replacing a backup with another remote (R2)', () => {
       kind: 'git',
       url: pickedUrl,
       provider: 'github',
-      repositoryId: githubRepositoryIdSchema.parse('42'),
+      repositoryId: githubRepository42,
       phase: 'connected',
     });
 

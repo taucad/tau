@@ -27,6 +27,8 @@ import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
 import { exampleCheckoutId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
+const githubRepository22 = githubRepositoryIdSchema.parse('22');
+
 const projectId = projectIdSchema.parse('proj_W4ProjectAAAAAAAAAAAA');
 const workingCopyId = workingCopyIdSchema.parse('wc_W4CopyAAAAAAAAAAAAAAA');
 const sourceDevice = '00000000-0000-4000-8000-0000000000aa';
@@ -340,7 +342,7 @@ describe('a working copy beside its project', () => {
       name: 'github-22',
       url: 'https://github.com/o/r.git',
       provider: 'github',
-      repositoryId: githubRepositoryIdSchema.parse('22'),
+      repositoryId: githubRepository22,
     });
     /* The copy opens as its actors start: what it finds is what the folder held. */
     const { port, actors } = open(copy, { cloudHeld: detected });
@@ -710,7 +712,7 @@ describe('a working copy beside its project', () => {
       name: 'github-22',
       url: 'https://github.com/o/r.git',
       provider: 'github',
-      repositoryId: githubRepositoryIdSchema.parse('22'),
+      repositoryId: githubRepository22,
     });
 
     const later = open(copy);

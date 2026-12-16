@@ -22,6 +22,8 @@ import { startGitHttpBackend } from '#test/git-http-backend.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { shellQuote, shellWord, writeShellExecutable } from '#test/script-executable.js';
 
+const githubRepository99 = githubRepositoryIdSchema.parse('99');
+
 const author = { name: 'Tau', email: 'tau@example.com' };
 
 type HelperFixture = Readonly<{
@@ -157,7 +159,7 @@ describe.runIf(gitToolchainOnPath)('native git credential helper exclusivity (ru
         name: 'origin',
         url: fixture.url,
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('99'),
+        repositoryId: githubRepository99,
       });
       await expect(port.listRemoteRefs('origin')).rejects.toMatchObject({ code: 'REMOTE_REAUTHORIZATION_REQUIRED' });
       expect(await fixture.helperCalls()).toEqual([]);
@@ -216,7 +218,7 @@ describe.runIf(gitToolchainOnPath)('native git credential helper exclusivity (ru
         name: 'origin',
         url: fixture.url,
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('99'),
+        repositoryId: githubRepository99,
       });
       await expect(port.listRemoteRefs('origin')).resolves.toEqual([]);
       execFileSync('git', ['commit', '--allow-empty', '-m', 'Local revision'], { cwd: fixture.repositoryPath });

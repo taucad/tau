@@ -22,6 +22,9 @@ import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 
+const githubConnection1 = githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001');
+const githubRepository99 = githubRepositoryIdSchema.parse('99');
+
 /* A funded deployment with the Cloud chunk loaded (adaptive app deployment mode W12). */
 vi.mock('#cloud/use-deployment-mode.js', async () => {
   const fixture = await import('#cloud/funded-cloud.fixture.js');
@@ -376,7 +379,7 @@ describe('RevisionSyncRegion', () => {
       expect(connect).toHaveBeenCalledWith(
         'git',
         'https://github.com/o/r.git',
-        expect.objectContaining({ provider: 'github', repositoryId: githubRepositoryIdSchema.parse('99') }),
+        expect.objectContaining({ provider: 'github', repositoryId: githubRepository99 }),
       );
     });
   });
@@ -475,7 +478,7 @@ describe('RevisionSyncRegion', () => {
     expect(connect).toHaveBeenLastCalledWith(
       'git',
       'https://github.com/o/r.git',
-      expect.objectContaining({ provider: 'github', repositoryId: githubRepositoryIdSchema.parse('99') }),
+      expect.objectContaining({ provider: 'github', repositoryId: githubRepository99 }),
     );
 
     show({
@@ -676,8 +679,8 @@ describe('RevisionSyncRegion', () => {
     expect(options).toEqual({
       authorization: options?.authorization,
       provider: 'github',
-      repositoryId: githubRepositoryIdSchema.parse('99'),
-      connectionId: githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001'),
+      repositoryId: githubRepository99,
+      connectionId: githubConnection1,
       generation: 3,
       expiresAt: '2026-09-14T00:00:00Z',
       fetchOnly: false,
@@ -697,7 +700,7 @@ describe('RevisionSyncRegion', () => {
         phase: 'reconnectRequired',
         url: 'https://github.com/o/r.git',
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('99'),
+        repositoryId: githubRepository99,
         error: 'Your GitHub connection needs to be renewed.',
       }),
     );
@@ -720,7 +723,7 @@ describe('RevisionSyncRegion', () => {
         phase: 'reconnectRequired',
         url: 'https://github.com/o/r.git',
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('99'),
+        repositoryId: githubRepository99,
         error: 'GitHub didn’t accept Tau’s saved sign-in. Connect GitHub again in Tau.',
       }),
     );
@@ -738,7 +741,7 @@ describe('RevisionSyncRegion', () => {
         'https://github.com/o/r.git',
         expect.objectContaining({
           provider: 'github',
-          repositoryId: githubRepositoryIdSchema.parse('99'),
+          repositoryId: githubRepository99,
           generation: 3,
           expiresAt: '2026-09-14T00:00:00Z',
           authorization: expect.stringMatching(/^Basic /u) as unknown as string,
@@ -760,7 +763,7 @@ describe('RevisionSyncRegion', () => {
         phase: 'connected',
         url: 'https://github.com/o/r.git',
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('99'),
+        repositoryId: githubRepository99,
       }),
       syncFacet({
         state: 'failed',
@@ -779,7 +782,7 @@ describe('RevisionSyncRegion', () => {
       expect(region.connect).toHaveBeenCalledWith(
         'git',
         'https://github.com/o/r.git',
-        expect.objectContaining({ provider: 'github', repositoryId: githubRepositoryIdSchema.parse('99') }),
+        expect.objectContaining({ provider: 'github', repositoryId: githubRepository99 }),
       );
     });
   });
@@ -803,7 +806,7 @@ describe('RevisionSyncRegion', () => {
         phase: 'reconnectRequired',
         url: 'https://github.com/o/r.git',
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('99'),
+        repositoryId: githubRepository99,
         error: 'GitHub didn’t accept Tau’s saved sign-in. Connect GitHub again in Tau.',
       }),
     );
@@ -814,7 +817,7 @@ describe('RevisionSyncRegion', () => {
       expect(region.connect).toHaveBeenCalledWith(
         'git',
         'https://github.com/o/r.git',
-        expect.objectContaining({ provider: 'github', repositoryId: githubRepositoryIdSchema.parse('99') }),
+        expect.objectContaining({ provider: 'github', repositoryId: githubRepository99 }),
       );
     });
     expect(githubRepository).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000001', 99);
@@ -828,7 +831,7 @@ describe('RevisionSyncRegion', () => {
         phase: 'connected',
         url: 'https://github.com/o/r.git',
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('99'),
+        repositoryId: githubRepository99,
       }),
       syncFacet({
         state: 'failed',
@@ -860,7 +863,7 @@ describe('RevisionSyncRegion', () => {
         phase: 'connected',
         url: 'https://github.com/o/r.git',
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('99'),
+        repositoryId: githubRepository99,
       }),
       syncFacet({
         state: 'failed',
@@ -893,7 +896,7 @@ describe('RevisionSyncRegion', () => {
         phase: 'connected',
         url: 'https://github.com/o/r.git',
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('99'),
+        repositoryId: githubRepository99,
         fetchOnly: true,
       }),
     );
@@ -907,7 +910,7 @@ describe('RevisionSyncRegion', () => {
         'https://github.com/o/r.git',
         expect.objectContaining({
           provider: 'github',
-          repositoryId: githubRepositoryIdSchema.parse('99'),
+          repositoryId: githubRepository99,
           fetchOnly: false,
         }),
       );
@@ -1127,13 +1130,13 @@ describe('RevisionSyncRegion', () => {
  * (C5/N4).
  */
 describe('RevisionSyncRegion with a moved GitHub repository (D11)', () => {
-  const connectionId = githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001');
+  const connectionId = githubConnection1;
   const bound = facet({
     kind: 'git',
     phase: 'connected',
     url: 'https://github.com/o/r.git',
     provider: 'github',
-    repositoryId: githubRepositoryIdSchema.parse('99'),
+    repositoryId: githubRepository99,
   });
   const refused = syncFacet({
     state: 'failed',
@@ -1189,7 +1192,7 @@ describe('RevisionSyncRegion with a moved GitHub repository (D11)', () => {
       expect(region.connect).toHaveBeenCalledWith('git', 'https://github.com/octo/renamed.git', {
         authorization: expect.stringMatching(/^Basic /u) as unknown as string,
         provider: 'github',
-        repositoryId: githubRepositoryIdSchema.parse('99'),
+        repositoryId: githubRepository99,
         connectionId,
         generation: 3,
         expiresAt: '2026-09-14T00:00:00Z',

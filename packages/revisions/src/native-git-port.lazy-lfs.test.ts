@@ -36,6 +36,8 @@ import { writeNodeExecutable } from '#test/script-executable.js';
 import { exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
 
+const githubRepository7 = githubRepositoryIdSchema.parse('7');
+
 /* Tau's block, so a cut adds a line for each file over the threshold (D16). */
 const tauAttributes = [generatedGitattributesPath, generatedGitattributesContent(undefined)] as const;
 
@@ -110,7 +112,7 @@ const fetchedProject = async (
     name: 'mirror',
     url: mirror.url,
     provider: 'github',
-    repositoryId: githubRepositoryIdSchema.parse('7'),
+    repositoryId: githubRepository7,
   });
   await clone.fetch({ remote: 'tau', refs: ['refs/heads/main'] });
   const { pointer } = lfsPointerFor(bytes);
@@ -199,7 +201,7 @@ process.exit(result.status ?? 1);
       name: 'mirror',
       url: mirror.url.replace('/mirror.git', '/hidden.git'),
       provider: 'github',
-      repositoryId: githubRepositoryIdSchema.parse('7'),
+      repositoryId: githubRepository7,
     });
     await expect(clone.readTree(head)).rejects.toMatchObject({ code: 'REMOTE_REAUTHORIZATION_REQUIRED' });
   }, 120_000);
@@ -332,7 +334,7 @@ process.exit(result.status ?? 1);
       name: 'mirror',
       url: 'http://127.0.0.1:9/mirror.git',
       provider: 'github',
-      repositoryId: githubRepositoryIdSchema.parse('7'),
+      repositoryId: githubRepository7,
     });
     const linked = await clone.addCheckout!({ branch: revisionBranchName('side') });
     const placeholder = await readFile(join(linked.root, 'large.bin'));
@@ -344,7 +346,7 @@ process.exit(result.status ?? 1);
       name: 'mirror',
       url: mirror.url,
       provider: 'github',
-      repositoryId: githubRepositoryIdSchema.parse('7'),
+      repositoryId: githubRepository7,
     });
     const read = async (path: string): Promise<Uint8Array<ArrayBuffer>> =>
       new Uint8Array(await readFile(join(linked.root, path)));

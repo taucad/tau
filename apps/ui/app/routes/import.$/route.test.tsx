@@ -17,6 +17,8 @@ import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding
 import type * as LinkedImportModule from '#lib/github-linked-import.js';
 import type * as ReactRouterModule from 'react-router';
 
+const githubConnection1 = githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001');
+
 type GitHubApiClient = ReturnType<typeof getGitHubClient>;
 
 const existingProjectId = 'proj_existing0000000000000';
@@ -244,7 +246,7 @@ describe('ImportRoute GitHub card', () => {
   it('should offer to open a repository that is already a project instead of importing it again', async () => {
     slugs.byId.set(existingProjectId, { workspaceSlug: 'home', projectSlug: 'part' });
     githubProjectBinding.set(existingProjectId, {
-      connectionId: githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001'),
+      connectionId: githubConnection1,
       repositoryId: selection.repository.id,
       repositoryUrl: selection.repository.cloneUrl,
       generation: 1,
@@ -266,12 +268,12 @@ describe('ImportRoute GitHub card', () => {
       ...selection,
       connection: {
         ...selection.connection,
-        id: githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001'),
+        id: githubConnection1,
       },
     };
     /* A row whose key is minted: its binding is that working copy's, never its project id's. */
     githubProjectBinding.set(copyKey, {
-      connectionId: githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001'),
+      connectionId: githubConnection1,
       repositoryId: selection.repository.id,
       repositoryUrl: selection.repository.cloneUrl,
       generation: 1,
@@ -707,7 +709,7 @@ describe('ImportRoute GitHub card', () => {
       manifest: legacyBytes,
       connection: {
         ...selection.connection,
-        id: githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001'),
+        id: githubConnection1,
       },
     };
     linkedImport.prepare.mockResolvedValueOnce({ request: linkedRequest, generation: 1 });
@@ -736,7 +738,7 @@ describe('ImportRoute GitHub card', () => {
       ...selection,
       connection: {
         ...selection.connection,
-        id: githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001'),
+        id: githubConnection1,
       },
     };
     linkedImport.prepare.mockResolvedValueOnce({ request: linkedRequest, generation: 1 });
@@ -766,7 +768,7 @@ describe('ImportRoute GitHub card', () => {
       ...selection,
       connection: {
         ...selection.connection,
-        id: githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001'),
+        id: githubConnection1,
       },
     };
     linkedImport.prepare.mockResolvedValueOnce({ request: linkedRequest, generation: 1 });
@@ -902,7 +904,7 @@ describe('ImportRoute GitHub card', () => {
       manifest: authored,
       connection: {
         ...selection.connection,
-        id: githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001'),
+        id: githubConnection1,
       },
     };
     linkedImport.prepare.mockResolvedValueOnce({ request: linkedRequest, generation: 1 });
@@ -934,7 +936,7 @@ describe('ImportRoute GitHub card', () => {
       manifest: respelled(),
       connection: {
         ...selection.connection,
-        id: githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001'),
+        id: githubConnection1,
       },
     };
     linkedImport.prepare.mockResolvedValueOnce({ request: linkedRequest, generation: 1 });

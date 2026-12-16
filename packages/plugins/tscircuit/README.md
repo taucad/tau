@@ -116,8 +116,10 @@ mechanical kernels do: it draws feature edges on the part bodies and the board o
 copper, mask or silkscreen. Its `markings` option (on by default) draws each IC's, module's and diode's
 `manufacturerPartNumber` on its model's flat top face, on one or two lines, shrunk to fit down to a 0.2 mm cap height;
 when the whole number does not fit, its longest leading part that ends before a `-`, `/` or space, or at a change
-between letters and digits after four characters, and fits (`AP2112K-3.3TRG1` can become `AP2112K`). A pin-1 dot goes on
-bodies whose model does not mark pin 1, except diodes, whose text keeps off their cathode band; reference designators
+between letters and digits after four characters, and fits (`AP2112K-3.3TRG1` can become `AP2112K`). Text with a character the stroke font
+cannot draw is not marked, and a model that prints its own text on its top (as EasyEDA models do) gets no second
+marking. A pin-1 dot goes on bodies whose model is generated (KiCad-library and STEP models are
+taken to mark pin 1 themselves), except diodes, whose text keeps off their cathode band; reference designators
 are never drawn on bodies.
 
 Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, or your own host. See

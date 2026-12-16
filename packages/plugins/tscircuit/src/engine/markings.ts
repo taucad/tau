@@ -70,6 +70,10 @@ const unmarkedLibrary = /^(?:Connector|Button_Switch|TerminalBlock|Jumper)/u;
 const upwardCosine = 0.996;
 /** Millimetres: faces within this of the highest upward face are the top face. */
 const topTolerance = 0.01;
+/** Millimetres: marks a model prints or engraves on its top face stand this close to the face (above or below). */
+const markDepth = 0.1;
+/** Separate marks in another finish on a top face that make it printed text (a logo, a part number), not a dot. */
+const printedMarks = 3;
 /** The share of its spanned rectangle a top face must fill for text placed in the rectangle to lie on it. */
 const minFill = 0.85;
 /** Faces whose sides differ by more than this ratio are elongated, and text runs along the long side. */
@@ -119,6 +123,22 @@ const numberOf = (element: Element | undefined, key: string): number | undefined
 // Stroke font
 // =============================================================================
 
+/** The least and greatest of some numbers, by a loop: a dense model's vertices overflow a spread argument list. */
+const extent = (values: Iterable<number>): Vec2 => {
+  let [low, high] = [Infinity, -Infinity];
+  for (const value of values) {
+    low = Math.min(low, value);
+    high = Math.max(high, value);
+  }
+  return [low, high];
+};
+
+/** Whether the stroke font draws every character of a text (spaces aside), so no character is silently left out. */
+export const hasGlyphs = (text: string): boolean =>
+  [...text].every(
+    (char) => char === ' ' || lineAlphabet[char] !== undefined || lineAlphabet[char.toUpperCase()] !== undefined,
+  );
+
 const glyphMetrics = (() => {
   let width = 0;
   for (const segments of Object.values(lineAlphabet)) {
@@ -128,8 +148,8 @@ const glyphMetrics = (() => {
   }
   const capital = lineAlphabet['H'] ?? [];
   const ys = capital.flatMap((segment) => [segment.y1, segment.y2]);
-  const baseline = Math.min(...ys);
-  return { width, baseline, cap: Math.max(...ys) - baseline };
+  const [baseline, top] = extent(ys);
+  return { width, baseline, cap: top - baseline };
 })();
 
 /** A text block at cap height 1: its stroke segments about the block's centre, and its inked width and height. */
@@ -164,15 +184,16 @@ const layoutBlock = (lines: readonly string[]): TextBlock => {
   if (raw.length === 0) {
     return { lines, segments: [], width: 0, height: 0 };
   }
-  const [cx, cy] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  const [[minX, maxX], [minY, maxY]] = [extent(xs), extent(ys)];
+  const [cx, cy] = [(minX + maxX) / 2, (minY + maxY) / 2];
   return {
     lines,
     segments: raw.map(([a, b]) => [
       [a[0] - cx, a[1] - cy],
       [b[0] - cx, b[1] - cy],
     ]),
-    width: Math.max(...xs) - Math.min(...xs) + strokeRatio,
-    height: Math.max(...ys) - Math.min(...ys) + strokeRatio,
+    width: maxX - minX + strokeRatio,
+    height: maxY - minY + strokeRatio,
   };
 };
 
@@ -354,6 +375,8 @@ export type TopFace = {
   readonly area: number;
   readonly ink: Ink;
   readonly clear: Rect;
+  /** Whether the model prints its own text on the face: several separate marks in another finish. */
+  readonly printed: boolean;
 };
 
 /** The share of the face's other side a region in another finish must span to count as a band across it. */
@@ -385,8 +408,9 @@ const clearOfBands = (
   let [minU, maxU, minV, maxV] = [-rect.halfU, rect.halfU, -rect.halfV, rect.halfV];
   /** The clear range along one axis: up to a band across the other, on one side of the centre. */
   const cut = (along: readonly number[], across: readonly number[], [half, halfAcross]: Vec2): [number, number] => {
-    const [low, high] = [Math.min(...along), Math.max(...along)];
-    if (Math.max(...across) - Math.min(...across) < bandSpan * 2 * halfAcross) {
+    const [low, high] = extent(along);
+    const [acrossLow, acrossHigh] = extent(across);
+    if (acrossHigh - acrossLow < bandSpan * 2 * halfAcross) {
       return [-half, half];
     }
     if (low > 0) {
@@ -418,6 +442,37 @@ const materialInk = (material: Material | undefined): Ink => {
   const [r = 0, g = 0, b = 0] = material.getBaseColorFactor();
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   return material.getMetallicFactor() >= 0.5 || luminance >= lightTop ? 'dark' : 'light';
+};
+
+/**
+ * How many separate marks some faces make: groups of faces joined by shared corners (to 1 µm), each a glyph, a logo
+ * piece or a dot.
+ * @param corners - Each face's corners.
+ * @returns The count of groups.
+ */
+const separateMarks = (corners: ReadonlyArray<ReadonlyArray<readonly [number, number, number]>>): number => {
+  const parent = corners.map((_, index) => index);
+  const find = (index: number): number => {
+    let root = index;
+    while (parent[root] !== root) {
+      root = parent[root]!;
+    }
+    parent[index] = root;
+    return root;
+  };
+  const byCorner = new Map<string, number>();
+  for (const [face, points] of corners.entries()) {
+    for (const [x, y] of points) {
+      const key = `${Math.round(x * 1e3)},${Math.round(y * 1e3)}`;
+      const other = byCorner.get(key);
+      if (other === undefined) {
+        byCorner.set(key, face);
+      } else {
+        parent[find(face)] = find(other);
+      }
+    }
+  }
+  return new Set(corners.map((_, index) => find(index))).size;
 };
 
 /**
@@ -486,15 +541,30 @@ export const topFaceOf = (mesh: ModelMesh, up: 1 | -1): TopFace | NoTopFace => {
     return 'not-flat';
   }
   const inkArea = { light: 0, dark: 0 };
+  const byMaterial = new Map<Material | undefined, number>();
   for (const face of top) {
     inkArea[materialInk(materials[face.triangle])] += face.area;
+    byMaterial.set(materials[face.triangle], (byMaterial.get(materials[face.triangle]) ?? 0) + face.area);
   }
+  const main = [...byMaterial.entries()].toSorted((a, b) => b[1] - a[1])[0]?.[0];
+  // A model's own marks: faces in another finish on the face, printed on it or engraved a little into it.
+  const marks = faces.filter((face) => {
+    if (face.height < highest - markDepth || materials[face.triangle] === main) {
+      return false;
+    }
+    const [cx, cy] = [0, 1].map(
+      (axis) => (face.corners[0]![axis]! + face.corners[1]![axis]! + face.corners[2]![axis]!) / 3,
+    );
+    const offset: Vec2 = [cx! - rect.centre[0], cy! - rect.centre[1]];
+    return Math.abs(dot2(offset, rect.u)) <= rect.halfU && Math.abs(dot2(offset, rect.v)) <= rect.halfV;
+  });
   return {
     height: highest * up,
     rect,
     area,
     ink: inkArea.dark > inkArea.light ? 'dark' : 'light',
     clear: clearOfBands(rect, top, materials),
+    printed: separateMarks(marks.map((face) => face.corners)) >= printedMarks,
   };
 };
 
@@ -524,7 +594,13 @@ export type MarkingPlan = {
 };
 
 /** Why a part gets no marking. */
-export type MarkingSkip = 'not-marked-kind' | 'connector-or-switch' | 'no-model' | NoTopFace | 'nothing-fits';
+export type MarkingSkip =
+  | 'not-marked-kind'
+  | 'connector-or-switch'
+  | 'no-model'
+  | NoTopFace
+  | 'model-printed'
+  | 'nothing-fits';
 
 /** What the plan decided for one part, for reports and tests. */
 export type MarkingDecision =
@@ -641,14 +717,14 @@ const fitText = (text: string, space: FitSpace): Fitted | undefined =>
 
 /**
  * The marking text of a face: the whole part number when it fits, else its longest shortened form that fits
- * ({@link partNumberPrefixes}), else none.
+ * ({@link partNumberPrefixes}), else none. A text with a character the stroke font cannot draw is never marked.
  *
  * @param text - The manufacturer's part number to mark.
  * @param space - The face less its margin, the largest cap height and the dot's reserve.
  * @returns The setting of the longest text that fits, or `undefined`.
  */
 const fitPartNumber = (text: string, space: FitSpace): Fitted | undefined => {
-  for (const candidate of [text, ...partNumberPrefixes(text)]) {
+  for (const candidate of [text, ...partNumberPrefixes(text)].filter((candidate) => hasGlyphs(candidate))) {
     const fitted = fitText(candidate, space);
     if (fitted) {
       return fitted;
@@ -715,6 +791,11 @@ export const planPartMarkings = (
     const face = topFaceOf(modelMeshOf(node), up);
     if (typeof face === 'string') {
       decide(face);
+      continue;
+    }
+    // A model that prints its own part number (as EasyEDA models do) needs no second one over it.
+    if (face.printed) {
+      decide('model-printed');
       continue;
     }
     const pcbId = stringOf(pcb, 'pcb_component_id');

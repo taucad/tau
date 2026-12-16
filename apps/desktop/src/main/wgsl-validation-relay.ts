@@ -32,7 +32,7 @@ type IpcEvent = { readonly sender: ServingWindow; readonly senderFrame?: SenderF
 /** The part of `ipcMain` the relay uses. */
 type IpcMainLike = {
   on(channel: string, listener: (event: IpcEvent, payload?: unknown) => void): unknown;
-  removeListener(channel: string, listener: (event: IpcEvent, payload?: unknown) => void): unknown;
+  off(channel: string, listener: (event: IpcEvent, payload?: unknown) => void): unknown;
 };
 
 /** The part of `MessagePortMain` the relay uses. */
@@ -210,8 +210,8 @@ export const createWgslValidationRelay = <Port extends RelayPort>(
       return port2;
     },
     dispose: () => {
-      options.ipcMain.removeListener(desktopWgslValidationChannels.serve, onServe);
-      options.ipcMain.removeListener(desktopWgslValidationChannels.answer, onAnswer);
+      options.ipcMain.off(desktopWgslValidationChannels.serve, onServe);
+      options.ipcMain.off(desktopWgslValidationChannels.answer, onAnswer);
       for (const request of pending.values()) {
         request.settle({ unavailable: 'Tau is closing.' });
       }

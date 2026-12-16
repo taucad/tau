@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 
 import type { IpcMain, MessagePortMain, UtilityProcess } from 'electron';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { _registerComputeStore } from '#cache/kernel-compute-runtime.js';
 import type { ComputeGeneration, ComputeStore, ComputeStoreControl } from '#types/runtime-compute.types.js';
 
@@ -200,6 +200,11 @@ const exitLastUtility = async (code: number, lateStderr?: string): Promise<void>
 };
 
 describe('Electron main runtime helpers', () => {
+  /* Tests index the utilities they fork from 0; one that leaves its utilities listed must not shift the next. */
+  beforeEach(() => {
+    liveUtilities.length = 0;
+  });
+
   it('resolves a distinct trusted compute binding for every admitted fork', async () => {
     const { registerElectronRuntimeMain } = await import('#electron/main.js');
     const generation = 1 as ComputeGeneration;

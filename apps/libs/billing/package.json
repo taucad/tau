@@ -14,13 +14,17 @@
     "./hooks/use-usage-snapshot": "./src/hooks/use-usage-snapshot.ts",
     "./training-consent": "./src/training-consent.ts",
     "./plan-catalog": "./src/tau-plan-catalog.ts",
-    "./kernel-tier-requirements": "./src/kernel-tier-requirements.ts"
+    "./kernel-tier-requirements": "./src/kernel-tier-requirements.ts",
+    "./billing-ids": "./src/billing-ids.ts",
+    "./stripe-ids": "./src/stripe-ids.ts",
+    "./testing/billing-ids.fixture": "./src/testing/billing-ids.fixture.ts"
   },
   "imports": {
     "#*.js": "./src/*.ts",
     "#*": "./src/*"
   },
   "dependencies": {
+    "@taucad/ids": "workspace:*",
     "@taucad/types": "workspace:*",
     "@tanstack/react-query": "catalog:"
   },

@@ -3481,6 +3481,9 @@ importers:
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.104.2(react@19.3.1)
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/types':
         specifier: workspace:*
         version: link:../../../libs/types

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-16T11:51:56.552Z",
+  "updatedAt": "2026-12-16T11:56:22.561Z",
   "ingested": [
     {
       "run": 46861713538,
@@ -20188,6 +20188,18 @@
       "rejected": 0
     },
     {
+      "run": 49786495358,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "f5c325d72840a658b266a08ee87d3fbf41a6ffb6",
+      "at": "2026-12-16T11:56:12Z",
+      "conclusion": "cancelled",
+      "artifacts": 2,
+      "counted": 125,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 49786564051,
       "attempt": 1,
       "event": "push",
@@ -20633,16 +20645,16 @@
       }
     },
     "build123d:test": {
-      "executions": 1467,
-      "tests": 142805,
+      "executions": 1468,
+      "tests": 142903,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-16T11:31:20Z",
+      "lastSeen": "2026-12-16T11:56:12Z",
       "targets": {
         "test linux-x64": 756,
         "test linux-arm64": 444,
-        "test darwin-x64": 230
+        "test darwin-x64": 231
       }
     },
     "build123d:test:native-darwin": {
@@ -21257,14 +21269,14 @@
       }
     },
     "host:test:shell-conformance": {
-      "executions": 698,
-      "tests": 2094,
+      "executions": 699,
+      "tests": 2097,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-16T11:51:44Z",
+      "lastSeen": "2026-12-16T11:56:12Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 516,
+        "test:shell-conformance darwin-arm64": 517,
         "test:shell-conformance darwin-x64": 177
       }
     },
@@ -21814,14 +21826,14 @@
       }
     },
     "sandbox:test:shell-conformance": {
-      "executions": 864,
-      "tests": 22153,
+      "executions": 865,
+      "tests": 22170,
       "failures": 24,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-16T08:44:51Z",
+      "lastSeen": "2026-12-16T11:56:12Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 341,
+        "test:shell-conformance darwin-arm64": 342,
         "test:shell-conformance win32-x64": 347,
         "test:shell-conformance darwin-x64": 172
       }
@@ -21882,14 +21894,14 @@
       }
     },
     "shell-service:test:shell-conformance": {
-      "executions": 616,
-      "tests": 4312,
+      "executions": 617,
+      "tests": 4319,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-16T11:51:44Z",
+      "lastSeen": "2026-12-16T11:56:12Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 437,
+        "test:shell-conformance darwin-arm64": 438,
         "test:shell-conformance darwin-x64": 177
       }
     },
@@ -23619,18 +23631,18 @@
       "targetKey": "test",
       "file": "src/build123d.native.integration.test.ts",
       "firstSeen": "2026-12-15T03:40:56Z",
-      "lastSeen": "2026-12-16T11:31:20Z",
+      "lastSeen": "2026-12-16T11:56:12Z",
       "lastFailure": "2026-12-15T03:40:56Z",
-      "executions": 150,
+      "executions": 151,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 149,
+      "passStreak": 150,
       "variants": {
         "darwin-x64": {
-          "executions": 26,
+          "executions": 27,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-16T10:17:25Z",
+          "lastSeen": "2026-12-16T11:56:12Z",
           "stableBefore": 204
         },
         "linux-x64": {
@@ -23674,10 +23686,10 @@
         "darwin-arm64 18061553136375763713",
         "linux-arm64 7567900406504670709",
         "linux-x64 7567900406504670709",
-        "darwin-x64 4054171538462795379",
         "linux-x64 2093890662888266088",
         "darwin-arm64 18392739966075470700",
-        "linux-arm64 2093890662888266088"
+        "linux-arm64 2093890662888266088",
+        "darwin-x64 4054171538462795379"
       ],
       "failureShas": [
         "87edffd039bf6b6976f1b3a8d873f48e6e74ca59"

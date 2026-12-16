@@ -234,6 +234,32 @@ describe('createWebGpuShaderCompiler', () => {
     expect(opened.createShaderModule).toHaveBeenLastCalledWith({ code: 'b', label: 'tau-wgsl-validate' });
   });
 
+  it('rejects a compile its device is lost during, rather than reading no messages as valid', async () => {
+    let lose: (() => void) | undefined;
+    const lost = new Promise<unknown>((resolve) => {
+      lose = () => {
+        resolve(undefined);
+      };
+    });
+    const hanging = {
+      createShaderModule: () => ({
+        getCompilationInfo: async () =>
+          new Promise<{ messages: readonly WgslCompilationMessage[] }>(() => {
+            /* A lost device never answers. */
+          }),
+      }),
+      lost,
+    };
+    const compileShader = createWebGpuShaderCompiler({
+      requestAdapter: async () => ({ requestDevice: async () => hanging }),
+    });
+    const pending = compileShader('a');
+    await Promise.resolve();
+    lose?.();
+
+    await expect(pending).rejects.toThrow('the GPU device was lost while compiling');
+  });
+
   it('opens a new device after the last one is lost, and after a failed request', async () => {
     let lose: (() => void) | undefined;
     const first = device(

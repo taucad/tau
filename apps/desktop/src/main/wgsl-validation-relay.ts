@@ -24,6 +24,7 @@ type ServingWindow = {
   send(channel: string, payload: unknown): void;
   isDestroyed(): boolean;
   once(event: 'destroyed', listener: () => void): unknown;
+  off(event: 'destroyed', listener: () => void): unknown;
 };
 
 // oxlint-disable-next-line typescript/no-restricted-types -- Electron reports a missing sender frame as `null`.
@@ -139,16 +140,38 @@ export const createWgslValidationRelay = <Port extends RelayPort>(
     }
   };
 
+  /** Each serving window's `destroyed` listener, so a window that stops serving leaves nothing behind. */
+  const onDestroyed = new Map<ServingWindow, () => void>();
+
+  const stopServing = (server: ServingWindow, reason: string): void => {
+    const index = servers.indexOf(server);
+    if (index === -1) {
+      return;
+    }
+    servers.splice(index, 1);
+    const listener = onDestroyed.get(server);
+    onDestroyed.delete(server);
+    if (listener !== undefined) {
+      server.off('destroyed', listener);
+    }
+    settleFor(server, { unavailable: reason });
+  };
+
   const onServe = (event: IpcEvent): void => {
     if (!options.isTrusted(event.senderFrame ?? undefined) || servers.includes(event.sender)) {
       return;
     }
     const server = event.sender;
     servers.push(server);
-    server.once('destroyed', () => {
-      servers.splice(servers.indexOf(server), 1);
-      settleFor(server, { unavailable: 'the Tau window validating it closed.' });
-    });
+    const listener = (): void => {
+      stopServing(server, 'the Tau window validating it closed.');
+    };
+    onDestroyed.set(server, listener);
+    server.once('destroyed', listener);
+  };
+
+  const onStop = (event: IpcEvent): void => {
+    stopServing(event.sender, 'the Tau window validating it stopped serving validation.');
   };
 
   const onAnswer = (event: IpcEvent, payload?: unknown): void => {
@@ -185,6 +208,7 @@ export const createWgslValidationRelay = <Port extends RelayPort>(
 
   options.ipcMain.on(desktopWgslValidationChannels.serve, onServe);
   options.ipcMain.on(desktopWgslValidationChannels.answer, onAnswer);
+  options.ipcMain.on(desktopWgslValidationChannels.stop, onStop);
 
   return {
     connect: () => {
@@ -193,6 +217,11 @@ export const createWgslValidationRelay = <Port extends RelayPort>(
       port1.on('message', ({ data }) => {
         const request = readRequest(data);
         if (request === undefined) {
+          /* A request with an id still gets an answer, so the kernel refuses the module instead of waiting on it. */
+          const id = recordOf(data)?.['id'];
+          if (typeof id === 'number' && Number.isSafeInteger(id)) {
+            port1.postMessage({ id, unavailable: 'the module is not text or is too large to validate.' });
+          }
           return;
         }
         // async-iife: bootstrap -- an Electron port listener cannot return the answer's settlement.
@@ -212,6 +241,7 @@ export const createWgslValidationRelay = <Port extends RelayPort>(
     dispose: () => {
       options.ipcMain.off(desktopWgslValidationChannels.serve, onServe);
       options.ipcMain.off(desktopWgslValidationChannels.answer, onAnswer);
+      options.ipcMain.off(desktopWgslValidationChannels.stop, onStop);
       for (const request of pending.values()) {
         request.settle({ unavailable: 'Tau is closing.' });
       }

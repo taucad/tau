@@ -422,6 +422,7 @@ describe('desktop WGSL validation preload bridge (FLD-3)', () => {
     stop();
     request({ requestId: 5, code: 'after' });
     expect(compile).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(ipcRenderer.send)).toHaveBeenLastCalledWith(desktopWgslValidationChannels.stop);
   });
 });
 

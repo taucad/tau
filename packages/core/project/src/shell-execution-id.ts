@@ -21,13 +21,14 @@ import type { Id, IdSchema } from '@taucad/ids';
 export type ShellExecutionId = Id<'ShellExecutionId'>;
 
 /**
- * A shell execution id: a UUID, exactly the set `z.uuid()` admits, which every custody record has been read with.
+ * A shell execution id: a UUID, exactly the set `z.uuid()` admits, which every custody record has been read with
+ * (versions 1 to 8 in either case, the nil UUID, and the max UUID in lower case only).
  *
  * @public
  */
 export const shellExecutionIdSchema: IdSchema<ShellExecutionId> = idSchema(
   opaqueIdFormat({ noun: 'shell execution id', maxLength: 36, alphabet: 'any' }).regex(
-    /^(?:[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}|0{8}-0{4}-0{4}-0{4}-0{12}|f{8}-f{4}-f{4}-f{4}-f{12})$/iu,
+    /^(?:[\dA-Fa-f]{8}-[\dA-Fa-f]{4}-[1-8][\dA-Fa-f]{3}-[89ABab][\dA-Fa-f]{3}-[\dA-Fa-f]{12}|0{8}-0{4}-0{4}-0{4}-0{12}|f{8}-f{4}-f{4}-f{4}-f{12})$/u,
     'Expected a shell execution id: a UUID.',
   ),
 );

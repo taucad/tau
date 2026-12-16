@@ -128,8 +128,9 @@ vi.mock('@taucad/ui/components/keyboard', () => ({
   },
 }));
 
+const openSettings = vi.hoisted(() => vi.fn());
 vi.mock('#hooks/use-settings-dialog.js', () => ({
-  useSettingsDialog: () => ({ open: vi.fn() }),
+  useSettingsDialog: () => ({ open: openSettings }),
 }));
 
 vi.mock('@taucad/ui-kit/icons/svg-icon', () => ({
@@ -307,11 +308,48 @@ describe('ChatAgentSheet', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Model: Fable 5.1. Change' }));
 
     expect(screen.getByRole('group', { name: 'Anthropic' })).toBeInTheDocument();
-    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Haiku 5.5', 'Fable 5.1High']);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Haiku 5.5',
+      'Fable 5.1High',
+      'Add models',
+    ]);
     await userEvent.click(screen.getByRole('option', { name: /Haiku/u }));
 
     expect(setActiveModel).toHaveBeenCalledWith(haiku.id);
     expect(screen.getByRole('button', { name: 'Model: Fable 5.1. Change' })).toBeInTheDocument();
+  });
+
+  it('offers Add models as the model list’s own action row, after its choices, opening the models settings', async () => {
+    renderSheet();
+    await userEvent.click(screen.getByRole('button', { name: /^Agent and model/u }));
+    await userEvent.click(screen.getByRole('button', { name: 'Model: Fable 5.1. Change' }));
+
+    const addModels = screen.getByRole('option', { name: 'Add models' });
+    expect(addModels.closest('[data-combobox-part=actions]')).not.toBeNull();
+    expect(addModels.closest('[data-slot=command-list]')).toBe(screen.getByRole('listbox'));
+    await userEvent.click(addModels);
+
+    expect(openSettings).toHaveBeenCalledWith('models');
+  });
+
+  it('draws the phone sheet as a responsive combobox’s sheet list, as tall as its rows, so the drawer scrolls them', async () => {
+    viewport.isMobile = true;
+    try {
+      renderSheet();
+      await userEvent.click(screen.getByRole('button', { name: /^Agent and model/u }));
+      fireEvent.click(screen.getByRole('button', { name: 'Model: Fable 5.1. Change' }));
+
+      const sheetList = screen.getByRole('listbox').closest('[data-slot=drawer-list]');
+      /* The drawer list sets the sheet tier's row type on every command row: a model row never keeps a popover's size. */
+      expect(sheetList).toHaveAttribute('data-density', 'sheet');
+      expect(sheetList).toHaveClass('drawer-command-cards', 'drawer-command-actions', 'block');
+      /* No popover cap in a drawer: a capped list would let the rows under it run beneath Add models. */
+      expect(screen.getByRole('listbox').closest('[data-slot=sheet-models]')).not.toHaveClass(
+        'max-h-[min(25rem,70vh)]',
+      );
+    } finally {
+      viewport.isMobile = false;
+    }
   });
 
   it('offers no Agent row when Tau is the only agent', async () => {

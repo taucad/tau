@@ -910,48 +910,6 @@ function ComboBoxRows({ groups, value, ...properties }: ComboBoxResponsiveRowsPr
 }
 
 /**
- * The phone sheet every command list in a drawer is drawn in, a responsive combobox's and any sheet built on `Command`
- * (the composer's agent and model sheet): the drawer list's row text (`DrawerList`, the sheet tier), each group a card
- * on the drawer's ground with its heading above it (`drawer-command-cards`), the rows at the drawer's 16px edge
- * (`drawer-command-rows`), the actions as cards in the flow (`drawer-command-actions`), and the `Command` as tall as
- * its rows, so the drawer, not a capped list inside it, scrolls them (OP79). A list drawn outside it keeps a popover's
- * smaller type and its own scroller, the failure this owner exists to rule out.
- *
- * @param props - The drawer list's own properties, its rows as children, and whether the sheet is a pushed page.
- * @returns A drawer list laying out the command lists inside it as the sheet tier.
- *
- * @public
- * @example <caption>Draw a command list in a phone drawer.</caption>
- * ```typescript
- * import { createElement } from 'react';
- * import { ComboBoxSheetList } from '@taucad/ui/components/combobox-responsive';
- *
- * createElement(ComboBoxSheetList, null, 'rows');
- * ```
- */
-export function ComboBoxSheetList({
-  isPage = false,
-  className,
-  ...properties
-}: React.ComponentProps<typeof DrawerList> & {
-  /** Whether the sheet is a page pushed in a drawer, whose own content does not size its command lists. */
-  readonly isPage?: boolean;
-}): React.JSX.Element {
-  return (
-    <DrawerList
-      {...properties}
-      /* The list's Command grows with its rows and lets its header stick to the drawer's top as the sheet scrolls (OP79). */
-      className={cn(
-        'drawer-command-rows drawer-command-cards drawer-command-actions contents drawer-inset-hairlines [&_[data-slot=command]]:h-auto [&_[data-slot=command]]:overflow-visible',
-        isPage &&
-          '[&_[data-slot=command-item]]:min-h-touch-row [&_[data-slot=command-list]]:max-h-none [&_[data-slot=command-list]]:overflow-visible',
-        className,
-      )}
-    />
-  );
-}
-
-/**
  * A searchable single-choice list: a popover above the trigger on wide screens and a drawer on mobile. Opened from
  * inside a bottom drawer (a floating sheet or a docked workbench pane) or the Settings page on mobile, it pushes a
  * page there instead (OP19, OP93); from inside a side or top drawer, its drawer stacks on it with a Back control.
@@ -1686,6 +1644,48 @@ function usePinnedBand(): {
     };
   }, [band]);
   return { ref, listStyle: height > 0 ? { scrollPaddingBottom: height } : undefined };
+}
+
+/**
+ * The phone sheet every command list in a drawer is drawn in, a responsive combobox's and any sheet built on `Command`
+ * (the composer's agent and model sheet): the drawer list's row text (`DrawerList`, the sheet tier), each group a card
+ * on the drawer's ground with its heading above it (`drawer-command-cards`), the rows at the drawer's 16px edge
+ * (`drawer-command-rows`), the actions as cards in the flow (`drawer-command-actions`), and the `Command` as tall as
+ * its rows, so the drawer, not a capped list inside it, scrolls them (OP79). A list drawn outside it keeps a popover's
+ * smaller type and its own scroller, the failure this owner exists to rule out.
+ *
+ * @param props - The drawer list's own properties, its rows as children, and whether the sheet is a pushed page.
+ * @returns A drawer list laying out the command lists inside it as the sheet tier.
+ *
+ * @public
+ * @example <caption>Draw a command list in a phone drawer.</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { ComboBoxSheetList } from '@taucad/ui/components/combobox-responsive';
+ *
+ * createElement(ComboBoxSheetList, null, 'rows');
+ * ```
+ */
+export function ComboBoxSheetList({
+  isPage = false,
+  className,
+  ...properties
+}: React.ComponentProps<typeof DrawerList> & {
+  /** Whether the sheet is a page pushed in a drawer, whose own content does not size its command lists. */
+  readonly isPage?: boolean;
+}): React.JSX.Element {
+  return (
+    <DrawerList
+      {...properties}
+      /* The list's Command grows with its rows and lets its header stick to the drawer's top as the sheet scrolls (OP79). */
+      className={cn(
+        'drawer-command-rows drawer-command-cards drawer-command-actions contents drawer-inset-hairlines [&_[data-slot=command]]:h-auto [&_[data-slot=command]]:overflow-visible',
+        isPage &&
+          '[&_[data-slot=command-item]]:min-h-touch-row [&_[data-slot=command-list]]:max-h-none [&_[data-slot=command-list]]:overflow-visible',
+        className,
+      )}
+    />
+  );
 }
 
 /** The cmdk value of an action's row. */

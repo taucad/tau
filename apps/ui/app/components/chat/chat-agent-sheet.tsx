@@ -68,6 +68,7 @@ import {
 import { menuViewFooterClass, menuViewHeaderClass } from '@taucad/ui/components/menu.variants';
 import { MenuItemButton } from '@taucad/ui/components/menu-item-button';
 import { ComboBoxBackAction, ComboBoxSearchHeader, resolveSearchEnabled } from '@taucad/ui/components/combobox-search';
+import { ComboBoxActionGroups, ComboBoxSheetList } from '@taucad/ui/components/combobox-responsive';
 import {
   stepBackOnEmptySearch,
   usePushPageHost,
@@ -1164,27 +1165,29 @@ function ModelList({
           />
         )}
         {hasMore ? <MoreModelsRow onOpen={onMore} /> : null}
+        {/* Add models is the list's own action, the combobox's: in a drawer a card of standard rows in the flow under
+            the lists' cards, in a popover the closing band pinned under the scrolling choices. */}
+        <ComboBoxActionGroups
+          groups={[
+            {
+              id: 'add-models',
+              actions: [
+                {
+                  id: 'add-models',
+                  label: 'Add models',
+                  icon: <Plus aria-hidden='true' />,
+                  onSelect() {
+                    openSettings('models');
+                  },
+                },
+              ],
+            },
+          ]}
+          isShown={agent.kind === 'tau' && !isMore}
+          isHidden={query !== ''}
+          isPinned={!isInsideDrawer}
+        />
       </CommandList>
-      {agent.kind === 'tau' && !isMore ? (
-        /* In a drawer, Add models is a card of its own under the lists' cards, as every drawer menu's group is. */
-        <div className={isInsideDrawer ? cn(drawerGroupCardClass, 'mb-4') : menuViewFooterClass}>
-          <MenuItemButton
-            {...(isInsideDrawer
-              ? ({
-                  ...drawerRowAttributes,
-                  highlight: 'focusVisible',
-                  className: cn(drawerRowClass, 'flex items-center'),
-                } as const)
-              : {})}
-            onClick={() => {
-              openSettings('models');
-            }}
-          >
-            <Plus />
-            Add models
-          </MenuItemButton>
-        </div>
-      ) : null}
     </Command>
   );
 }
@@ -1449,8 +1452,10 @@ function Sheet({
     go('settings');
   };
 
+  /* Clipped across only, for the views' horizontal slide: a vertical clip would make the sheet a scroll container, and
+     a drawer's view header would then scroll away with the rows instead of sticking under the grabber. */
   return (
-    <div ref={surfaceRef} data-slot='agent-sheet' className='w-full overflow-hidden'>
+    <div ref={surfaceRef} data-slot='agent-sheet' className='w-full overflow-x-clip'>
       {view === 'settings' ? (
         <div
           data-slot='sheet-settings'
@@ -1556,8 +1561,9 @@ function Sheet({
       ) : (
         <div
           data-slot={`sheet-${view}`}
-          /* Both lists are as tall as their rows, up to the cap, then scroll. */
-          className={cn('flex max-h-[min(25rem,70vh)] flex-col', viewStackEnterClass('forward'))}
+          /* Both lists are as tall as their rows: in a popover up to the cap, then they scroll; in a drawer the drawer
+             scrolls them, at its full height (OP79), as every command list in a sheet is. */
+          className={cn('flex flex-col', !isInsideDrawer && 'max-h-[min(25rem,70vh)]', viewStackEnterClass('forward'))}
         >
           {/* A full-width back row as tall as the list rows below it; in a sheet the models views carry Back in their
               header, beside the search magnifier (OP91). A refused agent's view has no such header, so it keeps the row. */}
@@ -1649,11 +1655,11 @@ function TriggerModelPlaceholder(): React.JSX.Element {
 }
 
 /**
- * The sheet in a phone drawer or a page pushed in one: shared with a desktop popover, so here its hairlines are inset,
- * its lists take the drawer's row geometry and every group is a card on the drawer's ground, as a responsive
- * combobox's are (`drawer-command-cards`).
+ * The sheet list keeps a box of its own, unlike a combobox's (`contents`): its views swap inside it, and the drawer
+ * measures whether its content needs the full snap by watching its own children's boxes, so a view that outgrows the
+ * half snap (the models list) still lets the drawer expand.
  */
-const sheetDrawerClass = 'drawer-row-dividers drawer-command-rows drawer-command-cards min-h-0 drawer-inset-hairlines';
+const sheetListBoxClass = 'block';
 
 /**
  * The trigger, beside Send, and the sheet it opens — a popover on desktop, a
@@ -1798,7 +1804,9 @@ export function ChatAgentSheet({
             }}
           >
             <span className='sr-only'>Choose who runs the next turn, on which model, and how hard it thinks.</span>
-            <div className={sheetDrawerClass}>{sheet}</div>
+            <ComboBoxSheetList isPage className={sheetListBoxClass}>
+              {sheet}
+            </ComboBoxSheetList>
           </DrawerPushPage>
         ) : null}
       </>
@@ -1838,9 +1846,9 @@ export function ChatAgentSheet({
           <DrawerDescription className='sr-only'>
             Choose who runs the next turn, on which model, and how hard it thinks.
           </DrawerDescription>
-          {/* The sheet is shared with a desktop popover; in a drawer its hairlines are inset and its lists take the
-              drawer's row geometry, like a responsive combobox's. */}
-          <div className={sheetDrawerClass}>{sheet}</div>
+          {/* The sheet is shared with a desktop popover; in a drawer it is a responsive combobox's sheet list: its
+              hairlines inset, its rows the drawer's row geometry and type, every group a card on the drawer's ground. */}
+          <ComboBoxSheetList className={sheetListBoxClass}>{sheet}</ComboBoxSheetList>
         </DrawerContent>
       </Drawer>
     );

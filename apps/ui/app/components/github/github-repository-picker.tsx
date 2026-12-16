@@ -90,9 +90,6 @@ export const useGithubConnectionAvailable = (): boolean | undefined => {
 };
 
 /** What *Refresh* keeps selected while it reloads the catalog beneath it (R6). */
-/** No account picked yet: the picker's selection before the account list loads, or when it is empty. */
-const noConnection = (): GithubConnectionId | '' => '';
-
 type CatalogSelection = Readonly<{
   connectionId: GithubConnectionId | '';
   installationId: string;
@@ -117,7 +114,7 @@ export const GithubRepositoryPicker = memo(function GithubRepositoryPicker({
   const connectionAvailable = useGithubConnectionAvailable();
   const [disconnectOpen, setDisconnectOpen] = useState(false);
   const [connections, setConnections] = useState<readonly GithubConnection[]>([]);
-  const [connectionId, setConnectionId] = useState(noConnection);
+  const [connectionId, setConnectionId] = useState<GithubConnectionId | ''>('');
   const [installations, setInstallations] = useState<readonly GithubInstallation[]>([]);
   const [installationId, setInstallationId] = useState('');
   const [repositories, setRepositories] = useState<readonly GithubRepository[]>([]);

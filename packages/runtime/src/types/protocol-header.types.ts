@@ -42,13 +42,6 @@ export type ProtocolHeader = {
    * to detect transport-level corruption or dropped frames.
    */
   readonly seq: number;
-  /**
-   * Optional command correlation id. Set on command messages and echoed by
-   * the matching response so multiple in-flight commands on a single channel
-   * can settle independently. Generated via
-   * `generatePrefixedId(idPrefix.command)` (`cmd_…`).
-   */
-  readonly cid?: string;
 };
 
 /**

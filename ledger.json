@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-16T22:47:41.137Z",
+  "updatedAt": "2026-12-16T23:07:30.737Z",
   "ingested": [
     {
       "run": 46979371433,
@@ -23,18 +23,6 @@
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46983542627,
-      "attempt": 1,
-      "event": "workflow_dispatch",
-      "sha": "be879080a8ddd9c83b5a48c0c4a34b9f6a2c7c1c",
-      "at": "2026-12-02T22:52:47Z",
-      "conclusion": "failure",
-      "artifacts": 4,
-      "counted": 321,
       "replayed": 0,
       "rejected": 0
     },
@@ -20290,6 +20278,18 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 49923643995,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "9cbfe69b183aa6e05eebe0e1a96095ce5926b4cb",
+      "at": "2026-12-16T23:07:21Z",
+      "conclusion": "cancelled",
+      "artifacts": 1,
+      "counted": 98,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -20724,16 +20724,16 @@
       }
     },
     "build123d:test": {
-      "executions": 1479,
-      "tests": 143981,
+      "executions": 1480,
+      "tests": 144079,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-16T22:46:45Z",
+      "lastSeen": "2026-12-16T23:07:21Z",
       "targets": {
         "test linux-x64": 760,
         "test linux-arm64": 446,
-        "test darwin-x64": 236
+        "test darwin-x64": 237
       }
     },
     "build123d:test:native-darwin": {
@@ -23710,18 +23710,18 @@
       "targetKey": "test",
       "file": "src/build123d.native.integration.test.ts",
       "firstSeen": "2026-12-15T03:40:56Z",
-      "lastSeen": "2026-12-16T22:46:45Z",
+      "lastSeen": "2026-12-16T23:07:21Z",
       "lastFailure": "2026-12-15T03:40:56Z",
-      "executions": 164,
+      "executions": 165,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 163,
+      "passStreak": 164,
       "variants": {
         "darwin-x64": {
-          "executions": 32,
+          "executions": 33,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-16T22:46:45Z",
+          "lastSeen": "2026-12-16T23:07:21Z",
           "stableBefore": 204
         },
         "linux-x64": {

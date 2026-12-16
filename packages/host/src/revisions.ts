@@ -74,6 +74,7 @@ import {
   registerProjectOverHttp,
   registrationOrigin,
   RevisionPortError,
+  githubRepositoryIdSchema,
   revisionBranchNameSchema,
   revisionCommitAuthorSchema,
   revisionRequestIdSchema,
@@ -109,6 +110,7 @@ import type {
   RevisionStatusProjection,
   RevisionTag,
   RevisionUserActor,
+  GithubRepositoryId,
   RevisionVia,
   SyncFailureReason,
   SyncPushOutcome,
@@ -147,6 +149,18 @@ import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
  * D11): Tau Cloud's builders take a parsed `ProjectId`, so an id that is not one fails here rather than in a request.
  */
 const cloudProjectOf = (projectId: string): ProjectId => projectIdSchema.parse(projectId);
+
+/**
+ * A connect request's GitHub repository id, as the remote records it. A value that is not one is left out, so the
+ * remote refuses a GitHub connect without a decimal id as it always did, and records nothing for any other provider.
+ *
+ * @param value - The request's `repositoryId` text, if any.
+ * @returns `{ repositoryId }`, or nothing.
+ */
+const githubRepositoryOf = (value: string | undefined): { repositoryId?: GithubRepositoryId } => {
+  const parsed = githubRepositoryIdSchema.safeParse(value);
+  return parsed.success ? { repositoryId: parsed.data } : {};
+};
 
 /**
  * How this host reads and writes `.tau/parameters/**` for the per-key merge (D12).
@@ -2080,7 +2094,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
             kind,
             ...(optionalText(request, 'url') ? { url: optionalText(request, 'url') } : {}),
             ...(request['provider'] === 'github' ? { provider: 'github' } : {}),
-            ...(optionalText(request, 'repositoryId') ? { repositoryId: optionalText(request, 'repositoryId') } : {}),
+            ...githubRepositoryOf(optionalText(request, 'repositoryId')),
             ...(request['fetchOnly'] === true ? { fetchOnly: true } : {}),
           },
         });

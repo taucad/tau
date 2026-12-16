@@ -2,10 +2,12 @@ import { z } from 'zod';
 import { ENV } from '#environment.config.js';
 import { isDesktopTarget } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
+import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
+import type { GithubConnectionId } from '@taucad/types/github-connection-id';
 
 const githubId = z.number().int().positive();
 const connectionSchema = z.object({
-  id: z.uuid(),
+  id: githubConnectionIdSchema,
   subject: githubId,
   login: z.string().min(1),
   avatarUrl: z.url().optional(),
@@ -248,12 +250,12 @@ export const githubConnections = Object.freeze({
   cancel: async (attemptId: string): Promise<void> => {
     await request(`/connection-attempts/${encodeURIComponent(attemptId)}`, z.void(), { method: 'DELETE' });
   },
-  remove: async (connectionId: string): Promise<void> => {
+  remove: async (connectionId: GithubConnectionId): Promise<void> => {
     await request(`/connections/${encodeURIComponent(connectionId)}`, z.void(), { method: 'DELETE' });
   },
   configuration: async (): Promise<{ installUrl: string }> =>
     request('/configuration', z.object({ installUrl: z.url() })),
-  installations: async (connectionId: string, page = 1) =>
+  installations: async (connectionId: GithubConnectionId, page = 1) =>
     request(
       `/installations?connectionId=${encodeURIComponent(connectionId)}&page=${String(page)}`,
       z.object({
@@ -262,7 +264,7 @@ export const githubConnections = Object.freeze({
         page: z.number(),
       }),
     ),
-  repositories: async (connectionId: string, installationId: number, page = 1) =>
+  repositories: async (connectionId: GithubConnectionId, installationId: number, page = 1) =>
     request(
       `/repositories?connectionId=${encodeURIComponent(connectionId)}&installationId=${String(installationId)}&page=${String(page)}`,
       z.object({
@@ -271,19 +273,19 @@ export const githubConnections = Object.freeze({
         page: z.number(),
       }),
     ),
-  branches: async (connectionId: string, repositoryId: number, page = 1) =>
+  branches: async (connectionId: GithubConnectionId, repositoryId: number, page = 1) =>
     request(
       `/repositories/${String(repositoryId)}/branches?connectionId=${encodeURIComponent(connectionId)}&page=${String(page)}`,
       z.object({ branches: z.array(branchSchema), page: z.number() }),
     ),
-  repository: async (connectionId: string, repositoryId: number): Promise<GithubRepository> =>
+  repository: async (connectionId: GithubConnectionId, repositoryId: number): Promise<GithubRepository> =>
     request(`/repositories/${String(repositoryId)}?connectionId=${encodeURIComponent(connectionId)}`, repositorySchema),
-  branch: async (connectionId: string, repositoryId: number, name: string): Promise<GithubBranch> =>
+  branch: async (connectionId: GithubConnectionId, repositoryId: number, name: string): Promise<GithubBranch> =>
     request(
       `/repositories/${String(repositoryId)}/branch?connectionId=${encodeURIComponent(connectionId)}&name=${encodeURIComponent(name)}`,
       branchSchema,
     ),
-  tree: async (connectionId: string, repositoryId: number, head: string) =>
+  tree: async (connectionId: GithubConnectionId, repositoryId: number, head: string) =>
     request(
       `/repositories/${String(repositoryId)}/tree?connectionId=${encodeURIComponent(connectionId)}&head=${encodeURIComponent(head)}`,
       z.object({ files: z.array(treeFileSchema), manifestBase64: z.string().optional() }),
@@ -293,7 +295,7 @@ export const githubConnections = Object.freeze({
    * name the backup (R23). A linked import's mint keeps the code table's
    * sentences: its page is where another account is chosen.
    */
-  access: async (connectionId: string, repositoryId: number) =>
+  access: async (connectionId: GithubConnectionId, repositoryId: number) =>
     request(
       `/connections/${encodeURIComponent(connectionId)}/repositories/${String(repositoryId)}/access`,
       z.object({
@@ -308,14 +310,14 @@ export const githubConnections = Object.freeze({
         verifiedAt: z.string(),
       }),
     ),
-  setWrite: async (connectionId: string, input: { repositoryId: number; enabled: boolean }) =>
+  setWrite: async (connectionId: GithubConnectionId, input: { repositoryId: number; enabled: boolean }) =>
     request(
       `/connections/${encodeURIComponent(connectionId)}/repositories/${String(input.repositoryId)}/write`,
       z.object({ writeEnabled: z.boolean() }),
       { method: 'POST', body: JSON.stringify({ enabled: input.enabled }) },
     ),
   token: async (
-    connectionId: string,
+    connectionId: GithubConnectionId,
     input: { repositoryId: number; operation: 'read' | 'write'; purpose?: 'backup' | 'import' },
   ): Promise<{ accessToken: string; expiresAt: string; generation: number }> => {
     try {

@@ -1,4 +1,5 @@
 import type { ProjectId } from '@taucad/project-core/project-id';
+import type { GithubConnectionId } from '@taucad/types/github-connection-id';
 import { GithubRepositoryWriteSettings } from '#components/github/github-repository-write-settings.js';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -32,8 +33,14 @@ import { Input } from '@taucad/ui/components/input';
 import { Label } from '@taucad/ui/components/label';
 import { RadioGroup, RadioGroupItem } from '@taucad/ui/components/radio-group';
 import { cn } from '@taucad/ui/utils/cn';
-import { gitRemoteUrlProblem, isCeilingRefusal, isGithubRemoteUrl } from '@taucad/revisions';
-import type { RemoteFacet, RemoteRefusedReplacement, SyncFacet, SyncFailureReason } from '@taucad/revisions';
+import { githubRepositoryIdSchema, gitRemoteUrlProblem, isCeilingRefusal, isGithubRemoteUrl } from '@taucad/revisions';
+import type {
+  GithubRepositoryId,
+  RemoteFacet,
+  RemoteRefusedReplacement,
+  SyncFacet,
+  SyncFailureReason,
+} from '@taucad/revisions';
 /* The machine's own subpath: `SyncFailureReason` is not on the package barrel,
    and a second copy of the union here would be exactly the dual vocabulary the
    contract forbids (§3). */
@@ -74,7 +81,7 @@ export type RemoteChoice = 'none' | 'tau' | 'git';
 type PendingConnection =
   | Readonly<{ kind: 'tau' }>
   | Readonly<{ kind: 'git'; url: string }>
-  | Readonly<{ kind: 'github'; connectionId: string; repository: GithubRepository }>;
+  | Readonly<{ kind: 'github'; connectionId: GithubConnectionId; repository: GithubRepository }>;
 
 export type RevisionSyncRegionProps = {
   /** The remote facet from the project's `RevisionStatus` projection. */
@@ -93,8 +100,8 @@ export type RevisionSyncRegionProps = {
     options?: Readonly<{
       authorization?: string;
       provider?: 'github';
-      repositoryId?: string;
-      connectionId?: string;
+      repositoryId?: GithubRepositoryId;
+      connectionId?: GithubConnectionId;
       generation?: number;
       expiresAt?: string;
       fetchOnly?: boolean;
@@ -455,7 +462,7 @@ function MovedRepository({
 }: {
   readonly projectId: string | undefined;
   readonly sentence: string | undefined;
-  readonly onUpdate: (connectionId: string, repository: GithubRepository) => void;
+  readonly onUpdate: (connectionId: GithubConnectionId, repository: GithubRepository) => void;
   readonly fallback: ReactNode;
 }): React.JSX.Element | undefined {
   const binding = projectId === undefined ? undefined : githubProjectBinding.get(projectId);
@@ -755,7 +762,7 @@ export function RevisionSyncRegion({
         await onConnect('git', repository.cloneUrl, {
           authorization,
           provider: 'github',
-          repositoryId: String(repository.id),
+          repositoryId: githubRepositoryIdSchema.parse(String(repository.id)),
           connectionId,
           generation: token.generation,
           expiresAt: token.expiresAt,

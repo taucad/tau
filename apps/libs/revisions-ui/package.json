@@ -72,6 +72,7 @@
     "@taucad/events": "workspace:*",
     "@taucad/project-core": "workspace:*",
     "@taucad/revisions": "workspace:*",
+    "@taucad/types": "workspace:*",
     "@taucad/ui": "workspace:*",
     "@taucad/ui-core": "workspace:*",
     "@taucad/utils": "workspace:*"

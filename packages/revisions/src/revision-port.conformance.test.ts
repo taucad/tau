@@ -11,6 +11,7 @@
  * through both adapters name the same tree (I4).
  */
 
+import { githubRepositoryIdSchema } from '#github-repository-id.js';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -2406,9 +2407,19 @@ describe.runIf(gitToolchainOnPath)('LFS clients over the batch API', () => {
         summary: summary('Bound large object'),
       });
       await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(receipt.commitId) });
-      await port.setRemote({ name: 'origin', url: fixture.url, provider: 'github', repositoryId: '1' });
+      await port.setRemote({
+        name: 'origin',
+        url: fixture.url,
+        provider: 'github',
+        repositoryId: githubRepositoryIdSchema.parse('1'),
+      });
       changeRemote = async () =>
-        port.setRemote({ name: 'origin', url: other.url, provider: 'github', repositoryId: '2' });
+        port.setRemote({
+          name: 'origin',
+          url: other.url,
+          provider: 'github',
+          repositoryId: githubRepositoryIdSchema.parse('2'),
+        });
       const result = await port.push({
         remote: 'origin',
         repositoryUrl: fixture.url,
@@ -2444,7 +2455,12 @@ describe.runIf(gitToolchainOnPath)('LFS clients over the batch API', () => {
         summary: summary('Large object'),
       });
       await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(first.commitId) });
-      await port.setRemote({ name: 'origin', url: hosted.url, provider: 'github', repositoryId: '1' });
+      await port.setRemote({
+        name: 'origin',
+        url: hosted.url,
+        provider: 'github',
+        repositoryId: githubRepositoryIdSchema.parse('1'),
+      });
       await port.push({ remote: 'origin', refs: [{ name: 'refs/heads/main' }] });
       expect(hosted.uploadCount()).toBe(1);
 

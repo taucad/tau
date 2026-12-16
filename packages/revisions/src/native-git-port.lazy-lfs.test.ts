@@ -8,6 +8,7 @@
  * store's own copy is re-made whenever a cut finds it gone.
  */
 
+import { githubRepositoryIdSchema } from '#github-repository-id.js';
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
@@ -105,7 +106,12 @@ const fetchedProject = async (
   await clone.init({ author });
   await clone.setRemote({ name: 'tau', url: tau.url });
   /* Sorted before `tau`, so it is the remote a fill asks first. */
-  await clone.setRemote({ name: 'mirror', url: mirror.url, provider: 'github', repositoryId: '7' });
+  await clone.setRemote({
+    name: 'mirror',
+    url: mirror.url,
+    provider: 'github',
+    repositoryId: githubRepositoryIdSchema.parse('7'),
+  });
   await clone.fetch({ remote: 'tau', refs: ['refs/heads/main'] });
   const { pointer } = lfsPointerFor(bytes);
   const olderPointer = lfsPointerFor(older).pointer;
@@ -193,7 +199,7 @@ process.exit(result.status ?? 1);
       name: 'mirror',
       url: mirror.url.replace('/mirror.git', '/hidden.git'),
       provider: 'github',
-      repositoryId: '7',
+      repositoryId: githubRepositoryIdSchema.parse('7'),
     });
     await expect(clone.readTree(head)).rejects.toMatchObject({ code: 'REMOTE_REAUTHORIZATION_REQUIRED' });
   }, 120_000);
@@ -326,7 +332,7 @@ process.exit(result.status ?? 1);
       name: 'mirror',
       url: 'http://127.0.0.1:9/mirror.git',
       provider: 'github',
-      repositoryId: '7',
+      repositoryId: githubRepositoryIdSchema.parse('7'),
     });
     const linked = await clone.addCheckout!({ branch: revisionBranchName('side') });
     const placeholder = await readFile(join(linked.root, 'large.bin'));
@@ -334,7 +340,12 @@ process.exit(result.status ?? 1);
     expect(downloads(tau) + downloads(mirror)).toBe(0);
     /* The network returns, and the host's fill writes the bytes over the placeholder. */
     await clone.setRemote({ name: 'tau', url: tau.url });
-    await clone.setRemote({ name: 'mirror', url: mirror.url, provider: 'github', repositoryId: '7' });
+    await clone.setRemote({
+      name: 'mirror',
+      url: mirror.url,
+      provider: 'github',
+      repositoryId: githubRepositoryIdSchema.parse('7'),
+    });
     const read = async (path: string): Promise<Uint8Array<ArrayBuffer>> =>
       new Uint8Array(await readFile(join(linked.root, path)));
     const fill = createLargeObjectFill({

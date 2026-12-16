@@ -31,6 +31,8 @@ import {
   githubConnections,
   githubErrorMessage,
 } from '#lib/github-connections.js';
+import { readGithubConnectionId } from '@taucad/types/github-connection-id';
+import type { GithubConnectionId } from '@taucad/types/github-connection-id';
 import { authClient } from '#lib/auth-client.js';
 import { isDesktopTarget } from '@taucad/files-ui/filesystem/desktop-bridge';
 import type {
@@ -88,8 +90,11 @@ export const useGithubConnectionAvailable = (): boolean | undefined => {
 };
 
 /** What *Refresh* keeps selected while it reloads the catalog beneath it (R6). */
+/** No account picked yet: the picker's selection before the account list loads, or when it is empty. */
+const noConnection = (): GithubConnectionId | '' => '';
+
 type CatalogSelection = Readonly<{
-  connectionId: string;
+  connectionId: GithubConnectionId | '';
   installationId: string;
   repository: GithubRepository | undefined;
   branchName: string;
@@ -112,7 +117,7 @@ export const GithubRepositoryPicker = memo(function GithubRepositoryPicker({
   const connectionAvailable = useGithubConnectionAvailable();
   const [disconnectOpen, setDisconnectOpen] = useState(false);
   const [connections, setConnections] = useState<readonly GithubConnection[]>([]);
-  const [connectionId, setConnectionId] = useState('');
+  const [connectionId, setConnectionId] = useState(noConnection);
   const [installations, setInstallations] = useState<readonly GithubInstallation[]>([]);
   const [installationId, setInstallationId] = useState('');
   const [repositories, setRepositories] = useState<readonly GithubRepository[]>([]);
@@ -678,7 +683,7 @@ export const GithubRepositoryPicker = memo(function GithubRepositoryPicker({
                 catalogGeneration.current += 1;
                 refreshing.current = undefined;
                 setNotice(undefined);
-                setConnectionId(value);
+                setConnectionId(readGithubConnectionId(value) ?? '');
               }}
             />
           </div>

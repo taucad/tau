@@ -18,6 +18,7 @@ import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  githubRepositoryIdSchema,
   createIsomorphicGitRevisionPort,
   lfsObjectPath,
   lfsPointerFor,
@@ -2996,7 +2997,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
           url: 'https://github.com/octo/design.git',
           kind: 'git',
           provider: 'github',
-          repositoryId: '3',
+          repositoryId: githubRepositoryIdSchema.parse('3'),
           fetchOnly: false,
         },
       ],

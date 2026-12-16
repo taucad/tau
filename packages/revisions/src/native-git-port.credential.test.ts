@@ -9,6 +9,7 @@
  * answer.
  */
 
+import { githubRepositoryIdSchema } from '#github-repository-id.js';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -152,7 +153,12 @@ describe.runIf(gitToolchainOnPath)('native git credential helper exclusivity (ru
     const fixture = await helperFixture();
     try {
       const port = await fixture.port();
-      await port.setRemote({ name: 'origin', url: fixture.url, provider: 'github', repositoryId: '99' });
+      await port.setRemote({
+        name: 'origin',
+        url: fixture.url,
+        provider: 'github',
+        repositoryId: githubRepositoryIdSchema.parse('99'),
+      });
       await expect(port.listRemoteRefs('origin')).rejects.toMatchObject({ code: 'REMOTE_REAUTHORIZATION_REQUIRED' });
       expect(await fixture.helperCalls()).toEqual([]);
     } finally {
@@ -206,7 +212,12 @@ describe.runIf(gitToolchainOnPath)('native git credential helper exclusivity (ru
     const fixture = await helperFixture(false);
     try {
       const port = await fixture.port();
-      await port.setRemote({ name: 'origin', url: fixture.url, provider: 'github', repositoryId: '99' });
+      await port.setRemote({
+        name: 'origin',
+        url: fixture.url,
+        provider: 'github',
+        repositoryId: githubRepositoryIdSchema.parse('99'),
+      });
       await expect(port.listRemoteRefs('origin')).resolves.toEqual([]);
       execFileSync('git', ['commit', '--allow-empty', '-m', 'Local revision'], { cwd: fixture.repositoryPath });
       await expect(port.push({ remote: 'origin', refs: [{ name: 'refs/heads/main' }] })).rejects.toMatchObject({
@@ -262,7 +273,12 @@ describe.runIf(gitToolchainOnPath)('GitHub SSH credentials', () => {
       const fixture = await helperFixture();
       try {
         const port = await fixture.port();
-        await port.setRemote({ name: 'origin', url, provider: 'github', repositoryId: '1' });
+        await port.setRemote({
+          name: 'origin',
+          url,
+          provider: 'github',
+          repositoryId: githubRepositoryIdSchema.parse('1'),
+        });
         await expect(port.fetch({ remote: 'origin' })).rejects.toThrow('using HTTPS');
         expect(await fixture.helperCalls()).toStrictEqual([]);
       } finally {

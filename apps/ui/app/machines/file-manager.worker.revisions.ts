@@ -55,6 +55,7 @@ import type {
   BranchOperation,
   ProjectReadinessReading,
   ReadOutcome,
+  GithubRepositoryId,
   RevisionBranchName,
   RevisionCaptureIdentity,
   RevisionCommitAuthor,
@@ -75,6 +76,7 @@ import type {
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import {
   cleanLargeObjects,
+  githubRepositoryIdSchema,
   revisionBranchNameSchema,
   guardCloudHold,
   hasCloudHold,
@@ -156,6 +158,17 @@ import type {
  */
 export const versionedChangePaths = (event: ChangeEvent, projectRoot: string): readonly string[] =>
   classifiedChangePaths(event, projectRoot, tauPathPolicy);
+
+/**
+ * A connect command's GitHub repository id, as the remote records it, or nothing for a value that is not one (ID9d).
+ *
+ * @param value - The repository id the page sent.
+ * @returns `{ repositoryId }`, or nothing.
+ */
+const githubRepositoryOf = (value: string | undefined): { repositoryId?: GithubRepositoryId } => {
+  const parsed = githubRepositoryIdSchema.safeParse(value);
+  return parsed.success ? { repositoryId: parsed.data } : {};
+};
 
 /**
  * The revision id a page command names, or `undefined` when the value is not one (ID3). A command answers nothing,
@@ -1891,7 +1904,9 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
               kind: command.kind,
               ...(command.url === undefined ? {} : { url: command.url }),
               ...(command.provider === undefined ? {} : { provider: command.provider }),
-              ...(command.repositoryId === undefined ? {} : { repositoryId: command.repositoryId }),
+              /* A value that is not a GitHub repository id is left out: the remote refuses a GitHub connect
+               * without one, as it did when it read the text itself. */
+              ...githubRepositoryOf(command.repositoryId),
               ...(command.fetchOnly === true ? { fetchOnly: true } : {}),
             },
           });

@@ -20,6 +20,8 @@ export type { ComputeCrashReport } from '#compute-worker/supervisor.js';
 export { bootstrapRemoteRevisionStore } from '#remote-bootstrap.js';
 export { coveredByIgnoreListing } from '#git-ignore.js';
 export { revisionBranchName, revisionBranchNameSchema, trunkBranchName } from '#revision-authority.js';
+export { githubRepositoryIdSchema } from '#github-repository-id.js';
+export type { GithubRepositoryId } from '#github-repository-id.js';
 export { revisionRequestIdSchema } from '#revision-request-id.js';
 export type { RevisionRequestId } from '#revision-request-id.js';
 export type {

@@ -4,6 +4,7 @@
  * records the hold in its own `.git` and removes its cloud remote (OQ12, OQ19, I9, I13); and a push names the project
  * the directory holds now (R6).
  */
+import { githubRepositoryIdSchema } from '#github-repository-id.js';
 import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -339,7 +340,7 @@ describe('a working copy beside its project', () => {
       name: 'github-22',
       url: 'https://github.com/o/r.git',
       provider: 'github',
-      repositoryId: '22',
+      repositoryId: githubRepositoryIdSchema.parse('22'),
     });
     /* The copy opens as its actors start: what it finds is what the folder held. */
     const { port, actors } = open(copy, { cloudHeld: detected });
@@ -709,7 +710,7 @@ describe('a working copy beside its project', () => {
       name: 'github-22',
       url: 'https://github.com/o/r.git',
       provider: 'github',
-      repositoryId: '22',
+      repositoryId: githubRepositoryIdSchema.parse('22'),
     });
 
     const later = open(copy);

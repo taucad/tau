@@ -18,6 +18,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { replaceEqualDeep } from '@tanstack/react-query';
 import { Topic } from '@taucad/events';
 import type {
+  GithubRepositoryId,
   GitRemoteCredential,
   PublishDraft,
   RemoteFacet,
@@ -59,6 +60,7 @@ import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import type { RevisionId } from '@taucad/project-core/revision-id';
+import type { GithubConnectionId } from '@taucad/types/github-connection-id';
 
 type ConnectionOperation = 'connect' | 'status' | 'open' | 'subscribe' | 'stream';
 
@@ -343,8 +345,8 @@ export type RevisionCommands = Readonly<{
     options?: Readonly<{
       authorization?: string;
       provider?: 'github';
-      repositoryId?: string;
-      connectionId?: string;
+      repositoryId?: GithubRepositoryId;
+      connectionId?: GithubConnectionId;
       generation?: number;
       /** When `authorization` expires; the page re-mints before then (D2). */
       expiresAt?: string;
@@ -434,11 +436,11 @@ export type RevisionStatusServices = Readonly<{
   github: Readonly<{
     /** Mint a repository-scoped credential. */
     token: (
-      connectionId: string,
+      connectionId: GithubConnectionId,
       input: Readonly<{ repositoryId: number; operation: 'read' | 'write' }>,
     ) => Promise<Readonly<{ accessToken: string; expiresAt: string; generation: number }>>;
     /** The person's connections, for the no-reply author a binding records. */
-    connections: () => Promise<ReadonlyArray<Readonly<{ id: string; subject: number; login: string }>>>;
+    connections: () => Promise<ReadonlyArray<Readonly<{ id: GithubConnectionId; subject: number; login: string }>>>;
     /** The HTTP status a GitHub API refusal answered, or `undefined` for anything else that was thrown. */
     failureStatus: (error: unknown) => number | undefined;
     /** The sentence the Sync region shows for a failed mint. */
@@ -1154,7 +1156,12 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
   const githubBindingOf = async (
     url: string | undefined,
     options:
-      | Readonly<{ provider?: 'github'; repositoryId?: string; connectionId?: string; generation?: number }>
+      | Readonly<{
+          provider?: 'github';
+          repositoryId?: GithubRepositoryId;
+          connectionId?: GithubConnectionId;
+          generation?: number;
+        }>
       | undefined,
   ): Promise<GithubProjectBinding | 'unchanged' | undefined> => {
     if (
@@ -1927,8 +1934,8 @@ export const createRevisionClients = (services: RevisionStatusServices): Revisio
       options?: Readonly<{
         authorization?: string;
         provider?: 'github';
-        repositoryId?: string;
-        connectionId?: string;
+        repositoryId?: GithubRepositoryId;
+        connectionId?: GithubConnectionId;
         generation?: number;
         expiresAt?: string;
         fetchOnly?: boolean;

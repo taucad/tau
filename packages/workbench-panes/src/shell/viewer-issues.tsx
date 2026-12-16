@@ -349,7 +349,7 @@ function IssueRow({
     <li className='flex flex-col gap-1 py-1.5 pr-1 pl-2 text-xs'>
       <div className='flex items-start gap-2'>
         <Icon aria-label={issue.severity} className={cn('mt-0.5 size-3.5 shrink-0', className)} />
-        <div className='flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 text-foreground'>
+        <div className='flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 wrap-anywhere text-foreground'>
           {renderMessage === undefined ? <span>{issue.message}</span> : renderMessage(issue.message)}
           {locationText ? (
             <span className='font-mono text-muted-foreground' title={fileName}>
@@ -586,12 +586,14 @@ export function ViewerIssues({
     ) : null;
 
   const list = open ? (
+    /* The list asks the bar for 30rem, which widens a bar its controls line leaves narrow, then takes exactly the bar's
+     width (`min-w-full max-w-full`): a phone's bar beside its toggle, or a narrow pane's, keeps every row inside it. */
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape from anywhere in the list closes it
     <div
       id={listId}
       role='region'
       aria-label='Issues'
-      className='flex w-full min-w-[min(30rem,calc(100cqw-1.75rem))] flex-col border-b pb-1'
+      className='flex w-[30rem] max-w-full min-w-full flex-col border-b pb-1'
       onKeyDown={close}
     >
       <ul className='max-h-[min(16rem,40svh)] divide-y overflow-y-auto'>
@@ -606,7 +608,7 @@ export function ViewerIssues({
             ) : (
               <Download aria-hidden='true' className='mt-0.5 size-3.5 shrink-0 text-muted-foreground' />
             )}
-            <div className='flex min-w-0 flex-1 flex-col gap-1.5'>
+            <div className='flex min-w-0 flex-1 flex-col gap-1.5 wrap-anywhere'>
               <p>{shown.message}</p>
               {shown.progress === undefined ? null : (
                 <Progress aria-label='Download progress' value={shown.progress} className='h-1' />

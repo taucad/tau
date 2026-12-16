@@ -1,6 +1,7 @@
 import '#styles/global.css';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { page, userEvent } from 'vitest/browser';
+import type { KernelIssue } from '@taucad/runtime';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor, createAsyncLogic } from 'xstate';
 import type { Actor } from 'xstate';
@@ -9,6 +10,7 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { GraphicsProvider } from '@taucad/viewer/hooks/use-graphics';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import { ViewerHeaderActions } from '@taucad/workbench-panes/shell/viewer-header-actions';
+import { ViewerIssues } from '@taucad/workbench-panes/shell/viewer-issues';
 import { ViewerStage } from '@taucad/workbench-panes/shell/viewer-stage';
 import { observeViewerWidth, publishViewerWidth } from '@taucad/workbench-panes/shell/viewer-width';
 
@@ -349,6 +351,86 @@ describe('Viewer controls with the issues list on phones in Chromium', () => {
       rows.clientHeight + issues.querySelector('ul')!.clientHeight,
     );
   });
+});
+
+/** A board's issues as a phone opens them: long messages that wrap, each with its Fix in chat. */
+const boardIssues: readonly KernelIssue[] = [
+  ...[1, 2, 3].map(
+    (index): KernelIssue => ({
+      message: `Trace [.R${index} > .pin2 to .LED${index} > .pin2] is not connected (it has no PCB trace)`,
+      code: 'INVALID_REFERENCE',
+      severity: 'error',
+    }),
+  ),
+  ...[1, 2, 3].map(
+    (index): KernelIssue => ({
+      message: `Port pin${index} on LED${index} is missing a trace`,
+      code: 'INVALID_REFERENCE',
+      severity: 'warning',
+    }),
+  ),
+  {
+    message: 'Unresolved import @taucad/circuits/components/passives/resistors/through-hole-axial-resistor-0207',
+    code: 'BUNDLER_FAILED',
+    severity: 'error',
+    location: { fileName: 'circuits/traffic-light/main.circuit.tsx', startLineNumber: 12, startColumn: 3 },
+  },
+];
+
+/** The stage with the real issues segment and list in its bar, as the route places them. */
+const renderIssues = (height: number): void => {
+  const actor = startGraphics();
+  render(
+    <KeyboardProvider>
+      <TooltipProvider>
+        <GraphicsProvider graphicsRef={actor}>
+          <div ref={publishStageWidth} data-testid='stage' style={{ width: '100%', height }}>
+            <ViewerIssues issues={boardIssues} isFailed={false} onFix={() => undefined}>
+              {({ segment, list }) => (
+                <ViewerStage
+                  graphicsRef={actor}
+                  regionId='browser-viewer-canvas'
+                  renderCanvas={() => <div role='img' aria-label='3D model preview' className='size-full' />}
+                  controls={<ChatViewerControls leading={segment} aboveControls={list} />}
+                />
+              )}
+            </ViewerIssues>
+          </div>
+        </GraphicsProvider>
+      </TooltipProvider>
+    </KeyboardProvider>,
+  );
+};
+
+describe('The issues list on phones in Chromium', () => {
+  it.each([...phoneWidths, { width: 430, height: 932 }])(
+    'keeps every issue, its Fix in chat and Fix all inside the bar at $width px',
+    async ({ width, height }) => {
+      await page.viewport(width, height);
+      renderIssues(height - 160);
+      await openBar();
+      await userEvent.click(screen.getByRole('button', { name: /^Issues:/ }));
+      const issues = await screen.findByRole('region', { name: 'Issues' });
+
+      const barBox = box(bar());
+      const stage = box(frame());
+      expectDocked();
+      expect(barBox.left).toBeGreaterThanOrEqual(stage.left);
+      expect(box(issues).right).toBeLessThanOrEqual(barBox.right);
+      expect(box(issues).left).toBeGreaterThanOrEqual(barBox.left);
+      // The list scrolls only up and down, and every row and its action end inside it.
+      const list = issues.querySelector('ul')!;
+      expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth);
+      for (const row of list.querySelectorAll('li')) {
+        expect(box(row).right).toBeLessThanOrEqual(box(list).right + 0.5);
+      }
+      for (const fix of within(issues).getAllByRole('button', { name: 'Fix in chat' })) {
+        expect(box(fix).right).toBeLessThanOrEqual(box(list).right + 0.5);
+      }
+      expect(box(within(issues).getByRole('button', { name: /^Fix all/ })).right).toBeLessThanOrEqual(barBox.right);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+    },
+  );
 });
 
 describe('Viewer controls on desktop in Chromium', () => {

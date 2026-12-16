@@ -4,6 +4,7 @@ import { zlibSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
 import { PngError, decodePng, readPngSize } from '#png.js';
+import { loadTexture } from '#textures.js';
 
 const crcTable = Array.from({ length: 256 }, (_, index) => {
   let value = index;
@@ -40,6 +41,8 @@ type PngOptions = Readonly<{
   palette?: readonly number[];
   transparency?: readonly number[];
   interlace?: number;
+  /** The zlib stream to store as IDAT instead of the compressed rows. */
+  idat?: Uint8Array<ArrayBuffer>;
 }>;
 
 const png = (options: PngOptions): Uint8Array<ArrayBuffer> => {
@@ -53,7 +56,7 @@ const png = (options: PngOptions): Uint8Array<ArrayBuffer> => {
     chunk('IHDR', header),
     ...(options.palette ? [chunk('PLTE', new Uint8Array(options.palette))] : []),
     ...(options.transparency ? [chunk('tRNS', new Uint8Array(options.transparency))] : []),
-    chunk('IDAT', zlibSync(new Uint8Array(options.rows.flat()))),
+    chunk('IDAT', options.idat ?? zlibSync(new Uint8Array(options.rows.flat()))),
     chunk('IEND', new Uint8Array(0)),
   ];
   const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
@@ -62,6 +65,42 @@ const png = (options: PngOptions): Uint8Array<ArrayBuffer> => {
     out.set(part, offset);
     offset += part.length;
   }
+  return out;
+};
+
+/**
+ * A zlib stream that inflates to `size` zero bytes: one fixed-Huffman block of a literal 0 and then length-258,
+ * distance-1 matches, 13 bits each. 256 MiB costs about 1.6 MB and a few milliseconds to build.
+ *
+ * @param size - Inflated bytes.
+ * @returns The stream.
+ */
+const zeroBomb = (size: number): Uint8Array<ArrayBuffer> => {
+  const matches = Math.ceil((size - 1) / 258);
+  const out = new Uint8Array(2 + Math.ceil((3 + 8 + matches * 13 + 7) / 8) + 4);
+  out.set([0x78, 0x01]);
+  let bit = 16;
+  /** Write `count` bits of `value`, least significant first (header fields). */
+  const bits = (value: number, count: number): void => {
+    for (let index = 0; index < count; index += 1, bit += 1) {
+      out[bit >> 3]! |= ((value >> index) & 1) << (bit & 7);
+    }
+  };
+  /** Write a Huffman code, most significant bit first. */
+  const code = (value: number, count: number): void => {
+    for (let index = count - 1; index >= 0; index -= 1, bit += 1) {
+      out[bit >> 3]! |= ((value >> index) & 1) << (bit & 7);
+    }
+  };
+  bits(1, 1); // Final block
+  bits(1, 2); // Fixed Huffman codes
+  code(0x30, 8); // Literal 0
+  for (let index = 0; index < matches; index += 1) {
+    code(0b1100_0101, 8); // Length 258
+    code(0, 5); // Distance 1
+  }
+  code(0, 7); // End of block
+  new DataView(out.buffer).setUint32(out.length - 4, 1 + ((matches * 258 + 1) % 65_521) * 65_536);
   return out;
 };
 
@@ -193,5 +232,123 @@ describe('decodePng', () => {
     expect(() => decodePng(png({ width: 1, height: 1, depth: 8, colorType: 5, rows: [[0, 1]] }))).toThrow(
       'Unsupported PNG (colour type 5, 8-bit).',
     );
+  });
+
+  it('should refuse a decompression bomb after inflating no more than the header size', () => {
+    // A 16 x 16 grey header needs 16 * 17 bytes; the IDAT inflates to 256 MiB (bug B1).
+    const bomb = png({
+      width: 16,
+      height: 16,
+      depth: 8,
+      colorType: 0,
+      rows: [],
+      idat: zeroBomb(256 * 1024 * 1024),
+    });
+    const before = process.memoryUsage().arrayBuffers;
+    const started = performance.now();
+
+    expect(() => decodePng(bomb)).toThrow('holds more image data than its 272-byte header size');
+    expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(16 * 1024 * 1024);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it('should refuse image data that stops before the last row', () => {
+    expect(() => decodePng(png({ width: 2, height: 2, depth: 8, colorType: 0, rows: [[0, 1, 2]] }))).toThrow(
+      'The PNG ends before its last row.',
+    );
+  });
+
+  it('should refuse a corrupt zlib stream as a PngError', () => {
+    expect(() =>
+      decodePng(
+        png({
+          width: 1,
+          height: 1,
+          depth: 8,
+          colorType: 0,
+          rows: [],
+          idat: new Uint8Array([0x78, 0x01, 0xff, 0xff]),
+        }),
+      ),
+    ).toThrow(PngError);
+  });
+
+  it('should decode an image whose IDAT spans many inflate slices', () => {
+    const width = 64;
+    const height = 48;
+    // A linear congruential sequence, so the rows barely compress and the IDAT is several slices long.
+    let seed = 7;
+    const texel = (): number => {
+      seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
+      return (seed >> 16) & 0xff;
+    };
+    const rows = Array.from({ length: height }, () => [0, ...Array.from({ length: width * 4 }, texel)]);
+    const bytes = png({ width, height, depth: 8, colorType: 6, rows });
+    const decoded = decodePng(bytes);
+
+    expect(bytes.length).toBeGreaterThan(4 * 1024);
+    expect([...decoded.texels]).toEqual(rows.flatMap((row) => row.slice(1)));
+  });
+});
+
+describe('loadTexture with a PNG', () => {
+  const declaration = {
+    name: 'albedo',
+    file: 'albedo.png',
+    filter: 'linear',
+    address: 'repeat',
+    line: 3,
+  } as const;
+
+  it('should refuse a header whose texels exceed the artifact budget before inflating', () => {
+    // 2048 x 2048 RGBA is 16 MiB; the IDAT is not even zlib, so only the header check can answer.
+    const bytes = png({
+      width: 2048,
+      height: 2048,
+      depth: 8,
+      colorType: 6,
+      rows: [],
+      idat: new Uint8Array(8),
+    });
+
+    expect(loadTexture({ ...declaration, format: 'rgba8unorm' }, bytes)).toEqual({
+      problem: {
+        code: 'RESOURCE_LIMIT',
+        message:
+          'Texture "albedo" is 2048 x 2048 texels, at least 16777216 texel bytes; an artifact holds at most 4194304.',
+      },
+    });
+  });
+
+  it('should refuse a decompression bomb at the texture line as SHADER_INVALID', () => {
+    const bomb = png({
+      width: 16,
+      height: 16,
+      depth: 8,
+      colorType: 0,
+      rows: [],
+      idat: zeroBomb(256 * 1024 * 1024),
+    });
+    const result = loadTexture(declaration, bomb);
+
+    expect(result).toMatchObject({ problem: { code: 'SHADER_INVALID' } });
+    expect('problem' in result && result.problem.message).toContain('Texture "albedo"');
+  });
+
+  it('should still load a valid grey PNG as r8unorm', () => {
+    const result = loadTexture(
+      declaration,
+      png({
+        width: 2,
+        height: 1,
+        depth: 8,
+        colorType: 0,
+        rows: [[0, 7, 9]],
+      }),
+    );
+
+    expect(result).toMatchObject({
+      texture: { format: 'r8unorm', size: [2, 1, 1] },
+    });
   });
 });

@@ -21,33 +21,34 @@ import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { CheckoutRecord, ConflictRecord, RevisionPortErrorCode } from '#revision-port.js';
 import type { TurnAttemptKey } from '#turn.types.js';
+import type { CheckoutId, LeasedRunName, ProjectId } from '#revision-ids.types.js';
 
 /** What a registry operation was doing when it failed or was refused. @public */
 export type CheckoutOperation = 'open' | 'add' | 'remove' | 'retire';
 
 /** Input accepted when creating the checkoutsMachine actor. @public */
 export type CheckoutsMachineInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   parentRef?: AnyActorRef;
 }>;
 
 /* The fields of {@link CheckoutsMachineContext}, named by the interface below. */
 type CheckoutsMachineContextFields = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   checkouts: readonly CheckoutRecord[];
   /** Every conflicted revision no decision has landed yet, as the last listing read them (D14). */
   conflicts: readonly ConflictRecord[];
   /** Run ids awaiting retirement, served one at a time in arrival order. */
-  pendingRetirements: readonly string[];
+  pendingRetirements: readonly LeasedRunName[];
   /** The attempt a turn's retirement names, by run id; the effect retires only that attempt's record (TS-R5). */
   retirementKeys: Readonly<Record<string, TurnAttemptKey>>;
   /** Adds and removes in arrival order; the first is the one `adding` or `removing` serves (RM-R11). */
   pendingOperations: ReadonlyArray<
     | Readonly<{ kind: 'add'; requestId: string; branch: string; from: string }>
-    | Readonly<{ kind: 'remove'; requestId: string; id: string }>
+    | Readonly<{ kind: 'remove'; requestId: string; id: CheckoutId | undefined }>
   >;
   /** Leases reported before the registry had records to put them on (R22). */
-  pendingLeases: ReadonlyArray<Readonly<{ checkoutId: string | undefined; runId: string }>>;
+  pendingLeases: ReadonlyArray<Readonly<{ checkoutId: CheckoutId | undefined; runId: LeasedRunName }>>;
   reason: string | undefined;
   /** The refusal's stable category, when the port named one (P4). */
   reasonCode: RevisionPortErrorCode | undefined;
@@ -58,22 +59,35 @@ type CheckoutsMachineContextFields = Readonly<{
 // oxlint-disable-next-line typescript/no-empty-interface, typescript/no-empty-object-type, typescript/consistent-type-definitions -- an interface, not a type alias: declarations reference it by name, where an alias is expanded into every transition of this machine and of any machine that holds it (K-17, TS7056)
 export interface CheckoutsMachineContext extends CheckoutsMachineContextFields {}
 
+/**
+ * The lease `retiring` retires: the first pending run, as its record names it, and the attempt a turn's retirement
+ * names. No run while none is pending, which retires nothing.
+ *
+ * @public
+ */
+export type CheckoutsRetireLeaseInput = Readonly<{
+  projectId: ProjectId;
+  runId: LeasedRunName | undefined;
+  key?: TurnAttemptKey;
+}>;
+
 /** Events accepted by checkoutsMachine. @public */
 export type CheckoutsMachineEvent =
   | Readonly<{ type: 'open' }>
   /* `requestId` is the asker's; every answer to the request echoes it (RM-R1). */
   | Readonly<{ type: 'addCheckout'; requestId: string; branch: string; from: string }>
-  | Readonly<{ type: 'removeCheckout'; requestId: string; id: string }>
-  | Readonly<{ type: 'leaseWritten'; checkoutId: string | undefined; runId: string }>
+  /* `id` is absent when the asker had no checkout to name; the removal is then refused like an unknown one. */
+  | Readonly<{ type: 'removeCheckout'; requestId: string; id: CheckoutId | undefined }>
+  | Readonly<{ type: 'leaseWritten'; checkoutId: CheckoutId | undefined; runId: LeasedRunName }>
   /* An attempt retired, or was refused after writing its record: whatever its outcome, its lease leaves (RM-R10, L7 P-1). */
-  | Readonly<{ type: 'turnEnded'; key: TurnAttemptKey; checkoutId: string | undefined }>;
+  | Readonly<{ type: 'turnEnded'; key: TurnAttemptKey; checkoutId: CheckoutId | undefined }>;
 
 /** Facts checkoutsMachine emits, and sends to its parent when they change the registry. @public */
 export type CheckoutsMachineEmitted =
   /* A record's branch, head and head tree are the registry's read at `loading`; the root takes those from each checkout actor (RM-R5). */
   | Readonly<{ type: 'checkoutsChanged'; checkouts: readonly CheckoutRecord[]; conflicts: readonly ConflictRecord[] }>
-  | Readonly<{ type: 'leaseRetired'; runId: string }>
-  | Readonly<{ type: 'removalOffered'; checkoutId: string }>
+  | Readonly<{ type: 'leaseRetired'; runId: LeasedRunName }>
+  | Readonly<{ type: 'removalOffered'; checkoutId: CheckoutId }>
   /* P4: a refusal crosses as a code; the page that shows it owns the words. `requestId` names the add or remove it answers. */
   | Readonly<{
       type: 'checkoutFailed';
@@ -83,7 +97,7 @@ export type CheckoutsMachineEmitted =
       requestId?: string;
     }>
   | Readonly<{ type: 'checkoutAdded'; requestId: string; checkout: CheckoutRecord }>
-  | Readonly<{ type: 'checkoutRemoved'; requestId: string; checkoutId: string }>;
+  | Readonly<{ type: 'checkoutRemoved'; requestId: string; checkoutId: CheckoutId }>;
 
 /** Output of the injected `listCheckouts` actor. @public */
 export type ListCheckoutsActorOutput = Readonly<{
@@ -91,6 +105,19 @@ export type ListCheckoutsActorOutput = Readonly<{
   /** Read from the conflict lines by ancestry (D14). */
   conflicts: readonly ConflictRecord[];
 }>;
+
+/** Input of the injected `listCheckouts` actor. @public */
+export type ListCheckoutsActorInput = Pick<CheckoutsMachineInput, 'projectId'>;
+
+/** Input of the injected `addCheckout` actor: the branch to check out, and the revision a new branch starts from. @public */
+export type AddCheckoutActorInput = Pick<CheckoutsMachineInput, 'projectId'> &
+  Readonly<{ branch: string; from: string }>;
+
+/** Input of the injected `removeCheckout` actor; `id` is absent when the asker named no checkout, which it refuses. @public */
+export type RemoveCheckoutActorInput = Pick<CheckoutsMachineInput, 'projectId'> &
+  Readonly<{
+    id: CheckoutId | undefined;
+  }>;
 
 /** Output of the injected `addCheckout` actor. @public */
 export type AddCheckoutActorOutput = Readonly<{ checkout: CheckoutRecord }>;
@@ -215,7 +242,7 @@ const queueRetirements = (
   /* R2: `runIds` is the provenance set — every lease the writer saw on
    * the checkout. Retiring all of them takes the other chat's lease
    * (AC9), so a settlement retires only its own `runId`. */
-  const runIds = event.type === 'turnEnded' ? [event.key.runId] : [];
+  const runIds: LeasedRunName[] = event.type === 'turnEnded' ? [event.key.runId] : [];
   const added = runIds.filter((runId) => !context.pendingRetirements.includes(runId));
   const { [runIds[0] ?? '']: _replaced, ...keys } = context.retirementKeys;
   return {
@@ -264,7 +291,7 @@ const dropRetiredLease = (context: CheckoutsMachineContext): Partial<CheckoutsMa
 
 const withoutKey = (
   context: CheckoutsMachineContext,
-  runId: string | undefined,
+  runId: LeasedRunName | undefined,
 ): CheckoutsMachineContext['retirementKeys'] =>
   Object.fromEntries(Object.entries(context.retirementKeys).filter(([held]) => held !== runId));
 
@@ -299,25 +326,22 @@ const checkoutsMachineDefinition = setup({
     input: types<CheckoutsMachineInput>(),
   },
   actors: {
-    listCheckouts: createAsyncLogic<ListCheckoutsActorOutput, Readonly<{ projectId: string }>>({
+    listCheckouts: createAsyncLogic<ListCheckoutsActorOutput, ListCheckoutsActorInput>({
       run: async () => {
         throw new Error('checkoutsMachine: the listCheckouts actor was not provided.');
       },
     }),
-    addCheckout: createAsyncLogic<
-      AddCheckoutActorOutput,
-      Readonly<{ projectId: string; branch: string; from: string }>
-    >({
+    addCheckout: createAsyncLogic<AddCheckoutActorOutput, AddCheckoutActorInput>({
       run: async () => {
         throw new Error('checkoutsMachine: the addCheckout actor was not provided.');
       },
     }),
-    removeCheckout: createAsyncLogic<void, Readonly<{ projectId: string; id: string }>>({
+    removeCheckout: createAsyncLogic<void, RemoveCheckoutActorInput>({
       run: async () => {
         throw new Error('checkoutsMachine: the removeCheckout actor was not provided.');
       },
     }),
-    retireLease: createAsyncLogic<void, Readonly<{ projectId: string; runId: string; key?: TurnAttemptKey }>>({
+    retireLease: createAsyncLogic<void, CheckoutsRetireLeaseInput>({
       run: async () => {
         throw new Error('checkoutsMachine: the retireLease actor was not provided.');
       },
@@ -336,7 +360,7 @@ const checkoutsMachineDefinition = setup({
       checkout.branch === verb.branch &&
       checkout.headRevisionId === verb.from,
     /* A25/I9: a checkout a lease holds is never removed. */
-    checkoutIsFree: (context: CheckoutsMachineContext, id: string) =>
+    checkoutIsFree: (context: CheckoutsMachineContext, id: CheckoutId | undefined) =>
       context.checkouts.some((checkout) => checkout.id === id && checkout.leaseRunIds.length === 0),
     hasPendingRetirement: (context: CheckoutsMachineContext) => context.pendingRetirements.length > 0,
     hasPendingLease: (context: CheckoutsMachineContext) => context.pendingLeases.length > 0,
@@ -554,21 +578,23 @@ const checkoutsMachineDefinition = setup({
             src: 'removeCheckout',
             input: ({ context }) => {
               const operation = context.pendingOperations[0];
-              return { projectId: context.projectId, id: operation?.kind === 'remove' ? operation.id : '' };
+              return { projectId: context.projectId, id: operation?.kind === 'remove' ? operation.id : undefined };
             },
             onDone: ({ context }, enq) => {
               const operation = context.pendingOperations[0];
-              const removed = operation?.kind === 'remove' ? operation.id : '';
+              const removed = operation?.kind === 'remove' ? operation.id : undefined;
               const patch = {
                 checkouts: context.checkouts.filter((checkout) => checkout.id !== removed),
                 pendingOperations: context.pendingOperations.slice(1),
               };
               announceRegistry({ ...context, ...patch }, enq);
-              publish(context, enq, {
-                type: 'checkoutRemoved',
-                requestId: operation?.requestId ?? '',
-                checkoutId: removed,
-              });
+              if (removed !== undefined) {
+                publish(context, enq, {
+                  type: 'checkoutRemoved',
+                  requestId: operation?.requestId ?? '',
+                  checkoutId: removed,
+                });
+              }
               return { target: 'idle', context: patch };
             },
             onError: ({ context, event }, enq) => ({
@@ -588,8 +614,8 @@ const checkoutsMachineDefinition = setup({
           invoke: {
             src: 'retireLease',
             input: ({ context }) => {
-              const runId = context.pendingRetirements[0] ?? '';
-              const key = context.retirementKeys[runId];
+              const runId = context.pendingRetirements[0];
+              const key = runId === undefined ? undefined : context.retirementKeys[runId];
               return { projectId: context.projectId, runId, ...(key === undefined ? {} : { key }) };
             },
             onDone: ({ context }, enq) => ({ target: 'idle', context: retire(context, enq) }),

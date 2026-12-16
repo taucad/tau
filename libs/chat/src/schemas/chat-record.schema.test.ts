@@ -1,3 +1,4 @@
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import { describe, expect, it, vi } from 'vitest';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
@@ -130,7 +131,7 @@ describe('chat record', () => {
       startupRequest: {
         id: chatStartupRequestIdSchema.parse(examplePrefixedId(idPrefix.chatStartupRequest, 'pending')),
         kind: 'regenerate-tail',
-        messageId: message.id,
+        messageId: messageIdSchema.parse(message.id),
         message,
         source: 'homepage-initial-message',
         createdAt: 3,
@@ -153,7 +154,7 @@ describe('chat record', () => {
         startupRequest: {
           id: chatStartupRequestIdSchema.parse(examplePrefixedId(idPrefix.chatStartupRequest, 'old')),
           kind: 'regenerate-tail',
-          messageId: 'msg_old',
+          messageId: messageIdSchema.parse('msg_old'),
           source: 'homepage-initial-message',
           createdAt: 3,
         },

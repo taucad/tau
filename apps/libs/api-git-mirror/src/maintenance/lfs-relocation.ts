@@ -8,6 +8,7 @@ import { assertActiveProjectLocked, assertProjectActive } from '@taucad/api-data
 import { project, projectGitLfsObject } from '@taucad/api-database/schema';
 import type { HeadBlobResult, ObjectStorageService } from '@taucad/api-object-storage';
 import { lfsObjectLocations } from '@taucad/api-git-core/lfs-keys';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /*
  * Moved out of `lfs-keys.ts` (north star DC4): that module is on the API's
@@ -80,7 +81,7 @@ const headContradicts = (head: HeadBlobResult, row: { readonly size: number }, e
  */
 export const relocateLegacyLfsObjects = async (
   dependencies: { readonly database: Database; readonly storage: ObjectStorageService },
-  args: { readonly ownerId: string; readonly projectId: string },
+  args: { readonly ownerId: string; readonly projectId: ProjectRepositoryId },
 ): Promise<{ moved: readonly string[] }> => {
   const { database, storage } = dependencies;
   await assertProjectActive(database, args.projectId);

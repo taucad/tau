@@ -3,6 +3,7 @@
  * draft machine must reach the record as a patch, and nothing else.
  */
 
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import { createActor, createAsyncLogic } from 'xstate';
 import type { MyUIMessage } from '@taucad/chat';
 import { describe, expect, it, vi } from 'vitest';
@@ -110,7 +111,9 @@ describe('draftPersistenceFor', () => {
 
     it('should write one edit through persistEditDraftActor', async () => {
       const { record, actors, onDisk } = open();
-      createActor(actors.persistEditDraftActor, { input: { messageId: 'msgOne', draft: message('revised') } }).start();
+      createActor(actors.persistEditDraftActor, {
+        input: { messageId: messageIdSchema.parse('msgOne'), draft: message('revised') },
+      }).start();
 
       await expect.poll(onDisk).toMatchObject({
         status: 'valid',
@@ -122,7 +125,7 @@ describe('draftPersistenceFor', () => {
     it('should drop one edit through clearMessageEditActor', async () => {
       const { record, actors, onDisk, realStore } = open();
       await realStore.patch({ messageEdits: { msgOne: message('revised'), msgTwo: message('kept') } });
-      createActor(actors.clearMessageEditActor, { input: { messageId: 'msgOne' } }).start();
+      createActor(actors.clearMessageEditActor, { input: { messageId: messageIdSchema.parse('msgOne') } }).start();
 
       await expect.poll(onDisk).toEqual({
         status: 'valid',

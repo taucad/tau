@@ -5,6 +5,7 @@ import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { lfsObjectLocations } from '@taucad/api-git-core/lfs-keys';
 import type { LfsReservation } from '#maintenance/lfs-reservation-scope.js';
 import { parseConcurrency } from '#maintenance/lfs-reservation-scope.js';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /*
  * The existing-object inventory: before production trusts the store-reported
@@ -36,7 +37,7 @@ export type LfsIntegrityOutcome = 'equal' | 'absent' | 'composite' | 'different'
 /** Fields every per-object line carries. Ids and digests only. */
 type LfsIntegrityObjectLine = {
   readonly ownerId: string;
-  readonly projectId: string;
+  readonly projectId: ProjectRepositoryId;
   readonly oid: string;
   readonly key: string;
 };

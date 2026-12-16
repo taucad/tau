@@ -6,6 +6,8 @@
 
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 import type {
   CheckoutCutsOutcome,
   EditorConflictInput,
@@ -18,6 +20,7 @@ import type {
 import type {
   BranchOperation,
   GitRemoteCredential,
+  LeasedAttemptKey,
   PublishDraft,
   ReadOutcome,
   RevisionCommitAuthor,
@@ -25,12 +28,11 @@ import type {
   RevisionDivergence,
   RevisionGraph,
   RevisionRow,
-  RevisionStatusProjection,
   RevisionTag,
   RevisionUserActor,
-  TurnAttemptKey,
 } from '@taucad/revisions';
 import type { RevisionFileComparison } from '@taucad/revisions/algorithms';
+import type { RevisionStatusFrame } from '#lib/revision-status-frame.js';
 
 /**
  * A command the page sends to one project's revision root.
@@ -261,7 +263,7 @@ export type WorkerRevisionEvent =
        */
       chatIds: readonly ChatId[];
     }>
-  | Readonly<{ type: 'checkout.changed'; checkoutId: string; paths: readonly string[] }>;
+  | Readonly<{ type: 'checkout.changed'; checkoutId: CheckoutId; paths: readonly string[] }>;
 
 /**
  * What a child of the tree asked the page to say.
@@ -281,27 +283,30 @@ export type RevisionToast =
   | Readonly<{
       type: 'restored';
       mode: 'restore' | 'undoRestore' | 'undoMerge';
-      revisionId: string;
+      revisionId: RevisionId;
       revisionNumber: number | undefined;
     }>
   /** *Undo* landed; the number is the revision it undid (D15). */
   | Readonly<{ type: 'undone'; revisionNumber: number | undefined }>
-  /** `heldBy`: the run whose lease held the save; its edits land in that run's revision (TS-R17, V5 A6). */
-  | Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey }>
+  /**
+   * `heldBy`: the run whose lease held the save; its edits land in that run's revision (TS-R17, V5 A6). Its chat is named
+   * as the lease record names it, so a chat an earlier build named is a legacy name no page can open.
+   */
+  | Readonly<{ type: 'nothingToSave'; heldBy?: LeasedAttemptKey }>
   | Readonly<{
       type: 'branch';
       operation: BranchOperation;
       branch: string;
       /** What a `create` made, for a caller correlating one (P4). */
-      checkoutId?: string;
+      checkoutId?: CheckoutId;
       checkoutRoot?: string;
       /** The branch a *Switch* left, which its Undo switches back to (I11). */
       from?: string;
       /** A *Switch* saved the unsaved work on `from` before it moved. */
       saved?: true;
       /** The entry a *Merge* landed and the head it moved from, which its Undo returns to (I11). */
-      revisionId?: string;
-      before?: string;
+      revisionId?: RevisionId;
+      before?: RevisionId;
     }>
   /** A *Switch* the D10 guard would not make, in the words it gave (review R3). */
   | Readonly<{ type: 'refused'; branch: string; reason: string }>
@@ -320,14 +325,14 @@ export type RevisionToast =
    * reason: it is a fact from the tree that only a page can act on, and the page
    * holds the root and nothing else (A38).
    */
-  | Readonly<{ type: 'conflictText'; revisionId: string; path: string; text: string; ours: string; theirs: string }>
+  | Readonly<{ type: 'conflictText'; revisionId: RevisionId; path: string; text: string; ours: string; theirs: string }>
   /** That conflicted file could not be opened, and why (C44). */
-  | Readonly<{ type: 'conflictTextFailed'; revisionId: string; path: string; reason: string }>
+  | Readonly<{ type: 'conflictTextFailed'; revisionId: RevisionId; path: string; reason: string }>
   /** *Ask chat to resolve*: whatever starts chat turns on this page should. */
   | Readonly<{
       type: 'resolveWithChat';
-      revisionId: string;
-      checkoutId: string | undefined;
+      revisionId: RevisionId;
+      checkoutId: CheckoutId | undefined;
       paths: readonly string[];
     }>
   /**
@@ -462,11 +467,11 @@ export type WorkerRevisionResult =
   | Readonly<{ kind: 'pulled'; pulls: boolean }>;
 
 /** A branch that now exists, and the checkout the registry made for it. @public */
-export type BranchCreated = Readonly<{ branch: string; checkoutId: string; checkoutRoot: string }>;
+export type BranchCreated = Readonly<{ branch: string; checkoutId: CheckoutId; checkoutRoot: string }>;
 
 /** One response frame on a revision port. @public */
 export type WorkerRevisionResponse =
-  | Readonly<{ type: 'status'; status: RevisionStatusProjection }>
+  | Readonly<{ type: 'status'; status: RevisionStatusFrame }>
   | Readonly<{ type: 'event'; event: WorkerRevisionEvent }>
   | Readonly<{ type: 'toast'; toast: RevisionToast }>
   | Readonly<{ type: 'result'; id: number; result: WorkerRevisionResult }>

@@ -32,6 +32,7 @@ import * as schema from '@taucad/api-database/schema';
 import { ObjectStorageService } from '@taucad/api-object-storage';
 import { createTauCorsOriginValidator } from '@taucad/api-core/utils/cors';
 import { createDeletionDatabase, seedDeletionProject } from '@taucad/api-testing';
+import { repositoryProject } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 /** Real HTTP controller, session lookup, SQL transactions, S3 adapter and MinIO CAS. */
 describe('project deletion HTTP against isolated PostgreSQL and MinIO', () => {
@@ -144,7 +145,7 @@ describe('project deletion HTTP against isolated PostgreSQL and MinIO', () => {
   });
 
   it('should return 401 for signed-out and valid host-device Git credentials without creating intent', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     const credential = mintHostGitCredential();
     const deviceId = `device_${randomUUID()}`;
     await database.insert(schema.hostDevice).values({
@@ -177,7 +178,7 @@ describe('project deletion HTTP against isolated PostgreSQL and MinIO', () => {
   });
 
   it('should authorize owner sessions freshly and fence MinIO before acknowledging deletion', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     const url = `/v1/projects/${fixture.projectId}`;
     const ownerHeaders = await sessionHeaders(fixture.ownerId);
     const readerHeaders = await sessionHeaders(fixture.readerId);
@@ -209,7 +210,7 @@ describe('project deletion HTTP against isolated PostgreSQL and MinIO', () => {
   });
 
   it('should return 202 for a storage outage and finalize the same deletion on retry', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     const headers = await sessionHeaders(fixture.ownerId);
     const url = `/v1/projects/${fixture.projectId}`;
     const fault = vi.spyOn(storage, 'getBlob').mockRejectedValueOnce(new TypeError('fixture storage outage'));
@@ -231,7 +232,7 @@ describe('project deletion HTTP against isolated PostgreSQL and MinIO', () => {
   });
 
   it('should permit web and desktop preflight origins but deny a hostile origin and POST method overrides', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     const url = `/v1/projects/${fixture.projectId}`;
     for (const origin of ['https://tau.new', 'app://tau']) {
       // oxlint-disable-next-line no-await-in-loop -- assert each canonical caller origin independently
@@ -275,7 +276,7 @@ describe('project deletion HTTP against isolated PostgreSQL and MinIO', () => {
   });
 
   it('should reject malformed IDs and disabled admission while keeping owner status readable', async () => {
-    const fixture = await seedDeletionProject(database);
+    const fixture = repositoryProject(await seedDeletionProject(database));
     const headers = await sessionHeaders(fixture.ownerId);
     const malformed = await fastify.inject({ method: 'DELETE', url: '/v1/projects/bad%2Fid', headers });
     expect(malformed.statusCode).toBe(400);

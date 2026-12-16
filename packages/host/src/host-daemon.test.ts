@@ -16,7 +16,7 @@ import { acquireNodeAuthorityWriter } from '@taucad/filesystem/backend/node';
 import type { NodeFsWatchEvent } from '@taucad/filesystem/backend/node';
 import { parseProjectIdentityBytes } from '@taucad/project-core/identity';
 import { projectIdSchema } from '@taucad/project-core/project-id';
-import { tauRemoteUrl } from '@taucad/revisions';
+import { revisionBranchName, tauRemoteUrl } from '@taucad/revisions';
 import workbenchBundles from '@taucad/workbench/agent/resources.js';
 import { defineConfiguration } from '@taucad/runtime/schema';
 import { connectMachineChannel, defineMachine } from '@taucad/runtime/machine';
@@ -45,6 +45,10 @@ import type { HostJobWorkerFactory } from '#job-worker.js';
 import type * as runtimeChildSupervisor from '#runtime-child-supervisor.js';
 import type { RuntimeChildHandle } from '#runtime-child-supervisor.js';
 import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#wire-ids.fixture.js';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+
+/* The project the checkouts below name; the daemon reads its own from the workspace. */
+const workspaceProject = projectIdSchema.parse('proj_DaemonWorkspace000001');
 
 /* Observe the filesystem the daemon binds to its runtime child, without changing
  * it: the captured thunk is the connection that child's bridge opens. */
@@ -610,11 +614,11 @@ describe('startHostDaemon', () => {
     const candidateRoot = join(temporaryDirectory, 'candidate');
     await mkdir(candidateRoot);
     const candidate = {
-      id: 'candidate-1',
-      projectId: 'workspace',
+      id: checkoutIdSchema.parse('candidate-1'),
+      projectId: workspaceProject,
       root: candidateRoot,
       kind: 'linked',
-      branch: 'candidate',
+      branch: revisionBranchName('candidate'),
       baseRevisionId: undefined,
     } as const;
 
@@ -653,11 +657,11 @@ describe('startHostDaemon', () => {
     }).toThrow(/unadmitted/u);
 
     const live = {
-      id: 'live',
-      projectId: 'workspace',
+      id: checkoutIdSchema.parse('live'),
+      projectId: workspaceProject,
       root: workspaceRoot,
       kind: 'live',
-      branch: 'main',
+      branch: revisionBranchName('main'),
       baseRevisionId: undefined,
     } as const;
     const [first, second] = await Promise.all([Promise.resolve(filesystem(live)), Promise.resolve(filesystem(live))]);
@@ -2316,11 +2320,11 @@ describe('startHostDaemon', () => {
     const { filesystem } = requiredDaemonComposition();
     const revisionProvider = await Promise.resolve(
       filesystem({
-        id: 'live',
-        projectId: 'workspace',
+        id: checkoutIdSchema.parse('live'),
+        projectId: workspaceProject,
         root: workspaceRoot,
         kind: 'live',
-        branch: 'main',
+        branch: revisionBranchName('main'),
         baseRevisionId: undefined,
       }),
     );
@@ -2349,11 +2353,11 @@ describe('startHostDaemon', () => {
     const root = join(temporaryDirectory, 'checkouts', 'workspace', 'checkout-1');
     await mkdir(root, { recursive: true });
     const checkout = {
-      id: 'checkout-1',
-      projectId: 'workspace',
+      id: checkoutIdSchema.parse('checkout-1'),
+      projectId: workspaceProject,
       root,
       kind: 'linked',
-      branch: 'candidate',
+      branch: revisionBranchName('candidate'),
       baseRevisionId: undefined,
     } as const;
     checkouts.set('run-1', { cwd: root, mode: 'candidate', baseRevisionId: '' });
@@ -2625,7 +2629,7 @@ describe('startHostDaemon', () => {
       revisionsSpy.mockImplementationOnce((options) => {
         const port = revisions.createProjectRevisionPort({
           workspaceRoot: options.workspaceRoot,
-          projectId: 'workspace',
+          projectId: options.projectId,
         });
         return realCreateProjectRevisions({
           ...options,

@@ -23,6 +23,7 @@ import { succeedManifest } from '#store/manifest.js';
 import type { PutObjectOptions, RepositoryLocator, RepositoryStore } from '#store/port.js';
 import { repositoryLocator } from '#store/locator.js';
 import { createMemoryRepositoryStore } from '#testing/publication-lease.fixture.js';
+import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 
 /*
  * The head listing (D8): its bytes for the reference fixture (2,000 entries,
@@ -175,7 +176,10 @@ describe('the head listing', () => {
 });
 
 describe('the listing sidecar on the commit path', () => {
-  const locator: RepositoryLocator = repositoryLocator({ ownerId: 'user_listing', projectId: 'proj_listing' });
+  const locator: RepositoryLocator = repositoryLocator({
+    ownerId: 'user_listing',
+    projectId: testRepositoryId('proj_listing'),
+  });
 
   it('should list each created or moved branch tip once, and nothing outside refs/heads', () => {
     const a = 'a'.repeat(40);

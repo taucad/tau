@@ -15,6 +15,8 @@ import { createProjectRevisionsActor, createRevisionActors } from '#revision-eff
 import { createTurnPlacementPort } from '#turn-placement.js';
 import type { RevisionActors } from '#revision-effects.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
+import { revisionBranchName } from '#revision-authority.js';
+import { exampleChatId, exampleProjectId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
 
 const roots: string[] = [];
 const owners: RevisionActors[] = [];
@@ -27,8 +29,8 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(async (root) => rm(root, { recursive: true, force: true })));
 });
 
-const key = { chatId: 'chat', turnId: 'turn', runId: 'run', attempt: 1 };
-const path = '.tau/runs/run.json';
+const key = { chatId: exampleChatId('chat'), turnId: exampleTurnId('turn'), runId: exampleRunId('run'), attempt: 1 };
+const path = `.tau/runs/${key.runId}.json`;
 const fixture = async () => {
   const root = await mkdtemp(join(tmpdir(), 'tau-custody-model-'));
   roots.push(root);
@@ -40,7 +42,8 @@ const fixture = async () => {
     const owner = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: root,
+      /* One project per root: the suffix `mkdtemp` made unique. */
+      projectId: exampleProjectId(`custody${root.slice(-6)}`),
       filesystem: async () => filesystem,
     });
     owners.push(owner);
@@ -104,10 +107,10 @@ describe('TurnExecutionCustody checkout discard projection', () => {
     const sideFilesystem = new NodeFsProvider(side);
     const port = createIsomorphicGitRevisionPort({
       filesystem,
-      checkouts: { projectId: 'project-1', root: () => sideFilesystem },
+      checkouts: { projectId: exampleProjectId('project-1'), root: () => sideFilesystem },
     });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     await filesystem.writeFile('part.ts', 'one\n');
     const receipt = await port.writeRevision({
       parents: [],
@@ -117,13 +120,13 @@ describe('TurnExecutionCustody checkout discard projection', () => {
     });
     const head = revisionId(receipt.commitId);
     await port.updateRef({ name: 'main', expectedHead: undefined, head });
-    const added = await port.addCheckout?.({ branch: 'side', from: head });
+    const added = await port.addCheckout?.({ branch: revisionBranchName('side'), from: head });
     const checkoutId = added?.id ?? '';
     await filesystem.writeFile(path, JSON.stringify({ ...key, checkoutId, startedAt: 1 }));
     const owner = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async (place) => (place.kind === 'live' ? filesystem : sideFilesystem),
     });
     owners.push(owner);
@@ -131,7 +134,7 @@ describe('TurnExecutionCustody checkout discard projection', () => {
       new Promise((resolve, reject) => {
         // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- drives the effect's own logic directly.
         const actor = createActor(owner.checkouts.removeCheckout as Parameters<typeof createActor>[0], {
-          input: { projectId: 'project-1', id: checkoutId },
+          input: { projectId: exampleProjectId('project-1'), id: checkoutId },
         });
         actor.subscribe({
           next: (snapshot) => {
@@ -178,7 +181,7 @@ describe('TurnExecutionCustody close racing an in-flight hold', () => {
     const owner = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: 'race',
+      projectId: exampleProjectId('race'),
       filesystem: async () => gated,
     });
     owners.push(owner);
@@ -211,13 +214,13 @@ describe('TurnExecutionCustody completion admission projection', () => {
     const filesystem = new NodeFsProvider(root);
     const port = createIsomorphicGitRevisionPort({
       filesystem,
-      checkouts: { projectId: 'project-1', root: () => filesystem },
+      checkouts: { projectId: exampleProjectId('project-1'), root: () => filesystem },
     });
     await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
     const revisions = createProjectRevisionsActor({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => filesystem,
     });
     revisions.actor.start();

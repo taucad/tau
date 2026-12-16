@@ -14,7 +14,7 @@ import { useSelector } from '@xstate/react';
 import { memo, useEffect, useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { FileEntry } from '@taucad/types';
 import { asKnownArtifact } from '@taucad/runtime';
-import type { Evaluation, Rendering, RuntimeDocument, ViewSubscription } from '@taucad/runtime';
+import type { Evaluation, KernelIssue, Rendering, RuntimeDocument, ViewSubscription } from '@taucad/runtime';
 import { canonicalJson } from '@taucad/utils/hash';
 import type { IDockviewPanelHeaderProps } from 'dockview-react';
 import { Box, FileX, FolderOpen, PlayCircle } from 'lucide-react';
@@ -56,6 +56,7 @@ import {
   selectCadCapabilities,
   selectCadActiveKernelId,
   selectCadRendering,
+  selectCadFieldPreview,
   selectCadDocument,
   selectCadFailureIssues,
   selectIsCadLoading,
@@ -68,6 +69,22 @@ import type { ViewerStageStatus } from '@taucad/workbench-panes/shell/viewer-sta
 import { ExactMeasurementProvider } from '@taucad/viewer/graphics/three/react/exact-measurement';
 import type { ExactOccurrenceDistanceRequest } from '@taucad/viewer/graphics/three/react/exact-measurement';
 import { measureExactOccurrenceDistance } from '#workers/measurement-exact.client.js';
+import { defaultWorkbenchView } from '#lib/workbench-view.js';
+
+/** The viewer's report of a field module's GPU issues. */
+type FieldGpuReport = Parameters<NonNullable<React.ComponentProps<typeof CadViewer>['onFieldGpuIssues']>>[0];
+type FieldGpuIssue = FieldGpuReport['issues'][number];
+
+/** A field module's GPU issue as a unit issue, on the author's file and line when the viewer located it. */
+const toGpuKernelIssue = (issue: FieldGpuIssue): KernelIssue => ({
+  message: issue.message,
+  code: issue.code,
+  severity: issue.severity,
+  type: 'compilation',
+  ...(issue.file === undefined || issue.line === undefined
+    ? {}
+    : { location: { fileName: issue.file, startLineNumber: issue.line, startColumn: 1 } }),
+});
 
 const emptyViewerPreviewSnapshot: ReadonlyMap<string, PartThumbnailState> = new Map();
 
@@ -103,7 +120,7 @@ function usePaneRuntimeView({
   const offered = evaluation?.success
     ? selectedId
       ? evaluation.views.find((view) => view.id === selectedId)
-      : evaluation.views[0]
+      : defaultWorkbenchView(evaluation.views)
     : undefined;
   const requestedId = selectedId ?? offered?.id;
   const content = interactiveViewContent({
@@ -874,6 +891,13 @@ const ViewerContent = memo(function ({
   const viewFields = useViewerViewFieldCommands(viewFieldTarget({ profile, viewId, entryPath, isProjectOpening }));
   const waitFailure = useViewerWaitFailure(wait);
   const cadRef = useCad();
+  // The GPU's verdict on a field module joins the unit's issues under their own owner (blueprint section 4.5).
+  const reportFieldGpuIssues = useCallback(
+    (report: FieldGpuReport) => {
+      cadRef?.send({ type: 'gpuIssuesReported', issues: report.issues.map(toGpuKernelIssue) });
+    },
+    [cadRef],
+  );
   // Lines this pane shows; the unit's default view computes edges only while some pane shows them. A pane without its
   // graphics yet shows none (`undefined`).
   const enableLines = useOptionalGraphicsSelector((state) => state.context.enableLines, undefined);
@@ -896,12 +920,14 @@ const ViewerContent = memo(function ({
   );
   const evaluation = useCadSelector(selectCadEvaluation, undefined);
   const defaultRendering = useCadSelector(selectCadRendering, undefined);
+  const fieldPreview = useCadSelector(selectCadFieldPreview, undefined);
   const runtimeDocument = useCadSelector(selectCadDocument, undefined);
   const capabilities = useCadSelector(selectCadCapabilities, undefined);
   const kernelId = useCadSelector(selectCadActiveKernelId, undefined);
   const savedView = viewRecords.get(viewId);
   const selectedKernelView = savedView?.selectedKernelView;
-  const offeredViewId = selectedKernelView ?? (evaluation?.success ? evaluation.views[0]?.id : undefined);
+  const offeredViewId =
+    selectedKernelView ?? (evaluation?.success ? defaultWorkbenchView(evaluation.views)?.id : undefined);
   const selectedState = savedView?.kernelViews?.find((state) => state.id === offeredViewId);
   // The options panel's live draft leads the saved record, so edits re-render as they happen.
   const liveOptions = useLiveViewOptions(viewId);
@@ -992,30 +1018,50 @@ const ViewerContent = memo(function ({
 
   // Bridge this pane's projection to its graphics owner. Other panes may show
   // different views of the same evaluated document without changing this one.
+  // A field's drag samples ride the same bridge as uniform previews of the artifact on screen.
+  const bridged = useRef<Readonly<{ graphics: unknown; rendering: Rendering; entryPath: string }> | undefined>(
+    undefined,
+  );
   useEffect(() => {
     if (!graphicsActor) {
       return;
     }
     if (emptyModel) {
       graphicsActor.send({ type: 'clearArtifact' });
+      bridged.current = undefined;
       return;
     }
     if (!rendering?.success) {
       return;
     }
     const known = asKnownArtifact(rendering.artifact);
-    if (known) {
+    if (!known) {
+      // A kind the viewer cannot present clears the pane, which then names it, rather than keeping the last model.
+      graphicsActor.send({ type: 'clearArtifact' });
+      bridged.current = undefined;
+      return;
+    }
+    const previous = bridged.current;
+    if (previous?.graphics !== graphicsActor || previous.rendering !== rendering || previous.entryPath !== entryPath) {
       graphicsActor.send({
         type: 'updateArtifact',
         artifact: known,
         hash: rendering.hash,
         sourceFile: rendering.sourceRevision?.entry ?? entryPath,
       });
+      bridged.current = { graphics: graphicsActor, rendering, entryPath };
       // The viewer presents a new model a moment after it is sent, so the one it may still show is kept beside it.
       const sent = rendering;
       sentRenderings.current = [sent, ...sentRenderings.current.filter((held) => held.hash !== sent.hash)].slice(0, 2);
     }
-  }, [rendering, emptyModel, entryPath, graphicsActor]);
+    if (known.mimeType === 'model/vnd.tau.field+json') {
+      graphicsActor.send({
+        type: 'fieldPreviewSampled',
+        preview:
+          fieldPreview?.hash === rendering.hash ? { key: rendering.hash, values: fieldPreview.values } : undefined,
+      });
+    }
+  }, [rendering, emptyModel, entryPath, graphicsActor, fieldPreview]);
 
   // Select individual primitive values so that useSelector's reference equality
   // check works correctly. An object-returning selector creates a new reference
@@ -1069,6 +1115,10 @@ const ViewerContent = memo(function ({
   const getPreviewSnapshot = useCallback(() => thumbnails?.snapshot() ?? emptyViewerPreviewSnapshot, [thumbnails]);
   const previews = useSyncExternalStore(subscribePreviews, getPreviewSnapshot, getPreviewSnapshot);
   const presentedArtifact = useOptionalGraphicsSelector((state) => state.context.artifact, undefined);
+  const unpresentableArtifact = useMemo(
+    () => (artifact && !asKnownArtifact(artifact) ? artifact : undefined),
+    [artifact],
+  );
   const presentedArtifactKey = useOptionalGraphicsSelector((state) => state.context.artifactKey, undefined);
   const presentedSourceFile = useOptionalGraphicsSelector((state) => state.context.artifactSourceFile, undefined);
   const presentedKey = useOptionalGraphicsSelector((state) => state.context.gltfPresentation.presentedKey, undefined);
@@ -1276,7 +1326,7 @@ const ViewerContent = memo(function ({
               enableLines={enableLines}
               enableMatcap={enableMatcap}
               upDirection={upDirection}
-              artifact={artifact ? presentedArtifact : undefined}
+              artifact={unpresentableArtifact ?? (artifact ? presentedArtifact : undefined)}
               artifactHash={presentedArtifactKey}
               sourceFile={presentedSourceFile}
               // Keep R3F on default offsetX/Y compute; eventPrefix='client'
@@ -1284,6 +1334,7 @@ const ViewerContent = memo(function ({
               eventSource={eventSource}
               gizmoContainer={gizmoContainer}
               onModelComponentSecondaryPointerCandidate={onComponentSecondaryPointerCandidate}
+              onFieldGpuIssues={reportFieldGpuIssues}
               cameraInput={cameraInput}
               gizmoStyle={gizmoStyle}
             />

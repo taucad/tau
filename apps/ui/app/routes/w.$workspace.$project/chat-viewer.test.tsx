@@ -13,6 +13,7 @@ import type { ActorRefFrom } from 'xstate';
 import type { DockviewPanelApi } from 'dockview-react';
 import type { GeometryComponentManifest } from '@taucad/types';
 import type { Artifact, Evaluation, KernelIssue, Rendering, ViewUpdateOutcome } from '@taucad/runtime';
+import { createFieldRender } from '@taucad/field-core';
 import { createMockRuntimeDocument } from '@taucad/runtime-testing';
 import type { MockRuntimeDocumentFixture } from '@taucad/runtime-testing';
 import { workbenchRecords } from '@taucad/workbench';
@@ -20,7 +21,7 @@ import { createEmptyGlb } from '@taucad/geometry-core';
 import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
 import { defaultGraphicsSettings } from '@taucad/viewer/graphics/graphics-settings';
 import type { GraphicsViewSettings, PinnedMeasurement } from '@taucad/viewer/graphics/graphics-settings';
-import type { cadMachine } from '#machines/cad.machine.js';
+import type { cadMachine, FieldPreview } from '#machines/cad.machine.js';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import type { ModelInteractionContext } from '@taucad/viewer/machines/model-interaction.machine';
 import type { PartThumbnailService } from '#services/part-thumbnail.service.js';
@@ -232,6 +233,18 @@ function createModelInteractionContext(): ModelInteractionContext {
   };
 }
 
+/** The sphere field's one slot, a WGSL name. */
+const radiusSlot = 'm_radius';
+
+/** A valid sphere field envelope, for the field branch of the viewer bridge. */
+const fieldContent = createFieldRender({
+  code: 'var<private> m_radius: f32;\nfn m_field(p: vec3f) -> f32 { return length(p) - m_radius; }',
+  entries: { field: 'm_field' },
+  uniforms: [{ name: 'm_radius', type: 'f32', pointer: '/radius', value: 10 }],
+  bounds: { min: [-20, -20, -20], max: [20, 20, 20] },
+  part: { id: 'sphere', name: 'Sphere' },
+}).content;
+
 type MockCadActorOptions = {
   readonly rendering?: Rendering;
   readonly latestRenderingOutcome?: 'success' | 'failure';
@@ -241,6 +254,7 @@ type MockCadActorOptions = {
   readonly runtime?: MockRuntimeDocumentFixture;
   /** `undefined` stands for an opened document whose first evaluation has not landed. */
   readonly evaluation?: Evaluation | undefined;
+  readonly fieldPreview?: FieldPreview;
 };
 
 function createMockCadActor(options: MockCadActorOptions = {}): ActorRefFrom<typeof cadMachine> {
@@ -266,6 +280,7 @@ function createMockCadActor(options: MockCadActorOptions = {}): ActorRefFrom<typ
         operationTimeout: defaultOperationTimeout,
         activeKernelId: undefined,
         capabilities: undefined,
+        fieldPreview: options.fieldPreview,
       },
       hasTag: (tag: string) => tags.has(tag as 'cad-loading' | 'cad-runtime-error'),
     })),
@@ -1033,6 +1048,41 @@ describe('ChatViewer reopen-renderer overlay', () => {
 
     expect(screen.getByTestId('cad-viewer-canvas')).toBeInTheDocument();
     expect(runtime.viewSpy).not.toHaveBeenCalled();
+  });
+
+  it('should send a field’s drag sample to graphics as a preview of the artifact it sent once', async () => {
+    const runtime = createMockRuntimeDocument();
+    const fieldRendering: Rendering = {
+      ...mockRendering,
+      artifact: { mimeType: 'model/vnd.tau.field+json', content: fieldContent },
+      hash: 'sphere-10',
+    };
+    vi.mocked(runtime.view.rendering).mockResolvedValue({ superseded: false, rendering: fieldRendering });
+    mockGeometryUnits.set(
+      helperEntryPath,
+      createMockCadActor({
+        runtime,
+        rendering: fieldRendering,
+        fieldPreview: { hash: 'sphere-10', values: { [radiusSlot]: 12 } },
+      }),
+    );
+
+    const { rerender } = renderViewer(
+      <ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    rerender(<ChatViewer viewId='view-1' entryPath={helperEntryPath} panelApi={mockPanelApi} />);
+
+    expect(mockGraphicsSend).toHaveBeenCalledWith({
+      type: 'fieldPreviewSampled',
+      preview: { key: 'sphere-10', values: { [radiusSlot]: 12 } },
+    });
+    const sent = mockGraphicsSend.mock.calls.filter(
+      ([event]) => (event as { type: string; hash?: string }).type === 'updateArtifact',
+    );
+    expect(sent.map(([event]) => (event as { hash: string }).hash)).toEqual(['sphere-10']);
   });
 
   it('presents a successful Replicad empty GLB offer as an accessible empty model', async () => {

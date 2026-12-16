@@ -42,6 +42,9 @@ import type {
 } from '#runtime/session-revisions.js';
 import type { ChatRevisionFacts } from '#services/chat-session-store.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
+import { revisionId } from '@taucad/revisions/algorithms';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 /* The session's route key as the root table files it, spelled out because the mock is hoisted: `routeKeyFixture('prj_revisions')`. */
 const { tableKey } = vi.hoisted(() => ({ tableKey: 'wc_prjrevisions000000000' }));
@@ -105,7 +108,6 @@ const createFakeClient = (
   /* A new projection object on each change, as the client publishes one. */
   let status: RevisionStatusProjection & { applyingRoots: readonly string[] } = {
     ...revisionStatusHarness.status,
-    projectId,
     checkoutRoot: `/projects/${projectId}`,
     branches: [],
     applyingRoots: [],
@@ -880,21 +882,30 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
 
   const setRoot = (path: string) => ({ type: 'setRoot', path, routeKey: projectId });
 
-  const onBranch = (checkoutId: string): Partial<RevisionStatusProjection> => ({
-    checkoutId,
-    checkoutRoot: `/checkouts/${projectId}/${checkoutId}`,
-    line: { kind: 'branch', name: checkoutId },
-    branches: [
-      { name: 'main', head: undefined, checkoutId: 'live', checkoutRoot: `/projects/${projectId}`, leaseChatIds: [] },
-      {
-        name: checkoutId,
-        head: undefined,
-        checkoutId,
-        checkoutRoot: `/checkouts/${projectId}/${checkoutId}`,
-        leaseChatIds: [],
-      },
-    ],
-  });
+  const onBranch = (name: string): Partial<RevisionStatusProjection> => {
+    const checkoutId = testCheckoutId(name);
+    return {
+      checkoutId,
+      checkoutRoot: `/checkouts/${projectId}/${checkoutId}`,
+      line: { kind: 'branch', name: revisionBranchName(name) },
+      branches: [
+        {
+          name: revisionBranchName('main'),
+          head: undefined,
+          checkoutId: testCheckoutId('live'),
+          checkoutRoot: `/projects/${projectId}`,
+          leaseChatIds: [],
+        },
+        {
+          name: revisionBranchName(name),
+          head: undefined,
+          checkoutId,
+          checkoutRoot: `/checkouts/${projectId}/${checkoutId}`,
+          leaseChatIds: [],
+        },
+      ],
+    };
+  };
 
   it('S3: should tell the session and its chats each projection, and the recording, with nothing mounted', async () => {
     const { client, fake, received, session, guard } = await startSession();
@@ -908,7 +919,7 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
 
     client.setStatus({
       projectDirty: true,
-      line: { kind: 'branch', name: 'fillet' },
+      line: { kind: 'branch', name: revisionBranchName('fillet') },
       sync: { ...revisionStatusHarness.status.sync, state: 'pending', pendingCount: 3 },
     });
     expect(received.at(-1)).toEqual({
@@ -949,7 +960,7 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
     const factsBefore = fake.chatFacts.length;
 
     /* A projection whose facets moved, but none the facts are read from. */
-    client.setStatus({ headRevisionId: 'revision-2', attention: 1 });
+    client.setStatus({ headRevisionId: revisionId('revision-2'), attention: 1 });
     client.setStatus({ sync: { ...revisionStatusHarness.status.sync } });
     expect(states().length).toBe(statesBefore);
     expect(fake.chatFacts.length).toBe(factsBefore);
@@ -1191,7 +1202,7 @@ describe('session revisions relay the facts and follow the checkout (A7b)', () =
     client.setStatus({
       ...branched,
       branches: (branched.branches ?? []).map((row) =>
-        row.checkoutId === 'co-4' ? { ...row, checkoutTree: tree } : row,
+        row.checkoutId === testCheckoutId('co-4') ? { ...row, checkoutTree: tree } : row,
       ),
     });
     await settle();
@@ -1542,7 +1553,7 @@ describe('session revisions take a close cut owed by an earlier document (A7d)',
     expect(debts.port.read(adaKey)).toBeDefined();
 
     /* The registry is read again and holds the checkout: the owed cut is asked and settles the debt. */
-    next.client.setStatus({ checkoutId: 'live', checkoutRoot: `/projects/${projectId}` });
+    next.client.setStatus({ checkoutId: testCheckoutId('live'), checkoutRoot: `/projects/${projectId}` });
     await settle();
     expect(cuts(log)).toEqual(['b:saveRevision:close', 'b:saveRevision:close']);
     expect(debts.port.read(adaKey)).toBeUndefined();

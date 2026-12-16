@@ -9,6 +9,7 @@
  * Mounted once per focused chat by `ChatInterfaceSessionGate`, and only when
  * `ENV.TAU_DEBUG` is set, so production bundles never install the globals.
  */
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { useEffect, useRef } from 'react';
 import { randomUuid } from '@taucad/utils/id';
 import type { ReactNode } from 'react';
@@ -114,7 +115,7 @@ export function DebugProbes(): ReactNode {
       return createRpcHandlers({ chatId: chat.chatId, routeKey: chat.routeKey, ...deps }).executeRpcCall({
         rpcName: rpcName.captureImages,
         args: input,
-        toolCallId: 'e2e-capture-images',
+        toolCallId: toolCallIdSchema.parse('e2e-capture-images'),
       });
     };
     probeGlobals.__tauCaptureSectionCuts = async (cutLists) => {

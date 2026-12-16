@@ -1,3 +1,4 @@
+import type { ToolCallId } from '@taucad/project-core/chat-history-id';
 import type { RpcFileSystem } from '#rpc/rpc-dependencies.js';
 import { isSafeRelativePath } from '@taucad/utils/path';
 
@@ -133,7 +134,7 @@ export type WrittenArtifactFile = {
  */
 export async function writeArtifactSet(
   options: {
-    readonly toolCallId: string;
+    readonly toolCallId: ToolCallId;
     readonly targetFile: string;
     readonly format: string;
     /** An export's variant, from {@link exportVariantOf}; the folder names it after the source. */

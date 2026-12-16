@@ -1,5 +1,7 @@
+import type { GitObjectId } from '#git-object-id.js';
 import type { ParameterRecordCodec, RevisionId, RevisionTreeConflict } from '#algorithms/index.js';
 import type { Checkout } from '#revision-port.js';
+import type { LeasedRunName } from '#revision-ids.types.js';
 import type {
   BranchHeadUpdateResult,
   Revision,
@@ -7,11 +9,6 @@ import type {
   RevisionProvenance,
   RevisionSummary,
 } from '#revision-authority.js';
-
-declare const gitObjectIdBrand: unique symbol;
-
-/** Opaque object identity returned by the repository's configured Git object format. @public */
-export type GitObjectId = string & { readonly [gitObjectIdBrand]: true };
 
 /** Stable failure categories emitted by the native Git adapter. @public */
 export type NativeGitErrorCode =
@@ -52,7 +49,8 @@ export type NativeGitCapabilities = Readonly<{
 /** One Tau-owned detached linked Git worktree. Its path is host-local and is not a handoff identity. @public */
 export type NativeGitWorkspace = Readonly<{
   workspaceId: Checkout['id'];
-  runId: string;
+  /** A run id, or the legacy run id an earlier build bound a workspace to. */
+  runId: LeasedRunName;
   rootPath: string;
   baseRevisionId: RevisionId;
   headRevisionId: RevisionId;
@@ -62,14 +60,16 @@ export type NativeGitWorkspace = Readonly<{
 /** Input for atomically binding one Tau run to a managed linked worktree. @public */
 export type BindNativeGitWorkspaceInput = Readonly<{
   workspaceId: Checkout['id'];
-  runId: string;
+  /** A run id, or the legacy run id an earlier build bound a workspace to. */
+  runId: LeasedRunName;
   baseRevision: Revision;
 }>;
 
 /** Input for reopening a worktree after host or process restart. @public */
 export type ReopenNativeGitWorkspaceInput = Readonly<{
   workspaceId: Checkout['id'];
-  runId: string;
+  /** A run id, or the legacy run id an earlier build bound a workspace to. */
+  runId: LeasedRunName;
 }>;
 
 /** Input for publishing an exact revision to one owned workspace. @public */

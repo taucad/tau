@@ -185,7 +185,7 @@ type EntryProvenance = Readonly<{
   /** `undefined` for a commit Tau did not write: nothing stands in for the identity it lacks. */
   identity:
     | ProvenancePerson
-    | Readonly<{ kind: 'agent'; id: string; runId: string; onBehalfOf: ProvenancePerson }>
+    | Readonly<{ kind: 'agent'; id: string; runId?: string; onBehalfOf: ProvenancePerson }>
     | undefined;
   capture: RecordedProvenance['capture'];
   via: RecordedProvenance['via'];
@@ -220,7 +220,12 @@ const identityOf = (actor: RecordedProvenance['actor']): EntryProvenance['identi
   if (actor.kind === 'user') {
     return personOf(actor);
   }
-  return { kind: 'agent', id: actor.id, runId: actor.runId, onBehalfOf: personOf(actor.onBehalfOf) };
+  return {
+    kind: 'agent',
+    id: actor.id,
+    ...(actor.runId === undefined ? {} : { runId: actor.runId }),
+    onBehalfOf: personOf(actor.onBehalfOf),
+  };
 };
 
 /**
@@ -248,17 +253,16 @@ const readProvenance = async (
   if (newest === undefined || projectId === undefined) {
     return new Map();
   }
-  type Id = Parameters<ProjectPort['readRevision']>[0];
   const port = createProjectRevisionPort({ workspaceRoot, projectId });
   const records = new Map<
     string,
     Readonly<{ treeId: string; parents: readonly string[]; provenance: RecordedProvenance }>
   >();
-  for (const entry of await port.log({ heads: [newest.revisionId as Id], limit: rows.length })) {
+  for (const entry of await port.log({ heads: [newest.revisionId], limit: rows.length })) {
     records.set(entry.id, entry);
   }
   const missed = rows.filter((row) => !records.has(row.revisionId));
-  for (const record of await Promise.all(missed.map(async (row) => port.readRevision(row.revisionId as Id)))) {
+  for (const record of await Promise.all(missed.map(async (row) => port.readRevision(row.revisionId)))) {
     if (record !== undefined) {
       records.set(record.id, record);
     }
@@ -320,7 +324,7 @@ const provenanceLines = (provenance: EntryProvenance | undefined): readonly stri
         ? notRecorded
         : identity.kind === 'user'
           ? personWords(identity)
-          : `agent ${identity.id} run ${identity.runId} for ${personWords(identity.onBehalfOf)}`,
+          : `agent ${identity.id}${identity.runId === undefined ? '' : ` run ${identity.runId}`} for ${personWords(identity.onBehalfOf)}`,
     ],
     ['capture', provenance.capture ?? notRecorded],
     ['via', provenance.via ?? notRecorded],

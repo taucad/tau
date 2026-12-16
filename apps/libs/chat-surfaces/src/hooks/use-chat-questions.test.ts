@@ -113,6 +113,54 @@ describe('question answer persistence', () => {
   });
 });
 
+it('should show the readable asks and say how many it could not read', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    const old = parseQuestionsFile(legacy).asks[0]!;
+    files.set(
+      questionsPath(chatId),
+      JSON.stringify({ version: 2, asks: [old, { id: 'ask_future', source: 'carrier-pigeon' }] }),
+    );
+    const { result } = renderHook(() => useChatQuestions(chatId, async () => undefined));
+    expect(result.current.asks.map((ask) => ask.id)).toEqual(['ask_legacy']);
+    expect(result.current.recordFailure).toBeUndefined();
+    expect(result.current.skippedAsksNotice).toBe('One question could not be read. Update Tau to see it.');
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it.each([
+  {
+    name: 'different asks in each record',
+    legacyId: 'ask_future_a',
+    currentId: 'ask_future_b',
+    expected: '2 questions could not be read. Update Tau to see them.',
+  },
+  {
+    name: 'the same ask copied into both records',
+    legacyId: 'ask_future_a',
+    currentId: 'ask_future_a',
+    expected: 'One question could not be read. Update Tau to see it.',
+  },
+])('should count each unreadable ask once across both records with $name', ({ legacyId, currentId, expected }) => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    files.set(
+      legacyQuestionsPath(chatId),
+      JSON.stringify({ version: 1, asks: [{ id: legacyId, source: 'carrier-pigeon' }] }),
+    );
+    files.set(
+      questionsPath(chatId),
+      JSON.stringify({ version: 2, asks: [{ id: currentId, source: 'carrier-pigeon' }] }),
+    );
+    const { result } = renderHook(() => useChatQuestions(chatId, async () => undefined));
+    expect(result.current.skippedAsksNotice).toBe(expected);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
 it('should refuse a pending legacy ask rather than saving an answer its old host cannot read', async () => {
   const document = parseQuestionsFile(legacy);
   files.set(

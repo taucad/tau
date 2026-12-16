@@ -290,6 +290,7 @@ const kernelIssueClass: Readonly<Record<(typeof kernelIssueCodes)[number], CodeC
   RUNTIME: 'implementation',
   RUNTIME_CONTENT_UNSUPPORTED: 'policy',
   SEMANTICS_UNRESOLVED: 'input',
+  SHADER_INVALID: 'input',
   SOURCE_SNAPSHOT_CHANGED: 'environment',
   SOURCE_SNAPSHOT_INVALID: 'input',
   SVG_DOCUMENT_INVALID: 'input',

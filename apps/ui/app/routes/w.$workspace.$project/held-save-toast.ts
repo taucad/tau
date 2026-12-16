@@ -6,7 +6,7 @@
 import { hostChatIdOf } from '#services/agent-chat-id.js';
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router';
-import type { TurnAttemptKey } from '@taucad/revisions';
+import type { LeasedAttemptKey } from '@taucad/revisions';
 import { toast } from '@taucad/ui/components/sonner';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { useChats } from '#hooks/use-chats.js';
@@ -72,15 +72,15 @@ export const heldSaveCopy = (
  * @returns A function that raises the toast for one lease key.
  * @public
  */
-export function useHeldSaveToast(): (heldBy: TurnAttemptKey) => void {
+export function useHeldSaveToast(): (heldBy: LeasedAttemptKey) => void {
   const { routeKey } = useProject();
   const { chats } = useChats(routeKey);
   const store = useChatSessionStore();
   const slugs = useProjectSlugs(routeKey);
   const navigate = useNavigate();
   return useCallback(
-    (heldBy: TurnAttemptKey) => {
-      /* The revision engine names the chat as its record stores it; one the kind refuses cannot be opened here. */
+    (heldBy: LeasedAttemptKey) => {
+      /* The lease names the chat as its record stores it; a legacy name the chat id kind refuses cannot be opened here. */
       const chatId = hostChatIdOf(heldBy.chatId);
       /* This page follows the run: its log is open here, so the chat is one click away. */
       const isHere =

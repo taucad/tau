@@ -29,6 +29,7 @@ import { R2MirrorSource } from '@taucad/api-git-mirror/mirror/source';
 import { PostgresMirrorLedger } from '@taucad/api-git-mirror/mirror/watermark';
 import { exportBacklog, runMirrorWorker } from '@taucad/api-git-mirror/mirror/worker';
 import { applicationNameOf } from '@taucad/api-database/application-name';
+import { storableProjectId } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * `tau-mirror`: the B2 second copy's copier (W13 DM1, B3a). It runs in its own
@@ -241,7 +242,7 @@ async function main(): Promise<void> {
         if (projectId === undefined) {
           throw new Error(`--project is required\n\n${usage}`);
         }
-        const candidate = await context.ledger.candidate(projectId);
+        const candidate = await context.ledger.candidate(storableProjectId(projectId));
         if (candidate === undefined) {
           throw new Error(`No project_git row in the Tau default account for '${projectId}'`);
         }

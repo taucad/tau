@@ -36,6 +36,8 @@ import type { Checkout } from '#revision-port.js';
 import { blobOid } from '#tree-id-memo.js';
 import { testIdentity } from '#test/identity.js';
 import { generatedGitattributesContent, generatedGitattributesPath, tauRevisionPolicy } from '#workspace-config.js';
+import { exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const roots: string[] = [];
 const settles: Array<() => Promise<void>> = [];
@@ -46,11 +48,11 @@ afterEach(async () => {
 });
 
 const liveCheckout: Checkout = {
-  id: 'live',
-  projectId: 'project-1',
+  id: exampleCheckoutId('live'),
+  projectId: exampleProjectId('project-1'),
   root: '',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   baseRevisionId: undefined,
 };
 
@@ -187,14 +189,14 @@ const plannedRestore = async (hooks: Hooks, other = 'other.ts') => {
   const tree = await treeOf({ 'main.ts': 'one\n', [other]: 'other\n' });
   const port = createIsomorphicGitRevisionPort({
     filesystem: tree,
-    checkouts: { projectId: 'project-1', root: async () => tree },
+    checkouts: { projectId: exampleProjectId('project-1'), root: async () => tree },
   });
   await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
   const surface = surfaceOver(tree, hooks);
   const actors = createRevisionActors({
     identity: testIdentity,
     port,
-    projectId: 'project-1',
+    projectId: exampleProjectId('project-1'),
     filesystem: async () => surface.checkout,
   });
   settles.push(actors.settled);
@@ -829,7 +831,7 @@ const observedProject = async (
   const actors = createRevisionActors({
     identity: testIdentity,
     port,
-    projectId: 'project-1',
+    projectId: exampleProjectId('project-1'),
     filesystem: async () => viewed,
     completeChanges: true,
   });

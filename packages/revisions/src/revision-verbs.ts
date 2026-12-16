@@ -20,12 +20,14 @@
 
 import type { RevisionId } from '#algorithms/index.js';
 import { revisionId } from '#algorithms/index.js';
-import type { RevisionIdentity, RevisionProvenance } from '#revision-authority.js';
+import type { RevisionBranchName, RevisionIdentity, RevisionProvenance } from '#revision-authority.js';
 import { revisionCommitMessage } from '#revision-headers.js';
 import type { RevisionDiffEntry, RevisionLogEntry, RevisionPort } from '#revision-port.js';
 import { generatedSetupPaths } from '#workspace-config.js';
 import { startReadingOf } from '#start-version.js';
 import type { StartReading } from '#start-version.js';
+import type { TurnId } from '@taucad/project-core/chat-history-id';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 
 /** One named version on a row: its name and its number, `V<n>` (B6). @public */
 export type RevisionVersion = Readonly<{ name: string; number: number }>;
@@ -61,14 +63,14 @@ export type RevisionRowWho =
 export type RevisionRow = Readonly<{
   /** First-parent ordinal on the branch, or `undefined` for a revision merged in. */
   revisionNumber: number | undefined;
-  revisionId: string;
+  revisionId: RevisionId;
   changeId: string;
   /**
    * Object id of the tree it carries, for engineering details. Optional like
    * the other fields added after the row: a fixture that predates it is still
    * a row; every port read carries it.
    */
-  treeId?: string;
+  treeId?: TreeId;
   /** Who made it, as the store holds it; never a display name on its own (I2). */
   who: RevisionRowWho;
   source: RevisionProvenance['source'];
@@ -78,7 +80,7 @@ export type RevisionRow = Readonly<{
   summary: string;
   conflicted: boolean;
   /** Stable user-message id of the turn this revision recorded, when a turn did. */
-  turnId: string | undefined;
+  turnId: TurnId | undefined;
   /**
    * Named versions pointing at this revision, by name (S31, A21).
    *
@@ -116,7 +118,7 @@ export type RevisionRow = Readonly<{
    * checkout before the restore carries the same `restore` capture and none, so
    * this, never the capture, is what names a *Restored* row (A9).
    */
-  restoredFrom?: string;
+  restoredFrom?: RevisionId;
   /**
    * Which of a turn's two entries this is (RM-R9): its `base`, the person's own
    * edits saved before the agent started, or its `result`. Absent on an entry
@@ -129,14 +131,14 @@ export type RevisionRow = Readonly<{
    * a branch's first revision. A merge's second parent is the side it brought
    * in, which History already lists without a number.
    */
-  parent?: string;
+  parent?: RevisionId;
   /**
    * A merge's other parents — the sides it brought in — by id; absent on an
    * ordinary revision. A reader that holds the history below a new head can
    * append a revision that has none, but must re-read after a merge, whose
    * sides appear further down the order.
    */
-  otherParents?: readonly string[];
+  otherParents?: readonly RevisionId[];
   /**
    * An automatic entry (`idle`, `hidden` or `close`) that changed only Tau's
    * own setup files, the root `.gitignore` and `.gitattributes` (A4). Decided
@@ -157,9 +159,9 @@ export type RevisionPlace = Readonly<{
   /** The branch the live tree is on, or `undefined` in a project with no revisions yet. */
   branch: string | undefined;
   revisionNumber: number | undefined;
-  revisionId: string | undefined;
+  revisionId: RevisionId | undefined;
   /** Every branch this project has, with the ordinal of its own latest revision. */
-  branches: ReadonlyArray<Readonly<{ name: string; revisionNumber: number; revisionId: string }>>;
+  branches: ReadonlyArray<Readonly<{ name: string; revisionNumber: number; revisionId: RevisionId }>>;
   /** The one line every surface shows: the branch, `main`, or `No history yet` (M11). */
   line: string;
 }>;
@@ -167,7 +169,7 @@ export type RevisionPlace = Readonly<{
 /** What {@link readRevisionLog} was asked for. @public */
 export type RevisionLogRequest = Readonly<{
   /** Defaults to the branch the live tree is on. */
-  branch?: string | undefined;
+  branch?: RevisionBranchName | undefined;
   /**
    * Newest first; every revision on the branch when absent. A limit bounds the
    * walk itself, not only the rows returned (E6).
@@ -220,7 +222,7 @@ const readGraph = async (
     branch,
     limit,
     from,
-  }: Readonly<{ branch: string | undefined; limit: number | undefined; from: string | undefined }>,
+  }: Readonly<{ branch: RevisionBranchName | undefined; limit: number | undefined; from: string | undefined }>,
 ): Promise<
   Readonly<{ branch: string | undefined; head: RevisionId | undefined; entries: ReadonlyMap<string, RevisionLogEntry> }>
 > => {
@@ -533,10 +535,9 @@ export const rowsOf = async (
  */
 export const readRevisionDiff = async (
   port: RevisionPort,
-  from: string | undefined,
-  to: string,
-): Promise<readonly RevisionDiffEntry[]> =>
-  port.diff({ from: from === undefined ? undefined : revisionId(from), to: revisionId(to) });
+  from: RevisionId | undefined,
+  to: RevisionId,
+): Promise<readonly RevisionDiffEntry[]> => port.diff({ from, to });
 
 /**
  * Read where the live tree is and what else the project holds.

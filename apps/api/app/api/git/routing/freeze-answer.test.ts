@@ -45,6 +45,7 @@ import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/public
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -188,7 +189,7 @@ const frozen: RepositoryRoute = {
 
 const scratch: string[] = [];
 const store = createMemoryRepositoryStore();
-const locator = repositoryLocator({ ownerId, projectId });
+const locator = repositoryLocator({ ownerId, projectId: repositoryIdOfProject(projectId) });
 
 beforeAll(async () => {
   const client = mkdtempSync(path.join(tmpdir(), 'tau-dw2-client-'));
@@ -369,7 +370,7 @@ describe('the route guard inside the git service (DW1, DW2)', () => {
 
   it('refuses a commit on a fenced manifest while the route is frozen, though this Machine’s cache is stale', async () => {
     const fenced = createMemoryRepositoryStore();
-    const fencedLocator = repositoryLocator({ ownerId, projectId });
+    const fencedLocator = repositoryLocator({ ownerId, projectId: repositoryIdOfProject(projectId) });
     /* Copy the seeded repository, then fence it: the migrator's step 3. */
     const read = await store.readManifest(locator);
     for await (const object of store.listObjects(locator, '')) {

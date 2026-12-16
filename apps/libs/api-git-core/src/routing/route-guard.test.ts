@@ -1,3 +1,4 @@
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { describe, expect, it, vi } from 'vitest';
 import { HttpException } from '@nestjs/common';
 import type { MetricsService } from '@taucad/api-observability/metrics';
@@ -9,6 +10,7 @@ import type { RepositoryRoute } from '#routing/route.js';
 import { migrationFenceCommitter } from '#store/fence-marker.js';
 import { succeedManifest } from '#store/manifest.js';
 import type { Manifest } from '#store/manifest.js';
+import { testProjectId } from '#testing/project-id.fixture.js';
 
 const frozenFor = (milliseconds: number, migrationId = 'mig_a'): RepositoryRoute => ({
   store: 'r2',
@@ -51,8 +53,8 @@ const harness = (
     metrics,
   });
   const lookups = {
-    lookup: async (projectId: string) => cache.lookup(projectId),
-    lookupAuthoritative: async (projectId: string) => {
+    lookup: async (projectId: ProjectId) => cache.lookup(projectId),
+    lookupAuthoritative: async (projectId: ProjectId) => {
       reads.authoritative += 1;
       return cache.lookupAuthoritative(projectId);
     },
@@ -90,7 +92,7 @@ describe('the freeze answer (DW2, W10 R2)', () => {
 
   it('admits an unfrozen repository at once, with no hold counted', async () => {
     const { guard, holds } = harness();
-    const release = await guard.admit('proj_a');
+    const release = await guard.admit(testProjectId('proj_a'));
     release();
     expect(holds).not.toHaveBeenCalled();
   });
@@ -99,10 +101,10 @@ describe('the freeze answer (DW2, W10 R2)', () => {
     const { guard, routes, holds, holdDuration, registry } = harness({
       holdMilliseconds: 300,
     });
-    routes.set('proj_a', frozenFor(20_000));
+    routes.set(testProjectId('proj_a'), frozenFor(20_000));
 
     const startedAt = performance.now();
-    const refusal = await guard.admit('proj_a').then(
+    const refusal = await guard.admit(testProjectId('proj_a')).then(
       () => undefined,
       (error: unknown) => error,
     );
@@ -128,14 +130,14 @@ describe('the freeze answer (DW2, W10 R2)', () => {
     const { guard, routes, holds, registry } = harness({
       holdMilliseconds: 3000,
     });
-    routes.set('proj_a', frozenFor(20_000));
+    routes.set(testProjectId('proj_a'), frozenFor(20_000));
 
-    const admitted = guard.admit('proj_a');
+    const admitted = guard.admit(testProjectId('proj_a'));
     await new Promise((resolve) => {
       setTimeout(resolve, 150);
     });
     expect(registry.size).toBe(0);
-    routes.delete('proj_a');
+    routes.delete(testProjectId('proj_a'));
     const release = await admitted;
 
     expect(holds).toHaveBeenCalledExactlyOnceWith(1, { outcome: 'released' });
@@ -146,17 +148,17 @@ describe('the freeze answer (DW2, W10 R2)', () => {
 
   it('releases a held request when the freeze lease lapses on its own (a killed migrator)', async () => {
     const { guard, routes, holds } = harness({ holdMilliseconds: 3000 });
-    routes.set('proj_a', frozenFor(150));
+    routes.set(testProjectId('proj_a'), frozenFor(150));
 
-    (await guard.admit('proj_a'))();
+    (await guard.admit(testProjectId('proj_a')))();
     expect(holds).toHaveBeenCalledExactlyOnceWith(1, { outcome: 'released' });
   });
 
   it('refuses a route to a store this build does not serve, without holding (N/N-1 deploy)', async () => {
     const { guard, routes, holds } = harness();
-    routes.set('proj_a', { store: 'r2-repos' });
+    routes.set(testProjectId('proj_a'), { store: 'r2-repos' });
 
-    await expect(guard.admit('proj_a')).rejects.toMatchObject({ status: 429 });
+    await expect(guard.admit(testProjectId('proj_a'))).rejects.toMatchObject({ status: 429 });
     expect(holds).not.toHaveBeenCalled();
   });
 
@@ -174,8 +176,8 @@ describe('the freeze answer (DW2, W10 R2)', () => {
         countRegisteredBefore: async () => 0,
       },
     });
-    (await broken.admit('proj_a'))();
-    (await guard.admit('proj_a'))();
+    (await broken.admit(testProjectId('proj_a')))();
+    (await guard.admit(testProjectId('proj_a')))();
   });
 });
 
@@ -183,12 +185,12 @@ describe('a commit on a fenced manifest (DW1, FR13)', () => {
   it('reads the route past the cache, and refuses while the repository is frozen', async () => {
     const { guard, routes, reads } = harness();
     /* This Machine's cache still says unfrozen: the stale entry the risk row is about. */
-    await guard.admit('proj_a').then((release) => {
+    await guard.admit(testProjectId('proj_a')).then((release) => {
       release();
     });
-    routes.set('proj_a', frozenFor(20_000));
+    routes.set(testProjectId('proj_a'), frozenFor(20_000));
 
-    await expect(guard.assertCommittable('proj_a', fenceManifest)).rejects.toMatchObject({
+    await expect(guard.assertCommittable(testProjectId('proj_a'), fenceManifest)).rejects.toMatchObject({
       status: 429,
       response: { code: 'GIT_REPOSITORY_FROZEN' },
     });
@@ -197,22 +199,22 @@ describe('a commit on a fenced manifest (DW1, FR13)', () => {
 
   it('lets a commit on a fence proceed once the freeze is gone (an aborted migration)', async () => {
     const { guard } = harness();
-    await expect(guard.assertCommittable('proj_a', fenceManifest)).resolves.toBeUndefined();
+    await expect(guard.assertCommittable(testProjectId('proj_a'), fenceManifest)).resolves.toBeUndefined();
   });
 
   it('costs nothing for a manifest a fence did not write', async () => {
     const { guard, routes, reads } = harness();
-    routes.set('proj_a', frozenFor(20_000));
-    await expect(guard.assertCommittable('proj_a', pushManifest)).resolves.toBeUndefined();
-    await expect(guard.assertCommittable('proj_a', undefined)).resolves.toBeUndefined();
+    routes.set(testProjectId('proj_a'), frozenFor(20_000));
+    await expect(guard.assertCommittable(testProjectId('proj_a'), pushManifest)).resolves.toBeUndefined();
+    await expect(guard.assertCommittable(testProjectId('proj_a'), undefined)).resolves.toBeUndefined();
     expect(reads.authoritative).toBe(0);
   });
 
   it('answers a race lost to a freeze with the freeze answer rather than a 503', async () => {
     const { guard, routes } = harness();
-    expect(await guard.refusalForLostRace('proj_a')).toBeUndefined();
-    routes.set('proj_a', frozenFor(20_000));
-    expect(await guard.refusalForLostRace('proj_a')).toMatchObject({
+    expect(await guard.refusalForLostRace(testProjectId('proj_a'))).toBeUndefined();
+    routes.set(testProjectId('proj_a'), frozenFor(20_000));
+    expect(await guard.refusalForLostRace(testProjectId('proj_a'))).toMatchObject({
       status: 429,
     });
   });

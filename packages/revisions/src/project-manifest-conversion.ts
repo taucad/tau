@@ -14,13 +14,17 @@ import type {
 import { createAsyncLogic, toPromise } from 'xstate';
 import { RevisionPortError } from '#revision-port.js';
 import type { RevisionFileSystem } from '#revision-effects.types.js';
+import type { ProjectId } from '#revision-ids.types.js';
 
 /**
  * Refuse identity contradictions before applying an imported or restored tree.
  * @param bytes - Original incoming manifest bytes.
  * @param projectId - The established checkout identity.
  */
-export const validateLegacyProjectIdentity = (bytes: Uint8Array<ArrayBuffer> | undefined, projectId: string): void => {
+export const validateLegacyProjectIdentity = (
+  bytes: Uint8Array<ArrayBuffer> | undefined,
+  projectId: ProjectId,
+): void => {
   if (bytes === undefined) {
     return;
   }
@@ -44,7 +48,7 @@ export type PreparedProjectManifest = Readonly<{
 export const prepareProjectManifest = async (
   input: Readonly<{
     filesystem: RevisionFileSystem;
-    projectId: string;
+    projectId: ProjectId;
     expected: Uint8Array<ArrayBuffer>;
     signal?: AbortSignal;
   }>,

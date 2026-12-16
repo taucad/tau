@@ -62,6 +62,8 @@ import type { RevisionStreamHandlers } from '#revision-stream.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
+import { exampleChatId, exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 /** Exercise the two owned effects when this fixture inspects optional records directly. */
 const fetchRecords = async (actors: RevisionActors) => {
@@ -76,9 +78,9 @@ const fetchRecords = async (actors: RevisionActors) => {
   };
 };
 
-const projectId = 'proj_123456789012345678901';
+const projectId = exampleProjectId('proj_123456789012345678901');
 const author = { name: 'Tau', email: 'tau@example.com' };
-const chatId = 'c1';
+const chatId = exampleChatId('c1');
 const chatRef = `refs/tau/chats/${chatId}`;
 const mainRef = 'refs/heads/main';
 const syncQueuePath = '.git/sync-pending';
@@ -350,7 +352,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
 
       const scheduler = one.scheduler();
       scheduler.start();
-      scheduler.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: head, branch: 'main' });
+      scheduler.send({
+        type: 'revisionMinted',
+        checkoutId: exampleCheckoutId('live'),
+        trigger: 'save',
+        revisionId: revisionId(head),
+        branch: 'main',
+      });
       await vi.waitFor(
         () => {
           expect(selectSyncFacet(scheduler.getSnapshot()).state).toBe('queued');
@@ -404,7 +412,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
 
       const scheduler = one.scheduler();
       scheduler.start();
-      scheduler.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: head, branch: 'main' });
+      scheduler.send({
+        type: 'revisionMinted',
+        checkoutId: exampleCheckoutId('live'),
+        trigger: 'save',
+        revisionId: revisionId(head),
+        branch: 'main',
+      });
       await vi.waitFor(
         () => {
           expect(selectSyncFacet(scheduler.getSnapshot()).state).toBe('failed');
@@ -449,7 +463,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
 
     const first = one.scheduler();
     first.start();
-    first.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'close', revisionId: head, branch: 'main' });
+    first.send({
+      type: 'revisionMinted',
+      checkoutId: exampleCheckoutId('live'),
+      trigger: 'close',
+      revisionId: revisionId(head),
+      branch: 'main',
+    });
     await vi.waitFor(
       async () => {
         const queued = await queueOf(one);
@@ -549,7 +569,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
         const first = one.scheduler();
         schedulers.push(first);
         first.start();
-        first.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: head, branch: 'main' });
+        first.send({
+          type: 'revisionMinted',
+          checkoutId: exampleCheckoutId('live'),
+          trigger: 'save',
+          revisionId: revisionId(head),
+          branch: 'main',
+        });
         await vi.waitFor(
           () => {
             expect(selectSyncFacet(first.getSnapshot()).state).toBe('backedUp');
@@ -647,7 +673,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       });
       const first = one.scheduler();
       first.start();
-      first.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: head, branch: 'main' });
+      first.send({
+        type: 'revisionMinted',
+        checkoutId: exampleCheckoutId('live'),
+        trigger: 'save',
+        revisionId: revisionId(head),
+        branch: 'main',
+      });
       await vi.waitFor(
         () => {
           expect(selectSyncFacet(first.getSnapshot()).state).toBe('backedUp');
@@ -752,7 +784,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       const head = await record({ device: one, files: { 'bracket.scad': 'cube([7, 7, 7]);\n' }, summary: 'Device A' });
       const first = one.scheduler();
       first.start();
-      first.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: head, branch: 'main' });
+      first.send({
+        type: 'revisionMinted',
+        checkoutId: exampleCheckoutId('live'),
+        trigger: 'save',
+        revisionId: revisionId(head),
+        branch: 'main',
+      });
       await vi.waitFor(
         () => {
           expect(selectSyncFacet(first.getSnapshot()).state).toBe('backedUp');
@@ -814,8 +852,8 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
   it('row 7: a successful chat projection notifies even when a sibling fails, and retry keeps both', async () => {
     const remoteRoot = await temporaryRoot('remote-partial-chat');
     const remote = await startGitHttpBackend({ root: remoteRoot });
-    const firstChatId = 'chat-a';
-    const secondChatId = 'chat-b';
+    const firstChatId = exampleChatId('chat-a');
+    const secondChatId = exampleChatId('chat-b');
     try {
       const one = await device({
         leg,
@@ -836,7 +874,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       });
       const source = one.scheduler();
       source.start();
-      source.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: head, branch: 'main' });
+      source.send({
+        type: 'revisionMinted',
+        checkoutId: exampleCheckoutId('live'),
+        trigger: 'save',
+        revisionId: revisionId(head),
+        branch: 'main',
+      });
       await vi.waitFor(
         () => {
           expect(selectSyncFacet(source.getSnapshot()).state).toBe('backedUp');
@@ -917,6 +961,79 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
     }
   }, 180_000);
 
+  /* A chat an earlier build named by a path segment a chat id refuses (before ID2c) is pushed, and projected on the
+   * other device, like any chat: nothing an earlier build wrote is lost there (program rule). Only chat ids are
+   * announced, since no page opens the other. */
+  it('row 7b: a chat an earlier build named reaches the other device, and only chat ids are announced', async () => {
+    const remoteRoot = await temporaryRoot('remote-legacy-chat');
+    const remote = await startGitHttpBackend({ root: remoteRoot });
+    const legacyChat = 'chat+old';
+    try {
+      const one = await device({
+        leg,
+        label: 'a-legacy-chat',
+        remoteUrl: remote.url,
+        files: {
+          'bracket.scad': 'cube([9, 9, 9]);\n',
+          [`${chatRecordsPath(chatId)}/chat.json`]: '{"name":"Current"}\n',
+          [`${chatRecordsPath(chatId)}/events.jsonl`]: '{"type":"current"}\n',
+          [`${chatRecordsPath(legacyChat)}/chat.json`]: '{"name":"Older"}\n',
+          [`${chatRecordsPath(legacyChat)}/events.jsonl`]: '{"type":"older"}\n',
+        },
+      });
+      const head = await record({
+        device: one,
+        files: { 'bracket.scad': 'cube([9, 9, 9]);\n' },
+        summary: 'Old chat',
+      });
+      const source = one.scheduler();
+      source.start();
+      source.send({
+        type: 'revisionMinted',
+        checkoutId: exampleCheckoutId('live'),
+        trigger: 'save',
+        revisionId: revisionId(head),
+        branch: 'main',
+      });
+      await vi.waitFor(
+        () => {
+          expect(selectSyncFacet(source.getSnapshot()).state).toBe('backedUp');
+        },
+        { timeout: 30_000 },
+      );
+      source.stop();
+      expect(await remote.git(['rev-parse', `refs/tau/chats/${legacyChat}`])).toMatch(/^[\da-f]{40}$/u);
+
+      const projectedChats: string[][] = [];
+      const two = await device({
+        leg,
+        label: 'b-legacy-chat',
+        remoteUrl: remote.url,
+        onChatsProjected: (chatIds) => projectedChats.push([...chatIds]),
+      });
+      const fetched = await fetchRecords(two.actors);
+
+      expect(fetched.records).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            name: chatRefName(chatId),
+            status: 'updated',
+          }),
+          expect.objectContaining({
+            name: `refs/tau/chats/${legacyChat}`,
+            status: 'updated',
+          }),
+        ]),
+      );
+      expect(await two.filesystem.readFile(`${chatRecordsPath(legacyChat)}/chat.json`, 'utf8')).toBe(
+        '{"name":"Older"}\n',
+      );
+      expect(projectedChats.flat()).toEqual([chatId]);
+    } finally {
+      await remote.close();
+    }
+  }, 180_000);
+
   it('row 8: a fresh device discovers remote branches and can switch to their exact tree', async () => {
     const remoteRoot = await temporaryRoot('remote-branches');
     const remote = await startGitHttpBackend({ root: remoteRoot });
@@ -937,7 +1054,9 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       await one.port.push({ remote: 'tau', atomic: true, refs: [{ name: mainRef }, { name: 'refs/heads/feature' }] });
 
       const two = await device({ leg, label: 'b-branches', remoteUrl: remote.url });
-      const fetched = await run<{ branches: ReadonlyArray<{ name: string; head: string }> }>(two.actors.sync.fetch, {
+      const fetched = await run<{
+        branches: ReadonlyArray<{ name: string; head: string }>;
+      }>(two.actors.sync.fetch, {
         remote: 'tau',
         branch: 'main',
         deadlineMilliseconds: 25_000,
@@ -976,10 +1095,9 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
         files: { 'main.ts': 'source\n', 'tau.json': manifest },
         summary: 'Opt in exports',
       });
-      const pushed = await run<{ refs: ReadonlyArray<{ name: string; status: string; reason?: string }> }>(
-        one.actors.sync.push,
-        { remote: 'tau', branch: 'main', leases: {} },
-      );
+      const pushed = await run<{
+        refs: ReadonlyArray<{ name: string; status: string; reason?: string }>;
+      }>(one.actors.sync.push, { remote: 'tau', branch: 'main', leases: {} });
       expect(pushed.refs).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ name: mainRef, status: 'updated' }),
@@ -1029,7 +1147,9 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
           summary: 'Advertise once',
         });
         const before = remote.trail().length;
-        const pushed = await run<{ refs: ReadonlyArray<{ name: string; status: string }> }>(one.actors.sync.push, {
+        const pushed = await run<{
+          refs: ReadonlyArray<{ name: string; status: string }>;
+        }>(one.actors.sync.push, {
           remote: 'tau',
           branch: 'main',
           leases: {},
@@ -1343,7 +1463,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
 
     const offline = one.scheduler();
     offline.start();
-    offline.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'close', revisionId: ahead, branch: 'main' });
+    offline.send({
+      type: 'revisionMinted',
+      checkoutId: exampleCheckoutId('live'),
+      trigger: 'close',
+      revisionId: revisionId(ahead),
+      branch: 'main',
+    });
     await vi.waitFor(
       async () => {
         const queued = await queueOf(one);
@@ -1434,9 +1560,9 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       const aHead = await save(one, 'A edits a', base);
       schedulers[0].send({
         type: 'revisionMinted',
-        checkoutId: 'live',
+        checkoutId: exampleCheckoutId('live'),
         trigger: 'save',
-        revisionId: aHead,
+        revisionId: revisionId(aHead),
         branch: 'main',
       });
       await vi.waitFor(
@@ -1508,10 +1634,9 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       return receipt.commitId;
     };
     const conflictsOf = async (device_: Device): Promise<readonly ConflictRecord[]> => {
-      const { conflicts } = await run<{ conflicts: readonly ConflictRecord[] }>(
-        device_.actors.checkouts.listCheckouts,
-        { projectId },
-      );
+      const { conflicts } = await run<{
+        conflicts: readonly ConflictRecord[];
+      }>(device_.actors.checkouts.listCheckouts, { projectId });
       return conflicts;
     };
     const base = await save(one, 'Base');
@@ -1538,9 +1663,9 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
     const aHead = await save(one, 'A edits a', base);
     schedulers[0].send({
       type: 'revisionMinted',
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'save',
-      revisionId: aHead,
+      revisionId: revisionId(aHead),
       branch: 'main',
     });
     await vi.waitFor(
@@ -1613,7 +1738,11 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       expect(decided.branch).toBe(line);
       const landed = await one.port.readRevision(revisionId(decided.revisionId));
       expect(landed?.parents).toStrictEqual([aHead, recorded]);
-      schedulers[0].send({ type: 'conflictResolved', ref: `refs/heads/${line}`, revisionId: decided.revisionId });
+      schedulers[0].send({
+        type: 'conflictResolved',
+        ref: `refs/heads/${line}`,
+        revisionId: revisionId(decided.revisionId),
+      });
       await vi.waitFor(
         async () => {
           expect(await remote.git(['rev-parse', mainRef])).toBe(decided.revisionId);
@@ -1732,16 +1861,20 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       expect(await two.port.readRef('feature')).toBeUndefined();
       const { objectFormat } = await two.port.describe();
       /* Recorded with the deletion's operation, which a placement reads after (`branchOf`). */
-      expect(await two.actors.turns.branchOf(checkoutIdOfBranch(objectFormat, 'feature'))).toBe('removed');
+      expect(await two.actors.turns.branchOf(checkoutIdOfBranch(objectFormat, revisionBranchName('feature')))).toBe(
+        'removed',
+      );
       const removed = JSON.parse(await two.filesystem.readFile('.git/tau-removed-checkouts.json', 'utf8')) as unknown;
-      expect(removed).toContain(checkoutIdOfBranch(objectFormat, 'feature'));
+      expect(removed).toContain(checkoutIdOfBranch(objectFormat, revisionBranchName('feature')));
 
       /* The remote makes it again: the next pull brings it back, and a chat naming its checkout places on it. */
       await remote.git(['update-ref', 'refs/heads/feature', String(base)]);
       await run(two.actors.sync.fetch, { remote: 'tau', branch: 'main', deadlineMilliseconds: 25_000 });
 
       expect(await two.port.readRef('feature')).toBe(base);
-      expect(await two.actors.turns.branchOf(checkoutIdOfBranch(objectFormat, 'feature'))).toStrictEqual({
+      expect(
+        await two.actors.turns.branchOf(checkoutIdOfBranch(objectFormat, revisionBranchName('feature'))),
+      ).toStrictEqual({
         branch: 'feature',
         unborn: false,
       });
@@ -1931,7 +2064,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       const head = await record({ device: one, files: { 'bracket.scad': 'cube([3, 3, 3]);\n' }, summary: 'A' });
       const first = one.scheduler();
       first.start();
-      first.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: head, branch: 'main' });
+      first.send({
+        type: 'revisionMinted',
+        checkoutId: exampleCheckoutId('live'),
+        trigger: 'save',
+        revisionId: revisionId(head),
+        branch: 'main',
+      });
       await vi.waitFor(
         () => {
           expect(selectSyncFacet(first.getSnapshot()).state).toBe('backedUp');
@@ -1956,7 +2095,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
         summary: 'B',
         parent: head,
       });
-      second.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: next, branch: 'main' });
+      second.send({
+        type: 'revisionMinted',
+        checkoutId: exampleCheckoutId('live'),
+        trigger: 'save',
+        revisionId: revisionId(next),
+        branch: 'main',
+      });
       await vi.waitFor(
         async () => {
           expect(await remote.git(['rev-parse', mainRef])).toBe(next);
@@ -1995,7 +2140,7 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
         const shared = await record({ device: one, files: { ...generated, 'part.scad': 'a\n' }, summary: 'Shared' });
         await one.port.updateRef({ name: 'feature', expectedHead: undefined, head: revisionId(shared) });
         await one.port.push({ remote: 'tau', atomic: true, refs: [{ name: mainRef }, { name: featureRef }] });
-        await one.port.addCheckout!({ branch: 'feature' });
+        await one.port.addCheckout!({ branch: revisionBranchName('feature') });
         await run(one.actors.sync.fetch, { remote: 'tau', branch: 'main', deadlineMilliseconds: 25_000 });
 
         /* A second device moves `feature` on. */
@@ -2037,7 +2182,9 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
         );
         expect(await one.port.readRef('feature')).toBe(theirs.commitId);
 
-        const pushed = await run<{ refs: ReadonlyArray<{ name: string; status: string }> }>(one.actors.sync.push, {
+        const pushed = await run<{
+          refs: ReadonlyArray<{ name: string; status: string }>;
+        }>(one.actors.sync.push, {
           remote: 'tau',
           branch: 'main',
           leases: fetched.leases,
@@ -2063,7 +2210,7 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
         const shared = await record({ device: one, files: { ...generated, 'part.scad': 'a\n' }, summary: 'Shared' });
         await one.port.updateRef({ name: 'feature', expectedHead: undefined, head: revisionId(shared) });
         await one.port.push({ remote: 'tau', atomic: true, refs: [{ name: mainRef }, { name: 'refs/heads/feature' }] });
-        await one.port.addCheckout!({ branch: 'feature' });
+        await one.port.addCheckout!({ branch: revisionBranchName('feature') });
 
         /* A second device changes the last line of `feature`… */
         const two = await device({ leg, label: 'b-g2', remoteUrl: remote.url });
@@ -2109,9 +2256,9 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
         const next = await record({ device: one, files: mineFiles, summary: 'Main, here', parent: shared });
         scheduler.send({
           type: 'revisionMinted',
-          checkoutId: 'live',
+          checkoutId: exampleCheckoutId('live'),
           trigger: 'save',
-          revisionId: next,
+          revisionId: revisionId(next),
           branch: 'main',
         });
         await vi.waitFor(
@@ -2160,16 +2307,23 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       await remote.git(['update-ref', mainRef, theirs, shared]);
       const mine = await record({ device: one, files: { 'part.scad': 'b\n' }, summary: 'Mine', parent: shared });
 
-      const fetched = await run<{ leases: Readonly<Record<string, string>>; integration: string }>(
-        one.actors.sync.fetch,
-        { remote: 'tau', branch: 'main', deadlineMilliseconds: 25_000 },
-      );
+      const fetched = await run<{
+        leases: Readonly<Record<string, string>>;
+        integration: string;
+      }>(one.actors.sync.fetch, {
+        remote: 'tau',
+        branch: 'main',
+        deadlineMilliseconds: 25_000,
+      });
       expect(fetched).toMatchObject({ integration: 'diverged', leases: { [mainRef]: theirs } });
 
-      const pushed = await run<{ refs: ReadonlyArray<{ name: string; status: string; reason?: string }> }>(
-        one.actors.sync.push,
-        { remote: 'tau', branch: 'main', leases: fetched.leases },
-      );
+      const pushed = await run<{
+        refs: ReadonlyArray<{ name: string; status: string; reason?: string }>;
+      }>(one.actors.sync.push, {
+        remote: 'tau',
+        branch: 'main',
+        leases: fetched.leases,
+      });
       expect(pushed.refs).toContainEqual(
         expect.objectContaining({ name: mainRef, status: 'rejected', reason: 'leaseLost' }),
       );
@@ -2204,7 +2358,7 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
       ].join('\n'),
     );
     await chmod(preReceive, 0o755);
-    const emptyChatId = '00000000-0000-4000-8000-000000000000';
+    const emptyChatId = exampleChatId('00000000-0000-4000-8000-000000000000');
     const emptyChatRef = chatRefName(emptyChatId);
     try {
       const one = await device({
@@ -2242,7 +2396,13 @@ describe.runIf(gitToolchainOnPath).each(legs)('W13 second-device flow over git h
         summary: 'Device B',
         parent: head,
       });
-      second.send({ type: 'revisionMinted', checkoutId: 'live', trigger: 'save', revisionId: mine, branch: 'main' });
+      second.send({
+        type: 'revisionMinted',
+        checkoutId: exampleCheckoutId('live'),
+        trigger: 'save',
+        revisionId: revisionId(mine),
+        branch: 'main',
+      });
       await vi.waitFor(
         () => {
           expect(selectSyncFacet(second.getSnapshot())).toMatchObject({ state: 'backedUp', error: undefined });

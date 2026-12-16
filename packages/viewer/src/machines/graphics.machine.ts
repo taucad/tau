@@ -55,6 +55,9 @@ import type {
   ViewerHoverSuppressionReason,
 } from '#machines/model-interaction.machine.js';
 import { kinematicsMachine } from '#machines/kinematics.machine.js';
+import { fieldClockMachine } from '#machines/field-clock.machine.js';
+import type { FieldClockDeclaration, FieldClockRef } from '#machines/field-clock.machine.js';
+import type { FieldUniformValue } from '@taucad/field-core';
 import { canvasMachine } from '#machines/canvas.machine.js';
 import { framingMachine } from '#machines/framing.machine.js';
 import type { FramingEvent, FramingPendingPose } from '#machines/framing.machine.js';
@@ -89,6 +92,13 @@ export type ModelInteractionRef = ActorRefFrom<typeof modelInteractionMachine>;
  * @public
  */
 export type KinematicsRef = ActorRefFrom<typeof kinematicsMachine>;
+
+/**
+ * A uniform preview of one field artifact: its key and every slot's value, already scaled.
+ *
+ * @public
+ */
+export type FieldPreview = Readonly<{ key: string; values: Readonly<Record<string, FieldUniformValue>> }>;
 
 /**
  * Actor reference for the camera spawned by a graphics actor: the view's camera, whose lifetime is the graphics
@@ -421,6 +431,8 @@ export interface GraphicsContext {
   modelInteractionUnitId?: string;
   /** Per-view mechanism pose, keyed by the same unit ids as model interaction. */
   kinematicsRef: KinematicsRef;
+  /** The host clock of the field on screen (blueprint section 4.11); the field mesh declares it and drives its ticks. */
+  fieldClockRef: FieldClockRef;
   /** The kinematics revision last observed, which a completed measurement is stamped with. */
   poseRevision: number;
   /**
@@ -496,6 +508,16 @@ export interface GraphicsContext {
    * `presentationRef`'s state.
    */
   gltfPresentation: GltfPresentationProjection;
+  /**
+   * The artifact key of the field on screen. A field with a new module stays behind the previous one until its
+   * pipeline is ready, so the presented geometry is this key, not `artifactKey`, until the field mesh reports it.
+   */
+  fieldPresentedKey?: string;
+  /**
+   * A drag sample's slot values for the field artifact `key` (uniform preview lane): written to its uniforms with no
+   * kernel run, never persisted, ended by the next artifact or by the host.
+   */
+  fieldPreview?: FieldPreview;
 }
 
 // Event types
@@ -730,6 +752,21 @@ export type GraphicsEvent =
   | { type: 'gltfPresentationMeasured'; telemetry: GltfPresentationTelemetry }
   /** A committed model's first frame was submitted, at `at` on the page's `performance.now()` clock. */
   | { type: 'gltfFirstFrame'; at: number }
+  /** The field mesh shows the field of the artifact with this key (a new module swapped in, or a same-module adopt). */
+  /** The field on screen drew this artifact (`key`) with this clock, or none. */
+  /**
+   * The field mesh's first frame of an adopted field artifact: its key, its clock, and its one-part unit and manifest,
+   * which model interaction loads so the part can be hovered, selected and hidden.
+   */
+  | {
+      type: 'fieldPresented';
+      key?: string;
+      time?: FieldClockDeclaration;
+      unitId?: string;
+      manifest?: GeometryComponentManifest;
+    }
+  /** The host's preview of the field artifact on screen during a drag, or `undefined` when the drag ended. */
+  | { type: 'fieldPreviewSampled'; preview: FieldPreview | undefined }
   // Model/component interaction events
   | {
       type: 'loadModelComponentManifest';
@@ -927,6 +964,8 @@ export const graphicsEventTypes = [
   'gltfPresentationFailed',
   'gltfPresentationMeasured',
   'gltfFirstFrame',
+  'fieldPresented',
+  'fieldPreviewSampled',
   'loadModelComponentManifest',
   'clearModelComponentManifest',
   'setHoveredModelComponent',
@@ -1167,6 +1206,7 @@ const graphicsActors = {
   ),
   modelInteraction: modelInteractionMachine,
   kinematics: kinematicsMachine,
+  fieldClock: fieldClockMachine,
   canvas: canvasMachine,
   camera: cameraMachine,
   framing: framingMachine,
@@ -1727,6 +1767,7 @@ const graphicsMachineDefinition = setup({
       ownsModelInteractionRef,
       modelInteractionUnitId: undefined,
       kinematicsRef: spawn(actors.kinematics, { id: 'kinematics', input: {} }),
+      fieldClockRef: spawn(actors.fieldClock, { id: 'field-clock' }),
       poseRevision: 0,
       cameraRef,
       framingRef: spawn(actors.framing, {
@@ -1767,6 +1808,7 @@ const graphicsMachineDefinition = setup({
       enq.stop(context.modelInteractionRef);
     }
     enq.stop(context.kinematicsRef);
+    enq.stop(context.fieldClockRef);
     if (context.controlsAdapter) {
       enq.stop(context.controlsAdapter.ref);
     }
@@ -2230,6 +2272,7 @@ const graphicsMachineDefinition = setup({
           }
           const revision = context.gltfPresentation.requestedRevision + 1;
           enq.sendTo(context.presentationRef, { type: 'clear' });
+          enq.sendTo(context.fieldClockRef, { type: 'declare', time: undefined });
           clearLoadedMechanism(context, enq);
           emitPresentedUnitChange(context, enq, { unitId: undefined, mediaType: undefined });
           return {
@@ -2238,6 +2281,8 @@ const graphicsMachineDefinition = setup({
               artifact: undefined,
               artifactKey: '',
               artifactSourceFile: undefined,
+              fieldPresentedKey: undefined,
+              fieldPreview: undefined,
               gltfPresentation: { requestedRevision: revision, presentedRevision: revision, phase: 'idle' },
               modelInteractionUnitId: undefined,
               presentedManifest: undefined,
@@ -2248,7 +2293,13 @@ const graphicsMachineDefinition = setup({
           };
         },
         updateArtifact: ({ context, event }, enq) => {
-          if (context.ownsModelInteractionRef && event.artifact.mimeType !== 'model/gltf-binary') {
+          const isField = event.artifact.mimeType === 'model/vnd.tau.field+json';
+          // A new rendering of the field on screen (a parameter commit, an edit) keeps its part's selection and focus,
+          // as a glTF part does; its `fieldPresented` reloads the one-part manifest.
+          // Two artifacts with no source file are not known to be one model.
+          const isSameSource = event.sourceFile !== undefined && event.sourceFile === context.artifactSourceFile;
+          const isSameField = isField && context.artifact?.mimeType === 'model/vnd.tau.field+json' && isSameSource;
+          if (context.ownsModelInteractionRef && event.artifact.mimeType !== 'model/gltf-binary' && !isSameField) {
             const incomingUnitId = event.sourceFile
               ? deriveModelInteractionUnitId({ sourceFile: event.sourceFile })
               : undefined;
@@ -2291,12 +2342,20 @@ const graphicsMachineDefinition = setup({
           if (!isGltf) {
             clearLoadedMechanism(context, enq);
           }
+          // Nothing plays until asked: a different model's clock starts stopped, whatever the last one was doing.
+          if (!isField || !isSameSource) {
+            enq.sendTo(context.fieldClockRef, { type: 'declare', time: undefined });
+          }
           return {
             context: {
               kinematicsUnitId: isGltf ? context.kinematicsUnitId : undefined,
               artifact: event.artifact,
               artifactKey: event.hash,
               artifactSourceFile: event.sourceFile,
+              fieldPresentedKey:
+                event.artifact.mimeType === 'model/vnd.tau.field+json' ? context.fieldPresentedKey : undefined,
+              // A preview belongs to the artifact it sampled; the committed one that ends a drag carries its values.
+              fieldPreview: context.fieldPreview?.key === event.hash ? context.fieldPreview : undefined,
               gltfPresentation:
                 event.artifact.mimeType === 'model/gltf-binary'
                   ? withGltfPresentationPhase(
@@ -2315,7 +2374,7 @@ const graphicsMachineDefinition = setup({
                     ),
               modelInteractionUnitId,
               presentedManifest:
-                event.artifact.mimeType === 'model/gltf-binary' ? context.presentedManifest : undefined,
+                event.artifact.mimeType === 'model/gltf-binary' || isSameField ? context.presentedManifest : undefined,
               pickableMeshesVersion:
                 event.artifact.mimeType === 'model/gltf-binary'
                   ? context.pickableMeshesVersion
@@ -2323,6 +2382,41 @@ const graphicsMachineDefinition = setup({
               cadUnits: { length: { symbol: event.artifact.units?.length ?? 'mm' } },
             },
           };
+        },
+        fieldPresented: ({ context, event }, enq) => {
+          if (context.artifact?.mimeType !== 'model/vnd.tau.field+json') {
+            return {};
+          }
+          // The clock belongs to the field on screen: a module with none has nothing to play.
+          enq.sendTo(context.fieldClockRef, { type: 'declare', time: event.time });
+          const presentedKey =
+            event.key === undefined || context.fieldPresentedKey === event.key ? {} : { fieldPresentedKey: event.key };
+          if (event.unitId === undefined || event.manifest === undefined) {
+            return 'fieldPresentedKey' in presentedKey ? { context: presentedKey } : {};
+          }
+          forwardToModelInteraction(context, enq, {
+            type: 'loadManifest',
+            unitId: event.unitId,
+            manifest: event.manifest,
+            source: 'viewer',
+          });
+          emitPresentedUnitChange(context, enq, { unitId: event.unitId, mediaType: context.artifact.mimeType });
+          return {
+            context: {
+              ...presentedKey,
+              modelInteractionUnitId: event.unitId,
+              presentedManifest: event.manifest,
+            },
+          };
+        },
+        fieldPreviewSampled: ({ context, event }) => {
+          const isField = context.artifact?.mimeType === 'model/vnd.tau.field+json';
+          if (event.preview === undefined) {
+            return context.fieldPreview === undefined ? {} : { context: { fieldPreview: undefined } };
+          }
+          return isField && event.preview.key === context.artifactKey
+            ? { context: { fieldPreview: event.preview } }
+            : {};
         },
         presentationHostAttached: ({ context, event }, enq) => {
           enq.sendTo(context.presentationRef, { type: 'hostAttached', hostId: event.hostId, host: event.host });
@@ -3223,6 +3317,16 @@ const checkedGraphicsMachineDefinition: MatchingDefinition<typeof graphicsMachin
 export const graphicsMachine = checkedGraphicsMachineDefinition as unknown as GraphicsMachine;
 
 /**
+ * The uniform preview of the field on screen, or `undefined` outside a drag.
+ *
+ * @param snapshot - The graphics snapshot.
+ * @returns The preview.
+ * @public
+ */
+export const selectFieldPreview = (snapshot: GraphicsSnapshot): FieldPreview | undefined =>
+  snapshot.context.fieldPreview;
+
+/**
  * Selects the key of the geometry currently on screen, falling back to the artifact key before any GLTF has been presented.
  *
  * @param snapshot - The graphics machine snapshot.
@@ -3230,7 +3334,7 @@ export const graphicsMachine = checkedGraphicsMachineDefinition as unknown as Gr
  * @public
  */
 export const selectPresentedGeometryKey = (snapshot: GraphicsSnapshot): string =>
-  snapshot.context.gltfPresentation.presentedKey ?? snapshot.context.artifactKey;
+  snapshot.context.gltfPresentation.presentedKey ?? snapshot.context.fieldPresentedKey ?? snapshot.context.artifactKey;
 
 /**
  * Whether the person is dragging the view's camera: a pose their held gesture made, read at the moment it is needed.

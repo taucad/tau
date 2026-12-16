@@ -64,6 +64,21 @@ const rendering = (
   hash,
   issues: [],
 });
+/** A minimal version 0 field envelope: a sphere with no slots (hashes are checked for shape only). */
+const fieldEnvelope = JSON.stringify({
+  version: 0,
+  requires: [],
+  module: {
+    code: 'fn m_field(p: vec3f) -> f32 { return length(p) - 10.0; }',
+    entries: { field: 'm_field' },
+    hash: `sha256:${'0'.repeat(64)}`,
+  },
+  uniforms: { members: [], byteLength: 0, values: {}, hash: `sha256:${'1'.repeat(64)}` },
+  frame: { length: 'mm', up: '+z' },
+  bounds: { min: [-10, -10, -10], max: [10, 10, 10], quality: 'proven' },
+  distance: { quality: 'bound', stepScale: 1 },
+  parts: [{ id: 'part', name: 'Part' }],
+});
 const defaultExport: ExportResult = {
   success: true,
   exportId: 'mesh',
@@ -568,6 +583,31 @@ describe('createRuntimeAgentClients', () => {
       });
       expect(clients.exporter).not.toHaveBeenCalled();
     }
+  });
+
+  it('captures the first pictured view when a field is offered first, and refuses a field-only model by name', async () => {
+    const fieldView = { id: 'field', title: 'Field', mimeType: 'model/vnd.tau.field+json' };
+    const both = clientsFor(
+      runtimeFixture({
+        evaluate: () => evaluation([fieldView, { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }]),
+      }),
+    );
+    await expect(both.images.captureImages({ targetFile: 'field.wgsl', angles: ['isometric'] })).resolves.toMatchObject(
+      { success: true },
+    );
+    expect(both.viewRequests.map(({ id }) => id)).toEqual(['model']);
+
+    const fieldOnly = clientsFor(
+      runtimeFixture({
+        evaluate: () => evaluation([fieldView]),
+        render: (_path, view) => rendering({ mimeType: 'model/vnd.tau.field+json', content: fieldEnvelope }, view),
+      }),
+    );
+    const refusal = await fieldOnly.images.captureImages({ targetFile: 'field.wgsl', angles: ['isometric'] });
+    expect(refusal.success).toBe(false);
+    expect(refusal).toHaveProperty('message', expect.stringContaining('draws as a GPU field') as string);
+    expect(fieldOnly.viewRequests.map(({ id }) => id)).toEqual(['field']);
+    expect(fieldOnly.exporter).not.toHaveBeenCalled();
   });
 
   it('passes exact GLB bytes and validates the complete ordered multi-angle batch', async () => {

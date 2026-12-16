@@ -59,10 +59,12 @@ describe('withReadDedup', () => {
     const result = await registry.invoke(call({ targetFile: 'main.ts' }));
 
     expect(result).toEqual({
-      content: { ...body('export const a = 1;'), content: readUnchangedMarker('call-first') },
+      content: { ...body('export const a = 1;'), content: readUnchangedMarker(testToolCallId('call-first')) },
       isError: false,
     });
-    expect(readUnchangedMarker('call-first')).toMatch(/^\[File unchanged since last read in tool_call call-first\./u);
+    expect(readUnchangedMarker(testToolCallId('call-first'))).toMatch(
+      /^\[File unchanged since last read in tool_call call-first\./u,
+    );
   });
 
   it('should return the new content when the file changed', async () => {

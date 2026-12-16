@@ -9,7 +9,8 @@
 
 import { z } from 'zod';
 import type { RevisionId } from '#algorithms/index.js';
-import { revisionProvenanceSchema } from '#algorithms/revision-metadata.js';
+import { revisionProvenanceSchema, setAsideIfRefused } from '#algorithms/revision-metadata.js';
+import { leasedRunIdSchema } from '@taucad/project-core/chat-history-id';
 import type {
   RevisionActor,
   RevisionIdentity,
@@ -21,6 +22,7 @@ import type { GitSignature } from '#git-objects.js';
 import { digest } from '#object-hash.js';
 import type { ObjectFormat } from '#object-hash.js';
 import { GitObjectError } from '#git-objects.js';
+import type { TreeId } from '@taucad/project-core/checkout-id';
 
 /** Commit-message trailer prefix carrying Tau provenance. @public */
 export const provenanceTrailerPrefix = 'Tau-Metadata: ';
@@ -128,7 +130,8 @@ const actorSchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('agent'),
       id: z.string(),
-      runId: z.string().optional(),
+      /* A run id, or the legacy run id an earlier build wrote; any other value reads as absent, so the tag still reads. */
+      runId: setAsideIfRefused(leasedRunIdSchema, 'run id'),
       onBehalfOf: userActorSchema.optional(),
     })
     .strict(),
@@ -180,7 +183,12 @@ const canonicalActor = (actor: RevisionActor): RevisionActor =>
 
 const canonicalIdentity = (actor: RevisionIdentity): RevisionIdentity =>
   actor.kind === 'agent'
-    ? { kind: 'agent', id: actor.id, runId: actor.runId, onBehalfOf: canonicalPerson(actor.onBehalfOf) }
+    ? {
+        kind: 'agent',
+        id: actor.id,
+        ...(actor.runId === undefined ? {} : { runId: actor.runId }),
+        onBehalfOf: canonicalPerson(actor.onBehalfOf),
+      }
     : canonicalPerson(actor);
 
 const canonicalTrailer = (input: RevisionTrailer): string =>
@@ -230,11 +238,12 @@ export const revisionCommitMessage = (input: RevisionTrailer): string => {
  * The `Tau-Actor` trailer's one-line value.
  *
  * @param actor - Who the revision is by.
- * @returns `agent <model> run <runId> for <person>`, or `user <name>`.
+ * @returns `agent <model> run <runId> for <person>` (without the run when the record has none), or `user <name>`.
  */
 const describeActor = (actor: RevisionIdentity): string => {
   if (actor.kind === 'agent') {
-    return `agent ${actor.id} run ${actor.runId} for ${actor.onBehalfOf.name ?? actor.onBehalfOf.id}`;
+    const run = actor.runId === undefined ? '' : ` run ${actor.runId}`;
+    return `agent ${actor.id}${run} for ${actor.onBehalfOf.name ?? actor.onBehalfOf.id}`;
   }
   return `user ${actor.name ?? actor.id}`;
 };
@@ -330,7 +339,7 @@ export const parseRevisionCommitMessage = (message: string): RevisionTrailer | u
           ? Object.freeze({
               kind: 'agent',
               id: actor.id,
-              runId: actor.runId,
+              ...(actor.runId === undefined ? {} : { runId: actor.runId }),
               onBehalfOf: freezePerson(actor.onBehalfOf),
             })
           : freezePerson(actor),
@@ -490,7 +499,7 @@ export const parseRevisionTagMessage = (message: string | undefined): RevisionTa
  */
 export const deriveChangeId = (
   objectFormat: ObjectFormat,
-  input: Readonly<{ treeId: string; parents: readonly RevisionId[]; trailer: RevisionTrailer }>,
+  input: Readonly<{ treeId: TreeId; parents: readonly RevisionId[]; trailer: RevisionTrailer }>,
 ): Uint8Array<ArrayBuffer> => {
   const preimage = `tau-change-id\0${input.treeId}\0${input.parents.join(' ')}\0${canonicalTrailer(input.trailer)}`;
   const bytes = digest(objectFormat, textEncoder.encode(preimage)).slice(0, 16);

@@ -48,12 +48,15 @@ import { WorkspacePathResolver } from '@taucad/fs-client/workspace-path-resolver
 import { WorkerChangeChannel } from '@taucad/fs-client/worker-change-channel';
 import { headlessVisibilityProvider } from '@taucad/fs-client/visibility-provider';
 import { captureRevisionTree, ImmutableRevisionTree } from '@taucad/revisions/algorithms';
+import { revisionTreeId } from '@taucad/revisions/revision-effects';
 import { createApplyTreeEffects } from '@taucad/revisions/apply-tree';
 import type { Checkout } from '@taucad/revisions';
 import { projectManifestSchemaUrl, serializeProjectManifest } from '@taucad/types';
 import type { ChangeEvent } from '@taucad/types';
+import { testCheckoutId, testProjectId } from '#services/revision-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
-const projectId = 'alpha';
+const projectId = testProjectId('alpha');
 const root = `/projects/${projectId}`;
 const fileCount = 2000;
 /** Four facts a replaced file: past the bridge window's 10,000-fact bound. */
@@ -61,11 +64,11 @@ const overflowCount = 2600;
 const directoryCount = 40;
 
 const liveCheckout: Checkout = {
-  id: 'live',
+  id: testCheckoutId('live'),
   projectId,
   root: '',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   baseRevisionId: undefined,
 };
 
@@ -291,7 +294,7 @@ const materialize = async (service: WorkspaceFileService, target: ImmutableRevis
     onApplyingTree: undefined,
     policy: tauPathPolicy,
     withCheckoutFence: async (_checkoutId, operation) => operation(),
-    checkoutTreeId: async () => 'tree',
+    checkoutTreeId: async (_checkoutId, tree) => revisionTreeId(tree, 'sha1'),
     /* The production spelling (`revision-effects.ts`): a dot-prefixed sibling named by a UUID. */
     temporarySibling: (path, role) => {
       const separator = path.lastIndexOf('/');

@@ -15,7 +15,9 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
-import { writeChatRef } from '@taucad/revisions';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import { revisionBranchName, writeChatRef } from '@taucad/revisions';
 import type { RevisionPort } from '@taucad/revisions';
 import { ImmutableRevisionTree, revisionId } from '@taucad/revisions/algorithms';
 
@@ -23,6 +25,7 @@ import { hostRevisionActor } from '#revision-actor.js';
 import { createProjectRevisionPort, openProjectRevisions, requireRevisionToolchain } from '#revisions.js';
 import { openNodeProjectFileSystem, resolveNodeProjectIdentity } from '#project-identity.js';
 import type { RevisionSaveOutcome } from '#index.js';
+import { testChatId } from '#wire-ids.fixture.js';
 
 const roots: string[] = [];
 
@@ -56,15 +59,15 @@ const git = (repository: string, args: readonly string[]): string =>
 const remoteWithOneRevision = async (
   legacy = false,
   includeChat = false,
-): Promise<Readonly<{ bare: string; projectId: string }>> => {
+): Promise<Readonly<{ bare: string; projectId: ProjectId }>> => {
   const bare = await directory('remote');
   const first = await directory('first');
   process.env['TAU_CONFIG_DIR'] = await directory('config');
   execFileSync('git', ['init', '--bare', '--initial-branch=main', bare], { stdio: 'ignore' });
-  const projectId = 'proj_SSSSSSSSSSSSSSSSSSSSS';
+  const projectId = projectIdSchema.parse('proj_SSSSSSSSSSSSSSSSSSSSS');
   const port = createProjectRevisionPort({ workspaceRoot: first, projectId });
   await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-  await port.setHead('main');
+  await port.setHead(revisionBranchName('main'));
   const receipt = await port.writeRevision({
     parents: [],
     tree: new ImmutableRevisionTree([
@@ -95,7 +98,7 @@ const remoteWithOneRevision = async (
       port,
       filesystem: new NodeFsProvider(first),
       deviceId: 'browser-fixture',
-      chatId: 'chat-remote',
+      chatId: testChatId('chat-remote'),
       syncChats: true,
       actor: { kind: 'user', id: 'ada' },
       via: 'desktop',
@@ -295,7 +298,7 @@ describe.runIf(gitToolchainOnPath)('save on a disk host', () => {
    * @returns What `save` reported.
    */
   const saveStalled = async (
-    project: Readonly<{ workspaceRoot: string; projectId: string }>,
+    project: Readonly<{ workspaceRoot: string; projectId: ProjectId }>,
     stall: Readonly<{ method: 'writeRevision' | 'push'; boundMilliseconds: number }>,
   ): Promise<RevisionSaveOutcome> => {
     const { workspaceRoot, projectId } = project;

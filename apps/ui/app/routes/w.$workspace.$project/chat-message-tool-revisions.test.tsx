@@ -15,6 +15,7 @@ import type { ToolInvocation } from '@taucad/chat';
 import type { toolName } from '@taucad/chat/constants';
 import { ChatMessageToolRevisions } from '#routes/w.$workspace.$project/chat-message-tool-revisions.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
+import { testRunId } from '#services/agent-ids.fixture.js';
 
 vi.mock('@taucad/chat-ui/components/chat-tool-card', () => ({
   ChatToolCard({
@@ -193,7 +194,7 @@ describe('ChatMessageToolRevisions', () => {
   it('titles an entry as History does, never with the engine’s placeholder', () => {
     const agent = {
       kind: 'recorded',
-      identity: { kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: { kind: 'user', id: 'ada' } },
+      identity: { kind: 'agent', id: 'agent', runId: testRunId('run-1'), onBehalfOf: { kind: 'user', id: 'ada' } },
     } as const;
     render(
       <ChatMessageToolRevisions
@@ -246,7 +247,7 @@ describe('ChatMessageToolRevisions', () => {
                     identity: {
                       kind: 'agent',
                       id: 'claude-opus-4',
-                      runId: 'run-1',
+                      runId: testRunId('run-1'),
                       onBehalfOf: { kind: 'user', id: 'user_2abc' },
                     },
                   },

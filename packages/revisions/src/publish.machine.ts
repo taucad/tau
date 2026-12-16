@@ -45,10 +45,11 @@ import type {
   PublishFacet,
   PublishVisibility,
 } from '#publish.types.js';
+import type { ProjectId, RevisionId } from '#revision-ids.types.js';
 
 /** Input accepted when creating the publishMachine actor. @public */
 export type PublishMachineInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The branch whose head is published. Defaults to `main`. */
   branch?: string;
   /**
@@ -65,7 +66,7 @@ export type PublishPushSettledOutcome = SyncPushOutcome;
 
 /** Serializable state owned by publishMachine. @public */
 export type PublishMachineContext = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   branch: string;
   /** Names this project already has, for the dialog's picker. */
   tags: readonly RevisionTag[];
@@ -73,7 +74,7 @@ export type PublishMachineContext = Readonly<{
    * The revision being published: the one the dialog was opened on (a History
    * row's *Publish*), or the branch head when it was opened without one.
    */
-  revisionId: string | undefined;
+  revisionId: RevisionId | undefined;
   /** What the remote last advertised for the branch, which is the push lease. */
   expected: string | undefined;
   /** What the remote last advertised for each name it holds (P38). */
@@ -103,7 +104,7 @@ export type PublishMachineEvent =
       requestId: string;
       tag?: string;
       /** An older revision to name and publish; the branch head when absent. */
-      revisionId?: string;
+      revisionId?: RevisionId;
     }>
   | Readonly<{ type: 'confirm'; draft: PublishDraft }>
   | Readonly<{ type: 'cancel' }>
@@ -132,7 +133,7 @@ export type PublishMachineEmitted =
 export type PublishVersionsActorOutput = Readonly<{
   tags: readonly RevisionTag[];
   /** The branch head. `undefined` in a project with no revisions yet. */
-  revisionId: string | undefined;
+  revisionId: RevisionId | undefined;
   /** The remote's last-advertised branch head, used as the push lease (P18). */
   expected: string | undefined;
   /**
@@ -147,6 +148,9 @@ export type PublishVersionsActorOutput = Readonly<{
   remoteTags: Readonly<Record<string, string>>;
 }>;
 
+/** Input of the injected `listVersions` actor: the branch whose versions to list. @public */
+export type PublishVersionsActorInput = Readonly<{ projectId: ProjectId; branch: string }>;
+
 /**
  * What `createTag` is asked to name: a new version, or with `number` the
  * existing version on this revision, renamed to `name` (B6). @public
@@ -157,7 +161,7 @@ export type PublishTagActorInput = Readonly<{
    * the tag is written, so a rename that landed after the names were read is never undone.
    */
   name?: string;
-  revisionId: string;
+  revisionId: RevisionId;
   note?: string;
   /** The number of the version being published as it is; absent for a new version. */
   number?: number;
@@ -259,7 +263,7 @@ const notOnThisDevice = 'That version isn’t on this device yet. Get the latest
 const alreadyVersioned = (
   draft: PublishDraft,
   tags: readonly RevisionTag[],
-  revisionId: string | undefined,
+  revisionId: RevisionId | undefined,
 ): string | undefined => {
   if (draft.version !== undefined || draft.isAutoNamed === true) {
     return undefined;
@@ -279,6 +283,17 @@ const versionTagOf = (context: PublishMachineContext): string =>
 
 const noRevisionsYet = 'This project has no history yet, so there is nothing to publish.';
 
+/*
+ * The revision a version names. `choosingVersion.ready` enters `tagging` only with one and nothing clears it before
+ * `success`, so `tagging` and `publishing` always have it; a context without one is a defect, not a refusal.
+ */
+const versionedRevision = (context: PublishMachineContext): RevisionId => {
+  if (context.revisionId === undefined) {
+    throw new Error('A version is being published with no revision.');
+  }
+  return context.revisionId;
+};
+
 const publishMachineDefinition = setup({
   schemas: {
     context: types<PublishMachineContext>(),
@@ -289,7 +304,7 @@ const publishMachineDefinition = setup({
     tags: types<'busy'>(),
   },
   actors: {
-    listVersions: createAsyncLogic<PublishVersionsActorOutput, Readonly<{ projectId: string; branch: string }>>({
+    listVersions: createAsyncLogic<PublishVersionsActorOutput, PublishVersionsActorInput>({
       run: unsupported,
     }),
     createTag: createAsyncLogic<RevisionTag, PublishTagActorInput>({ run: unsupported }),
@@ -446,7 +461,7 @@ const publishMachineDefinition = setup({
             /* Only a new version is named here. A version published as it is keeps the name it has where the tag
              * is written, not the one read when the dialog opened: a publish never renames a version. */
             ...(existing === undefined ? { name: context.draft?.tag ?? '' } : { number: existing.number }),
-            revisionId: context.revisionId ?? '',
+            revisionId: versionedRevision(context),
             ...(context.draft?.note === undefined ? {} : { note: context.draft.note }),
           };
         },
@@ -565,7 +580,7 @@ const publishMachineDefinition = setup({
             projectId: context.projectId,
             projectName: draft.projectName,
             tag: versionTagOf(context),
-            revisionId: context.revisionId ?? '',
+            revisionId: versionedRevision(context),
             entryPath: draft.entryPath,
             ...(draft.description === undefined ? {} : { description: draft.description }),
             ...(draft.visibility === undefined ? {} : { visibility: draft.visibility }),

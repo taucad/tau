@@ -28,7 +28,7 @@
  * It lives in the lazily loaded engine so the toolkit stays small.
  */
 
-import type { Node as GltfNode, Primitive as GltfPrimitive } from '@gltf-transform/core';
+import type { Node as GltfNode } from '@gltf-transform/core';
 
 /** Millimetres. A vertex this far or further into the board from the mounting surface is a lead, peg or tab. */
 export const penetrationDepth = 0.3;
@@ -537,22 +537,14 @@ export const measureAlignment = (mesh: BoardMesh, copper: PartCopper, mount: Mou
  *
  * @param node - A part node of circuit-json-to-gltf's GLB (Y-up millimetres), or of a GLB that scales it.
  * @param scale - Board millimetres per scene unit: 1 for the converter's GLB, 1000 for a metre-scaled export.
- * @param include - Which primitives to read (every one by default), such as only a model's metal.
  * @returns The merged mesh.
  */
-export const boardMeshOfNode = (
-  node: GltfNode,
-  scale = 1,
-  include: (primitive: GltfPrimitive) => boolean = () => true,
-): BoardMesh => {
+export const boardMeshOfNode = (node: GltfNode, scale = 1): BoardMesh => {
   const positions: number[] = [];
   const triangles: number[] = [];
   const visit = (current: GltfNode): void => {
     const m = current.getWorldMatrix();
     for (const primitive of current.getMesh()?.listPrimitives() ?? []) {
-      if (!include(primitive)) {
-        continue;
-      }
       const position = primitive.getAttribute('POSITION');
       const array = position?.getArray();
       if (!position || !array) {
@@ -581,38 +573,4 @@ export const boardMeshOfNode = (
   };
   visit(node);
   return { positions: Float64Array.from(positions), triangles: Uint32Array.from(triangles) };
-};
-
-/** A placed part's metal in the board frame, looked up by its `pcb_component_id`. */
-export type PartMetal = (pcbComponentId: string) => BoardMesh | undefined;
-
-/**
- * Each placed part's metal in the board frame, read on first request: the primitives whose material is metallic
- * (leads, end caps, pins), or the whole model when it has none. Solder joints wet it.
- *
- * @param nodes - The converter's part nodes, by `cad_component_id`.
- * @param elements - The circuit JSON, whose `cad_component`s name each node's `pcb_component_id`.
- * @returns The lookup, by `pcb_component_id`.
- */
-export const partMetal = (
-  nodes: ReadonlyMap<string, GltfNode>,
-  elements: ReadonlyArray<{ type: string }>,
-): PartMetal => {
-  const byPart = new Map<unknown, GltfNode | undefined>();
-  for (const element of elements as Element[]) {
-    const id = element['cad_component_id'];
-    if (element.type === 'cad_component' && typeof id === 'string') {
-      byPart.set(element['pcb_component_id'], nodes.get(id));
-    }
-  }
-  const isMetal = (primitive: GltfPrimitive): boolean => (primitive.getMaterial()?.getMetallicFactor() ?? 0) >= 0.5;
-  const meshes = new Map<string, BoardMesh | undefined>();
-  return (pcbComponentId) => {
-    if (!meshes.has(pcbComponentId)) {
-      const node = byPart.get(pcbComponentId);
-      const metal = node && boardMeshOfNode(node, 1, isMetal);
-      meshes.set(pcbComponentId, node && metal?.positions.length === 0 ? boardMeshOfNode(node) : metal);
-    }
-    return meshes.get(pcbComponentId);
-  };
 };

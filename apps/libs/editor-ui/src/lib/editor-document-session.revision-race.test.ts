@@ -9,6 +9,7 @@ import { RefreshGenerationGuard } from '@taucad/fs-client/refresh-generation-gua
 import { WorkerChangeChannel } from '@taucad/fs-client/worker-change-channel';
 import { WorkspacePathResolver } from '@taucad/fs-client/workspace-path-resolver';
 import { sha256BytesSync } from '@taucad/utils/hash';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 /*
  * RV-W5b F4 / RV-W5b2 N1–N3: an auto-applied revision (D12) writes a file the
@@ -106,7 +107,7 @@ describe('an editor save racing an applied revision (RV-W5b F4, RV-W5b2 N1–N3)
       if (recordFailure !== undefined) {
         throw recordFailure;
       }
-      return { status: 'recorded', revisionId: 'c1', line: `conflicts/main/${projectId}`, into: 'main' };
+      return { status: 'recorded', revisionId: revisionId('c1'), line: `conflicts/main/${projectId}`, into: 'main' };
     };
     let emitWorkerChange: ((event: unknown) => void) | undefined;
     const channel = new WorkerChangeChannel({

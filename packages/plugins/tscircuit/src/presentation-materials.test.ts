@@ -69,6 +69,19 @@ describe('KiCad palette lookup', () => {
     expect(authoredFinish([0.8, 0.8, 0.8]).metallic).toBe(1);
     expect(authoredFinish([0.52, 0.42, 0.3])).toMatchObject({ metallic: 0, color: [0.52, 0.42, 0.3] });
   });
+
+  it('reads an authored package body as moulded epoxy and its uncoloured terminals as tin (W4)', () => {
+    const moulded: PartAppearance = { source: 'srgb', moulded: true };
+    const body = resolveFinish([0.5, 0.5, 0.5, 1], moulded, { top: true });
+    expect(body.rule).toBe('moulded');
+    expect(Math.max(...body.finish.color)).toBeLessThan(0.15);
+    expect(resolveFinish([1, 1, 1, 1], moulded)).toMatchObject({ rule: 'tin', finish: { metallic: 1 } });
+    // Only a neutral mid grey at the top: a light grey top stays tin, a coloured one stays its colour.
+    expect(resolveFinish([0.8, 0.8, 0.8, 1], moulded, { top: true }).finish.metallic).toBe(1);
+    expect(resolveFinish([0.2, 0.5, 0.3, 1], moulded, { top: true }).rule).toBe('authored');
+    // Not a package: the same grey is grey plastic.
+    expect(resolveFinish([0.5, 0.5, 0.5, 1], { source: 'srgb' }, { top: true }).finish.color).toEqual([0.5, 0.5, 0.5]);
+  });
 });
 
 describe('LED colour', () => {

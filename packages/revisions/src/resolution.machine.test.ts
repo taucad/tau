@@ -11,6 +11,8 @@ import type { FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
+import { revisionId } from '#algorithms/index.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 /*
  * Path table — `resolution.machine` (S47, W21).
@@ -127,7 +129,11 @@ const start = (): Harness => {
       },
     }),
     {
-      input: { projectId: 'project-1', revisionId: 'rev-conflict', parentRef: parent.ref },
+      input: {
+        projectId: exampleProjectId('project-1'),
+        revisionId: revisionId('rev-conflict'),
+        parentRef: parent.ref,
+      },
       clock: new StepClock(),
       inspect: guard.inspect,
     },
@@ -151,7 +157,9 @@ describe('resolutionMachine', () => {
   it('reads the conflict it was spawned for and offers one row per path', async () => {
     const { actor, promises } = await loaded();
 
-    expect(promises.inputsFor('loadConflict')).toEqual([{ projectId: 'project-1', revisionId: 'rev-conflict' }]);
+    expect(promises.inputsFor('loadConflict')).toEqual([
+      { projectId: exampleProjectId('project-1'), revisionId: 'rev-conflict' },
+    ]);
     expect(actor.getSnapshot().matches({ resolving: 'idle' })).toBe(true);
     const facet = selectResolutionFacet(actor.getSnapshot());
     expect(facet).toMatchObject({
@@ -198,8 +206,13 @@ describe('resolutionMachine', () => {
     await flush();
 
     expect(promises.inputsFor('applyResolution')).toEqual([
-      { projectId: 'project-1', revisionId: 'rev-conflict', path: 'enclosure.ts', side: 'mine' },
-      { projectId: 'project-1', revisionId: 'rev-conflict', path: 'params/wall.json', side: 'theirs' },
+      { projectId: exampleProjectId('project-1'), revisionId: 'rev-conflict', path: 'enclosure.ts', side: 'mine' },
+      {
+        projectId: exampleProjectId('project-1'),
+        revisionId: 'rev-conflict',
+        path: 'params/wall.json',
+        side: 'theirs',
+      },
     ]);
     expect(selectResolutionFacet(actor.getSnapshot()).ready).toBe(true);
 
@@ -297,7 +310,7 @@ describe('resolutionMachine', () => {
 
     expect(promises.inputsFor('applyResolution')).toEqual([
       {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         revisionId: 'rev-conflict',
         path: 'enclosure.ts',
         side: 'editor',
@@ -358,7 +371,9 @@ describe('resolutionMachine', () => {
 
     actor.send({ type: 'finish' });
     expect(actor.getSnapshot().matches('finishing')).toBe(true);
-    expect(promises.inputsFor('finishMerge')).toEqual([{ projectId: 'project-1', revisionId: 'rev-conflict' }]);
+    expect(promises.inputsFor('finishMerge')).toEqual([
+      { projectId: exampleProjectId('project-1'), revisionId: 'rev-conflict' },
+    ]);
 
     promises.settle('finishMerge', { output: { revisionId: 'rev-resolved', branch: 'enclosure-v2' } });
     await flush();
@@ -512,7 +527,7 @@ describe('resolutionMachine', () => {
       { type: 'reload' },
     ];
     const options = {
-      input: { projectId: 'project-1', revisionId: 'rev-conflict', parentRef: undefined },
+      input: { projectId: exampleProjectId('project-1'), revisionId: 'rev-conflict', parentRef: undefined },
       events: [...publicEvents, ...outcomes],
       limit: 5000,
       /* `finish` is guarded on every path being chosen, so the projection keeps the chosen paths. */

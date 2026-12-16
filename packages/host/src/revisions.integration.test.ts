@@ -19,9 +19,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentLauncher } from '@taucad/agent-host/launcher';
 
 import { createNodeLauncher } from '#node-launcher.fixture.js';
-import type { ToolRegistry, TurnPlacementPort } from '@taucad/agent-host';
+import type { JsonObject, ToolRegistry, TurnPlacementPort } from '@taucad/agent-host';
 import type { ChatId, CommandAnswer, RunId } from '@taucad/agent-host/wire';
-import { RevisionPortError, createIsomorphicGitRevisionPort, readRevisionLog } from '@taucad/revisions';
+import {
+  createIsomorphicGitRevisionPort,
+  readRevisionLog,
+  revisionBranchName,
+  RevisionPortError,
+} from '@taucad/revisions';
 import { createNativeGitRevisionPort } from '@taucad/revisions/node';
 import type { RevisionPort, RevisionStatusProjection, TurnAttemptKey } from '@taucad/revisions';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
@@ -831,12 +836,12 @@ for (const row of ports) {
         status: RevisionStatusProjection;
       }>;
       expect(linkedStatus.status.checkoutRoot).toMatch(/^\/checkouts\//u);
-      expect(linkedStatus.status.branches.find((branch) => branch.name === 'main')?.checkoutRoot).toBe(
-        '/projects/proj_AAAAAAAAAAAAAAAAAAAAA',
-      );
-      expect(linkedStatus.status.branches.find((branch) => branch.name === 'isolated-run')?.checkoutRoot).toMatch(
-        /^\/checkouts\//u,
-      );
+      expect(
+        linkedStatus.status.branches.find((branch) => branch.name === revisionBranchName('main'))?.checkoutRoot,
+      ).toBe('/projects/proj_AAAAAAAAAAAAAAAAAAAAA');
+      expect(
+        linkedStatus.status.branches.find((branch) => branch.name === revisionBranchName('isolated-run'))?.checkoutRoot,
+      ).toMatch(/^\/checkouts\//u);
 
       /* The page sends the person's checkout with the start; the switch alone places nothing (TS-R12). */
       await startTurn(held.launcher, {
@@ -959,9 +964,12 @@ for (const row of ports) {
         await held.settlementFor(testRunId('run-1'));
         await held.revisions.channel.request({ command: 'createBranch', name: 'isolated-run' });
         await expect
-          .poll(() => held.revisions.status().branches.some((branch) => branch.name === 'isolated-run'), {
-            timeout: 10_000,
-          })
+          .poll(
+            () => held.revisions.status().branches.some((branch) => branch.name === revisionBranchName('isolated-run')),
+            {
+              timeout: 10_000,
+            },
+          )
           .toBe(true);
         const checkouts = await held.port.listCheckouts?.();
         const linked = checkouts?.find((checkout) => checkout.kind === 'linked');
@@ -989,20 +997,23 @@ for (const row of ports) {
         await held.settlementFor(testRunId('run-1'));
         await held.revisions.channel.request({ command: 'createBranch', name: 'isolated-run' });
         await expect
-          .poll(() => held.revisions.status().branches.some((branch) => branch.name === 'isolated-run'), {
-            timeout: 10_000,
-          })
+          .poll(
+            () => held.revisions.status().branches.some((branch) => branch.name === revisionBranchName('isolated-run')),
+            {
+              timeout: 10_000,
+            },
+          )
           .toBe(true);
         const checkouts = await held.port.listCheckouts?.();
         const linked = checkouts?.find((checkout) => checkout.kind === 'linked');
         const changed = vi.spyOn(held.revisions, 'changed');
-        const before = await readRevisionLog(held.port, { branch: 'isolated-run' });
+        const before = await readRevisionLog(held.port, { branch: revisionBranchName('isolated-run') });
         await writeFile(join(linked?.root ?? '', 'part.ts'), 'export const part = 1;\n');
         await expect.poll(() => changed.mock.calls, { timeout: 10_000 }).toContainEqual([linked?.id, ['part.ts']]);
 
         await held.revisions.channel.request({ command: 'quiesce' });
 
-        const after = await readRevisionLog(held.port, { branch: 'isolated-run' });
+        const after = await readRevisionLog(held.port, { branch: revisionBranchName('isolated-run') });
         expect(after).toHaveLength(before.length + 1);
         expect(after[0]).toMatchObject({ capture: 'close' });
       },
@@ -1262,9 +1273,12 @@ for (const row of ports) {
           });
           /* The second registry has read the lease: what survives its open is measured, never waited out. */
           await expect
-            .poll(() => second.status().branches.find((branch) => branch.name === 'main')?.leaseChatIds, {
-              timeout: 10_000,
-            })
+            .poll(
+              () => second.status().branches.find((branch) => branch.name === revisionBranchName('main'))?.leaseChatIds,
+              {
+                timeout: 10_000,
+              },
+            )
             .toEqual(['chat-1']);
           const surviving = await readdir(join(workspaceRoot, '.tau', 'runs'));
           leasesAfterSecondOpen = surviving.toSorted();
@@ -1621,7 +1635,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
       });
       await cliPort.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
       const cliReceipt = await cliPort.writeRevision(revision);
-      await cliPort.setHead('main');
+      await cliPort.setHead(revisionBranchName('main'));
       await cliPort.updateRef({
         name: 'refs/heads/main',
         expectedHead: undefined,
@@ -1676,7 +1690,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
       });
 
       const linked = await desktopPort.addCheckout?.({
-        branch: 'side',
+        branch: revisionBranchName('side'),
         from: revisionId(desktopReceipt.commitId),
       });
       /* A linked root is the tree's resolved path, the one git records and a listing reports (Windows names the
@@ -1720,7 +1734,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
         projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       });
       await port.init({ author });
-      await port.setHead('main');
+      await port.setHead(revisionBranchName('main'));
       const receipt = await port.writeRevision({
         parents: [],
         tree: new ImmutableRevisionTree([['part.ts', 'export const part = 1;\n']]),
@@ -1868,7 +1882,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
           projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
         });
         await port.init({ author });
-        await port.setHead('main');
+        await port.setHead(revisionBranchName('main'));
         const receipt = await port.writeRevision({
           parents: [],
           tree: new ImmutableRevisionTree([['part.ts', body]]),
@@ -1944,7 +1958,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
         projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
       });
       await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-      await port.setHead('main');
+      await port.setHead(revisionBranchName('main'));
       const receipt = await port.writeRevision({
         parents: [],
         tree: new ImmutableRevisionTree([['part.ts', 'export const part = 1;\n']]),
@@ -1959,7 +1973,7 @@ describe.runIf(gitToolchainOnPath)('the disk-host default', () => {
       });
       const head = revisionId(receipt.commitId);
       await port.updateRef({ name: 'main', expectedHead: undefined, head });
-      const side = await port.addCheckout?.({ branch: 'side', from: head });
+      const side = await port.addCheckout?.({ branch: revisionBranchName('side'), from: head });
 
       /* The project itself is never discardable — and the refusal is the
        * machine's own, checked against the tree, not one this host composed
@@ -2161,6 +2175,67 @@ describe('a restore refusal over the host channel', () => {
     try {
       await revisions.channel.request({ command: 'open' });
       await expect.poll(() => revisions.status().checkoutId, { timeout: 10_000 }).toBeDefined();
+      /* A value that is not a revision id is refused at the request, before it reaches a machine (ID3). */
+      await expect(
+        revisions.channel.request({ command: 'restore', revisionId: '-not a revision' }),
+      ).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
+      /* The reads refuse the same way: a value that is not a revision id never reaches the store as a bare parse failure. */
+      const badReads: readonly JsonObject[] = [
+        { command: 'divergence', head: '-not a revision', base: '0'.repeat(40) },
+        { command: 'divergence', head: '0'.repeat(40), base: 'a/b' },
+        { command: 'diff', revisionId: '-not a revision' },
+        { command: 'diff', revisionId: '0'.repeat(40), from: '' },
+        { command: 'compare', revisionId: 'a b', path: 'main.ts' },
+        { command: 'compare', revisionId: '0'.repeat(40), path: 'main.ts', from: '-x' },
+      ];
+      await Promise.all(
+        badReads.map(async (request) =>
+          expect(revisions.channel.request(request)).rejects.toMatchObject({ code: 'INVALID_REVISION_REQUEST' }),
+        ),
+      );
+      await expect(revisions.history.conflict('-not a revision')).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
+      await expect(revisions.history.diff(undefined, '-not a revision')).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
+      await expect(revisions.history.diff('a b', '0'.repeat(40))).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
+      /* A checkout the page names is refused the same way, before it reaches a machine. */
+      await expect(revisions.channel.request({ command: 'pinTo', checkoutId: '../outside' })).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
+      await expect(
+        revisions.channel.request({ command: 'discardBranch', branch: 'feature', checkoutId: 'a b' }),
+      ).rejects.toMatchObject({ code: 'INVALID_REVISION_REQUEST' });
+      /* A chat the page names is parsed where it arrives too. */
+      await expect(revisions.channel.request({ command: 'followChat', chatId: '../chat' })).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
+      await expect(revisions.channel.request({ command: 'pullRemote', chatId: 'a b' })).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
+      /* A branch name the page or an agent names is parsed where it arrives too. */
+      const badBranches: readonly JsonObject[] = [
+        { command: 'switch', branch: 'my branch' },
+        { command: 'mergeBranch', branch: 'a..b' },
+        { command: 'log', branch: 'main:x' },
+        { command: 'graph', branches: ['main', 'a b'] },
+        /* A caller-chosen request id is echoed back over the channel, so it is parsed as its kind too. */
+        { command: 'mergeBranch', branch: 'main', requestId: 'a b' },
+        { command: 'saveRevision', requestId: 'x'.repeat(129) },
+      ];
+      await Promise.all(
+        badBranches.map(async (request) =>
+          expect(revisions.channel.request(request)).rejects.toMatchObject({ code: 'INVALID_REVISION_REQUEST' }),
+        ),
+      );
+      await expect(revisions.history.log({ branch: 'feature~1' })).rejects.toMatchObject({
+        code: 'INVALID_REVISION_REQUEST',
+      });
       /* A revision this store never held: the cheapest refusal a restore mints. */
       await revisions.channel.request({ command: 'restore', revisionId: '0'.repeat(40) });
 
@@ -2220,7 +2295,7 @@ describe('an editor conflict over the host channel (D14)', () => {
     const base = await record([], 'base\n');
     const head = await record([base], 'theirs\n');
     await port.updateRef({ name: 'main', expectedHead: undefined, head });
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     await writeFile(join(workspaceRoot, 'a.txt'), 'theirs\n');
     const revisions = createProjectRevisions({
       via: 'desktop',
@@ -2342,7 +2417,7 @@ describe('a version rename on a disk host', () => {
     roots.push(workspaceRoot);
     const real = createIsomorphicGitRevisionPort({ filesystem: new NodeFsProvider(workspaceRoot) });
     await real.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
-    await real.setHead('main');
+    await real.setHead(revisionBranchName('main'));
     const receipt = await real.writeRevision({
       parents: [],
       tree: new ImmutableRevisionTree([['part.ts', 'export const part = 1;\n']]),

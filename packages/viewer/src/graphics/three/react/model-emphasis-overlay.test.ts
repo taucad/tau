@@ -34,6 +34,7 @@ import {
   syncModelEmphasisProxies,
 } from '#graphics/three/react/model-emphasis-overlay.jsx';
 import { createSectionClip } from '#graphics/three/materials/section-clip.js';
+import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
 import {
   emptyModelEmphasisSet,
   getModelEmphasisSet,
@@ -195,6 +196,32 @@ describe('model emphasis overlay resources', () => {
     syncModelEmphasisProxies(resources, emptyModelEmphasisSet);
     expect(resources.maskScene.children).toHaveLength(0);
     expect(resources.proxies).toHaveLength(0);
+    resources.dispose();
+  });
+
+  it('draws a mesh that shows its own surface (a field box) with its own variant of each pass material', () => {
+    const resources = createModelEmphasisResources('webgpu', createSectionClip('webgpu'));
+    const field = makeSource();
+    const variants = new Map<Material, Material>();
+    setModelOwnMaterials(field, {
+      pick: () => field.material as Material,
+      basic(base) {
+        const variant = variants.get(base) ?? base.clone();
+        variants.set(base, variant);
+        return variant;
+      },
+      revision: () => 0,
+    });
+
+    syncModelEmphasisProxies(resources, { hover: [], selected: [field] });
+
+    const [mask, visibility] = resources.maskScene.children as Mesh[];
+    const [depth, wash] = (resources.overlayGroup.children[0] as Group).children as Mesh[];
+    expect(mask!.material).toBe(variants.get(resources.mask.coverage.selected));
+    expect(visibility!.material).toBe(variants.get(resources.mask.visibility.selected));
+    expect(wash!.material).toBe(variants.get(resources.wash.selected));
+    expect(depth!.material).toBe(variants.get(resources.washDepth));
+    expect(variants.size).toBe(4);
     resources.dispose();
   });
 

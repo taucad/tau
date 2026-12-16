@@ -25,7 +25,7 @@ import type { ProjectLibraryState } from '@taucad/project-library/types/project-
 import { getChatRecencyAt } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { chatRatingPath, createChatRatingStore } from '@taucad/chat-ui/db/chat-rating-store';
 import { composerRecordPaths } from '@taucad/chat-ui/db/composer-record-store';
-import { testChatId, testStartupRequestId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testStartupRequestId } from '#services/agent-ids.fixture.js';
 import { chatIdSchema } from '@taucad/agent-host/wire';
 
 /**
@@ -534,7 +534,7 @@ const startupRequest = (
 ): NonNullable<Chat['startupRequest']> => ({
   id,
   kind: 'regenerate-tail',
-  messageId: message.id,
+  messageId: testMessageId(message.id),
   message,
   source: 'homepage-initial-message',
   createdAt: 1,
@@ -771,6 +771,7 @@ describe('chat file store', () => {
       ['unknown kind', { kind: 'future-kind' }],
       ['unknown source', { source: 'future-source' }],
       ['invalid command id', { id: 'not-a-request-id' }],
+      ['message id no message id parses', { messageId: '' }],
       ['invalid timestamp', { createdAt: -1 }],
       [
         'non-pending message',

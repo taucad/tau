@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { QuestionCard } from '#components/chat/question-card.js';
 import { dictationMessages } from '#components/dictation/dictation-errors.js';
 import type { QuestionCardProperties } from '#components/chat/question-card.js';
+import { testToolCallId } from '#services/agent-ids.fixture.js';
 
 const dictationDependencies = vi.hoisted(() => ({
   status: vi.fn(),
@@ -35,7 +36,7 @@ const askedAt = Date.parse('2026-10-03T10:00:00.000Z');
 
 const formAsk: Ask = {
   id: 'ask_form',
-  callId: 'call_form',
+  callId: testToolCallId('call_form'),
   askedAt: new Date(askedAt).toISOString(),
   deadline: new Date(askedAt + 120_000).toISOString(),
   source: 'tau',

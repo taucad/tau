@@ -12,6 +12,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import { RevisionConflictChat } from '#routes/w.$workspace.$project/revision-conflict-chat.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 const createChat = vi.hoisted(() => vi.fn(async (chat: Record<string, unknown>) => ({ ...chat, id: 'chat_seeded' })));
 const setFocusedChatId = vi.hoisted(() => vi.fn());
@@ -48,8 +50,8 @@ describe('RevisionConflictChat', () => {
     for (const listener of revisionStatusHarness.toasts) {
       listener({
         type: 'resolveWithChat',
-        revisionId: 'rev-conflicted',
-        checkoutId: 'checkout-fillet',
+        revisionId: revisionId('rev-conflicted'),
+        checkoutId: testCheckoutId('checkout-fillet'),
         paths: ['src/bracket.ts', 'params/wall.json'],
       });
     }
@@ -90,8 +92,8 @@ describe('RevisionConflictChat', () => {
     for (const listener of revisionStatusHarness.toasts) {
       listener({
         type: 'resolveWithChat',
-        revisionId: 'rev-conflicted',
-        checkoutId: 'checkout-fillet',
+        revisionId: revisionId('rev-conflicted'),
+        checkoutId: testCheckoutId('checkout-fillet'),
         paths: ['src/bracket.ts'],
       });
     }
@@ -113,7 +115,7 @@ describe('RevisionConflictChat', () => {
     for (const listener of revisionStatusHarness.toasts) {
       listener({
         type: 'conflictText',
-        revisionId: 'rev-conflicted',
+        revisionId: revisionId('rev-conflicted'),
         path: 'src/bracket.ts',
         text: '<<<<<<< main\n',
         ours: 'a\n',

@@ -12,6 +12,7 @@ import { freezeEverything, parseFreezeSeconds, thawEverything } from '#routing/g
 import { MemoryInFlightRegistry } from '#routing/in-flight.js';
 import { isFrozen } from '#routing/route.js';
 import { readRoute } from '#routing/route-table.js';
+import { testProjectId } from '#testing/project-id.fixture.js';
 
 describe('the freeze lease an operator asks for', () => {
   it('is a whole number of seconds, at most a day', () => {
@@ -46,7 +47,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the globa
 
   it('freezes every repository, waits for what was in flight, and thaws', async () => {
     const registry = new MemoryInFlightRegistry();
-    const release = await registry.register(`proj_${randomBytes(4).toString('hex')}`);
+    const release = await registry.register(testProjectId(`proj_${randomBytes(4).toString('hex')}`));
     setTimeout(release, 200);
 
     const frozen = await freezeEverything({
@@ -63,13 +64,13 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the globa
       drained: true,
     });
     expect(frozen.frozenUntil.getTime() - frozen.frozenAt.getTime()).toBe(600_000);
-    expect(isFrozen(await readRoute(database, 'proj_any'), Date.now())).toBe(true);
+    expect(isFrozen(await readRoute(database, testProjectId('proj_any')), Date.now())).toBe(true);
 
     expect(await thawEverything(database)).toStrictEqual({
       scope: 'global',
       lifted: true,
     });
-    expect(isFrozen(await readRoute(database, 'proj_any'), Date.now())).toBe(false);
+    expect(isFrozen(await readRoute(database, testProjectId('proj_any')), Date.now())).toBe(false);
   });
 
   /* A Machine whose cached route predates the freeze admits for up to the cache's TTL after it
@@ -79,7 +80,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the globa
     let released = false;
     const admitLate = async (): Promise<void> => {
       await delay(100);
-      const release = await registry.register('proj_stale_cache');
+      const release = await registry.register(testProjectId('proj_stale_cache'));
       await delay(300);
       released = true;
       release();
@@ -104,7 +105,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('the globa
 
   it('reports a drain that timed out rather than claiming the store is quiet', async () => {
     const registry = new MemoryInFlightRegistry();
-    const release = await registry.register('proj_long');
+    const release = await registry.register(testProjectId('proj_long'));
     try {
       const frozen = await freezeEverything({
         database,

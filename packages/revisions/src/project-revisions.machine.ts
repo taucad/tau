@@ -40,20 +40,30 @@ import type { SyncFacet, SyncPushOutcome, VersionRenumbering } from '#sync.types
 import type { CheckoutRecord, ConflictRecord, RevisionGitOperation, RevisionPortErrorCode } from '#revision-port.js';
 import { turnMachine } from '#turn.machine.js';
 import type { TurnFailureCode, TurnOutcome, TurnSettlement } from '#turn.machine.js';
-import type { TurnAttemptKey, TurnCutOf } from '#turn.types.js';
+import type { LeasedAttemptKey, TurnAttemptKey, TurnCutOf } from '#turn.types.js';
 import type {
   RevisionStatusProjection,
   RevisionBranchFacet,
   RevisionConflictFacet,
   RevisionLine,
 } from '#project-revisions.types.js';
+import type {
+  ChatId,
+  CheckoutId,
+  LeasedRunName,
+  ProjectId,
+  RevisionBranchName,
+  RevisionId,
+  TreeId,
+  TurnId,
+} from '#revision-ids.types.js';
 
 /** What one checkout last reported about itself: the root's only source of its branch and head (RM-R5). @public */
 export type CheckoutStatusEntry = Readonly<{
   status: CheckoutStatus;
-  branch: string | undefined;
-  headRevisionId: string | undefined;
-  headTreeId?: string | undefined;
+  branch: RevisionBranchName | undefined;
+  headRevisionId: RevisionId | undefined;
+  headTreeId?: TreeId | undefined;
   /** While `waiting`: the Git operation that holds its mints. */
   waitFor?: RevisionGitOperation | undefined;
 }>;
@@ -61,7 +71,7 @@ export type CheckoutStatusEntry = Readonly<{
 /** What the root knows of one turn attempt, kept from the facts its actor sends (RM-R7). @public */
 export type TurnFact = Readonly<{
   key: TurnAttemptKey;
-  checkoutId: string | undefined;
+  checkoutId: CheckoutId | undefined;
   /** The attempt holds its lease and may be completed. */
   placed: boolean;
   /** The attempt announced its outcome and waits for `acknowledge`. */
@@ -75,26 +85,26 @@ export type TurnFact = Readonly<{
 
 /** Input accepted when creating the projectRevisionsMachine actor. @public */
 export type ProjectRevisionsMachineInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The checkout that is the project directory itself. */
-  liveCheckoutId?: string;
-  selectedCheckoutId?: string;
+  liveCheckoutId?: CheckoutId;
+  selectedCheckoutId?: CheckoutId;
 }>;
 
-type Admission = Readonly<{ key: TurnAttemptKey; checkoutId?: string; request?: string }>;
+type Admission = Readonly<{ key: TurnAttemptKey; checkoutId?: CheckoutId; request?: string }>;
 
 /* The fields of {@link ProjectRevisionsMachineContext}, named by the interface below. */
 type ProjectRevisionsMachineContextFields = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The registry's records; branch, head and head tree are read from `checkoutStatus` first (RM-R5). */
   checkouts: readonly CheckoutRecord[];
   /** Every conflicted revision no decision has landed yet, from the registry's last listing (D14). */
   conflicts: readonly ConflictRecord[];
   /** Local branch refs learned from fetch that do not need a checkout yet. */
-  availableBranches: ReadonlyArray<Readonly<{ name: string; head: string; onRemote?: boolean }>>;
+  availableBranches: ReadonlyArray<Readonly<{ name: RevisionBranchName; head: string; onRemote?: boolean }>>;
   checkoutStatus: Readonly<Record<string, CheckoutStatusEntry>>;
-  liveCheckoutId: string | undefined;
-  selectedCheckoutId: string | undefined;
+  liveCheckoutId: CheckoutId | undefined;
+  selectedCheckoutId: CheckoutId | undefined;
   follow: 'chat' | 'pinned';
   followedChatId: string | undefined;
   checkoutRefs: Readonly<Record<string, ActorRefFrom<typeof checkoutMachine>>>;
@@ -107,7 +117,7 @@ type ProjectRevisionsMachineContextFields = Readonly<{
   /** One per conflicted revision the registry reports, by revision id (S33, A38). */
   resolutionRefs: Readonly<Record<string, ActorRefFrom<typeof resolutionMachine>>>;
   /** Which checkout each chat's last prepared turn landed on, for `followChat`. */
-  chatCheckouts: Readonly<Record<string, string>>;
+  chatCheckouts: Readonly<Record<string, CheckoutId>>;
   /**
    * Admissions that arrived before the registry answered (W3c report §7.1).
    *
@@ -127,13 +137,16 @@ type ProjectRevisionsMachineContextFields = Readonly<{
 }>;
 
 type CutAnswerFields = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   trigger: CheckoutCutTrigger;
   /** The requester's id; an `idle` mint has none (RM-R1). */
   requestId?: string;
   /** The attempt a turn's cut is for, which routes the answer to its actor. */
   turn?: TurnCutOf;
 }>;
+
+/** A refused cut's fields: a cut that named no checkout is refused with none. */
+type CutFailedFields = Omit<CutAnswerFields, 'checkoutId'> & Readonly<{ checkoutId: CheckoutId | undefined }>;
 
 type TurnAnswer = Readonly<{ key: TurnAttemptKey }>;
 /** Serializable state owned by projectRevisionsMachine. @public */
@@ -145,20 +158,20 @@ export type ProjectRevisionsMachineEvent =
   | Readonly<{ type: 'checkoutsChanged'; checkouts: readonly CheckoutRecord[]; conflicts: readonly ConflictRecord[] }>
   | Readonly<{
       type: 'branchesFetched';
-      branches: ReadonlyArray<Readonly<{ name: string; head: string; onRemote?: boolean }>>;
+      branches: ReadonlyArray<Readonly<{ name: RevisionBranchName; head: string; onRemote?: boolean }>>;
     }>
   | Readonly<{
       type: 'checkoutStatusChanged';
-      checkoutId: string;
+      checkoutId: CheckoutId;
       status: CheckoutStatus;
-      branch: string | undefined;
-      headRevisionId?: string;
-      headTreeId?: string;
+      branch: RevisionBranchName | undefined;
+      headRevisionId?: RevisionId;
+      headTreeId?: TreeId;
       waitFor?: RevisionGitOperation;
     }>
   /* The host's turn verbs, keyed by attempt (D14). */
   /* `request` is the person's request, which titles the attempt's result (Q9). */
-  | Readonly<{ type: 'admitTurn'; key: TurnAttemptKey; checkoutId?: string; request?: string }>
+  | Readonly<{ type: 'admitTurn'; key: TurnAttemptKey; checkoutId?: CheckoutId; request?: string }>
   | Readonly<{ type: 'turnCompleted'; key: TurnAttemptKey }>
   | Readonly<{ type: 'turnAbandoned'; key: TurnAttemptKey }>
   | Readonly<{ type: 'acknowledge'; key: TurnAttemptKey }>
@@ -169,35 +182,44 @@ export type ProjectRevisionsMachineEvent =
       trigger: CheckoutCutTrigger;
       /** Absent for a trigger-only cut: `save`, `hidden` and `close` have no turn. */
       turn?: TurnCutOf;
-      checkoutId: string | undefined;
-      leaseIds: readonly string[];
+      checkoutId: CheckoutId | undefined;
+      leaseIds: readonly LeasedRunName[];
       /** The revision a restore applied, on the cut that mints that restore (D1). */
-      restoredFrom?: string;
+      restoredFrom?: RevisionId;
     }>
-  | Readonly<{ type: 'cancelCut'; requestId: string; checkoutId: string | undefined }>
+  | Readonly<{ type: 'cancelCut'; requestId: string; checkoutId: CheckoutId | undefined }>
   /** The `restore` child finished a verb, so the admissions it held can run (A2). */
-  | Readonly<{ type: 'restoreSettled'; checkoutId: string }>
-  | (Readonly<{ type: 'revisionMinted'; revisionId: string; branch: string | undefined }> & CutAnswerFields)
-  | (Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }> & CutAnswerFields)
-  | (Readonly<{ type: 'cutFailed'; reason: string; code?: RevisionPortErrorCode | 'CHECKOUT_UNKNOWN' }> &
+  | Readonly<{ type: 'restoreSettled'; checkoutId: CheckoutId }>
+  | (Readonly<{
+      type: 'revisionMinted';
+      revisionId: RevisionId;
+      branch: string | undefined;
+    }> &
       CutAnswerFields)
+  | (Readonly<{ type: 'nothingToSave'; heldBy?: LeasedAttemptKey; waitFor?: RevisionGitOperation }> & CutAnswerFields)
+  | (Readonly<{
+      type: 'cutFailed';
+      reason: string;
+      code?: RevisionPortErrorCode | 'CHECKOUT_UNKNOWN';
+    }> &
+      CutFailedFields)
   | (Readonly<{ type: 'casLost' }> & CutAnswerFields)
-  | Readonly<{ type: 'cutCancelled'; checkoutId: string; requestId: string; turn?: TurnCutOf }>
+  | Readonly<{ type: 'cutCancelled'; checkoutId: CheckoutId; requestId: string; turn?: TurnCutOf }>
   /* What a turn actor tells the root about itself. */
-  | (Readonly<{ type: 'turnPrepared'; checkoutId: string; branch: string | undefined }> & TurnAnswer)
+  | (Readonly<{ type: 'turnPrepared'; checkoutId: CheckoutId; branch: string | undefined }> & TurnAnswer)
   | (Readonly<{
       type: 'leaseWritten';
-      checkoutId: string | undefined;
-      leaseIds: readonly string[];
+      checkoutId: CheckoutId | undefined;
+      leaseIds: readonly LeasedRunName[];
       /** Other attempts' records on the checkout, each announced as `leaseHeld` (RM-R16). */
-      held?: readonly TurnAttemptKey[];
+      held?: readonly LeasedAttemptKey[];
     }> &
       TurnAnswer)
   | (Readonly<{
       type: 'turnPlaced';
-      checkoutId: string | undefined;
+      checkoutId: CheckoutId | undefined;
       branch: string | undefined;
-      baseRevisionId: string | undefined;
+      baseRevisionId: RevisionId | undefined;
     }> &
       TurnAnswer)
   | (Readonly<{ type: 'turnCutRefused'; code?: TurnFailureCode; reason: string; cutFailures: number }> & TurnAnswer)
@@ -205,32 +227,32 @@ export type ProjectRevisionsMachineEvent =
   | (Readonly<{ type: 'turnConflicted' }> & TurnSettlement)
   | (Readonly<{
       type: 'turnReleased';
-      turnId: string;
-      chatId: string;
-      checkoutId: string | undefined;
-      runId: string;
+      turnId: TurnId;
+      chatId: ChatId;
+      checkoutId: CheckoutId | undefined;
+      runId: LeasedRunName;
       attempt: number;
       outcome: TurnOutcome;
       reason?: string;
       code?: TurnFailureCode;
-      revisionId?: string;
+      revisionId?: RevisionId;
     }> &
       TurnAnswer)
   | (Readonly<{ type: 'turnRefused'; code?: TurnFailureCode; reason?: string }> & TurnAnswer)
-  | (Readonly<{ type: 'turnRetired'; checkoutId: string | undefined }> & TurnAnswer)
+  | (Readonly<{ type: 'turnRetired'; checkoutId: CheckoutId | undefined }> & TurnAnswer)
   | (Readonly<{ type: 'acknowledgeRefused'; code?: TurnFailureCode | 'REVISIONS_BUSY'; reason: string }> & TurnAnswer)
   /* A producer's hint that a checkout moved: the checkout re-reads its head (RM-R5). */
   | Readonly<{
       type: 'checkoutChanged';
-      checkoutId: string;
-      revisionId?: string;
-      treeId?: string;
+      checkoutId: CheckoutId;
+      revisionId?: RevisionId;
+      treeId?: TreeId;
       branch?: string | undefined;
     }>
   /* R9: the verb a host drives most. */
-  | Readonly<{ type: 'changed'; checkoutId: string; paths: readonly string[]; generation: number }>
-  | Readonly<{ type: 'leaseRetired'; runId: string }>
-  | Readonly<{ type: 'removalOffered'; checkoutId: string }>
+  | Readonly<{ type: 'changed'; checkoutId: CheckoutId; paths: readonly string[]; generation: number }>
+  | Readonly<{ type: 'leaseRetired'; runId: LeasedRunName }>
+  | Readonly<{ type: 'removalOffered'; checkoutId: CheckoutId }>
   | Readonly<{
       type: 'checkoutFailed';
       operation: CheckoutOperation;
@@ -241,12 +263,12 @@ export type ProjectRevisionsMachineEvent =
   | RevisionChildToast
   /* The registry's answers to `branch`'s delegated verbs, routed back by request id (RM-S8). */
   | Readonly<{ type: 'checkoutAdded'; requestId: string; checkout: CheckoutRecord }>
-  | Readonly<{ type: 'checkoutRemoved'; requestId: string; checkoutId: string }>
+  | Readonly<{ type: 'checkoutRemoved'; requestId: string; checkoutId: CheckoutId }>
   | Readonly<{ type: 'addCheckout'; requestId: string; branch: string; from: string }>
-  | Readonly<{ type: 'removeCheckout'; requestId: string; id: string }>
+  | Readonly<{ type: 'removeCheckout'; requestId: string; id: CheckoutId | undefined }>
   | Readonly<{ type: 'switch'; requestId: string; branch: string }>
-  | Readonly<{ type: 'followChat'; chatId: string }>
-  | Readonly<{ type: 'pinTo'; checkoutId: string }>
+  | Readonly<{ type: 'followChat'; chatId: ChatId }>
+  | Readonly<{ type: 'pinTo'; checkoutId: CheckoutId }>
   /* The remote child's own verbs, routed through the root: a host holds the
    * root and nothing else (A38), so the Sync region's events arrive here. */
   | (Readonly<{ type: 'remote' }> & Readonly<{ event: RemoteMachineEvent }>)
@@ -267,42 +289,51 @@ export type ProjectRevisionsMachineEvent =
   /* A push moved versions to new numbers (B6): the publish dialog names the final one. */
   | Readonly<{ type: 'versionsRenumbered'; renumbered: readonly VersionRenumbering[] }>
   /* The conflict card's verbs, addressed to one conflicted revision's child (S33). */
-  | (Readonly<{ type: 'resolution'; revisionId: string }> & Readonly<{ event: ResolutionMachineEvent }>)
+  | (Readonly<{ type: 'resolution'; revisionId: RevisionId }> & Readonly<{ event: ResolutionMachineEvent }>)
   /* A known conflict line may now hold another undecided revision. */
   | Readonly<{ type: 'conflictsChanged' }>
   /* `branch.machine` says a merge collided; the registry is stale and nothing
    * else would ever say so (W10 review R1, P41). */
   | Readonly<{ type: 'mergeConflicted'; branch: string; into: string; paths: readonly string[] }>
-  | Readonly<{ type: 'branchMerged'; branch: string; into: string; revisionId: string }>
+  | Readonly<{ type: 'branchMerged'; branch: string; into: string; revisionId: RevisionId }>
   /* `remote.machine` says the remote came or went; `sync` is a sibling and hears
    * it through the root (A38, W18 review DEF-6b, P53). */
   | Readonly<{ type: 'remoteConnected'; kind: RemoteKind; url: string; name: string; automaticPush?: boolean }>
   | Readonly<{ type: 'remoteDisconnected' }>
-  | Readonly<{ type: 'conflictResolved'; revisionId: string; branch: string | undefined }>
-  | Readonly<{ type: 'resolutionChanged'; revisionId: string }>
+  | Readonly<{ type: 'conflictResolved'; revisionId: RevisionId; branch: string | undefined }>
+  | Readonly<{ type: 'resolutionChanged'; revisionId: RevisionId }>
   | Readonly<{
       type: 'conflictMaterialized';
-      revisionId: string;
+      revisionId: RevisionId;
       path: string;
       text: string;
       ours: string;
       theirs: string;
     }>
   /** That file could not be opened for resolution, and why (C44). */
-  | Readonly<{ type: 'conflictMaterializationFailed'; revisionId: string; path: string; reason: string }>
+  | Readonly<{ type: 'conflictMaterializationFailed'; revisionId: RevisionId; path: string; reason: string }>
   | Readonly<{
       type: 'turnRequested';
-      revisionId: string;
-      checkoutId: string | undefined;
+      revisionId: RevisionId;
+      checkoutId: CheckoutId | undefined;
       paths: readonly string[];
     }>;
 
 /** Facts projectRevisionsMachine emits for a host that holds only the root. @public */
 export type ProjectRevisionsMachineEmitted =
-  | (Readonly<{ type: 'revisionMinted'; revisionId: string; branch: string | undefined }> & CutAnswerFields)
-  | (Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }> & CutAnswerFields)
-  | (Readonly<{ type: 'cutFailed'; reason: string; code?: RevisionPortErrorCode | 'CHECKOUT_UNKNOWN' }> &
+  | (Readonly<{
+      type: 'revisionMinted';
+      revisionId: RevisionId;
+      branch: string | undefined;
+    }> &
       CutAnswerFields)
+  | (Readonly<{ type: 'nothingToSave'; heldBy?: LeasedAttemptKey; waitFor?: RevisionGitOperation }> & CutAnswerFields)
+  | (Readonly<{
+      type: 'cutFailed';
+      reason: string;
+      code?: RevisionPortErrorCode | 'CHECKOUT_UNKNOWN';
+    }> &
+      CutFailedFields)
   | (Readonly<{ type: 'casLost' }> & CutAnswerFields)
   | (Readonly<{ type: 'turnFinalized' }> & TurnSettlement)
   | (Readonly<{ type: 'turnConflicted' }> & TurnSettlement)
@@ -316,10 +347,10 @@ export type ProjectRevisionsMachineEmitted =
   | Readonly<{
       type: 'turnReleased';
       key: TurnAttemptKey;
-      turnId: string;
-      chatId: string;
-      checkoutId: string | undefined;
-      runId: string;
+      turnId: TurnId;
+      chatId: ChatId;
+      checkoutId: CheckoutId | undefined;
+      runId: LeasedRunName;
       attempt: number;
       outcome: TurnOutcome;
       /** Why it ended, when the machine had a reason to give. A diagnostic. */
@@ -327,15 +358,15 @@ export type ProjectRevisionsMachineEmitted =
       /** The same refusal as a category, which is what a page phrases (P4). */
       code?: TurnFailureCode;
       /** A base the attempt minted before it was released. */
-      revisionId?: string;
+      revisionId?: RevisionId;
     }>
   /* The attempt is placed: its lease is held and its dirty base, if any, is minted (RM-S14). */
   | Readonly<{
       type: 'turnPlaced';
       key: TurnAttemptKey;
-      checkoutId: string | undefined;
+      checkoutId: CheckoutId | undefined;
       branch: string | undefined;
-      baseRevisionId: string | undefined;
+      baseRevisionId: RevisionId | undefined;
     }>
   /* A completion's cut did not land; the attempt keeps its lease (RM-R13). */
   | Readonly<{
@@ -353,14 +384,18 @@ export type ProjectRevisionsMachineEmitted =
       reason: string;
     }>
   /* A lease held a checkout another request wanted (RM-R16). */
-  | Readonly<{ type: 'leaseHeld'; key: TurnAttemptKey; checkoutId: string }>
+  | Readonly<{
+      type: 'leaseHeld';
+      key: LeasedAttemptKey;
+      checkoutId: CheckoutId;
+    }>
   | Readonly<{
       type: 'switchResolved';
       requestId: string;
       branch: string;
       /** `reroot` moves the workbench; `applyToLive` asks for head(branch) on live. */
       mode: 'reroot' | 'applyToLive';
-      checkoutId: string;
+      checkoutId: CheckoutId;
       /** The branch the selection was on: what an Undo switches back to (I11). */
       from?: string;
     }>
@@ -373,14 +408,14 @@ export type ProjectRevisionsMachineEmitted =
   | Readonly<{
       type: 'turnRefused';
       key: TurnAttemptKey;
-      turnId: string;
-      chatId: string;
-      runId: string;
+      turnId: TurnId;
+      chatId: ChatId;
+      runId: LeasedRunName;
       code: TurnFailureCode | 'TURN_ALREADY_LEASED' | undefined;
       reason: string;
     }>
-  | Readonly<{ type: 'leaseRetired'; runId: string }>
-  | Readonly<{ type: 'removalOffered'; checkoutId: string }>
+  | Readonly<{ type: 'leaseRetired'; runId: LeasedRunName }>
+  | Readonly<{ type: 'removalOffered'; checkoutId: CheckoutId }>
   /** A remote or resolution child's toast, re-emitted because a host holds the root and nothing else (L2-F8, A38). */
   | RevisionChildToast
   /* P4: a refusal crosses as a code; the page that shows it owns the words. */
@@ -398,24 +433,24 @@ export type ProjectRevisionsMachineEmitted =
    * that need them — the toast sink and whatever starts a chat turn — hold the
    * root and nothing else (A38).
    */
-  | Readonly<{ type: 'conflictResolved'; revisionId: string; branch: string | undefined }>
+  | Readonly<{ type: 'conflictResolved'; revisionId: RevisionId; branch: string | undefined }>
   /** A merge collided: the source branch now holds a conflicted revision (AC14). */
   | Readonly<{ type: 'mergeConflicted'; branch: string; into: string; paths: readonly string[] }>
   /** The marker text one conflicted file was opened with, for the editor that shows it. */
   | Readonly<{
       type: 'conflictMaterialized';
-      revisionId: string;
+      revisionId: RevisionId;
       path: string;
       text: string;
       ours: string;
       theirs: string;
     }>
   /** That file could not be opened for resolution, and why (C44). */
-  | Readonly<{ type: 'conflictMaterializationFailed'; revisionId: string; path: string; reason: string }>
+  | Readonly<{ type: 'conflictMaterializationFailed'; revisionId: RevisionId; path: string; reason: string }>
   | Readonly<{
       type: 'turnRequested';
-      revisionId: string;
-      checkoutId: string | undefined;
+      revisionId: RevisionId;
+      checkoutId: CheckoutId | undefined;
       paths: readonly string[];
     }>;
 
@@ -465,7 +500,7 @@ const selectedRecord = (context: ProjectRevisionsMachineContext): CheckoutRecord
  * @param checkoutId - The checkout a cut names.
  * @returns The attempt holding it, or `undefined`.
  */
-const heldByTurn = (context: ProjectRevisionsMachineContext, checkoutId: string): TurnAttemptKey | undefined =>
+const heldByTurn = (context: ProjectRevisionsMachineContext, checkoutId: CheckoutId): TurnAttemptKey | undefined =>
   Object.values(context.turnFacts).find((fact) => fact.checkoutId === checkoutId && !fact.settled)?.key;
 
 type ProjectRevisionsEnqueue = EnqueueObject<
@@ -545,12 +580,13 @@ const syncResolutions = (
   self: ProjectRevisionsSelf,
 ): ProjectRevisionsPatch => {
   const wanted = new Map(context.conflicts.map((conflict) => [conflict.revisionId, conflict.line]));
+  const wantedIds: ReadonlySet<string> = new Set(wanted.keys());
   for (const [id, ref] of Object.entries(context.resolutionRefs)) {
-    if (!wanted.has(id)) {
+    if (!wantedIds.has(id)) {
       enq.stop(ref);
     }
   }
-  const kept = Object.fromEntries(Object.entries(context.resolutionRefs).filter(([id]) => wanted.has(id)));
+  const kept = Object.fromEntries(Object.entries(context.resolutionRefs).filter(([id]) => wantedIds.has(id)));
   for (const [id, branch] of wanted) {
     kept[id] ??= enq.spawn('resolution', {
       id: `resolution:${id}`,
@@ -613,7 +649,7 @@ const announceSelection = (context: ProjectRevisionsMachineContext, enq: Project
   const branch = selectedRecord(context)?.branch;
   enq.sendTo('restore', {
     type: 'selectCheckout',
-    checkoutId: context.selectedCheckoutId ?? '',
+    checkoutId: context.selectedCheckoutId,
     ...(branch === undefined ? {} : { branch }),
   });
   enq.sendTo('branch', { type: 'selectBranch', branch });
@@ -661,7 +697,10 @@ const spawnTurn = (
   context: ProjectRevisionsMachineContext,
   enq: ProjectRevisionsEnqueue,
   { self, admission }: Readonly<{ self: ProjectRevisionsSelf; admission: Admission }>,
-): Readonly<{ ref: ActorRefFrom<typeof turnMachine>; patch: ProjectRevisionsPatch }> => {
+): Readonly<{
+  ref: ActorRefFrom<typeof turnMachine>;
+  patch: ProjectRevisionsPatch;
+}> => {
   const { key } = admission;
   const adopt = leasedCheckoutOf(context, key);
   const id = attemptIdOf(key);
@@ -704,7 +743,7 @@ const spawnTurn = (
  */
 const restoreHolds = (
   restore: SnapshotFrom<typeof restoreMachine> | undefined,
-  checkoutId: string | undefined,
+  checkoutId: CheckoutId | undefined,
 ): boolean => {
   const pinned = restore?.context.restoringCheckoutId;
   return pinned !== undefined && (checkoutId === undefined || checkoutId === pinned);
@@ -719,7 +758,10 @@ const actorFor = (
   context: ProjectRevisionsMachineContext,
   enq: ProjectRevisionsEnqueue,
   { self, key }: Readonly<{ self: ProjectRevisionsSelf; key: TurnAttemptKey }>,
-): Readonly<{ ref: ActorRefFrom<typeof turnMachine> | undefined; patch: ProjectRevisionsPatch }> => {
+): Readonly<{
+  ref: ActorRefFrom<typeof turnMachine> | undefined;
+  patch: ProjectRevisionsPatch;
+}> => {
   const ref = context.turnRefs[attemptIdOf(key)];
   if (ref !== undefined) {
     return { ref, patch: {} };
@@ -734,7 +776,7 @@ const settleTurn = (context: ProjectRevisionsMachineContext, key: TurnAttemptKey
   withFact(context, key, { settled: true });
 
 const keyOf = (
-  event: Readonly<{ turnId: string; chatId: string; runId: string; attempt: number }>,
+  event: Readonly<{ turnId: TurnId; chatId: ChatId; runId: LeasedRunName; attempt: number }>,
 ): TurnAttemptKey => ({
   chatId: event.chatId,
   turnId: event.turnId,
@@ -818,7 +860,7 @@ const projectRevisionsMachineDefinition = setup({
       src: 'restore',
       input: ({ context, self }) => ({
         projectId: context.projectId,
-        checkoutId: context.selectedCheckoutId ?? '',
+        checkoutId: context.selectedCheckoutId,
         parentRef: self,
       }),
       onSnapshot: {},
@@ -883,10 +925,7 @@ const projectRevisionsMachineDefinition = setup({
           { context, event }: RootArgs<'branchesFetched'>,
           enq: ProjectRevisionsEnqueue,
         ): RootTransition => {
-          if (
-            context.conflicts.length > 0 ||
-            event.branches.some((branch) => branch.name === 'conflicts' || branch.name.startsWith('conflicts/'))
-          ) {
+          if (context.conflicts.length > 0 || event.branches.some((branch) => isConflictLine(branch.name))) {
             enq.sendTo('checkouts', { type: 'open' });
           }
           return { context: { availableBranches: event.branches } };
@@ -903,7 +942,7 @@ const projectRevisionsMachineDefinition = setup({
           enq: ProjectRevisionsEnqueue,
         ): RootTransition => {
           const { checkouts } = event;
-          const known = new Set(checkouts.map((checkout) => checkout.id));
+          const known = new Set<string>(checkouts.map((checkout) => checkout.id));
           for (const [id, ref] of Object.entries(context.checkoutRefs)) {
             if (!known.has(id)) {
               enq.stop(ref);
@@ -974,7 +1013,7 @@ const projectRevisionsMachineDefinition = setup({
             next = { ...next, ...releaseAdmissions(next, enq) };
           }
           /* A retired attempt is remembered only while the registry still lists its run. */
-          const listed = new Set(checkouts.flatMap((checkout) => checkout.leaseRunIds));
+          const listed = new Set<string>(checkouts.flatMap((checkout) => checkout.leaseRunIds));
           return {
             context: {
               retiredAttempts: context.retiredAttempts.filter((id) => listed.has(id.slice(0, id.lastIndexOf('/')))),
@@ -1152,9 +1191,12 @@ const projectRevisionsMachineDefinition = setup({
         }),
         leaseWritten: ({ event }: RootArgs<'leaseWritten'>, enq: ProjectRevisionsEnqueue): RootTransition => {
           enq.sendTo('checkouts', { type: 'leaseWritten', checkoutId: event.checkoutId, runId: event.key.runId });
-          /* RM-R16: a placement that lists another attempt's record says so. */
-          for (const key of event.held ?? []) {
-            enq.emit({ type: 'leaseHeld', key, checkoutId: event.checkoutId ?? '' });
+          /* RM-R16: a placement that lists another attempt's record says so; a lease is only written on a checkout. */
+          const { checkoutId } = event;
+          if (checkoutId !== undefined) {
+            for (const key of event.held ?? []) {
+              enq.emit({ type: 'leaseHeld', key, checkoutId });
+            }
           }
           return {};
         },
@@ -1214,13 +1256,14 @@ const projectRevisionsMachineDefinition = setup({
           return {};
         },
         cut: ({ context, event }: RootArgs<'cut'>, enq: ProjectRevisionsEnqueue): RootTransition => {
-          const ref = event.checkoutId === undefined ? undefined : context.checkoutRefs[event.checkoutId];
+          const { checkoutId } = event;
+          const ref = checkoutId === undefined ? undefined : context.checkoutRefs[checkoutId];
           const turn = event.turn === undefined ? {} : { turn: event.turn };
-          if (ref === undefined) {
+          if (ref === undefined || checkoutId === undefined) {
             /* R5: an unanswered request is a requester that waits forever, so it is answered by id (RM-R11). */
             const failure = {
               type: 'cutFailed',
-              checkoutId: event.checkoutId ?? '',
+              checkoutId,
               trigger: event.trigger,
               requestId: event.requestId,
               ...turn,
@@ -1240,7 +1283,7 @@ const projectRevisionsMachineDefinition = setup({
            * an unchanged tree gets, naming the attempt that holds it (RM-R16).
            */
           if (event.turn === undefined) {
-            const heldBy = heldByTurn(context, event.checkoutId ?? '');
+            const heldBy = heldByTurn(context, checkoutId);
             /* A1: a restore would write over what a turn is recording, so it is
              * refused before anything is cut — in Switch's own words. A lease in
              * the root's own registry listing counts too: a turn in another tab
@@ -1261,7 +1304,7 @@ const projectRevisionsMachineDefinition = setup({
             if (heldBy !== undefined) {
               enq.raise({
                 type: 'nothingToSave',
-                checkoutId: event.checkoutId ?? '',
+                checkoutId,
                 trigger: event.trigger,
                 requestId: event.requestId,
                 heldBy,
@@ -1647,13 +1690,20 @@ export interface ProjectRevisionsMachine extends ProjectRevisionsMachineDefiniti
 export const projectRevisionsMachine: ProjectRevisionsMachine = projectRevisionsMachineDefinition;
 
 /**
+ * Whether a branch is a conflict line: `conflicts` or a name under it (D14).
+ *
+ * @param name - The branch name.
+ * @returns `true` for a conflict line.
+ */
+const isConflictLine = (name: string): boolean => name === 'conflicts' || name.startsWith('conflicts/');
+/**
  * The line the selected checkout is on, as {@link RevisionLine} names it.
  *
  * @param branch - The branch its record tracks, if any.
  * @param head - Its head revision, if any.
  * @returns `unknown` with no branch to name, `unborn` before the first revision, else `branch`.
  */
-const lineOf = (branch: string | undefined, head: string | undefined): RevisionLine =>
+const lineOf = (branch: RevisionBranchName | undefined, head: string | undefined): RevisionLine =>
   branch === undefined
     ? { kind: 'unknown' }
     : head === undefined
@@ -1775,16 +1825,15 @@ const selectBranches = (snapshot: SnapshotFrom<typeof projectRevisionsMachine>):
       },
     ];
   });
-  const known = new Set(checkedOut.map((branch) => branch.name));
+  const known = new Set<string>(checkedOut.map((branch) => branch.name));
   /* A conflict line is listed while it holds a decision nobody landed, and
    * hidden once the line it decides contains it (D14). */
-  const undecided = new Map<string, string>();
+  const undecided = new Map<RevisionBranchName, string>();
   for (const conflict of context.conflicts) {
     if (!undecided.has(conflict.line)) {
       undecided.set(conflict.line, conflict.revisionId);
     }
   }
-  const isConflictLine = (name: string): boolean => name === 'conflicts' || name.startsWith('conflicts/');
   const refOnly = [
     ...context.availableBranches.filter((branch) => !isConflictLine(branch.name) || undecided.has(branch.name)),
     ...[...undecided]
@@ -1894,7 +1943,7 @@ const selectPublishFacetOf = (snapshot: SnapshotFrom<typeof projectRevisionsMach
  */
 const selectRestoreFacet = (
   snapshot: SnapshotFrom<typeof projectRevisionsMachine>,
-  headRevisionId: string | undefined,
+  headRevisionId: RevisionId | undefined,
 ): RevisionStatusProjection['restore'] => {
   const restore = snapshot.children.restore?.getSnapshot();
   if (restore === undefined) {

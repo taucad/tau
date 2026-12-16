@@ -64,6 +64,7 @@ import type { RepositoryStore, StoredObject } from '@taucad/api-git-core/store/p
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
 import { createGitTestListener } from '#api/git/git-test-listener.js';
 import { generateProjectId } from '@taucad/project-core/project-id';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * The Tau Hosted Remote end to end over the repository store (W4).
@@ -600,7 +601,7 @@ describe('Tau Hosted Remote (git server) over the repository store', () => {
 
     const lease = await hydrateLease({
       store: app.get<RepositoryStore>(repositoryStoreKey),
-      locator: repositoryLocator({ ownerId, projectId }),
+      locator: repositoryLocator({ ownerId, projectId: repositoryIdOfProject(projectId) }),
       parentDirectory: workspace,
     });
     try {
@@ -1239,7 +1240,7 @@ describe('Tau Hosted Remote (git server) over the repository store', () => {
     const action = body.objects[0]?.actions?.upload;
     /* D24: the bytes land under the owner's tenant prefix, whichever
        collaborator uploaded them. */
-    expect(action?.href).toContain(`/tenants/${tenantLfsObjectKey(ownerId, projectId, oid)}?`);
+    expect(action?.href).toContain(`/tenants/${tenantLfsObjectKey(ownerId, repositoryIdOfProject(projectId), oid)}?`);
     expect(body.objects[0]?.actions?.verify?.href).toContain('/info/lfs/objects/verify');
 
     const stored = await fetch(action?.href ?? '', { method: 'PUT', body: bytes, headers: action?.header });

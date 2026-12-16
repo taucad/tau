@@ -5,12 +5,13 @@ import { copyRepository } from '#mirror/copier.js';
 import { repositoryKey, snapshotKey } from '#mirror/keys.js';
 import { day, harness, sha256Hex, total } from '#mirror/mirror.fixture.js';
 import { runRetentionSweep } from '#mirror/retention.js';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 const alice = repositoryLocator({
   ownerId: 'user_alice',
-  projectId: 'proj_one',
+  projectId: testRepositoryId('proj_one'),
 });
-const bob = repositoryLocator({ ownerId: 'user_bob', projectId: 'proj_two' });
+const bob = repositoryLocator({ ownerId: 'user_bob', projectId: testRepositoryId('proj_two') });
 
 const seeded = async () => {
   const h = harness();
@@ -49,7 +50,7 @@ describe('runRetentionSweep', () => {
     for (const version of [...h.destination.objects.values()].flat()) {
       expect(version.retainUntil).toStrictEqual(until);
     }
-    expect(h.ledger.row('proj_one').copyLockedUntil).toStrictEqual(until);
+    expect(h.ledger.row(testRepositoryId('proj_one')).copyLockedUntil).toStrictEqual(until);
     expect(
       total(h.recorded, 'tau.mirror.retention_extensions', {
         outcome: 'extended',
@@ -118,14 +119,34 @@ describe('runRetentionSweep', () => {
     expect(h.events).toContainEqual(
       expect.objectContaining({
         event: 'tau_mirror.sweep_failed',
-        projectId: 'proj_one',
+        projectId: testRepositoryId('proj_one'),
       }),
     );
   });
 
+  it('should fail a row whose project is not a repository id on every sweep, and sweep the rest', async () => {
+    const h = await seeded();
+    for (const projectId of ['bad/a', 'bad/b']) {
+      h.ledger.addStoredRow(projectId, { copiedGeneration: 1, copiedManifestSha256: 'a'.repeat(64) });
+    }
+    h.time.advance(11 * day);
+
+    // A page of 2: the first page holds only the two rows set aside, and the cursor still reaches both repositories.
+    expect(await runRetentionSweep(h.context, 2)).toStrictEqual({ swept: 2, failed: 2 });
+    expect(await runRetentionSweep(h.context, 2)).toStrictEqual({ swept: 0, failed: 2 });
+    expect(total(h.recorded, 'tau.mirror.copy_failures', { stage: 'retention', reason: 'other' })).toBe(4);
+    expect(h.events).toContainEqual({
+      event: 'tau_mirror.sweep_failed',
+      projectId: 'bad/b',
+      stage: 'retention',
+      reason: 'other',
+      error: "projectId 'bad/b' is not a storable identifier",
+    });
+  });
+
   it('should count a refused extension and leave the recorded lock where it was', async () => {
     const h = await seeded();
-    const before = h.ledger.row('proj_one').copyLockedUntil;
+    const before = h.ledger.row(testRepositoryId('proj_one')).copyLockedUntil;
     h.time.advance(11 * day);
     h.destination.extendRetention = async () => {
       throw Object.assign(new Error('AccessDenied'), {
@@ -137,7 +158,7 @@ describe('runRetentionSweep', () => {
       swept: 0,
       failed: 2,
     });
-    expect(h.ledger.row('proj_one').copyLockedUntil).toStrictEqual(before);
+    expect(h.ledger.row(testRepositoryId('proj_one')).copyLockedUntil).toStrictEqual(before);
     expect(
       total(h.recorded, 'tau.mirror.retention_extensions', {
         outcome: 'failed',

@@ -13,6 +13,9 @@ import { createFakeParent, createFakePromiseActors, recordEmitted } from '@tauca
 import type { FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
+import { revisionId } from '#algorithms/index.js';
+import { exampleChatId, exampleCheckoutId, exampleProjectId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 /*
  * Path table — `checkouts.machine` (catalogue: 22).
@@ -64,21 +67,21 @@ type Harness = Readonly<{
 }>;
 
 const live: CheckoutRecord = {
-  id: 'checkout-live',
-  projectId: 'project-1',
+  id: exampleCheckoutId('checkout-live'),
+  projectId: exampleProjectId('project-1'),
   root: '/projects/project-1',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   leaseRunIds: [],
   leaseChatIds: [],
 };
 const linked: CheckoutRecord = {
-  id: 'checkout-b',
-  projectId: 'project-1',
+  id: exampleCheckoutId('checkout-b'),
+  projectId: exampleProjectId('project-1'),
   root: '/checkouts/checkout-b',
   kind: 'linked',
-  branch: 'agent/b',
-  leaseRunIds: ['run-7'],
+  branch: revisionBranchName('agent/b'),
+  leaseRunIds: [exampleRunId('run-7')],
   leaseChatIds: [],
 };
 
@@ -95,7 +98,11 @@ const start = (): Harness => {
         retireLease: promises.actor('retireLease'),
       },
     }),
-    { input: { projectId: 'project-1', parentRef: parent.ref }, clock: new StepClock(), inspect: guard.inspect },
+    {
+      input: { projectId: exampleProjectId('project-1'), parentRef: parent.ref },
+      clock: new StepClock(),
+      inspect: guard.inspect,
+    },
   );
   const emitted = recordEmitted(actor);
   actor.start();
@@ -112,7 +119,12 @@ const toReady = async (harness: Harness, options?: Readonly<{ checkouts?: readon
   await flush();
 };
 
-const keyOf = (runId: string): TurnAttemptKey => ({ chatId: 'chat-1', turnId: 'turn-1', runId, attempt: 1 });
+const keyOf = (runId: string): TurnAttemptKey => ({
+  chatId: exampleChatId('chat-1'),
+  turnId: exampleTurnId('turn-1'),
+  runId: exampleRunId(runId),
+  attempt: 1,
+});
 
 const types = (events: ReadonlyArray<{ type: string }>): readonly string[] => events.map((event) => event.type);
 
@@ -164,7 +176,9 @@ describe('checkoutsMachine', () => {
     actor.send({ type: 'addCheckout', requestId: 'add-1', branch: 'agent/c', from: 'rev-1' });
 
     expect(actor.getSnapshot().matches({ ready: 'adding' })).toBe(true);
-    expect(promises.inputsFor('addCheckout')).toEqual([{ projectId: 'project-1', branch: 'agent/c', from: 'rev-1' }]);
+    expect(promises.inputsFor('addCheckout')).toEqual([
+      { projectId: exampleProjectId('project-1'), branch: 'agent/c', from: 'rev-1' },
+    ]);
 
     const added = { id: 'checkout-c', branch: 'agent/c', leaseRunIds: [] };
     promises.settle('addCheckout', { output: { checkout: added } });
@@ -190,10 +204,10 @@ describe('checkoutsMachine', () => {
     actor.send({ type: 'open' });
     const landed: CheckoutRecord = {
       ...linked,
-      id: 'checkout-c',
-      branch: 'agent/c',
+      id: exampleCheckoutId('checkout-c'),
+      branch: revisionBranchName('agent/c'),
       leaseRunIds: [],
-      headRevisionId: head,
+      headRevisionId: revisionId(head),
     };
     promises.settle('listCheckouts', { output: { checkouts: [live, linked, landed], conflicts: [] } });
     await flush();
@@ -250,7 +264,7 @@ describe('checkoutsMachine', () => {
     const { actor, promises } = harness;
 
     await toReady(harness);
-    actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: 'checkout-live' });
+    actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: exampleCheckoutId('checkout-live') });
 
     expect(actor.getSnapshot().matches({ ready: 'removing' })).toBe(true);
     promises.settle('removeCheckout', { output: undefined });
@@ -266,7 +280,7 @@ describe('checkoutsMachine', () => {
     const { actor, promises, emitted } = harness;
 
     await toReady(harness);
-    actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: 'checkout-b' });
+    actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: exampleCheckoutId('checkout-b') });
 
     expect(actor.getSnapshot().matches({ ready: 'idle' })).toBe(true);
     expect(promises.inputsFor('removeCheckout')).toEqual([]);
@@ -280,7 +294,7 @@ describe('checkoutsMachine', () => {
     const { actor, promises, emitted } = harness;
 
     await toReady(harness);
-    actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: 'checkout-live' });
+    actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: exampleCheckoutId('checkout-live') });
     promises.settle('removeCheckout', { error: new Error('directory busy') });
     await flush();
 
@@ -296,7 +310,7 @@ describe('checkoutsMachine', () => {
     const { actor, promises, emitted } = harness;
 
     await toReady(harness);
-    actor.send({ type: 'turnEnded', key: keyOf('run-7'), checkoutId: 'checkout-b' });
+    actor.send({ type: 'turnEnded', key: keyOf('run-7'), checkoutId: exampleCheckoutId('checkout-b') });
 
     expect(actor.getSnapshot().matches({ ready: 'retiring' })).toBe(true);
     promises.settle('retireLease', { output: undefined });
@@ -310,7 +324,7 @@ describe('checkoutsMachine', () => {
     expect(actor.getSnapshot().context.checkouts[1]?.leaseRunIds).toEqual([]);
     expect(emitted.find((event) => event.type === 'leaseRetired')).toEqual({
       type: 'leaseRetired',
-      runId: 'run-7',
+      runId: exampleRunId('run-7'),
     });
 
     actor.stop();
@@ -322,7 +336,9 @@ describe('checkoutsMachine', () => {
 
     /* Both run ids are leases the registry actually knows: a retirement for a
      * run id no record holds retires nothing (R23/R30). */
-    await toReady(harness, { checkouts: [live, { ...linked, leaseRunIds: ['run-7', 'run-8'] }] });
+    await toReady(harness, {
+      checkouts: [live, { ...linked, leaseRunIds: [exampleRunId('run-7'), exampleRunId('run-8')] }],
+    });
     actor.send({ type: 'turnEnded', key: keyOf('run-7'), checkoutId: linked.id });
     actor.send({ type: 'turnEnded', key: keyOf('run-8'), checkoutId: linked.id });
     promises.settle('retireLease', { output: undefined });
@@ -331,8 +347,8 @@ describe('checkoutsMachine', () => {
     await flush();
 
     expect(promises.inputsFor('retireLease')).toEqual([
-      { projectId: 'project-1', runId: 'run-7', key: keyOf('run-7') },
-      { projectId: 'project-1', runId: 'run-8', key: keyOf('run-8') },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-7'), key: keyOf('run-7') },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-8'), key: keyOf('run-8') },
     ]);
     expect(actor.getSnapshot().matches({ ready: 'idle' })).toBe(true);
 
@@ -353,7 +369,10 @@ describe('checkoutsMachine', () => {
     /* Not pinned as leased for the rest of the session: Discard and the switch
      * guard read this set. */
     expect(selectLeaseSet(actor.getSnapshot())[linked.id]).toEqual([]);
-    expect(emitted.find((event) => event.type === 'leaseRetired')).toEqual({ type: 'leaseRetired', runId: 'run-7' });
+    expect(emitted.find((event) => event.type === 'leaseRetired')).toEqual({
+      type: 'leaseRetired',
+      runId: exampleRunId('run-7'),
+    });
 
     actor.stop();
   });
@@ -364,14 +383,14 @@ describe('checkoutsMachine', () => {
 
     await toReady(harness);
     const announcements = parent.events.filter((event) => event.type === 'checkoutsChanged').length;
-    actor.send({ type: 'leaseWritten', checkoutId: 'checkout-live', runId: 'run-9' });
+    actor.send({ type: 'leaseWritten', checkoutId: exampleCheckoutId('checkout-live'), runId: exampleRunId('run-9') });
 
     /* D10: the switch guard reads this set, so it has to contain the lease. */
-    expect(selectLeaseSet(actor.getSnapshot())['checkout-live']).toEqual(['run-9']);
+    expect(selectLeaseSet(actor.getSnapshot())['checkout-live']).toEqual([exampleRunId('run-9')]);
     expect(parent.events.filter((event) => event.type === 'checkoutsChanged')).toHaveLength(announcements + 1);
 
     /* A25/I9: the same lease now blocks removal. */
-    actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: 'checkout-live' });
+    actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: exampleCheckoutId('checkout-live') });
 
     expect(promises.inputsFor('removeCheckout')).toEqual([]);
     expect(actor.getSnapshot().matches({ ready: 'idle' })).toBe(true);
@@ -385,7 +404,7 @@ describe('checkoutsMachine', () => {
 
     await toReady(harness);
     const announcements = parent.events.filter((event) => event.type === 'checkoutsChanged').length;
-    actor.send({ type: 'leaseWritten', checkoutId: 'checkout-ghost', runId: 'run-9' });
+    actor.send({ type: 'leaseWritten', checkoutId: exampleCheckoutId('checkout-ghost'), runId: exampleRunId('run-9') });
 
     expect(actor.getSnapshot().context.checkouts).toEqual([live, linked]);
     expect(parent.events.filter((event) => event.type === 'checkoutsChanged')).toHaveLength(announcements);
@@ -396,18 +415,18 @@ describe('checkoutsMachine', () => {
   it('retires only the ended attempt\u2019s own lease, leaving a second chat leased', async () => {
     const harness = start();
     const { actor, promises } = harness;
-    const shared: CheckoutRecord = { ...linked, leaseRunIds: ['run-a', 'run-b'] };
+    const shared: CheckoutRecord = { ...linked, leaseRunIds: [exampleRunId('run-a'), exampleRunId('run-b')] };
 
     await toReady(harness, { checkouts: [live, shared] });
-    actor.send({ type: 'turnEnded', key: keyOf('run-a'), checkoutId: 'checkout-b' });
+    actor.send({ type: 'turnEnded', key: keyOf('run-a'), checkoutId: exampleCheckoutId('checkout-b') });
     promises.settle('retireLease', { output: undefined });
     await flush();
 
     /* AC9: two chats share the checkout; chat B is still working in it. */
     expect(promises.inputsFor('retireLease')).toEqual([
-      { projectId: 'project-1', runId: 'run-a', key: keyOf('run-a') },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-a'), key: keyOf('run-a') },
     ]);
-    expect(selectLeaseSet(actor.getSnapshot())['checkout-b']).toEqual(['run-b']);
+    expect(selectLeaseSet(actor.getSnapshot())['checkout-b']).toEqual([exampleRunId('run-b')]);
     expect(actor.getSnapshot().matches({ ready: 'idle' })).toBe(true);
 
     actor.stop();
@@ -419,7 +438,7 @@ describe('checkoutsMachine', () => {
 
     await toReady(harness, {
       checkouts: [
-        { ...live, leaseRunIds: ['run-0'] },
+        { ...live, leaseRunIds: [exampleRunId('run-0')] },
         { ...linked, leaseRunIds: [], removable: true },
       ],
     });
@@ -442,16 +461,16 @@ describe('checkoutsMachine', () => {
     const { actor, parent } = harness;
 
     actor.send({ type: 'open' });
-    actor.send({ type: 'leaseWritten', checkoutId: 'checkout-live', runId: 'run-9' });
+    actor.send({ type: 'leaseWritten', checkoutId: exampleCheckoutId('checkout-live'), runId: exampleRunId('run-9') });
     await flush();
     harness.promises.settle('listCheckouts', { output: { checkouts: [live, linked], conflicts: [] } });
     await flush();
 
     /* R1's whole point is that a lease is never silently dropped; nothing
      * orders `admitTurn` after the registry reaches `ready`. */
-    expect(selectLeaseSet(actor.getSnapshot())['checkout-live']).toEqual(['run-9']);
+    expect(selectLeaseSet(actor.getSnapshot())['checkout-live']).toEqual([exampleRunId('run-9')]);
     expect(parent.events.findLast((event) => event.type === 'checkoutsChanged')).toMatchObject({
-      checkouts: [{ id: 'checkout-live', leaseRunIds: ['run-9'] }, linked],
+      checkouts: [{ id: 'checkout-live', leaseRunIds: [exampleRunId('run-9')] }, linked],
     });
 
     actor.stop();
@@ -462,7 +481,7 @@ describe('checkoutsMachine', () => {
     const { actor, promises, emitted } = harness;
 
     await toReady(harness);
-    actor.send({ type: 'turnEnded', key: keyOf('run-never'), checkoutId: 'checkout-live' });
+    actor.send({ type: 'turnEnded', key: keyOf('run-never'), checkoutId: exampleCheckoutId('checkout-live') });
 
     /* R11 routes a retirement failure to the host, so retiring a lease that was
      * never written would surface a failure nobody can act on. */
@@ -479,14 +498,14 @@ describe('checkoutsMachine', () => {
 
     actor.send({ type: 'open' });
     await flush();
-    actor.send({ type: 'turnEnded', key: keyOf('run-7'), checkoutId: 'checkout-b' });
+    actor.send({ type: 'turnEnded', key: keyOf('run-7'), checkoutId: exampleCheckoutId('checkout-b') });
     promises.settle('listCheckouts', { output: { checkouts: [live, linked], conflicts: [] } });
     await flush();
     promises.settle('retireLease', { output: undefined });
     await flush();
 
     expect(promises.inputsFor('retireLease')).toEqual([
-      { projectId: 'project-1', runId: 'run-7', key: keyOf('run-7') },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-7'), key: keyOf('run-7') },
     ]);
     expect(selectLeaseSet(actor.getSnapshot())['checkout-b']).toEqual([]);
 
@@ -498,8 +517,8 @@ describe('checkoutsMachine', () => {
     const { actor, promises } = harness;
 
     actor.send({ type: 'open' });
-    actor.send({ type: 'leaseWritten', checkoutId: 'checkout-live', runId: 'run-9' });
-    actor.send({ type: 'turnEnded', key: keyOf('run-9'), checkoutId: 'checkout-live' });
+    actor.send({ type: 'leaseWritten', checkoutId: exampleCheckoutId('checkout-live'), runId: exampleRunId('run-9') });
+    actor.send({ type: 'turnEnded', key: keyOf('run-9'), checkoutId: exampleCheckoutId('checkout-live') });
     await flush();
     promises.settle('listCheckouts', { output: { checkouts: [live, linked], conflicts: [] } });
     await flush();
@@ -522,7 +541,7 @@ describe('checkoutsMachine', () => {
     const added = { ...linked, id: 'checkout-c', branch: 'agent/c', leaseRunIds: [] };
     promises.settle('addCheckout', { output: { checkout: added } });
     await flush();
-    actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: 'checkout-c' });
+    actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: exampleCheckoutId('checkout-c') });
     promises.settle('removeCheckout', { output: undefined });
     await flush();
 
@@ -542,7 +561,7 @@ describe('checkoutsMachine', () => {
     const { actor, promises, parent } = harness;
 
     await toReady(harness, { checkouts: [live, { ...linked, leaseRunIds: [] }] });
-    actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: 'checkout-b' });
+    actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: exampleCheckoutId('checkout-b') });
     actor.send({ type: 'addCheckout', requestId: 'add-1', branch: 'agent/c', from: 'rev-1' });
 
     expect(actor.getSnapshot().matches({ ready: 'removing' })).toBe(true);
@@ -568,7 +587,9 @@ describe('checkoutsMachine', () => {
     actor.send({ type: 'addCheckout', requestId: 'add-1', branch: 'agent/c', from: 'rev-1' });
     await toReady(harness);
 
-    expect(promises.inputsFor('addCheckout')).toEqual([{ projectId: 'project-1', branch: 'agent/c', from: 'rev-1' }]);
+    expect(promises.inputsFor('addCheckout')).toEqual([
+      { projectId: exampleProjectId('project-1'), branch: 'agent/c', from: 'rev-1' },
+    ]);
     promises.settle('addCheckout', { error: new Error('cannot nest a worktree') });
     await flush();
 
@@ -585,7 +606,7 @@ describe('checkoutsMachine', () => {
     const { actor, promises, parent } = harness;
 
     actor.send({ type: 'open' });
-    actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: 'checkout-b' });
+    actor.send({ type: 'removeCheckout', requestId: 'remove-1', id: exampleCheckoutId('checkout-b') });
     promises.settle('listCheckouts', { error: new Error('registry unreadable') });
     await flush();
     actor.send({ type: 'addCheckout', requestId: 'add-1', branch: 'agent/c', from: 'rev-1' });
@@ -681,12 +702,12 @@ describe('checkoutsMachine', () => {
     const publicEvents: readonly CheckoutsMachineEvent[] = [
       { type: 'open' },
       { type: 'addCheckout', requestId: 'add-1', branch: 'agent/c', from: 'rev-1' },
-      { type: 'removeCheckout', requestId: 'remove-1', id: 'checkout-live' },
-      { type: 'leaseWritten', checkoutId: 'checkout-live', runId: 'run-9' },
-      { type: 'turnEnded', key: keyOf('run-7'), checkoutId: 'checkout-b' },
+      { type: 'removeCheckout', requestId: 'remove-1', id: exampleCheckoutId('checkout-live') },
+      { type: 'leaseWritten', checkoutId: exampleCheckoutId('checkout-live'), runId: exampleRunId('run-9') },
+      { type: 'turnEnded', key: keyOf('run-7'), checkoutId: exampleCheckoutId('checkout-b') },
     ];
     const options = {
-      input: { projectId: 'project-1', parentRef: undefined },
+      input: { projectId: exampleProjectId('project-1'), parentRef: undefined },
       events: [
         ...publicEvents,
         /* Effect outcomes reach the states behind each invoke; they are not public. */

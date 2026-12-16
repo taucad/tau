@@ -21,6 +21,7 @@ import { normalizeImageLabel } from '@taucad/image/label';
 import { selectCadFailureIssues } from '#machines/cad.machine.js';
 import type { cadMachine } from '#machines/cad.machine.js';
 import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
+import { selectFieldClockStatus, selectFieldClockValue } from '@taucad/viewer/machines/field-clock.machine';
 import { getGraphicsCameraState } from '@taucad/viewer/graphics/graphics-camera';
 import { getModelInteractionUnitState } from '@taucad/viewer/machines/model-interaction.machine';
 import { getKinematicsUnitState } from '@taucad/viewer/machines/kinematics.machine';
@@ -99,6 +100,11 @@ export type CapturePresentationIntent = {
   readonly model?: CaptureModelPresentation;
   /** The cuts the viewer draws: its committed cut list while Section is on. */
   readonly sectionCuts?: readonly SectionCut[];
+  /**
+   * The clock value on screen, in seconds, of a field with a clock (blueprint section 4.11): a workbench capture draws
+   * what the view shows. Absent for a model without a clock, and for a field at rest at its `time.default`.
+   */
+  readonly fieldTime?: number;
 };
 
 /**
@@ -192,7 +198,17 @@ const snapshotPresentationIntent = (
       opacityByComponentId: { ...unit?.opacityByComponentId },
     },
     sectionCuts: context.isSectionViewActive ? context.committedSectionCuts : [],
+    ...fieldTimeOnScreen(context.fieldClockRef),
   };
+};
+
+/** The field clock's value when it has left rest; a clock at rest draws its default, which every still uses. */
+const fieldTimeOnScreen = (
+  clockRef: SnapshotFrom<typeof graphicsMachine>['context']['fieldClockRef'],
+): Pick<CapturePresentationIntent, 'fieldTime'> => {
+  const snapshot = clockRef.getSnapshot();
+  const value = selectFieldClockValue(snapshot);
+  return value === undefined || selectFieldClockStatus(snapshot) === 'stopped' ? {} : { fieldTime: value };
 };
 
 /**

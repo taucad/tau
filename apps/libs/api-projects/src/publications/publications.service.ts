@@ -71,6 +71,7 @@ import { concatUint8Arrays } from '@taucad/api-object-storage/concat-uint8-array
 import { MetricsService } from '@taucad/api-observability/metrics';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import type { ProjectShareAccessId, ProjectShareId, PublicationId } from '@taucad/project-core/publication-id';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 /** The shared placeholder card image every publication starts with. */
 const defaultOgImageKey = 'defaults/og.png';
@@ -211,7 +212,10 @@ export class PublicationsService {
          wherever that endpoint serves it: the tenant key, or the pre-D24 one
          for a project the relocation has not reached (W4b). */
       resolveLfsObject: async (object) => {
-        const held = await resolveLfsObjectLocation(this.storage, object);
+        const held = await resolveLfsObjectLocation(this.storage, {
+          ...object,
+          projectId: repositoryIdOfProject(object.projectId),
+        });
         return held?.location;
       },
     };
@@ -322,7 +326,7 @@ export class PublicationsService {
            publish never brings back a name removed while it was running. */
           const tagRef = `refs/tags/${request.tag}`;
           const stored = await this.repositoryStore.readManifest(
-            repositoryLocator({ ownerId, projectId: request.projectId }),
+            repositoryLocator({ ownerId, projectId: repositoryIdOfProject(request.projectId) }),
           );
           const storedTip = stored === undefined ? undefined : decodeManifest(stored.manifest).refs[tagRef]?.oid;
           if (storedTip === undefined || storedTip !== lease.manifest?.refs[tagRef]?.oid) {
@@ -993,7 +997,7 @@ export class PublicationsService {
 
     try {
       const read = await this.repositoryStore.readManifest(
-        repositoryLocator({ ownerId: publication.ownerId, projectId: publication.projectId }),
+        repositoryLocator({ ownerId: publication.ownerId, projectId: repositoryIdOfProject(publication.projectId) }),
       );
       if (read === undefined) {
         return false;

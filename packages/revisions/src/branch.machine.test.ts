@@ -11,6 +11,8 @@ import { createFakeParent, createFakePromiseActors, recordEmitted } from '@tauca
 import type { FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
+import { revisionId } from '#algorithms/index.js';
+import { exampleCheckoutId, exampleProjectId, exampleTreeId } from '#test/example-ids.js';
 
 /*
  * Path table — `branch.machine` (S47).
@@ -83,7 +85,7 @@ const start = (): Harness => {
       },
     }),
     {
-      input: { projectId: 'project-1', currentBranch: 'main', parentRef: parent.ref },
+      input: { projectId: exampleProjectId('project-1'), currentBranch: 'main', parentRef: parent.ref },
       clock,
       inspect: guard.inspect,
     },
@@ -95,7 +97,7 @@ const start = (): Harness => {
 
 const cleanCheck = { output: {} } as const;
 const switched = {
-  output: { checkoutId: 'live', revisionId: 'rev-9', treeId: 'tree-9', branch: 'bracket-fillet' },
+  output: { checkoutId: 'live', revisionId: 'rev-9', treeId: exampleTreeId('tree-9'), branch: 'bracket-fillet' },
 } as const;
 
 const types = (events: ReadonlyArray<{ type: string }>): readonly string[] => events.map((event) => event.type);
@@ -106,10 +108,14 @@ const answerSwitchCut = (
   answer: 'revisionMinted' | 'nothingToSave',
   requestId = 'req-1',
 ): void => {
-  const addressed = { checkoutId: 'live', trigger: 'switch', requestId: `${requestId}/cut` } as const;
+  const addressed = {
+    checkoutId: exampleCheckoutId('live'),
+    trigger: 'switch',
+    requestId: `${requestId}/cut`,
+  } as const;
   actor.send(
     answer === 'revisionMinted'
-      ? { type: 'revisionMinted', ...addressed, revisionId: 'rev-saved' }
+      ? { type: 'revisionMinted', ...addressed, revisionId: revisionId('rev-saved') }
       : { type: 'nothingToSave', ...addressed },
   );
 };
@@ -125,7 +131,7 @@ describe('branchMachine', () => {
     await flush();
 
     expect(promises.inputsFor('checkBranch')).toEqual([
-      { projectId: 'project-1', operation: 'switch', branch: 'bracket-fillet', into: 'main' },
+      { projectId: exampleProjectId('project-1'), operation: 'switch', branch: 'bracket-fillet', into: 'main' },
     ]);
     expect(parent.events).toContainEqual({
       type: 'cut',
@@ -137,14 +143,14 @@ describe('branchMachine', () => {
     answerSwitchCut(actor, 'nothingToSave');
     await flush();
     expect(promises.inputsFor('applySwitch')).toEqual([
-      { projectId: 'project-1', branch: 'bracket-fillet', checkoutId: undefined },
+      { projectId: exampleProjectId('project-1'), branch: 'bracket-fillet', checkoutId: undefined },
     ]);
     expect(types(emitted)).toEqual(['checkoutChanged', 'toast.branch']);
     expect(parent.events).toContainEqual({
       type: 'checkoutChanged',
       checkoutId: 'live',
       revisionId: 'rev-9',
-      treeId: 'tree-9',
+      treeId: exampleTreeId('tree-9'),
       branch: 'bracket-fillet',
     });
     expect(actor.getSnapshot().matches('idle')).toBe(true);
@@ -162,7 +168,7 @@ describe('branchMachine', () => {
       requestId: 'req-1',
       branch: 'bracket-fillet',
       mode: 'applyToLive',
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       from: 'main',
     });
     await flush();
@@ -187,7 +193,7 @@ describe('branchMachine', () => {
     await flush();
 
     expect(promises.inputsFor('applySwitch')).toEqual([
-      { projectId: 'project-1', branch: 'bracket-fillet', checkoutId: 'live' },
+      { projectId: exampleProjectId('project-1'), branch: 'bracket-fillet', checkoutId: 'live' },
     ]);
     expect(emitted.at(-1)).toEqual({
       type: 'toast.branch',
@@ -206,11 +212,17 @@ describe('branchMachine', () => {
     const { actor, promises, emitted } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'switch', requestId: 'req-1', branch: 'bracket-fillet', checkoutId: 'live', from: 'main' });
+    actor.send({
+      type: 'switch',
+      requestId: 'req-1',
+      branch: 'bracket-fillet',
+      checkoutId: exampleCheckoutId('live'),
+      from: 'main',
+    });
     await flush();
     actor.send({
       type: 'cutFailed',
-      checkoutId: 'live',
+      checkoutId: exampleCheckoutId('live'),
       trigger: 'switch',
       requestId: 'req-1/cut',
       reason: 'The disk is full.',
@@ -294,7 +306,7 @@ describe('branchMachine', () => {
     actor.send({
       type: 'checkoutAdded',
       requestId: 'req-1/add',
-      checkoutId: 'checkout-c',
+      checkoutId: exampleCheckoutId('checkout-c'),
       checkoutRoot: '/checkouts/checkout-c',
     });
     expect(emitted).toEqual([
@@ -338,7 +350,12 @@ describe('branchMachine', () => {
     const { actor, promises, parent, emitted } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'isolated-run', checkoutId: 'checkout-live' });
+    actor.send({
+      type: 'create',
+      requestId: 'req-1',
+      name: 'isolated-run',
+      checkoutId: exampleCheckoutId('checkout-live'),
+    });
     await flush();
 
     /* The checkout is the sole minter (F2), so the verb asks the root to cut
@@ -355,10 +372,10 @@ describe('branchMachine', () => {
 
     actor.send({
       type: 'revisionMinted',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       trigger: 'switch',
       requestId: 'req-1/cut',
-      revisionId: 'rev-2',
+      revisionId: revisionId('rev-2'),
     });
 
     expect(parent.events).toContainEqual({
@@ -370,7 +387,7 @@ describe('branchMachine', () => {
     actor.send({
       type: 'checkoutAdded',
       requestId: 'req-1/add',
-      checkoutId: 'checkout-d',
+      checkoutId: exampleCheckoutId('checkout-d'),
       checkoutRoot: '/checkouts/checkout-d',
     });
     expect(types(emitted)).toEqual(['toast.branch']);
@@ -386,11 +403,16 @@ describe('branchMachine', () => {
       type: 'create',
       requestId: 'req-1',
       name: 'isolated-run',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       head: 'rev-1',
     });
     await flush();
-    actor.send({ type: 'nothingToSave', checkoutId: 'checkout-live', trigger: 'switch', requestId: 'req-1/cut' });
+    actor.send({
+      type: 'nothingToSave',
+      checkoutId: exampleCheckoutId('checkout-live'),
+      trigger: 'switch',
+      requestId: 'req-1/cut',
+    });
 
     expect(parent.events).toContainEqual({
       type: 'addCheckout',
@@ -406,9 +428,19 @@ describe('branchMachine', () => {
     const { actor, promises, parent, emitted } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'isolated-run', checkoutId: 'checkout-live' });
+    actor.send({
+      type: 'create',
+      requestId: 'req-1',
+      name: 'isolated-run',
+      checkoutId: exampleCheckoutId('checkout-live'),
+    });
     await flush();
-    actor.send({ type: 'nothingToSave', checkoutId: 'checkout-live', trigger: 'switch', requestId: 'req-1/cut' });
+    actor.send({
+      type: 'nothingToSave',
+      checkoutId: exampleCheckoutId('checkout-live'),
+      trigger: 'switch',
+      requestId: 'req-1/cut',
+    });
 
     expect(types(parent.events)).not.toContain('addCheckout');
     expect(emitted).toEqual([
@@ -462,11 +494,16 @@ describe('branchMachine', () => {
     const { actor, promises, emitted } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'isolated-run', checkoutId: 'checkout-live' });
+    actor.send({
+      type: 'create',
+      requestId: 'req-1',
+      name: 'isolated-run',
+      checkoutId: exampleCheckoutId('checkout-live'),
+    });
     await flush();
     actor.send({
       type: 'cutFailed',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       trigger: 'switch',
       requestId: 'req-1/cut',
       reason: 'This project has no files open to record.',
@@ -495,19 +532,29 @@ describe('branchMachine', () => {
     const { actor, promises, parent } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'isolated-run', checkoutId: 'checkout-live' });
+    actor.send({
+      type: 'create',
+      requestId: 'req-1',
+      name: 'isolated-run',
+      checkoutId: exampleCheckoutId('checkout-live'),
+    });
     await flush();
-    actor.send({ type: 'revisionMinted', checkoutId: 'checkout-live', trigger: 'save', revisionId: 'rev-save' });
+    actor.send({
+      type: 'revisionMinted',
+      checkoutId: exampleCheckoutId('checkout-live'),
+      trigger: 'save',
+      revisionId: revisionId('rev-save'),
+    });
 
     expect(actor.getSnapshot().matches({ applying: { creating: 'recording' } })).toBe(true);
     expect(types(parent.events)).not.toContain('addCheckout');
 
     actor.send({
       type: 'revisionMinted',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       trigger: 'switch',
       requestId: 'req-1/cut',
-      revisionId: 'rev-2',
+      revisionId: revisionId('rev-2'),
     });
 
     expect(parent.events).toContainEqual({
@@ -526,14 +573,19 @@ describe('branchMachine', () => {
     const { actor, promises, parent } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-2', name: 'isolated-run', checkoutId: 'checkout-live' });
+    actor.send({
+      type: 'create',
+      requestId: 'req-2',
+      name: 'isolated-run',
+      checkoutId: exampleCheckoutId('checkout-live'),
+    });
     await flush();
     actor.send({
       type: 'revisionMinted',
       requestId: 'req-1/cut',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       trigger: 'switch',
-      revisionId: 'rev-late',
+      revisionId: revisionId('rev-late'),
     });
 
     expect(actor.getSnapshot().matches({ applying: { creating: 'recording' } })).toBe(true);
@@ -568,9 +620,19 @@ describe('branchMachine', () => {
     const { actor, promises, emitted } = start();
     promises.script('checkBranch', cleanCheck);
 
-    actor.send({ type: 'create', requestId: 'req-1', name: 'isolated-run', checkoutId: 'checkout-live' });
+    actor.send({
+      type: 'create',
+      requestId: 'req-1',
+      name: 'isolated-run',
+      checkoutId: exampleCheckoutId('checkout-live'),
+    });
     await flush();
-    actor.send({ type: 'casLost', checkoutId: 'checkout-live', trigger: 'switch', requestId: 'req-1/cut' });
+    actor.send({
+      type: 'casLost',
+      checkoutId: exampleCheckoutId('checkout-live'),
+      trigger: 'switch',
+      requestId: 'req-1/cut',
+    });
 
     expect(emitted).toEqual([
       {
@@ -595,14 +657,14 @@ describe('branchMachine', () => {
     actor.send({
       type: 'checkoutAdded',
       requestId: 'req-0/add',
-      checkoutId: 'checkout-x',
+      checkoutId: exampleCheckoutId('checkout-x'),
       checkoutRoot: '/checkouts/x',
     });
     expect(emitted).toEqual([]);
     actor.send({
       type: 'checkoutAdded',
       requestId: 'req-1/add',
-      checkoutId: 'checkout-c',
+      checkoutId: exampleCheckoutId('checkout-c'),
       checkoutRoot: '/checkouts/checkout-c',
     });
 
@@ -637,7 +699,7 @@ describe('branchMachine', () => {
     actor.send({
       type: 'checkoutAdded',
       requestId: 'req-1/add',
-      checkoutId: 'checkout-c',
+      checkoutId: exampleCheckoutId('checkout-c'),
       checkoutRoot: '/checkouts/checkout-c',
     });
 
@@ -692,7 +754,9 @@ describe('branchMachine', () => {
     actor.send({ type: 'merge', requestId: 'req-1', branch: 'bracket-fillet' });
     await flush();
 
-    expect(promises.inputsFor('merge')).toEqual([{ projectId: 'project-1', branch: 'bracket-fillet', into: 'main' }]);
+    expect(promises.inputsFor('merge')).toEqual([
+      { projectId: exampleProjectId('project-1'), branch: 'bracket-fillet', into: 'main' },
+    ]);
     expect(emitted).toEqual([
       { type: 'branchMerged', branch: 'bracket-fillet', into: 'main', revisionId: 'rev-13' },
       { type: 'toast.branch', requestId: 'req-1', operation: 'merge', branch: 'bracket-fillet' },
@@ -838,7 +902,7 @@ describe('branchMachine', () => {
     await flush();
 
     expect(promises.inputsFor('rename')).toEqual([
-      { projectId: 'project-1', branch: 'bracket-fillet', name: 'bracket-fillet-r3' },
+      { projectId: exampleProjectId('project-1'), branch: 'bracket-fillet', name: 'bracket-fillet-r3' },
     ]);
     expect(emitted).toEqual([
       { type: 'toast.branch', requestId: 'req-1', operation: 'rename', branch: 'bracket-fillet-r3' },
@@ -876,7 +940,7 @@ describe('branchMachine', () => {
     await flush();
 
     expect(promises.inputsFor('merge')).toEqual([
-      { projectId: 'project-1', branch: 'bracket-fillet', into: 'release' },
+      { projectId: exampleProjectId('project-1'), branch: 'bracket-fillet', into: 'release' },
     ]);
     actor.stop();
   });
@@ -890,7 +954,7 @@ describe('branchMachine', () => {
     actor.send({ type: 'create', requestId: 'req-3', name: 'enclosure-v3' });
 
     expect(promises.inputsFor('checkBranch')).toEqual([
-      { projectId: 'project-1', operation: 'switch', branch: 'bracket-fillet', into: 'main' },
+      { projectId: exampleProjectId('project-1'), operation: 'switch', branch: 'bracket-fillet', into: 'main' },
     ]);
     expect(emitted).toEqual([
       {
@@ -931,7 +995,7 @@ describe('branchMachine', () => {
     const parent = createFakeParent();
     const guard = guardActors();
     const actor = createActor(branchMachine, {
-      input: { projectId: 'project-1', parentRef: parent.ref },
+      input: { projectId: exampleProjectId('project-1'), parentRef: parent.ref },
       clock: new StepClock(),
       inspect: guard.inspect,
     });
@@ -997,31 +1061,47 @@ describe('branchMachine', () => {
       { type: 'merge', requestId: 'req-1', branch: 'enclosure-v2' },
       { type: 'discard', requestId: 'req-1', branch: 'enclosure-v2' },
       { type: 'create', requestId: 'req-1', name: 'enclosure-v2', from: 'rev-12' },
-      { type: 'create', requestId: 'req-1', name: 'enclosure-v3', checkoutId: 'checkout-live', head: 'rev-1' },
+      {
+        type: 'create',
+        requestId: 'req-1',
+        name: 'enclosure-v3',
+        checkoutId: exampleCheckoutId('checkout-live'),
+        head: 'rev-1',
+      },
       { type: 'rename', requestId: 'req-1', branch: 'enclosure-v2', name: 'enclosure-v4' },
       { type: 'selectBranch', branch: 'main' },
-      { type: 'checkoutAdded', requestId: 'req-1/add', checkoutId: 'checkout-c', checkoutRoot: '/checkouts/c' },
+      {
+        type: 'checkoutAdded',
+        requestId: 'req-1/add',
+        checkoutId: exampleCheckoutId('checkout-c'),
+        checkoutRoot: '/checkouts/c',
+      },
       { type: 'checkoutRemoved', requestId: 'req-1/remove' },
       { type: 'operationFailed', requestId: 'req-1/add', reason: 'That branch already has a checkout.' },
       {
         type: 'revisionMinted',
-        checkoutId: 'checkout-live',
+        checkoutId: exampleCheckoutId('checkout-live'),
         trigger: 'switch',
         requestId: 'req-1/cut',
-        revisionId: 'rev-2',
+        revisionId: revisionId('rev-2'),
       },
-      { type: 'nothingToSave', checkoutId: 'checkout-live', trigger: 'switch', requestId: 'req-1/cut' },
+      {
+        type: 'nothingToSave',
+        checkoutId: exampleCheckoutId('checkout-live'),
+        trigger: 'switch',
+        requestId: 'req-1/cut',
+      },
       {
         type: 'cutFailed',
-        checkoutId: 'checkout-live',
+        checkoutId: exampleCheckoutId('checkout-live'),
         trigger: 'switch',
         requestId: 'req-1/cut',
         reason: 'The cut failed.',
       },
-      { type: 'casLost', checkoutId: 'checkout-live', trigger: 'switch', requestId: 'req-1/cut' },
+      { type: 'casLost', checkoutId: exampleCheckoutId('checkout-live'), trigger: 'switch', requestId: 'req-1/cut' },
     ];
     const options = {
-      input: { projectId: 'project-1', currentBranch: 'main', parentRef: parent.ref },
+      input: { projectId: exampleProjectId('project-1'), currentBranch: 'main', parentRef: parent.ref },
       events: [...publicEvents, ...outcomes],
       limit: 20_000,
       /* The verb and its base pick the `applying` branch, so the projection keeps both. */

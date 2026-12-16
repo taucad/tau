@@ -28,6 +28,8 @@ import { createNativeGitRevisionPort } from '#native-git-port.js';
 import type { RevisionPort } from '#revision-port.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
+import { revisionBranchName } from '#revision-authority.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 const author = { name: 'Tau', email: 'tau@example.com' };
 const roots: string[] = [];
@@ -79,7 +81,7 @@ const repository = async (files: Record<string, string>): Promise<Repository> =>
   const root = await mkdtemp(join(tmpdir(), 'tau-coexist-'));
   roots.push(root);
   const path = join(root, 'project');
-  const checkouts = { projectId: 'coexist', directory: join(root, 'checkouts') };
+  const checkouts = { projectId: exampleProjectId('coexist'), directory: join(root, 'checkouts') };
   spawnSync('mkdir', ['-p', path]);
   const port = createNativeGitRevisionPort({ repositoryPath: path, checkouts });
   await port.init({ author });
@@ -157,7 +159,7 @@ describe.runIf(gitToolchainOnPath)('native store beside stock Git', () => {
     gitOk(path, ['add', 'b.txt']);
     const stagedTree = gitOk(path, ['write-tree']);
 
-    await port.setHead('side');
+    await port.setHead(revisionBranchName('side'));
 
     expect(gitOk(path, ['symbolic-ref', 'HEAD']).trim()).toBe('refs/heads/side');
     expect(gitOk(path, ['write-tree'])).toBe(stagedTree);
@@ -310,7 +312,7 @@ describe.runIf(gitToolchainOnPath)('native store beside stock Git', () => {
     const { path, port } = await repository({ 'a.txt': 'one\n' });
     const head = await port.readRef('main');
     await port.updateRef({ name: 'side', expectedHead: undefined, head });
-    const linked = await port.addCheckout!({ branch: 'side' });
+    const linked = await port.addCheckout!({ branch: revisionBranchName('side') });
 
     gitOk(linked.root, ['switch', '--detach', 'HEAD']);
     expect(await port.gitOperation?.(linked.root)).toEqual({ kind: 'detached', branch: 'side' });

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { JSX } from 'react';
 import { useLoaderData } from 'react-router';
 import type { LoaderFunctionArgs, MetaFunction } from 'react-router';
-import { randomUuid } from '@taucad/utils/id';
+import { generateProjectId } from '@taucad/project-core/project-id';
 import { Button } from '@taucad/ui/components/button';
 import { ENV } from '#environment.config.js';
 import { PageHeader } from '#components/layout/page-header.js';
@@ -91,7 +91,8 @@ const triggerObservabilityRevisionFailure = async (status: (message: string) => 
       }),
     { name: 'observability-harness-revision' },
   );
-  const projectId = `observability-${randomUuid()}`;
+  /* A disposable project, only in the harness worker's memory. */
+  const projectId = generateProjectId();
   const client = getRevisionClient({ projectId, worker });
   const failed = Promise.withResolvers<void>();
   const unsubscribe = client.subscribeToasts((toast) => {

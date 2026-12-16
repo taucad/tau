@@ -1,3 +1,4 @@
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 import type { CadReference } from '@taucad/chat/references';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { emptyAnnotations } from '@taucad/chat/annotations';
@@ -69,7 +70,7 @@ export type CadChatClient = {
    * assistant turn from there. Admission uses the live agent config, never
    * historical user-message metadata (which is retained for display).
    */
-  edit: (messageId: string, input: CadChatSubmitInput) => void;
+  edit: (messageId: MessageId, input: CadChatSubmitInput) => void;
   /**
    * Approve or deny a durable external-tool interrupt and resume it with the current agent config.
    *
@@ -257,7 +258,7 @@ export const useCadChatClient = (): CadChatClient => {
   );
 
   const edit = useCallback(
-    (messageId: string, input: CadChatSubmitInput) => {
+    (messageId: MessageId, input: CadChatSubmitInput) => {
       // async-iife: bootstrap — the edit composer closes at once; failures surface on the banner or a toast.
       void (async () => {
         const send = input.annotations === undefined ? plainSend(input) : await prepareSend(input);

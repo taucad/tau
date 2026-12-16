@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { Heading } from '@taucad/ui/components/heading';
@@ -177,7 +178,7 @@ export function PackagesPanel(): React.JSX.Element {
       const outcome = await handlers.executeRpcCall({
         rpcName: rpcName.installPackages,
         args: {},
-        toolCallId,
+        toolCallId: toolCallIdSchema.parse(toolCallId),
       });
       if (outcome.success) {
         const { manifestChanged, lockChanged, packages, issues } = outcome;

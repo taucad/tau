@@ -21,6 +21,7 @@ import type { RemoteRef, RevisionPort, RevisionRemoteAddress } from '#revision-p
 import { createRevisionActors } from '#revision-effects.js';
 import type { RevisionFileSystem } from '#revision-effects.js';
 import { testIdentity } from '#test/identity.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 const tauUrl = 'https://api.taucad.dev/v1/git/project-1.git';
 const head = 'a'.repeat(40);
@@ -94,7 +95,7 @@ const harness = async (
   const actors = createRevisionActors({
     identity: testIdentity,
     port,
-    projectId: 'project-1',
+    projectId: exampleProjectId('project-1'),
     filesystem: async () => Object.create(filesystem) as RevisionFileSystem,
     ...(options.noRegistration === true
       ? {}
@@ -148,7 +149,7 @@ const settle = async (): Promise<void> => {
   }
 };
 
-const tauConnect = { projectId: 'project-1', kind: 'tau', url: tauUrl } as const;
+const tauConnect = { projectId: exampleProjectId('project-1'), kind: 'tau', url: tauUrl } as const;
 
 describe('a cold Tau Cloud connect lists the remote beside the store work (STO-25 SP6)', () => {
   it('asks for info/refs before the store work settles, and validate and the connect-time fetch take that listing', async () => {
@@ -191,7 +192,7 @@ describe('a cold Tau Cloud connect lists the remote beside the store work (STO-2
     /* A GitHub connect written after a Tau one: validate never takes the Tau listing for it. */
     await start(actors.remote.writeRemote, tauConnect);
     await start(actors.remote.writeRemote, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       kind: 'git',
       url: 'https://github.com/acme/part.git',
       provider: 'github',
@@ -262,8 +263,8 @@ describe('a cold Tau Cloud connect lists the remote beside the store work (STO-2
       },
     });
     releaseInit();
-    await start(actors.remote.writeRemote, { projectId: 'project-1', kind: 'tau' });
-    expect(asked).toStrictEqual(['project-1']);
+    await start(actors.remote.writeRemote, { projectId: exampleProjectId('project-1'), kind: 'tau' });
+    expect(asked).toStrictEqual([exampleProjectId('project-1')]);
     expect(steps.filter((step) => step.startsWith('list:'))).toStrictEqual([]);
 
     /* With no destination, the write still fails as before, having asked once. */
@@ -275,10 +276,10 @@ describe('a cold Tau Cloud connect lists the remote beside the store work (STO-2
       },
     });
     none.releaseInit();
-    await expect(start(none.actors.remote.writeRemote, { projectId: 'project-1', kind: 'tau' })).rejects.toThrow(
-      'Couldn’t find this project in the cloud',
-    );
-    expect(asked).toStrictEqual(['project-1']);
+    await expect(
+      start(none.actors.remote.writeRemote, { projectId: exampleProjectId('project-1'), kind: 'tau' }),
+    ).rejects.toThrow('Couldn’t find this project in the cloud');
+    expect(asked).toStrictEqual([exampleProjectId('project-1')]);
   });
 
   /* Merge queue on #2653: a destination known only once the store exists (a daemon's API origin set meanwhile). */
@@ -291,14 +292,14 @@ describe('a cold Tau Cloud connect lists the remote beside the store work (STO-2
         return known ? tauUrl : undefined;
       },
     });
-    const written = start(actors.remote.writeRemote, { projectId: 'project-1', kind: 'tau' });
+    const written = start(actors.remote.writeRemote, { projectId: exampleProjectId('project-1'), kind: 'tau' });
     await settle();
     known = true;
     releaseInit();
     await written;
     const recorded = await port.listRemotes();
     expect(recorded.map((remote) => remote.url)).toStrictEqual([tauUrl]);
-    expect(asked).toStrictEqual(['project-1']);
+    expect(asked).toStrictEqual([exampleProjectId('project-1')]);
     /* Resolved by the host: nothing was asked of the remote early. */
     expect(steps.filter((step) => step.startsWith('list:'))).toStrictEqual([]);
   });
@@ -332,7 +333,7 @@ describe('a cold Tau Cloud connect lists the remote beside the store work (STO-2
     const { actors, steps, releaseInit } = await harness();
     releaseInit();
     await start(actors.remote.writeRemote, {
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       kind: 'git',
       url: 'https://github.com/acme/part.git',
       provider: 'github',

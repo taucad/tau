@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentLogEvent, JsonObject } from '@taucad/agent-host';
 import { messageIdSchema } from '@taucad/project-core/chat-history-id';
-import { projectAgentHostEvent } from '#services/agent-host-event-projection.js';
+import { parseAgentHostApproval, projectAgentHostEvent } from '#services/agent-host-event-projection.js';
 
 const acpSession = {
   type: 'acp-session',
@@ -45,5 +45,33 @@ describe('projectAgentHostEvent ACP session', () => {
     expect(data).toStrictEqual({ ...acpSession, id: 'assistant-1:acp-session:0' });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('hostId and sessionId'));
     warn.mockRestore();
+  });
+});
+
+describe('parseAgentHostApproval', () => {
+  const shell = {
+    kind: 'shell',
+    shell: 'bash',
+    toolCallId: 'call-1',
+    command: 'ls',
+    commandDigest: 'sha256:00',
+    cwd: '',
+    checkout: { runId: 'run-1', admission: 'a', fingerprint: 'f' },
+    access: { reason: 'List it.', read: [], write: [], domains: [] },
+    lifetime: 'invocation',
+  };
+  const approval = {
+    interruptId: 'interrupt-1',
+    kind: 'approval',
+    prompt: 'Run ls?',
+    options: [{ optionId: 'once', name: 'Allow once' }],
+  };
+
+  it('keeps a stored approval whose shell detail parses', () => {
+    expect(parseAgentHostApproval({ ...approval, shell })?.shell).toEqual(shell);
+  });
+
+  it('keeps a stored approval and loses only its shell detail when the shell tool call id does not parse', () => {
+    expect(parseAgentHostApproval({ ...approval, shell: { ...shell, toolCallId: '' } })).toEqual(approval);
   });
 });

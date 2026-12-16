@@ -1,13 +1,14 @@
 import type { PathPolicy, RootedFileSystem } from '@taucad/filesystem';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { WorkingCopyOpened } from '#cloud-hold.js';
-import type { ParameterRecordCodec } from '#algorithms/index.js';
+import type { ParameterRecordCodec, RevisionId } from '#algorithms/index.js';
 import type { LargeObjectsReport } from '#project-revisions.types.js';
 import type { PublishPublicationActorInput, PublishPublicationActorOutput } from '#publish.types.js';
 import type { RemoteStorageSupplier } from '#remote.types.js';
 import type { RevisionCaptureIdentity } from '#revision-authority.js';
 import type { Checkout, RevisionPort } from '#revision-port.js';
 import type { RevisionStreamHandlers } from '#revision-stream.js';
+import type { ChatId, CheckoutId, LeasedRunName, ProjectId, TurnId } from '#revision-ids.types.js';
 
 /**
  * Opens the tree of one checkout.
@@ -57,21 +58,22 @@ type RevisionClock = Readonly<{
  *
  * @public
  */
-export type TurnPlacement = Readonly<{ runId: string }> &
+export type TurnPlacement = Readonly<{ runId: LeasedRunName }> &
   (
     | Readonly<{
         status: 'placed';
-        turnId: string;
-        chatId: string;
+        turnId: TurnId;
+        chatId: ChatId;
         /** The checkout this turn attaches to; never one this call created. */
         checkout: Checkout;
-        baseRevisionId: string | undefined;
+        baseRevisionId: RevisionId | undefined;
       }>
-    | Readonly<{ status: 'leased'; checkoutId: string }>
+    /** `checkoutId` is absent only for a placement that named no checkout. */
+    | Readonly<{ status: 'leased'; checkoutId: CheckoutId | undefined }>
     | Readonly<{
         status: 'refused';
-        turnId: string;
-        chatId: string;
+        turnId: TurnId;
+        chatId: ChatId;
         reason: string;
       }>
   );
@@ -128,7 +130,7 @@ export type RevisionActorsOptions = Readonly<{
    * cloud call is made with it (the remote URL, registration, usage and the revision stream; audit row 26, I5), and a
    * push is refused when the directory no longer names it (R6).
    */
-  projectId: string;
+  projectId: ProjectId;
   /**
    * The device's key for this working copy (project identity blueprint, audit rows 22 and 23): the live checkout's
    * route is `/projects/<workingCopyId>`, and this root's liveness marks and lease sections are named by it, so two
@@ -212,7 +214,7 @@ export type RevisionActorsOptions = Readonly<{
    * Reports chat records only after a remote ref tree has been projected into
    * this checkout's protected `.tau/chats/**` files.
    */
-  onChatsProjected?: (chatIds: readonly string[]) => void;
+  onChatsProjected?: (chatIds: readonly ChatId[]) => void;
   /**
    * Whether this host's `changed` feed is complete (NS15, E1).
    *
@@ -260,7 +262,7 @@ export type RevisionActorsOptions = Readonly<{
    * and the URL is the whole of what *Tau Cloud* means to the port (S34).
    * Without it, connecting to Tau Cloud is refused rather than guessed.
    */
-  remoteUrl?: (projectId: string) => string | undefined;
+  remoteUrl?: (projectId: ProjectId) => string | undefined;
   /**
    * What Tau Cloud says this project's owner stores against the plan (S35, D18).
    *
@@ -284,7 +286,7 @@ export type RevisionActorsOptions = Readonly<{
    * without it connecting Tau Cloud proceeds unregistered, which is what every
    * host did before P51.
    */
-  registerRemoteProject?: (projectId: string) => Promise<void>;
+  registerRemoteProject?: (projectId: ProjectId) => Promise<void>;
   /**
    * Records one publication on Tau Cloud (S32, A21).
    *
@@ -335,7 +337,7 @@ export type RevisionActorsOptions = Readonly<{
    * @param handlers - Where each move, and a refusal, goes.
    * @returns The unsubscribe the scheduler runs when the remote goes or the project closes.
    */
-  remoteMoves?: (input: Readonly<{ projectId: string }>, handlers: RevisionStreamHandlers) => () => void;
+  remoteMoves?: (input: Readonly<{ projectId: ProjectId }>, handlers: RevisionStreamHandlers) => () => void;
   /**
    * How this host reads, validates and writes `.tau/parameters/**` records, for
    * the per-key merge (D12): `@taucad/parameters`' `requireParameterRecord` and

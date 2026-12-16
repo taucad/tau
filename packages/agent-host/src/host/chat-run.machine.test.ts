@@ -827,10 +827,13 @@ describe('chatRun durable-driver readiness (RA-A11)', () => {
         /* The placement names a chat as text: another chat's, or one whose row names a chat id that is no chat id. */
         yield { kind: 'settled', key: { ...key, chatId: 'other-chat' }, row: { ...row, chatId: 'other-chat' } };
         yield { kind: 'settled', key, row: { ...row, chatId: 'my chat' } };
+        /* The channel leaves a fact's run to this listener: one whose run is no run name is skipped alone (OQ-B6). */
+        yield { kind: 'settled', key: { ...key, runId: 'r'.repeat(95) }, row: { ...row, chatId } };
         yield { kind: 'settled', key, row: { ...row, chatId } };
       },
     };
     const events: ChatRunOutcomeEvent[] = [];
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const effects = createChatRunEffects(
       inputs[0]!,
       {
@@ -853,13 +856,19 @@ describe('chatRun durable-driver readiness (RA-A11)', () => {
       },
     );
 
-    effects.openLog({ chatId });
-    await vi.waitFor(() => {
-      expect(events.map((event) => event.type)).toContain('settlementPublished');
-    });
-    expect(events.filter((event) => event.type === 'settlementPublished')).toEqual([
-      { type: 'settlementPublished', key, row: { ...row, chatId } },
-    ]);
+    try {
+      effects.openLog({ chatId });
+      await vi.waitFor(() => {
+        expect(events.map((event) => event.type)).toContain('settlementPublished');
+      });
+      expect(events.filter((event) => event.type === 'settlementPublished')).toEqual([
+        { type: 'settlementPublished', key, row: { ...row, chatId } },
+      ]);
+      expect(warning).toHaveBeenCalledOnce();
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining(`run ${'r'.repeat(95)} attempt 1`));
+    } finally {
+      warning.mockRestore();
+    }
   });
 
   it('should provide every effect under a Function.name equal to its key', () => {

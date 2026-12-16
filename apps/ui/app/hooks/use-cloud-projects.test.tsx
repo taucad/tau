@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RemoteFacet, RevisionStatusProjection } from '@taucad/revisions';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 /* eslint-disable-next-line @typescript-eslint/naming-convention -- `window.ENV`'s keys are the deployment's own environment variable names. */
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
@@ -94,7 +95,7 @@ const status = (
   phase: RemoteFacet['phase'] = 'none',
 ): RevisionStatusProjection => {
   const read: Pick<RevisionStatusProjection, 'headRevisionId' | 'remote' | 'sync'> = {
-    headRevisionId,
+    headRevisionId: headRevisionId === undefined ? undefined : revisionId(headRevisionId),
     remote: remote(kind, phase),
     sync: {
       state: 'checking',

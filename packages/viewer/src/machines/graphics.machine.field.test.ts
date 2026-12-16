@@ -1,0 +1,212 @@
+/* eslint-disable @typescript-eslint/naming-convention -- WGSL slot names (`m_radius`) are snake_case. */
+import { afterEach, describe, expect, it } from 'vitest';
+import { createActor, createAsyncLogic } from 'xstate';
+import type { Actor } from 'xstate';
+import type { KnownArtifact } from '@taucad/runtime';
+import { selectFieldClockStatus, selectFieldClockValue } from '#machines/field-clock.machine.js';
+import { graphicsMachine, selectFieldPreview, selectPresentedGeometryKey } from '#machines/graphics.machine.js';
+import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
+import { createFieldComponentManifest } from '#graphics/metadata/field-component-manifest.js';
+
+type GraphicsActor = Actor<typeof graphicsMachine>;
+
+const actors: GraphicsActor[] = [];
+
+afterEach(() => {
+  for (const actor of actors.splice(0)) {
+    actor.stop();
+  }
+});
+
+const start = (): GraphicsActor => {
+  const actor = createActor(
+    graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => false }) } }),
+    { input: {} },
+  ).start();
+  actors.push(actor);
+  return actor;
+};
+
+const field = { mimeType: 'model/vnd.tau.field+json', content: '{}' } as unknown as KnownArtifact;
+const svg = { mimeType: 'image/svg+xml', content: '<svg />' } as unknown as KnownArtifact;
+
+describe('graphics presented field key', () => {
+  it('should keep the field on screen as the presented geometry until the field mesh reports the next one', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first', sourceFile: 'model.wgsl' });
+    // Nothing is on screen yet: the bounds hook measures the artifact's key, and finds an empty scene until it draws.
+    expect(selectPresentedGeometryKey(actor.getSnapshot())).toBe('first');
+    actor.send({ type: 'fieldPresented', key: 'first' });
+
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'second', sourceFile: 'model.wgsl' });
+    // The new module compiles behind the previous field, whose bounds stay the presented ones.
+    expect(selectPresentedGeometryKey(actor.getSnapshot())).toBe('first');
+
+    actor.send({ type: 'fieldPresented', key: 'second' });
+    expect(selectPresentedGeometryKey(actor.getSnapshot())).toBe('second');
+  });
+
+  it('should forget the presented field when another kind of artifact or none replaces it', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first', sourceFile: 'model.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'first' });
+    actor.send({ type: 'updateArtifact', artifact: svg, hash: 'drawing', sourceFile: 'drawing.svg' });
+    expect(selectPresentedGeometryKey(actor.getSnapshot())).toBe('drawing');
+
+    actor.send({ type: 'fieldPresented', key: 'first' });
+    expect(selectPresentedGeometryKey(actor.getSnapshot())).toBe('drawing');
+
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'second', sourceFile: 'model.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'second' });
+    actor.send({ type: 'clearArtifact' });
+    expect(actor.getSnapshot().context.fieldPresentedKey).toBeUndefined();
+  });
+});
+
+describe('graphics field unit', () => {
+  it('should load the field as a one-part unit whose part can be hovered and selected', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first', sourceFile: 'model.wgsl' });
+    const manifest = createFieldComponentManifest({ id: 'plate', name: 'Plate' }, { sourceFile: 'model.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'first', unitId: 'source:model.wgsl', manifest });
+
+    const { context } = actor.getSnapshot();
+    expect(context.modelInteractionUnitId).toBe('source:model.wgsl');
+    expect(context.presentedManifest?.nodesById['plate']?.kind).toBe('part');
+    actor.send({ type: 'toggleModelComponentSelection', unitId: 'source:model.wgsl', componentId: 'plate' });
+    actor.send({ type: 'setHoveredModelComponent', unitId: 'source:model.wgsl', componentId: 'plate' });
+    const unit = getModelInteractionUnitState(context.modelInteractionRef.getSnapshot().context, 'source:model.wgsl');
+    expect(unit.manifest?.rootId).toBe('root');
+    expect(unit.selectedComponentIds).toEqual(['plate']);
+    expect(unit.hoveredComponentId).toBe('plate');
+  });
+
+  it('should keep the part selected and focused across a new rendering of the same model, not of another', () => {
+    const actor = start();
+    const unitOf = (unitId: string) =>
+      getModelInteractionUnitState(actor.getSnapshot().context.modelInteractionRef.getSnapshot().context, unitId);
+    const manifest = createFieldComponentManifest({ id: 'plate', name: 'Plate' }, { sourceFile: 'model.wgsl' });
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first', sourceFile: 'model.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'first', unitId: 'source:model.wgsl', manifest });
+    actor.send({ type: 'toggleModelComponentSelection', unitId: 'source:model.wgsl', componentId: 'plate' });
+    actor.send({ type: 'focusModelComponent', unitId: 'source:model.wgsl', componentId: 'plate' });
+    expect(unitOf('source:model.wgsl').focusedComponentId).toBe('plate');
+
+    // A parameter commit: the same file, a new hash.
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'second', sourceFile: 'model.wgsl' });
+    expect(unitOf('source:model.wgsl').selectedComponentIds).toEqual(['plate']);
+    expect(unitOf('source:model.wgsl').focusedComponentId).toBe('plate');
+    expect(actor.getSnapshot().context.presentedManifest).toBe(manifest);
+    actor.send({ type: 'fieldPresented', key: 'second', unitId: 'source:model.wgsl', manifest });
+    expect(unitOf('source:model.wgsl').selectedComponentIds).toEqual(['plate']);
+
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'other', sourceFile: 'other.wgsl' });
+    expect(unitOf('source:model.wgsl').selectedComponentIds).toEqual([]);
+    expect(unitOf('source:model.wgsl').focusedComponentId).toBeUndefined();
+    expect(actor.getSnapshot().context.presentedManifest).toBeUndefined();
+  });
+});
+
+describe('graphics field with no source file', () => {
+  it('should treat two fields with no source file as different models', () => {
+    const actor = start();
+    const unitOf = (unitId: string) =>
+      getModelInteractionUnitState(actor.getSnapshot().context.modelInteractionRef.getSnapshot().context, unitId);
+    const manifest = createFieldComponentManifest({ id: 'plate', name: 'Plate' }, {});
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first' });
+    actor.send({ type: 'fieldPresented', key: 'first', unitId: 'field:first', manifest, time: { default: 0 } });
+    actor.send({ type: 'toggleModelComponentSelection', unitId: 'field:first', componentId: 'plate' });
+    actor.getSnapshot().context.fieldClockRef.send({ type: 'play' });
+    expect(unitOf('field:first').selectedComponentIds).toEqual(['plate']);
+
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'second' });
+    expect(unitOf('field:first').selectedComponentIds).toEqual([]);
+    expect(selectFieldClockStatus(actor.getSnapshot().context.fieldClockRef.getSnapshot())).toBe('stopped');
+  });
+});
+
+describe('graphics field clock', () => {
+  const clockOf = (actor: GraphicsActor) => actor.getSnapshot().context.fieldClockRef.getSnapshot();
+
+  it('should declare the clock the field on screen drew with, at rest until Play', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first', sourceFile: 'model.wgsl' });
+    // The artifact alone declares nothing: the clock follows what the field mesh drew.
+    expect(selectFieldClockValue(clockOf(actor))).toBeUndefined();
+
+    actor.send({ type: 'fieldPresented', key: 'first', time: { default: 2, loop: 8 } });
+    expect(selectFieldClockStatus(clockOf(actor))).toBe('stopped');
+    expect(selectFieldClockValue(clockOf(actor))).toBe(2);
+
+    actor.getSnapshot().context.fieldClockRef.send({ type: 'play' });
+    actor.send({ type: 'fieldPresented', key: 'second', time: { default: 2, loop: 8 } });
+    // A module that keeps a clock keeps it playing.
+    expect(selectFieldClockStatus(clockOf(actor))).toBe('playing');
+
+    actor.send({ type: 'fieldPresented', key: 'third' });
+    expect(selectFieldClockStatus(clockOf(actor))).toBe('stopped');
+    expect(selectFieldClockValue(clockOf(actor))).toBeUndefined();
+  });
+
+  it('should leave the clock of a different model stopped when it replaces a playing one', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first', sourceFile: 'a.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'first', time: { default: 0, loop: 8 } });
+    actor.getSnapshot().context.fieldClockRef.send({ type: 'play' });
+    actor.getSnapshot().context.fieldClockRef.send({ type: 'tick', elapsed: 3 });
+
+    // A new rendering of the same model keeps playing.
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'second', sourceFile: 'a.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'second', time: { default: 0, loop: 8 } });
+    expect(selectFieldClockStatus(clockOf(actor))).toBe('playing');
+    expect(selectFieldClockValue(clockOf(actor))).toBe(3);
+
+    // Nothing plays until asked: another model with a clock opens at rest.
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'other', sourceFile: 'b.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'other', time: { default: 1, loop: 8 } });
+    expect(selectFieldClockStatus(clockOf(actor))).toBe('stopped');
+    expect(selectFieldClockValue(clockOf(actor))).toBe(1);
+  });
+
+  it('should stop the clock when another kind of artifact or none replaces the field', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first', sourceFile: 'model.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'first', time: { default: 0 } });
+    actor.getSnapshot().context.fieldClockRef.send({ type: 'play' });
+    actor.send({ type: 'updateArtifact', artifact: svg, hash: 'drawing', sourceFile: 'drawing.svg' });
+    expect(selectFieldClockStatus(clockOf(actor))).toBe('stopped');
+    expect(selectFieldClockValue(clockOf(actor))).toBeUndefined();
+
+    // A late report from the field mesh that left does not bring its clock back.
+    actor.send({ type: 'fieldPresented', key: 'first', time: { default: 0 } });
+    expect(selectFieldClockValue(clockOf(actor))).toBeUndefined();
+
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'second', sourceFile: 'model.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'second', time: { default: 1 } });
+    actor.send({ type: 'clearArtifact' });
+    expect(selectFieldClockValue(clockOf(actor))).toBeUndefined();
+  });
+});
+
+describe('graphics field preview (uniform preview lane)', () => {
+  it('should hold a drag sample for the field on screen only, and drop it for the next artifact', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first', sourceFile: 'model.wgsl' });
+    actor.send({ type: 'fieldPreviewSampled', preview: { key: 'other', values: { m_radius: 3 } } });
+    expect(selectFieldPreview(actor.getSnapshot())).toBeUndefined();
+
+    actor.send({ type: 'fieldPreviewSampled', preview: { key: 'first', values: { m_radius: 3 } } });
+    expect(selectFieldPreview(actor.getSnapshot())).toEqual({ key: 'first', values: { m_radius: 3 } });
+    // The committed artifact that ends the drag carries the values; the preview of the previous one ends.
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'second', sourceFile: 'model.wgsl' });
+    expect(selectFieldPreview(actor.getSnapshot())).toBeUndefined();
+
+    actor.send({ type: 'fieldPreviewSampled', preview: { key: 'second', values: { m_radius: 4 } } });
+    actor.send({ type: 'fieldPreviewSampled', preview: undefined });
+    expect(selectFieldPreview(actor.getSnapshot())).toBeUndefined();
+
+    actor.send({ type: 'updateArtifact', artifact: svg, hash: 'drawing', sourceFile: 'drawing.svg' });
+    actor.send({ type: 'fieldPreviewSampled', preview: { key: 'drawing', values: { m_radius: 4 } } });
+    expect(selectFieldPreview(actor.getSnapshot())).toBeUndefined();
+  });
+});

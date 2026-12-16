@@ -1,4 +1,5 @@
 /** Compose one focused chat's explicit Start/Resume command from its live selection and transcript. */
+import { messageIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { isResumableRun } from '@taucad/agent-host';
@@ -90,7 +91,8 @@ export function ChatTurnHost(): ReactNode {
         return {
           runId: gesture.command.payload.runId,
           attempt: 0,
-          leaseTurnId: gesture.message.id,
+          /* The queued send's message is the AI SDK's: its turn is named by its id when that id parses. */
+          leaseTurnId: turnIdSchema.safeParse(gesture.message.id).data,
           request: { kind: 'send', message: gesture.message, command: gesture.command, queueId: gesture.queueId },
         };
       }
@@ -123,7 +125,7 @@ export function ChatTurnHost(): ReactNode {
         const intent = turnIntentOf(
           messages,
           gesture.kind === 'send'
-            ? { kind: 'send', messageId: gesture.message.id }
+            ? { kind: 'send', messageId: messageIdSchema.parse(gesture.message.id) }
             : gesture.kind === 'edit'
               ? { kind: 'edit', messageId: gesture.messageId }
               : gesture.kind === 'continue'
@@ -225,7 +227,7 @@ export function ChatTurnHost(): ReactNode {
         })!(runId);
         const command = commandOf(
           gesture.kind === 'send'
-            ? { kind: 'send', messageId: gesture.message.id }
+            ? { kind: 'send', messageId: messageIdSchema.parse(gesture.message.id) }
             : gesture.kind === 'edit'
               ? { kind: 'edit', messageId: gesture.messageId }
               : { kind: 'regenerate' },

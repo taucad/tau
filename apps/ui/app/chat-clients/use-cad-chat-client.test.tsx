@@ -1,6 +1,7 @@
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { originAgentHostId } from '@taucad/project-core/agent-host-id';
-import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
+import { testChatId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import type { CadAgentConfig, CadAgentExecution, MyUIMessage } from '@taucad/chat';
@@ -296,7 +297,7 @@ const buildActions = (): ActionsMock => ({
   ),
   regenerate: vi.fn(async () => requestTurn({ kind: 'regenerate' })),
   editMessage: vi.fn(
-    async (messageId: string, text: string, options?: { attachments?: readonly StoredAttachmentRef[] }) =>
+    async (messageId: MessageId, text: string, options?: { attachments?: readonly StoredAttachmentRef[] }) =>
       requestTurn({ kind: 'edit', messageId, text, ...options }),
   ),
   stop: vi.fn(),
@@ -984,7 +985,7 @@ describe('useCadChatClient', () => {
     const { result } = renderClient();
 
     act(() => {
-      result.current.edit('msg_99', { text: 'edited content', attachments: [imageAttachment] });
+      result.current.edit(testMessageId('msg_99'), { text: 'edited content', attachments: [imageAttachment] });
     });
 
     await waitFor(() => {
@@ -1022,7 +1023,10 @@ describe('useCadChatClient', () => {
     const { result } = renderClient();
 
     act(() => {
-      result.current.edit('msg_99', { text: 'edited', annotations: { version: 1, comments: [], images: [] } });
+      result.current.edit(testMessageId('msg_99'), {
+        text: 'edited',
+        annotations: { version: 1, comments: [], images: [] },
+      });
     });
 
     await waitFor(() => {

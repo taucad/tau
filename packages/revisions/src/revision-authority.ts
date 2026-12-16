@@ -10,12 +10,73 @@
  * second projection of it in this process was a copy nothing constructed.
  */
 
+import { idSchema, opaqueIdFormat } from '@taucad/ids';
+import type { Id, IdSchema } from '@taucad/ids';
 import type { ImmutableRevisionTree, RevisionId } from '#algorithms/index.js';
+import type { TurnId } from '@taucad/project-core/chat-history-id';
+import type { LeasedRunName } from '#revision-ids.types.js';
 
-declare const branchNameBrand: unique symbol;
+/** A branch-head name owned by one revision authority (TypeScript policy § 14). @public */
+export type RevisionBranchName = Id<'RevisionBranchName'>;
 
-/** Opaque branch-head name owned by one revision authority. @public */
-export type RevisionBranchName = string & { readonly [branchNameBrand]: true };
+/**
+ * Whether git would refuse `refs/heads/<value>` as a ref: the `git check-ref-format` rules every branch head meets,
+ * however it was made. A name `git branch` would not take but the ref format admits — one starting with `-`, `HEAD` —
+ * is still a branch git, isomorphic-git and earlier builds create and read, so a reader admits it.
+ *
+ * @param value - The candidate name.
+ * @returns `true` when git refuses it.
+ */
+const refusedBranchRef = (value: string): boolean =>
+  value.endsWith('.') ||
+  value.includes('..') ||
+  value.includes('@{') ||
+  // eslint-disable-next-line no-control-regex, no-useless-escape -- Git forbids this exact control/punctuation set.
+  /[\u0000-\u0020~^:?*\[\\\u007F]/u.test(value) ||
+  value.split('/').some((component) => component === '' || component.startsWith('.') || component.endsWith('.lock'));
+
+/**
+ * The most characters a stored branch name may have. Git sets no length on a ref name; a loose ref is a file under
+ * `.git/refs/heads`, so the longest one a store holds is bounded by the platform's path limit, 4096 on Linux and less
+ * elsewhere (a packed ref holds whatever a loose ref once held). The cap only keeps a corrupt value from being carried
+ * around whole; it refuses no ref git could have written.
+ */
+const storedBranchNameMaxLength = 4096;
+
+/**
+ * The most characters a proposed branch name may have: one path component holds 255 bytes on every common
+ * filesystem, so a longer single-component name is one git cannot write as a loose ref.
+ */
+const proposedBranchNameMaxLength = 256;
+
+/**
+ * A branch name: any name git admits for `refs/heads/<name>` (`git check-ref-format`), at most 4096 characters.
+ *
+ * Every reader — refs, HEAD, worktree listings, checkout records, conflict lines — parses with this, so nothing git or
+ * an earlier build created is refused. A name a person proposes is held to {@link isProposableBranchName} as well.
+ *
+ * @public
+ */
+export const revisionBranchNameSchema: IdSchema<RevisionBranchName> = idSchema(
+  opaqueIdFormat({ noun: 'branch name', maxLength: storedBranchNameMaxLength, alphabet: 'any' }).refine(
+    (value) => !refusedBranchRef(value),
+    'Revision branch name is invalid.',
+  ),
+);
+
+/**
+ * Whether a person may propose `name` for a new or renamed branch: the ref format, plus what `git branch` refuses — a
+ * leading `-` (read as an option), `HEAD` and `@` (which name the current revision) — and at most 256 characters.
+ * Existing branches are read with {@link revisionBranchNameSchema} alone.
+ *
+ * @param name - The proposed name.
+ * @returns `true` when it may name a new branch.
+ * @public
+ */
+export const isProposableBranchName = (name: RevisionBranchName): boolean => {
+  const text: string = name;
+  return !text.startsWith('-') && text !== 'HEAD' && text !== '@' && text.length <= proposedBranchNameMaxLength;
+};
 
 /**
  * What asked for a revision, as the checkpoint policy names it.
@@ -79,7 +140,8 @@ export type RevisionAgentActor = Readonly<{
   kind: 'agent';
   /** The model id. */
   id: string;
-  runId?: string;
+  /** The run, as the tag names it: a run id, or the legacy run id an earlier build wrote. */
+  runId?: LeasedRunName;
   onBehalfOf?: RevisionUserActor;
 }>;
 
@@ -97,7 +159,12 @@ export type RevisionAgentIdentity = Readonly<{
   kind: 'agent';
   /** The model id. */
   id: string;
-  runId: string;
+  /**
+   * The run holding the cut: a live turn's run id, or a lease's run as an earlier build named it. A capture always
+   * records it; it is absent only from a record an earlier build wrote whose run is not a run name, which reads
+   * without it (branded ids ID3, OQ-B6).
+   */
+  runId?: LeasedRunName;
   onBehalfOf: RevisionUserActor;
 }>;
 
@@ -139,7 +206,7 @@ export type RevisionCaptureIdentity = Readonly<{
    * The identity of one capture. An agent turn is resolved by `runId`, which is
    * how the model behind a turn reaches the revision at all.
    */
-  resolve: (input: Readonly<{ runId: string | undefined; trigger: RevisionTrigger }>) => RevisionIdentity;
+  resolve: (input: Readonly<{ runId: LeasedRunName | undefined; trigger: RevisionTrigger }>) => RevisionIdentity;
 }>;
 
 /**
@@ -156,14 +223,17 @@ export type RevisionProvenance = Readonly<{
   capture: RevisionTrigger;
   /** Which Tau leg recorded it. */
   via: RevisionVia;
-  /** The admitting run; absent for `save`, `idle` and `close` (RM-R9). */
-  runId?: string;
+  /**
+   * The admitting run; absent for `save`, `idle` and `close` (RM-R9). A run id, or the legacy run id a revision an
+   * earlier build recorded names.
+   */
+  runId?: LeasedRunName;
   /** That run's attempt (D10). */
   attempt?: number;
   /** Whether a turn revision is the dirty base its placement found, or its result (RM-R9). */
   turnCut?: 'base' | 'result';
   /** The checkout's other leases at the cut, sorted (AC9). */
-  heldRunIds?: readonly string[];
+  heldRunIds?: readonly LeasedRunName[];
   /**
    * Stable user-message id of the turn this revision recorded, when a turn did.
    *
@@ -173,7 +243,7 @@ export type RevisionProvenance = Readonly<{
    * `log(branch)` alone, on every host and after every reload. Absent for a
    * `save`, `idle`, `close`, `restore` or `merge` cut, which no turn owns.
    */
-  turnId?: string;
+  turnId?: TurnId;
   /**
    * The revision a restore brought back (D1).
    *
@@ -181,7 +251,7 @@ export type RevisionProvenance = Readonly<{
    * checkout *before* the restore carries the same `restore` capture and no
    * `restoredFrom`, so this — never the capture — is what names a *Restored* row.
    */
-  restoredFrom?: string;
+  restoredFrom?: RevisionId;
   /** Milliseconds since the Unix epoch. */
   createdAt: number;
 }>;
@@ -244,22 +314,19 @@ export type BranchHeadUpdateResult =
       }>;
     }>;
 
-/** Validate and brand an externally supplied branch name. @public */
-export const revisionBranchName = (value: string): RevisionBranchName => {
-  const components = value.split('/');
-  if (
-    value.length === 0 ||
-    value.length > 256 ||
-    value.startsWith('-') ||
-    value.endsWith('.') ||
-    value.includes('..') ||
-    value.includes('@{') ||
-    // eslint-disable-next-line no-control-regex, no-useless-escape -- Git forbids this exact control/punctuation set.
-    /[\u0000-\u0020~^:?*\[\\\u007F]/u.test(value) ||
-    components.some((component) => component === '' || component.startsWith('.') || component.endsWith('.lock'))
-  ) {
-    throw new TypeError('Revision branch name is invalid.');
-  }
-  // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- runtime validation establishes the opaque brand.
-  return value as RevisionBranchName;
-};
+/**
+ * Parse an externally supplied branch name: `revisionBranchNameSchema.parse`, kept as the shorthand its callers use.
+ *
+ * @param value - The branch name.
+ * @returns The branch name.
+ * @throws {z.ZodError} When git would refuse `value` as a branch name.
+ * @public
+ */
+export const revisionBranchName = (value: string): RevisionBranchName => revisionBranchNameSchema.parse(value);
+
+/**
+ * The branch a project's history starts on, and the trunk History draws first.
+ *
+ * @public
+ */
+export const trunkBranchName: RevisionBranchName = revisionBranchName('main');

@@ -17,6 +17,7 @@ import type { RevisionPort, RevisionProvenance } from '@taucad/revisions';
 import { ImmutableRevisionTree, revisionId } from '@taucad/revisions/algorithms';
 import { createRevisionActors } from '@taucad/revisions/revision-effects';
 import type { RevisionFileSystem } from '@taucad/revisions/revision-effects';
+import { testProjectId } from '#services/revision-ids.fixture.js';
 
 export type OpfsRequest =
   | Readonly<{ op: 'init'; directory: string }>
@@ -43,6 +44,9 @@ export type PointerTreeApplied = Readonly<{
   /** Staging or backup siblings the apply left in any directory it wrote. */
   litter: readonly string[];
 }>;
+
+/** The disposable project the cold-open measurement runs under. */
+const coldOpenProject = testProjectId('coldopen');
 
 /** Any `.tau-staged` or `.tau-backup` sibling, whatever its id. */
 const temporarySibling = /\.tau-(?:staged|backup)\./u;
@@ -150,12 +154,12 @@ const applyPointerTree = async (
   const actors = createRevisionActors({
     port,
     identity: { via: 'browser', resolve: () => fixtureIdentity.actor },
-    projectId: 'cold-open',
+    projectId: coldOpenProject,
     filesystem: async () => surfaces[surface],
   });
 
   const started = performance.now();
-  await runActor(actors.branch.applySwitch, { projectId: 'cold-open', branch: 'stored', checkoutId: undefined });
+  await runActor(actors.branch.applySwitch, { projectId: coldOpenProject, branch: 'stored', checkoutId: undefined });
   const milliseconds = performance.now() - started;
 
   const contents = await Promise.all(paths.map(async (path) => checkout.readFile(path, 'utf8')));

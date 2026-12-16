@@ -31,6 +31,9 @@ import type { RevisionCard } from '@taucad/revisions-ui/hooks/use-revisions';
 import { selectProjectFacts } from '#hooks/use-sidebar-status.js';
 import type { ProjectSidebarRow } from '#hooks/use-sidebar-status.js';
 import type { RevisionToast, WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
+import { revisionId } from '@taucad/revisions/algorithms';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 
 /** The two things M11 forbids in copy. */
 const forbidden = [/\bRev \d/u, /\brevisions?\b/iu] as const;
@@ -152,31 +155,31 @@ const row = (over: Partial<RevisionRow> & Pick<RevisionRow, 'revisionId'>): Revi
 /* A line with every kind of entry History draws: a version, a restore, autosaves, an agent change, Start. */
 const line: readonly RevisionRow[] = [
   row({
-    revisionId: 'rev-6',
+    revisionId: revisionId('rev-6'),
     revisionNumber: 6,
     summary: 'Restore',
     source: 'restore',
     capture: 'restore',
-    restoredFrom: 'rev-3',
+    restoredFrom: revisionId('rev-3'),
   }),
-  row({ revisionId: 'rev-5', revisionNumber: 5, summary: 'Saved changes (idle)', capture: 'idle' }),
-  row({ revisionId: 'rev-4', revisionNumber: 4, summary: 'Saved changes (hidden)', capture: 'hidden' }),
+  row({ revisionId: revisionId('rev-5'), revisionNumber: 5, summary: 'Saved changes (idle)', capture: 'idle' }),
+  row({ revisionId: revisionId('rev-4'), revisionNumber: 4, summary: 'Saved changes (hidden)', capture: 'hidden' }),
   row({
-    revisionId: 'rev-3',
+    revisionId: revisionId('rev-3'),
     revisionNumber: 3,
     summary: 'Add vent slots',
     tags: ['Ready for print'],
     versions: [{ name: 'Ready for print', number: 2 }],
   }),
   row({
-    revisionId: 'rev-2',
+    revisionId: revisionId('rev-2'),
     revisionNumber: 2,
     summary: 'Agent change',
     source: 'agent',
-    turnId: 't-1',
+    turnId: testTurnId('t-1'),
     capture: 'turn',
   }),
-  row({ revisionId: 'rev-1', revisionNumber: 1, summary: 'Set up this project', start: 'created' }),
+  row({ revisionId: revisionId('rev-1'), revisionNumber: 1, summary: 'Set up this project', start: 'created' }),
 ];
 
 const base = (): RevisionStatusProjection => revisionStatusHarness.status;
@@ -258,7 +261,7 @@ describe('History copy (C8, M11)', () => {
     'the History pane and the toolbar chip say no save number and no “revision” when %s',
     async (_, over) => {
       revisionStatusHarness.rows = [...line];
-      revisionStatusHarness.status = { ...base(), headRevisionId: 'rev-6', ...over() };
+      revisionStatusHarness.status = { ...base(), headRevisionId: revisionId('rev-6'), ...over() };
 
       render(
         <>
@@ -290,7 +293,7 @@ describe('History copy (C8, M11)', () => {
 
   it('the chat marker says no save number and no “revision” in any state', () => {
     const saved: RevisionCard = {
-      revisionId: 'rev-5',
+      revisionId: revisionId('rev-5'),
       n: 5,
       createdAt: 1,
       summary: 'Thicker base',
@@ -333,10 +336,10 @@ describe('History copy (C8, M11)', () => {
     });
 
     const signals: readonly RevisionToast[] = [
-      { type: 'restored', mode: 'restore', revisionId: 'rev-3', revisionNumber: 3 },
-      { type: 'restored', mode: 'restore', revisionId: 'rev-5', revisionNumber: 5 },
-      { type: 'restored', mode: 'restore', revisionId: 'rev-gone', revisionNumber: undefined },
-      { type: 'restored', mode: 'undoRestore', revisionId: 'rev-5', revisionNumber: 5 },
+      { type: 'restored', mode: 'restore', revisionId: revisionId('rev-3'), revisionNumber: 3 },
+      { type: 'restored', mode: 'restore', revisionId: revisionId('rev-5'), revisionNumber: 5 },
+      { type: 'restored', mode: 'restore', revisionId: revisionId('rev-gone'), revisionNumber: undefined },
+      { type: 'restored', mode: 'undoRestore', revisionId: revisionId('rev-5'), revisionNumber: 5 },
       { type: 'undone', revisionNumber: 2 },
       { type: 'undone', revisionNumber: 6 },
       { type: 'undone', revisionNumber: undefined },
@@ -362,15 +365,28 @@ describe('History copy (C8, M11)', () => {
       }
     });
     const outcomes: readonly WorkerRevisionEvent[] = [
-      { type: 'turn.conflicted', turnId: 't-2', runId: 'r-2', chatId: 'chat-1', checkoutId: 'live' },
-      { type: 'turn.failed', turnId: 't-3', runId: 'r-3', chatId: 'chat-1', checkoutId: 'live', reason: 'diagnostic' },
+      {
+        type: 'turn.conflicted',
+        turnId: testTurnId('t-2'),
+        runId: testRunId('r-2'),
+        chatId: testChatId('chat-1'),
+        checkoutId: testCheckoutId('live'),
+      },
+      {
+        type: 'turn.failed',
+        turnId: testTurnId('t-3'),
+        runId: testRunId('r-3'),
+        chatId: testChatId('chat-1'),
+        checkoutId: testCheckoutId('live'),
+        reason: 'diagnostic',
+      },
       ...[...revisionFailureCopy.turn.codes.keys()].map(
         (code, index): WorkerRevisionEvent => ({
           type: 'turn.failed',
-          turnId: `t-${String(index + 4)}`,
-          runId: `r-${String(index + 4)}`,
-          chatId: 'chat-1',
-          checkoutId: 'live',
+          turnId: testTurnId(`t-${String(index + 4)}`),
+          runId: testRunId(`r-${String(index + 4)}`),
+          chatId: testChatId('chat-1'),
+          checkoutId: testCheckoutId('live'),
           reason: 'diagnostic',
           code,
         }),

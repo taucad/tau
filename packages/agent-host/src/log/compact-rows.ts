@@ -124,6 +124,7 @@ export class LogFileDictionary {
     return this.#prompts.get(digest);
   }
 
+  /* Text, not a message id: a compact line is read here before its row is parsed, so its key is not yet checked. */
   public content(messageId: string): unknown {
     return this.#contents.get(messageId);
   }

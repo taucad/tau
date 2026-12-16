@@ -49,6 +49,17 @@ describe('branded-id-field', () => {
         },
         { code: 'z.object({ projectId: ids.projectIdSchema })', name: 'a namespaced kind schema' },
         { code: 'z.object({ chatIds: chatIdSchema.array().readonly().default([]) })', name: 'chained wrappers' },
+        { code: 'z.object({ messageIds: z.array(messageIdSchema).min(1) })', name: 'a bounded array of a kind' },
+        {
+          code: 'z.object({ projectIds: projectIdsSchema.min(1) })',
+          name: "a bounded reference to a kind's array schema",
+        },
+        { code: 'z.object({ chatIds: ids.chatIdsSchema.nonempty() })', name: "a non-empty member kind's array schema" },
+        { code: 'z.object({ chatIds: chatIdSchema.array().nonempty().max(8) })', name: 'a bounded kind array' },
+        {
+          code: 'z.object({ runId: z.union([runIdSchema, legacyRunIdSchema]).optional() })',
+          name: 'a union of kinds',
+        },
         {
           code: "z.object({ mode: z.union([z.literal('a'), z.literal('b')]), paneId: z.union([z.literal('a'), z.enum(more)]) })",
           name: 'a union of closed sets',
@@ -230,6 +241,11 @@ describe('branded-id-field', () => {
           name: 'open unions and template literals are not closed sets',
         },
         {
+          code: 'z.object({ runId: z.union([runIdSchema, z.string()]) })',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'a union of a kind and open text',
+        },
+        {
           code: "import { z } from 'zod'; const envelope = { runId: nonEmptyString }; const nonEmptyString = z.string().min(1);",
           errors: [{ messageId: 'notAKind' }],
           name: 'an envelope shape spread elsewhere (agent-host event-schema)',
@@ -250,6 +266,21 @@ describe('branded-id-field', () => {
         },
         { code: 'z.object({ executionId: z.uuid() })', errors: [{ messageId: 'inlineId' }] },
         { code: 'z.object({ machineId: identitySchema })', errors: [{ messageId: 'notAKind' }] },
+        {
+          code: 'z.object({ runId: textSchema.min(1) })',
+          errors: [{ messageId: 'notAKind' }],
+          name: 'a bounded schema that is not a kind',
+        },
+        {
+          code: 'z.object({ messageId: messageIdSchema.max(64) })',
+          errors: [{ messageId: 'notAKind' }],
+          name: 'a bounded kind schema, which accepts less than its kind',
+        },
+        {
+          code: 'z.object({ messageIds: z.array(messageIdSchema.max(64)) })',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'an array of a bounded kind schema',
+        },
         { code: 'requestSchema.extend({ jobId: z.string().min(1) })', errors: [{ messageId: 'inlineId' }] },
         { code: 'z.object({ id: z.string() })', errors: [{ messageId: 'inlineId' }] },
         // Beyond the blueprint's cases:
@@ -276,6 +307,11 @@ describe('branded-id-field', () => {
           code: "z.looseObject({ 'requestId': z.string().min(1).max(128) })",
           errors: [{ messageId: 'inlineId' }],
           name: 'a string key',
+        },
+        {
+          code: 'z.object({ messageIds: z.array(z.string()).min(1) })',
+          errors: [{ messageId: 'inlineId' }],
+          name: 'a bounded array of text',
         },
         {
           code: 'other.extend({ projectId: z.string() })',

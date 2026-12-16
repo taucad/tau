@@ -22,6 +22,7 @@
 import { waitFor } from 'xstate';
 
 import { readChatRecord } from '#chat-ref.js';
+import { liveCheckoutId } from '#checkout-id.js';
 import type { Checkout } from '#revision-port.js';
 import { describeTurnRelease } from '#revision-effects.js';
 import type {
@@ -33,13 +34,16 @@ import type {
 } from '#revision-effects.js';
 import { selectTurnAnnouncement } from '#turn.machine.js';
 import type { TurnAnnouncement, TurnFailureCode } from '#turn.machine.js';
-import type { TurnAttemptKey } from '#turn.types.js';
+import type { LeasedAttemptKey, TurnAttemptKey } from '#turn.types.js';
+import type { RevisionId } from '#algorithms/index.js';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import type { ChatId, CheckoutId, LeasedRunName, TurnId } from '#revision-ids.types.js';
 
 type Attempted<Row> = Row & Readonly<{ attempt: number }>;
 type SettlementRow =
   | Attempted<TurnFinalizedEvent>
   | Attempted<TurnConflictedEvent>
-  | Attempted<TurnFailedEvent & Readonly<{ code: string; revisionId?: string }>>;
+  | Attempted<TurnFailedEvent & Readonly<{ code: string; revisionId?: RevisionId }>>;
 
 type Request = Readonly<{ requestId: string; key: TurnAttemptKey }>;
 type Refused<Code extends string> = Readonly<{
@@ -54,16 +58,16 @@ type Answer<Result extends Readonly<Record<string, unknown>>, Code extends strin
   | Refused<Code>;
 type Nothing = Readonly<Record<never, never>>;
 type Placement<Tools> = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   branch?: string;
-  baseRevisionId?: string;
+  baseRevisionId?: RevisionId;
   mode: 'direct' | 'candidate';
   root: string;
   tools: Tools;
 }>;
-type Held = Readonly<{ key: TurnAttemptKey; checkoutId: string }>;
+type Held = Readonly<{ key: LeasedAttemptKey; checkoutId: CheckoutId }>;
 type Fact =
-  | Readonly<{ kind: 'changed'; key: TurnAttemptKey; checkoutId: string }>
+  | Readonly<{ kind: 'changed'; key: TurnAttemptKey; checkoutId: CheckoutId }>
   | Readonly<{ kind: 'settled'; key: TurnAttemptKey; row: SettlementRow }>
   | (Readonly<{ kind: 'leaseHeld' }> & Held);
 type Fenced = 'SESSION_FENCED';
@@ -84,6 +88,7 @@ type AdmitCode =
  */
 export type TurnPlacementAdapter<Tools> = Readonly<{
   admit: (
+    /** `checkoutId` is the agent host's, parsed here: a value that is not a checkout id is refused as unknown. */
     input: Request & Readonly<{ checkoutId?: string | undefined; request?: string | undefined }>,
   ) => Promise<Answer<Readonly<{ placement: Placement<Tools> }>, AdmitCode>>;
   complete: (
@@ -91,13 +96,13 @@ export type TurnPlacementAdapter<Tools> = Readonly<{
   ) => Promise<Answer<Nothing, 'TURN_UNKNOWN' | 'CUT_FAILED' | 'LEASE_HELD_ELSEWHERE' | Fenced>>;
   abandon: (input: Request) => Promise<Answer<Nothing, 'TURN_UNKNOWN' | Fenced>>;
   reconcile: (
-    input: Readonly<{ requestId: string; chatId?: string | undefined }>,
+    input: Readonly<{ requestId: string; chatId?: ChatId | undefined }>,
   ) => Promise<Answer<Readonly<{ held: readonly Held[] }>, 'REVISIONS_UNAVAILABLE' | Fenced>>;
   settlements: (input: Readonly<{ signal: AbortSignal }>) => AsyncIterable<Fact>;
   acknowledge: (input: Request) => Promise<Answer<Nothing, 'LEASE_HELD_ELSEWHERE' | 'REVISIONS_BUSY' | Fenced>>;
   /** Record a chat's ref now, after its host wrote a live run's heartbeat (XD3). */
   publish: (
-    input: Readonly<{ requestId: string; chatId: string }>,
+    input: Readonly<{ requestId: string; chatId: ChatId }>,
   ) => Promise<Answer<Nothing, Fenced | 'CHAT_NOT_SHARED'>>;
   /**
    * Pull the project's remote now (XD3): another device's run on a chat has been quiet here a while, and only pulls can
@@ -105,7 +110,7 @@ export type TurnPlacementAdapter<Tools> = Readonly<{
    * `CHAT_NOT_SHARED` where this device cannot pull the chat (round 27): no remote, chat sync off, or no record identity.
    */
   pull: (
-    input: Readonly<{ requestId: string; chatId: string }>,
+    input: Readonly<{ requestId: string; chatId?: ChatId | undefined }>,
   ) => Promise<Answer<Nothing, Fenced | 'CHAT_NOT_SHARED'>>;
   /**
    * End this session (TS-R6): its later requests are refused `SESSION_FENCED`, its tools are revoked once their
@@ -172,7 +177,11 @@ export type TurnAdmissionActivitySource = 'git' | 'bridge';
  *
  * @public
  */
-export type TurnAdmissionActivity = Readonly<{ count: number; totalMilliseconds: number; longestMilliseconds: number }>;
+export type TurnAdmissionActivity = Readonly<{
+  count: number;
+  totalMilliseconds: number;
+  longestMilliseconds: number;
+}>;
 
 /**
  * A meter an admission opens a window on: `gitCommandActivity`, `fileSystemBridgeActivity`, or a host's own. One
@@ -194,16 +203,16 @@ export type TurnAdmissionActivityMeter = Readonly<{
  */
 export type TurnAdmissionTiming = Readonly<{
   requestId: string;
-  chatId: string;
-  turnId: string;
-  runId: string;
+  chatId: ChatId;
+  turnId: TurnId;
+  runId: LeasedRunName;
   attempt: number;
   /** How the admission was answered; `failed` when it threw. */
   status: 'applied' | 'replayed' | 'refused' | 'failed';
   /** The refusal's code, when refused. */
   code?: string;
   /** The placed checkout's id, when placed. */
-  checkoutId?: string;
+  checkoutId?: CheckoutId;
   totalMilliseconds: number;
   phases: Readonly<
     Partial<Record<'heldElsewhere' | 'recordedCheckout' | 'placeIntent' | 'settle' | 'admitTurn' | 'grant', number>>
@@ -286,7 +295,7 @@ const timedAdmission = async <Tools>(
 
 /** A root answer the adapter waits on, per attempt. */
 type Heard =
-  | Readonly<{ type: 'placed'; checkoutId: string | undefined; branch?: string; baseRevisionId?: string }>
+  | Readonly<{ type: 'placed'; checkoutId: CheckoutId | undefined; branch?: string; baseRevisionId?: RevisionId }>
   | Readonly<{ type: 'refused'; code: string | undefined; reason: string }>
   | Readonly<{ type: 'published' }>
   | Readonly<{ type: 'cutRefused'; code: TurnFailureCode | undefined; reason: string; cutFailures: number }>
@@ -309,7 +318,7 @@ type Revocable = Readonly<{
 
 type ToolEntry<Tools> = Readonly<{ placement: Omit<Placement<Tools>, 'tools'>; tools: Tools; revocable: Revocable }>;
 
-const attemptIdOf = (key: TurnAttemptKey): string => `${key.runId}/${String(key.attempt)}`;
+const attemptIdOf = (key: Pick<LeasedAttemptKey, 'runId' | 'attempt'>): string => `${key.runId}/${String(key.attempt)}`;
 
 const toolPortRevoked = (): Error =>
   Object.assign(new Error('This turn has ended, so its files can no longer be changed. Nothing was written.'), {
@@ -447,19 +456,19 @@ const revocable = (
   };
 };
 
-const admitMessage = (code: AdmitCode, checkoutId: string, reason: string): string => {
+const admitMessage = (code: AdmitCode, checkoutId: CheckoutId | undefined, reason: string): string => {
   switch (code) {
     case 'CHECKOUT_UNKNOWN': {
-      return `Checkout ${checkoutId} no longer exists in this project, so the agent did not start. Choose another checkout for this chat.`;
+      return `Checkout ${checkoutId ?? ''} no longer exists in this project, so the agent did not start. Choose another checkout for this chat.`;
     }
     case 'BRANCH_UNAVAILABLE': {
       return 'This chat works on a branch this device doesn’t have yet, so the agent didn’t start. Send again once this device has the latest changes, or choose another branch for this chat.';
     }
     case 'CHECKOUT_CONFLICT': {
-      return `Checkout ${checkoutId} cannot take this turn: ${reason} Resolve the checkout, then send again.`;
+      return `Checkout ${checkoutId ?? ''} cannot take this turn: ${reason} Resolve the checkout, then send again.`;
     }
     case 'BASE_CUT_FAILED': {
-      return `The files already in checkout ${checkoutId} could not be saved before the agent started, so it did not start: ${reason}`;
+      return `The files already in checkout ${checkoutId ?? ''} could not be saved before the agent started, so it did not start: ${reason}`;
     }
     case 'TURN_ALREADY_LEASED': {
       return 'This run still holds another attempt; this attempt can be placed once that one settles.';
@@ -478,7 +487,7 @@ const refused = <Code extends string>(
 ): Refused<Code> => ({ ...answer, status: 'refused' });
 
 const fencedAnswer = (requestId: string): Refused<Fenced> =>
-  refused({ requestId, code: 'SESSION_FENCED', message: admitMessage('SESSION_FENCED', '', '') });
+  refused({ requestId, code: 'SESSION_FENCED', message: admitMessage('SESSION_FENCED', undefined, '') });
 
 /**
  * Create one placement session over a project's revision root (D9, TS-S3).
@@ -534,7 +543,10 @@ export const createTurnPlacementPort = <Tools>(
   const listen = <Result>(
     key: TurnAttemptKey,
     pick: (heard: Heard) => Result | undefined,
-  ): Readonly<{ answer: Promise<Result | FencedHeard>; cancel: () => void }> => {
+  ): Readonly<{
+    answer: Promise<Result | FencedHeard>;
+    cancel: () => void;
+  }> => {
     const { promise, resolve } = Promise.withResolvers<Result | FencedHeard>();
     const id = attemptIdOf(key);
     const waiter = (heard: Heard): boolean => {
@@ -743,7 +755,7 @@ export const createTurnPlacementPort = <Tools>(
   };
 
   /* TS-R12: the chat record's checkout, when the person named none; unreadable is none, and the root takes the live one. */
-  const recordedCheckout = async (chatId: string): Promise<string | undefined> => {
+  const recordedCheckout = async (chatId: ChatId): Promise<CheckoutId | undefined> => {
     try {
       await registryAnswered();
       const live = actor.getSnapshot().context.liveCheckoutId;
@@ -758,7 +770,8 @@ export const createTurnPlacementPort = <Tools>(
       const record: unknown = text === undefined ? undefined : JSON.parse(text);
       const recorded =
         typeof record === 'object' && record !== null && 'checkoutId' in record ? record.checkoutId : undefined;
-      return typeof recorded === 'string' && recorded !== '' ? recorded : undefined;
+      /* A recorded value that is not a checkout id is set aside, as if the chat had recorded none (ID3). */
+      return checkoutIdSchema.safeParse(recorded).data;
     } catch {
       return undefined;
     }
@@ -769,7 +782,7 @@ export const createTurnPlacementPort = <Tools>(
     return ref === undefined ? undefined : selectTurnAnnouncement(ref.getSnapshot());
   };
 
-  const admitCodeOf = (code: string | undefined, checkoutId: string | undefined): AdmitCode => {
+  const admitCodeOf = (code: string | undefined, checkoutId: CheckoutId | undefined): AdmitCode => {
     if (code === 'TURN_ALREADY_LEASED' || code === 'BASE_CUT_FAILED') {
       return code;
     }
@@ -791,8 +804,8 @@ export const createTurnPlacementPort = <Tools>(
   const materialize = async (
     key: TurnAttemptKey,
     branch: string,
-  ): Promise<Readonly<{ checkoutId: string }> | Readonly<{ refused: string }>> => {
-    const holding = (): string | undefined =>
+  ): Promise<Readonly<{ checkoutId: CheckoutId }> | Readonly<{ refused: string }>> => {
+    const holding = (): CheckoutId | undefined =>
       actor.getSnapshot().context.checkouts.find((checkout) => checkout.branch === branch)?.id;
     /* Named by the attempt, so no other session's add over this root shares it (RM-R11). */
     const requestId = `turn-placement:checkout:${attemptIdOf(key)}`;
@@ -890,8 +903,8 @@ export const createTurnPlacementPort = <Tools>(
    */
   const placeIntent = async (
     key: TurnAttemptKey,
-    intent: string | undefined,
-  ): Promise<Readonly<{ checkoutId: string | undefined }> | Readonly<{ refused: string; code: AdmitCode }>> => {
+    intent: CheckoutId | undefined,
+  ): Promise<Readonly<{ checkoutId: CheckoutId | undefined }> | Readonly<{ refused: string; code: AdmitCode }>> => {
     if (intent === undefined) {
       return { checkoutId: undefined };
     }
@@ -1006,14 +1019,23 @@ export const createTurnPlacementPort = <Tools>(
       return refused({
         requestId,
         code: 'TURN_ALREADY_LEASED',
-        message: admitMessage('TURN_ALREADY_LEASED', '', ''),
+        message: admitMessage('TURN_ALREADY_LEASED', undefined, ''),
+      });
+    }
+    /* The person's choice arrives from the agent host as text: one that is not a checkout id names no checkout here. */
+    const chosen = checkoutId === undefined ? undefined : checkoutIdSchema.safeParse(checkoutId);
+    if (chosen?.success === false) {
+      return refused({
+        requestId,
+        code: 'CHECKOUT_UNKNOWN',
+        message: admitMessage('CHECKOUT_UNKNOWN', undefined, ''),
       });
     }
     /* TS-R12: the person's choice, else the chat record's checkout; the root falls back to the live one. A replay
      * (TS-R2) does no placement work: the root answers it from the attempt it already holds. */
     const intended = replay
       ? undefined
-      : (checkoutId ?? (await timed(phases, 'recordedCheckout', async () => recordedCheckout(key.chatId))));
+      : (chosen?.data ?? (await timed(phases, 'recordedCheckout', async () => recordedCheckout(key.chatId))));
     const placed = replay
       ? { checkoutId: undefined }
       : await timed(phases, 'placeIntent', async () => placeIntent(key, intended));
@@ -1024,7 +1046,7 @@ export const createTurnPlacementPort = <Tools>(
       return refused({
         requestId,
         code: placed.code,
-        message: admitMessage(placed.code, intended ?? '', placed.refused),
+        message: admitMessage(placed.code, intended, placed.refused),
       });
     }
     const intent = placed.checkoutId;
@@ -1047,7 +1069,7 @@ export const createTurnPlacementPort = <Tools>(
       return refused({
         requestId,
         code,
-        message: admitMessage(code, intent ?? 'live', event.reason),
+        message: admitMessage(code, intent ?? liveCheckoutId, event.reason),
         ...(event.code === undefined ? {} : { details: { cause: event.code } }),
       });
     }
@@ -1059,7 +1081,7 @@ export const createTurnPlacementPort = <Tools>(
       return refused({
         requestId,
         code: 'CHECKOUT_UNKNOWN',
-        message: admitMessage('CHECKOUT_UNKNOWN', 'live', ''),
+        message: admitMessage('CHECKOUT_UNKNOWN', liveCheckoutId, ''),
         /* The attempt's row names the base it minted before it was released (D10). */
         ...(placement.unplaced === undefined ? {} : { details: { revisionId: placement.unplaced } }),
       });

@@ -127,6 +127,11 @@ export const revisionFailureCopy: Readonly<
       ['BRANCH_NEEDS_REVISION', 'There is nothing to branch from yet. Add a file, then try again.'],
       /* D14: the name decisions travel under; the page shows the reason, not the generic refusal. */
       ['BRANCH_NAME_RESERVED', '“conflicts” is reserved. Choose another name.'],
+      /* ID3: a name git would refuse for a branch; nothing was made or moved. */
+      [
+        'BRANCH_NAME_INVALID',
+        'A branch name can’t start with - or a dot, contain spaces, .. or characters like ~ ^ : ? *, end with .lock, be longer than 256 characters, or be a name Git keeps for itself. Choose another name.',
+      ],
       /* D91: a rename moves only the name, so a branch something else knows by its name is left alone. */
       [
         'BRANCH_RENAME_LINKED',

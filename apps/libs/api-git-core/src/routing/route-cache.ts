@@ -1,3 +1,4 @@
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type { MetricsService } from '@taucad/api-observability/metrics';
 import { frozenRouteRecheckMilliseconds, isFrozen, routeCacheTtlMilliseconds } from '#routing/route.js';
 import type { RepositoryRoute } from '#routing/route.js';
@@ -23,7 +24,7 @@ type Entry = { readonly route: RepositoryRoute; readonly expiresAt: number };
  * one repository share one read. A failed read is not cached.
  */
 export class RouteCache {
-  readonly #load: (projectId: string) => Promise<RepositoryRoute>;
+  readonly #load: (projectId: ProjectId) => Promise<RepositoryRoute>;
   readonly #metrics: MetricsService | undefined;
   readonly #now: () => number;
   readonly #ttlMilliseconds: number;
@@ -35,7 +36,7 @@ export class RouteCache {
    * @throws Error When the TTL is above 5 s, which the risk row forbids.
    */
   public constructor(args: {
-    load: (projectId: string) => Promise<RepositoryRoute>;
+    load: (projectId: ProjectId) => Promise<RepositoryRoute>;
     metrics?: MetricsService;
     now?: () => number;
     ttlMilliseconds?: number;
@@ -55,7 +56,7 @@ export class RouteCache {
    * @param projectId - The repository's project.
    * @returns The route.
    */
-  public async lookup(projectId: string): Promise<RepositoryRoute> {
+  public async lookup(projectId: ProjectId): Promise<RepositoryRoute> {
     const startedAt = performance.now();
     const entry = this.#entries.get(projectId);
     if (entry !== undefined && entry.expiresAt > this.#now()) {
@@ -73,14 +74,14 @@ export class RouteCache {
    * @param projectId - The repository's project.
    * @returns The route.
    */
-  public async lookupAuthoritative(projectId: string): Promise<RepositoryRoute> {
+  public async lookupAuthoritative(projectId: ProjectId): Promise<RepositoryRoute> {
     const startedAt = performance.now();
     const route = await this.#read(projectId, true);
     this.#record('database', startedAt);
     return route;
   }
 
-  async #read(projectId: string, fresh = false): Promise<RepositoryRoute> {
+  async #read(projectId: ProjectId, fresh = false): Promise<RepositoryRoute> {
     const pending = fresh ? undefined : this.#loading.get(projectId);
     if (pending !== undefined) {
       return pending;
@@ -96,7 +97,7 @@ export class RouteCache {
     }
   }
 
-  async #loadAndKeep(projectId: string): Promise<RepositoryRoute> {
+  async #loadAndKeep(projectId: ProjectId): Promise<RepositoryRoute> {
     const route = await this.#load(projectId);
     const now = this.#now();
     const expiresAt = isFrozen(route, now)

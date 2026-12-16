@@ -38,6 +38,8 @@ import type { RevisionFileSystem } from '#revision-effects.js';
 import { testIdentity } from '#test/identity.js';
 import { hashingTurns } from '#tree-id-memo.js';
 import { StepClock } from '@taucad/xstate-testing/clock';
+import { revisionBranchName } from '#revision-authority.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 const argument = (name: string, fallback: string): string => {
   const hit = process.argv.find((value) => value.startsWith(`--${name}=`));
@@ -132,14 +134,14 @@ const once = async (): Promise<Marks> => {
             },
           }),
     };
-    await inner.setHead('main');
+    await inner.setHead(revisionBranchName('main'));
     await inner.updateRef({ name: 'refs/remotes/tau/main', expectedHead: undefined, head: revisionId(head) });
     const clock = new StepClock();
     clock.set(Date.now());
     const actors = createRevisionActors({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       clock,
       filesystem: async () => checkout,
       onApplyingTree: () => {

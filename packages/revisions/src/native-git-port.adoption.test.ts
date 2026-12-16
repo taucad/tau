@@ -23,6 +23,8 @@ import { gitToolchainOnPath, removalRetries } from '#test/native-git-harness.js'
 import { generatedGitattributesContent, generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
 import { recordedBy } from '#test/identity.js';
 import { shellWord, writeShellExecutable } from '#test/script-executable.js';
+import { revisionBranchName } from '#revision-authority.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 const author = { name: 'Tau', email: 'tau@example.com' };
 const roots: string[] = [];
@@ -331,13 +333,13 @@ describe.runIf(gitToolchainOnPath)('an adopted repository', () => {
     git(project, ['worktree', 'add', '--quiet', '-b', 'side', join(root, 'mine')]);
     const port = createNativeGitRevisionPort({
       repositoryPath: project,
-      checkouts: { projectId: 'adopted', directory: join(root, 'checkouts') },
+      checkouts: { projectId: exampleProjectId('adopted'), directory: join(root, 'checkouts') },
     });
     await port.init({ author });
 
     const before = await port.listCheckouts!();
     const added = await port.addCheckout!({
-      branch: 'agent/one',
+      branch: revisionBranchName('agent/one'),
       from: revisionId(git(project, ['rev-parse', 'HEAD'])),
     });
     const after = await port.listCheckouts!();
@@ -515,7 +517,7 @@ describe.runIf(gitToolchainOnPath)('a store this port creates', () => {
     const marker = join(root, 'hook-ran');
     const port = createNativeGitRevisionPort({
       repositoryPath: project,
-      checkouts: { projectId: 'hooks', directory: join(root, 'checkouts') },
+      checkouts: { projectId: exampleProjectId('hooks'), directory: join(root, 'checkouts') },
       ...(gitLfsInstalled === undefined ? {} : { gitLfsInstalled }),
     });
     await port.init({ author });
@@ -541,7 +543,7 @@ describe.runIf(gitToolchainOnPath)('a store this port creates', () => {
   it("pins every command's hooks to an empty file in its store, so a linked checkout over a large file runs and gains no hook", async () => {
     const { root, marker, port, head } = await storeWithLargeFile();
 
-    const linked = await port.addCheckout!({ branch: 'agent/one', from: head });
+    const linked = await port.addCheckout!({ branch: revisionBranchName('agent/one'), from: head });
 
     expect(readLfsPointer(new Uint8Array(await readFile(join(linked.root, 'scan.stl'))))).toBeDefined();
     expect(await hookFilesUnder(join(root, 'checkouts'))).toStrictEqual([]);
@@ -555,7 +557,7 @@ describe.runIf(gitToolchainOnPath)('a store this port creates', () => {
   it('gains no hook either when the filters are ones the port wrote itself', async () => {
     const { root, marker, port, head } = await storeWithLargeFile(async () => true);
 
-    const linked = await port.addCheckout!({ branch: 'agent/one', from: head });
+    const linked = await port.addCheckout!({ branch: revisionBranchName('agent/one'), from: head });
 
     expect(readLfsPointer(new Uint8Array(await readFile(join(linked.root, 'scan.stl'))))).toBeDefined();
     expect(await hookFilesUnder(join(root, 'checkouts'))).toStrictEqual([]);
@@ -573,7 +575,7 @@ describe.runIf(gitToolchainOnPath)('a store this port creates', () => {
     });
 
     await port.init({ author });
-    await port.addCheckout!({ branch: 'agent/one', from: head });
+    await port.addCheckout!({ branch: revisionBranchName('agent/one'), from: head });
 
     const replaced = await lstat(hooksPath);
     expect(replaced.isFile()).toBe(true);

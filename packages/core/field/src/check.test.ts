@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FieldProgramError, checkFieldProgram, parseFieldProgram } from '#check.js';
 import { bracketRender, texturedClockRender } from '#fixtures.test-support.js';
+import { fieldLimits } from '#field-program.js';
 import type { FieldProgram } from '#field-program.js';
 import { createFieldProgram } from '#render.js';
 
@@ -163,6 +164,19 @@ describe('parseFieldProgram', () => {
   it('should refuse text that is not JSON with FieldProgramError, a TypeError', () => {
     expect(() => parseFieldProgram('{')).toThrow(FieldProgramError);
     expect(() => parseFieldProgram('{')).toThrow(TypeError);
+  });
+
+  it('should refuse an envelope over the size cap before parsing it', () => {
+    const parse = vi.spyOn(JSON, 'parse');
+    const oversized = `${' '.repeat(fieldLimits.envelopeCharacters)}{}`;
+    try {
+      expect(() => parseFieldProgram(oversized)).toThrow(/must be at most 8388608 characters/);
+      expect(parse).not.toHaveBeenCalled();
+    } finally {
+      parse.mockRestore();
+    }
+    // At the cap itself the text is parsed, and refused only for what it says.
+    expect(() => parseFieldProgram(' '.repeat(fieldLimits.envelopeCharacters - 2) + '{}')).toThrow(FieldProgramError);
   });
 
   it('should list every issue on the error', () => {

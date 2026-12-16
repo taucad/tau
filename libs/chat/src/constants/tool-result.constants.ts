@@ -1,3 +1,5 @@
+import type { ToolCallId } from '@taucad/project-core/chat-history-id';
+
 /**
  * Marker prefix the tool-result offloading middleware writes into a deduped
  * `read_file` tool result.
@@ -23,7 +25,7 @@
  */
 export const fileUnchangedMarker = {
   prefix: '[File unchanged since last read',
-  build: (priorToolCallId: string): string =>
+  build: (priorToolCallId: ToolCallId): string =>
     `${fileUnchangedMarker.prefix} in tool_call ${priorToolCallId}. ` +
     `Refer to the earlier read_file output in this conversation.]`,
   matches: (content: string): boolean => content.startsWith(fileUnchangedMarker.prefix),

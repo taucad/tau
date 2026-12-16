@@ -11,6 +11,9 @@ import type { FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
+import { revisionId } from '#algorithms/index.js';
+import { exampleCheckoutId, exampleProjectId, exampleTreeId } from '#test/example-ids.js';
+import type { CheckoutId } from '#revision-ids.types.js';
 
 /*
  * Path table — `restore.machine` (catalogue: 12).
@@ -95,14 +98,18 @@ const start = (): Harness => {
     }),
     {
       clock,
-      input: { projectId: 'project-1', checkoutId: 'checkout-1', parentRef: parent.ref },
+      input: {
+        projectId: exampleProjectId('project-1'),
+        checkoutId: exampleCheckoutId('checkout-1'),
+        parentRef: parent.ref,
+      },
       inspect: guard.inspect,
     },
   );
   const emitted = recordEmitted(actor);
   actor.start();
   /* The root announces the selection and its line before any verb (R8). */
-  actor.send({ type: 'selectCheckout', checkoutId: 'checkout-1', branch: 'main' });
+  actor.send({ type: 'selectCheckout', checkoutId: exampleCheckoutId('checkout-1'), branch: 'main' });
   return { actor, promises, parent, emitted, clock };
 };
 
@@ -126,8 +133,14 @@ const lastRequestId = (parent: Harness['parent']): string => {
 };
 
 /** How the root addresses the answer to this verb's last cut. */
-const ours = (harness: Harness): Readonly<{ checkoutId: string; trigger: 'restore'; requestId: string }> => ({
-  checkoutId: 'checkout-1',
+const ours = (
+  harness: Harness,
+): Readonly<{
+  checkoutId: CheckoutId;
+  trigger: 'restore';
+  requestId: string;
+}> => ({
+  checkoutId: exampleCheckoutId('checkout-1'),
   trigger: 'restore',
   requestId: lastRequestId(harness.parent),
 });
@@ -136,18 +149,18 @@ const ours = (harness: Harness): Readonly<{ checkoutId: string; trigger: 'restor
 const mintBefore = (harness: Harness, answer: 'revisionMinted' | 'nothingToSave' = 'nothingToSave'): void => {
   harness.actor.send(
     answer === 'revisionMinted'
-      ? { type: 'revisionMinted', ...ours(harness), revisionId: 'rev-5' }
+      ? { type: 'revisionMinted', ...ours(harness), revisionId: revisionId('rev-5') }
       : { type: 'nothingToSave', ...ours(harness) },
   );
 };
 
 /** Drive one restore of `rev-3` to the point where the restore cut is waiting. */
 const applyRestore = async (harness: Harness): Promise<void> => {
-  harness.actor.send({ type: 'restore', revisionId: 'rev-3' });
+  harness.actor.send({ type: 'restore', revisionId: revisionId('rev-3') });
   mintBefore(harness);
   harness.promises.settle('computePlan', { output: plan });
   await flush();
-  harness.promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: 'tree-3' } });
+  harness.promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: exampleTreeId('tree-3') } });
   await flush();
 };
 
@@ -155,11 +168,17 @@ describe('restoreMachine', () => {
   it('mints the checkout before it plans anything', () => {
     const { actor, promises, parent } = start();
 
-    actor.send({ type: 'restore', revisionId: 'rev-3' });
+    actor.send({ type: 'restore', revisionId: revisionId('rev-3') });
 
     expect(actor.getSnapshot().matches('recording')).toBe(true);
     expect(cutsAsked(parent)).toEqual([
-      { type: 'cut', trigger: 'restore', checkoutId: 'checkout-1', leaseIds: [], requestId: lastRequestId(parent) },
+      {
+        type: 'cut',
+        trigger: 'restore',
+        checkoutId: exampleCheckoutId('checkout-1'),
+        leaseIds: [],
+        requestId: lastRequestId(parent),
+      },
     ]);
     expect(promises.inputsFor('computePlan')).toEqual([]);
 
@@ -170,17 +189,21 @@ describe('restoreMachine', () => {
     const harness = start();
     const { actor, promises } = harness;
 
-    actor.send({ type: 'restore', revisionId: 'rev-3' });
+    actor.send({ type: 'restore', revisionId: revisionId('rev-3') });
     mintBefore(harness, 'revisionMinted');
 
     expect(actor.getSnapshot().matches('planning')).toBe(true);
-    expect(promises.inputsFor('computePlan')).toEqual([{ checkoutId: 'checkout-1', target: 'rev-3' }]);
+    expect(promises.inputsFor('computePlan')).toEqual([
+      { checkoutId: exampleCheckoutId('checkout-1'), target: 'rev-3' },
+    ]);
 
     promises.settle('computePlan', { output: plan });
     await flush();
 
     expect(actor.getSnapshot().matches('applying')).toBe(true);
-    expect(promises.inputsFor('applyPlan')).toEqual([{ checkoutId: 'checkout-1', planId: 'plan-1' }]);
+    expect(promises.inputsFor('applyPlan')).toEqual([
+      { checkoutId: exampleCheckoutId('checkout-1'), planId: 'plan-1' },
+    ]);
 
     actor.stop();
   });
@@ -195,13 +218,13 @@ describe('restoreMachine', () => {
     expect(cutsAsked(parent).at(-1)).toEqual({
       type: 'cut',
       trigger: 'restore',
-      checkoutId: 'checkout-1',
+      checkoutId: exampleCheckoutId('checkout-1'),
       leaseIds: [],
       requestId: lastRequestId(parent),
       restoredFrom: 'rev-3',
     });
 
-    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: 'rev-6' });
+    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: revisionId('rev-6') });
 
     expect(actor.getSnapshot().matches('idle')).toBe(true);
     expect(actor.getSnapshot().context.restoredRevisionId).toBe('rev-6');
@@ -236,7 +259,7 @@ describe('restoreMachine', () => {
     const harness = start();
     const { actor, promises } = harness;
 
-    actor.send({ type: 'restore', revisionId: 'rev-3' });
+    actor.send({ type: 'restore', revisionId: revisionId('rev-3') });
     /* The pre-restore cut saved unsaved work, so even a dirty checkout loses nothing. */
     mintBefore(harness, 'revisionMinted');
     promises.settle('computePlan', { output: plan });
@@ -253,14 +276,14 @@ describe('restoreMachine', () => {
     const { actor, promises, emitted } = harness;
 
     await applyRestore(harness);
-    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: 'rev-6' });
+    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: revisionId('rev-6') });
     actor.send({ type: 'undo' });
     mintBefore(harness);
     promises.settle('computePlan', { output: { planId: 'plan-2', revisionId: 'rev-5', revisionNumber: 5 } });
     await flush();
-    promises.settle('applyPlan', { output: { revisionId: 'rev-5', treeId: 'tree-5' } });
+    promises.settle('applyPlan', { output: { revisionId: 'rev-5', treeId: exampleTreeId('tree-5') } });
     await flush();
-    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: 'rev-7' });
+    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: revisionId('rev-7') });
 
     expect(emitted.findLast((event) => event.type === 'toast.restored')).toEqual({
       type: 'toast.restored',
@@ -277,19 +300,19 @@ describe('restoreMachine', () => {
     const harness = start();
     const { actor, promises, parent, emitted } = harness;
 
-    actor.send({ type: 'undoMerge', revisionId: 'rev-merge', before: 'rev-12' });
+    actor.send({ type: 'undoMerge', revisionId: revisionId('rev-merge'), before: 'rev-12' });
     mintBefore(harness);
 
     expect(promises.inputsFor('computePlan')).toEqual([
-      { checkoutId: 'checkout-1', target: 'rev-12', expectHead: 'rev-merge' },
+      { checkoutId: exampleCheckoutId('checkout-1'), target: 'rev-12', expectHead: 'rev-merge' },
     ]);
     promises.settle('computePlan', { output: { planId: 'plan-m', revisionId: 'rev-12', revisionNumber: 12 } });
     await flush();
-    promises.settle('applyPlan', { output: { revisionId: 'rev-12', treeId: 'tree-12' } });
+    promises.settle('applyPlan', { output: { revisionId: 'rev-12', treeId: exampleTreeId('tree-12') } });
     await flush();
 
     expect(cutsAsked(parent).at(-1)).toMatchObject({ trigger: 'restore', restoredFrom: 'rev-12' });
-    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: 'rev-14' });
+    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: revisionId('rev-14') });
 
     expect(emitted.findLast((event) => event.type === 'toast.restored')).toEqual({
       type: 'toast.restored',
@@ -306,7 +329,7 @@ describe('restoreMachine', () => {
     const harness = start();
     const { actor, promises, emitted } = harness;
 
-    actor.send({ type: 'undoMerge', revisionId: 'rev-merge', before: 'rev-12' });
+    actor.send({ type: 'undoMerge', revisionId: revisionId('rev-merge'), before: 'rev-12' });
     /* Unsaved work since the merge is recorded first: it is the newer entry the plan refuses over. */
     mintBefore(harness, 'revisionMinted');
     promises.settle('computePlan', {
@@ -333,12 +356,12 @@ describe('restoreMachine', () => {
     expect(cutsAsked(parent)).toEqual([]);
 
     await applyRestore(harness);
-    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: 'rev-6' });
+    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: revisionId('rev-6') });
     actor.send({ type: 'undo' });
     mintBefore(harness);
 
     expect(promises.inputsFor('computePlan')[1]).toEqual({
-      checkoutId: 'checkout-1',
+      checkoutId: exampleCheckoutId('checkout-1'),
       target: 'rev-6',
       firstParent: true,
     });
@@ -350,15 +373,15 @@ describe('restoreMachine', () => {
     const harness = start();
     const { actor, promises, parent, emitted } = harness;
 
-    actor.send({ type: 'restore', revisionId: 'rev-3' });
+    actor.send({ type: 'restore', revisionId: revisionId('rev-3') });
     /* *Follow chat* re-roots while the restore is running; A6 keeps the restore on checkout-1. */
-    actor.send({ type: 'selectCheckout', checkoutId: 'checkout-b', branch: 'b' });
+    actor.send({ type: 'selectCheckout', checkoutId: exampleCheckoutId('checkout-b'), branch: 'b' });
     mintBefore(harness);
     promises.settle('computePlan', { output: plan });
     await flush();
-    promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: 'tree-3' } });
+    promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: exampleTreeId('tree-3') } });
     await flush();
-    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: 'rev-6' });
+    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: revisionId('rev-6') });
     const cutsBefore = cutsAsked(parent).length;
 
     actor.send({ type: 'undo' });
@@ -377,13 +400,13 @@ describe('restoreMachine', () => {
     const { actor, promises, parent, emitted } = harness;
 
     await applyRestore(harness);
-    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: 'rev-6' });
+    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: revisionId('rev-6') });
     /* A head re-announce on the same line keeps Undo. */
-    actor.send({ type: 'selectCheckout', checkoutId: 'checkout-1', branch: 'main' });
+    actor.send({ type: 'selectCheckout', checkoutId: exampleCheckoutId('checkout-1'), branch: 'main' });
     expect(actor.getSnapshot().context.restoredRevisionId).toBe('rev-6');
 
     /* A live *Switch* main → feature keeps the checkout id. */
-    actor.send({ type: 'selectCheckout', checkoutId: 'checkout-1', branch: 'feature' });
+    actor.send({ type: 'selectCheckout', checkoutId: exampleCheckoutId('checkout-1'), branch: 'feature' });
     const cutsBefore = cutsAsked(parent).length;
     actor.send({ type: 'undo' });
 
@@ -398,12 +421,12 @@ describe('restoreMachine', () => {
     const harness = start();
     const { actor, clock, promises } = harness;
 
-    actor.send({ type: 'restore', revisionId: 'rev-3' });
+    actor.send({ type: 'restore', revisionId: revisionId('rev-3') });
     const late = ours(harness);
     clock.advance(restoreCutMilliseconds);
     expect(actor.getSnapshot().matches('idle')).toBe(true);
 
-    actor.send({ type: 'restore', revisionId: 'rev-2' });
+    actor.send({ type: 'restore', revisionId: revisionId('rev-2') });
     expect(lastRequestId(harness.parent)).not.toBe(late.requestId);
     actor.send({ type: 'nothingToSave', ...late });
 
@@ -411,7 +434,9 @@ describe('restoreMachine', () => {
     expect(promises.inputsFor('computePlan')).toEqual([]);
 
     mintBefore(harness);
-    expect(promises.inputsFor('computePlan')).toEqual([{ checkoutId: 'checkout-1', target: 'rev-2' }]);
+    expect(promises.inputsFor('computePlan')).toEqual([
+      { checkoutId: exampleCheckoutId('checkout-1'), target: 'rev-2' },
+    ]);
 
     actor.stop();
   });
@@ -420,7 +445,7 @@ describe('restoreMachine', () => {
     const harness = start();
     const { actor, promises, emitted } = harness;
 
-    actor.send({ type: 'restore', revisionId: 'rev-3' });
+    actor.send({ type: 'restore', revisionId: revisionId('rev-3') });
     actor.send({ type: 'cutFailed', ...ours(harness), reason: 'An agent is working in this project’s files.' });
 
     expect(actor.getSnapshot().matches('idle')).toBe(true);
@@ -436,7 +461,7 @@ describe('restoreMachine', () => {
     const harness = start();
     const { actor, promises, emitted } = harness;
 
-    actor.send({ type: 'restore', revisionId: 'rev-3' });
+    actor.send({ type: 'restore', revisionId: revisionId('rev-3') });
     actor.send({ type: 'casLost', ...ours(harness) });
 
     expect(actor.getSnapshot().matches('idle')).toBe(true);
@@ -469,10 +494,15 @@ describe('restoreMachine', () => {
     const harness = start();
     const { actor } = harness;
 
-    actor.send({ type: 'restore', revisionId: 'rev-3' });
-    actor.send({ type: 'nothingToSave', checkoutId: 'checkout-1', trigger: 'save' });
-    actor.send({ type: 'nothingToSave', checkoutId: 'checkout-2', trigger: 'restore' });
-    actor.send({ type: 'nothingToSave', checkoutId: 'checkout-1', trigger: 'restore', requestId: 'restore-9' });
+    actor.send({ type: 'restore', revisionId: revisionId('rev-3') });
+    actor.send({ type: 'nothingToSave', checkoutId: exampleCheckoutId('checkout-1'), trigger: 'save' });
+    actor.send({ type: 'nothingToSave', checkoutId: exampleCheckoutId('checkout-2'), trigger: 'restore' });
+    actor.send({
+      type: 'nothingToSave',
+      checkoutId: exampleCheckoutId('checkout-1'),
+      trigger: 'restore',
+      requestId: 'restore-9',
+    });
 
     expect(actor.getSnapshot().matches('recording')).toBe(true);
 
@@ -483,7 +513,7 @@ describe('restoreMachine', () => {
     const harness = start();
     const { actor, promises, emitted } = harness;
 
-    actor.send({ type: 'restore', revisionId: 'rev-3' });
+    actor.send({ type: 'restore', revisionId: revisionId('rev-3') });
     mintBefore(harness);
     promises.settle('computePlan', { error: new Error('unknown revision') });
     await flush();
@@ -498,7 +528,7 @@ describe('restoreMachine', () => {
     const harness = start();
     const { actor, promises, emitted } = harness;
 
-    actor.send({ type: 'restore', revisionId: 'rev-3' });
+    actor.send({ type: 'restore', revisionId: revisionId('rev-3') });
     mintBefore(harness);
     promises.settle('computePlan', { output: plan });
     await flush();
@@ -515,22 +545,29 @@ describe('restoreMachine', () => {
     const harness = start();
     const { actor, promises, parent } = harness;
 
-    actor.send({ type: 'restore', revisionId: 'rev-3' });
-    actor.send({ type: 'selectCheckout', checkoutId: 'checkout-b' });
+    actor.send({ type: 'restore', revisionId: revisionId('rev-3') });
+    actor.send({ type: 'selectCheckout', checkoutId: exampleCheckoutId('checkout-b') });
     mintBefore(harness);
     promises.settle('computePlan', { output: plan });
     await flush();
-    promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: 'tree-3' } });
+    promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: exampleTreeId('tree-3') } });
     await flush();
 
-    expect(promises.inputsFor('computePlan')).toEqual([{ checkoutId: 'checkout-1', target: 'rev-3' }]);
-    expect(promises.inputsFor('applyPlan')).toEqual([{ checkoutId: 'checkout-1', planId: 'plan-1' }]);
-    expect(cutsAsked(parent)).toMatchObject([{ checkoutId: 'checkout-1' }, { checkoutId: 'checkout-1' }]);
+    expect(promises.inputsFor('computePlan')).toEqual([
+      { checkoutId: exampleCheckoutId('checkout-1'), target: 'rev-3' },
+    ]);
+    expect(promises.inputsFor('applyPlan')).toEqual([
+      { checkoutId: exampleCheckoutId('checkout-1'), planId: 'plan-1' },
+    ]);
+    expect(cutsAsked(parent)).toMatchObject([
+      { checkoutId: exampleCheckoutId('checkout-1') },
+      { checkoutId: exampleCheckoutId('checkout-1') },
+    ]);
 
-    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: 'rev-6' });
-    actor.send({ type: 'restore', revisionId: 'rev-2' });
+    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: revisionId('rev-6') });
+    actor.send({ type: 'restore', revisionId: revisionId('rev-2') });
 
-    expect(cutsAsked(parent).at(-1)).toMatchObject({ checkoutId: 'checkout-b' });
+    expect(cutsAsked(parent).at(-1)).toMatchObject({ checkoutId: exampleCheckoutId('checkout-b') });
 
     actor.stop();
   });
@@ -539,11 +576,17 @@ describe('restoreMachine', () => {
     const harness = start();
     const { actor, parent } = harness;
 
-    actor.send({ type: 'selectCheckout', checkoutId: 'checkout-b' });
-    actor.send({ type: 'restore', revisionId: 'rev-3' });
+    actor.send({ type: 'selectCheckout', checkoutId: exampleCheckoutId('checkout-b') });
+    actor.send({ type: 'restore', revisionId: revisionId('rev-3') });
 
     expect(cutsAsked(parent)).toEqual([
-      { type: 'cut', trigger: 'restore', checkoutId: 'checkout-b', leaseIds: [], requestId: lastRequestId(parent) },
+      {
+        type: 'cut',
+        trigger: 'restore',
+        checkoutId: exampleCheckoutId('checkout-b'),
+        leaseIds: [],
+        requestId: lastRequestId(parent),
+      },
     ]);
 
     actor.stop();
@@ -574,27 +617,46 @@ describe('restoreMachine', () => {
     const planInvoke = restoreMachine.getStateNodeById('restore.planning').invoke[0]?.id ?? '';
     const applyInvoke = restoreMachine.getStateNodeById('restore.applying').invoke[0]?.id ?? '';
     const publicEvents: readonly RestoreMachineEvent[] = [
-      { type: 'restore', revisionId: 'rev-3' },
+      { type: 'restore', revisionId: revisionId('rev-3') },
       { type: 'undo' },
       { type: 'undoOperation' },
       { type: 'lineMinted' },
-      { type: 'selectCheckout', checkoutId: 'checkout-b', branch: 'main' },
+      { type: 'selectCheckout', checkoutId: exampleCheckoutId('checkout-b'), branch: 'main' },
       /* The root's answers to this machine's own cuts (`restore-<n>`, RM-R1). */
       ...['restore-1', 'restore-2'].flatMap((requestId): RestoreMachineEvent[] => [
-        { type: 'revisionMinted', checkoutId: 'checkout-1', trigger: 'restore', requestId, revisionId: 'rev-6' },
-        { type: 'nothingToSave', checkoutId: 'checkout-1', trigger: 'restore', requestId },
-        { type: 'cutFailed', checkoutId: 'checkout-1', trigger: 'restore', requestId, reason: 'disk full' },
-        { type: 'casLost', checkoutId: 'checkout-1', trigger: 'restore', requestId },
+        {
+          type: 'revisionMinted',
+          checkoutId: exampleCheckoutId('checkout-1'),
+          trigger: 'restore',
+          requestId,
+          revisionId: revisionId('rev-6'),
+        },
+        { type: 'nothingToSave', checkoutId: exampleCheckoutId('checkout-1'), trigger: 'restore', requestId },
+        {
+          type: 'cutFailed',
+          checkoutId: exampleCheckoutId('checkout-1'),
+          trigger: 'restore',
+          requestId,
+          reason: 'disk full',
+        },
+        { type: 'casLost', checkoutId: exampleCheckoutId('checkout-1'), trigger: 'restore', requestId },
       ]),
     ];
     const options = {
-      input: { projectId: 'project-1', checkoutId: 'checkout-1', parentRef: undefined },
+      input: {
+        projectId: exampleProjectId('project-1'),
+        checkoutId: exampleCheckoutId('checkout-1'),
+        parentRef: undefined,
+      },
       /* Effect outcomes reach the states behind each invoke; they are not public. */
       events: [
         ...publicEvents,
         { type: `xstate.done.actor.${planInvoke}`, output: plan },
         { type: `xstate.error.actor.${planInvoke}`, error: new Error('unknown revision') },
-        { type: `xstate.done.actor.${applyInvoke}`, output: { revisionId: 'rev-3', treeId: 'tree-3', branch: 'main' } },
+        {
+          type: `xstate.done.actor.${applyInvoke}`,
+          output: { revisionId: 'rev-3', treeId: exampleTreeId('tree-3'), branch: 'main' },
+        },
       ],
       limit: 5000,
       serializeState: (snapshot: AnyMachineSnapshot) => JSON.stringify(snapshot.value),
@@ -619,11 +681,18 @@ describe('restoreMachine — Undo (D15)', () => {
           readUndoable: promises.actor('readUndoable'),
         },
       }),
-      { clock, input: { projectId: 'project-1', checkoutId: 'checkout-1', parentRef: parent.ref } },
+      {
+        clock,
+        input: {
+          projectId: exampleProjectId('project-1'),
+          checkoutId: exampleCheckoutId('checkout-1'),
+          parentRef: parent.ref,
+        },
+      },
     );
     const emitted = recordEmitted(actor);
     actor.start();
-    actor.send({ type: 'selectCheckout', checkoutId: 'checkout-1', branch: 'main' });
+    actor.send({ type: 'selectCheckout', checkoutId: exampleCheckoutId('checkout-1'), branch: 'main' });
     return { actor, promises, parent, emitted, clock };
   };
 
@@ -634,17 +703,19 @@ describe('restoreMachine — Undo (D15)', () => {
     actor.send({ type: 'undoOperation' });
     mintBefore(harness, 'revisionMinted');
 
-    expect(promises.inputsFor('computePlan')).toEqual([{ checkoutId: 'checkout-1', undo: true, skip: 'rev-5' }]);
+    expect(promises.inputsFor('computePlan')).toEqual([
+      { checkoutId: exampleCheckoutId('checkout-1'), undo: true, skip: 'rev-5' },
+    ]);
     promises.settle('computePlan', { output: { ...plan, revisionNumber: 4 } });
     await flush();
     expect(actor.getSnapshot().matches('applying')).toBe(true);
-    promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: 'tree-2' } });
+    promises.settle('applyPlan', { output: { revisionId: 'rev-3', treeId: exampleTreeId('tree-2') } });
     await flush();
 
     const cut = cutsAsked(parent).at(-1);
-    expect(cut).toMatchObject({ type: 'cut', trigger: 'restore', checkoutId: 'checkout-1' });
+    expect(cut).toMatchObject({ type: 'cut', trigger: 'restore', checkoutId: exampleCheckoutId('checkout-1') });
     expect(cut).not.toHaveProperty('restoredFrom');
-    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: 'rev-7' });
+    actor.send({ type: 'revisionMinted', ...ours(harness), revisionId: revisionId('rev-7') });
     await flush();
 
     expect(emitted.find((event) => event.type === 'toast.undone')).toEqual({ type: 'toast.undone', revisionNumber: 4 });

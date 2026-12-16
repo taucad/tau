@@ -257,7 +257,7 @@ export function Parameters({
             formData={deferredData}
             formContext={formContext}
             experimental_defaultFormStateBehavior={rjsfDefaultFormStateBehavior}
-            className='flex flex-1 scroll-shadows-y flex-col overflow-x-hidden px-0 py-0 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]'
+            className='flex flex-1 flex-col scroll-shadows-y overflow-x-hidden px-0 py-0 [--scroll-fade-end:transparent] [--scroll-fade-size:28px]'
             onChange={handleChange}
           />
         </>

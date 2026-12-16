@@ -41,6 +41,8 @@ vi.mock('@taucad/viewer/parameters/parameters-number-field', async (importOrigin
 
 // A static stand-in for a subscribable actor: the pane only selects from these.
 const staticRef = <T,>(snapshot: T) => ({ getSnapshot: () => snapshot, subscribe: () => ({ unsubscribe: vi.fn() }) });
+// A view's field clock with no field on screen: the pane shows no clock.
+const restingClock = staticRef({ value: 'stopped', context: { played: 0, speed: 1 } });
 
 const project = vi.hoisted(() => ({
   viewEntryPaths: new Map<string, string>(),
@@ -245,7 +247,14 @@ function renderPane({
   const manifest = { nodesById: Object.fromEntries(Object.entries(partNames).map(([id, name]) => [id, { id, name }])) };
   const modelInteractionRef = staticRef({ context: { unitsById: { [`file:${entryPath}`]: { manifest } } } });
   project.viewGraphics = new Map(
-    withViewer ? [['view-1', staticRef({ context: { kinematicsRef: kinematics, modelInteractionRef } })]] : [],
+    withViewer
+      ? [
+          [
+            'view-1',
+            staticRef({ context: { kinematicsRef: kinematics, modelInteractionRef, fieldClockRef: restingClock } }),
+          ],
+        ]
+      : [],
   );
   project.viewEntryPaths = new Map(withViewer ? [['view-1', entryPath]] : []);
   project.editorRef = editorRef(shared ? {} : { 'view-1': { entryPath } });
@@ -395,7 +404,11 @@ describe('MotionPanelBody', () => {
         [
           'view-2',
           staticRef({
-            context: { kinematicsRef: second, modelInteractionRef: staticRef({ context: { unitsById: {} } }) },
+            context: {
+              kinematicsRef: second,
+              modelInteractionRef: staticRef({ context: { unitsById: {} } }),
+              fieldClockRef: restingClock,
+            },
           }),
         ],
       ]);

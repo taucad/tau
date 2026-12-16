@@ -25,7 +25,8 @@ import type { AnyActorRef, AnyEventObject, EnqueueObject, SnapshotFrom } from 'x
 import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionGitOperation } from '#revision-port.js';
-import type { TurnAttemptKey, TurnCutOf } from '#turn.types.js';
+import type { LeasedAttemptKey, TurnCutOf } from '#turn.types.js';
+import type { CheckoutId, LeasedRunName, RevisionBranchName, RevisionId, TreeId } from '#revision-ids.types.js';
 
 /** What asked for a cut. @public */
 export type CheckoutCutTrigger = 'turn' | 'save' | 'idle' | 'hidden' | 'close' | 'merge' | 'restore' | 'switch';
@@ -84,9 +85,9 @@ export type CheckoutCutRequest = Readonly<{
   /** The attempt a turn's cut is minted for, and which of its two revisions it is (RM-R9). */
   turn?: TurnCutOf;
   /** Run ids of the leases on this checkout when the request was made. */
-  leaseIds: readonly string[];
+  leaseIds: readonly LeasedRunName[];
   /** The revision whose tree a restore applied, when this cut records that restore (D1). */
-  restoredFrom?: string;
+  restoredFrom?: RevisionId;
 }>;
 
 /**
@@ -101,13 +102,13 @@ export type CheckoutStatus = 'clean' | 'dirty' | 'minting' | 'waiting' | 'stale'
 
 /** Input accepted when creating the checkoutMachine actor. @public */
 export type CheckoutMachineInput = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   /** The branch this checkout tracks; `undefined` only when the store names none for it. */
-  branch?: string;
+  branch?: RevisionBranchName;
   /** Head revision recorded for the branch, rehydrated from records (I3). */
-  headRevisionId?: string;
+  headRevisionId?: RevisionId;
   /** Tree object id of that head — the left-hand side of the I5 gate. */
-  headTreeId?: string;
+  headTreeId?: TreeId;
   /**
    * Quiet window before an `idle` revision, in milliseconds.
    *
@@ -123,10 +124,10 @@ export type CheckoutMachineInput = Readonly<{
 
 /* The fields of {@link CheckoutMachineContext}, named by the interface below. */
 type CheckoutMachineContextFields = Readonly<{
-  checkoutId: string;
-  branch: string | undefined;
-  headRevisionId: string | undefined;
-  headTreeId: string | undefined;
+  checkoutId: CheckoutId;
+  branch: RevisionBranchName | undefined;
+  headRevisionId: RevisionId | undefined;
+  headTreeId: TreeId | undefined;
   /** Quiet window before an `idle` revision, in milliseconds. */
   idleWindow: number;
   /** Milliseconds between two looks at a Git operation the checkout waits on. */
@@ -201,9 +202,9 @@ export type CheckoutMachineEvent =
       trigger: CheckoutCutTrigger;
       /** Present when a turn asks: the attempt and which of its revisions this is. */
       turn?: TurnCutOf;
-      leaseIds: readonly string[];
+      leaseIds: readonly LeasedRunName[];
       /** The revision a restore applied, on the cut that records that restore (D1). */
-      restoredFrom?: string;
+      restoredFrom?: RevisionId;
     }>
   /** Withdraw a queued request; a running mint answers for itself (RM-R4). */
   | Readonly<{ type: 'cancelCut'; requestId: string }>
@@ -214,7 +215,7 @@ export type CheckoutMachineEvent =
 
 /** Who a cut answer is addressed to: an `idle` mint has no requester, so no id. */
 type Addressed = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   trigger: CheckoutCutTrigger;
   requestId?: string;
   turn?: TurnCutOf;
@@ -223,21 +224,21 @@ type Addressed = Readonly<{
 /** Facts checkoutMachine emits for observers and sends to its parent. @public */
 export type CheckoutMachineEmitted =
   /* `branch`: the branch the mint published on, so sync records only its own branch's head (RM-S3). */
-  | (Readonly<{ type: 'revisionMinted'; revisionId: string; branch: string | undefined }> & Addressed)
+  | (Readonly<{ type: 'revisionMinted'; revisionId: RevisionId; branch: RevisionBranchName | undefined }> & Addressed)
   /* `heldBy`: a trigger-only cut found a lease on this checkout after its capture and wrote nothing (RM-R16).
    * `waitFor`: a leaving cut found a Git operation in progress, and the page cannot wait for it to end. */
-  | (Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }> & Addressed)
+  | (Readonly<{ type: 'nothingToSave'; heldBy?: LeasedAttemptKey; waitFor?: RevisionGitOperation }> & Addressed)
   | (Readonly<{ type: 'cutFailed'; reason: string }> & Addressed)
   | (Readonly<{ type: 'casLost' }> & Addressed)
-  | Readonly<{ type: 'cutCancelled'; checkoutId: string; requestId: string; turn?: TurnCutOf }>
+  | Readonly<{ type: 'cutCancelled'; checkoutId: CheckoutId; requestId: string; turn?: TurnCutOf }>
   | Readonly<{
       type: 'checkoutStatusChanged';
-      checkoutId: string;
+      checkoutId: CheckoutId;
       status: CheckoutStatus;
       /** The branch the actor last read or minted on; the root takes it from here (RM-R5). */
-      branch: string | undefined;
-      headRevisionId?: string;
-      headTreeId?: string;
+      branch: RevisionBranchName | undefined;
+      headRevisionId?: RevisionId;
+      headTreeId?: TreeId;
       /** While `waiting`: the Git operation that holds the checkout. */
       waitFor?: RevisionGitOperation;
     }>;
@@ -251,7 +252,7 @@ export type CheckoutMachineEmitted =
  * @public
  */
 export type CheckoutCutActorInput = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   trigger: CheckoutCutTrigger;
   changedPaths?: readonly string[] | undefined;
   /** The write generation the cut takes: every change event up to it is in the cut. */
@@ -260,7 +261,7 @@ export type CheckoutCutActorInput = Readonly<{
 
 /** Input of the injected `captureTree` actor: hash the live tree without holding it (D4). @public */
 export type CheckoutCaptureTreeActorInput = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   changedPaths?: readonly string[] | undefined;
   /**
    * The write generation the comparison covers. A cut over the same one may
@@ -270,7 +271,7 @@ export type CheckoutCaptureTreeActorInput = Readonly<{
 }>;
 
 /** Output of the injected `captureTree` actor. @public */
-export type CheckoutCaptureTreeActorOutput = Readonly<{ treeId: string }>;
+export type CheckoutCaptureTreeActorOutput = Readonly<{ treeId: TreeId }>;
 
 /**
  * Output of the injected `cut` actor.
@@ -280,44 +281,56 @@ export type CheckoutCaptureTreeActorOutput = Readonly<{ treeId: string }>;
  *
  * @public
  */
-export type CheckoutCutActorOutput = Readonly<{
-  treeId: string;
-  cutId: string;
-  /**
-   * The host found nothing of this checkout's own to record: an unborn line
-   * whose files are only generated setup or the bytes its open is about to
-   * bring (E2E-D defect A). Minted, they would be a root the pull then merges
-   * as unrelated history.
-   */
-  nothingToSave?: boolean;
-  /**
-   * A Git operation another process left in progress in this checkout. The
-   * host checks before it captures anything, and the checkout waits instead
-   * of minting: a cut now would record conflict markers, or move the branch
-   * under the person's own merge.
-   */
-  waitFor?: RevisionGitOperation;
-}>;
+export type CheckoutCutActorOutput =
+  | Readonly<{
+      treeId: TreeId;
+      cutId: string;
+      /**
+       * The host found nothing of this checkout's own to record: an unborn line
+       * whose files are only generated setup or the bytes its open is about to
+       * bring (E2E-D defect A). Minted, they would be a root the pull then merges
+       * as unrelated history.
+       */
+      nothingToSave?: boolean;
+      waitFor?: undefined;
+    }>
+  | Readonly<{
+      /**
+       * A Git operation another process left in progress in this checkout. The
+       * host checks before it captures anything, and the checkout waits instead
+       * of minting: a cut now would record conflict markers, or move the branch
+       * under the person's own merge. Nothing was captured, so there is no tree.
+       */
+      waitFor: RevisionGitOperation;
+      treeId?: undefined;
+      cutId?: undefined;
+      nothingToSave?: undefined;
+    }>;
 
 /** Input of the injected `writeRevision` actor. @public */
 export type CheckoutWriteRevisionActorInput = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   cutId: string;
-  treeId: string;
+  treeId: TreeId;
   parents: readonly string[];
   trigger: CheckoutCutTrigger;
   /** The attempt a turn's cut is for; its provenance names it (RM-R9). */
   turn?: TurnCutOf;
-  leaseIds: readonly string[];
+  leaseIds: readonly LeasedRunName[];
   /** The revision a restore applied; only a `restore` cut that records one carries it (D1). */
-  restoredFrom?: string;
+  restoredFrom?: RevisionId;
 }>;
+
+/** Output of the injected `writeRevision` actor; `held`: a trigger-only cut found a lease after its capture and wrote nothing (RM-R16). @public */
+export type CheckoutWriteRevisionActorOutput =
+  | Readonly<{ status: 'written'; revisionId: RevisionId }>
+  | Readonly<{ status: 'held'; heldBy: LeasedAttemptKey }>;
 
 /** Input of the injected `casHead` actor: publish the branch head expected-old (I7). @public */
 export type CheckoutCasHeadActorInput = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   /** The branch the mint is for; the effect refuses when the checkout's branch on disk is another (RM-R6). */
-  branch: string | undefined;
+  branch: RevisionBranchName | undefined;
   expectedHead: string | undefined;
   head: string;
 }>;
@@ -326,13 +339,13 @@ export type CheckoutCasHeadActorInput = Readonly<{
 export type CheckoutCasHeadActorOutput = Readonly<{ status: 'updated' | 'conflicted'; head: string | undefined }>;
 
 /** Input of the injected `fence` actor: the lock this checkout mints under. @public */
-export type CheckoutFenceActorInput = Readonly<{ checkoutId: string }>;
+export type CheckoutFenceActorInput = Readonly<{ checkoutId: CheckoutId }>;
 
 /** Output of the injected `readHead` actor: the three facts the actor owns (RM-R5). @public */
 export type CheckoutHead = Readonly<{
-  revisionId: string | undefined;
-  treeId: string | undefined;
-  branch: string | undefined;
+  revisionId: RevisionId | undefined;
+  treeId: TreeId | undefined;
+  branch: RevisionBranchName | undefined;
   /** A Git operation in progress in the checkout, which a `waiting` checkout reads to know when to go on. */
   waitFor?: RevisionGitOperation;
 }>;
@@ -390,10 +403,16 @@ type MintingContext = Readonly<{
   pending: CheckoutCutRequest;
   /** Opaque handle to the cut the host is holding for `writeRevision`, and its tree. */
   cutId?: string;
-  cutTreeId?: string;
-  revisionId?: string;
+  cutTreeId?: TreeId;
+  revisionId?: RevisionId;
   exit?: MintExit;
 }>;
+
+/** A mint whose cut the host holds: the cut and its tree are known (MC-R26). */
+type WritingContext = MintingContext & Readonly<{ cutId: string; cutTreeId: TreeId }>;
+
+/** A mint that wrote its revision and now publishes it: the revision it names is known too. */
+type PublishingContext = WritingContext & Readonly<{ revisionId: RevisionId }>;
 
 const describeFailure = (error: unknown): string =>
   error instanceof Error ? error.message : typeof error === 'string' ? error : 'The cut failed.';
@@ -401,8 +420,8 @@ const describeFailure = (error: unknown): string =>
 type CheckoutEnqueue = EnqueueObject<CheckoutMachineEvent, CheckoutMachineEmitted>;
 
 type Answer =
-  | Readonly<{ type: 'revisionMinted'; revisionId: string; branch: string | undefined }>
-  | Readonly<{ type: 'nothingToSave'; heldBy?: TurnAttemptKey; waitFor?: RevisionGitOperation }>
+  | Readonly<{ type: 'revisionMinted'; revisionId: RevisionId; branch: RevisionBranchName | undefined }>
+  | Readonly<{ type: 'nothingToSave'; heldBy?: LeasedAttemptKey; waitFor?: RevisionGitOperation }>
   | Readonly<{ type: 'cutFailed'; reason: string }>
   | Readonly<{ type: 'casLost' }>;
 
@@ -646,7 +665,11 @@ const afterMint = (context: CheckoutMachineContext, wrote: boolean): MintExit =>
 const moved = (context: CheckoutMachineContext) => ({ moveGeneration: context.moveGeneration + 1 });
 
 /* The comparison's capture (D4, I6): only the paths written since the last cut, or all of them when unknown. */
-const captureInput = ({ context }: Readonly<{ context: CheckoutMachineContext }>): CheckoutCaptureTreeActorInput => ({
+const captureInput = ({
+  context,
+}: Readonly<{
+  context: CheckoutMachineContext;
+}>): CheckoutCaptureTreeActorInput => ({
   checkoutId: context.checkoutId,
   changedPaths: context.changedPaths,
   generation: context.writeGeneration,
@@ -658,7 +681,10 @@ type MintPatch = Partial<Omit<CheckoutMachineContext, 'reason'>> & Readonly<{ re
 const leave = (
   exit: MintExit,
   patch: MintPatch = {},
-): Readonly<{ target: 'done'; context: MintPatch & Readonly<{ exit: MintExit }> }> => ({
+): Readonly<{
+  target: 'done';
+  context: MintPatch & Readonly<{ exit: MintExit }>;
+}> => ({
   target: 'done',
   context: { ...patch, exit },
 });
@@ -680,8 +706,8 @@ const checkoutMachineDefinition = setup({
       states: {
         acquiring: { schemas: { context: types<MintingContext>() } },
         cutting: { schemas: { context: types<MintingContext>() } },
-        writing: { schemas: { context: types<MintingContext>() } },
-        publishing: { schemas: { context: types<MintingContext>() } },
+        writing: { schemas: { context: types<WritingContext>() } },
+        publishing: { schemas: { context: types<PublishingContext>() } },
         done: { schemas: { context: types<MintingContext>() } },
       },
     },
@@ -697,10 +723,7 @@ const checkoutMachineDefinition = setup({
       },
     }),
     /* `held`: a trigger-only cut found a lease on this checkout after its capture, and wrote nothing (RM-R16). */
-    writeRevision: createAsyncLogic<
-      Readonly<{ status: 'written'; revisionId: string }> | Readonly<{ status: 'held'; heldBy: TurnAttemptKey }>,
-      CheckoutWriteRevisionActorInput
-    >({
+    writeRevision: createAsyncLogic<CheckoutWriteRevisionActorOutput, CheckoutWriteRevisionActorInput>({
       run: async () => {
         throw new Error('checkoutMachine: the writeRevision actor was not provided.');
       },
@@ -736,7 +759,7 @@ const checkoutMachineDefinition = setup({
   },
   guards: {
     /* I5: a revision is minted only when the cut's tree differs from the head's. */
-    treeUnchanged: (context: CheckoutMachineContext, treeId: string) => treeId === context.headTreeId,
+    treeUnchanged: (context: CheckoutMachineContext, treeId: TreeId) => treeId === context.headTreeId,
     hasQueuedCut: (context: CheckoutMachineContext) => context.queued.length > 0,
   },
 }).createMachine({
@@ -1044,8 +1067,8 @@ const checkoutMachineDefinition = setup({
             src: 'writeRevision',
             input: ({ context }) => ({
               checkoutId: context.checkoutId,
-              cutId: context.cutId ?? '',
-              treeId: context.cutTreeId ?? '',
+              cutId: context.cutId,
+              treeId: context.cutTreeId,
               parents: context.headRevisionId === undefined ? [] : [context.headRevisionId],
               trigger: context.pending.trigger,
               ...(context.pending.turn === undefined ? {} : { turn: context.pending.turn }),
@@ -1085,7 +1108,7 @@ const checkoutMachineDefinition = setup({
               checkoutId: context.checkoutId,
               branch: context.branch,
               expectedHead: context.headRevisionId,
-              head: context.revisionId ?? '',
+              head: context.revisionId,
             }),
             onDone: ({ context, event }, enq) => {
               if (event.output.status === 'conflicted') {
@@ -1095,7 +1118,7 @@ const checkoutMachineDefinition = setup({
               }
               announce(context, enq, {
                 request: context.pending,
-                answer: { type: 'revisionMinted', revisionId: context.revisionId ?? '', branch: context.branch },
+                answer: { type: 'revisionMinted', revisionId: context.revisionId, branch: context.branch },
               });
               const published = { headRevisionId: context.revisionId, headTreeId: context.cutTreeId };
               /* D11 as amended: a mint is not paced; pushes are, by the sync machine's debounce. */

@@ -9,6 +9,9 @@ import { toast } from '@taucad/ui/components/sonner';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 import { consumeBranchControl, getBranchControlRequest } from '@taucad/revisions-ui/lib/revision-pane-requests';
 import { zipDownloadCeiling } from '@taucad/ui-core/utils/zip-download.utils';
+import { revisionId } from '@taucad/revisions/algorithms';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 let registeredItems: CommandPaletteItem[] = [];
 let isTauDebugEnabled = false;
@@ -212,12 +215,17 @@ describe('ProjectCommandPaletteItems', () => {
      while nothing has landed after it — so the palette never sends an undo the machine would refuse. */
   it('offers Undo restore only where the restore machine holds an undo target and nothing landed after it', async () => {
     revisionStatusHarness.rows = [
-      revisionRow({ revisionId: 'rev-3', revisionNumber: 3, capture: 'restore', restoredFrom: 'rev-1' }),
-      revisionRow({ revisionId: 'rev-2', revisionNumber: 2 }),
-      revisionRow({ revisionId: 'rev-1', revisionNumber: 1 }),
+      revisionRow({
+        revisionId: revisionId('rev-3'),
+        revisionNumber: 3,
+        capture: 'restore',
+        restoredFrom: revisionId('rev-1'),
+      }),
+      revisionRow({ revisionId: revisionId('rev-2'), revisionNumber: 2 }),
+      revisionRow({ revisionId: revisionId('rev-1'), revisionNumber: 1 }),
     ];
     /* A reload, or a restore another device made: the head is a restore row, but the machine holds no undo target. */
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-3' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-3') };
     const { rerender } = render(<ProjectCommandPaletteItems paletteId='focused-project' />, { wrapper });
     await waitFor(() => {
       expect(registeredItems.find((item) => item.id === 'undo-restore')).toBeDefined();
@@ -277,7 +285,7 @@ describe('ProjectCommandPaletteItems', () => {
 
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      headRevisionId: 'rev-2',
+      headRevisionId: revisionId('rev-2'),
       restore: { ...revisionStatusHarness.status.restore, canUndo: true },
     };
     rerender(<ProjectCommandPaletteItems paletteId='focused-project' />);
@@ -345,10 +353,16 @@ describe('ProjectCommandPaletteItems', () => {
   it('offers Create version…, Switch branch and New branch… for the entry the files are at', () => {
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      headRevisionId: 'rev-4',
+      headRevisionId: revisionId('rev-4'),
       branches: [
         ...revisionStatusHarness.status.branches,
-        { name: 'enclosure-v2', head: 'rev-4', checkoutId: 'co-2', checkoutRoot: '/checkouts/co-2', leaseChatIds: [] },
+        {
+          name: revisionBranchName('enclosure-v2'),
+          head: 'rev-4',
+          checkoutId: testCheckoutId('co-2'),
+          checkoutRoot: '/checkouts/co-2',
+          leaseChatIds: [],
+        },
       ],
     };
     render(<ProjectCommandPaletteItems paletteId='focused-project' />, { wrapper });
@@ -374,11 +388,11 @@ describe('ProjectCommandPaletteItems', () => {
   it('offers no Switch branch when the only other line holds a conflict', () => {
     revisionStatusHarness.status = {
       ...revisionStatusHarness.status,
-      headRevisionId: 'rev-4',
+      headRevisionId: revisionId('rev-4'),
       branches: [
         ...revisionStatusHarness.status.branches,
         {
-          name: 'conflicts/main/device-b',
+          name: revisionBranchName('conflicts/main/device-b'),
           head: 'rev-c',
           checkoutId: undefined,
           checkoutRoot: undefined,
@@ -387,7 +401,7 @@ describe('ProjectCommandPaletteItems', () => {
       ],
       conflicts: [
         {
-          revisionId: 'rev-c',
+          revisionId: revisionId('rev-c'),
           branch: 'conflicts/main/device-b',
           into: 'main',
           foreign: true,
@@ -406,7 +420,7 @@ describe('ProjectCommandPaletteItems', () => {
 
   it('offers no branch or version verb before anything is saved, or to a viewer', () => {
     revisionStatusHarness.role = 'read';
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-4' };
+    revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-4') };
     render(<ProjectCommandPaletteItems paletteId='focused-project' />, { wrapper });
 
     expect(registeredItems.find((item) => item.id === 'create-version')?.visible).toBe(false);
@@ -466,7 +480,10 @@ describe('ProjectCommandPaletteItems', () => {
     expect(registeredItems.find((item) => item.id === 'change-backup')?.visible).toBe(false);
     expect(registeredItems.find((item) => item.id === 'disconnect-remote')?.visible).toBe(false);
 
-    revisionStatusHarness.status = { ...revisionStatusHarness.status, line: { kind: 'branch', name: 'main' } };
+    revisionStatusHarness.status = {
+      ...revisionStatusHarness.status,
+      line: { kind: 'branch', name: revisionBranchName('main') },
+    };
     rerender(<ProjectCommandPaletteItems paletteId='focused-project' />);
     expect(registeredItems.find((item) => item.id === 'change-backup')?.visible).toBe(true);
   });

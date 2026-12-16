@@ -28,6 +28,15 @@ import type { TurnAdmissionTiming, TurnPlacementAdapter } from '#turn-placement.
 import type { TurnAttemptKey } from '#turn.types.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { fileHeavyTimeout } from '#test/native-git-harness.js';
+import {
+  exampleChatId,
+  exampleCheckoutId,
+  exampleLegacyRunId,
+  exampleProjectId,
+  exampleRunId,
+  exampleTurnId,
+} from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const roots: string[] = [];
 const stops: Array<() => Promise<void>> = [];
@@ -40,15 +49,21 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(async (root) => rm(root, { recursive: true, force: true })));
 });
 
-const key: TurnAttemptKey = { chatId: 'chat-1', turnId: 'turn-1', runId: 'run-1', attempt: 1 };
+const key: TurnAttemptKey = {
+  chatId: exampleChatId('chat-1'),
+  turnId: exampleTurnId('turn-1'),
+  runId: exampleRunId('run-1'),
+  attempt: 1,
+};
 
 type Project = Readonly<{
   filesystem: RevisionFileSystem;
   port: RevisionPort;
   /** Start a root over the same store, as a host (re)start does, and one placement session over it. */
-  open: (
-    options?: Readonly<{ deviceId?: () => string | undefined; revisionPort?: RevisionPort }>,
-  ) => Readonly<{ revisions: ProjectRevisions; placement: TurnPlacementAdapter<RevisionFileSystem> }>;
+  open: (options?: Readonly<{ deviceId?: () => string | undefined; revisionPort?: RevisionPort }>) => Readonly<{
+    revisions: ProjectRevisions;
+    placement: TurnPlacementAdapter<RevisionFileSystem>;
+  }>;
 }>;
 
 const createProject = async (withAuthority = false): Promise<Project> => {
@@ -97,7 +112,7 @@ const createProject = async (withAuthority = false): Promise<Project> => {
   };
   const port = createIsomorphicGitRevisionPort({
     filesystem,
-    checkouts: { projectId: 'project-1', root: linkedFilesystem },
+    checkouts: { projectId: exampleProjectId('project-1'), root: linkedFilesystem },
   });
   await port.init({ author: { name: 'Tau', email: 'noreply@tau.new' } });
   return {
@@ -112,7 +127,7 @@ const createProject = async (withAuthority = false): Promise<Project> => {
       const revisions = createProjectRevisionsActor({
         identity: testIdentity,
         port: options.revisionPort ?? port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         ...(deviceId === undefined ? {} : { deviceId }),
         filesystem: async (checkout: Checkout) =>
           checkout.kind === 'live' ? filesystem : linkedFilesystem(checkout.id),
@@ -619,6 +634,22 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     await expect(project.filesystem.readdir('.tau/runs').catch(() => [])).resolves.toEqual([]);
   });
 
+  it('should refuse a named checkout that is not a checkout id, and read a recorded one as none (ID3)', async () => {
+    const project = await createProject();
+    const { placement } = project.open();
+
+    await expect(placement.admit({ requestId: 'admit:run-1:1', key, checkoutId: '../outside' })).resolves.toMatchObject(
+      {
+        status: 'refused',
+        code: 'CHECKOUT_UNKNOWN',
+      },
+    );
+    await writeChatRecord(project.filesystem, '../outside');
+    const recorded = await placement.admit({ requestId: 'admit:run-1:2', key });
+    expect(recorded).not.toMatchObject({ code: 'CHECKOUT_UNKNOWN' });
+    expect(recorded).toMatchObject({ placement: { checkoutId: 'live' } });
+  });
+
   it('should refuse retryably a checkout id no local branch derives while the project syncs with a remote', async () => {
     const project = await createProject();
     await writeChatRecord(project.filesystem, 'missing-checkout');
@@ -681,7 +712,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     expect(await firstSettlement(placement)).toMatchObject({ row: { type: 'turn.finalized', branch: 'feature' } });
     const featureHead = await project.port.readRef('feature');
     const [result] = await project.port.log({ heads: [revisionId(featureHead ?? '')] });
-    expect(result?.provenance).toMatchObject({ runId: 'run-1', turnCut: 'result' });
+    expect(result?.provenance).toMatchObject({ runId: exampleRunId('run-1'), turnCut: 'result' });
     expect(await project.port.readRef('main')).toBe(base);
     await expect(project.filesystem.readFile('main.ts', 'utf8')).resolves.toBe('export const size = 1;\n');
   });
@@ -696,7 +727,10 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
 
     const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
 
-    expect(answer).toMatchObject({ status: 'applied', placement: { checkoutId: 'live', mode: 'direct' } });
+    expect(answer).toMatchObject({
+      status: 'applied',
+      placement: { checkoutId: exampleCheckoutId('live'), mode: 'direct' },
+    });
     expect(revisions.actor.getSnapshot().context.checkouts.map((checkout) => checkout.kind)).toEqual(['live']);
   });
 
@@ -709,7 +743,10 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
 
     const answer = await placement.admit({ requestId: 'admit:run-1:1', key });
 
-    expect(answer).toMatchObject({ status: 'applied', placement: { checkoutId: 'live', mode: 'direct' } });
+    expect(answer).toMatchObject({
+      status: 'applied',
+      placement: { checkoutId: exampleCheckoutId('live'), mode: 'direct' },
+    });
   });
 
   /* XD4: a checkout this device removed is never opened again for a chat that still names it; the refusal is final. */
@@ -722,8 +759,10 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const checkoutsOf = () => revisions.actor.getSnapshot().context.checkouts;
     await waitFor(revisions.actor, (snapshot) => snapshot.context.registrySettled);
     revisions.actor.send({ type: 'addCheckout', requestId: 'open-feature', branch: 'feature', from: '' });
-    await waitFor(revisions.actor, () => checkoutsOf().some((checkout) => checkout.branch === 'feature'));
-    const opened = checkoutsOf().find((checkout) => checkout.branch === 'feature')!.id;
+    await waitFor(revisions.actor, () =>
+      checkoutsOf().some((checkout) => checkout.branch === revisionBranchName('feature')),
+    );
+    const opened = checkoutsOf().find((checkout) => checkout.branch === revisionBranchName('feature'))!.id;
     revisions.actor.send({ type: 'removeCheckout', requestId: 'close-feature', id: opened });
     await waitFor(revisions.actor, () => !checkoutsOf().some((checkout) => checkout.id === opened));
     await writeChatRecord(project.filesystem, opened);
@@ -779,7 +818,12 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       ),
     );
     const { placement } = project.open();
-    const second: TurnAttemptKey = { chatId: 'chat-2', turnId: 'turn-2', runId: 'run-2', attempt: 1 };
+    const second: TurnAttemptKey = {
+      chatId: exampleChatId('chat-2'),
+      turnId: exampleTurnId('turn-2'),
+      runId: exampleRunId('run-2'),
+      attempt: 1,
+    };
 
     const answers = await Promise.all([
       placement.admit({ requestId: 'admit:run-1:1', key }),
@@ -854,7 +898,9 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     });
 
     expect(await local.admit({ requestId: 'admit:run-1:1', key })).toMatchObject({ code: 'CHECKOUT_UNKNOWN' });
-    expect(await synced.admit({ requestId: 'admit:run-2:1', key: { ...key, runId: 'run-2' } })).toMatchObject({
+    expect(
+      await synced.admit({ requestId: 'admit:run-2:1', key: { ...key, runId: exampleRunId('run-2') } }),
+    ).toMatchObject({
       code: 'BRANCH_UNAVAILABLE',
     });
   });
@@ -1019,7 +1065,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const revisions = createProjectRevisionsActor({
       identity: testIdentity,
       port: project.port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => project.filesystem,
     });
     revisions.actor.start();
@@ -1035,7 +1081,11 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       },
     });
 
-    const answer = await placement.admit({ requestId: 'admit:run-1:1', key, checkoutId: 'checkout-gone' });
+    const answer = await placement.admit({
+      requestId: 'admit:run-1:1',
+      key,
+      checkoutId: exampleCheckoutId('checkout-gone'),
+    });
 
     expect(answer).toMatchObject({ requestId: 'admit:run-1:1', status: 'refused', code: 'CHECKOUT_UNKNOWN' });
     expect(await revisions.turns.leases()).toEqual([]);
@@ -1054,7 +1104,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     await admitted.placement.tools.writeFile('main.ts', 'export const size = 3;\n');
     await placement.complete({ requestId: 'complete:run-1:1', key, cut: true });
     const settled = await firstSettlement(placement);
-    const held = await placement.reconcile({ requestId: 'reconcile:chat-1:1', chatId: 'chat-1' });
+    const held = await placement.reconcile({ requestId: 'reconcile:chat-1:1', chatId: exampleChatId('chat-1') });
 
     const acknowledged = await placement.acknowledge({ requestId: 'acknowledge:run-1:1', key });
 
@@ -1082,12 +1132,12 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     }
     await placement.complete({ requestId: 'complete:run-1:1', key, cut: false });
     await firstSettlement(placement);
-    const other = '.tau/runs/run-other.json';
+    const other = `.tau/runs/${exampleRunId('run-other')}.json`;
     await project.filesystem.writeFile(other, '{}\n');
     const read = project.filesystem.readFile.bind(project.filesystem);
     /* The other run's acknowledge deletes its record after the listing named it and before it is read. */
     vi.spyOn(project.filesystem, 'readFile').mockImplementation((async (path: string, ...rest: unknown[]) => {
-      if (path.endsWith('run-other.json')) {
+      if (path.endsWith(`${exampleRunId('run-other')}.json`)) {
         await project.filesystem.unlink(other);
       }
       return (read as (...parameters: unknown[]) => Promise<unknown>)(path, ...rest);
@@ -1321,7 +1371,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const answer = await placement.admit({
       requestId: 'admit:run-1:1',
       key,
-      checkoutId: 'checkout-gone',
+      checkoutId: exampleCheckoutId('checkout-gone'),
     });
 
     expect(answer).toMatchObject({ status: 'refused' });
@@ -1347,7 +1397,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     expect(completed).toMatchObject({ status: 'refused', code: 'LEASE_HELD_ELSEWHERE' });
     expect(acknowledged).toMatchObject({ status: 'refused', code: 'LEASE_HELD_ELSEWHERE' });
     expect(readmitted).toMatchObject({ status: 'refused', code: 'TURN_ALREADY_LEASED' });
-    expect(b.revisions.actor.getSnapshot().context.turnRefs['run-1/1']).toBeUndefined();
+    expect(b.revisions.actor.getSnapshot().context.turnRefs[`${exampleRunId('run-1')}/1`]).toBeUndefined();
     /* No result: only the base A pre-minted from the new project's files. */
     expect(await turnCuts(project.port, key)).toEqual(['base']);
     /* A's attempt is untouched: its tools write, and A settles and retires it. */
@@ -1417,22 +1467,27 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const project = await createProject();
     const a = project.open();
     await waitFor(a.revisions.actor, (snapshot) => snapshot.context.registrySettled);
-    const checkoutId = a.revisions.actor.getSnapshot().context.liveCheckoutId ?? '';
+    const checkoutId = a.revisions.actor.getSnapshot().context.liveCheckoutId ?? exampleCheckoutId('live');
     await project.filesystem.mkdir('.tau/runs', { recursive: true });
     await project.filesystem.writeFile(
-      '.tau/runs/run-legacy.json',
+      `.tau/runs/${exampleRunId('run-legacy')}.json`,
       JSON.stringify({
-        runId: 'run-legacy',
-        turnId: 'turn-legacy',
-        chatId: 'chat-1',
+        runId: exampleRunId('run-legacy'),
+        turnId: exampleTurnId('turn-legacy'),
+        chatId: exampleChatId('chat-1'),
         checkoutId,
         authorityEpoch: 'e',
         startedAt: 1,
       }),
     );
-    const legacy = { chatId: 'chat-1', turnId: 'turn-legacy', runId: 'run-legacy', attempt: 0 };
+    const legacy = {
+      chatId: exampleChatId('chat-1'),
+      turnId: exampleTurnId('turn-legacy'),
+      runId: exampleRunId('run-legacy'),
+      attempt: 0,
+    };
 
-    expect(await a.placement.reconcile({ requestId: 'reconcile:1', chatId: 'chat-1' })).toMatchObject({
+    expect(await a.placement.reconcile({ requestId: 'reconcile:1', chatId: exampleChatId('chat-1') })).toMatchObject({
       held: [{ key: legacy, checkoutId }],
     });
     expect(await a.placement.acknowledge({ requestId: 'acknowledge:run-legacy:0', key: legacy })).toMatchObject({
@@ -1451,6 +1506,95 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     expect(await minted).toBe('save:1');
   });
 
+  /* Before R6 a run was admitted under the `req_` prefix: a lease such a crashed run left is reconciled, settled and
+   * acknowledged like any other, and frees its checkout (branded ids ID3, program rule). */
+  it('should reconcile and retire a lease naming its run as an earlier build did, and free its checkout', async () => {
+    const project = await createProject();
+    const a = project.open();
+    await waitFor(a.revisions.actor, (snapshot) => snapshot.context.registrySettled);
+    const checkoutId = a.revisions.actor.getSnapshot().context.liveCheckoutId ?? exampleCheckoutId('live');
+    const runId = exampleLegacyRunId('req_dEqkkdxpPXcHoK4NPXuTK');
+    await project.filesystem.mkdir('.tau/runs', { recursive: true });
+    await project.filesystem.writeFile(
+      `.tau/runs/${runId}.json`,
+      JSON.stringify({
+        runId,
+        turnId: exampleTurnId('turn-legacy'),
+        chatId: exampleChatId('chat-1'),
+        checkoutId,
+        attempt: 1,
+        startedAt: 1,
+      }),
+    );
+    const legacy = { chatId: exampleChatId('chat-1'), turnId: exampleTurnId('turn-legacy'), runId, attempt: 1 };
+
+    expect(await a.placement.reconcile({ requestId: 'reconcile:1', chatId: exampleChatId('chat-1') })).toMatchObject({
+      held: [{ key: legacy, checkoutId }],
+    });
+    expect(await a.placement.acknowledge({ requestId: 'acknowledge:legacy:1', key: legacy })).toMatchObject({
+      status: 'applied',
+    });
+    expect(await a.revisions.turns.leases()).toEqual([]);
+  });
+
+  /* A lease a crashed run left before chat ids had a format (ID2c) names its chat as that build did: it still holds its
+   * checkout, and no other chat's reconcile, placement or save fails over it (program rule, I7). */
+  it('should hold a checkout under a lease naming its chat as an earlier build did, and still place other turns', async () => {
+    const project = await createProject();
+    const a = project.open();
+    await waitFor(a.revisions.actor, (snapshot) => snapshot.context.registrySettled);
+    const checkoutId = a.revisions.actor.getSnapshot().context.liveCheckoutId ?? exampleCheckoutId('live');
+    await project.filesystem.mkdir('.tau/runs', { recursive: true });
+    await project.filesystem.writeFile(
+      `.tau/runs/${exampleRunId('run-legacy')}.json`,
+      JSON.stringify({
+        runId: exampleRunId('run-legacy'),
+        turnId: 'turn-legacy',
+        chatId: 'my chat@1',
+        checkoutId,
+        startedAt: 1,
+      }),
+    );
+    const legacy = {
+      chatId: 'my chat@1',
+      turnId: 'turn-legacy',
+      runId: exampleRunId('run-legacy'),
+      attempt: 0,
+    };
+
+    expect(await a.placement.reconcile({ requestId: 'reconcile:1' })).toMatchObject({
+      status: 'applied',
+      held: [{ key: legacy, checkoutId }],
+    });
+    expect(
+      await a.placement.reconcile({
+        requestId: 'reconcile:2',
+        chatId: exampleChatId('chat-1'),
+      }),
+    ).toMatchObject({
+      status: 'applied',
+      held: [],
+    });
+    await project.filesystem.writeFile('main.ts', 'export const edited = true;\n');
+    const answered = new Promise<string>((resolve) => {
+      a.revisions.actor.on('revisionMinted', (event) => {
+        resolve(event.requestId ?? '');
+      });
+      a.revisions.actor.on('nothingToSave', (event) => {
+        resolve(`nothingToSave ${JSON.stringify(event.heldBy)}`);
+      });
+    });
+    a.revisions.actor.send({
+      type: 'cut',
+      requestId: 'save:1',
+      trigger: 'save',
+      checkoutId,
+      leaseIds: [],
+    });
+    expect(await answered).toBe(`nothingToSave ${JSON.stringify(legacy)}`);
+    expect(await a.placement.admit({ requestId: 'admit:run-1:1', key })).toMatchObject({ status: 'applied' });
+  });
+
   /* TS-Q5: a record written before W5 whose run has no row settles as the run's current attempt. */
   it('should settle a record written before W5 as the run current attempt', async () => {
     const project = await createProject();
@@ -1460,11 +1604,11 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const head = await project.port.readHead();
     await project.filesystem.mkdir('.tau/runs', { recursive: true });
     await project.filesystem.writeFile(
-      '.tau/runs/run-1.json',
+      `.tau/runs/${exampleRunId('run-1')}.json`,
       JSON.stringify({
-        runId: 'run-1',
-        turnId: 'turn-1',
-        chatId: 'chat-1',
+        runId: exampleRunId('run-1'),
+        turnId: exampleTurnId('turn-1'),
+        chatId: exampleChatId('chat-1'),
         checkoutId,
         baseRevisionId: head?.head,
         startedAt: 1,
@@ -1493,7 +1637,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const revisions = createProjectRevisionsActor({
       identity: testIdentity,
       port: project.port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => project.filesystem,
     });
     revisions.actor.start();
@@ -1511,7 +1655,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     expect(await revisions.turns.leases()).toEqual([]);
     const head = await project.port.readHead();
     const [base] = await project.port.log({ heads: [revisionId(head?.head ?? '')] });
-    expect(base?.provenance).toMatchObject({ runId: 'run-1', turnCut: 'base' });
+    expect(base?.provenance).toMatchObject({ runId: exampleRunId('run-1'), turnCut: 'base' });
     expect(answer).toMatchObject({
       status: 'refused',
       code: 'CHECKOUT_UNKNOWN',
@@ -1530,7 +1674,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const revisions = createProjectRevisionsActor({
       identity: testIdentity,
       port: project.port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => project.filesystem,
     });
     revisions.actor.start();
@@ -1597,7 +1741,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const revisions = createProjectRevisionsActor({
       identity: testIdentity,
       port: project.port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => slow,
     });
     revisions.actor.start();
@@ -1653,7 +1797,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
         const value: unknown = Reflect.get(target, property, target);
         if (property === 'writeFile') {
           return async (path: string, ...rest: unknown[]): Promise<unknown> => {
-            if (path.endsWith('run-1.json')) {
+            if (path.endsWith(`${exampleRunId('run-1')}.json`)) {
               writing.resolve();
               await gate.promise;
             }
@@ -1666,7 +1810,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const revisions = createProjectRevisionsActor({
       identity: testIdentity,
       port: project.port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: () => slow,
     });
     revisions.actor.start();
@@ -1677,7 +1821,9 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
     const placement = createTurnPlacementPort({ revisions, openTools: ({ filesystem: view }) => view });
     const marks = async (): Promise<readonly string[]> => {
       const { held = [] } = await navigator.locks.query();
-      return held.map((lock) => lock.name ?? '').filter((name) => name.startsWith('tau:revisions-root:project-1:'));
+      return held
+        .map((lock) => lock.name ?? '')
+        .filter((name) => name.startsWith(`tau:revisions-root:${exampleProjectId('project-1')}:`));
     };
 
     const admitting = placement.admit({ requestId: 'admit:run-1:1', key });
@@ -1715,7 +1861,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       const revisions = createProjectRevisionsActor({
         identity: testIdentity,
         port: gated,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: () => project.filesystem,
       });
       revisions.actor.start();
@@ -1734,7 +1880,7 @@ describe('createTurnPlacementPort (TS-S3)', { timeout: fileHeavyTimeout(5000) },
       gating = true;
       const completing = placement.complete({ requestId: 'complete:run-1:1', key, cut: true });
       await waitFor(revisions.actor, (snapshot) => {
-        const turn = snapshot.context.turnRefs['run-1/1'];
+        const turn = snapshot.context.turnRefs[`${exampleRunId('run-1')}/1`];
         return turn?.getSnapshot().matches('capturing') === true;
       });
       if (end === 'fence') {

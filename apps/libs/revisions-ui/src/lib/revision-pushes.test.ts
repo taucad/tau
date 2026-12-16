@@ -9,6 +9,7 @@ import { waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
+import { revisionId } from '@taucad/revisions/algorithms';
 import { createRevisionPushStore } from '#lib/revision-pushes.js';
 
 /* The store's key (`prj_1`) is the project's route key; the read names the cloud project the route's copy holds (D8). */
@@ -78,7 +79,7 @@ describe('the push store', () => {
     );
     holdRevisionGraph(
       'prj_1',
-      [...parents].map(([revisionId, of]) => ({ revisionId, parents: of })),
+      [...parents].map(([id, of]) => ({ revisionId: revisionId(id), parents: of.map((parent) => revisionId(parent)) })),
     );
     refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: 'user-a', token: undefined });
     await waitFor(() => {

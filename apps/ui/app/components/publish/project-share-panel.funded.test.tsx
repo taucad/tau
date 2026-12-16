@@ -16,6 +16,9 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { entitlementDeadlines } from '#cloud/commercial-features.funded.js';
 import { askDeadlineMilliseconds } from '#lib/ask-deadline.js';
 import { ProjectSharePanel } from '#components/publish/project-share-panel.js';
+import { revisionId } from '@taucad/revisions/algorithms';
+import { testProjectId } from '#services/revision-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 const idlePublish: Record<string, unknown> = {
   phase: 'idle',
@@ -42,9 +45,9 @@ vi.mock('#hooks/use-settings-dialog.js', () => ({ useSettingsDialog: () => ({ op
 vi.mock('#hooks/use-cookie.js', () => ({ useCookie: () => [undefined, vi.fn()] }));
 vi.mock('#hooks/use-revision-status.js', () => ({
   useRevisionStatus: (): Partial<RevisionStatusProjection> => ({
-    projectId: 'p',
-    headRevisionId: 'rev_1',
-    line: { kind: 'branch', name: 'main' },
+    projectId: testProjectId('p'),
+    headRevisionId: revisionId('rev_1'),
+    line: { kind: 'branch', name: revisionBranchName('main') },
     publish: (harness.publish ?? idlePublish) as RevisionStatusProjection['publish'],
   }),
   useRevisionCommands: () => ({

@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { KernelIssue } from '@taucad/runtime';
@@ -11,6 +12,11 @@ const exportModelInputSchema = rpcSchemasRegistry[rpcName.exportModel].inputSche
 describe('handleExportModel', () => {
   it('should reject input missing toolCallId via Zod schema validation', () => {
     const result = exportModelInputSchema.safeParse({ targetFile: 'main.ts', to: 'glb' });
+    expect(result.success).toBe(false);
+  });
+
+  it('should reject an empty toolCallId, which no tool call id parses', () => {
+    const result = exportModelInputSchema.safeParse({ toolCallId: '', targetFile: 'main.ts', to: 'glb' });
     expect(result.success).toBe(false);
   });
 
@@ -33,7 +39,10 @@ describe('handleExportModel', () => {
     const fileSystem = mock<RpcFileSystem>();
     fileSystem.writeBinaryFile.mockResolvedValue(undefined);
 
-    await handleExportModel({ toolCallId: 'tc-1', targetFile: 'src/pen.ts', to: 'stl' }, { graphics, fileSystem });
+    await handleExportModel(
+      { toolCallId: toolCallIdSchema.parse('tc-1'), targetFile: 'src/pen.ts', to: 'stl' },
+      { graphics, fileSystem },
+    );
 
     expect(graphics.exportModel).toHaveBeenCalledWith({ targetFile: 'src/pen.ts', to: 'stl' }, undefined);
   });
@@ -50,7 +59,7 @@ describe('handleExportModel', () => {
 
     await handleExportModel(
       {
-        toolCallId: 'tc-1',
+        toolCallId: toolCallIdSchema.parse('tc-1'),
         targetFile: 'src/pen.ts',
         to: 'gcode.3mf',
         options: { preset: 'fine', walls: 3 },
@@ -75,7 +84,12 @@ describe('handleExportModel', () => {
     fileSystem.writeBinaryFile.mockResolvedValue(undefined);
 
     await handleExportModel(
-      { toolCallId: 'tc-1', targetFile: 'main.ts', to: 'glb', content: { includeTopology: true } },
+      {
+        toolCallId: toolCallIdSchema.parse('tc-1'),
+        targetFile: 'main.ts',
+        to: 'glb',
+        content: { includeTopology: true },
+      },
       { graphics, fileSystem },
     );
 
@@ -103,7 +117,7 @@ describe('handleExportModel', () => {
     fileSystem.writeBinaryFile.mockResolvedValue(undefined);
 
     const result = await handleExportModel(
-      { toolCallId: 'tc-42', targetFile: 'src/pen with spaces.ts', to: 'stl' },
+      { toolCallId: toolCallIdSchema.parse('tc-42'), targetFile: 'src/pen with spaces.ts', to: 'stl' },
       { graphics, fileSystem },
     );
 
@@ -147,7 +161,7 @@ describe('handleExportModel', () => {
     fileSystem.writeBinaryFile.mockResolvedValue(undefined);
 
     const result = await handleExportModel(
-      { toolCallId: 'call_1', targetFile: 'models/card-holder.ts', to: 'stl' },
+      { toolCallId: toolCallIdSchema.parse('call_1'), targetFile: 'models/card-holder.ts', to: 'stl' },
       { graphics, fileSystem },
     );
 
@@ -177,11 +191,23 @@ describe('handleExportModel', () => {
     fileSystem.writeBinaryFile.mockResolvedValue(undefined);
 
     const body = await handleExportModel(
-      { toolCallId: 'call_1', targetFile: 'main.scad', to: '3mf', parameters: { part: 'body' }, name: 'body' },
+      {
+        toolCallId: toolCallIdSchema.parse('call_1'),
+        targetFile: 'main.scad',
+        to: '3mf',
+        parameters: { part: 'body' },
+        name: 'body',
+      },
       { graphics, fileSystem },
     );
     const roof = await handleExportModel(
-      { toolCallId: 'call_2', targetFile: 'main.scad', to: '3mf', parameters: { part: 'roof' }, name: 'roof' },
+      {
+        toolCallId: toolCallIdSchema.parse('call_2'),
+        targetFile: 'main.scad',
+        to: '3mf',
+        parameters: { part: 'roof' },
+        name: 'roof',
+      },
       { graphics, fileSystem },
     );
 
@@ -214,7 +240,7 @@ describe('handleExportModel', () => {
     fileSystem.writeBinaryFile.mockResolvedValue(undefined);
 
     const result = await handleExportModel(
-      { toolCallId: 'call_1', targetFile: 'main.scad', to: 'obj', name: 'roof' },
+      { toolCallId: toolCallIdSchema.parse('call_1'), targetFile: 'main.scad', to: 'obj', name: 'roof' },
       { graphics, fileSystem },
     );
 
@@ -240,7 +266,12 @@ describe('handleExportModel', () => {
     ['more than 64 characters', 'r'.repeat(65)],
   ])('should refuse a name with %s', (_case, name) => {
     expect(
-      exportModelInputSchema.safeParse({ toolCallId: 'tc-1', targetFile: 'main.ts', to: 'stl', name }).success,
+      exportModelInputSchema.safeParse({
+        toolCallId: toolCallIdSchema.parse('tc-1'),
+        targetFile: 'main.ts',
+        to: 'stl',
+        name,
+      }).success,
     ).toBe(false);
   });
 
@@ -258,7 +289,7 @@ describe('handleExportModel', () => {
     fileSystem.writeBinaryFile.mockResolvedValue(undefined);
 
     const result = await handleExportModel(
-      { toolCallId: 'call_2', targetFile: 'main.ts', to: 'bom' },
+      { toolCallId: toolCallIdSchema.parse('call_2'), targetFile: 'main.ts', to: 'bom' },
       { graphics, fileSystem },
     );
 
@@ -285,7 +316,7 @@ describe('handleExportModel', () => {
     });
 
     const result = await handleExportModel(
-      { toolCallId: 'call_3', targetFile: 'main.ts', to: 'stl' },
+      { toolCallId: toolCallIdSchema.parse('call_3'), targetFile: 'main.ts', to: 'stl' },
       { graphics, fileSystem },
     );
 
@@ -309,7 +340,7 @@ describe('handleExportModel', () => {
     fileSystem.writeBinaryFile.mockResolvedValue(undefined);
 
     const result = await handleExportModel(
-      { toolCallId: 'call_4', targetFile: 'main.ts', to: 'gltf' },
+      { toolCallId: toolCallIdSchema.parse('call_4'), targetFile: 'main.ts', to: 'gltf' },
       { graphics, fileSystem },
     );
 
@@ -329,7 +360,7 @@ describe('handleExportModel', () => {
     fileSystem.writeBinaryFile.mockResolvedValue(undefined);
 
     const result = await handleExportModel(
-      { toolCallId: 'tc-1', targetFile: 'main.ts', to: 'glb' },
+      { toolCallId: toolCallIdSchema.parse('tc-1'), targetFile: 'main.ts', to: 'glb' },
       { graphics, fileSystem },
     );
 
@@ -354,7 +385,7 @@ describe('handleExportModel', () => {
     fileSystem.writeBinaryFile.mockResolvedValue(undefined);
 
     const result = await handleExportModel(
-      { toolCallId: 'tc-1', targetFile: 'main.ts', to: 'gcode.3mf' },
+      { toolCallId: toolCallIdSchema.parse('tc-1'), targetFile: 'main.ts', to: 'gcode.3mf' },
       { graphics, fileSystem },
     );
 
@@ -377,7 +408,7 @@ describe('handleExportModel', () => {
     fileSystem.writeBinaryFile.mockRejectedValue(new Error('disk full'));
 
     const result = await handleExportModel(
-      { toolCallId: 'tc-1', targetFile: 'main.ts', to: 'stl' },
+      { toolCallId: toolCallIdSchema.parse('tc-1'), targetFile: 'main.ts', to: 'stl' },
       { graphics, fileSystem },
     );
 
@@ -398,7 +429,7 @@ describe('handleExportModel', () => {
     const fileSystem = mock<RpcFileSystem>();
 
     const result = await handleExportModel(
-      { toolCallId: 'tc-1', targetFile: 'main.ts', to: 'glb' },
+      { toolCallId: toolCallIdSchema.parse('tc-1'), targetFile: 'main.ts', to: 'glb' },
       { graphics, fileSystem },
     );
 
@@ -422,7 +453,11 @@ describe('handleExportModel', () => {
     const fileSystem = mock<RpcFileSystem>();
 
     await expect(
-      handleExportModel({ toolCallId: 'tc-1', targetFile: 'main.ts', to: 'stl' }, { graphics, fileSystem }, context),
+      handleExportModel(
+        { toolCallId: toolCallIdSchema.parse('tc-1'), targetFile: 'main.ts', to: 'stl' },
+        { graphics, fileSystem },
+        context,
+      ),
     ).rejects.toThrow('export stopped');
     expect(fileSystem.writeBinaryFile).not.toHaveBeenCalled();
   });

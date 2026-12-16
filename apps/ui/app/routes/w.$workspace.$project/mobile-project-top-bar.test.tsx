@@ -25,6 +25,10 @@ import { publishRecordIssue } from '#workbench-records/record-issues.js';
 import type { RecordIssue } from '#workbench-records/record-issues.js';
 import { selectRevisionFacts } from '#routes/w.$workspace.$project/revision-vocabulary.js';
 import type { RevisionWhere } from '#routes/w.$workspace.$project/revision-vocabulary.js';
+import { revisionId } from '@taucad/revisions/algorithms';
+import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { testChatId } from '#services/agent-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 let focusedChatId: string | undefined = 'chat-1';
 let panelState: { mobileActiveTab?: string } = {};
@@ -98,12 +102,12 @@ const wrapper = ({ children }: { readonly children: ReactNode }): React.JSX.Elem
 
 const status = (over: Partial<RevisionStatusProjection> = {}): RevisionStatusProjection => ({
   ...revisionStatusHarness.status,
-  headRevisionId: 'rev-12',
+  headRevisionId: revisionId('rev-12'),
   ...over,
 });
 const onMain: RevisionWhere = { branch: 'main', head: 12, isDirty: false };
 const conflict: RevisionStatusProjection['conflicts'][number] = {
-  revisionId: 'rev-13',
+  revisionId: revisionId('rev-13'),
   branch: 'main',
   into: 'main',
   foreign: false,
@@ -127,13 +131,19 @@ const onBranch = (): void => {
   chats = [{ id: 'chat-1', name: 'Initial design', checkoutId: 'co-2' }];
   revisionStatusHarness.status = status({
     branches: [
-      { name: 'main', head: undefined, checkoutId: 'live', checkoutRoot: '/projects/p', leaseChatIds: [] },
       {
-        name: 'planetary-carrier',
+        name: revisionBranchName('main'),
         head: undefined,
-        checkoutId: 'co-2',
+        checkoutId: testCheckoutId('live'),
+        checkoutRoot: '/projects/p',
+        leaseChatIds: [],
+      },
+      {
+        name: revisionBranchName('planetary-carrier'),
+        head: undefined,
+        checkoutId: testCheckoutId('co-2'),
         checkoutRoot: '/checkouts/co-2',
-        leaseChatIds: ['chat-1'],
+        leaseChatIds: [testChatId('chat-1')],
       },
     ],
   });
@@ -162,7 +172,7 @@ beforeEach(() => {
   /* At Rev 12 on main: the resting state the canvas frames start from. */
   revisionStatusHarness.rows = [
     {
-      revisionId: 'rev-12',
+      revisionId: revisionId('rev-12'),
       revisionNumber: 12,
       changeId: 'change-rev-12',
       who: { kind: 'recorded', identity: { kind: 'user', id: 'You' } },
@@ -174,7 +184,7 @@ beforeEach(() => {
       tags: [],
     },
   ];
-  revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: 'rev-12' };
+  revisionStatusHarness.status = { ...revisionStatusHarness.status, headRevisionId: revisionId('rev-12') };
   openPanel.mockClear();
   focusedChatId = 'chat-1';
   panelState = {};
@@ -418,7 +428,9 @@ describe('MobileProjectTopBar', () => {
     {
       name: 'a non-default branch',
       setup: () => {
-        revisionStatusHarness.status = status({ line: { kind: 'branch', name: 'planetary-carrier' } });
+        revisionStatusHarness.status = status({
+          line: { kind: 'branch', name: revisionBranchName('planetary-carrier') },
+        });
       },
       words: 'on planetary-carrier',
     },

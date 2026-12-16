@@ -1,21 +1,28 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
-import type { RevisionGraph, RevisionLogRequest, RevisionRow, RevisionStatusProjection } from '@taucad/revisions';
+import { revisionBranchName } from '@taucad/revisions';
+import type { RevisionGraph, RevisionRow, RevisionStatusProjection } from '@taucad/revisions';
 import { createRevisionHistoryHooks, revisionPageSize } from '#hooks/use-revisions.js';
 import type { RevisionAuthorship, RevisionHistoryServices, RevisionSettlementStore } from '#hooks/use-revisions.js';
-import type { RevisionClient } from '#types/revision-client.types.js';
+import type { RevisionClient, RevisionClientLogRequest } from '#types/revision-client.types.js';
 import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import { revisionId } from '@taucad/revisions/algorithms';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 
 const cloudProject = generateProjectId();
 
-const row = (over: Partial<RevisionRow> & Pick<RevisionRow, 'revisionId'>): RevisionRow => ({
+type RowSeed = Partial<Omit<RevisionRow, 'revisionId' | 'parent'>> & { revisionId: string; parent?: string };
+
+/** A row from its seed: the seed's revision ids are parsed, as a host's would be. */
+const row = ({ revisionId: id, parent, ...over }: RowSeed): RevisionRow => ({
   revisionNumber: undefined,
-  changeId: `change-${over.revisionId}`,
+  changeId: `change-${id}`,
   who: { kind: 'recorded', identity: { kind: 'user', id: 'usr_ada' } },
   source: 'user',
   createdAt: 1_788_220_800_000,
@@ -24,6 +31,8 @@ const row = (over: Partial<RevisionRow> & Pick<RevisionRow, 'revisionId'>): Revi
   turnId: undefined,
   tags: [],
   ...over,
+  revisionId: revisionId(id),
+  ...(parent === undefined ? {} : { parent: revisionId(parent) }),
 });
 
 /** A numbered first-parent line, newest first: `rev-<count>` down to `rev-1`. */
@@ -39,17 +48,17 @@ const state = {
   status: undefined as RevisionStatusProjection | undefined,
   rows: [] as readonly RevisionRow[],
   graph: undefined as RevisionGraph | undefined,
-  logRequests: [] as RevisionLogRequest[],
+  logRequests: [] as RevisionClientLogRequest[],
   settlements: [] as Array<{ turnId: string; revisionId: string; changedPaths: readonly string[] }>,
 };
 /* The cloud project the route's copy holds; the route key above is 'p'. */
 const cloud: { projectId: ProjectId | undefined } = { projectId: cloudProject };
 
 const emptyStatus: RevisionStatusProjection = {
-  projectId: 'p',
-  checkoutId: 'live',
+  projectId: cloudProject,
+  checkoutId: checkoutIdSchema.parse('live'),
   checkoutRoot: '/projects/p',
-  line: { kind: 'branch', name: 'main' },
+  line: { kind: 'branch', name: revisionBranchName('main') },
   registrySettled: true,
   projectDirty: false,
   dirty: false,
@@ -86,9 +95,9 @@ const emptyStatus: RevisionStatusProjection = {
 };
 
 const branchAt = (name: string, head: string | undefined): RevisionStatusProjection['branches'][number] => ({
-  name,
+  name: revisionBranchName(name),
   head,
-  checkoutId: name,
+  checkoutId: checkoutIdSchema.parse(name),
   checkoutRoot: `/projects/${name}`,
   leaseChatIds: [],
 });
@@ -98,13 +107,13 @@ const statusOn = (
   over: Partial<RevisionStatusProjection> = {},
 ): RevisionStatusProjection => ({
   ...emptyStatus,
-  headRevisionId: head,
+  headRevisionId: head === undefined ? undefined : revisionId(head),
   branches: [branchAt('main', head)],
   ...over,
 });
 
 const client = mock<RevisionClient>({
-  log: async (request?: RevisionLogRequest): Promise<readonly RevisionRow[]> => {
+  log: async (request?: RevisionClientLogRequest): Promise<readonly RevisionRow[]> => {
     state.logRequests.push(request ?? {});
     if (request?.from !== undefined) {
       return state.rows.filter((entry) => entry.revisionId === request.from);
@@ -206,7 +215,13 @@ describe('createRevisionHistoryHooks', () => {
 
   it('should number the selected branch, label each card through the injected authorship and hold the rows read', async () => {
     state.rows = [
-      row({ revisionId: 'rev-2', revisionNumber: 2, parent: 'rev-1', source: 'agent', turnId: 'u2' }),
+      row({
+        revisionId: 'rev-2',
+        revisionNumber: 2,
+        parent: 'rev-1',
+        source: 'agent',
+        turnId: turnIdSchema.parse('u2'),
+      }),
       ...line(1),
     ];
     state.status = statusOn('rev-2');
@@ -357,7 +372,7 @@ describe('createRevisionHistoryHooks', () => {
 
   it('should read both sides of a file through the client', async () => {
     state.status = statusOn('rev-1');
-    const { result } = renderHook(() => hooks.useRevisionFileComparison('rev-1', 'main.ts'), { wrapper });
+    const { result } = renderHook(() => hooks.useRevisionFileComparison(revisionId('rev-1'), 'main.ts'), { wrapper });
 
     await waitFor(() => {
       expect(result.current.isLoaded).toBe(true);

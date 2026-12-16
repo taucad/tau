@@ -4,6 +4,7 @@ import type { MetricsService } from '@taucad/api-observability/metrics';
 import { RouteCache } from '#routing/route-cache.js';
 import { defaultRoute, frozenRouteRecheckMilliseconds, routeCacheTtlMilliseconds } from '#routing/route.js';
 import type { RepositoryRoute } from '#routing/route.js';
+import { testProjectId } from '#testing/project-id.fixture.js';
 
 /** A route table in a `Map`, counting its reads, with a clock the test moves. */
 const harness = (
@@ -63,21 +64,21 @@ describe('the per-Machine route cache (DW1, Q12)', () => {
 
   it('sees a freeze written behind its back within the TTL, and not before it reads again', async () => {
     const { cache, routes, reads, advance, now } = harness();
-    expect(await cache.lookup('proj_a')).toStrictEqual(defaultRoute);
+    expect(await cache.lookup(testProjectId('proj_a'))).toStrictEqual(defaultRoute);
     expect(reads()).toBe(1);
 
-    routes.set('proj_a', {
+    routes.set(testProjectId('proj_a'), {
       store: 'r2',
       frozenAt: new Date(now()),
       frozenUntil: new Date(now() + 20_000),
       migrationId: 'mig_a',
     });
     advance(routeCacheTtlMilliseconds - 1);
-    expect(await cache.lookup('proj_a')).toStrictEqual(defaultRoute);
+    expect(await cache.lookup(testProjectId('proj_a'))).toStrictEqual(defaultRoute);
     expect(reads()).toBe(1);
 
     advance(1);
-    expect(await cache.lookup('proj_a')).toMatchObject({
+    expect(await cache.lookup(testProjectId('proj_a'))).toMatchObject({
       migrationId: 'mig_a',
     });
     expect(reads()).toBe(2);
@@ -85,51 +86,51 @@ describe('the per-Machine route cache (DW1, Q12)', () => {
 
   it('re-reads a frozen route every 100 ms, so a thaw releases held requests promptly', async () => {
     const { cache, routes, reads, advance, now } = harness();
-    routes.set('proj_a', {
+    routes.set(testProjectId('proj_a'), {
       store: 'r2',
       frozenAt: new Date(now()),
       frozenUntil: new Date(now() + 20_000),
       migrationId: 'mig_a',
     });
-    await cache.lookup('proj_a');
-    routes.delete('proj_a');
+    await cache.lookup(testProjectId('proj_a'));
+    routes.delete(testProjectId('proj_a'));
 
     advance(frozenRouteRecheckMilliseconds - 1);
-    expect(await cache.lookup('proj_a')).toMatchObject({
+    expect(await cache.lookup(testProjectId('proj_a'))).toMatchObject({
       migrationId: 'mig_a',
     });
     advance(1);
-    expect(await cache.lookup('proj_a')).toStrictEqual(defaultRoute);
+    expect(await cache.lookup(testProjectId('proj_a'))).toStrictEqual(defaultRoute);
     expect(reads()).toBe(2);
   });
 
   it('shares one read between concurrent lookups of the same repository', async () => {
     const { cache, reads } = harness();
-    await Promise.all(Array.from({ length: 10 }, async () => cache.lookup('proj_a')));
+    await Promise.all(Array.from({ length: 10 }, async () => cache.lookup(testProjectId('proj_a'))));
     expect(reads()).toBe(1);
   });
 
   it('reads past the cache when asked for the authoritative route, and keeps what it read', async () => {
     const { cache, routes, reads, now } = harness();
-    await cache.lookup('proj_a');
-    routes.set('proj_a', {
+    await cache.lookup(testProjectId('proj_a'));
+    routes.set(testProjectId('proj_a'), {
       store: 'r2',
       frozenAt: new Date(now()),
       frozenUntil: new Date(now() + 20_000),
       migrationId: 'm',
     });
 
-    expect(await cache.lookupAuthoritative('proj_a')).toMatchObject({
+    expect(await cache.lookupAuthoritative(testProjectId('proj_a'))).toMatchObject({
       migrationId: 'm',
     });
-    expect(await cache.lookup('proj_a')).toMatchObject({ migrationId: 'm' });
+    expect(await cache.lookup(testProjectId('proj_a'))).toMatchObject({ migrationId: 'm' });
     expect(reads()).toBe(2);
   });
 
   it('records the lookup cost by source, never by repository (OB5 tau.git.route.lookup.duration)', async () => {
     const { cache, metrics } = harness();
-    await cache.lookup('proj_a');
-    await cache.lookup('proj_a');
+    await cache.lookup(testProjectId('proj_a'));
+    await cache.lookup(testProjectId('proj_a'));
 
     const recorded = vi.mocked(metrics.gitRouteLookupDuration.record).mock.calls.map(([, attributes]) => attributes);
     expect(recorded).toStrictEqual([{ 'tau.git.route.source': 'database' }, { 'tau.git.route.source': 'cache' }]);
@@ -145,8 +146,8 @@ describe('the per-Machine route cache (DW1, Q12)', () => {
         return defaultRoute;
       },
     });
-    await expect(cache.lookup('proj_a')).rejects.toThrow('database down');
+    await expect(cache.lookup(testProjectId('proj_a'))).rejects.toThrow('database down');
     fail = false;
-    expect(await cache.lookup('proj_a')).toStrictEqual(defaultRoute);
+    expect(await cache.lookup(testProjectId('proj_a'))).toStrictEqual(defaultRoute);
   });
 });

@@ -22,6 +22,7 @@
  * records ({@link RevisionPushRecords}). Each is read when it is used.
  */
 
+import type { TurnId } from '@taucad/project-core/chat-history-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -38,10 +39,14 @@ import type { RevisionFileComparison } from '@taucad/revisions/algorithms';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { entryTitleOf } from '#lib/revision-entry-title.js';
 import type { RevisionClient } from '#types/revision-client.types.js';
+import type { RevisionId } from '@taucad/project-core/revision-id';
+import type { TreeId } from '@taucad/project-core/checkout-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import { treeIdSchema } from '@taucad/project-core/checkout-id';
 
 /** One revision, as every card and history row reads it. @public */
 export type RevisionCard = {
-  readonly revisionId: string;
+  readonly revisionId: RevisionId;
   /**
    * First-parent ordinal on the selected branch.
    *
@@ -57,9 +62,9 @@ export type RevisionCard = {
   /** The signed-in account made it, whether or not the row shows a who line (Q2). */
   readonly isYours?: true;
   /** Object id of the tree it carries; absent on a remote settlement's card. */
-  readonly treeId?: string;
+  readonly treeId?: TreeId;
   /** The turn this revision recorded, when a turn did. */
-  readonly turnId: string | undefined;
+  readonly turnId: TurnId | undefined;
   readonly conflicted: boolean;
   readonly tags?: readonly string[];
   /** The versions naming it with their project-wide numbers, lowest first (B6); absent on an entry no version names. */
@@ -72,13 +77,13 @@ export type RevisionCard = {
    * The revision a restore brought back (D1): present only on the row a restore
    * minted, which is how History names a *Restored* row (A9).
    */
-  readonly restoredFrom?: string;
+  readonly restoredFrom?: RevisionId;
   /** A turn's base cut, the person's own edits saved before the agent started (A5): it reads and folds as an autosave. */
   readonly turnCut?: RevisionRow['turnCut'];
   /** The revision this one follows, its first parent by id; absent on a branch's first revision. */
-  readonly parent?: string;
+  readonly parent?: RevisionId;
   /** A merge's other parents, the sides it brought in, by id; absent on an ordinary revision. */
-  readonly otherParents?: readonly string[];
+  readonly otherParents?: readonly RevisionId[];
   /** An automatic entry that changed only Tau's own setup files (A4): one compact line in History. */
   readonly isSetup?: true;
   /** How this entry reads as the Start version, V1, when it is one (A6). */
@@ -105,7 +110,7 @@ export type RevisionsView = {
    */
   readonly byTurnId: ReadonlyMap<string, RevisionCard>;
   /** The revision the selected checkout reflects — the one that reads "Current". */
-  readonly headRevisionId: string | undefined;
+  readonly headRevisionId: RevisionId | undefined;
   /** The line the checkout is on; `unknown` until the projection arrives (D3). */
   readonly line: RevisionLine;
   /** The checkout has been written to since its head (A19). */
@@ -187,7 +192,7 @@ export type RevisionAuthorship = Readonly<{
 }>;
 
 /** A commit and the parents it names, as a held row gives them. @public */
-export type HeldRevision = Readonly<{ revisionId: string; parents: readonly string[] }>;
+export type HeldRevision = Readonly<{ revisionId: RevisionId; parents: readonly RevisionId[] }>;
 
 /**
  * Tau Cloud's push records, which name the account that backed each entry up (A3).
@@ -426,14 +431,14 @@ export type RevisionHistoryHooks = Readonly<{
   /** The cards, plus each restore target among them they do not hold (B4). */
   useWithRestoreTargets: (cards: readonly RevisionCard[]) => readonly RevisionCard[];
   /** The revision one chat turn saved, found by the revision its settlement names. */
-  useTurnRevision: (turnId: string) => RevisionCard | undefined;
+  useTurnRevision: (turnId: TurnId) => RevisionCard | undefined;
   /** Which paths one revision changed, against its own first parent. */
   useRevisionChanges: (card: RevisionCard | undefined) => readonly RevisionDiffEntry[];
   /** Paths that differ between a revision and the selected live checkout. */
   useRevisionChangesSince: (card: RevisionCard | undefined) => RevisionChangesSince;
   /** One file's text on both sides of a revision, for *Compare* (S38, A27). */
   useRevisionFileComparison: (
-    revisionId: string | undefined,
+    revisionId: RevisionId | undefined,
     path: string | undefined,
     against?: 'checkout',
   ) => RevisionFileComparisonView;
@@ -551,13 +556,22 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
                 return [];
               }
               return Object.values(projection.ledger.runs).flatMap((run) =>
-                run.settlements.flatMap(({ event }): FinalizedRevision[] =>
-                  event.type === 'turn.finalized' && event.revisionId !== undefined
+                run.settlements.flatMap(({ event }): FinalizedRevision[] => {
+                  /* A stored settlement whose revision id does not parse sets aside that row only (ID3). */
+                  const revision =
+                    event.type === 'turn.finalized' && event.revisionId !== undefined
+                      ? revisionIdSchema.safeParse(event.revisionId).data
+                      : undefined;
+                  const tree =
+                    event.type === 'turn.finalized' && event.treeId !== undefined
+                      ? treeIdSchema.safeParse(event.treeId).data
+                      : undefined;
+                  return event.type === 'turn.finalized' && revision !== undefined
                     ? [
                         {
                           branch: event.branch,
                           card: {
-                            revisionId: event.revisionId,
+                            revisionId: revision,
                             n: undefined,
                             createdAt: 0,
                             summary: '',
@@ -567,12 +581,12 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
                             tags: [],
                             capture: 'turn',
                             changedPaths: event.changedPaths,
-                            ...(event.treeId === undefined ? {} : { treeId: event.treeId }),
+                            ...(tree === undefined ? {} : { treeId: tree }),
                           },
                         },
                       ]
-                    : [],
-                ),
+                    : [];
+                }),
               );
             }),
       [projectId, store, version],
@@ -933,7 +947,7 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
    */
   function useWithRestoreTargets(cards: readonly RevisionCard[]): readonly RevisionCard[] {
     const missing = useMemo(() => {
-      const held = new Set(cards.map((card) => card.revisionId));
+      const held = new Set<string>(cards.map((card) => card.revisionId));
       return [...new Set(cards.flatMap((card) => (card.restoredFrom === undefined ? [] : [card.restoredFrom])))].filter(
         (id) => !held.has(id),
       );
@@ -953,7 +967,7 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
    * @param turnId - The user message that anchors the turn.
    * @returns The turn's card, or `undefined` while nothing names one.
    */
-  function useTurnRevision(turnId: string): RevisionCard | undefined {
+  function useTurnRevision(turnId: TurnId): RevisionCard | undefined {
     const { byTurnId, revisions } = useRevisions();
     const held = byTurnId.get(turnId);
     const isLoaded = held === undefined || revisions.some((card) => card.revisionId === held.revisionId);
@@ -1048,7 +1062,7 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
    * @returns Both sides, empty until the first answer.
    */
   function useRevisionFileComparison(
-    revisionId: string | undefined,
+    revisionId: RevisionId | undefined,
     path: string | undefined,
     against?: 'checkout',
   ): RevisionFileComparisonView {

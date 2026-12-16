@@ -39,6 +39,8 @@ import type { SyncQueueRecord } from '#sync.types.js';
 import { startGitHttpBackend } from '#test/git-http-backend.js';
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
+import { exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const author = { name: 'Tau', email: 'noreply@tau.new' };
 const mainRef = 'refs/heads/main';
@@ -98,7 +100,10 @@ const project = async (
   }
   const port =
     remoteUrl === undefined
-      ? createIsomorphicGitRevisionPort({ filesystem, checkouts: { projectId: 'project-1', root: () => filesystem } })
+      ? createIsomorphicGitRevisionPort({
+          filesystem,
+          checkouts: { projectId: exampleProjectId('project-1'), root: () => filesystem },
+        })
       : createNativeGitRevisionPort({
           repositoryPath: root,
           remoteCredential: () => ({ repositoryUrl: remoteUrl, authorization: 'Bearer session-token' }),
@@ -149,7 +154,7 @@ const startTree = async (
 > => {
   const { actor } = createProjectRevisionsActor({
     port: target.port,
-    projectId: 'project-1',
+    projectId: exampleProjectId('project-1'),
     filesystem: async () => target.filesystem,
     identity: { via: 'browser', resolve: () => ada },
     ...extra,
@@ -172,7 +177,7 @@ const startTree = async (
     actor,
     save: async () => {
       const from = await target.port.readRef('main');
-      const checkoutId = actor.getSnapshot().context.selectedCheckoutId ?? 'live';
+      const checkoutId = actor.getSnapshot().context.selectedCheckoutId ?? exampleCheckoutId('live');
       actor.send({ type: 'cut', requestId: `save:${String(from)}`, trigger: 'save', checkoutId, leaseIds: [] });
       await expect.poll(async () => target.port.readRef('main'), { timeout: 20_000 }).not.toBe(from);
       return String(await target.port.readRef('main'));
@@ -199,7 +204,7 @@ const startTree = async (
     },
     restore: async (revision) => {
       const from = await target.port.readRef('main');
-      restoreChild().send({ type: 'restore', revisionId: revision });
+      restoreChild().send({ type: 'restore', revisionId: revisionId(revision) });
       return settledOn(from);
     },
   };
@@ -289,7 +294,7 @@ describe('Undo through the tree (D15)', () => {
 
     expect(firstUndo).toEqual({ type: 'toast.undone', revisionNumber: 4 });
     expect(secondUndo).toEqual({ type: 'toast.undone', revisionNumber: 3 });
-    const rows = await readRevisionLog(target.port, { branch: 'main' });
+    const rows = await readRevisionLog(target.port, { branch: revisionBranchName('main') });
     expect(rows.map((row) => [row.revisionNumber, row.summary])).toEqual([
       [6, 'Undid the restore'],
       [5, 'Undid an earlier change'],
@@ -313,7 +318,7 @@ describe('Undo through the tree (D15)', () => {
     let current: RevisionUserActor = ada;
     const actors = createRevisionActors({
       port: target.port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async () => target.filesystem,
       deviceId: () => 'laptop-7',
       identity: { via: 'browser', resolve: () => current },
@@ -465,7 +470,7 @@ describe.runIf(gitToolchainOnPath)('the operation log over git http-backend (D15
       const target = await project('crash', { 'main.ts': 'export const size = 1;\n' }, remote.url);
       const options = {
         port: target.port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: async () => target.filesystem,
         identity: { via: 'browser', resolve: () => ada },
       } satisfies RevisionActorsOptions;
@@ -473,7 +478,7 @@ describe.runIf(gitToolchainOnPath)('the operation log over git http-backend (D15
 
       /* The process died here: no push ran, so no queue entry was ever written. */
       const reopened = createRevisionActors(options);
-      const queue = await run<SyncQueueRecord>(reopened.sync.readPending, { projectId: 'project-1' });
+      const queue = await run<SyncQueueRecord>(reopened.sync.readPending, { projectId: exampleProjectId('project-1') });
 
       expect(queue.entries).toEqual([
         expect.objectContaining({ ref: mainRef, operation: 'push', remote: 'tau', head, expected: undefined }),
@@ -482,7 +487,7 @@ describe.runIf(gitToolchainOnPath)('the operation log over git http-backend (D15
       expect(await remote.git(['rev-parse', mainRef])).toBe(head);
       /* Acknowledged now, so a later open owes nothing. */
       const after = await run<SyncQueueRecord>(createRevisionActors(options).sync.readPending, {
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
       });
       expect(after.entries).toEqual([]);
     } finally {
@@ -496,7 +501,7 @@ describe.runIf(gitToolchainOnPath)('the operation log over git http-backend (D15
       const target = await project('ops', { 'main.ts': 'export const size = 1;\n' }, remote.url);
       const actors = createRevisionActors({
         port: target.port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: async () => target.filesystem,
         identity: { via: 'browser', resolve: () => ada },
       });
@@ -527,7 +532,7 @@ describe.runIf(gitToolchainOnPath)('the operation log over git http-backend (D15
       );
       const actors = createRevisionActors({
         port: target.port,
-        projectId: 'project-1',
+        projectId: exampleProjectId('project-1'),
         filesystem: async () => target.filesystem,
         identity: { via: 'browser', resolve: () => ada },
       });

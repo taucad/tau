@@ -60,22 +60,22 @@ export { acpSessionIdSchema } from '@taucad/project-core/acp-session-id';
 export type { AcpSessionId } from '@taucad/project-core/acp-session-id';
 export {
   generateMessageId,
+  generateRunId,
   messageIdSchema,
+  runIdSchema,
   toolCallIdSchema,
   turnIdSchema,
 } from '@taucad/project-core/chat-history-id';
-export type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
+export type { MessageId, RunId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
 export {
   commandIdSchema,
   generateCommandId,
   generatePlacementRequestId,
-  generateRunId,
   modelAttemptIdSchema,
   placementRequestIdSchema,
-  runIdSchema,
   startCommandIdOf,
 } from '#wire/ids.js';
-export type { CommandId, ModelAttemptId, PlacementRequestId, RunId } from '#wire/ids.js';
+export type { CommandId, ModelAttemptId, PlacementRequestId } from '#wire/ids.js';
 export type {
   CommandAnswer,
   CommandFrame,

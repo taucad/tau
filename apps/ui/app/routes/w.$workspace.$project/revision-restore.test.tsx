@@ -13,6 +13,9 @@ import { render, screen, waitFor } from '@testing-library/react';
 import type { RevisionRow } from '@taucad/revisions';
 import { RevisionRestore } from '#routes/w.$workspace.$project/revision-restore.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
+import { revisionId } from '@taucad/revisions/algorithms';
+import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
+import { revisionBranchName } from '@taucad/revisions';
 
 type ToastOptions = { description?: string; action?: { label: string; onClick: () => void } };
 const toastSuccess = vi.hoisted(() => vi.fn<(title: string, options?: ToastOptions) => void>());
@@ -113,10 +116,12 @@ describe('RevisionRestore', () => {
   });
 
   it('names what a restore brought back, and its Undo is Undo restore', async () => {
-    revisionStatusHarness.rows = [revisionRow({ revisionId: 'rev-2', revisionNumber: 2, summary: 'Add vent slots' })];
+    revisionStatusHarness.rows = [
+      revisionRow({ revisionId: revisionId('rev-2'), revisionNumber: 2, summary: 'Add vent slots' }),
+    ];
     render(<RevisionRestore />);
 
-    emit({ type: 'restored', mode: 'restore', revisionId: 'rev-2', revisionNumber: 2 });
+    emit({ type: 'restored', mode: 'restore', revisionId: revisionId('rev-2'), revisionNumber: 2 });
 
     await waitFor(() => {
       expect(toastSuccess).toHaveBeenCalledOnce();
@@ -131,7 +136,7 @@ describe('RevisionRestore', () => {
   it('names a restore of a loaded entry by its title without reading its row', () => {
     render(<RevisionRestore />);
 
-    emit({ type: 'restored', mode: 'restore', revisionId: 'rev-3', revisionNumber: 3 });
+    emit({ type: 'restored', mode: 'restore', revisionId: revisionId('rev-3'), revisionNumber: 3 });
 
     const [title, options] = toastSuccess.mock.calls[0] ?? [];
     expect(title).toBe('Restored “Add vent slots”');
@@ -142,7 +147,7 @@ describe('RevisionRestore', () => {
   it('names a restored version by its number, and a target it cannot read without a number (A9)', async () => {
     revisionStatusHarness.rows = [
       revisionRow({
-        revisionId: 'rev-9',
+        revisionId: revisionId('rev-9'),
         revisionNumber: 9,
         tags: ['Ready for print'],
         versions: [{ name: 'Ready for print', number: 3 }],
@@ -150,8 +155,8 @@ describe('RevisionRestore', () => {
     ];
     render(<RevisionRestore />);
 
-    emit({ type: 'restored', mode: 'restore', revisionId: 'rev-9', revisionNumber: 9 });
-    emit({ type: 'restored', mode: 'restore', revisionId: 'rev-gone', revisionNumber: undefined });
+    emit({ type: 'restored', mode: 'restore', revisionId: revisionId('rev-9'), revisionNumber: 9 });
+    emit({ type: 'restored', mode: 'restore', revisionId: revisionId('rev-gone'), revisionNumber: undefined });
 
     await waitFor(() => {
       expect(toastSuccess).toHaveBeenCalledTimes(2);
@@ -165,7 +170,7 @@ describe('RevisionRestore', () => {
   it('says an Undo restore undid the restore, and offers no second Undo', () => {
     render(<RevisionRestore />);
 
-    emit({ type: 'restored', mode: 'undoRestore', revisionId: 'rev-1', revisionNumber: 1 });
+    emit({ type: 'restored', mode: 'undoRestore', revisionId: revisionId('rev-1'), revisionNumber: 1 });
 
     expect(toastSuccess.mock.calls).toEqual([['Undid the restore']]);
   });
@@ -207,7 +212,13 @@ describe('RevisionRestore', () => {
   it('says a merge landed, with no dialog before it, and its Undo returns the branch to its head before the merge', () => {
     render(<RevisionRestore />);
 
-    emit({ type: 'branch', operation: 'merge', branch: 'enclosure-v2', revisionId: 'rev-merge', before: 'rev-12' });
+    emit({
+      type: 'branch',
+      operation: 'merge',
+      branch: 'enclosure-v2',
+      revisionId: revisionId('rev-merge'),
+      before: revisionId('rev-12'),
+    });
 
     const [title, options] = toastSuccess.mock.calls[0] ?? [];
     expect(title).toBe('Merged enclosure-v2');
@@ -220,7 +231,7 @@ describe('RevisionRestore', () => {
     render(<RevisionRestore />);
 
     emit({ type: 'branch', operation: 'merge', branch: 'enclosure-v2' });
-    emit({ type: 'restored', mode: 'undoMerge', revisionId: 'rev-12', revisionNumber: 12 });
+    emit({ type: 'restored', mode: 'undoMerge', revisionId: revisionId('rev-12'), revisionNumber: 12 });
 
     expect(toastSuccess.mock.calls).toEqual([['Merged enclosure-v2', undefined], ['Undid the merge']]);
   });
@@ -284,7 +295,13 @@ describe('RevisionRestore', () => {
       ...revisionStatusHarness.status,
       branches: [
         ...revisionStatusHarness.status.branches,
-        { name: 'enclosure-v2', head: 'rev-8', checkoutId: undefined, checkoutRoot: undefined, leaseChatIds: [] },
+        {
+          name: revisionBranchName('enclosure-v2'),
+          head: 'rev-8',
+          checkoutId: undefined,
+          checkoutRoot: undefined,
+          leaseChatIds: [],
+        },
       ],
     };
     render(<RevisionRestore />);
@@ -325,7 +342,12 @@ describe('RevisionRestore', () => {
   /* V5 A6, TS-R17: a save another run's lease held names that run, never "Nothing to save". */
   it('names the run a held save waits for, and says Nothing to save only for a clean tree', () => {
     render(<RevisionRestore />);
-    const heldBy = { chatId: 'chat-mount', turnId: 'u7', runId: 'run-7', attempt: 1 };
+    const heldBy = {
+      chatId: testChatId('chat-mount'),
+      turnId: testTurnId('u7'),
+      runId: testRunId('run-7'),
+      attempt: 1,
+    };
 
     for (const listener of revisionStatusHarness.toasts) {
       listener({ type: 'nothingToSave', heldBy });

@@ -19,6 +19,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { cn } from '@taucad/ui/utils/cn';
 import { FitViewControl } from '#cad/fit-view-control.jsx';
+import { FieldClockPlayControl, FieldClockResetControl, useHasFieldClock } from '#cad/field-clock-control.jsx';
 import { FullscreenViewControl } from '#cad/fullscreen-view-control.jsx';
 import { MeasureControl } from '#cad/measure-control.jsx';
 import { MeasurementList, MeasureOptions } from '#cad/measure-tool-row.jsx';
@@ -480,16 +481,47 @@ function barLayout(isMobile: boolean): { bar: string; toolRows: string; controls
 }
 
 /** The bar's tools, by the slot each takes in the controls line. */
-type ToolSlot = 'section' | 'measure' | 'comment' | 'fit' | 'ar' | 'capture' | 'settings' | 'actions';
+type ToolSlot =
+  | 'clock'
+  | 'clockReset'
+  | 'section'
+  | 'measure'
+  | 'comment'
+  | 'fit'
+  | 'ar'
+  | 'capture'
+  | 'settings'
+  | 'actions';
 
 /**
  * The phone line's priority (WP8; rulings sN4, aN11 and the P2 fold close-out): tools leave the line from the end of
  * this order. Viewer settings is fourth, so the four tools a 320 px frame keeps always hold it.
  */
-const phoneToolPriority: readonly ToolSlot[] = ['fit', 'section', 'measure', 'settings', 'comment', 'ar', 'capture'];
+const phoneToolPriority: readonly ToolSlot[] = [
+  'clock',
+  'fit',
+  'section',
+  'measure',
+  'settings',
+  'comment',
+  'clockReset',
+  'ar',
+  'capture',
+];
 
 /** The slots in line order, which the ⋯ drawer lists its rows in. */
-const lineOrder: readonly ToolSlot[] = ['section', 'measure', 'comment', 'fit', 'ar', 'capture', 'settings', 'actions'];
+const lineOrder: readonly ToolSlot[] = [
+  'clock',
+  'clockReset',
+  'section',
+  'measure',
+  'comment',
+  'fit',
+  'ar',
+  'capture',
+  'settings',
+  'actions',
+];
 
 /**
  * How many of the bar's tools a phone frame keeps in its line, which it shares with the show and hide toggle (46 px and
@@ -502,7 +534,8 @@ const lineOrder: readonly ToolSlot[] = ['section', 'measure', 'comment', 'fit', 
  */
 export function phoneLineToolCount(frameWidth: number | undefined): number {
   if (frameWidth === undefined || frameWidth <= 0 || frameWidth >= 412) {
-    return phoneToolPriority.length;
+    // Seven tools fill the line; a clocked field's two clock tools push the last ones into the ⋯ drawer.
+    return 7;
   }
   return frameWidth >= 373 ? 5 : 4;
 }
@@ -747,6 +780,7 @@ function ViewerControlsBody({
           '--viewer-controls-max-height': `${barMaxHeight}px`,
         };
   const is2dGeometry = useGraphicsSelector((state) => state.context.artifact?.mimeType === 'image/svg+xml');
+  const hasFieldClock = useHasFieldClock();
   const isSectionViewActive = useGraphicsSelector((state) => state.context.isSectionViewActive);
   const isMeasureActive = useGraphicsSelector((state) => state.context.isMeasureActive);
   const isMeasureInputReady = useGraphicsSelector((state) => state.context.isMeasureInputReady);
@@ -770,6 +804,8 @@ function ViewerControlsBody({
   const frameWidth = useViewerFrameWidth(barRef, isMobile);
   const [overflow] = useState(() => createViewerToolOverflow(lineOrder));
   const present: Readonly<Record<ToolSlot, boolean>> = {
+    clock: hasFieldClock,
+    clockReset: hasFieldClock,
     section: !is2dGeometry,
     // A phone has no Measure: it is little use on a touch screen, and its place goes to the tools after it.
     measure: !is2dGeometry && !isMobile,
@@ -917,6 +953,17 @@ function ViewerControlsBody({
           </>
         )}
         <div ref={controlsRef} className={layout.controls}>
+          {hasFieldClock ? (
+            <>
+              <ViewerToolSlot {...slotProps('clock')}>
+                <FieldClockPlayControl />
+              </ViewerToolSlot>
+              <ViewerToolSlot {...slotProps('clockReset')}>
+                <FieldClockResetControl />
+              </ViewerToolSlot>
+              <Hairline />
+            </>
+          ) : null}
           {is2dGeometry ? null : (
             <>
               <ViewerToolSlot {...slotProps('section')}>

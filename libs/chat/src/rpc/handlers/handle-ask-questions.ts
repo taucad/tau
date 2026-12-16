@@ -8,13 +8,13 @@ import {
   askOutcomeOf,
   effectiveDeadline,
   parseAnswersFile,
-  parseQuestionsFile,
+  parseStoredQuestionsFile,
   questionsPath,
   legacyQuestionsPath,
   resolveAnswers,
   isQuestionAnswerValid,
   askSchema,
-  serializeQuestionsFile,
+  serializeStoredQuestionsFile,
 } from '#schemas/questions.schema.js';
 import type { Ask, AskAnswers, AskOutcome } from '#schemas/questions.schema.js';
 import type { RpcFileSystem } from '#rpc/rpc-dependencies.js';
@@ -64,17 +64,15 @@ export const createAskId = (): string => `ask_${randomUuid().replaceAll('-', '')
  * @public
  */
 export const recordAsk = async (fileSystem: QuestionRecordFileSystem, chatId: ChatId, ask: Ask): Promise<string> => {
-  askSchema.parse(ask);
+  const recorded = askSchema.parse({ ...ask, answerVersion: 2 });
   const path = assertRootedPath(questionsPath(chatId));
   await withRecordLock(path, async () => {
-    const file = parseQuestionsFile(
+    /* Stored asks are kept as written, so one this build cannot read survives the write. */
+    const stored = parseStoredQuestionsFile(
       (await readOptional(fileSystem, path)) ??
         (await readOptional(fileSystem, assertRootedPath(legacyQuestionsPath(chatId)))),
     );
-    await fileSystem.writeFile(
-      path,
-      serializeQuestionsFile({ ...file, asks: [...file.asks, { ...ask, answerVersion: 2 }] }),
-    );
+    await fileSystem.writeFile(path, serializeStoredQuestionsFile([...stored.asks, recorded]));
   });
   return path;
 };
@@ -92,13 +90,17 @@ export const settleAsk = async (
 ): Promise<void> => {
   const path = assertRootedPath(questionsPath(chatId));
   await withRecordLock(path, async () => {
-    const file = parseQuestionsFile(
+    const stored = parseStoredQuestionsFile(
       (await readOptional(fileSystem, path)) ??
         (await readOptional(fileSystem, assertRootedPath(legacyQuestionsPath(chatId)))),
     );
     const at = new Date().toISOString();
-    const asks = file.asks.map((ask) => (ask.id === askId ? { ...ask, resolution: { at, outcome } } : ask));
-    await fileSystem.writeFile(path, serializeQuestionsFile({ ...file, asks }));
+    /* Only the settled ask is rewritten; every other entry, read or not, is kept as written. */
+    const asks = stored.asks.map((entry) => {
+      const parsed = askSchema.safeParse(entry);
+      return parsed.success && parsed.data.id === askId ? { ...parsed.data, resolution: { at, outcome } } : entry;
+    });
+    await fileSystem.writeFile(path, serializeStoredQuestionsFile(asks));
   });
 };
 

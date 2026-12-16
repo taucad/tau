@@ -22,6 +22,7 @@ import type {
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
 import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
+import { isUniformFieldSample, selectCadFieldRendering } from '#machines/cad.machine.js';
 import type { ParameterManifest } from '@taucad/parameters';
 import type { FileParameterEntry, JSONValue } from '@taucad/types';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
@@ -160,9 +161,12 @@ function useLastRenderWithinBudget(cadRef: ActorRefFrom<typeof cadMachine> | und
  * through the ordinary checked write.
  *
  * Cancellation only matters at release, when the commit supersedes the last sample, so a kernel
- * that cannot cancel stays live while its last render fits the budget. Otherwise `scrub` is absent
- * and the row previews the value on its own. `endScrub` stays, so a drag that loses the lane
- * mid-gesture still ends the samples it sent.
+ * that cannot cancel stays live while its last render fits the budget. A field on screen stays live
+ * whatever its budget for the samples its uniform slots hold, because those run no kernel (WP-05); a
+ * sample they cannot hold (no slot, unit text, a fraction for an integer slot) would run the kernel, so
+ * past the budget it is dropped and the row previews it alone. Otherwise `scrub` is absent and the row
+ * previews the value on its own. `endScrub` stays, so a drag that loses the lane mid-gesture still ends
+ * the samples it sent.
  */
 function useScrubDispatch(
   cadRef: ActorRefFrom<typeof cadMachine> | undefined,
@@ -175,9 +179,14 @@ function useScrubDispatch(
     );
   });
   const isLastRenderWithinBudget = useLastRenderWithinBudget(cadRef);
-  const canScrub = isCooperative || isLastRenderWithinBudget;
+  const fieldRendering = useSelector(cadRef, (state) =>
+    state === undefined ? undefined : selectCadFieldRendering(state),
+  );
+  const isKernelLive = isCooperative || isLastRenderWithinBudget;
 
-  const pending = useRef<Readonly<{ generation: number; parameters: Record<string, unknown> }> | undefined>(undefined);
+  const pending = useRef<
+    Readonly<{ generation: number; parameters: Record<string, unknown>; isUniformOnly: boolean }> | undefined
+  >(undefined);
   const frame = useRef<number | undefined>(undefined);
   const latestGeneration = useRef(0);
   const activeGeneration = useRef<Readonly<{ generation: number; sent: boolean }> | undefined>(undefined);
@@ -196,23 +205,33 @@ function useScrubDispatch(
       if (pending.current === undefined || unit === undefined) {
         return;
       }
-      if (unit.getSnapshot().hasTag('cad-loading')) {
+      const snapshot = unit.getSnapshot();
+      if (snapshot.hasTag('cad-loading')) {
         frame.current = requestAnimationFrame(pump);
         return;
       }
       const next = pending.current;
       pending.current = undefined;
+      // A sample granted on field grounds alone is checked again against the rendering it reaches: a rebuild while it
+      // waited may have changed the slots, and a sample they no longer hold would run the kernel.
+      if (next.isUniformOnly && !isUniformFieldSample(selectCadFieldRendering(snapshot), next.parameters)) {
+        return;
+      }
       unit.send({ type: 'scrubParameters', parameters: next.parameters });
       if (activeGeneration.current?.generation === next.generation) {
         activeGeneration.current = { ...activeGeneration.current, sent: true };
       }
     }
     return {
-      scrub(field: Readonly<{ pointer: string; value: JSONValue }>): void {
+      scrub(
+        field: Readonly<{ pointer: string; value: JSONValue }>,
+        options: Readonly<{ isUniformOnly?: boolean }> = {},
+      ): void {
         activeGeneration.current ??= { generation: ++latestGeneration.current, sent: false };
         pending.current = {
           generation: activeGeneration.current.generation,
           parameters: withPointerValue({}, field.pointer, field.value),
+          isUniformOnly: options.isUniformOnly === true,
         };
         frame.current ??= requestAnimationFrame(pump);
       },
@@ -245,11 +264,25 @@ function useScrubDispatch(
     };
   }, [lane]);
 
-  const hasUnit = cadRef !== undefined;
-  return useMemo(
-    () => (hasUnit ? (canScrub ? { scrub: lane.scrub, endScrub: lane.stop } : { endScrub: lane.stop }) : {}),
-    [canScrub, hasUnit, lane],
-  );
+  return useMemo(() => {
+    if (cadRef === undefined) {
+      return {};
+    }
+    if (isKernelLive) {
+      return { scrub: lane.scrub, endScrub: lane.stop };
+    }
+    if (fieldRendering === undefined) {
+      return { endScrub: lane.stop };
+    }
+    return {
+      scrub(field: Readonly<{ pointer: string; value: JSONValue }>): void {
+        if (isUniformFieldSample(fieldRendering, withPointerValue({}, field.pointer, field.value))) {
+          lane.scrub(field, { isUniformOnly: true });
+        }
+      },
+      endScrub: lane.stop,
+    };
+  }, [cadRef, fieldRendering, isKernelLive, lane]);
 }
 
 // ---------------------------------------------------------------------------

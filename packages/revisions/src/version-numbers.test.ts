@@ -17,6 +17,7 @@ import {
   versionNumberOfTag,
   versionTagWrite,
 } from '#version-numbers.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const encoder = new TextEncoder();
 const providers: MemoryProvider[] = [];
@@ -269,7 +270,7 @@ describe('version numbers in a store', () => {
     ]);
     const tagReferences = await port.listRefs('refs/tags');
     expect(tagReferences.map((ref) => ref.name)).toStrictEqual(['refs/tags/v2', 'refs/tags/v3']);
-    const rows = await readRevisionLog(port, { branch: 'main' });
+    const rows = await readRevisionLog(port, { branch: revisionBranchName('main') });
     expect(rows[0]?.versions).toStrictEqual([
       { name: 'Lid fit', number: 2 },
       { name: 'Ready for print', number: 3 },

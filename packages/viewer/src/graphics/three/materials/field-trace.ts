@@ -1,0 +1,311 @@
+import type { FieldProgram, FieldUniformType } from '@taucad/field-core';
+import { maxSectionPieces } from '#graphics/section-cuts.js';
+
+/** The WGSL type a slot crosses the `tau_trace` call in: a `bool` slot travels as `u32`. */
+const argumentType = (type: FieldUniformType): string => (type === 'bool' ? 'u32' : type);
+
+/** The generated host glue of a field program: one code node and the one traced entry (blueprint section 4.4). */
+export type FieldTraceSource = Readonly<{
+  /** Glue-owned private results, the tap loop, the normal and the hit accessors. Includes `module.code`. */
+  glue: string;
+  /** `tau_trace`: assigns the slots and the clock, clips the ray to the bounds and the section, and marches. */
+  entry: string;
+  /**
+   * `tau_probe`: assigns the slots and the clock and returns the field at one module point, for the section cap drawn
+   * in the overlay phase (one field evaluation per cap pixel, no march).
+   */
+  probe: string;
+  /** The `tau_trace` parameter names of the slots, in member order. */
+  slotParameters: readonly string[];
+  /** The `tau_trace` parameter names of each texture and its sampler, in `textures` order. */
+  textureParameters: ReadonlyArray<Readonly<{ texture: string; sampler: string }>>;
+  /** The `tau_trace` parameter names of each section piece's two half-spaces, in piece order. */
+  sectionParameters: ReadonlyArray<Readonly<{ first: string; second: string }>>;
+}>;
+
+const sectionParameters = Array.from({ length: maxSectionPieces }, (_, index) => ({
+  first: `tau_section_first_${String(index)}`,
+  second: `tau_section_second_${String(index)}`,
+}));
+
+/**
+ * Generate the presenter's WGSL glue for a field program. Everything here depends only on the inputs of
+ * `module.hash` (entries, slot layout, texture names and dimensions, the clock slot's name), so a program with an
+ * equal hash reuses the presenter. The field has two call sites, the march loop and the tap loop; the material one.
+ *
+ * `march` = (hit epsilon, step scale, normal epsilon, unused); `flags.x` turns on the slope-corrected step of
+ * `distance.quality: 'unknown'` (contract section 5, rule 4). The result is (t, kind, steps, 0): kind 0 is a miss,
+ * 1 the surface, 2 the section cap.
+ *
+ * The section is the viewer's own clip (`section-clip.ts`): `section` = (pieces in use, epsilon in render units), and
+ * per piece two half-spaces `(normal, constant)` in the render frame, a point removed where it is above both by more
+ * than epsilon. The entry carries them into module space through `toWorld`, cuts each piece's removed span out of the
+ * ray, and marches what is kept; a sample where the ray leaves a removed span inside the solid is the cap.
+ *
+ * @param program - The checked field program.
+ * @returns The glue and entry sources and the entry's slot and texture parameter names.
+ */
+export function createFieldTraceSource(program: FieldProgram): FieldTraceSource {
+  const { field, material, gradient } = program.module.entries;
+  const slots = program.uniforms.members;
+  const textures = program.textures ?? [];
+  const textureParameters = textures.map((_, index) => ({
+    texture: `tau_texture_${String(index)}`,
+    sampler: `tau_sampler_${String(index)}`,
+  }));
+  const textureDeclarations = textures
+    .map(
+      (texture, index) =>
+        `, ${textureParameters[index]!.texture}: texture_${texture.dimension}<f32>, ${textureParameters[index]!.sampler}: sampler`,
+    )
+    .join('');
+  const textureArguments = textureParameters.map(({ texture, sampler }) => `, ${texture}, ${sampler}`).join('');
+  const slotParameters = slots.map((slot) => `tau_slot_${slot.name}`);
+
+  const glue = `
+// ---- Tau field presenter glue, generated from the program ----
+var<private> tau_hit_normal: vec3f;
+var<private> tau_hit_color: vec3f;
+var<private> tau_hit_surface: vec2f;
+// Four tetrahedral taps as a loop over one call site; the sum is 4 * e * gradient.
+fn tau_taps(p: vec3f, e: f32${textureDeclarations}) -> vec3f {
+  var sum = vec3f(0.0);
+  for (var i = 0u; i < 4u; i++) {
+    let k = vec3f(f32(((i + 3u) >> 1u) & 1u), f32((i >> 1u) & 1u), f32(i & 1u)) * 2.0 - 1.0;
+    sum += k * ${field}(p + k * e${textureArguments});
+  }
+  return sum;
+}
+fn tau_field_normal(p: vec3f, e: f32${textureDeclarations}) -> vec3f {${
+    gradient
+      ? `
+  let g = ${gradient}(p${textureArguments});
+  if (g.w > 0.5 && dot(g.xyz, g.xyz) > 0.0) { return normalize(g.xyz); }`
+      : ''
+  }
+  let n = tau_taps(p, e${textureArguments});
+  if (dot(n, n) == 0.0) { return vec3f(0.0, 0.0, 1.0); }
+  return normalize(n);
+}
+// The ray's interval inside the box grown by pad: a ray parallel to a face whose origin lies on that face, or a
+// rounding step outside it, stays in the box instead of collapsing the interval.
+fn tau_clip_box(ro: vec3f, rd: vec3f, boundsMin: vec3f, boundsMax: vec3f, pad: f32) -> vec2f {
+  let grow = vec3f(max(pad, 1.0e-6 * length(boundsMax - boundsMin)));
+  let lower = boundsMin - grow;
+  let upper = boundsMax + grow;
+  let parallel = abs(rd) < vec3f(1.0e-20);
+  let safe = select(rd, vec3f(1.0), parallel);
+  let a = (lower - ro) / safe;
+  let b = (upper - ro) / safe;
+  let within = (ro >= lower) & (ro <= upper);
+  let lo = select(min(a, b), select(vec3f(3.0e38), vec3f(-3.0e38), within), parallel);
+  let hi = select(max(a, b), select(vec3f(-3.0e38), vec3f(3.0e38), within), parallel);
+  return vec2f(max(lo.x, max(lo.y, lo.z)), min(hi.x, min(hi.y, hi.z)));
+}
+// The section's removed spans along the ray, in t, and the module-space face each one is left through.
+var<private> tau_cut_lo: array<f32, ${maxSectionPieces}>;
+var<private> tau_cut_hi: array<f32, ${maxSectionPieces}>;
+var<private> tau_cut_normal: array<vec3f, ${maxSectionPieces}>;
+var<private> tau_cut_count: u32;
+var<private> tau_cut_face: vec3f;
+// Where h0 + h1 t > eps along the ray.
+fn tau_half_span(h0: f32, h1: f32, eps: f32) -> vec2f {
+  if (h1 > 1.0e-20) { return vec2f((eps - h0) / h1, 3.0e38); }
+  if (h1 < -1.0e-20) { return vec2f(-3.0e38, (eps - h0) / h1); }
+  return select(vec2f(3.0e38, -3.0e38), vec2f(-3.0e38, 3.0e38), h0 > eps);
+}
+// One piece, its half-spaces a and b in module space as dot(h.xyz, p) + h.w, in render units.
+fn tau_add_cut(ro: vec3f, rd: vec3f, a: vec4f, b: vec4f, eps: f32) {
+  let sa = tau_half_span(dot(a.xyz, ro) + a.w, dot(a.xyz, rd), eps);
+  let sb = tau_half_span(dot(b.xyz, ro) + b.w, dot(b.xyz, rd), eps);
+  let lo = max(sa.x, sb.x);
+  let hi = min(sa.y, sb.y);
+  if (lo < hi) {
+    tau_cut_lo[tau_cut_count] = lo;
+    tau_cut_hi[tau_cut_count] = hi;
+    // The ray leaves through the half-space whose span ends first; its normal points into the removed side.
+    tau_cut_normal[tau_cut_count] = normalize(select(b.xyz, a.xyz, sa.y <= sb.y));
+    tau_cut_count += 1u;
+  }
+}
+// t moved past every removed span that holds it; tau_cut_face is the face it left through. A span starting exactly
+// where the ray left another holds it too: two pieces that share a face remove the face between them. With entering,
+// a span starting exactly at t holds it as well: the march sampled that start and goes on through the span.
+fn tau_leave_cuts(t: f32, entering: bool) -> f32 {
+  var s = t;
+  var left = entering;
+  for (var sweep = 0u; sweep < ${maxSectionPieces}u; sweep++) {
+    var moved = false;
+    for (var k = 0u; k < tau_cut_count; k++) {
+      if ((s > tau_cut_lo[k] || (left && s >= tau_cut_lo[k])) && s < tau_cut_hi[k]) {
+        s = tau_cut_hi[k];
+        tau_cut_face = tau_cut_normal[k];
+        moved = true;
+        left = true;
+      }
+    }
+    if (!moved) { break; }
+  }
+  return s;
+}
+// The first removed span that starts after t.
+fn tau_next_cut(t: f32) -> f32 {
+  var s = 3.0e38;
+  for (var k = 0u; k < tau_cut_count; k++) {
+    if (tau_cut_lo[k] > t) { s = min(s, tau_cut_lo[k]); }
+  }
+  return s;
+}
+fn tau_hit_normal_of(hit: vec4f) -> vec3f { return tau_hit_normal; }
+fn tau_hit_color_of(hit: vec4f) -> vec3f { return tau_hit_color; }
+fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
+`;
+
+  const assignments = [
+    ...slots.map((slot, index) =>
+      slot.type === 'bool'
+        ? `${slot.name} = ${slotParameters[index]!} != 0u;`
+        : `${slot.name} = ${slotParameters[index]!};`,
+    ),
+    ...(program.time ? [`${program.time.name} = clock;`] : []),
+  ];
+  const entry = `fn tau_trace(
+  ro: vec3f, rd: vec3f, tFar: f32, boundsMin: vec3f, boundsMax: vec3f,
+  march: vec4f, flags: vec4f, maxSteps: u32, toWorld: mat4x4f, section: vec2f${sectionParameters
+    .map(({ first, second }) => `, ${first}: vec4f, ${second}: vec4f`)
+    .join('')}${program.time ? ', clock: f32' : ''}${slots
+    .map((slot, index) => `, ${slotParameters[index]!}: ${argumentType(slot.type)}`)
+    .join('')}${textureDeclarations}
+) -> vec4f {
+  ${assignments.join('\n  ')}
+  let span = tau_clip_box(ro, rd, boundsMin, boundsMax, march.x);
+  let t0 = max(span.x, 0.0);
+  let t1 = min(span.y, tFar);
+  // A render-frame half-space dot(n, x) - c becomes dot(transpose(toWorld) * (n, -c), (p, 1)) on module points.
+  let toModule = transpose(toWorld);
+  var firsts = array<vec4f, ${maxSectionPieces}>(${sectionParameters.map(({ first }) => first).join(', ')});
+  var seconds = array<vec4f, ${maxSectionPieces}>(${sectionParameters.map(({ second }) => second).join(', ')});
+  tau_cut_count = 0u;
+  tau_cut_face = -rd;
+  for (var k = 0u; k < min(u32(section.x), ${maxSectionPieces}u); k++) {
+    tau_add_cut(
+      ro,
+      rd,
+      toModule * vec4f(firsts[k].xyz, -firsts[k].w),
+      toModule * vec4f(seconds[k].xyz, -seconds[k].w),
+      section.y,
+    );
+  }
+  // A missed fragment keeps a finite normal: its helper invocations feed screen-space derivatives of hit neighbours.
+  tau_hit_normal = -rd;
+  tau_hit_color = vec3f(0.0);
+  tau_hit_surface = vec2f(1.0, 0.0);
+  var t = t0;
+  var kind = 0.0;
+  var steps = 0u;
+  // A ray that starts inside the solid at the eye marches to where it leaves by |d|: that exit is the surface it
+  // sees, as a mesh shows its inner faces. A start inside a removed span instead hits the cap where it leaves the span.
+  var inside = false;
+  // A step of a field with no distance bound can pass the surface, and the last step can pass the interval's end.
+  // Then the march bisects the bracket [a, b] it stepped over, through the same field call, until the steps run out.
+  var t_prev = t0;
+  var d_prev = 0.0;
+  var at_end = false;
+  var refine = 0u;
+  var a = 0.0;
+  var b = 0.0;
+  // A step that stopped at the start of a removed span: after its sample there, the march goes to where the ray
+  // leaves the span, never past it by a field step, so a bracket the march bisects never holds removed space.
+  var on_start = false;
+  var entering = false;
+  if (t0 <= t1) {
+    for (var i = 0u; i < min(maxSteps, 1024u); i++) {
+      // A sample inside a removed span moves to where the ray leaves it; inside the solid there, it is the cap.
+      var cut = false;
+      if (refine == 0u) {
+        let left = tau_leave_cuts(t, entering);
+        entering = false;
+        cut = left > t;
+        t = left;
+        if (t > t1) { break; }
+      }
+      let d = ${field}(ro + rd * t${textureArguments});
+      steps = i;
+      if (refine > 0u) {
+        if ((d > 0.0) == (d_prev > 0.0)) { a = t; } else { b = t; }
+        refine -= 1u;
+        t = select(0.5 * (a + b), b, refine == 0u);
+        if (refine == 0u) { kind = 1.0; break; }
+        continue;
+      }
+      if (i == 0u && d < 0.0 && !cut && t0 <= 0.0) { inside = true; }
+      if (cut && d < march.x) { kind = 2.0; break; }
+      // A ray that left the solid inside a removed span is outside where it leaves the span.
+      if (cut) { inside = false; }
+      let crossed = i > 0u && !cut && select((d < -march.x), (d > march.x), inside);
+      if (crossed) {
+        a = t_prev;
+        b = t;
+        refine = 12u;
+        t = 0.5 * (a + b);
+        continue;
+      }
+      if (inside) {
+        if (d > -march.x) { kind = 1.0; break; }
+      } else if (d < march.x) { kind = 1.0; break; }
+      if (at_end) { break; }
+      t_prev = t;
+      d_prev = d;
+      if (on_start) {
+        on_start = false;
+        entering = true;
+        continue;
+      }
+      var slope_step = 1.0;
+      if (flags.x > 0.5) {
+        slope_step = max(1.0, length(tau_taps(ro + rd * t, march.x${textureArguments})) / (4.0 * march.x));
+      }
+      t += max(abs(d), select(0.0, march.x, inside)) / slope_step * march.y;
+      // A step stops where the next removed span starts, so a crossed bracket never holds removed space.
+      let next_cut = tau_next_cut(t_prev);
+      on_start = next_cut <= t;
+      t = min(t, next_cut);
+      if (t > t1) {
+        t = t1;
+        at_end = true;
+        on_start = false;
+      }
+    }
+    // Steps that ran out mid-bracket still found the surface within it.
+    if (refine > 0u) {
+      t = b;
+      kind = 1.0;
+    }
+  }
+  if (kind > 0.5) {
+    let p = ro + rd * t;
+    if (kind > 1.5) {
+      tau_hit_normal = tau_cut_face;
+    } else {
+      // The exit's outward normal faces away from the eye; it is shaded as the face it shows.
+      tau_hit_normal = tau_field_normal(p, march.z${textureArguments}) * select(1.0, -1.0, inside);
+    }
+    ${
+      material
+        ? `let m = ${material}(p${textureArguments});
+    tau_hit_color = m.color;
+    tau_hit_surface = vec2f(m.roughness, m.metallic);`
+        : `tau_hit_color = vec3f(0.6);
+    tau_hit_surface = vec2f(0.5, 0.0);`
+    }
+  }
+  return vec4f(t, kind, f32(steps), 0.0);
+}`;
+  const probe = `fn tau_probe(p: vec3f${program.time ? ', clock: f32' : ''}${slots
+    .map((slot, index) => `, ${slotParameters[index]!}: ${argumentType(slot.type)}`)
+    .join('')}${textureDeclarations}) -> f32 {
+  ${assignments.join('\n  ')}
+  return ${field}(p${textureArguments});
+}`;
+  return { glue, entry, probe, slotParameters, textureParameters, sectionParameters };
+}

@@ -16,6 +16,8 @@ import {
 } from '#workspace-config.js';
 import type { RevisionHttpClient, RevisionHttpRequest, RevisionHttpResponse } from '#http-client.js';
 import { recordedBy } from '#test/identity.js';
+import { revisionBranchName } from '#revision-authority.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 const encoder = new TextEncoder();
 const author = { name: 'Tau', email: 'noreply@tau.new' };
@@ -472,7 +474,7 @@ describe('removing a linked checkout', () => {
     providers.push(filesystem, checkoutRoot);
     const port = createIsomorphicGitRevisionPort({
       filesystem,
-      checkouts: { projectId: 'project-1', root: () => checkoutRoot },
+      checkouts: { projectId: exampleProjectId('project-1'), root: () => checkoutRoot },
     });
     await port.init({ author });
     const receipt = await port.writeRevision({
@@ -486,7 +488,7 @@ describe('removing a linked checkout', () => {
       summary: { generated: 'First' },
     });
     await port.updateRef({ name: 'refs/heads/main', expectedHead: undefined, head: revisionId(receipt.commitId) });
-    const linked = await port.addCheckout!({ branch: 'side', from: revisionId(receipt.commitId) });
+    const linked = await port.addCheckout!({ branch: revisionBranchName('side'), from: revisionId(receipt.commitId) });
     /* One file refuses at once; every other deletion takes a while to land, so a
      * removal that refused while its siblings were still running is caught. */
     let refusing = true;

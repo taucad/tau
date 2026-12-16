@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ReadinessSource } from '#open/readiness.js';
 import { projectReadinessStates, reachesReadiness, readinessOf, settleReadiness } from '#open/readiness.js';
+import { revisionId } from '#algorithms/index.js';
+import { exampleCheckoutId } from '#test/example-ids.js';
 
 const remote = (
   phase: ReadinessSource['remote']['phase'],
@@ -21,9 +23,9 @@ const remote = (
 });
 
 const source = (changes: Partial<ReadinessSource> = {}): ReadinessSource => ({
-  checkoutId: 'live',
+  checkoutId: exampleCheckoutId('live'),
   checkoutRoot: '/projects/p',
-  headRevisionId: 'h1',
+  headRevisionId: revisionId('h1'),
   registrySettled: true,
   remote: remote('connected'),
   sync: {
@@ -183,9 +185,9 @@ describe('settleReadiness', () => {
 
   it('re-enters at the new tree’s own state on a switch, restore or pull', () => {
     const filled = readinessOf(source());
-    const pulled = readinessOf(source({ headRevisionId: 'h2', largeObjects: facet }));
+    const pulled = readinessOf(source({ headRevisionId: revisionId('h2'), largeObjects: facet }));
     expect(settleReadiness(filled, pulled)).toEqual({ state: 'materialized', tree: 'live:h2:0' });
-    const switched = readinessOf(source({ checkoutId: 'other' }));
+    const switched = readinessOf(source({ checkoutId: exampleCheckoutId('other') }));
     expect(settleReadiness(filled, switched).tree).toBe('other:h1:0');
   });
 

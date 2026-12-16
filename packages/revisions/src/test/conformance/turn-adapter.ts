@@ -22,13 +22,21 @@ import {
   recordEmitted,
 } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
+import { revisionId } from '#algorithms/index.js';
+import type { RevisionId } from '#algorithms/index.js';
+import { exampleChatId, exampleCheckoutId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
 
 /** A protocol action label, as `TurnProtocol.tla` writes `act`. */
 export type ActionLabel = readonly [string, ...Array<string | boolean>];
 
 export const portCodes = ['NONE', 'ENGINE_UNAVAILABLE'] as const;
 
-const key = { chatId: 'chat-1', turnId: 'turn-1', runId: 'run-1', attempt: 0 } as const;
+const key = {
+  chatId: exampleChatId('chat-1'),
+  turnId: exampleTurnId('turn-1'),
+  runId: exampleRunId('run-1'),
+  attempt: 0,
+} as const;
 
 /** A fresh attempt's input. */
 export const turnInput: TurnMachineInput = { key };
@@ -36,18 +44,18 @@ export const turnInput: TurnMachineInput = { key };
 /** An attempt adopted from a lease record (the spec's `Adopted`). */
 export const adoptedTurnInput: TurnMachineInput = {
   key,
-  adopt: { checkoutId: 'checkout-1', headRevisionId: 'rev-1' },
+  adopt: { checkoutId: exampleCheckoutId('checkout-1'), headRevisionId: revisionId('rev-1') },
 };
 
 export const preparedOutput = (dirty: boolean): Record<string, unknown> => ({
   checkoutId: 'checkout-1',
   branch: 'main',
-  baseRevisionId: 'rev-1',
+  baseRevisionId: revisionId('rev-1'),
   dirty,
 });
 
-const lease = { key, checkoutId: 'checkout-1', headRevisionId: 'rev-1' };
-const writtenOutput = { lease, leaseIds: ['run-1'], held: [] };
+const lease = { key, checkoutId: 'checkout-1', headRevisionId: revisionId('rev-1') };
+const writtenOutput = { lease, leaseIds: [exampleRunId('run-1')], held: [] };
 
 /** The value a rejected effect throws for a port code; `NONE` is an unclassified failure. */
 export const failure = (code: string): Error =>
@@ -55,10 +63,10 @@ export const failure = (code: string): Error =>
 
 /* The id of the cut the attempt waits on, in the wire format (RM-R1). */
 const pendingCutId = (context: Record<string, unknown>, phase: string): string =>
-  `run-1/0/${phase === 'basing' ? 'base' : 'result'}/${String(Number(context['cutSequence']) - 1)}`;
+  `${exampleRunId('run-1')}/0/${phase === 'basing' ? 'base' : 'result'}/${String(Number(context['cutSequence']) - 1)}`;
 
 /** A cut answer as the parent routes it, naming the cut it answers. */
-export const answer = (kind: string, requestId: string, revisionId: string): AnyEventObject => ({
+export const answer = (kind: string, requestId: string, revisionId: RevisionId): AnyEventObject => ({
   type: kind,
   requestId,
   ...(kind === 'revisionMinted' ? { revisionId } : {}),
@@ -72,11 +80,11 @@ const doneOutputs: Readonly<Record<string, ReadonlyArray<readonly [ActionLabel, 
   capture: [[['CaptureOk'], { captureId: 'capture-1' }]],
   merge: [
     [['MergeOk', 'recorded'], { status: 'recorded' }],
-    [['MergeOk', 'conflicted'], { status: 'conflicted', conflictRevisionId: 'rev-conflict' }],
+    [['MergeOk', 'conflicted'], { status: 'conflicted', conflictRevisionId: revisionId('rev-conflict') }],
   ],
   retireLease: [[['RetireDone', true], undefined]],
   find: [
-    [['FindDone', true], { result: 'rev-found' }],
+    [['FindDone', true], { result: revisionId('rev-found') }],
     [['FindDone', false], {}],
   ],
 };
@@ -133,7 +141,11 @@ export const sampleTurnEvents = (
     return [
       labelled(
         [phase === 'basing' ? 'BaseAnswer' : 'CutAnswer', eventType],
-        answer(eventType, pendingCutId(context, phase), phase === 'basing' ? 'rev-base' : 'rev-turn'),
+        answer(
+          eventType,
+          pendingCutId(context, phase),
+          phase === 'basing' ? revisionId('rev-base') : revisionId('rev-turn'),
+        ),
       ),
     ];
   }
@@ -291,7 +303,7 @@ const send = (harness: TurnHarness, event: AnyEventObject): void => {
 };
 
 /* The answer to the cut the attempt waits on now. */
-const answerNow = (harness: TurnHarness, kind: string, revisionId: string): AnyEventObject => {
+const answerNow = (harness: TurnHarness, kind: string, revisionId: RevisionId): AnyEventObject => {
   const snapshot = harness.actor.getSnapshot() as AnyMachineSnapshot;
   return answer(kind, pendingCutId(snapshot.context as Record<string, unknown>, phaseOf(snapshot)), revisionId);
 };
@@ -313,17 +325,17 @@ const perform = (harness: TurnHarness, action: readonly unknown[]): void => {
       return;
     }
     case 'BaseAnswer': {
-      send(harness, answerNow(harness, String(first), 'rev-base'));
+      send(harness, answerNow(harness, String(first), revisionId('rev-base')));
       return;
     }
     case 'CutAnswer': {
-      send(harness, answerNow(harness, String(first), 'rev-turn'));
+      send(harness, answerNow(harness, String(first), revisionId('rev-turn')));
       return;
     }
     case 'LateAnswer': {
       /* The cut the attempt stopped waiting on: its id is no longer pending, so the answer is ignored (RM-R1). */
       if (actor.getSnapshot().status === 'active') {
-        send(harness, answer(String(first), 'run-1/0/late/0', 'rev-late'));
+        send(harness, answer(String(first), `${exampleRunId('run-1')}/0/late/0`, revisionId('rev-late')));
       }
       return;
     }
@@ -359,12 +371,14 @@ const perform = (harness: TurnHarness, action: readonly unknown[]): void => {
     case 'MergeOk': {
       promises.settle('merge', {
         output:
-          first === 'recorded' ? { status: 'recorded' } : { status: 'conflicted', conflictRevisionId: 'rev-conflict' },
+          first === 'recorded'
+            ? { status: 'recorded' }
+            : { status: 'conflicted', conflictRevisionId: revisionId('rev-conflict') },
       });
       return;
     }
     case 'FindDone': {
-      promises.settle('find', { output: first === true ? { result: 'rev-found' } : {} });
+      promises.settle('find', { output: first === true ? { result: revisionId('rev-found') } : {} });
       return;
     }
     case 'RetireDone': {
@@ -399,7 +413,9 @@ const runningOf = (snapshot: AnyMachineSnapshot): string[] =>
 export const turnAdapter = (
   machine: TurnMachine,
   input: TurnMachineInput = turnInput,
-): ConformanceAdapter<TurnHarness> & { readonly project: (state: SpecView) => SpecView } => ({
+): ConformanceAdapter<TurnHarness> & {
+  readonly project: (state: SpecView) => SpecView;
+} => ({
   start: () => startHarness(machine, input),
   apply: async (harness, action) => {
     perform(harness, action);

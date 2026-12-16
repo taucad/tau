@@ -99,7 +99,11 @@ export const suggestedKind = (name) => {
 /** A schema whose name ends in `IdSchema`, `IdsSchema` or `DigestSchema`: a kind's schema by convention. */
 export const KIND_SCHEMA_NAME = /(?:Id|Ids|Digest)Schema$/u;
 
-/** Methods that wrap a schema without changing what it holds. */
+/**
+ * Methods that wrap a schema without changing what it holds. A bound on how many items an array holds (`min`, `max`,
+ * `length`, `nonempty`) keeps its items' kind; on a string it unwraps to the `z.string()` it bounds, which is still a
+ * schema built in place.
+ */
 const WRAPPER_METHODS = new Set([
   'optional',
   'nullable',
@@ -110,7 +114,14 @@ const WRAPPER_METHODS = new Set([
   'readonly',
   'meta',
   'catch',
+  'min',
+  'max',
+  'length',
+  'nonempty',
 ]);
+
+/** The wrappers that bound how many items an array holds; on any other schema they change what it accepts. */
+const BOUND_METHODS = new Set(['min', 'max', 'length', 'nonempty']);
 
 /** `z.` functions that wrap the schema they take. */
 const WRAPPER_FUNCTIONS = new Set(['array', 'optional', 'nullable', 'nullish', 'readonly']);
@@ -307,15 +318,106 @@ export const referenceName = (node) => {
 
 /**
  * Whether `node`, unwrapped, is a reference to a kind's schema: an identifier or member named `…IdSchema`,
- * `…IdsSchema` or `…DigestSchema`.
+ * `…IdsSchema` or `…DigestSchema`, or a `z.union` of such references (a value that is one of several kinds, such as a
+ * stored name that is a current id or the legacy id an earlier build wrote).
  *
  * @param {any} node - A schema expression.
  * @param {ZodBindings} bindings
  * @returns {boolean}
  */
 export const isKindSchemaReference = (node, bindings) => {
-  const name = referenceName(unwrapSchema(node, bindings));
-  return name !== undefined && KIND_SCHEMA_NAME.test(name);
+  const inner = unwrapSchema(node, bindings);
+  if (zodFunctionName(inner, bindings) === 'union') {
+    const [members] = inner.arguments;
+    return (
+      members?.type === 'ArrayExpression' &&
+      members.elements.length > 0 &&
+      members.elements.every(
+        (/** @type {any} */ member) =>
+          member !== null && member.type !== 'SpreadElement' && isKindSchemaReference(member, bindings),
+      ) &&
+      !boundsOtherThanAnArray(node, bindings)
+    );
+  }
+  const name = referenceName(inner);
+  return name !== undefined && KIND_SCHEMA_NAME.test(name) && !boundsOtherThanAnArray(node, bindings);
+};
+
+/**
+ * The wrapper method a call makes (`x.optional()`, `x.min(1)`), if it is one.
+ *
+ * @param {any} node
+ * @returns {string | undefined}
+ */
+const wrapperMethodOf = (node) =>
+  node.type === 'CallExpression' &&
+  node.callee.type === 'MemberExpression' &&
+  !node.callee.computed &&
+  node.callee.property.type === 'Identifier' &&
+  WRAPPER_METHODS.has(node.callee.property.name)
+    ? node.callee.property.name
+    : undefined;
+
+/**
+ * Whether a schema expression is an array: `z.array(x)`, `x.array()` or a reference named `…IdsSchema`, under any
+ * wrappers.
+ *
+ * @param {any} node
+ * @param {ZodBindings} bindings
+ * @returns {boolean}
+ */
+const isArraySchema = (node, bindings) => {
+  let current = stripTypeWrappers(node);
+  for (;;) {
+    const name = referenceName(current);
+    if (name !== undefined) {
+      /* A kind's array schema (`projectIdsSchema`) bounds its length, never its ids. */
+      return name.endsWith('IdsSchema');
+    }
+    const zodName = zodFunctionName(current, bindings);
+    if (zodName !== undefined) {
+      return zodName === 'array';
+    }
+    const method = wrapperMethodOf(current);
+    if (method === undefined) {
+      return false;
+    }
+    if (method === 'array') {
+      return true;
+    }
+    current = current.callee.object;
+  }
+};
+
+/**
+ * Whether a schema expression bounds (`min`, `max`, `length`, `nonempty`) anything but an array: a bounded kind
+ * schema (`messageIdSchema.max(64)`) accepts less than its kind, so it is not that kind's schema.
+ *
+ * @param {any} node - A schema expression.
+ * @param {ZodBindings} bindings
+ * @returns {boolean}
+ */
+const boundsOtherThanAnArray = (node, bindings) => {
+  let current = stripTypeWrappers(node);
+  for (;;) {
+    const zodName = zodFunctionName(current, bindings);
+    if (zodName !== undefined && WRAPPER_FUNCTIONS.has(zodName)) {
+      const [inner] = current.arguments;
+      if (inner === undefined || inner.type === 'SpreadElement') {
+        return false;
+      }
+      current = stripTypeWrappers(inner);
+      continue;
+    }
+    const method = zodName === undefined ? wrapperMethodOf(current) : undefined;
+    if (method === undefined) {
+      return false;
+    }
+    if (BOUND_METHODS.has(method) && !isArraySchema(current.callee.object, bindings)) {
+      return true;
+    }
+    current = current.callee.object;
+  }
 };
 
 /**

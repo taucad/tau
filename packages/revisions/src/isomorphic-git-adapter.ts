@@ -37,11 +37,12 @@ import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import type { FileMode, FileSystemProvider, PrivateStore } from '@taucad/filesystem';
 import type { RevisionId, RevisionTreeInput } from '#algorithms/index.js';
-import type { RecordedProvenance } from '#revision-authority.js';
+import { revisionBranchNameSchema } from '#revision-authority.js';
+import type { RecordedProvenance, RevisionBranchName } from '#revision-authority.js';
 import { decodeCommit, decodeTag, encodeCommit, encodeTag } from '#git-objects.js';
 import type { DecodedCommit } from '#git-objects.js';
 import { encodeGitIndex } from '#git-index.js';
-import { checkoutIdOfBranch } from '#checkout-id.js';
+import { checkoutIdOfBranch, liveCheckoutId } from '#checkout-id.js';
 import { concatBytes } from '#object-hash.js';
 import type { ObjectFormat } from '#object-hash.js';
 import {
@@ -145,6 +146,9 @@ import {
   sharesRecordDevice,
 } from '#checkout-owner-marker.js';
 import type { CheckoutOwnerMarker } from '#checkout-owner-marker.js';
+import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
+import type { ProjectId } from '#revision-ids.types.js';
 
 /*
  * `isomorphic-git` reads the Node `Buffer` *global*, and a browser has none:
@@ -183,7 +187,7 @@ export type CheckoutTreeArea = Readonly<{
  * @public
  */
 export type IsomorphicGitCheckoutOptions = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The working copy's key: its live checkout is `/projects/<workingCopyId>`. The project id when absent. */
   workingCopyId?: WorkingCopyId;
   /**
@@ -318,7 +322,6 @@ const defaultBranch = 'main';
 const branchRefPrefix = 'refs/heads';
 const tagRefPrefix = 'refs/tags';
 const symbolicRefPrefix = 'ref: ';
-const liveCheckoutId = 'live';
 /** Shared across every store in this document: one ref, one writer at a time. */
 const refQueue = new ResourceQueue();
 
@@ -536,7 +539,7 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
    * W17), so a port that could only name branches could not address half of what
    * its own `push` moves. */
   const refOf = (name: string): string => (name.startsWith('refs/') ? name : `${branchRefPrefix}/${name}`);
-  const checkoutIdOf = (branch: string): string => checkoutIdOfBranch(objectFormat, branch);
+  const checkoutIdOf = (branch: RevisionBranchName): CheckoutId => checkoutIdOfBranch(objectFormat, branch);
 
   const readRaw = async (
     oid: string,
@@ -1013,9 +1016,9 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
    * store holds proves its whole subtree is held: a mint after a one-file edit
    * writes that blob and the trees on its path, not the project.
    */
-  const writeTreeGraph = async (node: TreeObject): Promise<string> => {
+  const writeTreeGraph = async (node: TreeObject): Promise<TreeId> => {
     if (await holds(node.oid)) {
-      return node.oid;
+      return treeIdSchema.parse(node.oid);
     }
     /* The memo already hashed every object it names: written under those ids, never hashed again (I2). */
     await Promise.all(
@@ -1027,17 +1030,29 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
         }
       }),
     );
-    return writeTreeObject(objects, node);
+    return treeIdSchema.parse(await writeTreeObject(objects, node));
   };
 
   /* A path inside a project directory of the storage root; the root's own top is `''`. */
   const inDirectory = (directory: string, path: string): string => (directory === '' ? path : `${directory}/${path}`);
   /* Where a record written before OQ6 has its tree: the path its id derives. */
-  const derivedTree = (projectId: string, id: string): string => `.tau/checkouts/${projectId}/${id}`;
+  const derivedTree = (projectId: ProjectId, id: string): string => `.tau/checkouts/${projectId}/${id}`;
   const routeOf = (id: string): string => `${checkouts?.routePrefix ?? '/checkouts'}/${id}`;
   const markerOf = ownerMarkerPath;
 
-  type CheckoutRecord = Readonly<{ id: string; branch: string; tree: string; path: string }>;
+  type CheckoutRecord = Readonly<{ id: CheckoutId; branch: RevisionBranchName; tree: string; path: string }>;
+
+  /* A record file's fields, or `undefined` for one that is not a JSON object (a torn or foreign write). */
+  const parseStoredRecord = (
+    text: string,
+  ): Readonly<{ id?: unknown; branch?: unknown; tree?: unknown }> | undefined => {
+    try {
+      const value: unknown = JSON.parse(text);
+      return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : undefined;
+    } catch {
+      return undefined;
+    }
+  };
 
   /* One record: a placed one (OQ6) when there is one, else one written before it, at its derived path. */
   const readRecordFile = async (id: string): Promise<CheckoutRecord | undefined> => {
@@ -1048,13 +1063,16 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
       // oxlint-disable-next-line no-await-in-loop -- the placed record first, then the older one.
       if (await gitFiles.exists(path)) {
         // oxlint-disable-next-line no-await-in-loop -- as above
-        const stored = JSON.parse(await gitFiles.readFile(path, 'utf8')) as Readonly<{
-          id: string;
-          branch: string;
-          tree?: unknown;
-        }>;
-        const tree = typeof stored.tree === 'string' ? stored.tree : derivedTree(checkouts.projectId, stored.id);
-        return { id: stored.id, branch: stored.branch, tree, path };
+        const stored = parseStoredRecord(await gitFiles.readFile(path, 'utf8'));
+        /* A record that is not JSON, or whose id is not a checkout id, or whose branch is not a branch name, is not one
+         * this build wrote: it is set aside, unlisted and unchanged, and every other record still reads (ID3). */
+        const id = checkoutIdSchema.safeParse(stored?.id);
+        const branch = revisionBranchNameSchema.safeParse(stored?.branch);
+        if (stored === undefined || !id.success || !branch.success) {
+          return undefined;
+        }
+        const tree = typeof stored.tree === 'string' ? stored.tree : derivedTree(checkouts.projectId, id.data);
+        return { id: id.data, branch: branch.data, tree, path };
       }
     }
     return undefined;
@@ -1063,7 +1081,8 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
   const checkoutOf = async (record: CheckoutRecord): Promise<Checkout> =>
     Object.freeze({
       id: record.id,
-      projectId: checkouts?.projectId ?? '',
+      /* A record is read only where checkouts are configured (`readRecordFile`), so they are here. */
+      projectId: requireCheckouts().projectId,
       root: routeOf(record.id),
       tree: record.tree,
       kind: 'linked',
@@ -1094,8 +1113,9 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     }
     const derivedId = checkouts === undefined ? undefined : /^\.tau\/checkouts\/[^/]+\/([^/]+)$/u.exec(tree)?.[1];
     return (
+      checkouts !== undefined &&
       derivedId !== undefined &&
-      tree === derivedTree(checkouts?.projectId ?? '', derivedId) &&
+      tree === derivedTree(checkouts.projectId, derivedId) &&
       area.files.exists(inDirectory(directory, `${checkoutsDirectory}/${derivedId}.json`))
     );
   };
@@ -1857,7 +1877,10 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     ordered: readonly RevisionPushRef[],
     advertised: ReadonlyMap<string, string>,
     atomic: boolean,
-  ): Promise<{ results: Map<string, RevisionPushRefResult>; commands: PushCommand[] }> => {
+  ): Promise<{
+    results: Map<string, RevisionPushRefResult>;
+    commands: PushCommand[];
+  }> => {
     const results = new Map<string, RevisionPushRefResult>();
     const commands: PushCommand[] = [];
     for (const ref of ordered) {
@@ -2028,7 +2051,10 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
     client: RevisionHttpClient,
     signal?: AbortSignal,
     maximumTransferBytes?: number,
-  ): RevisionHttpClient & Readonly<{ refused: (error: unknown, remote: string) => RevisionPortError }> => {
+  ): RevisionHttpClient &
+    Readonly<{
+      refused: (error: unknown, remote: string) => RevisionPortError;
+    }> => {
     let retryAfter: string | undefined;
     let authenticate: string | undefined;
     let remaining = maximumTransferBytes;
@@ -2455,8 +2481,11 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
         throw error;
       }
       const symbolic = target.startsWith(symbolicRefPrefix) ? target.slice(symbolicRefPrefix.length).trim() : target;
-      const branch = symbolic.startsWith(`${branchRefPrefix}/`) ? symbolic.slice(branchRefPrefix.length + 1) : '';
-      return branch === '' ? undefined : Object.freeze({ branch, head: await port.readRef(branch) });
+      /* A HEAD naming no branch, or a name git would refuse as one, reads as no branch: the head is detached. */
+      const branch = revisionBranchNameSchema.safeParse(
+        symbolic.startsWith(`${branchRefPrefix}/`) ? symbolic.slice(branchRefPrefix.length + 1) : '',
+      );
+      return branch.success ? Object.freeze({ branch: branch.data, head: await port.readRef(branch.data) }) : undefined;
     },
 
     /* Under the same fence as every other ref write: a head moved from a second
@@ -3255,6 +3284,20 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
       if (existing.includes(input.branch)) {
         throw new RevisionPortError('CHECKOUT_CONFLICT', `Branch ${input.branch} already has a checkout.`);
       }
+      const id = checkoutIdOf(input.branch);
+      /* A record at this id that the listing set aside (torn, or not this build's) still names its tree: it is left as
+       * it is and never written over, so that tree is not orphaned (ID3). */
+      const recorded = await Promise.all(
+        [placedCheckoutsDirectory, checkoutsDirectory].map(async (directory) =>
+          gitFiles.exists(`${directory}/${id}.json`),
+        ),
+      );
+      if (recorded.includes(true)) {
+        throw new RevisionPortError(
+          'CHECKOUT_CONFLICT',
+          `Branch ${input.branch} already has a checkout record that cannot be read.`,
+        );
+      }
       const head = await port.readRef(input.branch);
       const base = head ?? input.from;
       if (base === undefined) {
@@ -3263,7 +3306,6 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
           `Branch ${input.branch} is unborn; a checkout of it needs an explicit base revision.`,
         );
       }
-      const id = checkoutIdOf(input.branch);
       const tree = await port.readTree(base);
       if (tree === undefined) {
         throw new RevisionPortError('UNKNOWN_REVISION', `The store holds no tree for revision ${base}.`);

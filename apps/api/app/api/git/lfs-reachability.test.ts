@@ -29,6 +29,7 @@ import { markLfsReachability } from '#api/git/lfs-reachability.js';
 import { referencedLfsOids } from '@taucad/api-git-core/lfs-references';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
 import { generateProjectId } from '@taucad/project-core/project-id';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * D6/D18 at push time: the objects a repository still reaches lose their
@@ -101,7 +102,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS reachability over 
     await database.insert(user).values({ id: ownerId, name: 'W4b', email: `${ownerId}@tau.test` });
     await database.insert(project).values({ id: projectId, ownerId, name: 'reachability' });
     await database.insert(projectGit).values({ projectId });
-    return repositoryLocator({ ownerId, projectId });
+    return repositoryLocator({ ownerId, projectId: repositoryIdOfProject(projectId) });
   };
 
   /** One finalized reservation, already marked unreachable at `unreachableAt`. */

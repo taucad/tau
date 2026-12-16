@@ -9,7 +9,7 @@
  * chats this project has.
  */
 
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -24,6 +24,8 @@ import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { MirroredChatSessionStoreProvider as ChatSessionStoreProvider } from '#hooks/chat-session-store.fixture.js';
 import { useRevisions } from '#hooks/use-revisions.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
+import { revisionId } from '@taucad/revisions/algorithms';
+import { revisionBranchName } from '@taucad/revisions';
 
 vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p' }) }));
 vi.mock('#hooks/use-revision-status.js', async () => {
@@ -47,19 +49,19 @@ const chat = (id: string): Chat =>
  * Two turns on one branch, one per chat: `u1` is the branch's first revision
  * and `u2` descends from it, so the ordinals are 1 and 2.
  */
-const row = (turnId: string, revisionId: string, parentOrdinal: number): RevisionRow => ({
+const row = (turnId: string, revision: string, parentOrdinal: number): RevisionRow => ({
   revisionNumber: parentOrdinal,
-  revisionId,
+  revisionId: revisionId(revision),
   changeId: `change-${turnId}`,
   who: {
     kind: 'recorded',
-    identity: { kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: { kind: 'user', id: 'usr_other' } },
+    identity: { kind: 'agent', id: 'agent', runId: testRunId('run-1'), onBehalfOf: { kind: 'user', id: 'usr_other' } },
   },
   source: 'agent',
   createdAt: 1000 * parentOrdinal,
   summary: 'Agent change',
   conflicted: false,
-  turnId,
+  turnId: testTurnId(turnId),
   tags: [],
 });
 
@@ -74,8 +76,8 @@ beforeEach(() => {
   revisionStatusHarness.rows = [row('u2', 'rev-u2', 2), row('u1', 'rev-u1', 1)];
   revisionStatusHarness.status = {
     ...revisionStatusHarness.status,
-    line: { kind: 'branch', name: 'main' },
-    headRevisionId: 'rev-u2',
+    line: { kind: 'branch', name: revisionBranchName('main') },
+    headRevisionId: revisionId('rev-u2'),
   };
   chatsRef.current = [chat('chat_first'), chat('chat_second')];
 });

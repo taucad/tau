@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { testToolCallId } from '#services/agent-ids.fixture.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { ToolInvocation } from '@taucad/chat';
@@ -80,7 +81,7 @@ describe('ChatMessageToolReadFile', () => {
   });
 
   it('should read a cached re-read as unchanged, with no range', () => {
-    renderRead(read({ content: fileUnchangedMarker.build('call-1'), totalLines: 1 }));
+    renderRead(read({ content: fileUnchangedMarker.build(testToolCallId('call-1')), totalLines: 1 }));
 
     expect(rowText()).toBe('Read main.scad · again, unchanged');
   });

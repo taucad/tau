@@ -1,3 +1,4 @@
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import { describe, it, expect } from 'vitest';
 import { rpcClientErrorCode } from '#schemas/rpc.schema.js';
 import { isRpcExecutionError } from '#types/rpc.types.js';
@@ -45,6 +46,7 @@ describe('tool error schemas', () => {
         { ...base, validationErrors: [], message: {} },
         { ...base, validationErrors: [], toolName: undefined },
         { ...base, validationErrors: [], toolCallId: undefined },
+        { ...base, validationErrors: [], toolCallId: '' },
       ]) {
         expect(isToolExecutionError(value)).toBe(false);
         expect(parseToolErrorText(JSON.stringify(value))).toBeUndefined();
@@ -66,7 +68,7 @@ describe('tool error schemas', () => {
 });
 
 describe('assertRpcSuccess', () => {
-  const baseOptions = { toolName: 'grep', toolCallId: 'call-1' };
+  const baseOptions = { toolName: 'grep', toolCallId: toolCallIdSchema.parse('call-1') };
 
   it('omits clientErrorMessage → wire diagnostic only', () => {
     const result = {

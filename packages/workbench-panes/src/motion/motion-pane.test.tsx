@@ -8,6 +8,7 @@ import type * as NumberFieldModule from '@taucad/viewer/parameters/parameters-nu
 import type { Mechanism } from '@taucad/kinematics';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { getKinematicsUnitState, kinematicsMachine } from '@taucad/viewer/machines/kinematics.machine';
+import { fieldClockMachine } from '@taucad/viewer/machines/field-clock.machine';
 import { WorkbenchPanesHostProvider } from '#host/workbench-host.jsx';
 import type { GraphicsRef, WorkbenchPanesHost, WorkbenchUnit } from '#host/workbench-host.jsx';
 import { MotionPane } from '#motion/motion-pane.jsx';
@@ -158,14 +159,22 @@ function createHost({ withStatus }: { readonly withStatus: boolean }): Workbench
 }
 
 let kinematics: Actor<typeof kinematicsMachine>;
+let fieldClock: Actor<typeof fieldClockMachine>;
 const unit = () => getKinematicsUnitState(kinematics.getSnapshot().context, unitId);
 
 /** A viewer's graphics actor reduced to what the pane reads: its kinematics actor and the component manifest. */
-const graphicsFor = (kinematicsRef: unknown, entryPath: string, partNames: Readonly<Record<string, string>> = {}) => {
+const graphicsFor = (
+  kinematicsRef: unknown,
+  entryPath: string,
+  {
+    partNames = {},
+    fieldClockRef = createActor(fieldClockMachine).start(),
+  }: { readonly partNames?: Readonly<Record<string, string>>; readonly fieldClockRef?: unknown } = {},
+) => {
   // The pane reads only node names from the manifest.
   const manifest = { nodesById: Object.fromEntries(Object.entries(partNames).map(([id, name]) => [id, { id, name }])) };
   const modelInteractionRef = staticRef({ context: { unitsById: { [`file:${entryPath}`]: { manifest } } } });
-  return staticRef({ context: { kinematicsRef, modelInteractionRef } }) as unknown as GraphicsRef;
+  return staticRef({ context: { kinematicsRef, modelInteractionRef, fieldClockRef } }) as unknown as GraphicsRef;
 };
 
 function renderPane({
@@ -178,7 +187,10 @@ function renderPane({
   mechanismIssue,
   isShown = true,
   partNames = {},
+  clock,
 }: {
+  /** A field clock the view's field declares. */
+  readonly clock?: Readonly<{ default: number; loop?: number }>;
   readonly withViewer?: boolean;
   readonly withMechanism?: boolean;
   /** Whether the host reports build status at all; the viewer page does not. */
@@ -192,13 +204,22 @@ function renderPane({
   readonly partNames?: Readonly<Record<string, string>>;
 } = {}) {
   kinematics = createActor(kinematicsMachine, { input: {} }).start();
+  fieldClock = createActor(fieldClockMachine).start();
+  if (clock !== undefined) {
+    fieldClock.send({ type: 'declare', time: clock });
+  }
   if (withMechanism) {
     kinematics.send({ type: 'loadMechanism', unitId: `file:${entryPath}`, mechanism: loaded });
   }
   hostState.isShown = isShown;
   hostState.status = { isUpdating: isBuilding, mechanismIssue };
   hostState.units = [
-    { entryPath, graphicsRef: withViewer ? graphicsFor(kinematics, entryPath, partNames) : undefined },
+    {
+      entryPath,
+      graphicsRef: withViewer
+        ? graphicsFor(kinematics, entryPath, { partNames, fieldClockRef: fieldClock })
+        : undefined,
+    },
   ];
   const host = createHost({ withStatus });
   const view = render(
@@ -849,6 +870,39 @@ describe('MotionPane', () => {
 
       expect(statusRegion()).not.toHaveAttribute('aria-busy');
       expect(screen.getByText('This model declares no mechanism')).toBeInTheDocument();
+    });
+
+    it('should give a clocked field the clock player and what its clock means, at rest until Play', async () => {
+      renderPane({ withMechanism: false, withStatus: false, clock: { default: 0.5, loop: 4 } });
+
+      expect(screen.queryByText('This model declares no mechanism')).not.toBeInTheDocument();
+      expect(screen.getByText('This model has a clock')).toBeInTheDocument();
+      expect(screen.getByText(/0\.5 s, the time pictures, meshes and exports use/u)).toBeInTheDocument();
+      expect(screen.getByText('Returns to 0 s every 4 s')).toBeInTheDocument();
+      expect(screen.getByText('Clock at rest')).toBeInTheDocument();
+      // Nothing plays until asked (Q16).
+      expect(fieldClock.getSnapshot().value).toBe('stopped');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Play' }));
+      expect(fieldClock.getSnapshot().value).toBe('playing');
+      act(() => {
+        fieldClock.send({ type: 'tick', elapsed: 1 });
+      });
+      expect(screen.getByText('1.5 / 4.0 s')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      expect(screen.getByText('Clock paused at 1.5 s')).toBeInTheDocument();
+
+      // The header's mark returns the model to rest: the clock to its default and stopped.
+      await userEvent.click(screen.getByRole('button', { name: 'Reset pose to as built' }));
+      expect(fieldClock.getSnapshot().value).toBe('stopped');
+      expect(screen.getByText('0.5 / 4.0 s')).toBeInTheDocument();
+    });
+
+    it('should show only the time, with no strip, for a clock without a loop', () => {
+      renderPane({ withMechanism: false, withStatus: false, clock: { default: 2 } });
+
+      expect(screen.getByText('2.0 s')).toBeInTheDocument();
+      expect(screen.queryByRole('slider', { name: 'Time' })).not.toBeInTheDocument();
     });
 
     it('should ask for a renderer when no viewer shows the model', () => {

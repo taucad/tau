@@ -17,6 +17,8 @@
 
 import { generatePlacementRequestId } from '@taucad/agent-host/wire';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { Topic } from '@taucad/events';
 import {
@@ -50,8 +52,10 @@ import type {
   KeepalivePushOutcome,
   LargeObjectsReport,
   PlaceholderRequest,
+  BranchOperation,
   ProjectReadinessReading,
   ReadOutcome,
+  RevisionBranchName,
   RevisionCaptureIdentity,
   RevisionCommitAuthor,
   RevisionDiffEntry,
@@ -71,6 +75,7 @@ import type {
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import {
   cleanLargeObjects,
+  revisionBranchNameSchema,
   guardCloudHold,
   hasCloudHold,
   PendingError,
@@ -93,8 +98,14 @@ import {
   withoutTauCloud,
 } from '@taucad/revisions';
 import { requireParameterRecord, serializeParameterRecord } from '@taucad/parameters';
-import { revisionId, compareRevisionFile, captureRevisionTree, diffRevisionTrees } from '@taucad/revisions/algorithms';
-import type { RevisionFileComparison } from '@taucad/revisions/algorithms';
+import {
+  revisionId,
+  revisionIdSchema,
+  compareRevisionFile,
+  captureRevisionTree,
+  diffRevisionTrees,
+} from '@taucad/revisions/algorithms';
+import type { RevisionFileComparison, RevisionId } from '@taucad/revisions/algorithms';
 import type {
   FileMode,
   MountTable,
@@ -146,6 +157,106 @@ import type {
 export const versionedChangePaths = (event: ChangeEvent, projectRoot: string): readonly string[] =>
   classifiedChangePaths(event, projectRoot, tauPathPolicy);
 
+/**
+ * The revision id a page command names, or `undefined` when the value is not one (ID3). A command answers nothing,
+ * so a value the host would refuse as `INVALID_REVISION_REQUEST` is dropped here with a warning rather than thrown
+ * where no one catches it.
+ *
+ * @param command - The command's name, for the warning.
+ * @param value - The revision id the page sent.
+ * @returns The parsed revision id, or `undefined`.
+ */
+const commandRevisionId = (command: WorkerRevisionCommand['command'], value: string): RevisionId | undefined => {
+  const parsed = revisionIdSchema.safeParse(value);
+  if (!parsed.success) {
+    console.warn(`[revisions] the ${command} command names no revision id, so it is dropped`);
+    return undefined;
+  }
+  return parsed.data;
+};
+
+/**
+ * The revision id a page read names (`divergence`, `diff`, `compare`, `tag`), parsed where it arrives (ID3). A read
+ * answers, so a value that is not one is refused with the host's `INVALID_REVISION_REQUEST`, which the request frame
+ * carries back as its error code, never thrown as a bare parse error.
+ *
+ * @param value - The id the page sent.
+ * @param key - The request field it came in, for the message.
+ * @returns The revision id.
+ * @throws {Error} With code `INVALID_REVISION_REQUEST` when `value` is not a revision id.
+ */
+const requestRevisionId = (value: string, key: string): RevisionId => {
+  const parsed = revisionIdSchema.safeParse(value);
+  if (!parsed.success) {
+    throw Object.assign(new Error(`Revision request ${key} is not a revision id.`), {
+      code: 'INVALID_REVISION_REQUEST',
+    });
+  }
+  return parsed.data;
+};
+
+/**
+ * The checkout a page command names, or `undefined` when the value is not one (ID3), with a warning; the command is then
+ * refused to the page (`refuseCommand`).
+ *
+ * @param command - The command's name, for the warning.
+ * @param value - The checkout id the page sent.
+ * @returns The parsed checkout id, or `undefined`.
+ */
+const commandCheckoutId = (command: WorkerRevisionCommand['command'], value: string): CheckoutId | undefined => {
+  const parsed = checkoutIdSchema.safeParse(value);
+  if (!parsed.success) {
+    console.warn(`[revisions] the ${command} command names no checkout id, so it is refused`);
+    return undefined;
+  }
+  return parsed.data;
+};
+
+/**
+ * The branch a page command names, or `undefined` when git would refuse it as a branch name (ID3), with a warning; the
+ * command is then refused to the page (`refuseCommand`). A *New branch* or *Rename*'s new name is not read here: it is a person's proposal, which the branch verb
+ * refuses in its own words (`BRANCH_NAME_INVALID`) on the toast channel.
+ *
+ * @param command - The command's name, for the warning.
+ * @param value - The branch name the page sent.
+ * @returns The parsed branch name, or `undefined`.
+ */
+const commandBranchName = (
+  command: WorkerRevisionCommand['command'],
+  value: string,
+): RevisionBranchName | undefined => {
+  const parsed = revisionBranchNameSchema.safeParse(value);
+  if (!parsed.success) {
+    console.warn(`[revisions] the ${command} command names no branch, so it is refused`);
+    return undefined;
+  }
+  return parsed.data;
+};
+
+/**
+ * A checkout or branch name a page read names, parsed where it arrives and refused with `INVALID_REVISION_REQUEST`
+ * like a revision id that is not one (ID3).
+ *
+ * @param schema - The kind's schema.
+ * @param value - The value the page sent.
+ * @param key - The request field it came in, for the message.
+ * @returns The parsed value.
+ * @throws {Error} With code `INVALID_REVISION_REQUEST` when `value` does not parse.
+ */
+const requestValue = <T>(
+  schema: Readonly<{ safeParse: (value: unknown) => { success: true; data: T } | { success: false } }>,
+  value: string,
+  key: string,
+): T => {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    throw Object.assign(new Error(`Revision request ${key} is not one this project reads.`), {
+      code: 'INVALID_REVISION_REQUEST',
+    });
+  }
+  return parsed.data;
+};
+
 /** How long a comparison against the checkout waits for a large object a running fill is fetching (D9). */
 const compareWaitMilliseconds = 10_000;
 
@@ -165,7 +276,7 @@ export type CloudHeldDetection = Readonly<{ devices: readonly string[]; unreadab
  */
 export type WorkerRevisionCopy = Readonly<{
   workingCopyId: WorkingCopyId;
-  projectId: string;
+  projectId: ProjectId;
   cloudHeld?: CloudHeldDetection;
 }>;
 
@@ -265,10 +376,12 @@ export const createPendingObjectSource =
     /* A linked checkout's route names its working copy, whose root alone knows it (OQ6). */
     const checkout = /^\/checkouts\/([^/]+)\/([^/]+)$/u.exec(root);
     const owner = checkout === null ? undefined : open.get(checkout[1]!);
-    if (owner !== undefined && checkout !== null) {
+    /* The route's checkout segment is read as a checkout id; one that is not names no checkout this copy serves. */
+    const named = checkout === null ? undefined : checkoutIdSchema.safeParse(checkout[2]).data;
+    if (owner !== undefined && named !== undefined) {
       try {
         const revisions = await owner;
-        return await revisions.resolvePlaceholder(checkout[2], path, request);
+        return await revisions.resolvePlaceholder(named, path, request);
       } catch (error) {
         /* Waiting for the object is the authority's to answer; any other failure is the copy not serving it. */
         if (error instanceof PendingError) {
@@ -322,20 +435,20 @@ export type WorkerProjectRevisions = Readonly<{
   readConflict: (revision: string) => Promise<RevisionConflictRead>;
   /** One file with its large-object placeholder resolved to its object, or `pending` (D9). */
   readContent: (
-    checkoutId: string | undefined,
+    checkoutId: CheckoutId | undefined,
     path: string,
     options?: Readonly<{ wait?: number }>,
   ) => Promise<ReadOutcome>;
   /** Make these paths physical files; rejects with code `PENDING` for one whose object could not be fetched (D9). */
-  materialize: (checkoutId: string | undefined, paths: readonly string[]) => Promise<void>;
+  materialize: (checkoutId: CheckoutId | undefined, paths: readonly string[]) => Promise<void>;
   /** A placeholder's object for the authority's read-through, fetched by oid and written nowhere (slice a). */
   resolvePlaceholder: (
-    checkoutId: string | undefined,
+    checkoutId: CheckoutId | undefined,
     path: string,
     request?: PlaceholderRequest,
   ) => Promise<Uint8Array<ArrayBuffer> | undefined>;
   /** One content-change event on a checkout, already filtered to versioned paths. */
-  changed: (checkoutId: string, paths: readonly string[]) => void;
+  changed: (checkoutId: CheckoutId, paths: readonly string[]) => void;
   /** Make a version of one revision, or with `number` rename that version at its own ref (S31, B6). */
   tag: (input: Readonly<{ name: string; revisionId: string; note?: string; number?: number }>) => Promise<RevisionTag>;
   /** One branch's history, newest first, with its first-parent `Rev N` (I3). */
@@ -397,7 +510,7 @@ export type WorkerProjectRevisions = Readonly<{
 /** Dependencies one project's root needs from its worker. @public */
 export type WorkerProjectRevisionsOptions = Readonly<{
   /** The project the directory is a copy of: every cloud call names it (I5). */
-  projectId: string;
+  projectId: ProjectId;
   /** The device's key for the directory: its routes, locks and marks (I7). The project id when absent. */
   workingCopyId?: WorkingCopyId;
   /** The byte-copy detection the copy's first-open hold step is owed for (OQ19); see `RevisionActorsOptions.cloudHeld`. */
@@ -593,12 +706,6 @@ export const createRemoteAttention = (): RemoteAttention => {
   };
 };
 
-/* A root's project id as Tau Cloud names it, or none when it does not parse as one (route-key cloud identity D11). */
-const cloudProjectOfId = (id: string): ProjectId | undefined => {
-  const parsed = projectIdSchema.safeParse(id);
-  return parsed.success ? parsed.data : undefined;
-};
-
 /**
  * Start one project's revision tree in this worker.
  *
@@ -619,12 +726,11 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
             : { candidatePort: (signal: AbortSignal) => withoutTauCloud(candidatePort(signal)) }),
         }
       : given;
+  /* The project as Tau Cloud names it (route-key cloud identity D11): every cloud call takes it. A root opens only for
+   * keys the worker parsed together (`workingCopyKeysSchema`), so its project id is always one (ID3). */
   const { projectId } = options;
   /* The directory's key on this device: routes, device state and local locks are its (W4; I7). */
   const routeKey: string = options.workingCopyId ?? projectId;
-  /* The project as Tau Cloud names it (route-key cloud identity D11): every cloud call takes it, and a root whose id
-   * is not a project id (a route key the page could not resolve) makes none. */
-  const cloudProjectId = cloudProjectOfId(projectId);
   /* Whether the copy's open concluded: until it does, a copy found to be a byte copy is held (OQ19, I13). */
   let openConcluded = false;
   let cloudHeld = false;
@@ -652,11 +758,9 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     },
     cloudUrl: () => {
       const apiBaseUrl = options.apiBaseUrl?.();
-      return apiBaseUrl === undefined || cloudProjectId === undefined
-        ? undefined
-        : tauRemoteUrl(apiBaseUrl, cloudProjectId);
+      return apiBaseUrl === undefined ? undefined : tauRemoteUrl(apiBaseUrl, projectId);
     },
-    ownCloudRepository: (url) => cloudProjectId !== undefined && isCloudGitRemoteOf(url, cloudProjectId),
+    ownCloudRepository: (url) => isCloudGitRemoteOf(url, projectId),
   };
   /* The GeoSpec candidate transport reaches the cloud too, so it is held as the root's port is. */
   const candidatePortOf =
@@ -669,9 +773,8 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
   const candidateConsent = async (): Promise<boolean> => {
     /* The copy's own library row (audit row 14): its key, or, for a tree started without one, the migrated key of its
      * project id. A tree whose key names no row has given no consent. */
-    const parsed = options.workingCopyId === undefined ? projectIdSchema.safeParse(projectId) : undefined;
-    const key = options.workingCopyId ?? (parsed?.success === true ? migratedWorkingCopyId(parsed.data) : undefined);
-    const state = key === undefined ? undefined : await candidateStorage.getProjectLibraryState(key);
+    const key = options.workingCopyId ?? migratedWorkingCopyId(projectId);
+    const state = await candidateStorage.getProjectLibraryState(key);
     return state?.syncGeoSpecCandidates === true;
   };
   const candidateRemote = async (publishing: boolean): Promise<string> => {
@@ -727,6 +830,31 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
   const listeners = new Topic<RevisionStatusProjection>({ name: 'WorkerProjectRevisions' });
   const events = new Topic<WorkerRevisionEvent>({ name: 'WorkerProjectRevisionEvents' });
   const toasts = new Topic<RevisionToast>({ name: 'WorkerProjectRevisionToasts' });
+  /**
+   * Answer a page command whose branch or checkout is not one (ID3) on the channel a refused branch verb answers on, so a
+   * click never silently does nothing; the page words it from the code.
+   *
+   * @param operation - The branch verb refused, or `undefined` for a pin.
+   * @param branch - The branch the command named, as sent.
+   * @param code - `BRANCH_NAME_INVALID` for a branch git would refuse, `INVALID_REVISION_REQUEST` for a checkout id.
+   */
+  const refuseCommand = (
+    operation: BranchOperation | undefined,
+    branch: string | undefined,
+    code: 'BRANCH_NAME_INVALID' | 'INVALID_REVISION_REQUEST',
+  ): void => {
+    toasts.emit({
+      type: 'error',
+      subject: 'branch',
+      ...(operation === undefined ? {} : { operation }),
+      ...(branch === undefined ? {} : { branch }),
+      message:
+        code === 'BRANCH_NAME_INVALID'
+          ? 'That is not a name a branch can have.'
+          : 'That checkout is not one this project has.',
+      code,
+    });
+  };
   /* Each checkout's large-object fill, as the effects last told it; the selected one rides the projection. */
   const largeObjects = new Map<string, LargeObjectsReport>();
   /* Checkouts whose fill has given its word; until then an absent facet is silence, not "filled" (D10). */
@@ -876,7 +1004,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
   /* The head each was at when the reading first saw the failure: a new head ends it. */
   const failedTreeWrites = new Map<string, Readonly<{ seen: boolean; head?: string | undefined }>>();
   /* Each checkout's changes observed while a host write held its root: raised once, together, when the last closes. */
-  const deferredChanges = new Map<string, Readonly<{ root: string; paths: Set<string> }>>();
+  const deferredChanges = new Map<CheckoutId, Readonly<{ root: string; paths: Set<string> }>>();
 
   const {
     actor,
@@ -965,17 +1093,14 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     /* Tau Cloud's repository for this project, from the origin the page named. */
     remoteUrl: (id) => {
       const apiBaseUrl = options.apiBaseUrl?.();
-      const remoteProjectId = cloudProjectOfId(id);
-      return apiBaseUrl === undefined || remoteProjectId === undefined
-        ? undefined
-        : tauRemoteUrl(apiBaseUrl, remoteProjectId);
+      return apiBaseUrl === undefined ? undefined : tauRemoteUrl(apiBaseUrl, id);
     },
     /* D18: the owner's usage for the Sync region, with the page's own session. */
     remoteStorage: async () => {
       const apiBaseUrl = options.safeMode === true ? undefined : options.apiBaseUrl?.();
-      return apiBaseUrl === undefined || cloudProjectId === undefined
+      return apiBaseUrl === undefined
         ? undefined
-        : readRemoteStorageOverHttp(apiBaseUrl, { kind: 'cookie' }, cloudProjectId);
+        : readRemoteStorageOverHttp(apiBaseUrl, { kind: 'cookie' }, projectId);
     },
     /* P51: connecting registers the project before anything asks the remote
      * for an advertisement it would otherwise answer `404`. */
@@ -1001,18 +1126,13 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
          * answers, from the one ladder both hosts read (C6). */
         throw registerProjectRefusal(401);
       }
-      const registeredProjectId = cloudProjectOfId(id);
-      if (registeredProjectId === undefined) {
-        /* A root whose id names no cloud project registers nothing: the cloud would only refuse it. */
-        throw registerProjectRefusal(404);
-      }
       /* B4c: a project its linked import tied to a GitHub repository says so, so
        * the push check admits the commits Tau did not record (B4). */
       await registerProjectOverHttp(
         apiBaseUrl,
         { kind: 'cookie' },
         {
-          id: registeredProjectId,
+          id,
           name,
           ...registrationOrigin(await options.port.listRemotes()),
         },
@@ -1239,7 +1359,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
    * every path, which is the same content-change fact once (F9: one
    * generation per raised change; a deferred write is late, never lost).
    */
-  const observedChange = (checkoutId: string, root: string, paths: readonly string[]): void => {
+  const observedChange = (checkoutId: CheckoutId, root: string, paths: readonly string[]): void => {
     if ((writing.get(root) ?? 0) === 0) {
       changed(checkoutId, paths);
       return;
@@ -1289,7 +1409,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       }
     }
   };
-  const changed = (checkoutId: string, paths: readonly string[]): void => {
+  const changed = (checkoutId: CheckoutId, paths: readonly string[]): void => {
     workerTimings.count('revisions.changed');
     /* One increment per content-change event, whatever its path count: the
      * checkout takes `Math.max` of it across a mint, so a counter that
@@ -1308,7 +1428,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
    * from the registry on every snapshot, so a checkout made or removed later
    * is observed or let go with it.
    */
-  const observations = new Map<string, () => void>();
+  const observations = new Map<CheckoutId, () => void>();
   const observeCheckouts = (checkouts: readonly CheckoutRecord[]): void => {
     const { observe } = options;
     if (observe === undefined) {
@@ -1746,13 +1866,19 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         /* The root invokes `restore` as a child and forwards none of its five
          * verbs, so the page reaches it where it lives. */
         case 'restore': {
-          actor.getSnapshot().children.restore?.send({ type: 'restore', revisionId: command.revisionId });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor.getSnapshot().children.restore?.send({ type: 'restore', revisionId: named });
+          }
           return;
         }
         case 'undoMerge': {
-          actor
-            .getSnapshot()
-            .children.restore?.send({ type: 'undoMerge', revisionId: command.revisionId, before: command.before });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor
+              .getSnapshot()
+              .children.restore?.send({ type: 'undoMerge', revisionId: named, before: command.before });
+          }
           return;
         }
         /* Routed by the root to its `remote` child, so the page still speaks
@@ -1832,51 +1958,75 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         }
         /* Routed by the root to the conflicted revision's own child (S33, W10). */
         case 'resolve': {
-          actor.send({
-            type: 'resolution',
-            revisionId: command.revisionId,
-            event: { type: command.side === 'mine' ? 'keepMine' : 'keepTheirs', path: command.path },
-          });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor.send({
+              type: 'resolution',
+              revisionId: named,
+              event: { type: command.side === 'mine' ? 'keepMine' : 'keepTheirs', path: command.path },
+            });
+          }
           return;
         }
         case 'resolveInEditor': {
-          actor.send({
-            type: 'resolution',
-            revisionId: command.revisionId,
-            event: { type: 'openInEditor', path: command.path },
-          });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor.send({
+              type: 'resolution',
+              revisionId: named,
+              event: { type: 'openInEditor', path: command.path },
+            });
+          }
           return;
         }
         case 'resolvedInEditor': {
-          actor.send({
-            type: 'resolution',
-            revisionId: command.revisionId,
-            event: { type: 'resolvedInEditor', path: command.path, content: command.content },
-          });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor.send({
+              type: 'resolution',
+              revisionId: named,
+              event: { type: 'resolvedInEditor', path: command.path, content: command.content },
+            });
+          }
           return;
         }
         case 'finishResolution': {
-          actor.send({ type: 'resolution', revisionId: command.revisionId, event: { type: 'finish' } });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor.send({ type: 'resolution', revisionId: named, event: { type: 'finish' } });
+          }
           return;
         }
         case 'abandonResolution': {
-          actor.send({ type: 'resolution', revisionId: command.revisionId, event: { type: 'abandon' } });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor.send({ type: 'resolution', revisionId: named, event: { type: 'abandon' } });
+          }
           return;
         }
         case 'askChatToResolve': {
-          actor.send({ type: 'resolution', revisionId: command.revisionId, event: { type: 'askChat' } });
+          const named = commandRevisionId(command.command, command.revisionId);
+          if (named !== undefined) {
+            actor.send({ type: 'resolution', revisionId: named, event: { type: 'askChat' } });
+          }
           return;
         }
         /* Routed by the root to its `publish` child (A38): the dialog drives a
          * machine, and the machine owns the push, the name and the row. */
         case 'publishProject': {
+          /* No revision, or an empty one, publishes the head, as the host's `publishProject` reads it. */
+          const requested = command.revisionId === '' ? undefined : command.revisionId;
+          const named = requested === undefined ? undefined : commandRevisionId(command.command, requested);
+          if (requested !== undefined && named === undefined) {
+            return;
+          }
           actor.send({
             type: 'publish',
             event: {
               type: 'publish',
               requestId: randomUuid(),
               ...(command.tag === undefined ? {} : { tag: command.tag }),
-              ...(command.revisionId === undefined ? {} : { revisionId: command.revisionId }),
+              ...(named === undefined ? {} : { revisionId: named }),
             },
           });
           return;
@@ -1910,30 +2060,65 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
          * lifecycle — including the confirmation and the failure edge the
          * region used to fake with a boolean (A38). */
         case 'discardBranch': {
+          const branch = commandBranchName(command.command, command.branch);
+          const checkoutId =
+            command.checkoutId === undefined ? undefined : commandCheckoutId(command.command, command.checkoutId);
+          if (branch === undefined || (command.checkoutId !== undefined && checkoutId === undefined)) {
+            refuseCommand(
+              'discard',
+              command.branch,
+              branch === undefined ? 'BRANCH_NAME_INVALID' : 'INVALID_REVISION_REQUEST',
+            );
+            return;
+          }
           actor.send({
             type: 'branch',
             event: {
               type: 'discard',
               requestId: randomUuid(),
-              branch: command.branch,
-              ...(command.checkoutId === undefined ? {} : { checkoutId: command.checkoutId }),
+              branch,
+              ...(checkoutId === undefined ? {} : { checkoutId }),
             },
           });
           return;
         }
         case 'mergeBranch': {
-          actor.send({ type: 'branch', event: { type: 'merge', requestId: randomUuid(), branch: command.branch } });
+          const branch = commandBranchName(command.command, command.branch);
+          if (branch === undefined) {
+            refuseCommand('merge', command.branch, 'BRANCH_NAME_INVALID');
+            return;
+          }
+          actor.send({ type: 'branch', event: { type: 'merge', requestId: randomUuid(), branch } });
           return;
         }
         case 'renameBranch': {
+          const branch = commandBranchName(command.command, command.branch);
+          if (branch === undefined) {
+            refuseCommand('rename', command.branch, 'BRANCH_NAME_INVALID');
+            return;
+          }
           actor.send({
             type: 'branch',
-            event: { type: 'rename', requestId: randomUuid(), branch: command.branch, name: command.name },
+            event: { type: 'rename', requestId: randomUuid(), branch, name: command.name },
           });
           return;
         }
+        case 'pinTo': {
+          const checkoutId = commandCheckoutId(command.command, command.checkoutId);
+          if (checkoutId === undefined) {
+            refuseCommand(undefined, undefined, 'INVALID_REVISION_REQUEST');
+            return;
+          }
+          actor.send({ type: 'pinTo', checkoutId });
+          return;
+        }
         case 'switch': {
-          actor.send({ type: 'switch', requestId: randomUuid(), branch: command.branch });
+          const branch = commandBranchName(command.command, command.branch);
+          if (branch === undefined) {
+            refuseCommand('switch', command.branch, 'BRANCH_NAME_INVALID');
+            return;
+          }
+          actor.send({ type: 'switch', requestId: randomUuid(), branch });
           return;
         }
         case 'undo':
@@ -2010,7 +2195,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     tag: async (input) => {
       const written = await options.port.tag({
         name: input.name,
-        revisionId: revisionId(input.revisionId),
+        revisionId: requestRevisionId(input.revisionId, 'revisionId'),
         ...(input.note === undefined ? {} : { note: input.note }),
         ...(input.number === undefined ? {} : { number: input.number }),
         ...(person === undefined ? {} : { actor: person }),
@@ -2022,11 +2207,14 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
     },
     log: async (request) => readRevisionLog(options.port, request),
     graph: async (request) => readRevisionGraph(options.port, request),
-    divergence: async (head, base) => options.port.divergence({ head: revisionId(head), base: revisionId(base) }),
-    diff: async (revision, from, compareOptions) => {
+    divergence: async (head, base) =>
+      options.port.divergence({ head: requestRevisionId(head, 'head'), base: requestRevisionId(base, 'base') }),
+    diff: async (requested, requestedFrom, compareOptions) => {
+      const revision = requestRevisionId(requested, 'revisionId');
+      const from = requestedFrom === undefined ? undefined : requestRevisionId(requestedFrom, 'from');
       if (compareOptions?.against === 'checkout') {
         /* From this device alone: a large object is compared by its pointer, so nothing is fetched to list paths. */
-        const original = await options.port.readTree(revisionId(revision), { largeObjects: 'local' });
+        const original = await options.port.readTree(revision, { largeObjects: 'local' });
         if (original === undefined) {
           throw new Error('The selected revision is unavailable.');
         }
@@ -2045,16 +2233,18 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
       /* Against the revision's own first parent by default, which the store
        * knows: a caller that remembered a base would diff the wrong tree when a
        * dirty checkout was minted between placement and settlement. */
-      const record = await options.port.readRevision(revisionId(revision));
+      const record = await options.port.readRevision(revision);
       return readRevisionDiff(options.port, from ?? record?.parents[0], revision);
     },
-    compare: async (revision, path, compareOptions) => {
+    compare: async (requested, path, compareOptions) => {
+      const revision = requestRevisionId(requested, 'revisionId');
+      const from = compareOptions?.from === undefined ? undefined : requestRevisionId(compareOptions.from, 'from');
       /* S38's second half: the right-hand side is the working copy rather than
        * another revision, so a reader can see what they have changed since the
        * revision they are looking at. One round trip, same viewer. */
       /* One path's objects, never two whole trees (S11): the store reads only the compared path. */
       if (compareOptions?.against === 'checkout') {
-        const tree = await comparePort.readTree(revisionId(revision), { paths: [path] });
+        const tree = await comparePort.readTree(revision, { paths: [path] });
         if (tree === undefined) {
           throw new Error('The selected revision is unavailable.');
         }
@@ -2076,14 +2266,14 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
           modified: working === undefined ? undefined : { content: working, mode },
         });
       }
-      const record = await options.port.readRevision(revisionId(revision));
+      const record = await options.port.readRevision(revision);
       if (record === undefined) {
         throw new Error('The selected revision is unavailable.');
       }
-      const base = compareOptions?.from ?? record.parents[0];
+      const base = from ?? record.parents[0];
       const [before, after] = await Promise.all([
-        base === undefined ? undefined : comparePort.readTree(revisionId(base), { paths: [path] }),
-        comparePort.readTree(revisionId(revision), { paths: [path] }),
+        base === undefined ? undefined : comparePort.readTree(base, { paths: [path] }),
+        comparePort.readTree(revision, { paths: [path] }),
       ]);
       if (after === undefined || (base !== undefined && before === undefined)) {
         throw new Error('The selected revision tree is unavailable.');
@@ -2301,7 +2491,7 @@ export type PlacementSessionHandle = Readonly<{ onClose: (handler: () => void) =
  */
 export type WorkerOpenedCopy = Readonly<{
   key: string;
-  projectId: string;
+  projectId: ProjectId;
   workingCopyId?: WorkingCopyId;
   cloudHeld?: CloudHeldDetection;
 }>;
@@ -2312,7 +2502,7 @@ export type WorkerRevisionRegistry = Readonly<{
    * Serve one working copy's root on a page port (W4): the copy's keys, or a key alone for a copy whose key is its
    * project id. The registry's other calls name the copy by its key.
    */
-  connect: (port: MessagePort, copy: WorkerRevisionCopy | string) => void;
+  connect: (port: MessagePort, copy: WorkerRevisionCopy | ProjectId) => void;
   /**
    * Serve one project's placement session to the resident agent host (W8 TS-S5). The session waits for the page's
    * own revision port, so it never opens a root ahead of the page's routing and credential frames (RV9-F1); while it
@@ -2376,7 +2566,7 @@ const answerOf = (
       const { branch, limit, from } = request;
       return tree
         .log({
-          ...(branch === undefined ? {} : { branch }),
+          ...(branch === undefined ? {} : { branch: requestValue(revisionBranchNameSchema, branch, 'branch') }),
           ...(limit === undefined ? {} : { limit }),
           ...(from === undefined ? {} : { from }),
         })
@@ -2385,7 +2575,13 @@ const answerOf = (
     case 'graph': {
       return tree
         .graph({
-          ...(request.branches === undefined ? {} : { branches: request.branches }),
+          ...(request.branches === undefined
+            ? {}
+            : {
+                branches: request.branches.map((name, index) =>
+                  requestValue(revisionBranchNameSchema, name, `branches[${index}]`),
+                ),
+              }),
           ...(request.limit === undefined ? {} : { limit: request.limit }),
         })
         .then((graph) => ({ kind: 'graph', graph }) as const);
@@ -2417,11 +2613,24 @@ const answerOf = (
     }
     case 'readContent': {
       return tree
-        .readContent(request.checkoutId, request.path, request.wait === undefined ? {} : { wait: request.wait })
+        .readContent(
+          request.checkoutId === undefined
+            ? undefined
+            : requestValue(checkoutIdSchema, request.checkoutId, 'checkoutId'),
+          request.path,
+          request.wait === undefined ? {} : { wait: request.wait },
+        )
         .then((content) => ({ kind: 'content', content }) as const);
     }
     case 'materialize': {
-      return tree.materialize(request.checkoutId, request.paths).then(() => ({ kind: 'materialized' }) as const);
+      return tree
+        .materialize(
+          request.checkoutId === undefined
+            ? undefined
+            : requestValue(checkoutIdSchema, request.checkoutId, 'checkoutId'),
+          request.paths,
+        )
+        .then(() => ({ kind: 'materialized' }) as const);
     }
     case 'keepInSync': {
       return tree.keepInSync().then(() => ({ kind: 'chosen' }) as const);
@@ -2806,7 +3015,13 @@ export const createWorkerRevisionRegistry = (options: WorkerRevisionRegistryOpti
           }
           return;
         }
-        const answer = answerOf(tree, data);
+        /* A request refused where it arrives (a value that is not the kind it names, ID3) answers as a failed one. */
+        let answer: Promise<WorkerRevisionResult> | undefined;
+        try {
+          answer = answerOf(tree, data);
+        } catch (error) {
+          answer = Promise.reject(error instanceof Error ? error : new Error(String(error)));
+        }
         if (answer === undefined) {
           tree.send(data);
           return;

@@ -465,7 +465,7 @@ export const ContextSuggestionDropdown = memo(function ContextSuggestionDropdown
         data-testid='context-suggestion-dropdown'
       >
         <div
-          className='flex min-h-0 scroll-shadows-y flex-col gap-0.5 overflow-x-hidden overflow-y-auto'
+          className='flex min-h-0 flex-col gap-0.5 scroll-shadows-y overflow-x-hidden overflow-y-auto'
           data-testid='context-suggestion-scroll-area'
         >
           {drilledCategory ? renderDrilledView() : hasQuery ? renderFlatSearch() : renderRootView()}

@@ -75,6 +75,7 @@ import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { ObjectStorageService } from '@taucad/api-object-storage';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 
 /**
  * The Tau Hosted Remote's request path in tau-api (charter D1, D3, D4; north
@@ -965,7 +966,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     }
     return repositoryLocator({
       ownerId: access.ownerId,
-      projectId: access.projectId,
+      projectId: repositoryIdOfProject(access.projectId),
       ...(row.storageAccountId === null ? {} : { accountId: row.storageAccountId }),
     });
   }
@@ -984,7 +985,10 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
          cycle. Two statements because the member read of an awaited call is a
          lint error in this workspace. */
       resolveLfsObject: async (object) => {
-        const held = await resolveLfsObjectLocation(this.storage, object);
+        const held = await resolveLfsObjectLocation(this.storage, {
+          ...object,
+          projectId: repositoryIdOfProject(object.projectId),
+        });
         return held?.location;
       },
     };
@@ -1010,7 +1014,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
         this.#logger.warn({ projectId: receipt.project }, 'A posted storage receipt named another owner');
         return 'rejected';
       }
-    } else if (receipt.owner !== expected.ownerId || receipt.project !== expected.projectId) {
+    } else if (receipt.owner !== expected.ownerId || receipt.project !== repositoryIdOfProject(expected.projectId)) {
       this.#logger.warn({ projectId: expected.projectId }, 'A storage receipt named another repository');
       return 'rejected';
     }
@@ -1139,7 +1143,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     ]);
     return {
       owner: access.ownerId,
-      project: access.projectId,
+      project: repositoryIdOfProject(access.projectId),
       callerId: access.callerId,
       committedBy: args.committedBy,
       ...(access.viaDevice === undefined ? {} : { viaDevice: access.viaDevice }),

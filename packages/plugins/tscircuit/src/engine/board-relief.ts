@@ -3,12 +3,9 @@
  *
  * A region and a few insets (or outsets) of it are nested rings. The band between each pair of consecutive rings is
  * triangulated with earcut, every vertex takes a height from the ring it lies on (found by exact coordinate) or from a
- * caller's height function, and the surface gets smooth, area-weighted normals. Two board features use it:
- *
- * - the mask over copper, bevelled from the laminate mask's height at a trace's outline to the ridge top at a small
- *   inset ({@link maskBevel}), so a trace's edge is a sloped, highlight-catching band, not a vertical step;
- * - solder joints (`solderJoint` in `solder-fillets.ts`), whose meniscus falls from a termination to the pad's
- *   edge.
+ * caller's height function, and the surface gets smooth, area-weighted normals. The mask over copper uses it, bevelled
+ * from the laminate mask's height at a trace's outline to the ridge top at a small inset ({@link maskBevel}), so a
+ * trace's edge is a sloped, highlight-catching band, not a vertical step.
  *
  * Coordinates are the board frame: millimetres, x and y as in circuit JSON, and the height measured outward from a
  * reference plane the caller chooses. It lives in the lazily loaded engine so the toolkit stays small.
@@ -75,11 +72,7 @@ const insideContour = (contour: SimplePolygon, x: number, y: number): boolean =>
  * @param y - The point's y.
  * @returns The nearest point's x and y, and its distance in millimetres.
  */
-export const nearestOnContours = (
-  contours: readonly SimplePolygon[],
-  x: number,
-  y: number,
-): [number, number, number] => {
+const nearestOnContours = (contours: readonly SimplePolygon[], x: number, y: number): [number, number, number] => {
   let nearest: [number, number, number] = [x, y, Number.POSITIVE_INFINITY];
   for (const contour of contours) {
     for (let index = 0, previous = contour.length - 1; index < contour.length; previous = index++) {
@@ -106,25 +99,8 @@ export const nearestOnContours = (
  * @param y - The point's y.
  * @returns Millimetres.
  */
-export const distanceToContours = (contours: readonly SimplePolygon[], x: number, y: number): number =>
+const distanceToContours = (contours: readonly SimplePolygon[], x: number, y: number): number =>
   nearestOnContours(contours, x, y)[2];
-
-/**
- * Whether a point lies inside a region given as contours (outer counter-clockwise, holes clockwise).
- * @param contours - The region's contours.
- * @param x - The point's x.
- * @param y - The point's y.
- * @returns `true` inside.
- */
-export const insideContours = (contours: readonly SimplePolygon[], x: number, y: number): boolean => {
-  let winding = 0;
-  for (const contour of contours) {
-    if (insideContour(contour, x, y)) {
-      winding += signedArea(contour) > 0 ? 1 : -1;
-    }
-  }
-  return winding > 0;
-};
 
 /**
  * Triangulates one region piece (an outer contour with its holes) with earcut and appends counter-clockwise triangles.

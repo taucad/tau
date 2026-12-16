@@ -6,14 +6,16 @@ import type { ContentReadsDependencies } from '#open/content-reads.js';
 import { createContentReads, PendingError } from '#open/content-reads.js';
 import type { Checkout } from '#revision-port.js';
 import type { RevisionFileSystem } from '#revision-effects.types.js';
+import { exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const encoder = new TextEncoder();
 const place: Checkout = {
-  id: 'live',
-  projectId: 'p',
+  id: exampleCheckoutId('live'),
+  projectId: exampleProjectId('p'),
   root: '/projects/p',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   baseRevisionId: undefined,
 };
 const part = encoder.encode('solid part');

@@ -56,11 +56,21 @@ describe('id-declaration', () => {
           filename: owner,
           name: 'an array of a kind',
         },
+        {
+          code: 'export const projectIdsSchema = z.array(projectIdSchema).min(1).optional();',
+          filename: owner,
+          name: 'a bounded array of a kind',
+        },
         { code: 'export const chatIdSchema = wire.chatIdSchema;', filename: owner, name: 'a re-bound kind schema' },
         {
           code: "export const modeIdSchema = z.union([z.literal('a'), z.literal('b')]);",
           filename: owner,
           name: 'a union of literals',
+        },
+        {
+          code: 'export const leasedRunIdSchema = z.union([runIdSchema, legacyRunIdSchema]);',
+          filename: owner,
+          name: 'a union of kinds',
         },
         { code: "export type MobilePanelId = 'chat' | 'files';", filename: owner, name: 'a literal union' },
         { code: 'export type KernelId = keyof typeof kernels;', filename: owner, name: 'keyof typeof' },
@@ -491,6 +501,12 @@ describe('id-declaration', () => {
           errors: [{ messageId: 'kindName' }],
         },
         {
+          code: 'export const shortMessageIdSchema = messageIdSchema.max(64);',
+          filename: owner,
+          errors: [{ messageId: 'kindName' }],
+          name: 'a bounded kind schema, which accepts less than its kind',
+        },
+        {
           code: 'declare const brand: unique symbol; export type RevisionId = string & { readonly [brand]: true };',
           filename: owner,
           errors: [{ messageId: 'kindName' }],
@@ -526,6 +542,21 @@ describe('id-declaration', () => {
           filename: owner,
           name: 'N2 a const holding a described format',
         },
+        {
+          code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type RevisionId = Id<'RevisionId'>; export const revisionIdSchema: IdSchema<RevisionId> = idSchema(opaqueIdFormat({ noun: 'revision id', maxLength: 256 }).regex(/^[a-z]/u, 'starts with a letter'));",
+          filename: owner,
+          name: 'a format narrowed by one more pattern',
+        },
+        {
+          code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type BranchName = Id<'BranchName'>; export const branchNameSchema: IdSchema<BranchName> = idSchema(opaqueIdFormat({ noun: 'branch', maxLength: 9, alphabet: 'any' }).refine((value) => !value.startsWith('-')));",
+          filename: owner,
+          name: 'a format narrowed by a refinement',
+        },
+        {
+          code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type GitObjectId = Id<'GitObjectId'>; export const gitObjectIdSchema: IdSchema<GitObjectId> = idSchema(gitObjectIdFormat({ noun: 'git object id' }));",
+          filename: owner,
+          name: 'the git object id format',
+        },
       ],
       invalid: [
         {
@@ -557,6 +588,24 @@ describe('id-declaration', () => {
           filename: test,
           errors: [{ messageId: 'schemaShape' }],
           name: 'an unshaped idSchema call in a test',
+        },
+        {
+          code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type ProjectId = Id<'ProjectId'>; export const projectIdSchema: IdSchema<ProjectId> = idSchema(opaqueIdFormat({ noun: 'p', maxLength: 9 }).transform((value) => value.trim()));",
+          filename: owner,
+          errors: [{ messageId: 'schemaShape' }],
+          name: 'a format changed by a transform, which is no longer a format',
+        },
+        {
+          code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type ProjectId = Id<'ProjectId'>; export const projectIdSchema: IdSchema<ProjectId> = idSchema(opaqueIdFormat({ noun: 'p', maxLength: 9 }).transform((value) => value.trim()).refine((value) => value !== 'p'));",
+          filename: owner,
+          errors: [{ messageId: 'schemaShape' }],
+          name: 'a refinement over a transformed format, which narrows no format',
+        },
+        {
+          code: "import type { Id, IdSchema } from '@taucad/ids'; import { idSchema } from '@taucad/ids'; export type ProjectId = Id<'ProjectId'>; export const projectIdSchema: IdSchema<ProjectId> = idSchema(z.string().regex(/^p/u));",
+          filename: owner,
+          errors: [{ messageId: 'schemaShape' }],
+          name: 'a narrowed string that starts from no format',
         },
       ],
     });

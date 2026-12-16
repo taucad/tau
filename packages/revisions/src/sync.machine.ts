@@ -34,7 +34,7 @@ import type { CheckoutCutTrigger } from '#checkout.machine.js';
 import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import { isCommitRefusal, isStorageRefusal } from '#refusal-markers.js';
-import type { RevisionRef, RemoteStorageRefusal } from '#revision-port.js';
+import type { RemoteStorageRefusal, RevisionRef } from '#revision-port.js';
 import type {
   SyncFacet,
   SyncPushOutcome,
@@ -44,10 +44,18 @@ import type {
   SyncFailureReason,
   VersionRenumbering,
 } from '#sync.types.js';
+import type {
+  CheckoutId,
+  LeasedRunName,
+  ProjectId,
+  RevisionBranchName,
+  RevisionId,
+  TreeId,
+} from '#revision-ids.types.js';
 
 /** Input accepted when creating the syncMachine actor. @public */
 export type SyncMachineInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The branch the history set tracks. Defaults to `main`. */
   branch?: string;
   /** The root, for the two facts that belong to siblings (`publish`, `remote`). */
@@ -72,7 +80,7 @@ export type SyncMachineInput = Readonly<{
 
 /* The fields of {@link SyncMachineContext}, named by the interface below. */
 type SyncMachineContextFields = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   branch: string;
   parentRef: AnyActorRef | undefined;
   /** The remote's name in git's config, or `undefined` while there is none. */
@@ -182,7 +190,7 @@ type SyncMachineContextFields = Readonly<{
   /** A lease retired since the current pull started, so a hold it hit may already be gone (rule 9). */
   leaseSettled: boolean;
   /** The checkout an apply left alone, and which the `merge` cut or the lease wait is about (D12). */
-  heldCheckoutId: string | undefined;
+  heldCheckoutId: CheckoutId | undefined;
   /**
    * A merge cut already found nothing to save and the pull ran again at once.
    *
@@ -246,9 +254,9 @@ export type SyncMachineEvent =
    */
   | Readonly<{
       type: 'revisionMinted';
-      checkoutId: string;
+      checkoutId: CheckoutId;
       trigger: CheckoutCutTrigger;
-      revisionId: string;
+      revisionId: RevisionId;
       /* The branch the minting checkout is on; only a mint on this machine's branch is its head (RM-S3). */
       branch: string | undefined;
       /* This machine's own `merge` cut echoes the id it asked under (RM-R1). */
@@ -256,17 +264,17 @@ export type SyncMachineEvent =
     }>
   /* The root's other answers to a cut, which reach here only for a cut no turn
    * asked for; this machine reads the one whose `requestId` is its own (D12). */
-  | Readonly<{ type: 'nothingToSave'; checkoutId: string; trigger: CheckoutCutTrigger; requestId?: string }>
+  | Readonly<{ type: 'nothingToSave'; checkoutId: CheckoutId; trigger: CheckoutCutTrigger; requestId?: string }>
   | Readonly<{
       type: 'cutFailed';
-      checkoutId: string | undefined;
+      checkoutId: CheckoutId | undefined;
       trigger: CheckoutCutTrigger;
       requestId?: string;
       reason: string;
     }>
-  | Readonly<{ type: 'casLost'; checkoutId: string; trigger: CheckoutCutTrigger; requestId?: string }>
+  | Readonly<{ type: 'casLost'; checkoutId: CheckoutId; trigger: CheckoutCutTrigger; requestId?: string }>
   /** A turn's lease retired; a pull parked behind it applies now (rule 9). */
-  | Readonly<{ type: 'leaseRetired'; runId: string }>
+  | Readonly<{ type: 'leaseRetired'; runId: LeasedRunName }>
   /**
    * The remote moved (D13): one `revision` entry from the durable-events long
    * poll. A wake-up, never a payload — the bytes come from the fetch it starts.
@@ -317,7 +325,7 @@ export type SyncMachineEvent =
    * machine then offers the remote under its lease (P44). Absent `ref` means
    * "whatever you were conflicted about".
    */
-  | Readonly<{ type: 'conflictResolved'; ref?: string; revisionId?: string }>
+  | Readonly<{ type: 'conflictResolved'; ref?: string; revisionId?: RevisionId }>
   /**
    * The live checkout moved to another branch (D50).
    *
@@ -373,10 +381,13 @@ export type SyncLagSince = 'change' | 'queue' | 'request';
 export type SyncAttemptOutcome = 'ok' | 'retry' | 'quota_refused' | 'offline' | 'engine_unavailable' | 'error';
 
 /** What `readPending` is asked, and what the record answers. @public */
-export type SyncReadPendingActorInput = Readonly<{ projectId: string }>;
+export type SyncReadPendingActorInput = Readonly<{ projectId: ProjectId }>;
+
+/** Input of the injected `readRemote` actor. @public */
+export type SyncReadRemoteActorInput = Readonly<{ projectId: ProjectId }>;
 
 /** What `writePending` is asked to record. @public */
-export type SyncWritePendingActorInput = Readonly<{ projectId: string; record: SyncQueueRecord }>;
+export type SyncWritePendingActorInput = Readonly<{ projectId: ProjectId; record: SyncQueueRecord }>;
 
 /** What `readRemote` answers: the remote git's own config already holds. @public */
 export type SyncReadRemoteActorOutput = Readonly<{
@@ -460,7 +471,7 @@ export type SyncFetchActorOutput = Readonly<{
    * Local branch refs after remote branch reconciliation, including ref-only branches.
    * `onRemote` is whether this fetch found the branch on the remote (D93).
    */
-  branches?: ReadonlyArray<Readonly<{ name: string; head: string; onRemote?: boolean }>>;
+  branches?: ReadonlyArray<Readonly<{ name: RevisionBranchName; head: string; onRemote?: boolean }>>;
   /** Independent record projections attempted after the fetch. */
   records?: readonly SyncRefOutcome[];
   /** Deferred optional records, projected only after authored integration succeeds. */
@@ -503,7 +514,7 @@ export type SyncProjectRecordsActorOutput = Readonly<{
 export type SyncIntegrateActorInput = Readonly<{ remote: string; branch: string }>;
 
 /** A checkout an integration moved, reported so its actor re-heads (D3). @public */
-export type SyncMovedCheckout = Readonly<{ checkoutId: string; revisionId: string; treeId: string }>;
+export type SyncMovedCheckout = Readonly<{ checkoutId: CheckoutId; revisionId: RevisionId; treeId: TreeId }>;
 
 /**
  * Why an integration left a checkout alone (D12, rule 9).
@@ -518,8 +529,9 @@ export type SyncMovedCheckout = Readonly<{ checkoutId: string; revisionId: strin
 export type SyncHold = Readonly<{
   status: 'held';
   hold: 'dirty' | 'leased';
-  checkoutId: string;
-  revisionId: string;
+  checkoutId: CheckoutId;
+  /** The head that arrived, or `undefined` when the remote-tracking ref names none. */
+  revisionId: RevisionId | undefined;
 }>;
 
 /** What composing a diverged local and remote branch produced. @public */
@@ -532,7 +544,7 @@ export type SyncMergeActorOutput =
 export type SyncFastForwardActorOutput = SyncMovedCheckout | SyncHold | undefined;
 
 /** What the remote-moves subscription is started with. @public */
-export type SyncRemoteMovesActorInput = Readonly<{ projectId: string }>;
+export type SyncRemoteMovesActorInput = Readonly<{ projectId: ProjectId }>;
 
 const defaultBranch = 'main';
 const defaultDebounceMilliseconds = 2000;
@@ -1283,7 +1295,7 @@ const syncMachineDefinition = setup({
     readPending: createAsyncLogic<SyncQueueRecord, SyncReadPendingActorInput>({ run: unsupported }),
     writePending: createAsyncLogic<void, SyncWritePendingActorInput>({ run: unsupported }),
     /** Git's own remotes list, so a reopened project knows it has one. */
-    readRemote: createAsyncLogic<SyncReadRemoteActorOutput, Readonly<{ projectId: string }>>({ run: unsupported }),
+    readRemote: createAsyncLogic<SyncReadRemoteActorOutput, SyncReadRemoteActorInput>({ run: unsupported }),
     push: createAsyncLogic<SyncPushActorOutput, SyncPushActorInput>({ run: unsupported }),
     fetch: createAsyncLogic<SyncFetchActorOutput, SyncFetchActorInput>({ run: unsupported }),
     projectRecords: createAsyncLogic<SyncProjectRecordsActorOutput, SyncProjectRecordsActorInput>({ run: unsupported }),

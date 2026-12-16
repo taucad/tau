@@ -9,10 +9,11 @@ import { day, harness, last, sha256Hex, total } from '#mirror/mirror.fixture.js'
 import type { FakeSource, Harness } from '#mirror/mirror.fixture.js';
 import { runRetentionSweep } from '#mirror/retention.js';
 import { exportBacklog } from '#mirror/worker.js';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 const alice = repositoryLocator({
   ownerId: 'user_alice',
-  projectId: 'proj_one',
+  projectId: testRepositoryId('proj_one'),
 });
 
 /** One push to the primary, recorded in Postgres the way `recordGeneration` does. */
@@ -76,9 +77,9 @@ describe('copyRepository', () => {
     await round(h);
 
     const written = h.destination.latest(snapshotKey(alice, 1, manifest.incarnation))!;
-    expect(h.ledger.row('proj_one').copiedManifestSha256).toBe(sha256Hex(written.bytes));
+    expect(h.ledger.row(testRepositoryId('proj_one')).copiedManifestSha256).toBe(sha256Hex(written.bytes));
     expect(sha256Hex(written.bytes)).toBe(sha256Hex(sourceManifestBytes(h)));
-    expect(h.ledger.row('proj_one')).toMatchObject({
+    expect(h.ledger.row(testRepositoryId('proj_one'))).toMatchObject({
       copiedGeneration: 1,
       copyPendingSince: undefined,
     });
@@ -98,7 +99,7 @@ describe('copyRepository', () => {
       failure: { stage: 'verify', reason: 'checksum' },
     });
     expect(snapshotsOf(h)).toStrictEqual([]);
-    expect(h.ledger.row('proj_one').copiedGeneration).toBe(0);
+    expect(h.ledger.row(testRepositoryId('proj_one')).copiedGeneration).toBe(0);
   });
 
   // Three pushes: three packs, three indexes, then the snapshot: seven puts.
@@ -117,17 +118,17 @@ describe('copyRepository', () => {
         outcome: 'failed',
         failure: { stage: 'dest_write', reason: 'http_5xx' },
       });
-      expect(h.ledger.row('proj_one')).toMatchObject({
+      expect(h.ledger.row(testRepositoryId('proj_one'))).toMatchObject({
         copiedGeneration: 0,
         copiedManifestSha256: undefined,
       });
-      expect(h.ledger.row('proj_one').copyPendingSince).toBeDefined();
+      expect(h.ledger.row(testRepositoryId('proj_one')).copyPendingSince).toBeDefined();
       expect(snapshotsOf(h)).toStrictEqual([]);
 
       const finished = await round(h);
 
       expect(finished).toMatchObject({ outcome: 'copied', generation: 3 });
-      expect(h.ledger.row('proj_one')).toMatchObject({
+      expect(h.ledger.row(testRepositoryId('proj_one'))).toMatchObject({
         copiedGeneration: 3,
         copyPendingSince: undefined,
       });
@@ -163,7 +164,7 @@ describe('copyRepository', () => {
       outcome: 'failed',
       failure: { stage: 'source_read', reason: 'source_missing' },
     });
-    expect(h.ledger.row('proj_one').copiedGeneration).toBe(0);
+    expect(h.ledger.row(testRepositoryId('proj_one')).copiedGeneration).toBe(0);
     expect(
       total(h.recorded, 'tau.mirror.copy_failures', {
         stage: 'source_read',
@@ -190,7 +191,7 @@ describe('copyRepository', () => {
       failure: { stage: 'source_read', reason: 'source_missing' },
     });
     expect(snapshotsOf(h)).toStrictEqual([]);
-    expect(h.ledger.row('proj_one').copiedGeneration).toBe(0);
+    expect(h.ledger.row(testRepositoryId('proj_one')).copiedGeneration).toBe(0);
   });
 
   it('should copy the push-log segments a long history spills, back to the first the copy holds', async () => {
@@ -226,7 +227,7 @@ describe('copyRepository', () => {
 
     expect(result).toMatchObject({ outcome: 'copied', generation: 1 });
     expect(h.destination.keys(`tenants/${alice.ownerId}/lfs/`)).toStrictEqual([lfsKey(alice, before.oid)]);
-    expect([...(await h.ledger.copiedLfs('proj_one'))]).toStrictEqual([before.oid]);
+    expect([...(await h.ledger.copiedLfs(testRepositoryId('proj_one')))]).toStrictEqual([before.oid]);
 
     h.time.advance(2000);
     push(h);
@@ -249,7 +250,7 @@ describe('copyRepository', () => {
       failure: { stage: 'source_read', reason: 'source_missing' },
     });
     expect(snapshotsOf(h)).toStrictEqual([]);
-    expect(h.ledger.row('proj_one').copiedGeneration).toBe(0);
+    expect(h.ledger.row(testRepositoryId('proj_one')).copiedGeneration).toBe(0);
   });
 
   it('should never let a copier holding an older generation regress the watermark', async () => {
@@ -258,12 +259,12 @@ describe('copyRepository', () => {
     push(h);
     push(h);
     const staleBytes = sourceManifestBytes(h);
-    const stale = await h.ledger.candidate('proj_one');
+    const stale = await h.ledger.candidate(testRepositoryId('proj_one'));
     push(h);
 
     // Copier B copies generation 4; copier A, which read generation 3 before B started, finishes after it.
     await round(h);
-    const recorded = { ...h.ledger.row('proj_one') };
+    const recorded = { ...h.ledger.row(testRepositoryId('proj_one')) };
     const staleSource = Object.assign(Object.create(h.source) as FakeSource, {
       readManifest: async () => ({
         bytes: staleBytes,
@@ -273,7 +274,7 @@ describe('copyRepository', () => {
     const late = await copyRepository({ ...h.context, source: staleSource }, stale!);
 
     expect(late).toMatchObject({ outcome: 'copied', generation: 3 });
-    expect(h.ledger.row('proj_one')).toMatchObject({
+    expect(h.ledger.row(testRepositoryId('proj_one'))).toMatchObject({
       copiedGeneration: 4,
       copiedManifestSha256: recorded.copiedManifestSha256,
       copyLockedUntil: recorded.copyLockedUntil,
@@ -284,25 +285,25 @@ describe('copyRepository', () => {
     const h = harness();
     push(h);
     push(h);
-    const candidate = await h.ledger.candidate('proj_one');
+    const candidate = await h.ledger.candidate(testRepositoryId('proj_one'));
 
     const results = await Promise.all([copyRepository(h.context, candidate!), copyRepository(h.context, candidate!)]);
 
     expect(results.map((result) => result.outcome)).toStrictEqual(['copied', 'copied']);
-    expect(h.ledger.row('proj_one').copiedGeneration).toBe(2);
-    expect(h.ledger.row('proj_one').copiedManifestSha256).toBe(sha256Hex(sourceManifestBytes(h)));
+    expect(h.ledger.row(testRepositoryId('proj_one')).copiedGeneration).toBe(2);
+    expect(h.ledger.row(testRepositoryId('proj_one')).copiedManifestSha256).toBe(sha256Hex(sourceManifestBytes(h)));
   });
 
   it('should settle a stale pending clock when the copy already holds the store generation', async () => {
     const h = harness();
     push(h);
     await round(h);
-    await h.ledger.markStoreAhead('proj_one', 2);
+    await h.ledger.markStoreAhead(testRepositoryId('proj_one'), 2);
 
     const result = await round(h);
 
     expect(result).toStrictEqual({ outcome: 'noop', generation: 1 });
-    expect(h.ledger.row('proj_one').copyPendingSince).toBeUndefined();
+    expect(h.ledger.row(testRepositoryId('proj_one')).copyPendingSince).toBeUndefined();
   });
 });
 
@@ -330,7 +331,7 @@ describe('copyRepository on a tombstoned repository', () => {
     expect(h.destination.calls).not.toContain('extendRetention');
     expect(h.destination.keys()).toContain(ownerMarkerKey(alice.ownerId, deletedAt));
     expect(snapshotsOf(h)).toContain(snapshotKey(alice, 2, tombstone.incarnation));
-    expect(h.ledger.row('proj_one')).toMatchObject({
+    expect(h.ledger.row(testRepositoryId('proj_one'))).toMatchObject({
       copiedGeneration: 2,
       copyLockedUntil: undefined,
     });
@@ -424,14 +425,16 @@ describe('rolling retention', () => {
     for (const version of [...h.destination.objects.values()].flat()) {
       expect(version.retainUntil.getTime() - h.time.now().getTime()).toBe(30 * day);
     }
-    expect(h.ledger.row('proj_one').copyLockedUntil).toStrictEqual(new Date(h.time.now().getTime() + 30 * day));
+    expect(h.ledger.row(testRepositoryId('proj_one')).copyLockedUntil).toStrictEqual(
+      new Date(h.time.now().getTime() + 30 * day),
+    );
   });
 
   it('should extend every dependency in a round only once the earliest lock is under 20 days away', async () => {
     const h = harness();
     push(h);
     await round(h);
-    const firstLock = h.ledger.row('proj_one').copyLockedUntil;
+    const firstLock = h.ledger.row(testRepositoryId('proj_one')).copyLockedUntil;
 
     // Above the floor, only what the round reused (the first pack and its index) is extended; the recorded lock stands.
     h.time.advance(5 * day);
@@ -439,7 +442,7 @@ describe('rolling retention', () => {
     h.destination.calls.length = 0;
     await round(h);
     expect(h.destination.calls.filter((call) => call === 'extendRetention')).toHaveLength(2);
-    expect(h.ledger.row('proj_one').copyLockedUntil).toStrictEqual(firstLock);
+    expect(h.ledger.row(testRepositoryId('proj_one')).copyLockedUntil).toStrictEqual(firstLock);
 
     h.time.advance(6 * day);
     const newest = push(h);
@@ -481,7 +484,7 @@ describe('rolling retention', () => {
     h.time.advance(day);
     expect(await round(h)).toMatchObject({ outcome: 'copied', generation: 2 });
 
-    const recorded = h.ledger.row('proj_one').copyLockedUntil!;
+    const recorded = h.ledger.row(testRepositoryId('proj_one')).copyLockedUntil!;
     expect(h.destination.objects.get(leftover)).toHaveLength(1);
     const manifest = h.source.manifestOf(alice)!;
     const dependencies = [
@@ -516,7 +519,7 @@ describe('rolling retention', () => {
     await round(h);
 
     expect(h.destination.calls).not.toContain('extendRetention');
-    expect(h.ledger.row('proj_one').copyLockedUntil).toBeUndefined();
+    expect(h.ledger.row(testRepositoryId('proj_one')).copyLockedUntil).toBeUndefined();
   });
 
   it('should keep a repository idle for 45 days locked through the daily sweep', async () => {

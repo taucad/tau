@@ -25,6 +25,9 @@ import { readRevisionDiff, readRevisionLog, readRevisionPlace } from '#revision-
 import { gitToolchainOnPath } from '#test/native-git-harness.js';
 import { recordedBy } from '#test/identity.js';
 import { generatedGitattributesPath, generatedIgnorePath } from '#workspace-config.js';
+import { treeIdSchema } from '@taucad/project-core/checkout-id';
+import { revisionBranchName } from '#revision-authority.js';
+import { exampleRunId, exampleTurnId } from '#test/example-ids.js';
 
 /* Every commit object the browser leg reads goes through `readObject`. */
 const objectReads = vi.hoisted(() => ({ count: 0 }));
@@ -73,7 +76,7 @@ const record = async (
 describe('revision verbs', () => {
   it('numbers the first-parent line and says where the reader is', async () => {
     const port = await openPort();
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     const first = await record(port, { parents: [], content: 'one', actorId: 'ada', summary: 'First' });
     await port.updateRef({ name: 'main', expectedHead: undefined, head: first });
     const second = await record(port, { parents: [first], content: 'two', actorId: 'grace', summary: 'Second' });
@@ -96,7 +99,7 @@ describe('revision verbs', () => {
    * capture is the only thing that tells one from a save a person asked for. */
   it('carries what asked for each revision onto its row', async () => {
     const port = await openPort();
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     const saved = await port.writeRevision({
       parents: [],
       tree: new ImmutableRevisionTree([['part.ts', 'one']]),
@@ -125,8 +128,15 @@ describe('revision verbs', () => {
   /* A5, fixture B4: a turn's base cut is the person's, read from the trailer an earlier build wrote. */
   it('reads a turn base cut as the person’s and leaves the result the agent’s', async () => {
     const port = await openPort();
-    await port.setHead('main');
-    const turn = { runId: 'run-1', attempt: 1, turnId: 'u1', capture: 'turn', via: 'browser', createdAt } as const;
+    await port.setHead(revisionBranchName('main'));
+    const turn = {
+      runId: exampleRunId('run-1'),
+      attempt: 1,
+      turnId: exampleTurnId('u1'),
+      capture: 'turn',
+      via: 'browser',
+      createdAt,
+    } as const;
     const ada = { kind: 'user', id: 'ada' } as const;
     const base = await port.writeRevision({
       parents: [],
@@ -142,7 +152,7 @@ describe('revision verbs', () => {
       provenance: {
         ...turn,
         source: 'agent',
-        actor: { kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: ada },
+        actor: { kind: 'agent', id: 'agent', runId: exampleRunId('run-1'), onBehalfOf: ada },
         turnCut: 'result',
       },
       summary: { generated: 'Agent change' },
@@ -156,7 +166,7 @@ describe('revision verbs', () => {
     await port.updateRef({ name: 'main', expectedHead: undefined, head: revisionId(saved.commitId) });
 
     const rows = await readRevisionLog(port);
-    const agent = { kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: ada };
+    const agent = { kind: 'agent', id: 'agent', runId: exampleRunId('run-1'), onBehalfOf: ada };
     expect(rows.map((row) => [row.source, row.who, row.turnCut, row.turnId])).toStrictEqual([
       ['user', { kind: 'recorded', identity: ada }, undefined, undefined],
       ['agent', { kind: 'recorded', identity: agent }, 'result', 'u1'],
@@ -173,7 +183,7 @@ describe('revision verbs', () => {
         id: revisionId('2'.repeat(40)),
         changeId: 'change-2',
         parents: [revisionId('1'.repeat(40))],
-        treeId: 'b'.repeat(40),
+        treeId: treeIdSchema.parse('b'.repeat(40)),
         summary: { generated: 'Saved' },
         provenance: { source: 'user', actor: ada, capture: 'save', via: 'desktop', createdAt },
         conflicted: false,
@@ -182,7 +192,7 @@ describe('revision verbs', () => {
         id: revisionId('1'.repeat(40)),
         changeId: 'change-1',
         parents: [],
-        treeId: 'c'.repeat(40),
+        treeId: treeIdSchema.parse('c'.repeat(40)),
         summary: { generated: 'Initial commit' },
         provenance: { source: 'import', createdAt },
         authorName: 'octo-dev',
@@ -190,7 +200,7 @@ describe('revision verbs', () => {
       },
     ];
     const port: Partial<RevisionPort> = {
-      readHead: async () => ({ branch: 'main', head: revisionId('2'.repeat(40)) }),
+      readHead: async () => ({ branch: revisionBranchName('main'), head: revisionId('2'.repeat(40)) }),
       log: async () => entries,
       listTags: async () => [],
       firstParentChanges: async (ids) => new Map(ids.map((id) => [id, ['part.ts']] as const)),
@@ -213,7 +223,7 @@ describe('revision verbs', () => {
   /* A9: only the revision a restore minted names what it restored; the cut before it does not. */
   it('carries restoredFrom onto the row a restore minted and onto no other', async () => {
     const port = await openPort();
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     const first = await record(port, { parents: [], content: 'one', actorId: 'ada', summary: 'First' });
     const before = await port.writeRevision({
       parents: [first],
@@ -240,7 +250,7 @@ describe('revision verbs', () => {
   /* W1 Details: a row names the revision it follows, its first parent, and the first revision none. */
   it("carries each revision's first parent onto its row", async () => {
     const port = await openPort();
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     const first = await record(port, { parents: [], content: 'one', actorId: 'ada', summary: 'First' });
     const second = await record(port, { parents: [first], content: 'two', actorId: 'ada', summary: 'Second' });
     await port.updateRef({ name: 'main', expectedHead: undefined, head: second });
@@ -255,7 +265,7 @@ describe('revision verbs', () => {
   /* W1 Details: the Tree row reads the id the log already carries, never a second read per row. */
   it("carries each revision's tree id onto its row", async () => {
     const port = await openPort();
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     const first = await record(port, { parents: [], content: 'one', actorId: 'ada', summary: 'First' });
     await port.updateRef({ name: 'main', expectedHead: undefined, head: first });
 
@@ -266,7 +276,7 @@ describe('revision verbs', () => {
 
   it('gives a merged-in revision no number of its own on this branch', async () => {
     const port = await openPort();
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     const base = await record(port, { parents: [], content: 'base', actorId: 'ada', summary: 'Base' });
     const side = await record(port, { parents: [base], content: 'side', actorId: 'ada', summary: 'Side' });
     const merge = await record(port, { parents: [base, side], content: 'merged', actorId: 'ada', summary: 'Merge' });
@@ -284,7 +294,7 @@ describe('revision verbs', () => {
 
   it('takes the newest rows when a limit is given, and reads a path diff', async () => {
     const port = await openPort();
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     let head: RevisionId | undefined;
     const ids: RevisionId[] = [];
     for (let index = 1; index <= 4; index += 1) {
@@ -353,7 +363,7 @@ describe('revision verbs', () => {
    * so no id is shared with another test's store.
    */
   const history = async (port: RevisionPort, count: number, actorId: string): Promise<RevisionId> => {
-    await port.setHead('main');
+    await port.setHead(revisionBranchName('main'));
     let head: RevisionId | undefined;
     for (let index = 0; index < count; index += 1) {
       // oxlint-disable-next-line no-await-in-loop -- each revision is the next one's parent.
@@ -435,7 +445,7 @@ describe('setup entries on a long page', () => {
         id: idOf(index),
         changeId: `change-${String(index)}`,
         parents: index === 1 ? [] : [idOf(index - 1)],
-        treeId: 'a'.repeat(40),
+        treeId: treeIdSchema.parse('a'.repeat(40)),
         summary: { generated: 'Saved changes (idle)' },
         provenance: { source: 'user', ...recordedBy('ada'), capture: 'idle', createdAt },
         conflicted: false,
@@ -443,7 +453,7 @@ describe('setup entries on a long page', () => {
     });
     const head = idOf(length);
     const port: Partial<RevisionPort> = {
-      readHead: async () => ({ branch: 'main', head }),
+      readHead: async () => ({ branch: revisionBranchName('main'), head }),
       log: async () => entries,
       listTags: async () => [],
       firstParentChanges: async (ids) => new Map(ids.map((id) => [id, [generatedIgnorePath]] as const)),
@@ -465,7 +475,7 @@ describe('setup entries on a long page', () => {
         id: idOf(3),
         changeId: 'change-3',
         parents: [idOf(2)],
-        treeId: 'a'.repeat(40),
+        treeId: treeIdSchema.parse('a'.repeat(40)),
         summary: { generated: 'Saved changes (idle)' },
         provenance: { source: 'user', ...recordedBy('ada'), capture: 'idle', createdAt },
         conflicted: false,
@@ -474,7 +484,7 @@ describe('setup entries on a long page', () => {
         id: idOf(2),
         changeId: 'change-2',
         parents: [idOf(1)],
-        treeId: 'b'.repeat(40),
+        treeId: treeIdSchema.parse('b'.repeat(40)),
         summary: { generated: 'Start' },
         provenance: { source: 'user', ...recordedBy('ada'), capture: 'create', createdAt },
         conflicted: false,
@@ -483,7 +493,7 @@ describe('setup entries on a long page', () => {
         id: idOf(1),
         changeId: 'change-1',
         parents: [],
-        treeId: 'c'.repeat(40),
+        treeId: treeIdSchema.parse('c'.repeat(40)),
         summary: { generated: 'Initial commit' },
         /* A commit Tau did not write: no actor, capture or leg (B1). */
         provenance: { source: 'import', createdAt },
@@ -491,7 +501,7 @@ describe('setup entries on a long page', () => {
       },
     ];
     const port: Partial<RevisionPort> = {
-      readHead: async () => ({ branch: 'main', head: idOf(3) }),
+      readHead: async () => ({ branch: revisionBranchName('main'), head: idOf(3) }),
       log: async () => entries,
       listTags: async () => [],
       firstParentChanges: async (ids) =>

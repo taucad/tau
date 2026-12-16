@@ -25,9 +25,11 @@ import type { ObjectStore } from '#object-store/object-store.js';
 import { createOpsLog } from '#ops-ref.js';
 import { createProjectRevisionsActor } from '#revision-effects.js';
 import type { RevisionFileSystem } from '#revision-effects.js';
+import { revisionBranchName } from '#revision-authority.js';
 import type { Checkout } from '#revision-port.js';
 import { createSyncQueue } from '#sync-queue.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 /* Every library object reader and writer, recorded: none may be reached. */
 const libraryObjectCalls = vi.hoisted((): string[] => []);
@@ -263,7 +265,7 @@ describe('reading revisions through the object store (W2)', () => {
     let store: ObjectStore | undefined;
     const port = createIsomorphicGitRevisionPort({
       filesystem: rooted,
-      checkouts: { projectId: 'project-1', root: linkedFilesystem },
+      checkouts: { projectId: exampleProjectId('project-1'), root: linkedFilesystem },
       onObjectStore: (opened) => {
         store = opened;
       },
@@ -319,17 +321,17 @@ describe('reading revisions through the object store (W2)', () => {
     const revisions = createProjectRevisionsActor({
       identity: testIdentity,
       port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async (checkout: Checkout): Promise<RevisionFileSystem> =>
         checkout.kind === 'live' ? rooted : linkedFilesystem(checkout.id),
     });
     revisions.actor.start();
     const checkoutsOf = () => revisions.actor.getSnapshot().context.checkouts;
-    const featureOpen = () => checkoutsOf().some((checkout) => checkout.branch === 'feature');
+    const featureOpen = () => checkoutsOf().some((checkout) => checkout.branch === revisionBranchName('feature'));
     await waitFor(revisions.actor, (snapshot) => snapshot.context.registrySettled);
     revisions.actor.send({ type: 'addCheckout', requestId: 'open-feature', branch: 'feature', from: '' });
     await waitFor(revisions.actor, featureOpen);
-    const opened = checkoutsOf().find((checkout) => checkout.branch === 'feature')!.id;
+    const opened = checkoutsOf().find((checkout) => checkout.branch === revisionBranchName('feature'))!.id;
     revisions.actor.send({ type: 'removeCheckout', requestId: 'close-feature', id: opened });
     await waitFor(revisions.actor, () => !featureOpen());
     expect(await rooted.privateStore!.readFile('.git/tau-removed-checkouts.json', 'utf8')).toBe(

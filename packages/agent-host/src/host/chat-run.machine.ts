@@ -44,9 +44,10 @@ import type { TurnAttemptKey, TurnSettlementRow } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
 import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
-import { runTurnIdOf } from '#wire/ids.js';
+import { runNameOf, runTurnIdOf } from '#wire/ids.js';
 import { refusalOf } from '#wire/refusals.js';
 import type { RefusalCode } from '#wire/refusals.js';
+import type { RunId } from '@taucad/project-core/chat-history-id';
 
 /** One incarnation's identity: its chat, the term its rows are stamped under, and whether placement is wired. */
 export type ChatRunInput = Readonly<{
@@ -560,9 +561,10 @@ const unsettled = (context: ChatRunContext): Settle | undefined => {
   if (!context.placement) {
     return undefined;
   }
-  const runId = context.ledger.currentRunId;
+  const loggedRunId = context.ledger.currentRunId;
+  const runId = loggedRunId === undefined ? undefined : runNameOf(loggedRunId);
   const entry = currentEntry(context.ledger);
-  const keyed = Object.values(context.ledger.applied).some((applied) => applied.runId === runId);
+  const keyed = Object.values(context.ledger.applied).some((applied) => applied.runId === loggedRunId);
   if (runId !== undefined && entry?.appendState === 'terminal' && keyed) {
     return {
       key: { chatId: context.chatId, turnId: entry.turnId ?? runTurnIdOf(runId), runId, attempt: entry.attempt },
@@ -588,7 +590,7 @@ const slotFor = (
   input: Readonly<{
     commandId: CommandId;
     verb: 'start' | 'resume';
-    runId: string;
+    runId: RunId;
     kind?: ChatRunKind;
     checkoutId?: string;
   }>,

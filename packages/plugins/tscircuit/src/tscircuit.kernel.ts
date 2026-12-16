@@ -158,17 +158,9 @@ const boardViewOptionsSchema = z.object({
     .enum(['enig', 'hasl', 'bare'])
     .optional()
     .meta({ title: 'Pad finish', 'x-tau-labels': { enig: 'ENIG', hasl: 'HASL', bare: 'Bare copper' } }),
-  assembly: z
-    .enum(['assembled', 'bare'])
-    .optional()
-    .meta({
-      title: 'Board state',
-      description: "Solder on placed parts' pads (assembled, the default), or the bare board's finish on every pad.",
-      'x-tau-labels': { assembled: 'Assembled', bare: 'Bare board' },
-    }),
-  solder: z.boolean().optional().meta({
-    title: 'Solder',
-    description: "Solder joints on placed parts' pads; a bare board has none.",
+  markings: z.boolean().optional().meta({
+    title: 'Part markings',
+    description: 'Part numbers and pin-1 dots on IC and module bodies.',
   }),
 });
 
@@ -816,11 +808,15 @@ const presentBoard = async (
     options,
     includeEdges,
     appearances,
+    input,
+    markings,
   }: {
     circuitJson: CircuitElement[];
     options: BoardPresentationOptions;
     includeEdges: boolean;
     appearances: ReadonlyMap<string, PartAppearance>;
+    input: readonly CircuitElement[];
+    markings: boolean;
   },
 ): Promise<void> => {
   const { buildPresentationBoard } = await import('#board-geometry.js');
@@ -852,15 +848,11 @@ const presentBoard = async (
       .listMeshes()
       .flatMap((mesh) => mesh.listPrimitives());
   const partPrimitives = includeEdges ? primitivesOf() : [];
-  // Solder joints read the placed parts' metal; with solder off nothing is read.
-  const board = await buildPresentationBoard(document, circuitJson, {
-    ...options,
-    // Each placed part's metal in the board frame, by `pcb_component_id` (`partMetal`).
-    parts: async () => {
-      const { partMetal } = await import('#engine/alignment.js');
-      return { meshOf: partMetal(partNodesOf(document).byId, circuitJson) };
-    },
-  });
+  if (markings && scene) {
+    const { addPartMarkings } = await import('#engine/markings.js');
+    addPartMarkings(document, scene, { input, nodes: partNodes, authored: circuitJson });
+  }
+  const board = await buildPresentationBoard(document, circuitJson, options);
   if (board && scene) {
     scene.addChild(board);
   }
@@ -876,14 +868,16 @@ const applyGlbConvention = async (
   { coordinateSystem, unit }: GlbConvention,
   {
     circuitJson,
-    options: { finish, assembly, solder },
+    options: { finish, markings = true },
     includeEdges,
     appearances,
+    input,
   }: {
     circuitJson: CircuitElement[];
     options: BoardViewOptions;
     includeEdges: boolean;
     appearances: ReadonlyMap<string, PartAppearance>;
+    input: readonly CircuitElement[];
   },
 ): Promise<Uint8Array<ArrayBuffer>> => {
   const io = new WebIO().registerExtensions(allExtensions);
@@ -894,9 +888,11 @@ const applyGlbConvention = async (
   markClosedMeshesSingleSided(document);
   await presentBoard(document, scene, {
     circuitJson,
-    options: { finish, assembly, solder },
+    options: { finish },
     includeEdges,
     appearances,
+    input,
+    markings,
   });
   if (!scene) {
     return glb;
@@ -932,6 +928,8 @@ type ConverterOutput = {
   issues: KernelIssue[];
   /** Each part node's colour source, per-model material fixes and LED lens, by node (source component) name. */
   appearances: ReadonlyMap<string, PartAppearance>;
+  /** The converter's input (circuit JSON after model resolution), which the part markings read. */
+  input: readonly CircuitElement[];
 };
 
 // How each part's materials should be read, from the converter input (after `resolveModels`): pack models,
@@ -986,7 +984,9 @@ const partAppearances = async (input: CircuitElement[]): Promise<Map<string, Par
     } else if (stringField(element, 'model_step_url')) {
       appearances.set(name, { source: 'kicad' });
     } else {
-      appearances.set(name, { source: 'srgb' });
+      // An IC or transistor package's authored body: its mid-grey top reads as moulded epoxy.
+      const moulded = /^simple_(?:chip|op_amp|transistor|mosfet)$/u.test(stringField(source, 'ftype') ?? '');
+      appearances.set(name, { source: 'srgb', ...(moulded ? { moulded } : {}) });
     }
   }
   return appearances;
@@ -1363,6 +1363,7 @@ const convert = async (
     glb: new Uint8Array(glb),
     issues: [...resolved.issues, ...networkIssues],
     appearances: await partAppearances(resolved.input),
+    input: resolved.input,
   };
 };
 
@@ -1435,6 +1436,7 @@ const circuitJsonToGlb = async (
       options,
       includeEdges,
       appearances: converted.appearances,
+      input: converted.input,
     }),
   );
   return { content, issues: [...converted.issues, ...issues] };
@@ -1506,7 +1508,10 @@ export const tscircuitKernel = defineKernel({
   // 1.9: a part the converter draws no body for gets the generic body or a placeholder, with a warning.
   // 1.10: KiCad models sit in their footprint's frame, every model names its origin, and a KiCad or downloaded model
   // that misses its part's copper gets the placeholder body with a `model-misaligned` warning.
-  // 1.13: the mask over copper is bevelled, and an assembled board's populated pads carry solder joints (`solder`).
+  // 1.12: IC and module bodies carry their part number and a pin-1 dot (the `markings` option), and an authored IC
+  // package's grey body is moulded black epoxy with tin terminals.
+  // 1.13: the 3D board's mask conforms over the copper with a bevelled edge, tents vias and tones its colour by its
+  // translucency, and the FR-4 core shows its own colour at the board's edge.
   version: `1.13.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
@@ -1844,14 +1849,12 @@ export const tscircuitKernel = defineKernel({
     switch (input.exportId) {
       case 'board': {
         const { options, content: exportContent } = input;
-        const { coordinateSystem, unit, finish, assembly, solder } = options;
+        const { coordinateSystem, unit, finish } = options;
         const { content, issues: glbIssues } = await circuitJsonToGlb(
           circuitJson,
           { coordinateSystem, unit },
           {
             finish,
-            assembly,
-            solder,
             includeEdges: exportContent?.includeEdges === true,
             sources: { acquire: context.acquire, runtime },
           },

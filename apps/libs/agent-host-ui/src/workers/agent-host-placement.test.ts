@@ -2,11 +2,16 @@ import { expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { TurnPlacementChannel } from '@taucad/agent-host/channel-client';
 import { createResidentPlacement } from '#workers/agent-host-placement.js';
-import { chatIdSchema, generatePlacementRequestId, turnIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, generatePlacementRequestId, runIdSchema, turnIdSchema } from '@taucad/agent-host/wire';
 
 const input = {
   requestId: generatePlacementRequestId(),
-  key: { chatId: chatIdSchema.parse('chat'), runId: 'run', turnId: turnIdSchema.parse('turn'), attempt: 1 },
+  key: {
+    chatId: chatIdSchema.parse('chat'),
+    runId: runIdSchema.parse('run_run000000000000000001'),
+    turnId: turnIdSchema.parse('turn'),
+    attempt: 1,
+  },
   cut: false,
 };
 const closed = () => Object.assign(new Error('Channel closed'), { code: 'PEER_UNRESPONSIVE' });

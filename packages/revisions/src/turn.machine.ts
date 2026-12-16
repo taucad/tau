@@ -35,7 +35,8 @@ import type { AnyActorRef, AnyEventObject, EnqueueObject, SnapshotFrom } from 'x
 import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionPortErrorCode } from '#revision-port.js';
-import type { TurnAttemptKey, TurnCut, TurnLease } from '#turn.types.js';
+import type { LeasedAttemptKey, TurnAttemptKey, TurnCut, TurnLease } from '#turn.types.js';
+import type { ChatId, CheckoutId, LeasedRunName, RevisionId, TurnId } from '#revision-ids.types.js';
 
 /**
  * How many times a turn looks for its result and re-cuts after losing the head's compare-and-swap (D24).
@@ -78,7 +79,7 @@ export type TurnMachineInput = Readonly<{
   /** The attempt this actor serves; its actor id is `turn:${runId}:${attempt}`. */
   key: TurnAttemptKey;
   /** The chat's checkout when it already has one; otherwise placement resolves it. */
-  checkoutId?: string;
+  checkoutId?: CheckoutId;
   /** The `project-revisions` root, which routes `cut` and its outcome. */
   parentRef?: AnyActorRef;
   /** A lease record a restarted root adopts: the actor finds its revisions before it serves a verb (RM-R14). */
@@ -90,16 +91,16 @@ export type TurnMachineInput = Readonly<{
 /** Serializable state owned by turnMachine; `lease` is per-state context while the record exists (MC-R26). @public */
 export type TurnMachineContext = Readonly<{
   key: TurnAttemptKey;
-  checkoutId: string | undefined;
+  checkoutId: CheckoutId | undefined;
   /** The person's request, carried on the result cut (Q9). */
   request: string | undefined;
   branch: string | undefined;
   /** What the attempt builds on: the head placement found, or the base it minted. */
-  baseRevisionId: string | undefined;
+  baseRevisionId: RevisionId | undefined;
   /** The dirty base this attempt minted, kept apart from the head it descends from; a release names it. */
-  mintedBaseRevisionId: string | undefined;
+  mintedBaseRevisionId: RevisionId | undefined;
   /** Run ids of every lease on this turn's checkout, as the lease writer saw them. */
-  leaseIds: readonly string[];
+  leaseIds: readonly LeasedRunName[];
   /** Opaque handle to the captured turn tree the host is holding. */
   captureId: string | undefined;
   /** Set when `turnCompleted` arrived before the attempt was placed (R6). */
@@ -115,10 +116,10 @@ export type TurnMachineContext = Readonly<{
   /** The attempt holds its lease and may be completed. */
   placed: boolean;
   /** The result an adopted attempt found of its own, so a completion settles without a cut (RM-R14). */
-  foundRevisionId: string | undefined;
+  foundRevisionId: RevisionId | undefined;
   /** Consecutive `CUT_FAILED` answers since the attempt last settled (TS-Q9). */
   cutFailures: number;
-  revisionId: string | undefined;
+  revisionId: RevisionId | undefined;
   outcome: TurnOutcome | undefined;
   /** The diagnostic: a console reads it, a person never does (E5). */
   reason: string | undefined;
@@ -139,7 +140,7 @@ export type TurnMachineEvent =
   | Readonly<{ type: 'acknowledge' }>
   | Readonly<{ type: 'leaseGranted' }>
   | Readonly<{ type: 'leaseRefused'; reason: string }>
-  | Readonly<{ type: 'revisionMinted'; requestId?: string; revisionId: string }>
+  | Readonly<{ type: 'revisionMinted'; requestId?: string; revisionId: RevisionId }>
   | Readonly<{ type: 'nothingToSave'; requestId?: string }>
   | Readonly<{ type: 'cutFailed'; requestId?: string; reason: string; code?: TurnFailureCode }>
   | Readonly<{ type: 'casLost'; requestId?: string }>
@@ -147,15 +148,15 @@ export type TurnMachineEvent =
 
 /** The host-attested settlement of one turn (A4). @public */
 export type TurnSettlement = Readonly<{
-  turnId: string;
-  chatId: string;
-  checkoutId: string | undefined;
+  turnId: TurnId;
+  chatId: ChatId;
+  checkoutId: CheckoutId | undefined;
   /** This turn's own lease, the only one its settlement may retire. */
-  runId: string;
+  runId: LeasedRunName;
   /** The run's attempt (D10); the hosts forward it once W8 owns the settlement writer. */
   attempt: number;
   /** `undefined` when the turn changed nothing, so nothing was minted (I5). */
-  revisionId: string | undefined;
+  revisionId: RevisionId | undefined;
   trigger: 'turn';
   /**
    * The branch the settling checkout tracks, or `undefined` when it is detached.
@@ -167,7 +168,7 @@ export type TurnSettlement = Readonly<{
    */
   branch: string | undefined;
   /** Every lease the writer saw on the checkout — provenance, not a retirement list. */
-  runIds: readonly string[];
+  runIds: readonly LeasedRunName[];
 }>;
 
 /** Facts turnMachine emits for cards and sends to its parent. @public */
@@ -185,22 +186,30 @@ export type TurnAnnouncement =
   | Readonly<{
       type: 'turnReleased';
       key: TurnAttemptKey;
-      turnId: string;
-      chatId: string;
-      runId: string;
+      turnId: TurnId;
+      chatId: ChatId;
+      runId: LeasedRunName;
       attempt: number;
-      checkoutId: string | undefined;
+      checkoutId: CheckoutId | undefined;
       outcome: TurnOutcome;
       reason: string | undefined;
       code: TurnFailureCode | undefined;
       /** A base the attempt minted before it was released. */
-      revisionId?: string;
+      revisionId?: RevisionId;
     }>;
+
+/* Input of the injected `merge` actor: the capture to merge onto the base the turn started from. */
+type TurnMergeActorInput = Readonly<{
+  /** `undefined` only before placement named one, which the effect refuses. */
+  checkoutId: CheckoutId | undefined;
+  captureId: string;
+  baseRevisionId: RevisionId | undefined;
+}>;
 
 /** Input of the injected `prepare` actor: resolve placement without branching. @public */
 export type TurnPrepareActorInput = Readonly<{
   key: TurnAttemptKey;
-  checkoutId?: string;
+  checkoutId?: CheckoutId;
 }>;
 
 /**
@@ -209,9 +218,9 @@ export type TurnPrepareActorInput = Readonly<{
  * @public
  */
 export type TurnPrepareActorOutput = Readonly<{
-  checkoutId: string;
+  checkoutId: CheckoutId;
   branch: string | undefined;
-  baseRevisionId: string | undefined;
+  baseRevisionId: RevisionId | undefined;
   /** True when the checkout's tree differs from its head, so the base must be minted after the lease (D17, RM-R12). */
   dirty: boolean;
 }>;
@@ -219,49 +228,50 @@ export type TurnPrepareActorOutput = Readonly<{
 /** Input of the injected `writeLease` actor. @public */
 export type TurnWriteLeaseActorInput = Readonly<{
   key: TurnAttemptKey;
-  checkoutId: string;
+  /** `undefined` only before placement named one, which the effect refuses. */
+  checkoutId: CheckoutId | undefined;
   /** The head placement read; the record keeps it, and find-or-cut stops there. */
-  headRevisionId: string | undefined;
+  headRevisionId: RevisionId | undefined;
 }>;
 
 /** Output of the injected `writeLease` actor: the record written, and every lease on the checkout (own run first). @public */
 export type TurnWriteLeaseActorOutput = Readonly<{
   lease: TurnLease;
-  leaseIds: readonly string[];
+  leaseIds: readonly LeasedRunName[];
   /** Other attempts' records on the checkout, which the root announces as `leaseHeld` (RM-R16). */
-  held: readonly TurnAttemptKey[];
+  held: readonly LeasedAttemptKey[];
 }>;
 
 /** Input of the injected `retireLease` actor: drop the record only if it names this attempt (RM-S14). @public */
 export type TurnRetireLeaseActorInput = Readonly<{
   key: TurnAttemptKey;
-  checkoutId: string;
+  checkoutId: CheckoutId;
   outcome: TurnOutcome | 'refused';
 }>;
 
 /** Input of the injected `lease` actor: the live-tree lease this turn holds. @public */
-export type TurnLeaseActorInput = Readonly<{ checkoutId: string; runId: string }>;
+export type TurnLeaseActorInput = Readonly<{ checkoutId: CheckoutId | undefined; runId: LeasedRunName }>;
 
 /** Input of the injected `capture` actor. @public */
-export type TurnCaptureActorInput = Readonly<{ checkoutId: string; turnId: string }>;
+export type TurnCaptureActorInput = Readonly<{ checkoutId: CheckoutId | undefined; turnId: TurnId }>;
 
 /** Outcome of applying the captured turn tree to its checkout. @public */
 export type TurnMergeActorOutput = Readonly<{
   status: 'recorded' | 'conflicted';
   /** The conflicted revision recorded on the source branch, when there is one (A22). */
-  conflictRevisionId?: string;
+  conflictRevisionId?: RevisionId;
 }>;
 
 /** Input of the injected `find` actor: find-or-cut's search along first parents (RM-R14). @public */
 export type TurnFindActorInput = Readonly<{
   key: TurnAttemptKey;
-  checkoutId: string;
+  checkoutId: CheckoutId;
   /** The lease's head; the walk stops before it, or at the root when absent. */
   stopAt: string | undefined;
 }>;
 
 /** What find-or-cut found: the attempt's own base and result, by `turnCut`. @public */
-export type TurnFindActorOutput = Readonly<{ base?: string; result?: string }>;
+export type TurnFindActorOutput = Readonly<{ base?: RevisionId; result?: RevisionId }>;
 
 const describeFailure = (error: unknown): string =>
   error instanceof Error ? error.message : typeof error === 'string' ? error : 'The turn failed.';
@@ -365,7 +375,7 @@ const announce = (context: TurnMachineContext, enq: TurnEnqueue): void => {
 type SettleFields = Readonly<{
   lease: TurnLeaseHold | undefined;
   outcome: TurnOutcome;
-  revisionId?: string;
+  revisionId?: RevisionId;
   code?: TurnFailureCode;
   reason?: string;
 }>;
@@ -429,7 +439,7 @@ const refuseCut = (
 const completeHeld = (
   context: TurnMachineContext,
   enq: TurnEnqueue,
-  { lease, result, patch = {} }: LeasedStep & Readonly<{ result: string | undefined }>,
+  { lease, result, patch = {} }: LeasedStep & Readonly<{ result: RevisionId | undefined }>,
 ) => {
   if (result === undefined) {
     return { target: 'capturing', context: { ...patch, lease } } as const;
@@ -548,10 +558,7 @@ const turnMachineDefinition = setup({
         throw new Error('turnMachine: the capture actor was not provided.');
       },
     }),
-    merge: createAsyncLogic<
-      TurnMergeActorOutput,
-      Readonly<{ checkoutId: string; captureId: string; baseRevisionId: string | undefined }>
-    >({
+    merge: createAsyncLogic<TurnMergeActorOutput, TurnMergeActorInput>({
       run: async () => {
         throw new Error('turnMachine: the merge actor was not provided.');
       },
@@ -665,7 +672,7 @@ const turnMachineDefinition = setup({
         src: 'writeLease',
         input: ({ context }) => ({
           key: context.key,
-          checkoutId: context.checkoutId ?? '',
+          checkoutId: context.checkoutId,
           headRevisionId: context.baseRevisionId,
         }),
         onDone: ({ context, event }, enq) => {
@@ -695,7 +702,7 @@ const turnMachineDefinition = setup({
     acquiring: {
       invoke: {
         src: 'lease',
-        input: ({ context }) => ({ checkoutId: context.checkoutId ?? '', runId: context.key.runId }),
+        input: ({ context }) => ({ checkoutId: context.checkoutId, runId: context.key.runId }),
       },
       on: {
         leaseGranted: ({ context }, enq) =>
@@ -771,7 +778,7 @@ const turnMachineDefinition = setup({
       tags: ['holdsLease'],
       invoke: {
         src: 'lease',
-        input: ({ context }) => ({ checkoutId: context.checkoutId ?? '', runId: context.key.runId }),
+        input: ({ context }) => ({ checkoutId: context.checkoutId, runId: context.key.runId }),
       },
       on: {
         /* The retry count resets on each completion, so the base's retry never spends the result's. */
@@ -830,7 +837,7 @@ const turnMachineDefinition = setup({
     capturing: {
       invoke: {
         src: 'capture',
-        input: ({ context }) => ({ checkoutId: context.checkoutId ?? '', turnId: context.key.turnId }),
+        input: ({ context }) => ({ checkoutId: context.checkoutId, turnId: context.key.turnId }),
         onDone: ({ context, event }, enq) =>
           context.releasing
             ? settle(context, enq, { lease: context.lease, outcome: 'released' })
@@ -851,7 +858,7 @@ const turnMachineDefinition = setup({
       invoke: {
         src: 'merge',
         input: ({ context }) => ({
-          checkoutId: context.checkoutId ?? '',
+          checkoutId: context.checkoutId,
           captureId: context.captureId ?? '',
           baseRevisionId: context.baseRevisionId ?? context.mintedBaseRevisionId ?? context.lease.headRevisionId,
         }),

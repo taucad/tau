@@ -14,6 +14,7 @@ import {
   isRecordingEditorConflict,
   maxDeclarations,
 } from '#lib/editor-document-session.js';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 const bytes = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 const outcome = (text: string): FileContentResult => ({ kind: 'text', content: bytes(text) });
@@ -124,7 +125,7 @@ describe('EditorDocumentSession', () => {
     const record = vi.fn(
       async (): Promise<EditorConflictOutcome> => ({
         status: 'recorded',
-        revisionId: 'r1',
+        revisionId: revisionId('r1'),
         line: 'main',
         into: 'main',
       }),
@@ -172,7 +173,7 @@ describe('EditorDocumentSession', () => {
     })();
     await Promise.resolve();
     expect(answered).toBe(false);
-    recorded.resolve({ status: 'recorded', revisionId: 'r1', line: 'main', into: 'main' });
+    recorded.resolve({ status: 'recorded', revisionId: revisionId('r1'), line: 'main', into: 'main' });
     await expect(answer).resolves.toBeUndefined();
     await watching;
     expect(answered).toBe(true);
@@ -188,7 +189,7 @@ describe('EditorDocumentSession', () => {
     const record = vi.fn(
       async (): Promise<EditorConflictOutcome> => ({
         status: 'recorded',
-        revisionId: 'r1',
+        revisionId: revisionId('r1'),
         line: 'main',
         into: 'main',
       }),
@@ -218,7 +219,7 @@ describe('EditorDocumentSession', () => {
     const record = vi.fn(
       async (): Promise<EditorConflictOutcome> => ({
         status: 'recorded',
-        revisionId: 'r1',
+        revisionId: revisionId('r1'),
         line: 'main',
         into: 'main',
       }),
@@ -266,7 +267,7 @@ describe('EditorDocumentSession', () => {
     const record = vi.fn(
       async (): Promise<EditorConflictOutcome> => ({
         status: 'recorded',
-        revisionId: 'r1',
+        revisionId: revisionId('r1'),
         line: 'main',
         into: 'main',
       }),
@@ -406,7 +407,7 @@ describe('EditorDocumentSession library declarations', () => {
       vi.fn(
         async (): Promise<EditorConflictOutcome> => ({
           status: 'recorded',
-          revisionId: 'r1',
+          revisionId: revisionId('r1'),
           line: 'main',
           into: 'main',
         }),
@@ -469,7 +470,7 @@ describe('EditorDocumentSession library declarations', () => {
         const record = vi
           .fn<() => Promise<EditorConflictOutcome>>()
           .mockReturnValueOnce(first.promise)
-          .mockResolvedValue({ status: 'recorded', revisionId: 'r2', line: 'main', into: 'main' });
+          .mockResolvedValue({ status: 'recorded', revisionId: revisionId('r2'), line: 'main', into: 'main' });
         const session = new EditorDocumentSession({
           contentService: content,
           projectId: 'p',
@@ -483,7 +484,7 @@ describe('EditorDocumentSession library declarations', () => {
         edit(session, 'main.ts', { at: 5, insert: '!' });
         const scheduled = session.scheduleSave('main.ts');
         contentChange({ type: 'deleted', path: 'main.ts', source: 'user' });
-        first.resolve({ status: 'recorded', revisionId: 'r1', line: 'main', into: 'main' });
+        first.resolve({ status: 'recorded', revisionId: revisionId('r1'), line: 'main', into: 'main' });
         await scheduled;
 
         expect(record).toHaveBeenLastCalledWith({ path: 'main.ts', base: 'one', mine: 'one A!' });
@@ -502,7 +503,7 @@ describe('EditorDocumentSession library declarations', () => {
         const record = vi
           .fn<() => Promise<EditorConflictOutcome>>()
           .mockReturnValueOnce(first.promise)
-          .mockResolvedValue({ status: 'recorded', revisionId: 'r2', line: 'main', into: 'main' });
+          .mockResolvedValue({ status: 'recorded', revisionId: revisionId('r2'), line: 'main', into: 'main' });
         const session = new EditorDocumentSession({
           contentService: content,
           projectId: 'p',
@@ -517,7 +518,7 @@ describe('EditorDocumentSession library declarations', () => {
         vi.mocked(content.resolve).mockResolvedValue(outcome('fresh'));
         vi.mocked(content.peekOutcome).mockReturnValue(outcome('fresh'));
         await session.acquire('main.ts');
-        first.resolve({ status: 'recorded', revisionId: 'r1', line: 'main', into: 'main' });
+        first.resolve({ status: 'recorded', revisionId: revisionId('r1'), line: 'main', into: 'main' });
         await vi.waitFor(() => {
           expect(isRecordingEditorConflict('p')).toBe(false);
         });

@@ -474,6 +474,14 @@ describe('dockviewStyleOverrides', () => {
     expect(dockviewStyleOverrides).toContain('[&_.dv-tabs-container]:[--scroll-fade-end:transparent]');
   });
 
+  it('applies the shared horizontal scroll fade instead of restating its mask or animation', () => {
+    const tabStrip = dockviewStyleOverrides.split(' ').filter((name) => name.startsWith('[&_.dv-tabs-container]:'));
+
+    expect(tabStrip).toContain('[&_.dv-tabs-container]:scroll-shadows-x');
+    expect(tabStrip.filter((name) => /:\[(?:mask|animation)/.test(name))).toEqual([]);
+    expect(tabStrip.some((name) => name.startsWith('[&_.dv-tabs-container]:[--scroll-fade-keep:'))).toBe(true);
+  });
+
   it('keeps the overlay scrollbar at half the standard scrollbar thickness', () => {
     expect(dockviewStyleOverrides).toContain('[&_.dv-scrollbar-horizontal]:!h-[calc(var(--scrollbar-thickness)/2)]');
   });

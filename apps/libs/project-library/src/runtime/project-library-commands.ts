@@ -10,6 +10,7 @@
  */
 import { chatIdSchema, generateChatStartupRequestId } from '@taucad/project-core/chat-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import type { PartialDeep } from 'type-fest';
 import deepmerge from 'deepmerge';
@@ -349,7 +350,7 @@ export type ProjectCommandsServices<Projection = unknown> = Readonly<{
   projectTemplates: ProjectTemplates;
   buildUserMessage: (
     input: Readonly<{ text: string; attachments?: readonly InitialMessageAttachment[] }>,
-  ) => MyUIMessage;
+  ) => MyUIMessage & { id: MessageId };
   /**
    * Tau Cloud's backup intent, kept per working copy (project identity W5, audit row 19) and cleared with its project's
    * cloud deletion: a project born with no remote backs up by default (D19).

@@ -5,12 +5,14 @@
  * carries its own rows) — they were the browser worker's, and the Node daemon
  * now gates its status frames on the same comparator.
  */
+import { revisionBranchName } from '#revision-authority.js';
 import { describe, expect, it } from 'vitest';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 
 import { revisionId } from '#algorithms/index.js';
 import { sameRevisionStatus, versionedChangePaths } from '#revision-projection.js';
 import type { RevisionStatusProjection } from '#project-revisions.types.js';
+import { exampleChatId, exampleCheckoutId, exampleProjectId } from '#test/example-ids.js';
 
 describe('the projection comparator (P52, W18 DEF-6)', () => {
   /*
@@ -21,15 +23,15 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
    * "the same", so the page is told.
    */
   const base = (): RevisionStatusProjection => ({
-    projectId: 'proj_1',
-    checkoutId: 'checkout-1',
+    projectId: exampleProjectId('proj_1'),
+    checkoutId: exampleCheckoutId('checkout-1'),
     checkoutRoot: '/projects/proj_1',
-    line: { kind: 'branch', name: 'main' },
+    line: { kind: 'branch', name: revisionBranchName('main') },
     registrySettled: true,
     projectDirty: false,
     dirty: false,
     minting: false,
-    headRevisionId: 'rev-1',
+    headRevisionId: revisionId('rev-1'),
     follow: 'chat',
     attention: 0,
     restore: { busy: true, revisionNumber: 2 },
@@ -73,17 +75,17 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
     } as const,
     branches: [
       {
-        name: 'main',
+        name: revisionBranchName('main'),
         head: 'rev-1',
-        checkoutId: 'checkout-1',
+        checkoutId: exampleCheckoutId('checkout-1'),
         checkoutRoot: '/projects/proj_1',
-        leaseChatIds: ['chat-1'],
+        leaseChatIds: [exampleChatId('chat-1')],
       },
     ],
     branchVerb: { busy: true, operation: 'switch', branch: 'feature' },
     conflicts: [
       {
-        revisionId: 'rev-conflict',
+        revisionId: revisionId('rev-conflict'),
         branch: 'conflicts/main/device-a',
         into: 'main',
         foreign: false,
@@ -96,15 +98,15 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
   });
 
   const variations: ReadonlyArray<readonly [string, (status: RevisionStatusProjection) => RevisionStatusProjection]> = [
-    ['projectId', (status) => ({ ...status, projectId: 'proj_2' })],
-    ['checkoutId', (status) => ({ ...status, checkoutId: 'checkout-2' })],
+    ['projectId', (status) => ({ ...status, projectId: exampleProjectId('proj_2') })],
+    ['checkoutId', (status) => ({ ...status, checkoutId: exampleCheckoutId('checkout-2') })],
     ['checkoutRoot', (status) => ({ ...status, checkoutRoot: '/checkouts/checkout-2' })],
-    ['line.name', (status) => ({ ...status, line: { kind: 'branch', name: 'feature' } })],
-    ['line.kind', (status) => ({ ...status, line: { kind: 'unborn', name: 'main' } })],
+    ['line.name', (status) => ({ ...status, line: { kind: 'branch', name: revisionBranchName('feature') } })],
+    ['line.kind', (status) => ({ ...status, line: { kind: 'unborn', name: revisionBranchName('main') } })],
     ['projectDirty', (status) => ({ ...status, projectDirty: true })],
     ['dirty', (status) => ({ ...status, dirty: true })],
     ['minting', (status) => ({ ...status, minting: true })],
-    ['headRevisionId', (status) => ({ ...status, headRevisionId: 'rev-2' })],
+    ['headRevisionId', (status) => ({ ...status, headRevisionId: revisionId('rev-2') })],
     ['follow', (status) => ({ ...status, follow: 'pinned' })],
     ['attention', (status) => ({ ...status, attention: 1 })],
     ['restore.busy', (status) => ({ ...status, restore: { ...status.restore, busy: false } })],
@@ -203,13 +205,16 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
     ['sync.hasAppliedRemote', (status) => ({ ...status, sync: { ...status.sync, hasAppliedRemote: true } })],
     ['sync.chats', (status) => ({ ...status, sync: { ...status.sync, chats: 'loading' } })],
     ['sync.reason', (status) => ({ ...status, sync: { ...status.sync, reason: 'quota' } })],
-    ['branches.name', (status) => ({ ...status, branches: [{ ...status.branches[0]!, name: 'feature' }] })],
+    [
+      'branches.name',
+      (status) => ({ ...status, branches: [{ ...status.branches[0]!, name: revisionBranchName('feature') }] }),
+    ],
     ['branches.head', (status) => ({ ...status, branches: [{ ...status.branches[0]!, head: 'rev-2' }] })],
     [
       'branches.checkoutId',
       (status) => ({
         ...status,
-        branches: [{ ...status.branches[0]!, checkoutId: 'checkout-2' }],
+        branches: [{ ...status.branches[0]!, checkoutId: exampleCheckoutId('checkout-2') }],
       }),
     ],
     [
@@ -223,7 +228,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
       'branches.leaseChatIds',
       (status) => ({
         ...status,
-        branches: [{ ...status.branches[0]!, leaseChatIds: ['chat-2'] }],
+        branches: [{ ...status.branches[0]!, leaseChatIds: [exampleChatId('chat-2')] }],
       }),
     ],
     ['branches.remoteHead', (status) => ({ ...status, branches: [{ ...status.branches[0]!, remoteHead: 'rev-1' }] })],
@@ -234,7 +239,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
       'conflicts.revisionId',
       (status) => ({
         ...status,
-        conflicts: [{ ...status.conflicts[0]!, revisionId: 'rev-other' }],
+        conflicts: [{ ...status.conflicts[0]!, revisionId: revisionId('rev-other') }],
       }),
     ],
     ['conflicts.branch', (status) => ({ ...status, conflicts: [{ ...status.conflicts[0]!, branch: 'other' }] })],

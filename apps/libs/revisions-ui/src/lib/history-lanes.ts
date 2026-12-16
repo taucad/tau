@@ -125,7 +125,9 @@ export const historyLanesOf = ({
   const conflictLines = conflictLinesOf(conflicts);
   const branches = everyLine.filter((branch) => !conflictLines.has(branch.name));
   const revisions = everyEntry.filter((revision) => !conflictLines.has(lineOf.get(revision.revisionId) ?? ''));
-  const byId = new Map(everyEntry.map((revision) => [revision.revisionId, revision] as const));
+  const byId = new Map<string, (typeof everyEntry)[number]>(
+    everyEntry.map((revision) => [revision.revisionId, revision] as const),
+  );
   const trunk = branches.some((branch) => branch.name === trunkName) ? trunkName : branches[0]?.name;
   const named = new Set(branches.map((branch) => branch.name));
   const lineOfId = (id: string): string => lineOf.get(id) ?? trunk ?? '';
@@ -182,7 +184,7 @@ export const historyLanesOf = ({
   };
   const lines = new Set([...ownOf.keys()].filter((line) => inView(line)));
   const visible = revisions.filter((revision) => lines.has(lineOfId(revision.revisionId)));
-  const shownIds = new Set(visible.map((revision) => revision.revisionId));
+  const shownIds = new Set<string>(visible.map((revision) => revision.revisionId));
 
   /* A branch with no entries of its own: its head is an entry another line owns. */
   const empty = branches.filter(

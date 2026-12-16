@@ -36,6 +36,7 @@ import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionPortErrorCode } from '#revision-port.js';
 import type { BranchOperation } from '#branch.types.js';
+import type { CheckoutId, ProjectId, RevisionId, TreeId } from '#revision-ids.types.js';
 
 /**
  * What refused a branch verb.
@@ -60,7 +61,7 @@ export type BranchFailureCode =
 
 /** Input accepted when creating the branchMachine actor. @public */
 export type BranchMachineInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The branch the workbench is on; *Merge into `<current>`* names it. */
   currentBranch?: string;
   parentRef?: AnyActorRef;
@@ -68,7 +69,7 @@ export type BranchMachineInput = Readonly<{
 
 /* The fields of {@link BranchMachineContext}, named by the interface below. */
 type BranchMachineContextFields = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   currentBranch: string | undefined;
   /** The verb in flight, or `undefined` while idle. */
   operation: BranchOperation | undefined;
@@ -95,7 +96,7 @@ type BranchMachineContextFields = Readonly<{
    * *New branch* it is the selected checkout whose tree is recorded first, and
    * then the one the registry made (P3, P4).
    */
-  checkoutId: string | undefined;
+  checkoutId: CheckoutId | undefined;
   /** Where that checkout's files are, once the registry named it. */
   checkoutRoot: string | undefined;
   reason: string | undefined;
@@ -104,7 +105,7 @@ type BranchMachineContextFields = Readonly<{
   /** Paths a merge could not settle; W10's resolution reads them. */
   conflicts: readonly string[];
   /** What a landed merge moved `<current>` from and to, which its toast's Undo reverses (I11). */
-  merged: Readonly<{ revisionId: string; before: string | undefined }> | undefined;
+  merged: Readonly<{ revisionId: RevisionId; before: RevisionId | undefined }> | undefined;
   parentRef: AnyActorRef | undefined;
 }>;
 
@@ -120,20 +121,27 @@ export type BranchMachineEvent =
       requestId: string;
       branch: string;
       mode?: 'reroot' | 'applyToLive';
-      checkoutId?: string;
+      checkoutId?: CheckoutId;
       /** The branch being left, as the root last selected it. */
       from?: string;
     }>
   | Readonly<{ type: 'merge'; requestId: string; branch: string }>
-  | Readonly<{ type: 'discard'; requestId: string; branch: string; checkoutId?: string }>
+  | Readonly<{ type: 'discard'; requestId: string; branch: string; checkoutId?: CheckoutId }>
   /* `checkoutId` and `head` are the root's: only it knows where the person is
    * standing, and P3 makes a branch start from what they see. */
-  | Readonly<{ type: 'create'; requestId: string; name: string; from?: string; checkoutId?: string; head?: string }>
+  | Readonly<{
+      type: 'create';
+      requestId: string;
+      name: string;
+      from?: string;
+      checkoutId?: CheckoutId;
+      head?: string;
+    }>
   | Readonly<{ type: 'rename'; requestId: string; branch: string; name: string }>
   /** The workbench moved; *Merge into `<current>`* follows it. */
   | Readonly<{ type: 'selectBranch'; branch: string | undefined }>
   /** The registry made the checkout a `create` asked for. */
-  | Readonly<{ type: 'checkoutAdded'; requestId: string; checkoutId: string; checkoutRoot: string }>
+  | Readonly<{ type: 'checkoutAdded'; requestId: string; checkoutId: CheckoutId; checkoutRoot: string }>
   /** The registry dropped the checkout a `discard` asked it to. */
   | Readonly<{ type: 'checkoutRemoved'; requestId: string }>
   /** The registry refused a delegated verb. */
@@ -141,34 +149,34 @@ export type BranchMachineEvent =
   /* The root's answers to cuts no turn asked for; the one a `create` asked for echoes its id (RM-R1). */
   | Readonly<{
       type: 'revisionMinted';
-      checkoutId: string;
+      checkoutId: CheckoutId;
       trigger: CheckoutCutTrigger;
       requestId?: string;
-      revisionId: string;
+      revisionId: RevisionId;
     }>
-  | Readonly<{ type: 'nothingToSave'; checkoutId: string; trigger: CheckoutCutTrigger; requestId?: string }>
+  | Readonly<{ type: 'nothingToSave'; checkoutId: CheckoutId; trigger: CheckoutCutTrigger; requestId?: string }>
   | Readonly<{
       type: 'cutFailed';
       /** Undefined when the cut named a checkout this project does not have. */
-      checkoutId: string | undefined;
+      checkoutId: CheckoutId | undefined;
       trigger: CheckoutCutTrigger;
       requestId?: string;
       reason: string;
       code?: BranchFailureCode;
     }>
-  | Readonly<{ type: 'casLost'; checkoutId: string; trigger: CheckoutCutTrigger; requestId?: string }>;
+  | Readonly<{ type: 'casLost'; checkoutId: CheckoutId; trigger: CheckoutCutTrigger; requestId?: string }>;
 
 /** Facts branchMachine emits, and sends to its parent when they move a checkout. @public */
 export type BranchMachineEmitted =
   /* A hint that this checkout moved: the root has the checkout re-read (RM-R5). A rename names no head. */
   | Readonly<{
       type: 'checkoutChanged';
-      checkoutId: string;
-      revisionId?: string;
-      treeId?: string;
+      checkoutId: CheckoutId;
+      revisionId?: RevisionId;
+      treeId?: TreeId;
       branch?: string | undefined;
     }>
-  | Readonly<{ type: 'branchMerged'; branch: string; into: string; revisionId: string }>
+  | Readonly<{ type: 'branchMerged'; branch: string; into: string; revisionId: RevisionId }>
   | Readonly<{ type: 'mergeConflicted'; branch: string; into: string; paths: readonly string[] }>
   | Readonly<{
       type: 'toast.branch';
@@ -177,15 +185,15 @@ export type BranchMachineEmitted =
       operation: BranchOperation;
       branch: string;
       /** What a `create` made, so a correlated caller needs no projection scrape. */
-      checkoutId?: string;
+      checkoutId?: CheckoutId;
       checkoutRoot?: string;
       /** The branch a *Switch* left: what its Undo switches back to (I11). */
       from?: string;
       /** A *Switch* recorded the unsaved work on `from` before it moved. */
       saved?: true;
       /** The entry a *Merge* left `<current>` at, and its head before: what the toast's Undo returns it to (I11). */
-      revisionId?: string;
-      before?: string;
+      revisionId?: RevisionId;
+      before?: RevisionId;
     }>
   /* P4: a refusal crosses as a code; the page owns the words. The verb and its
    * branch ride along, because a caller correlating one *New branch* must not
@@ -208,25 +216,39 @@ export type BranchMachineEmitted =
  */
 export type BranchCheckActorOutput = Readonly<{
   /** The checkout the verb acts on, when the host resolved one. */
-  checkoutId?: string;
+  checkoutId?: CheckoutId;
   /** How a *Switch* lands (D10), when the caller did not say. */
   mode?: 'reroot' | 'applyToLive';
 }>;
 
+/** Input of the injected `merge` actor: the branch to merge, and the one it merges into. @public */
+export type BranchMergeActorInput = Readonly<{ projectId: ProjectId; branch: string; into: string }>;
+
+/** Input of the injected `rename` actor: the branch, and its new name. @public */
+export type BranchRenameActorInput = Readonly<{ projectId: ProjectId; branch: string; name: string }>;
+
 /** Input of the injected `checkBranch` actor. @public */
 export type BranchCheckActorInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   operation: BranchOperation;
   branch: string;
   /** The branch a merge lands on. */
   into?: string;
 }>;
 
+/** Input of the injected `applySwitch` actor: the checkout the switch rewrites, or `undefined` for the live one. @public */
+export type BranchApplySwitchActorInput = Pick<BranchMachineInput, 'projectId'> &
+  Readonly<{
+    branch: string;
+    checkoutId: CheckoutId | undefined;
+  }>;
+
 /** Output of the injected `applySwitch` actor. @public */
 export type BranchApplySwitchActorOutput = Readonly<{
-  checkoutId: string;
-  revisionId: string;
-  treeId: string;
+  checkoutId: CheckoutId;
+  revisionId: RevisionId;
+  /** The head's tree, or `undefined` when the store records none for it. */
+  treeId: TreeId | undefined;
   branch: string | undefined;
 }>;
 
@@ -244,13 +266,13 @@ export type BranchMergeActorOutput =
    * `before`: `<current>`'s head before the merge, absent when it was unborn. `checkoutId`: the checkout the merge
    * wrote and re-headed, absent when none moved.
    */
-  | Readonly<{ status: 'merged'; revisionId: string; before?: string; checkoutId?: string }>
+  | Readonly<{ status: 'merged'; revisionId: RevisionId; before?: RevisionId; checkoutId?: CheckoutId }>
   /** The branch is already in `<current>`: nothing moved, so the toast never says *Merged* (M1). */
-  | Readonly<{ status: 'upToDate'; revisionId: string }>
+  | Readonly<{ status: 'upToDate'; revisionId: RevisionId }>
   | Readonly<{ status: 'conflicted'; paths: readonly string[] }>;
 
 /** Output of the injected `rename` actor: the new name, and the checkout whose HEAD it moved, if any (RM-R5). @public */
-export type BranchRenameActorOutput = Readonly<{ branch: string; checkoutId?: string }>;
+export type BranchRenameActorOutput = Readonly<{ branch: string; checkoutId?: CheckoutId }>;
 
 const describeFailure = (error: unknown): string =>
   error instanceof Error ? error.message : typeof error === 'string' ? error : 'That branch change failed.';
@@ -320,7 +342,7 @@ const delegation = (context: BranchMachineContext, type: 'addCheckout' | 'remove
         from: context.from ?? '',
       }
     : type === 'removeCheckout'
-      ? { type: 'removeCheckout', requestId: delegatedId(context, 'remove'), id: context.checkoutId ?? '' }
+      ? { type: 'removeCheckout', requestId: delegatedId(context, 'remove'), id: context.checkoutId }
       : {
           type: 'cut',
           requestId: delegatedId(context, 'cut'),
@@ -382,20 +404,17 @@ const branchMachineDefinition = setup({
     checkBranch: createAsyncLogic<BranchCheckActorOutput, BranchCheckActorInput>({
       run: async () => ({}),
     }),
-    applySwitch: createAsyncLogic<
-      BranchApplySwitchActorOutput,
-      Readonly<{ projectId: string; branch: string; checkoutId: string | undefined }>
-    >({
+    applySwitch: createAsyncLogic<BranchApplySwitchActorOutput, BranchApplySwitchActorInput>({
       run: async () => {
         throw new Error('branchMachine: the applySwitch actor was not provided.');
       },
     }),
-    merge: createAsyncLogic<BranchMergeActorOutput, Readonly<{ projectId: string; branch: string; into: string }>>({
+    merge: createAsyncLogic<BranchMergeActorOutput, BranchMergeActorInput>({
       run: async () => {
         throw new Error('branchMachine: the merge actor was not provided.');
       },
     }),
-    rename: createAsyncLogic<BranchRenameActorOutput, Readonly<{ projectId: string; branch: string; name: string }>>({
+    rename: createAsyncLogic<BranchRenameActorOutput, BranchRenameActorInput>({
       run: async () => {
         throw new Error('branchMachine: the rename actor was not provided.');
       },
@@ -621,7 +640,7 @@ const branchMachineDefinition = setup({
                     type: 'checkoutChanged',
                     checkoutId: event.output.checkoutId,
                     revisionId: event.output.revisionId,
-                    treeId: event.output.treeId,
+                    ...(event.output.treeId === undefined ? {} : { treeId: event.output.treeId }),
                     branch: event.output.branch,
                   });
                   return { target: '#branch.applied' };

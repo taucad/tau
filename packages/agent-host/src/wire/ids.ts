@@ -4,14 +4,14 @@
  * prefix and accepts only that prefix: a run or command id minted under the `req_` prefix they once shared is refused
  * (operator ruling OQ-B5, R6). A placement request id is minted and kept by the agent host alone, so it has the strict
  * format of its own prefix too. A model attempt id joins a run id to its attempt and position, so it has a bounded opaque
- * format rather than a prefix. The chat id kind is declared in `@taucad/project-core/chat-id`, and the message, turn and
- * tool-call id kinds in `@taucad/project-core/chat-history-id`.
+ * format rather than a prefix. The chat id kind is declared in `@taucad/project-core/chat-id`, and the message, turn,
+ * tool-call and run id kinds in `@taucad/project-core/chat-history-id`.
  */
 
 import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat, prefixedIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
-import { turnIdSchema } from '@taucad/project-core/chat-history-id';
-import type { TurnId } from '@taucad/project-core/chat-history-id';
+import { parseLeasedRunName, turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { LeasedRunName, RunId, TurnId } from '@taucad/project-core/chat-history-id';
 
 /**
  * The key of one host command (`HostCommand.commandId`): minted once per gesture and re-sent with every retry, so the
@@ -37,28 +37,6 @@ export const commandIdSchema: IdSchema<CommandId> = idSchema(
  * @public
  */
 export const generateCommandId = (): CommandId => commandIdSchema.parse(generatePrefixedId(idPrefix.command));
-
-/**
- * One run: the agent's work on one turn, minted by the client that starts it and named by every command about it.
- *
- * @public
- */
-export type RunId = Id<'RunId'>;
-
-/**
- * A run id: `run_` and 21 letters or digits.
- *
- * @public
- */
-export const runIdSchema: IdSchema<RunId> = idSchema(prefixedIdFormat({ prefix: idPrefix.run, noun: 'run id' }));
-
-/**
- * Mint a run id.
- *
- * @returns A fresh `run_` id.
- * @public
- */
-export const generateRunId = (): RunId => runIdSchema.parse(generatePrefixedId(idPrefix.run));
 
 /**
  * One request an agent host sends a project's placement session (`TurnPlacementPort`): the id every answer echoes. The
@@ -142,3 +120,14 @@ export const modelAttemptIdSchema: IdSchema<ModelAttemptId> = idSchema(
  * @internal
  */
 export const runTurnIdOf = (run: string): TurnId => turnIdSchema.parse(run);
+
+/**
+ * A run the log names, read as the run an attempt key names: a run id, or the legacy run id an earlier build admitted it
+ * under, whose lease still settles. Here so the host's portable machines, which import values only from this package's
+ * modules, can name it.
+ *
+ * @param run - The run's id, as the log records it.
+ * @returns The run name, or `undefined` for text no build wrote as a run.
+ * @internal
+ */
+export const runNameOf = (run: string): LeasedRunName | undefined => parseLeasedRunName(run);

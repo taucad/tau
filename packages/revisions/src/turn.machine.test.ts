@@ -16,6 +16,9 @@ import {
 import type { FakeCallbackActors, FakePromiseActors } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
+import { revisionId } from '#algorithms/index.js';
+import { exampleChatId, exampleCheckoutId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
+import type { CheckoutId, LeasedRunName } from '#revision-ids.types.js';
 
 /*
  * Path table — `turn.machine` (catalogue: 14; W5 target, `TurnProtocol.target.cfg`).
@@ -57,7 +60,12 @@ import { unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths'
  *     function, and the subpath exports exactly one machine value
  */
 
-const key: TurnAttemptKey = { chatId: 'chat-1', turnId: 'turn-1', runId: 'run-1', attempt: 0 };
+const key: TurnAttemptKey = {
+  chatId: exampleChatId('chat-1'),
+  turnId: exampleTurnId('turn-1'),
+  runId: exampleRunId('run-1'),
+  attempt: 0,
+};
 
 /** Let every queued microtask and the actor's promise handlers run. */
 const flush = async (): Promise<void> => {
@@ -76,7 +84,7 @@ type Harness = Readonly<{
 }>;
 
 const start = (
-  options?: Readonly<{ checkoutId?: string; adopt?: TurnMachineInput['adopt']; request?: string }>,
+  options?: Readonly<{ checkoutId?: CheckoutId; adopt?: TurnMachineInput['adopt']; request?: string }>,
 ): Harness => {
   const guard = guardActors({ ignore: { turn: turnIgnoredEvents } });
   const promises = createFakePromiseActors();
@@ -113,23 +121,26 @@ const start = (
 };
 
 const preparedOutput = {
-  checkoutId: 'checkout-1',
+  checkoutId: exampleCheckoutId('checkout-1'),
   branch: 'main',
   baseRevisionId: 'rev-1',
   dirty: false,
 };
 
 const lease: TurnLease = {
-  runId: 'run-1',
-  turnId: 'turn-1',
-  chatId: 'chat-1',
-  checkoutId: 'checkout-1',
+  runId: exampleRunId('run-1'),
+  turnId: exampleTurnId('turn-1'),
+  chatId: exampleChatId('chat-1'),
+  checkoutId: exampleCheckoutId('checkout-1'),
   attempt: 0,
-  headRevisionId: 'rev-1',
+  headRevisionId: revisionId('rev-1'),
   startedAt: 1,
 };
 
-const written = (leaseIds: readonly string[] = ['run-1'], held: readonly TurnAttemptKey[] = []) => ({
+const written = (
+  leaseIds: readonly LeasedRunName[] = [exampleRunId('run-1')],
+  held: readonly TurnAttemptKey[] = [],
+) => ({
   output: { lease, leaseIds, held },
 });
 
@@ -141,7 +152,7 @@ const lastCutId = (harness: Harness): string => String(cutsOf(harness).at(-1)?.[
 /** Drive a turn to `held`, placed, with the live-tree lease granted. */
 const toHeld = async (
   harness: Harness,
-  options: Readonly<{ leaseIds?: readonly string[]; dirty?: boolean }> = {},
+  options: Readonly<{ leaseIds?: readonly LeasedRunName[]; dirty?: boolean }> = {},
 ): Promise<void> => {
   harness.promises.settle('prepare', { output: { ...preparedOutput, dirty: options.dirty === true } });
   await flush();
@@ -163,10 +174,10 @@ const types = (events: ReadonlyArray<{ type: string }>): readonly string[] => ev
 
 describe('turnMachine', () => {
   it('starts by resolving its placement from its attempt key', () => {
-    const { actor, promises } = start({ checkoutId: 'checkout-9' });
+    const { actor, promises } = start({ checkoutId: exampleCheckoutId('checkout-9') });
 
     expect(actor.getSnapshot().matches('resolving')).toBe(true);
-    expect(promises.inputsFor('prepare')).toEqual([{ key, checkoutId: 'checkout-9' }]);
+    expect(promises.inputsFor('prepare')).toEqual([{ key, checkoutId: exampleCheckoutId('checkout-9') }]);
 
     actor.stop();
   });
@@ -180,7 +191,9 @@ describe('turnMachine', () => {
 
     /* RM-R12: the record, naming the attempt and the head, before anything of the attempt is minted. */
     expect(actor.getSnapshot().matches('writingLease')).toBe(true);
-    expect(promises.inputsFor('writeLease')).toEqual([{ key, checkoutId: 'checkout-1', headRevisionId: 'rev-1' }]);
+    expect(promises.inputsFor('writeLease')).toEqual([
+      { key, checkoutId: exampleCheckoutId('checkout-1'), headRevisionId: 'rev-1' },
+    ]);
     expect(cutsOf(harness)).toEqual([]);
 
     promises.settle('writeLease', written());
@@ -193,11 +206,11 @@ describe('turnMachine', () => {
     expect(cutsOf(harness)).toEqual([
       {
         type: 'cut',
-        requestId: 'run-1/0/base/0',
+        requestId: `${exampleRunId('run-1')}/0/base/0`,
         trigger: 'turn',
-        checkoutId: 'checkout-1',
+        checkoutId: exampleCheckoutId('checkout-1'),
         turn: { key, turnCut: 'base' },
-        leaseIds: ['run-1'],
+        leaseIds: [exampleRunId('run-1')],
       },
     ]);
     actor.stop();
@@ -205,25 +218,33 @@ describe('turnMachine', () => {
 
   it('should name the admitting run in the pre-mint provenance when another chat holds a lease', async () => {
     const harness = start();
-    const other: TurnAttemptKey = { chatId: 'chat-2', turnId: 'turn-9', runId: 'run-2', attempt: 0 };
+    const other: TurnAttemptKey = {
+      chatId: exampleChatId('chat-2'),
+      turnId: exampleTurnId('turn-9'),
+      runId: exampleRunId('run-2'),
+      attempt: 0,
+    };
 
-    await toHeld(harness, { dirty: true, leaseIds: ['run-1', 'run-2'] });
+    await toHeld(harness, { dirty: true, leaseIds: [exampleRunId('run-1'), exampleRunId('run-2')] });
 
     /* RM-R9: the base cut names this attempt, not the first lease on the checkout. */
-    expect(cutsOf(harness)[0]).toMatchObject({ turn: { key, turnCut: 'base' }, leaseIds: ['run-1', 'run-2'] });
+    expect(cutsOf(harness)[0]).toMatchObject({
+      turn: { key, turnCut: 'base' },
+      leaseIds: [exampleRunId('run-1'), exampleRunId('run-2')],
+    });
     expect(harness.parent.events.find((event) => event.type === 'leaseWritten')).toMatchObject({ key });
     harness.actor.stop();
 
     const listing = start();
     listing.promises.settle('prepare', { output: preparedOutput });
     await flush();
-    listing.promises.settle('writeLease', written(['run-1', 'run-2'], [other]));
+    listing.promises.settle('writeLease', written([exampleRunId('run-1'), exampleRunId('run-2')], [other]));
     await flush();
     expect(listing.parent.events.find((event) => event.type === 'leaseWritten')).toEqual({
       type: 'leaseWritten',
       key,
-      checkoutId: 'checkout-1',
-      leaseIds: ['run-1', 'run-2'],
+      checkoutId: exampleCheckoutId('checkout-1'),
+      leaseIds: [exampleRunId('run-1'), exampleRunId('run-2')],
       held: [other],
     });
     listing.actor.stop();
@@ -295,7 +316,9 @@ describe('turnMachine', () => {
 
     /* TS-R1: the record goes first; the refusal is answered only after. */
     expect(actor.getSnapshot().matches('refusing')).toBe(true);
-    expect(promises.inputsFor('retireLease')).toEqual([{ key, checkoutId: 'checkout-1', outcome: 'refused' }]);
+    expect(promises.inputsFor('retireLease')).toEqual([
+      { key, checkoutId: exampleCheckoutId('checkout-1'), outcome: 'refused' },
+    ]);
     expect(types(parent.events)).not.toContain('turnRefused');
 
     promises.settle('retireLease', { output: undefined });
@@ -317,13 +340,21 @@ describe('turnMachine', () => {
     actor.send({ type: 'turnCompleted' });
     expect(promises.inputsFor('capture')).toEqual([]);
 
-    actor.send({ type: 'revisionMinted', requestId: lastCutId(harness), revisionId: 'rev-base' });
+    actor.send({ type: 'revisionMinted', requestId: lastCutId(harness), revisionId: revisionId('rev-base') });
 
     expect(actor.getSnapshot().matches('capturing')).toBe(true);
-    expect(promises.inputsFor('capture')).toEqual([{ checkoutId: 'checkout-1', turnId: 'turn-1' }]);
+    expect(promises.inputsFor('capture')).toEqual([
+      { checkoutId: exampleCheckoutId('checkout-1'), turnId: exampleTurnId('turn-1') },
+    ]);
     /* The placement is reported once, after the base (RM-S14). */
     expect(harness.parent.events.filter((event) => event.type === 'turnPlaced')).toEqual([
-      { type: 'turnPlaced', key, checkoutId: 'checkout-1', branch: 'main', baseRevisionId: 'rev-base' },
+      {
+        type: 'turnPlaced',
+        key,
+        checkoutId: exampleCheckoutId('checkout-1'),
+        branch: 'main',
+        baseRevisionId: 'rev-base',
+      },
     ]);
     actor.stop();
   });
@@ -349,11 +380,11 @@ describe('turnMachine', () => {
     expect(cutsOf(harness)).toEqual([
       {
         type: 'cut',
-        requestId: 'run-1/0/result/0',
+        requestId: `${exampleRunId('run-1')}/0/result/0`,
         trigger: 'turn',
-        checkoutId: 'checkout-1',
+        checkoutId: exampleCheckoutId('checkout-1'),
         turn: { key, turnCut: 'result' },
-        leaseIds: ['run-1'],
+        leaseIds: [exampleRunId('run-1')],
       },
     ]);
     harness.actor.stop();
@@ -364,7 +395,7 @@ describe('turnMachine', () => {
     const harness = start({ request: 'Make the lid walls 2.4 mm' });
 
     await toHeld(harness, { dirty: true });
-    harness.actor.send({ type: 'revisionMinted', requestId: lastCutId(harness), revisionId: 'rev-base' });
+    harness.actor.send({ type: 'revisionMinted', requestId: lastCutId(harness), revisionId: revisionId('rev-base') });
     await flush();
     await toRequesting(harness);
 
@@ -379,34 +410,36 @@ describe('turnMachine', () => {
     const harness = start();
     const { actor, promises, parent, emitted } = harness;
 
-    await toHeld(harness, { leaseIds: ['run-1', 'run-2'] });
+    await toHeld(harness, { leaseIds: [exampleRunId('run-1'), exampleRunId('run-2')] });
     await toRequesting(harness);
-    actor.send({ type: 'revisionMinted', requestId: lastCutId(harness), revisionId: 'rev-2' });
+    actor.send({ type: 'revisionMinted', requestId: lastCutId(harness), revisionId: revisionId('rev-2') });
 
     /* RM-R10: announced on entering `settled`, and nothing is retired yet. */
     expect(actor.getSnapshot().matches('settled')).toBe(true);
     expect(emitted).toEqual([
       {
         type: 'turnFinalized',
-        turnId: 'turn-1',
-        chatId: 'chat-1',
-        checkoutId: 'checkout-1',
-        runId: 'run-1',
+        turnId: exampleTurnId('turn-1'),
+        chatId: exampleChatId('chat-1'),
+        checkoutId: exampleCheckoutId('checkout-1'),
+        runId: exampleRunId('run-1'),
         attempt: 0,
         revisionId: 'rev-2',
         trigger: 'turn',
         branch: 'main',
-        runIds: ['run-1', 'run-2'],
+        runIds: [exampleRunId('run-1'), exampleRunId('run-2')],
       },
     ]);
     expect(promises.inputsFor('retireLease')).toEqual([]);
 
     actor.send({ type: 'acknowledge' });
-    expect(promises.inputsFor('retireLease')).toEqual([{ key, checkoutId: 'checkout-1', outcome: 'finalized' }]);
+    expect(promises.inputsFor('retireLease')).toEqual([
+      { key, checkoutId: exampleCheckoutId('checkout-1'), outcome: 'finalized' },
+    ]);
     promises.settle('retireLease', { output: undefined });
     await flush();
 
-    expect(parent.events.at(-1)).toEqual({ type: 'turnRetired', key, checkoutId: 'checkout-1' });
+    expect(parent.events.at(-1)).toEqual({ type: 'turnRetired', key, checkoutId: exampleCheckoutId('checkout-1') });
     expect(actor.getSnapshot().status).toBe('done');
     /* Announced once, whatever came after it. */
     expect(emitted).toHaveLength(1);
@@ -515,7 +548,7 @@ describe('turnMachine', () => {
     actor.send({ type: 'casLost', requestId: lastCutId(harness) });
 
     expect(actor.getSnapshot().matches('finding')).toBe(true);
-    expect(promises.inputsFor('find')).toEqual([{ key, checkoutId: 'checkout-1', stopAt: 'rev-1' }]);
+    expect(promises.inputsFor('find')).toEqual([{ key, checkoutId: exampleCheckoutId('checkout-1'), stopAt: 'rev-1' }]);
     promises.settle('find', { output: { result: 'rev-won' } });
     await flush();
 
@@ -537,7 +570,7 @@ describe('turnMachine', () => {
     await flush();
 
     expect(actor.getSnapshot().matches('requesting')).toBe(true);
-    expect(lastCutId(harness)).toBe('run-1/0/result/1');
+    expect(lastCutId(harness)).toBe(`${exampleRunId('run-1')}/0/result/1`);
 
     actor.send({ type: 'casLost', requestId: lastCutId(harness) });
     promises.settle('find', { output: {} });
@@ -554,11 +587,15 @@ describe('turnMachine', () => {
 
     await toHeld(harness);
     await toRequesting(harness);
-    actor.send({ type: 'revisionMinted', requestId: 'run-1/0/base/0', revisionId: 'rev-stale' });
-    actor.send({ type: 'revisionMinted', revisionId: 'rev-idle' });
+    actor.send({
+      type: 'revisionMinted',
+      requestId: `${exampleRunId('run-1')}/0/base/0`,
+      revisionId: revisionId('rev-stale'),
+    });
+    actor.send({ type: 'revisionMinted', revisionId: revisionId('rev-idle') });
 
     expect(actor.getSnapshot().matches('requesting')).toBe(true);
-    actor.send({ type: 'revisionMinted', requestId: lastCutId(harness), revisionId: 'rev-2' });
+    actor.send({ type: 'revisionMinted', requestId: lastCutId(harness), revisionId: revisionId('rev-2') });
     expect(actor.getSnapshot().context.revisionId).toBe('rev-2');
     actor.stop();
   });
@@ -589,18 +626,20 @@ describe('turnMachine', () => {
     expect(parent.events.at(-1)).toEqual({
       type: 'turnReleased',
       key,
-      turnId: 'turn-1',
-      chatId: 'chat-1',
-      runId: 'run-1',
+      turnId: exampleTurnId('turn-1'),
+      chatId: exampleChatId('chat-1'),
+      runId: exampleRunId('run-1'),
       attempt: 0,
-      checkoutId: 'checkout-1',
+      checkoutId: exampleCheckoutId('checkout-1'),
       outcome: 'released',
       reason: undefined,
       code: undefined,
     });
     expect(promises.inputsFor('retireLease')).toEqual([]);
     actor.send({ type: 'acknowledge' });
-    expect(promises.inputsFor('retireLease')).toEqual([{ key, checkoutId: 'checkout-1', outcome: 'released' }]);
+    expect(promises.inputsFor('retireLease')).toEqual([
+      { key, checkoutId: exampleCheckoutId('checkout-1'), outcome: 'released' },
+    ]);
     actor.stop();
   });
 
@@ -620,7 +659,9 @@ describe('turnMachine', () => {
     expect(actor.getSnapshot().matches('settled')).toBe(true);
     expect(parent.events.at(-1)).toMatchObject({ type: 'turnReleased', outcome: 'released' });
     actor.send({ type: 'acknowledge' });
-    expect(promises.inputsFor('retireLease')).toEqual([{ key, checkoutId: 'checkout-1', outcome: 'released' }]);
+    expect(promises.inputsFor('retireLease')).toEqual([
+      { key, checkoutId: exampleCheckoutId('checkout-1'), outcome: 'released' },
+    ]);
     promises.settle('retireLease', { output: undefined });
     await flush();
     expect(actor.getSnapshot().status).toBe('done');
@@ -689,7 +730,7 @@ describe('turnMachine', () => {
     actor.send({ type: 'turnAbandoned' });
 
     expect(parent.events.filter((event) => event.type === 'cancelCut')).toEqual([
-      { type: 'cancelCut', requestId, checkoutId: 'checkout-1' },
+      { type: 'cancelCut', requestId, checkoutId: exampleCheckoutId('checkout-1') },
     ]);
     expect(actor.getSnapshot().matches('requesting')).toBe(true);
 
@@ -706,7 +747,7 @@ describe('turnMachine', () => {
     await toHeld(harness);
     await toRequesting(harness);
     actor.send({ type: 'turnAbandoned' });
-    actor.send({ type: 'revisionMinted', requestId: lastCutId(harness), revisionId: 'rev-2' });
+    actor.send({ type: 'revisionMinted', requestId: lastCutId(harness), revisionId: revisionId('rev-2') });
 
     expect(actor.getSnapshot().matches('settled')).toBe(true);
     expect(emitted).toMatchObject([{ type: 'turnFinalized', revisionId: 'rev-2' }]);
@@ -718,13 +759,13 @@ describe('turnMachine', () => {
     const { actor, promises } = harness;
 
     await toHeld(harness, { dirty: true });
-    actor.send({ type: 'revisionMinted', requestId: lastCutId(harness), revisionId: 'rev-base' });
+    actor.send({ type: 'revisionMinted', requestId: lastCutId(harness), revisionId: revisionId('rev-base') });
     actor.send({ type: 'turnCompleted' });
     promises.settle('capture', { output: { captureId: 'capture-1' } });
     await flush();
 
     expect(promises.inputsFor('merge')).toEqual([
-      { checkoutId: 'checkout-1', captureId: 'capture-1', baseRevisionId: 'rev-base' },
+      { checkoutId: exampleCheckoutId('checkout-1'), captureId: 'capture-1', baseRevisionId: 'rev-base' },
     ]);
     actor.stop();
   });
@@ -759,7 +800,7 @@ describe('turnMachine', () => {
 
     await toHeld(harness, { dirty: true });
     actor.send({ type: 'casLost', requestId: lastCutId(harness) });
-    expect(lastCutId(harness)).toBe('run-1/0/base/1');
+    expect(lastCutId(harness)).toBe(`${exampleRunId('run-1')}/0/base/1`);
     actor.send({ type: 'casLost', requestId: lastCutId(harness) });
 
     expect(actor.getSnapshot().matches('refusing')).toBe(true);
@@ -774,8 +815,16 @@ describe('turnMachine', () => {
     await toHeld(harness, { dirty: true });
     actor.send({ type: 'turnAbandoned' });
 
-    expect(parent.events.at(-1)).toEqual({ type: 'cancelCut', requestId: 'run-1/0/base/0', checkoutId: 'checkout-1' });
-    actor.send({ type: 'revisionMinted', requestId: 'run-1/0/base/0', revisionId: 'rev-base' });
+    expect(parent.events.at(-1)).toEqual({
+      type: 'cancelCut',
+      requestId: `${exampleRunId('run-1')}/0/base/0`,
+      checkoutId: exampleCheckoutId('checkout-1'),
+    });
+    actor.send({
+      type: 'revisionMinted',
+      requestId: `${exampleRunId('run-1')}/0/base/0`,
+      revisionId: revisionId('rev-base'),
+    });
 
     expect(actor.getSnapshot().matches('settled')).toBe(true);
     /* The release names the base it minted (RM-S15). */
@@ -795,12 +844,14 @@ describe('turnMachine', () => {
   });
 
   it('should find its revisions before serving a completion when adopted', async () => {
-    const harness = start({ adopt: { checkoutId: 'checkout-1', headRevisionId: 'rev-1' } });
+    const harness = start({
+      adopt: { checkoutId: exampleCheckoutId('checkout-1'), headRevisionId: revisionId('rev-1') },
+    });
     const { actor, promises, emitted } = harness;
 
     expect(actor.getSnapshot().matches('adopting')).toBe(true);
     actor.send({ type: 'turnCompleted' });
-    expect(promises.inputsFor('find')).toEqual([{ key, checkoutId: 'checkout-1', stopAt: 'rev-1' }]);
+    expect(promises.inputsFor('find')).toEqual([{ key, checkoutId: exampleCheckoutId('checkout-1'), stopAt: 'rev-1' }]);
     promises.settle('find', { output: { base: 'rev-base', result: 'rev-result' } });
     await flush();
 
@@ -853,12 +904,12 @@ describe('turnMachine', () => {
       { type: 'acknowledge' },
       { type: 'leaseGranted' },
       { type: 'leaseRefused', reason: 'held elsewhere' },
-      { type: 'revisionMinted', requestId: 'run-1/0/base/0', revisionId: 'rev-base' },
-      { type: 'revisionMinted', requestId: 'run-1/0/result/0', revisionId: 'rev-2' },
-      { type: 'nothingToSave', requestId: 'run-1/0/result/0' },
-      { type: 'cutFailed', requestId: 'run-1/0/result/0', reason: 'disk full' },
-      { type: 'casLost', requestId: 'run-1/0/result/0' },
-      { type: 'cutCancelled', requestId: 'run-1/0/result/0' },
+      { type: 'revisionMinted', requestId: `${exampleRunId('run-1')}/0/base/0`, revisionId: revisionId('rev-base') },
+      { type: 'revisionMinted', requestId: `${exampleRunId('run-1')}/0/result/0`, revisionId: revisionId('rev-2') },
+      { type: 'nothingToSave', requestId: `${exampleRunId('run-1')}/0/result/0` },
+      { type: 'cutFailed', requestId: `${exampleRunId('run-1')}/0/result/0`, reason: 'disk full' },
+      { type: 'casLost', requestId: `${exampleRunId('run-1')}/0/result/0` },
+      { type: 'cutCancelled', requestId: `${exampleRunId('run-1')}/0/result/0` },
     ];
     const effects = (id: string, output: unknown) => [
       { type: `xstate.done.actor.${id}`, output },
@@ -901,7 +952,11 @@ describe('turnMachine', () => {
       unansweredEvents(turnMachine, {
         ...options,
         ignore: turnIgnoredEvents,
-        input: { key, adopt: { checkoutId: 'checkout-1', headRevisionId: 'rev-1' }, parentRef: undefined },
+        input: {
+          key,
+          adopt: { checkoutId: exampleCheckoutId('checkout-1'), headRevisionId: 'rev-1' },
+          parentRef: undefined,
+        },
         events: [...publicEvents, ...effects(ids.adopt, { result: 'rev-found' }), ...outcomes],
       }),
     ).toEqual([]);

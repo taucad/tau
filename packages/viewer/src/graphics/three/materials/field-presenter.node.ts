@@ -1,0 +1,686 @@
+/* oxlint-disable new-cap -- TSL's node factories (`Fn`) are capitalised. */
+import {
+  BackSide,
+  BoxGeometry,
+  ClampToEdgeWrapping,
+  Color,
+  Data3DTexture,
+  DataTexture,
+  HalfFloatType,
+  LinearFilter,
+  Matrix4,
+  Mesh,
+  MirroredRepeatWrapping,
+  NearestFilter,
+  NearestMipmapNearestFilter,
+  NoBlending,
+  NoColorSpace,
+  RGBAFormat,
+  RedFormat,
+  RepeatWrapping,
+  SRGBColorSpace,
+  UnsignedByteType,
+  Vector2,
+  Vector3,
+  Vector4,
+} from 'three';
+import type { Material, MeshBasicMaterial } from 'three';
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, UniformNode } from 'three/webgpu';
+import type { Node } from 'three/webgpu';
+import {
+  Fn,
+  cameraPosition,
+  cameraProjectionMatrix,
+  cameraViewMatrix,
+  cameraWorldMatrix,
+  mix,
+  normalViewGeometry,
+  positionViewDirection,
+  positionWorld,
+  sampler,
+  texture,
+  texture3D,
+  uniform,
+  vec3,
+  vec4,
+  wgsl,
+  wgslFn,
+} from 'three/tsl';
+import { decodeFieldTexels, fieldLimits } from '@taucad/field-core';
+import type { FieldProgram, FieldTexture, FieldUniformType, FieldUniformValue } from '@taucad/field-core';
+import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
+import { sceneTag } from '#graphics/three/utils/scene-tags.js';
+import { getModelPickId } from '#graphics/three/materials/model-pick.material.js';
+import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
+
+/** Host march settings, fixed when the presenter is created. */
+export type FieldPresenterOptions = Readonly<{
+  /** Step cap, `fieldLimits.defaultSteps` by default and never above `fieldLimits.maximumSteps`. */
+  maxSteps?: number;
+  /** Hit distance in module millimetres. */
+  hitEpsilon?: number;
+  /** Finite-difference offset of the tap normal, in module millimetres. */
+  normalEpsilon?: number;
+  /**
+   * Whether the scene pass shows the section cap, shaded by `material(p)` (the default). The viewer passes `false`:
+   * its section caps pass draws the field's cap in the overlay phase from {@link FieldPresenter.sectionCap}, with the
+   * mesh caps' tint, hatch and outline. The pick variant keeps the cap either way.
+   */
+  sceneCap?: boolean;
+}>;
+
+/**
+ * The field at a point of the section caps pass (blueprint section 4.4, Section): nodes of the fragment's world
+ * position, evaluated once per cap pixel with the presenter's own slots, clock and textures.
+ *
+ * @public
+ */
+export type FieldSectionCap = Readonly<{
+  /** Whether the fragment's point lies inside the solid. */
+  inside: Node<'bool'>;
+  /** The field's value there: negative inside, zero on the surface. */
+  distance: Node<'float'>;
+}>;
+
+/**
+ * The viewer's presenter of one field module (blueprint section 4.4): a back-faced proxy box whose material
+ * sphere-traces the module inside the scene pass, with Tau's lights, depth and normals.
+ * @public
+ */
+export type FieldPresenter = Readonly<{
+  /** The proxy box. Its local transform maps the unit box to `bounds` in module millimetres. */
+  mesh: Mesh;
+  material: MeshStandardNodeMaterial;
+  /**
+   * The pick variant on the same box and module (blueprint section 4.4, Picking): the pick record `(id, world
+   * position)` of the marched hit, cap included, and the hit's depth. The viewer's GPU picker draws it through
+   * `ModelOwnMaterials`.
+   */
+  pickMaterial: MeshBasicNodeMaterial;
+  /** The field at the fragment's world point, for the section caps pass; shares the presenter's uniforms. */
+  sectionCap: FieldSectionCap;
+  /** The compile identity this presenter was built for. */
+  moduleHash: string;
+  /** Write slot values by slot name (already scaled). Creates no shader, pipeline or material. */
+  writeValues: (values: Readonly<Record<string, FieldUniformValue>>) => void;
+  /** Adopt a program with the same `module.hash`: values, bounds, step scale and textures. Throws on another hash. */
+  adopt: (next: FieldProgram) => void;
+  /**
+   * Drive the clock slot in seconds, or pass `undefined` to let it rest at the program's `time.default` (the value of
+   * every still), which an adopted program then updates. A program without `time` ignores it.
+   */
+  setTime: (seconds: number | undefined) => void;
+  /**
+   * Allow this share of the host's step cap per ray, from 0 to 1 (the frame governor's rung). A uniform write: no
+   * shader or pipeline.
+   */
+  setStepShare: (share: number) => void;
+  /** Set the matrix from module millimetres to world units; the host derives it from the box's parent. */
+  setModuleToWorld: (matrix: Matrix4) => void;
+  /**
+   * Copy the viewer's section clip (its pieces in the render frame, as `section-clip.ts` writes them) into the march:
+   * the field keeps what the clip keeps of a mesh and shows the cap where a cut meets it. A uniform write.
+   */
+  writeSection: (clip: FieldSectionClip) => void;
+  dispose: () => void;
+}>;
+
+/**
+ * The viewer's section clip as the presenter reads it: `settings` = (pieces in use, epsilon in render units), and per
+ * piece its two half-spaces `(normal, constant)` in the render frame.
+ * @public
+ */
+export type FieldSectionClip = Readonly<{
+  settings: Vector2;
+  first: readonly Vector4[];
+  second: readonly Vector4[];
+}>;
+
+const nodeType: Readonly<Record<FieldUniformType, string>> = {
+  f32: 'float',
+  i32: 'int',
+  u32: 'uint',
+  bool: 'uint',
+  vec2f: 'vec2',
+  vec3f: 'vec3',
+  vec4f: 'vec4',
+};
+
+const wrapping = { repeat: RepeatWrapping, mirror: MirroredRepeatWrapping, clamp: ClampToEdgeWrapping } as const;
+
+type GpuTexture = DataTexture | Data3DTexture;
+type CachedTexture = { texture: GpuTexture; users: number; bytes: number; lastUsed: number };
+
+/**
+ * One GPU texture per texture identity, shared between presenters. A texture whose last user goes stays while the
+ * cache is within its budget, so an edit that brings it back uploads nothing; the least recently used goes first.
+ */
+const textureCache = new Map<string, CachedTexture>();
+
+/** Proposed in blueprint section 4.11: 64 MiB of texels across artifacts. */
+const defaultTextureBudgetBytes = 64 * 1024 * 1024;
+let textureBudgetBytes = defaultTextureBudgetBytes;
+let textureUses = 0;
+
+/**
+ * Thrown when a field's textures would take the viewer past its texture budget with every texture in use.
+ *
+ * @public
+ */
+export class FieldTextureBudgetError extends Error {
+  /** The issue code a host reports. */
+  public get code(): 'RESOURCE_LIMIT' {
+    return 'RESOURCE_LIMIT';
+  }
+  public constructor(bytes: number, budget: number) {
+    super(
+      `This field's textures need ${Math.ceil(bytes / 1024 / 1024)} MiB on the GPU beside the fields already shown, ` +
+        `over the viewer's ${Math.floor(budget / 1024 / 1024)} MiB for field textures.`,
+    );
+    this.name = 'FieldTextureBudgetError';
+  }
+}
+
+const bytesInUse = (): number =>
+  [...textureCache.values()].reduce((total, entry) => total + (entry.users > 0 ? entry.bytes : 0), 0);
+
+/** Release unused textures, least recently used first, until the cache fits `budget`. */
+const evictTextures = (budget: number): void => {
+  let total = [...textureCache.values()].reduce((sum, entry) => sum + entry.bytes, 0);
+  const unused = [...textureCache.entries()]
+    .filter(([, entry]) => entry.users <= 0)
+    .sort(([, a], [, b]) => a.lastUsed - b.lastUsed);
+  for (const [key, entry] of unused) {
+    if (total <= budget) {
+      return;
+    }
+    entry.texture.dispose();
+    textureCache.delete(key);
+    total -= entry.bytes;
+  }
+};
+
+const textureBytes = (field: FieldTexture): number => {
+  const [width, height, depth] = field.size;
+  const channels = field.format.startsWith('rgba') ? 4 : 1;
+  const bytesPerChannel = field.format.endsWith('16float') ? 2 : 1;
+  return width * height * (field.dimension === '3d' ? depth : 1) * channels * bytesPerChannel;
+};
+
+/**
+ * Set the field texture budget in bytes, or restore the default. Test use only.
+ *
+ * @param bytes - The budget, or `undefined` for 64 MiB.
+ * @public
+ */
+export const setFieldTextureBudget = (bytes: number | undefined): void => {
+  textureBudgetBytes = bytes ?? defaultTextureBudgetBytes;
+  evictTextures(textureBudgetBytes);
+};
+
+/** The texture hash covers format, size and texels, not the dimension: a 2D and a 3D texture may share bytes. */
+const textureKey = (field: FieldTexture): string => `${field.dimension}:${field.hash}:${field.filter}:${field.address}`;
+
+/** Texel bytes handed to the GPU since the page loaded: a texture created, not one the cache already held. */
+let textureBytesUploaded = 0;
+
+/**
+ * Texel bytes the presenters have handed to the GPU since the page loaded, for the viewer's telemetry (blueprint
+ * section 4.9). A texture the cache already held counts nothing.
+ *
+ * @returns The running total in bytes.
+ * @public
+ */
+export const readFieldTextureBytesUploaded = (): number => textureBytesUploaded;
+
+const createTexture = (field: FieldTexture): GpuTexture => {
+  textureBytesUploaded += textureBytes(field);
+  const bytes = decodeFieldTexels(field);
+  const half = field.format === 'r16float' || field.format === 'rgba16float';
+  const data = half ? new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2) : bytes;
+  const format = field.format.startsWith('rgba') ? RGBAFormat : RedFormat;
+  const type = half ? HalfFloatType : UnsignedByteType;
+  const [width, height, depth] = field.size;
+  const created =
+    field.dimension === '3d'
+      ? new Data3DTexture(data, width, height, depth)
+      : new DataTexture(data, width, height, format, type);
+  created.format = format;
+  created.type = type;
+  created.colorSpace = field.format === 'rgba8unorm-srgb' ? SRGBColorSpace : NoColorSpace;
+  // Three binds no sampler to a texture whose two filters are both nearest, but every entry takes one. With a single
+  // level, a nearest mip filter samples exactly as nearest, and keeps the sampler.
+  created.magFilter = field.filter === 'linear' ? LinearFilter : NearestFilter;
+  created.minFilter = field.filter === 'linear' ? LinearFilter : NearestMipmapNearestFilter;
+  created.generateMipmaps = false;
+  created.wrapS = wrapping[field.address];
+  created.wrapT = wrapping[field.address];
+  if (created instanceof Data3DTexture) {
+    created.wrapR = wrapping[field.address];
+  }
+  created.unpackAlignment = 1;
+  created.needsUpdate = true;
+  return created;
+};
+
+/** A texture one slot of a presenter holds: the shared cache entry, or a private copy. */
+type HeldTexture = Readonly<{ field: FieldTexture; texture: GpuTexture; shared: boolean }>;
+
+/**
+ * Hold a texture for one slot. Three gives two texture nodes that hold the same texture object one binding, so a slot
+ * whose texture another slot of the same presenter already holds gets a private copy: a later adopt can then change
+ * either slot alone.
+ */
+const holdTexture = (field: FieldTexture, others: readonly GpuTexture[]): HeldTexture => {
+  const key = textureKey(field);
+  const cached = textureCache.get(key);
+  if (cached && others.includes(cached.texture)) {
+    return { field, texture: createTexture(field), shared: false };
+  }
+  if (cached === undefined || cached.users <= 0) {
+    const bytes = textureBytes(field);
+    const needed = bytesInUse() + bytes;
+    if (needed > textureBudgetBytes) {
+      throw new FieldTextureBudgetError(needed, textureBudgetBytes);
+    }
+    evictTextures(textureBudgetBytes - (cached === undefined ? bytes : 0));
+  }
+  const entry = cached ?? { texture: createTexture(field), users: 0, bytes: textureBytes(field), lastUsed: 0 };
+  entry.users += 1;
+  textureUses += 1;
+  entry.lastUsed = textureUses;
+  textureCache.set(key, entry);
+  return { field, texture: entry.texture, shared: true };
+};
+
+const releaseTexture = (held: HeldTexture): void => {
+  if (!held.shared) {
+    held.texture.dispose();
+    return;
+  }
+  const key = textureKey(held.field);
+  const cached = textureCache.get(key);
+  if (!cached) {
+    return;
+  }
+  cached.users -= 1;
+  if (cached.users <= 0) {
+    evictTextures(textureBudgetBytes);
+  }
+};
+
+/**
+ * The number of field textures a presenter uses now. Test and diagnostics use only.
+ *
+ * @returns The count of distinct textures in use.
+ * @public
+ */
+export const countFieldTextures = (): number => [...textureCache.values()].filter((entry) => entry.users > 0).length;
+
+/**
+ * The field textures the viewer keeps on the GPU, in use or kept for reuse. Test and diagnostics use only.
+ *
+ * @returns Their count and bytes.
+ * @public
+ */
+export const measureFieldTextures = (): Readonly<{ count: number; bytes: number }> => ({
+  count: textureCache.size,
+  bytes: [...textureCache.values()].reduce((total, entry) => total + entry.bytes, 0),
+});
+
+/**
+ * Build the presenter for one field program. `module.code` enters verbatim through one `wgsl()` code node and the
+ * generated glue through a second; `tau_trace` is the only entry. The node graph is branch-free (`mix` with 0 or 1
+ * flags): Three assigns a variable where it is first used, so a hit first used inside a `select` branch would be
+ * stale on the other branch.
+ *
+ * @param program - The checked field program.
+ * @param options - Host march settings.
+ * @returns The presenter.
+ * @public
+ */
+export function createFieldPresenter(program: FieldProgram, options: FieldPresenterOptions = {}): FieldPresenter {
+  const source = createFieldTraceSource(program);
+  const moduleNode = wgsl(program.module.code);
+  const glueNode = wgsl(source.glue, [moduleNode]);
+  const trace = wgslFn(source.entry, [glueNode]);
+  const hitNormalOf = wgslFn('fn tau_read_normal(hit: vec4f) -> vec3f { return tau_hit_normal_of(hit); }', [glueNode]);
+  const hitColorOf = wgslFn('fn tau_read_color(hit: vec4f) -> vec3f { return tau_hit_color_of(hit); }', [glueNode]);
+  const hitSurfaceOf = wgslFn('fn tau_read_surface(hit: vec4f) -> vec2f { return tau_hit_surface_of(hit); }', [
+    glueNode,
+  ]);
+  const probe = wgslFn(source.probe, [glueNode]);
+
+  // Module space (mm, +z up) to the scene's world. The host replaces it from the box's parent every frame.
+  const moduleToWorldMatrix = new Matrix4().makeScale(0.001, 0.001, 0.001);
+  const moduleToWorld = uniform(moduleToWorldMatrix.clone());
+  const worldToModule = uniform(moduleToWorldMatrix.clone().invert());
+  const boundsMin = uniform(new Vector3());
+  const boundsMax = uniform(new Vector3());
+  const march = uniform(
+    new Vector4(options.hitEpsilon ?? 0.002, program.distance.stepScale, options.normalEpsilon ?? 0.02, 0),
+  );
+  const flags = uniform(new Vector4(program.distance.quality === 'unknown' ? 1 : 0, 0, 0, 0));
+  const stepCap = Math.min(options.maxSteps ?? fieldLimits.defaultSteps, fieldLimits.maximumSteps);
+  const maxSteps = new UniformNode(stepCap, 'uint');
+  const section = uniform(new Vector2());
+  const sectionArguments: Record<string, Node> = {};
+  const sectionHalfSpaces: Array<UniformNode<'vec4', Vector4>> = [];
+  for (const names of source.sectionParameters) {
+    for (const name of [names.first, names.second]) {
+      const node = uniform(new Vector4());
+      sectionHalfSpaces.push(node);
+      sectionArguments[name] = node;
+    }
+  }
+  const time = uniform(program.time?.default ?? 0);
+  // Whether the host drives the clock; while it does not, the clock rests at the adopted program's `time.default`.
+  let clockHeld = false;
+  let programTime = program.time;
+
+  const slots: Record<string, UniformNode<string, number | Vector2 | Vector3 | Vector4>> = {};
+  const slotArguments: Record<string, Node> = {};
+  for (const [index, member] of program.uniforms.members.entries()) {
+    const initial =
+      member.type === 'vec2f'
+        ? new Vector2()
+        : member.type === 'vec3f'
+          ? new Vector3()
+          : member.type === 'vec4f'
+            ? new Vector4()
+            : 0;
+    const node = new UniformNode<string, number | Vector2 | Vector3 | Vector4>(initial, nodeType[member.type]);
+    slots[member.name] = node;
+    slotArguments[source.slotParameters[index]!] = node;
+  }
+
+  const held: HeldTexture[] = [];
+  try {
+    for (const field of program.textures ?? []) {
+      held.push(
+        holdTexture(
+          field,
+          held.map((each) => each.texture),
+        ),
+      );
+    }
+  } catch (error) {
+    // Over the texture budget: give back what this presenter took, and leave the decision to the host.
+    for (const each of held.splice(0)) {
+      releaseTexture(each);
+    }
+    throw error;
+  }
+  const textureNodes = held.map(({ texture: value }) =>
+    value instanceof Data3DTexture ? texture3D(value) : texture(value),
+  );
+  const textureArguments: Record<string, Node> = {};
+  for (const [index, names] of source.textureParameters.entries()) {
+    textureArguments[names.texture] = textureNodes[index]!;
+    textureArguments[names.sampler] = sampler(textureNodes[index]!);
+  }
+
+  const mesh = new Mesh(new BoxGeometry(1, 1, 1));
+  mesh.name = 'TauFieldPresenter';
+  // The box is a proxy, not geometry: nothing ray-casts against it, and it casts no ground shadow.
+  mesh.raycast = () => undefined;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.userData[sceneTag.fieldPresentation] = true;
+
+  // 1 for an orthographic camera, 0 for a perspective one: one shader serves both, the ray is chosen at run time.
+  const orthographic = uniform(0).onRenderUpdate(({ camera }) =>
+    (camera as Partial<{ isOrthographicCamera: boolean }> | undefined)?.isOrthographicCamera ? 1 : 0,
+  );
+  const back = worldToModule.mul(vec4(positionWorld, 1)).xyz.toVar('tauBoxBack');
+  const eye = worldToModule.mul(vec4(cameraPosition, 1)).xyz.toVar('tauEye');
+  const forward = worldToModule
+    .mul(cameraWorldMatrix.mul(vec4(0, 0, -1, 0)))
+    .xyz.normalize()
+    .toVar('tauForward');
+  const span = boundsMax.sub(boundsMin).length().toVar('tauSpan');
+  const toBack = back.sub(eye).toVar('tauToBack');
+  const rd = mix(toBack.normalize(), forward, orthographic).toVar('tauRayDirection');
+  const ro = mix(eye, back.sub(forward.mul(span)), orthographic).toVar('tauRayOrigin');
+  const far = mix(toBack.length(), span.mul(2), orthographic).toVar('tauRayFar');
+  const hit = (
+    trace({
+      ro,
+      rd,
+      tFar: far,
+      boundsMin,
+      boundsMax,
+      march,
+      flags,
+      maxSteps,
+      toWorld: moduleToWorld,
+      section,
+      ...sectionArguments,
+      ...(program.time ? { clock: time } : {}),
+      ...slotArguments,
+      ...textureArguments,
+    }) as unknown as Node<'vec4'>
+  ).toVar('tauHit');
+  const point = ro.add(rd.mul(hit.x)).toVar('tauHitPoint');
+  const world = moduleToWorld.mul(vec4(point, 1)).xyz.toVar('tauHitWorld');
+  const view = cameraViewMatrix.mul(vec4(world, 1)).xyz.toVar('tauHitView');
+  // Normals transform by the inverse transpose; the module-to-world matrix is a similarity, so its rotation will do.
+  const normalWorld = moduleToWorld.mul(vec4(hitNormalOf({ hit }) as unknown as Node<'vec3'>, 0)).xyz;
+  const normal = cameraViewMatrix.mul(vec4(normalWorld, 0)).xyz.normalize().toVar('tauHitNormalView');
+
+  const material = new MeshStandardNodeMaterial({ side: BackSide });
+  material.name = 'TauFieldPresenter';
+  // Hit kind 1 is the surface, 2 the cap.
+  material.maskNode =
+    (options.sceneCap ?? true) ? hit.y.greaterThan(0.5) : hit.y.greaterThan(0.5).and(hit.y.lessThan(1.5));
+  material.colorNode = Fn(() => {
+    // Lighting reads the view direction of the marched hit, not of the proxy box fragment.
+    positionViewDirection.assign(mix(view.negate().normalize(), vec3(0, 0, 1), orthographic));
+    // Three derives extra specular roughness from screen-space derivatives of the geometry normal; the proxy box's
+    // is constant, so the marched normal takes its place.
+    normalViewGeometry.assign(normal);
+    return hitColorOf({ hit }) as unknown as Node<'vec3'>;
+  })();
+  const surface = (): Node<'vec2'> => hitSurfaceOf({ hit }) as unknown as Node<'vec2'>;
+  material.roughnessNode = Fn(() => surface().x)();
+  material.metalnessNode = Fn(() => surface().y)();
+  material.normalNode = Fn(() => normal)();
+  // The camera's projection matrix already carries the renderer's convention (reversed-Z, WebGPU clip range).
+  const hitDepth = Fn(() => {
+    const clip = cameraProjectionMatrix.mul(vec4(view, 1));
+    return clip.z.div(clip.w);
+  })();
+  material.depthNode = hitDepth;
+  mesh.material = material;
+
+  // The variants share every node above, so a uniform write reaches each of them; each is one more pipeline.
+  const isHit = hit.y.greaterThan(0.5);
+  const pickId = uniform(0).onObjectUpdate(({ object }) => (object ? getModelPickId(object) : 0));
+  const pickMaterial = new MeshBasicNodeMaterial({
+    name: 'TauFieldPick',
+    side: BackSide,
+    blending: NoBlending,
+    transparent: false,
+    depthTest: true,
+    depthWrite: true,
+    toneMapped: false,
+    fog: false,
+  });
+  pickMaterial.lights = false;
+  pickMaterial.maskNode = isHit;
+  pickMaterial.depthNode = hitDepth;
+  pickMaterial.outputNode = vec4(pickId, world);
+
+  const overlayVariants = new Map<MeshBasicMaterial, MeshBasicNodeMaterial>();
+  const overlayVariant = (base: MeshBasicMaterial): MeshBasicNodeMaterial => {
+    let variant = overlayVariants.get(base);
+    if (variant === undefined) {
+      variant = new MeshBasicNodeMaterial({
+        name: `TauField-${base.name}`,
+        side: BackSide,
+        blending: base.blending,
+        blendSrc: base.blendSrc,
+        blendDst: base.blendDst,
+        blendEquation: base.blendEquation,
+        blendSrcAlpha: base.blendSrcAlpha,
+        blendDstAlpha: base.blendDstAlpha,
+        blendEquationAlpha: base.blendEquationAlpha,
+        premultipliedAlpha: base.premultipliedAlpha,
+        transparent: base.transparent,
+        colorWrite: base.colorWrite,
+        forceSinglePass: base.forceSinglePass,
+        depthTest: base.depthTest,
+        depthWrite: base.depthWrite,
+        toneMapped: false,
+        fog: false,
+      });
+      variant.lights = false;
+      // The base owns colour and opacity (the emphasis overlay repacks its mask channels in place).
+      variant.colorNode = uniform(new Color()).onRenderUpdate(() => base.color);
+      variant.opacityNode = uniform(1).onRenderUpdate(() => base.opacity);
+      variant.maskNode = isHit;
+      variant.depthNode = hitDepth;
+      overlayVariants.set(base, variant);
+    }
+    return variant;
+  };
+  // Three types a `wgslFn` call as an untyped function-call node, with no parameter for its WGSL return type; `tau_probe`
+  // returns `f32`, so the call is read as a float node, as the trace's calls above are.
+  const capDistance = (
+    probe({
+      p: worldToModule.mul(vec4(positionWorld, 1)).xyz,
+      ...(program.time ? { clock: time } : {}),
+      ...slotArguments,
+      ...textureArguments,
+    }) as unknown as Node<'float'>
+  ).toVar('tauCapDistance');
+  const sectionCap: FieldSectionCap = { inside: capDistance.lessThan(0), distance: capDistance };
+
+  /** Counts uniform writes that change what the box shows, for passes that cache what they drew. */
+  let revision = 0;
+  const changed = (): void => {
+    revision += 1;
+  };
+  setModelOwnMaterials(mesh, {
+    pick: (): Material => pickMaterial,
+    basic: overlayVariant,
+    revision: () => revision,
+  });
+
+  const writeBounds = (bounds: FieldProgram['bounds']): void => {
+    const [x0, y0, z0] = bounds.min;
+    const [x1, y1, z1] = bounds.max;
+    boundsMin.value.set(x0, y0, z0);
+    boundsMax.value.set(x1, y1, z1);
+    // The unit box becomes the bounds box in module millimetres; setModuleToWorld places module space.
+    mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    mesh.scale.set(Math.max(x1 - x0, 1e-6), Math.max(y1 - y0, 1e-6), Math.max(z1 - z0, 1e-6));
+    mesh.updateMatrix();
+  };
+
+  const writeValues = (values: Readonly<Record<string, FieldUniformValue>>): void => {
+    changed();
+    for (const [name, value] of Object.entries(values)) {
+      const slot = slots[name];
+      if (!slot) {
+        throw new Error(`The field module has no slot named ${name}.`);
+      }
+      if (typeof value === 'boolean') {
+        slot.value = value ? 1 : 0;
+      } else if (typeof value === 'number') {
+        slot.value = value;
+      } else if (typeof slot.value !== 'number') {
+        slot.value.fromArray(value);
+      }
+    }
+  };
+
+  const adopt = (next: FieldProgram): void => {
+    if (next.module.hash !== program.module.hash) {
+      throw new Error('A field program with another module.hash needs a new presenter.');
+    }
+    writeValues(next.uniforms.values);
+    writeBounds(next.bounds);
+    changed();
+    march.value.y = next.distance.stepScale;
+    flags.value.x = next.distance.quality === 'unknown' ? 1 : 0;
+    programTime = next.time;
+    if (!clockHeld) {
+      time.value = next.time?.default ?? 0;
+    }
+    // An equal module hash keeps each slot's dimension, so only the texels or the sampler state changed: one upload.
+    for (const [index, field] of (next.textures ?? []).entries()) {
+      const current = held[index]!;
+      if (textureKey(current.field) === textureKey(field)) {
+        continue;
+      }
+      const others = held.filter((_, other) => other !== index).map((each) => each.texture);
+      const replacement = holdTexture(field, others);
+      textureNodes[index]!.value = replacement.texture;
+      held[index] = replacement;
+      releaseTexture(current);
+    }
+  };
+  adopt(program);
+
+  return {
+    mesh,
+    material,
+    pickMaterial,
+    sectionCap,
+    moduleHash: program.module.hash,
+    writeValues,
+    adopt,
+    setStepShare(share) {
+      const next = Math.max(1, Math.round(stepCap * Math.min(Math.max(share, 0), 1)));
+      if (next !== maxSteps.value) {
+        maxSteps.value = next;
+        changed();
+      }
+    },
+    setTime(seconds) {
+      clockHeld = seconds !== undefined;
+      const next = seconds ?? programTime?.default ?? 0;
+      if (next !== time.value) {
+        time.value = next;
+        changed();
+      }
+    },
+    writeSection({ settings, first, second }) {
+      // Called every frame: only a changed clip counts as a change.
+      if (!section.value.equals(settings)) {
+        section.value.copy(settings);
+        changed();
+      }
+      for (const [index, node] of sectionHalfSpaces.entries()) {
+        const piece = Math.floor(index / 2);
+        const halfSpace = index % 2 === 0 ? first[piece] : second[piece];
+        if (halfSpace !== undefined && !node.value.equals(halfSpace)) {
+          node.value.copy(halfSpace);
+          changed();
+        }
+      }
+    },
+    setModuleToWorld(matrix) {
+      if (moduleToWorld.value.equals(matrix)) {
+        return;
+      }
+      moduleToWorld.value.copy(matrix);
+      worldToModule.value.copy(matrix).invert();
+      changed();
+    },
+    dispose() {
+      setModelOwnMaterials(mesh, undefined);
+      mesh.geometry.dispose();
+      material.dispose();
+      pickMaterial.dispose();
+      for (const variant of overlayVariants.values()) {
+        variant.dispose();
+      }
+      overlayVariants.clear();
+      for (const each of held.splice(0)) {
+        releaseTexture(each);
+      }
+    },
+  };
+}

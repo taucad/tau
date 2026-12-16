@@ -13,7 +13,8 @@ import type {
   RunId,
 } from '@taucad/agent-host/wire';
 import { isRecord } from '@taucad/utils/schema';
-import { messageIdSchema } from '@taucad/project-core/chat-history-id';
+import { messageIdSchema, turnIdOf } from '@taucad/project-core/chat-history-id';
+import type { MessageId, TurnId } from '@taucad/project-core/chat-history-id';
 import { isAttachmentUrl } from '#utils/attachment.utils.js';
 
 /**
@@ -27,9 +28,9 @@ import { isAttachmentUrl } from '#utils/attachment.utils.js';
  */
 export type TurnGesture =
   /** A fresh user message; `messageId` is the one just composed. */
-  | Readonly<{ kind: 'send'; messageId: string }>
+  | Readonly<{ kind: 'send'; messageId: MessageId }>
   /** That user message's text is replaced and the turn re-runs from it. */
-  | Readonly<{ kind: 'edit'; messageId: string }>
+  | Readonly<{ kind: 'edit'; messageId: MessageId }>
   /** The chat's last turn runs again, from its own user message. */
   | Readonly<{ kind: 'regenerate' }>
   /**
@@ -50,14 +51,14 @@ export type TurnGesture =
  */
 export type TurnTrigger =
   | Readonly<{ trigger: 'submit' }>
-  | Readonly<{ trigger: 'edit' | 'regenerate'; retainedMessageIds: readonly string[] }>;
+  | Readonly<{ trigger: 'edit' | 'regenerate'; retainedMessageIds: readonly MessageId[] }>;
 
 /**
  * The turn a gesture leases, whatever it admits as.
  *
  * `undefined` only for a transcript with no user message at all.
  */
-type TurnLease = Readonly<{ leaseTurnId: string | undefined }>;
+type TurnLease = Readonly<{ leaseTurnId: TurnId | undefined }>;
 
 /**
  * What one gesture admits as: the host trigger, and the turn it leases.
@@ -94,10 +95,20 @@ export const turnTriggerOf = (intent: AdmittedTurnIntent): TurnTrigger =>
     ? { trigger: 'submit' }
     : { trigger: intent.trigger, retainedMessageIds: intent.retainedMessageIds };
 
-/** The ids of every message before the turn `messageId` belongs to. */
-const retainedBefore = (messages: readonly MyUIMessage[], messageId: string | undefined): readonly string[] => {
+/**
+ * The ids of every message before the turn `messageId` belongs to, each read as a message id: the transcript holds the
+ * AI SDK's text ids, and a turn whose earlier message has an id no message id parses is refused rather than admitted
+ * with a prefix the host cannot read.
+ */
+const retainedBefore = (messages: readonly MyUIMessage[], messageId: MessageId | undefined): readonly MessageId[] => {
   const turnIndex = messageId === undefined ? -1 : messages.findIndex((message) => message.id === messageId);
-  return messages.slice(0, Math.max(turnIndex, 0)).map((message) => message.id);
+  return messages.slice(0, Math.max(turnIndex, 0)).map((message) => messageIdSchema.parse(message.id));
+};
+
+/** The last user message of a transcript, read as a message id; `undefined` for a transcript with none. */
+const lastUserMessageId = (messages: readonly MyUIMessage[]): MessageId | undefined => {
+  const id = messages.findLast((message) => message.role === 'user')?.id;
+  return id === undefined ? undefined : messageIdSchema.parse(id);
 };
 
 /**
@@ -128,13 +139,13 @@ const retainedBefore = (messages: readonly MyUIMessage[], messageId: string | un
  */
 export const turnIntentOf = (messages: readonly MyUIMessage[], gesture: TurnGesture): TurnIntent => {
   if (gesture.kind === 'send') {
-    return { trigger: 'submit', leaseTurnId: gesture.messageId };
+    return { trigger: 'submit', leaseTurnId: turnIdOf(gesture.messageId) };
   }
   if (gesture.kind === 'continue') {
     /* The same turn, continued: the run id is the host's own and the rewind
      * point is nothing, so the only thing left to derive is which message's
      * lease this attempt takes — the one the first attempt took. */
-    const continuing = messages.findLast((message) => message.role === 'user')?.id;
+    const continuing = lastUserMessageId(messages);
     if (continuing === undefined) {
       /* No user message, no turn. The error card renders over an empty
        * transcript while the host record behind *Try again* survives a reload,
@@ -144,7 +155,7 @@ export const turnIntentOf = (messages: readonly MyUIMessage[], gesture: TurnGest
        * saved-turn card can never match. Refused visibly instead (I1). */
       throw new Error('This chat has nothing to continue from yet.');
     }
-    return { trigger: 'resume', leaseTurnId: continuing };
+    return { trigger: 'resume', leaseTurnId: turnIdOf(continuing) };
   }
   if (gesture.kind === 'edit') {
     /* An edit is admitted seconds after the gesture — host availability, the
@@ -159,15 +170,16 @@ export const turnIntentOf = (messages: readonly MyUIMessage[], gesture: TurnGest
     }
     return {
       trigger: 'edit',
-      leaseTurnId: gesture.messageId,
+      leaseTurnId: turnIdOf(gesture.messageId),
       retainedMessageIds: retainedBefore(messages, gesture.messageId),
     };
   }
-  const leaseTurnId = messages.findLast((message) => message.role === 'user')?.id;
+  const turnMessageId = lastUserMessageId(messages);
+  const leaseTurnId = turnMessageId === undefined ? undefined : turnIdOf(turnMessageId);
   if (!messages.some((message) => message.role === 'assistant')) {
     return { trigger: 'submit', leaseTurnId };
   }
-  return { trigger: 'regenerate', leaseTurnId, retainedMessageIds: retainedBefore(messages, leaseTurnId) };
+  return { trigger: 'regenerate', leaseTurnId, retainedMessageIds: retainedBefore(messages, turnMessageId) };
 };
 
 type JsonValue = Extract<AgentLogEvent, { readonly type: 'message.appended' }>['message']['content'];
@@ -305,9 +317,7 @@ export const commandOf = (
       runId: context.runId,
       message: userProviderMessageOf([message]),
       trigger: intent.trigger,
-      ...(intent.trigger === 'submit'
-        ? {}
-        : { retainedMessageIds: intent.retainedMessageIds.map((id) => messageIdSchema.parse(id)) }),
+      ...(intent.trigger === 'submit' ? {} : { retainedMessageIds: [...intent.retainedMessageIds] }),
       ...(context.config === undefined ? {} : { config: context.config }),
       ...(context.checkoutId === undefined ? {} : { checkoutId: context.checkoutId }),
     },

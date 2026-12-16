@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import type { ActorRefFrom } from 'xstate';
+import { createFieldRender } from '@taucad/field-core';
 import type { FileParameterEntry } from '@taucad/types';
 import type { cadMachine } from '#machines/cad.machine.js';
 import type * as DrawerModule from '@taucad/ui/components/drawer';
@@ -79,7 +80,20 @@ const mockCadRef2 = {
 } as unknown as ActorRefFrom<typeof cadMachine>;
 
 /** A unit whose kernel declares no cancellation, moved through render states by the test. */
-function createUncancellableCadRef() {
+/** A field envelope with one `f32` uniform slot at `pointer`. */
+const fieldWithSlot = (pointer: string): string =>
+  createFieldRender({
+    code: 'var<private> m_size: f32;\nfn m_field(p: vec3f) -> f32 { return length(p) - m_size; }',
+    entries: { field: 'm_field' },
+    uniforms: [{ name: 'm_size', type: 'f32', pointer, value: 10 }],
+    bounds: { min: [-40, -40, -40], max: [40, 40, 40] },
+    part: { id: 'ball', name: 'Ball' },
+  }).content;
+const widthField = fieldWithSlot('/width');
+const radiusField = fieldWithSlot('/radius');
+
+function createUncancellableCadRef(initialRendering?: Readonly<Record<string, unknown>>) {
+  let rendering = initialRendering;
   const listeners = new Set<(snapshot: unknown) => void>();
   const viewListeners = new Set<(status: 'rendering' | 'ready') => void>();
   let openAttempt = 0;
@@ -97,6 +111,7 @@ function createUncancellableCadRef() {
       capabilities: { renderCapabilities: { openscad: {} } },
       defaultView,
       openAttempt,
+      rendering,
     },
     hasTag: () => false,
     matches: (value: string) => value === state,
@@ -128,7 +143,12 @@ function createUncancellableCadRef() {
     openAttempt += 1;
     enter('rendering');
   };
-  return { ref, enter, repeatRendering, supersede };
+  /** A new rendering in the unit that no subscriber has been told of yet, as while a queued sample waits. */
+  const replaceRenderingQuietly = (next: Readonly<Record<string, unknown>>): void => {
+    rendering = next;
+    snapshot = snapshotOf('idle');
+  };
+  return { ref, enter, repeatRendering, supersede, replaceRenderingQuietly };
 }
 
 let mockGeometryUnits = new Map<string, ActorRefFrom<typeof cadMachine>>();
@@ -332,7 +352,7 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
     parameterEdit?: {
       kind: 'authoritative';
       commit: {
-        scrub?: (field: { pointer: string; value: string }) => void;
+        scrub?: (field: { pointer: string; value: string | number }) => void;
         endScrub?: (final?: Promise<boolean>) => Promise<void>;
       };
     };
@@ -360,6 +380,13 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
         onClick={() => parameterEdit?.commit.scrub?.({ pointer: '/width', value: '21 in' })}
       >
         Scrub
+      </button>
+      <button
+        type='button'
+        data-testid='scrub-param-number'
+        onClick={() => parameterEdit?.commit.scrub?.({ pointer: '/width', value: 21 })}
+      >
+        Scrub number
       </button>
       <button
         type='button'
@@ -750,6 +777,111 @@ describe('ChatParameters', () => {
       expect(unit.ref.send).toHaveBeenCalledWith({ type: 'scrubParameters', parameters: { width: '21 in' } });
     } finally {
       clock.mockRestore();
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should keep a field on the drag lane whatever its kernel budget for the samples its uniform slots hold (WP-05)', () => {
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    try {
+      const unit = createUncancellableCadRef({
+        success: true,
+        transient: false,
+        hash: 'field',
+        artifact: { mimeType: 'model/vnd.tau.field+json', content: widthField },
+      });
+      mockGeometryUnits.set('main.ts', unit.ref);
+      const scrubs = () => vi.mocked(unit.ref.send).mock.calls.filter(([event]) => event.type === 'scrubParameters');
+
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      // Unit text is not a uniform value: it would run the kernel, whose last render does not fit the budget.
+      fireEvent.click(screen.getByTestId('scrub-param'));
+      expect(scrubs()).toEqual([]);
+
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      expect(scrubs()).toEqual([[{ type: 'scrubParameters', parameters: { width: 21 } }]]);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should keep a field off the drag lane past its kernel budget for a parameter with no uniform slot', () => {
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    try {
+      const unit = createUncancellableCadRef({
+        success: true,
+        transient: false,
+        hash: 'field',
+        artifact: { mimeType: 'model/vnd.tau.field+json', content: radiusField },
+      });
+      mockGeometryUnits.set('main.ts', unit.ref);
+
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+
+      expect(vi.mocked(unit.ref.send).mock.calls.some(([event]) => event.type === 'scrubParameters')).toBe(false);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should drop a queued field sample that the rendering it reaches no longer holds in a slot', () => {
+    const frames: FrameRequestCallback[] = [];
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    try {
+      const fieldRendering = (content: string) => ({
+        success: true,
+        transient: false,
+        hash: content === widthField ? 'width' : 'radius',
+        artifact: { mimeType: 'model/vnd.tau.field+json', content },
+      });
+      const unit = createUncancellableCadRef(fieldRendering(widthField));
+      mockGeometryUnits.set('main.ts', unit.ref);
+
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param-number'));
+      // A rebuild moved the slot while the sample waited for its frame.
+      unit.replaceRenderingQuietly(fieldRendering(radiusField));
+      act(() => {
+        for (const callback of frames.splice(0)) {
+          callback(0);
+        }
+      });
+
+      expect(vi.mocked(unit.ref.send).mock.calls.some(([event]) => event.type === 'scrubParameters')).toBe(false);
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should keep a transient field off the drag lane until its kernel budget allows it', () => {
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    try {
+      const unit = createUncancellableCadRef({
+        success: true,
+        transient: true,
+        hash: 'field',
+        artifact: { mimeType: 'model/vnd.tau.field+json', content: '{}' },
+      });
+      mockGeometryUnits.set('main.ts', unit.ref);
+
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param'));
+
+      expect(vi.mocked(unit.ref.send).mock.calls.some(([event]) => event.type === 'scrubParameters')).toBe(false);
+    } finally {
       requestFrame.mockRestore();
     }
   });

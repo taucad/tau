@@ -19,6 +19,7 @@ import { compactionCommitter, decodeManifest, encodeManifest, indexKeyFor, succe
 import type { Manifest } from '#store/manifest.js';
 import type { ObjectBody, RepositoryLocator, RepositoryStore } from '#store/port.js';
 import { createMemoryRepositoryStore } from '#testing/publication-lease.fixture.js';
+import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 
 /**
  * The commit's object uploads and its phase timings, against the in-memory
@@ -182,7 +183,7 @@ const journaledStore = (
 const newLocator = (): RepositoryLocator =>
   repositoryLocator({
     ownerId: `owner-${randomBytes(4).toString('hex')}`,
-    projectId: `proj-${randomBytes(4).toString('hex')}`,
+    projectId: testRepositoryId(`proj-${randomBytes(4).toString('hex')}`),
   });
 
 const readBack = async (store: RepositoryStore, locator: RepositoryLocator): Promise<Manifest | undefined> => {

@@ -1,4 +1,5 @@
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { MessageId, TurnId } from '@taucad/project-core/chat-history-id';
 import { createAsyncLogic, setup, types } from 'xstate';
 import type { ActorRefFrom, EnqueueObject, SystemRegistry } from 'xstate';
 import type { CadAgentExecution, MyUIMessage } from '@taucad/chat';
@@ -55,7 +56,7 @@ export type ChatRequest = Readonly<{ command?: HostCommand; queueId?: string }> 
     | { kind: 'regenerate' }
     | {
         kind: 'edit';
-        messageId: string;
+        messageId: MessageId;
         content: string;
         /** The edit's attachments, already promoted into the chat's directory. */
         attachments?: readonly StoredAttachmentRef[];
@@ -89,7 +90,7 @@ export type ChatTurnGesture =
     }>
   | Readonly<{
       kind: 'edit';
-      messageId: string;
+      messageId: MessageId;
       text: string;
       attachments?: readonly StoredAttachmentRef[];
       references?: readonly CadReference[];
@@ -112,7 +113,7 @@ export type ChatTurn = Readonly<{
    */
   attempt: number;
   /** The user message the checkout's lease is keyed by. */
-  leaseTurnId: string | undefined;
+  leaseTurnId: TurnId | undefined;
   /** What the request lifecycle must dispatch for this turn. */
   request: ChatRequest;
 }>;

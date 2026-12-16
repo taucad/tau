@@ -34,6 +34,7 @@ import type { CheckoutCutTrigger } from '#checkout.machine.js';
 import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionPortErrorCode } from '#revision-port.js';
+import type { CheckoutId, LeasedRunName, ProjectId, RevisionId, TreeId } from '#revision-ids.types.js';
 
 /**
  * What refused a restore, as a code the page turns into words (P4).
@@ -92,17 +93,17 @@ export type RestoreMode = 'restore' | 'undoRestore' | 'undo' | 'undoMerge';
 
 /** Input accepted when creating the restoreMachine actor. @public */
 export type RestoreMachineInput = Readonly<{
-  projectId: string;
-  /** The checkout the workbench is rooted at; the next restore applies here. */
-  checkoutId: string;
+  projectId: ProjectId;
+  /** The checkout the workbench is rooted at, or `undefined` before the root selects one; the next restore applies here. */
+  checkoutId: CheckoutId | undefined;
   parentRef?: AnyActorRef;
 }>;
 
 /** Serializable state owned by restoreMachine. @public */
 export type RestoreMachineContext = Readonly<{
-  projectId: string;
-  /** The checkout the workbench is rooted at, as the root last announced it. */
-  checkoutId: string;
+  projectId: ProjectId;
+  /** The checkout the workbench is rooted at, as the root last announced it; `undefined` while it has announced none. */
+  checkoutId: CheckoutId | undefined;
   /** That checkout's branch, as the root last announced it; a live *Switch* changes it under the same id. */
   branch: string | undefined;
   /**
@@ -111,7 +112,7 @@ export type RestoreMachineContext = Readonly<{
    * A re-root mid-restore moves {@link RestoreMachineContext.checkoutId} only,
    * so the restore row is minted on the line it was planned against.
    */
-  restoringCheckoutId: string | undefined;
+  restoringCheckoutId: CheckoutId | undefined;
   /** The branch {@link RestoreMachineContext.restoringCheckoutId} was on when the verb started. */
   restoringBranch: string | undefined;
   /** The id of the cut this verb is waiting on; an answer carrying any other is not its own (N2). */
@@ -125,7 +126,7 @@ export type RestoreMachineContext = Readonly<{
   /** The head an *Undo* of a merge requires: the entry the merge left the branch at. */
   expectHead: string | undefined;
   /** What the running verb's own pre-cut minted: the person's work, never what *Undo* reverses. */
-  recordedRevisionId: string | undefined;
+  recordedRevisionId: RevisionId | undefined;
   /** Whether *Undo* has an operation of this device's to reverse on the selected line (D15). */
   canUndo: boolean;
   /**
@@ -135,11 +136,11 @@ export type RestoreMachineContext = Readonly<{
    * changes, and never set by a restore that landed somewhere the selection no
    * longer is, so an Undo can only ever write where its restore wrote (M1).
    */
-  restoredRevisionId: string | undefined;
+  restoredRevisionId: RevisionId | undefined;
   /** Opaque handle to the plan the host computed and is holding. */
   planId: string | undefined;
   /** The revision the plan resolved to. */
-  revisionId: string | undefined;
+  revisionId: RevisionId | undefined;
   /** Its first-parent ordinal on the line, or `undefined` off the line (D5). */
   revisionNumber: number | undefined;
   reason: string | undefined;
@@ -152,31 +153,31 @@ export type RestoreMachineContext = Readonly<{
 export type RestoreCutAnswer =
   | Readonly<{
       type: 'revisionMinted';
-      checkoutId: string;
+      checkoutId: CheckoutId;
       trigger: CheckoutCutTrigger;
       requestId?: string;
-      revisionId: string;
+      revisionId: RevisionId;
     }>
   | Readonly<{
       type: 'nothingToSave';
-      checkoutId: string;
+      checkoutId: CheckoutId;
       trigger: CheckoutCutTrigger;
       requestId?: string;
     }>
   | Readonly<{
       type: 'cutFailed';
-      checkoutId: string | undefined;
+      checkoutId: CheckoutId | undefined;
       trigger: CheckoutCutTrigger;
       requestId?: string;
       reason: string;
       /** The refusal's category, when whoever refused named one (A1). */
       code?: RestoreFailureCode;
     }>
-  | Readonly<{ type: 'casLost'; checkoutId: string; trigger: CheckoutCutTrigger; requestId?: string }>;
+  | Readonly<{ type: 'casLost'; checkoutId: CheckoutId; trigger: CheckoutCutTrigger; requestId?: string }>;
 
 /** Events accepted by restoreMachine. @public */
 export type RestoreMachineEvent =
-  | Readonly<{ type: 'restore'; revisionId: string }>
+  | Readonly<{ type: 'restore'; revisionId: RevisionId }>
   /** Restore the first parent of the last restore this machine minted on the selection's line (D2, M1). */
   | Readonly<{ type: 'undo' }>
   /** Reverse this device's newest operation on the selection's line (D15). */
@@ -187,11 +188,11 @@ export type RestoreMachineEvent =
    * entry the merge landed. History stays append-only; the merged branch is
    * untouched.
    */
-  | Readonly<{ type: 'undoMerge'; revisionId: string; before: string }>
+  | Readonly<{ type: 'undoMerge'; revisionId: RevisionId; before: string }>
   /** The selected checkout minted, so whether *Undo* has something to reverse may have changed. */
   | Readonly<{ type: 'lineMinted' }>
   /** The root re-roots the workbench, or its line moved; the next restore applies to whatever it selected (F10). */
-  | Readonly<{ type: 'selectCheckout'; checkoutId: string; branch?: string }>
+  | Readonly<{ type: 'selectCheckout'; checkoutId: CheckoutId | undefined; branch?: string }>
   | RestoreCutAnswer;
 
 /** Facts restoreMachine emits. @public */
@@ -204,7 +205,7 @@ export type RestoreMachineEmitted =
   | Readonly<{
       type: 'toast.restored';
       mode: 'restore' | 'undoRestore' | 'undoMerge';
-      revisionId: string;
+      revisionId: RevisionId;
       revisionNumber: number | undefined;
     }>
   /** *Undo* landed; the number is the revision it undid. */
@@ -222,18 +223,25 @@ export type RestoreMachineParentEvent =
   | Readonly<{
       type: 'cut';
       trigger: 'restore';
-      checkoutId: string;
-      leaseIds: readonly string[];
+      checkoutId: CheckoutId | undefined;
+      leaseIds: readonly LeasedRunName[];
       /** Echoed on the checkout's answer, which is how this verb knows it is its own (N2). */
       requestId: string;
-      restoredFrom?: string;
+      restoredFrom?: RevisionId;
     }>
-  | Readonly<{ type: 'restoreSettled'; checkoutId: string }>;
+  | Readonly<{ type: 'restoreSettled'; checkoutId: CheckoutId | undefined }>;
+
+/** Input of the injected `applyPlan` actor: the plan, and the checkout the verb was pinned to. @public */
+export type RestoreApplyPlanActorInput = Pick<RestoreComputePlanActorOutput, 'planId'> &
+  Readonly<{ checkoutId: CheckoutId | undefined }>;
+
+/** Input of the injected `readUndoable` actor: the checkout whose line *Undo* would reverse. @public */
+export type RestoreReadUndoableActorInput = Readonly<{ checkoutId: CheckoutId | undefined }>;
 
 /** Input of the injected `computePlan` actor. @public */
 export type RestoreComputePlanActorInput =
   | Readonly<{
-      checkoutId: string;
+      checkoutId: CheckoutId | undefined;
       target: string;
       /** Plan the first parent of `target` instead of `target` itself (D2). */
       firstParent?: true;
@@ -241,7 +249,7 @@ export type RestoreComputePlanActorInput =
       expectHead?: string;
     }>
   | Readonly<{
-      checkoutId: string;
+      checkoutId: CheckoutId | undefined;
       /** Plan *Undo*: the scoped inverse of this form's newest operation on the line (D15). */
       undo: true;
       /** The revision the verb's own pre-cut minted, which *Undo* passes over. */
@@ -257,15 +265,16 @@ export type RestoreComputePlanActorInput =
  */
 export type RestoreComputePlanActorOutput = Readonly<{
   planId: string;
-  revisionId: string;
+  revisionId: RevisionId;
   /** First-parent ordinal on the checkout's line; `undefined` when the target is not on it (D5, A9). */
   revisionNumber: number | undefined;
 }>;
 
 /** Output of the injected `applyPlan` actor. @public */
 export type RestoreApplyPlanActorOutput = Readonly<{
-  revisionId: string;
-  treeId: string;
+  revisionId: RevisionId;
+  /** The tree the apply wrote, or `undefined` when the store records none for it. */
+  treeId: TreeId | undefined;
 }>;
 
 const describeFailure = (error: unknown): string =>
@@ -307,7 +316,7 @@ type RestoreEnqueue = EnqueueObject<RestoreMachineEvent, RestoreMachineEmitted>;
 const askCut = (
   context: RestoreMachineContext,
   enq: RestoreEnqueue,
-  restoredFrom?: string,
+  restoredFrom?: RevisionId,
 ): Partial<RestoreMachineContext> => {
   const cutCount = context.cutCount + 1;
   const requestId = `restore-${String(cutCount)}`;
@@ -363,13 +372,13 @@ const restoreMachineDefinition = setup({
         throw new Error('restoreMachine: the computePlan actor was not provided.');
       },
     }),
-    applyPlan: createAsyncLogic<RestoreApplyPlanActorOutput, Readonly<{ checkoutId: string; planId: string }>>({
+    applyPlan: createAsyncLogic<RestoreApplyPlanActorOutput, RestoreApplyPlanActorInput>({
       run: async () => {
         throw new Error('restoreMachine: the applyPlan actor was not provided.');
       },
     }),
     /* Whether the operation log holds something *Undo* could reverse on the checkout's line (D15). */
-    readUndoable: createAsyncLogic<boolean, Readonly<{ checkoutId: string }>>({
+    readUndoable: createAsyncLogic<boolean, RestoreReadUndoableActorInput>({
       run: async () => {
         throw new Error('restoreMachine: the readUndoable actor was not provided.');
       },
@@ -598,10 +607,14 @@ const restoreMachineDefinition = setup({
           enq.emit({ type: 'toast.undone', revisionNumber: context.revisionNumber });
           return;
         }
+        /* `planning` sets the restored revision before `applying`; a toast naming no revision says nothing. */
+        if (context.revisionId === undefined) {
+          return;
+        }
         enq.emit({
           type: 'toast.restored',
           mode: context.mode,
-          revisionId: context.revisionId ?? '',
+          revisionId: context.revisionId,
           revisionNumber: context.revisionNumber,
         });
       },

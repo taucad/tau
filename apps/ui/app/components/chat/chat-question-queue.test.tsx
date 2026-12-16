@@ -8,12 +8,14 @@ const askedAt = Date.parse('2026-10-03T10:00:00.000Z');
 let asks: Ask[] = [];
 let answers: Record<string, AskAnswers> = {};
 let onScreen: ReadonlySet<string> = new Set();
+let skippedAsksNotice: string | undefined;
 const answer = vi.fn(async () => undefined);
 
 vi.mock('#components/chat/chat-questions-context.js', () => ({
   useOptionalChatQuestions: () => ({
     asks,
     answers,
+    skippedAsksNotice,
     now: askedAt + 10_000,
     answer,
     hold: async () => undefined,
@@ -58,6 +60,7 @@ beforeEach(() => {
   asks = [];
   answers = {};
   onScreen = new Set();
+  skippedAsksNotice = undefined;
   answer.mockClear();
 });
 afterEach(() => {
@@ -178,6 +181,19 @@ describe('ChatQuestionQueue', () => {
     expect(screen.getByRole('button', { name: '2 questions waiting · Kinematics' })).toBeVisible();
     expect(screen.queryByText('Scope one')).not.toBeInTheDocument();
     expect(screen.getByText('Kinematics?')).toBeVisible();
+  });
+
+  it('should name the asks it could not read beside the readable ones, and alone when none waits', () => {
+    skippedAsksNotice = 'One question could not be read. Update Tau to see it.';
+    asks = [askOf('ask_hidden', 'Hidden', 120)];
+    const { rerender } = render(<ChatQuestionQueue />);
+    settle();
+
+    expect(screen.getByText(skippedAsksNotice)).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('button', { name: '1 question waiting · Hidden' })).toBeVisible();
+    asks = [];
+    rerender(<ChatQuestionQueue />);
+    expect(screen.getByText(skippedAsksNotice)).toHaveAttribute('role', 'status');
   });
 
   it('should stay hidden when only settled asks are off screen', () => {

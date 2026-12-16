@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { compareRevisionFile } from '@taucad/revisions/algorithms';
+import { compareRevisionFile, revisionId } from '@taucad/revisions/algorithms';
 import { FileRows } from '#routes/w.$workspace.$project/revision-marker.js';
 import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.js';
 vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p' }) }));
@@ -29,7 +29,7 @@ describe('Revision file comparison with the actual line renderer', () => {
       <QueryClientProvider client={new QueryClient()}>
         <FileRows
           revision={{
-            revisionId: 'rev-1',
+            revisionId: revisionId('rev-1'),
             n: 1,
             createdAt: 0,
             summary: '',
@@ -74,7 +74,7 @@ describe('Revision file comparison with the actual line renderer', () => {
         <QueryClientProvider client={new QueryClient()}>
           <FileRows
             revision={{
-              revisionId: 'rev-1',
+              revisionId: revisionId('rev-1'),
               n: 1,
               createdAt: 0,
               summary: '',
@@ -105,7 +105,7 @@ describe('Revision file comparison with the actual line renderer', () => {
       <QueryClientProvider client={new QueryClient()}>
         <FileRows
           revision={{
-            revisionId: 'rev-1',
+            revisionId: revisionId('rev-1'),
             n: 1,
             createdAt: 0,
             summary: '',

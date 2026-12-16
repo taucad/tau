@@ -5,8 +5,6 @@ import type {
   RevisionDiffEntry,
   RevisionDivergence,
   RevisionGraph,
-  RevisionGraphRequest,
-  RevisionLogRequest,
   RevisionRow,
   RevisionStatusProjection,
   RevisionTag,
@@ -24,6 +22,30 @@ import type {
   WorkerRevisionEvent,
   BranchCreated,
 } from '#types/revision-worker-protocol.js';
+import type { RevisionId } from '@taucad/project-core/revision-id';
+
+/**
+ * What a page asks one branch's history for. The branch is the text the page holds (a projection's line name); the
+ * worker or host it reaches parses it as a branch name and refuses one git would refuse (branded ids ID3).
+ *
+ * @public
+ */
+export type RevisionClientLogRequest = Readonly<{
+  /** Defaults to the branch the live tree is on. */
+  branch?: string | undefined;
+  limit?: number | undefined;
+  from?: string | undefined;
+}>;
+
+/**
+ * What a page asks the history graph for: branch names as text, parsed where they arrive (branded ids ID3).
+ *
+ * @public
+ */
+export type RevisionClientGraphRequest = Readonly<{
+  branches?: readonly string[] | undefined;
+  limit?: number | undefined;
+}>;
 
 /**
  * The signed-in person, as much of them as a revision records.
@@ -135,20 +157,20 @@ export type RevisionClient = Readonly<{
   /** Restore's toasts — the only thing in the tree that needs a person to see it. */
   subscribeToasts: (listener: (toast: RevisionToast) => void) => () => void;
   /** One branch's history, newest first, each row carrying its `Rev N` (I3). */
-  log: (request?: RevisionLogRequest) => Promise<readonly RevisionRow[]>;
+  log: (request?: RevisionClientLogRequest) => Promise<readonly RevisionRow[]>;
   /** Every branch's history in one walk, each row naming the line History draws it on (D2). */
-  graph: (request?: RevisionGraphRequest) => Promise<RevisionGraph>;
+  graph: (request?: RevisionClientGraphRequest) => Promise<RevisionGraph>;
   /** How far `head` and `base` have gone apart, counted by the port without listing either history. */
   divergence: (head: string, base: string) => Promise<RevisionDivergence>;
   /** Which paths one revision changed, against `from` or its own first parent. */
   diff: (
-    revisionId: string,
-    from?: string,
+    revisionId: RevisionId,
+    from?: RevisionId,
     options?: Readonly<{ against?: 'checkout' }>,
   ) => Promise<readonly RevisionDiffEntry[]>;
   /** Make a version of one revision, or with `number` rename that version at its own ref (S31, B6). */
   tag: (
-    input: Readonly<{ name: string; revisionId: string; note?: string; number?: number }>,
+    input: Readonly<{ name: string; revisionId: RevisionId; note?: string; number?: number }>,
   ) => Promise<RevisionTag | undefined>;
   /**
    * One file's text before and after a revision, for *Compare* (S38).
@@ -158,9 +180,9 @@ export type RevisionClient = Readonly<{
    * have now differ from this revision".
    */
   compare: (
-    revisionId: string,
+    revisionId: RevisionId,
     path: string,
-    options?: Readonly<{ from?: string; against?: 'checkout' }>,
+    options?: Readonly<{ from?: RevisionId; against?: 'checkout' }>,
   ) => Promise<RevisionFileComparison>;
   send: (command: WorkerRevisionCommand) => void;
   /**

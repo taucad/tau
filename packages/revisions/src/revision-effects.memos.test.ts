@@ -18,6 +18,7 @@ import { createRevisionActors } from '#revision-effects.js';
 import type { RevisionActors, RevisionFileSystem } from '#revision-effects.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { generatedGitattributesContent, generatedGitattributesPath } from '#workspace-config.js';
+import { exampleProjectId } from '#test/example-ids.js';
 
 type Counted = Readonly<{
   filesystem: Awaited<ReturnType<typeof createMemoryProvider>>;
@@ -77,7 +78,7 @@ const fixture = async (
   const actors = createRevisionActors({
     identity: testIdentity,
     port,
-    projectId: 'project-1',
+    projectId: exampleProjectId('project-1'),
     filesystem: async () => counted,
     completeChanges,
   });
@@ -420,7 +421,7 @@ describe('one head listing for a comparison (X2 O2)', () => {
     const reopened = createRevisionActors({
       identity: testIdentity,
       port: counted.port,
-      projectId: 'project-1',
+      projectId: exampleProjectId('project-1'),
       filesystem: async () => Object.create(counted.filesystem) as RevisionFileSystem,
       completeChanges: false,
     });

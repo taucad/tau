@@ -14,6 +14,7 @@ import { createActor } from 'xstate';
 import type { Chat } from '@taucad/chat';
 import type { ChatError } from '@taucad/types';
 import type { RevisionStatusProjection } from '@taucad/revisions';
+import * as revisionsPackage from '@taucad/revisions';
 import type { ChatSidebarState } from '@taucad/chat-ui/types/chat-sidebar.types';
 import * as questionTool from '@taucad/chat-ui/utils/question-tool';
 import { createProjectListItemFixture } from '@taucad/project-library/runtime/project-library.fixture';
@@ -1514,6 +1515,7 @@ const compiledHooks = await (async () => {
     '#machines/sessions.machine.js': await import('#machines/sessions.machine.js'),
     '#machines/chat-session.machine.js': await import('#machines/chat-session.machine.js'),
     '#services/sessions-store.js': await import('#services/sessions-store.js'),
+    '@taucad/revisions': revisionsPackage,
     '@taucad/revisions-ui/services/revision-client-registry':
       await import('@taucad/revisions-ui/services/revision-client-registry'),
     '#hooks/use-sessions.js': await import('#hooks/use-sessions.js'),

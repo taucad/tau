@@ -13,12 +13,14 @@ import type { AgentLogEvent, JsonValue } from '#log/event-types.js';
 import { iterateStream } from '#launchers/agent-launcher.js';
 import type { AgentLauncher } from '#launchers/agent-launcher.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
-import { generateCommandId, runIdSchema } from '#wire/ids.js';
-import type { CommandId, RunId } from '#wire/ids.js';
+import { generateCommandId } from '#wire/ids.js';
+import type { CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { RefusalCode } from '#wire/refusals.js';
 import type { ReadAnswer } from '#wire/frames.schema.js';
 import type { V1Addressed, V1Batch, V1Request, V1Response } from '#channel/wire-v1.js';
+import { runIdSchema } from '@taucad/project-core/chat-history-id';
+import type { RunId } from '@taucad/project-core/chat-history-id';
 
 const batchBytes = 1_048_576;
 

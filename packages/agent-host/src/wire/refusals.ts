@@ -285,6 +285,8 @@ export const refusals = {
   BRANCH_NEEDS_REVISION: { owner: 'revisions', retry: 'never' },
   /** A branch name under a namespace Tau keeps for itself (`conflicts/`, D14). */
   BRANCH_NAME_RESERVED: { owner: 'revisions', retry: 'never' },
+  /** A name git would refuse for a branch (`git check-ref-format`, branded ids ID3). */
+  BRANCH_NAME_INVALID: { owner: 'revisions', retry: 'never' },
   /** A rename of a branch something else knows by its name: a linked checkout or a remote (D91). */
   BRANCH_RENAME_LINKED: { owner: 'revisions', retry: 'never' },
   BRANCH_RENAME_PUSHED: { owner: 'revisions', retry: 'never' },

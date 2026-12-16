@@ -9,6 +9,7 @@ import type { RevisionPort } from '#revision-port.js';
 import { createChatEffects } from '#chat-effects.js';
 import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
 import { testIdentity } from '#test/identity.js';
+import { exampleChatId, exampleProjectId } from '#test/example-ids.js';
 
 const roots: string[] = [];
 afterAll(async () => {
@@ -19,7 +20,7 @@ const setup = async () => {
   const filesystem = await createMemoryProvider();
   const base = createIsomorphicGitRevisionPort({
     filesystem,
-    checkouts: { projectId: 'push-record-test', root: async () => filesystem },
+    checkouts: { projectId: exampleProjectId('push-record-test'), root: async () => filesystem },
   });
   const push = vi.fn<RevisionPort['push']>();
   const port = { ...base, push };
@@ -114,7 +115,7 @@ describe('chat recovery cancellation', () => {
     });
     await expect(
       effects.replayRejectedChat({
-        chatId: 'example',
+        chatId: exampleChatId('example'),
         name,
         remote: 'origin',
         signal: controller.signal,
@@ -125,5 +126,47 @@ describe('chat recovery cancellation', () => {
     expect(fetch).toHaveBeenCalledOnce();
     expect(readRef).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe('chat recording', () => {
+  /* A directory is recorded under the name it has, a chat id or the name an earlier build gave its chat; one whose name
+   * git cannot carry as a ref stays on disk, unrecorded, with a warning, and every other chat records. */
+  it('records a chat an earlier build named, and none whose name git cannot carry as a ref, warning once', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'tau-chat-record-'));
+    roots.push(root);
+    const filesystem = new NodeFsProvider(root);
+    await filesystem.mkdir('.tau/chats/chat-1', { recursive: true });
+    await filesystem.writeFile('.tau/chats/chat-1/chat.json', '{"name":"Kept"}');
+    await filesystem.mkdir('.tau/chats/not a chat', { recursive: true });
+    await filesystem.writeFile('.tau/chats/not a chat/chat.json', '{"name":"Set aside"}');
+    await filesystem.mkdir('.tau/chats/chat+1', { recursive: true });
+    await filesystem.writeFile('.tau/chats/chat+1/chat.json', '{"name":"Older"}');
+    const effects = createChatEffects({
+      port: createIsomorphicGitRevisionPort({ filesystem }),
+      recordsFileSystem: async () => filesystem,
+      deviceId: () => 'device',
+      identity: testIdentity,
+      onChatsProjected: undefined,
+      recordDevices: { deviceFor: async () => 'device', ownDevices: async () => new Set(['device']) },
+      now: () => 0,
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const outcomes = await effects.recordChats(true, 'origin');
+      expect(outcomes.map((outcome) => outcome.name).toSorted()).toEqual([
+        'refs/tau/chats/chat+1',
+        'refs/tau/chats/chat-1',
+      ]);
+      expect(outcomes.every((outcome) => outcome.status !== 'rejected')).toBe(true);
+      expect(warn).toHaveBeenCalledOnce();
+      expect(String(warn.mock.calls[0]?.[0])).toContain('.tau/chats/not a chat has a name git cannot carry');
+      expect(await filesystem.exists('.tau/chats/not a chat/chat.json')).toBe(true);
+      /* Every push debounce records again; the directory it set aside does not warn again. */
+      await effects.recordChats(true, 'origin');
+      expect(warn).toHaveBeenCalledOnce();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

@@ -32,6 +32,16 @@ import { StepClock } from '@taucad/xstate-testing/clock';
 import { createFakeCallbackActors, createFakePromiseActors, recordEmitted } from '@taucad/xstate-testing/fakes';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import type { IgnoredEvents } from '@taucad/xstate-testing/inspect';
+import { revisionId } from '#algorithms/index.js';
+import {
+  exampleChatId,
+  exampleCheckoutId,
+  exampleProjectId,
+  exampleRunId,
+  exampleTreeId,
+  exampleTurnId,
+} from '#test/example-ids.js';
+import { revisionBranchName } from '#revision-authority.js';
 
 const flush = async (): Promise<void> => {
   await new Promise<void>((resolve) => {
@@ -40,11 +50,11 @@ const flush = async (): Promise<void> => {
 };
 
 const live: CheckoutRecord = {
-  id: 'checkout-live',
-  projectId: 'project-1',
+  id: exampleCheckoutId('checkout-live'),
+  projectId: exampleProjectId('project-1'),
   root: '/projects/project-1',
   kind: 'live',
-  branch: 'main',
+  branch: revisionBranchName('main'),
   leaseRunIds: [],
   leaseChatIds: [],
 };
@@ -124,7 +134,7 @@ const start = () => {
     {
       clock: new StepClock(),
       inspect: guard.inspect,
-      input: { projectId: 'project-1', liveCheckoutId: 'checkout-live' },
+      input: { projectId: exampleProjectId('project-1'), liveCheckoutId: exampleCheckoutId('checkout-live') },
     },
   );
   const emitted = recordEmitted(actor);
@@ -141,7 +151,12 @@ const readyRegistry = async (harness: Harness, checkouts: readonly CheckoutRecor
   await flush();
 };
 
-const key = { chatId: 'chat-1', turnId: 'turn-1', runId: 'run-1', attempt: 0 } as const;
+const key = {
+  chatId: exampleChatId('chat-1'),
+  turnId: exampleTurnId('turn-1'),
+  runId: exampleRunId('run-1'),
+  attempt: 0,
+} as const;
 
 /** The view the page reads: status first, then the registry (RM-R5). */
 const viewOfLive = (harness: Harness) => selectRevisionStatus(harness.actor.getSnapshot());
@@ -151,26 +166,34 @@ describe('projectRevisionsMachine and its checkout registry', () => {
    * on every lease change, which used to re-head the checkout backwards. */
   it("should keep a checkout's head when the registry re-announces a stale record", async () => {
     const harness = start();
-    await readyRegistry(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }]);
+    await readyRegistry(harness, [
+      { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') },
+    ]);
     const head = () =>
       harness.actor.getSnapshot().context.checkoutRefs['checkout-live']?.getSnapshot().context.headRevisionId;
 
     /* A producer's fact is a hint: the checkout re-reads its own head. */
-    harness.actor.send({ type: 'checkoutChanged', checkoutId: 'checkout-live', revisionId: 'rev-2' });
-    harness.promises.settle('readHead', { output: { revisionId: 'rev-2', treeId: 'tree-2', branch: 'main' } });
+    harness.actor.send({
+      type: 'checkoutChanged',
+      checkoutId: exampleCheckoutId('checkout-live'),
+      revisionId: revisionId('rev-2'),
+    });
+    harness.promises.settle('readHead', {
+      output: { revisionId: 'rev-2', treeId: exampleTreeId('tree-2'), branch: 'main' },
+    });
     await flush();
     /* The registry republishes the record it read at `loading`, still at `rev-1`. */
     harness.actor.send({
       type: 'leaseWritten',
-      key: { ...key, runId: 'run-9' },
-      checkoutId: 'checkout-live',
-      leaseIds: ['run-9'],
+      key: { ...key, runId: exampleRunId('run-9') },
+      checkoutId: exampleCheckoutId('checkout-live'),
+      leaseIds: [exampleRunId('run-9')],
     });
     await flush();
 
     expect(head()).toBe('rev-2');
     expect(viewOfLive(harness)).toMatchObject({ headRevisionId: 'rev-2', line: { kind: 'branch', name: 'main' } });
-    expect(harness.actor.getSnapshot().context.checkouts[0]).toMatchObject({ leaseRunIds: ['run-9'] });
+    expect(harness.actor.getSnapshot().context.checkouts[0]).toMatchObject({ leaseRunIds: [exampleRunId('run-9')] });
 
     harness.actor.stop();
   });
@@ -179,32 +202,41 @@ describe('projectRevisionsMachine and its checkout registry', () => {
    * a live switch to a fresh branch compare-and-swapped `main`. */
   it('should mint a save on the switched-to branch after a live switch', async () => {
     const harness = start();
-    await readyRegistry(harness, [{ ...live, headRevisionId: 'rev-1', headTreeId: 'tree-1' }]);
+    await readyRegistry(harness, [
+      { ...live, headRevisionId: revisionId('rev-1'), headTreeId: exampleTreeId('tree-1') },
+    ]);
 
-    harness.actor.send({ type: 'checkoutChanged', checkoutId: 'checkout-live', branch: 'feature' });
-    harness.promises.settle('readHead', { output: { revisionId: 'rev-1', treeId: 'tree-1', branch: 'feature' } });
+    harness.actor.send({ type: 'checkoutChanged', checkoutId: exampleCheckoutId('checkout-live'), branch: 'feature' });
+    harness.promises.settle('readHead', {
+      output: { revisionId: 'rev-1', treeId: exampleTreeId('tree-1'), branch: 'feature' },
+    });
     await flush();
     /* The registry's next announcements, on a lease landing and retiring, still name `main`. */
     harness.actor.send({
       type: 'leaseWritten',
-      key: { ...key, runId: 'run-9' },
-      checkoutId: 'checkout-live',
-      leaseIds: ['run-9'],
+      key: { ...key, runId: exampleRunId('run-9') },
+      checkoutId: exampleCheckoutId('checkout-live'),
+      leaseIds: [exampleRunId('run-9')],
     });
-    harness.actor.send({ type: 'acknowledge', key: { ...key, runId: 'run-9' } });
+    harness.actor.send({ type: 'acknowledge', key: { ...key, runId: exampleRunId('run-9') } });
     await flush();
     harness.promises.settle('retireRegistryLease', { output: undefined });
     await flush();
-    harness.actor.send({ type: 'changed', checkoutId: 'checkout-live', paths: ['a.ts'], generation: 1 });
+    harness.actor.send({
+      type: 'changed',
+      checkoutId: exampleCheckoutId('checkout-live'),
+      paths: ['a.ts'],
+      generation: 1,
+    });
     harness.actor.send({
       type: 'cut',
       requestId: 'save-1',
       trigger: 'save',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       leaseIds: [],
     });
     harness.callbacks.sendBack('fence', { type: 'fenceGranted' });
-    harness.promises.settle('cut', { output: { treeId: 'tree-2', cutId: 'cut-1' } });
+    harness.promises.settle('cut', { output: { treeId: exampleTreeId('tree-2'), cutId: 'cut-1' } });
     await flush();
     harness.promises.settle('writeRevision', { output: { status: 'written', revisionId: 'rev-2' } });
     await flush();
@@ -232,7 +264,7 @@ describe('projectRevisionsMachine and its checkout registry', () => {
     harness.promises.settle('writeLease', {
       output: {
         lease: { ...key, checkoutId: 'checkout-live', startedAt: 1 },
-        leaseIds: ['run-1'],
+        leaseIds: [exampleRunId('run-1')],
         held: [],
       },
     });
@@ -251,18 +283,23 @@ describe('projectRevisionsMachine and its checkout registry', () => {
     await flush();
     expect(harness.emitted.map((event) => event.type)).toContain('turnConflicted');
     expect(harness.promises.inputsFor('retireRegistryLease')).toEqual([
-      { projectId: 'project-1', runId: 'run-1', key },
+      { projectId: exampleProjectId('project-1'), runId: exampleRunId('run-1'), key },
     ]);
     harness.promises.settle('retireRegistryLease', { output: undefined });
     await flush();
 
     expect(harness.actor.getSnapshot().children.checkouts?.getSnapshot().context.checkouts[0]?.leaseRunIds).toEqual([]);
-    harness.actor.send({ type: 'changed', checkoutId: 'checkout-live', paths: ['a.ts'], generation: 1 });
+    harness.actor.send({
+      type: 'changed',
+      checkoutId: exampleCheckoutId('checkout-live'),
+      paths: ['a.ts'],
+      generation: 1,
+    });
     harness.actor.send({
       type: 'cut',
       requestId: 'save-1',
       trigger: 'save',
-      checkoutId: 'checkout-live',
+      checkoutId: exampleCheckoutId('checkout-live'),
       leaseIds: [],
     });
 

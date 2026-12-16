@@ -28,6 +28,8 @@ import type {
   RevisionTreeConflict,
 } from '#algorithms/index.js';
 import { mergeBaseHeads, mergeBaseOf } from '#revision-log-order.js';
+import { revisionBranchNameSchema } from '#revision-authority.js';
+import type { RevisionBranchName } from '#revision-authority.js';
 import { RevisionPortError } from '#revision-port.js';
 import type { RevisionPort } from '#revision-port.js';
 
@@ -56,9 +58,17 @@ export const isReservedBranchName = (name: string): boolean =>
  * @param branch - The line the decision lands on, e.g. `main`.
  * @param device - The recording device's record device id.
  * @returns The branch name, without `refs/heads/`.
+ * @throws RevisionPortError `BRANCH_NAME_INVALID` when the device id would make a name git refuses, or the line would
+ *   be longer than a stored branch name may be.
  * @public
  */
-export const conflictLineOf = (branch: string, device: string): string => `${conflictLinePrefix}/${branch}/${device}`;
+export const conflictLineOf = (branch: RevisionBranchName, device: string): RevisionBranchName => {
+  const line = revisionBranchNameSchema.safeParse(`${conflictLinePrefix}/${branch}/${device}`);
+  if (!line.success) {
+    throw new RevisionPortError('BRANCH_NAME_INVALID', `No conflict line can be named for ${branch}.`);
+  }
+  return line.data;
+};
 
 /**
  * What a conflict line is about, or `undefined` for any other branch.
@@ -66,20 +76,27 @@ export const conflictLineOf = (branch: string, device: string): string => `${con
  * @param line - A branch name, with or without `refs/heads/`.
  * @param own - Every record device id this host has recorded under, to say
  *   whether the line is its own; `undefined` reads every line as foreign.
- * @returns The line the decision lands on, and whether another device recorded it.
+ * @returns The line, short, the line the decision lands on, and whether another device recorded it; `undefined` for a line whose
+ *   name or target git would refuse as a branch name, which is set aside like any other branch.
  * @public
  */
 export const parseConflictLine = (
   line: string,
   own: ReadonlySet<string> | undefined,
-): Readonly<{ into: string; foreign: boolean }> | undefined => {
+): Readonly<{ line: RevisionBranchName; into: RevisionBranchName; foreign: boolean }> | undefined => {
   const name = line.startsWith('refs/heads/') ? line.slice('refs/heads/'.length) : line;
   const segments = name.split('/');
   if (segments[0] !== conflictLinePrefix || segments.length < 3) {
     return undefined;
   }
+  const parsed = revisionBranchNameSchema.safeParse(name);
+  const into = revisionBranchNameSchema.safeParse(segments.slice(1, -1).join('/'));
+  if (!parsed.success || !into.success) {
+    return undefined;
+  }
   return {
-    into: segments.slice(1, -1).join('/'),
+    line: parsed.data,
+    into: into.data,
     foreign: own?.has(segments.at(-1) ?? '') !== true,
   };
 };
@@ -133,7 +150,7 @@ export type RevisionConflictTerms = Readonly<{
 /** What one conflicted path is materialized for. @public */
 export type MaterializeConflictInput = Readonly<{
   /** The conflicted revision. */
-  revisionId: string;
+  revisionId: RevisionId;
   /** One conflicted path inside it. */
   path: string;
 }>;

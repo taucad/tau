@@ -34,6 +34,7 @@ import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionChildToast } from '#remote.types.js';
 import type { ResolutionSide } from '#resolution.types.js';
+import type { CheckoutId, ProjectId, RevisionId } from '#revision-ids.types.js';
 
 /** One conflicted path, and whether it can be opened as text. @public */
 export type ResolutionPath = Readonly<{
@@ -55,9 +56,9 @@ export type ResolutionPath = Readonly<{
 
 /** Input accepted when creating the resolutionMachine actor. @public */
 export type ResolutionMachineInput = Readonly<{
-  projectId: string;
+  projectId: ProjectId;
   /** The conflicted revision this actor is about. */
-  revisionId: string;
+  revisionId: RevisionId;
   /** The branch it sits on, when the spawner already knows it. */
   branch?: string;
   parentRef?: AnyActorRef;
@@ -65,8 +66,8 @@ export type ResolutionMachineInput = Readonly<{
 
 /** Serializable state owned by resolutionMachine. @public */
 export type ResolutionMachineContext = Readonly<{
-  projectId: string;
-  revisionId: string;
+  projectId: ProjectId;
+  revisionId: RevisionId;
   branch: string | undefined;
   /** The two branch names the markers are labelled with. */
   labels: Readonly<{ ours: string; theirs: string }> | undefined;
@@ -82,7 +83,7 @@ export type ResolutionMachineContext = Readonly<{
    */
   pending: Readonly<{ path: string; side: ResolutionSide }> | undefined;
   /** The resolving revision, once `finish` minted it. */
-  resolvedRevisionId: string | undefined;
+  resolvedRevisionId: RevisionId | undefined;
   reason: string | undefined;
   parentRef: AnyActorRef | undefined;
 }>;
@@ -102,8 +103,8 @@ export type ResolutionMachineEvent =
 
 /** Facts resolutionMachine emits, and sends to its parent when they move a branch. @public */
 export type ResolutionMachineEmitted =
-  | Readonly<{ type: 'resolutionChanged'; revisionId: string }>
-  | Readonly<{ type: 'conflictResolved'; revisionId: string; branch: string | undefined }>
+  | Readonly<{ type: 'resolutionChanged'; revisionId: RevisionId }>
+  | Readonly<{ type: 'conflictResolved'; revisionId: RevisionId; branch: string | undefined }>
   /**
    * *Ask chat to resolve*: start a turn on this branch's checkout with the
    * conflict as its context.
@@ -111,7 +112,12 @@ export type ResolutionMachineEmitted =
    * A request rather than a command, because the machine cannot start a chat —
    * only a page or a CLI can, and both hold the root that routes this (A38).
    */
-  | Readonly<{ type: 'turnRequested'; revisionId: string; checkoutId: string | undefined; paths: readonly string[] }>
+  | Readonly<{
+      type: 'turnRequested';
+      revisionId: RevisionId;
+      checkoutId: CheckoutId | undefined;
+      paths: readonly string[];
+    }>
   /** The marker text one file was opened with. */
   | Readonly<{ type: 'conflictMaterialized'; path: string; text: string; ours: string; theirs: string }>
   /**
@@ -133,11 +139,11 @@ export type ResolutionLoadActorOutput = Readonly<{
   labels: Readonly<{ ours: string; theirs: string }>;
   paths: readonly ResolutionPath[];
   /** The checkout of the line the decision lands on, for *Ask chat to resolve*. */
-  checkoutId: string | undefined;
+  checkoutId: CheckoutId | undefined;
 }>;
 
-/** Input of the injected `loadConflict` actor. @public */
-export type ResolutionLoadActorInput = Readonly<{ projectId: string; revisionId: string }>;
+/** Input of the injected actors that act on one conflicted revision: `loadConflict`, `finishMerge` and `seedTurn`. @public */
+export type ResolutionLoadActorInput = Readonly<{ projectId: ProjectId; revisionId: RevisionId }>;
 
 /** What `materialize` answers for one path. @public */
 export type ResolutionMaterializeActorOutput = Readonly<{
@@ -149,10 +155,13 @@ export type ResolutionMaterializeActorOutput = Readonly<{
   theirs: string;
 }>;
 
+/* Input of the injected `materialize` actor: one conflicted path of one revision. */
+type ResolutionMaterializeActorInput = Readonly<{ projectId: ProjectId; revisionId: RevisionId; path: string }>;
+
 /** Input of the injected `applyResolution` actor. @public */
 export type ResolutionApplyActorInput = Readonly<{
-  projectId: string;
-  revisionId: string;
+  projectId: ProjectId;
+  revisionId: RevisionId;
   path: string;
   side: ResolutionSide;
   /** The resolved file, for `side: 'editor'` only. */
@@ -160,11 +169,11 @@ export type ResolutionApplyActorInput = Readonly<{
 }>;
 
 /** What `finishMerge` answers. @public */
-export type ResolutionFinishActorOutput = Readonly<{ revisionId: string; branch: string | undefined }>;
+export type ResolutionFinishActorOutput = Readonly<{ revisionId: RevisionId; branch: string | undefined }>;
 
 /** What `seedTurn` answers: where a turn asked to resolve this would run. @public */
 export type ResolutionSeedTurnActorOutput = Readonly<{
-  checkoutId: string | undefined;
+  checkoutId: CheckoutId | undefined;
   paths: readonly string[];
 }>;
 
@@ -200,9 +209,13 @@ const toastError = (context: ResolutionMachineContext, enq: ResolutionEnqueue, m
 };
 
 const announce = (context: ResolutionMachineContext, enq: ResolutionEnqueue): void => {
+  /* `finishing` sets the resolved revision before `resolved` announces it; a fact naming no revision says nothing. */
+  if (context.resolvedRevisionId === undefined) {
+    return;
+  }
   const fact: ResolutionMachineEmitted = {
     type: 'conflictResolved',
-    revisionId: context.resolvedRevisionId ?? '',
+    revisionId: context.resolvedRevisionId,
     branch: context.branch,
   };
   enq.emit(fact);
@@ -232,10 +245,7 @@ const resolutionMachineDefinition = setup({
         throw new Error('resolutionMachine: the loadConflict actor was not provided.');
       },
     }),
-    materialize: createAsyncLogic<
-      ResolutionMaterializeActorOutput,
-      Readonly<{ projectId: string; revisionId: string; path: string }>
-    >({
+    materialize: createAsyncLogic<ResolutionMaterializeActorOutput, ResolutionMaterializeActorInput>({
       run: async () => {
         throw new Error('resolutionMachine: the materialize actor was not provided.');
       },
@@ -245,12 +255,12 @@ const resolutionMachineDefinition = setup({
         throw new Error('resolutionMachine: the applyResolution actor was not provided.');
       },
     }),
-    finishMerge: createAsyncLogic<ResolutionFinishActorOutput, Readonly<{ projectId: string; revisionId: string }>>({
+    finishMerge: createAsyncLogic<ResolutionFinishActorOutput, ResolutionLoadActorInput>({
       run: async () => {
         throw new Error('resolutionMachine: the finishMerge actor was not provided.');
       },
     }),
-    seedTurn: createAsyncLogic<ResolutionSeedTurnActorOutput, Readonly<{ projectId: string; revisionId: string }>>({
+    seedTurn: createAsyncLogic<ResolutionSeedTurnActorOutput, ResolutionLoadActorInput>({
       run: async () => {
         throw new Error('resolutionMachine: the seedTurn actor was not provided.');
       },
@@ -519,7 +529,7 @@ export const resolutionMachine: ResolutionMachine = resolutionMachineDefinition;
 export const selectResolutionFacet = (
   snapshot: SnapshotFrom<typeof resolutionMachine>,
 ): Readonly<{
-  revisionId: string;
+  revisionId: RevisionId;
   branch: string | undefined;
   labels: Readonly<{ ours: string; theirs: string }> | undefined;
   paths: ReadonlyArray<

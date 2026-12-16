@@ -11,6 +11,7 @@ import { cn } from '@taucad/ui/utils/cn';
 import type { GraphRow } from '@taucad/revisions-ui/components/revisions/revision-graph-layout';
 import { BranchSwatch } from '@taucad/revisions-ui/components/revisions/revision-graph-view';
 import { timelineRow } from '@taucad/revisions-ui/components/revisions/revision-timeline';
+import { trunkBranchName } from '@taucad/revisions';
 import { useChatRecords } from '#hooks/use-chat-records.js';
 import { useProject } from '#hooks/use-project.js';
 import { useProjectRole, useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
@@ -144,7 +145,9 @@ function BranchChipMenu({
   if (status === undefined || facet === undefined || role === 'read' || role === 'revoked') {
     return undefined;
   }
-  const trunk = status.branches.some((entry) => entry.name === 'main') ? 'main' : (status.branches[0]?.name ?? 'main');
+  const trunk = status.branches.some((entry) => entry.name === trunkBranchName)
+    ? trunkBranchName
+    : (status.branches[0]?.name ?? trunkBranchName);
   /* The trunk's own entries the files lack: how far the branch they are on is behind it. */
   const behind = branchFacts?.get(trunk)?.ahead ?? 0;
   const { liveCheckoutId } = status;

@@ -14,6 +14,7 @@ import type { Checkout } from '#revision-port.js';
 import type { RevisionFileSystem } from '#revision-effects.types.js';
 import { generatedGitattributesPath, placeholderPathMatcher } from '#workspace-config.js';
 import type { AttributesReading } from '#workspace-config.js';
+import type { CheckoutId } from '#revision-ids.types.js';
 
 /** Why a path's object could not be read as bytes. @public */
 export type PendingReason = 'filling' | 'offline' | 'not-fetched';
@@ -91,15 +92,19 @@ export type ContentReadsDependencies = Readonly<{
   /** How the repository reads its attributes (`core.ignoreCase`), as the declaration and the fill read them. */
   attributesReading?: () => Promise<AttributesReading>;
   fill: Readonly<{
-    look: (checkoutId: string, oid: string) => LargeObjectLook | undefined;
-    arrival: (checkoutId: string, oid: string, signal?: AbortSignal) => Promise<Uint8Array<ArrayBuffer> | undefined>;
+    look: (checkoutId: CheckoutId, oid: string) => LargeObjectLook | undefined;
+    arrival: (
+      checkoutId: CheckoutId,
+      oid: string,
+      signal?: AbortSignal,
+    ) => Promise<Uint8Array<ArrayBuffer> | undefined>;
     written: (
-      checkoutId: string,
+      checkoutId: CheckoutId,
       paths: readonly FillPath[],
       wait?: FillWait,
     ) => Promise<'written' | 'failed' | 'stalled' | 'idle'>;
     /** Move these paths to the front of a running fill's queue. */
-    prioritize?: (checkoutId: string, paths: readonly string[]) => void;
+    prioritize?: (checkoutId: CheckoutId, paths: readonly string[]) => void;
   }>;
   /** Start a fill on a checkout that has placeholders and none running. */
   startFill: (place: Checkout) => Promise<void>;

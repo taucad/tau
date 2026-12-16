@@ -6,6 +6,8 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { heldSaveCopy, useHeldSaveToast } from '#routes/w.$workspace.$project/held-save-toast.js';
+import { parseChatName } from '@taucad/revisions';
+import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 
 const toastInfo = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
@@ -23,7 +25,7 @@ vi.mock('#hooks/chat-session-store-provider.js', () => ({
   useChatSessionStore: () => ({ getProjection: () => ({ ledger: { runs: runs.value } }) }),
 }));
 
-const heldBy = { chatId: 'chat-mount', turnId: 'u7', runId: 'run-7', attempt: 1 };
+const heldBy = { chatId: testChatId('chat-mount'), turnId: testTurnId('u7'), runId: testRunId('run-7'), attempt: 1 };
 
 beforeEach(() => {
   toastInfo.mockReset();
@@ -57,7 +59,7 @@ describe('heldSaveCopy', () => {
 
 describe('useHeldSaveToast', () => {
   it('offers Open chat for a run this window follows', () => {
-    runs.value = { 'run-7': { appendState: 'open' } };
+    runs.value = { [testRunId('run-7')]: { appendState: 'open' } };
     const { result } = renderHook(() => useHeldSaveToast());
     result.current(heldBy);
     const [title, options] = toastInfo.mock.calls[0] as [string, { action?: { label: string; onClick: () => void } }];
@@ -72,6 +74,19 @@ describe('useHeldSaveToast', () => {
     result.current(heldBy);
     const [, options] = toastInfo.mock.calls[0] as [string, { description: string; action?: unknown }];
     expect(options.description).toContain('in another window');
+    expect(options.action).toBeUndefined();
+  });
+
+  it('names a chat an earlier build named, with no action, since no page can open it', () => {
+    const legacyName = parseChatName('my chat@1');
+    if (legacyName === undefined) {
+      throw new Error('expected a legacy chat name');
+    }
+    runs.value = { [testRunId('run-7')]: { appendState: 'open' } };
+    const { result } = renderHook(() => useHeldSaveToast());
+    result.current({ ...heldBy, chatId: legacyName });
+    const [title, options] = toastInfo.mock.calls[0] as [string, { action?: unknown }];
+    expect(title).toBe('Saving waits for another chat');
     expect(options.action).toBeUndefined();
   });
 });

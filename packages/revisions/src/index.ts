@@ -19,7 +19,9 @@ export { createSupervisedComputeWorker } from '#compute-worker/supervisor.js';
 export type { ComputeCrashReport } from '#compute-worker/supervisor.js';
 export { bootstrapRemoteRevisionStore } from '#remote-bootstrap.js';
 export { coveredByIgnoreListing } from '#git-ignore.js';
-export { revisionBranchName } from '#revision-authority.js';
+export { revisionBranchName, revisionBranchNameSchema, trunkBranchName } from '#revision-authority.js';
+export { revisionRequestIdSchema } from '#revision-request-id.js';
+export type { RevisionRequestId } from '#revision-request-id.js';
 export type {
   BranchHeadUpdateResult,
   RecordedProvenance,
@@ -227,4 +229,6 @@ export type { ProjectReadinessReading } from '#open/readiness.js';
 export type { BranchOperation } from '#branch.types.js';
 export type { ResolutionSide } from '#resolution.types.js';
 /* W5 RM-S9: the attempt key every turn verb and answer carries (D14); plain data, so the barrel stays free of `xstate`. */
-export type { TurnAttemptKey } from '#turn.types.js';
+export type { LeasedAttemptKey, TurnAttemptKey } from '#turn.types.js';
+export { parseChatName } from '#chat-name.js';
+export type { ChatName } from '#chat-name.js';

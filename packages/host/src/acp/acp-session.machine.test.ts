@@ -4,7 +4,7 @@
  * `validated(...)` under `guardActors` (MC-R30, EA-A17).
  */
 
-import { testMessageId } from '#wire-ids.fixture.js';
+import { testMessageId, testToolCallId } from '#wire-ids.fixture.js';
 import { createActor, createAsyncLogic } from 'xstate';
 import type { AnyEventObject, AnyMachineSnapshot } from 'xstate';
 import type { ContentBlock } from '@agentclientprotocol/sdk';
@@ -640,7 +640,11 @@ describe('acpSession', () => {
       id: `question-${sessionId}`,
       request: {
         method: '_x.ai/ask_user_question',
-        params: { sessionId, toolCallId: 'question-1', questions: [{ question: 'Material?', options: [] }] },
+        params: {
+          sessionId,
+          toolCallId: testToolCallId('question-1'),
+          questions: [{ question: 'Material?', options: [] }],
+        },
       },
     });
     harness.fakes.sendBack('connection', request('foreign'));

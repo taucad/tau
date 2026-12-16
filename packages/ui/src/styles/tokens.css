@@ -872,7 +872,12 @@
 
   @supports (animation-timeline: scroll()) {
     mask-image: none;
-    animation: fade-label-overflow linear both;
+    /* Longhands with an explicit `auto` duration: a duration that resolves to `0s` changes how a scroll timeline
+       samples its keyframes (`scroll-shadows.css`, rule 2). */
+    animation-name: fade-label-overflow;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
     animation-timeline: scroll(self inline);
   }
 }

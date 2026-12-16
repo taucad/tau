@@ -21,6 +21,7 @@ import type { cadMachine } from '#machines/cad.machine.js';
 import { setLocalInstanceChoice, useLocalInstanceChoice } from '#workbench-records/local-instance.js';
 import { newViewRecord } from '@taucad/workbench-panes/records/view-record';
 import { useWorkbenchViewCommands } from '#workbench-records/view-actions.js';
+import { defaultWorkbenchView } from '#lib/workbench-view.js';
 
 type ViewOffer = Extract<Evaluation, { success: true }>['views'][number];
 
@@ -57,7 +58,9 @@ export function ViewerProjectionPicker({
   if (!evaluation?.success) {
     return undefined;
   }
-  const offered = selected ? evaluation.views.find((view) => view.id === selected) : evaluation.views[0];
+  const offered = selected
+    ? evaluation.views.find((view) => view.id === selected)
+    : defaultWorkbenchView(evaluation.views);
   const state = record?.kernelViews?.find((view) => view.id === offered?.id);
   const showSwitch = evaluation.views.length > 1 || Boolean(selected && !offered);
   const localForView = localChoice?.viewId === offered?.id ? localChoice : undefined;
@@ -67,8 +70,8 @@ export function ViewerProjectionPicker({
     return undefined;
   }
   const choose = (id: string): void => {
-    // The first view is the default: choosing it follows whatever the model offers first.
-    const nextId = id === evaluation.views[0]?.id ? undefined : id;
+    // The default view is the first one the viewer presents: choosing it follows whatever the model offers first.
+    const nextId = id === defaultWorkbenchView(evaluation.views)?.id ? undefined : id;
     setLocalInstanceChoice(viewId, undefined);
     chooseProjection({ viewCommands, viewId, entryPath, evaluation, nextId });
   };
@@ -161,7 +164,7 @@ function ViewMenu({
         aria-label='Pane view'
       >
         <DropdownMenuLabel>View</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={selected ?? views[0]?.id ?? ''} onValueChange={onChoose}>
+        <DropdownMenuRadioGroup value={selected ?? defaultWorkbenchView(views)?.id ?? ''} onValueChange={onChoose}>
           {isUnavailable ? (
             <DropdownMenuRadioItem disabled value={selected}>
               {selected} (unavailable)

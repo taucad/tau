@@ -575,7 +575,7 @@ export const currentRevisionOf = (
   revisions: readonly RevisionCard[],
   headRevisionId: string | undefined,
 ): string | undefined => {
-  const byId = new Map(revisions.map((revision) => [revision.revisionId, revision] as const));
+  const byId = new Map<string, RevisionCard>(revisions.map((revision) => [revision.revisionId, revision] as const));
   let current = headRevisionId === undefined ? undefined : byId.get(headRevisionId);
   while (current !== undefined && isSetupCard(current) && current.parent !== undefined) {
     const parent = byId.get(current.parent);
@@ -1188,7 +1188,7 @@ function HistoryList(): React.JSX.Element {
   /* B4: what must stay in view but the page does not hold — the head, a row opened for you, a conflict on this
      line — read on its own and kept only if this line's head holds it; and the revisions restore rows name.
      ponytail: on History's lanes only the graph's own page is drawn; a row below it waits for Show older. */
-  const loaded = useMemo(() => new Set(revisions.map((revision) => revision.revisionId)), [revisions]);
+  const loaded = useMemo(() => new Set<string>(revisions.map((revision) => revision.revisionId)), [revisions]);
   const unloaded = (ids: ReadonlyArray<string | undefined>): string[] =>
     onLanes === undefined ? [...new Set(ids.filter((id): id is string => id !== undefined && !loaded.has(id)))] : [];
   const older = useRevisionsOnLine(

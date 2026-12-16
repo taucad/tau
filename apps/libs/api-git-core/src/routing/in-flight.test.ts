@@ -1,9 +1,11 @@
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { randomBytes } from 'node:crypto';
 import process from 'node:process';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { drainInFlight, MemoryInFlightRegistry, RedisInFlightRegistry } from '#routing/in-flight.js';
 import type { InFlightRegistry } from '#routing/in-flight.js';
+import { testProjectId } from '#testing/project-id.fixture.js';
 
 const redisReachable = async (url: string): Promise<boolean> => {
   const probe = new Redis(url, {
@@ -37,7 +39,7 @@ const sleep = async (milliseconds: number): Promise<void> =>
  */
 const drainContract = (name: string, create: () => Promise<InFlightRegistry>): void => {
   describe(name, () => {
-    const projectId = (): string => `proj_dw1_${randomBytes(4).toString('hex')}`;
+    const projectId = (): ProjectId => testProjectId(`proj_dw1_${randomBytes(4).toString('hex')}`);
 
     it('drains at once when nothing is in flight', async () => {
       const registry = await create();
@@ -173,7 +175,7 @@ describe.skipIf(!(await redisReachable(process.env.REDIS_URL)))('the Redis regis
       heartbeatMilliseconds: 50,
       expiryMilliseconds: 200,
     });
-    const projectId = `proj_dw1_${randomBytes(4).toString('hex')}`;
+    const projectId = testProjectId(`proj_dw1_${randomBytes(4).toString('hex')}`);
     await crashed.register(projectId);
     await sleep(5);
     const frozenAt = new Date();
@@ -194,7 +196,7 @@ describe.skipIf(!(await redisReachable(process.env.REDIS_URL)))('the Redis regis
       heartbeatMilliseconds: 50,
       expiryMilliseconds: 200,
     });
-    const projectId = `proj_dw1_${randomBytes(4).toString('hex')}`;
+    const projectId = testProjectId(`proj_dw1_${randomBytes(4).toString('hex')}`);
     const release = await living.register(projectId);
     await sleep(5);
     const frozenAt = new Date();

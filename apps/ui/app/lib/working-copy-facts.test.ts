@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { RevisionStatusProjection, SyncFacet } from '@taucad/revisions';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { createWorkingCopyFactsRecorder, workingCopyFactsOf } from '#lib/working-copy-facts.js';
+import { revisionId } from '@taucad/revisions/algorithms';
 
 /* A copy with no remote whose work is all recorded; each case changes the facets it is about. */
 const base = {
@@ -75,7 +76,7 @@ describe('workingCopyFactsOf', () => {
       cloudRemote: false,
       unsyncedAtClose: true,
     });
-    expect(workingCopyFactsOf(status({}, {}, { registrySettled: true, headRevisionId: 'r1' }))).toEqual({
+    expect(workingCopyFactsOf(status({}, {}, { registrySettled: true, headRevisionId: revisionId('r1') }))).toEqual({
       cloudRemote: false,
       unsyncedAtClose: true,
     });

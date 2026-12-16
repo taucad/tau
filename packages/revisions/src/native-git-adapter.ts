@@ -3,7 +3,13 @@ import { mkdir, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { ResourceQueue } from '@taucad/filesystem';
-import { ImmutableRevisionTree, mergeRevisionTrees, revisionMetadataSchema, revisionId } from '#algorithms/index.js';
+import {
+  ImmutableRevisionTree,
+  mergeRevisionTrees,
+  revisionMetadataSchema,
+  revisionId,
+  revisionIdSchema,
+} from '#algorithms/index.js';
 import { revisionBranchName } from '#revision-authority.js';
 import { refPatternIsHostLocal } from '#remotes.js';
 import type { FileMode } from '@taucad/filesystem';
@@ -18,10 +24,15 @@ import type {
 import { runGitCommand } from '#git-command.js';
 import type { GitCommandResult } from '#git-command.js';
 import { NativeGitError } from '#native-git.types.js';
+import { gitObjectIdSchema } from '#git-object-id.js';
+import type { GitObjectId } from '#git-object-id.js';
+import { parseLeasedRunName } from '@taucad/project-core/chat-history-id';
+import { idSchema, opaqueIdFormat } from '@taucad/ids';
+import type { Id, IdSchema } from '@taucad/ids';
+import type { LeasedRunName } from '#revision-ids.types.js';
 import type {
   BindNativeGitWorkspaceInput,
   CommitNativeGitWorkspaceInput,
-  GitObjectId,
   MergeNativeGitRevisionsInput,
   NativeGitAdapter,
   NativeGitAdapterOptions,
@@ -47,8 +58,8 @@ type InitializedRepository = Readonly<{
 type OwnershipRecord = Readonly<{
   version: number;
   workspaceId: string;
-  runId: string;
-  baseRevisionId: string;
+  runId: OwnerRunId;
+  baseRevisionId: RevisionId;
 }>;
 
 type RevisionMetadata = Readonly<{
@@ -86,11 +97,19 @@ const hasControlCharacter = (value: string): boolean =>
     return codePoint !== undefined && (codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f));
   });
 
-const runIdSchema = z
-  .string()
-  .min(1)
-  .max(256)
-  .refine((value) => !hasControlCharacter(value));
+/**
+ * The run a workspace ownership record names, as it was bound: a run name this build binds, or a run an earlier build
+ * bound, which then admitted any 1 to 256 characters without a control character, so its record still reads (OQ-B6).
+ * It is only compared with the run that asks.
+ */
+export type OwnerRunId = Id<'OwnerRunId'>;
+const ownerRunIdSchema: IdSchema<OwnerRunId> = idSchema(
+  opaqueIdFormat({ noun: 'workspace owner run id', maxLength: 256, alphabet: 'any' }).refine(
+    (value) => !hasControlCharacter(value),
+  ),
+);
+const ownerRunId = (runId: LeasedRunName): OwnerRunId => ownerRunIdSchema.parse(runId);
+
 const transportValueSchema = z
   .string()
   .min(1)
@@ -129,13 +148,14 @@ const revisionSchema = revisionMetadataSchema.extend({
 const ownershipRecordSchema = z.object({
   version: z.literal(1),
   workspaceId: z.string(),
-  runId: z.string(),
-  baseRevisionId: z.string(),
+  runId: ownerRunIdSchema,
+  baseRevisionId: revisionIdSchema,
 });
 
-const parseRunId = (runId: string): void => {
-  if (!runIdSchema.safeParse(runId).success) {
-    throw new TypeError('runId must be a non-empty opaque identifier without control characters.');
+/* A typed caller passes a run name already; an untyped one is refused here before anything is bound. */
+const parseRunId = (runId: unknown): void => {
+  if (parseLeasedRunName(runId) === undefined) {
+    throw new TypeError('runId must be a run id, or a legacy run id an earlier build wrote (1 to 94 printable ASCII).');
   }
 };
 
@@ -183,6 +203,18 @@ const parseRevision = (revision: Revision): Revision => {
   });
 };
 
+/*
+ * Whether a revision names a run that is not a run name. A reader sets such a run aside, since an earlier build could
+ * write one (OQ-B6); a writer refuses it, so this build records only run names. A revision read back carries none: it
+ * was set aside.
+ */
+const namesRefusedRun = ({ provenance }: Revision): boolean =>
+  [
+    ...(provenance.runId === undefined ? [] : [provenance.runId]),
+    ...(provenance.actor.kind === 'agent' && provenance.actor.runId !== undefined ? [provenance.actor.runId] : []),
+    ...(provenance.heldRunIds ?? []),
+  ].some((runId) => parseLeasedRunName(runId) === undefined);
+
 const validateTreePaths = (tree: ImmutableRevisionTree): void => {
   const files = new Set<string>();
   const directories = new Set<string>();
@@ -226,7 +258,7 @@ const encodeMetadata = (revision: Revision): string => {
           ? {
               kind: 'agent',
               id: provenance.actor.id,
-              runId: provenance.actor.runId,
+              ...(provenance.actor.runId === undefined ? {} : { runId: provenance.actor.runId }),
               onBehalfOf: canonicalPerson(provenance.actor.onBehalfOf),
             }
           : canonicalPerson(provenance.actor),
@@ -433,11 +465,11 @@ export const createNativeGitAdapter = (options: NativeGitAdapterOptions): Native
   const asObjectId = async (value: string): Promise<GitObjectId> => {
     const repository = await initialize();
     const length = repository.objectFormat === 'sha1' ? 40 : 64;
-    if (value.length !== length || !/^[0-9a-f]+$/u.test(value)) {
+    const parsed = gitObjectIdSchema.safeParse(value);
+    if (!parsed.success || value.length !== length) {
       throw new NativeGitError('WORKSPACE_CORRUPT', 'Git returned an invalid object identity.');
     }
-    // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- Git output is validated against the repository object format.
-    return value as GitObjectId;
+    return parsed.data;
   };
 
   const validateRef = async (ref: string): Promise<void> => {
@@ -561,6 +593,9 @@ export const createNativeGitAdapter = (options: NativeGitAdapterOptions): Native
 
   const storeRevision = async (revision: Revision): Promise<StoredGitRevision> => {
     const parsedRevision = parseRevision(revision);
+    if (namesRefusedRun(revision)) {
+      throw new TypeError('Revision names a run that is not a run name.');
+    }
     return resourceQueue.queueFor(`git-revision:${parsedRevision.id}`, async () => {
       const parentCommits = await Promise.all(parsedRevision.parents.map(resolveRevisionCommit));
       const stagingRef = `${stagingRefPrefix}-${randomUUID()}`;
@@ -788,7 +823,7 @@ export const createNativeGitAdapter = (options: NativeGitAdapterOptions): Native
     if (ownership === undefined) {
       throw new NativeGitError('WORKSPACE_NOT_FOUND', 'Managed workspace ownership does not exist.');
     }
-    if (ownership.record.runId !== workspace.runId) {
+    if (ownership.record.runId !== ownerRunId(workspace.runId)) {
       throw new NativeGitError('WORKSPACE_OWNED', 'Managed workspace is owned by another Tau run.');
     }
     return ownership;
@@ -850,7 +885,7 @@ export const createNativeGitAdapter = (options: NativeGitAdapterOptions): Native
 
   const workspaceSnapshot = async (options: {
     workspaceId: BindNativeGitWorkspaceInput['workspaceId'];
-    runId: string;
+    runId: LeasedRunName;
     baseRevisionId: RevisionId;
     headCommit: GitObjectId;
     preserveChanges?: boolean;
@@ -879,7 +914,7 @@ export const createNativeGitAdapter = (options: NativeGitAdapterOptions): Native
       const expectedRecord: OwnershipRecord = {
         version: 1,
         workspaceId: input.workspaceId,
-        runId: input.runId,
+        runId: ownerRunId(input.runId),
         baseRevisionId: input.baseRevision.id,
       };
       const repository = await initialize();
@@ -983,7 +1018,7 @@ export const createNativeGitAdapter = (options: NativeGitAdapterOptions): Native
       if (ownership === undefined) {
         return false;
       }
-      if (ownership.record.runId !== workspace.runId) {
+      if (ownership.record.runId !== ownerRunId(workspace.runId)) {
         throw new NativeGitError('WORKSPACE_OWNED', 'Managed workspace is owned by another Tau run.');
       }
       const expectedPath = await workspacePath(workspace.workspaceId);

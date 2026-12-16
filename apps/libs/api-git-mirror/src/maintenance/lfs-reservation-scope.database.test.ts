@@ -8,6 +8,7 @@ import * as schema from '@taucad/api-database/schema';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
 import { lfsRelocationProjects } from '#maintenance/lfs-relocation-run.js';
 import { activeLfsReservationPages } from '#maintenance/lfs-reservation-scope.js';
+import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 
 /**
  * Which reservations the LFS maintenance commands visit, against a migrated
@@ -35,7 +36,13 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS reservation scope'
 
   const visited = async (args: { accountId?: string; afterProjectId?: string; projectId?: string } = {}) => {
     const projects = await Array.fromAsync(
-      lfsRelocationProjects(activeLfsReservationPages(database, { accountId: 'tau-default', ...args })),
+      lfsRelocationProjects(
+        activeLfsReservationPages(database, {
+          accountId: args.accountId ?? 'tau-default',
+          ...(args.afterProjectId === undefined ? {} : { after: args.afterProjectId }),
+          ...(args.projectId === undefined ? {} : { projectId: testRepositoryId(args.projectId) }),
+        }),
+      ),
     );
     return projects.filter((candidate) => mine.has(candidate.projectId));
   };
@@ -110,6 +117,9 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS reservation scope'
   it('should resume after the cursor and narrow to one project', async () => {
     const resumed = await visited({ afterProjectId: ids.first });
     expect(resumed.map((each) => each.projectId)).toEqual([ids.second]);
+    // The cursor is an operator's keyset text, not an id: text that names no project still resumes after it.
+    const afterText = await visited({ afterProjectId: `${ids.first} z` });
+    expect(afterText.map((each) => each.projectId)).toEqual([ids.second]);
     const narrowed = await visited({ projectId: ids.first });
     expect(narrowed.map((each) => each.projectId)).toEqual([ids.first]);
     expect(await visited({ projectId: ids.deleted })).toEqual([]);

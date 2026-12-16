@@ -9,6 +9,7 @@
  *
  * Tool-specific types are in tool.types.ts; RPC method names in rpc.types.ts.
  */
+import type { ToolCallId } from '@taucad/project-core/chat-history-id';
 import type { RpcName } from '#types/rpc.types.js';
 import type { RpcResult } from '#schemas/rpc.schema.js';
 /**
@@ -22,7 +23,7 @@ export type RpcResponseSuccess<T extends RpcName> = {
   /** The request ID this response corresponds to */
   requestId: string;
   /** The tool call ID from the original request */
-  toolCallId: string;
+  toolCallId: ToolCallId;
   /** The result of the RPC operation */
   result: RpcResult<T>;
   /** W3C trace context echoed back from client for distributed tracing */
@@ -37,7 +38,7 @@ export type RpcResponseError<T extends RpcName> = {
   type: 'rpc_response';
   rpcName: T;
   requestId: string;
-  toolCallId: string;
+  toolCallId: ToolCallId;
   result: undefined;
   /** Error message if the RPC operation failed before producing a structured result */
   error: string;

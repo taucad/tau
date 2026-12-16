@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { RevisionRowWho } from '@taucad/revisions';
+import { runIdSchema } from '@taucad/project-core/chat-history-id';
 import { revisionPushRecordOf, revisionWho } from '#lib/revision-who.js';
 import type { RevisionPushRecord, RevisionWhoContext, RevisionWhoEntry } from '#lib/revision-who.js';
 import type { PushEntry, PushRecordSnapshot } from '#types/revision-push.types.js';
@@ -55,7 +56,12 @@ describe('revisionWho', () => {
   it('reads the person an agent ran for, and matches no fallback id', () => {
     const forAda: RevisionRowWho = {
       kind: 'recorded',
-      identity: { kind: 'agent', id: 'agent', runId: 'run-1', onBehalfOf: { kind: 'user', id: ada.id } },
+      identity: {
+        kind: 'agent',
+        id: 'agent',
+        runId: runIdSchema.parse('run_run100000000000000000'),
+        onBehalfOf: { kind: 'user', id: ada.id },
+      },
     };
     expect(revisionWho(entry(forAda), shared())).toEqual({ line: 'You', isYou: true, isAgent: false });
     expect(revisionWho(entry('tau-host'), shared()).line).toBe('');

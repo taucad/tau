@@ -4,6 +4,7 @@ import type { PublishDraft, RevisionDivergence, RevisionStatusProjection } from 
 import type { ShareProviderDescriptor } from '@taucad/share/provider';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import type { GithubGistServices } from '#components/share/github-gist-services.js';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 
 /**
  * The app services the project share panel uses, typed structurally so this library imports none of the app.
@@ -29,7 +30,7 @@ export type ProjectShareServices = GithubGistServices &
     useRevisionStatus: () => RevisionStatusProjection | undefined;
     /** The publish verbs of the project's revision root. */
     useRevisionCommands: () => Readonly<{
-      publishProject: (tag?: string, revisionId?: string) => void;
+      publishProject: (tag?: string, revisionId?: RevisionId) => void;
       confirmPublish: (draft: PublishDraft) => void;
       resetPublish: () => void;
     }>;

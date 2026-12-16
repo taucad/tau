@@ -1,3 +1,5 @@
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
+import { dump, load } from 'js-yaml';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { handleAskQuestions } from '#rpc/handlers/handle-ask-questions.js';
@@ -36,7 +38,7 @@ const memoryFileSystem = (): QuestionRecordFileSystem & { files: Map<string, str
 
 const input = (waitSeconds?: number): AskQuestionsRpcInput => ({
   chatId,
-  toolCallId: 'call_1',
+  toolCallId: toolCallIdSchema.parse('call_1'),
   ...(waitSeconds === undefined ? {} : { waitSeconds }),
   questions: [
     {
@@ -190,4 +192,33 @@ it('should leave an unsupported future record untouched and refuse the new ask',
   const result = await handleAskQuestions(input(0), fileSystem);
   expect(result.success).toBe(false);
   expect(fileSystem.files.get(questionsPath(chatId))).toBe(original);
+});
+
+it('should keep an ask this build cannot read through recording and settling another', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    const fileSystem = memoryFileSystem();
+    const unreadable = { id: 'ask_future', source: 'carrier-pigeon', questions: [], futureField: { kept: true } };
+    fileSystem.files.set(questionsPath(chatId), dump({ version: 2, asks: [unreadable] }));
+
+    const result = await handleAskQuestions(input(0), fileSystem);
+
+    expect(result).toMatchObject({ success: true, status: 'defaulted' });
+    const stored = load(fileSystem.files.get(questionsPath(chatId)) ?? '');
+    expect(stored).toMatchObject({ version: 2, asks: [unreadable, { callId: 'call_1' }] });
+    const [recorded] = parseQuestionsFile(fileSystem.files.get(questionsPath(chatId))).asks;
+    expect(recorded?.resolution?.outcome).toBe('defaulted');
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it('should record an ask whose tool call id is longer than 256 characters', async () => {
+  const fileSystem = memoryFileSystem();
+  const toolCallId = toolCallIdSchema.parse(`call_${'x'.repeat(252)}`);
+  const result = await handleAskQuestions({ ...input(0), toolCallId }, fileSystem);
+  expect(result.success).toBe(true);
+  const [ask] = parseQuestionsFile(fileSystem.files.get(questionsPath(chatId))).asks;
+  expect(ask?.callId).toHaveLength(257);
+  expect(ask?.callId).toBe(toolCallId);
 });

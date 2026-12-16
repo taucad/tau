@@ -24,7 +24,11 @@ import { errorCategoryTitles, httpStatusToCategory } from '@taucad/chat/utils';
 import { errorCategory } from '@taucad/types/constants';
 import type { TurnConflictedEvent, TurnFailedEvent, TurnFinalizedEvent } from '@taucad/revisions/revision-effects';
 import { isRecord } from '@taucad/utils/schema';
-import { turnIdOf } from '@taucad/project-core/chat-history-id';
+import { parseLeasedRunName, turnIdOf } from '@taucad/project-core/chat-history-id';
+import type { LeasedRunName } from '@taucad/project-core/chat-history-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import { checkoutIdSchema, treeIdSchema } from '@taucad/project-core/checkout-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import { externalToolOutputText } from '#utils/external-tool-output.js';
 import { isAttachmentUrl } from '#utils/attachment.utils.js';
 import { imageUrlsOf } from '#chat-clients/turn-intent.js';
@@ -797,6 +801,37 @@ export const projectAgentHostUserMessage = (message: UserProviderMessage, record
   };
 };
 
+/**
+ * Read the checkout a stored settlement names. A value that is not a checkout id drops only that field, with a warning:
+ * the settlement itself still projects.
+ */
+const settledCheckoutId = (checkoutId: string | undefined): CheckoutId | undefined => {
+  if (checkoutId === undefined) {
+    return undefined;
+  }
+  const parsed = checkoutIdSchema.safeParse(checkoutId);
+  if (!parsed.success) {
+    console.warn('[chat] A settled turn names a checkoutId this build does not read; it is dropped from the turn.');
+    return undefined;
+  }
+  return parsed.data;
+};
+
+/*
+ * The runs a settlement names, as the log recorded them: a run id, or the legacy run id an earlier build admitted a
+ * run under. A run no build wrote is dropped from the list, with a warning.
+ */
+const settledRunIds = (runIds: readonly string[]): LeasedRunName[] => {
+  const runs = runIds.flatMap((runId) => {
+    const run = parseLeasedRunName(runId);
+    return run === undefined ? [] : [run];
+  });
+  if (runs.length !== runIds.length) {
+    console.warn('[chat] A settled turn names a lease run this build does not read; it is dropped from the turn.');
+  }
+  return runs;
+};
+
 /** One host-attested turn outcome. @public */
 export type ProjectedTurnSettlement = TurnConflictedEvent | TurnFailedEvent | TurnFinalizedEvent;
 
@@ -814,39 +849,62 @@ export type ProjectedTurnSettlement = TurnConflictedEvent | TurnFailedEvent | Tu
  * @public
  */
 export const projectTurnSettlement = (event: PresentationEvent): ProjectedTurnSettlement | undefined => {
+  if (event.type !== 'turn.finalized' && event.type !== 'turn.conflicted' && event.type !== 'turn.failed') {
+    return undefined;
+  }
+  /* The turn's own run is the settlement's key: a run no build wrote names no turn this build can show. */
+  const runId = parseLeasedRunName(event.runId);
+  if (runId === undefined) {
+    console.warn('[chat] A settled turn names a run this build does not read; it is not shown.');
+    return undefined;
+  }
   switch (event.type) {
     case 'turn.finalized': {
+      /* A stored checkout, revision or tree id that is not one drops only that field: the card still shows the settled turn. */
+      const checkout = event.checkoutId === undefined ? undefined : checkoutIdSchema.safeParse(event.checkoutId);
+      const revision = event.revisionId === undefined ? undefined : revisionIdSchema.safeParse(event.revisionId);
+      const tree = event.treeId === undefined ? undefined : treeIdSchema.safeParse(event.treeId);
+      const unreadable = [
+        ...(checkout?.success === false ? ['checkoutId'] : []),
+        ...(revision?.success === false ? ['revisionId'] : []),
+        ...(tree?.success === false ? ['treeId'] : []),
+      ];
+      if (unreadable.length > 0) {
+        console.warn(
+          `[chat] A settled turn names a ${unreadable.join(' and ')} this build does not read; it is dropped from the turn.`,
+        );
+      }
       return {
         type: 'turn.finalized',
         turnId: event.turnId,
-        runId: event.runId,
+        runId,
         chatId: event.chatId,
         projectId: event.projectId,
-        checkoutId: event.checkoutId,
-        ...(event.revisionId === undefined ? {} : { revisionId: event.revisionId }),
+        checkoutId: checkout?.success === true ? checkout.data : undefined,
+        ...(revision?.success === true ? { revisionId: revision.data } : {}),
         ...(event.branch === undefined ? {} : { branch: event.branch }),
         changedPaths: event.changedPaths,
-        ...(event.treeId === undefined ? {} : { treeId: event.treeId }),
+        ...(tree?.success === true ? { treeId: tree.data } : {}),
         trigger: 'turn',
-        runIds: event.runIds,
+        runIds: settledRunIds(event.runIds),
       };
     }
     case 'turn.conflicted': {
       return {
         type: 'turn.conflicted',
         turnId: event.turnId,
-        runId: event.runId,
+        runId,
         chatId: event.chatId,
-        checkoutId: event.checkoutId,
+        checkoutId: settledCheckoutId(event.checkoutId),
       };
     }
     case 'turn.failed': {
       return {
         type: 'turn.failed',
         turnId: event.turnId,
-        runId: event.runId,
+        runId,
         chatId: event.chatId,
-        checkoutId: event.checkoutId,
+        checkoutId: settledCheckoutId(event.checkoutId),
         reason: event.reason,
         ...(event.code === undefined ? {} : { code: event.code }),
       };
@@ -1401,7 +1459,6 @@ const agentHostApprovalSchema = z.object({
   agentId: z.string().optional(),
   login: agentHostLoginSchema.optional(),
   context: agentHostApprovalContextSchema.optional(),
-  shell: shellApprovalPayloadSchema.optional(),
   request: z.object({ title: z.string().optional(), input: z.json().optional() }).optional(),
 });
 
@@ -1415,8 +1472,18 @@ const agentHostApprovalSchema = z.object({
  * @returns The approval, or `undefined` when the part is not one.
  * @public
  */
-export const parseAgentHostApproval = (input: unknown): AgentHostApproval | undefined =>
-  agentHostApprovalSchema.safeParse(input).data;
+export const parseAgentHostApproval = (input: unknown): AgentHostApproval | undefined => {
+  const approval = agentHostApprovalSchema.safeParse(input).data;
+  if (approval === undefined) {
+    return undefined;
+  }
+  /* The shell detail is read on its own: one this build does not read is lost alone, and the approval still renders. */
+  const shell =
+    typeof input === 'object' && input !== null && 'shell' in input
+      ? shellApprovalPayloadSchema.safeParse(input.shell).data
+      : undefined;
+  return shell === undefined ? approval : { ...approval, shell };
+};
 
 const approvalChunks = (
   event: Extract<PresentationEvent, { readonly type: 'interrupt.recorded' }>,

@@ -12,10 +12,18 @@
  * path count (F9).
  */
 
-import { testChatId } from '#services/agent-ids.fixture.js';
+import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
+import { testProjectId } from '#services/revision-ids.fixture.js';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createIsomorphicGitRevisionPort, lfsObjectPath, lfsPointerFor, RevisionPortError } from '@taucad/revisions';
+import {
+  createIsomorphicGitRevisionPort,
+  lfsObjectPath,
+  lfsPointerFor,
+  revisionBranchName,
+  RevisionPortError,
+} from '@taucad/revisions';
 import type { PublishDraft, Remote, RevisionPort, RevisionStatusProjection } from '@taucad/revisions';
 import { ImmutableRevisionTree, revisionId } from '@taucad/revisions/algorithms';
 import { autoVersionName } from '@taucad/revisions/publish-machine';
@@ -41,6 +49,7 @@ import type {
   WorkerRevisionRequest,
   WorkerRevisionResponse,
 } from '@taucad/revisions-ui/types/revision-worker-protocol';
+import type { RevisionStatusFrame } from '@taucad/revisions-ui/lib/revision-status-frame';
 import type { TurnPlacementAdapter } from '@taucad/revisions/turn-placement';
 import type * as RevisionEffects from '@taucad/revisions/revision-effects';
 import { createFileSystemBridgeProxy } from '@taucad/fs-bridge';
@@ -50,7 +59,6 @@ import { mayCreateChat } from '#runtime/project-runtime.helpers.js';
 import type { ReportingConsent } from '@taucad/telemetry/client';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 
 /* The options each root hands the shared revisions actor, so a test can raise what a fetch reports. */
@@ -75,7 +83,7 @@ type Harness = {
   readonly announce: (projectId: string, paths: readonly string[]) => void;
   /** A content change under any checkout route, live or linked. */
   readonly announceAt: (root: string, paths: readonly string[]) => void;
-  readonly open: (projectId: string) => Promise<Client>;
+  readonly open: (projectId: ProjectId) => Promise<Client>;
   readonly root: (projectId: string) => Promise<WorkerProjectRevisions>;
   readonly dispose: () => void;
 };
@@ -107,9 +115,9 @@ const settle = async (turns = 12): Promise<void> => {
 
 /** A turn key for a first attempt: the agent host's own shape. */
 const turnKey = (index: number) => ({
-  chatId: `chat-${index}`,
-  turnId: `turn-${index}`,
-  runId: `run-${index}`,
+  chatId: testChatId(`chat-${index}`),
+  turnId: testTurnId(`turn-${index}`),
+  runId: testRunId(`run-${index}`),
   attempt: 1,
 });
 
@@ -139,7 +147,11 @@ const finish = async (
 };
 
 /* A project Tau Cloud can name: a cloud call names a project id, never a bare route key (route-key cloud identity). */
-const cloudAlpha = 'proj_AlphaCloudProject0000';
+const cloudAlpha = testProjectId('proj_AlphaCloudProject0000');
+
+/* The projects most suites open; a root opens only for a project id (ID3). */
+const alphaKey = testProjectId('alpha');
+const betaKey = testProjectId('beta');
 
 const harness = (
   projectIds: readonly string[],
@@ -311,7 +323,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   it('should refuse release when the pending queue cannot be written and keep the root active', async () => {
     let refuseQueue = true;
     const fixture = harness(
-      ['alpha'],
+      [alphaKey],
       (port) => ({
         ...port,
         listRemotes: async () => [{ name: 'tau', url: 'https://remote.test/project.git', kind: 'tau' }],
@@ -340,16 +352,16 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         }),
       },
     );
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.ts', 'first');
-    await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     try {
       await expect(root.release()).rejects.toThrow('Pending queue storage is full.');
       expect(root.inspect().status).toBe('active');
       const before = root.status().headRevisionId;
       await project.writeFile('main.ts', 'after refused close');
-      fixture.announce('alpha', ['main.ts']);
+      fixture.announce(alphaKey, ['main.ts']);
       root.send({ command: 'saveRevision' });
       await vi.waitFor(() => {
         expect(root.status().headRevisionId).not.toBe(before);
@@ -366,11 +378,11 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   });
 
   it('does not notify revision readers for a Workbench record write', async () => {
-    const fixture = harness(['alpha'], (port) => port, { observeFileEvents: true });
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey], (port) => port, { observeFileEvents: true });
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.ts', 'first');
-    await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const checkoutId = root.status().checkoutId!;
     const changes: string[][] = [];
     root.subscribeEvents((event) => {
@@ -395,17 +407,17 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   it('should tell the host each status a root publishes, from its first, under its own project', async () => {
     const observed: Array<Readonly<{ projectId: string; status: RevisionStatusProjection }>> = [];
-    const fixture = harness(['alpha'], (port) => port, {
+    const fixture = harness([alphaKey], (port) => port, {
       observeStatus: (projectId, status) => {
         observed.push({ projectId, status });
       },
     });
-    const client = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const client = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     await client.settle();
 
     expect(observed.length).toBeGreaterThan(0);
-    expect(observed.every(({ projectId }) => projectId === 'alpha')).toBe(true);
+    expect(observed.every(({ projectId }) => projectId === alphaKey)).toBe(true);
     const published = client.frames.flatMap((frame) => (frame.type === 'status' ? [frame.status] : []));
     /* The projection as it stood when the root attached, then every status the page was sent. */
     expect(published.length).toBeGreaterThan(0);
@@ -417,7 +429,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   it('should tell the host the open marks the page measured, under its own project (STO-25 E0)', async () => {
     const shown: Array<readonly [string, string, number]> = [];
-    const fixture = harness(['alpha'], (port) => port, {
+    const fixture = harness([alphaKey], (port) => port, {
       firstViewShown: (projectId, durationMilliseconds) => {
         shown.push(['first_view', projectId, durationMilliseconds]);
       },
@@ -425,7 +437,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         shown.push(['model_rendered', projectId, durationMilliseconds]);
       },
     });
-    const client = await fixture.open('alpha');
+    const client = await fixture.open(alphaKey);
     await client.settle();
     expect(shown).toEqual([]);
     client.send({ command: 'firstViewShown', durationMilliseconds: 2400 });
@@ -433,24 +445,24 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     client.send({ command: 'modelRendered', durationMilliseconds: 6100 });
     await client.settle();
     expect(shown).toEqual([
-      ['first_view', 'alpha', 2400],
-      ['model_rendered', 'alpha', 6100],
+      ['first_view', alphaKey, 2400],
+      ['model_rendered', alphaKey, 6100],
     ]);
   });
 
   it('should start one root per opened project and stop its actor when the last port closes', async () => {
-    const fixture = harness(['alpha', 'beta']);
-    const alpha = await fixture.open('alpha');
-    const beta = await fixture.open('beta');
-    const alphaRoot = await fixture.root('alpha');
-    const betaRoot = await fixture.root('beta');
+    const fixture = harness([alphaKey, betaKey]);
+    const alpha = await fixture.open(alphaKey);
+    const beta = await fixture.open(betaKey);
+    const alphaRoot = await fixture.root(alphaKey);
+    const betaRoot = await fixture.root(betaKey);
 
-    expect([...fixture.registry.openProjectIds()].sort()).toEqual(['alpha', 'beta']);
+    expect([...fixture.registry.openProjectIds()].sort()).toEqual([alphaKey, betaKey]);
     expect(alphaRoot.inspect().status).toBe('active');
 
     /* A second page on the same project holds the root open: the last port is
      * what stops it, not the first. */
-    const second = await fixture.open('alpha');
+    const second = await fixture.open(alphaKey);
     alpha.send({ command: 'close' });
     await settle();
 
@@ -473,7 +485,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     // Closing waits for the operation log's last append, so the registry lets go after the root stops.
     await vi.waitFor(
       () => {
-        expect(fixture.registry.openProjectIds()).toEqual(['beta']);
+        expect(fixture.registry.openProjectIds()).toEqual([betaKey]);
       },
       { timeout: 10_000 },
     );
@@ -497,7 +509,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     /* The close's first read is held, so the second port lands mid-release every time. */
     let hold: Promise<void> | undefined;
     let held = 0;
-    const fixture = harness(['alpha'], (port) => ({
+    const fixture = harness([alphaKey], (port) => ({
       ...port,
       listCheckouts: async () => {
         if (hold !== undefined) {
@@ -507,8 +519,8 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         return port.listCheckouts!();
       },
     }));
-    const first = await fixture.open('alpha');
-    const released = await fixture.root('alpha');
+    const first = await fixture.open(alphaKey);
+    const released = await fixture.root(alphaKey);
     const gate = Promise.withResolvers<void>();
     hold = gate.promise;
     first.send({ command: 'close', id: 1 });
@@ -516,7 +528,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       expect(held).toBeGreaterThan(0);
     });
 
-    const second = await fixture.open('alpha');
+    const second = await fixture.open(alphaKey);
     hold = undefined;
     gate.resolve();
     await vi.waitFor(() => {
@@ -528,31 +540,31 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     await vi.waitFor(() => {
       expect(second.frames.some((frame) => frame.type === 'status')).toBe(true);
     });
-    const reopened = await fixture.root('alpha');
+    const reopened = await fixture.root(alphaKey);
     expect(reopened).not.toBe(released);
     expect(reopened.inspect().status).toBe('active');
   }, 20_000);
 
   it('should serve the projection to a port the moment it connects', async () => {
-    const fixture = harness(['alpha']);
-    const alpha = await fixture.open('alpha');
+    const fixture = harness([alphaKey]);
+    const alpha = await fixture.open(alphaKey);
 
     const statuses = alpha.frames.filter((frame) => frame.type === 'status');
     expect(statuses.length).toBeGreaterThan(0);
-    expect(statuses[0]).toMatchObject({ type: 'status', status: { projectId: 'alpha', follow: 'chat' } });
+    expect(statuses[0]).toMatchObject({ type: 'status', status: { projectId: alphaKey, follow: 'chat' } });
   });
 
   it('should publish a projection frame only when the projection itself moves', async () => {
-    const fixture = harness(['alpha']);
-    const alpha = await fixture.open('alpha');
+    const fixture = harness([alphaKey]);
+    const alpha = await fixture.open(alphaKey);
     const before = alpha.frames.filter((frame) => frame.type === 'status').length;
 
     /* Two announcements of the same content change: the tree transitions, but
      * the projection's own fields do not, so the page is told once at most. */
-    fixture.announce('alpha', ['main.scad']);
+    fixture.announce(alphaKey, ['main.scad']);
     await settle();
     const afterFirst = alpha.frames.filter((frame) => frame.type === 'status').length;
-    fixture.announce('alpha', ['main.scad']);
+    fixture.announce(alphaKey, ['main.scad']);
     await settle();
     const afterSecond = alpha.frames.filter((frame) => frame.type === 'status').length;
 
@@ -568,9 +580,9 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    * its chats; before any session no refusal is evidenced.
    */
   it('should answer the page’s pull with whether the placement session can pull the chat', async () => {
-    const fixture = harness(['alpha']);
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const fixture = harness([alphaKey]);
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
 
     await expect(root.pullRemote(testChatId('chat-1'))).resolves.toBe(true);
 
@@ -596,15 +608,15 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    */
   it('should not answer a pull pulls: false before the page has said which device it is', async () => {
     const remote = { name: 'origin', url: 'https://git.example.test/alpha.git', kind: 'git', fetchOnly: true } as const;
-    const fixture = harness(['alpha'], (port) => ({
+    const fixture = harness([alphaKey], (port) => ({
       ...port,
       listRemotes: async () => [remote],
       fetch: async () => {
         throw new Error('offline');
       },
     }));
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     await vi.waitFor(() => {
       expect(root.status().remote).toMatchObject({ kind: 'git' });
     });
@@ -617,34 +629,34 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   });
 
   it('should place two chats on one checkout with no branch created (AC9)', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
 
     const first = await place(session, turnKey(1));
     const second = await place(session, turnKey(2));
 
     expect(first.checkoutId).toBe(second.checkoutId);
-    expect(first.root).toBe('/projects/alpha');
+    expect(first.root).toBe(`/projects/${alphaKey}`);
 
     const branches = await project.readdir('.git/refs/heads');
     expect(branches).toEqual(['main']);
 
     const leases = await project.readdir('.tau/runs');
-    expect([...leases].sort()).toEqual(['run-1.json', 'run-2.json']);
+    expect([...leases].sort()).toEqual([`${testRunId('run-1')}.json`, `${testRunId('run-2')}.json`]);
   });
 
   it('should answer a session change once the root has taken it, and pull the remote again (audit R6)', async () => {
     const listRemoteReferences = vi.fn(async () => []);
-    const fixture = harness(['alpha'], (port) => ({
+    const fixture = harness([alphaKey], (port) => ({
       ...port,
       listRemotes: async () => [{ name: 'tau', url: 'https://remote.test/project.git', kind: 'tau' }],
       listRemoteRefs: listRemoteReferences,
     }));
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
     await vi.waitFor(() => {
       expect(listRemoteReferences).toHaveBeenCalled();
     });
@@ -665,7 +677,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   it('should push a version rename by itself, with no revision after it (B6, R9)', async () => {
     const offers: string[][] = [];
-    const fixture = harness(['alpha'], (port) => ({
+    const fixture = harness([alphaKey], (port) => ({
       ...port,
       listRemotes: async () => [{ name: 'tau', url: 'https://remote.test/project.git', kind: 'tau' }],
       listRemoteRefs: async () => [],
@@ -682,10 +694,10 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         };
       },
     }));
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.ts', 'first');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     root.send({ command: 'saveRevision' });
     await vi.waitFor(() => {
       expect(alpha.frames.findLast((frame) => frame.type === 'status')?.status.headRevisionId).toBeDefined();
@@ -719,7 +731,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   ] as const)('should leave a %s remote %s in safe mode', async (remoteName, _outcome, reaches) => {
     const reached: string[] = [];
     const fixture = harness(
-      ['alpha'],
+      [alphaKey],
       (port) => ({
         ...port,
         listRemotes: async () => [
@@ -747,10 +759,10 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       }),
       { safeMode: true },
     );
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.ts', 'first');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     root.send({ command: 'saveRevision' });
     const sync = () => alpha.frames.findLast((frame) => frame.type === 'status')?.status.sync;
     if (reaches) {
@@ -776,13 +788,13 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   });
 
   it('should give a branch its own checkout, route and files (AC22)', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
     /* A recorded revision first: a branch of an unborn line has no tree to
      * materialize, which is the port's own refusal, not this seam's. */
-    const root = await fixture.root('alpha');
+    const root = await fixture.root(alphaKey);
     alpha.send({ command: 'saveRevision', id: 1 });
     await vi.waitFor(
       () => {
@@ -809,12 +821,12 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     );
 
     const status = root.status();
-    const created = status.branches.find((row) => row.name === 'bracket-fillet');
+    const created = status.branches.find((row) => row.name === revisionBranchName('bracket-fillet'));
     expect(created).toBeDefined();
     /* Under the working copy's key (OQ6), over the tree its registry records under the project's area. */
-    expect(created?.checkoutRoot).toBe(`/checkouts/alpha/${created?.checkoutId ?? ''}`);
+    expect(created?.checkoutRoot).toBe(`/checkouts/${alphaKey}/${created?.checkoutId ?? ''}`);
     expect(created?.checkoutTree).toMatch(
-      new RegExp(`^\\.tau/checkouts/alpha/${created?.checkoutId ?? ''}-[\\da-f]+$`, 'u'),
+      new RegExp(`^\\.tau/checkouts/${alphaKey}/${created?.checkoutId ?? ''}-[\\da-f]+$`, 'u'),
     );
 
     /* The route is real on both sides of it: the checkout reads its own copy of
@@ -829,20 +841,20 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    * project (W7 review R1), and a fresh project has no revision: the branch has
    * to start from the files as they stand, not be refused for lacking a base. */
   it('should give a branch its own checkout on a project that has no revision yet', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
 
     alpha.send({ command: 'createBranch', name: 'isolated-run' });
-    const root = await fixture.root('alpha');
+    const root = await fixture.root(alphaKey);
     for (let attempt = 0; attempt < 40 && root.status().branches.length < 2; attempt += 1) {
       // oxlint-disable-next-line no-await-in-loop -- polling the registry's own answer.
       await alpha.settle();
     }
 
     expect(alpha.frames.filter((frame) => frame.type === 'error')).toEqual([]);
-    const created = root.status().branches.find((row) => row.name === 'isolated-run');
+    const created = root.status().branches.find((row) => row.name === revisionBranchName('isolated-run'));
     expect(created?.checkoutId).toBeDefined();
     const checkout = fixture.service.createRootedFileSystem(created?.checkoutRoot ?? '');
     expect(await checkout.readFile('main.scad', 'utf8')).toBe('cube(10);');
@@ -852,17 +864,17 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    * what the person sees, so the edits on screen are recorded first and the
    * branch carries them — not the head they were made on top of. */
   it('should carry unrecorded edits into a branch made from a checkout that has a head', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
     alpha.send({ command: 'saveRevision' });
     await alpha.settle();
-    const root = await fixture.root('alpha');
+    const root = await fixture.root(alphaKey);
     const recorded = root.status().headRevisionId;
 
     await project.writeFile('main.scad', 'cube(20);');
-    fixture.announce('alpha', ['main.scad']);
+    fixture.announce(alphaKey, ['main.scad']);
     await alpha.settle();
 
     alpha.send({ command: 'createBranch', name: 'isolated-run' });
@@ -871,7 +883,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       await alpha.settle();
     }
 
-    const created = root.status().branches.find((row) => row.name === 'isolated-run');
+    const created = root.status().branches.find((row) => row.name === revisionBranchName('isolated-run'));
     const checkout = fixture.service.createRootedFileSystem(created?.checkoutRoot ?? '');
     expect(await checkout.readFile('main.scad', 'utf8')).toBe('cube(20);');
     /* The live checkout moved too: the edits are in a revision on it now. */
@@ -882,17 +894,17 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    * working. The branch's ref write is held while the clock runs well past the deleted bound. */
   it('should answer a createBranch that outlasts the old bound, never refusing it on the clock', async () => {
     const gate = { held: undefined as PromiseWithResolvers<void> | undefined };
-    const fixture = harness(['alpha'], (port) => ({
+    const fixture = harness([alphaKey], (port) => ({
       ...port,
       updateRef: async (input) => {
         await gate.held?.promise;
         return port.updateRef(input);
       },
     }));
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     try {
       gate.held = Promise.withResolvers<void>();
@@ -918,13 +930,13 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   });
 
   it('should answer a createBranch with the checkout it made once the branch exists', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
 
     alpha.send({ command: 'createBranch', name: 'isolated-run', id: 91 });
-    const root = await fixture.root('alpha');
+    const root = await fixture.root(alphaKey);
     for (
       let attempt = 0;
       attempt < 40 && !alpha.frames.some((frame) => 'id' in frame && frame.id === 91);
@@ -934,7 +946,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       await alpha.settle();
     }
 
-    const created = root.status().branches.find((row) => row.name === 'isolated-run');
+    const created = root.status().branches.find((row) => row.name === revisionBranchName('isolated-run'));
     expect(alpha.frames.find((frame) => 'id' in frame && frame.id === 91)).toEqual({
       type: 'result',
       id: 91,
@@ -948,11 +960,11 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   });
 
   it('should answer a refused createBranch with its code', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     alpha.send({ command: 'saveRevision', id: 90 });
     for (
       let attempt = 0;
@@ -997,9 +1009,9 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    * at once with `REVISIONS_BUSY`, under its own request id (RM-R11, RM-S5).
    */
   it('should refuse a createBranch that arrives while another runs, at once and by its own id', async () => {
-    const fixture = harness(['alpha']);
-    await fixture.service.createRootedFileSystem('/projects/alpha').writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
+    const fixture = harness([alphaKey]);
+    await fixture.service.createRootedFileSystem(`/projects/${alphaKey}`).writeFile('main.scad', 'cube(10);');
+    const alpha = await fixture.open(alphaKey);
 
     alpha.send({ command: 'createBranch', name: 'main' });
     alpha.send({ command: 'createBranch', name: 'isolated-run', id: 93 });
@@ -1018,7 +1030,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
        capture behind it is. */
     let hold: Promise<void> | undefined;
     let held = 0;
-    const fixture = harness(['alpha'], (port) => ({
+    const fixture = harness([alphaKey], (port) => ({
       ...port,
       listCheckouts: async () => {
         if (hold !== undefined) {
@@ -1028,9 +1040,9 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         return port.listCheckouts!();
       },
     }));
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
     alpha.send({ command: 'saveRevision' });
     await alpha.settle();
 
@@ -1063,13 +1075,13 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   ] as const)(
     'should publish a checkout’s large-object placeholders and retry their fill on $word',
     async ({ word, id }) => {
-      const fixture = harness(['alpha']);
-      const project = fixture.service.createRootedFileSystem('/projects/alpha');
+      const fixture = harness([alphaKey]);
+      const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
       const part = 'solid part\n';
       await project.writeFile('main.scad', 'import("models/part.step");');
       await project.writeFile('models/part.step', part);
-      const first = await fixture.open('alpha');
-      const root = await fixture.root('alpha');
+      const first = await fixture.open(alphaKey);
+      const root = await fixture.root(alphaKey);
       const session = await root.placementSession();
       await place(session, turnKey(1));
       await project.writeFile('main.scad', 'import("models/part.step"); // v2');
@@ -1089,11 +1101,11 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       await project.writeFile('models/part.step', bytes);
       await project.unlink(objectFile);
 
-      const second = await fixture.open('alpha');
+      const second = await fixture.open(alphaKey);
       /* Slice (a): the worker's own wiring, so the authority reads a pending entry through the revisions. */
       fixture.service.setPendingObjectSource(createPendingObjectSource(fixture.registry.roots));
       /* The first capture of the session picks the placeholder up; with no remote, the transfer fails. */
-      fixture.announce('alpha', ['main.scad']);
+      fixture.announce(alphaKey, ['main.scad']);
       await vi.waitFor(
         () => {
           const status = second.frames.findLast((frame) => frame.type === 'status');
@@ -1133,12 +1145,12 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         });
       });
       /* Slice (a): the disk keeps the pointer, and the authority's read never answers it: with no way to fetch the object it refuses. */
-      const raw = fixture.service.createRootedFileSystem('/projects/alpha', undefined, { placeholders: 'raw' });
+      const raw = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`, undefined, { placeholders: 'raw' });
       expect(await raw.readFile('models/part.step')).toStrictEqual(bytes);
       await expect(project.readFile('models/part.step')).rejects.toMatchObject({ code: 'PENDING' });
       await project.unlink('models/copy.step');
       /* A placeholder is the object it stands for: a diff against the checkout neither fetches it nor lists it changed. */
-      const reopened = await fixture.root('alpha');
+      const reopened = await fixture.root(alphaKey);
       const pendingDiff = await reopened.diff(head!, undefined, { against: 'checkout' });
       expect(pendingDiff.map(({ path }) => path)).not.toContain('models/part.step');
 
@@ -1172,13 +1184,13 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   );
 
   it('should restore a recorded revision through the port commands', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
 
     /* One settled turn, so the checkout has a head to come back to. */
-    const root = await fixture.root('alpha');
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -1231,11 +1243,11 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    * the root leaves the projection once the apply settles.
    */
   it('should publish the checkout root as applying while a restore writes it, then clear it', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -1262,7 +1274,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       .filter((frame) => frame.type === 'status')
       .slice(statusesBefore)
       .map((frame) => frame.status.applyingRoots);
-    expect(applying).toContainEqual(['/projects/alpha']);
+    expect(applying).toContainEqual([`/projects/${alphaKey}`]);
     expect(applying.at(-1)).toBeUndefined();
     expect(root.status().applyingRoots).toBeUndefined();
     expect(await project.readFile('main.scad', 'utf8')).toBe('cube(20);');
@@ -1284,7 +1296,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    */
   it('should publish entryReady between treeReady and the end of a restore once its entry closure has landed', async () => {
     let gate: (() => Promise<void>) | undefined;
-    const fixture = harness(['alpha'], (port) => port, {
+    const fixture = harness([alphaKey], (port) => port, {
       observeFileEvents: true,
       /* The write of the files outside the closure waits until the test has seen the reading. */
       wrapFileSystem: (filesystem) => ({
@@ -1306,7 +1318,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
             }),
       }),
     });
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile(
       'tau.json',
       serializeProjectManifest({
@@ -1319,8 +1331,8 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     );
     await project.writeFile('main.scad', 'cube(10);');
     await project.writeFile('lib/a.scad', 'a();');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -1339,7 +1351,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
      * (Rule 33), never answering the old ones (I7).
      */
     const atEntryReady: Record<string, string> = {};
-    const disk = fixture.service.createRootedFileSystem('/projects/alpha', undefined, { placeholders: 'raw' });
+    const disk = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`, undefined, { placeholders: 'raw' });
     let heldRead: Promise<string> | undefined;
     gate = async () => {
       await vi.waitFor(
@@ -1375,7 +1387,9 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const from = readiness.indexOf('treeReady');
     expect(readiness.slice(from)).toEqual(['treeReady', 'entryReady', 'materialized', 'filled']);
     /* Reached while the write still held the tree, not at its end. */
-    expect(statuses.find((status) => status.readiness === 'entryReady')?.applyingRoots).toEqual(['/projects/alpha']);
+    expect(statuses.find((status) => status.readiness === 'entryReady')?.applyingRoots).toEqual([
+      `/projects/${alphaKey}`,
+    ]);
     expect(atEntryReady).toEqual({ 'main.scad': 'cube(20);', 'lib/a.scad': 'b();' });
     await expect(heldRead).resolves.toBe('a();');
     expect(await project.readFile('main.scad', 'utf8')).toBe('cube(20);');
@@ -1389,7 +1403,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    */
   it('should name a watched path landed only once the tree write has landed it', async () => {
     let gate: (() => Promise<void>) | undefined;
-    const fixture = harness(['alpha'], (port) => port, {
+    const fixture = harness([alphaKey], (port) => port, {
       observeFileEvents: true,
       wrapFileSystem: (filesystem) => ({
         ...filesystem,
@@ -1410,7 +1424,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
             }),
       }),
     });
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile(
       'tau.json',
       serializeProjectManifest({
@@ -1424,8 +1438,8 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     await project.writeFile('main.scad', 'cube(10);');
     await project.writeFile('lib/a.scad', 'a();');
     await project.writeFile('lib/keep.scad', 'keep();');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -1482,7 +1496,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   /* STO-25, I7: a failed tree write's tree is not the tree, so nothing it landed stays named. */
   it('should stop naming what a failed tree write landed, and name none of its rollback', async () => {
     let failNext = false;
-    const fixture = harness(['alpha'], (port) => port, {
+    const fixture = harness([alphaKey], (port) => port, {
       observeFileEvents: true,
       wrapFileSystem: (filesystem) => ({
         ...filesystem,
@@ -1502,7 +1516,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
             }),
       }),
     });
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile(
       'tau.json',
       serializeProjectManifest({
@@ -1515,8 +1529,8 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     );
     await project.writeFile('main.scad', 'cube(10);');
     await project.writeFile('lib/a.scad', 'a();');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -1589,7 +1603,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   it('should name the tau.json a tree write landed with its closure, never a failed write’s', async () => {
     let failNext = false;
     let gate: (() => Promise<void>) | undefined;
-    const fixture = harness(['alpha'], (port) => port, {
+    const fixture = harness([alphaKey], (port) => port, {
       observeFileEvents: true,
       wrapFileSystem: (filesystem) => ({
         ...filesystem,
@@ -1621,12 +1635,12 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       });
     const landedManifest = manifestOf('Alpha');
     const digest = createHash('sha256').update(landedManifest).digest('hex');
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('tau.json', landedManifest);
     await project.writeFile('main.scad', 'cube(10);');
     await project.writeFile('lib/a.scad', 'a();');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -1637,7 +1651,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     await project.writeFile('tau.json', manifestOf('Placeholder'));
     await project.writeFile('lib/a.scad', 'b();');
     await settle(10);
-    const latest = (): RevisionStatusProjection | undefined =>
+    const latest = (): RevisionStatusFrame | undefined =>
       alpha.frames.findLast((frame) => frame.type === 'status')?.status;
     /* The turn's finish applied `Alpha`'s tau.json into the checkout's own tree: an apply names no manifest. */
     expect(alpha.frames.some((frame) => frame.type === 'status' && frame.status.entryManifest !== undefined)).toBe(
@@ -1646,7 +1660,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
     /* A failed write landed its closure, then failed: its manifest is never named once it has. */
     failNext = true;
-    let atEntryReady: RevisionStatusProjection | undefined;
+    let atEntryReady: RevisionStatusFrame | undefined;
     gate = async () => {
       await vi.waitFor(
         () => {
@@ -1709,7 +1723,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         await held();
       }
     };
-    const fixture = harness(['alpha'], (port) => port, {
+    const fixture = harness([alphaKey], (port) => port, {
       observeFileEvents: true,
       wrapFileSystem: (filesystem) => {
         const wrapped: Record<string, unknown> = { ...filesystem };
@@ -1745,12 +1759,12 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       tags: [],
       assets: { main: { entryPath: 'main.scad' } },
     });
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('tau.json', manifest);
     await project.writeFile('main.scad', 'cube(10);');
     await project.writeFile('lib/a.scad', 'a();');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -1760,10 +1774,10 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     await project.writeFile('tau.json', '{}');
     await project.writeFile('lib/a.scad', 'b();');
     await settle(10);
-    const latest = (): RevisionStatusProjection | undefined =>
+    const latest = (): RevisionStatusFrame | undefined =>
       alpha.frames.findLast((frame) => frame.type === 'status')?.status;
 
-    let inWindow: RevisionStatusProjection | undefined;
+    let inWindow: RevisionStatusFrame | undefined;
     window = async () => {
       /* Told at the failure itself, not by whatever publishes next. */
       await settle(10);
@@ -1788,7 +1802,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   /* D10, I7: an aborted restore's tree is never read as written, and its rollback, which writes the checkout whole again, is. */
   it('should reach materialized after an aborted restore rolls the checkout back', async () => {
     let failNext = false;
-    const fixture = harness(['alpha'], (port) => port, {
+    const fixture = harness([alphaKey], (port) => port, {
       observeFileEvents: true,
       wrapFileSystem: (filesystem) => ({
         ...filesystem,
@@ -1808,11 +1822,11 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
             }),
       }),
     });
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
     await project.writeFile('lib/a.scad', 'a();');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -1850,15 +1864,15 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    * checkout as one change naming every path it wrote.
    */
   it("should raise one change for a restore's writes, naming every path, once the apply settles", async () => {
-    const fixture = harness(['alpha'], (port) => port, { observeFileEvents: true });
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey], (port) => port, { observeFileEvents: true });
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     const paths = ['a.scad', 'b.scad', 'main.scad'];
     for (const path of paths) {
       // oxlint-disable-next-line no-await-in-loop -- fixture files, written in order.
       await project.writeFile(path, 'cube(10);');
     }
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     for (const path of paths) {
@@ -1901,11 +1915,11 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   /* The worker's own timing line: one `console.info` per apply, naming its spans and never a path. */
   it('should log one worker timing line when a restore finishes writing the checkout', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -1945,10 +1959,10 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    * the line. Now the request settles on the loss and the toast says so.
    */
   it('should answer a save that lost its compare-and-swap at once, with a toast (D3)', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
     const answered = async (id: number): Promise<WorkerRevisionResponse | undefined> => {
       for (let attempt = 0; attempt < 60; attempt += 1) {
         // oxlint-disable-next-line no-await-in-loop -- polling the port's own answer.
@@ -1965,16 +1979,16 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     alpha.send({ command: 'saveRevision', id: 1, trigger: 'save' });
     await answered(1);
     await project.writeFile('main.scad', 'cube(20);');
-    fixture.announce('alpha', ['main.scad']);
+    fixture.announce(alphaKey, ['main.scad']);
     alpha.send({ command: 'saveRevision', id: 2, trigger: 'save' });
     await answered(2);
-    const root = await fixture.root('alpha');
+    const root = await fixture.root(alphaKey);
     const [second, first] = await root.log();
     expect(first).toBeDefined();
 
     /* Another writer on the same store moves the line. */
     const other = createIsomorphicGitRevisionPort({
-      filesystem: fixture.service.createRootedFileSystem('/projects/alpha', undefined, { placeholders: 'raw' }),
+      filesystem: fixture.service.createRootedFileSystem(`/projects/${alphaKey}`, undefined, { placeholders: 'raw' }),
     });
     await other.updateRef({
       name: 'main',
@@ -1982,7 +1996,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       head: revisionId(first!.revisionId),
     });
     await project.writeFile('main.scad', 'cube(30);');
-    fixture.announce('alpha', ['main.scad']);
+    fixture.announce(alphaKey, ['main.scad']);
     alpha.send({ command: 'saveRevision', id: 3, trigger: 'save' });
 
     /* The cut lost its compare-and-swap: the answer says the bytes stayed unrecorded (A7e). */
@@ -2008,7 +2022,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       head: revisionId(elsewhere.revisionId),
     });
     await project.writeFile('main.scad', 'cube(40);');
-    fixture.announce('alpha', ['main.scad']);
+    fixture.announce(alphaKey, ['main.scad']);
     const toastsBefore = alpha.frames.filter((frame) => frame.type === 'toast').length;
     alpha.send({ command: 'saveRevision', id: 4, trigger: 'hidden' });
 
@@ -2022,17 +2036,17 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   /* W7: S38's second half — the comparison whose right-hand side is the working
    * copy rather than another revision. */
   it('should answer an editor conflict with the line it was recorded on (D14)', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
     alpha.send({ command: 'setDeviceId', deviceId: 'tab:one' });
     alpha.send({ command: 'saveRevision', id: 1, trigger: 'save' });
     await vi.waitFor(() => {
       expect(alpha.frames.some((frame) => 'id' in frame && frame.id === 1)).toBe(true);
     });
     await project.writeFile('main.scad', 'cube(30);');
-    fixture.announce('alpha', ['main.scad']);
+    fixture.announce(alphaKey, ['main.scad']);
     alpha.send({ command: 'saveRevision', id: 2, trigger: 'save' });
     await vi.waitFor(() => {
       expect(alpha.frames.some((frame) => 'id' in frame && frame.id === 2)).toBe(true);
@@ -2056,7 +2070,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     );
     /* Nothing reaches the files; the card is the one surface. */
     expect(await project.readFile('main.scad', 'utf8')).toBe('cube(30);');
-    const root = await fixture.root('alpha');
+    const root = await fixture.root(alphaKey);
     await vi.waitFor(() => {
       expect(root.status().conflicts.map((conflict) => conflict.branch)).toEqual([line]);
     });
@@ -2065,18 +2079,18 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   /* S11: a one-file comparison reads that file's objects, never two whole trees. */
   it('should read only the compared path from the store when comparing revisions (S11)', async () => {
     const asked: Array<readonly string[] | undefined> = [];
-    const fixture = harness(['alpha'], (port) => ({
+    const fixture = harness([alphaKey], (port) => ({
       ...port,
       readTree: async (id, options) => {
         asked.push(options?.paths);
         return port.readTree(id, options);
       },
     }));
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
     await project.writeFile('other.scad', 'sphere(1);');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -2099,18 +2113,30 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     expect(await root.compare(head!, 'main.scad', { against: 'checkout' })).toMatchObject({ change: 'unchanged' });
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.every((paths) => paths?.length === 1 && paths[0] === 'main.scad')).toBe(true);
+
+    /* A read naming a value that is not a revision id is refused as the host refuses it (ID3), before the store. */
+    asked.length = 0;
+    const refused = { code: 'INVALID_REVISION_REQUEST' };
+    await expect(root.compare('-not a revision', 'main.scad')).rejects.toMatchObject(refused);
+    await expect(root.compare(head!, 'main.scad', { from: 'a b' })).rejects.toMatchObject(refused);
+    await expect(root.diff('-not a revision')).rejects.toMatchObject(refused);
+    await expect(root.diff(head!, '')).rejects.toMatchObject(refused);
+    await expect(root.divergence(head!, 'a/b')).rejects.toMatchObject(refused);
+    await expect(root.divergence('-x', head!)).rejects.toMatchObject(refused);
+    await expect(root.tag({ name: 'v1', revisionId: '-not a revision' })).rejects.toMatchObject(refused);
+    expect(asked).toEqual([]);
   });
 
   it('should compare a recorded revision against the files as they are now (S38)', async () => {
     let unavailableHead: string | undefined;
-    const fixture = harness(['alpha'], (port) => ({
+    const fixture = harness([alphaKey], (port) => ({
       ...port,
       readTree: async (id) => (id === unavailableHead ? undefined : port.readTree(id)),
     }));
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -2201,11 +2227,11 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    * no revision at all (AC9).
    */
   it('should record nothing from a running turn when the tab goes hidden', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await place(session, turnKey(1));
 
@@ -2236,25 +2262,25 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    * revision write outlasts the old 5 s bound is answered when it is recorded, not when a clock gives up on it. */
   it('should answer a close save only once its revision is recorded, however long the write takes', async () => {
     const gate = { held: undefined as PromiseWithResolvers<void> | undefined };
-    const fixture = harness(['alpha'], (port) => ({
+    const fixture = harness([alphaKey], (port) => ({
       ...port,
       writeRevision: async (input) => {
         await gate.held?.promise;
         return port.writeRevision(input);
       },
     }));
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
     await settle(20);
-    const root = await fixture.root('alpha');
+    const root = await fixture.root(alphaKey);
     const beforeRows = await root.log();
     const before = beforeRows.length;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     try {
       gate.held = Promise.withResolvers<void>();
       await project.writeFile('main.scad', 'cube(20);');
-      fixture.announce('alpha', ['main.scad']);
+      fixture.announce(alphaKey, ['main.scad']);
       alpha.send({ command: 'saveRevision', id: 78, trigger: 'close' });
       await vi.advanceTimersByTimeAsync(60_000);
       await settle(20);
@@ -2278,17 +2304,17 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   });
 
   it('should answer a saveRevision only once its cut has settled (C16)', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
     await settle(20);
-    const root = await fixture.root('alpha');
+    const root = await fixture.root(alphaKey);
     const beforeRows = await root.log();
     const before = beforeRows.length;
 
     await project.writeFile('main.scad', 'cube(20);');
-    fixture.announce('alpha', ['main.scad']);
+    fixture.announce(alphaKey, ['main.scad']);
     alpha.send({ command: 'saveRevision', id: 77, trigger: 'close' });
 
     let answer: WorkerRevisionResponse | undefined;
@@ -2310,10 +2336,10 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   /* A7e (22:19Z): a close over trees that are all unchanged says so, apart from one that recorded or was refused. */
   it('should answer a close cut over unchanged trees as nothing to record', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
     await settle(20);
     alpha.send({ command: 'saveRevision', id: 79, trigger: 'close' });
     await vi.waitFor(() => {
@@ -2332,7 +2358,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   /* A save whose compare-and-swap lost is settled, not left to the deadline: the next open mints the same bytes. */
   it('should answer a saveRevision whose cut lost its compare-and-swap without waiting out the deadline', async () => {
     let conflictNext = false;
-    const fixture = harness(['alpha'], (port) => ({
+    const fixture = harness([alphaKey], (port) => ({
       ...port,
       updateRef: async (input) => {
         if (!conflictNext) {
@@ -2348,13 +2374,13 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         };
       },
     }));
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
     await settle(20);
 
     await project.writeFile('main.scad', 'cube(20);');
-    fixture.announce('alpha', ['main.scad']);
+    fixture.announce(alphaKey, ['main.scad']);
     conflictNext = true;
     alpha.send({ command: 'saveRevision', id: 78, trigger: 'save' });
 
@@ -2370,11 +2396,11 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   });
 
   it('should mint one strictly increasing generation per content-change event (F9, F4)', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const checkoutId = root.status().checkoutId!;
     const generation = (): number => root.inspect().writeGenerations[checkoutId] ?? 0;
     const before = generation();
@@ -2382,10 +2408,10 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     /* Two paths, one event: the checkout takes `Math.max` of the counter across
      * a mint, so a seam that raised one `changed` per *path* would let a write
      * that landed during the mint disappear behind its own cut. */
-    fixture.announce('alpha', ['main.scad', 'part.scad']);
+    fixture.announce(alphaKey, ['main.scad', 'part.scad']);
     await settle();
     const afterFirst = generation();
-    fixture.announce('alpha', ['main.scad']);
+    fixture.announce(alphaKey, ['main.scad']);
     await settle();
 
     expect(afterFirst).toBe(before + 1);
@@ -2393,11 +2419,11 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   });
 
   it('should raise a change against the checkout whose route it landed under (L2-F4)', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const liveId = root.status().checkoutId!;
     const linked = await branchOff(alpha, root, 'side');
     const generation = (checkoutId: string): number => root.inspect().writeGenerations[checkoutId] ?? 0;
@@ -2406,7 +2432,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
     fixture.announceAt(linked.checkoutRoot, ['main.scad']);
     await settle();
-    fixture.announce('alpha', ['main.scad']);
+    fixture.announce(alphaKey, ['main.scad']);
     await settle();
 
     expect(generation(linked.checkoutId)).toBe(linkedBefore + 1);
@@ -2414,13 +2440,13 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
   });
 
   it('should record a dirty linked checkout when the page closes, not only the one it shows (close ruling)', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const linked = await branchOff(alpha, root, 'side');
-    const before = await root.log({ branch: 'side' });
+    const before = await root.log({ branch: revisionBranchName('side') });
     const linkedFiles = fixture.service.createRootedFileSystem(linked.checkoutRoot);
     await linkedFiles.writeFile('main.scad', 'cube(30);');
     fixture.announceAt(linked.checkoutRoot, ['main.scad']);
@@ -2436,7 +2462,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       await settle(4);
     }
 
-    const after = await root.log({ branch: 'side' });
+    const after = await root.log({ branch: revisionBranchName('side') });
     expect(after).toHaveLength(before.length + 1);
     expect(after[0]).toMatchObject({ capture: 'close' });
   });
@@ -2508,7 +2534,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
    * their working copies, each over its own directory; every cloud call either makes names the project.
    */
   it('should open two working copies of one project as two roots and name the project to the cloud (I5, I7)', async () => {
-    const projectId = 'proj_W4WorkerProjectAAAAAA';
+    const projectId = testProjectId('proj_W4WorkerProjectAAAAAA');
     const first = workingCopyIdSchema.parse('wc_W4WorkerFirstAAAAAAAA');
     const second = workingCopyIdSchema.parse('wc_W4WorkerSecondAAAAAAA');
     const requests: Array<{ method: string; url: string }> = [];
@@ -2587,7 +2613,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   /* Project identity W4 (OQ19): the page's hold flag reaches the root, which holds the copy at its first open. */
   it('should hold a copy the page connects as a detected byte copy, and refuse its cloud connect (I13)', async () => {
-    const projectId = 'proj_W4WorkerHeldAAAAAAAAA';
+    const projectId = testProjectId('proj_W4WorkerHeldAAAAAAAAA');
     const key = workingCopyIdSchema.parse('wc_W4WorkerHeldCopyAAAAA');
     const fixture = harness([key]);
     await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', 'cube(1);');
@@ -2626,7 +2652,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   /* Project identity W4 (I13): the GeoSpec candidate transport reaches the cloud too, so a held copy refuses it. */
   it('should refuse a GeoSpec candidate fetch of a copy held after it connected, before any request (I13)', async () => {
-    const projectId = 'proj_W4WorkerCandidateAAAA';
+    const projectId = testProjectId('proj_W4WorkerCandidateAAAA');
     const key = workingCopyIdSchema.parse('wc_W4WorkerCandidateAAAA');
     const registered: string[] = [];
     const candidateCalls = vi.fn();
@@ -2701,7 +2727,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   /* Project identity W9: the status says a copy is held, and the person's Keep in sync over the port ends the hold. */
   it('should say a copy is held in its status and end the hold when the page asks to keep it in sync (OQ1)', async () => {
-    const projectId = 'proj_W9WorkerKeepAAAAAAAAA';
+    const projectId = testProjectId('proj_W9WorkerKeepAAAAAAAAA');
     const key = workingCopyIdSchema.parse('wc_W9WorkerKeepCopyAAAAA');
     const fixture = harness([key]);
     await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', 'cube(1);');
@@ -2730,7 +2756,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   /* W9: another client of the shared folder held the copy after its open here; the refused call says so in the status. */
   it('should say a copy is held once a cloud call is refused because another client held it since (W9)', async () => {
-    const projectId = 'proj_W9WorkerLaterAAAAAAAA';
+    const projectId = testProjectId('proj_W9WorkerLaterAAAAAAAA');
     const key = workingCopyIdSchema.parse('wc_W9WorkerLaterCopyAAAA');
     const fixture = harness([key]);
     await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', 'cube(1);');
@@ -2756,7 +2782,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   /* W9: the page writes the identity the worker answers, so a retried separation converges on one project. */
   it('should answer the project an earlier separation named when the page separates the copy again (W9)', async () => {
-    const projectId = 'proj_W9WorkerSplitAAAAAAAA';
+    const projectId = testProjectId('proj_W9WorkerSplitAAAAAAAA');
     const key = workingCopyIdSchema.parse('wc_W9WorkerSplitCopyAAAA');
     const fixture = harness([key]);
     await fixture.service.createRootedFileSystem(`/projects/${key}`).writeFile('main.scad', 'cube(1);');
@@ -2769,13 +2795,17 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     fixture.registry.connect(channel.port1, { workingCopyId: key, projectId, cloudHeld: { devices: [] } });
     channel.port2.postMessage({ command: 'setActor', actor: { kind: 'user', id: 'usr_page', name: 'Page Person' } });
     await settle();
-    const first = 'proj_W9WorkerFirstAAAAAAAA';
+    const first = testProjectId('proj_W9WorkerFirstAAAAAAAA');
 
     channel.port2.postMessage({ command: 'separateCopy', projectId: first, id: 911 });
     await vi.waitFor(() => {
       expect(frames).toContainEqual({ type: 'result', id: 911, result: { kind: 'separated', projectId: first } });
     });
-    channel.port2.postMessage({ command: 'separateCopy', projectId: 'proj_W9WorkerRetryAAAAAAAA', id: 912 });
+    channel.port2.postMessage({
+      command: 'separateCopy',
+      projectId: testProjectId('proj_W9WorkerRetryAAAAAAAA'),
+      id: 912,
+    });
 
     await vi.waitFor(() => {
       expect(frames).toContainEqual({ type: 'result', id: 912, result: { kind: 'separated', projectId: first } });
@@ -2784,7 +2814,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   /* W9 (OQ6): the page offers Reconnect only while a listing keeps linked-checkout records unavailable. */
   it('should carry the count of unavailable linked-checkout records in the status after a listing (W9)', async () => {
-    const projectId = 'proj_W9WorkerTreesAAAAAAAA';
+    const projectId = testProjectId('proj_W9WorkerTreesAAAAAAAA');
     const key = workingCopyIdSchema.parse('wc_W9WorkerTreesCopyAAAA');
     let unavailable = 2;
     const fixture = harness([key], (port) => ({ ...port, unavailableCheckouts: async () => unavailable }));
@@ -2821,7 +2851,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   /* Project identity W4 (I13): a compare reads trees that may fetch a large object from the cloud, so a held copy refuses it. */
   it('should refuse a compare of a copy held after it connected, before any tree is read (I13)', async () => {
-    const projectId = 'proj_W4WorkerCompareAAAAAA';
+    const projectId = testProjectId('proj_W4WorkerCompareAAAAAA');
     const key = workingCopyIdSchema.parse('wc_W4WorkerCompareAAAAAA');
     const registered: string[] = [];
     const treeReads = vi.fn();
@@ -2917,7 +2947,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       },
     }));
     const alpha = await fixture.open(cloudAlpha);
-    const statuses = (): RevisionStatusProjection[] =>
+    const statuses = (): RevisionStatusFrame[] =>
       alpha.frames.flatMap((frame) => (frame.type === 'status' ? [frame.status] : []));
     expect(statuses().at(-1)).toMatchObject({ remote: { phase: 'none' }, readiness: 'filled' });
     expect(statuses().at(-1)?.headRevisionId).toBeUndefined();
@@ -3003,11 +3033,11 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
   /* W4c: History holds one page, so an older row, a turn's card and ahead/behind are asked of the port by id. */
   it('should answer one older revision by id and how far two heads have gone apart', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await place(session, turnKey(1));
     await project.writeFile('main.scad', 'cube(20);');
@@ -3069,6 +3099,141 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       );
     } finally {
       globalThis.fetch = original;
+    }
+  }, 20_000);
+
+  /* ID3: a command answers nothing, so a revision id that is not one is dropped with a warning, never thrown unheard. */
+  it('should drop a command naming a value that is not a revision id, with a warning', async () => {
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
+    await project.writeFile('main.scad', 'cube(10);');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
+    const session = await root.placementSession();
+    await place(session, turnKey(1));
+    await project.writeFile('main.scad', 'cube(20);');
+    await finish(session, turnKey(1));
+    await turnFinalized(alpha, 'turn-1');
+    await project.writeFile('main.scad', 'cube(30);');
+    const before = await root.log();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    try {
+      alpha.send({ command: 'restore', revisionId: '-x' });
+      alpha.send({ command: 'undoMerge', revisionId: 'a b', before: 'c' });
+      alpha.send({ command: 'finishResolution', revisionId: '' });
+      alpha.send({ command: 'publishProject', revisionId: '../head', apiBaseUrl: 'https://api.test' });
+      await vi.waitFor(() => {
+        expect(warn).toHaveBeenCalledTimes(4);
+      });
+      for (const [index, command] of ['restore', 'undoMerge', 'finishResolution', 'publishProject'].entries()) {
+        expect(warn).toHaveBeenNthCalledWith(
+          index + 1,
+          `[revisions] the ${command} command names no revision id, so it is dropped`,
+        );
+      }
+      await settle(10);
+      expect(await root.log()).toEqual(before);
+      expect(await project.readFile('main.scad', 'utf8')).toBe('cube(30);');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  /* ID3: a checkout id or branch name that is not one is refused to the page, by a command's toast and a request's error. */
+  it('should refuse a command or request naming a value that is not a checkout or branch', async () => {
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
+    await project.writeFile('main.scad', 'cube(10);');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
+    await vi.waitFor(() => {
+      expect(root.status().checkoutId).toBeDefined();
+    });
+    const before = root.status();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    try {
+      alpha.send({ command: 'switch', branch: 'my branch' });
+      alpha.send({ command: 'mergeBranch', branch: 'a..b' });
+      alpha.send({ command: 'renameBranch', branch: 'main~1', name: 'other' });
+      alpha.send({ command: 'discardBranch', branch: 'main', checkoutId: '../outside' });
+      alpha.send({ command: 'pinTo', checkoutId: 'a b' });
+      await vi.waitFor(() => {
+        expect(warn).toHaveBeenCalledTimes(5);
+      });
+      expect(warn.mock.calls.map((call) => String(call[0]))).toStrictEqual([
+        '[revisions] the switch command names no branch, so it is refused',
+        '[revisions] the mergeBranch command names no branch, so it is refused',
+        '[revisions] the renameBranch command names no branch, so it is refused',
+        '[revisions] the discardBranch command names no checkout id, so it is refused',
+        '[revisions] the pinTo command names no checkout id, so it is refused',
+      ]);
+      /* No click silently does nothing: each is answered on the toast channel a refused branch verb answers on. */
+      await vi.waitFor(() => {
+        expect(alpha.frames.filter((frame) => frame.type === 'toast')).toHaveLength(5);
+      });
+      expect(
+        alpha.frames.flatMap((frame) =>
+          frame.type === 'toast' && frame.toast.type === 'error'
+            ? [[frame.toast.subject, frame.toast.operation, frame.toast.branch, frame.toast.code]]
+            : [],
+        ),
+      ).toStrictEqual([
+        ['branch', 'switch', 'my branch', 'BRANCH_NAME_INVALID'],
+        ['branch', 'merge', 'a..b', 'BRANCH_NAME_INVALID'],
+        ['branch', 'rename', 'main~1', 'BRANCH_NAME_INVALID'],
+        ['branch', 'discard', 'main', 'INVALID_REVISION_REQUEST'],
+        ['branch', undefined, undefined, 'INVALID_REVISION_REQUEST'],
+      ]);
+      alpha.send({ command: 'readContent', id: 81, checkoutId: '../outside', path: 'main.scad' });
+      alpha.send({ command: 'materialize', id: 82, checkoutId: 'a b', paths: ['main.scad'] });
+      alpha.send({ command: 'log', id: 83, branch: 'my branch' });
+      await vi.waitFor(() => {
+        expect(alpha.frames.filter((frame) => 'id' in frame && [81, 82, 83].includes(frame.id))).toHaveLength(3);
+      });
+      for (const id of [81, 82, 83]) {
+        expect(alpha.frames.find((frame) => 'id' in frame && frame.id === id)).toMatchObject({
+          type: 'error',
+          code: 'INVALID_REVISION_REQUEST',
+        });
+      }
+      await settle(10);
+      expect(root.status()).toMatchObject({ checkoutId: before.checkoutId, line: before.line });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  /* An empty revision on Publish reads as none, as the host's `publishProject` reads it: the head is published. */
+  it('should publish the head for a Publish naming an empty revision', async () => {
+    const fixture = harness([cloudAlpha]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${cloudAlpha}`);
+    await project.writeFile('main.scad', 'cube(10);');
+    const alpha = await fixture.open(cloudAlpha);
+    const root = await fixture.root(cloudAlpha);
+    const session = await root.placementSession();
+    await place(session, turnKey(1));
+    await project.writeFile('main.scad', 'cube(20);');
+    await finish(session, turnKey(1));
+    await turnFinalized(alpha, 'turn-1');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('', { status: 503 }));
+
+    try {
+      alpha.send({ command: 'publishProject', tag: 'v1', revisionId: '', apiBaseUrl: 'https://api.test' });
+      alpha.send({
+        command: 'confirmPublish',
+        draft: { tag: 'v1', projectName: 'alpha', entryPath: 'main.scad', visibility: 'public' },
+      });
+      await vi.waitFor(
+        async () => {
+          const rows = await root.log();
+          expect(rows.map((row) => row.tags)).toEqual([['v1'], []]);
+        },
+        { timeout: 10_000 },
+      );
+    } finally {
+      fetchSpy.mockRestore();
     }
   }, 20_000);
 
@@ -3144,18 +3309,18 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 /* Branded ids ID2 (OQ-B5): a fetch can write a chat another device stored under an id the chat id kind refuses. */
 describe('the chats a fetch projected', () => {
   it('should announce every fetch that wrote chats, naming only the ids the chat id kind admits', async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.ts', 'first');
-    await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const projected: Array<readonly ChatId[]> = [];
     root.subscribeEvents((event) => {
       if (event.type === 'chats.projected') {
         projected.push(event.chatIds);
       }
     });
-    const options = actorOptions.findLast((entry) => entry.projectId === 'alpha');
+    const options = actorOptions.findLast((entry) => entry.projectId === alphaKey);
 
     expect(options?.onChatsProjected).toBeTypeOf('function');
     options?.onChatsProjected?.(['chat/legacy']);
@@ -3170,7 +3335,7 @@ describe('the placement session (W8 TS-S5)', () => {
   type Served = { session: TurnPlacementAdapter<FileSystemBridgeConnection>; close: () => void };
   const placementHarness = (extra: { onCreatePort?: () => void } = {}) => {
     const served: Served[] = [];
-    const fixture = harness(['alpha'], (port) => port, {
+    const fixture = harness([alphaKey], (port) => port, {
       ...extra,
       servePlacement: ({ session }) => {
         let closed = (): void => undefined;
@@ -3189,14 +3354,14 @@ describe('the placement session (W8 TS-S5)', () => {
     });
     return { fixture, served };
   };
-  const key = { chatId: 'chat-1', turnId: 'turn-1', runId: 'run-1', attempt: 1 };
+  const key = { chatId: testChatId('chat-1'), turnId: testTurnId('turn-1'), runId: testRunId('run-1'), attempt: 1 };
 
   it('should keep a project root open while a placement session is live with no page port', async () => {
     const { fixture, served } = placementHarness();
-    const page = await fixture.open('alpha');
-    fixture.registry.connectPlacement(new MessageChannel().port1, 'alpha');
+    const page = await fixture.open(alphaKey);
+    fixture.registry.connectPlacement(new MessageChannel().port1, alphaKey);
     await settle();
-    const root = await fixture.root('alpha');
+    const root = await fixture.root(alphaKey);
 
     page.send({ command: 'close' });
     await settle();
@@ -3217,8 +3382,8 @@ describe('the placement session (W8 TS-S5)', () => {
 
   it('should answer admit with the clock frozen', async () => {
     const { fixture, served } = placementHarness();
-    await fixture.open('alpha');
-    fixture.registry.connectPlacement(new MessageChannel().port1, 'alpha');
+    await fixture.open(alphaKey);
+    fixture.registry.connectPlacement(new MessageChannel().port1, alphaKey);
     await settle();
     /* No timer fires from here on: an answer that only a bound could give never comes (B1). */
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
@@ -3232,8 +3397,8 @@ describe('the placement session (W8 TS-S5)', () => {
 
   it('should revoke the tool port when complete is answered', async () => {
     const { fixture, served } = placementHarness();
-    await fixture.open('alpha');
-    fixture.registry.connectPlacement(new MessageChannel().port1, 'alpha');
+    await fixture.open(alphaKey);
+    fixture.registry.connectPlacement(new MessageChannel().port1, alphaKey);
     await settle();
     const { session } = served[0]!;
     const admitted = await session.admit({ requestId: 'admit:run-1:1', key });
@@ -3257,13 +3422,13 @@ describe('the placement session (W8 TS-S5)', () => {
       },
     });
 
-    fixture.registry.connectPlacement(new MessageChannel().port1, 'alpha');
+    fixture.registry.connectPlacement(new MessageChannel().port1, alphaKey);
     await settle();
 
     expect(ports).toBe(0);
     expect(fixture.registry.openProjectIds()).toEqual([]);
 
-    await fixture.open('alpha');
+    await fixture.open(alphaKey);
     await settle();
 
     expect(ports).toBe(1);
@@ -3295,17 +3460,17 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
   };
 
   it("should close the root and take the close cut when the page's port closes with a reader connected", async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const page = await fixture.open('alpha');
+    const page = await fixture.open(alphaKey);
     await settle(20);
-    const agent = reader(fixture, 'alpha');
+    const agent = reader(fixture, alphaKey);
     await settle();
-    const root = await fixture.root('alpha');
+    const root = await fixture.root(alphaKey);
     const before = await root.log();
     await project.writeFile('main.scad', 'cube(20);');
-    fixture.announce('alpha', ['main.scad']);
+    fixture.announce(alphaKey, ['main.scad']);
 
     page.send({ command: 'close', id: 9 });
     await settle(60);
@@ -3320,13 +3485,13 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
 
   it('should refuse a reader for a project that is not open, and open no root for it', async () => {
     let ports = 0;
-    const fixture = harness(['alpha'], (port) => port, {
+    const fixture = harness([alphaKey], (port) => port, {
       onCreatePort: () => {
         ports += 1;
       },
     });
 
-    const agent = reader(fixture, 'alpha');
+    const agent = reader(fixture, alphaKey);
     await settle();
 
     expect(agent.closed()).toBe(true);
@@ -3335,11 +3500,11 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
   });
 
   it("should keep the root open when a reader closes, and never take the page's credential from it", async () => {
-    const fixture = harness(['alpha']);
-    const page = await fixture.open('alpha');
-    const agent = reader(fixture, 'alpha');
+    const fixture = harness([alphaKey]);
+    const page = await fixture.open(alphaKey);
+    const agent = reader(fixture, alphaKey);
     await settle();
-    const root = await fixture.root('alpha');
+    const root = await fixture.root(alphaKey);
 
     agent.send({ command: 'remoteCredential', id: 3, apiBaseUrl: 'https://elsewhere.test' });
     agent.send({ command: 'close', id: 4 });
@@ -3354,23 +3519,23 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
   /* D84: a chat asked to resolve a conflict runs on a checkout that holds only
    * one side; the agent's `revisions` tool must read the other side's text. */
   it("should read both sides of the branch's waiting conflict through the agent's revisions client", async () => {
-    const fixture = harness(['alpha']);
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('main.scad', 'cube(10);');
-    const page = await fixture.open('alpha');
+    const page = await fixture.open(alphaKey);
     page.send({ command: 'setDeviceId', deviceId: 'tab:one' });
     page.send({ command: 'saveRevision', id: 1, trigger: 'save' });
     await vi.waitFor(() => {
       expect(page.frames.some((frame) => 'id' in frame && frame.id === 1)).toBe(true);
     });
     await project.writeFile('main.scad', 'cube(30);');
-    fixture.announce('alpha', ['main.scad']);
+    fixture.announce(alphaKey, ['main.scad']);
     page.send({ command: 'saveRevision', id: 2, trigger: 'save' });
     await vi.waitFor(() => {
       expect(page.frames.some((frame) => 'id' in frame && frame.id === 2)).toBe(true);
     });
     page.send({ command: 'recordEditorConflict', id: 3, path: 'main.scad', base: 'cube(10);', mine: 'cube(20);' });
-    const root = await fixture.root('alpha');
+    const root = await fixture.root(alphaKey);
     await vi.waitFor(
       () => {
         expect(root.status().conflicts).toHaveLength(1);
@@ -3378,7 +3543,7 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
       { timeout: 10_000 },
     );
     const channel = new MessageChannel();
-    fixture.registry.connectReader(channel.port1, 'alpha');
+    fixture.registry.connectReader(channel.port1, alphaKey);
     const client = createPortRevisionsClient(channel.port2);
 
     const conflict = await client.conflict(undefined);
@@ -3402,11 +3567,11 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
  */
 describe('the focus frame through the worker registry (RV-W5b2 N4)', () => {
   it('opens exactly one long poll for a focused project, and again after a reconnect re-sends focus', async () => {
-    const fixture = harness(['alpha']);
-    const files = fixture.service.createRootedFileSystem('/projects/alpha');
+    const fixture = harness([alphaKey]);
+    const files = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await files.writeFile('tau.json', JSON.stringify({ name: 'Alpha project' }));
     /* A project already connected to Tau Cloud: its store names the `tau` remote. */
-    const first = await fixture.open('alpha');
+    const first = await fixture.open(alphaKey);
     first.send({ command: 'close', id: 1 });
     await first.settle();
     await createIsomorphicGitRevisionPort({ filesystem: files }).setRemote({
@@ -3440,7 +3605,7 @@ describe('the focus frame through the worker registry (RV-W5b2 N4)', () => {
     }) as unknown as typeof globalThis.fetch;
 
     try {
-      const alpha = await fixture.open('alpha');
+      const alpha = await fixture.open(alphaKey);
       alpha.send({ command: 'remoteCredential', apiBaseUrl: 'https://api.test' });
       await alpha.settle();
       expect(polls.size, 'an unfocused project holds no long poll').toBe(0);
@@ -3465,7 +3630,7 @@ describe('the focus frame through the worker registry (RV-W5b2 N4)', () => {
         { timeout: 10_000 },
       );
 
-      const reopened = await fixture.open('alpha');
+      const reopened = await fixture.open(alphaKey);
       reopened.send({ command: 'remoteCredential', apiBaseUrl: 'https://api.test' });
       reopened.send({ command: 'focus', focused: true });
       await vi.waitFor(
@@ -3539,7 +3704,7 @@ describe('the revision long poll follows focus (RV-W5b F12)', () => {
  */
 describe('readiness settles without a large-object download', () => {
   const seed = async (fixture: Harness) => {
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('tau.json', '{"name":"x","assets":{"main":{"entryPath":"main.ts"}}}');
     await project.writeFile('main.ts', 'a');
     return project;
@@ -3547,8 +3712,8 @@ describe('readiness settles without a large-object download', () => {
 
   /* A checkout the fill has answered for, on a head: the root restarted over an existing revision. */
   const openOnHead = async (fixture: Harness, project: Awaited<ReturnType<typeof seed>>) => {
-    const first = await fixture.open('alpha');
-    const before = await fixture.root('alpha');
+    const first = await fixture.open(alphaKey);
+    const before = await fixture.root(alphaKey);
     const placement = await before.placementSession();
     await place(placement, turnKey(1));
     await project.writeFile('main.ts', 'b');
@@ -3557,18 +3722,18 @@ describe('readiness settles without a large-object download', () => {
     await settle(20);
     first.send({ command: 'close' });
     await settle(20);
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
     await settle(30);
-    return { alpha, root: await fixture.root('alpha') };
+    return { alpha, root: await fixture.root(alphaKey) };
   };
 
   it('reaches filled after the first revision of a new project is saved (S1)', async () => {
-    const fixture = harness(['alpha']);
+    const fixture = harness([alphaKey]);
     await seed(fixture);
-    await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     await settle(20);
-    fixture.announce('alpha', ['main.ts']);
+    fixture.announce(alphaKey, ['main.ts']);
     await settle(20);
     await root.saveRevision('save');
     await settle(40);
@@ -3578,10 +3743,10 @@ describe('readiness settles without a large-object download', () => {
   }, 30_000);
 
   it('reaches filled when the first turn of a new project mints its base revision (S2)', async () => {
-    const fixture = harness(['alpha']);
+    const fixture = harness([alphaKey]);
     const project = await seed(fixture);
-    const alpha = await fixture.open('alpha');
-    const root = await fixture.root('alpha');
+    const alpha = await fixture.open(alphaKey);
+    const root = await fixture.root(alphaKey);
     const session = await root.placementSession();
     await settle(20);
     await place(session, turnKey(1));
@@ -3597,7 +3762,7 @@ describe('readiness settles without a large-object download', () => {
   }, 30_000);
 
   it('reaches filled on a linked checkout selected after it is created (S5)', async () => {
-    const fixture = harness(['alpha']);
+    const fixture = harness([alphaKey]);
     const project = await seed(fixture);
     const { alpha, root } = await openOnHead(fixture, project);
     expect(root.status().readiness).toBe('filled');
@@ -3615,7 +3780,7 @@ describe('readiness settles without a large-object download', () => {
    */
   it('reaches filled when a chat is placed on its own branch and followed (L2b)', async () => {
     const ports: RevisionPort[] = [];
-    const fixture = harness(['alpha'], (port) => {
+    const fixture = harness([alphaKey], (port) => {
       ports.push(port);
       return port;
     });
@@ -3648,7 +3813,7 @@ describe('readiness settles without a large-object download', () => {
   }, 30_000);
 
   it('reaches filled when the root starts on an existing revision (S3, control)', async () => {
-    const fixture = harness(['alpha']);
+    const fixture = harness([alphaKey]);
     const project = await seed(fixture);
     const { root } = await openOnHead(fixture, project);
     expect(root.status().readiness).toBe('filled');
@@ -3679,7 +3844,7 @@ describe('readiness liveness over every writer (INV)', () => {
       fetchOnly: true,
     } as const;
     const fixture = harness(
-      ['alpha'],
+      [alphaKey],
       (port) => {
         ports.push(port);
         return {
@@ -3704,7 +3869,7 @@ describe('readiness liveness over every writer (INV)', () => {
         },
       },
     );
-    const project = fixture.service.createRootedFileSystem('/projects/alpha');
+    const project = fixture.service.createRootedFileSystem(`/projects/${alphaKey}`);
     await project.writeFile('tau.json', '{"name":"x","assets":{"main":{"entryPath":"main.ts"}}}');
     await project.writeFile('main.ts', 'a');
 
@@ -3712,8 +3877,8 @@ describe('readiness liveness over every writer (INV)', () => {
      * Run one writer, then hold the liveness property for the selected checkout: `filled`, with no download, within
      * the bound. `newTree` writers must also have dropped readiness below `filled` since they began.
      */
-    let alpha = await fixture.open('alpha');
-    let root = await fixture.root('alpha');
+    let alpha = await fixture.open(alphaKey);
+    let root = await fixture.root(alphaKey);
     const writer = async (label: string, write: () => Promise<void>, newTree = false): Promise<void> => {
       const from = observed.length;
       await write();
@@ -3740,7 +3905,7 @@ describe('readiness liveness over every writer (INV)', () => {
 
     await writer('save', async () => {
       await project.writeFile('main.ts', 'b');
-      fixture.announce('alpha', ['main.ts']);
+      fixture.announce(alphaKey, ['main.ts']);
       await root.saveRevision('save');
     });
     const saved = root.status().headRevisionId;
@@ -3899,8 +4064,8 @@ describe('readiness liveness over every writer (INV)', () => {
     await writer('reload', async () => {
       alpha.send({ command: 'close' });
       await settle(20);
-      alpha = await fixture.open('alpha');
-      root = await fixture.root('alpha');
+      alpha = await fixture.open(alphaKey);
+      root = await fixture.root(alphaKey);
     });
   }, 120_000);
 });
@@ -3992,12 +4157,12 @@ describe('the sync attempt reporter follows the page consent (runtime observabil
 describe("the port builder reads the page's consent for its load reporters", () => {
   it('should hand createPort the last consent the page said on the port, and nothing before it said any', async () => {
     let consentOf: (() => ReportingConsent | undefined) | undefined;
-    const fixture = harness(['alpha'], (port) => port, {
+    const fixture = harness([alphaKey], (port) => port, {
       onCreatePort: (telemetryConsent) => {
         consentOf = telemetryConsent;
       },
     });
-    const alpha = await fixture.open('alpha');
+    const alpha = await fixture.open(alphaKey);
     await vi.waitFor(() => {
       expect(consentOf).toBeDefined();
     });

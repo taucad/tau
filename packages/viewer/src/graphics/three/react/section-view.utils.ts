@@ -31,7 +31,12 @@ export function collectClippableTargets(rootGroup: THREE.Object3D): ClippableTar
   const points: THREE.Points[] = [];
 
   rootGroup.traverse((child: THREE.Object3D) => {
-    if (hasSceneTag(child, sceneTag.sectionViewHelper) || !(child as Partial<THREE.Mesh>).material) {
+    // A field clips its ray in its own entry (WP-07), not through the mesh clip.
+    if (
+      hasSceneTag(child, sceneTag.sectionViewHelper) ||
+      hasSceneTag(child, sceneTag.fieldPresentation) ||
+      !(child as Partial<THREE.Mesh>).material
+    ) {
       return;
     }
     if (isLineTarget(child)) {

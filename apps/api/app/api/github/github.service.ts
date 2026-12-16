@@ -265,6 +265,38 @@ type RepositoryAccess = Readonly<{
   verifiedAt: string;
 }>;
 
+/**
+ * A branch name the API asks GitHub for by exact name: names may contain `/`, but no empty, `.` or `..` segment.
+ *
+ * @param name - The requested name.
+ * @returns The name.
+ * @throws BadRequestException `GITHUB_BRANCH_INVALID` for anything else.
+ */
+export const githubBranchNameOf = (name: unknown): string => {
+  if (
+    typeof name !== 'string' ||
+    name.length > 255 ||
+    name.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')
+  ) {
+    throw new BadRequestException({ code: 'GITHUB_BRANCH_INVALID' });
+  }
+  return name;
+};
+
+/**
+ * A tree head the API asks GitHub for: a full lower-case SHA-1 commit id.
+ *
+ * @param head - The requested head.
+ * @returns The head.
+ * @throws BadRequestException `GITHUB_HEAD_INVALID` for anything else.
+ */
+export const githubTreeHeadOf = (head: string): string => {
+  if (!/^[0-9a-f]{40}$/u.test(head)) {
+    throw new BadRequestException({ code: 'GITHUB_HEAD_INVALID' });
+  }
+  return head;
+};
+
 @Injectable()
 export class GithubService {
   private readonly logger = new Logger(GithubService.name);
@@ -1212,15 +1244,9 @@ export class GithubService {
     repositoryId: number,
     name: unknown,
   ): Promise<unknown> {
-    if (
-      typeof name !== 'string' ||
-      name.length > 255 ||
-      name.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')
-    ) {
-      throw new BadRequestException({ code: 'GITHUB_BRANCH_INVALID' });
-    }
+    const branchName = githubBranchNameOf(name);
     const { accessToken, generation } = await this.token(userId, connectionId);
-    const path = `/repositories/${String(repositoryId)}/branches/${name
+    const path = `/repositories/${String(repositoryId)}/branches/${branchName
       .split('/')
       .map((segment) => encodeURIComponent(segment))
       .join('/')}`;
@@ -1250,9 +1276,7 @@ export class GithubService {
     repositoryId: number,
     head: string,
   ): Promise<unknown> {
-    if (!/^[0-9a-f]{40}$/u.test(head)) {
-      throw new BadRequestException({ code: 'GITHUB_HEAD_INVALID' });
-    }
+    githubTreeHeadOf(head);
     const { accessToken, generation } = await this.token(userId, connectionId);
     const path = `/repositories/${String(repositoryId)}/git/trees/${head}?recursive=1`;
     const cacheScope = `${userId}:${connectionId}:${String(generation)}`;

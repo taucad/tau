@@ -20,7 +20,7 @@ import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { PublicAuth, UseAuth, User } from '@taucad/api-auth';
-import { GithubService } from '#api/github/github.service.js';
+import { GithubService, githubBranchNameOf, githubTreeHeadOf } from '#api/github/github.service.js';
 import type { Environment } from '@taucad/api-core';
 import { readGithubConnectionId } from '@taucad/types/github-connection-id';
 import type { GithubConnectionId } from '@taucad/types/github-connection-id';
@@ -257,6 +257,8 @@ export class GithubController {
   ): ReturnType<GithubService['branch']> {
     const connection = connectionOf(connectionId);
     const repository = idOf(id);
+    // The name is refused (400) before an unknown connection (401), as when the service checked both in that order.
+    githubBranchNameOf(name);
     return this.github.branch(userId, ownedConnectionOf(connection), repository, name);
   }
 
@@ -270,6 +272,8 @@ export class GithubController {
   ): ReturnType<GithubService['tree']> {
     const connection = connectionOf(connectionId);
     const repository = idOf(id);
+    // The head is refused (400) before an unknown connection (401), as when the service checked both in that order.
+    githubTreeHeadOf(head);
     return this.github.tree(userId, ownedConnectionOf(connection), repository, head);
   }
 }

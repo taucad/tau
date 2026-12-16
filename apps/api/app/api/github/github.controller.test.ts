@@ -311,6 +311,24 @@ describe('GithubController over HTTP', () => {
     },
   );
 
+  /* The service refused a bad branch name or tree head before it looked the connection up; the controller keeps that
+   * order for a connection value that names none (ID9d). */
+  it.each([
+    ['/v1/github/repositories/7/branch?connectionId=connection-1&name=..', 'GITHUB_BRANCH_INVALID'],
+    ['/v1/github/repositories/7/tree?connectionId=connection-1&head=not-a-head', 'GITHUB_HEAD_INVALID'],
+  ])('should refuse %s with 400 %s before the unknown connection', async (url, code) => {
+    await withApp(configured, async ({ app, getSession, github }) => {
+      getSession.mockResolvedValue(signedIn);
+      const token = vi.spyOn(github, 'token');
+
+      const response = await app.inject({ method: 'GET', url });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ code });
+      expect(token).not.toHaveBeenCalled();
+    });
+  });
+
   it('should answer a disconnect of a value that names no connection with 204, removing nothing', async () => {
     await withApp(configured, async ({ app, getSession, github }) => {
       getSession.mockResolvedValue(signedIn);

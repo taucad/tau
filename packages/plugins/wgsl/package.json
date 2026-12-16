@@ -68,17 +68,22 @@
   },
   "dependencies": {
     "@taucad/field-core": "workspace:*",
+    "@taucad/geometry-core": "workspace:*",
     "fflate": "catalog:",
     "naga-wasm": "catalog:",
     "wesl": "catalog:"
   },
   "peerDependencies": {
-    "@taucad/runtime": "^0.1.0-beta.0"
+    "@taucad/runtime": "^0.1.0-beta.0",
+    "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@taucad/assimp": "workspace:*",
     "@taucad/runtime": "workspace:*",
     "@taucad/runtime-testing": "workspace:*",
-    "@taucad/types": "workspace:*"
+    "@taucad/types": "workspace:*",
+    "webgpu": "catalog:",
+    "zod": "catalog:"
   },
   "taucad": {
     "hostTarget": "browser"

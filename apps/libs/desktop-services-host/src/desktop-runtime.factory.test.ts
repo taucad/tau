@@ -30,9 +30,23 @@ describe('desktop runtime kernels', () => {
     assertKernelRosterCoverage({
       runtime: await resolveDesktopRuntime(),
       catalog: kernelConfigurations,
-      omitted: {
-        wgsl: 'field: the Electron utility does not package naga-wasm yet; the picker marks WGSL unavailable in this build',
-      },
+    });
+  });
+
+  it("should list WGSL, validating through a window's compiler rather than naga", async () => {
+    const { kernels } = await resolveDesktopRuntime();
+    const wgslKernel = kernels.find((kernel) => kernel.id === 'wgsl')!;
+    const definition = await resolveRuntimePluginDefinition<{
+      initialize: (options: unknown, services: unknown) => Promise<{ validate: (code: string) => Promise<unknown> }>;
+    }>('kernel', wgslKernel);
+    const context = await definition.initialize({}, {});
+
+    expect(wgslKernel.extensions).toEqual(['wgsl', 'wesl']);
+    // No port has arrived in this test process, so the module is refused with the reason rather than passed unchecked.
+    await expect(context.validate('fn f() {}')).resolves.toEqual({
+      message:
+        'The WGSL could not be validated on this host: this Tau has no channel to a window that can validate WGSL.',
+      position: undefined,
     });
   });
 
@@ -211,6 +225,8 @@ describe('desktop runtime kernels', () => {
       openrscad: [],
       smlib: [],
       tscircuit: [],
+      // Its validation runs in a window's GPU process, not this utility.
+      wgsl: [],
     });
   });
 });

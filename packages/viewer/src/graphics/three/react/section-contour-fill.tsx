@@ -6,6 +6,7 @@ import type { SectionCut, SectionPiece } from '#graphics/section-cuts.js';
 import { gltfEdgeLineWidth } from '#graphics/three/materials/gltf-edges.js';
 import {
   mixModelEmphasisTint,
+  resolveModelEmphasisTintMix,
   resolveModelComponentEmphasis,
   resolveModelMaterialBaseTintHex,
 } from '#graphics/three/materials/model-component-appearance.js';
@@ -47,7 +48,7 @@ import {
 import type { SectionCutSet, SectionViewSafeSnapshotStore } from '#graphics/three/utils/section-view-safe-snapshot.js';
 import { useViewerEnvironment, useViewerFeature } from '#environment/viewer-environment.jsx';
 import { useGraphicsSelector, useModelInteractionRef, useModelInteractionSelector } from '#hooks/use-graphics.jsx';
-import { getSectionFieldCap, sectionFieldCapTintHex } from '#graphics/three/utils/section-field-caps.js';
+import { getSectionFieldCap } from '#graphics/three/utils/section-field-caps.js';
 import type { SectionFieldCapSource } from '#graphics/three/utils/section-field-caps.js';
 import { recordRendererSpan } from '#lib/renderer-telemetry.js';
 import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
@@ -406,11 +407,14 @@ export function SectionContourFills({
             owner.componentId,
           )
         : 'none';
+      // The field's colour at each cap pixel is its module's `material(p)`, mixed toward the emphasis on the GPU.
+      const tint = resolveModelEmphasisTintMix(emphasis);
       sources.push({
         key: field.key,
         ownerKey: owner ? `${owner.unitId}:${owner.componentId}` : field.key,
         meshes: [field.mesh],
-        tintHex: mixModelEmphasisTint(sectionFieldCapTintHex, emphasis),
+        tintHex: tint.hex,
+        tintMix: tint.amount,
         edgeHex: resolveSectionCapOutlineColor(emphasis, edgeColor),
         field: field.source.cap,
       });

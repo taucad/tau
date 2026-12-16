@@ -5,6 +5,8 @@ import type {
   DesktopNativeKernelBridge,
 } from '@taucad/types/desktop-native-kernels';
 import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
+import { desktopWgslValidationChannels } from '@taucad/types/desktop-wgsl-validation';
+import type { DesktopWgslValidationBridge } from '@taucad/types/desktop-wgsl-validation';
 import type { DesktopSandboxBridge, WindowsSandboxSetUpOutcome } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdateBridge, DesktopUpdateSnapshot } from '@taucad/types/desktop-updates';
@@ -207,10 +209,39 @@ const sandbox: DesktopSandboxBridge = {
   setUp: async () => ipcRenderer.invoke(desktopSandboxChannels.setUp) as Promise<WindowsSandboxSetUpOutcome>,
 };
 
+/* WGSL validation (FLD-3): the kernel utilities have no WebGPU, so this window compiles their modules with its Tint. */
+const wgslValidation: DesktopWgslValidationBridge = {
+  serve: (compile) => {
+    const handler = (_event: Electron.IpcRendererEvent, request: unknown): void => {
+      const { requestId, code } = (request ?? {}) as { readonly requestId?: unknown; readonly code?: unknown };
+      if (typeof requestId !== 'number' || typeof code !== 'string') {
+        return;
+      }
+      // async-iife: bootstrap -- an IPC listener cannot return the answer's settlement; the answer goes back by IPC.
+      void (async (): Promise<void> => {
+        let answer: unknown;
+        try {
+          answer = await compile(code);
+        } catch (error) {
+          answer = { unavailable: error instanceof Error ? error.message : String(error) };
+        }
+        ipcRenderer.send(desktopWgslValidationChannels.answer, { requestId, answer });
+      })();
+    };
+    ipcRenderer.on(desktopWgslValidationChannels.request, handler);
+    ipcRenderer.send(desktopWgslValidationChannels.serve);
+    return () => {
+      ipcRenderer.off(desktopWgslValidationChannels.request, handler);
+      ipcRenderer.send(desktopWgslValidationChannels.stop);
+    };
+  },
+};
+
 contextBridge.exposeInMainWorld('tau', {
   updates,
   nativeKernels,
   sandbox,
+  wgslValidation,
   /* The page matches relays on this tag rather than repeating the literal:
    * a duplicated string across a process boundary is how relays go quiet. */
   relayTag: servicesPortRelayTag,

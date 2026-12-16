@@ -10,8 +10,11 @@ const cloud: OwnerPlanSettings = { tauCloudEnabled: true, environment: 'staging'
 
 const row = (ownerId: string, overrides: Partial<OwnerSubscriptionRow> = {}): OwnerSubscriptionRow => ({
   ownerId,
+  id: `sub-${ownerId}`,
   plan: 'pro',
+  slotState: 'current',
   paidThrough: new Date(now + day),
+  cancelAtPeriodEnd: false,
   failedRenewalInvoiceId: null,
   graceEndsAt: null,
   overrides: null,
@@ -21,10 +24,11 @@ const row = (ownerId: string, overrides: Partial<OwnerSubscriptionRow> = {}): Ow
 describe('ownerPlansOf (W14 OB3, as storageLimitOf enforces)', () => {
   it('should give a paid owner its tier and allowance, and an owner without one `free`', () => {
     const plans = ownerPlansOf(
-      ['paid', 'lapsed', 'grace', 'none', 'enterprise'],
+      ['paid', 'renewing', 'lapsed', 'grace', 'none', 'enterprise'],
       [
         row('paid'),
-        row('lapsed', { paidThrough: new Date(now - day) }),
+        row('renewing', { paidThrough: new Date(now - 60 * 60 * 1000) }),
+        row('lapsed', { slotState: 'ended', paidThrough: new Date(now - day) }),
         row('grace', {
           paidThrough: new Date(now - day),
           failedRenewalInvoiceId: 'in_1',
@@ -37,6 +41,8 @@ describe('ownerPlansOf (W14 OB3, as storageLimitOf enforces)', () => {
 
     expect(Object.fromEntries(plans)).toStrictEqual({
       paid: { plan: 'pro', limitBytes: storageLimitBytesByTier.pro },
+      /* The renewal payment hour keeps the Pro band (temporal state audit F6). */
+      renewing: { plan: 'pro', limitBytes: storageLimitBytesByTier.pro },
       lapsed: { plan: 'free', limitBytes: storageLimitBytesByTier.free },
       grace: { plan: 'pro', limitBytes: storageLimitBytesByTier.pro },
       none: { plan: 'free', limitBytes: storageLimitBytesByTier.free },

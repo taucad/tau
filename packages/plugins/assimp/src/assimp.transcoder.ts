@@ -4,6 +4,7 @@ import { AssimpError, conversionEdges, createAssimp } from 'libassimp';
 import type { Assimp, ConversionEdge, ExportFormat, ExportOptionsFor } from 'libassimp';
 import { z } from 'zod';
 import { assimpEdgeSchemas, pointCloudExportOptions, tauSetExportOptions } from '#assimp-export-options.js';
+import { colour3mf, opaquePlyAlpha, readPlyVertices, sourceVertexColors } from '#assimp-vertex-colors.js';
 
 type TauAssimpRoute = Extract<ConversionEdge, { from: 'glb' | 'gltf'; to: Exclude<ExportFormat, 'assjson'> }>;
 
@@ -63,11 +64,13 @@ const gltfJson = ({ name, bytes }: InputFile): unknown => {
   }
 };
 
+/** The glTF JSON of the first input file that is glTF. */
+const sourceDocument = (files: readonly InputFile[]): unknown =>
+  files.map((file) => gltfJson(file)).find((json) => json !== undefined);
+
 /** Whether the model has primitives and every one of them draws points, so no mesh has faces or lines. */
 const isPointCloud = (files: readonly InputFile[]): boolean => {
-  const document = files.map((file) => gltfJson(file)).find((json) => json !== undefined) as
-    | { meshes?: Array<{ primitives?: Array<{ mode?: number }> }> }
-    | undefined;
+  const document = sourceDocument(files) as { meshes?: Array<{ primitives?: Array<{ mode?: number }> }> } | undefined;
   const primitives = document?.meshes?.flatMap((mesh) => mesh.primitives ?? []) ?? [];
   return primitives.length > 0 && primitives.every((primitive) => primitive.mode === gltfPointsMode);
 };
@@ -134,15 +137,36 @@ export const assimpTranscoder = defineTranscoder({
         exportOptions: exportOptionsFor(input.to, input.options, input.files),
         signal: services.signal,
       };
-      const { files } = await context.assimp.convert(
-        input.files.map(({ name, bytes }) => ({ name, bytes })),
-        options,
+      const sources = input.files.map(({ name, bytes }) => ({ name, bytes }));
+      const { files } = await context.assimp.convert(sources, options);
+      const vertexColors = sourceVertexColors(sourceDocument(input.files));
+      const output = await Promise.all(
+        files.map(async ({ name, bytes }) => {
+          let written = new Uint8Array(bytes);
+          const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+          if (vertexColors === 'opaque' && extension === 'ply') {
+            written = opaquePlyAlpha(written);
+          }
+          if ((vertexColors === 'opaque' || vertexColors === 'alpha') && extension === '3mf') {
+            // Libassimp writes no 3MF vertex colour; a PLY of the same import lists the same vertices with theirs.
+            const ply = await context.assimp.convert(sources, {
+              to: 'ply',
+              exportOptions: { ...exportOptionsFor('ply', {}, input.files), binary: true },
+              signal: services.signal,
+            });
+            const vertices = readPlyVertices(ply.files[0]!.bytes);
+            const coloured = vertices === undefined ? undefined : colour3mf(written, vertices);
+            if (coloured === undefined) {
+              services.logger.warn(`Exported ${name} without vertex colours: its vertices do not match the model's.`);
+            }
+            written = coloured ?? written;
+          }
+          if (vertexColors === 'partial' && extension === '3mf') {
+            services.logger.warn(`Exported ${name} without vertex colours: only some of the model's meshes have them.`);
+          }
+          return { name, bytes: written, mimeType: lookupMimeType(name.split('.').pop() ?? '') };
+        }),
       );
-      const output = files.map(({ name, bytes }) => ({
-        name,
-        bytes: new Uint8Array(bytes),
-        mimeType: lookupMimeType(name.split('.').pop() ?? ''),
-      }));
       services.logger.log(`Successfully transcoded to ${input.to}`);
       return { success: true, data: output, issues: [] };
     } catch (error) {

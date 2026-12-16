@@ -130,6 +130,7 @@ export const electronUtilityHost = (
             readonly computeStorePortIndex?: number;
             readonly fileSystemPortIndex?: number;
             readonly runtimePortIndex?: number;
+            readonly applicationPortIndices?: Readonly<Record<string, unknown>>;
           };
         }) => {
           if (isClosed) {
@@ -139,9 +140,15 @@ export const electronUtilityHost = (
           }
           const runtimePortIndex = event.data?.runtimePortIndex ?? 0;
           const fileSystemPortIndex = event.data?.fileSystemPortIndex;
+          /* A boot frame that names its ports never falls back to the legacy layout, where a second port with no
+           * filesystem port was the compute store: an application port is not one. */
           const computeStorePortIndex =
             event.data?.computeStorePortIndex ??
-            (fileSystemPortIndex === undefined && event.ports.length > 1 ? 1 : undefined);
+            (fileSystemPortIndex === undefined &&
+            event.data?.applicationPortIndices === undefined &&
+            event.ports.length > 1
+              ? 1
+              : undefined);
           const indices = [runtimePortIndex, computeStorePortIndex, fileSystemPortIndex].filter(
             (index): index is number => index !== undefined,
           );

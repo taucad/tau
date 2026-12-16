@@ -17,12 +17,12 @@ const except = (...ids: readonly KernelId[]): KernelId[] => catalogOrder.filter(
 
 /**
  * The available kernels per host, in catalog order. Web cloud lacks Zoo and the desktop-native kernels (PicoGK's
- * browser assets are treated as not shipped); desktop cloud lacks Zoo and WGSL, which its runtime does not list; the
- * plugin lacks Zoo and WGSL (the CLI does not list it) and ships no OpenCascade skill.
+ * browser assets are treated as not shipped); desktop cloud lacks Zoo; the plugin lacks Zoo and WGSL (the CLI does not
+ * list it) and ships no OpenCascade skill.
  */
 export const kernelRoutingHosts: Readonly<Record<KernelRoutingHostId, KernelRoutingProfile>> = {
   web: { available: except('zoo', 'build123d', 'smlibpy', 'picogk') },
-  desktop: { available: except('zoo', 'wgsl') },
+  desktop: { available: except('zoo') },
   plugin: { available: except('zoo', 'wgsl'), withoutSkill: ['opencascadejs'] },
 };
 

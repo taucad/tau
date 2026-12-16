@@ -15,6 +15,7 @@ import type { LiveViewOptions } from '#workbench-records/live-view-options.js';
 import { newViewRecord } from '@taucad/workbench-panes/records/view-record';
 import { useWorkbenchViewCommands } from '#workbench-records/view-actions.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
+import { useFieldViewDrawable } from '#lib/field-view-support.js';
 
 /** How long setting edits rest before the view record is written; closing the menu writes at once. */
 export const viewOptionsSaveDelay = 300;
@@ -34,6 +35,7 @@ export function ViewerKernelSettings({
   readonly cadActor: ActorRefFrom<typeof cadMachine>;
 }): React.JSX.Element | undefined {
   const evaluation = useSelector(cadActor, selectCadEvaluation);
+  const fieldDrawable = useFieldViewDrawable();
   const { viewRecords } = useProject();
   const viewCommands = useWorkbenchViewCommands();
   const liveOptions = useLiveViewOptions(viewId);
@@ -41,7 +43,7 @@ export function ViewerKernelSettings({
   const views = evaluation?.success ? evaluation.views : [];
   const offered = record?.selectedKernelView
     ? views.find((view) => view.id === record.selectedKernelView)
-    : defaultWorkbenchView(views);
+    : defaultWorkbenchView(views, fieldDrawable);
   const options = offered?.options;
   const groups = useMemo(() => (options ? kernelSettingsGroups(options.schema, options.defaults) : []), [options]);
   // Evaluate options are the document's: a change re-evaluates it, so edits rest before they are sent.
@@ -70,13 +72,19 @@ export function ViewerKernelSettings({
     }
     clearTimeout(pending.timer);
     pendingEvaluate.current = undefined;
-    cadActor.send({ type: 'setEvaluateOptions', evaluateOptions: pending.next });
+    cadActor.send({
+      type: 'setEvaluateOptions',
+      evaluateOptions: pending.next,
+    });
     setEvaluateDraft(undefined);
   }, [cadActor]);
   const sendEvaluate = (next: Record<string, unknown>, restDelay: number): void => {
     setEvaluateDraft(next);
     clearTimeout(pendingEvaluate.current?.timer);
-    pendingEvaluate.current = { next, timer: setTimeout(flushEvaluate, restDelay) };
+    pendingEvaluate.current = {
+      next,
+      timer: setTimeout(flushEvaluate, restDelay),
+    };
   };
   // Closing the menu sends an edit still resting, as it writes a resting view option.
   useEffect(() => flushEvaluate, [flushEvaluate]);
@@ -93,7 +101,9 @@ export function ViewerKernelSettings({
     const saved = await viewCommands.edit(viewId, (current) => {
       const nextRecord = current ?? newViewRecord(entryPath);
       const states = nextRecord.kernelViews ?? [];
-      const prior = states.find((view) => view.id === draft.viewId) ?? { id: draft.viewId };
+      const prior = states.find((view) => view.id === draft.viewId) ?? {
+        id: draft.viewId,
+      };
       return workbenchRecords.view.schema.parse({
         ...nextRecord,
         kernelViews: [...states.filter((view) => view.id !== draft.viewId), { ...prior, options: draft.options }],
@@ -137,7 +147,11 @@ export function ViewerKernelSettings({
     const draft = { viewId: offered.id, options: next };
     setLiveViewOptions(viewId, draft);
     clearTimeout(pendingSave.current?.timer);
-    pendingSave.current = { draft, save, timer: setTimeout(flush, viewOptionsSaveDelay) };
+    pendingSave.current = {
+      draft,
+      save,
+      timer: setTimeout(flush, viewOptionsSaveDelay),
+    };
   };
   const state = record?.kernelViews?.find((view) => view.id === offered.id);
   return (

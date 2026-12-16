@@ -18,7 +18,7 @@ const except = (...ids: readonly KernelId[]): KernelId[] => catalog.filter((id) 
 /** Blueprint Appendix C, with Zoo closed on every cloud profile and PicoGK's browser assets not shipped. */
 const profiles = {
   web: { available: except('zoo', 'build123d', 'smlibpy', 'picogk') },
-  desktop: { available: except('zoo', 'wgsl') },
+  desktop: { available: except('zoo') },
   plugin: { available: except('zoo', 'wgsl'), withoutSkill: ['opencascadejs'] },
   selfHost: { available: catalog },
 } as const satisfies Record<string, KernelRoutingProfile>;

@@ -10,10 +10,13 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { TurnAttemptKey, TurnPlacementPort } from '@taucad/agent-host';
+import { shellExecutionIdSchema } from '@taucad/project-core/shell-execution-id';
 
 import { createShellCheckouts } from '#project-host.js';
 import type { ProjectRevisions, TurnCheckout } from '#revisions.js';
 import { testChatId, testPlacementRequestId, testRunId, testTurnId } from '#wire-ids.fixture.js';
+
+const heldExecution = shellExecutionIdSchema.parse('00000000-0000-4000-8000-000000000001');
 
 type Executions = ProjectRevisions['executions'];
 
@@ -65,7 +68,7 @@ describe('createShellCheckouts', () => {
     const { executions, calls } = recording();
     const shell = createShellCheckouts({ checkouts, executions, workspaceRoot: workspace });
 
-    expect(await shell.checkouts.get(run)!.executions!.hold('execution')).toMatchObject({ status: 'refused' });
+    expect(await shell.checkouts.get(run)!.executions!.hold(heldExecution)).toMatchObject({ status: 'refused' });
     expect(calls).toEqual([]);
   });
 
@@ -80,10 +83,28 @@ describe('createShellCheckouts', () => {
     await port.admit({ requestId: testPlacementRequestId('admit-1'), key: keyOf(1) });
     const holds = shell.checkouts.get(run)!.executions!;
 
-    expect(await holds.hold('execution')).toEqual({ status: 'applied' });
+    expect(await holds.hold(heldExecution)).toEqual({ status: 'applied' });
     await port.admit({ requestId: testPlacementRequestId('admit-2'), key: keyOf(2) });
-    expect(await holds.release('execution')).toEqual({ status: 'applied' });
-    expect(calls).toEqual([`hold:${run}#1:execution`, `release:${run}#1:execution`]);
+    expect(await holds.release(heldExecution)).toEqual({ status: 'applied' });
+    expect(calls).toEqual([`hold:${run}#1:${heldExecution}`, `release:${run}#1:${heldExecution}`]);
+  });
+
+  it('should hold and release an execution by the name a lease gives it, and refuse an empty one', async () => {
+    const checkouts = new Map<string, TurnCheckout>([[run, { cwd: workspace, mode: 'direct', baseRevisionId: '' }]]);
+    const { executions, calls } = recording();
+    const shell = createShellCheckouts({ checkouts, executions, workspaceRoot: workspace });
+    type Admitted = Awaited<ReturnType<TurnPlacementPort['admit']>>;
+    const admit: TurnPlacementPort['admit'] = async (input) =>
+      ({ requestId: input.requestId, status: 'applied', placement: {} }) as unknown as Admitted;
+    const port = shell.placement({ admit } as unknown as TurnPlacementPort);
+    await port.admit({ requestId: testPlacementRequestId('admit-1'), key: keyOf(1) });
+    const holds = shell.checkouts.get(run)!.executions!;
+
+    expect(await holds.hold('')).toMatchObject({ status: 'refused' });
+    expect(await holds.release('')).toMatchObject({ status: 'refused' });
+    expect(await holds.hold('legacy')).toEqual({ status: 'applied' });
+    expect(await holds.release('legacy')).toEqual({ status: 'applied' });
+    expect(calls).toEqual([`hold:${run}#1:legacy`, `release:${run}#1:legacy`]);
   });
 
   it('should not record an attempt whose admission was refused', async () => {
@@ -100,7 +121,7 @@ describe('createShellCheckouts', () => {
       .placement({ admit } as unknown as TurnPlacementPort)
       .admit({ requestId: testPlacementRequestId('admit'), key: keyOf(1) });
 
-    expect(await shell.checkouts.get(run)!.executions!.hold('execution')).toMatchObject({ status: 'refused' });
+    expect(await shell.checkouts.get(run)!.executions!.hold(heldExecution)).toMatchObject({ status: 'refused' });
   });
 
   it('should keep a stable entry per checkout and a new one once the checkout is replaced', () => {

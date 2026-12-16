@@ -140,7 +140,14 @@ import { chatIdOfRef, chatRefName, chatRefPrefix, projectChats } from '#chat-ref
 import { chatIdsOfNames, parseChatName } from '#chat-name.js';
 import type { ChatName } from '#chat-name.js';
 import { parseLeasedRunName, turnIdSchema } from '@taucad/project-core/chat-history-id';
-import type { ChatId, CheckoutId, LeasedRunName, ProjectId, TurnId } from '#revision-ids.types.js';
+import type {
+  ChatId,
+  CheckoutId,
+  LeasedRunName,
+  LeasedShellExecutionName,
+  ProjectId,
+  TurnId,
+} from '#revision-ids.types.js';
 import { LfsQuotaError } from '#lfs-client.js';
 import {
   cleanLargeObjects,
@@ -303,6 +310,7 @@ import {
 } from '#compare-record.js';
 import type { CompareObservation, CompareReading, CompareRecord } from '#compare-record.js';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { parseLeasedShellExecutionName } from '@taucad/project-core/shell-execution-id';
 import type { TreeId } from '@taucad/project-core/checkout-id';
 
 /**
@@ -685,12 +693,12 @@ export type CheckoutsReconnected = Readonly<{
 }>;
 
 /**
- * Exact current attempt and opaque native execution identity, supplied only by the trusted host. The attempt is named as
- * its lease record names it, so a host can release an execution a record from an earlier build holds.
+ * Exact current attempt and shell execution, supplied only by the trusted host. The attempt and the execution are named
+ * as the lease record names them, so a host can release an execution a record from an earlier build holds.
  *
  * @public
  */
-export type TurnExecutionInput = Readonly<{ key: LeasedAttemptKey; executionId: string }>;
+export type TurnExecutionInput = Readonly<{ key: LeasedAttemptKey; executionId: LeasedShellExecutionName }>;
 
 /** The durable result of a trusted host execution hold or release. @public */
 export type TurnExecutionAnswer =
@@ -1067,10 +1075,10 @@ const parseLeaseRecord = (name: string, text: string): TurnLease | undefined => 
   if (ids === undefined) {
     return undefined;
   }
-  let executions: readonly string[] | undefined;
+  let executions: readonly LeasedShellExecutionName[] | undefined;
   if (executionIds !== undefined) {
     const ids: readonly unknown[] = Array.isArray(executionIds) ? executionIds : [undefined];
-    const valid = ids.filter((id): id is string => nonEmptyString(id));
+    const valid = ids.flatMap((id) => parseLeasedShellExecutionName(id) ?? []);
     if (valid.length !== ids.length || new Set(valid).size !== valid.length) {
       return undefined;
     }
@@ -4799,7 +4807,7 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
    * after, so `closeExecutions` can answer from memory without waiting on the store; a failed write forgets the run,
    * which sends the next close back to the durable record.
    */
-  const knownExecutions = new Map<string, readonly string[]>();
+  const knownExecutions = new Map<string, readonly LeasedShellExecutionName[]>();
   /* Call only inside the run's record section. Failure to delete is not successful retirement. */
   const dropLease = async (runId: LeasedRunName): Promise<void> => {
     refuseHeldExecutions(await leaseOf(runId));

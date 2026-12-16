@@ -97,6 +97,10 @@ Object.defineProperty(globalThis.navigator, 'gpu', { value: create([]) });
 
 The same field gives the same mesh on one adapter; across adapters only exactly rounded fields promise equal topology.
 
+A kernel built with `createWgslKernel` in a host with no WebGPU of its own (Tau Desktop's kernel utility) validates
+through the window's compiler, but has no device to mesh on: its `model` view and exports refuse with `GPU_UNAVAILABLE`
+until that host installs one.
+
 ## Environment
 
 | Host           | Supported | Notes                            |

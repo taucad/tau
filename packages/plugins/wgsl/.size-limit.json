@@ -1,7 +1,7 @@
 [
   {
-    "name": "total (ESM JS) — measured 14.2 kB brotlied on 2026-12-16 (linker glue, contract check, PNG decoder, tau library, and the lazily loaded mesher route: mesh.mjs 1.0 kB plus the model view and exports in the kernel; naga-wasm, wesl, field-core and geometry-core are dependencies)",
+    "name": "total (ESM JS) — measured 14.98 kB brotlied on 2026-12-16 (linker glue, contract check, PNG decoder, tau library, the host-compiler validator, and the lazily loaded mesher route: mesh.mjs 1.0 kB plus the model view and exports in the kernel, about 1.3 kB together; naga-wasm, wesl, field-core and geometry-core are dependencies)",
     "path": "dist/**/*.mjs",
-    "limit": "15 kB"
+    "limit": "15.5 kB"
   }
 ]

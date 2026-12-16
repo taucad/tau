@@ -1,6 +1,6 @@
 import { desktopWgslValidation } from '@taucad/files-ui/filesystem/desktop-bridge';
 import type { DesktopWgslValidationAnswer } from '@taucad/types/desktop-wgsl-validation';
-import type { WgslCompilationMessage, WgslGpu } from '@taucad/wgsl';
+import type { WgslCompilationMessage, WgslGpu } from '@taucad/wgsl/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 
 import { serveDesktopWgslValidation } from '#lib/desktop-wgsl-validation.js';

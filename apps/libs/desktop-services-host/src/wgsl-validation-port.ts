@@ -7,7 +7,7 @@
  */
 import { desktopWgslValidationPortName } from '@taucad/types/desktop-wgsl-validation';
 import type { DesktopWgslValidationResponse } from '@taucad/types/desktop-wgsl-validation';
-import type { WgslCompilationMessage, WgslShaderCompiler } from '@taucad/wgsl';
+import type { WgslCompilationMessage, WgslShaderCompiler } from '@taucad/wgsl/webgpu';
 
 /** The part of a utility `MessagePortMain` the compiler uses. */
 export type WgslValidationPort = {

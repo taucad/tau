@@ -1,7 +1,7 @@
 import { desktopWgslValidation } from '@taucad/files-ui/filesystem/desktop-bridge';
 import type { DesktopWgslValidationAnswer } from '@taucad/types/desktop-wgsl-validation';
-import { createWebGpuShaderCompiler } from '@taucad/wgsl';
-import type { WgslGpu } from '@taucad/wgsl';
+import { createWebGpuShaderCompiler } from '@taucad/wgsl/webgpu';
+import type { WgslGpu } from '@taucad/wgsl/webgpu';
 
 /**
  * Serve WGSL validation from this window on Tau Desktop (go-live FLD-3): the kernel utilities have no WebGPU, so their

@@ -13,8 +13,9 @@ import { linkModel } from '#link.js';
 import { readDeclarations } from '#source.js';
 import type { SourceParameter } from '#source.js';
 import { resolveTexturePath } from '#textures.js';
-import { compilerValidator, nagaValidator } from '#validator.js';
-import type { WgslShaderCompiler, WgslValidator } from '#validator.js';
+import { compilerValidator } from '#validator.js';
+import type { WgslValidator } from '#validator.js';
+import type { WgslShaderCompiler } from '#webgpu.js';
 
 /** How far below the entry's folder imported files are looked for, and how many are read at most. */
 const importDepth = 3;
@@ -76,32 +77,14 @@ class WgslModelError extends Error {
   }
 }
 
-/**
- * Options for {@link createWgslKernel}.
- *
- * @public
- */
-export type CreateWgslKernelOptions = Readonly<{
-  /**
-   * Validate with the host GPU's own compiler instead of naga, such as Chromium's Tint reached from a host with no
-   * WebGPU of its own (Tau Desktop's kernel utility). naga-wasm is then never loaded. A compiler that cannot run refuses
-   * the model with its reason. Default: naga.
-   */
-  compileShader?: WgslShaderCompiler;
-}>;
-
 /* oxlint-disable typescript/explicit-module-boundary-types -- defineKernel's exact inferred contract is the public type, as in `createOpenrscadKernel`. */
 /**
- * Raw WGSL kernel (blueprint WP-03) with a chosen validator: a `.wgsl` or `.wesl` file that defines
- * `fn field(p: vec3f) -> f32` becomes a field artifact (`model/vnd.tau.field+json`) that the viewer draws on the GPU.
- * Parameters are `override` declarations with `// @param` lines; textures and a clock are `// @texture` and `// @time`
- * lines (contract v0 section 4). Linking, the contract check and validation run here.
+ * The WGSL kernel over a validator loader: the one definition behind {@link createWgslKernel} and naga's `wgslKernel`.
  *
- * @param options - The validator; naga when omitted.
+ * @param loadValidator - Loads the validator when the kernel initializes.
  * @returns The kernel factory.
- * @public
  */
-export const createWgslKernel = ({ compileShader }: CreateWgslKernelOptions = {}) =>
+export const defineWgslKernel = (loadValidator: () => Promise<WgslValidator>) =>
   defineKernel({
     id: 'wgsl',
     extensions: ['wgsl', 'wesl'],
@@ -113,13 +96,7 @@ export const createWgslKernel = ({ compileShader }: CreateWgslKernelOptions = {}
     exports: {},
 
     async initialize(): Promise<{ validate: WgslValidator }> {
-      if (compileShader !== undefined) {
-        return { validate: compilerValidator(compileShader) };
-      }
-      // Naga (790 KB gzip) loads only when a field model is first opened.
-      const module = await import('naga-wasm');
-      await module.init();
-      return { validate: nagaValidator({ parseWgsl: module.parseWgsl, validate: module.validate }) };
+      return { validate: await loadValidator() };
     },
 
     async resolve({ entryPath }, services) {
@@ -187,11 +164,28 @@ export const createWgslKernel = ({ compileShader }: CreateWgslKernelOptions = {}
       return { content: handle };
     },
   });
-/* oxlint-enable typescript/explicit-module-boundary-types */
-
 /**
- * Raw WGSL kernel validating with naga: {@link createWgslKernel} with its defaults.
+ * Options for {@link createWgslKernel}.
  *
  * @public
  */
-export const wgslKernel = createWgslKernel();
+export type CreateWgslKernelOptions = Readonly<{
+  /**
+   * The host GPU's own compiler, such as Chromium's Tint reached from a host with no WebGPU of its own (Tau Desktop's
+   * kernel utility). A compiler that cannot run refuses the model with its reason.
+   */
+  compileShader: WgslShaderCompiler;
+}>;
+
+/**
+ * Raw WGSL kernel (blueprint WP-03) that validates with a host's WebGPU compiler instead of naga, which it never loads
+ * or bundles: a `.wgsl` or `.wesl` file that defines `fn field(p: vec3f) -> f32` becomes a field artifact
+ * (`model/vnd.tau.field+json`). Everything else is `wgslKernel`'s.
+ *
+ * @param options - The compiler.
+ * @returns The kernel factory.
+ * @public
+ */
+export const createWgslKernel = ({ compileShader }: CreateWgslKernelOptions) =>
+  defineWgslKernel(async () => compilerValidator(compileShader));
+/* oxlint-enable typescript/explicit-module-boundary-types */

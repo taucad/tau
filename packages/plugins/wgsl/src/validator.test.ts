@@ -8,8 +8,11 @@ import { parseWgsl, validate } from 'naga-wasm';
 import { describe, expect, it, vi } from 'vitest';
 
 import { compileModel } from '#compile.js';
-import { compilerValidator, createWebGpuShaderCompiler, nagaValidator } from '#validator.js';
-import type { WgslCompilationMessage, WgslGpu, WgslShaderCompiler, WgslValidator } from '#validator.js';
+import { wgslKernel } from '#naga.kernel.js';
+import { compilerValidator, nagaValidator } from '#validator.js';
+import type { WgslValidator } from '#validator.js';
+import { createWebGpuShaderCompiler } from '#webgpu.js';
+import type { WgslCompilationMessage, WgslGpu, WgslShaderCompiler } from '#webgpu.js';
 import { createWgslKernel } from '#wgsl.kernel.js';
 
 const bracket = readFileSync(new URL('fixtures/bracket.wgsl', import.meta.url), 'utf8');
@@ -171,7 +174,7 @@ describe('createWgslKernel validator selection', () => {
   const render = async (compileShader?: WgslShaderCompiler) =>
     createTestGeometry({
       runtime: defineRuntime({
-        kernels: [createWgslKernel(compileShader === undefined ? {} : { compileShader })()],
+        kernels: [compileShader === undefined ? wgslKernel() : createWgslKernel({ compileShader })()],
       }),
       files: { 'model.wgsl': withLine(36, '  return subtract_sharp(body, vec2f(1.0));') },
       open: { source: { path: 'model.wgsl' } },
@@ -191,7 +194,7 @@ describe('createWgslKernel validator selection', () => {
     });
   });
 
-  it('validates with naga by default', async () => {
+  it('validates with naga in `wgslKernel`', async () => {
     const result = await render();
 
     expect(result.success).toBe(false);

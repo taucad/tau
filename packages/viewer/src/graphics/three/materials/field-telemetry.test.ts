@@ -72,7 +72,7 @@ describe('field renderer spans', () => {
         name: 'renderer.field-governor',
         startTime: 1056,
         duration: 70,
-        attributes: { rung: 1, stepCap: fieldLimits.defaultSteps / 2, isExhausted: false },
+        attributes: { rung: 1, stepCap: fieldLimits.defaultSteps, isExhausted: false },
       },
       {
         name: 'renderer.field-session',
@@ -83,7 +83,7 @@ describe('field renderer spans', () => {
           meanFrameMilliseconds: 40,
           slowestFrameMilliseconds: 70,
           lowestRung: 1,
-          stepCap: fieldLimits.defaultSteps / 2,
+          stepCap: fieldLimits.defaultSteps,
           drawingSeconds: 0.033,
           textureBytesUploaded: 0,
         },

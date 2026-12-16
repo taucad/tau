@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { ViewerEnvironmentProvider } from '@taucad/viewer/environment/viewer-environment';
@@ -12,6 +12,7 @@ import {
 } from '@taucad/ui-core/utils/graphics-backend-override';
 import { parseRenderTierQueryOverride, renderTierOverrideAllowed } from '#components/geometry/render-tier-override.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
+import { setFieldViewBackendPreference } from '#lib/field-view-support.js';
 
 const SectionViewTestBridge = lazyCode(
   async () => {
@@ -62,6 +63,11 @@ export function AppViewerEnvironment({ children }: { readonly children: ReactNod
       theme,
     ],
   );
+
+  // The workbench offers a field view only where the viewer draws on WebGPU.
+  useEffect(() => {
+    setFieldViewBackendPreference(environment.graphicsBackend);
+  }, [environment.graphicsBackend]);
 
   return <ViewerEnvironmentProvider value={environment}>{children}</ViewerEnvironmentProvider>;
 }

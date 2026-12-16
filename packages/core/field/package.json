@@ -38,6 +38,7 @@
     ".": "./src/index.ts",
     "./mesh": "./src/mesh/index.ts",
     "./gpu": "./src/gpu/index.ts",
+    "./webgl2": "./src/webgl2/index.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -57,6 +58,11 @@
         "types": "./dist/gpu/index.d.mts",
         "import": "./dist/gpu/index.mjs",
         "default": "./dist/gpu/index.mjs"
+      },
+      "./webgl2": {
+        "types": "./dist/webgl2/index.d.mts",
+        "import": "./dist/webgl2/index.mjs",
+        "default": "./dist/webgl2/index.mjs"
       },
       "./package.json": "./package.json"
     },

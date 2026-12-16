@@ -6792,7 +6792,7 @@ importers:
         version: 31.1.0
       webgpu:
         specifier: 'catalog:'
-        version: 0.6.2
+        version: 0.6.2(supports-color@11.0.0)
 
   packages/core/geometry:
     dependencies:
@@ -8199,6 +8199,9 @@ importers:
       '@taucad/types':
         specifier: workspace:*
         version: link:../../../libs/types
+      '@webgpu/types':
+        specifier: 'catalog:'
+        version: 0.1.74
 
   packages/plugins/zoo:
     dependencies:
@@ -51013,7 +51016,7 @@ snapshots:
 
   webgl-sdf-generator@1.1.1: {}
 
-  webgpu@0.6.2:
+  webgpu@0.6.2(supports-color@11.0.0):
     dependencies:
       '@webgpu/types': 0.1.74
       debug: 4.4.3(supports-color@11.0.0)

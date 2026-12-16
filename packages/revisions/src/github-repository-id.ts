@@ -30,6 +30,8 @@ export const githubRepositoryIdSchema: IdSchema<GithubRepositoryId> = idSchema(
  *
  * @param value - The stored text, or `undefined` when none is recorded.
  * @returns The id, or `undefined`.
+ *
+ * @public
  */
 export const readGithubRepositoryId = (value: string | undefined): GithubRepositoryId | undefined => {
   const parsed = githubRepositoryIdSchema.safeParse(value);

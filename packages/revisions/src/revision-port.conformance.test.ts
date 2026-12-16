@@ -1172,7 +1172,8 @@ const conformance = (adapter: Adapter): void => {
       });
       await harness.writeConfig(`remote.${name}.tauRepositoryId`, recorded);
 
-      const listed = (await port.listRemotes()).find((remote) => remote.name === name);
+      const remotes = await port.listRemotes();
+      const listed = remotes.find((remote) => remote.name === name);
 
       expect(listed).toMatchObject({ name, url: 'https://github.com/tau/recorded.git', provider: 'github' });
       expect(listed).not.toHaveProperty('repositoryId');

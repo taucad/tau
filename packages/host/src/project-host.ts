@@ -193,6 +193,9 @@ export type ShellCheckouts = ReadonlyMap<string, TurnCheckout> & Readonly<{ exec
 
 const refusedHold = (message: string): ShellHoldAnswer => ({ status: 'refused', message });
 
+/* The shell service handed over no execution id, or one no lease could name (empty or over 8192 characters). */
+const missingExecution = 'That command has no execution id, so its files cannot be held or released for it.';
+
 const holdAnswer = (answer: Awaited<ReturnType<ProjectRevisions['executions']['hold']>>): ShellHoldAnswer =>
   answer.status === 'refused' ? refusedHold(answer.message) : { status: answer.status };
 
@@ -268,12 +271,16 @@ export const createShellCheckouts = (
     return Object.freeze({
       /*
        * The shell service names an execution by the UUID its provider minted (`@taucad/sandbox` imports no kind); a
-       * lease names one as its earlier rule allowed, any non-empty text.
+       * lease names one as its earlier rule allowed (any text of 1 to 8192 characters). An id no lease could name is
+       * refused before the revision store is asked.
        */
       hold: async (executionId: string) => {
         const execution = parseLeasedShellExecutionName(executionId);
+        if (execution === undefined) {
+          return refusedHold(missingExecution);
+        }
         const key = attempts.get(runId);
-        if (execution === undefined || key === undefined) {
+        if (key === undefined) {
           return refusedHold('This run has no admitted turn attempt, so its files cannot be held for a command.');
         }
         heldUnder.set(execution, key);
@@ -281,8 +288,11 @@ export const createShellCheckouts = (
       },
       release: async (executionId: string) => {
         const execution = parseLeasedShellExecutionName(executionId);
-        const key = execution === undefined ? undefined : (heldUnder.get(execution) ?? attempts.get(runId));
-        if (execution === undefined || key === undefined) {
+        if (execution === undefined) {
+          return refusedHold(missingExecution);
+        }
+        const key = heldUnder.get(execution) ?? attempts.get(runId);
+        if (key === undefined) {
           return refusedHold('This run has no admitted turn attempt, so its hold cannot be found.');
         }
         const answer = holdAnswer(await input.executions.release({ key, executionId: execution }));

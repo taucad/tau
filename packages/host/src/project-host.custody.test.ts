@@ -68,7 +68,10 @@ describe('createShellCheckouts', () => {
     const { executions, calls } = recording();
     const shell = createShellCheckouts({ checkouts, executions, workspaceRoot: workspace });
 
-    expect(await shell.checkouts.get(run)!.executions!.hold(heldExecution)).toMatchObject({ status: 'refused' });
+    expect(await shell.checkouts.get(run)!.executions!.hold(heldExecution)).toEqual({
+      status: 'refused',
+      message: 'This run has no admitted turn attempt, so its files cannot be held for a command.',
+    });
     expect(calls).toEqual([]);
   });
 
@@ -89,7 +92,7 @@ describe('createShellCheckouts', () => {
     expect(calls).toEqual([`hold:${run}#1:${heldExecution}`, `release:${run}#1:${heldExecution}`]);
   });
 
-  it('should hold and release an execution by the name a lease gives it, and refuse an empty one', async () => {
+  it('should hold and release an execution by the name a lease gives it, and refuse one with no execution id', async () => {
     const checkouts = new Map<string, TurnCheckout>([[run, { cwd: workspace, mode: 'direct', baseRevisionId: '' }]]);
     const { executions, calls } = recording();
     const shell = createShellCheckouts({ checkouts, executions, workspaceRoot: workspace });
@@ -100,8 +103,13 @@ describe('createShellCheckouts', () => {
     await port.admit({ requestId: testPlacementRequestId('admit-1'), key: keyOf(1) });
     const holds = shell.checkouts.get(run)!.executions!;
 
-    expect(await holds.hold('')).toMatchObject({ status: 'refused' });
-    expect(await holds.release('')).toMatchObject({ status: 'refused' });
+    const noExecutionId = {
+      status: 'refused',
+      message: 'That command has no execution id, so its files cannot be held or released for it.',
+    };
+    expect(await holds.hold('')).toEqual(noExecutionId);
+    expect(await holds.release('')).toEqual(noExecutionId);
+    expect(await holds.hold('e'.repeat(8193))).toEqual(noExecutionId);
     expect(await holds.hold('legacy')).toEqual({ status: 'applied' });
     expect(await holds.release('legacy')).toEqual({ status: 'applied' });
     expect(calls).toEqual([`hold:${run}#1:legacy`, `release:${run}#1:legacy`]);

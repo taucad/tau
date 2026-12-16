@@ -21,13 +21,14 @@ import type { Id, IdSchema } from '@taucad/ids';
 export type GithubConnectionId = Id<'GithubConnectionId'>;
 
 /**
- * A GitHub connection id: a UUID, exactly the set `z.uuid()` admits, which every binding has been read with.
+ * A GitHub connection id: a UUID, exactly the set `z.uuid()` admits, which every binding has been read with (versions 1
+ * to 8 in either case, the nil UUID, and the max UUID in lower case only).
  *
  * @public
  */
 export const githubConnectionIdSchema: IdSchema<GithubConnectionId> = idSchema(
   opaqueIdFormat({ noun: 'GitHub connection id', maxLength: 36, alphabet: 'any' }).regex(
-    /^(?:[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}|0{8}-0{4}-0{4}-0{4}-0{12}|f{8}-f{4}-f{4}-f{4}-f{12})$/iu,
+    /^(?:[\dA-Fa-f]{8}-[\dA-Fa-f]{4}-[1-8][\dA-Fa-f]{3}-[89ABab][\dA-Fa-f]{3}-[\dA-Fa-f]{12}|0{8}-0{4}-0{4}-0{4}-0{12}|f{8}-f{4}-f{4}-f{4}-f{12})$/u,
     'Expected a GitHub connection id: a UUID.',
   ),
 );

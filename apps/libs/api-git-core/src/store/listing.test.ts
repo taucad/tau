@@ -24,6 +24,7 @@ import type { PutObjectOptions, RepositoryLocator, RepositoryStore } from '#stor
 import { repositoryLocator } from '#store/locator.js';
 import { createMemoryRepositoryStore } from '#testing/publication-lease.fixture.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /*
  * The head listing (D8): its bytes for the reference fixture (2,000 entries,
@@ -177,7 +178,7 @@ describe('the head listing', () => {
 
 describe('the listing sidecar on the commit path', () => {
   const locator: RepositoryLocator = repositoryLocator({
-    ownerId: 'user_listing',
+    ownerId: testUserId('user_listing'),
     projectId: testRepositoryId('proj_listing'),
   });
 

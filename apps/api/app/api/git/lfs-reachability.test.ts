@@ -30,6 +30,7 @@ import { referencedLfsOids } from '@taucad/api-git-core/lfs-references';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
 import { generateProjectId } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * D6/D18 at push time: the objects a repository still reaches lose their
@@ -96,7 +97,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS reachability over 
 
   /** A user, a project and its accounting row, all cascading off the user. */
   const newProject = async (): Promise<RepositoryLocator> => {
-    const ownerId = `user-w4b-${randomBytes(6).toString('hex')}`;
+    const ownerId = testUserId(`user-w4b-${randomBytes(6).toString('hex')}`);
     const projectId = generateProjectId();
     owners.push(ownerId);
     await database.insert(user).values({ id: ownerId, name: 'W4b', email: `${ownerId}@tau.test` });

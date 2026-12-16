@@ -3,6 +3,8 @@ import type { Database } from '@taucad/api-database/owner-lock';
 import { project, projectDeletion, projectGitLfsObject } from '@taucad/api-database/schema';
 import { readStoredRepositoryId } from '@taucad/api-git-core/project-repository-id';
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
+import { readStoredOwnerId } from '@taucad/api-git-core/store/locator';
+import type { UserId } from '@taucad/types/user-id';
 
 /*
  * What the LFS maintenance commands (`relocate-lfs`, `lfs-integrity`) visit:
@@ -12,7 +14,7 @@ import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repositor
 
 /** One reservation, with the owner its tenant key is under. */
 export type LfsReservation = {
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   readonly projectId: ProjectRepositoryId;
   readonly oid: string;
   readonly size: number;
@@ -53,8 +55,8 @@ const reservationPageSize = 500;
  *
  * @param database - The database the reservations live in.
  * @param args - The driver's storage account, the keyset text to resume after, and one project to limit it to.
- * @yields One non-empty page of rows at a time. A row whose project is not a project repository id is set aside
- *   (warned) on its own; the cursor still moves past it.
+ * @yields One non-empty page of rows at a time. A row whose project is not a project repository id, or whose owner is
+ *   not a user id, is set aside (warned) on its own; the cursor still moves past it.
  */
 export async function* activeLfsReservationPages(
   database: Database,
@@ -100,7 +102,8 @@ export async function* activeLfsReservationPages(
       .limit(reservationPageSize);
     const reservations = page.flatMap((row) => {
       const projectId = readStoredRepositoryId(row.projectId, 'LFS reservation');
-      return projectId === undefined ? [] : [{ ...row, projectId }];
+      const ownerId = projectId === undefined ? undefined : readStoredOwnerId(row.ownerId, 'LFS reservation');
+      return projectId === undefined || ownerId === undefined ? [] : [{ ...row, ownerId, projectId }];
     });
     if (reservations.length > 0) {
       yield reservations;

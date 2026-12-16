@@ -20,6 +20,7 @@ import type { GrantFacts } from '#forwarding/git-executor.js';
 import { StorageForwarder, forwardTimeoutMilliseconds } from '#forwarding/storage-forwarder.js';
 import { commitDeadlineMilliseconds, gitRpcTimeoutMilliseconds } from '#store/limits.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * The forwarder's connection handling (DC1 review S2, S6, S7), against a bare
@@ -27,7 +28,7 @@ import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
  */
 
 const facts: GrantFacts = {
-  owner: 'user-dc1-hop',
+  owner: testUserId('user-dc1-hop'),
   project: testRepositoryId('proj-dc1-hop'),
   callerId: 'user-dc1-hop',
   committedBy: 'user-dc1-hop',

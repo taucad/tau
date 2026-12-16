@@ -193,6 +193,21 @@ describe('ProjectAccessService', () => {
   /* F2: registration authorizes immediately after its insert, so a miss cached
      from the existence probe moments earlier would answer 404 for a project the
      caller had just created — and skip its repository. Misses are never cached. */
+  it('should grant no access on a project whose stored owner is not a user id, with a warning, and not cache it', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    projectRow = { ownerId: 'not a user id', role: 'write' };
+
+    await expect(service.authorize(projectId, collaboratorId, 'read')).rejects.toThrow(NotFoundException);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('set aside a project access row'));
+
+    projectRow = { ownerId, role: 'write' };
+    await expect(service.authorize(projectId, collaboratorId, 'read')).resolves.toMatchObject({
+      ownerId,
+      role: 'write',
+    });
+    warn.mockRestore();
+  });
+
   it('should not cache a miss, so a project created after one is authorized at once', async () => {
     projectRow = undefined;
     await expect(service.authorize(projectId, ownerId, 'owner')).rejects.toThrow(NotFoundException);

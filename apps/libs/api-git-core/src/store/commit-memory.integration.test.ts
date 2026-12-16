@@ -27,6 +27,7 @@ import {
 import type { RepositoryLocator } from '#store/port.js';
 import { S3RepositoryStore } from '#store/s3-repository-store.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * DA4 on the write path: a pack commits in memory that does not grow with the
@@ -85,7 +86,7 @@ describe('streamed pack upload (DA4)', () => {
 
   it(`should commit a ${String(largePackMebibytes)} MiB pack with retained memory growth under ${String(streamedGrowthBoundMebibytes)} MiB`, async () => {
     const locator = repositoryLocator({
-      ownerId: `user-da4-${randomBytes(6).toString('hex')}`,
+      ownerId: testUserId(`user-da4-${randomBytes(6).toString('hex')}`),
       projectId: testRepositoryId(`proj-${randomBytes(6).toString('hex')}`),
     });
     locators.push(locator);

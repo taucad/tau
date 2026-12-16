@@ -5,9 +5,10 @@ import { repositoryKey } from '#mirror/keys.js';
 import { day, harness, last, total } from '#mirror/mirror.fixture.js';
 import { reconcile } from '#mirror/reconcile.js';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const alice = repositoryLocator({
-  ownerId: 'user_alice',
+  ownerId: testUserId('user_alice'),
   projectId: testRepositoryId('proj_one'),
 });
 
@@ -156,7 +157,7 @@ describe('reconcile', () => {
 
   it('should count a repository it cannot reconcile and go on with the rest', async () => {
     const { h } = await copied();
-    const bob = repositoryLocator({ ownerId: 'user_bob', projectId: testRepositoryId('proj_two') });
+    const bob = repositoryLocator({ ownerId: testUserId('user_bob'), projectId: testRepositoryId('proj_two') });
     h.ledger.recordGeneration(bob, h.source.push(bob, h.time.now()).generation);
     await copyRepository(h.context, (await h.ledger.candidate(testRepositoryId('proj_two')))!);
     const read = h.source.readManifest.bind(h.source);

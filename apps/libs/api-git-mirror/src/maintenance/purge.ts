@@ -4,12 +4,14 @@ import { projectDeletion, projectDeletionManifest, storageTombstone, user } from
 import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { isProjectRepositoryId } from '@taucad/api-git-core/git.constants';
 import { commitTombstone } from '@taucad/api-git-core/store/commit';
-import { repositoryLocator } from '@taucad/api-git-core/store/locator';
+import { parseStorableOwnerId, repositoryLocator } from '@taucad/api-git-core/store/locator';
 import type { RepositoryStore } from '@taucad/api-git-core/store/port';
 import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-store';
 import { assertSingletonProcessGroup } from '#maintenance/singleton.js';
 import { readStoredRepositoryId } from '@taucad/api-git-core/project-repository-id';
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
+import type { UserId } from '@taucad/types/user-id';
+import type { StoredTombstoneOwner } from '#mirror/watermark.js';
 
 /**
  * The tenant purge job deletes exact keys while preserving permanent project fences
@@ -51,10 +53,10 @@ import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repositor
 export const maxPurgeObjectsWithoutConfirmation = 10_000;
 
 /** The two authoritative prefixes an owner has (D24). Nothing else is tenant-scoped. */
-const tenantPrefixes = (ownerId: string): readonly string[] => [`${ownerId}/repos/`, `${ownerId}/lfs/`];
+const tenantPrefixes = (ownerId: UserId): readonly string[] => [`${ownerId}/repos/`, `${ownerId}/lfs/`];
 
 export type TenantPurgePlan = {
-  ownerId: string;
+  ownerId: UserId;
   prefixes: readonly string[];
   objects: number;
   bytes: number;
@@ -65,7 +67,8 @@ export type TenantPurgePlan = {
 };
 
 export type TenantPurgeOutcome = {
-  ownerId: string;
+  /** The tombstone's owner as its row holds it: a refused owner is reported in the words it was stored in. */
+  ownerId: StoredTombstoneOwner;
   status: 'purged' | 'planned' | 'refused' | 'live-owner';
   /** Objects the store no longer holds, measured after the delete. */
   deleted: number;
@@ -79,10 +82,10 @@ export type PurgeArguments = {
   /** Writes the manifest tombstone. Defaults to the S3 adapter over `driver`. */
   store?: RepositoryStore;
   /** Restricts the pass to these owners (`purge --owner <id>`). Absent means every due tombstone. */
-  ownerIds?: readonly string[];
+  ownerIds?: readonly StoredTombstoneOwner[];
   now?: () => Date;
   /** The owner the operator typed after `--confirm`, allowing a plan above the bound. */
-  confirmOwnerId?: string;
+  confirmOwnerId?: StoredTombstoneOwner;
   dryRun?: boolean;
   /** Overrides {@link maxPurgeObjectsWithoutConfirmation}; the suite lowers it. */
   objectBound?: number;
@@ -99,7 +102,10 @@ export type PurgeArguments = {
  * this is the independent check that it is. Shared with `mark-erasure`, which
  * must refuse for the same reason.
  */
-export const liveOwnerIds = async (database: DatabaseType, ownerIds: readonly string[]): Promise<Set<string>> => {
+export const liveOwnerIds = async (
+  database: DatabaseType,
+  ownerIds: readonly StoredTombstoneOwner[],
+): Promise<Set<StoredTombstoneOwner>> => {
   if (ownerIds.length === 0) {
     return new Set();
   }
@@ -125,7 +131,7 @@ export const liveOwnerIds = async (database: DatabaseType, ownerIds: readonly st
  */
 export const planTenantPurge = async (
   driver: ObjectStorageService,
-  ownerId: string,
+  ownerId: UserId,
   projectLimit = maxPurgeObjectsWithoutConfirmation,
 ): Promise<TenantPurgePlan> => {
   const prefixes = tenantPrefixes(ownerId);
@@ -242,7 +248,8 @@ export const purgeTombstonedTenants = async function* (args: PurgeArguments): As
         continue;
       }
 
-      if (!isProjectRepositoryId(ownerId)) {
+      const tenant = parseStorableOwnerId(ownerId);
+      if (tenant === undefined) {
         // oxlint-disable-next-line no-await-in-loop -- wait for the report sink before progressing
         await report(`refusing '${ownerId}': not a storable identifier, so it cannot name a tenant prefix`);
         yield { ownerId, status: 'refused', deleted: 0 };
@@ -252,7 +259,7 @@ export const purgeTombstonedTenants = async function* (args: PurgeArguments): As
       // oxlint-disable-next-line no-await-in-loop -- one tenant at a time; a failure stops the pass
       const plan = await planTenantPurge(
         args.driver,
-        ownerId,
+        tenant,
         args.confirmOwnerId === ownerId ? Number.POSITIVE_INFINITY : bound,
       );
       // oxlint-disable-next-line no-await-in-loop -- wait for the report sink before progressing
@@ -278,7 +285,7 @@ export const purgeTombstonedTenants = async function* (args: PurgeArguments): As
         // oxlint-disable-next-line no-await-in-loop -- the fence is written per repository, before any delete
         await commitTombstone({
           store,
-          locator: repositoryLocator({ ownerId, projectId }),
+          locator: repositoryLocator({ ownerId: tenant, projectId }),
           committedBy: `purge:${ownerId}`,
           erasureVerified: tombstone.erasure,
           at,
@@ -287,7 +294,7 @@ export const purgeTombstonedTenants = async function* (args: PurgeArguments): As
 
       for (const prefix of plan.prefixes) {
         // oxlint-disable-next-line no-await-in-loop -- sequential so a failure stops at a prefix boundary
-        await deleteTenantPrefixPreservingProjectFences(args.database, args.driver, { ownerId, prefix });
+        await deleteTenantPrefixPreservingProjectFences(args.database, args.driver, { ownerId: tenant, prefix });
       }
 
       /*
@@ -297,12 +304,12 @@ export const purgeTombstonedTenants = async function* (args: PurgeArguments): As
        * now be empty, and a non-zero remainder is visible in the report line.
        */
       // oxlint-disable-next-line no-await-in-loop -- the measurement belongs to this tenant's delete
-      const remaining = await planTenantPurge(args.driver, ownerId);
+      const remaining = await planTenantPurge(args.driver, tenant);
       let removable = 0;
       for (const prefix of plan.prefixes) {
         // oxlint-disable-next-line no-await-in-loop -- verify only known sentinels remain before acknowledging account cleanup.
         removable += await deleteTenantPrefixPreservingProjectFences(args.database, args.driver, {
-          ownerId,
+          ownerId: tenant,
           prefix,
           verifyOnly: true,
         });
@@ -335,7 +342,7 @@ export const purgeTombstonedTenants = async function* (args: PurgeArguments): As
 export const deleteTenantPrefixPreservingProjectFences = async (
   database: DatabaseType,
   driver: ObjectStorageService,
-  args: { ownerId: string; prefix: string; verifyOnly?: boolean },
+  args: { ownerId: UserId; prefix: string; verifyOnly?: boolean },
 ): Promise<number> => {
   if (!isProjectRepositoryId(args.ownerId) || !tenantPrefixes(args.ownerId).includes(args.prefix)) {
     throw new Error('Invalid tenant purge prefix');

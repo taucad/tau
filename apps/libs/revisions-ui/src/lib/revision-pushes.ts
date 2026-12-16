@@ -37,7 +37,7 @@ import { cloudProjectUrl } from '@taucad/project-core/cloud-path';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 import type { HeldRevision } from '#hooks/use-revisions.js';
-import { joinPushes, parsePushPage } from '#lib/revision-push-records.js';
+import { joinPushes, parsePushPage, pushMemberKeyOf } from '#lib/revision-push-records.js';
 import type { PushMember, PushPage } from '#lib/revision-push-records.js';
 import type { PushEntry, PushRecordSnapshot } from '#types/revision-push.types.js';
 import type { UserId } from '@taucad/types/user-id';
@@ -195,7 +195,7 @@ export const createRevisionPushStore = (services: RevisionPushStoreServices): Re
       }
       state.read = true;
       for (const member of answer.members) {
-        state.members.set(member.accountId, member);
+        state.members.set(pushMemberKeyOf(member), member);
       }
       for (const push of answer.pushes) {
         if (push.generation > state.after) {

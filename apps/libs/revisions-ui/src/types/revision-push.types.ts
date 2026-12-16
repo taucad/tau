@@ -10,12 +10,18 @@
 import type { UserId } from '@taucad/types/user-id';
 
 /**
- * Who pushed, as this viewer may see it: an account, or `anonymous` for a member who is not the owner (Q3).
+ * Who pushed, as this viewer may see it: an account, `recorded` text that is not
+ * an account id, or `anonymous` for a member who is not the owner (Q3).
+ *
+ * A storage restore records its pusher as `restore:<operator>` (I6), and the
+ * operator is any text. Such a push is kept with the text as recorded, so it
+ * still owns the commits it brought and none of them is given to a later push.
  *
  * @public
  */
 export type PushPusher =
   | Readonly<{ kind: 'account'; accountId: UserId; name?: string }>
+  | Readonly<{ kind: 'recorded'; label: string; name?: string }>
   | Readonly<{ kind: 'anonymous' }>;
 
 /** One push record, as a member reads it. @public */

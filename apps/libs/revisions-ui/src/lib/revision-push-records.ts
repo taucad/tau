@@ -19,8 +19,20 @@ const pushPageFormat = 1;
 /** The ref family whose tips are History's branches (`apps/api` `pushTipPrefix`). */
 const branchRefPrefix = 'refs/heads/';
 
-/** One member directory entry: an id and a name. @public */
-export type PushMember = Readonly<{ accountId: UserId; name?: string; isMember: boolean }>;
+/**
+ * One member directory entry: an id and a name. An entry whose id is not a user id keeps the text as `recorded`, as
+ * a pusher's does, so a name the directory gives it still reaches the push that carries that text.
+ *
+ * @public
+ */
+export type PushMember = Readonly<
+  | { kind: 'account'; accountId: UserId; name?: string; isMember: boolean }
+  | { kind: 'recorded'; label: string; name?: string; isMember: boolean }
+>;
+
+/** The text a directory lookup keys a member or a pusher by: the account id, or the recorded text. @public */
+export const pushMemberKeyOf = (member: PushMember): string =>
+  member.kind === 'account' ? member.accountId : member.label;
 
 /** What a page of the route answers, as this client keeps it. @public */
 export type PushPage = Readonly<{ pushes: readonly PushEntry[]; members: readonly PushMember[]; next?: number }>;
@@ -37,14 +49,17 @@ const pusherOf = (value: unknown): PushPusher | undefined => {
   if (value['kind'] === 'anonymous') {
     return { kind: 'anonymous' };
   }
-  /* The account is parsed where the page receives it: a pusher whose account is not a user id is unreadable, as one
-   * with no account is, and its entry is left out of this page alone. */
-  const accountId = value['kind'] === 'account' ? userIdSchema.safeParse(value['accountId']).data : undefined;
-  if (accountId === undefined) {
+  if (value['kind'] !== 'account' || typeof value['accountId'] !== 'string') {
     return undefined;
   }
   const name = typeof value['name'] === 'string' && value['name'] !== '' ? value['name'] : undefined;
-  return { kind: 'account', accountId, ...(name === undefined ? {} : { name }) };
+  const named = name === undefined ? {} : { name };
+  /* The account is parsed where the page receives it. Text that is not a user id, such as a storage restore's
+   * `restore:<operator>` (I6), is kept as recorded: the push still owns the commits it brought (OQ-B6). */
+  const accountId = userIdSchema.safeParse(value['accountId']);
+  return accountId.success
+    ? { kind: 'account', accountId: accountId.data, ...named }
+    : { kind: 'recorded', label: value['accountId'], ...named };
 };
 
 const entryOf = (value: unknown): PushEntry[] => {
@@ -68,7 +83,7 @@ const entryOf = (value: unknown): PushEntry[] => {
     {
       generation: value['generation'],
       pusher,
-      ...(value['anonymous'] === true && pusher.kind === 'account' ? anonymousMark : {}),
+      ...(value['anonymous'] === true && pusher.kind !== 'anonymous' ? anonymousMark : {}),
       viaDevice: value['viaDevice'] === true,
       tips,
     },
@@ -94,18 +109,21 @@ export const parsePushPage = (body: unknown): PushPage | undefined => {
     return undefined;
   }
   const members = body['members'].flatMap((member: unknown): PushMember[] => {
-    /* A directory entry whose account is not a user id is left out alone; the push it names then shows no name. */
-    const accountId = isRecord(member) ? userIdSchema.safeParse(member['accountId']).data : undefined;
-    return isRecord(member) && accountId !== undefined
-      ? [
-          {
-            accountId,
-            ...(typeof member['name'] === 'string' && member['name'] !== '' ? { name: member['name'] } : {}),
-            /* The directory also names accounts a push mentions that are no longer members; those carry no role. */
-            isMember: typeof member['role'] === 'string',
-          },
-        ]
-      : [];
+    if (!isRecord(member) || typeof member['accountId'] !== 'string') {
+      return [];
+    }
+    const rest = {
+      ...(typeof member['name'] === 'string' && member['name'] !== '' ? { name: member['name'] } : {}),
+      /* The directory also names accounts a push mentions that are no longer members; those carry no role. */
+      isMember: typeof member['role'] === 'string',
+    };
+    /* An entry whose id is not a user id keeps its text, as a pusher's does (OQ-B6). */
+    const accountId = userIdSchema.safeParse(member['accountId']);
+    return [
+      accountId.success
+        ? { kind: 'account', accountId: accountId.data, ...rest }
+        : { kind: 'recorded', label: member['accountId'], ...rest },
+    ];
   });
   const { next } = body;
   return {

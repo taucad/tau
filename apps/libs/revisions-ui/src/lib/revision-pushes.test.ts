@@ -63,6 +63,43 @@ describe('the push store', () => {
     vi.unstubAllGlobals();
   });
 
+  it("keeps a storage restore's push and its directory name, and gives its commits to no later push", async () => {
+    fetchMock.mockResolvedValueOnce(
+      answer({
+        format: 1,
+        pushes: [
+          {
+            generation: 2,
+            pusher: { kind: 'account', accountId: 'restore:Jane Doe' },
+            viaDevice: false,
+            tips: [{ ref: 'refs/heads/main', tip: 'm3' }],
+          },
+          {
+            generation: 3,
+            pusher: { kind: 'account', accountId: testUserId('user-a') },
+            viaDevice: false,
+            tips: [{ ref: 'refs/heads/main', tip: 'm5' }],
+          },
+        ],
+        members: [...members, { accountId: 'restore:Jane Doe', name: 'Jane Doe' }],
+      }),
+    );
+    holdRevisionGraph(
+      'prj_1',
+      [...parents].map(([id, of]) => ({ revisionId: revisionId(id), parents: of.map((parent) => revisionId(parent)) })),
+    );
+    refreshPushRecords({ routeKey: 'prj_1', cloudProjectId, accountId: testUserId('user-a'), token: undefined });
+    await waitFor(() => {
+      expect(getPushRecords('prj_1', testUserId('user-a'))).toBeDefined();
+    });
+    const records = getPushRecords('prj_1', testUserId('user-a'));
+
+    expect(records?.pushOf('m2')?.pusher).toEqual({ kind: 'recorded', label: 'restore:Jane Doe' });
+    expect(records?.pushOf('m4')?.generation).toBe(3);
+    expect(records?.nameOf('restore:Jane Doe')).toBe('Jane Doe');
+    expect(records?.memberCount).toBe(1);
+  });
+
   it('reads from the start, then only what follows the generation it holds', async () => {
     fetchMock.mockResolvedValueOnce(
       answer({

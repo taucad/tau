@@ -241,6 +241,24 @@ describe('revisionWho', () => {
     ).toBe('');
   });
 
+  it("reads a storage restore's recorded pusher as an account push would, and never as you", () => {
+    const restored =
+      (name: string): RevisionPushRecord['pushedBy'] =>
+      () => ({ kind: 'recorded', label: 'restore:Jane Doe', name });
+
+    expect(revisionWho(entry('user-maya'), shared(restored('')))).toEqual({
+      line: 'recorded as Maya',
+      isYou: false,
+      isAgent: false,
+    });
+    expect(revisionWho(entry(ada.id), shared(restored('Restore'))).line).toBe('Restore · recorded as You');
+    expect(revisionWho(entry('restore:Jane Doe'), shared(restored('Restore')))).toEqual({
+      line: 'Restore',
+      isYou: false,
+      isAgent: false,
+    });
+  });
+
   it('keeps an agent result Agent whoever pushed it', () => {
     expect(revisionWho(entry('claude-opus-4', 'agent'), shared(pushedBy('user-maya', 'Maya'))).line).toBe('Agent');
   });
@@ -288,6 +306,24 @@ describe('revisionPushRecordOf', () => {
       name: '',
     });
     expect(record.pushedBy('rev-never-pushed')).toBeUndefined();
+  });
+
+  it("keeps a recorded pusher's text, named by the record, then the directory", () => {
+    const record = revisionPushRecordOf({
+      ...snapshot(new Map()),
+      pushOf: (revisionId) =>
+        revisionId === 'rev-restored'
+          ? push({ kind: 'recorded', label: 'restore:jane@example.com' }, { viaDevice: true })
+          : undefined,
+      nameOf: (key) => (key === 'restore:jane@example.com' ? 'Restore' : undefined),
+    });
+
+    expect(record.pushedBy('rev-restored')).toStrictEqual({
+      kind: 'recorded',
+      label: 'restore:jane@example.com',
+      name: 'Restore',
+      viaDevice: true,
+    });
   });
 
   it('carries the anonymous mark and a host device push, and withholds an anonymous pusher', () => {

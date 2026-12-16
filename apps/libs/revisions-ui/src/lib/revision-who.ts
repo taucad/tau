@@ -29,6 +29,18 @@ export type RevisionPusher = Readonly<
       /** A host device pushed it on the account's behalf. */
       viaDevice?: true;
     }
+  /**
+   * A push whose recorded pusher is text that is not an account id, such as a storage restore's
+   * `restore:<operator>` (I6). It reads as an account push would, and is never anyone signed in.
+   */
+  | {
+      kind: 'recorded';
+      label: string;
+      /** The directory's name for the text; empty when it has none to show. */
+      name: string;
+      recordedAnonymous?: true;
+      viaDevice?: true;
+    }
   /** A member's read of a push that brought an anonymously recorded entry: the server withholds the account (Q3). */
   | { kind: 'anonymous'; viaDevice?: true }
 >;
@@ -170,18 +182,20 @@ const pushedWho = (
     return { line: joined([input.anonymous]), isYou: false, isAgent: false };
   }
   const nameOf = (accountId: string, name: string): string => (context.session?.id === accountId ? 'You' : name);
-  const isYou = context.session?.id === pusher.accountId;
+  /* A recorded pusher's text is compared as the account id was before it was parsed: it matches no one signed in. */
+  const pusherId: string = pusher.kind === 'account' ? pusher.accountId : pusher.label;
+  const isYou = context.session?.id === pusherId;
   const recorded =
     pusher.recordedAnonymous === true
       ? 'Anonymous'
-      : person === undefined || person.id === pusher.accountId
+      : person === undefined || person.id === pusherId
         ? undefined
         : context.pushRecord?.memberName(person.id);
   if (recorded === undefined) {
-    return { line: joined([input.isShared ? nameOf(pusher.accountId, pusher.name) : '']), isYou, isAgent: false };
+    return { line: joined([input.isShared ? nameOf(pusherId, pusher.name) : '']), isYou, isAgent: false };
   }
   const recordedAs = pusher.recordedAnonymous === true || person === undefined ? recorded : nameOf(person.id, recorded);
-  return { line: joined([nameOf(pusher.accountId, pusher.name), `recorded as ${recordedAs}`]), isYou, isAgent: false };
+  return { line: joined([nameOf(pusherId, pusher.name), `recorded as ${recordedAs}`]), isYou, isAgent: false };
 };
 
 /**
@@ -264,14 +278,16 @@ export const revisionPushRecordOf = (pushes: PushRecordSnapshot): RevisionPushRe
     if (push.pusher.kind === 'anonymous') {
       return { kind: 'anonymous', ...viaDevice };
     }
-    const { accountId } = push.pusher;
-    return {
-      kind: 'account',
-      accountId,
-      name: push.pusher.name ?? pushes.nameOf(accountId) ?? '',
+    const marks = {
       ...(push.anonymous === true ? { recordedAnonymous: push.anonymous } : {}),
       ...viaDevice,
     };
+    if (push.pusher.kind === 'recorded') {
+      const { label } = push.pusher;
+      return { kind: 'recorded', label, name: push.pusher.name ?? pushes.nameOf(label) ?? '', ...marks };
+    }
+    const { accountId } = push.pusher;
+    return { kind: 'account', accountId, name: push.pusher.name ?? pushes.nameOf(accountId) ?? '', ...marks };
   },
   memberName: (accountId) => pushes.nameOf(accountId),
   memberCount: pushes.memberCount,

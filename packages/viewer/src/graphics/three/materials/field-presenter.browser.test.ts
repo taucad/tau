@@ -1268,6 +1268,61 @@ describe.each([
   });
 });
 
+describe('the field presenter pick of an unresolved ray (O7)', () => {
+  it('should pick the point the scene drew for a ray that ran out of steps, and draw it as surface', async () => {
+    // Five steps a ray: nearly every ray that sees the bracket runs out of them and is unresolved, drawn as surface
+    // where its sign search or closest approach placed it (owner ruling 2026-12-16). The pick variant marches the same
+    // entry with the same uniforms, so it must report that point.
+    const camera = createPerspective();
+    stage.render(camera);
+    const full = await stage.readDepth();
+    presenter.setStepShare(5 / 256);
+    stage.render(camera);
+    const starved = await stage.readDepth();
+    const linear = await stage.readLinear();
+    const clearDepth = starved[0]!;
+    const picker = createModelGpuPicker({ renderer: stage.renderer, sectionClip: undefined });
+    const errors: number[] = [];
+    let unresolved = 0;
+    let wrongObject = 0;
+    try {
+      for (let y = 4; y < height - 4; y += 7) {
+        for (let x = 4; x < width - 4; x += 7) {
+          const index = y * width + x;
+          const isSlab =
+            linear[index * 4]! > 2.5 * linear[index * 4 + 1]! && linear[index * 4]! > 2.5 * linear[index * 4 + 2]!;
+          // Only pixels where the scene drew the field, and drew it elsewhere than the full march does: unresolved.
+          if (starved[index] === clearDepth || isSlab || starved[index] === full[index]) {
+            continue;
+          }
+          unresolved++;
+          const ray = pixelRay(camera, x, y);
+          // oxlint-disable-next-line no-await-in-loop -- one picker answers one pixel at a time, as the pointer asks.
+          const result = await pickPixel(picker, { camera, meshes: [presenter.mesh], ray });
+          if (result.status !== 'hit' || result.intersection.object !== presenter.mesh) {
+            wrongObject++;
+            continue;
+          }
+          // The point the scene drew: on the pixel's ray at the view depth it wrote.
+          const viewZ = depthToViewZ(camera, starved[index]!);
+          const along = new Vector3(...ray.direction).transformDirection(camera.matrixWorldInverse).z;
+          const drawn = new Vector3(...ray.origin).addScaledVector(new Vector3(...ray.direction), viewZ / along);
+          errors.push(result.intersection.point.distanceTo(drawn) * 1000);
+        }
+      }
+    } finally {
+      picker.dispose();
+      presenter.setStepShare(1);
+    }
+
+    expect(stage.errors).toEqual([]);
+    expect(unresolved).toBeGreaterThan(60);
+    expect(wrongObject).toBe(0);
+    // S-08's tolerance: the picked point within 0.05 mm of the point the scene drew.
+    expect(Math.max(...errors)).toBeLessThanOrEqual(0.05);
+  });
+});
+
 describe('the field presenter pick through a cut', () => {
   it('should pick the cap on the plane, and pick again after the cut moves with no new presenter', async () => {
     const camera = new PerspectiveCamera(40, width / height, 0.001, 10);

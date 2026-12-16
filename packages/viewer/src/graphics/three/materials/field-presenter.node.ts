@@ -533,9 +533,11 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
 
   const material = new MeshStandardNodeMaterial({ side: BackSide });
   material.name = 'TauFieldPresenter';
-  // Hit kind 1 is the surface, 2 the cap.
-  material.maskNode =
-    (options.sceneCap ?? true) ? hit.y.greaterThan(0.5) : hit.y.greaterThan(0.5).and(hit.y.lessThan(1.5));
+  // Hit kind (`fieldTraceKind`) 0 is a proven miss, 1 the surface, 2 the cap, 3 an unresolved ray: one that ran out of
+  // steps, drawn, picked and depth-written as surface, never as background.
+  const isHit = hit.y.greaterThan(0.5);
+  const isCap = hit.y.greaterThan(1.5).and(hit.y.lessThan(2.5));
+  material.maskNode = (options.sceneCap ?? true) ? isHit : isHit.and(isCap.not());
   material.colorNode = Fn(() => {
     // Lighting reads the view direction of the marched hit, not of the proxy box fragment.
     positionViewDirection.assign(mix(view.negate().normalize(), vec3(0, 0, 1), orthographic));
@@ -556,8 +558,8 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   material.depthNode = hitDepth;
   mesh.material = material;
 
-  // The variants share every node above, so a uniform write reaches each of them; each is one more pipeline.
-  const isHit = hit.y.greaterThan(0.5);
+  // The variants share every node above, so a uniform write reaches each of them; each is one more pipeline. The pick
+  // and emphasis variants mask by the same hit as the scene: the surface, the cap and an unresolved ray.
   const pickId = uniform(0).onObjectUpdate(({ object }) => (object ? getModelPickId(object) : 0));
   const pickMaterial = new MeshBasicNodeMaterial({
     name: 'TauFieldPick',

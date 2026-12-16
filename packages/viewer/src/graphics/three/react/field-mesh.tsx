@@ -435,9 +435,10 @@ function useFieldClockFrames(
  * The frame governor (blueprint section 4.4): after each frame it times the GPU work that frame submitted, and steps
  * the presenter's step cap down a rung after two frames over budget, back up after a run of fast ones. When the
  * lowest rung still misses the budget the clock pauses and the module reports `RESOURCE_LIMIT`; the field still draws.
- * A frame below the full cap may leave rays that ran out of steps undrawn, so once no frame follows it the field rest
- * actor asks for one more at the full cap, which the governor does not time: the picture at rest is complete, and
- * the next moving frame takes the rung again.
+ * A frame below the full cap draws the rays that ran out of steps as surface, where they came closest to it, so its
+ * silhouettes may carry a fringe of a few pixels; once no frame follows it the field rest actor asks for one more at
+ * the full cap, which the governor does not time: the picture at rest is the sharp one, and the next moving frame
+ * takes the rung again.
  *
  * @param presenter - The presenter on screen.
  * @param host - The canvas's WebGPU device, the view's field clock (paused when the budget cannot be met) and the

@@ -1,5 +1,5 @@
 {
-  "apps/api/app/api/git/git.controller.ts": 3,
+  "apps/api/app/api/git/git.controller.ts": 1,
   "apps/api/app/api/git/lfs-orphans.ts": 1,
   "apps/api/app/api/git/provenance-audit.ts": 3,
   "apps/libs/api-projects/src/publications/publication-deletion.ts": 1,

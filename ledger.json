@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-16T23:54:49.495Z",
+  "updatedAt": "2026-12-16T23:56:48.579Z",
   "ingested": [
     {
       "run": 47001504711,
@@ -20380,6 +20380,18 @@
       "conclusion": "success",
       "artifacts": 1,
       "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 49932088064,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "442b22683d1bc7bdfde7e7568375de37947b763e",
+      "at": "2026-12-16T23:55:20Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },

@@ -23,12 +23,9 @@ import { createCameraView, frameCameraBounds, perspectiveVerticalSpan, resolveCa
 import type { CameraBounds, CameraVector } from '@taucad/camera';
 import { defineTranscoder } from '@taucad/runtime/transcoder';
 import type { TranscoderServices } from '@taucad/runtime/transcoder';
-import type { ExportFile, TranscodeResult } from '@taucad/runtime/types';
-import type { FieldProgram } from '@taucad/field-core';
-import type { Bounds } from '#gltf-scene-bounds.js';
+import type { ExportFile, KernelIssue, TranscodeResult } from '@taucad/runtime/types';
+import type { Bounds, TargetWorld } from '#gltf-scene-bounds.js';
 import { readGltfSceneBounds } from '#gltf-scene-bounds.js';
-import { fieldIssue, prepareField, readFieldProgram, shaderIssue } from '#field-render.js';
-import type { PreparedField } from '#field-render.js';
 import { loadImageBackend } from '#image-backend.js';
 import { fieldImageEdgeSchemas, imageEdgeSchemas } from '#image-export-options.js';
 import { toNanorasterCamera } from '#nanoraster-camera.js';
@@ -68,7 +65,6 @@ const fieldEdges = [
 ] as const;
 
 type ImageExportOptions = z.output<(typeof imageEdgeSchemas)[keyof typeof imageEdgeSchemas]>;
-type FieldExportOptions = z.output<(typeof fieldImageEdgeSchemas)[keyof typeof fieldImageEdgeSchemas]>;
 
 const toExportFile = ({ name, bytes, mimeType }: Nanoraster.RenderedImageFile, outputName = name): ExportFile => ({
   name: outputName,
@@ -227,34 +223,69 @@ const withViewerClipping = ({
   return { ...camera, clipping: { ...resolveCameraState({ view }).clipping } };
 };
 
-/** Width and height of every view a job draws. */
-const jobViewSizes = (options: ImageExportOptions): ReadonlyArray<readonly [number, number]> =>
-  options.mode === 'batch'
-    ? options.views.map((view) => [view.width ?? options.width, view.height ?? options.height] as const)
-    : [[options.width, options.height]];
-
-type ImageContext = {
+/** The renderer a picture transcoder initializes. @public */
+export type ImageContext = {
   renderer: typeof Nanoraster;
   adapter: Nanoraster.AdapterInfo | undefined;
 };
 
-/** One image transcode of GLB bytes or a field envelope, shared by both transcoders. */
-const transcodeImages = async (
-  input: Readonly<{
-    from: 'glb' | 'field';
-    to: 'png' | 'webp' | 'jpeg';
-    files: readonly ExportFile[];
-    options: unknown;
-  }>,
+/** A transcode's input as the shared image transcode reads it. @public */
+export type ImageJob = Readonly<{
+  to: 'png' | 'webp' | 'jpeg';
+  files: readonly ExportFile[];
+  options: unknown;
+}>;
+
+/**
+ * A source that is not GLB bytes, supplied by its lazily loaded adapter: today the field adapter
+ * (`@taucad/image/field`). @public
+ */
+export type ImageSource = Readonly<{
+  /** Build NanoRaster's source and the box its cameras frame. A refusal throws, for {@link ImageSource.renderIssue}. */
+  prepare: (
+    renderImages: (typeof Nanoraster)['renderImages'],
+    world: TargetWorld,
+  ) => Promise<
+    Readonly<{
+      source: Nanoraster.RenderSource;
+      cameraBounds: Bounds;
+      /** What the source adds to the `image.render` span. */
+      attributes: Readonly<Record<string, string | number>>;
+    }>
+  >;
+  /**
+   * The issue for a failure the source explains better than NanoRaster's message, if any: its own refusals, and
+   * NanoRaster's.
+   */
+  renderIssue: (error: unknown, renderError: Nanoraster.RenderError) => KernelIssue | undefined;
+}>;
+
+/** The shared image transcode, as the field adapter calls it. @public */
+export type TranscodeImages = (
+  input: ImageJob,
   services: TranscoderServices,
-  context: ImageContext,
+  context: ImageContext & Readonly<{ imageSource?: ImageSource }>,
+) => Promise<TranscodeResult>;
+
+/**
+ * One image transcode of GLB bytes, or of the source a lazily loaded adapter prepares, shared by both transcoders.
+ *
+ * @param input - The job.
+ * @param services - The transcoder's services.
+ * @param context - The renderer, and the adapter's source when the job is not GLB bytes.
+ * @returns The images, or the issues that refuse the job.
+ */
+const transcodeImages: TranscodeImages = async (
+  input: ImageJob,
+  services: TranscoderServices,
+  { imageSource, ...context }: ImageContext & Readonly<{ imageSource?: ImageSource }>,
 ): Promise<TranscodeResult> => {
   if (input.files.length !== 1) {
     return {
       success: false,
       issues: [
         {
-          message: `Image transcoding expected exactly one ${input.from === 'field' ? 'field' : 'GLB'} source artifact, received ${input.files.length}`,
+          message: `Image transcoding expected exactly one GLB source artifact, received ${input.files.length}`,
           code: 'RUNTIME',
           type: 'runtime',
           severity: 'error',
@@ -265,35 +296,10 @@ const transcodeImages = async (
 
   const { bytes } = input.files[0]!;
   let renderSpan: ReturnType<typeof services.tracer.startSpan> | undefined;
-  let program: FieldProgram | undefined;
   try {
     // The runtime validates each edge payload before invoking its transcoder.
-    const { time, route, ...imageOptions } = input.options as FieldExportOptions;
-    const options = imageOptions as ImageExportOptions;
+    const options = input.options as ImageExportOptions;
     const { renderImages } = context.renderer;
-    let prepared: PreparedField | undefined;
-    if (input.from === 'field') {
-      const read = readFieldProgram(bytes);
-      if ('issue' in read) {
-        return { success: false, issues: [read.issue] };
-      }
-      program = read.program;
-      const selectsPrimitives =
-        options.visiblePrimitives !== undefined ||
-        (options.mode === 'batch' && options.views.some((view) => view.visiblePrimitives !== undefined));
-      if (selectsPrimitives) {
-        return {
-          success: false,
-          issues: [
-            fieldIssue({
-              message: 'A field has no primitives to select; omit visiblePrimitives.',
-              code: 'RUNTIME',
-              renderCode: 'parse',
-            }),
-          ],
-        };
-      }
-    }
     renderSpan = services.tracer.startSpan('image.render', {
       mode: options.mode,
       format: input.to,
@@ -307,29 +313,9 @@ const transcodeImages = async (
           }
         : {}),
     });
-    services.logger.log(`Rendering ${input.from === 'field' ? 'field' : 'GLB'} → ${input.to}`);
-    if (program !== undefined) {
-      const outcome = await prepareField({
-        program,
-        renderImages,
-        time,
-        route,
-        views: jobViewSizes(options),
-        occlusion: (options.ao?.intensity ?? 1) > 0,
-        world: callerWorldConvention(options.world),
-      });
-      // The probe may have run past a cancellation: never start the picture after one.
-      services.signal.throwIfAborted();
-      if ('issue' in outcome) {
-        renderSpan.end({
-          success: false,
-          errorCode: (outcome.issue.details as { code: string }).code,
-        });
-        return { success: false, issues: [outcome.issue] };
-      }
-      prepared = outcome.prepared;
-    }
-    const source: Nanoraster.RenderSource = prepared?.source ?? bytes;
+    services.logger.log(`Rendering ${imageSource ? 'field' : 'GLB'} → ${input.to}`);
+    const prepared = await imageSource?.prepare(renderImages, callerWorldConvention(options.world));
+    const renderSource: Nanoraster.RenderSource = prepared?.source ?? bytes;
     const needsSceneBounds =
       options.mode === 'batch'
         ? options.views.some((view) => cameraNeedsSceneBounds(view.camera, view.visiblePrimitives !== undefined))
@@ -385,61 +371,49 @@ const transcodeImages = async (
         height,
       });
     };
-    let images: ReadonlyArray<Nanoraster.RenderedImage<string, typeof input.to>> & {
-      readonly timings: Nanoraster.RenderTimings;
-    };
-    let boundsFitDuration: number | undefined;
-    let cameraSolveDuration: number | undefined;
-    if (options.mode === 'batch') {
-      const { mode: _, views, sections, ...renderOptions } = options;
-      const resolvedViews = views.map((view) => ({
-        ...view,
-        camera: resolveImageCamera({
-          camera: view.camera,
-          width: view.width ?? options.width,
-          height: view.height ?? options.height,
-          selected: view.visiblePrimitives !== undefined,
-        }),
-      }));
-      cameraSolveDuration = cameraSolveStartedAt === undefined ? undefined : performance.now() - cameraSolveStartedAt;
-      boundsFitDuration = boundsFitStartedAt === undefined ? undefined : performance.now() - boundsFitStartedAt;
-      images = await renderImages(source, {
-        format: input.to,
-        ...renderOptions,
-        sections: asRenderSections(sections),
-        views: resolvedViews,
-        timings: true,
-      });
-    } else {
-      const { mode: _, camera, label, sections, ...renderOptions } = options;
-      const resolvedCamera = resolveImageCamera({
-        camera,
-        width: options.width,
-        height: options.height,
-      });
-      cameraSolveDuration = cameraSolveStartedAt === undefined ? undefined : performance.now() - cameraSolveStartedAt;
-      boundsFitDuration = boundsFitStartedAt === undefined ? undefined : performance.now() - boundsFitStartedAt;
-      images = await renderImages(source, {
-        format: input.to,
-        ...renderOptions,
-        sections: asRenderSections(sections),
-        views: [{ id: 'single', camera: resolvedCamera, label }],
-        timings: true,
-      });
-    }
+    const views =
+      options.mode === 'batch'
+        ? options.views.map((view) => ({
+            ...view,
+            camera: resolveImageCamera({
+              camera: view.camera,
+              width: view.width ?? options.width,
+              height: view.height ?? options.height,
+              selected: view.visiblePrimitives !== undefined,
+            }),
+          }))
+        : [
+            {
+              id: 'single',
+              camera: resolveImageCamera({ camera: options.camera, width: options.width, height: options.height }),
+              label: options.label,
+            },
+          ];
+    const cameraSolveDuration =
+      cameraSolveStartedAt === undefined ? undefined : performance.now() - cameraSolveStartedAt;
+    const boundsFitDuration = boundsFitStartedAt === undefined ? undefined : performance.now() - boundsFitStartedAt;
+    // Every option but the job's shape (mode, views, camera, label) and its sections passes through to NanoRaster.
+    const {
+      mode: _mode,
+      views: _views,
+      camera: _camera,
+      label: _label,
+      sections,
+      ...renderOptions
+    } = options as ImageExportOptions & Partial<Record<'views' | 'camera' | 'label', unknown>>;
+    const images = await renderImages(renderSource, {
+      format: input.to,
+      ...renderOptions,
+      sections: asRenderSections(sections),
+      views,
+      timings: true,
+    });
     const { timings } = images;
     const outputBytes = images.reduce((total, { file }) => total + file.bytes.byteLength, 0);
     /* oxlint-disable tau-lint/no-time-unit-suffix -- Public telemetry keys state the nanoraster native duration unit. */
     renderSpan.end({
       success: true,
-      ...(prepared === undefined
-        ? {}
-        : {
-            route: 'field',
-            fieldTime: prepared.time,
-            ...(prepared.probe === undefined ? {} : { probeMs: prepared.probe.probeMilliseconds }),
-            ...(prepared.estimate === undefined ? {} : { estimateMs: prepared.estimate }),
-          }),
+      ...prepared?.attributes,
       outputCount: images.length,
       outputBytes,
       ...(boundsFitDuration === undefined ? {} : { boundsFitMs: boundsFitDuration }),
@@ -472,28 +446,25 @@ const transcodeImages = async (
     return { success: true, data, issues: [] };
   } catch (error) {
     const renderError = context.renderer.RenderError.from(error);
-    renderSpan?.end({ success: false, errorCode: renderError.code });
-    if (program !== undefined && renderError.code === 'shader') {
-      return {
-        success: false,
-        issues: [shaderIssue(program, renderError.message)],
-      };
-    }
-    return {
-      success: false,
-      issues: [
-        {
-          message: renderError.message,
-          code: 'RUNTIME',
-          type: 'runtime',
-          severity: 'error',
-          details: { type: 'render', code: renderError.code },
-        },
-      ],
+    const issue: KernelIssue = imageSource?.renderIssue(error, renderError) ?? {
+      message: renderError.message,
+      code: 'RUNTIME',
+      type: 'runtime',
+      severity: 'error',
+      details: { type: 'render', code: renderError.code },
     };
+    renderSpan?.end({ success: false, errorCode: (issue.details as { code: string }).code });
+    return { success: false, issues: [issue] };
   }
 };
 
+/**
+ * Load the renderer once per transcoder. Nothing needs releasing at dispose: nanoraster's free functions share one lazy
+ * renderer per process, so the GPU device stays resident for the worker's lifetime (warm after the first render) and is
+ * reclaimed when the worker exits; oversized render targets are evicted by the library itself.
+ *
+ * @returns The renderer and its adapter.
+ */
 const initializeRenderer = async (): Promise<ImageContext> => {
   const renderer = await loadImageBackend();
   return { renderer, adapter: await renderer.describeAdapter() };
@@ -520,19 +491,11 @@ export const renderTranscoder = defineTranscoder({
   version: '19.0.0',
   edges,
 
-  async initialize() {
-    return initializeRenderer();
-  },
-
-  async transcode(input, services, context: ImageContext) {
-    return transcodeImages(input, services, context);
-  },
+  initialize: initializeRenderer,
+  transcode: transcodeImages,
 
   async onDispose() {
-    // Nothing to release here. nanoraster's free functions share one lazy
-    // renderer per process, so the GPU device stays resident for the worker's
-    // lifetime (warm after the first render) and is reclaimed when the worker
-    // exits; oversized render targets are evicted by the library itself.
+    // Nothing to release: see initializeRenderer.
   },
 });
 
@@ -552,15 +515,11 @@ export const fieldTranscoder = defineTranscoder({
   version: '1.0.0',
   edges: fieldEdges,
 
-  async initialize() {
-    return initializeRenderer();
-  },
+  initialize: initializeRenderer,
 
   async transcode(input, services, context: ImageContext) {
-    return transcodeImages(input, services, context);
-  },
-
-  async onDispose() {
-    // As the GLB transcoder: the renderer and its device belong to the process.
+    // The field adapter is its own lazily loaded entry (`@taucad/image/field`): only field pictures load it.
+    const { transcodeField } = await import('#field.js');
+    return transcodeField(input, services, { ...context, transcodeImages });
   },
 });

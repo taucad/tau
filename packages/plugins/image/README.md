@@ -49,11 +49,13 @@ Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, o
 | `imageEdgeSchemas`   | zod schemas        | size, background, camera, annotations, line width, and single or batch views             |
 | `toNanorasterCamera` | camera adapter     | map a renderer-neutral `CameraState` to the image renderer's fixed camera                |
 
-One preset, `default`, selecting `transcoders.render`, `transcoders.svg` and `transcoders.raster`.
+One preset, `default`, selecting `transcoders.render`, `transcoders.field`, `transcoders.svg` and `transcoders.raster`.
 
 The `@taucad/image/raster` subpath exports the raster option schemas and `encodeRasterImage`, the resize, matte
 and encode half of a conversion, so another transcoder that decodes to RGBA (such as a HEIF decoder) produces
-the same bytes. `@taucad/image/svg` exports the direct SVG renderers.
+the same bytes. `@taucad/image/svg` exports the direct SVG renderers. `@taucad/image/field` is the field adapter
+(NanoRaster shim, tight-box and cost probe, texture decode and field diagnostics) with `fieldImageEdgeSchemas`; the
+field transcoder loads it lazily on its first field picture, so GLB-only hosts never load it.
 
 WebP defaults to `quality: 1`, which is lossless. Set a value below `1` for lossy output, for example
 `exportOptions: { quality: 0.9 }`. PNG does not accept quality; JPEG defaults to `0.92`.

@@ -7,11 +7,13 @@
  */
 
 import type * as Nanoraster from 'nanoraster';
-import type { KernelIssue } from '@taucad/runtime/types';
+import type { z } from 'zod';
+import type { TranscoderServices } from '@taucad/runtime/transcoder';
+import type { KernelIssue, TranscodeResult } from '@taucad/runtime/types';
 import type { FieldBox, FieldProgram } from '@taucad/field-core';
 import { FieldProgramError, locateFieldSource, parseFieldProgram } from '@taucad/field-core';
 import type { Bounds, MutableBounds, TargetWorld } from '#gltf-scene-bounds.js';
-import { corners, expandBounds, toTargetWorld, transformPoint } from '#gltf-scene-bounds.js';
+import { expandBoundsByBox } from '#gltf-scene-bounds.js';
 import {
   FieldImplicitNameError,
   decodeFieldImages,
@@ -21,6 +23,11 @@ import {
 } from '#field-implicit.js';
 import type { FieldProbe } from '#field-probe.js';
 import { estimateFieldMilliseconds, fieldRouteBudgetMilliseconds, probeField } from '#field-probe.js';
+import type { fieldImageEdgeSchemas } from '#image-export-options.js';
+import type { ImageContext, ImageJob, TranscodeImages } from '#image.transcoder.js';
+
+/** A field job's options: the image options plus `time` and `route`. */
+type FieldJobOptions = z.output<(typeof fieldImageEdgeSchemas)[keyof typeof fieldImageEdgeSchemas]>;
 
 /** A field ready to draw: NanoRaster's source, the box its cameras frame, and what the probe found. */
 export type PreparedField = Readonly<{
@@ -112,9 +119,7 @@ export const fieldBoxInWorld = (box: FieldBox, world: TargetWorld): Bounds => {
     min: [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY],
     max: [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY],
   };
-  for (const corner of corners(box.min, box.max)) {
-    expandBounds(bounds, toTargetWorld(transformPoint(fieldFrameTransform, corner), world));
-  }
+  expandBoundsByBox(bounds, { ...box, matrix: fieldFrameTransform }, world);
   return bounds;
 };
 
@@ -225,4 +230,107 @@ export const prepareField = async ({
       estimate,
     },
   };
+};
+
+/** A field the preparation refuses, carried through the image transcode to its issue. */
+class FieldRefusal extends Error {
+  public readonly issue: KernelIssue;
+
+  public constructor(issue: KernelIssue) {
+    super(issue.message);
+    this.name = 'FieldRefusal';
+    this.issue = issue;
+  }
+}
+
+/**
+ * Transcode a field envelope to images: read it and check its options, then hand the image transcode a source that
+ * prepares the field (probe, tight box, route) and locates the WGSL NanoRaster refuses. Loaded lazily, through
+ * `@taucad/image/field`, by the field transcoder only.
+ *
+ * @param input - The field job.
+ * @param services - The transcoder's services.
+ * @param context - The renderer the transcoder initialized, and the shared image transcode.
+ * @returns The images, or the issues that refuse the job.
+ * @public
+ */
+export const transcodeField = async (
+  input: ImageJob,
+  services: TranscoderServices,
+  { transcodeImages, ...context }: ImageContext & Readonly<{ transcodeImages: TranscodeImages }>,
+): Promise<TranscodeResult> => {
+  // The runtime validates each edge payload before invoking its transcoder.
+  const { time, route, ...options } = input.options as FieldJobOptions;
+  const read =
+    input.files.length === 1
+      ? readFieldProgram(input.files[0]!.bytes)
+      : {
+          issue: fieldIssue({
+            message: `Image transcoding expected exactly one field source artifact, received ${input.files.length}`,
+            code: 'RUNTIME',
+            renderCode: 'parse',
+          }),
+        };
+  if ('issue' in read) {
+    return { success: false, issues: [read.issue] };
+  }
+  const { program } = read;
+  if (
+    options.visiblePrimitives !== undefined ||
+    (options.mode === 'batch' && options.views.some((view) => view.visiblePrimitives !== undefined))
+  ) {
+    return {
+      success: false,
+      issues: [
+        fieldIssue({
+          message: 'A field has no primitives to select; omit visiblePrimitives.',
+          code: 'RUNTIME',
+          renderCode: 'parse',
+        }),
+      ],
+    };
+  }
+  return transcodeImages({ ...input, options }, services, {
+    ...context,
+    imageSource: {
+      async prepare(renderImages, world) {
+        const outcome = await prepareField({
+          program,
+          renderImages,
+          time,
+          route,
+          views:
+            options.mode === 'batch'
+              ? options.views.map((view) => [view.width ?? options.width, view.height ?? options.height] as const)
+              : [[options.width, options.height]],
+          occlusion: (options.ao?.intensity ?? 1) > 0,
+          world,
+        });
+        // The probe may have run past a cancellation: never start the picture after one.
+        services.signal.throwIfAborted();
+        if ('issue' in outcome) {
+          throw new FieldRefusal(outcome.issue);
+        }
+        const { source, cameraBounds, probe, estimate } = outcome.prepared;
+        return {
+          source,
+          cameraBounds,
+          /* oxlint-disable tau-lint/no-time-unit-suffix -- Public telemetry keys state the nanoraster native duration unit. */
+          attributes: {
+            route: 'field',
+            fieldTime: outcome.prepared.time,
+            ...(probe === undefined ? {} : { probeMs: probe.probeMilliseconds }),
+            ...(estimate === undefined ? {} : { estimateMs: estimate }),
+          },
+          /* oxlint-enable tau-lint/no-time-unit-suffix */
+        };
+      },
+      renderIssue: (error, renderError) =>
+        error instanceof FieldRefusal
+          ? error.issue
+          : renderError.code === 'shader'
+            ? shaderIssue(program, renderError.message)
+            : undefined,
+    },
+  });
 };

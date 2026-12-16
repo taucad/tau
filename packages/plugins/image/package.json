@@ -35,6 +35,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./camera": "./src/nanoraster-camera.ts",
+    "./field": "./src/field.ts",
     "./label": "./src/label.ts",
     "./raster": "./src/raster.ts",
     "./svg": "./src/svg.ts",
@@ -52,6 +53,11 @@
         "types": "./dist/nanoraster-camera.d.mts",
         "import": "./dist/nanoraster-camera.mjs",
         "default": "./dist/nanoraster-camera.mjs"
+      },
+      "./field": {
+        "types": "./dist/field.d.mts",
+        "import": "./dist/field.mjs",
+        "default": "./dist/field.mjs"
       },
       "./label": {
         "types": "./dist/label.d.mts",

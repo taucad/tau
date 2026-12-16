@@ -8,7 +8,7 @@ export type TargetWorld = Readonly<{ up: WorldAxis; forward: WorldAxis; metersPe
 export type Bounds = Readonly<{ min: Vector; max: Vector }>;
 export type MutableBounds = { min: [number, number, number]; max: [number, number, number] };
 
-export const transformPoint = (matrix: readonly number[], point: Vector): Vector => [
+const transformPoint = (matrix: readonly number[], point: Vector): Vector => [
   matrix[0]! * point[0] + matrix[4]! * point[1] + matrix[8]! * point[2] + matrix[12]!,
   matrix[1]! * point[0] + matrix[5]! * point[1] + matrix[9]! * point[2] + matrix[13]!,
   matrix[2]! * point[0] + matrix[6]! * point[1] + matrix[10]! * point[2] + matrix[14]!,
@@ -25,7 +25,7 @@ const cross = (left: Vector, right: Vector): Vector => [
   left[0] * right[1] - left[1] * right[0],
 ];
 
-export const toTargetWorld = (point: Vector, target: TargetWorld): Vector => {
+const toTargetWorld = (point: Vector, target: TargetWorld): Vector => {
   const up = axisVector(target.up);
   const forward = axisVector(target.forward);
   const right = cross(up, forward);
@@ -37,7 +37,7 @@ export const toTargetWorld = (point: Vector, target: TargetWorld): Vector => {
   ];
 };
 
-export const corners = (min: readonly number[], max: readonly number[]): Vector[] => [
+const corners = (min: readonly number[], max: readonly number[]): Vector[] => [
   [min[0]!, min[1]!, min[2]!],
   [max[0]!, min[1]!, min[2]!],
   [min[0]!, max[1]!, min[2]!],
@@ -48,10 +48,27 @@ export const corners = (min: readonly number[], max: readonly number[]): Vector[
   [max[0]!, max[1]!, max[2]!],
 ];
 
-export const expandBounds = (bounds: MutableBounds, point: Vector): void => {
+const expandBounds = (bounds: MutableBounds, point: Vector): void => {
   for (const index of [0, 1, 2] as const) {
     bounds.min[index] = Math.min(bounds.min[index], point[index]);
     bounds.max[index] = Math.max(bounds.max[index], point[index]);
+  }
+};
+
+/**
+ * Grow bounds by a box's eight corners, each carried by a matrix into the target world.
+ *
+ * @param bounds - The bounds to grow.
+ * @param box - The box's minimum and maximum corners, and the column-major 4x4 matrix that places it.
+ * @param targetWorld - The caller's world convention.
+ */
+export const expandBoundsByBox = (
+  bounds: MutableBounds,
+  { min, max, matrix }: Readonly<{ min: readonly number[]; max: readonly number[]; matrix: readonly number[] }>,
+  targetWorld: TargetWorld,
+): void => {
+  for (const corner of corners(min, max)) {
+    expandBounds(bounds, toTargetWorld(transformPoint(matrix, corner), targetWorld));
   }
 };
 
@@ -88,9 +105,7 @@ export const readGltfSceneBounds = async ({
       if (![...min, ...max].every((value) => Number.isFinite(value))) {
         throw new RangeError('GLB default scene contains non-finite POSITION bounds');
       }
-      for (const corner of corners(min, max)) {
-        expandBounds(bounds, toTargetWorld(transformPoint(worldMatrix, corner), targetWorld));
-      }
+      expandBoundsByBox(bounds, { min, max, matrix: worldMatrix }, targetWorld);
     }
   });
 

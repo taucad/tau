@@ -70,6 +70,10 @@ const unmarkedLibrary = /^(?:Connector|Button_Switch|TerminalBlock|Jumper)/u;
 const upwardCosine = 0.996;
 /** Millimetres: faces within this of the highest upward face are the top face. */
 const topTolerance = 0.01;
+/** Millimetres: marks a model prints or engraves on its top face stand this close to the face (above or below). */
+const markDepth = 0.1;
+/** Separate marks in another finish on a top face that make it printed text (a logo, a part number), not a dot. */
+const printedMarks = 3;
 /** The share of its spanned rectangle a top face must fill for text placed in the rectangle to lie on it. */
 const minFill = 0.85;
 /** Faces whose sides differ by more than this ratio are elongated, and text runs along the long side. */
@@ -371,6 +375,8 @@ export type TopFace = {
   readonly area: number;
   readonly ink: Ink;
   readonly clear: Rect;
+  /** Whether the model prints its own text on the face: several separate marks in another finish. */
+  readonly printed: boolean;
 };
 
 /** The share of the face's other side a region in another finish must span to count as a band across it. */
@@ -439,6 +445,37 @@ const materialInk = (material: Material | undefined): Ink => {
 };
 
 /**
+ * How many separate marks some faces make: groups of faces joined by shared corners (to 1 µm), each a glyph, a logo
+ * piece or a dot.
+ * @param corners - Each face's corners.
+ * @returns The count of groups.
+ */
+const separateMarks = (corners: ReadonlyArray<ReadonlyArray<readonly [number, number, number]>>): number => {
+  const parent = corners.map((_, index) => index);
+  const find = (index: number): number => {
+    let root = index;
+    while (parent[root] !== root) {
+      root = parent[root]!;
+    }
+    parent[index] = root;
+    return root;
+  };
+  const byCorner = new Map<string, number>();
+  for (const [face, points] of corners.entries()) {
+    for (const [x, y] of points) {
+      const key = `${Math.round(x * 1e3)},${Math.round(y * 1e3)}`;
+      const other = byCorner.get(key);
+      if (other === undefined) {
+        byCorner.set(key, face);
+      } else {
+        parent[find(face)] = find(other);
+      }
+    }
+  }
+  return new Set(corners.map((_, index) => find(index))).size;
+};
+
+/**
  * The top face of a model in the board frame: its highest upward faces, when they cover at least
  * {@link flatTopShare} of the plan of the model's top quarter and fill the rectangle they span.
  *
@@ -504,15 +541,30 @@ export const topFaceOf = (mesh: ModelMesh, up: 1 | -1): TopFace | NoTopFace => {
     return 'not-flat';
   }
   const inkArea = { light: 0, dark: 0 };
+  const byMaterial = new Map<Material | undefined, number>();
   for (const face of top) {
     inkArea[materialInk(materials[face.triangle])] += face.area;
+    byMaterial.set(materials[face.triangle], (byMaterial.get(materials[face.triangle]) ?? 0) + face.area);
   }
+  const main = [...byMaterial.entries()].toSorted((a, b) => b[1] - a[1])[0]?.[0];
+  // A model's own marks: faces in another finish on the face, printed on it or engraved a little into it.
+  const marks = faces.filter((face) => {
+    if (face.height < highest - markDepth || materials[face.triangle] === main) {
+      return false;
+    }
+    const [cx, cy] = [0, 1].map(
+      (axis) => (face.corners[0]![axis]! + face.corners[1]![axis]! + face.corners[2]![axis]!) / 3,
+    );
+    const offset: Vec2 = [cx! - rect.centre[0], cy! - rect.centre[1]];
+    return Math.abs(dot2(offset, rect.u)) <= rect.halfU && Math.abs(dot2(offset, rect.v)) <= rect.halfV;
+  });
   return {
     height: highest * up,
     rect,
     area,
     ink: inkArea.dark > inkArea.light ? 'dark' : 'light',
     clear: clearOfBands(rect, top, materials),
+    printed: separateMarks(marks.map((face) => face.corners)) >= printedMarks,
   };
 };
 
@@ -542,7 +594,13 @@ export type MarkingPlan = {
 };
 
 /** Why a part gets no marking. */
-export type MarkingSkip = 'not-marked-kind' | 'connector-or-switch' | 'no-model' | NoTopFace | 'nothing-fits';
+export type MarkingSkip =
+  | 'not-marked-kind'
+  | 'connector-or-switch'
+  | 'no-model'
+  | NoTopFace
+  | 'model-printed'
+  | 'nothing-fits';
 
 /** What the plan decided for one part, for reports and tests. */
 export type MarkingDecision =
@@ -733,6 +791,11 @@ export const planPartMarkings = (
     const face = topFaceOf(modelMeshOf(node), up);
     if (typeof face === 'string') {
       decide(face);
+      continue;
+    }
+    // A model that prints its own part number (as EasyEDA models do) needs no second one over it.
+    if (face.printed) {
+      decide('model-printed');
       continue;
     }
     const pcbId = stringOf(pcb, 'pcb_component_id');

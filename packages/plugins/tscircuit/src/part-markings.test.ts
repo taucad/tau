@@ -4,14 +4,15 @@
  * Part markings and package bodies measured from the board GLB of circuits core renders: the ink lies on each
  * model's own top face, inside it, reads from its own side, and the QFN body is black epoxy (audit W2, W4).
  */
-import type { Node } from '@gltf-transform/core';
+import { Document } from '@gltf-transform/core';
+import type { Material, Node } from '@gltf-transform/core';
 import { createNodeIo, linearToSrgb } from '@taucad/geometry-core';
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
 import { createMockKernelRuntime } from '@taucad/runtime-testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { boardMeshOfNode } from '#engine/alignment.js';
-import { hasGlyphs, minCapHeight, partNumberPrefixes, textSettings } from '#engine/markings.js';
+import { hasGlyphs, minCapHeight, partNumberPrefixes, textSettings, topFaceOf } from '#engine/markings.js';
 import { tscircuitKernel } from '#tscircuit.kernel.js';
 
 type Element = { readonly type: string } & Record<string, unknown>;
@@ -332,6 +333,46 @@ describe('part markings', () => {
       }
     }
   }, 120_000);
+
+  it('leaves a model that prints its own text unmarked, but not one with only a pin-1 dot', () => {
+    const document = new Document();
+    const [body, ink] = [document.createMaterial('body'), document.createMaterial('ink')];
+    /** A 2 x 3 mm body 1.6 mm tall, with flat squares of ink engraved 0.01 mm into its top at `marks`. */
+    const model = (marks: Vec2[]) => {
+      const positions: number[] = [];
+      const triangles: number[] = [];
+      const materials: Material[] = [];
+      const quad = (
+        [x0, y0, x1, y1]: readonly [number, number, number, number],
+        z: number,
+        material: Material,
+      ): void => {
+        const base = positions.length / 3;
+        positions.push(x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z);
+        triangles.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        materials.push(material, material);
+      };
+      quad([-1, -1.5, 1, 1.5], 1.6, body);
+      quad([-1, -1.5, 1, 1.5], 0, body);
+      for (const [x, y] of marks) {
+        quad([x - 0.1, y - 0.1, x + 0.1, y + 0.1], 1.59, ink);
+      }
+      return { positions, triangles, materials };
+    };
+    const printed = (marks: Vec2[]): boolean | string => {
+      const face = topFaceOf(model(marks), 1);
+      return typeof face === 'string' ? face : face.printed;
+    };
+    expect(printed([])).toBe(false);
+    expect(printed([[-0.6, -1.1]])).toBe(false);
+    expect(
+      printed([
+        [-0.4, 0],
+        [0, 0],
+        [0.4, 0],
+      ]),
+    ).toBe(true);
+  });
 
   it('marks only text the stroke font can draw', () => {
     expect(hasGlyphs('AP2112K-3.3TRG1')).toBe(true);

@@ -985,6 +985,54 @@ describe('Electron main runtime helpers', () => {
     handle.dispose();
   });
 
+  it('transfers application ports after the filesystem port, named by their boot-frame indices', async () => {
+    const { registerElectronRuntimeMain } = await import('#electron/main.js');
+    const port = (id: string) => ({
+      id,
+      postMessage: vi.fn(),
+      on: vi.fn(),
+      off: vi.fn(),
+      start: vi.fn(),
+      close: vi.fn(),
+    });
+    const fileSystemPort = port('filesystem');
+    const validator = port('validator');
+    const handle = registerElectronRuntimeMain({
+      resolveFork: () => ({
+        fileSystemPort: fileSystemPort as unknown as MessagePortMain,
+        applicationPorts: { validator: validator as unknown as MessagePortMain },
+      }),
+      utilityEntry: '/dist/main/kernel-host.js',
+    });
+
+    handle.connect({ purpose: 'main-process-client' });
+
+    expect(liveUtilities.at(-1)?.postMessage).toHaveBeenLastCalledWith(
+      { taucadRuntime: true, runtimePortIndex: 0, fileSystemPortIndex: 1, applicationPortIndices: { validator: 2 } },
+      [expect.objectContaining({ id: 'utility-port' }), fileSystemPort, validator],
+    );
+    handle.dispose();
+  });
+
+  it('refuses an invalid application port and closes the ports it resolved', async () => {
+    const { registerElectronRuntimeMain } = await import('#electron/main.js');
+    const fileSystemPort = { postMessage: vi.fn(), on: vi.fn(), off: vi.fn(), start: vi.fn(), close: vi.fn() };
+    const release = vi.fn();
+    const handle = registerElectronRuntimeMain({
+      resolveFork: () => ({
+        fileSystemPort: fileSystemPort as unknown as MessagePortMain,
+        applicationPorts: { validator: {} as unknown as MessagePortMain },
+        release,
+      }),
+      utilityEntry: '/dist/main/kernel-host.js',
+    });
+
+    expect(() => handle.connect({ purpose: 'main-process-client' })).toThrow(/invalid application port/u);
+    expect(fileSystemPort.close).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+    handle.dispose();
+  });
+
   it('transfers an admitted filesystem port at an explicit boot-frame index', async () => {
     const { registerElectronRuntimeMain } = await import('#electron/main.js');
     const fileSystemPort = {

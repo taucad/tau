@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-16T11:32:44.217Z",
+  "updatedAt": "2026-12-16T11:46:06.055Z",
   "ingested": [
     {
       "run": 46861713538,
@@ -15,18 +15,6 @@
       "rejected": 0
     },
     {
-      "run": 46868962660,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "8cb2b976415e6935fdee0967a3aea003c781e247",
-      "at": "2026-12-02T11:41:25Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
       "run": 46870530064,
       "attempt": 1,
       "event": "merge_group",
@@ -36,19 +24,6 @@
       "conclusion": "success",
       "artifacts": 62,
       "counted": 21579,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 46872837970,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "0779b20382d5508a858bf7edc51117a65e8bb346",
-      "at": "2026-12-02T11:41:18Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -20211,6 +20186,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 49786564051,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "b8e2c9497bc38f390af3c0115378b0012ec58056",
+      "at": "2026-12-16T11:45:55Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -20557,14 +20545,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 686,
-      "tests": 686,
+      "executions": 687,
+      "tests": 687,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-16T11:31:09Z",
+      "lastSeen": "2026-12-16T11:45:55Z",
       "targets": {
-        "vitest linux-x64 project=suites": 653
+        "vitest linux-x64 project=suites": 654
       }
     },
     "archive-core:test": {

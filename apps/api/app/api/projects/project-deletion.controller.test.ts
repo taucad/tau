@@ -16,12 +16,13 @@ import type { ProjectDeletionStatus } from '@taucad/api-git-core/project-deletio
 import { gitExecutorKey } from '@taucad/api-git-core/forwarding/git-executor';
 import type { GitExecutor } from '@taucad/api-git-core/forwarding/git-executor';
 import { AuthGuard, SessionResolver } from '@taucad/api-auth';
-import { fakeSessionResolver } from '@taucad/api-auth/testing';
+import { fakeSessionResolver, testAuthSession, testAuthUser } from '@taucad/api-auth/testing';
 import type { FakeSessionLookup } from '@taucad/api-auth/testing';
 import type { Environment } from '@taucad/api-core';
 import { DatabaseService } from '@taucad/api-database';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 // The HTTP adapter, guard and exception filter are real. The durable deletion
 // protocol is mocked here; its PostgreSQL and storage semantics have separate tests.
@@ -33,14 +34,14 @@ vi.mock('@taucad/api-git-core/project-deletion', () => ({
 
 describe('ProjectDeletionController over HTTP', () => {
   const projectId = 'proj_controllerfixture';
-  const ownerId = 'user-controller-owner';
+  const ownerId = testUserId('user-controller-owner');
   const deletedAt = '2026-10-24T00:00:00.000Z';
   const databaseService = Object.assign(mock<DatabaseService>(), { database: mock<DatabaseService['database']>() });
   const executor = mock<GitExecutor>();
   const config = mock<ConfigService<Environment, true>>();
   const getSession = vi.fn<FakeSessionLookup>();
   const signedIn = {
-    user: {
+    user: testAuthUser({
       id: ownerId,
       name: 'Fixture',
       email: 'fixture@tau.test',
@@ -48,8 +49,8 @@ describe('ProjectDeletionController over HTTP', () => {
       createdAt: new Date(deletedAt),
       updatedAt: new Date(deletedAt),
       image: null,
-    },
-    session: {
+    }),
+    session: testAuthSession({
       id: 'fixture-session',
       userId: ownerId,
       token: 'fixture-token',
@@ -58,7 +59,7 @@ describe('ProjectDeletionController over HTTP', () => {
       updatedAt: new Date(deletedAt),
       ipAddress: null,
       userAgent: null,
-    },
+    }),
   };
   let app: NestFastifyApplication;
 

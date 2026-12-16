@@ -24,6 +24,7 @@ import type { ReceiptVerification } from '#api/git/git.service.js';
 import { RedisService } from '@taucad/api-redis';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * DC1, kept releasable: an API with `TAU_STORAGE_URL` set forwards every git
@@ -34,7 +35,7 @@ import { testRepositoryId } from '@taucad/api-git-core/testing/project-repositor
  */
 
 const facts: GrantFacts = {
-  owner: 'user-dc1-mode',
+  owner: testUserId('user-dc1-mode'),
   project: testRepositoryId('proj-dc1-mode'),
   callerId: 'user-dc1-mode',
   committedBy: 'user-dc1-mode',

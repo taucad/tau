@@ -20,6 +20,7 @@ import { dirname, join } from 'node:path';
 import { generateProjectId } from '@taucad/project-core/project-id';
 import { generatePublicationId } from '@taucad/project-core/publication-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * One release per superseded manifest, against a real PostgreSQL (review F2,
@@ -97,7 +98,7 @@ describe.skipIf(!reachable)('publication reference counting on a real PostgreSQL
   const shas: string[] = [];
   const leases: RepositoryLease[] = [];
   const suffix = randomUUID().slice(0, 8);
-  const userId = `user_fence_${suffix}`;
+  const userId = testUserId(`user_fence_${suffix}`);
   const projectId = generateProjectId();
   const publicationId = generatePublicationId();
 

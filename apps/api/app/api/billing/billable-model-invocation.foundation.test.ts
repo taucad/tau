@@ -55,7 +55,7 @@ import {
 import { ChatController } from '@taucad/api-chat/chat.controller';
 import { ChatService } from '@taucad/api-chat/chat.service';
 import { AuthGuard, SessionResolver } from '@taucad/api-auth';
-import { fakeSessionResolver } from '@taucad/api-auth/testing';
+import { fakeSessionResolver, testAuthSession, testAuthUser } from '@taucad/api-auth/testing';
 import type { FakeSessionLookup } from '@taucad/api-auth/testing';
 import { HostsService } from '@taucad/api-hosts';
 import { DatabaseService } from '@taucad/api-database';
@@ -922,7 +922,7 @@ describe('funded invocation HTTP boundary', () => {
         const sessionFor = (id: string) => {
           const now = new Date('2026-09-05T00:00:00.000Z');
           return {
-            user: {
+            user: testAuthUser({
               id,
               name: 'HTTP fixture owner',
               email: `${id}@test.invalid`,
@@ -930,8 +930,8 @@ describe('funded invocation HTTP boundary', () => {
               createdAt: now,
               updatedAt: now,
               image: null,
-            },
-            session: {
+            }),
+            session: testAuthSession({
               id: `session-${id}`,
               userId: id,
               token: `token-${id}`,
@@ -940,7 +940,7 @@ describe('funded invocation HTTP boundary', () => {
               updatedAt: now,
               ipAddress: null,
               userAgent: null,
-            },
+            }),
           };
         };
         getSession.mockResolvedValue(sessionFor(firstOwner.authUserId));

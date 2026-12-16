@@ -30,6 +30,7 @@ import {
 } from '#hosts.dto.js';
 import { HostsService } from '#hosts.service.js';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * Pairings one address may start per window. `POST /v1/agents/pairings` is
@@ -74,7 +75,7 @@ export class HostsController {
   @Post('pairings/approve')
   @UseAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
-  public async approvePairing(@Body() body: ApproveHostPairingDto, @User('id') userId: string): Promise<void> {
+  public async approvePairing(@Body() body: ApproveHostPairingDto, @User('id') userId: UserId): Promise<void> {
     await this.hostsService.approvePairing(body.userCode, userId);
   }
 
@@ -99,7 +100,7 @@ export class HostsController {
   @Get()
   @OptionalAuth()
   public async listDevices(
-    @OptionalUser('id') userId: string | undefined,
+    @OptionalUser('id') userId: UserId | undefined,
   ): Promise<Awaited<ReturnType<HostsService['listDevices']>>> {
     return userId === undefined ? [] : this.hostsService.listDevices(userId);
   }
@@ -120,7 +121,7 @@ export class HostsController {
   @HttpCode(HttpStatus.CREATED)
   public async provisionCloudHost(
     @Body() body: CreateCloudHostDto,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
   ): Promise<Awaited<ReturnType<HostsService['provisionCloudHost']>>> {
     return this.hostsService.provisionCloudHost({ userId, projectId: body.projectId });
   }
@@ -144,7 +145,7 @@ export class HostsController {
   public async renameDevice(
     @Param('id') deviceId: string,
     @Body() body: UpdateHostDeviceDto,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
   ): Promise<void> {
     await this.hostsService.renameDevice(deviceId, userId, body.label);
   }
@@ -152,7 +153,7 @@ export class HostsController {
   @Delete(':id')
   @UseAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
-  public async revokeDevice(@Param('id') deviceId: string, @User('id') userId: string): Promise<void> {
+  public async revokeDevice(@Param('id') deviceId: string, @User('id') userId: UserId): Promise<void> {
     await this.hostsService.revokeDevice(deviceId, userId);
   }
 
@@ -167,7 +168,7 @@ export class HostsController {
   @UseAuth()
   public async listRuns(
     @Param('id') deviceId: string,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
   ): Promise<Awaited<ReturnType<HostsService['listRuns']>>> {
     return this.hostsService.listRuns(deviceId, userId);
   }
@@ -178,7 +179,7 @@ export class HostsController {
   public async createSession(
     @Param('id') deviceId: string,
     @Body() body: CreateHostSessionDto,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
   ): Promise<Awaited<ReturnType<HostsService['createSession']>>> {
     return this.hostsService.createSession({ deviceId, userId, runtimeVersion: body.runtimeVersion });
   }

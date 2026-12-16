@@ -15,6 +15,7 @@ import { HostsService } from '@taucad/api-hosts';
 import { LlmGatewayAuthGuard } from '@taucad/api-llm-gateway';
 import { SessionResolver } from '@taucad/api-auth';
 import { fakeSessionResolver } from '@taucad/api-auth/testing';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { FakeSession, FakeSessionLookup } from '@taucad/api-auth/testing';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 
@@ -27,7 +28,7 @@ const createApp = async (input: { readonly sessionUserId?: string; readonly devi
   const getSession = vi.fn<FakeSessionLookup>();
   // The guards read only the principal's id; the rest of each record is out of scope.
   getSession.mockResolvedValue(
-    input.sessionUserId === undefined ? null : mock<Session>({ user: { id: input.sessionUserId } }),
+    input.sessionUserId === undefined ? null : mock<Session>({ user: { id: testUserId(input.sessionUserId) } }),
   );
   const hosts = mock<HostsService>();
   hosts.authenticateDevice.mockImplementation(async (authorization) =>

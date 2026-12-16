@@ -9,6 +9,7 @@ import { ChatController } from '#chat.controller.js';
 import type { ChatService } from '#chat.service.js';
 import { ChatMessagesValidationPipe } from '#chat.dto.js';
 import { generateProjectId } from '@taucad/project-core/project-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /** Nest's own `METHOD_METADATA` key: `@nestjs/common/constants` is not an exported subpath of the installed package. */
 const methodMetadataKey = 'method';
@@ -82,7 +83,7 @@ describe('ChatController after the API chat plane deletion', () => {
     const { controller, chatService } = harness();
     const response = reply();
 
-    await controller.createChat(generatorBody('project_name'), 'user_1', fastifyRequest(), response);
+    await controller.createChat(generatorBody('project_name'), testUserId('user_1'), fastifyRequest(), response);
 
     expect(chatService.getBuildNameGenerator).toHaveBeenCalledOnce();
     expect(chatService.getCommitMessageGenerator).not.toHaveBeenCalled();
@@ -94,7 +95,7 @@ describe('ChatController after the API chat plane deletion', () => {
     const { controller, chatService } = harness();
     const response = reply();
 
-    await controller.createChat(generatorBody('commit_name'), 'user_1', fastifyRequest(), response);
+    await controller.createChat(generatorBody('commit_name'), testUserId('user_1'), fastifyRequest(), response);
 
     expect(chatService.getCommitMessageGenerator).toHaveBeenCalledOnce();
     expect(chatService.getBuildNameGenerator).not.toHaveBeenCalled();
@@ -108,7 +109,7 @@ describe('ChatController after the API chat plane deletion', () => {
   ] as const)('attributes a %s turn to its project and chat', async (profile, method) => {
     const { controller, chatService } = harness();
 
-    await controller.createChat(generatorBody(profile), 'user_1', fastifyRequest(), reply());
+    await controller.createChat(generatorBody(profile), testUserId('user_1'), fastifyRequest(), reply());
 
     expect(chatService[method]).toHaveBeenCalledWith(
       expect.anything(),
@@ -141,10 +142,12 @@ describe('ChatController after the API chat plane deletion', () => {
     }
     request.agent.execution = execution;
 
-    await expect(controller.createChat(request, 'user_1', fastifyRequest(), reply())).rejects.toMatchObject({
-      status: 400,
-      response: { code: 'CHAT_CAD_NOT_API_PLACED' },
-    });
+    await expect(controller.createChat(request, testUserId('user_1'), fastifyRequest(), reply())).rejects.toMatchObject(
+      {
+        status: 400,
+        response: { code: 'CHAT_CAD_NOT_API_PLACED' },
+      },
+    );
     expect(chatService.getBuildNameGenerator).not.toHaveBeenCalled();
     expect(chatService.getCommitMessageGenerator).not.toHaveBeenCalled();
   });

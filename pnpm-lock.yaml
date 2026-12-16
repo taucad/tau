@@ -2477,6 +2477,9 @@ importers:
       '@taucad/telemetry':
         specifier: workspace:*
         version: link:../../../libs/telemetry
+      '@taucad/types':
+        specifier: workspace:*
+        version: link:../../../libs/types
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.4.3)(kysely@0.29.6)(pg@8.23.1)(postgres@4.1.1)
@@ -2544,6 +2547,9 @@ importers:
       '@taucad/billing':
         specifier: workspace:*
         version: link:../billing
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/types':
         specifier: workspace:*
         version: link:../../../libs/types
@@ -3026,6 +3032,9 @@ importers:
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../../../packages/core/project
+      '@taucad/types':
+        specifier: workspace:*
+        version: link:../../../libs/types
       better-auth:
         specifier: 'catalog:'
         version: 1.7.7(@opentelemetry/api@1.9.1)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.4.3)(kysely@0.29.6)(pg@8.23.1)(postgres@4.1.1))(next@16.4.0(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.105.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
@@ -3444,6 +3453,9 @@ importers:
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../../../packages/core/project
+      '@taucad/types':
+        specifier: workspace:*
+        version: link:../../../libs/types
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.4.3)(kysely@0.29.6)(pg@8.23.1)(postgres@4.1.1)

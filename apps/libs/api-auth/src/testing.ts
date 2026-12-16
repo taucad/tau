@@ -4,13 +4,40 @@
  */
 import type { Auth } from 'better-auth';
 import { authInstanceKey as instanceKey } from '#auth.constant.js';
-import type { AuthSession, AuthUser } from '#auth.type.js';
+import { authSessionOf, authUserOf } from '#auth-identity.js';
+import { authSessionIdSchema } from '#auth-session-id.js';
+import type { AuthSessionId } from '#auth-session-id.js';
+import type { AuthSession, AuthUser, BetterAuthSession, BetterAuthUser } from '#auth.type.js';
 import type { AuthClientKind } from '#desktop-grant.js';
 import { modeOf, SessionResolver } from '#session-resolver.js';
 import type { SessionLookup, SessionResolution } from '#session-resolver.js';
 
 /** The Better Auth instance token, for tests that mount the real `AuthModule` with a supplied instance. */
 export const authInstanceKey: typeof instanceKey = instanceKey;
+
+/**
+ * A session id for a test, parsed as the resolver parses one.
+ *
+ * @param value - A session id such as `'session-1'`.
+ * @returns The session id.
+ */
+export const testAuthSessionId = (value: string): AuthSessionId => authSessionIdSchema.parse(value);
+
+/**
+ * A signed-in user for a test, its id parsed as the resolver parses it.
+ *
+ * @param user - The user as Better Auth would return it.
+ * @returns The user, its id a `UserId`.
+ */
+export const testAuthUser = (user: BetterAuthUser): AuthUser => authUserOf(user);
+
+/**
+ * A session for a test, its ids parsed as the resolver parses them.
+ *
+ * @param session - The session as Better Auth would return it.
+ * @returns The session, its id an `AuthSessionId` and its user's a `UserId`.
+ */
+export const testAuthSession = (session: BetterAuthSession): AuthSession => authSessionOf(session);
 
 /** What a fake resolver answers for one lookup: a session, or `null` for unauthenticated. */
 // oxlint-disable-next-line typescript/no-restricted-types -- mirrors SessionResolution, where null means unauthenticated.

@@ -11,6 +11,7 @@ import { ChatExceptionFilter } from '#chat-exception.filter.js';
 import { Span } from '@taucad/api-observability';
 import { validateImageParts } from '#utils/validate-image-parts.js';
 import { assertNoQuery, invocationSignal, readHint } from '@taucad/api-llm-gateway';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * The two secondary generators are all that remain of `POST /v1/chat`.
@@ -36,7 +37,7 @@ export class ChatController {
   @Span()
   public async createChat(
     @Body(new ChatMessagesValidationPipe()) body: ChatTurnRequest,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @Res() response: FastifyReply,
   ): Promise<void> {

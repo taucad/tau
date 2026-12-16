@@ -8,6 +8,7 @@ import { mock } from 'vitest-mock-extended';
 import { evidenceLimits } from '@taucad/agent-observability/contract';
 import { SessionResolver } from '@taucad/api-auth';
 import { fakeSessionResolver } from '@taucad/api-auth/testing';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { FakeSession, FakeSessionLookup } from '@taucad/api-auth/testing';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import {
@@ -41,7 +42,7 @@ const device = (cloudProjectId: string | undefined): Device =>
 
 const createApp = async (signedIn = true, host?: Device) => {
   const getSession = vi.fn<FakeSessionLookup>();
-  getSession.mockResolvedValue(signedIn ? mock<Session>({ user: { id: 'user-1' } }) : null);
+  getSession.mockResolvedValue(signedIn ? mock<Session>({ user: { id: testUserId('user-1') } }) : null);
   const ingress = mock<EvidenceIngressService>();
   ingress.admit.mockResolvedValue(receipt);
   const hosts = mock<HostsService>();

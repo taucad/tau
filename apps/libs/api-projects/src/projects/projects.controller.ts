@@ -28,6 +28,7 @@ import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { RegisterProjectDto } from '#projects/projects.dto.js';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { projectIdPipe } from '#id-pipes.js';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * Registering a project on Tau Cloud (ruling P51, W18 DEF-1).
@@ -71,7 +72,7 @@ export class ProjectsController {
    * @returns Every project this account owns or collaborates on, most recently changed first.
    */
   @Get()
-  public async list(@User('id') userId: string): Promise<
+  public async list(@User('id') userId: UserId): Promise<
     ReadonlyArray<{
       id: string;
       name: string;
@@ -141,7 +142,7 @@ export class ProjectsController {
   public async register(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
     @Body() body: RegisterProjectDto,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
   ): Promise<{ id: string }> {
     const { database } = this.databaseService;
     /* D27: the id's existence is this route's question — it may have to create

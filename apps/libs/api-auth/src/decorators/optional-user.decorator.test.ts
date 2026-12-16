@@ -1,5 +1,6 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
+import { userIdSchema } from '@taucad/types/user-id';
 import type { AuthUser } from '#auth.type.js';
 import { readOptionalUser } from '#decorators/auth.decorator.js';
 
@@ -15,7 +16,7 @@ function mockExecutionContext(request: unknown): ExecutionContext {
 
 describe('readOptionalUser', () => {
   const sessionUser: AuthUser = {
-    id: 'user_1',
+    id: userIdSchema.parse('user_1'),
     name: 'N',
     email: 'n@test.com',
     emailVerified: true,

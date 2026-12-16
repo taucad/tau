@@ -4,6 +4,7 @@ import { HttpException, HttpStatus } from '@nestjs/common';
 import type { ArgumentsHost, ExecutionContext } from '@nestjs/common';
 import type { AuthSession, AuthUser } from '@taucad/api-auth';
 import { fakeSessionResolver } from '@taucad/api-auth/testing';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -76,7 +77,7 @@ describe('gateway authentication boundary', () => {
     const sessions = fakeSessionResolver(() =>
       input.sessionUserId === undefined
         ? null
-        : { session: mock<AuthSession>(), user: mock<AuthUser>({ id: input.sessionUserId }) },
+        : { session: mock<AuthSession>(), user: mock<AuthUser>({ id: testUserId(input.sessionUserId) }) },
     );
     const hosts = {
       authenticateDevice: vi.fn(async () =>

@@ -65,6 +65,7 @@ import type {
   SyncRefusalAttributes,
 } from '@taucad/api-observability/metrics';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import type { UserId } from '@taucad/types/user-id';
 
 type SyncOperation = SyncOperationAttributes['tau.sync.operation'];
 type SyncOutcome = SyncOperationAttributes['outcome'];
@@ -302,7 +303,7 @@ export class GitController implements OnModuleInit {
   public async infoRefs(
     @Param('repo') repository: string,
     @Query('service') service: string | undefined,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<StreamableFile> {
@@ -358,7 +359,7 @@ export class GitController implements OnModuleInit {
   @HttpCode(200)
   public async uploadPack(
     @Param('repo') repository: string,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<StreamableFile> {
@@ -430,7 +431,7 @@ export class GitController implements OnModuleInit {
   @HttpCode(200)
   public async receivePack(
     @Param('repo') repository: string,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<StreamableFile> {
@@ -501,7 +502,7 @@ export class GitController implements OnModuleInit {
   public async lfsBatch(
     @Param('repo') repository: string,
     @Body() body: LfsBatchDto,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<LfsBatchResponse | LfsQuotaRefusal> {
@@ -546,7 +547,7 @@ export class GitController implements OnModuleInit {
   public async lfsVerify(
     @Param('repo') repository: string,
     @Body() body: LfsVerifyDto,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<void> {
@@ -594,8 +595,7 @@ export class GitController implements OnModuleInit {
   @Post(':repo/info/lfs/locks/verify')
   public async lfsLocksVerify(
     @Param('repo') repository: string,
-    // oxlint-disable-next-line tau-lint/branded-id-signature -- the session user id, as every handler here takes it until the API brands it (branded-ids ID9)
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<{ ours: readonly never[]; theirs: readonly never[] }> {
@@ -628,7 +628,7 @@ export class GitController implements OnModuleInit {
   public async removeRef(
     @Param('repo') repository: string,
     @Query('name') ref: string | undefined,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<RefRemoval> {
@@ -797,8 +797,7 @@ export class GitController implements OnModuleInit {
     push: Readonly<{
       // oxlint-disable-next-line tau-lint/branded-id-signature -- the request project id, as the other handlers here take it until the API brands it (branded-ids ID9)
       projectId: string;
-      // oxlint-disable-next-line tau-lint/branded-id-signature -- the session user id, as every handler here takes it until the API brands it (branded-ids ID9)
-      userId: string;
+      userId: UserId;
       firstBackup: FirstBackup;
       clientRules: ClientRules;
       client: string | undefined;

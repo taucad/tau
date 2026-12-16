@@ -90,6 +90,7 @@
     "@jsquash/resize": "catalog:",
     "@jsquash/webp": "catalog:",
     "@resvg/resvg-wasm": "2.6.2",
+    "@taucad/field-core": "workspace:*",
     "@taucad/geometry-core": "workspace:*",
     "jpeg-js": "catalog:",
     "manifold-3d": "catalog:",

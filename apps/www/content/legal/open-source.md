@@ -774,8 +774,8 @@ Their copyright notices and full license texts ship inside each package and are 
 | [n8ao](https://github.com/N8python/n8ao) | 1.10.2 | ISC |
 | [naga-wasm](https://github.com/kekkon-nexus/naga-wasm) | 31.1.0 | MIT OR Apache-2.0 |
 | [nanoid](https://github.com/ai/nanoid) | 5.1.16 | MIT |
-| [nanoraster](https://github.com/taucad/nanoraster) | 0.11.3 | Apache-2.0 |
-| [nanoraster-{platform}](https://github.com/taucad/nanoraster) | 0.11.3 | Apache-2.0 |
+| [nanoraster](https://github.com/taucad/nanoraster) | 0.12.0 | Apache-2.0 |
+| [nanoraster-{platform}](https://github.com/taucad/nanoraster) | 0.12.0 | Apache-2.0 |
 | [nanostores](https://github.com/nanostores/nanostores) | 1.5.5 | MIT |
 | [ndarray](https://github.com/mikolalysenko/ndarray) | 1.1.1 | MIT |
 | [ndarray-lanczos](https://github.com/donmccurdy/ndarray-lanczos) | 0.3.0 | MIT |

@@ -4,11 +4,11 @@ import { EXTManifold } from 'manifold-3d/manifold-gltf';
 
 type Vector = readonly [number, number, number];
 type WorldAxis = `${'+' | '-'}${'x' | 'y' | 'z'}`;
-type TargetWorld = Readonly<{ up: WorldAxis; forward: WorldAxis; metersPerUnit: number }>;
-type Bounds = Readonly<{ min: Vector; max: Vector }>;
-type MutableBounds = { min: [number, number, number]; max: [number, number, number] };
+export type TargetWorld = Readonly<{ up: WorldAxis; forward: WorldAxis; metersPerUnit: number }>;
+export type Bounds = Readonly<{ min: Vector; max: Vector }>;
+export type MutableBounds = { min: [number, number, number]; max: [number, number, number] };
 
-const transformPoint = (matrix: readonly number[], point: Vector): Vector => [
+export const transformPoint = (matrix: readonly number[], point: Vector): Vector => [
   matrix[0]! * point[0] + matrix[4]! * point[1] + matrix[8]! * point[2] + matrix[12]!,
   matrix[1]! * point[0] + matrix[5]! * point[1] + matrix[9]! * point[2] + matrix[13]!,
   matrix[2]! * point[0] + matrix[6]! * point[1] + matrix[10]! * point[2] + matrix[14]!,
@@ -25,7 +25,7 @@ const cross = (left: Vector, right: Vector): Vector => [
   left[0] * right[1] - left[1] * right[0],
 ];
 
-const toTargetWorld = (point: Vector, target: TargetWorld): Vector => {
+export const toTargetWorld = (point: Vector, target: TargetWorld): Vector => {
   const up = axisVector(target.up);
   const forward = axisVector(target.forward);
   const right = cross(up, forward);
@@ -37,7 +37,7 @@ const toTargetWorld = (point: Vector, target: TargetWorld): Vector => {
   ];
 };
 
-const corners = (min: readonly number[], max: readonly number[]): Vector[] => [
+export const corners = (min: readonly number[], max: readonly number[]): Vector[] => [
   [min[0]!, min[1]!, min[2]!],
   [max[0]!, min[1]!, min[2]!],
   [min[0]!, max[1]!, min[2]!],
@@ -48,7 +48,7 @@ const corners = (min: readonly number[], max: readonly number[]): Vector[] => [
   [max[0]!, max[1]!, max[2]!],
 ];
 
-const expandBounds = (bounds: MutableBounds, point: Vector): void => {
+export const expandBounds = (bounds: MutableBounds, point: Vector): void => {
   for (const index of [0, 1, 2] as const) {
     bounds.min[index] = Math.min(bounds.min[index], point[index]);
     bounds.max[index] = Math.max(bounds.max[index], point[index]);

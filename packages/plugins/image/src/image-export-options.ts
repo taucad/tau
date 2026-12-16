@@ -678,23 +678,55 @@ const opaqueHexColor = hexColor.refine(
   'JPEG background must be opaque #RRGGBB',
 );
 
+const webpSharedShape = {
+  ...transparentBackgroundShape,
+  quality: imageQualitySchema.default(1).describe('WebP quality 0–1; 1 is lossless and lower values are lossy'),
+} as const;
+const webpViewShape = {
+  quality: imageQualitySchema.optional().describe('WebP quality override for this view'),
+} as const;
+const jpegSharedShape = {
+  quality: imageQualitySchema.default(0.92).describe('JPEG encoder quality 0–1'),
+  background: z
+    .union([opaqueHexColor, gradientSchema(opaqueHexColor)])
+    .default('#FFFFFF')
+    .describe('sRGB #RRGGBB background or an opaque linear gradient (JPEG is always opaque)'),
+} as const;
+const jpegViewShape = {
+  quality: imageQualitySchema.optional().describe('JPEG quality override for this view'),
+} as const;
+
 const pngImageSchema = createImageSchema({ sharedShape: transparentBackgroundShape, viewShape: {} });
-const webpImageSchema = createImageSchema({
-  sharedShape: {
-    ...transparentBackgroundShape,
-    quality: imageQualitySchema.default(1).describe('WebP quality 0–1; 1 is lossless and lower values are lossy'),
-  },
-  viewShape: { quality: imageQualitySchema.optional().describe('WebP quality override for this view') },
+const webpImageSchema = createImageSchema({ sharedShape: webpSharedShape, viewShape: webpViewShape });
+const jpegImageSchema = createImageSchema({ sharedShape: jpegSharedShape, viewShape: jpegViewShape });
+
+/**
+ * What a field picture adds to the image options (blueprint section 4.11): the clock value, and which route draws it.
+ */
+const fieldShape = {
+  time: z
+    .number()
+    .optional()
+    .describe("Clock value in seconds for a field with a clock; omit for the field's default, which every still uses"),
+  route: z
+    .enum(['auto', 'field'])
+    .default('auto')
+    .describe(
+      'auto: a field the probe estimates too costly to march is refused with the render code "cost", so the caller draws its mesh; field: always march it',
+    ),
+} as const;
+
+const pngFieldSchema = createImageSchema({
+  sharedShape: { ...transparentBackgroundShape, ...fieldShape },
+  viewShape: {},
 });
-const jpegImageSchema = createImageSchema({
-  sharedShape: {
-    quality: imageQualitySchema.default(0.92).describe('JPEG encoder quality 0–1'),
-    background: z
-      .union([opaqueHexColor, gradientSchema(opaqueHexColor)])
-      .default('#FFFFFF')
-      .describe('sRGB #RRGGBB background or an opaque linear gradient (JPEG is always opaque)'),
-  },
-  viewShape: { quality: imageQualitySchema.optional().describe('JPEG quality override for this view') },
+const webpFieldSchema = createImageSchema({
+  sharedShape: { ...webpSharedShape, ...fieldShape },
+  viewShape: webpViewShape,
+});
+const jpegFieldSchema = createImageSchema({
+  sharedShape: { ...jpegSharedShape, ...fieldShape },
+  viewShape: jpegViewShape,
 });
 
 /** Per-target option schemas for the image transcoder. @public */
@@ -702,4 +734,11 @@ export const imageEdgeSchemas = {
   png: pngImageSchema,
   webp: webpImageSchema,
   jpeg: jpegImageSchema,
+} as const satisfies Partial<Record<FileExtension, z.ZodType>>;
+
+/** Per-target option schemas of the `field → png | webp | jpeg` edges: the image options plus `time` and `route`. @public */
+export const fieldImageEdgeSchemas = {
+  png: pngFieldSchema,
+  webp: webpFieldSchema,
+  jpeg: jpegFieldSchema,
 } as const satisfies Partial<Record<FileExtension, z.ZodType>>;

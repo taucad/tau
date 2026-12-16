@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-16T00:28:13.376Z",
+  "updatedAt": "2026-12-16T00:29:32.434Z",
   "ingested": [
     {
       "run": 46776467815,
@@ -19856,6 +19856,19 @@
       "sha": "4578c537fb4cf5201313f054965b418a1381c42b",
       "at": "2026-12-16T00:11:33Z",
       "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 49681405022,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "4578c537fb4cf5201313f054965b418a1381c42b",
+      "at": "2026-12-16T00:28:31Z",
+      "conclusion": "cancelled",
       "artifacts": 0,
       "counted": 0,
       "replayed": 0,
@@ -202071,7 +202084,6 @@
     }
   },
   "shadowTimedRuns": [
-    48391655949,
     48394467226,
     48413361612,
     48416480823,
@@ -202470,6 +202482,7 @@
     49676393418,
     49678346235,
     49680024463,
+    49681405022,
     49682917207
   ],
   "quarantineTracks": {
@@ -205509,6 +205522,15 @@
         "attempt": 1,
         "at": "2026-12-15T00:58:42Z"
       }
+    },
+    "packages/host/quarantine.json [\"src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename\",null,\"win32\",null] #357 2026-12-16": {
+      "path": "packages/host/quarantine.json",
+      "id": "host › src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename",
+      "since": "2026-12-16T00:29:32.434Z",
+      "executions": 0,
+      "failures": 0,
+      "streak": 0,
+      "streakRuns": []
     },
     "packages/host/quarantine.json [\"src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable\",null,\"win32\",null] #356 2026-12-15": {
       "path": "packages/host/quarantine.json",

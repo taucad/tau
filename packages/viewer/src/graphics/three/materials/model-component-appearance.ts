@@ -186,6 +186,19 @@ function getHexChannel(hex: number, divisor: number): number {
   return Math.floor(hex / divisor) % channelSize;
 }
 
+/**
+ * The colour a component's emphasis mixes a cap tint toward, and how far, for a cap whose tint is known only on the GPU
+ * (a field's `material(p)`): the same mix {@link mixModelEmphasisTint} makes on the CPU.
+ * @param emphasis - The component's emphasis.
+ * @returns The sRGB hex colour and the share of it; a share of 0 without emphasis.
+ */
+export function resolveModelEmphasisTintMix(
+  emphasis: ModelComponentEmphasis,
+): Readonly<{ hex: number; amount: number }> {
+  const appearance = getAppearanceForEmphasis(emphasis);
+  return appearance ? { hex: appearance.color, amount: appearance.capTintMix } : { hex: 0, amount: 0 };
+}
+
 export function mixModelEmphasisTint(baseTintHex: number, emphasis: ModelComponentEmphasis): number {
   const appearance = getAppearanceForEmphasis(emphasis);
   if (!appearance) {

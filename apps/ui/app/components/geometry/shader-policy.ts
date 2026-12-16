@@ -261,6 +261,8 @@ export const shaderEvidence = {
     pixels: [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',
       'packages/viewer/src/graphics/three/materials/field-grazing.browser.test.ts::should draw every surface the CPU trace sees %s, at a step share of %s',
+      // The section cap's per-pixel tint: the module's material(p), Tau's default without one, emphasis mixed in.
+      "packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should tint the cap with the module's material(p), Tau's default without one, and mix in the emphasis",
     ],
     // WebGPU only: the two projections are the differential the one shader must hold (it picks the ray at run time).
     'backend-differential': [
@@ -274,6 +276,7 @@ export const shaderEvidence = {
       // The governor's lower step cap is not the picture at rest.
       'packages/viewer/src/machines/field-rest.machine.test.ts::should ask for one frame at the full cap once lowered frames stop, and none while they come',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw a textured, clocked module and share each texture until its last user goes',
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should follow a parameter that changes the colour with a uniform write and no shader module or pipeline',
     ],
   },
   'viewport-control-history': {
@@ -428,6 +431,8 @@ export const shaderEvidence = {
       `${sectionStencilCapsBrowser}::should outline the cut edges, beside the caps`,
       `${sectionStencilCapsBrowser}::should draw an unbroken line along every visible cut edge`,
       `${sectionStencilCapsBrowser}::should antialias the line, as model edges are, rather than cut it off at whole pixels`,
+      // A field's cap: the overlay pass with the field's own colour per pixel as the striped material's tint.
+      "packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should tint the cap with the module's material(p), Tau's default without one, and mix in the emphasis",
     ],
     'backend-differential': [
       `${sectionStencilCapsBrowser}::should show overlap on exactly the pixels where two owners overlap`,

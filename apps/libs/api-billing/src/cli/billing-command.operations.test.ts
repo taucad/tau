@@ -249,9 +249,9 @@ describe('billing operations worker', () => {
     const now = Date.parse('2026-12-16T12:00:00Z');
     const hour = 60 * 60 * 1000;
     const day = 24 * hour;
-    const row = (accountId: string, overrides: Record<string, unknown>) => ({
-      id: `sub-${accountId}`,
-      accountId,
+    const row = (account: number, overrides: Record<string, unknown>) => ({
+      id: `sub-${account}`,
+      account,
       plan: 'pro',
       slotState: 'current',
       paidThrough: new Date(now + day),
@@ -268,11 +268,11 @@ describe('billing operations worker', () => {
         source: {
           ...gaugeSource([]),
           accountSubscriptions: async () => [
-            row('active', {}),
-            row('rollover-old', { paidThrough: new Date(now - 5 * hour) }),
-            row('rollover-new', { paidThrough: new Date(now - hour) }),
-            row('unsettled', { paidThrough: new Date(now - 8 * day) }),
-            row('lapsed', {
+            row(1, {}),
+            row(2, { paidThrough: new Date(now - 5 * hour) }),
+            row(3, { paidThrough: new Date(now - hour) }),
+            row(4, { paidThrough: new Date(now - 8 * day) }),
+            row(5, {
               slotState: 'ended',
               paidThrough: new Date(now - 2 * day),
             }),

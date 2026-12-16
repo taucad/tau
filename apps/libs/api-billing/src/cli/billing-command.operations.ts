@@ -39,8 +39,16 @@ type StripeSourceAttention = {
   readonly oldestAgeSeconds: number;
 };
 
-/** A subscription row the lifecycle gauges fold, with the account it belongs to. */
-type AccountSubscription = LifecycleRow & { readonly accountId: string };
+/**
+ * A subscription row the lifecycle gauges fold. `account` numbers the rows' accounts densely, so rows sharing one share
+ * an account; the account id itself never leaves the database.
+ */
+type AccountSubscription = LifecycleRow & { readonly account: number };
+
+/** An `AccountSubscription` as the gauge query returns it, each instant in epoch milliseconds where it has one. */
+type StoredSubscription = Omit<AccountSubscription, 'paidThrough' | 'graceEndsAt'> & {
+  readonly [K in 'paidThrough' | 'graceEndsAt']: Exclude<AccountSubscription[K], Date> | number;
+};
 
 /** The hourly gauges' reads, separated from the recording so the pass can be tested without a database. */
 export type OperationsGaugeSource = {
@@ -115,13 +123,22 @@ export const createOperationsGaugeSource = (
     WHERE s.environment = ${environment} AND s.state = 'attention' AND s.source_type <> 'cash_charge'
     GROUP BY s.source_type, s.outcome`,
   // An ended slot decides nothing once its paid time, grace and 30-day lapsed note are all over; 31 days bounds that.
-  accountSubscriptions: async () => sql<AccountSubscription[]>`
-    SELECT id, account_id AS "accountId", plan, slot_state AS "slotState", paid_through AS "paidThrough",
-      cancel_at_period_end AS "cancelAtPeriodEnd", failed_renewal_invoice_id AS "failedRenewalInvoiceId",
-      grace_ends_at AS "graceEndsAt"
-    FROM public.subscription
-    WHERE environment = ${environment} AND (slot_state <> 'ended'
-      OR greatest(paid_through, grace_ends_at) > clock_timestamp() - interval '31 days')`,
+  // Instants travel as epoch milliseconds: Drizzle, sharing this client, replaces its timestamp parsers with strings.
+  accountSubscriptions: async () => {
+    const rows = await sql<StoredSubscription[]>`
+      SELECT id, dense_rank() OVER (ORDER BY account_id)::int AS account, plan, slot_state AS "slotState",
+        (extract(epoch FROM paid_through) * 1000)::float8 AS "paidThrough",
+        cancel_at_period_end AS "cancelAtPeriodEnd", failed_renewal_invoice_id AS "failedRenewalInvoiceId",
+        (extract(epoch FROM grace_ends_at) * 1000)::float8 AS "graceEndsAt"
+      FROM public.subscription
+      WHERE environment = ${environment} AND (slot_state <> 'ended'
+        OR greatest(paid_through, grace_ends_at) > clock_timestamp() - interval '31 days')`;
+    return rows.map(({ paidThrough, graceEndsAt, ...row }) => ({
+      ...row,
+      paidThrough: paidThrough === null ? null : new Date(paidThrough),
+      graceEndsAt: graceEndsAt === null ? null : new Date(graceEndsAt),
+    }));
+  },
 });
 
 /**
@@ -134,9 +151,9 @@ const recordEntitlementLifecycles = async (input: {
   readonly metrics: OperationsGaugeMetrics;
   readonly now: number;
 }): Promise<void> => {
-  const byAccount = new Map<string, AccountSubscription[]>();
+  const byAccount = new Map<number, AccountSubscription[]>();
   for (const row of await input.source.accountSubscriptions()) {
-    byAccount.set(row.accountId, [...(byAccount.get(row.accountId) ?? []), row]);
+    byAccount.set(row.account, [...(byAccount.get(row.account) ?? []), row]);
   }
   const counts = new Map<string, number>(entitlementLifecycleKinds.map((kind) => [kind, 0]));
   let rolloverSince: number | undefined;

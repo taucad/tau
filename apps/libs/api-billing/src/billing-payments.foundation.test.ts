@@ -2444,6 +2444,16 @@ describe('billing payments PostgreSQL foundation', () => {
         return { owned, at };
       };
 
+      it('should read the gauge rows as instants through the client Drizzle shares', async () => {
+        const { owned } = await replay();
+
+        const rows = await createOperationsGaugeSource(client, 'development').accountSubscriptions();
+
+        const row = rows.find(({ id }) => id === owned.subscriptionId);
+        expect(row?.paidThrough).toEqual(periodEnd);
+        expect(row?.graceEndsAt).toBeNull();
+      });
+
       it('should keep Pro across a renewal paid about an hour after the period ends', async () => {
         const { owned, at } = await replay();
         const invoiceId = `in_${randomUUID().replaceAll('-', '')}`;

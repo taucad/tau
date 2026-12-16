@@ -121,7 +121,7 @@
       "branded-id-signature:installationId": 1,
       "branded-id-signature:jobId": 17,
       "branded-id-signature:orchestratorRunId": 2,
-      "branded-id-signature:ownerId": 37,
+      "branded-id-signature:ownerId": 36,
       "branded-id-signature:projectId": 17,
       "branded-id-signature:repositoryId": 2,
       "branded-id-signature:requestId": 4,
@@ -326,17 +326,13 @@
       "branded-id-signature:accountId": 2,
       "branded-id-signature:id": 1,
       "branded-id-signature:instanceId": 2,
-      "branded-id-signature:migrationId": 5,
-      "branded-id-signature:ownerId": 16,
-      "branded-id-signature:userId": 2
+      "branded-id-signature:migrationId": 5
     },
     "apps/libs/api-git-mirror": {
       "branded-id-signature:accessKeyId": 1,
       "branded-id-signature:accountId": 2,
-      "branded-id-signature:confirmOwnerId": 1,
       "branded-id-signature:id": 2,
-      "branded-id-signature:ownerId": 24,
-      "branded-id-signature:ownerIds": 2,
+      "branded-id-signature:ownerId": 1,
       "branded-id-signature:projectId": 1,
       "branded-id-signature:versionId": 18
     },
@@ -388,7 +384,7 @@
       "branded-id-signature:callerId": 2,
       "branded-id-signature:id": 4,
       "branded-id-signature:objectId": 1,
-      "branded-id-signature:ownerId": 25,
+      "branded-id-signature:ownerId": 21,
       "branded-id-signature:projectId": 4,
       "branded-id-signature:revisionId": 3,
       "branded-id-signature:sessionUserId": 2,

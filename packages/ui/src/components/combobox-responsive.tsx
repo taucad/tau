@@ -467,14 +467,7 @@ function ComboBoxList<T>({
   /* The phone list, in a drawer or a pushed page: laid out at full height (OP79), its header inside the list when the
      level searches, so arrows and Enter reach the rows from the field. */
   const sheetList = (header: ReactNode, options: { readonly isPage: boolean }): React.JSX.Element => (
-    <DrawerList
-      /* The list's Command grows with its rows and lets its header stick to the drawer's top as the sheet scrolls (OP79). */
-      className={cn(
-        'drawer-command-rows drawer-command-cards drawer-command-actions contents drawer-inset-hairlines [&_[data-slot=command]]:h-auto [&_[data-slot=command]]:overflow-visible',
-        options.isPage &&
-          '[&_[data-slot=command-item]]:min-h-touch-row [&_[data-slot=command-list]]:max-h-none [&_[data-slot=command-list]]:overflow-visible',
-      )}
-    >
+    <ComboBoxSheetList isPage={options.isPage}>
       <ItemList
         groupedItems={groupedItems}
         onPick={handleSelect}
@@ -507,7 +500,7 @@ function ComboBoxList<T>({
         header={header}
         actions={actions}
       />
-    </DrawerList>
+    </ComboBoxSheetList>
   );
 
   if (isPage) {
@@ -912,6 +905,48 @@ function ComboBoxRows({ groups, value, ...properties }: ComboBoxResponsiveRowsPr
       isDisabled={isRowDisabled}
       getSubViewOf={rowSubView}
       renderLabel={(row, selected) => <ComboBoxRowContent row={row} isSelected={selected?.value === row.value} />}
+    />
+  );
+}
+
+/**
+ * The phone sheet every command list in a drawer is drawn in, a responsive combobox's and any sheet built on `Command`
+ * (the composer's agent and model sheet): the drawer list's row text (`DrawerList`, the sheet tier), each group a card
+ * on the drawer's ground with its heading above it (`drawer-command-cards`), the rows at the drawer's 16px edge
+ * (`drawer-command-rows`), the actions as cards in the flow (`drawer-command-actions`), and the `Command` as tall as
+ * its rows, so the drawer, not a capped list inside it, scrolls them (OP79). A list drawn outside it keeps a popover's
+ * smaller type and its own scroller, the failure this owner exists to rule out.
+ *
+ * @param props - The drawer list's own properties, its rows as children, and whether the sheet is a pushed page.
+ * @returns A drawer list laying out the command lists inside it as the sheet tier.
+ *
+ * @public
+ * @example <caption>Draw a command list in a phone drawer.</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { ComboBoxSheetList } from '@taucad/ui/components/combobox-responsive';
+ *
+ * createElement(ComboBoxSheetList, null, 'rows');
+ * ```
+ */
+export function ComboBoxSheetList({
+  isPage = false,
+  className,
+  ...properties
+}: React.ComponentProps<typeof DrawerList> & {
+  /** Whether the sheet is a page pushed in a drawer, whose own content does not size its command lists. */
+  readonly isPage?: boolean;
+}): React.JSX.Element {
+  return (
+    <DrawerList
+      {...properties}
+      /* The list's Command grows with its rows and lets its header stick to the drawer's top as the sheet scrolls (OP79). */
+      className={cn(
+        'drawer-command-rows drawer-command-cards drawer-command-actions contents drawer-inset-hairlines [&_[data-slot=command]]:h-auto [&_[data-slot=command]]:overflow-visible',
+        isPage &&
+          '[&_[data-slot=command-item]]:min-h-touch-row [&_[data-slot=command-list]]:max-h-none [&_[data-slot=command-list]]:overflow-visible',
+        className,
+      )}
     />
   );
 }
@@ -1661,8 +1696,23 @@ const actionValue = (id: string): string => `combobox-action:${id}`;
  * rows (`drawer-command-cards`), its rows the shared rich row, so an icon sits in the row's icon slot. In a popover
  * each group is the menu's closing band, and `isPinned` pins the bands under the choices while they scroll; a sheet,
  * whose header carries Back, lays its cards out in the flow.
+ *
+ * @param props - The action groups, whether the level shows them, whether a search hides them, and whether a popover
+ *   pins them.
+ * @returns The actions, or nothing when no group has an action to show.
+ *
+ * @public
+ * @example <caption>Close a model list with its Add models action.</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { ComboBoxActionGroups } from '@taucad/ui/components/combobox-responsive';
+ *
+ * createElement(ComboBoxActionGroups, {
+ *   groups: [{ id: 'add', actions: [{ id: 'add-models', label: 'Add models', onSelect: () => undefined }] }],
+ * });
+ * ```
  */
-function ComboBoxActionGroups({
+export function ComboBoxActionGroups({
   groups,
   isShown = true,
   isHidden = false,

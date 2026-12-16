@@ -374,18 +374,33 @@ const boardIssues: readonly KernelIssue[] = [
     code: 'BUNDLER_FAILED',
     severity: 'error',
     location: { fileName: 'circuits/traffic-light/main.circuit.tsx', startLineNumber: 12, startColumn: 3 },
+    stackFrames: [
+      {
+        functionName: 'TrafficLight',
+        fileName: 'circuits/traffic-light/main.circuit.tsx',
+        lineNumber: 12,
+        columnNumber: 3,
+        context: 'user',
+      },
+    ],
   },
 ];
 
+type IssuesHost = Readonly<{
+  onFix: ReturnType<typeof vi.fn>;
+  onOpenLocation: ReturnType<typeof vi.fn>;
+}>;
+
 /** The stage with the real issues segment and list in its bar, as the route places them. */
-const renderIssues = (height: number): void => {
+const renderIssues = (height: number): IssuesHost => {
   const actor = startGraphics();
+  const host = { onFix: vi.fn(), onOpenLocation: vi.fn() };
   render(
     <KeyboardProvider>
       <TooltipProvider>
         <GraphicsProvider graphicsRef={actor}>
           <div ref={publishStageWidth} data-testid='stage' style={{ width: '100%', height }}>
-            <ViewerIssues issues={boardIssues} isFailed={false} onFix={() => undefined}>
+            <ViewerIssues issues={boardIssues} isFailed={false} onFix={host.onFix} onOpenLocation={host.onOpenLocation}>
               {({ segment, list }) => (
                 <ViewerStage
                   graphicsRef={actor}
@@ -400,37 +415,119 @@ const renderIssues = (height: number): void => {
       </TooltipProvider>
     </KeyboardProvider>,
   );
+  return host;
 };
 
-describe('The issues list on phones in Chromium', () => {
+const openIssues = async (): Promise<HTMLElement> => {
+  await openBar();
+  await userEvent.click(screen.getByRole('button', { name: /^Issues:/ }));
+  return screen.findByRole('dialog', { name: 'Issues' });
+};
+
+describe('The issues sheet on phones in Chromium', () => {
   it.each([...phoneWidths, { width: 430, height: 932 }])(
-    'keeps every issue, its Fix in chat and Fix all inside the bar at $width px',
+    'opens the issues as a sheet of severity cards with 44px rows, leaving the bar its controls, at $width px',
     async ({ width, height }) => {
       await page.viewport(width, height);
       renderIssues(height - 160);
-      await openBar();
-      await userEvent.click(screen.getByRole('button', { name: /^Issues:/ }));
-      const issues = await screen.findByRole('region', { name: 'Issues' });
+      const sheet = await openIssues();
 
-      const barBox = box(bar());
-      const stage = box(frame());
-      expectDocked();
-      expect(barBox.left).toBeGreaterThanOrEqual(stage.left);
-      expect(box(issues).right).toBeLessThanOrEqual(barBox.right);
-      expect(box(issues).left).toBeGreaterThanOrEqual(barBox.left);
-      // The list scrolls only up and down, and every row and its action end inside it.
-      const list = issues.querySelector('ul')!;
+      // Nothing unfolds in the bar: the issues are the sheet's (which hides the page from the accessibility tree).
+      const viewerBar = document.querySelector<HTMLElement>('[data-slot="viewer-controls"]')!;
+      expect(viewerBar.querySelector('[role="region"][aria-label="Issues"]')).toBeNull();
+      expect(viewerBar.querySelector('[aria-label^="Issues:"]')).toHaveAttribute('aria-expanded', 'true');
+      const list = within(sheet).getByRole('region', { name: 'Issues' });
+      expect(
+        within(list)
+          .getAllByRole('heading')
+          .map((heading) => heading.textContent),
+      ).toEqual(['4 errors', '3 warnings']);
+      const rows = list.querySelectorAll<HTMLElement>('[data-drawer-row]');
+      expect(rows).toHaveLength(boardIssues.length);
+      for (const row of rows) {
+        expect(box(row).height).toBeGreaterThanOrEqual(44);
+        expect(box(row).right).toBeLessThanOrEqual(box(sheet).right + 0.5);
+      }
       expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth);
-      for (const row of list.querySelectorAll('li')) {
-        expect(box(row).right).toBeLessThanOrEqual(box(list).right + 0.5);
+      // Close at the start and the action on every issue at the end, both 44px chrome circles.
+      for (const name of ['Close', 'Fix all 7 in chat']) {
+        const action = within(sheet).getByRole('button', { name });
+        expect([name, box(action).width, box(action).height]).toEqual([name, 44, 44]);
       }
-      for (const fix of within(issues).getAllByRole('button', { name: 'Fix in chat' })) {
-        expect(box(fix).right).toBeLessThanOrEqual(box(list).right + 0.5);
-      }
-      expect(box(within(issues).getByRole('button', { name: /^Fix all/ })).right).toBeLessThanOrEqual(barBox.right);
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
     },
   );
+
+  it('hands every issue to the chat from the header and closes the sheet', async () => {
+    await page.viewport(390, 844);
+    const host = renderIssues(684);
+    const sheet = await openIssues();
+
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Fix all 7 in chat' }));
+    // Errors first, then warnings, as the sheet lists them.
+    const [r1, r2, r3, p1, p2, p3, unresolved] = boardIssues;
+    expect(host.onFix).toHaveBeenCalledWith({ issues: [r1, r2, r3, unresolved, p1, p2, p3] });
+    await expect.poll(() => screen.queryByRole('dialog', { name: 'Issues' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Issues:/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it("pushes an issue's page with its whole message, its location and stack, and its Fix in chat", async () => {
+    await page.viewport(390, 844);
+    const host = renderIssues(684);
+    const sheet = await openIssues();
+    const unresolved = boardIssues.at(-1)!;
+
+    await userEvent.click(within(sheet).getByRole('button', { name: /^Unresolved import/ }));
+    const issuePage = await screen.findByRole('region', { name: 'Error' });
+    expect(within(issuePage).getByText(unresolved.message)).toBeVisible();
+    expect(within(issuePage).getByRole('heading', { name: 'Stack trace' })).toBeVisible();
+    expect(within(issuePage).getByText('TrafficLight')).toBeVisible();
+
+    // Back returns to the list, with every card.
+    await userEvent.click(within(issuePage).getByRole('button', { name: 'Back to issues' }));
+    await expect.poll(() => screen.queryByRole('region', { name: 'Error' })).toBeNull();
+    expect(within(sheet).getByRole('heading', { name: '4 errors' })).toBeVisible();
+
+    // Open in editor opens the location and closes the sheet.
+    await userEvent.click(within(sheet).getByRole('button', { name: /^Unresolved import/ }));
+    await userEvent.click(
+      within(await screen.findByRole('region', { name: 'Error' })).getByRole('button', { name: /^Open in editor/ }),
+    );
+    expect(host.onOpenLocation).toHaveBeenCalledWith({
+      fileName: 'circuits/traffic-light/main.circuit.tsx',
+      lineNumber: 12,
+      column: 3,
+    });
+    await expect.poll(() => screen.queryByRole('dialog', { name: 'Issues' })).toBeNull();
+
+    // Fix in chat, the page's primary capsule, hands that one issue over.
+    const again = await openIssues();
+    // Below the half sheet's fold: the sheet, longer than half the screen, reaches full to show it.
+    await userEvent.click(within(again).getByRole('button', { name: 'Expand' }));
+    const warningRow = await within(again).findByRole('button', { name: /^Port pin2 on LED2/ });
+    await expect.poll(() => box(warningRow).bottom).toBeLessThanOrEqual(window.innerHeight);
+    await userEvent.click(warningRow);
+    const warningPage = await screen.findByRole('region', { name: 'Warning' });
+    const fix = within(warningPage).getByRole('button', { name: 'Fix in chat' });
+    expect(box(fix).height).toBe(44);
+    await userEvent.click(fix);
+    expect(host.onFix).toHaveBeenLastCalledWith({ issues: [boardIssues[4]] });
+    await expect.poll(() => screen.queryByRole('dialog', { name: 'Issues' })).toBeNull();
+  });
+});
+
+describe('The issues list on desktop in Chromium', () => {
+  it('unfolds the list inside the bar, above the controls line, with no sheet', async () => {
+    await page.viewport(1280, 800);
+    renderIssues(640);
+    await userEvent.click(screen.getByRole('button', { name: /^Issues:/ }));
+    const issues = await within(bar()).findByRole('region', { name: 'Issues' });
+
+    expect(screen.queryByRole('dialog', { name: 'Issues' })).not.toBeInTheDocument();
+    expect(box(issues).right).toBeLessThanOrEqual(box(bar()).right);
+    expect(box(issues).bottom).toBeLessThanOrEqual(box(controlsGroup()).top);
+    expect(within(issues).getAllByRole('button', { name: 'Fix in chat' })).toHaveLength(boardIssues.length);
+  });
 });
 
 describe('Viewer controls on desktop in Chromium', () => {

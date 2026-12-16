@@ -7,7 +7,7 @@ import { userIdSchema } from '@taucad/types/user-id';
 import type { UserId } from '@taucad/types/user-id';
 import { purgeSavedUsage } from '#db/billing-snapshot-database.js';
 import { purgePendingPaymentActions } from '#lib/pending-payment-actions-purge.js';
-import type { SavedUsageScope } from '#db/billing-snapshot-database.js';
+import type { SavedUsageKeep, SavedUsageScope } from '#db/billing-snapshot-database.js';
 
 export type FinancialSessionIdentity = {
   readonly apiBaseUrl: string;
@@ -81,13 +81,13 @@ export function FinancialSessionProvider({ children }: { readonly children: Reac
 
   /** Drops this tab's financial state, keeping only `keep`'s saved usage. */
   const purgeHere = useCallback(
-    (keep?: SavedUsageScope): void => {
+    (keep?: SavedUsageKeep): void => {
       generation.current += 1;
       abort.current.abort();
       abort.current = new AbortController();
       removeBillingState(queryClient);
       void purgeSavedUsage(keep);
-      purgePendingPaymentActions(keep);
+      purgePendingPaymentActions(keep === 'nobody' ? undefined : keep);
     },
     [queryClient],
   );
@@ -114,11 +114,14 @@ export function FinancialSessionProvider({ children }: { readonly children: Reac
       const message = purgeMessageSchema.safeParse(event.data);
       if (message.success) {
         /* Another tab, maybe of another build, names the owner it keeps as text. One that is not a user id keeps
-         * nothing: purging saved usage is always safe, keeping another account's never is. */
+         * nobody: purging saved usage is always safe, keeping another account's never is, and the write fence stays
+         * closed, so no save in this tab passes it until a later purge names an owner. */
         const { keep } = message.data;
         const ownerId = keep === null ? undefined : userIdSchema.safeParse(keep.ownerId).data;
         // Never re-announce: the sender already reached every other tab.
-        purgeHere(keep === null || ownerId === undefined ? undefined : { environment: keep.environment, ownerId });
+        purgeHere(
+          keep === null ? undefined : ownerId === undefined ? 'nobody' : { environment: keep.environment, ownerId },
+        );
       }
     });
     return () => {

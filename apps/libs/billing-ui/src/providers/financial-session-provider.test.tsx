@@ -125,7 +125,7 @@ describe('FinancialSessionProvider', () => {
     other.close();
   });
 
-  it('keeps the announced owner, and keeps nothing when that owner is not a user id', async () => {
+  it('keeps the announced owner, and keeps nobody behind a closed fence when that owner is not a user id', async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <FinancialSessionProvider>
@@ -141,7 +141,7 @@ describe('FinancialSessionProvider', () => {
     });
     other.postMessage({ keep: { environment: 'development', ownerId: 'a/b' } });
     await waitFor(() => {
-      expect(purgeSavedUsage).toHaveBeenLastCalledWith(undefined);
+      expect(purgeSavedUsage).toHaveBeenLastCalledWith('nobody');
     });
     other.close();
   });

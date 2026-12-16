@@ -336,6 +336,21 @@ describe('billing snapshot store', () => {
     await expect(readSavedUsage(queryKey)).resolves.toBeUndefined();
   });
 
+  it('should clear everything and refuse every save after a purge that keeps nobody, until a purge names an owner', async () => {
+    await writeSavedUsage(snapshotA, queryKey);
+
+    await purgeSavedUsage('nobody');
+
+    await expect(rawRecords()).resolves.toHaveLength(0);
+    await expect(writeSavedUsage(snapshotA, queryKey)).resolves.toBe('stale');
+    await expect(rawRecords()).resolves.toHaveLength(0);
+
+    await purgeSavedUsage({ environment: 'development', ownerId: testUserId('user-a') });
+
+    await expect(writeSavedUsage(snapshotA, queryKey)).resolves.toBe('saved');
+    await expect(rawRecords()).resolves.toHaveLength(1);
+  });
+
   it('should discard a save that was already in flight when a purge started', async () => {
     const pending = writeSavedUsage(snapshotA, queryKey);
     const purged = purgeSavedUsage();

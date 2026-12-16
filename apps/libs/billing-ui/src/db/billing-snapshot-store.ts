@@ -37,7 +37,7 @@ import { userIdSchema } from '@taucad/types/user-id';
 import type { UserId } from '@taucad/types/user-id';
 import {
   awaitTransaction,
-  currentAllowedScope,
+  isOutsideAllowedScope,
   currentPurgeGeneration,
   mutex,
   openDatabase,
@@ -53,10 +53,6 @@ import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 
 /** Local cache ceiling from B4 R4, not an API history limit. */
 const maxSavedRows = 1000;
-
-const outsideAllowedScope = (snapshot: WireUsageSnapshot): boolean =>
-  currentAllowedScope() !== undefined &&
-  (currentAllowedScope()?.environment !== snapshot.environment || currentAllowedScope()?.ownerId !== snapshot.ownerId);
 
 /** A validated saved snapshot with the account label to show beside it. */
 export type SavedUsage = {
@@ -214,12 +210,7 @@ export const readBillingRevisionMinimum = async (
 export const recordBillingRevisionMinimum = async (minimum: BillingRevisionMinimum): Promise<void> => {
   const generation = currentPurgeGeneration();
   const changed = await mutex.run(storeLock, async () => {
-    if (
-      generation !== currentPurgeGeneration() ||
-      (currentAllowedScope() !== undefined &&
-        (currentAllowedScope()?.environment !== minimum.environment ||
-          currentAllowedScope()?.ownerId !== minimum.ownerId))
-    ) {
+    if (generation !== currentPurgeGeneration() || isOutsideAllowedScope(minimum)) {
       return false;
     }
     const db = await openDatabase();
@@ -275,7 +266,7 @@ export const writeSavedUsage = async (
 ): Promise<SavedUsageOutcome> => {
   const generation = currentPurgeGeneration();
   return mutex.run(storeLock, async () => {
-    if (generation !== currentPurgeGeneration() || outsideAllowedScope(snapshot)) {
+    if (generation !== currentPurgeGeneration() || isOutsideAllowedScope(snapshot)) {
       return 'stale';
     }
     const db = await openDatabase();

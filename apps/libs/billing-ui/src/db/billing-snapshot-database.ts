@@ -35,9 +35,10 @@ let purgeGeneration = 0;
  * refused until a later purge names it: a tab still rendering the previous
  * owner refetches after the purge broadcast and must not write that owner
  * back behind the new one (B4 R5). An unscoped purge lifts the restriction;
- * the next bind names its owner before that owner's first save.
+ * the next bind names its owner before that owner's first save. `nobody`
+ * keeps the restriction with no account inside it.
  */
-let allowedScope: SavedUsageScope | undefined;
+let allowedScope: SavedUsageKeep | undefined;
 
 /**
  * The device's selected local billing profile (B4 R5). Never a credential. As stored: `ownerId` is the text an earlier
@@ -80,6 +81,13 @@ export type SavedUsageScope = {
   readonly environment: string;
   readonly ownerId: UserId;
 };
+
+/**
+ * What a purge keeps: an account namespace, or `nobody`. A `nobody` purge removes everything, as an unscoped one does,
+ * but keeps the write fence closed: every save is refused until a later purge names an owner. It answers another tab
+ * that kept an owner this build cannot read as a user id, so its saves never pass the fence.
+ */
+export type SavedUsageKeep = SavedUsageScope | 'nobody';
 
 export const awaitRequest = async <T>(request: IDBRequest<T>): Promise<T> =>
   new Promise<T>((resolve, reject) => {
@@ -165,14 +173,16 @@ export const readAll = async (
  * The generation is bumped synchronously so a save already in flight is
  * refused, which is what discards a delayed response for the previous owner.
  *
- * @param keep - The account namespace to retain; omit to clear everything.
+ * @param kept - The account namespace to retain; omit to clear everything, or
+ *   `nobody` to clear everything and refuse every save until a later purge.
  * @returns Resolves once the removal has committed.
  */
-export const purgeSavedUsage = async (keep?: SavedUsageScope): Promise<void> => {
+export const purgeSavedUsage = async (kept?: SavedUsageKeep): Promise<void> => {
   // Synchronous: an async body still runs to its first `await`, so a save that
   // has already captured the old generation is refused.
   purgeGeneration += 1;
-  allowedScope = keep;
+  allowedScope = kept;
+  const keep = kept === 'nobody' ? undefined : kept;
   return mutex.run(storeLock, async () => {
     const db = await openDatabase();
     if (db === undefined) {
@@ -210,5 +220,14 @@ export const purgeSavedUsage = async (keep?: SavedUsageScope): Promise<void> => 
 /** The purge generation a save captures before it writes (a later purge refuses the write). */
 export const currentPurgeGeneration = (): number => purgeGeneration;
 
-/** The account the last scoped purge kept, if any. */
-export const currentAllowedScope = (): SavedUsageScope | undefined => allowedScope;
+/**
+ * Whether the last purge's write fence refuses a save for this account.
+ *
+ * @param scope - The account a save is for.
+ * @returns `true` when a scoped purge kept another account, or kept nobody.
+ */
+export const isOutsideAllowedScope = (scope: SavedUsageScope): boolean =>
+  allowedScope !== undefined &&
+  (allowedScope === 'nobody' ||
+    allowedScope.environment !== scope.environment ||
+    allowedScope.ownerId !== scope.ownerId);

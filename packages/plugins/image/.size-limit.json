@@ -1,6 +1,6 @@
 [
   {
-    "name": "total (ESM JS) — measured 25.51 kB brotli on 2026-12-16 (raster transcoder: admission, codec glue loaders, encode ladder, BMP reader and the bundled @taucad/utils image probe; codecs stay lazy and unmeasured; limit raised from 12 kB to 21.5 kB with operator approval 2026-11-16T01:51Z; the field adapter for the field → png | webp | jpeg edges adds 4.01 kB: shim 1.6 kB, probe 0.9 kB, route and diagnostics 1.0 kB, transcoder and option schemas 0.5 kB; raise from 21.5 kB to 26.5 kB awaits operator approval)",
+    "name": "total (ESM JS) — measured 25.51 kB brotli on 2026-12-16 (raster transcoder: admission, codec glue loaders, encode ladder, BMP reader and the bundled @taucad/utils image probe; codecs stay lazy and unmeasured; limit raised from 12 kB to 21.5 kB with operator approval 2026-11-16T01:51Z; the field adapter for the field → png | webp | jpeg edges adds 4.01 kB: shim 1.6 kB, probe 0.9 kB, route and diagnostics 1.0 kB, transcoder and option schemas 0.5 kB; limit raised from 21.5 kB to 26.5 kB with operator approval 2026-12-16T19:51Z)",
     "path": "dist/**/*.mjs",
     "limit": "26.5 kB"
   },

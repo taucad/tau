@@ -1510,7 +1510,9 @@ export const tscircuitKernel = defineKernel({
   // that misses its part's copper gets the placeholder body with a `model-misaligned` warning.
   // 1.12: IC and module bodies carry their part number and a pin-1 dot (the `markings` option), and an authored IC
   // package's grey body is moulded black epoxy with tin terminals.
-  version: `1.12.0+kicad.${kicadPackVersion}`,
+  // 1.13: the 3D board's mask conforms over the copper with a bevelled edge, tents vias and tones its colour by its
+  // translucency, and the FR-4 core shows its own colour at the board's edge.
+  version: `1.13.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {

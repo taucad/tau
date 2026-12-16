@@ -110,7 +110,8 @@ An authored schematic sheet with a unique name keeps its selection across reorde
 ambiguous sheets receive evaluation-local IDs and titles marked “current evaluation”; their choices expire on the next evaluation. Parts outside
 all sheets produce a warning naming the parts. SVG output is fitted in pixels and carries no
 physical units. The GLB builds the board from its copper, finish, solder mask and silkscreen layer geometry.
-No board texture is rasterized. The `board` view and export take the runtime's `includeEdges` content, as the
+No board texture is rasterized. The mask conforms over the copper and bevels down over its edges, so a
+trace reads as a raised ridge. The `board` view and export take the runtime's `includeEdges` content, as the
 mechanical kernels do: it draws feature edges on the part bodies and the board outline and holes, never on the
 copper, mask or silkscreen. Its `markings` option (on by default) draws each IC's, module's and diode's
 `manufacturerPartNumber` on its model's flat top face, on one or two lines, shrunk to fit down to a 0.2 mm cap height;

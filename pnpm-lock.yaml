@@ -8175,6 +8175,9 @@ importers:
       '@taucad/runtime-testing':
         specifier: workspace:*
         version: link:../../runtime-testing
+      '@taucad/types':
+        specifier: workspace:*
+        version: link:../../../libs/types
 
   packages/plugins/zoo:
     dependencies:
@@ -8484,6 +8487,9 @@ importers:
       '@taucad/tscircuit':
         specifier: workspace:*
         version: link:../plugins/tscircuit
+      '@taucad/wgsl':
+        specifier: workspace:*
+        version: link:../plugins/wgsl
       '@taucad/workbench':
         specifier: workspace:*
         version: link:../workbench

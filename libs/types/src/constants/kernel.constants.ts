@@ -15,7 +15,8 @@ export type KernelBackend =
   | 'build123d'
   | 'picogk'
   | 'smlib'
-  | 'tscircuit';
+  | 'tscircuit'
+  | 'webgpu';
 
 /**
  * The package ecosystem a kernel's projects belong to, which picks the project files Tau writes at creation:
@@ -29,7 +30,8 @@ export type KernelEcosystem = 'npm' | 'pypi' | 'nuget' | 'kcl' | 'none';
 /**
  * The geometry family a kernel's models are made of; it names the kernel's group in the selector and in the routing
  * rubric. `brep` is exact boundary representation, `mesh` constructive or mesh-first solids exported as triangles,
- * `implicit` signed distance and other implicit fields, voxelised to evaluate, `electronics` circuit boards.
+ * `implicit` signed distance and other implicit fields, voxelised to evaluate or ray-marched on the GPU, `electronics`
+ * circuit boards.
  *
  * @public
  */
@@ -388,6 +390,37 @@ export default function main(p = defaultParams) {}
     tags: ['tscircuit', 'TSX', 'Electronics', 'PCB', 'Schematic'],
     features: ['3D board preview', 'Schematic and PCB SVG', 'Offline autorouting', 'BOM and netlist export'],
     representation: 'electronics',
+    exactGeometry: false,
+  },
+  {
+    id: 'wgsl',
+    name: 'WGSL',
+    dimensions: [3],
+    language: 'wgsl',
+    ecosystem: 'none',
+    description: 'GPU signed distance fields in WGSL, drawn live in the viewer',
+    mainFile: 'main.wgsl',
+    backendProvider: 'webgpu',
+    longDescription:
+      'Write a model as a signed distance function in the WebGPU Shading Language. Tau links and checks the module, then ray-marches it on the GPU in the viewer, with parameters as sliders, textures and a clock. A field does not yet export, mesh or make a thumbnail, and the viewer needs WebGPU.',
+    emptyCode: `// A sphere, as a signed distance in millimetres: negative inside, positive outside. Z is up.
+
+// Sphere radius.
+// @param min=1 max=40 step=0.5 unit=mm
+override radius: f32 = 10.0;
+
+// The box that contains the surface for every allowed parameter value.
+const bounds_min = vec3f(-41.0, -41.0, -41.0);
+const bounds_max = vec3f(41.0, 41.0, 41.0);
+
+fn field(p: vec3f) -> f32 {
+  return length(p) - radius;
+}
+`,
+    recommended: 'GPU Fields & Shaders',
+    tags: ['WGSL', 'WebGPU', 'Signed Distance Fields', 'Implicit', 'GPU'],
+    features: ['Live GPU ray marching', 'Interactive parameters', 'Textures and a clock', 'WESL imports'],
+    representation: 'implicit',
     exactGeometry: false,
   },
 ] as const satisfies KernelConfiguration[];

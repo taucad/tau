@@ -27,6 +27,7 @@ describe('converterRuntime', () => {
         smlib: importOnly,
         smlibpy: importOnly,
         tscircuit: importOnly,
+        wgsl: importOnly,
       },
     });
   });

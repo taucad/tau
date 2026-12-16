@@ -73,7 +73,8 @@ const services = (): TranscoderServices =>
 
 const envelope = (render: FieldRender) => new TextEncoder().encode(JSON.stringify(createFieldProgram(render)));
 
-describe('field pictures through NanoRaster', () => {
+/* The first row also acquires the adapter and compiles three pipeline sets, which takes over 5 s on lavapipe in CI. */
+describe('field pictures through NanoRaster', { timeout: 30_000 }, () => {
   it('should find a tight box for the current values inside the declared box', async () => {
     const program = createFieldProgram(sphere);
     const probe = await probeField(nanoraster.renderImages, fieldToImplicitSurface(program), program.bounds);

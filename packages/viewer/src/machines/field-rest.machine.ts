@@ -1,8 +1,8 @@
 /**
  * The field's frame at rest (blueprint section 4.4, the frame governor; T-23): one actor per presented field, beside
- * its governor. The governor lowers the march's step cap while frames come over budget, and a lower cap leaves the
- * rays that need more steps undrawn. This actor waits for the frames to stop, then asks for one frame at the full cap,
- * so the picture that stays on screen is complete.
+ * its governor. Since 2026-12-16 the governor never lowers the step cap (owner ruling), so every frame reports itself
+ * complete and this actor stays `complete`. It is kept for the owner's ruled "sharpen once at rest" (one full-quality
+ * frame after a softened drag), which takes effect when the governor's lever is chosen after hardware measurements.
  *
  * ```text
  * fieldRest: complete ──frameDrawn(lowered)──▶ waiting ──after(rest)──▶ complete, requestRestFrame

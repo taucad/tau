@@ -5,11 +5,11 @@ description: Guides WGSL signed distance fields in main.wgsl: the contract, para
 
 # WGSL field authoring
 
-A WGSL model is a signed distance field: `fn field(p: vec3f) -> f32` returns the distance in millimetres to the surface, negative inside. Tau checks the module against the field contract and naga, then the viewer ray-marches it on the GPU.
+A WGSL model is a signed distance field: `fn field(p: vec3f) -> f32` returns millimetres to the surface, negative inside. Tau checks the module against the field contract and naga, then the viewer ray-marches it on the GPU.
 
 ## What a field cannot do yet
 
-Tell the person before you start:
+Tell the person first:
 
 - No export: `export_model` has no file for a field, so nothing to print or hand on.
 - No picture: `screenshot` refuses it and the project gets no thumbnail. Check with `evaluate_model` and by reasoning, say you could not see it, and ask the person to look.
@@ -43,12 +43,12 @@ fn material(p: vec3f) -> Material {
 
 - Millimetres, Z up. The entry is `main.wgsl`; `.wesl` works the same.
 - `field` and the `const vec3f` literals `bounds_min` and `bounds_max` are required. The box holds the surface for every parameter value; outside it is cut off. Keep it tight.
-- Optional: `material(p) -> Material`, `gradient(p) -> vec4f` (xyz gradient, w = 1 when valid) and `const step_scale: f32` (0 to 1) for a distance that overshoots (twist, scale, noise).
+- Optional: `material(p) -> Material`, `gradient(p) -> vec4f` (xyz gradient, w = 1 when valid) and `const step_scale: f32` (above 0, at most 1) for a distance that overshoots.
 
 ## Parameters, textures and the clock
 
 - An `override` (`f32`, `i32`, `u32` or `bool`) with a literal default and a `// @param min= max= step= unit=` line above it is a slider; the comment above is its description. No `@id`.
-- `// @texture <name> file=<path>` adds `<name>: texture_2d<f32>` and `<name>_sampler: sampler` after `p` in `field` and each optional entry, in line order. Sample with `textureSampleLevel`.
+- `// @texture <name> file=<path>`: a PNG, or raw texels with `size=WxH` or `WxHxD` (3D) and `format=`. It adds `<name>: texture_2d<f32>` (`texture_3d<f32>` for 3D) and `<name>_sampler: sampler` after `p` in `field` and each optional entry, in line order. Sample with `textureSampleLevel`.
 - `// @time loop=<seconds>` above `override time: f32 = 0.0;` is the clock.
 
 ## Library

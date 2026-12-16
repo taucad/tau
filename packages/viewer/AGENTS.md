@@ -30,6 +30,7 @@ pnpm nx build viewer
 pnpm nx pkgcheck viewer
 pnpm nx size viewer
 pnpm nx test:e2e viewer # Chromium suites
+pnpm nx verify-browser viewer # Field rows on SwiftShader WebGPU; gates pull requests
 ```
 
 ## Local maintenance

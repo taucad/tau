@@ -1092,6 +1092,23 @@ describe('execution custody in turn records', () => {
     expect(JSON.parse(await filesystem.readFile(recordPath, 'utf8'))).toMatchObject({ executionIds: [] });
   });
 
+  /* A caller past the type could hand over text the lease reader refuses; the writer refuses it, so reads agree. */
+  it.each([
+    ['an empty name', ''],
+    ['a name over 8192 characters', 'e'.repeat(8193)],
+  ])('should refuse to hold %s and leave the record readable', async (_case, executionId) => {
+    const { actors, filesystem } = await fixture();
+    await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live') });
+    const before = await filesystem.readFile(recordPath, 'utf8');
+    const unread = { key, executionId } as unknown as Parameters<RevisionActors['turns']['executions']['hold']>[0];
+
+    expect(await actors.turns.executions.hold(unread)).toMatchObject({ status: 'refused', code: 'TURN_UNKNOWN' });
+    expect(await actors.turns.executions.release(unread)).toMatchObject({ status: 'refused', code: 'TURN_UNKNOWN' });
+    expect(await filesystem.readFile(recordPath, 'utf8')).toBe(before);
+    const [lease] = await actors.turns.leases();
+    expect(lease?.executionIds ?? []).toEqual([]);
+  });
+
   it.each([42, ['execution', 'execution'], [''], [1], null])(
     'should block malformed executionIds %j without dropping or replacing its record',
     async (executionIds) => {

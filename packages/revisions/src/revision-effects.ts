@@ -4936,7 +4936,8 @@ export const createRevisionActors = (options: RevisionActorsOptions): RevisionAc
           record === undefined ||
           !namesAttempt(record, input.key) ||
           record.attempt !== input.key.attempt ||
-          input.executionId.length === 0
+          /* Write only a name the lease reader reads back, so a hold never makes its own lease unreadable. */
+          parseLeasedShellExecutionName(input.executionId) === undefined
         ) {
           return { status: 'refused', code: 'TURN_UNKNOWN', message: 'That run attempt is no longer current.' };
         }

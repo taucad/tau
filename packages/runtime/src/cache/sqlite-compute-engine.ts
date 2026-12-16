@@ -31,6 +31,8 @@ import {
   normalizeValidatedComputeEntries,
   opaqueWorkspaceName,
   planComputeEviction,
+  storedActionDigests,
+  storedRecordDigests,
   validateComputeEntry,
   validateComputeGetInput,
   validateComputePutInput,
@@ -453,13 +455,15 @@ export const createSqliteComputeEngine = (options: SqliteComputeEngineOptions): 
           const omitted: Array<{ digest: ActionDigest; reason: 'missing' | 'poisoned' | 'budget' }> = [];
           let bytes = 0;
           const candidates = request.discovery
-            ? (
-                store.db
-                  .prepare(_hotPathSql.getDiscovery)
-                  .all(computeDiscoveryKey(request.discovery), maximumDiscoveryCandidates) as Array<{
-                  digest: ActionDigest;
-                }>
-              ).map(({ digest }) => digest)
+            ? storedActionDigests(
+                (
+                  store.db
+                    .prepare(_hotPathSql.getDiscovery)
+                    .all(computeDiscoveryKey(request.discovery), maximumDiscoveryCandidates) as Array<{
+                    digest: unknown;
+                  }>
+                ).map(({ digest }) => digest),
+              )
             : [];
           for (const digest of new Set([...request.digests, ...candidates])) {
             if (resident.has(digest)) {
@@ -502,18 +506,25 @@ export const createSqliteComputeEngine = (options: SqliteComputeEngineOptions): 
             if (!row.bytes) {
               throw new Error('An admitted compute record has no payload.');
             }
-            entries.push({
-              action: JSON.parse(row.action) as ComputeAction,
-              actionDigest: digest,
-              // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- the column is the stored content digest.
-              contentDigest: row.content_digest as ComputeStoreEntry['contentDigest'],
-              mediaType: row.media_type,
-              bytes: new Uint8Array(row.bytes),
+            const stored = storedRecordDigests({
+              contentDigest: row.content_digest,
               requiredContent: (
                 store.db
                   .prepare('SELECT content_digest AS digest FROM dependency WHERE action_digest = ?')
-                  .all(digest) as Array<{ digest: ComputeStoreEntry['contentDigest'] }>
+                  .all(digest) as Array<{ digest: unknown }>
               ).map(({ digest: dependency }) => dependency),
+            });
+            if (!stored) {
+              omitted.push({ digest, reason: 'missing' });
+              continue;
+            }
+            entries.push({
+              action: JSON.parse(row.action) as ComputeAction,
+              actionDigest: digest,
+              contentDigest: stored.contentDigest,
+              mediaType: row.media_type,
+              bytes: new Uint8Array(row.bytes),
+              requiredContent: stored.requiredContent,
               determinism: row.determinism === 'equivalent' ? 'equivalent' : 'byte-exact',
             });
             bytes += row.byte_length;

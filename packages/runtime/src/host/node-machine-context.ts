@@ -12,7 +12,6 @@ import type { ResourceQueue } from '@taucad/filesystem';
 
 import type { MachineEventLog } from '#host/node-machine-event-log.js';
 import {
-  digest as operationDigest,
   identity as operationIdentity,
   receiptMessage as operationReceiptMessage,
 } from '#host/node-machine-operations.js';
@@ -41,9 +40,6 @@ import type { RuntimePluginDefinitionCarrier } from '#plugins/plugin-runtime-def
 /** A well-formed string of 1–256 characters: every id, name and code the host records. @internal */
 // oxlint-disable-next-line unicorn-js/prefer-export-from -- This file retains its existing value path; a barrel export is forbidden.
 export const identity = operationIdentity;
-/** A `sha256:` content digest. @internal */
-// oxlint-disable-next-line unicorn-js/prefer-export-from -- This file retains its existing value path; a barrel export is forbidden.
-export const digest = operationDigest;
 /** The readable message a refusal carries. @internal */
 // oxlint-disable-next-line unicorn-js/prefer-export-from -- This file retains its existing value path; a barrel export is forbidden.
 export const receiptMessage = operationReceiptMessage;

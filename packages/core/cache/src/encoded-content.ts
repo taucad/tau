@@ -1,5 +1,6 @@
 import { contentDigest, digestContent } from '#digest.js';
-import type { ContentDigest, EncodedContent } from '#types.js';
+import type { ContentDigest } from '#digest-kinds.js';
+import type { EncodedContent } from '#types.js';
 
 /** Aggregate content publication ceiling. @internal */
 export const maxEncodedBytes = 64 * 1024 * 1024;

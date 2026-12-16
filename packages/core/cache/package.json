@@ -59,6 +59,13 @@
     "#*.js": "./src/*.ts",
     "#*": "./src/*"
   },
+  "peerDependencies": {
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@taucad/ids": "workspace:*",
+    "zod": "catalog:"
+  },
   "taucad": {
     "hostTarget": "browser"
   }

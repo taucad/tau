@@ -2,8 +2,8 @@ import { CacheCorruptionError, CacheRequiredError } from '#errors.js';
 import { maxEncodedBytes, maxEncodedEntries, ownEncodedContent } from '#encoded-content.js';
 import { actionDigest, canonicalizeComputeAction, contentDigest, digestAction, digestContent } from '#digest.js';
 import type { ActionStore, ComputeActionRecord, ContentStore } from '#store.js';
+import type { ActionDigest, ContentDigest } from '#digest-kinds.js';
 import type {
-  ActionDigest,
   CacheCodec,
   CacheRetention,
   ComputeAction,
@@ -12,7 +12,6 @@ import type {
   ComputePublicationOutcome,
   ComputePublicationTask,
   ComputeReuseService,
-  ContentDigest,
 } from '#types.js';
 
 /**

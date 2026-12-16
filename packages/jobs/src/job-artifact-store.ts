@@ -2,6 +2,8 @@ import type { JobAttemptIdentity } from '#job.types.js';
 
 import {
   CacheCorruptionError,
+  contentDigest,
+  contentDigestSchema,
   createMemoryActionStore,
   createMemoryContentStore,
   digestContent,
@@ -146,11 +148,14 @@ export const createMemoryJobArtifactStore = (): JobArtifactStore => {
       return { digest, size: bytes.byteLength, storageKey: digest };
     },
     async read({ digest, attempt }) {
-      const contentKey = digest as ContentDigest;
-      if (attempt !== undefined && !owns(contentOwners, contentKey, ownerKey(attempt))) {
+      const contentKey = contentDigestSchema.safeParse(digest);
+      if (attempt !== undefined && !(contentKey.success && owns(contentOwners, contentKey.data, ownerKey(attempt)))) {
         return { found: false, reason: 'not-found' };
       }
-      const result = await content.read({ digest: contentKey });
+      // A digest that does not parse is refused by the store's own parse, as it always was.
+      const result = await content.read({
+        digest: contentKey.success ? contentKey.data : contentDigest({ value: digest }),
+      });
       return result.status === 'hit' ? { found: true, bytes: result.bytes } : { found: false, reason: 'not-found' };
     },
     computeReuse: {

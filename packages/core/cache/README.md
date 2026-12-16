@@ -13,8 +13,10 @@ The package supplies strict canonical values, branded SHA-256 identities, defens
 ## Install
 
 ```bash
-npm i @taucad/cache-core
+npm i @taucad/cache-core zod
 ```
+
+`zod` (`^4.1.0`) is a required peer: the digest kinds are parsed by Zod schemas (`contentDigestSchema`, `actionDigestSchema`, `sceneDigestSchema`).
 
 ## Quick start
 

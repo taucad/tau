@@ -721,7 +721,7 @@ export const bundleOwners: readonly BundleOwner[] = [
     name: 'WGSL field authoring',
     title: 'WGSL field authoring',
     description:
-      'Guides WGSL signed distance fields in main.wgsl: the contract, parameters and what a field cannot do yet. Use when creating or editing .wgsl or .wesl models.',
+      'Guides WGSL signed distance fields in main.wgsl: the contract, parameters, meshed exports and limits. Use when creating or editing .wgsl or .wesl models.',
     whenToUse: 'Use when creating or editing .wgsl or .wesl models, or when WGSL or WESL is asked for.',
   },
   {

@@ -1,21 +1,19 @@
 ---
 name: cad-wgsl
-description: Guides WGSL signed distance fields in main.wgsl: the contract, parameters and what a field cannot do yet. Use when creating or editing .wgsl or .wesl models.
+description: Guides WGSL signed distance fields in main.wgsl: the contract, parameters, meshed exports and limits. Use when creating or editing .wgsl or .wesl models.
 ---
 
 # WGSL field authoring
 
 A WGSL model is a signed distance field: `fn field(p: vec3f) -> f32` returns millimetres to the surface, negative inside. Tau checks the module against the field contract and naga, then the viewer ray-marches it on the GPU.
 
-## What a field cannot do yet
+## Exports, pictures and limits
 
-Tell the person first:
+- `export_model` meshes the field on the GPU at 256 cells along the longest side of the box and writes GLB, glTF, STL or 3MF. GLB, glTF and 3MF keep the `material` colours; STL has none. Detail under one cell is lost, so keep the box tight. Over 2.5 million triangles is `RESOURCE_LIMIT`.
+- `screenshot` and `test_model` (GeoSpec) read that mesh (`screenshot` at 128 cells), not the field. The project gets no thumbnail yet.
+- The viewer draws the field, and the mesher runs, only where WebGPU exists; elsewhere the mesh is refused with `GPU_UNAVAILABLE`.
 
-- No export: `export_model` has no file for a field, so nothing to print or hand on.
-- No picture: `screenshot` refuses it and the project gets no thumbnail. Check with `evaluate_model` and by reasoning, say you could not see it, and ask the person to look.
-- No `test_model` (GeoSpec), and it draws only on WebGPU.
-
-If the request needs any of these, offer OpenSCAD or Replicad (prints, STEP) or PicoVoxel (printable lattices). Write WGSL when asked for WGSL or WESL, or when the project already has a `.wgsl` or `.wesl` model.
+For STEP or exact edges, offer Replicad or OpenSCAD. Write WGSL when asked for WGSL or WESL, or when the project already has a `.wgsl` or `.wesl` model.
 
 ## The file
 

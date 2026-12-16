@@ -86,9 +86,9 @@ One preset, `default`, selecting `kernels.default`.
 
 Each vertex carries linear `COLOR_0` and `_TAU_ROUGHNESS_METALLIC` from the module's `material` entry, or Tau's
 default grey without one; the node's `extras.tauFieldMesh` records the grid, clock value, API and adapter. Over 2.5 million
-triangles is refused with `RESOURCE_LIMIT`. The mesher samples on `navigator.gpu`, or on WebGL2 (an `OffscreenCanvas`
-with float render targets, naga loaded lazily) where WebGPU has no adapter; with neither, the view and the exports fail
-with `GPU_UNAVAILABLE`. In Node, install a WebGPU entry first, for example Dawn's:
+triangles is refused with `RESOURCE_LIMIT`. The mesher samples on `navigator.gpu`, or, in `wgslKernel` only, on WebGL2
+(an `OffscreenCanvas` with float render targets, naga loaded lazily) where WebGPU has no adapter; with neither, the view
+and the exports fail with `GPU_UNAVAILABLE`. In Node, install a WebGPU entry first, for example Dawn's:
 
 ```typescript
 import { create } from 'webgpu';
@@ -99,7 +99,7 @@ Object.defineProperty(globalThis.navigator, 'gpu', { value: create([]) });
 The same field gives the same mesh on one adapter; across adapters only exactly rounded fields promise equal topology.
 
 A kernel built with `createWgslKernel` in a host with no WebGPU of its own (Tau Desktop's kernel utility) validates
-through the window's compiler, but has neither WebGPU nor WebGL2 to mesh on: its `model` view and exports refuse with
+through the window's compiler and has no WebGL2 fallback, which would need naga: its `model` view and exports refuse with
 `GPU_UNAVAILABLE` until that host installs a WebGPU entry.
 
 ## Environment

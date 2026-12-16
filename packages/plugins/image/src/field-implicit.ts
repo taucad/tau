@@ -25,8 +25,9 @@ export const fieldDefaultMaterial = {
 } as const;
 
 /** Prefix of every name the shim declares; `tau_` is reserved for host glue by the contract. */
-const overridePrefix = 'tau_o_';
-const clockOverride = `${overridePrefix}clock`;
+const overridePrefix = 'tau_o';
+/** Outside the slot overrides' `tau_o<index>_` names, so no slot can share it. */
+const clockOverride = 'tau_clock';
 
 /**
  * The field frame (millimetres, +Z up, -Y forward) in NanoRaster's glTF scene (metres, +Y up, +Z forward): (x, y, z)
@@ -61,18 +62,24 @@ const wgslNumber = (value: number): string => {
   return /[.e]/u.test(text) ? text : `${text}.0`;
 };
 
-const slotOverrideNames = (slot: Pick<FieldUniform, 'name' | 'type'>): readonly string[] => {
+/**
+ * The override names of one slot: keyed by its member index, so a vector `size` and a scalar `size_0` stay distinct.
+ *
+ * @param slot - The slot's name and type.
+ * @param member - The slot's index in `uniforms.members`.
+ * @returns One name per component.
+ */
+const slotOverrideNames = (slot: Pick<FieldUniform, 'name' | 'type'>, member: number): readonly string[] => {
+  const base = `${overridePrefix}${String(member)}_${slot.name}`;
   const components = fieldUniformComponents(slot.type);
-  return components === 1
-    ? [`${overridePrefix}${slot.name}`]
-    : Array.from({ length: components }, (_, index) => `${overridePrefix}${slot.name}_${String(index)}`);
+  return components === 1 ? [base] : Array.from({ length: components }, (_, index) => `${base}_${String(index)}`);
 };
 
 const overrideType = (type: FieldUniform['type']): string =>
   type === 'bool' || type === 'i32' || type === 'u32' ? type : 'f32';
 
-const slotAssignment = (slot: Pick<FieldUniform, 'name' | 'type'>): string => {
-  const names = slotOverrideNames(slot);
+const slotAssignment = (slot: Pick<FieldUniform, 'name' | 'type'>, member: number): string => {
+  const names = slotOverrideNames(slot, member);
   return names.length === 1 ? `${slot.name} = ${names[0]!};` : `${slot.name} = ${slot.type}(${names.join(', ')});`;
 };
 
@@ -80,11 +87,16 @@ const slotAssignment = (slot: Pick<FieldUniform, 'name' | 'type'>): string => {
  * The numbers NanoRaster sets as pipeline constants for one slot's value.
  *
  * @param slot - The slot's name and type.
+ * @param member - The slot's index in `uniforms.members`.
  * @param value - The slot's current value from the envelope.
  * @returns Each override name with its number.
  */
-const slotConstants = (slot: Pick<FieldUniform, 'name' | 'type'>, value: unknown): ReadonlyArray<[string, number]> => {
-  const names = slotOverrideNames(slot);
+const slotConstants = (
+  slot: Pick<FieldUniform, 'name' | 'type'>,
+  member: number,
+  value: unknown,
+): ReadonlyArray<[string, number]> => {
+  const names = slotOverrideNames(slot, member);
   const components = Array.isArray(value) ? (value as readonly unknown[]) : [value];
   return names.map((name, index) => {
     const component = components[index];
@@ -96,8 +108,35 @@ const slotConstants = (slot: Pick<FieldUniform, 'name' | 'type'>, value: unknown
   });
 };
 
-const definesAtModuleScope = (code: string, name: string): boolean =>
-  new RegExp(`(?:^|[^\\w.])(?:fn|var|let|const|override|struct|alias)(?:\\s*<[^>]*>)?\\s+${name}\\b`, 'mu').test(code);
+/**
+ * Whether the module declares `name` at module scope: comments are skipped and only declarations outside every
+ * brace count, so a local `let material` or a `// fn sdf` comment is not a conflict.
+ *
+ * @param code - The module's WGSL.
+ * @param name - The name NanoRaster reserves.
+ * @returns Whether a module-scope declaration takes the name.
+ */
+const definesAtModuleScope = (code: string, name: string): boolean => {
+  const text = code.replaceAll(/\/\*[\s\S]*?\*\//gu, ' ').replaceAll(/\/\/[^\n]*/gu, ' ');
+  const declaration = new RegExp(`^(?:fn|var|let|const|override|struct|alias)(?:\\s*<[^>]*>)?\\s+${name}\\b`, 'u');
+  let depth = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    if (character === '{') {
+      depth += 1;
+    } else if (character === '}') {
+      depth = Math.max(0, depth - 1);
+    } else if (
+      depth === 0 &&
+      /[a-z]/u.test(character!) &&
+      !/[\w.]/u.test(text[index - 1] ?? ' ') &&
+      declaration.test(text.slice(index, index + 64 + name.length))
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
 
 const diagonal = (box: FieldBox): number =>
   Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]);
@@ -154,7 +193,7 @@ export const fieldToImplicitSurface = (
   const textureArguments = textures
     .map((texture, index) => `, nr_image_${texture.dimension}_${String(index)}, nr_image_sampler_${String(index)}`)
     .join('');
-  const assignments = uniforms.members.map((slot) => slotAssignment(slot));
+  const assignments = uniforms.members.map((slot, member) => slotAssignment(slot, member));
   if (program.time) {
     assignments.push(`${program.time.name} = ${clockOverride};`);
   }
@@ -175,8 +214,8 @@ export const fieldToImplicitSurface = (
   const shim = [
     '',
     '// ---- Tau field adapter: NanoRaster names over the field module ----',
-    ...uniforms.members.flatMap((slot) =>
-      slotOverrideNames(slot).map((name) => `override ${name}: ${overrideType(slot.type)};`),
+    ...uniforms.members.flatMap((slot, member) =>
+      slotOverrideNames(slot, member).map((name) => `override ${name}: ${overrideType(slot.type)};`),
     ),
     ...(program.time ? [`override ${clockOverride}: f32;`] : []),
     `fn tau_bind() {${assignments.map((line) => `\n  ${line}`).join('')}\n}`,
@@ -199,8 +238,8 @@ export const fieldToImplicitSurface = (
   ].join('\n');
 
   const parameters: Record<string, number> = {};
-  for (const slot of uniforms.members) {
-    for (const [name, value] of slotConstants(slot, uniforms.values[slot.name])) {
+  for (const [member, slot] of uniforms.members.entries()) {
+    for (const [name, value] of slotConstants(slot, member, uniforms.values[slot.name])) {
       parameters[name] = value;
     }
   }

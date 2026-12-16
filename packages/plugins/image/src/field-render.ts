@@ -128,7 +128,7 @@ export const readFieldProgram = (
   bytes: Uint8Array<ArrayBuffer>,
 ): Readonly<{ program: FieldProgram } | { issue: KernelIssue }> => {
   try {
-    return { program: parseFieldProgram(new TextDecoder().decode(bytes)) };
+    return { program: parseFieldProgram(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) };
   } catch (error) {
     return {
       issue: fieldIssue({
@@ -152,6 +152,7 @@ export const prepareField = async ({
   time,
   route,
   views,
+  occlusion,
   world,
 }: Readonly<{
   program: FieldProgram;
@@ -160,6 +161,8 @@ export const prepareField = async ({
   route: 'auto' | 'field';
   /** Width and height of each view the job draws. */
   views: ReadonlyArray<readonly [number, number]>;
+  /** Whether the job draws ambient occlusion, which marches each view again. */
+  occlusion: boolean;
   world: TargetWorld;
 }>): Promise<Readonly<{ prepared: PreparedField } | { issue: KernelIssue }>> => {
   let implicit: Nanoraster.RenderImplicitSurface;
@@ -188,8 +191,18 @@ export const prepareField = async ({
       }),
     };
   }
+  const { min, max } = program.bounds;
+  if (min.some((low, axis) => !(low < max[axis]!))) {
+    return {
+      issue: fieldIssue({
+        message: `The field's box has no extent on every axis (min ${JSON.stringify(min)}, max ${JSON.stringify(max)}); a picture needs min below max on each.`,
+        code: 'FIELD_PROGRAM_INVALID',
+        renderCode: 'parse',
+      }),
+    };
+  }
   const probe = await probeField(renderImages, implicit, program.bounds);
-  const estimate = estimateFieldMilliseconds(probe, views);
+  const estimate = estimateFieldMilliseconds(probe, views, occlusion);
   if (route === 'auto' && estimate > fieldRouteBudgetMilliseconds) {
     return {
       issue: fieldIssue({

@@ -188,18 +188,21 @@ export const probeField = async (
 };
 
 /**
- * Estimated milliseconds of a job's views from a probe: each view's fixed cost plus its pixels, twice, because the
- * ambient-occlusion pass marches again.
+ * Estimated milliseconds of a job's views from a probe: each view's fixed cost plus its pixels, twice when ambient
+ * occlusion is on, because its depth pass marches again.
  *
  * @param probe - The probe's cost model.
  * @param views - Width and height of each view.
+ * @param occlusion - Whether the job draws ambient occlusion.
  * @returns Estimated milliseconds.
  */
 export const estimateFieldMilliseconds = (
   probe: Pick<FieldProbe, 'pixelMilliseconds' | 'viewMilliseconds'>,
   views: ReadonlyArray<readonly [number, number]>,
+  occlusion: boolean,
 ): number =>
   views.reduce(
-    (total, [width, height]) => total + 2 * (probe.viewMilliseconds + probe.pixelMilliseconds * width * height),
+    (total, [width, height]) =>
+      total + (occlusion ? 2 : 1) * (probe.viewMilliseconds + probe.pixelMilliseconds * width * height),
     0,
   );

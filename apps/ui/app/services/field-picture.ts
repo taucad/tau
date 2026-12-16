@@ -20,19 +20,24 @@ export const isFieldCostRefusal = (error: unknown): boolean =>
  *
  * @param document - The CAD unit's open document.
  * @param evaluation - Its committed evaluation, which lists the views.
- * @param signal - Cancels the rendering.
+ * @param options - `fieldEvaluationId`, the evaluation the refused field picture came from, which the mesh must be of too,
+ *   and `signal`, which cancels the rendering.
  * @returns The GLB bytes and the rendering hash.
  */
 export const renderFieldMeshView = async (
   document: Pick<RuntimeDocument, 'view'> | undefined,
   evaluation: Evaluation | undefined,
-  signal?: AbortSignal,
+  { fieldEvaluationId, signal }: Readonly<{ fieldEvaluationId: string; signal?: AbortSignal }>,
 ): Promise<Readonly<{ content: Uint8Array<ArrayBuffer>; hash: string }>> => {
   const offer = evaluation?.success
     ? evaluation.views.find((view) => view.mimeType === 'model/gltf-binary')
     : undefined;
   if (!document || !evaluation || !offer) {
     throw new Error('This field is too costly to draw as a field, and its model offers no mesh to draw instead.');
+  }
+  /* A held or selected field from an older evaluation has no mesh in the document's current one. */
+  if (evaluation.id !== fieldEvaluationId) {
+    throw new DOMException('The field mesh was superseded by a newer evaluation.', 'AbortError');
   }
   const view = document.view(offer.id);
   try {

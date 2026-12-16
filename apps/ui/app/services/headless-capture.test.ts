@@ -1137,6 +1137,22 @@ describe('headless capture of a WGSL field', () => {
     expect(refuseCostlyField.mock.calls.map(([job]) => job.sourceFormat)).toEqual(['field']);
   });
 
+  it('should refuse the current mesh in place of a held field from an older evaluation', async () => {
+    const current = costlyFieldSnapshot('evaluation');
+    const held = { ...current.context.rendering!, evaluationId: 'older-evaluation' } as Rendering;
+    vi.mocked(awaitFreshRender).mockResolvedValue({ ...current, context: { ...current.context, rendering: held } });
+    refuseCostlyField.mockClear();
+
+    await expect(
+      captureCadImages({
+        cadRef: {} as Parameters<typeof captureCadImages>[0]['cadRef'],
+        imageService: { export: refuseCostlyField },
+        recipe: { purpose: 'chat', mode: 'isometric' },
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(current.context.document?.view).not.toHaveBeenCalled();
+  });
+
   it('should refuse the default-clock mesh for a workbench capture of a running clock', async () => {
     refuseCostlyField.mockClear();
 

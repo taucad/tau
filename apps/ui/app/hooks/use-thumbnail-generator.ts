@@ -174,11 +174,10 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
             if (!isFieldCostRefusal(error)) {
               throw error;
             }
-            const mesh = await renderFieldMeshView(
-              snapshot.context.document,
-              snapshot.context.evaluation,
-              request.signal,
-            );
+            const mesh = await renderFieldMeshView(snapshot.context.document, snapshot.context.evaluation, {
+              fieldEvaluationId: rendering.evaluationId,
+              signal: request.signal,
+            });
             return imageService.export(glbJob(mesh.content, mesh.hash));
           }
         };

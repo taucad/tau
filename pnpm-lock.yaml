@@ -2669,6 +2669,9 @@ importers:
       dotenv:
         specifier: 'catalog:'
         version: 17.4.2
+      fast-check:
+        specifier: 'catalog:'
+        version: 4.10.2
       vitest-mock-extended:
         specifier: 'catalog:'
         version: 6.0.1(typescript@5.9.3)(vitest@5.1.2)
@@ -6789,7 +6792,7 @@ importers:
         version: 31.1.0
       webgpu:
         specifier: 'catalog:'
-        version: 0.6.2
+        version: 0.6.2(supports-color@11.0.0)
 
   packages/core/geometry:
     dependencies:
@@ -8202,9 +8205,12 @@ importers:
       '@taucad/types':
         specifier: workspace:*
         version: link:../../../libs/types
+      '@webgpu/types':
+        specifier: 'catalog:'
+        version: 0.1.74
       webgpu:
         specifier: 'catalog:'
-        version: 0.6.2
+        version: 0.6.2(supports-color@11.0.0)
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
@@ -51022,7 +51028,7 @@ snapshots:
 
   webgl-sdf-generator@1.1.1: {}
 
-  webgpu@0.6.2:
+  webgpu@0.6.2(supports-color@11.0.0):
     dependencies:
       '@webgpu/types': 0.1.74
       debug: 4.4.3(supports-color@11.0.0)

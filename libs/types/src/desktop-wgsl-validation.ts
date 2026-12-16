@@ -32,6 +32,8 @@ export type DesktopWgslValidationResponse = DesktopWgslValidationAnswer & { read
 export const desktopWgslValidationChannels = {
   /** Renderer to main: this window serves validation. */
   serve: 'tau:wgsl-validation:serve',
+  /** Renderer to main: this window no longer serves validation. */
+  stop: 'tau:wgsl-validation:stop',
   /** Main to renderer: `{ requestId, code }`. */
   request: 'tau:wgsl-validation:request',
   /** Renderer to main: `{ requestId, answer }`. */

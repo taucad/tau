@@ -1,5 +1,5 @@
 import { parseFieldProgram } from '@taucad/field-core';
-import { FieldGpuError, createFieldGpuSampler } from '@taucad/field-core/gpu';
+import { FieldGpuError } from '@taucad/field-core/gpu';
 import { FieldMeshError, extractFieldMesh, planFieldGrid } from '@taucad/field-core/mesh';
 import type { FieldMesh } from '@taucad/field-core/mesh';
 import {
@@ -11,6 +11,8 @@ import {
 } from '@taucad/geometry-core';
 import type { GeometryOutputTransformOptions, GlbInput } from '@taucad/geometry-core';
 import type { KernelIssue } from '@taucad/runtime/kernel';
+
+import { createWgslMeshSampler } from '#mesh-sampler.js';
 
 /**
  * Cells along the longest side of the box (blueprint section 4.6): 128 for the `model` view, 256 for an export.
@@ -48,7 +50,7 @@ const refusal = (error: unknown): never => {
       issue(
         error.code,
         error.code === 'GPU_UNAVAILABLE'
-          ? `A field is meshed on the GPU, and this host has none: ${error.message} The field view still draws where WebGPU exists; exports and the model view need a WebGPU device (a software adapter counts).`
+          ? `A field is meshed on the GPU, and this host has neither a WebGPU adapter nor a WebGL2 float render target: ${error.message}`
           : `The GPU could not mesh this field: ${error.message}`,
       ),
     ]);
@@ -76,7 +78,7 @@ const clampUnit = (values: Float32Array): Float32Array<ArrayBuffer> =>
   Float32Array.from(values, (value) => (value > 0 ? Math.min(value, 1) : 0));
 
 /**
- * Meshes a field envelope: the GPU samples it on the grid rule's cells inside its bounds with its own slot values,
+ * Meshes a field envelope: the GPU (WebGPU, or WebGL2 where WebGPU has no adapter) samples it on the grid rule's cells inside its bounds with its own slot values,
  * every texture bound and the clock at `time.default`; the CPU extracts a closed, 2-manifold surface by dual
  * contouring and bakes the module's `material` (Tau's grey only when it has none) into each vertex.
  *
@@ -87,11 +89,22 @@ const clampUnit = (values: Float32Array): Float32Array<ArrayBuffer> =>
 export const meshField = async (
   content: string,
   options: Readonly<{ cells: number; signal?: AbortSignal }>,
-): Promise<Readonly<{ mesh: FieldMesh; name: string; cells: number; cell: number; adapter: string; time: number }>> => {
+): Promise<
+  Readonly<{
+    mesh: FieldMesh;
+    name: string;
+    cells: number;
+    cell: number;
+    api: 'webgpu' | 'webgl2';
+    adapter: string;
+    time: number;
+  }>
+> => {
   const program = parseFieldProgram(content);
   try {
     const grid = planFieldGrid(program.bounds, { cells: options.cells });
-    const sampler = await createFieldGpuSampler(program, {
+    // WebGPU where the host has an adapter, otherwise WebGL2 (blueprint WP-13); `GPU_UNAVAILABLE` only with neither.
+    const { api, sampler } = await createWgslMeshSampler(program, {
       grid,
       ...(options.signal ? { signal: options.signal } : {}),
     });
@@ -102,6 +115,7 @@ export const meshField = async (
         name: program.parts[0].name,
         cells: options.cells,
         cell: grid.cell,
+        api,
         adapter: sampler.adapter,
         time: sampler.time,
       };
@@ -139,6 +153,7 @@ export const fieldMeshScene = (
             cells: meshed.cells,
             cell: meshed.cell,
             time: meshed.time,
+            api: meshed.api,
             adapter: meshed.adapter,
           },
         },

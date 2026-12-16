@@ -74,7 +74,7 @@
     "wesl": "catalog:"
   },
   "peerDependencies": {
-    "@taucad/runtime": "^0.1.0-beta.0",
+    "@taucad/runtime": "^0.1.0-beta.11",
     "zod": "^4.1.0"
   },
   "devDependencies": {
@@ -82,6 +82,7 @@
     "@taucad/runtime": "workspace:*",
     "@taucad/runtime-testing": "workspace:*",
     "@taucad/types": "workspace:*",
+    "@webgpu/types": "catalog:",
     "webgpu": "catalog:",
     "zod": "catalog:"
   },

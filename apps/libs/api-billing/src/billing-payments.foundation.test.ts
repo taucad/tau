@@ -135,6 +135,8 @@ let invoiceFixture:
       subscriptionStatus?: 'active' | 'canceled';
       /** An unpaid invoice's status; `open` when unset. */
       unpaidStatus?: 'open' | 'void' | 'uncollectible' | 'draft';
+      /** The invoice's `billing_reason`; `subscription_cycle` when unset. */
+      billingReason?: 'subscription_cycle' | 'subscription_update';
     }
   | undefined;
 /** Customers another Tau environment (or none) created, keyed by id: only their metadata is read. */
@@ -479,7 +481,7 @@ const server = createServer((request, response) => {
           attempt_count: invoice.paid ? 1 : 9,
           // Cancelling a subscription stops collection of its open invoices.
           auto_advance: invoice.paid || invoice.unpaidStatus === undefined,
-          billing_reason: 'subscription_cycle',
+          billing_reason: invoice.billingReason ?? 'subscription_cycle',
           currency: 'usd',
           customer: invoice.customerId,
           customer_address: latestCustomerAddress,
@@ -2229,7 +2231,13 @@ describe('billing payments PostgreSQL foundation', () => {
               graceEndsAt: new Date(dunningStartedAt.getTime() + 7 * 24 * 60 * 60 * 1000),
             }),
       });
-      return { accountId, subscriptionId, remoteSubscriptionId, remoteCustomerId };
+      return {
+        userId,
+        accountId,
+        subscriptionId,
+        remoteSubscriptionId,
+        remoteCustomerId,
+      };
     };
 
     const renewalNotices = async (invoiceId: string) =>
@@ -2352,6 +2360,221 @@ describe('billing payments PostgreSQL foundation', () => {
         .update(schema.billingRecoveryNotice)
         .set({ nextAttemptAt: new Date('9999-12-31T00:00:00Z') })
         .where(eq(schema.billingRecoveryNotice.invoiceId, invoiceId));
+    });
+
+    it('should park an unqualified failed payment on a running subscription in attention without dunning', async () => {
+      const invoiceId = `in_${randomUUID().replaceAll('-', '')}`;
+      const owned = await ownedSubscription({
+        slotState: 'current',
+        status: 'active',
+        paidThrough: new Date('2026-11-01T00:00:00.000Z'),
+      });
+      invoiceFixture = {
+        invoiceId,
+        subscriptionId: owned.remoteSubscriptionId,
+        customerId: owned.remoteCustomerId,
+        paid: false,
+        periodStart: Math.floor(new Date('2026-11-01T00:00:00.000Z').getTime() / 1000),
+        periodEnd: Math.floor(new Date('2026-12-01T00:00:00.000Z').getTime() / 1000),
+        billingReason: 'subscription_update',
+      };
+      await deliver('invoice.payment_failed', {
+        id: invoiceId,
+        object: 'invoice',
+      });
+      const { id: sourceId } = await sourceRow('invoice', invoiceId);
+
+      expect(await pass()).toEqual({
+        processed: [],
+        pending: [sourceId],
+        failed: [],
+      });
+      expect(await sourceRow('invoice', invoiceId)).toMatchObject({
+        state: 'attention',
+        outcome: 'attention',
+        outcomeEvidence: {
+          reason: 'renewal_failure_unqualified',
+          billingReason: 'subscription_update',
+          dunningQualified: false,
+        },
+      });
+      const [row] = await database.select().from(subscription).where(eq(subscription.id, owned.subscriptionId));
+      expect(row).toMatchObject({
+        dunningStartedAt: null,
+        failedRenewalInvoiceId: null,
+      });
+      expect(await renewalNotices(invoiceId)).toEqual([]);
+    });
+
+    /**
+     * The entitlement lifecycle across a renewal boundary, read through the real entitlement path on PostgreSQL with
+     * the clock injected, while the reconciler applies Stripe's events: the downgrade a Stripe Test Clock cannot show.
+     */
+    describe('entitlement lifecycle replay', () => {
+      const periodEnd = new Date('2026-12-01T00:00:00.000Z');
+      const nextPeriodEnd = new Date('2027-01-01T00:00:00.000Z');
+      const minute = 60 * 1000;
+      const day = 24 * 60 * minute;
+
+      const replay = async () => {
+        const owned = await ownedSubscription({
+          slotState: 'current',
+          status: 'active',
+          paidThrough: periodEnd,
+        });
+        let now = periodEnd.getTime() - 60 * minute;
+        const databaseService = mock<DatabaseService>();
+        // Assigned rather than passed to `mock`, which would wrap the live client in proxies.
+        Object.assign(databaseService, { database });
+        const billing = new BillingService(
+          databaseService,
+          new ConfigService<Environment, true>({
+            BILLING_ENVIRONMENT: 'development',
+            STRIPE_ACCOUNT_ID: stripeAccountId,
+            STRIPE_LIVEMODE: false,
+          }),
+          mockDeep<Stripe>(),
+          () => now,
+        );
+        const at = async (instant: number) => {
+          now = instant;
+          const entitlements = await billing.getEntitlements(owned.userId);
+          return { tier: entitlements.tier, lifecycle: entitlements.lifecycle };
+        };
+        return { owned, at };
+      };
+
+      it('should read the gauge rows as instants through the client Drizzle shares', async () => {
+        const { owned } = await replay();
+
+        const rows = await createOperationsGaugeSource(client, 'development').accountSubscriptions();
+
+        const row = rows.find(({ id }) => id === owned.subscriptionId);
+        expect(row?.paidThrough).toEqual(periodEnd);
+        expect(row?.graceEndsAt).toBeNull();
+      });
+
+      it('should keep Pro across a renewal paid about an hour after the period ends', async () => {
+        const { owned, at } = await replay();
+        const invoiceId = `in_${randomUUID().replaceAll('-', '')}`;
+
+        expect(await at(periodEnd.getTime() - minute)).toMatchObject({
+          tier: 'pro',
+          lifecycle: { kind: 'active' },
+        });
+        expect(await at(periodEnd.getTime() + 1)).toMatchObject({
+          tier: 'pro',
+          lifecycle: {
+            kind: 'rollover',
+            expected: 'renewal',
+            periodEndedAt: periodEnd,
+          },
+        });
+        expect(await at(periodEnd.getTime() + 61 * minute)).toMatchObject({
+          tier: 'pro',
+          lifecycle: { kind: 'rollover' },
+        });
+
+        invoiceFixture = {
+          invoiceId,
+          subscriptionId: owned.remoteSubscriptionId,
+          customerId: owned.remoteCustomerId,
+          paid: true,
+          periodStart: Math.floor(periodEnd.getTime() / 1000),
+          periodEnd: Math.floor(nextPeriodEnd.getTime() / 1000),
+        };
+        await deliver('invoice.paid', { id: invoiceId, object: 'invoice' });
+        const { id: sourceId } = await sourceRow('invoice', invoiceId);
+        expect(await pass()).toEqual({
+          processed: [sourceId],
+          pending: [],
+          failed: [],
+        });
+
+        expect(await at(periodEnd.getTime() + 62 * minute)).toEqual({
+          tier: 'pro',
+          lifecycle: { kind: 'active', plan: 'pro', renewsAt: nextPeriodEnd },
+        });
+      });
+
+      it('should hold Pro through grace after a declined renewal, then lapse it once Stripe ends the subscription', async () => {
+        const { owned, at } = await replay();
+        const invoiceId = `in_${randomUUID().replaceAll('-', '')}`;
+        const graceEndsAt = new Date(periodEnd.getTime() + 7 * day);
+
+        expect(await at(periodEnd.getTime() + minute)).toMatchObject({
+          tier: 'pro',
+          lifecycle: { kind: 'rollover' },
+        });
+
+        invoiceFixture = {
+          invoiceId,
+          subscriptionId: owned.remoteSubscriptionId,
+          customerId: owned.remoteCustomerId,
+          paid: false,
+          periodStart: Math.floor(periodEnd.getTime() / 1000),
+          periodEnd: Math.floor(nextPeriodEnd.getTime() / 1000),
+        };
+        await deliver('invoice.payment_failed', {
+          id: invoiceId,
+          object: 'invoice',
+        });
+        const { id: sourceId } = await sourceRow('invoice', invoiceId);
+        expect(await pass()).toEqual({
+          processed: [sourceId],
+          pending: [],
+          failed: [],
+        });
+        const [dunning] = await database.select().from(subscription).where(eq(subscription.id, owned.subscriptionId));
+        // The writer and the lifecycle share one window: the stored deadline is the period end plus 7 days.
+        expect(dunning?.graceEndsAt).toEqual(graceEndsAt);
+
+        expect(await at(periodEnd.getTime() + 2 * 60 * minute)).toEqual({
+          tier: 'pro',
+          lifecycle: {
+            kind: 'grace',
+            plan: 'pro',
+            periodEndedAt: periodEnd,
+            graceEndsAt,
+          },
+        });
+        expect(await at(graceEndsAt.getTime() - 1)).toMatchObject({
+          tier: 'pro',
+          lifecycle: { kind: 'grace' },
+        });
+        expect(await at(graceEndsAt.getTime() + minute)).toMatchObject({
+          tier: 'free',
+          lifecycle: {
+            kind: 'unsettled',
+            cause: 'renewal_overdue',
+            since: graceEndsAt,
+          },
+        });
+
+        // Stripe cancels the subscription once its retries are exhausted; the reconciler ends the slot.
+        await database
+          .update(subscription)
+          .set({
+            slotState: 'ended',
+            status: 'canceled',
+            endedAt: new Date(graceEndsAt.getTime() + 73 * minute),
+          })
+          .where(eq(subscription.id, owned.subscriptionId));
+        expect(await at(graceEndsAt.getTime() + 2 * 60 * minute)).toEqual({
+          tier: 'free',
+          lifecycle: { kind: 'lapsed', plan: 'pro', endedAt: graceEndsAt },
+        });
+        expect(await at(graceEndsAt.getTime() + 31 * day)).toEqual({
+          tier: 'free',
+          lifecycle: { kind: 'none' },
+        });
+
+        // This suite has no notice transport; parking its notice keeps the shared outbox's due batch for others.
+        await database
+          .update(schema.billingRecoveryNotice)
+          .set({ nextAttemptAt: new Date('9999-12-31T00:00:00Z') })
+          .where(eq(schema.billingRecoveryNotice.invoiceId, invoiceId));
+      });
     });
 
     /** A Stripe subscription with no local row, whose Customer carries `stamp` (or none). */

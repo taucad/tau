@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryProvider } from '@taucad/filesystem/backend';
 
 import { electronUtilityHost } from '#electron/electron-utility-host.js';
+import { fromMemoryFs } from '#filesystem/runtime-filesystem.js';
 import { serveElectronFileSystemBridgePort } from '#electron/filesystem-bridge-port.js';
 import type { KernelRuntimeWorker } from '#framework/kernel-runtime-worker.js';
 import type { MessagePortMainLike } from '@taucad/rpc';
@@ -79,6 +80,37 @@ describe('electronUtilityHost filesystem boot', () => {
 
     server.dispose();
     runtimePorts.port2.close();
+  });
+
+  it('leaves an application port to the entry instead of taking it for the compute store', async () => {
+    let receive: ((event: { data?: unknown; ports: readonly MessagePortMainLike[] }) => void) | undefined;
+    Object.defineProperty(process, 'parentPort', {
+      configurable: true,
+      value: {
+        once: (_event: string, listener: typeof receive) => {
+          receive = listener;
+        },
+      },
+    });
+    const runtimePorts = new MessageChannel();
+    const applicationPorts = new MessageChannel();
+    const host = electronUtilityHost({
+      fileSystem: fromMemoryFs(),
+      worker: Object.create(null) as KernelRuntimeWorker,
+    });
+    const opening = host.open();
+
+    receive?.({
+      data: { runtimePortIndex: 0, applicationPortIndices: { validator: 1 } },
+      ports: [runtimePorts.port1, applicationPorts.port2] as unknown as MessagePortMainLike[],
+    });
+
+    await opening;
+    expect(dispatcherCalls[0]?.[2]).not.toHaveProperty('computeStorePort');
+    await host.close();
+    runtimePorts.port2.close();
+    applicationPorts.port1.close();
+    applicationPorts.port2.close();
   });
 
   it('rejects a pending boot and closes ports delivered after host shutdown', async () => {

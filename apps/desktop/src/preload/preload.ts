@@ -232,6 +232,7 @@ const wgslValidation: DesktopWgslValidationBridge = {
     ipcRenderer.send(desktopWgslValidationChannels.serve);
     return () => {
       ipcRenderer.off(desktopWgslValidationChannels.request, handler);
+      ipcRenderer.send(desktopWgslValidationChannels.stop);
     };
   },
 };

@@ -145,7 +145,7 @@ describe('wgslKernel meshed outputs', { timeout: 60_000 }, () => {
     expect(artifact?.mimeType).toBe('model/gltf-binary');
     const glb = readGlb(artifact!.content as Uint8Array<ArrayBuffer>);
     expect(glb.json.nodes[0]!.extras).toEqual({
-      tauFieldMesh: expect.objectContaining({ cells: 128, time: 0 }) as unknown,
+      tauFieldMesh: expect.objectContaining({ cells: 128, time: 0, api: 'webgpu' }) as unknown,
     });
     const [primitive] = glb.json.meshes[0]!.primitives;
     expect(Object.keys(primitive!.attributes).toSorted()).toEqual([

@@ -61,6 +61,7 @@ import {
   stripeResourceMissingCode,
   updateStripeSubscriptionScheduleOnce,
 } from '#billing-stripe.js';
+import { renewalWindow } from '#entitlement-lifecycle.js';
 import type { StripeCreateLeg, StripeCreateResult } from '#billing-stripe.js';
 import { retrieveStripeDispute, retrieveStripeRefund } from '#billing-cash-stripe.js';
 import {
@@ -3862,7 +3863,7 @@ export class BillingPaymentsService {
               .set({
                 failedRenewalInvoiceId: invoiceId,
                 dunningStartedAt: boundary,
-                graceEndsAt: new Date(boundary.getTime() + 7 * 24 * 60 * 60 * 1000),
+                graceEndsAt: new Date(boundary.getTime() + renewalWindow),
                 updatedAt: new Date(),
               })
               .where(and(eq(subscription.id, owned.id), isNull(subscription.dunningStartedAt)))
@@ -3892,18 +3893,28 @@ export class BillingPaymentsService {
           }
         });
       }
+      const evidence = {
+        billingReason: source.invoice.billing_reason,
+        autoAdvance: source.invoice.auto_advance ?? null,
+        attemptCount: source.invoice.attempt_count,
+        dunningQualified: boundary !== undefined,
+      };
+      // A failed payment on a subscription that has been paid before and is still running holds Pro only for the
+      // renewal window when it cannot qualify for dunning, so the operator sees why it did not.
+      if (boundary === undefined && claim.hasFailureEvent && owned.slotState !== 'ended' && owned.paidThrough !== null)
+        return {
+          kind: 'attention',
+          reason: 'renewal_failure_unqualified',
+          stripeStatus,
+          evidence,
+        };
       // Dunning, if this failure qualified for it, is recorded above. Nothing else changes until Stripe changes the
       // invoice (a retry, a payment, a void or a write-off), and each of those sends an event that revives the source.
       return {
         kind: 'idle',
         reason: 'no_action_for_status',
         stripeStatus,
-        evidence: {
-          billingReason: source.invoice.billing_reason,
-          autoAdvance: source.invoice.auto_advance ?? null,
-          attemptCount: source.invoice.attempt_count,
-          dunningQualified: boundary !== undefined,
-        },
+        evidence,
       };
     }
     if (!source.complete) return { kind: 'waiting', reason: 'invoice_pagination_incomplete', stripeStatus };

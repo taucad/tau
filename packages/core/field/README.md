@@ -83,6 +83,16 @@ try {
 }
 ```
 
+A browser with WebGL2 and no WebGPU uses `@taucad/field-core/webgl2` instead: `createFieldWebGl2Sampler(program, { grid, naga })` takes the same job and returns the same shape. naga (the initialised `naga-wasm` functions, passed in so this package keeps no runtime dependency) translates the module, the glue and three fragment entries to GLSL ES 3.00; the grid is drawn as tiled z-slices into float render targets, and gradients and materials as point passes. It runs on an `OffscreenCanvas` by default, so in a worker. It needs `EXT_color_buffer_float`; without a WebGL2 context or that extension it throws `FieldGpuError` `GPU_UNAVAILABLE` with `fieldNeedsWebGpuMessage`.
+
+```ts
+import * as naga from 'naga-wasm';
+import { createFieldWebGl2Sampler } from '@taucad/field-core/webgl2';
+
+await naga.init();
+const sampler = await createFieldWebGl2Sampler(program, { grid: planFieldGrid(program.bounds), naga });
+```
+
 ## Environment
 
 | Host           | Supported | Notes                                 |

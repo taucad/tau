@@ -2,8 +2,7 @@ import * as React from 'react';
 import { routeChatWorkingCopy } from '@taucad/project-library/types/project-library.types';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { ProjectManifest } from '@taucad/types';
-import type { OpenFile } from '@taucad/ui-core/types/editor.types';
-import { generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
+import type { InitialEditorState } from '@taucad/project-library/types/project-library-io.types';
 import { Loader } from '@taucad/ui/components/loader';
 import { getEnvironment } from '#environment.config.js';
 import { useProjectManager } from '#hooks/use-project-manager.js';
@@ -46,10 +45,12 @@ const createManifest = (name: string, entryPath: string): Omit<ProjectManifest, 
 
 /**
  * The entry file open in the Editor, for `?openEntry=1`: a new project opens no file (#1386), so a spec that reads a
- * project's source in its Editor tab seeds the project as one reopened with that file open.
+ * project's source in its Editor tab seeds the project as one reopened with that file open. The tab names no pane id:
+ * the creation gives it one, so this debug route does not import the editor pane id kind, which would otherwise split
+ * into a chunk of its own on the project route's interactive tier (`ui:check-critical-budget`).
  */
-const openEntryFiles = (entryPath: string): { openFiles: OpenFile[] } => ({
-  openFiles: [{ paneId: generateEditorPaneId(), path: entryPath, name: entryPath, lastAccessedAt: Date.now() }],
+const openEntryFiles = (entryPath: string): Pick<InitialEditorState, 'openFiles'> => ({
+  openFiles: [{ path: entryPath, name: entryPath, lastAccessedAt: Date.now() }],
 });
 
 export const loader = async (): Promise<Response> => {

@@ -16,7 +16,8 @@ import type { FileSystemClient, ScopedStorageClient } from '@taucad/fs-client/fi
 import type { ObservationWatch } from '@taucad/fs-client/observation-service';
 import type { RootedContentClient } from '@taucad/fs-client/rooted-content-client';
 import type { WorkerChangeChannel } from '@taucad/fs-client/worker-change-channel';
-import type { EditorState, EditorStateInput } from '@taucad/ui-core/types/editor.types';
+import type { EditorState, EditorStateInput, OpenFile } from '@taucad/ui-core/types/editor.types';
+import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 import type { ProjectLibraryLocatorUpdate, ProjectLibraryState } from '#types/project-library.types.js';
 import type {
   OperationId,
@@ -125,11 +126,23 @@ export type ProjectLibraryRootFacade = ProjectLibraryFileManager &
   }>;
 
 /**
+ * A tab a project is created with. One that names no pane id gets a fresh one when the project is created, so a seed
+ * need not mint editor pane ids itself (branded ids ID5).
+ *
+ * @public
+ */
+export type InitialOpenFile = Omit<OpenFile, 'paneId'> & { paneId?: EditorPaneId };
+
+/**
  * Initial editor state overrides for a project's creation. `projectId` and `focusedChatId` are set by the creation.
  *
  * @public
  */
-export type InitialEditorState = PartialDeep<Omit<EditorStateInput, 'workingCopyId' | 'focusedChatId'>>;
+export type InitialEditorState = PartialDeep<
+  Omit<EditorStateInput, 'workingCopyId' | 'focusedChatId' | 'openFiles'>
+> & {
+  openFiles?: InitialOpenFile[];
+};
 
 /** What the object-store worker journals for a create. @public */
 export type ProjectCreationRequest = {

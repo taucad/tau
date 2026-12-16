@@ -6010,12 +6010,18 @@ importers:
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@taucad/wgsl':
+        specifier: workspace:*
+        version: link:../../packages/plugins/wgsl
       '@types/js-yaml':
         specifier: 'catalog:'
         version: 4.0.9
       geospec-engine:
         specifier: 'catalog:'
         version: 0.7.1
+      webgpu:
+        specifier: 'catalog:'
+        version: 0.6.2
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -6792,7 +6798,7 @@ importers:
         version: 31.1.0
       webgpu:
         specifier: 'catalog:'
-        version: 0.6.2(supports-color@11.0.0)
+        version: 0.6.2
 
   packages/core/geometry:
     dependencies:
@@ -8210,7 +8216,7 @@ importers:
         version: 0.1.74
       webgpu:
         specifier: 'catalog:'
-        version: 0.6.2(supports-color@11.0.0)
+        version: 0.6.2
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
@@ -51028,7 +51034,7 @@ snapshots:
 
   webgl-sdf-generator@1.1.1: {}
 
-  webgpu@0.6.2(supports-color@11.0.0):
+  webgpu@0.6.2:
     dependencies:
       '@webgpu/types': 0.1.74
       debug: 4.4.3(supports-color@11.0.0)

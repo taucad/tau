@@ -6,13 +6,15 @@
  * transformed by its world matrix, mapped into printer space and welded by
  * position so a per-face export becomes one closed shell. The same triangles
  * are also welded per material colour, one part per colour, for an engine
- * that prints each colour with its own filament.
+ * that prints each colour with its own filament. A primitive with vertex
+ * colours (`COLOR_0`, as a meshed WGSL field carries its `material`) is
+ * coloured per triangle: the base colour times its corners' mean.
  *
  * @module
  */
 
 import { ColorUtils, Logger, WebIO } from '@gltf-transform/core';
-import type { vec4 } from '@gltf-transform/core';
+import type { Accessor, vec4 } from '@gltf-transform/core';
 
 /** Welded triangle soup in Z-up millimetres. @internal */
 export type TriangleMesh = Readonly<{
@@ -24,7 +26,8 @@ export type TriangleMesh = Readonly<{
   bounds: Readonly<{ min: readonly [number, number, number]; max: readonly [number, number, number] }>;
   /**
    * Material colour as sRGB `#RRGGBB`: a part's own, or for a whole model the first coloured
-   * primitive's. `undefined` for the part without a material, or a model with none.
+   * primitive's (for a primitive with vertex colours, the colour of most of its area). `undefined` for
+   * the part without a material, or a model with none.
    */
   color: string | undefined;
 }>;
@@ -83,6 +86,41 @@ const srgbHex = (factor: vec4): string => {
   return `#${channels.join('').toUpperCase()}`;
 };
 
+const whiteFactor: vec4 = [1, 1, 1, 1];
+
+/** A vertex colour as linear RGBA; `getElement` decodes a normalised accessor, and a VEC3 gets alpha 1. */
+const cornerColor = (accessor: Accessor, vertex: number): vec4 => {
+  const [red = 1, green = 1, blue = 1, alpha = 1] = accessor.getElement(vertex, []) as Array<number | undefined>;
+  return [red, green, blue, alpha];
+};
+
+/** A triangle's colour: the material's base colour times the mean of its corners' vertex colours, linear. */
+const triangleColor = (base: vec4, [a, b, c]: readonly [vec4, vec4, vec4]): string =>
+  srgbHex([0, 1, 2, 3].map((channel) => (base[channel]! * (a[channel]! + b[channel]! + c[channel]!)) / 3) as vec4);
+
+const triangleArea = (
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+  c: readonly [number, number, number],
+): number => {
+  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
+  const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const;
+  return Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
+};
+
+/** The colour that covers most area; the first such on a tie. */
+const dominantColor = (areaByColor: ReadonlyMap<string, number>): string | undefined => {
+  let best: string | undefined;
+  let bestArea = -1;
+  for (const [hex, area] of areaByColor) {
+    if (area > bestArea) {
+      best = hex;
+      bestArea = area;
+    }
+  }
+  return best;
+};
+
 const meshOf = (welder: Welder, color: string | undefined): TriangleMesh => ({
   positions: Float32Array.from(welder.positions),
   indices: Uint32Array.from(welder.indices),
@@ -123,17 +161,13 @@ export const readTriangleMesh = async (glb: Uint8Array<ArrayBuffer>): Promise<Tr
         continue;
       }
       const material = primitive.getMaterial();
-      const partColor = material ? srgbHex(material.getBaseColorFactor()) : undefined;
-      color ??= partColor;
-      let part = parts.get(partColor);
-      if (part === undefined) {
-        part = createWelder();
-        parts.set(partColor, part);
-      }
+      const baseColor = material?.getBaseColorFactor() ?? whiteFactor;
+      const vertexColors = primitive.getAttribute('COLOR_0');
       const array = position.getArray()!;
       const count = position.getCount();
       const local = new Uint32Array(count);
-      const partLocal = new Uint32Array(count);
+      const keys: string[] = Array.from({ length: count });
+      const points: Array<readonly [number, number, number]> = Array.from({ length: count });
       for (let vertex = 0; vertex < count; vertex += 1) {
         const x = array[vertex * 3]!;
         const y = array[vertex * 3 + 1]!;
@@ -149,10 +183,27 @@ export const readTriangleMesh = async (glb: Uint8Array<ArrayBuffer>): Promise<Tr
         ] as const;
         const key = `${Math.round(point[0] * weldResolution)},${Math.round(point[1] * weldResolution)},${Math.round(point[2] * weldResolution)}`;
         local[vertex] = weld(whole, key, point);
-        partLocal[vertex] = weld(part, key, point);
+        keys[vertex] = key;
+        points[vertex] = point;
       }
+      const primitiveColor = material ? srgbHex(baseColor) : undefined;
+      const corners = vertexColors === null ? undefined : (vertex: number): vec4 => cornerColor(vertexColors, vertex);
+      const partOf = (partColor: string | undefined): Welder => {
+        let part = parts.get(partColor);
+        if (part === undefined) {
+          part = createWelder();
+          parts.set(partColor, part);
+        }
+        return part;
+      };
+      // One material colour: the primitive's corners weld into its part in vertex order, as into the whole.
+      const solidPart = corners === undefined ? partOf(primitiveColor) : undefined;
+      const partLocal = keys.map((key, vertex) =>
+        solidPart === undefined ? 0 : weld(solidPart, key, points[vertex]!),
+      );
       const indexArray = primitive.getIndices()?.getArray();
       const triangleCount = indexArray ? Math.floor(indexArray.length / 3) : Math.floor(count / 3);
+      const areaByColor = new Map<string, number>();
       for (let triangle = 0; triangle < triangleCount; triangle += 1) {
         const corner = (offset: number): number =>
           indexArray ? indexArray[triangle * 3 + offset]! : triangle * 3 + offset;
@@ -160,11 +211,27 @@ export const readTriangleMesh = async (glb: Uint8Array<ArrayBuffer>): Promise<Tr
         const b = corner(1);
         const c = corner(2);
         // Corners welded together make a degenerate triangle, in the whole mesh and in its part alike.
-        if (local[a] !== local[b] && local[b] !== local[c] && local[a] !== local[c]) {
-          whole.indices.push(local[a]!, local[b]!, local[c]!);
-          part.indices.push(partLocal[a]!, partLocal[b]!, partLocal[c]!);
+        if (local[a] === local[b] || local[b] === local[c] || local[a] === local[c]) {
+          continue;
         }
+        whole.indices.push(local[a]!, local[b]!, local[c]!);
+        if (corners === undefined) {
+          solidPart?.indices.push(partLocal[a]!, partLocal[b]!, partLocal[c]!);
+          continue;
+        }
+        const partColor = triangleColor(baseColor, [corners(a), corners(b), corners(c)]);
+        areaByColor.set(
+          partColor,
+          (areaByColor.get(partColor) ?? 0) + triangleArea(points[a]!, points[b]!, points[c]!),
+        );
+        const part = partOf(partColor);
+        part.indices.push(
+          weld(part, keys[a]!, points[a]!),
+          weld(part, keys[b]!, points[b]!),
+          weld(part, keys[c]!, points[c]!),
+        );
       }
+      color ??= corners === undefined ? primitiveColor : dominantColor(areaByColor);
     }
   }
   if (whole.indices.length === 0) {

@@ -851,6 +851,12 @@ export const createRuntimeAgentClients = (
         let summary: ModelSummary | undefined;
         let rendered: RenderedArtifact | undefined;
         const [defaultView] = evaluation.success ? evaluation.views : [];
+        // A field kernel offers its GPU field first and the field meshed as a GLB `model` after it. The summary and
+        // mechanism measure that mesh, the one GeoSpec, exports and the slicer read; options go to it.
+        const measuredView =
+          defaultView?.mimeType === 'model/vnd.tau.field+json' && evaluation.success
+            ? (evaluation.views.find((offer) => offer.mimeType === 'model/gltf-binary') ?? defaultView)
+            : defaultView;
         if (evaluation.success && defaultView === undefined && options !== undefined) {
           return {
             success: false,
@@ -858,8 +864,11 @@ export const createRuntimeAgentClients = (
             message: 'options apply to the default view, and this model offers no view. Omit options for this file.',
           };
         }
-        if (defaultView !== undefined) {
-          const view = options === undefined ? document.view() : document.view(defaultView.id, { options });
+        if (measuredView !== undefined) {
+          const view =
+            options === undefined && measuredView === defaultView
+              ? document.view()
+              : document.view(measuredView.id, options === undefined ? {} : { options });
           try {
             const projected = await view.rendering({ signal: context?.signal });
             if (projected.superseded) {

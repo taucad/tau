@@ -610,6 +610,37 @@ describe('createRuntimeAgentClients', () => {
     expect(fieldOnly.exporter).not.toHaveBeenCalled();
   });
 
+  it('measures a field through its meshed model view, and a field-only model through nothing', async () => {
+    const fieldView = { id: 'field', title: 'Field', mimeType: 'model/vnd.tau.field+json' };
+    const meshed = (_path: string, view: string | undefined): Rendering =>
+      view === 'model'
+        ? rendering({ mimeType: 'model/gltf-binary', content: planetaryGlb() }, view)
+        : rendering({ mimeType: 'model/vnd.tau.field+json', content: fieldEnvelope }, view);
+    const both = clientsFor(
+      runtimeFixture({
+        evaluate: () => evaluation([fieldView, { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }]),
+        render: meshed,
+      }),
+    );
+    const result = await both.kernelClient.evaluateModel({ targetFile: 'main.wgsl' });
+    if (!result.success) {
+      expect.fail(result.message);
+    }
+    expect(result.status).toBe('ready');
+    expect(result.views).toEqual(['field', 'model']);
+    expect(result.summary).toMatchObject({ componentCount: expect.any(Number) as number });
+    expect(both.viewRequests.map(({ id }) => id)).toEqual(['model']);
+
+    const options = { meshAdaptivity: 0.5 };
+    await both.kernelClient.evaluateModel({ targetFile: 'main.wgsl', options });
+    expect(both.viewRequests.at(-1)).toMatchObject({ id: 'model', request: { options } });
+
+    const fieldOnly = clientsFor(runtimeFixture({ evaluate: () => evaluation([fieldView]), render: meshed }));
+    const unmeasured = await fieldOnly.kernelClient.evaluateModel({ targetFile: 'main.wgsl' });
+    expect(unmeasured).not.toHaveProperty('summary');
+    expect(fieldOnly.viewRequests.map(({ id }) => id)).toEqual([undefined]);
+  });
+
   it('passes exact GLB bytes and validates the complete ordered multi-angle batch', async () => {
     const bytes = glb();
     const names = ['front', 'back', 'right', 'left', 'top', 'bottom'] as const;

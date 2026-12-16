@@ -4,13 +4,20 @@ import { cn } from '#utils/cn.js';
 import { useHasHydrated, useOverlayContainer } from '#hooks/responsive-surface.js';
 
 /*
- * The phone sidebar as a push-reveal (Mobile UI Policy Rule 11, OP70 with OP80): the sidebar is a fixed layer under the
- * page, and the page (the `SidebarInset`) slides toward the inline end with one `transform`, keeping a strip of 18% of
- * the width that is one "Close sidebar" button. Nothing is stacked over the page: the layer is clipped to the part the
- * page has uncovered, so the page reads as on top in every frame while portalled surfaces keep their own stacking.
- * A scrim over the sidebar follows the slide, 0.4 × (1 − progress). The motion is the drawer's (OP62's curve, 0.5 s);
- * reduced motion jumps. A drag on the strip, or from the page's inline-start edge while closed, follows the pointer and
- * settles by velocity, then position.
+ * The phone sidebar as a push-reveal (Mobile UI Policy Rule 11, OP70 with OP80): the sidebar is a still panel under the
+ * page, and the page slides toward the inline end with one `transform`, keeping a strip of 18% of the width that is one
+ * "Close sidebar" button.
+ *
+ * One moving part, by construction. The element that slides is the sidebar provider's wrapper: the whole page, its
+ * chrome, and the page's own overlay root (`pageOverlayContext`), where every surface opened from the page mounts (the
+ * docked chat drawer, its menus and sheets). Nothing else moves: the panel is not clipped or translated, it lies under
+ * the wrapper (the wrapper is `z-[1]`, the panel `z-0`) and the page uncovers it; the strip is a still, transparent
+ * target over the part of the viewport the open page keeps. A second animated edge (the panel's clip, a shadow, a
+ * drawer left behind in the overlay root) cannot fall out of step with the page, because there is none.
+ *
+ * A scrim over the sidebar fades with the slide, 0.4 × (1 − progress); it has no edge, so it cannot read as a second
+ * sliding part. The motion is the drawer's (OP62's curve, 0.5 s); reduced motion jumps. A drag on the strip, or from
+ * the page's inline-start edge while closed, follows the pointer and settles by velocity, then position.
  */
 
 /** How far the page slides: the sidebar layer's width. The strip left visible is the rest (18%, OP70 values). */
@@ -28,27 +35,32 @@ const tabbableSelector =
 const flickVelocity = 0.5;
 
 /**
- * The classes that slide the page (`SidebarInset`) while the phone sidebar is open. Only the open state has a
- * transform, so a closed page's fixed descendants keep the viewport as their containing block.
+ * The classes that make the sidebar provider's wrapper the one sliding page at phone width (`data-sidebar-reveal`).
+ * It is a viewport-sized box at the origin, so while its transform makes it the containing block of the fixed surfaces
+ * inside it (the page's overlay root) they keep their geometry. It is opaque and above the panel (`z-[1]`), so the
+ * panel shows only where the page has moved off it, and it carries the page's soft leading-edge shadow. Only the open
+ * state has a transform.
  */
-const revealInsetClass = cn(
-  'max-md:transition-transform max-md:duration-500 max-md:ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
-  'group-data-[sidebar-reveal=open]/sidebar-wrapper:[transform:translate3d(var(--sidebar-reveal-distance),0,0)]',
+const revealPageClass = cn(
+  'data-[sidebar-reveal]:relative data-[sidebar-reveal]:z-[1] data-[sidebar-reveal]:bg-background',
+  'data-[sidebar-reveal]:shadow-[0_0_28px_rgb(0_0_0/0.1)]',
+  'data-[sidebar-reveal]:transition-transform data-[sidebar-reveal]:duration-500 data-[sidebar-reveal]:ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
+  'data-[sidebar-reveal=open]:[transform:translate3d(var(--sidebar-reveal-distance),0,0)]',
 );
 
 /** The motion every moving part of the layer shares, off while a drag writes the frames. */
 const revealMotion =
   'duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none group-data-[dragging]/sidebar-reveal:transition-none';
 
-/** The two elements the drag moves: the page and the sidebar layer. */
+/** The drag's parts: the sliding page (the provider's wrapper) and the sidebar layer, whose scrim fades. */
 type RevealParts = {
-  inset: HTMLElement | undefined;
+  page: HTMLElement | undefined;
   layer: HTMLElement | undefined;
 };
 
 type SidebarRevealValue = {
-  /** Registers the sliding page. */
-  readonly setInset: React.RefCallback<HTMLElement>;
+  /** Registers the sliding page: the provider's wrapper. */
+  readonly setPage: React.RefCallback<HTMLElement>;
   /** Registers the sidebar layer. */
   readonly setLayer: React.RefCallback<HTMLElement>;
   /** Starts a drag from the strip (`open`) or from the page's edge (`closed`). */
@@ -64,11 +76,11 @@ type SidebarRevealValue = {
  * @returns The registration callbacks and the drag.
  */
 function useSidebarRevealController(setOpen: (open: boolean) => void): SidebarRevealValue {
-  const parts = React.useRef<RevealParts>({ inset: undefined, layer: undefined });
+  const parts = React.useRef<RevealParts>({ page: undefined, layer: undefined });
   const wasDrag = React.useRef(false);
 
-  const setInset = React.useCallback<React.RefCallback<HTMLElement>>((element) => {
-    parts.current.inset = element ?? undefined;
+  const setPage = React.useCallback<React.RefCallback<HTMLElement>>((element) => {
+    parts.current.page = element ?? undefined;
   }, []);
   const setLayer = React.useCallback<React.RefCallback<HTMLElement>>((element) => {
     parts.current.layer = element ?? undefined;
@@ -81,15 +93,14 @@ function useSidebarRevealController(setOpen: (open: boolean) => void): SidebarRe
 
   const startDrag = React.useCallback(
     (event: PointerEvent | React.PointerEvent, from: 'open' | 'closed') => {
-      const { inset, layer } = parts.current;
+      const { page, layer } = parts.current;
       const panel = layer?.querySelector<HTMLElement>('[data-slot=sidebar-panel]');
       const scrim = layer?.querySelector<HTMLElement>('[data-slot=sidebar-scrim]');
-      const strip = layer?.querySelector<HTMLElement>('[data-slot=sidebar-strip]');
-      if (!inset || !layer || !panel || !scrim || !strip || event.button !== 0) {
+      if (!page || !layer || !panel || !scrim || event.button !== 0) {
         return;
       }
-      /* An edge drag opens the sidebar from the page only, never from a surface portalled over it. */
-      if (from === 'closed' && !(event.target instanceof Node && inset.contains(event.target))) {
+      /* An edge drag opens the sidebar from the page only (its overlays included), never from a surface over it. */
+      if (from === 'closed' && !(event.target instanceof Node && page.contains(event.target))) {
         return;
       }
       wasDrag.current = false;
@@ -104,20 +115,16 @@ function useSidebarRevealController(setOpen: (open: boolean) => void): SidebarRe
       let last = { x: startX, t: event.timeStamp };
       let velocity = 0;
 
+      /* The drag writes the one moving part, the page, and the scrim's fade; the panel never moves. */
       const apply = (value: number): void => {
-        const offset = `${String(value * distance)}px`;
-        inset.style.transition = 'none';
-        inset.style.transform = `translate3d(${offset}, 0, 0)`;
-        panel.style.clipPath = `inset(0 ${String((1 - value) * distance)}px 0 0)`;
+        page.style.transition = 'none';
+        page.style.transform = `translate3d(${String(value * distance)}px, 0, 0)`;
         scrim.style.opacity = String(revealScrimOpacity * (1 - value));
-        strip.style.transform = `translate3d(${offset}, 0, 0)`;
       };
       const clear = (): void => {
-        inset.style.transition = '';
-        inset.style.transform = '';
-        panel.style.clipPath = '';
+        page.style.transition = '';
+        page.style.transform = '';
         scrim.style.opacity = '';
-        strip.style.transform = '';
         delete layer.dataset['dragging'];
       };
       const move = (moved: PointerEvent): void => {
@@ -161,8 +168,8 @@ function useSidebarRevealController(setOpen: (open: boolean) => void): SidebarRe
   );
 
   return React.useMemo(
-    () => ({ setInset, setLayer, startDrag, takeDragClick }),
-    [setInset, setLayer, startDrag, takeDragClick],
+    () => ({ setPage, setLayer, startDrag, takeDragClick }),
+    [setPage, setLayer, startDrag, takeDragClick],
   );
 }
 
@@ -218,8 +225,9 @@ function wrapTab(event: KeyboardEvent, layer: HTMLElement): void {
 }
 
 /**
- * The phone sidebar layer: the sidebar's panel under the page with its scrim, and the strip over the page's visible
- * edge. It is one modal region named "Sidebar": the page behind is inert while it is open.
+ * The phone sidebar layer: the sidebar's still panel under the page with its scrim, and the still strip over the
+ * page's visible edge. It is one modal region named "Sidebar": the page behind is inert while it is open. The layer's
+ * own element has no box and no stacking context, so its panel can lie under the page and its strip over it.
  *
  * @param props - The open state, its setter, the reveal controller and the sidebar's content.
  * @returns The layer, portalled to the overlay root, or nothing on the server and until hydration has finished.
@@ -326,7 +334,7 @@ function SidebarRevealLayer({
       data-shortcut-scope='sidebar'
       style={{ '--sidebar-reveal-distance': revealDistance } as React.CSSProperties}
       className={cn(
-        'group/sidebar-reveal pointer-events-none fixed inset-0 z-50 overflow-hidden',
+        'group/sidebar-reveal',
         /* Hidden once the close has played, shown at once on open or while a drag shows it. */
         'invisible transition-[visibility] delay-500 duration-0 data-[dragging]:visible data-[dragging]:delay-0 data-[state=open]:visible data-[state=open]:delay-0 motion-reduce:delay-0',
       )}
@@ -335,11 +343,10 @@ function SidebarRevealLayer({
         data-slot='sidebar-panel'
         tabIndex={-1}
         className={cn(
-          'pointer-events-auto absolute inset-y-0 left-0 flex w-(--sidebar-reveal-distance) flex-col overflow-hidden bg-sidebar text-sidebar-foreground outline-none',
+          /* Under the page (`z-0` below the wrapper's `z-[1]`) and still: the page's slide alone uncovers it. */
+          'fixed inset-y-0 left-0 z-0 flex w-(--sidebar-reveal-distance) flex-col overflow-hidden bg-sidebar text-sidebar-foreground outline-none',
           /* OP71: the content edge the rows' icons, the section labels and the bottom bar share. */
           '[--sidebar-content-inset:calc(var(--spacing)*5.5)]',
-          '[clip-path:inset(0_100%_0_0)] transition-[clip-path] group-data-[state=open]/sidebar-reveal:[clip-path:inset(0)]',
-          revealMotion,
         )}
       >
         {/* Named by a heading, as every other sheet is by its title: with the page behind hidden, assistive technology
@@ -357,16 +364,14 @@ function SidebarRevealLayer({
           )}
         />
       </div>
-      {/* The page's visible edge: one close target over it, carrying the page's soft leading-edge shadow. */}
+      {/* The open page's visible part: one still, transparent close target over it. The shadow is the page's own. */}
       <button
         type='button'
         aria-label='Close sidebar'
         data-slot='sidebar-strip'
         className={cn(
           /* `pan-y`: a horizontal drag stays the controller's, so the browser does not cancel it as a pan. */
-          'pointer-events-auto absolute inset-y-0 left-0 w-full cursor-default touch-pan-y shadow-[0_0_28px_rgb(0_0_0/0.1)] outline-none focus-visible:focus-outline',
-          'transition-transform group-data-[state=open]/sidebar-reveal:[transform:translate3d(var(--sidebar-reveal-distance),0,0)]',
-          revealMotion,
+          'fixed inset-y-0 right-0 z-50 w-[calc(100vw-var(--sidebar-reveal-distance))] cursor-default touch-pan-y outline-none focus-visible:focus-outline',
         )}
         onPointerDown={(event) => {
           reveal.startDrag(event, 'open');
@@ -385,5 +390,5 @@ function SidebarRevealLayer({
   );
 }
 
-export { revealDistance, revealInsetClass, SidebarRevealLayer, useEdgeSwipe, useSidebarRevealController };
+export { revealDistance, revealPageClass, SidebarRevealLayer, useEdgeSwipe, useSidebarRevealController };
 export type { SidebarRevealValue };

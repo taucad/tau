@@ -78,7 +78,8 @@
   "devDependencies": {
     "@taucad/runtime": "workspace:*",
     "@taucad/runtime-testing": "workspace:*",
-    "@taucad/types": "workspace:*"
+    "@taucad/types": "workspace:*",
+    "@webgpu/types": "catalog:"
   },
   "taucad": {
     "hostTarget": "browser"

@@ -2,7 +2,7 @@ import { defineConfig } from 'tsdown';
 import type { UserConfig } from 'tsdown';
 
 const baseConfig: UserConfig = {
-  entry: ['src/index.ts', 'src/mesh/index.ts', 'src/gpu/index.ts'],
+  entry: ['src/index.ts', 'src/mesh/index.ts', 'src/gpu/index.ts', 'src/webgl2/index.ts'],
   sourcemap: false,
   clean: true,
   dts: true,

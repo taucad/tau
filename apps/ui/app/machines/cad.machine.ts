@@ -36,6 +36,7 @@ import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import type { WorkerCodeLoadError } from '@taucad/ui-core/lib/worker-factory';
 import { workerReplacement, workerReplacementBound } from '#lib/worker-realm-recovery.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
+import { subscribeFieldViewSupport } from '#lib/field-view-support.js';
 export type LatestRenderingOutcome = 'success' | 'failure' | undefined;
 
 type CadTag = 'cad-loading' | 'cad-runtime-error';
@@ -177,9 +178,17 @@ type CadEvent =
   | { type: 'parkRuntime' }
   | { type: 'resumeRuntime' }
   | { type: 'closeRuntime' }
-  | { type: 'kernelAllocated'; client: AppRuntimeClient; cleanups: Array<() => void> }
+  | {
+      type: 'kernelAllocated';
+      client: AppRuntimeClient;
+      cleanups: Array<() => void>;
+    }
   /** The client's runtime worker could not load its code (its script, or an import inside it): FP10. */
-  | { type: 'kernelWorkerCodeLoadFailed'; client: AppRuntimeClient; failure: WorkerCodeLoadError }
+  | {
+      type: 'kernelWorkerCodeLoadFailed';
+      client: AppRuntimeClient;
+      failure: WorkerCodeLoadError;
+    }
   | KernelConnectedEvent
   | FileSystemBindingChangedEvent;
 
@@ -450,7 +459,11 @@ const connectKernelActor = fromSafeAsync<KernelConnectedEvent, ConnectKernelInpu
      * worker. The worker starts after `client` is assigned, so the failure always names it. */
     onWorkerCodeLoadFailure: (failure) => {
       if (client !== undefined) {
-        machineRef.send({ type: 'kernelWorkerCodeLoadFailed', client, failure });
+        machineRef.send({
+          type: 'kernelWorkerCodeLoadFailed',
+          client,
+          failure,
+        });
       }
     },
   });
@@ -567,7 +580,9 @@ const renderModelActor = fromSafeAsync<void, RenderModelInput>(async ({ input, s
         }),
       ];
     };
+    let lastEvaluation: Evaluation | undefined;
     const followDefaultOffer = (evaluation: Evaluation): void => {
+      lastEvaluation = evaluation;
       if (!evaluation.success) {
         return;
       }
@@ -608,6 +623,13 @@ const renderModelActor = fromSafeAsync<void, RenderModelInput>(async ({ input, s
       document.on('evaluated', (evaluation) => {
         input.machineRef.send({ type: 'documentEvaluated', evaluation });
         followDefaultOffer(evaluation);
+      }),
+      // Where the viewer turns out not to draw fields (no adapter, a lost WebGPU canvas), the default view moves to the
+      // kernel's next readable view, such as a field kernel's meshed model.
+      subscribeFieldViewSupport(() => {
+        if (lastEvaluation) {
+          followDefaultOffer(lastEvaluation);
+        }
       }),
       document.on('progress', ({ phase }) => {
         input.machineRef.send({ type: 'kernelProgress', phase });
@@ -816,7 +838,11 @@ const notifyKernelRefusal = (
 ): void => {
   const { self, reason } = refusal;
   if (context.parentRef) {
-    enq.sendTo(context.parentRef, { type: 'geometryUnit.kernelRefused', actorId: actorIdOf(self), reason });
+    enq.sendTo(context.parentRef, {
+      type: 'geometryUnit.kernelRefused',
+      actorId: actorIdOf(self),
+      reason,
+    });
   }
 };
 
@@ -824,7 +850,14 @@ const notifyKernelRefusal = (
 const destroyKernel = (context: CadContext, enq: CadEnqueue): CadPatch => {
   const { eventCleanups, documentCleanups, document, defaultView, kernelClient, connectingClient } = context;
   enq(() => {
-    disposeCadRuntime({ eventCleanups, documentCleanups, document, defaultView, kernelClient, connectingClient });
+    disposeCadRuntime({
+      eventCleanups,
+      documentCleanups,
+      document,
+      defaultView,
+      kernelClient,
+      connectingClient,
+    });
   });
   return {
     eventCleanups: [],
@@ -862,9 +895,17 @@ const replaceFailedWorker = ({ context, event }: CadArgs<'kernelWorkerCodeLoadFa
   }
   const kernelIssues = new Map(context.kernelIssues);
   kernelIssues.set('__connection__', [
-    { message: event.failure.message, code: 'RUNTIME', type: 'runtime', severity: 'error' },
+    {
+      message: event.failure.message,
+      code: 'RUNTIME',
+      type: 'runtime',
+      severity: 'error',
+    },
   ]);
-  return { target: '#cad.error', context: { ...released, kernelIssues, workerReplacements: 0 } };
+  return {
+    target: '#cad.error',
+    context: { ...released, kernelIssues, workerReplacements: 0 },
+  };
 };
 
 /*
@@ -946,7 +987,11 @@ const renderRequestPatch = (context: CadContext, event: RenderTrigger): CadPatch
     /* Persistence has already landed these bytes; carrying them makes the runtime observe the
      * revision it is about to be told about, so the sidecar's watch event renders nothing. */
     case 'commitParameters': {
-      return { ...bumped, parameterRender: { kind: 'commit', stage: event.stage }, latestRenderingOutcome: undefined };
+      return {
+        ...bumped,
+        parameterRender: { kind: 'commit', stage: event.stage },
+        latestRenderingOutcome: undefined,
+      };
     }
     case 'setPreviewParameters': {
       return {
@@ -980,7 +1025,11 @@ const renderRequest =
     return {
       ...(target === undefined || parkPending ? {} : { target }),
       ...(options.reenter === true && !parkPending ? { reenter: true } : {}),
-      context: { ...destroyed, ...replaced, ...renderRequestPatch({ ...context, ...destroyed, ...replaced }, event) },
+      context: {
+        ...destroyed,
+        ...replaced,
+        ...renderRequestPatch({ ...context, ...destroyed, ...replaced }, event),
+      },
     };
   };
 
@@ -990,7 +1039,13 @@ const renderRequest =
  */
 const scrubRequest =
   (target?: string, options: Readonly<{ reenter?: boolean; destroy?: boolean }> = {}) =>
-  (args: Readonly<{ context: CadContext; event: Extract<CadEvent, { type: 'scrubParameters' }> }>, enq: CadEnqueue) => {
+  (
+    args: Readonly<{
+      context: CadContext;
+      event: Extract<CadEvent, { type: 'scrubParameters' }>;
+    }>,
+    enq: CadEnqueue,
+  ) => {
     const fieldPreview = planFieldScrub(args.context.rendering, args.event.parameters);
     return fieldPreview === undefined ? renderRequest(target, options)(args, enq) : { context: { fieldPreview } };
   };
@@ -1030,14 +1085,24 @@ const kernelTelemetry = ({ context, event }: CadArgs<'kernelTelemetry'>) => {
    * batch: fold them into each span so a recycled client's `spanId` 0 cannot parent under the
    * previous client's (I5). This is the same record the JSONL sink writes. */
   const { origin, epoch } = event.batch;
-  const arrived = event.batch.entries.map((entry) => ({ ...entry, origin, epoch }));
-  return { context: { telemetryEntries: boundTelemetryEntries([...context.telemetryEntries, ...arrived]) } };
+  const arrived = event.batch.entries.map((entry) => ({
+    ...entry,
+    origin,
+    epoch,
+  }));
+  return {
+    context: {
+      telemetryEntries: boundTelemetryEntries([...context.telemetryEntries, ...arrived]),
+    },
+  };
 };
 
 /** Signals every connected unit takes, whatever its render state. */
 const runtimeSignals = {
   kernelLog,
-  kernelProgress: ({ event }: CadArgs<'kernelProgress'>) => ({ context: { renderPhase: event.phase } }),
+  kernelProgress: ({ event }: CadArgs<'kernelProgress'>) => ({
+    context: { renderPhase: event.phase },
+  }),
   kernelTelemetry,
   capabilitiesUpdated: ({ event }: CadArgs<'capabilitiesUpdated'>) => ({
     context: { capabilities: event.capabilities },
@@ -1054,7 +1119,9 @@ const runtimeSignals = {
 /** Results and issues a unit with a kernel records in every state after connecting. */
 const resultSignals = {
   ...runtimeSignals,
-  setCodeIssues: ({ event }: CadArgs<'setCodeIssues'>) => ({ context: { codeIssues: event.errors } }),
+  setCodeIssues: ({ event }: CadArgs<'setCodeIssues'>) => ({
+    context: { codeIssues: event.errors },
+  }),
   defaultRendered: ({ context, event }: CadArgs<'defaultRendered'>, enq: CadEnqueue) => {
     // A successful export-only build offers no default projection. Its automatic
     // VIEW_UNAVAILABLE reply must not turn the document's success into failure.
@@ -1101,7 +1168,12 @@ const resultSignals = {
       latestRenderingOutcome: 'success',
       ...(heapBytes === undefined
         ? {}
-        : { heapWatch: { baseline: context.heapWatch?.baseline ?? heapBytes, latest: heapBytes } }),
+        : {
+            heapWatch: {
+              baseline: context.heapWatch?.baseline ?? heapBytes,
+              latest: heapBytes,
+            },
+          }),
       kernelIssues: withEntryIssues(context, (issues, entryPath) => {
         if (combinedIssues.length > 0) {
           issues.set(entryPath, combinedIssues);
@@ -1116,7 +1188,11 @@ const resultSignals = {
     const patch: CadPatch = {
       evaluation: event.evaluation,
       ...(event.evaluation.success && event.evaluation.views.length === 0
-        ? { rendering: undefined, fieldPreview: undefined, latestRenderingOutcome: 'success' }
+        ? {
+            rendering: undefined,
+            fieldPreview: undefined,
+            latestRenderingOutcome: 'success',
+          }
         : {}),
       ...(event.evaluation.success ? {} : { latestRenderingOutcome: 'failure' }),
       kernelIssues: withEntryIssues(context, (issues, entryPath) => {
@@ -1135,7 +1211,9 @@ const resultSignals = {
       ...(event.description.success ? { parameterManifest: event.description.parameters } : {}),
     },
   }),
-  parametersParsed: ({ event }: CadArgs<'parametersParsed'>) => ({ context: { parameterManifest: event.manifest } }),
+  parametersParsed: ({ event }: CadArgs<'parametersParsed'>) => ({
+    context: { parameterManifest: event.manifest },
+  }),
   kernelIssue: ({ context, event }: CadArgs<'kernelIssue'>) => ({
     context: {
       kernelIssues: withEntryIssues(context, (issues, entryPath) => {
@@ -1214,9 +1292,15 @@ export const cadMachine = setup({
   }),
   exit: ({ context }, enq) => ({ context: destroyKernel(context, enq) }),
   on: {
-    closeRuntime: { target: '.runtimeClosing', context: { runtimeCloseError: undefined } },
+    closeRuntime: {
+      target: '.runtimeClosing',
+      context: { runtimeCloseError: undefined },
+    },
     kernelAllocated: ({ event }) => ({
-      context: { connectingClient: event.client, eventCleanups: event.cleanups },
+      context: {
+        connectingClient: event.client,
+        eventCleanups: event.cleanups,
+      },
     }),
     kernelWorkerCodeLoadFailed: replaceFailedWorker,
     stateChanged: ({ event }) => (event.state === 'error' ? { target: '.error' } : {}),
@@ -1270,7 +1354,9 @@ export const cadMachine = setup({
     },
     parkRuntime: { context: { parkWhenIdle: true } },
     resumeRuntime: { context: { parkWhenIdle: false } },
-    gpuIssuesReported: ({ event }) => ({ context: { gpuIssues: event.issues } }),
+    gpuIssuesReported: ({ event }) => ({
+      context: { gpuIssues: event.issues },
+    }),
     restoreParameters: ({ context }) =>
       // A drag that only wrote uniforms left the committed rendering on screen: ending it needs no render.
       context.fieldPreview !== undefined && context.parameterRender?.kind !== 'scrub'
@@ -1382,7 +1468,10 @@ export const cadMachine = setup({
     runtimeClosed: {
       entry: ({ context, self }, enq) => {
         if (context.parentRef) {
-          enq.sendTo(context.parentRef, { type: 'geometryUnit.runtimeClosed', unit: self });
+          enq.sendTo(context.parentRef, {
+            type: 'geometryUnit.runtimeClosed',
+            unit: self,
+          });
         }
         return {};
       },
@@ -1395,7 +1484,10 @@ export const cadMachine = setup({
         documentStatusChanged: {},
         defaultViewStatusChanged: {},
         defaultViewChanged: {},
-        documentOpened: (args) => ({ ...retainClosingDocument(args), target: 'runtimeClosing' }),
+        documentOpened: (args) => ({
+          ...retainClosingDocument(args),
+          target: 'runtimeClosing',
+        }),
       },
     },
     runtimeCloseFailed: {
@@ -1430,7 +1522,12 @@ export const cadMachine = setup({
           const errorMessage = errorMessageOf(event.error, 'Failed to connect kernel');
           const kernelIssues = new Map(context.kernelIssues);
           kernelIssues.set('__connection__', [
-            { message: errorMessage, code: 'RUNTIME', type: 'runtime', severity: 'error' },
+            {
+              message: errorMessage,
+              code: 'RUNTIME',
+              type: 'runtime',
+              severity: 'error',
+            },
           ]);
           notifyKernelRefusal(context, enq, { self, reason: errorMessage });
           return { target: 'error', context: { kernelIssues } };
@@ -1447,7 +1544,14 @@ export const cadMachine = setup({
             return {
               target: 'parked',
               context: {
-                ...destroyKernel({ ...context, kernelClient: client, eventCleanups: event.cleanups }, enq),
+                ...destroyKernel(
+                  {
+                    ...context,
+                    kernelClient: client,
+                    eventCleanups: event.cleanups,
+                  },
+                  enq,
+                ),
                 parkWhenIdle: false,
               },
             };
@@ -1496,7 +1600,10 @@ export const cadMachine = setup({
     idle: {
       always: ({ context }, enq) => {
         if (context.parkWhenIdle) {
-          return { target: 'parked', context: { ...destroyKernel(context, enq), parkWhenIdle: false } };
+          return {
+            target: 'parked',
+            context: { ...destroyKernel(context, enq), parkWhenIdle: false },
+          };
         }
         /* Keeps the frame, entry and session, and renders the current intent again on a fresh runtime. */
         return heapRecycleDue(context) ? { target: 'connecting', context: destroyKernel(context, enq) } : undefined;
@@ -1574,11 +1681,21 @@ export const cadMachine = setup({
         active: {},
       },
       on: {
-        initializeModel: renderRequest('#cad.rendering.submitting', { reenter: true }),
-        setEntryPath: renderRequest('#cad.rendering.submitting', { reenter: true }),
-        commitParameters: renderRequest('#cad.rendering.submitting', { reenter: true }),
-        setPreviewParameters: renderRequest('#cad.rendering.submitting', { reenter: true }),
-        scrubParameters: scrubRequest('#cad.rendering.submitting', { reenter: true }),
+        initializeModel: renderRequest('#cad.rendering.submitting', {
+          reenter: true,
+        }),
+        setEntryPath: renderRequest('#cad.rendering.submitting', {
+          reenter: true,
+        }),
+        commitParameters: renderRequest('#cad.rendering.submitting', {
+          reenter: true,
+        }),
+        setPreviewParameters: renderRequest('#cad.rendering.submitting', {
+          reenter: true,
+        }),
+        scrubParameters: scrubRequest('#cad.rendering.submitting', {
+          reenter: true,
+        }),
         ...resultSignals,
       },
     },
@@ -1593,7 +1710,10 @@ export const cadMachine = setup({
      */
     parked: {
       on: {
-        resumeRuntime: { target: 'connecting', context: { parkWhenIdle: false } },
+        resumeRuntime: {
+          target: 'connecting',
+          context: { parkWhenIdle: false },
+        },
         /* Changes while parked retarget the unit; rendering happens on resume. */
         setEntryPath: renderRequest(),
         commitParameters: renderRequest(),
@@ -1618,7 +1738,10 @@ export const cadMachine = setup({
       tags: ['cad-runtime-error'],
       always: ({ context }, enq) =>
         context.parkWhenIdle
-          ? { target: 'parked', context: { ...destroyKernel(context, enq), parkWhenIdle: false } }
+          ? {
+              target: 'parked',
+              context: { ...destroyKernel(context, enq), parkWhenIdle: false },
+            }
           : undefined,
       on: {
         parkRuntime: ({ context }, enq) => ({

@@ -320,8 +320,10 @@ const samplePointers = (value: unknown, prefix = ''): Array<readonly [string, un
  * The uniform preview of a drag sample, when the committed rendering is a field whose slots hold every changed value
  * as written; otherwise `undefined`, and the sample takes the transient lane.
  */
-const planFieldScrub = (context: CadContext, parameters: Record<string, unknown>): FieldPreview | undefined => {
-  const { rendering } = context;
+const planFieldScrub = (
+  rendering: Rendering | undefined,
+  parameters: Record<string, unknown>,
+): FieldPreview | undefined => {
   if (rendering?.success !== true || rendering.transient) {
     return undefined;
   }
@@ -989,7 +991,7 @@ const renderRequest =
 const scrubRequest =
   (target?: string, options: Readonly<{ reenter?: boolean; destroy?: boolean }> = {}) =>
   (args: Readonly<{ context: CadContext; event: Extract<CadEvent, { type: 'scrubParameters' }> }>, enq: CadEnqueue) => {
-    const fieldPreview = planFieldScrub(args.context, args.event.parameters);
+    const fieldPreview = planFieldScrub(args.context.rendering, args.event.parameters);
     return fieldPreview === undefined ? renderRequest(target, options)(args, enq) : { context: { fieldPreview } };
   };
 
@@ -1685,16 +1687,24 @@ export const selectCadRendering = (snapshot: CadSnapshot): Rendering | undefined
 export const selectCadGpuIssues = (snapshot: CadSnapshot): readonly KernelIssue[] => snapshot.context.gpuIssues;
 export const selectCadFieldPreview = (snapshot: CadSnapshot): FieldPreview | undefined => snapshot.context.fieldPreview;
 /**
- * Whether the committed picture is a field, whose uniform parameters preview without a kernel run
- * (WP-05), so a drag needs no render budget to stay live. It reads the media type alone, because a
- * selector runs on every snapshot and the envelope check belongs to the sample (`planFieldScrub`).
+ * The committed rendering when it is a field, whose uniform parameters preview without a kernel run (WP-05). It reads
+ * the media type alone, because a selector runs on every snapshot; whether a sample fits the slots is
+ * {@link isUniformFieldSample}'s question.
  */
-export const selectCadFieldOnScreen = (snapshot: CadSnapshot): boolean => {
+export const selectCadFieldRendering = (snapshot: CadSnapshot): Rendering | undefined => {
   const { rendering } = snapshot.context;
-  return (
-    rendering?.success === true && !rendering.transient && rendering.artifact.mimeType === 'model/vnd.tau.field+json'
-  );
+  return rendering?.success === true &&
+    !rendering.transient &&
+    rendering.artifact.mimeType === 'model/vnd.tau.field+json'
+    ? rendering
+    : undefined;
 };
+/**
+ * Whether a drag sample is a uniform write to this committed field rendering, which runs no kernel: its slots hold
+ * every changed value as written (no unit text, an integer for an integer slot). Any other sample is a kernel run.
+ */
+export const isUniformFieldSample = (rendering: Rendering | undefined, parameters: Record<string, unknown>): boolean =>
+  planFieldScrub(rendering, parameters) !== undefined;
 export const selectCadEvaluation = (snapshot: CadSnapshot): Evaluation | undefined => snapshot.context.evaluation;
 export const selectCadDocument = (snapshot: CadSnapshot): RuntimeDocument | undefined => snapshot.context.document;
 export const selectCadUnits = (snapshot: CadSnapshot): CadContext['units'] => snapshot.context.units;

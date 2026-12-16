@@ -59,7 +59,12 @@ export async function linkModel(
   const folder = input.entry.includes('/') ? input.entry.slice(0, input.entry.lastIndexOf('/') + 1) : '';
   const relative = (path: string): string => `./${path.slice(folder.length)}`;
   const weslSource = Object.fromEntries([...input.files].map(([path, text]) => [relative(path), text]));
-  const byKey = new Map([...input.files.keys()].map((path) => [moduleKey(relative(path)), path]));
+  // The linker reads `x.wesl` before `x.wgsl` for `package::x`; a map keeps the last entry, so `.wesl` goes last.
+  const byKey = new Map(
+    [...input.files.keys()]
+      .toSorted((left, right) => Number(left.endsWith('.wesl')) - Number(right.endsWith('.wesl')))
+      .map((path) => [moduleKey(relative(path)), path]),
+  );
   const project = new RecordResolver(weslSource);
   const read = new Set<string>();
   const resolver = {

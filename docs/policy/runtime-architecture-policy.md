@@ -384,7 +384,7 @@ Hard `terminate()` and non-draining `shutdown()` reject pending work and close t
 
 2. Pass 1: Extension + regex fast path
    - Try each kernel config's detectImport regex against the entry path
-   - Extension-only kernels (openrscad, zoo) match immediately
+   - Extension-only kernels (openrscad, zoo, wgsl) match immediately
    - Regex kernels (replicad, manifold, jscad, picovoxel, smlib) test entry path content
 
 3. Pass 2: Bundler-assisted detection (transitive)
@@ -534,6 +534,7 @@ Runtime package exports must not include legacy preset or concrete-capability ba
 @taucad/build123d     → Node-hosted Build123d kernel on python-kernel-core; `/native` deployment
 @taucad/picogk        → Node-hosted PicoGK kernel on dotnet-kernel-core; `/native` deployment
 @taucad/tscircuit     → browser/Node tscircuit EDA kernel; `output` render option selects GLB or SVG
+@taucad/wgsl          → browser/Node raw WGSL field kernel; offers only the `field` view (no export yet)
 @taucad/occt-core     → shared OCCT helper package, no plugin export
 @taucad/geometry-core → shared geometry helper package, no plugin export
 @taucad/native-process-core, @taucad/python-kernel-core, @taucad/dotnet-kernel-core

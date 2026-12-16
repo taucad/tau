@@ -1,7 +1,7 @@
 [
   {
-    "name": "measure before release — placeholder budget; 100,227 B with the WGSL kernel's catalogue entry in the bundled `@taucad/types` constants (WGSL field T-09), about 0.23 kB (brotli on Linux CI, 2026-12-15; limit raised from 100 kB to 100.3 kB, within the agent band of npm-policy § 7)",
+    "name": "measure before release — placeholder budget; measured 100,310 B on 2026-12-16 with `ComboBoxSheetList` and `ComboBoxActionGroups` exported for the agent sheet's phone list (brotli on Linux CI; limit raised from 100.3 kB to 100.5 kB, within the agent band of npm-policy § 7)",
     "path": "dist/**/*.mjs",
-    "limit": "100.3 kB"
+    "limit": "100.5 kB"
   }
 ]

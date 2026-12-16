@@ -3,7 +3,7 @@ import { wireBalanceExplanationSchema } from '@taucad/billing';
 import type { WireBalanceExplanation } from '@taucad/billing';
 // oxlint-disable-next-line no-restricted-imports -- Adjacent TSX provider uses its declared .js import.
 import { useBillingSession } from './billing-session.js';
-import type { BillingSubjectId } from '@taucad/billing/billing-ids';
+import type { BillingSubjectId } from '#billing-ids.js';
 
 /** Reads the authoritative balance; failed reads never masquerade as zero. */
 export const useCredits = (minimum?: {

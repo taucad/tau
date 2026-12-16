@@ -5,7 +5,7 @@ import type { FinancialActivityKind, WireUsageSnapshot } from '@taucad/billing';
 import type { UserId } from '@taucad/types/user-id';
 // oxlint-disable-next-line no-restricted-imports -- Adjacent TSX provider uses its declared .js import.
 import { useBillingSession } from './billing-session.js';
-import type { BillingSubjectId } from '@taucad/billing/billing-ids';
+import type { BillingSubjectId } from '#billing-ids.js';
 
 /** Canonical usage query echoed back by `GET /v1/billing/usage`. */
 export type UsageSnapshotQuery = {

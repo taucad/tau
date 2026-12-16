@@ -12,6 +12,10 @@ const refuseWasm = (): void => {
 
 /** A 2D context that accepts paints, as Safari's does until the process dies. */
 const fakeContext = mock<CanvasRenderingContext2D>();
+// The 2D overload: with the WebGPU types loaded, a bare spy takes `getContext`'s last overload ('webgpu').
+const canvas2d = HTMLCanvasElement.prototype as unknown as {
+  getContext: (contextId: '2d') => CanvasRenderingContext2D;
+};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -25,7 +29,7 @@ afterEach(() => {
 describe('observability memory pressure', () => {
   it('should escalate to canvas backing stores when WebAssembly memory is refused, as iOS Safari does', () => {
     refuseWasm();
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fakeContext);
+    vi.spyOn(canvas2d, 'getContext').mockReturnValue(fakeContext);
     const status = vi.fn();
 
     const stop = startObservabilityMemoryPressure(status);
@@ -60,7 +64,7 @@ describe('observability memory pressure', () => {
   it('should free every canvas backing store and stop allocating when stopped', () => {
     refuseWasm();
     const created: HTMLCanvasElement[] = [];
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+    vi.spyOn(canvas2d, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
       created.push(this);
       return fakeContext;
     });

@@ -269,16 +269,42 @@ const sameVertices = (model: Float64Array, ply: Float64Array): boolean => {
 const hex = (value: number): string => value.toString(16).padStart(2, '0').toUpperCase();
 
 /**
+ * The PLY's vertices with each position kept once, at its first occurrence. libassimp's 3MF writer has no normals,
+ * so it merges vertices a mesh splits at a crease, in this order; the PLY keeps them apart.
+ *
+ * @param vertices - the PLY export's vertices
+ * @returns the vertices with exact duplicate positions removed, each kept with its first colour
+ */
+const weldPlyVertices = (vertices: PlyVertices): PlyVertices => {
+  const seen = new Set<string>();
+  const kept: number[] = [];
+  for (let vertex = 0; vertex < vertices.positions.length / 3; vertex++) {
+    const key = vertices.positions.subarray(vertex * 3, vertex * 3 + 3).join(',');
+    if (!seen.has(key)) {
+      seen.add(key);
+      kept.push(vertex);
+    }
+  }
+  return {
+    positions: Float64Array.from(
+      kept.flatMap((vertex) => [...vertices.positions.subarray(vertex * 3, vertex * 3 + 3)]),
+    ),
+    colors: Uint8Array.from(kept.flatMap((vertex) => [...vertices.colors.subarray(vertex * 3, vertex * 3 + 3)])),
+  };
+};
+
+/**
  * Colour a libassimp 3MF from a PLY export of the same model: one `colorgroup` per object with a colour per vertex,
  * and each triangle's `pid`, `p1`, `p2` and `p3` pointing at its corners' colours.
  *
  * @param archive - the 3MF package libassimp wrote
- * @param vertices - the PLY export's vertices, which list every 3MF object's vertices in order
+ * @param exported - the PLY export's vertices, which list every 3MF object's vertices in order; where the 3MF has
+ *   fewer, it merged vertices split at a crease, and the PLY's are merged the same way (first position, first colour)
  * @returns the coloured 3MF, or `undefined` when the PLY and the 3MF do not line up vertex for vertex
  */
 export const colour3mf = (
   archive: Uint8Array<ArrayBuffer>,
-  vertices: PlyVertices,
+  exported: PlyVertices,
 ): Uint8Array<ArrayBuffer> | undefined => {
   const entries = unzipSync(archive);
   const modelPaths = Object.keys(entries).filter((path) => path.toLowerCase().endsWith('.model'));
@@ -292,6 +318,7 @@ export const colour3mf = (
   const modelPositions = Float64Array.from(
     objectVertices.flat().flatMap((tag) => ['x', 'y', 'z'].map((name) => Number(attribute(tag, name)))),
   );
+  const vertices = modelPositions.length < exported.positions.length ? weldPlyVertices(exported) : exported;
   if (
     objects.length === 0 ||
     modelPositions.length !== vertices.positions.length ||

@@ -42,6 +42,9 @@ export const kernelIssueCodeValues = [
   'FIELD_PROGRAM_INVALID',
   // WGSL a field kernel refused: a link, contract or validation error located in the author's file.
   'SHADER_INVALID',
+  // A field kernel's GPU work (the mesher): no WebGPU device on the host, or the device refused the job or was lost.
+  'GPU_UNAVAILABLE',
+  'GPU_FAILED',
   'HANDLE_MISSING',
   'VIEW_UNKNOWN',
   'VIEW_UNAVAILABLE',

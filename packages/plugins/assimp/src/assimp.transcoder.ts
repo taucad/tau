@@ -1,5 +1,6 @@
 import { defineTranscoder } from '@taucad/runtime/transcoder';
 import { lookupMimeType } from '@taucad/runtime/types';
+import type { KernelIssue } from '@taucad/runtime/types';
 import { AssimpError, conversionEdges, createAssimp } from 'libassimp';
 import type { Assimp, ConversionEdge, ExportFormat, ExportOptionsFor } from 'libassimp';
 import { z } from 'zod';
@@ -140,6 +141,19 @@ export const assimpTranscoder = defineTranscoder({
       const sources = input.files.map(({ name, bytes }) => ({ name, bytes }));
       const { files } = await context.assimp.convert(sources, options);
       const vertexColors = sourceVertexColors(sourceDocument(input.files));
+      // A 3MF written without the model's colours is still a deliverable, but the caller is told it lost them.
+      const warnings: KernelIssue[] = [];
+      const uncoloured = (name: string, reason: string): void => {
+        const message = `Exported ${name} without vertex colours: ${reason}.`;
+        services.logger.warn(message);
+        warnings.push({
+          message,
+          code: 'REPRESENTATION_UNSUPPORTED',
+          type: 'runtime',
+          severity: 'warning',
+          details: { operation: 'transcode', to: input.to, file: name },
+        });
+      };
       const output = await Promise.all(
         files.map(async ({ name, bytes }) => {
           let written = new Uint8Array(bytes);
@@ -157,18 +171,18 @@ export const assimpTranscoder = defineTranscoder({
             const vertices = readPlyVertices(ply.files[0]!.bytes);
             const coloured = vertices === undefined ? undefined : colour3mf(written, vertices);
             if (coloured === undefined) {
-              services.logger.warn(`Exported ${name} without vertex colours: its vertices do not match the model's.`);
+              uncoloured(name, "its vertices do not match the model's");
             }
             written = coloured ?? written;
           }
           if (vertexColors === 'partial' && extension === '3mf') {
-            services.logger.warn(`Exported ${name} without vertex colours: only some of the model's meshes have them.`);
+            uncoloured(name, "only some of the model's meshes have them");
           }
           return { name, bytes: written, mimeType: lookupMimeType(name.split('.').pop() ?? '') };
         }),
       );
       services.logger.log(`Successfully transcoded to ${input.to}`);
-      return { success: true, data: output, issues: [] };
+      return { success: true, data: output, issues: warnings };
     } catch (error) {
       return {
         success: false,

@@ -1,3 +1,5 @@
+// oxlint-disable-next-line typescript/triple-slash-reference -- `@webgpu/types` is a global script with no module to import: a workspace consumer compiles this file from source under its own `types`, and the reference gives it the WebGPU globals. Built declarations do not carry it.
+/// <reference types="@webgpu/types" />
 import type { FieldProgram, FieldTexture, FieldUniformValue } from '#field-program.js';
 import { fieldTexelBytes } from '#field-program.js';
 import type { FieldGpu } from '#gpu/device.js';

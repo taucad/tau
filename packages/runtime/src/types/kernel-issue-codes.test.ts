@@ -32,6 +32,8 @@ it('keeps the approved issue registry exact and validates only its members', () 
     'SVG_DOCUMENT_INVALID',
     'FIELD_PROGRAM_INVALID',
     'SHADER_INVALID',
+    'GPU_UNAVAILABLE',
+    'GPU_FAILED',
     'HANDLE_MISSING',
     'VIEW_UNKNOWN',
     'VIEW_UNAVAILABLE',

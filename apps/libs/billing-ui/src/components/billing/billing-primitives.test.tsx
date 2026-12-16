@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import {
+  formatBillingDate,
+  formatBillingInstant,
   BillingInlineError,
   BillingNotice,
   BillingStatusBadge,
@@ -100,5 +102,27 @@ describe('SummaryList', () => {
     expect(screen.getByText('1,000 credits').nextElementSibling).toHaveTextContent('$10.00');
     expect(screen.getByText('Tax').parentElement).toHaveClass('text-muted-foreground');
     expect(screen.getByText('Total').parentElement).toHaveClass('border-t', 'font-medium');
+  });
+});
+
+describe('formatBillingInstant', () => {
+  const instant = new Date('2026-12-08T22:29:23Z');
+
+  it('prints the date alone when the instant is more than 48 hours away', () => {
+    const now = instant.getTime() - 49 * 60 * 60 * 1000;
+    expect(formatBillingInstant(instant, now)).toBe(formatBillingDate(instant));
+  });
+
+  it('adds the time and zone within 48 hours, either side of now', () => {
+    for (const offset of [-60 * 60 * 1000, 47 * 60 * 60 * 1000]) {
+      const printed = formatBillingInstant(instant, instant.getTime() - offset);
+      expect(printed).not.toBe(formatBillingDate(instant));
+      expect(printed).toContain(
+        instant.toLocaleTimeString(undefined, {
+          hour: 'numeric',
+          minute: '2-digit',
+        }),
+      );
+    }
   });
 });

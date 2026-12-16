@@ -13,3 +13,9 @@ export const zooCloseCodes = {
   insufficientCredit: 4402,
   proRequired: 4403,
 } as const;
+
+/**
+ * Optional provider of the clock `BillingService` computes entitlements at (epoch milliseconds). Absent in every
+ * deployed build, which then uses the real clock; tests supply one to step through lifecycle boundaries.
+ */
+export const billingClockKey = 'billingClockKey';

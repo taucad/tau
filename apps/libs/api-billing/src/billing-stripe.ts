@@ -547,8 +547,15 @@ export async function cancelStripeSubscription(
   return stripe.subscriptions.cancel(input.stripeSubscriptionId, {}, { idempotencyKey: input.idempotencyKey });
 }
 
+/** Stripe subscription statuses after which the subscription will never bill again. */
+const terminalSubscriptionStatuses: ReadonlySet<Stripe.Subscription.Status> = new Set([
+  'canceled',
+  'unpaid',
+  'incomplete_expired',
+]);
+
 /**
- * Whether a Stripe subscription is scheduled to end instead of renewing.
+ * Whether a running Stripe subscription is scheduled to end instead of renewing.
  *
  * Classic billing mode records a period-end cancellation as `cancel_at_period_end: true`.
  * Flexible billing mode, which every subscription Tau creates uses and which the Customer
@@ -556,10 +563,16 @@ export async function cancelStripeSubscription(
  * instead (Stripe changelog 2025-05-28, `cancel_at` enums; the parameter is deprecated since).
  * On staging (2026-10-09, PR-04) a portal cancellation reached Tau as `cancel_at` alone, so the
  * account kept announcing its renewal. Both spellings mean one thing to Tau: the plan ends.
+ *
+ * Stripe keeps `cancel_at` on a subscription after it ends, so a terminal status answers false: "scheduled to end"
+ * describes a running subscription only (temporal state audit F2; production row `29a8cec4…`).
  */
 export function isStripeSubscriptionEnding(
-  subscription: Pick<Stripe.Subscription, 'cancel_at' | 'cancel_at_period_end'>,
+  subscription: Pick<Stripe.Subscription, 'cancel_at' | 'cancel_at_period_end' | 'status'>,
 ): boolean {
+  if (terminalSubscriptionStatuses.has(subscription.status)) {
+    return false;
+  }
   return subscription.cancel_at_period_end || subscription.cancel_at !== null;
 }
 

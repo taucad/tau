@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { billingTiers } from '#billing-tier.js';
 import type { Entitlements } from '#entitlements.js';
+import { parseEntitlementLifecycle, serializeEntitlementLifecycle } from '#entitlement-lifecycle.js';
 
 /**
  * Wire form of {@link Entitlements} for `GET /v1/billing/entitlements` response. JSON cannot carry `Infinity` (it serialises to
@@ -11,7 +12,6 @@ import type { Entitlements } from '#entitlements.js';
  */
 export const wireEntitlementsSchema = z.object({
   tier: z.enum(billingTiers),
-  status: z.enum(['active', 'past_due', 'canceled', 'none']),
   canUseProKernels: z.boolean(),
   canCreatePrivateShares: z.boolean(),
   canSyncFiles: z.boolean(),
@@ -29,9 +29,13 @@ export const wireEntitlementsSchema = z.object({
   canCreateGeoSpecEvidenceReports: z.boolean(),
   geospecEvidenceRetentionDays: z.number(),
   trainingConsent: z.boolean(),
-  paidThrough: z.iso.datetime().nullable(),
-  graceEndsAt: z.iso.datetime().nullable(),
-  cancelAtPeriodEnd: z.boolean(),
+  /*
+   * Read leniently: a server from before the lifecycle sends none, and a later server may send a kind this build
+   * does not know. `parseEntitlements` turns both into an unknown lifecycle instead of failing the whole response.
+   */
+  lifecycle: z.unknown().optional(),
+  asOf: z.iso.datetime().nullable().optional(),
+  nextTransitionAt: z.iso.datetime().nullable().optional(),
   paymentCollectionAvailable: z.boolean(),
 });
 
@@ -60,8 +64,9 @@ export const serializeEntitlements = (entitlements: Entitlements): WireEntitleme
     apiCadGatewayMonthlyLimit: toWireLimit(entitlements.apiCadGatewayMonthlyLimit),
     conversionApiMonthlyLimit: toWireLimit(entitlements.conversionApiMonthlyLimit),
     geospecValidationMonthlyLimit: toWireLimit(entitlements.geospecValidationMonthlyLimit),
-    paidThrough: entitlements.paidThrough?.toISOString() ?? null,
-    graceEndsAt: entitlements.graceEndsAt?.toISOString() ?? null,
+    lifecycle: entitlements.lifecycle === undefined ? undefined : serializeEntitlementLifecycle(entitlements.lifecycle),
+    asOf: entitlements.asOf?.toISOString() ?? null,
+    nextTransitionAt: entitlements.nextTransitionAt?.toISOString() ?? null,
     paymentMethod: entitlements.paymentMethod ?? null,
   };
 };
@@ -82,8 +87,9 @@ export const parseEntitlements = (wire: unknown): Entitlements => {
     apiCadGatewayMonthlyLimit: fromWireLimit(parsed.apiCadGatewayMonthlyLimit),
     conversionApiMonthlyLimit: fromWireLimit(parsed.conversionApiMonthlyLimit),
     geospecValidationMonthlyLimit: fromWireLimit(parsed.geospecValidationMonthlyLimit),
-    paidThrough: parsed.paidThrough === null ? undefined : new Date(parsed.paidThrough),
-    graceEndsAt: parsed.graceEndsAt === null ? undefined : new Date(parsed.graceEndsAt),
+    lifecycle: parseEntitlementLifecycle(parsed.lifecycle),
+    asOf: typeof parsed.asOf === 'string' ? new Date(parsed.asOf) : undefined,
+    nextTransitionAt: typeof parsed.nextTransitionAt === 'string' ? new Date(parsed.nextTransitionAt) : undefined,
     paymentMethod: parsed.paymentMethod ?? undefined,
   };
 };

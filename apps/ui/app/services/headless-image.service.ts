@@ -584,7 +584,7 @@ export class HeadlessImageService {
   private async withFieldDeadline<Result>(transcode: Promise<Result>): Promise<Result> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
+      const stopHungField = (): void => {
         this.terminateClients();
         reject(
           new HeadlessImageError(
@@ -592,7 +592,8 @@ export class HeadlessImageService {
             `The field picture did not finish in ${String(fieldImageDeadlineMilliseconds / 1000)} s; its image worker was stopped.`,
           ),
         );
-      }, fieldImageDeadlineMilliseconds);
+      };
+      timer = setTimeout(stopHungField, fieldImageDeadlineMilliseconds);
     });
     try {
       return await Promise.race([transcode, deadline]);

@@ -25,7 +25,7 @@ import {
   insideContours,
   nearestOnContours,
   reliefOf,
-  ringBands,
+  gridBands,
 } from '#engine/board-relief.js';
 import type { Relief } from '#engine/board-relief.js';
 
@@ -67,11 +67,11 @@ const terminationRange = { min: 0.05, max: 1.5 } as const;
 /** A through-hole side with no protruding lead still gets a joint for a lead this tall, millimetres. */
 const nominalLeadProtrusion = 0.3;
 
-/** Offset rings around the contact footprint: enough to carry the meniscus's curve. */
-const meniscusRings = 9;
+/** Grid cells across a pad's shorter side for its joint's surface. */
+const gridCells = 14;
 
-/** Ring spacing grows outward by this power, so the steep part of the meniscus near the termination is fine. */
-const ringSpacingPower = 1.6;
+/** The joint grid's cell size bounds, mm: fine on a small chip's pad, coarse enough on a large one. */
+const gridSpacing = { min: 0.025, max: 0.08 } as const;
 
 /** Segments per full turn of a footprint offset's rounded corners. */
 const footprintJoinSegments = 24;
@@ -125,25 +125,41 @@ export type SolderJoint = {
 /** The paste volume a pad holds after reflow: aperture area × stencil × shrink. */
 export const pasteVolume = (pasteArea: number): number => pasteArea * stencilThickness * reflowShrink;
 
-/** Counter-clockwise convex hull (monotone chain), without collinear points. */
-const convexHull = (points: Vec2[]): Vec2[] => {
-  const turn = (a: Vec2, b: Vec2, c: Vec2): number => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-  const sorted = points.toSorted((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const lower: Vec2[] = [];
-  for (const point of sorted) {
-    while (lower.length >= 2 && turn(lower.at(-2)!, lower.at(-1)!, point) <= 0) {
-      lower.pop();
+/** Closes gaps between a termination's contact faces narrower than this, mm, so they wet as one footprint. */
+const contactWeld = 0.02;
+
+/**
+ * The plan of a termination's contact faces: their union, welded across hairline gaps. It keeps the termination's own
+ * outline, concave where the part's metal is (a castellation's half-hole stays open, so solder fills it), where a
+ * convex hull would bridge it.
+ * @param m - The Manifold module.
+ * @param faces - The contact faces in plan.
+ * @returns The plan, or `undefined` when it has no area.
+ */
+const contactSection = (
+  m: ManifoldToplevel,
+  faces: ReadonlyArray<readonly [Vec2, Vec2, Vec2]>,
+): CrossSection | undefined => {
+  const polygons: Vec2[][] = [];
+  for (const [a, b, c] of faces) {
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (Math.abs(area) > 1e-12) {
+      polygons.push(area > 0 ? [a, b, c] : [a, c, b]);
     }
-    lower.push(point);
   }
-  const upper: Vec2[] = [];
-  for (const point of sorted.toReversed()) {
-    while (upper.length >= 2 && turn(upper.at(-2)!, upper.at(-1)!, point) <= 0) {
-      upper.pop();
-    }
-    upper.push(point);
+  if (polygons.length === 0) {
+    return undefined;
   }
-  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+  const union = new m.CrossSection(polygons, 'Positive');
+  const grown = union.offset(contactWeld, 'Miter');
+  const plan = grown.offset(-contactWeld, 'Miter');
+  union.delete();
+  grown.delete();
+  if (plan.isEmpty()) {
+    plan.delete();
+    return undefined;
+  }
+  return plan;
 };
 
 /** A contact footprint, and the termination's height above the copper top at a point of the footprint's edge. */
@@ -227,22 +243,22 @@ const surfaceContact = (
   if (over.length === 0 || lowest > contactReach) {
     return undefined;
   }
-  const hullPoints: Vec2[] = [];
   const contacts: number[] = [];
   for (const triangle of over) {
     const corners = [triangles[triangle]!, triangles[triangle + 1]!, triangles[triangle + 2]!];
     if (corners.every((vertex) => heightOf(vertex) <= lowest + contactBand)) {
-      hullPoints.push(...corners.map((vertex) => pointOf(vertex)));
       contacts.push(triangle);
     }
   }
-  const hull = convexHull(hullPoints);
-  if (hull.length < 3) {
+  const contactPlan = contactSection(
+    m,
+    contacts.map((triangle) => [0, 1, 2].map((corner) => pointOf(triangles[triangle + corner]!)) as [Vec2, Vec2, Vec2]),
+  );
+  if (!contactPlan) {
     return undefined;
   }
-  const hullSection = new m.CrossSection([hull], 'Positive');
-  const footprint = hullSection.intersect(pad.region);
-  hullSection.delete();
+  const footprint = contactPlan.intersect(pad.region);
+  contactPlan.delete();
   if (footprint.area() < 1e-4) {
     footprint.delete();
     return undefined;
@@ -436,6 +452,85 @@ const meniscusRun = (
  */
 const meniscus = (t: number, exponent: number): number => (1 - t) ** exponent;
 
+/** Relaxation passes over a joint's surface, and how far each moves a vertex towards its neighbours' mean. */
+const relaxPasses = 3;
+const relaxRate = 0.5;
+
+/** Passes that average a joint's normals with their neighbours', so a clipped cell's sliver leaves no glint. */
+const normalPasses = 2;
+
+/** Each vertex's neighbours over a mesh's triangles. */
+const neighboursOf = (indices: Uint32Array, count: number): number[][] => {
+  const neighbours: number[][] = Array.from({ length: count }, () => []);
+  for (let triangle = 0; triangle < indices.length; triangle += 3) {
+    for (let corner = 0; corner < 3; corner++) {
+      const [a, b] = [indices[triangle + corner]!, indices[triangle + ((corner + 1) % 3)]!];
+      if (!neighbours[a]!.includes(b)) {
+        neighbours[a]!.push(b);
+        neighbours[b]!.push(a);
+      }
+    }
+  }
+  return neighbours;
+};
+
+/**
+ * Smooths a joint's meniscus by Laplacian relaxation over its grid: each vertex not on the pad's edge (`t` 1) or the
+ * plateau (`t` -1) moves towards the mean of its neighbours, and one on the footprint's edge (`t` 0) towards the mean of
+ * its neighbours along that edge.
+ * @param neighbours - Each vertex's neighbours.
+ * @param heights - Heights per vertex, relaxed in place.
+ * @param t - Each vertex's normalised distance from the footprint.
+ */
+const relaxMeniscus = (neighbours: readonly number[][], heights: Float64Array, t: Float64Array): void => {
+  const count = heights.length;
+  const next = new Float64Array(count);
+  for (let pass = 0; pass < relaxPasses; pass++) {
+    for (let index = 0; index < count; index++) {
+      // A vertex on the footprint's edge relaxes along that edge only, so the wetting line stays on the termination.
+      const around = t[index] === 0 ? neighbours[index]!.filter((other) => t[other] === 0) : neighbours[index]!;
+      if (t[index]! < 0 || t[index]! >= 1 || around.length === 0) {
+        next[index] = heights[index]!;
+        continue;
+      }
+      let sum = 0;
+      for (const other of around) {
+        sum += heights[other]!;
+      }
+      next[index] = heights[index]! + relaxRate * (sum / around.length - heights[index]!);
+    }
+    heights.set(next);
+  }
+};
+
+/**
+ * Averages a joint's meniscus normals with their meniscus neighbours' (the plateau keeps its own), in place.
+ * @param neighbours - Each vertex's neighbours.
+ * @param normals - The relief's normals; the first `t.length` are the surface's.
+ * @param t - Each vertex's normalised distance from the footprint, `-1` on the plateau.
+ */
+const smoothNormals = (neighbours: readonly number[][], normals: Float32Array, t: Float64Array): void => {
+  const count = t.length;
+  const next = new Float32Array(count * 3);
+  for (let pass = 0; pass < normalPasses; pass++) {
+    for (let index = 0; index < count; index++) {
+      let [x, y, z] = [normals[index * 3]!, normals[index * 3 + 1]!, normals[index * 3 + 2]!];
+      if (t[index]! >= 0) {
+        for (const other of neighbours[index]!) {
+          if (t[other]! >= 0) {
+            x += normals[other * 3]!;
+            y += normals[other * 3 + 1]!;
+            z += normals[other * 3 + 2]!;
+          }
+        }
+      }
+      const length = Math.hypot(x, y, z) || 1;
+      next.set([x / length, y / length, z / length], index * 3);
+    }
+    normals.set(next);
+  }
+};
+
 /**
  * Builds the solder joint on one pad of a placed part.
  *
@@ -464,31 +559,25 @@ export const solderJoint = (
   const owned: CrossSection[] = [contact.footprint];
   try {
     const footprintContours = contact.footprint.toPolygons();
-    // The farthest the pad reaches from the footprint sets the outermost ring.
-    let reach = 0;
-    for (const contour of padContours) {
-      for (const [x, y] of contour) {
-        reach = Math.max(reach, distanceToContours(footprintContours, x, y));
-      }
-    }
-    const rings: CrossSection[] = [pad.region];
-    for (let ring = meniscusRings - 1; ring >= 1; ring--) {
-      const grown = contact.footprint.offset(
-        reach * (ring / meniscusRings) ** ringSpacingPower,
-        'Round',
-        2,
-        footprintJoinSegments,
-      );
-      owned.push(grown);
-      const clipped = grown.intersect(pad.region);
-      owned.push(clipped);
-      rings.push(clipped);
-    }
-    rings.push(contact.footprint);
-    const bands = ringBands(rings, { flatTop: true });
-    // Each vertex's normalised distance from the footprint's edge (0) to the pad's edge (1), under the footprint -1,
-    // and the termination's height where the meniscus through it meets the footprint.
-    const count = bands.ring.length;
+    // A grid fine enough that the meniscus's curve is smooth across the pad: a few tens of cells along its shorter side.
+    const bounds = pad.region.bounds();
+    const shorter = Math.min(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1]);
+    const spacing = Math.min(Math.max(shorter / gridCells, gridSpacing.min), gridSpacing.max);
+    const bands = gridBands(m, pad.region, { spacing, plateau: contact.footprint });
+    // A point's normalised distance from the footprint's edge (0) to the pad's edge (1), and the termination's height
+    // where the meniscus through it meets the footprint.
+    const profileAt = (x: number, y: number): [number, number] => {
+      const [footX, footY, distance] = nearestOnContours(footprintContours, x, y);
+      const fromFootprint = insideContours(footprintContours, x, y) ? 0 : distance;
+      // How far the meniscus through this point runs: from the footprint, through the point, to the pad's edge.
+      const run =
+        fromFootprint === 0
+          ? 0
+          : meniscusRun(padContours, { from: [footX, footY], through: [x, y], reach: fromFootprint });
+      const top = Math.min(Math.max(contact.topAt(footX, footY), terminationRange.min), terminationRange.max);
+      return [fromFootprint === 0 ? 0 : Math.min(fromFootprint / run, 1), top];
+    };
+    const count = bands.plateau.length;
     const t = new Float64Array(count);
     const terminations = new Float64Array(count);
     let termination = 0;
@@ -497,16 +586,7 @@ export const solderJoint = (
         t[index] = -1;
         continue;
       }
-      const [x, y] = [bands.xy[index * 2]!, bands.xy[index * 2 + 1]!];
-      const [footX, footY, distance] = nearestOnContours(footprintContours, x, y);
-      const fromFootprint = insideContours(footprintContours, x, y) ? 0 : distance;
-      // How far the meniscus through this vertex runs: from the footprint, through the vertex, to the pad's edge.
-      const run =
-        fromFootprint === 0
-          ? 0
-          : meniscusRun(padContours, { from: [footX, footY], through: [x, y], reach: fromFootprint });
-      t[index] = fromFootprint === 0 ? 0 : Math.min(fromFootprint / run, 1);
-      terminations[index] = Math.min(Math.max(contact.topAt(footX, footY), terminationRange.min), terminationRange.max);
+      [t[index], terminations[index]] = profileAt(bands.xy[index * 2]!, bands.xy[index * 2 + 1]!);
       termination = Math.max(termination, terminations[index]!);
     }
     // Volume of a piecewise-linear height field: each triangle's plan area times its corners' mean height.
@@ -571,8 +651,23 @@ export const solderJoint = (
     for (let index = 0; index < count; index++) {
       heights[index] = t[index]! < 0 ? hidden : wetting * terminations[index]! * meniscus(t[index]!, exponent);
     }
+    // Surface tension leaves no crease: relax the meniscus where the distance field folds (along a castellation's
+    // middle, at a footprint's corner), keeping the pad's edge on the copper and the solved volume.
+    const neighbours = neighboursOf(bands.indices, count);
+    relaxMeniscus(neighbours, heights, t);
+    const solved = volumeOf((vertex) => (t[vertex]! < 0 ? 0 : heights[vertex]!));
+    const wanted = target - hidden * plateauArea;
+    if (solved > 0 && wanted > 0) {
+      for (const [index, height] of heights.entries()) {
+        if (t[index]! >= 0) {
+          heights[index] = (height * wanted) / solved;
+        }
+      }
+    }
+    const relief = reliefOf(bands, heights, -pad.depth);
+    smoothNormals(neighbours, relief.normals, t);
     return {
-      relief: reliefOf(bands, heights, -pad.depth),
+      relief,
       volume: volumeOf((vertex) => heights[vertex]!),
       target,
       wetting,

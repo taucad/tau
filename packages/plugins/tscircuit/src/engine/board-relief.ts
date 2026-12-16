@@ -16,7 +16,7 @@
 
 import type { Document, Material, Node } from '@gltf-transform/core';
 import earcut from 'earcut';
-import type { CrossSection, SimplePolygon, Vec2 } from '@tscircuit/manifold-2d';
+import type { CrossSection, ManifoldToplevel, SimplePolygon, Vec2 } from '@tscircuit/manifold-2d';
 
 /** A triangulated height field: board-frame positions `[x, y, h, ...]`, unit normals and CCW (outward) triangles. */
 export type Relief = {
@@ -263,6 +263,148 @@ export const ringBands = (
   return {
     xy: Float64Array.from(xy),
     ring: Int32Array.from(ringOf),
+    plateau: Uint8Array.from(plateauOf),
+    indices: Uint32Array.from(triangles),
+    skirt: Uint32Array.from(skirt),
+  };
+};
+
+/**
+ * Triangulates a region on a square grid for a smooth height field: whole cells as two triangles, cells the region's
+ * outline crosses clipped to it, so every triangle is compact and a curved surface sampled on it has no long slivers
+ * (which ring bands make along a long straight edge). The plateau, when given, is triangulated on its own vertices,
+ * as `ringBands`' `flatTop` keeps it, and stays out of the grid.
+ *
+ * @param m - The Manifold module, to clip the outline's cells.
+ * @param region - The region (the caller keeps ownership).
+ * @param options - `spacing`: the cell size; `plateau`: the flat inner region, inside `region`.
+ * @returns The topology; every vertex's ring is `-1`, and `skirt` holds the region's outline as the triangles meet it.
+ */
+export const gridBands = (
+  m: ManifoldToplevel,
+  region: CrossSection,
+  { spacing, plateau }: { spacing: number; plateau?: CrossSection },
+): RingBands => {
+  const xy: number[] = [];
+  const plateauOf: number[] = [];
+  const triangles: number[] = [];
+  const indexMaps = [new Map<string, number>(), new Map<string, number>()];
+  const vertex = (isPlateau: 0 | 1) => (point: Vec2) => {
+    const key = vertexKey(point[0], point[1]);
+    const map = indexMaps[isPlateau]!;
+    let index = map.get(key);
+    if (index === undefined) {
+      index = plateauOf.length;
+      map.set(key, index);
+      xy.push(point[0], point[1]);
+      plateauOf.push(isPlateau);
+    }
+    return index;
+  };
+  const triangulate = (section: CrossSection, indexOf: (point: Vec2) => number): void => {
+    const pieces = section.decompose();
+    try {
+      for (const piece of pieces) {
+        triangulatePiece(piece.toPolygons(), indexOf, triangles);
+      }
+    } finally {
+      for (const piece of pieces) {
+        piece.delete();
+      }
+    }
+  };
+  const wet = plateau ? region.subtract(plateau) : region;
+  try {
+    // A plateau covering the whole region leaves no grid (and an empty region no finite bounds).
+    const contours = wet.isEmpty() ? [] : wet.toPolygons();
+    const bounds = contours.length === 0 ? { min: [0, 0], max: [0, 0] } : wet.bounds();
+    const [x0, y0] = [bounds.min[0], bounds.min[1]];
+    const columns = Math.max(1, Math.ceil((bounds.max[0] - x0) / spacing));
+    const rows = Math.max(1, Math.ceil((bounds.max[1] - y0) / spacing));
+    const gridX = (column: number): number => (column === columns ? bounds.max[0] : x0 + column * spacing);
+    const gridY = (row: number): number => (row === rows ? bounds.max[1] : y0 + row * spacing);
+    const cellOf = (value: number, origin: number, count: number): number =>
+      Math.min(Math.max(Math.floor((value - origin) / spacing), 0), count - 1);
+    // The cells an outline edge's bounding box touches: these are clipped, the rest are whole or empty.
+    const crossed = new Set<number>();
+    for (const contour of contours) {
+      for (let index = 0, previous = contour.length - 1; index < contour.length; previous = index++) {
+        const [ax, ay] = contour[previous]!;
+        const [bx, by] = contour[index]!;
+        for (
+          let column = cellOf(Math.min(ax, bx), x0, columns);
+          column <= cellOf(Math.max(ax, bx), x0, columns);
+          column++
+        ) {
+          for (let row = cellOf(Math.min(ay, by), y0, rows); row <= cellOf(Math.max(ay, by), y0, rows); row++) {
+            crossed.add(row * columns + column);
+          }
+        }
+      }
+    }
+    const indexOf = vertex(0);
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        const [left, right, bottom, top] = [gridX(column), gridX(column + 1), gridY(row), gridY(row + 1)];
+        if (crossed.has(row * columns + column)) {
+          const cell = m.CrossSection.square([right - left, top - bottom]).translate([left, bottom]);
+          const clipped = cell.intersect(wet);
+          try {
+            triangulate(clipped, indexOf);
+          } finally {
+            cell.delete();
+            clipped.delete();
+          }
+        } else if (insideContours(contours, (left + right) / 2, (bottom + top) / 2)) {
+          const [a, b, c, d] = [
+            indexOf([left, bottom]),
+            indexOf([right, bottom]),
+            indexOf([right, top]),
+            indexOf([left, top]),
+          ];
+          triangles.push(a, b, c, a, c, d);
+        }
+      }
+    }
+  } finally {
+    if (wet !== region) {
+      wet.delete();
+    }
+  }
+  if (plateau) {
+    const inside = plateau.intersect(region);
+    try {
+      triangulate(inside, vertex(1));
+    } finally {
+      inside.delete();
+    }
+  }
+  // The skirt follows the triangles' own edges along the region's outline, so it meets them without a crack.
+  const outline = region.toPolygons();
+  const uses = new Map<string, number>();
+  for (let triangle = 0; triangle < triangles.length; triangle += 3) {
+    for (let corner = 0; corner < 3; corner++) {
+      const [a, b] = [triangles[triangle + corner]!, triangles[triangle + ((corner + 1) % 3)]!];
+      const key = a < b ? `${a},${b}` : `${b},${a}`;
+      uses.set(key, (uses.get(key) ?? 0) + 1);
+    }
+  }
+  const skirt: number[] = [];
+  for (let triangle = 0; triangle < triangles.length; triangle += 3) {
+    for (let corner = 0; corner < 3; corner++) {
+      const [a, b] = [triangles[triangle + corner]!, triangles[triangle + ((corner + 1) % 3)]!];
+      if (uses.get(a < b ? `${a},${b}` : `${b},${a}`) !== 1) {
+        continue;
+      }
+      const [mx, my] = [(xy[a * 2]! + xy[b * 2]!) / 2, (xy[a * 2 + 1]! + xy[b * 2 + 1]!) / 2];
+      if (distanceToContours(outline, mx, my) < 1e-5) {
+        skirt.push(a, b);
+      }
+    }
+  }
+  return {
+    xy: Float64Array.from(xy),
+    ring: new Int32Array(plateauOf.length).fill(-1),
     plateau: Uint8Array.from(plateauOf),
     indices: Uint32Array.from(triangles),
     skirt: Uint32Array.from(skirt),

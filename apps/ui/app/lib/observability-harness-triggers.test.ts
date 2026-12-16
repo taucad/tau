@@ -25,7 +25,8 @@ afterEach(() => {
 describe('observability memory pressure', () => {
   it('should escalate to canvas backing stores when WebAssembly memory is refused, as iOS Safari does', () => {
     refuseWasm();
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fakeContext);
+    // `never`: with the WebGPU types loaded, the spy takes `getContext`'s last overload ('webgpu').
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fakeContext as never);
     const status = vi.fn();
 
     const stop = startObservabilityMemoryPressure(status);
@@ -62,7 +63,7 @@ describe('observability memory pressure', () => {
     const created: HTMLCanvasElement[] = [];
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
       created.push(this);
-      return fakeContext;
+      return fakeContext as never;
     });
     const status = vi.fn();
 

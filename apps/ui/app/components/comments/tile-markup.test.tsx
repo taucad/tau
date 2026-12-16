@@ -27,9 +27,8 @@ afterEach(() => {
 
 describe('TileMarkup', () => {
   it('should draw a pin with the sent image proportions on a small canvas', () => {
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-      recordingContext as unknown as CanvasRenderingContext2D,
-    );
+    // `never`: with the WebGPU types loaded, the spy takes `getContext`'s last overload ('webgpu').
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(recordingContext as never);
     render(
       <TileMarkup
         image={{ id: 'img-1', width: 1600, height: 800, marks: [] }}

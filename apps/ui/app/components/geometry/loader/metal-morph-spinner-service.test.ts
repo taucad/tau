@@ -446,7 +446,8 @@ describe('metalMorphSpinnerService', () => {
     // The service's own snapshot canvas is the only one that reaches jsdom's `getContext`.
     const getContext = vi
       .spyOn(HTMLCanvasElement.prototype, 'getContext')
-      .mockImplementation(() => snapshotContext as unknown as CanvasRenderingContext2D);
+      // `never`: with the WebGPU types loaded, the spy takes `getContext`'s last overload ('webgpu').
+      .mockImplementation(() => snapshotContext as never);
     try {
       const service = createMetalMorphSpinnerService();
       const targets = [createTarget(), createTarget(), createTarget()];

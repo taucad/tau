@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-16T00:57:17.682Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-16T00:59:02.073Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (18 of 20)
 
@@ -77,9 +77,9 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 35 | 2026-12-09 | 2026-12-16 |
 | `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop` | 34 | 2026-12-09 | 2026-12-16 |
 | `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 55 | 2026-12-11 | 2026-12-18 |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 66 | 2026-12-14 | 2026-12-21 |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 66 | 2026-12-14 | 2026-12-21 |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 66 | 2026-12-14 | 2026-12-21 |
-| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 38 | 2026-12-15 | 2026-12-22 |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 67 | 2026-12-14 | 2026-12-21 |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 67 | 2026-12-14 | 2026-12-21 |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 67 | 2026-12-14 | 2026-12-21 |
+| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 39 | 2026-12-15 | 2026-12-22 |
 
 </details>

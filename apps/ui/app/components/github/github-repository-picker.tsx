@@ -97,6 +97,14 @@ type CatalogSelection = Readonly<{
   branchName: string;
 }>;
 
+/**
+ * No account picked yet: the picker's selection before the account list loads, or when it is empty. A function, so
+ * `useState` infers the union (a `''` constant narrows to `''`, and tau-lint refuses the kind as a type argument).
+ *
+ * @returns The empty selection.
+ */
+const noConnection = (): GithubConnectionId | '' => '';
+
 const byAccount = (left: GithubInstallation, right: GithubInstallation): number => {
   const leftOrganization = left.owner.type.toLowerCase() === 'organization';
   const rightOrganization = right.owner.type.toLowerCase() === 'organization';
@@ -114,7 +122,7 @@ export const GithubRepositoryPicker = memo(function GithubRepositoryPicker({
   const connectionAvailable = useGithubConnectionAvailable();
   const [disconnectOpen, setDisconnectOpen] = useState(false);
   const [connections, setConnections] = useState<readonly GithubConnection[]>([]);
-  const [connectionId, setConnectionId] = useState<GithubConnectionId | ''>('');
+  const [connectionId, setConnectionId] = useState(noConnection);
   const [installations, setInstallations] = useState<readonly GithubInstallation[]>([]);
   const [installationId, setInstallationId] = useState('');
   const [repositories, setRepositories] = useState<readonly GithubRepository[]>([]);

@@ -17,6 +17,15 @@ import {
 } from '@taucad/api-database/schema';
 import type { UserId } from '@taucad/types/user-id';
 import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
+import type { BillingSubjectId } from '@taucad/billing/billing-ids';
+
+/**
+ * A closure as this API answers it. The subject is the stored credit account, branded where it parses as the wire's
+ * subject kind; a stored value that does not parse is answered as the text it is, as before it was parsed, because a
+ * read never fails on a row an earlier build wrote (OQ-B6).
+ */
+export type AccountClosureAnswer = Omit<WireAccountClosure, 'subjectId'> &
+  Readonly<{ subjectId: BillingSubjectId | (typeof billingAccountClosure.$inferSelect)['accountId'] }>;
 
 type Database = DatabaseService['database'];
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
@@ -67,7 +76,7 @@ export class BillingAccountClosureService {
   public async prepare(input: {
     readonly authUserId: UserId;
     readonly requestId: string;
-  }): Promise<WireAccountClosure> {
+  }): Promise<AccountClosureAnswer> {
     const discovered = await this.findRetainedBinding(input.authUserId);
     if (discovered === undefined) throw new NotFoundException('billing_owner_not_found');
     const requestHash = digest({ accountId: discovered.accountId, requestId: input.requestId });
@@ -94,7 +103,7 @@ export class BillingAccountClosureService {
         if (existing !== undefined) {
           if (existing.requestId !== input.requestId || existing.requestHash !== requestHash)
             throw new ConflictException('account_closure_request_conflict');
-          return project(existing, input.authUserId);
+          return projectAccountClosure(existing, input.authUserId);
         }
         // Money may still move or await its grant, so closure waits for the payments service's active purchases.
         const [pendingPurchase] = await tx
@@ -143,7 +152,7 @@ export class BillingAccountClosureService {
           )
           .returning();
         if (ready === undefined) throw new Error('account_closure_insert_failed');
-        return project(ready, input.authUserId);
+        return projectAccountClosure(ready, input.authUserId);
       });
     } catch (error) {
       if (!(error instanceof PendingPurchaseRefusal)) throw error;
@@ -188,13 +197,16 @@ export class BillingAccountClosureService {
     const closure =
       existing === undefined
         ? await this.prepare({ authUserId: input.authUserId, requestId: `auth-delete:${input.authUserId}` })
-        : project(existing, input.authUserId);
+        : projectAccountClosure(existing, input.authUserId);
     if (closure.state !== 'ready_for_auth_deletion' && closure.state !== 'closed') {
       throw new ConflictException('account_closure_not_ready_for_auth_deletion');
     }
   }
 
-  public async status(input: { readonly authUserId: UserId; readonly closureId: string }): Promise<WireAccountClosure> {
+  public async status(input: {
+    readonly authUserId: UserId;
+    readonly closureId: string;
+  }): Promise<AccountClosureAnswer> {
     const binding = await this.findRetainedBinding(input.authUserId);
     if (binding === undefined) throw new NotFoundException('account_closure_not_found');
     const row = await this.databaseService.database.query.billingAccountClosure.findFirst({
@@ -205,11 +217,11 @@ export class BillingAccountClosureService {
       ),
     });
     if (row === undefined) throw new NotFoundException('account_closure_not_found');
-    return project(row, input.authUserId);
+    return projectAccountClosure(row, input.authUserId);
   }
 
   /** Returns the retained owner's current closure after its active billing binding has been revoked. */
-  public async current(input: { readonly authUserId: UserId }): Promise<WireAccountClosure | undefined> {
+  public async current(input: { readonly authUserId: UserId }): Promise<AccountClosureAnswer | undefined> {
     const binding = await this.findRetainedBinding(input.authUserId);
     if (binding === undefined) return undefined;
     const row = await this.databaseService.database.query.billingAccountClosure.findFirst({
@@ -218,7 +230,7 @@ export class BillingAccountClosureService {
         eq(billingAccountClosure.environment, this.environment),
       ),
     });
-    return row === undefined ? undefined : project(row, input.authUserId);
+    return row === undefined ? undefined : projectAccountClosure(row, input.authUserId);
   }
 
   public async reconcile(input: {
@@ -433,13 +445,31 @@ function digest(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-function project(row: typeof billingAccountClosure.$inferSelect, ownerId: UserId): WireAccountClosure {
+const projectionLogger = new Logger('BillingAccountClosureProjection');
+
+/**
+ * The closure row as its owner reads it.
+ *
+ * @param row - The stored closure.
+ * @param ownerId - The signed-in owner the closure was read for.
+ * @returns The answer; a subject that does not parse is kept as the stored text, with a warning.
+ * @internal
+ */
+export function projectAccountClosure(
+  row: typeof billingAccountClosure.$inferSelect,
+  ownerId: UserId,
+): AccountClosureAnswer {
+  // The closing credit account the API minted is the closure's subject, parsed as the wire's subject kind. A stored
+  // value that does not parse is answered as it is, with a warning naming the closure only, and never fails the read.
+  const subject = billingSubjectIdSchema.safeParse(row.accountId);
+  if (!subject.success) {
+    projectionLogger.warn(`Account closure ${row.id} holds a credit account that is not a billing subject id`);
+  }
   return {
     version: 'account-closure-v1',
     closureId: row.id,
     ownerId,
-    // The closing credit account the API minted is the closure's subject; parsed as the wire's subject kind.
-    subjectId: billingSubjectIdSchema.parse(row.accountId),
+    subjectId: subject.success ? subject.data : row.accountId,
     environment: row.environment as FinancialEnvironment,
     state: row.state as WireAccountClosure['state'],
     attention:

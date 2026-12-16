@@ -13,12 +13,12 @@ import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzl
 import { alias } from 'drizzle-orm/pg-core';
 import type { Stripe } from 'stripe';
 import { wireAutoReloadConsentSchema, wirePaymentActionSchema } from '@taucad/billing';
-import type { WireAutoReloadConsent, WireFinancialCase, WirePaymentAction } from '@taucad/billing';
+import type { WireAutoReloadConsent, WirePaymentAction } from '@taucad/billing';
 import { qualifiedMeterContracts } from '#billing-policy.js';
 import type { FinancialEnvironment } from '#billing-policy.js';
 import type { BillingPolicyService } from '#billing-policy.service.js';
 import { BillingTaxService } from '#billing-tax.service.js';
-import type { QualifiedCashTaxCorrection } from '#billing-tax.service.js';
+import type { FinancialCaseAnswer, QualifiedCashTaxCorrection } from '#billing-tax.service.js';
 import { activePurchaseStates, cashOccurredAt, exactPaymentOfferTotals } from '#billing-payment-contract.js';
 import {
   assertCollectionNotSpendBlocked,
@@ -2207,7 +2207,7 @@ export class BillingPaymentsService {
   public async requestEnterpriseVatInvoice(
     userId: UserId,
     input: { readonly requestId: string; readonly invoiceId: string },
-  ): Promise<WireFinancialCase> {
+  ): Promise<FinancialCaseAnswer> {
     return this.tax.requestOwnedEnterpriseVatInvoice({
       environment: this.config.environment,
       authUserId: userId,

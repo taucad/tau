@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-restricted-types, unicorn/better-regex, typescript/promise-function-async, curly -- financial evidence preserves explicit null and compact validation guards */
 import { createHash, randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { and, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type Stripe from 'stripe';
@@ -22,6 +22,18 @@ import {
 } from '@taucad/api-database/schema';
 import type { UserId } from '@taucad/types/user-id';
 import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
+import type { BillingSubjectId } from '@taucad/billing/billing-ids';
+
+/**
+ * A financial case as this API answers it. The subject is the stored credit account, branded where it parses as the
+ * wire's subject kind; a stored value that does not parse is answered as the text it is, as before it was parsed,
+ * because a read never fails on a row an earlier build wrote (OQ-B6).
+ */
+export type FinancialCaseAnswer = Omit<WireFinancialCase, 'subjectId'> &
+  Readonly<{ subjectId: BillingSubjectId | StoredSubject }>;
+
+/** The credit account as the owner's binding stores it: the text an earlier build wrote. */
+type StoredSubject = (typeof billingOwnerBinding.$inferSelect)['accountId'];
 
 export type DatabaseTransaction = Parameters<Parameters<DatabaseService['database']['transaction']>[0]>[0];
 
@@ -565,7 +577,7 @@ export class BillingTaxService {
     readonly authUserId: UserId;
     readonly invoiceId: string;
     readonly requestId: string;
-  }): Promise<WireFinancialCase> {
+  }): Promise<FinancialCaseAnswer> {
     const discovered = await this.databaseService.database.query.billingOwnerBinding.findFirst({
       where: and(
         eq(billingOwnerBinding.environment, input.environment),
@@ -1095,19 +1107,34 @@ function quarterEnd(value: Date): Date {
   return new Date(Date.UTC(value.getUTCFullYear(), quarterEndMonth, 0, 23, 59, 59, 999));
 }
 
-function projectFinancialCase(input: {
+const projectionLogger = new Logger('BillingFinancialCaseProjection');
+
+/**
+ * The financial case row as its owner reads it.
+ *
+ * @param input - The stored case, its owner, its stored subject and its environment.
+ * @returns The answer; a subject that does not parse is kept as the stored text, with a warning.
+ * @internal
+ */
+export function projectFinancialCase(input: {
   readonly row: typeof billingFinancialCase.$inferSelect;
   readonly ownerId: UserId;
-  readonly subjectId: string;
+  readonly subjectId: StoredSubject;
   readonly environment: FinancialEnvironment;
-}): WireFinancialCase {
+}): FinancialCaseAnswer {
   const { row } = input;
+  // The credit account the API minted is the case's subject, parsed as the wire's subject kind. A stored value that
+  // does not parse is answered as it is, with a warning naming the case only: the projection runs inside the case's
+  // transaction, so it never throws.
+  const subject = billingSubjectIdSchema.safeParse(input.subjectId);
+  if (!subject.success) {
+    projectionLogger.warn(`Financial case ${row.id} names a credit account that is not a billing subject id`);
+  }
   return {
     version: 'financial-case-v1',
     environment: input.environment,
     ownerId: input.ownerId,
-    // The credit account the API minted is the case's subject; parsed as the wire's subject kind.
-    subjectId: billingSubjectIdSchema.parse(input.subjectId),
+    subjectId: subject.success ? subject.data : input.subjectId,
     caseId: row.id,
     state: row.state as WireFinancialCase['state'],
     nextStep: row.nextStep === 'wait' ? 'wait' : 'contact_support',

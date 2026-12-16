@@ -1,5 +1,7 @@
 /* oxlint-disable new-cap -- NestJS Header is a decorator factory */
 import { BillingAccountClosureService } from '#billing-account-closure.service.js';
+import type { AccountClosureAnswer } from '#billing-account-closure.service.js';
+import type { FinancialCaseAnswer } from '#billing-tax.service.js';
 import { ZodValidationPipe } from 'nestjs-zod';
 import { BillingPaymentsService } from '#billing-payments.service.js';
 import {
@@ -30,8 +32,6 @@ import {
 import type {
   WireEntitlements,
   WireAutoReloadConsent,
-  WireAccountClosure,
-  WireFinancialCase,
   WirePaymentAction,
   WireUsageSnapshot,
   WireBalanceExplanation,
@@ -138,7 +138,7 @@ export class BillingController {
     @User() user: AuthUser,
     @Body() body: EnterpriseInvoiceRequestDto,
     @Headers('origin') origin: string | undefined,
-  ): Promise<WireFinancialCase> {
+  ): Promise<FinancialCaseAnswer> {
     this.assertPaymentMutation(user, origin);
     return this.paymentsService.requestEnterpriseVatInvoice(user.id, body);
   }
@@ -171,13 +171,13 @@ export class BillingController {
   @Get('account-closure')
   @Header('Cache-Control', 'private, no-store')
   // oxlint-disable-next-line typescript/no-restricted-types -- JSON absence is explicitly null in the shared wire contract.
-  public async getCurrentClosure(@User() user: AuthUser): Promise<WireAccountClosure | null> {
+  public async getCurrentClosure(@User() user: AuthUser): Promise<AccountClosureAnswer | null> {
     return (await this.closureService.current({ authUserId: user.id })) ?? null;
   }
 
   @Get('account-closure/:closureId')
   @Header('Cache-Control', 'private, no-store')
-  public async getClosure(@User() user: AuthUser, @Param() params: AccountClosureIdDto): Promise<WireAccountClosure> {
+  public async getClosure(@User() user: AuthUser, @Param() params: AccountClosureIdDto): Promise<AccountClosureAnswer> {
     return this.closureService.status({ authUserId: user.id, closureId: params.closureId });
   }
 
@@ -189,7 +189,7 @@ export class BillingController {
     @User() user: AuthUser,
     @Body() body: AccountClosureRequestDto,
     @Headers('origin') origin: string | undefined,
-  ): Promise<WireAccountClosure> {
+  ): Promise<AccountClosureAnswer> {
     this.assertPaymentMutation(user, origin);
     return this.closureService.prepare({ authUserId: user.id, requestId: body.requestId });
   }

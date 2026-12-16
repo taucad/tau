@@ -122,7 +122,8 @@ const exportFile = async (document: ReturnType<typeof open>, format: 'glb' | 'gl
   return result.files[0];
 };
 
-describe('wgslKernel meshed outputs', () => {
+// Meshing at 256 cells on a software adapter, with the first shader compile, takes seconds on a CI runner.
+describe('wgslKernel meshed outputs', { timeout: 60_000 }, () => {
   it('should offer the field first and the meshed model second', async () => {
     const outcome = await open(bracket).evaluation();
     expect(outcome.superseded).toBe(false);

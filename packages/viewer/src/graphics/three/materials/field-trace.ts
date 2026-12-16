@@ -358,8 +358,9 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
         continue;
       }
       // The closest approach, in pixels: where an unresolved ray with no sign change ahead is drawn. Only samples the
-      // march stood on count, so it lies in the space the march proved empty, never behind the surface.
-      if (!cut && !probed) {
+      // march stood on count, so it lies in the space the march proved empty, never behind the surface; a sample where
+      // the ray leaves a removed span counts too, so a ray that starts inside one never falls back to removed space.
+      if (!probed) {
         let ratio = abs(d) / max(0.5 * (cone.x + cone.y * t), 1.0e-30);
         if (ratio < close_ratio) {
           close_ratio = ratio;

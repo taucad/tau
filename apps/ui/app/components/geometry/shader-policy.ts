@@ -264,6 +264,7 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should draw a cylinder met within 0.01 to 2 pixels of its silhouette, and pass it within 2 pixels, at a cap of %s',
       'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should draw the ball of a field whose value understates its distance a hundredfold, at a cap of %s',
       'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should end the search of an unresolved ray where the next removed span starts, not find the solid inside it',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should place an unresolved ray that starts inside a removed span where it leaves the span, not inside it',
       'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should draw every random ray that meets %s, at every step cap and footprint',
       // The pick variant reports the point the scene drew for an unresolved ray (O7).
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should pick the point the scene drew for a ray that ran out of steps, and draw it as surface',

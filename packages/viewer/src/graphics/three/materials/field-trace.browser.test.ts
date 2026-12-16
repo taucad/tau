@@ -571,6 +571,26 @@ describe('tau_trace coverage: a ray that meets the surface is never background (
     expect(result!.placed).toBe(0);
     expect(result!.t).toBeLessThanOrEqual(150 + span[0]);
   });
+  it('should place an unresolved ray that starts inside a removed span where it leaves the span, not inside it', async () => {
+    // The ray starts inside the span x = -120 to -80, which hides the understated ball; its one step leaves the span
+    // at x = -80 and the search past it finds nothing. Its closest approach is that exit, never the removed start.
+    const ray = {
+      origin: [-110, 0, 0] as Vector,
+      direction: [1, 0, 0] as Vector,
+      cone: [0, footprints[0]![1]] as const,
+      section: [
+        [
+          [1, 0, 0, -120],
+          [-1, 0, 0, 80],
+        ],
+      ] as const,
+    };
+    const program = fieldProgram('return 0.01 * (length(p - vec3f(-90.0, 0.0, 0.0)) - 1.0);');
+    const [result] = await trace(program, [ray], 1);
+
+    expect(result!.kind).toBe(fieldTraceKind.unresolved);
+    expect(result!.t).toBeGreaterThanOrEqual(30 - 1e-3);
+  });
 });
 
 describe('tau_trace coverage property: kind is never a miss when the ray meets the solid (O5)', () => {

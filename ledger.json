@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-16T07:28:52.649Z",
+  "updatedAt": "2026-12-16T07:33:00.155Z",
   "ingested": [
     {
       "run": 46826591819,
@@ -20340,6 +20340,18 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 49741172081,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "c3db5327e98bf838fc791ac46571f26b72fd9068",
+      "at": "2026-12-16T07:32:48Z",
+      "conclusion": "cancelled",
+      "artifacts": 2,
+      "counted": 125,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -20774,16 +20786,16 @@
       }
     },
     "build123d:test": {
-      "executions": 1457,
-      "tests": 141825,
+      "executions": 1458,
+      "tests": 141923,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-16T07:03:50Z",
+      "lastSeen": "2026-12-16T07:32:48Z",
       "targets": {
         "test linux-x64": 752,
         "test linux-arm64": 442,
-        "test darwin-x64": 226
+        "test darwin-x64": 227
       }
     },
     "build123d:test:native-darwin": {
@@ -21398,14 +21410,14 @@
       }
     },
     "host:test:shell-conformance": {
-      "executions": 689,
-      "tests": 2067,
+      "executions": 690,
+      "tests": 2070,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-16T07:28:41Z",
+      "lastSeen": "2026-12-16T07:32:48Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 508,
+        "test:shell-conformance darwin-arm64": 509,
         "test:shell-conformance darwin-x64": 176
       }
     },
@@ -21955,14 +21967,14 @@
       }
     },
     "sandbox:test:shell-conformance": {
-      "executions": 860,
-      "tests": 22060,
+      "executions": 861,
+      "tests": 22077,
       "failures": 24,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-16T05:41:21Z",
+      "lastSeen": "2026-12-16T07:32:48Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 339,
+        "test:shell-conformance darwin-arm64": 340,
         "test:shell-conformance win32-x64": 346,
         "test:shell-conformance darwin-x64": 171
       }
@@ -22023,14 +22035,14 @@
       }
     },
     "shell-service:test:shell-conformance": {
-      "executions": 609,
-      "tests": 4263,
+      "executions": 610,
+      "tests": 4270,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-16T07:28:41Z",
+      "lastSeen": "2026-12-16T07:32:48Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 431,
+        "test:shell-conformance darwin-arm64": 432,
         "test:shell-conformance darwin-x64": 176
       }
     },
@@ -23760,18 +23772,18 @@
       "targetKey": "test",
       "file": "src/build123d.native.integration.test.ts",
       "firstSeen": "2026-12-15T03:40:56Z",
-      "lastSeen": "2026-12-16T07:03:50Z",
+      "lastSeen": "2026-12-16T07:32:48Z",
       "lastFailure": "2026-12-15T03:40:56Z",
-      "executions": 138,
+      "executions": 139,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 137,
+      "passStreak": 138,
       "variants": {
         "darwin-x64": {
-          "executions": 22,
+          "executions": 23,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-16T05:41:21Z",
+          "lastSeen": "2026-12-16T07:32:48Z",
           "stableBefore": 204
         },
         "linux-x64": {
@@ -23816,9 +23828,9 @@
         "darwin-arm64 16183354694342373661",
         "darwin-x64 2340822813240057096",
         "darwin-x64 17826791722535906064",
-        "darwin-x64 2826414684211154623",
         "linux-x64 6086046853357776641",
-        "linux-arm64 6086046853357776641"
+        "linux-arm64 6086046853357776641",
+        "darwin-x64 2826414684211154623"
       ],
       "failureShas": [
         "87edffd039bf6b6976f1b3a8d873f48e6e74ca59"

@@ -278,7 +278,10 @@ const transcodeImages = async (
         return { success: false, issues: [read.issue] };
       }
       program = read.program;
-      if (options.mode === 'batch' && options.views.some((view) => view.visiblePrimitives !== undefined)) {
+      const selectsPrimitives =
+        options.visiblePrimitives !== undefined ||
+        (options.mode === 'batch' && options.views.some((view) => view.visiblePrimitives !== undefined));
+      if (selectsPrimitives) {
         return {
           success: false,
           issues: [
@@ -312,8 +315,11 @@ const transcodeImages = async (
         time,
         route,
         views: jobViewSizes(options),
+        occlusion: (options.ao?.intensity ?? 1) > 0,
         world: callerWorldConvention(options.world),
       });
+      // The probe may have run past a cancellation: never start the picture after one.
+      services.signal.throwIfAborted();
       if ('issue' in outcome) {
         renderSpan.end({
           success: false,

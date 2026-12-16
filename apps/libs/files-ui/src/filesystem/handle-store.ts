@@ -172,10 +172,13 @@ const projectRootConfigurationPublishDebounce = 50;
 let publishTimer: ReturnType<typeof setTimeout> | undefined;
 
 function publishProjectRootConfigurationChange(): void {
+  // Opened when the write lands, not when the timer fires, so the notification goes out on the channel of the context
+  // that wrote.
+  const channel = getProjectRootConfigurationChannel();
   clearTimeout(publishTimer);
   publishTimer = setTimeout(() => {
     publishTimer = undefined;
-    getProjectRootConfigurationChannel()?.postMessage(undefined);
+    channel?.postMessage(undefined);
   }, projectRootConfigurationPublishDebounce);
 }
 

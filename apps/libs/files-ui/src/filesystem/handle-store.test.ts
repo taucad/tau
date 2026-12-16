@@ -399,7 +399,54 @@ const rawDeleteHandle = async (workspaceId: string): Promise<void> =>
       }),
   );
 
+/**
+ * A `BroadcastChannel` whose channels reach only the channels made in the same case.
+ *
+ * Every case imports a fresh store, and each store keeps its own channel and its own 50 ms publish timer. Node's
+ * channels reach every channel of the same name in the process, so a store a finished case left with a publish
+ * pending posted into the next case's listener whenever the timer outlived that case's drain wait (seed 708776921).
+ * The store opens its channel when the write lands, so a late timer still posts on its own case's bus. Delivery stays
+ * asynchronous and never reaches the posting channel, as in a browser.
+ *
+ * @returns A channel class bound to one case's bus.
+ */
+const isolatedBroadcastChannel = (): typeof BroadcastChannel => {
+  const open = new Set<IsolatedBroadcastChannel>();
+
+  class IsolatedBroadcastChannel extends EventTarget {
+    public readonly name: string;
+
+    public constructor(name: string) {
+      super();
+      this.name = name;
+      open.add(this);
+    }
+
+    public postMessage(message: unknown): void {
+      if (!open.has(this)) {
+        throw new DOMException('The channel is closed.', 'InvalidStateError');
+      }
+      for (const channel of open) {
+        if (channel !== this && channel.name === this.name) {
+          queueMicrotask(() => {
+            if (open.has(channel)) {
+              channel.dispatchEvent(new MessageEvent('message', { data: message }));
+            }
+          });
+        }
+      }
+    }
+
+    public close(): void {
+      open.delete(this);
+    }
+  }
+
+  return IsolatedBroadcastChannel as unknown as typeof BroadcastChannel;
+};
+
 beforeEach(() => {
+  vi.stubGlobal('BroadcastChannel', isolatedBroadcastChannel());
   // Fake-indexeddb structured-clones inserted values; the mock handles carry
   // methods, which a real structured clone rejects. Browsers serialize handles
   // natively, so identity pass-through is the faithful stand-in.
@@ -1752,7 +1799,7 @@ describe('project-root configuration broadcasts', () => {
   it('coalesces a burst of durable writes into one cross-tab notification', async () => {
     const { setProjectFileSystemConfig } = await loadStore();
     const channel = new BroadcastChannel(`${appMetaConfig.databasePrefix}project-root-configuration`);
-    // Let notifications still pending from earlier tests in this file drain.
+    // Let any notification this case's store already scheduled drain; earlier cases post on their own bus.
     await new Promise((resolve) => {
       setTimeout(resolve, 150);
     });

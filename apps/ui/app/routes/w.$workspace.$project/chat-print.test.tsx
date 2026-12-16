@@ -1316,6 +1316,35 @@ describe('Print pane external spool', () => {
     });
   });
 
+  it("keeps a chosen slot when a one-colour slice records another colour than the model's base colour", async () => {
+    const fixture = createFixture({ entries: [withExternalSpool(whitePetg)] });
+    const user = userEvent.setup();
+    renderPane(fixture.client);
+    /* A WGSL field's GLB: a white base colour, its material colour in the vertices the slicer reads. */
+    const whiteBase = new TextEncoder().encode(
+      JSON.stringify({
+        nodes: [{ mesh: 0 }],
+        meshes: [{ primitives: [{ material: 0 }] }],
+        materials: [{ pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1] } }],
+      }),
+    );
+    act(() => {
+      renderGeometry(whiteBase);
+    });
+
+    const material = await screen.findByRole('group', { name: 'Material' });
+    const selector = within(material).getByRole('combobox', { name: 'Material' });
+    await chooseOption(user, selector, 'Ext');
+    // oxlint-disable-next-line tau-lint/no-hardcoded-color -- the vertex colour a green field slices in
+    summarizeGcodeContainerMock.mockReturnValueOnce({ ...summarizeGcodeContainerMock(), filamentColors: ['#00FF00'] });
+    await user.click(prepareActions().getByRole('button', { name: 'Slice and preview' }));
+    await user.click(await reviewPrint());
+    await waitFor(() => {
+      expect(fixture.requestJob).toHaveBeenCalledOnce();
+    });
+    expect(fixture.requestJob.mock.calls.at(0)?.[0].configuration).toMatchObject({ amsMapping: [254] });
+  });
+
   it('cannot choose an empty or unset external holder', async () => {
     renderPane(createFixture({ entries: [withExternalSpool(emptySlot('external/spool'))] }).client);
     const material = await screen.findByRole('group', { name: 'Material' });

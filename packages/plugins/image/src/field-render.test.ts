@@ -284,7 +284,7 @@ describe('field pictures through NanoRaster', { timeout: 30_000 }, () => {
       ...sphere,
       code: sphere.code.replace(
         'fn m_field(p: vec3f) -> f32 { return length(p - m_centre) - m_radius; }',
-        "// fn sdf is NanoRaster's\n/* fn material */\nfn m_field(p: vec3f) -> f32 { let material = 1.0; return length(p - m_centre) - m_radius * material; }",
+        "// fn sdf is NanoRaster's\n/* fn material */\n/* outer /* inner */ fn sdf */\nfn m_field(p: vec3f) -> f32 { let material = 1.0; return length(p - m_centre) - m_radius * material; }",
       ),
     });
     expect(() => fieldToImplicitSurface(local)).not.toThrow();

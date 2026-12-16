@@ -1,12 +1,12 @@
-A WGSL model is a signed distance field: `fn field(p: vec3f) -> f32` returns millimetres to the surface, negative inside. Tau checks the module against the field contract and naga, then the viewer ray-marches it on the GPU.
+A WGSL model is a signed distance field: `fn field(p: vec3f) -> f32` returns millimetres to the surface, negative inside. Tau checks it against the field contract and naga; the viewer ray-marches it on the GPU.
 
-## Exports, pictures and limits
+## Exports, measuring and limits
 
 - `export_model` meshes the field on the GPU (256 cells along the box's longest side) into GLB, glTF, STL or 3MF; all but STL keep the `material` colours. Detail under a cell is lost: keep the box tight. Over 2.5 million triangles is `RESOURCE_LIMIT`.
-- `screenshot` and thumbnails draw the field; `test_model` reads the mesh.
-- The field draws only on WebGPU; it meshes on WebGPU or WebGL2, and with neither the mesh is `GPU_UNAVAILABLE`.
+- `screenshot` and thumbnails draw the field; `evaluate_model`, `test_model` (mass properties, watertight; exact features need STEP) and slicing read the mesh. Mixed colours print as the commonest one.
+- The field draws on WebGPU; meshing needs WebGPU or WebGL2, else `GPU_UNAVAILABLE`.
 
-For STEP or exact edges, offer Replicad or OpenSCAD. Write WGSL when asked for WGSL or WESL, or when the project already has a `.wgsl` or `.wesl` model.
+For STEP or exact edges, offer Replicad or OpenSCAD. Write WGSL when asked for WGSL or WESL, or the project has a `.wgsl` or `.wesl` model.
 
 ## The file
 
@@ -33,8 +33,8 @@ fn material(p: vec3f) -> Material {
 ```
 
 - Millimetres, Z up. The entry is `main.wgsl`; `.wesl` works the same.
-- `field` and the `const vec3f` literals `bounds_min` and `bounds_max` are required. The box holds the surface for every parameter value; outside it is cut off. Keep it tight.
-- Optional: `material(p) -> Material`, `gradient(p) -> vec4f` (xyz gradient, w = 1 when valid) and `const step_scale: f32` (above 0, at most 1) for a distance that overshoots.
+- `field` and the `const vec3f` literals `bounds_min` and `bounds_max` are required. The box holds the surface for every parameter value; outside it is cut off.
+- Optional: `material(p) -> Material`, `gradient(p) -> vec4f` (xyz gradient, w = 1 when valid) and `const step_scale: f32` (in (0, 1]) for a distance that overshoots.
 
 ## Parameters, textures and the clock
 
@@ -48,4 +48,4 @@ fn material(p: vec3f) -> Material {
 
 ## Not allowed and errors
 
-No entry-point attributes, `@group` or `@binding`, module-scope `var`, directives, `discard`, derivatives, `textureSample` without a level, or names starting `tau_`. `evaluate_model` reports `SHADER_INVALID` at the file, line and column, and `RESOURCE_LIMIT` over a limit.
+No entry-point attributes, `@group` or `@binding`, module-scope `var`, directives, `discard`, derivatives, `textureSample` without a level, or names starting `tau_`. `evaluate_model` reports `SHADER_INVALID` at the file, line and column.

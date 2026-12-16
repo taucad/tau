@@ -6,7 +6,7 @@ import { compiledWasmModuleSchema } from '#transport/_internal/compiled-wasm-mod
 import { capabilitiesManifestSchema } from '#types/runtime-capabilities.schemas.js';
 import { kernelIssueCodeValues } from '#types/kernel-issue-codes.js';
 import { assertRootedPath } from '@taucad/utils/path';
-import type { ContentDigest } from '@taucad/cache-core';
+import { contentDigestSchema } from '@taucad/cache-core';
 
 /** Shared issue envelope admitted by every runtime wire result. @internal */
 export const runtimeIssueSchema = z
@@ -17,12 +17,6 @@ export const runtimeIssueSchema = z
     details: z.unknown().optional(),
   })
   .catchall(z.unknown());
-
-/** Lowercase digest, including its algorithm prefix. @internal */
-export const runtimeContentDigestSchema = z.custom<ContentDigest>(
-  (value) => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value),
-  'Expected a lowercase SHA-256 digest',
-);
 
 const rootedFile = z
   .string()
@@ -39,7 +33,7 @@ const rootedFile = z
 export const runtimeSourceRevisionSchema = z
   .object({
     entry: rootedFile,
-    files: z.record(rootedFile, z.union([runtimeContentDigestSchema, z.literal('missing')])),
+    files: z.record(rootedFile, z.union([contentDigestSchema, z.literal('missing')])),
   })
   .loose();
 

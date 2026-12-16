@@ -15,6 +15,7 @@ import { invalidateSceneTransparency } from '#graphics/three/utils/scene-transpa
 import { holdGeometryPresentation } from '#graphics/three/utils/geometry-presentation-admission.js';
 import { useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect } from 'react';
 import { createCallbackLogic } from 'xstate';
+import { applyGltfVertexRoughnessMetallic } from '#graphics/three/materials/gltf-vertex-surface.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type {
@@ -299,6 +300,7 @@ function saveOriginalMaterials(scene: Group): Map<number, Material | Material[]>
         ? mesh.material.map((material) => material.clone())
         : mesh.material.clone();
       for (const material of getMaterials(mesh.material)) {
+        applyGltfVertexRoughnessMetallic(material, mesh.geometry);
         qualifyGltfSurfaceMaterial(material);
       }
     }
@@ -325,6 +327,7 @@ export function restoreOriginalMaterials(scene: Group, saved: Map<number, Materi
       const replacement = Array.isArray(original) ? original.map((material) => material.clone()) : original.clone();
       const restoredMats = Array.isArray(replacement) ? replacement : [replacement];
       for (const material of restoredMats) {
+        applyGltfVertexRoughnessMetallic(material, mesh.geometry);
         qualifyGltfSurfaceMaterial(material);
       }
       for (const [index, restoredMat] of restoredMats.entries()) {

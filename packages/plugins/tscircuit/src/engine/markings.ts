@@ -32,6 +32,7 @@
 import type { Document, Material, Node as GltfNode } from '@gltf-transform/core';
 
 import { lineAlphabet } from '#engine/alphabet.js';
+import { glyphSegments } from '#engine/stroke-font.js';
 
 type Element = { readonly type: string } & Record<string, unknown>;
 type Vec2 = readonly [number, number];
@@ -70,6 +71,10 @@ const unmarkedLibrary = /^(?:Connector|Button_Switch|TerminalBlock|Jumper)/u;
 const upwardCosine = 0.996;
 /** Millimetres: faces within this of the highest upward face are the top face. */
 const topTolerance = 0.01;
+/** Millimetres: marks a model prints or engraves on its top face stand this close to the face (above or below). */
+const markDepth = 0.1;
+/** Separate marks in another finish on a top face that make it printed text (a logo, a part number), not a dot. */
+const printedMarks = 3;
 /** The share of its spanned rectangle a top face must fill for text placed in the rectangle to lie on it. */
 const minFill = 0.85;
 /** Faces whose sides differ by more than this ratio are elongated, and text runs along the long side. */
@@ -119,6 +124,22 @@ const numberOf = (element: Element | undefined, key: string): number | undefined
 // Stroke font
 // =============================================================================
 
+/** The least and greatest of some numbers, by a loop: a dense model's vertices overflow a spread argument list. */
+const extent = (values: Iterable<number>): Vec2 => {
+  let [low, high] = [Infinity, -Infinity];
+  for (const value of values) {
+    low = Math.min(low, value);
+    high = Math.max(high, value);
+  }
+  return [low, high];
+};
+
+/** Whether the stroke font draws every character of a text (spaces aside), so no character is silently left out. */
+export const hasGlyphs = (text: string): boolean =>
+  [...text].every(
+    (char) => char === ' ' || lineAlphabet[char] !== undefined || lineAlphabet[char.toUpperCase()] !== undefined,
+  );
+
 const glyphMetrics = (() => {
   let width = 0;
   for (const segments of Object.values(lineAlphabet)) {
@@ -128,8 +149,8 @@ const glyphMetrics = (() => {
   }
   const capital = lineAlphabet['H'] ?? [];
   const ys = capital.flatMap((segment) => [segment.y1, segment.y2]);
-  const baseline = Math.min(...ys);
-  return { width, baseline, cap: Math.max(...ys) - baseline };
+  const [baseline, top] = extent(ys);
+  return { width, baseline, cap: top - baseline };
 })();
 
 /** A text block at cap height 1: its stroke segments about the block's centre, and its inked width and height. */
@@ -150,7 +171,7 @@ const layoutBlock = (lines: readonly string[]): TextBlock => {
     const baseline = ((lines.length - 1) / 2 - index) * linePitch - 0.5;
     let cursor = -width / 2;
     for (const char of line) {
-      for (const segment of lineAlphabet[char] ?? lineAlphabet[char.toUpperCase()] ?? []) {
+      for (const segment of glyphSegments(char)) {
         raw.push([
           [cursor + segment.x1 * scale, baseline + (segment.y1 - glyphMetrics.baseline) * scale],
           [cursor + segment.x2 * scale, baseline + (segment.y2 - glyphMetrics.baseline) * scale],
@@ -164,15 +185,16 @@ const layoutBlock = (lines: readonly string[]): TextBlock => {
   if (raw.length === 0) {
     return { lines, segments: [], width: 0, height: 0 };
   }
-  const [cx, cy] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  const [[minX, maxX], [minY, maxY]] = [extent(xs), extent(ys)];
+  const [cx, cy] = [(minX + maxX) / 2, (minY + maxY) / 2];
   return {
     lines,
     segments: raw.map(([a, b]) => [
       [a[0] - cx, a[1] - cy],
       [b[0] - cx, b[1] - cy],
     ]),
-    width: Math.max(...xs) - Math.min(...xs) + strokeRatio,
-    height: Math.max(...ys) - Math.min(...ys) + strokeRatio,
+    width: maxX - minX + strokeRatio,
+    height: maxY - minY + strokeRatio,
   };
 };
 
@@ -354,6 +376,8 @@ export type TopFace = {
   readonly area: number;
   readonly ink: Ink;
   readonly clear: Rect;
+  /** Whether the model prints its own text on the face: several separate marks in another finish. */
+  readonly printed: boolean;
 };
 
 /** The share of the face's other side a region in another finish must span to count as a band across it. */
@@ -365,7 +389,11 @@ const bandSpan = 0.75;
  */
 const clearOfBands = (
   rect: Rect,
-  top: ReadonlyArray<{ area: number; corners: ReadonlyArray<readonly [number, number, number]>; triangle: number }>,
+  top: ReadonlyArray<{
+    area: number;
+    corners: ReadonlyArray<readonly [number, number, number]>;
+    triangle: number;
+  }>,
   materials: ReadonlyArray<Material | undefined>,
 ): Rect => {
   const areas = new Map<Material | undefined, number>();
@@ -385,8 +413,9 @@ const clearOfBands = (
   let [minU, maxU, minV, maxV] = [-rect.halfU, rect.halfU, -rect.halfV, rect.halfV];
   /** The clear range along one axis: up to a band across the other, on one side of the centre. */
   const cut = (along: readonly number[], across: readonly number[], [half, halfAcross]: Vec2): [number, number] => {
-    const [low, high] = [Math.min(...along), Math.max(...along)];
-    if (Math.max(...across) - Math.min(...across) < bandSpan * 2 * halfAcross) {
+    const [low, high] = extent(along);
+    const [acrossLow, acrossHigh] = extent(across);
+    if (acrossHigh - acrossLow < bandSpan * 2 * halfAcross) {
       return [-half, half];
     }
     if (low > 0) {
@@ -421,6 +450,37 @@ const materialInk = (material: Material | undefined): Ink => {
 };
 
 /**
+ * How many separate marks some faces make: groups of faces joined by shared corners (to 1 µm), each a glyph, a logo
+ * piece or a dot.
+ * @param corners - Each face's corners.
+ * @returns The count of groups.
+ */
+const separateMarks = (corners: ReadonlyArray<ReadonlyArray<readonly [number, number, number]>>): number => {
+  const parent = corners.map((_, index) => index);
+  const find = (index: number): number => {
+    let root = index;
+    while (parent[root] !== root) {
+      root = parent[root]!;
+    }
+    parent[index] = root;
+    return root;
+  };
+  const byCorner = new Map<string, number>();
+  for (const [face, points] of corners.entries()) {
+    for (const [x, y] of points) {
+      const key = `${Math.round(x * 1e3)},${Math.round(y * 1e3)}`;
+      const other = byCorner.get(key);
+      if (other === undefined) {
+        byCorner.set(key, face);
+      } else {
+        parent[find(face)] = find(other);
+      }
+    }
+  }
+  return new Set(corners.map((_, index) => find(index))).size;
+};
+
+/**
  * The top face of a model in the board frame: its highest upward faces, when they cover at least
  * {@link flatTopShare} of the plan of the model's top quarter and fill the rectangle they span.
  *
@@ -435,7 +495,12 @@ export const topFaceOf = (mesh: ModelMesh, up: 1 | -1): TopFace | NoTopFace => {
     positions[index * 3 + 1]!,
     positions[index * 3 + 2]! * up,
   ];
-  const faces: Array<{ height: number; area: number; corners: Array<[number, number, number]>; triangle: number }> = [];
+  const faces: Array<{
+    height: number;
+    area: number;
+    corners: Array<[number, number, number]>;
+    triangle: number;
+  }> = [];
   let highest = -Infinity;
   for (let triangle = 0; triangle * 3 + 2 < triangles.length; triangle++) {
     const corners = [0, 1, 2].map((corner) => point(triangles[triangle * 3 + corner]!));
@@ -486,15 +551,30 @@ export const topFaceOf = (mesh: ModelMesh, up: 1 | -1): TopFace | NoTopFace => {
     return 'not-flat';
   }
   const inkArea = { light: 0, dark: 0 };
+  const byMaterial = new Map<Material | undefined, number>();
   for (const face of top) {
     inkArea[materialInk(materials[face.triangle])] += face.area;
+    byMaterial.set(materials[face.triangle], (byMaterial.get(materials[face.triangle]) ?? 0) + face.area);
   }
+  const main = [...byMaterial.entries()].toSorted((a, b) => b[1] - a[1])[0]?.[0];
+  // A model's own marks: faces in another finish on the face, printed on it or engraved a little into it.
+  const marks = faces.filter((face) => {
+    if (face.height < highest - markDepth || materials[face.triangle] === main) {
+      return false;
+    }
+    const [cx, cy] = [0, 1].map(
+      (axis) => (face.corners[0]![axis]! + face.corners[1]![axis]! + face.corners[2]![axis]!) / 3,
+    );
+    const offset: Vec2 = [cx! - rect.centre[0], cy! - rect.centre[1]];
+    return Math.abs(dot2(offset, rect.u)) <= rect.halfU && Math.abs(dot2(offset, rect.v)) <= rect.halfV;
+  });
   return {
     height: highest * up,
     rect,
     area,
     ink: inkArea.dark > inkArea.light ? 'dark' : 'light',
     clear: clearOfBands(rect, top, materials),
+    printed: separateMarks(marks.map((face) => face.corners)) >= printedMarks,
   };
 };
 
@@ -524,7 +604,13 @@ export type MarkingPlan = {
 };
 
 /** Why a part gets no marking. */
-export type MarkingSkip = 'not-marked-kind' | 'connector-or-switch' | 'no-model' | NoTopFace | 'nothing-fits';
+export type MarkingSkip =
+  | 'not-marked-kind'
+  | 'connector-or-switch'
+  | 'no-model'
+  | NoTopFace
+  | 'model-printed'
+  | 'nothing-fits';
 
 /** What the plan decided for one part, for reports and tests. */
 export type MarkingDecision =
@@ -567,7 +653,12 @@ const modelMarksPin1 = (cad: Element | undefined): boolean => {
 };
 
 type Fitted = { block: TextBlock; capHeight: number; offset: Vec2 };
-type FitSpace = { width: number; height: number; cap: number; dot?: { reserve: number; side: Vec2 } };
+type FitSpace = {
+  width: number;
+  height: number;
+  cap: number;
+  dot?: { reserve: number; side: Vec2 };
+};
 
 /**
  * The best setting of a text in a face at a least cap height: the largest cap height over placements that keep the
@@ -590,7 +681,11 @@ const fitSettings = (
     if (block.width === 0) {
       continue;
     }
-    const placements: Array<{ limit: number; offset: (size: number) => Vec2; clear: (size: number) => boolean }> = [
+    const placements: Array<{
+      limit: number;
+      offset: (size: number) => Vec2;
+      clear: (size: number) => boolean;
+    }> = [
       {
         limit: Math.min(width / block.width, height / block.height),
         offset: () => [0, 0],
@@ -641,14 +736,14 @@ const fitText = (text: string, space: FitSpace): Fitted | undefined =>
 
 /**
  * The marking text of a face: the whole part number when it fits, else its longest shortened form that fits
- * ({@link partNumberPrefixes}), else none.
+ * ({@link partNumberPrefixes}), else none. A text with a character the stroke font cannot draw is never marked.
  *
  * @param text - The manufacturer's part number to mark.
  * @param space - The face less its margin, the largest cap height and the dot's reserve.
  * @returns The setting of the longest text that fits, or `undefined`.
  */
 const fitPartNumber = (text: string, space: FitSpace): Fitted | undefined => {
-  for (const candidate of [text, ...partNumberPrefixes(text)]) {
+  for (const candidate of [text, ...partNumberPrefixes(text)].filter((candidate) => hasGlyphs(candidate))) {
     const fitted = fitText(candidate, space);
     if (fitted) {
       return fitted;
@@ -715,6 +810,11 @@ export const planPartMarkings = (
     const face = topFaceOf(modelMeshOf(node), up);
     if (typeof face === 'string') {
       decide(face);
+      continue;
+    }
+    // A model that prints its own part number (as EasyEDA models do) needs no second one over it.
+    if (face.printed) {
+      decide('model-printed');
       continue;
     }
     const pcbId = stringOf(pcb, 'pcb_component_id');
@@ -868,7 +968,9 @@ const planFace = (
 // Geometry
 // =============================================================================
 
-const capSegments = 6;
+const capSegments = 8;
+/** Walls meeting at less than about 40 degrees shade as one smooth surface. */
+const smoothWallCosine = Math.cos((40 * Math.PI) / 180);
 const dotSegments = 24;
 
 /** A convex outline (counter-clockwise in the board plane) of a round-capped stroke. */
@@ -931,18 +1033,52 @@ const slabsOn = (base: number, up: 1 | -1): Slabs => {
     for (let index = 1; index + 1 < outline.length; index++) {
       triangle([capStart, capStart + index, capStart + index + 1], [0, up, 0]);
     }
-    for (const [index, a] of outline.entries()) {
+    // Outward in the board plane (the outline is counter-clockwise), then into the scene frame; none for a
+    // zero-length edge.
+    const outward = outline.map((a, index): [number, number, number] | undefined => {
       const b = outline[(index + 1) % outline.length]!;
       const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (length < 1e-9) {
+      return length < 1e-9 ? undefined : [-(b[1] - a[1]) / length, 0, -(b[0] - a[0]) / length];
+    });
+    const edgeBefore = (index: number) => {
+      for (let step = 1; step < outline.length; step++) {
+        const normal = outward[(index - step + outline.length) % outline.length];
+        if (normal) {
+          return normal;
+        }
+      }
+      return undefined;
+    };
+    // A wall corner where the outline turns gently (round caps) shares the mean of its two walls' normals, so the
+    // curve shades smoothly; at a sharper turn each wall keeps its own.
+    const cornerNormal = (
+      own: readonly [number, number, number],
+      other: readonly [number, number, number] | undefined,
+    ): [number, number, number] => {
+      if (!other || own[0] * other[0] + own[2] * other[2] < smoothWallCosine) {
+        return [...own];
+      }
+      const [x, z] = [own[0] + other[0], own[2] + other[2]];
+      const length = Math.hypot(x, z);
+      return [x / length, 0, z / length];
+    };
+    for (const [index, a] of outline.entries()) {
+      const normal = outward[index];
+      if (!normal) {
         continue;
       }
-      // Outward in the board plane (the outline is counter-clockwise), then into the scene frame.
-      const normal: [number, number, number] = [-(b[1] - a[1]) / length, 0, -(b[0] - a[0]) / length];
+      const b = outline[(index + 1) % outline.length]!;
+      const atA = cornerNormal(normal, edgeBefore(index));
+      const atB = cornerNormal(normal, edgeBefore(index + 2));
       const start = positions.length / 3;
-      for (const corner of [scene(a, base), scene(b, base), scene(b, top), scene(a, top)]) {
+      for (const [corner, cornerNormalAt] of [
+        [scene(a, base), atA],
+        [scene(b, base), atB],
+        [scene(b, top), atB],
+        [scene(a, top), atA],
+      ] as const) {
         positions.push(...corner);
-        normals.push(...normal);
+        normals.push(...cornerNormalAt);
       }
       triangle([start, start + 1, start + 2], normal);
       triangle([start, start + 2, start + 3], normal);
@@ -967,7 +1103,11 @@ export const addPartMarkings = (
     input,
     nodes,
     authored,
-  }: { readonly input: readonly Element[]; readonly nodes: readonly GltfNode[]; readonly authored: readonly Element[] },
+  }: {
+    readonly input: readonly Element[];
+    readonly nodes: readonly GltfNode[];
+    readonly authored: readonly Element[];
+  },
 ): MarkingDecision[] => {
   const decisions = planPartMarkings(input, nodes, authored);
   const materials = new Map<Ink, Material>();

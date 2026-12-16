@@ -9,7 +9,7 @@ import {
   workbenchLanesSchema,
   workbenchTabSchema,
 } from '@taucad/workbench';
-import { fileDigestSchema, refusalReasons } from '#schemas/tools/arrange-workbench.tool.schema.js';
+import { recordRevisionSchema, refusalReasons } from '#schemas/tools/arrange-workbench.tool.schema.js';
 import { messageStatuses, snapshotKernelUnavailableReason } from '#constants/message.constants.js';
 import { binaryFileContentMetadataSchema, textFileContentMetadataSchema } from '#schemas/file-metadata.schema.js';
 import { cadReferencesSchema } from '#references/cad-reference.schema.js';
@@ -125,7 +125,7 @@ export const snapshotSchema = z.object({
   openFiles: z.array(fileReferenceSchema).optional(),
   workbench: z
     .strictObject({
-      layoutDigest: fileDigestSchema,
+      layoutDigest: recordRevisionSchema,
       lanes: workbenchLanesSchema,
       // The page and the server can be different builds: a pane one of them does not know is dropped, not refused.
       visible: knownPanesOnly(z.array(workbenchTabSchema).max(32)),

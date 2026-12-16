@@ -84,6 +84,12 @@ export type FieldSectionCap = Readonly<{
   inside: Node<'bool'>;
   /** The field's value there: negative inside, zero on the surface. */
   distance: Node<'float'>;
+  /**
+   * The field's linear colour there: `material(p).color` (blueprint section 10.2: the module's material always wins),
+   * or Tau's default surface colour (0.6 grey) for a module with no `material` entry. A slot or clock write reaches it
+   * as it reaches the surface: no shader or pipeline.
+   */
+  color: Node<'vec3'>;
 }>;
 
 /**
@@ -148,6 +154,50 @@ const nodeType: Readonly<Record<FieldUniformType, string>> = {
   vec2f: 'vec2',
   vec3f: 'vec3',
   vec4f: 'vec4',
+};
+
+/** Tau's surface colour for a module with no `material` entry, linear; the trace's default shades the same. */
+const fieldDefaultColor = 0.6;
+
+/**
+ * `tau_probe_color`: assigns the slots and the clock as `tau_probe` does and returns `material(p).color`, for the
+ * section cap's per-pixel tint (one material evaluation per cap pixel, no march). Its parameters carry the trace's
+ * names, so the presenter binds the same slot, clock and texture nodes to it.
+ */
+const createColorProbeSource = (
+  program: FieldProgram,
+  source: Readonly<{
+    slotParameters: readonly string[];
+    textureParameters: ReadonlyArray<Readonly<{ texture: string; sampler: string }>>;
+  }>,
+  materialEntry: string,
+): string => {
+  const slots = program.uniforms.members;
+  const textures = program.textures ?? [];
+  const parameters = [
+    'p: vec3f',
+    ...(program.time ? ['clock: f32'] : []),
+    ...slots.map((slot, index) => `${source.slotParameters[index]!}: ${slot.type === 'bool' ? 'u32' : slot.type}`),
+    ...source.textureParameters.flatMap(({ texture: textureName, sampler: samplerName }, index) => [
+      `${textureName}: texture_${textures[index]!.dimension}<f32>`,
+      `${samplerName}: sampler`,
+    ]),
+  ];
+  const assignments = [
+    ...slots.map((slot, index) =>
+      slot.type === 'bool'
+        ? `${slot.name} = ${source.slotParameters[index]!} != 0u;`
+        : `${slot.name} = ${source.slotParameters[index]!};`,
+    ),
+    ...(program.time ? [`${program.time.name} = clock;`] : []),
+  ];
+  const textureArguments = source.textureParameters
+    .map(({ texture: textureName, sampler: samplerName }) => `, ${textureName}, ${samplerName}`)
+    .join('');
+  return `fn tau_probe_color(${parameters.join(', ')}) -> vec3f {
+  ${assignments.join('\n  ')}
+  return ${materialEntry}(p${textureArguments}).color;
+}`;
 };
 
 const wrapping = { repeat: RepeatWrapping, mirror: MirroredRepeatWrapping, clamp: ClampToEdgeWrapping } as const;
@@ -559,15 +609,28 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   };
   // Three types a `wgslFn` call as an untyped function-call node, with no parameter for its WGSL return type; `tau_probe`
   // returns `f32`, so the call is read as a float node, as the trace's calls above are.
+  const capPoint = worldToModule.mul(vec4(positionWorld, 1)).xyz.toVar('tauCapPoint');
   const capDistance = (
     probe({
-      p: worldToModule.mul(vec4(positionWorld, 1)).xyz,
+      p: capPoint,
       ...(program.time ? { clock: time } : {}),
       ...slotArguments,
       ...textureArguments,
     }) as unknown as Node<'float'>
   ).toVar('tauCapDistance');
-  const sectionCap: FieldSectionCap = { inside: capDistance.lessThan(0), distance: capDistance };
+  const materialEntry = program.module.entries.material;
+  const capColor =
+    materialEntry === undefined
+      ? vec3(fieldDefaultColor, fieldDefaultColor, fieldDefaultColor)
+      : (
+          wgslFn(createColorProbeSource(program, source, materialEntry), [glueNode])({
+            p: capPoint,
+            ...(program.time ? { clock: time } : {}),
+            ...slotArguments,
+            ...textureArguments,
+          }) as unknown as Node<'vec3'>
+        ).toVar('tauCapColor');
+  const sectionCap: FieldSectionCap = { inside: capDistance.lessThan(0), distance: capDistance, color: capColor };
 
   /** Counts uniform writes that change what the box shows, for passes that cache what they drew. */
   let revision = 0;

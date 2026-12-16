@@ -1,7 +1,17 @@
 [
   {
     "name": "field contract: envelope, check, hashes, preview plan and glue",
-    "path": "dist/**/*.mjs",
+    "path": ["dist/**/*.mjs", "!dist/mesh/**", "!dist/gpu/**"],
     "limit": "12 kB"
+  },
+  {
+    "name": "field mesher (`./mesh`): grid rule, manifold dual contouring, crease normals and material bake \u2014 a new entry, measured 5.06 kB brotli on 2026-12-16",
+    "path": "dist/mesh/*.mjs",
+    "limit": "5.5 kB"
+  },
+  {
+    "name": "field mesher GPU half (`./gpu`): sampler passes, device hold and mesher glue \u2014 a new entry, measured 3.39 kB brotli on 2026-12-16",
+    "path": "dist/gpu/*.mjs",
+    "limit": "3.6 kB"
   }
 ]

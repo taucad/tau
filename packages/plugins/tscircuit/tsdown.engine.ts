@@ -86,7 +86,15 @@ const writeLicenses = (roots: ReadonlySet<string>): void => {
     const upstreamPath = new URL(`licenses/${manifest.name.replace('@', '').replace('/', '__')}.txt`, import.meta.url);
     const fallback = upstream === undefined ? undefined : readText(upstreamPath.pathname);
     const text = licensePath === undefined ? fallback : readText(licensePath);
-    return [{ name: manifest.name, version: manifest.version, license: manifest.license, text, upstream }];
+    return [
+      {
+        name: manifest.name,
+        version: manifest.version,
+        license: manifest.license,
+        text,
+        upstream,
+      },
+    ];
   });
   const unique = [...new Map(entries.map((entry) => [`${entry.name}@${entry.version}`, entry])).values()].sort(
     (a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version, undefined, { numeric: true }),
@@ -186,6 +194,7 @@ export default defineConfig({
     react: 'src/engine/react.ts',
     'jsx-runtime': 'src/engine/jsx-runtime.ts',
     alphabet: 'src/engine/alphabet.ts',
+    'stroke-font': 'src/engine/stroke-font.ts',
     'kicad-catalog': 'src/engine/kicad-catalog.ts',
     footprinter: 'src/engine/footprinter.ts',
     'pack-resolver': 'src/engine/pack-resolver.ts',
@@ -193,6 +202,7 @@ export default defineConfig({
     'kicad-footprint': 'src/engine/kicad-footprint.ts',
     alignment: 'src/engine/alignment.ts',
     markings: 'src/engine/markings.ts',
+    'board-relief': 'src/engine/board-relief.ts',
   },
   outDir: 'dist/engine',
   format: 'esm',

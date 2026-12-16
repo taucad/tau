@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { CacheCorruptionError, actionDigest, contentDigest, digestContent } from '@taucad/cache-core';
+import {
+  CacheCorruptionError,
+  actionDigest,
+  actionDigestSchema,
+  contentDigest,
+  contentDigestSchema,
+  digestContent,
+} from '@taucad/cache-core';
 import type {
   ActionDigest,
   ActionStore,
@@ -25,9 +32,6 @@ const utf8 = new TextEncoder();
 const strictUtf8 = new TextDecoder('utf-8', { fatal: true });
 const mutationTails = new WeakMap<KernelFileSystem, Promise<void>>();
 
-const validDigest = /^sha256:[0-9a-f]{64}$/u;
-const actionDigestSchema = z.custom<ActionDigest>((value) => typeof value === 'string' && validDigest.test(value));
-const contentDigestSchema = z.custom<ContentDigest>((value) => typeof value === 'string' && validDigest.test(value));
 const actionRecordSchema: z.ZodType<ComputeActionRecord> = z
   .object({
     schemaVersion: z.literal(1),

@@ -102,8 +102,14 @@ describe('reportKernelOverride', () => {
     reportKernelOverride({ resolved: 'openscad', manual: 'replicad', turnsSince: 2, consent: 'granted' }, report);
     reportKernelOverride({ resolved: undefined, manual: 'build123d', turnsSince: 0, consent: 'granted' }, report);
     expect(entries().map((entry) => entry.detail)).toEqual([
-      { hostProfile: 'web', resolved: 'openscad', manual: 'replicad', turnsSince: 2, rubricVersion: 1 },
-      { hostProfile: 'web', manual: 'build123d', turnsSince: 0, rubricVersion: 1 },
+      {
+        hostProfile: 'web',
+        resolved: 'openscad',
+        manual: 'replicad',
+        turnsSince: 2,
+        rubricVersion: kernelRoutingRubricVersion,
+      },
+      { hostProfile: 'web', manual: 'build123d', turnsSince: 0, rubricVersion: kernelRoutingRubricVersion },
     ]);
   });
 

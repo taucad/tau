@@ -47,6 +47,9 @@ const parameterDeclaration = {
   },
 };
 
+/** A fresh, empty warm-candidate list for each context. */
+const noWarmCandidates = (): ActionDigest[] => [];
+
 const createContextData = () => ({
   mirror: { sync: vi.fn().mockResolvedValue(['main.py']), cleanup: vi.fn().mockResolvedValue(undefined) },
   session: {
@@ -74,7 +77,7 @@ const createContextData = () => ({
     clear: vi.fn(),
   },
   observedDependencies: [] as string[],
-  warmCandidates: [] as ActionDigest[],
+  warmCandidates: noWarmCandidates(),
   computeProducer: {
     id: '@taucad/build123d',
     version: 'test',

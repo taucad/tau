@@ -130,6 +130,7 @@ describe('kernel configuration identity', () => {
       opencascadejs: 'npm',
       smlib: 'npm',
       tscircuit: 'npm',
+      wgsl: 'none',
     });
     for (const { language, ecosystem } of kernelConfigurations) {
       expect(ecosystem === 'npm').toBe(['javascript', 'jsx', 'typescript', 'tsx'].includes(language));

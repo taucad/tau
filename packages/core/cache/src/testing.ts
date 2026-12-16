@@ -1,7 +1,7 @@
 import { actionDigest, contentDigest, digestContent } from '#digest.js';
 import { ownEncodedContent } from '#encoded-content.js';
 import type { ActionStore, ComputeActionRecord, ContentStore } from '#store.js';
-import type { CacheCodec, ContentDigest } from '#types.js';
+import type { CacheCodec } from '#types.js';
 
 const assert = (condition: boolean, message: string): void => {
   if (!condition) {
@@ -163,7 +163,8 @@ export const runActionStoreConformance = async (input: ActionStoreConformanceInp
   assert(firstRead.record.output.mediaType === 'application/octet-stream', 'writes must be copied');
   assert(firstRead.record.requiredContent?.[0] === leaf, 'writes must preserve required content');
   if (firstRead.record.requiredContent !== undefined) {
-    (firstRead.record.requiredContent as ContentDigest[])[0] = output;
+    // A caller that ignores `readonly` and writes into the array it was given.
+    Reflect.set(firstRead.record.requiredContent, 0, output);
   }
   (firstRead.record.output as { mediaType: string }).mediaType = 'mutated-again';
   const secondRead = await store.read({ digest: key });

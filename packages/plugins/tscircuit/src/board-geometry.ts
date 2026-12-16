@@ -2,22 +2,24 @@
  * Presentation board geometry.
  *
  * Builds the printed circuit board as a stack of real layers from circuit JSON, in place of
- * `circuit-json-to-gltf`'s single textured slab: an FR-4 core, copper, solder mask (lighter where
- * it covers copper), exposed pad finish, silkscreen and plated barrels, each with its own PBR
- * material. Every layer is polygon geometry, so it stays sharp at any zoom and no raster texture is
- * needed. Polygons are built with Manifold's `CrossSection` booleans and extruded to thin solids.
+ * `circuit-json-to-gltf`'s single textured slab: an FR-4 core, a solder mask that conforms over the
+ * copper (raised by the copper's thickness, bevelled at its edges and toned by the mask's translucency), exposed pad
+ * finish, silkscreen and plated barrels, each with its own PBR material. Every layer is polygon geometry, so it stays
+ * sharp at any zoom and no raster texture is needed. Polygons are built with Manifold's `CrossSection` booleans and
+ * extruded to thin solids; the bevelled mask is a height field from the lazily loaded engine
+ * (`engine/board-relief.ts`).
  *
  * Coordinates match the converter's scene: Y-up millimetres with scene X = -pcb.x and scene Z = pcb.y,
  * so the converter's component bodies sit on this board unchanged.
  */
 
 import type { Document, Extension, Material, Node } from '@gltf-transform/core';
-import { lineAlphabet } from '#engine/alphabet.js';
+import { alignmentOf, layoutStrokeText } from '#engine/stroke-font.js';
 import type { CrossSection, ManifoldToplevel, Vec2 } from '@tscircuit/manifold-2d';
 import { allExtensions } from '@taucad/geometry-core';
 
 import type { Rgb } from '#board-colors.js';
-import { boardColorsOf, lighten } from '#board-colors.js';
+import { boardColorsOf } from '#board-colors.js';
 
 // =============================================================================
 // Style
@@ -36,6 +38,18 @@ const finishColors: Record<BoardFinish, { color: Rgb; roughness: number }> = {
   enig: { color: [0.98, 0.78, 0.42], roughness: 0.24 },
   hasl: { color: [0.86, 0.87, 0.88], roughness: 0.3 },
   bare: { color: [0.85, 0.47, 0.32], roughness: 0.3 },
+};
+
+/**
+ * Natural (unpigmented) FR-4: woven E-glass in an epoxy resin, which a routed edge shows as a pale cream to
+ * yellow-green (NEMA LI 1 grade FR-4 is sold as "natural" in that tone; the board appearance audit's fabricator
+ * photos show the same). Not a spectrophotometer measurement: the value sits in that tone at about 57° hue, kept
+ * clearly off the ENIG finish's 39° so a board edge never reads as gold plating. Matte, as a routed glass-epoxy
+ * edge is.
+ */
+const coreStyle: { color: Rgb; roughness: number } = {
+  color: [0.77, 0.76, 0.58],
+  roughness: 0.85,
 };
 
 /** Converts sRGB (0–1) to linear, as glTF base colours are linear. */
@@ -58,6 +72,13 @@ const maskExpansion = 0.05;
 const holeMaskExpansion = 0.1;
 const barrelWall = 0.025;
 const circleSegments = 32;
+/**
+ * Round ends of a text stroke. Text strokes are under 0.1 mm wide, where a 12-gon is within 2 µm of the circle, and
+ * a refined glyph has many of them.
+ */
+const textCircleSegments = 12;
+/** Faces of a slab meeting at less than this angle shade as one smooth surface (a round pad's or stroke's wall). */
+const creaseCosine = Math.cos((40 * Math.PI) / 180);
 
 // =============================================================================
 // Circuit JSON access
@@ -95,14 +116,20 @@ const layersOf = (element: Element): Side[] => {
 // 2D primitives
 // =============================================================================
 
+/** A stroke's width and the side count of its round ends. */
+type StrokeEnds = { readonly width: number; readonly segments: number };
+
 type Shapes = {
   readonly m: ManifoldToplevel;
   circle: (x: number, y: number, radius: number) => CrossSection;
   // oxlint-disable-next-line eslint/max-params -- a rectangle's centre, size, rotation and corner radius, as Manifold takes them.
   rect: (x: number, y: number, width: number, height: number, rotation?: number, radius?: number) => CrossSection;
   polygon: (points: Point[]) => CrossSection | undefined;
-  /** Append the outline of a round-capped stroke to `contours`, one capsule per segment, built in JavaScript. */
-  strokeContours: (contours: Vec2[][], points: Point[], width: number) => void;
+  /**
+   * Append the outline of a round-capped stroke to `contours`, one capsule per segment, built in JavaScript: `stroke`
+   * is its width, with ends of {@link circleSegments} sides, or its width and side count.
+   */
+  strokeContours: (contours: Vec2[][], points: Point[], stroke: number | StrokeEnds) => void;
   /** One cross-section filling the union of `contours`, or `undefined` when there are none. */
   fill: (contours: Vec2[][]) => CrossSection | undefined;
   union: (parts: CrossSection[]) => CrossSection;
@@ -192,28 +219,36 @@ const createShapes = (m: ManifoldToplevel): Shapes => {
   // `CrossSection.circle` vertices for a unit radius, read once per build so a stroke's capsules
   // use the same points as the circles they replace.
   let unitCircle: Vec2[] | undefined;
-  const circleContour = (x: number, y: number, radius: number): Vec2[] => {
+  const circleContour = ({ x, y }: Point, radius: number, segments = circleSegments): Vec2[] => {
     if (!unitCircle) {
       const unit = m.CrossSection.circle(1, circleSegments);
       unitCircle = unit.toPolygons()[0] ?? [];
       unit.delete();
     }
     const r = Math.max(radius, 1e-4);
-    return unitCircle.map(([px, py]): Vec2 => [r * px + x, r * py + y]);
+    const points =
+      segments === circleSegments
+        ? unitCircle
+        : Array.from({ length: segments }, (_, step): Vec2 => {
+            const theta = (step * 2 * Math.PI) / segments;
+            return [Math.cos(theta), Math.sin(theta)];
+          });
+    return points.map(([px, py]): Vec2 => [r * px + x, r * py + y]);
   };
-  const strokeContours = (contours: Vec2[][], points: Point[], width: number): void => {
+  const strokeContours = (contours: Vec2[][], points: Point[], stroke: number | StrokeEnds): void => {
+    const { width, segments } = typeof stroke === 'number' ? { width: stroke, segments: circleSegments } : stroke;
     if (points.length === 0 || width <= 0) {
       return;
     }
     const radius = width / 2;
     if (points.length === 1) {
-      contours.push(circleContour(points[0]!.x, points[0]!.y, radius));
+      contours.push(circleContour(points[0]!, radius, segments));
       return;
     }
     for (let index = 1; index < points.length; index++) {
       const a = points[index - 1]!;
       const b = points[index]!;
-      contours.push(convexHull([...circleContour(a.x, a.y, radius), ...circleContour(b.x, b.y, radius)]));
+      contours.push(convexHull([...circleContour(a, radius, segments), ...circleContour(b, radius, segments)]));
     }
   };
   // Overlapping counter-clockwise contours under the positive fill rule are their union.
@@ -227,13 +262,21 @@ const createShapes = (m: ManifoldToplevel): Shapes => {
 // Board features to 2D regions
 // =============================================================================
 
-type SideRegions = { copper: CrossSection[]; openings: CrossSection[]; silkscreen: CrossSection[] };
+type SideRegions = {
+  copper: CrossSection[];
+  openings: CrossSection[];
+  silkscreen: CrossSection[];
+  /** Drills of tented vias, which the mask caps. */
+  tents: CrossSection[];
+};
 
 type BoardRegions = {
   outline: CrossSection;
   thickness: number;
   maskColor: Rgb;
   bottomMaskColor: Rgb;
+  maskOverCopperColor: Rgb;
+  bottomMaskOverCopperColor: Rgb;
   silkColor: Rgb;
   bottomSilkColor: Rgb;
   drills: CrossSection[];
@@ -295,18 +338,30 @@ const platedHoleShapes = (
   };
   switch (hole['shape']) {
     case 'circle': {
-      return { pad: shapes.circle(x, y, numberOf(hole, 'outer_diameter') / 2 + grow), drill: drillOf() };
+      return {
+        pad: shapes.circle(x, y, numberOf(hole, 'outer_diameter') / 2 + grow),
+        drill: drillOf(),
+      };
     }
     case 'oval':
     case 'pill': {
       const width = numberOf(hole, 'outer_width') + 2 * grow;
       const height = numberOf(hole, 'outer_height') + 2 * grow;
-      return { pad: shapes.rect(x, y, width, height, rotation, Math.min(width, height) / 2), drill: drillOf() };
+      return {
+        pad: shapes.rect(x, y, width, height, rotation, Math.min(width, height) / 2),
+        drill: drillOf(),
+      };
     }
     case 'hole_with_polygon_pad': {
-      const outline = pointsOf(hole['pad_outline']).map((point) => ({ x: x + point.x, y: y + point.y }));
+      const outline = pointsOf(hole['pad_outline']).map((point) => ({
+        x: x + point.x,
+        y: y + point.y,
+      }));
       const pad = shapes.polygon(outline);
-      return { pad: pad && grow > 0 ? consume(() => pad.offset(grow, 'Round'), pad) : pad, drill: drillOf() };
+      return {
+        pad: pad && grow > 0 ? consume(() => pad.offset(grow, 'Round'), pad) : pad,
+        drill: drillOf(),
+      };
     }
     default: {
       const width = numberOf(hole, 'rect_pad_width', numberOf(hole, 'outer_diameter')) + 2 * grow;
@@ -332,96 +387,40 @@ const npthShape = (shapes: Shapes, hole: Element, grow: number): CrossSection | 
   return width > 0 ? shapes.rect(x, y, width, height, numberOf(hole, 'ccw_rotation'), radius) : undefined;
 };
 
-/** The stroke-font text that circuit-to-svg draws for knockout silkscreen, in pcb coordinates (Y up). */
-const alphabetBounds = (() => {
-  let maxX = 0;
-  let minY = Number.POSITIVE_INFINITY;
-  let maxY = Number.NEGATIVE_INFINITY;
-  for (const segments of Object.values(lineAlphabet)) {
-    for (const segment of segments) {
-      maxX = Math.max(maxX, segment.x1, segment.x2);
-      minY = Math.min(minY, segment.y1, segment.y2);
-      maxY = Math.max(maxY, segment.y1, segment.y2);
-    }
-  }
-  return { width: maxX, height: maxY - minY };
-})();
-
 /**
- * Glyph height per unit of `font_size`: the cap height of the Arial text circuit-to-svg's PCB view draws at that font
- * size, so the 3D board's labels are the size the PCB view shows.
+ * Silkscreen text as stroke segments in pcb coordinates (Y up): the font and layout tscircuit's Gerber exporter plots
+ * ({@link layoutStrokeText}), so the 3D board's labels are the size and weight that would be printed.
  */
-const silkscreenGlyphHeight = 0.72;
-
-/**
- * Stroke width per unit of glyph height. Fabricated silkscreen uses a line about 1/6 to 1/8 of the text height
- * (KiCad's default is 1.0 mm text with a 0.15 mm line); a fixed minimum width would fill small labels' counters.
- */
-const silkscreenStrokeRatio = 1 / 7;
-
 const textSegments = (element: Element): { segments: Array<[Point, Point]>; strokeWidth: number } => {
   const text = typeof element['text'] === 'string' ? element['text'] : '';
-  const fontSize = numberOf(element, 'font_size', 1);
-  const glyphHeight = fontSize * silkscreenGlyphHeight;
-  const scale = glyphHeight / alphabetBounds.height;
-  const spacing = alphabetBounds.width * 0.2;
-  const advance = (alphabetBounds.width + spacing) * scale;
-  const space = advance * 0.6;
-  const lineHeight = scale * alphabetBounds.height * 1.1;
-  const lines = text.split('\n');
-  const raw: Array<[Point, Point]> = [];
-  for (const [lineIndex, line] of lines.entries()) {
-    let width = 0;
-    for (const char of line) {
-      width += char === ' ' ? space : advance;
-    }
-    width = width > 0 ? width - spacing * scale : 0;
-    let cursor = -width / 2;
-    const baseline = ((lines.length - 1) / 2 - lineIndex) * lineHeight - (scale * alphabetBounds.height) / 2;
-    for (const char of line) {
-      if (char === ' ') {
-        cursor += space;
-        continue;
-      }
-      for (const segment of lineAlphabet[char] ?? lineAlphabet[char.toUpperCase()] ?? []) {
-        raw.push([
-          { x: cursor + segment.x1 * scale, y: baseline + segment.y1 * scale },
-          { x: cursor + segment.x2 * scale, y: baseline + segment.y2 * scale },
-        ]);
-      }
-      cursor += advance;
-    }
-  }
-  if (raw.length === 0) {
+  const { segments, strokeWidth } = layoutStrokeText(text, numberOf(element, 'font_size', 1), alignmentOf(element));
+  if (segments.length === 0) {
     return { segments: [], strokeWidth: 0 };
   }
-  let minX = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let minY = Number.POSITIVE_INFINITY;
-  let maxY = Number.NEGATIVE_INFINITY;
-  for (const [a, b] of raw) {
-    minX = Math.min(minX, a.x, b.x);
-    maxX = Math.max(maxX, a.x, b.x);
-    minY = Math.min(minY, a.y, b.y);
-    maxY = Math.max(maxY, a.y, b.y);
-  }
-  const alignment = typeof element['anchor_alignment'] === 'string' ? element['anchor_alignment'] : 'center';
-  const anchorX = alignment.endsWith('left') ? minX : alignment.endsWith('right') ? maxX : (minX + maxX) / 2;
-  const anchorY = alignment.startsWith('top') ? maxY : alignment.startsWith('bottom') ? minY : (minY + maxY) / 2;
   const anchor = (element['anchor_position'] ?? { x: 0, y: 0 }) as Point;
-  const mirror = element['layer'] === 'bottom' || element['is_mirrored'] === true ? -1 : 1;
+  // Mirrored as the Gerber exporter mirrors: `is_mirrored` when set, else bottom-side text.
+  const mirrored = typeof element['is_mirrored'] === 'boolean' ? element['is_mirrored'] : element['layer'] === 'bottom';
+  const mirror = mirrored ? -1 : 1;
   const angle = (numberOf(element, 'ccw_rotation') * Math.PI) / 180;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  const place = (point: Point): Point => {
-    const lx = (point.x - anchorX) * mirror;
-    const ly = point.y - anchorY;
-    return { x: anchor.x + lx * cos - ly * sin, y: anchor.y + lx * sin + ly * cos };
+  const place = ([px, py]: readonly [number, number]): Point => {
+    const lx = px * mirror;
+    return {
+      x: anchor.x + lx * cos - py * sin,
+      y: anchor.y + lx * sin + py * cos,
+    };
   };
-  return { segments: raw.map(([a, b]) => [place(a), place(b)]), strokeWidth: glyphHeight * silkscreenStrokeRatio };
+  return {
+    segments: segments.map(([a, b]) => [place(a), place(b)]),
+    strokeWidth,
+  };
 };
 
-type BrepShape = { outer_ring?: { vertices?: unknown }; inner_rings?: Array<{ vertices?: unknown }> };
+type BrepShape = {
+  outer_ring?: { vertices?: unknown };
+  inner_rings?: Array<{ vertices?: unknown }>;
+};
 
 /**
  * A copper pour's outer ring less its inner rings.
@@ -444,10 +443,24 @@ const brepPourShape = (shapes: Shapes, brep: BrepShape): CrossSection | undefine
   return consume(() => outer.subtract(holes), outer, holes, ...inner);
 };
 
+/**
+ * Whether the mask caps a via on one side. Vias are tented unless the via (`tented_on_top`, `tented_on_bottom`, or
+ * the deprecated `is_tented`) or the board (`default_via_tented_on_top`, `default_via_tented_on_bottom`) says
+ * `false`, matching KiCad's default and most fabricators' default output.
+ * @param via - The `pcb_via`.
+ * @param board - Its `pcb_board`.
+ * @param side - The board side.
+ * @returns `false` only when the via is to be exposed on that side.
+ */
+const isTented = (via: Element, board: Element, side: Side): boolean => {
+  const flag = via[`tented_on_${side}`] ?? via['is_tented'] ?? board[`default_via_tented_on_${side}`];
+  return flag !== false;
+};
+
 const collectRegions = (shapes: Shapes, elements: Element[], board: Element): BoardRegions => {
   const sides: Record<Side, SideRegions> = {
-    top: { copper: [], openings: [], silkscreen: [] },
-    bottom: { copper: [], openings: [], silkscreen: [] },
+    top: { copper: [], openings: [], silkscreen: [], tents: [] },
+    bottom: { copper: [], openings: [], silkscreen: [], tents: [] },
   };
   const drills: CrossSection[] = [];
   const barrels: CrossSection[] = [];
@@ -469,7 +482,8 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
       switch (element.type) {
         case 'pcb_smtpad': {
           const [side = 'top'] = layersOf(element);
-          push(side, 'copper', smtPadShape(shapes, element, 0));
+          const pad = smtPadShape(shapes, element, 0);
+          push(side, 'copper', pad);
           if (element['is_covered_with_solder_mask'] !== true) {
             push(side, 'openings', smtPadShape(shapes, element, numberOf(element, 'soldermask_margin', maskExpansion)));
           }
@@ -504,11 +518,18 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
         case 'pcb_via': {
           const x = numberOf(element, 'x');
           const y = numberOf(element, 'y');
-          const pad = shapes.circle(x, y, numberOf(element, 'outer_diameter', 0.6) / 2);
+          const outerRadius = numberOf(element, 'outer_diameter', 0.6) / 2;
+          const pad = shapes.circle(x, y, outerRadius);
           const drill = shapes.circle(x, y, numberOf(element, 'hole_diameter', 0.3) / 2);
-          push('top', 'copper', pad);
-          push('bottom', 'copper', pad);
           drills.push(drill);
+          for (const side of ['top', 'bottom'] as const) {
+            push(side, 'copper', pad);
+            if (isTented(element, board, side)) {
+              push(side, 'tents', drill);
+            } else {
+              push(side, 'openings', shapes.circle(x, y, outerRadius + maskExpansion));
+            }
+          }
           const wall = drill.offset(barrelWall, 'Round');
           barrels.push(consume(() => wall.subtract(drill), wall));
           break;
@@ -642,7 +663,10 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
           const [side = 'top'] = layersOf(element);
           const { segments, strokeWidth } = textSegments(element);
           for (const [a, b] of segments) {
-            shapes.strokeContours(strokes[side].silkscreen, [a, b], strokeWidth);
+            shapes.strokeContours(strokes[side].silkscreen, [a, b], {
+              width: strokeWidth,
+              segments: textCircleSegments,
+            });
           }
           break;
         }
@@ -677,14 +701,10 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
     throw error;
   }
 
-  const { maskColor, bottomMaskColor, silkColor, bottomSilkColor } = boardColorsOf(board);
   return {
     outline,
     thickness: numberOf(board, 'thickness', 1.6),
-    maskColor,
-    bottomMaskColor,
-    silkColor,
-    bottomSilkColor,
+    ...boardColorsOf(board),
     drills,
     barrels,
     sides,
@@ -697,7 +717,6 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
 
 type LayerMaterials = {
   core: Material;
-  copper: Material;
   finish: Material;
   mask: Record<Side, Material>;
   maskOverCopper: Record<Side, Material>;
@@ -766,16 +785,15 @@ const createMaterials = (
   };
   const finish = finishColors[options.finish ?? 'enig'];
   return {
-    core: make('pcb-core', [0.62, 0.52, 0.32], 0.75),
-    copper: make('pcb-copper', [0.85, 0.47, 0.32], 0.35, 1),
+    core: make('pcb-core', coreStyle.color, coreStyle.roughness),
     finish: make('pcb-finish', finish.color, finish.roughness, 1),
     mask: {
       top: makeMask('pcb-mask-top', regions.maskColor),
       bottom: makeMask('pcb-mask-bottom', regions.bottomMaskColor),
     },
     maskOverCopper: {
-      top: makeMask('pcb-mask-copper-top', lighten(regions.maskColor, 0.1)),
-      bottom: makeMask('pcb-mask-copper-bottom', lighten(regions.bottomMaskColor, 0.1)),
+      top: makeMask('pcb-mask-copper-top', regions.maskOverCopperColor),
+      bottom: makeMask('pcb-mask-copper-bottom', regions.bottomMaskOverCopperColor),
     },
     silkscreen: {
       top: make('pcb-silkscreen-top', regions.silkColor, 0.65),
@@ -808,7 +826,9 @@ const addSlab = (
     return;
   }
   const positions = new Float32Array(triangleCount * 9);
-  const normals = new Float32Array(triangleCount * 9);
+  // Each triangle's area-weighted normal, in the converter's scene frame.
+  const faces = new Float64Array(triangleCount * 3);
+  const touching: number[][] = Array.from({ length: vertProperties.length / numProp }, () => []);
   for (let tri = 0; tri < triangleCount; tri++) {
     const corners: Array<[number, number, number]> = [];
     for (let corner = 0; corner < 3; corner++) {
@@ -818,27 +838,36 @@ const addSlab = (
       const pz = vertProperties[vertex * numProp + 2]!;
       // PCB (x, y, z) to the converter's scene (-x, z, y): a proper rotation, so winding holds.
       corners.push([-px, pz, py]);
+      positions.set([-px, pz, py], tri * 9 + corner * 3);
+      touching[vertex]!.push(tri);
     }
     const [a, b, c] = corners as [[number, number, number], [number, number, number], [number, number, number]];
-    const ux = b[0] - a[0];
-    const uy = b[1] - a[1];
-    const uz = b[2] - a[2];
-    const vx = c[0] - a[0];
-    const vy = c[1] - a[1];
-    const vz = c[2] - a[2];
-    let nx = uy * vz - uz * vy;
-    let ny = uz * vx - ux * vz;
-    let nz = ux * vy - uy * vx;
-    const length = Math.hypot(nx, ny, nz) || 1;
-    nx /= length;
-    ny /= length;
-    nz /= length;
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const;
+    faces.set([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], tri * 3);
+  }
+  const unit = (tri: number): [number, number, number] => {
+    const [x, y, z] = [faces[tri * 3]!, faces[tri * 3 + 1]!, faces[tri * 3 + 2]!];
+    const length = Math.hypot(x, y, z) || 1;
+    return [x / length, y / length, z / length];
+  };
+  // A corner's normal is the mean of the faces at its vertex within the crease angle of its own face, so a round
+  // outline's walls shade smoothly while the wall-to-top edge and sharp corners stay crisp.
+  const normals = new Float32Array(triangleCount * 9);
+  for (let tri = 0; tri < triangleCount; tri++) {
+    const own = unit(tri);
     for (let corner = 0; corner < 3; corner++) {
-      const offset = tri * 9 + corner * 3;
-      positions.set(corners[corner]!, offset);
-      normals[offset] = nx;
-      normals[offset + 1] = ny;
-      normals[offset + 2] = nz;
+      let [x, y, z] = [0, 0, 0];
+      for (const other of touching[triVerts[tri * 3 + corner]!]!) {
+        const normal = unit(other);
+        if (normal[0] * own[0] + normal[1] * own[1] + normal[2] * own[2] >= creaseCosine) {
+          x += faces[other * 3]!;
+          y += faces[other * 3 + 1]!;
+          z += faces[other * 3 + 2]!;
+        }
+      }
+      const length = Math.hypot(x, y, z);
+      normals.set(length > 0 ? [x / length, y / length, z / length] : own, tri * 9 + corner * 3);
     }
   }
   const buffer = document.getRoot().listBuffers()[0] ?? document.createBuffer();
@@ -865,6 +894,10 @@ const addSlab = (
  * Build the layered board for every `pcb_board` in `circuitJson` and return its node, in the
  * converter's scene frame (Y-up millimetres). Returns `undefined` when the circuit has no board.
  *
+ * @param document - The glTF document to add the board to.
+ * @param circuitJson - The settled circuit JSON.
+ * @param options - The pad finish.
+ * @returns The board node, or `undefined` without a board.
  * @public
  */
 export const buildPresentationBoard = async (
@@ -879,6 +912,7 @@ export const buildPresentationBoard = async (
   }
   const { getManifoldModule } = await import('@tscircuit/manifold-2d');
   const m = await getManifoldModule();
+  const { addMaskBevel } = await import('#engine/board-relief.js');
   const shapes = createShapes(m);
   const root = document.createNode('pcb');
 
@@ -889,7 +923,7 @@ export const buildPresentationBoard = async (
       regions.outline,
       ...regions.drills,
       ...regions.barrels,
-      ...Object.values(regions.sides).flatMap((side) => [...side.copper, ...side.openings, ...side.silkscreen]),
+      ...Object.values(regions.sides).flatMap((side) => Object.values(side).flat()),
     ]);
     const own = (section: CrossSection): CrossSection => {
       owned.add(section);
@@ -914,34 +948,46 @@ export const buildPresentationBoard = async (
       );
 
       for (const side of ['top', 'bottom'] as const) {
-        const { copper: copperParts, openings: openingParts, silkscreen: silkParts } = regions.sides[side];
+        const {
+          copper: copperParts,
+          openings: openingParts,
+          silkscreen: silkParts,
+          tents: tentParts,
+        } = regions.sides[side];
         const copper = own(own(shapes.union(copperParts)).intersect(boardArea));
         const openings = own(shapes.union(openingParts));
-        const maskArea = own(boardArea.subtract(openings));
-        const maskOnCopper = own(maskArea.intersect(copper));
-        const maskOnLaminate = own(maskArea.subtract(copper));
+        // A tented via's mask caps its drill, level with the mask over its pad.
+        const tents = own(own(own(shapes.union(tentParts)).intersect(outline)).subtract(openings));
+        const raised = own(copper.add(tents));
+        const maskArea = own(own(boardArea.add(tents)).subtract(openings));
+        const maskOnCopper = own(maskArea.intersect(raised));
+        const maskOnLaminate = own(maskArea.subtract(raised));
         const exposed = own(copper.intersect(openings));
         const silk = own(own(shapes.union(silkParts)).intersect(maskArea));
         // Heights measured outward from the core face; the bottom side mirrors them.
         const span = (from: number, to: number): [number, number] =>
           side === 'top' ? [half + from, half + to] : [-half - to, -half - from];
-        addSlab(document, root, `${side}-copper`, maskOnCopper, ...span(0, copperThickness), materials.copper);
         addSlab(document, root, `${side}-finish`, exposed, ...span(0, copperThickness + 0.004), materials.finish);
-        addSlab(
-          document,
-          root,
-          `${side}-mask-copper`,
-          maskOnCopper,
-          ...span(copperThickness, copperThickness + maskThickness),
-          materials.maskOverCopper[side],
-        );
+        // The mask is conformal: over copper it rises from the core face to the copper's thickness plus its own, so
+        // a trace's sides are mask. Its edge is bevelled: from the laminate mask's height at the copper's outline it
+        // rounds up to the ridge top over a few tens of micrometres, as liquid photoimageable mask thins over a
+        // trace's corner, so a glossy board catches a highlight along each trace. No copper is drawn under the mask,
+        // so no copper wall can show beside the thinner mask over the laminate.
+        addMaskBevel(document, root, maskOnCopper, {
+          side,
+          half,
+          foot: maskThickness,
+          top: copperThickness + maskThickness,
+          elements,
+          material: materials.maskOverCopper[side],
+        });
         addSlab(document, root, `${side}-mask`, maskOnLaminate, ...span(0, maskThickness), materials.mask[side]);
         // Silkscreen is ink printed on the mask, so it follows the mask: one ink thickness above the mask over
         // copper and over laminate. Each slab starts at the mask top rather than inside the board, so the viewer's
         // slope-scaled depth bias, which pushes the board's faces back at grazing angles, has no buried silk wall to
         // reveal through the mask in front of it.
-        const silkOnCopper = own(silk.intersect(copper));
-        const silkOnLaminate = own(silk.subtract(copper));
+        const silkOnCopper = own(silk.intersect(raised));
+        const silkOnLaminate = own(silk.subtract(raised));
         addSlab(
           document,
           root,

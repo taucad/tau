@@ -157,7 +157,10 @@ const boardViewOptionsSchema = z.object({
   finish: z
     .enum(['enig', 'hasl', 'bare'])
     .optional()
-    .meta({ title: 'Pad finish', 'x-tau-labels': { enig: 'ENIG', hasl: 'HASL', bare: 'Bare copper' } }),
+    .meta({
+      title: 'Pad finish',
+      'x-tau-labels': { enig: 'ENIG', hasl: 'HASL', bare: 'Bare copper' },
+    }),
   markings: z.boolean().optional().meta({
     title: 'Part markings',
     description: 'Part numbers and pin-1 dots on IC and module bodies.',
@@ -177,7 +180,10 @@ const tscircuitExportSchemas = {
 type GlbConvention = z.output<typeof gltfExportConventionSchema>;
 
 /** The display convention: Tau's GLB space is Y-up metres. */
-const displayGlbConvention: GlbConvention = { coordinateSystem: 'y-up', unit: { length: 'meter' } };
+const displayGlbConvention: GlbConvention = {
+  coordinateSystem: 'y-up',
+  unit: { length: 'meter' },
+};
 
 // =============================================================================
 // Types
@@ -206,7 +212,10 @@ type TscircuitContext = {
   renderCircuit: (
     module: unknown,
     parameters: Record<string, unknown>,
-    sources: { readonly readProjectFile: ReadProjectFile; readonly store: AssetStore },
+    sources: {
+      readonly readProjectFile: ReadProjectFile;
+      readonly store: AssetStore;
+    },
   ) => Promise<{
     circuitJson: CircuitElement[];
     authoredSheets: ReadonlyMap<string, string>;
@@ -544,7 +553,9 @@ const guardedFetch: typeof globalThis.fetch = async (input) => {
       recordFailure(url);
       throw new TypeError('A malformed data: URL cannot be decoded.');
     }
-    return new Response(decoded.bytes, { headers: { 'content-type': decoded.mediaType } });
+    return new Response(decoded.bytes, {
+      headers: { 'content-type': decoded.mediaType },
+    });
   }
   const pack = url.startsWith(packModelScheme) ? await loadKicadPack() : undefined;
   const packEntry = pack?.ofModelUrl(url);
@@ -558,8 +569,13 @@ const guardedFetch: typeof globalThis.fetch = async (input) => {
     const body = parseGenericBodyUrl(url);
     if (body) {
       // The toolkit's own glTF-Transform and colour helper, so the engine bundles no second copy.
-      const glb = await buildGenericBodyGlb(body, { ...(await import('@gltf-transform/core')), srgbToLinear });
-      return new Response(glb, { headers: { 'content-type': 'model/gltf-binary' } });
+      const glb = await buildGenericBodyGlb(body, {
+        ...(await import('@gltf-transform/core')),
+        srgbToLinear,
+      });
+      return new Response(glb, {
+        headers: { 'content-type': 'model/gltf-binary' },
+      });
     }
   }
   for (const call of activeCalls) {
@@ -584,7 +600,11 @@ const networkIssue = (url: string): KernelIssue => ({
 // replaced by the outermost call returns once every call has finished, and only if nothing else replaced it since.
 const withOfflineFetch = async <T>(
   task: () => Promise<T>,
-): Promise<{ value: T; issues: KernelIssue[]; failures: ReadonlySet<string> }> => {
+): Promise<{
+  value: T;
+  issues: KernelIssue[];
+  failures: ReadonlySet<string>;
+}> => {
   const call: GuardCall = { urls: new Set(), failures: new Set() };
   if (activeCalls.size === 0) {
     replacedFetch = globalThis.fetch;
@@ -593,7 +613,11 @@ const withOfflineFetch = async <T>(
   activeCalls.add(call);
   try {
     const value = await task();
-    return { value, issues: [...call.urls].map((url) => networkIssue(url)), failures: call.failures };
+    return {
+      value,
+      issues: [...call.urls].map((url) => networkIssue(url)),
+      failures: call.failures,
+    };
   } finally {
     activeCalls.delete(call);
     if (activeCalls.size === 0 && globalThis.fetch === guardedFetch) {
@@ -610,7 +634,10 @@ const withOfflineFetch = async <T>(
 // KiCad footprints and models
 // =============================================================================
 
-type FootprintLibraryResult = { footprintCircuitJson: unknown[]; cadModel?: { stepUrl: string } };
+type FootprintLibraryResult = {
+  footprintCircuitJson: unknown[];
+  cadModel?: { stepUrl: string };
+};
 
 /** The store records of the `kicad:` footprints outside the pack a bundle names, and of their STEP models. */
 const kicadRecordPathsIn = async (code: string): Promise<string[]> => {
@@ -850,7 +877,11 @@ const presentBoard = async (
   const partPrimitives = includeEdges ? primitivesOf() : [];
   if (markings && scene) {
     const { addPartMarkings } = await import('#engine/markings.js');
-    addPartMarkings(document, scene, { input, nodes: partNodes, authored: circuitJson });
+    addPartMarkings(document, scene, {
+      input,
+      nodes: partNodes,
+      authored: circuitJson,
+    });
   }
   const board = await buildPresentationBoard(document, circuitJson, options);
   if (board && scene) {
@@ -986,7 +1017,10 @@ const partAppearances = async (input: CircuitElement[]): Promise<Map<string, Par
     } else {
       // An IC or transistor package's authored body: its mid-grey top reads as moulded epoxy.
       const moulded = /^simple_(?:chip|op_amp|transistor|mosfet)$/u.test(stringField(source, 'ftype') ?? '');
-      appearances.set(name, { source: 'srgb', ...(moulded ? { moulded } : {}) });
+      appearances.set(name, {
+        source: 'srgb',
+        ...(moulded ? { moulded } : {}),
+      });
     }
   }
   return appearances;
@@ -1022,7 +1056,10 @@ const failingModels = async ({
     [...probes].map(async ([url, element]) => {
       const probe = await withOfflineFetch(async () => {
         try {
-          await convertCircuitJsonToGltf(asCircuitJson([element]), { format: 'glb', boardTextureResolution: 0 });
+          await convertCircuitJsonToGltf(asCircuitJson([element]), {
+            format: 'glb',
+            boardTextureResolution: 0,
+          });
           return true;
         } catch {
           return false;
@@ -1116,7 +1153,11 @@ const misalignedParts = async (
 // both marks the converter gives a meshless part (circuit-json-to-gltf `addMaterialFromColor` with `makeTransparent`):
 // its material (blended, alpha 0.5, metalness 0.05, roughness 0.95, untextured) and its geometry (a single primitive
 // whose vertices are exactly the eight corners of its bounds). A loaded model keeps its own materials.
-const meshlessMaterial = { alpha: 0.5, metallic: 0.05, roughness: 0.95 } as const;
+const meshlessMaterial = {
+  alpha: 0.5,
+  metallic: 0.05,
+  roughness: 0.95,
+} as const;
 const isUnloadedModelBox = (node: Node): boolean => {
   const primitives = node.getMesh()?.listPrimitives() ?? [];
   const [primitive] = primitives;
@@ -1241,7 +1282,11 @@ const partsWithoutBody = async (
       failed.add(url);
     } else if (
       footprint &&
-      takesGenericBody(element, { circuitJson, ftype: source && stringField(source, 'ftype'), genericBodyOf })
+      takesGenericBody(element, {
+        circuitJson,
+        ftype: source && stringField(source, 'ftype'),
+        genericBodyOf,
+      })
     ) {
       bodiless.add(id);
       bodilessFootprints.add(footprint);
@@ -1255,7 +1300,11 @@ const partsWithoutBody = async (
       return !(reference && failed.has(normalizeModelUrl(reference.url)));
     }),
   );
-  const misaligned = await misalignedParts(byId, { circuitJson, input, alignmentChecked: loaded });
+  const misaligned = await misalignedParts(byId, {
+    circuitJson,
+    input,
+    alignmentChecked: loaded,
+  });
   return { bodiless, failed, misaligned };
 };
 
@@ -1313,7 +1362,10 @@ const convert = async (
       // Read inside the trap too: the GLB reader may try to fetch a resource the GLB names.
       const missing =
         glb instanceof ArrayBuffer
-          ? await partsWithoutBody(new Uint8Array(glb), { circuitJson, ...resolved })
+          ? await partsWithoutBody(new Uint8Array(glb), {
+              circuitJson,
+              ...resolved,
+            })
           : undefined;
       return { resolved, glb, missing, error: undefined };
     } catch (error) {
@@ -1395,7 +1447,10 @@ const convertedGlb = async (
     });
     output = (async () => {
       try {
-        return await convert(circuitJson, { store, readProjectFile: projectFileReader(runtime.filesystem) });
+        return await convert(circuitJson, {
+          store,
+          readProjectFile: projectFileReader(runtime.filesystem),
+        });
       } finally {
         store.report();
       }
@@ -1426,7 +1481,10 @@ const circuitJsonToGlb = async (
     includeEdges = false,
     sources,
     ...options
-  }: BoardViewOptions & { includeEdges?: boolean | undefined; sources: ModelSources },
+  }: BoardViewOptions & {
+    includeEdges?: boolean | undefined;
+    sources: ModelSources;
+  },
 ): Promise<{ content: Uint8Array<ArrayBuffer>; issues: KernelIssue[] }> => {
   const converted = await convertedGlb(circuitJson, sources);
   // Each pass reads its own copy, so no edit can reach the cached bytes.
@@ -1463,35 +1521,89 @@ export const tscircuitKernel = defineKernel({
     react: reactPackage,
     'react-dom': { name: 'react-dom', version: reactPackage.version },
     // The published core requires wildcard peers. Projects own the same exact versions as the vendored engine.
-    '@tscircuit/cableprinter': { name: '@tscircuit/cableprinter', version: '0.0.6' },
-    '@tscircuit/capacity-autorouter': { name: '@tscircuit/capacity-autorouter', version: '0.0.1165' },
+    '@tscircuit/cableprinter': {
+      name: '@tscircuit/cableprinter',
+      version: '0.0.6',
+    },
+    '@tscircuit/capacity-autorouter': {
+      name: '@tscircuit/capacity-autorouter',
+      version: '0.0.1165',
+    },
     '@tscircuit/checks': { name: '@tscircuit/checks', version: '0.0.285' },
-    '@tscircuit/circuit-json-util': { name: '@tscircuit/circuit-json-util', version: '0.0.135' },
-    '@tscircuit/create-fdm-enclosure': { name: '@tscircuit/create-fdm-enclosure', version: '0.0.7' },
-    '@tscircuit/footprinter': { name: '@tscircuit/footprinter', version: '0.0.451' },
-    '@tscircuit/infgrid-ijump-astar': { name: '@tscircuit/infgrid-ijump-astar', version: '0.0.35' },
-    '@tscircuit/manifold-2d': { name: '@tscircuit/manifold-2d', version: '0.0.8' },
-    '@tscircuit/math-utils': { name: '@tscircuit/math-utils', version: '0.0.39' },
-    '@tscircuit/modelprinter': { name: '@tscircuit/modelprinter', version: '0.0.37' },
-    '@tscircuit/schematic-match-adapt': { name: '@tscircuit/schematic-match-adapt', version: '0.0.22' },
+    '@tscircuit/circuit-json-util': {
+      name: '@tscircuit/circuit-json-util',
+      version: '0.0.135',
+    },
+    '@tscircuit/create-fdm-enclosure': {
+      name: '@tscircuit/create-fdm-enclosure',
+      version: '0.0.7',
+    },
+    '@tscircuit/footprinter': {
+      name: '@tscircuit/footprinter',
+      version: '0.0.451',
+    },
+    '@tscircuit/infgrid-ijump-astar': {
+      name: '@tscircuit/infgrid-ijump-astar',
+      version: '0.0.35',
+    },
+    '@tscircuit/manifold-2d': {
+      name: '@tscircuit/manifold-2d',
+      version: '0.0.8',
+    },
+    '@tscircuit/math-utils': {
+      name: '@tscircuit/math-utils',
+      version: '0.0.39',
+    },
+    '@tscircuit/modelprinter': {
+      name: '@tscircuit/modelprinter',
+      version: '0.0.37',
+    },
+    '@tscircuit/schematic-match-adapt': {
+      name: '@tscircuit/schematic-match-adapt',
+      version: '0.0.22',
+    },
     'circuit-json-to-bpc': { name: 'circuit-json-to-bpc', version: '0.0.14' },
     'bpc-graph': { name: 'bpc-graph', version: '0.0.67' },
-    '@tscircuit/matchpack': { name: '@tscircuit/matchpack', version: '0.0.100' },
+    '@tscircuit/matchpack': {
+      name: '@tscircuit/matchpack',
+      version: '0.0.100',
+    },
     'circuit-json': { name: 'circuit-json', version: '0.0.567' },
-    'circuit-json-to-connectivity-map': { name: 'circuit-json-to-connectivity-map', version: '0.0.38' },
-    'circuit-json-to-spice': { name: 'circuit-json-to-spice', version: '0.0.52' },
+    'circuit-json-to-connectivity-map': {
+      name: 'circuit-json-to-connectivity-map',
+      version: '0.0.38',
+    },
+    'circuit-json-to-spice': {
+      name: 'circuit-json-to-spice',
+      version: '0.0.52',
+    },
     'schematic-symbols': { name: 'schematic-symbols', version: '0.0.252' },
     spicets: { name: 'spicets', version: '0.0.6' },
     typescript: { name: 'typescript', version: '5.9.3' },
     '@tscircuit/soup-util': { name: '@tscircuit/soup-util', version: '0.0.41' },
     // These runtime imports are incorrectly declared as dev dependencies by the published core.
-    '@tscircuit/copper-pour-solver': { name: '@tscircuit/copper-pour-solver', version: '0.0.74' },
-    '@tscircuit/image-utils': { name: '@tscircuit/image-utils', version: '0.0.10' },
-    '@tscircuit/infer-cable-insertion-point': { name: '@tscircuit/infer-cable-insertion-point', version: '0.0.5' },
+    '@tscircuit/copper-pour-solver': {
+      name: '@tscircuit/copper-pour-solver',
+      version: '0.0.74',
+    },
+    '@tscircuit/image-utils': {
+      name: '@tscircuit/image-utils',
+      version: '0.0.10',
+    },
+    '@tscircuit/infer-cable-insertion-point': {
+      name: '@tscircuit/infer-cable-insertion-point',
+      version: '0.0.5',
+    },
     '@tscircuit/miniflex': { name: '@tscircuit/miniflex', version: '0.0.4' },
-    '@tscircuit/solver-utils': { name: '@tscircuit/solver-utils', version: '0.0.21' },
+    '@tscircuit/solver-utils': {
+      name: '@tscircuit/solver-utils',
+      version: '0.0.21',
+    },
     'calculate-elbow': { name: 'calculate-elbow', version: '0.0.13' },
-    'circuit-json-to-gltf': { name: 'circuit-json-to-gltf', version: '0.0.169' },
+    'circuit-json-to-gltf': {
+      name: 'circuit-json-to-gltf',
+      version: '0.0.169',
+    },
     earcut: { name: 'earcut', version: '3.2.4' },
     'graphics-debug': { name: 'graphics-debug', version: '0.0.100' },
     minicssgrid: { name: 'minicssgrid', version: '0.0.9' },
@@ -1500,7 +1612,10 @@ export const tscircuitKernel = defineKernel({
     flatbush: { name: 'flatbush', version: '4.6.2' },
   },
   // Models and `kicad:` footprints are downloaded from tscircuit's hosts into the project's asset store (`asset-store.ts`).
-  permissions: { network: assetHosts.map((host) => `https://${host}`), filesystemWrite: true },
+  permissions: {
+    network: assetHosts.map((host) => `https://${host}`),
+    filesystemWrite: true,
+  },
   name: 'TscircuitKernel',
   // 1.7: models on tscircuit's model CDN render from the project's asset store, downloaded once by default.
   // 1.7.1: silkscreen sits one ink thickness above the mask beneath it, over laminate and over copper.
@@ -1510,7 +1625,11 @@ export const tscircuitKernel = defineKernel({
   // that misses its part's copper gets the placeholder body with a `model-misaligned` warning.
   // 1.12: IC and module bodies carry their part number and a pin-1 dot (the `markings` option), and an authored IC
   // package's grey body is moulded black epoxy with tin terminals.
-  version: `1.12.0+kicad.${kicadPackVersion}`,
+  // 1.13: the 3D board's mask conforms over the copper with a bevelled edge, tents vias and tones its colour by its
+  // translucency, and the FR-4 core shows its own colour at the board's edge.
+  // 1.14: silkscreen text on the 3D board and in the PCB view is drawn from the same stroke font, laid out as
+  // tscircuit's Gerber exporter plots it, with its curves refined; board and marking walls shade smoothly.
+  version: `1.14.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {
@@ -1525,7 +1644,11 @@ export const tscircuitKernel = defineKernel({
       instances: true,
       optionsSchema: schematicViewOptionsSchema,
     },
-    pcb: { title: 'PCB', mimeType: 'image/svg+xml', optionsSchema: pcbViewOptionsSchema },
+    pcb: {
+      title: 'PCB',
+      mimeType: 'image/svg+xml',
+      optionsSchema: pcbViewOptionsSchema,
+    },
   },
   exports: {
     board: {
@@ -1565,13 +1688,34 @@ export const tscircuitKernel = defineKernel({
     const { jsxRuntime } = jsxRuntimeModule;
     const tscircuitCore: Record<string, unknown> = { ...core };
     // `React` as a global lets the bundler's classic JSX transform resolve without an import.
-    registerKernelModule(runtime, { name: 'react', exports: { ...react }, package: reactPackage, globalName: 'React' });
-    registerKernelModule(runtime, { name: 'react/jsx-runtime', exports: { ...jsxRuntime }, package: reactPackage });
-    registerKernelModule(runtime, { name: '@tscircuit/core', exports: tscircuitCore, package: corePackage });
+    registerKernelModule(runtime, {
+      name: 'react',
+      exports: { ...react },
+      package: reactPackage,
+      globalName: 'React',
+    });
+    registerKernelModule(runtime, {
+      name: 'react/jsx-runtime',
+      exports: { ...jsxRuntime },
+      package: reactPackage,
+    });
+    registerKernelModule(runtime, {
+      name: '@tscircuit/core',
+      exports: tscircuitCore,
+      package: corePackage,
+    });
     // `tscircuit` runs `@tscircuit/core`, so its identity is the alias `npm:@tscircuit/core@<version>`.
-    registerKernelModule(runtime, { name: 'tscircuit', exports: tscircuitCore, package: corePackage });
+    registerKernelModule(runtime, {
+      name: 'tscircuit',
+      exports: tscircuitCore,
+      package: corePackage,
+    });
     // Types-only package: an empty runtime module, as `@tscircuit/eval` provides.
-    registerKernelModule(runtime, { name: '@tscircuit/props', exports: {}, package: propsPackage });
+    registerKernelModule(runtime, {
+      name: '@tscircuit/props',
+      exports: {},
+      package: propsPackage,
+    });
     runtime.logger.debug('Initialized tscircuit kernel with @tscircuit/core');
     return {
       acquire: options.parts !== 'local',
@@ -1592,11 +1736,15 @@ export const tscircuitKernel = defineKernel({
           platform: {
             autorouter: 'auto',
             placementDrcChecksDisabled: true,
-            footprintLibraryMap: { kicad: async (name: string) => resolveKicadFootprint(name, store) },
+            footprintLibraryMap: {
+              kicad: async (name: string) => resolveKicadFootprint(name, store),
+            },
             // Project `.kicad_mod` files and imports. Tau sets no `projectBaseUrl`, so references stay as authored.
             footprintFileParserMap: {
               // eslint-disable-next-line @typescript-eslint/naming-convention -- core keys parsers by file extension.
-              kicad_mod: { loadFromUrl: async (url: string) => loadKicadFootprintFile(url, readProjectFile) },
+              kicad_mod: {
+                loadFromUrl: async (url: string) => loadKicadFootprintFile(url, readProjectFile),
+              },
             },
           },
         });
@@ -1617,7 +1765,11 @@ export const tscircuitKernel = defineKernel({
         }
         // Blueprint R6: report every prop the engine's schemas dropped, after settling, as core no longer warns.
         const ignoredProps = countIgnoredProps(components);
-        return { circuitJson: circuit.getCircuitJson(), authoredSheets, ignoredProps };
+        return {
+          circuitJson: circuit.getCircuitJson(),
+          authoredSheets,
+          ignoredProps,
+        };
       },
     };
   },
@@ -1672,7 +1824,11 @@ export const tscircuitKernel = defineKernel({
         {
           message: error instanceof Error ? error.message : 'Failed to extract parameters',
           code: 'RUNTIME',
-          location: { fileName: relativeFilePath, startLineNumber: 1, startColumn: 1 },
+          location: {
+            fileName: relativeFilePath,
+            startLineNumber: 1,
+            startColumn: 1,
+          },
           type: 'runtime',
           severity: 'error',
         },
@@ -1781,18 +1937,23 @@ export const tscircuitKernel = defineKernel({
         };
       }
       case 'pcb': {
-        const { convertCircuitJsonToPcbSvg } = await import('#engine/svg.js');
+        const [{ convertCircuitJsonToPcbSvg }, { strokeAlphabetText }] = await Promise.all([
+          import('#engine/svg.js'),
+          import('#engine/stroke-font.js'),
+        ]);
         return {
-          content: withPcbScale(
-            withViewBox(
-              convertCircuitJsonToPcbSvg(asCircuitJson(circuitJson), {
-                showPinNumbers: request.options.pinNumbers,
-                ...pcbPaletteOptions(request.options.palette, circuitJson),
-                matchBoardAspectRatio: true,
-                drawPaddingOutsideBoard: false,
-              }),
+          content: strokeAlphabetText(
+            withPcbScale(
+              withViewBox(
+                convertCircuitJsonToPcbSvg(asCircuitJson(circuitJson), {
+                  showPinNumbers: request.options.pinNumbers,
+                  ...pcbPaletteOptions(request.options.palette, circuitJson),
+                  matchBoardAspectRatio: true,
+                  drawPaddingOutsideBoard: false,
+                }),
+              ),
+              circuitJson,
             ),
-            circuitJson,
           ),
         };
       }
@@ -1808,7 +1969,12 @@ export const tscircuitKernel = defineKernel({
   },
 
   serializeHandle({ handle }) {
-    return new TextEncoder().encode(JSON.stringify({ circuitJson: handle.circuitJson, sheets: [...handle.sheets] }));
+    return new TextEncoder().encode(
+      JSON.stringify({
+        circuitJson: handle.circuitJson,
+        sheets: [...handle.sheets],
+      }),
+    );
   },
 
   deserializeHandle({ serialized }): TscircuitNativeHandle {
@@ -1857,12 +2023,20 @@ export const tscircuitKernel = defineKernel({
             sources: { acquire: context.acquire, runtime },
           },
         );
-        return { files: [createExportFile('glb', 'model.glb', content)], issues: [...issues, ...glbIssues] };
+        return {
+          files: [createExportFile('glb', 'model.glb', content)],
+          issues: [...issues, ...glbIssues],
+        };
       }
       case 'bom': {
         const { convertBomRowsToCsv, convertCircuitJsonToBomRows } = await import('#engine/bom.js');
-        const rows = await convertCircuitJsonToBomRows({ circuitJson: asCircuitJson(circuitJson) });
-        return { files: [textExportFile('csv', 'bom.csv', convertBomRowsToCsv(rows))], issues };
+        const rows = await convertCircuitJsonToBomRows({
+          circuitJson: asCircuitJson(circuitJson),
+        });
+        return {
+          files: [textExportFile('csv', 'bom.csv', convertBomRowsToCsv(rows))],
+          issues,
+        };
       }
       case 'netlist': {
         const { convertCircuitJsonToReadableNetlist } = await import('#engine/netlist.js');
@@ -1874,7 +2048,10 @@ export const tscircuitKernel = defineKernel({
         };
       }
       case 'circuit': {
-        return { files: [textExportFile('json', 'circuit.json', JSON.stringify(circuitJson, null, 2))], issues };
+        return {
+          files: [textExportFile('json', 'circuit.json', JSON.stringify(circuitJson, null, 2))],
+          issues,
+        };
       }
       default: {
         const exhaustive: never = input;

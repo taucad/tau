@@ -8,7 +8,13 @@
  * they will admit.
  */
 
-import { canonicalizeCacheValue, digestAction, digestContent } from '@taucad/cache-core';
+import {
+  actionDigestSchema,
+  canonicalizeCacheValue,
+  contentDigestSchema,
+  digestAction,
+  digestContent,
+} from '@taucad/cache-core';
 import type { ActionDigest, ComputeAction, ContentDigest } from '@taucad/cache-core';
 import type {
   ComputeDiscoveryContext,
@@ -35,6 +41,46 @@ export const computeDiscoveryKey = (context: ComputeDiscoveryContext): string =>
     throw new TypeError('Compute discovery context exceeds 64 KiB.');
   }
   return key;
+};
+
+/**
+ * The action digests of stored discovery rows, each parsed on its own. A row whose digest does not parse is skipped: no
+ * build indexes one (a put indexes discovery under the action digest it recomputed), and it names no action a fetch
+ * could serve or list as omitted.
+ *
+ * @param values - The stored digests, as the engine read them.
+ * @returns The digests that parse, in order.
+ * @internal
+ */
+export const storedActionDigests = (values: readonly unknown[]): ActionDigest[] =>
+  values.flatMap((value) => {
+    const parsed = actionDigestSchema.safeParse(value);
+    return parsed.success ? [parsed.data] : [];
+  });
+
+/**
+ * The content digests one stored record names: its output and its required closure, each parsed. `undefined` when any
+ * does not parse, which the engine reports as a missing record and leaves in place. No build writes such a digest (a
+ * put stores the digests it recomputed or received already parsed), so only a damaged store holds one.
+ *
+ * @param input - The record's stored output digest and required-content digests.
+ * @returns The parsed digests, or `undefined`.
+ * @internal
+ */
+export const storedRecordDigests = (input: {
+  readonly contentDigest: unknown;
+  readonly requiredContent: readonly unknown[];
+}): { readonly contentDigest: ContentDigest; readonly requiredContent: ContentDigest[] } | undefined => {
+  const contentDigest = contentDigestSchema.safeParse(input.contentDigest);
+  const requiredContent: ContentDigest[] = [];
+  for (const value of input.requiredContent) {
+    const parsed = contentDigestSchema.safeParse(value);
+    if (!parsed.success) {
+      return undefined;
+    }
+    requiredContent.push(parsed.data);
+  }
+  return contentDigest.success ? { contentDigest: contentDigest.data, requiredContent } : undefined;
 };
 
 /** Validate public fetch bounds before an engine performs storage work. @internal */

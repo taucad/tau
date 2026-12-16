@@ -140,7 +140,7 @@ const apiMisusePatterns = [
 ] as const;
 
 /** Source extensions of the kernels' model files. */
-const modelFileExtensions = ['.ts', '.js', '.py', '.kcl', '.scad', '.cs'] as const;
+const modelFileExtensions = ['.ts', '.js', '.py', '.kcl', '.scad', '.cs', '.wgsl', '.wesl'] as const;
 const knownTauTools: ReadonlySet<string> = new Set(tauToolNames);
 const knownSkills: ReadonlySet<string> = new Set(builtInSkillSlugs);
 const knownRunStatuses: ReadonlySet<string> = new Set(geospecRunStatuses);

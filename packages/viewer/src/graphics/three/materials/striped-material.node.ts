@@ -1,6 +1,7 @@
 import { DoubleSide } from 'three';
 import type { Material } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
+import type { Node } from 'three/webgpu';
 import {
   abs,
   attribute,
@@ -24,8 +25,17 @@ type StripeUniforms = Readonly<{ frequency: { value: number }; width: { value: n
 
 const stripeUniformsByMaterial = new WeakMap<Material, StripeUniforms>();
 
-/** The WebGPU section-cap material, mirroring `striped-material.ts`: per-vertex colours over plane-space stripes. */
-export function createVertexColoredStripedNodeMaterial(properties?: StripedMaterialProperties): MeshBasicNodeMaterial {
+/** Per-pixel base and stripe colours (linear) in place of the per-vertex ones, for a cap whose tint varies across it. */
+export type StripedCapColorNodes = Readonly<{ base: Node<'vec3'>; stripe: Node<'vec3'> }>;
+
+/**
+ * The WebGPU section-cap material, mirroring `striped-material.ts`: per-vertex colours over plane-space stripes, or
+ * `colors` per pixel when given (a field's cap, tinted by its `material(p)`).
+ */
+export function createVertexColoredStripedNodeMaterial(
+  properties?: StripedMaterialProperties,
+  colors?: StripedCapColorNodes,
+): MeshBasicNodeMaterial {
   const { stripeFrequency, stripeWidth } = resolveStripedAppearance(properties);
 
   const uStripeFrequency = uniform(stripeFrequency);
@@ -35,8 +45,8 @@ export function createVertexColoredStripedNodeMaterial(properties?: StripedMater
 
   material.colorNode = tslFunction(() => {
     const surfacePlane = vec2(attribute<'vec2'>('aPlaneUv', 'vec2')).toVar('surfaceXY');
-    const baseColor = vec3(attribute<'vec3'>('aCapBaseColor', 'vec3')).toVar('capBaseColor');
-    const stripeColor = vec3(attribute<'vec3'>('aCapStripeColor', 'vec3')).toVar('capStripeColor');
+    const baseColor = vec3(colors?.base ?? attribute<'vec3'>('aCapBaseColor', 'vec3')).toVar('capBaseColor');
+    const stripeColor = vec3(colors?.stripe ?? attribute<'vec3'>('aCapStripeColor', 'vec3')).toVar('capStripeColor');
     const stripeAxis = vec2(attribute<'vec2'>('aCapStripeAxis', 'vec2')).toVar('capStripeAxis');
 
     const patternCoordinate = mul(surfacePlane.x, stripeAxis.x)

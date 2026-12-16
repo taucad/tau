@@ -132,6 +132,14 @@ export const standaloneRows: Readonly<Record<string, StandaloneRow>> = {
   },
 };
 
+/**
+ * Templates Tau creates that have no geometry to compare yet, each with the reason. Every catalogue kernel is a row or
+ * named here, never neither; the oracle runs no deferred kernel.
+ */
+export const deferredKernels: Readonly<Record<string, string>> = {
+  wgsl: 'A WGSL field draws only in the viewer: it exports no geometry to compare until field export lands (WP-11, WP-12).',
+};
+
 /** A row's outcome: the step it reached, and the comparison or the failure's evidence. */
 export type RowVerdict = {
   readonly kernel: string;
@@ -300,7 +308,8 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 const checkRow = (kernel: string, work: string): RowVerdict => {
   const row = standaloneRows[kernel];
   if (row === undefined) {
-    return { kernel, pass: false, step: 'create', detail: `No standalone row for ${kernel}.` };
+    const deferred = deferredKernels[kernel];
+    return { kernel, pass: false, step: 'create', detail: deferred ?? `No standalone row for ${kernel}.` };
   }
   const missing = (row.credentials ?? []).filter((name) => !process.env[name]);
   if (missing.length > 0) {
@@ -368,12 +377,16 @@ const checkRow = (kernel: string, work: string): RowVerdict => {
 };
 
 /**
- * The kernels of one ecosystem, in catalog order.
+ * The kernels of one ecosystem the oracle runs, in catalog order: every one but the {@link deferredKernels}.
  * @param ecosystem - The ecosystem.
  * @returns Their ids.
  */
 export const ecosystemKernels = (ecosystem: KernelEcosystem): string[] =>
-  kernelConfigurations.filter((configuration) => configuration.ecosystem === ecosystem).map(({ id }) => id);
+  kernelConfigurations
+    .filter(
+      (configuration) => configuration.ecosystem === ecosystem && !Object.hasOwn(deferredKernels, configuration.id),
+    )
+    .map(({ id }) => id);
 
 const ecosystems: readonly KernelEcosystem[] = ['npm', 'pypi', 'nuget', 'none', 'kcl'];
 

@@ -6,12 +6,17 @@ import { createMockKernelRuntime, createTestGeometry, createTestRuntimeClient } 
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
 import { asKnownArtifact, readFieldProgram } from '@taucad/runtime/types';
 import { defineRuntime } from '@taucad/runtime/worker';
+import { resolveKernel } from '@taucad/types/constants';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { wgslKernel } from '#wgsl.kernel.js';
 
 const bracket = readFileSync(new URL('fixtures/bracket.wgsl', import.meta.url), 'utf8');
 const terrain = readFileSync(new URL('fixtures/terrain.wgsl', import.meta.url), 'utf8');
+/** The worked example of the agent skill's doctrine, which the agent copies. */
+const doctrineExample = /```wgsl\n([\s\S]*?)```/u.exec(
+  readFileSync(new URL('../agent/doctrine.md', import.meta.url), 'utf8'),
+)?.[1];
 
 const definition = await resolveRuntimePluginDefinition('kernel', wgslKernel());
 /** The kernel's own context (naga loaded), made once for the hook-level tests. */
@@ -67,6 +72,21 @@ describe('wgslKernel', () => {
       '/hole_diameter',
       '/blend',
     ]);
+  });
+
+  it("should render the catalogue's starter file, the one a new WGSL project gets", async () => {
+    const { mainFile, emptyCode } = resolveKernel('wgsl');
+    const program = programOf(await render({ [mainFile]: emptyCode }, {}, mainFile));
+
+    expect(program.module.entries).toEqual({ field: 'm_field' });
+    expect(program.uniforms.members.map(({ pointer }) => pointer)).toEqual(['/radius']);
+  });
+
+  it("should render the agent skill's worked example", async () => {
+    const program = programOf(await render({ 'main.wgsl': doctrineExample ?? '' }, {}, 'main.wgsl'));
+
+    expect(program.module.entries).toEqual({ field: 'm_field', material: 'm_material' });
+    expect(program.uniforms.members.map(({ pointer }) => pointer)).toEqual(['/width']);
   });
 
   it('should carry parameter values into the uniform values', async () => {

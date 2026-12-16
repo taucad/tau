@@ -36,7 +36,6 @@
     "apps/libs/ui-core": "ID9",
     "apps/libs/ui-kit": "ID9",
     "apps/r2-audit": "ID9",
-    "apps/runtime-e2e": "ID8",
     "apps/ui": "ID9",
     "apps/ui-e2e": "ID9",
     "apps/www": "ID9",
@@ -616,9 +615,6 @@
       "branded-id-signature:id": 2,
       "branded-id-signature:tokenIds": 1
     },
-    "apps/runtime-e2e": {
-      "id-declaration:Digest": 2
-    },
     "apps/ui": {
       "branded-id-field:attemptId": 1,
       "branded-id-field:cloudProjectId": 1,
@@ -843,9 +839,7 @@
       "branded-id-signature:resourceId": 1,
       "branded-id-signature:revisionId": 3,
       "branded-id-signature:viewId": 1,
-      "id-declaration:animationIdSchema": 1,
-      "id-declaration:contentDigestSchema": 1,
-      "id-declaration:fileDigestSchema": 2
+      "id-declaration:animationIdSchema": 1
     },
     "libs/file-links": {
       "branded-id-signature:ownerId": 2,
@@ -996,11 +990,7 @@
       "branded-id-signature:id": 4
     },
     "packages/core/cache": {
-      "branded-id-signature:id": 4,
-      "id-declaration:ActionDigest": 3,
-      "id-declaration:ContentDigest": 3,
-      "id-declaration:ContentDigest[]": 1,
-      "id-declaration:SceneDigest": 3
+      "branded-id-signature:id": 4
     },
     "packages/core/dotnet-kernel": {
       "branded-id-signature:requestId": 1
@@ -1093,8 +1083,7 @@
       "branded-id-signature:id": 1,
       "branded-id-signature:jobId": 11,
       "branded-id-signature:providerId": 1,
-      "branded-id-signature:runnerId": 4,
-      "id-declaration:ContentDigest": 1
+      "branded-id-signature:runnerId": 4
     },
     "packages/kinematics": {
       "branded-id-signature:id": 2,
@@ -1116,9 +1105,7 @@
       "branded-id-signature:id": 1,
       "branded-id-signature:parameterId": 3,
       "branded-id-signature:requestId": 9,
-      "branded-id-signature:schemaId": 1,
-      "id-declaration:ContentDigest": 1,
-      "id-declaration:Readonly<Record<string, ContentDigest | 'missing'>>": 1
+      "branded-id-signature:schemaId": 1
     },
     "packages/plugins/bambu": {
       "branded-id-signature:nozzleId": 1,
@@ -1131,11 +1118,7 @@
     "packages/plugins/build123d": {
       "branded-id-field:handleId": 1,
       "branded-id-field:id": 2,
-      "branded-id-signature:handleId": 1,
-      "id-declaration:ActionDigest[]": 1,
-      "id-declaration:actionDigestSchema": 1,
-      "id-declaration:contentDigestSchema": 1,
-      "id-declaration:sceneDigestSchema": 1
+      "branded-id-signature:handleId": 1
     },
     "packages/plugins/cadmpeg": {
       "branded-id-signature:id": 1
@@ -1180,11 +1163,7 @@
       "branded-id-field:faceId": 1,
       "branded-id-field:handleId": 1,
       "branded-id-field:id": 2,
-      "branded-id-signature:handleId": 1,
-      "id-declaration:ActionDigest[]": 1,
-      "id-declaration:actionDigestSchema": 1,
-      "id-declaration:contentDigestSchema": 1,
-      "id-declaration:sceneDigestSchema": 1
+      "branded-id-signature:handleId": 1
     },
     "packages/plugins/tscircuit": {
       "branded-id-signature:pcbComponentId": 1
@@ -1313,22 +1292,12 @@
       "branded-id-signature:transportId": 2,
       "branded-id-signature:vendorId": 2,
       "branded-id-signature:workspaceId": 6,
-      "id-declaration:<ContentDigest | 'missing'>": 2,
-      "id-declaration:ActionDigest": 3,
-      "id-declaration:ActionDigest[]": 2,
-      "id-declaration:actionDigestSchema": 1,
-      "id-declaration:Array<{\n                  digest: ActionDigest;\n                }>": 1,
-      "id-declaration:Array<{ actionDigest: ActionDigest }>": 1,
       "id-declaration:as any": 2,
-      "id-declaration:ContentDigest": 5,
-      "id-declaration:contentDigestSchema": 1,
       "id-declaration:KernelProviderId": 1,
       "id-declaration:machineTypeIdSchema": 1,
       "id-declaration:profileIdSchema": 1,
       "id-declaration:ResolvedExportId": 1,
-      "id-declaration:runtimeContentDigestSchema": 1,
       "id-declaration:TransportId": 1,
-      "id-declaration:z.custom": 7,
       "id-declaration:z.ZodType<MachineTypeId>": 2
     },
     "packages/runtime-testing": {

@@ -8,7 +8,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { contentDigest, digestAction, digestContent } from '@taucad/cache-core';
+import { actionDigest, contentDigest, digestAction, digestContent } from '@taucad/cache-core';
 import type { ActionDigest, CacheCodec, CacheRetention, ComputeAction } from '@taucad/cache-core';
 import { createSqliteComputeEngine } from '#cache/sqlite-compute-engine.js';
 import { createMemoryComputeEngine } from '#cache/memory-compute-engine.js';
@@ -211,7 +211,7 @@ describe('compute capability contract', () => {
         {
           kind: 'action',
           action: action(2),
-          digest: '2'.repeat(64) as unknown as ActionDigest,
+          digest: actionDigest({ value: `sha256:${'2'.repeat(64)}` }),
           computeDuration: 20,
           estimatedBytes: huge,
         },
@@ -222,7 +222,7 @@ describe('compute capability contract', () => {
         {
           kind: 'action',
           action: action(3),
-          digest: '3'.repeat(64) as unknown as ActionDigest,
+          digest: actionDigest({ value: `sha256:${'3'.repeat(64)}` }),
           computeDuration: 20,
           estimatedBytes: huge,
         },
@@ -438,7 +438,7 @@ describe('compute capability contract', () => {
       resident: createResident(),
       admissionFloor: 5,
     });
-    const digest = '4'.repeat(64) as unknown as ActionDigest;
+    const digest = actionDigest({ value: `sha256:${'4'.repeat(64)}` });
     expect(
       scope.announce({
         entries: [{ kind: 'action', action: action(12), digest, computeDuration: 1, estimatedBytes: 6 }],

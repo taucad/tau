@@ -154,6 +154,10 @@ export const attributeFile = (fileName: string, text: string): readonly string[]
     case 'cs': {
       return ['cad-picogk'];
     }
+    case 'wgsl':
+    case 'wesl': {
+      return ['cad-wgsl'];
+    }
     case 'py': {
       const code = stripSource(text, 'python', true);
       return [

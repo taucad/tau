@@ -22,3 +22,12 @@ depth from lighting, AO and culling. It uses the reported camera pose and clip
 interval, compares against a well-conditioned interval at the same pose, and
 checks flat interiors strictly while excluding one-pixel material boundaries.
 It is separate from the earlier Build123d appearance fixture.
+
+## Field surface collapse
+
+`field-lampshade.module.wgsl` is the owner's "Lattice Bell" lampshade from the surface-collapse report of
+2026-12-15 (`lampshade.wgsl`), as the raw WGSL kernel links it: every module-scope name takes the `m_` prefix and each
+`override` parameter becomes a `var<private>` slot. The model text is otherwise unmodified. It is retained with the
+owner's authorization to fix and test that regression: a 2.4 mm bell shell with a 0.8 mm inner skin and a diamond
+lattice cut by `atan2`, whose inner wall near the top plate and outer flank are seen at grazing angles from below.
+`field-grazing.browser.test.ts` compares the presenter's hits with a CPU port of the same field.

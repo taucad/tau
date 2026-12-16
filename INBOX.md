@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-16T02:39:55.972Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-16T02:54:43.482Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (18 of 20)
 
@@ -33,8 +33,8 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `revisions › src/object-store/object-store.integrity.test.ts > a pack whose index is whole but whose bytes are not (W2 PR review) > heals a pack refused for a bad index when the same pack arrives agai…` | in the never-quarantine set (data integrity): it keeps gating (testing policy § 16.4) | none yet |
 | `host › src/acp/login.adapter-contract.integration.test.ts > the pinned codex adapter (@agentclientprotocol/codex-acp@1.7.0) > should offer a working sign-in command first for its remote login shape` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `host › src/revisions.privacy.test.ts > no machine identity enters a commit > keeps the OS login name and environment addresses out of every object a native host writes` | in the never-quarantine set (security boundary): it keeps gating (testing policy § 16.4) | none yet |
-| `ui-e2e › src/browser-agent-host.spec.ts > opfs browser agent host > records an orphan after reload and resumes only on the person’s gesture` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `ui › app/components/select-alignment.browser.test.tsx > should align the shipping Who can open the link select at 320 px in dark` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
+| `ui-e2e › src/browser-agent-host.spec.ts > opfs browser agent host > records an orphan after reload and resumes only on the person’s gesture` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 
 ## Broken, not flaky
 

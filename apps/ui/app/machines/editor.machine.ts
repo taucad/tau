@@ -1,8 +1,8 @@
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { setup, types } from 'xstate';
 import type { ActorRefFrom, EnqueueObject, SystemRegistry } from 'xstate';
-import { idPrefix } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
+import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 import { assertRootedPath, resolveRootedPath } from '@taucad/utils/path';
 import { reportAppRuntimeFault } from '#runtime/app-runtime-faults.js';
 import { eventSchemas, fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
@@ -26,7 +26,7 @@ import type { ViewerDockReady, ViewerDockReleased } from '#workbench-records/vie
 
 const maxOpenFiles = 200;
 
-const repairPersistedOpenFiles = (files: readonly OpenFile[], activePaneId: string | undefined): OpenFile[] => {
+const repairPersistedOpenFiles = (files: readonly OpenFile[], activePaneId: EditorPaneId | undefined): OpenFile[] => {
   const byPath = new Map<string, OpenFile>();
   for (const file of files) {
     try {
@@ -48,20 +48,13 @@ const repairPersistedOpenFiles = (files: readonly OpenFile[], activePaneId: stri
 };
 
 /**
- * Mint a fresh stable editor pane id.
- */
-function mintPaneId(): string {
-  return generatePrefixedId(idPrefix.pane);
-}
-
-/**
  * Selector: derive the path of the active pane from a context. Returns
  * undefined when no pane is active or the active pane id no longer
  * exists in `openFiles` (e.g. closed by a rapid sequence of events).
  */
 export function selectActiveFilePath(
   openFiles: readonly OpenFile[],
-  activePaneId: string | undefined,
+  activePaneId: EditorPaneId | undefined,
 ): string | undefined {
   if (activePaneId === undefined) {
     return undefined;
@@ -108,7 +101,7 @@ export type EditorStateContext = {
    * renames update `openFiles[i].path` in place without churning the
    * active-pane identity.
    */
-  activePaneId: string | undefined;
+  activePaneId: EditorPaneId | undefined;
   /** Route-requested chat selection. Validated before it becomes focused. */
   requestedChatId: ChatId | undefined;
   focusedChatId: ChatId | undefined;
@@ -399,7 +392,7 @@ const loadedStatePatch = ({ event }: EditorArgs<'editorStateRetrieved'>, enq: Ed
 
   const persistedActivePaneId = loadedState?.activePaneId;
   const openFiles = repairPersistedOpenFiles(loadedState?.openFiles ?? [], persistedActivePaneId);
-  const knownPaneIds = new Set<string>(openFiles.map((f) => f.paneId));
+  const knownPaneIds = new Set<EditorPaneId>(openFiles.map((f) => f.paneId));
   const resolvedActivePaneId =
     persistedActivePaneId !== undefined && knownPaneIds.has(persistedActivePaneId) ? persistedActivePaneId : undefined;
 
@@ -429,9 +422,9 @@ const loadedStatePatch = ({ event }: EditorArgs<'editorStateRetrieved'>, enq: Ed
 const withNewPane = (
   context: EditorStateContext,
   file: Readonly<{ path: string; readOnly?: boolean | undefined }>,
-): Readonly<{ openFiles: OpenFile[]; paneId: string }> => {
+): Readonly<{ openFiles: OpenFile[]; paneId: EditorPaneId }> => {
   const newFile: OpenFile = {
-    paneId: mintPaneId(),
+    paneId: generateEditorPaneId(),
     path: file.path,
     name: file.path.split('/').pop() ?? file.path,
     lastAccessedAt: Date.now(),

@@ -2,9 +2,8 @@ import * as React from 'react';
 import { routeChatWorkingCopy } from '@taucad/project-library/types/project-library.types';
 import { useNavigate, useSearchParams } from 'react-router';
 import type { ProjectManifest } from '@taucad/types';
-import { idPrefix } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
 import type { OpenFile } from '@taucad/ui-core/types/editor.types';
+import { generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 import { Loader } from '@taucad/ui/components/loader';
 import { getEnvironment } from '#environment.config.js';
 import { useProjectManager } from '#hooks/use-project-manager.js';
@@ -50,9 +49,7 @@ const createManifest = (name: string, entryPath: string): Omit<ProjectManifest, 
  * project's source in its Editor tab seeds the project as one reopened with that file open.
  */
 const openEntryFiles = (entryPath: string): { openFiles: OpenFile[] } => ({
-  openFiles: [
-    { paneId: generatePrefixedId(idPrefix.pane), path: entryPath, name: entryPath, lastAccessedAt: Date.now() },
-  ],
+  openFiles: [{ paneId: generateEditorPaneId(), path: entryPath, name: entryPath, lastAccessedAt: Date.now() }],
 });
 
 export const loader = async (): Promise<Response> => {

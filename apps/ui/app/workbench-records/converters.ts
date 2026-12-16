@@ -2,8 +2,8 @@ import type { SerializedDockview } from 'dockview-react';
 import { Orientation } from 'dockview-react';
 import type { WorkbenchLaneNode, WorkbenchLaneTab, WorkbenchNode, ViewerNode, ViewerTab } from '@taucad/workbench';
 import { paneIds, workbenchIdSchema, workbenchLaneNodeSchema, viewerNodeSchema } from '@taucad/workbench';
-import { generatePrefixedId, randomUuid } from '@taucad/utils/id';
-import { idPrefix } from '@taucad/types/constants';
+import { randomUuid } from '@taucad/utils/id';
+import { generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 import { paneTitle } from '#workbench-records/pane-titles.js';
 
 type Lane = 'viewer' | 'workbench';
@@ -165,7 +165,7 @@ export function toDockview<L extends Lane>(
   }
   for (const group of groups) {
     if (group.views.length === 0) {
-      const id = generatePrefixedId(idPrefix.pane);
+      const id = generateEditorPaneId();
       panels[id] = {
         id,
         contentComponent: 'newTab',

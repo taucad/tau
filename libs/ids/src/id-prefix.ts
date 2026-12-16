@@ -115,6 +115,8 @@ export const idPrefix = {
   /**
    * An editor pane id: the stable identity of a Dockview editor tab (`OpenFile.paneId`, `EditorState.activePaneId`,
    * the Dockview panel id). The "pane" terminology mirrors VS Code's `IEditorPane` and keeps it apart from a browser tab.
+   * One namespace: every Dockview panel id the workbench mints (launcher, new-tab and browser panels too) is a pane id,
+   * since a panel id flows into a pane id.
    */
   pane: 'pane',
   /**

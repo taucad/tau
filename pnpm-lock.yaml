@@ -4772,6 +4772,9 @@ importers:
       '@taucad/fs-client':
         specifier: workspace:*
         version: link:../fs-client
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../../libs/ids
       '@taucad/kinematics':
         specifier: workspace:*
         version: link:../../../packages/kinematics

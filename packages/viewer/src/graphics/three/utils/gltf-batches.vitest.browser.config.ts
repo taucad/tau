@@ -41,6 +41,7 @@ export default defineConfig({
       'src/graphics/three/utils/model-gpu-pick-region.browser.test.ts',
       'src/graphics/three/utils/model-gpu-pick-benchmark.browser.test.ts',
       'src/graphics/three/utils/section-stencil-caps.browser.test.ts',
+      'src/graphics/three/materials/gltf-vertex-surface.browser.test.ts',
     ],
     fileParallelism: false,
     reporters: testReporters('verbose'),

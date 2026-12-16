@@ -9,9 +9,10 @@ import { parseWgsl, validate } from 'naga-wasm';
 import { describe, expect, it } from 'vitest';
 
 import { compileModel } from '#compile.js';
+import { nagaValidator } from '#validator.js';
 import type { CompileInput } from '#compile.js';
 
-const naga: CompileInput['naga'] = { parseWgsl, validate };
+const naga = nagaValidator({ parseWgsl, validate });
 const bracket = readFileSync(new URL('fixtures/bracket.wgsl', import.meta.url), 'utf8');
 const terrain = readFileSync(new URL('fixtures/terrain.wgsl', import.meta.url), 'utf8');
 /** The 4 x 4 x 4 `r8` texture `terrain.wgsl` samples. */
@@ -36,7 +37,7 @@ const compile = async (
       }
       return new Uint8Array(bytes);
     },
-    naga,
+    validate: naga,
   });
 
 const program = async (...input: Parameters<typeof compile>): Promise<FieldProgram> => {
@@ -366,7 +367,7 @@ describe('compileModel spans', () => {
       readFile: async () => {
         throw new Error('no textures');
       },
-      naga,
+      validate: naga,
       tracer,
     });
 

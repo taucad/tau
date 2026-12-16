@@ -5,11 +5,27 @@ import { getManifoldModule } from '@tscircuit/manifold-2d';
 import { describe, expect, it } from 'vitest';
 
 import { buildPresentationBoard } from '#board-geometry.js';
+import { lineAlphabet } from '#engine/alphabet.js';
 
 /** A 20 x 10 mm board: one top pad with a trace, a plated hole, a mounting hole and silkscreen text. */
 const circuitJson: Array<{ type: string } & Record<string, unknown>> = [
-  { type: 'pcb_board', pcb_board_id: 'b', center: { x: 0, y: 0 }, width: 20, height: 10, thickness: 1.6 },
-  { type: 'pcb_smtpad', shape: 'rect', layer: 'top', x: -5, y: 0, width: 1.5, height: 1 },
+  {
+    type: 'pcb_board',
+    pcb_board_id: 'b',
+    center: { x: 0, y: 0 },
+    width: 20,
+    height: 10,
+    thickness: 1.6,
+  },
+  {
+    type: 'pcb_smtpad',
+    shape: 'rect',
+    layer: 'top',
+    x: -5,
+    y: 0,
+    width: 1.5,
+    height: 1,
+  },
   {
     type: 'pcb_trace',
     route: [
@@ -27,7 +43,13 @@ const circuitJson: Array<{ type: string } & Record<string, unknown>> = [
     layers: ['top', 'bottom'],
   },
   { type: 'pcb_hole', hole_shape: 'circle', x: 8, y: 3, hole_diameter: 2 },
-  { type: 'pcb_silkscreen_text', layer: 'top', text: 'R1', font_size: 1, anchor_position: { x: -5, y: 2 } },
+  {
+    type: 'pcb_silkscreen_text',
+    layer: 'top',
+    text: 'R1',
+    font_size: 1,
+    anchor_position: { x: -5, y: 2 },
+  },
 ];
 
 type Bounds = { min: number[]; max: number[] };
@@ -214,10 +236,35 @@ describe('buildPresentationBoard', () => {
     /** A 20 x 10 mm board with a copper pour under its right half and a label over each half. */
     const labels: Array<{ type: string } & Record<string, unknown>> = [
       circuitJson[0]!,
-      { type: 'pcb_copper_pour', shape: 'rect', layer: 'top', center: { x: 5, y: 0 }, width: 10, height: 10 },
-      { type: 'pcb_silkscreen_text', layer: 'top', text: 'GND', font_size: 1, anchor_position: { x: -5, y: 0 } },
-      { type: 'pcb_silkscreen_text', layer: 'top', text: '5V', font_size: 1, anchor_position: { x: 5, y: 0 } },
-      { type: 'pcb_silkscreen_text', layer: 'bottom', text: 'GND', font_size: 1, anchor_position: { x: -5, y: 0 } },
+      {
+        type: 'pcb_copper_pour',
+        shape: 'rect',
+        layer: 'top',
+        center: { x: 5, y: 0 },
+        width: 10,
+        height: 10,
+      },
+      {
+        type: 'pcb_silkscreen_text',
+        layer: 'top',
+        text: 'GND',
+        font_size: 1,
+        anchor_position: { x: -5, y: 0 },
+      },
+      {
+        type: 'pcb_silkscreen_text',
+        layer: 'top',
+        text: '5V',
+        font_size: 1,
+        anchor_position: { x: 5, y: 0 },
+      },
+      {
+        type: 'pcb_silkscreen_text',
+        layer: 'bottom',
+        text: 'GND',
+        font_size: 1,
+        anchor_position: { x: -5, y: 0 },
+      },
     ];
 
     it('should print silkscreen over laminate one ink thickness above the mask on the laminate', async () => {
@@ -279,25 +326,28 @@ describe('buildPresentationBoard', () => {
     });
   });
 
-  it.each([
-    { fontSize: 1, glyph: 0.72 },
-    // Reference designators (tscircuit's 0.4 mm): no fixed minimum line, so small labels keep their counters open.
-    { fontSize: 0.4, glyph: 0.288 },
-  ])(
-    'draws $fontSize mm silkscreen text at the PCB view size with a line 1/7 of its height',
-    async ({ fontSize, glyph }) => {
+  it.each([{ fontSize: 1 }, { fontSize: 0.4 }])(
+    'draws $fontSize mm silkscreen text at the Gerber exporter’s size and line',
+    async ({ fontSize }) => {
       const document = new Document();
       await buildPresentationBoard(document, [
         circuitJson[0]!,
-        { type: 'pcb_silkscreen_text', layer: 'top', text: 'I', font_size: fontSize, anchor_position: { x: 0, y: 0 } },
+        {
+          type: 'pcb_silkscreen_text',
+          layer: 'top',
+          text: 'I',
+          font_size: fontSize,
+          anchor_position: { x: 0, y: 0 },
+        },
       ]);
 
       const silkscreen = boundsOf(document, 'top-silkscreen')!;
       const [width, , depth] = [0, 1, 2].map((axis) => silkscreen.max[axis]! - silkscreen.min[axis]!);
-      // An `I` is one vertical stroke: its width is the line, its depth the stem plus the line's round caps.
-      expect(width).toBeCloseTo(glyph / 7, 2);
-      expect(depth! / width!).toBeGreaterThan(5);
-      expect(depth).toBeLessThan(glyph + width!);
+      // An `I` is one vertical stroke: its width is the line (0.09 of the font size), its depth the stem (font units
+      // × 0.7 of the font size) plus the line's round caps.
+      const stem = (lineAlphabet['I'] ?? []).flatMap(({ y1, y2 }) => [y1, y2]);
+      expect(width).toBeCloseTo(0.09 * fontSize, 3);
+      expect(depth).toBeCloseTo((Math.max(...stem) - Math.min(...stem)) * 0.7 * fontSize + 0.09 * fontSize, 2);
     },
   );
 
@@ -329,7 +379,10 @@ describe('buildPresentationBoard', () => {
       const material = materials.find((candidate) => candidate.getName() === name)!;
       expect(material.getRoughnessFactor(), name).toBe(0.6);
       const clearcoat = material.getExtension<
-        ExtensionProperty & { getClearcoatFactor: () => number; getClearcoatRoughnessFactor: () => number }
+        ExtensionProperty & {
+          getClearcoatFactor: () => number;
+          getClearcoatRoughnessFactor: () => number;
+        }
       >('KHR_materials_clearcoat');
       expect(clearcoat?.getClearcoatFactor(), name).toBe(0.15);
       expect(clearcoat?.getClearcoatRoughnessFactor(), name).toBe(0.25);
@@ -475,7 +528,10 @@ describe('buildPresentationBoard', () => {
       // A cross-section of the 0.3 mm trace's straight run, at x = -1, in 0.5 µm steps out from its centre line.
       const profile = Array.from({ length: 320 }, (_, step) => {
         const y = step * 0.0005;
-        return { y, h: surfaceHeightAt(document, 'top-mask-copper', { x: -1, y }) - coreTop };
+        return {
+          y,
+          h: surfaceHeightAt(document, 'top-mask-copper', { x: -1, y }) - coreTop,
+        };
       }).filter(({ h }) => h > 0);
       const ridgeTop = Math.max(...profile.map(({ h }) => h));
       const lastTop = Math.max(...profile.filter(({ h }) => h > ridgeTop - 1e-6).map(({ y }) => y));
@@ -549,7 +605,14 @@ describe('buildPresentationBoard', () => {
   });
 
   describe('via tenting', () => {
-    const via = { type: 'pcb_via', x: 0, y: 0, hole_diameter: 0.3, outer_diameter: 0.6, layers: ['top', 'bottom'] };
+    const via = {
+      type: 'pcb_via',
+      x: 0,
+      y: 0,
+      hole_diameter: 0.3,
+      outer_diameter: 0.6,
+      layers: ['top', 'bottom'],
+    };
     const ring = { x: 0.25, y: 0 };
     const centre = { x: 0, y: 0 };
 
@@ -581,10 +644,20 @@ describe('buildPresentationBoard', () => {
     });
 
     it.each([
-      { name: 'the deprecated is_tented', elements: [circuitJson[0]!, { ...via, is_tented: false }] },
+      {
+        name: 'the deprecated is_tented',
+        elements: [circuitJson[0]!, { ...via, is_tented: false }],
+      },
       {
         name: "the board's via default",
-        elements: [{ ...circuitJson[0]!, default_via_tented_on_top: false, default_via_tented_on_bottom: false }, via],
+        elements: [
+          {
+            ...circuitJson[0]!,
+            default_via_tented_on_top: false,
+            default_via_tented_on_bottom: false,
+          },
+          via,
+        ],
       },
     ])('should expose vias on both sides from $name', async ({ elements }) => {
       const document = new Document();

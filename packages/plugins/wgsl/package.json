@@ -38,6 +38,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./webgpu": "./src/webgpu.ts",
     "./agent": "./agent/skills.json",
     "./agent/*": "./agent/*",
     "./package.json": "./package.json"
@@ -49,6 +50,11 @@
         "types": "./dist/index.d.mts",
         "import": "./dist/index.mjs",
         "default": "./dist/index.mjs"
+      },
+      "./webgpu": {
+        "types": "./dist/webgpu.d.mts",
+        "import": "./dist/webgpu.mjs",
+        "default": "./dist/webgpu.mjs"
       },
       "./agent": "./agent/skills.json",
       "./agent/*": "./agent/*",

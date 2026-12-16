@@ -868,6 +868,32 @@ export const TauMetrics = {
     attributes: z.object({ source_type: z.string(), outcome: z.enum(['waiting', 'attention', 'error']) }),
   }),
 
+  /**
+   * Accounts with a subscription in this environment by entitlement lifecycle kind, after each hourly pass. Every
+   * kind is reported, with zeros, so a rule on it reads Normal rather than NoData.
+   */
+  billingEntitlementLifecycle: defineGauge({
+    name: 'tau.billing.entitlement_lifecycle',
+    unit: '{account}',
+    description:
+      'Accounts with a subscription by entitlement lifecycle kind (none, active, ending, rollover, grace, unsettled, lapsed), after each hourly pass',
+    attributes: z.object({
+      kind: z.enum(['none', 'active', 'ending', 'rollover', 'grace', 'unsettled', 'lapsed']),
+    }),
+  }),
+
+  /**
+   * How long the oldest account has been in a lifecycle that waits on Stripe: `rollover` since its period ended,
+   * `unsettled` since its renewal window ran out. 0 when no account is in it.
+   */
+  billingEntitlementLifecycleAge: defineGauge({
+    name: 'tau.billing.entitlement_lifecycle_age_seconds',
+    unit: 's',
+    description:
+      'Age of the oldest account in the rollover or unsettled entitlement lifecycle, after each hourly pass; 0 when none is',
+    attributes: z.object({ kind: z.enum(['rollover', 'unsettled']) }),
+  }),
+
   billingFundedOperationRecoveries: defineCounter({
     name: 'tau.billing.funded_operation.recoveries',
     unit: '{operation}',

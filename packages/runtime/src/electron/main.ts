@@ -61,6 +61,12 @@ export type ElectronRuntimeForkResolver = (context: Record<string, string>) => {
   /** Application-minted rooted filesystem capability for this admitted fork. */
   readonly fileSystemPort?: MessagePortMain;
   /**
+   * Application-owned ports for this admitted fork, transferred in its boot frame and named there by
+   * `applicationPortIndices`. The runtime never reads them; the utility entry claims them from the boot frame's own
+   * `ports`. Closed with the filesystem port when the broker refuses the fork.
+   */
+  readonly applicationPorts?: Readonly<Record<string, MessagePortMain>>;
+  /**
    * Environment merged over `env`; every key must be in the allowlist.
    * A plain string record, not `NodeJS.ProcessEnv`: a resolver returns the two
    * or three names it computed, and ambient augmentations of `ProcessEnv`
@@ -805,9 +811,20 @@ export const registerElectronRuntimeMain = (options: RegisterElectronRuntimeMain
     /* Optional-call short-circuit: with no resolver the context is never even
      * validated, because nothing reads it — the pre-resolver behaviour, exactly. */
     const resolved = options.resolveFork?.(sanitizeForkContext(context)) ?? {};
+    const applicationPorts = Object.entries(resolved.applicationPorts ?? {});
+    const closeResolvedPorts = (): void => {
+      for (const port of [resolved.fileSystemPort, ...applicationPorts.map(([, port]) => port)]) {
+        if (isMessagePortMain(port)) {
+          port.close();
+        }
+      }
+    };
     try {
       if (resolved.fileSystemPort !== undefined && !isMessagePortMain(resolved.fileSystemPort)) {
         throw new TypeError('registerElectronRuntimeMain: resolveFork returned an invalid filesystem port');
+      }
+      if (applicationPorts.some(([, port]) => !isMessagePortMain(port))) {
+        throw new TypeError('registerElectronRuntimeMain: resolveFork returned an invalid application port');
       }
       for (const name of Object.keys(resolved.env ?? {})) {
         if (!forkEnvAllowlist.has(name)) {
@@ -815,9 +832,7 @@ export const registerElectronRuntimeMain = (options: RegisterElectronRuntimeMain
         }
       }
     } catch (error) {
-      if (isMessagePortMain(resolved.fileSystemPort)) {
-        resolved.fileSystemPort.close();
-      }
+      closeResolvedPorts();
       resolved.release?.();
       throw error;
     }
@@ -829,7 +844,7 @@ export const registerElectronRuntimeMain = (options: RegisterElectronRuntimeMain
     try {
       record = acquireUtility(utilityEntry, env, key);
     } catch (error) {
-      resolved.fileSystemPort?.close();
+      closeResolvedPorts();
       resolved.release?.();
       throw error;
     }
@@ -877,12 +892,16 @@ export const registerElectronRuntimeMain = (options: RegisterElectronRuntimeMain
       if (resolved.fileSystemPort !== undefined) {
         fileSystemPortIndex = transferred.push(resolved.fileSystemPort) - 1;
       }
+      const applicationPortIndices = Object.fromEntries(
+        applicationPorts.map(([name, port]) => [name, transferred.push(port) - 1]),
+      );
       spawnedUtility.postMessage(
         {
           taucadRuntime: true,
           runtimePortIndex,
           ...(computeStorePortIndex === undefined ? {} : { computeStorePortIndex }),
           ...(fileSystemPortIndex === undefined ? {} : { fileSystemPortIndex }),
+          ...(applicationPorts.length === 0 ? {} : { applicationPortIndices }),
           ...(compute?.mode === 'off' ? { computeBindingMode: 'off' } : {}),
         },
         transferred,
@@ -903,7 +922,7 @@ export const registerElectronRuntimeMain = (options: RegisterElectronRuntimeMain
         ports?.port2.close();
         computePorts?.port1.close();
         computePorts?.port2.close();
-        resolved.fileSystemPort?.close();
+        closeResolvedPorts();
       } catch {
         /* Best-effort */
       }

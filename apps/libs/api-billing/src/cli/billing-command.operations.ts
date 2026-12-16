@@ -6,6 +6,9 @@ import { reconciledStripeSourceTypes } from '#billing-stripe.js';
 import type { BillingPaymentsService } from '#billing-payments.service.js';
 import type { FinancialEnvironment } from '#billing-policy.js';
 import type { MetricsService } from '@taucad/api-observability/metrics';
+import { entitlementLifecycleKinds } from '@taucad/billing';
+import { lifecycleOf } from '#entitlement-lifecycle.js';
+import type { LifecycleRow } from '#entitlement-lifecycle.js';
 
 /** Unpriced terminal operations of one provider, SKU and reason. */
 type UnpricedOperations = {
@@ -36,6 +39,17 @@ type StripeSourceAttention = {
   readonly oldestAgeSeconds: number;
 };
 
+/**
+ * A subscription row the lifecycle gauges fold. `account` numbers the rows' accounts densely, so rows sharing one share
+ * an account; the account id itself never leaves the database.
+ */
+type AccountSubscription = LifecycleRow & { readonly account: number };
+
+/** An `AccountSubscription` as the gauge query returns it, each instant in epoch milliseconds where it has one. */
+type StoredSubscription = Omit<AccountSubscription, 'paidThrough' | 'graceEndsAt'> & {
+  readonly [K in 'paidThrough' | 'graceEndsAt']: Exclude<AccountSubscription[K], Date> | number;
+};
+
 /** The hourly gauges' reads, separated from the recording so the pass can be tested without a database. */
 export type OperationsGaugeSource = {
   /** Open or attention financial cases of this environment, per kind and attribution. */
@@ -44,6 +58,8 @@ export type OperationsGaugeSource = {
   readonly unpricedOperations: () => Promise<readonly UnpricedOperations[]>;
   /** Stripe webhook sources of this environment in attention, per source type and outcome. */
   readonly stripeSourceAttention: () => Promise<readonly StripeSourceAttention[]>;
+  /** Subscriptions of this environment that can still decide a lifecycle: every running slot, and ended ones recently. */
+  readonly accountSubscriptions: () => Promise<readonly AccountSubscription[]>;
 };
 
 export type OperationsGaugeMetrics = Pick<
@@ -53,6 +69,8 @@ export type OperationsGaugeMetrics = Pick<
   | 'billingSupplierUnpricedOperations'
   | 'billingStripeSourceAttention'
   | 'billingStripeSourceAttentionAge'
+  | 'billingEntitlementLifecycle'
+  | 'billingEntitlementLifecycleAge'
 >;
 
 /**
@@ -104,7 +122,61 @@ export const createOperationsGaugeSource = (
       AND e.source_type = s.source_type AND e.source_id = s.source_id AND e.state <> 'done'
     WHERE s.environment = ${environment} AND s.state = 'attention' AND s.source_type <> 'cash_charge'
     GROUP BY s.source_type, s.outcome`,
+  // An ended slot decides nothing once its paid time, grace and 30-day lapsed note are all over; 31 days bounds that.
+  // Instants travel as epoch milliseconds: Drizzle, sharing this client, replaces its timestamp parsers with strings.
+  accountSubscriptions: async () => {
+    const rows = await sql<StoredSubscription[]>`
+      SELECT id, dense_rank() OVER (ORDER BY account_id)::int AS account, plan, slot_state AS "slotState",
+        (extract(epoch FROM paid_through) * 1000)::float8 AS "paidThrough",
+        cancel_at_period_end AS "cancelAtPeriodEnd", failed_renewal_invoice_id AS "failedRenewalInvoiceId",
+        (extract(epoch FROM grace_ends_at) * 1000)::float8 AS "graceEndsAt"
+      FROM public.subscription
+      WHERE environment = ${environment} AND (slot_state <> 'ended'
+        OR greatest(paid_through, grace_ends_at) > clock_timestamp() - interval '31 days')`;
+    return rows.map(({ paidThrough, graceEndsAt, ...row }) => ({
+      ...row,
+      paidThrough: paidThrough === null ? null : new Date(paidThrough),
+      graceEndsAt: graceEndsAt === null ? null : new Date(graceEndsAt),
+    }));
+  },
 });
+
+/**
+ * Counts accounts by entitlement lifecycle kind, and how long the oldest has waited in `rollover` (since its period
+ * ended) and in `unsettled` (since its renewal window ran out). A renewal Stripe has not settled within hours, or an
+ * end it never confirmed, is otherwise silent: the customer keeps Pro, or quietly loses it. Every kind is reported.
+ */
+const recordEntitlementLifecycles = async (input: {
+  readonly source: OperationsGaugeSource;
+  readonly metrics: OperationsGaugeMetrics;
+  readonly now: number;
+}): Promise<void> => {
+  const byAccount = new Map<number, AccountSubscription[]>();
+  for (const row of await input.source.accountSubscriptions()) {
+    byAccount.set(row.account, [...(byAccount.get(row.account) ?? []), row]);
+  }
+  const counts = new Map<string, number>(entitlementLifecycleKinds.map((kind) => [kind, 0]));
+  let rolloverSince: number | undefined;
+  let unsettledSince: number | undefined;
+  for (const rows of byAccount.values()) {
+    const { lifecycle } = lifecycleOf(rows, input.now);
+    counts.set(lifecycle.kind, (counts.get(lifecycle.kind) ?? 0) + 1);
+    if (lifecycle.kind === 'rollover') {
+      rolloverSince = Math.min(rolloverSince ?? Infinity, lifecycle.periodEndedAt.getTime());
+    } else if (lifecycle.kind === 'unsettled') {
+      unsettledSince = Math.min(unsettledSince ?? Infinity, lifecycle.since.getTime());
+    }
+  }
+  for (const kind of entitlementLifecycleKinds) {
+    input.metrics.billingEntitlementLifecycle.record(counts.get(kind) ?? 0, {
+      kind,
+    });
+  }
+  const ageSeconds = (since: number | undefined): number =>
+    since === undefined ? 0 : Math.max(0, Math.floor((input.now - since) / 1000));
+  input.metrics.billingEntitlementLifecycleAge.record(ageSeconds(rolloverSince), { kind: 'rollover' });
+  input.metrics.billingEntitlementLifecycleAge.record(ageSeconds(unsettledSince), { kind: 'unsettled' });
+};
 
 /**
  * A Stripe webhook source in attention stopped without settling: its retries ran past the 72 h bound, or its
@@ -159,6 +231,8 @@ export const recordOpenCases = async (input: {
   readonly source: OperationsGaugeSource;
   readonly metrics: OperationsGaugeMetrics;
   readonly environment: FinancialEnvironment;
+  /** The pass's instant in milliseconds; the real clock by default. */
+  readonly now?: number;
 }): Promise<void> => {
   const openCases = await input.source.openCases();
   let unattributed = 0;
@@ -204,6 +278,7 @@ export const recordOpenCases = async (input: {
     });
   }
   await recordStripeSourceAttention(input);
+  await recordEntitlementLifecycles({ ...input, now: input.now ?? Date.now() });
 };
 
 /**

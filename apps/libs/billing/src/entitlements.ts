@@ -1,10 +1,5 @@
 import type { BillingTier } from '#billing-tier.js';
-
-/**
- * First-party subscription lifecycle display status.
- * @public
- */
-export type SubscriptionStatus = 'active' | 'past_due' | 'canceled' | 'none';
+import type { EntitlementLifecycle } from '#entitlement-lifecycle.js';
 
 /**
  * Feature entitlements derived from a subscriber's billing tier.
@@ -14,7 +9,6 @@ export type SubscriptionStatus = 'active' | 'past_due' | 'canceled' | 'none';
  */
 export type Entitlements = {
   readonly tier: BillingTier;
-  readonly status: SubscriptionStatus;
   readonly canUseProKernels: boolean;
   readonly canCreatePrivateShares: boolean;
   readonly canSyncFiles: boolean;
@@ -40,10 +34,16 @@ export type Entitlements = {
    * off until the user opts in themselves.
    */
   readonly trainingConsent: boolean;
-  /** The end of the last paid subscription period: the renewal date, or the access end once cancelled. */
-  readonly paidThrough: Date | undefined;
-  readonly graceEndsAt: Date | undefined;
-  readonly cancelAtPeriodEnd: boolean;
+  /**
+   * Where the subscription stands, computed by the server at `asOf`. `undefined` when it is unknown: the client's
+   * fallback before the server answers, or a server that sent a state this build does not know. Callers then render
+   * from the tier alone.
+   */
+  readonly lifecycle: EntitlementLifecycle | undefined;
+  /** The server clock the lifecycle was computed at. */
+  readonly asOf: Date | undefined;
+  /** When the lifecycle stops holding, if it ends at a known instant; the client refetches then. */
+  readonly nextTransitionAt: Date | undefined;
   /** Whether this deployment can take a payment now; purchase controls stay disabled while it is false. */
   readonly paymentCollectionAvailable: boolean;
 };
@@ -142,11 +142,10 @@ export const entitlementsFromTier = (tier: BillingTier): Entitlements => {
     case 'free': {
       return {
         tier,
-        status: 'none',
         ...freeEntitlements,
-        paidThrough: undefined,
-        graceEndsAt: undefined,
-        cancelAtPeriodEnd: false,
+        lifecycle: undefined,
+        asOf: undefined,
+        nextTransitionAt: undefined,
         paymentCollectionAvailable: false,
       };
     }
@@ -154,11 +153,10 @@ export const entitlementsFromTier = (tier: BillingTier): Entitlements => {
     case 'pro': {
       return {
         tier,
-        status: 'active',
         ...proEntitlements,
-        paidThrough: undefined,
-        graceEndsAt: undefined,
-        cancelAtPeriodEnd: false,
+        lifecycle: undefined,
+        asOf: undefined,
+        nextTransitionAt: undefined,
         paymentCollectionAvailable: false,
       };
     }
@@ -166,7 +164,6 @@ export const entitlementsFromTier = (tier: BillingTier): Entitlements => {
     case 'enterprise': {
       return {
         tier,
-        status: 'active',
         ...proEntitlements,
         canConnectEnterpriseGit: true,
         apiCadGatewayMonthlyLimit: Number.POSITIVE_INFINITY,
@@ -177,9 +174,9 @@ export const entitlementsFromTier = (tier: BillingTier): Entitlements => {
         geospecConcurrentRuns: 4,
         canCreateGeoSpecEvidenceReports: true,
         geospecEvidenceRetentionDays: 365,
-        paidThrough: undefined,
-        graceEndsAt: undefined,
-        cancelAtPeriodEnd: false,
+        lifecycle: undefined,
+        asOf: undefined,
+        nextTransitionAt: undefined,
         paymentCollectionAvailable: false,
       };
     }

@@ -834,10 +834,46 @@ describe('isStripeSubscriptionEnding', () => {
   /* The Customer Portal schedules a cancellation on a flexible-mode subscription as `cancel_at` alone, with
    * `cancel_at_period_end` left false (staging, 2026-10-09, PR-04); classic mode sets both. */
   it.each([
-    ['a flexible-mode portal cancellation', { cancel_at_period_end: false, cancel_at: 1_794_238_881 }, true],
-    ['a classic period-end cancellation', { cancel_at_period_end: true, cancel_at: 1_794_238_881 }, true],
-    ['a renewing subscription', { cancel_at_period_end: false, cancel_at: null }, false],
-  ])('reads %s', (_name, subscription, ending) => {
+    [
+      'a flexible-mode portal cancellation',
+      {
+        cancel_at_period_end: false,
+        cancel_at: 1_794_238_881,
+        status: 'active',
+      },
+      true,
+    ],
+    [
+      'a classic period-end cancellation',
+      {
+        cancel_at_period_end: true,
+        cancel_at: 1_794_238_881,
+        status: 'active',
+      },
+      true,
+    ],
+    ['a renewing subscription', { cancel_at_period_end: false, cancel_at: null, status: 'active' }, false],
+    /* Stripe keeps `cancel_at` once the subscription has ended (live `sub_1UZI70…`, 2026-12-07). */
+    [
+      'an ended flexible-mode cancellation',
+      {
+        cancel_at_period_end: false,
+        cancel_at: 1_796_682_563,
+        status: 'canceled',
+      },
+      false,
+    ],
+    ['an unpaid subscription', { cancel_at_period_end: true, cancel_at: null, status: 'unpaid' }, false],
+    [
+      'an expired incomplete one',
+      {
+        cancel_at_period_end: false,
+        cancel_at: 1,
+        status: 'incomplete_expired',
+      },
+      false,
+    ],
+  ] as const)('reads %s', (_name, subscription, ending) => {
     expect(isStripeSubscriptionEnding(subscription)).toBe(ending);
   });
 });

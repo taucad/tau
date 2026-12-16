@@ -64,11 +64,13 @@ Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, o
 
 ## API
 
-| Export       | Kind            | Use                                                                           |
-| ------------ | --------------- | ----------------------------------------------------------------------------- |
-| `wgsl`       | toolkit factory | package-named authoring factory; presets select capabilities                  |
-| `plugin`     | toolkit factory | the same factory under its mechanical name, for loaders that read a fixed key |
-| `wgslKernel` | kernel factory  | direct `kernels` composition, with options                                    |
+| Export                       | Kind            | Use                                                                                     |
+| ---------------------------- | --------------- | --------------------------------------------------------------------------------------- |
+| `wgsl`                       | toolkit factory | package-named authoring factory; presets select capabilities                            |
+| `plugin`                     | toolkit factory | the same factory under its mechanical name, for loaders that read a fixed key           |
+| `wgslKernel`                 | kernel factory  | direct `kernels` composition, with options                                              |
+| `createWgslKernel`           | kernel builder  | a kernel that validates with a host's WebGPU compiler; naga is never bundled            |
+| `createWebGpuShaderCompiler` | function        | also `@taucad/wgsl/webgpu`, which imports nothing else: a compiler over `navigator.gpu` |
 
 One preset, `default`, selecting `kernels.default`.
 
@@ -78,6 +80,11 @@ One preset, `default`, selecting `kernels.default`.
 | -------------- | --------- | -------------------------------- |
 | Browser worker | Yes       | no Node built-ins in the payload |
 | Node.js        | Yes       | `>=24`                           |
+
+A host with no WebGPU of its own can validate with a window's instead: `createWgslKernel({ compileShader })` takes any
+function that answers `GPUCompilationMessage`s, and naga-wasm is then never loaded or bundled. Tau Desktop's kernel utility does
+this, reaching Chromium's Tint in a window through the main process. A compiler that cannot run (no WebGPU, no adapter)
+refuses the model with its reason as `SHADER_INVALID`.
 
 ## Versioning and stability
 

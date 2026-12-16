@@ -58,6 +58,7 @@
   },
   "dependencies": {
     "@taucad/geometry-core": "workspace:*",
+    "fflate": "catalog:",
     "libassimp": "catalog:"
   },
   "devDependencies": {

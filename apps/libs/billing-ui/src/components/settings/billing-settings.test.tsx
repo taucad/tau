@@ -53,6 +53,9 @@ vi.mock('#components/billing/auto-reload-settings.js', () => ({
     return <div>Automatic reload controls</div>;
   },
 }));
+vi.mock('#components/billing/plan-cards.js', () => ({
+  PlanCards: () => <div>Plan cards</div>,
+}));
 vi.mock('#components/billing/cancel-plan-settings.js', () => ({
   CancelPlanSettings: (props: Record<string, unknown>) => {
     childProps.cancel = props;
@@ -76,12 +79,19 @@ const balance = {
     purchasedHeldCreditAtoms: '10000',
   },
 };
+/** The end of the current paid period in fixtures: far enough ahead that it prints as a date alone. */
+const renewsAt = new Date('2099-03-01T00:00:00Z');
+const longDate = (instant: Date) =>
+  instant.toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
 const entitlement = (tier: 'free' | 'pro' | 'enterprise') => ({
   isResolved: true,
   paymentCollectionAvailable: true,
   tier,
-  status: 'active',
-  cancelAtPeriodEnd: false,
+  lifecycle: tier === 'free' ? { kind: 'none' } : { kind: 'active', plan: tier, renewsAt },
   apiCadGatewayMonthlyLimit: 0,
   conversionApiMonthlyLimit: 0,
   geospecValidationMonthlyLimit: 0,
@@ -115,7 +125,7 @@ describe('BillingSettings', () => {
   it('shows the account notice the app supplies above the plan', () => {
     renderSettings(<p>Check your email address</p>);
     const notice = screen.getByText('Check your email address');
-    expect(notice.compareDocumentPosition(screen.getByText('$20/month'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(notice.compareDocumentPosition(screen.getByText(/^\$20\/month/u))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('renders the credits left from the C03 explanation without showing holds', () => {
@@ -212,67 +222,189 @@ describe('BillingSettings', () => {
     expect(screen.queryByText('Free')).toBeNull();
   });
 
-  it('shows the renewal date from the paid-through deadline, and the access end once cancelled', () => {
-    const paidThrough = new Date('2026-10-23T04:21:27Z');
-    const date = paidThrough.toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
+  /** The plan as the server's lifecycle decides it: one test per row of the blueprint's rendering table. */
+  describe('plan lifecycle', () => {
+    const withLifecycle = (tier: 'free' | 'pro', lifecycle: Record<string, unknown>) => {
+      useEntitlements.mockReturnValue({
+        ...entitlement(tier),
+        lifecycle,
+        asOf: new Date(),
+      });
+      renderSettings();
+    };
+    const hour = 60 * 60 * 1000;
+    const pastPeriodEnd = new Date('2026-12-07T22:29:23Z');
+
+    it('offers the plan grid and nothing to resume with no subscription', () => {
+      withLifecycle('free', { kind: 'none' });
+      expect(screen.getByText('Plan cards')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Resume|Manage subscription/u })).toBeNull();
+      expect(screen.queryByText('Cancel plan controls')).toBeNull();
     });
-    useEntitlements.mockReturnValue({ ...entitlement('pro'), paidThrough });
-    const { unmount } = renderSettings();
-    expect(screen.getByText(`$20/month · Renews ${date}`)).toBeInTheDocument();
-    unmount();
-    useEntitlements.mockReturnValue({
-      ...entitlement('pro'),
-      paidThrough,
-      cancelAtPeriodEnd: true,
+
+    it('shows the renewal date, Manage and Cancel plan while active', () => {
+      withLifecycle('pro', { kind: 'active', plan: 'pro', renewsAt });
+      expect(screen.getByText(`$20/month · Renews ${longDate(renewsAt)}`)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Manage subscription' })).toBeEnabled();
+      expect(screen.getByText('Cancel plan controls')).toBeInTheDocument();
+      expect(childProps.cancel).toMatchObject({ paidThrough: renewsAt });
+      expect(screen.queryByText('Plan cards')).toBeNull();
     });
-    renderSettings();
-    expect(screen.getByText(`$20/month · Ends ${date}`)).toBeInTheDocument();
-    expect(screen.getByText('Canceled')).toBeInTheDocument();
-    expect(
-      screen.getByText(`Your Pro plan ends on ${date}. You can resume it any time before then.`),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Resume plan' })).toBeEnabled();
-    expect(screen.queryByText(/Renews/u)).toBeNull();
+
+    it('offers Resume only for a cancelled subscription that is still running', () => {
+      withLifecycle('pro', {
+        kind: 'ending',
+        plan: 'pro',
+        endsAt: renewsAt,
+        resumable: true,
+      });
+      const date = longDate(renewsAt);
+      expect(screen.getByText(`$20/month · Ends ${date}`)).toBeInTheDocument();
+      expect(screen.getByText('Canceled')).toBeInTheDocument();
+      expect(
+        screen.getByText(`Your Pro plan ends on ${date}. You can resume it any time before then.`),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Resume plan' })).toBeEnabled();
+      expect(screen.queryByText(/Renews/u)).toBeNull();
+      expect(screen.queryByText('Cancel plan controls')).toBeNull();
+    });
+
+    it('shows the end of paid time with no Resume once Stripe has ended the subscription', () => {
+      withLifecycle('pro', {
+        kind: 'ending',
+        plan: 'pro',
+        endsAt: renewsAt,
+        resumable: false,
+      });
+      expect(screen.getByText(`$20/month · Ends ${longDate(renewsAt)}`)).toBeInTheDocument();
+      expect(screen.queryByText('Canceled')).toBeNull();
+      expect(screen.queryByRole('button', { name: /Resume|Manage subscription/u })).toBeNull();
+    });
+
+    it('keeps Pro with a neutral Renewing label and no past date while the renewal is collected', () => {
+      withLifecycle('pro', {
+        kind: 'rollover',
+        plan: 'pro',
+        periodEndedAt: pastPeriodEnd,
+        expected: 'renewal',
+      });
+      expect(screen.getByText('$20/month · Renewing')).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByText(new RegExp(longDate(pastPeriodEnd), 'u'))).toBeNull();
+      expect(screen.getByText('Cancel plan controls')).toBeInTheDocument();
+      expect(childProps.cancel).toMatchObject({ paidThrough: undefined });
+    });
+
+    it('shows Ending with no actions while a scheduled end is confirmed', () => {
+      withLifecycle('pro', {
+        kind: 'rollover',
+        plan: 'pro',
+        periodEndedAt: pastPeriodEnd,
+        expected: 'end',
+      });
+      expect(screen.getByText('$20/month · Ending')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Resume|Manage subscription/u })).toBeNull();
+      expect(screen.queryByText('Cancel plan controls')).toBeNull();
+    });
+
+    it('names the real grace deadline, with its time when it is near, and offers the portal', async () => {
+      createPortalAction.mockResolvedValue({
+        state: 'redirect_required',
+        ownerId: 'user-a',
+      });
+      const graceEndsAt = new Date(Date.now() + 5 * hour);
+      withLifecycle('pro', {
+        kind: 'grace',
+        plan: 'pro',
+        periodEndedAt: pastPeriodEnd,
+        graceEndsAt,
+      });
+      const alert = screen.getByRole('alert');
+      expect(alert).toMatchTextContent(
+        /^We couldn’t charge your card\. Update your payment method by .+ to keep Pro\./u,
+      );
+      expect(alert).toHaveTextContent(
+        graceEndsAt.toLocaleTimeString(undefined, {
+          hour: 'numeric',
+          minute: '2-digit',
+        }),
+      );
+      expect(alert).not.toMatchTextContent(/7 days/u);
+      expect(screen.getByText('Payment failed')).toHaveAttribute('data-tone', 'warning');
+      expect(screen.getByText('$20/month · Payment due')).toBeInTheDocument();
+      expect(screen.queryByText('Cancel plan controls')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Update payment method' }));
+      expect(createPortalAction).toHaveBeenCalledOnce();
+    });
+
+    it('says an overdue renewal plainly on Free with the portal, and offers no Upgrade', () => {
+      withLifecycle('free', {
+        kind: 'unsettled',
+        plan: 'pro',
+        since: pastPeriodEnd,
+        cause: 'renewal_overdue',
+      });
+      expect(
+        screen.getByText(
+          'We couldn’t renew your Pro plan. Update your payment method to restore it. Your credits aren’t affected.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Update payment method' })).toBeEnabled();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByText('Plan cards')).toBeNull();
+      expect(screen.queryByText('Canceled')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Resume plan' })).toBeNull();
+    });
+
+    it('shows nothing to act on for an unconfirmed end', () => {
+      withLifecycle('free', {
+        kind: 'unsettled',
+        plan: 'pro',
+        since: pastPeriodEnd,
+        cause: 'end_unconfirmed',
+      });
+      expect(screen.getByText('Tau Free')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {
+          name: /Resume|Update payment method|Manage subscription/u,
+        }),
+      ).toBeNull();
+      expect(screen.queryByText('Plan cards')).toBeNull();
+    });
+
+    it('notes an ended plan with Upgrade, and no Resume or Canceled badge (audit F1 and F3)', () => {
+      withLifecycle('free', {
+        kind: 'lapsed',
+        plan: 'pro',
+        endedAt: pastPeriodEnd,
+      });
+      expect(
+        screen.getByText(new RegExp(`^Your Pro plan ended on ${longDate(pastPeriodEnd)}`, 'u')),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Plan cards')).toBeInTheDocument();
+      expect(screen.queryByText('Canceled')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Resume plan' })).toBeNull();
+      expect(screen.queryByText(/resume/iu)).toBeNull();
+    });
+
+    it('renders from the tier alone when the lifecycle is missing', () => {
+      useEntitlements.mockReturnValue({
+        ...entitlement('pro'),
+        lifecycle: undefined,
+      });
+      renderSettings();
+      expect(screen.getByText('$20/month')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Manage subscription' })).toBeEnabled();
+      expect(screen.queryByText('Cancel plan controls')).toBeNull();
+    });
   });
 
   it('renders lifecycle controls in authenticated billing settings', () => {
     renderSettings();
     expect(screen.queryByText('Automatic reload controls')).not.toBeInTheDocument();
     expect(screen.queryByText('API CAD Gateway')).not.toBeInTheDocument();
-    expect(screen.getByText('$20/month')).toBeInTheDocument();
+    expect(screen.getByText(/^\$20\/month/u)).toBeInTheDocument();
     expect(screen.getByText('Cancel plan controls')).toBeInTheDocument();
-  });
-
-  it('offers no Cancel plan once the plan already ends at the period end', () => {
-    useEntitlements.mockReturnValue({
-      ...entitlement('pro'),
-      cancelAtPeriodEnd: true,
-    });
-    renderSettings();
-    expect(screen.queryByText('Cancel plan controls')).not.toBeInTheDocument();
-  });
-
-  it('says a failed payment in plain words and offers the portal from the notice', async () => {
-    createPortalAction.mockResolvedValue({
-      state: 'redirect_required',
-      ownerId: 'user-a',
-    });
-    useEntitlements.mockReturnValue({
-      ...entitlement('pro'),
-      status: 'past_due',
-    });
-    renderSettings();
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'We couldn’t charge your card. Update your payment method within 7 days to keep Pro. Your credits aren’t affected.',
-    );
-    expect(screen.getByText('Payment failed')).toHaveAttribute('data-tone', 'warning');
-    expect(screen.getByText('$20/month · Payment due')).toBeInTheDocument();
-    expect(screen.queryByText('Past due')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Update payment method' }));
-    expect(createPortalAction).toHaveBeenCalledOnce();
   });
 
   it('shows the saved card through the shared payment method component', () => {

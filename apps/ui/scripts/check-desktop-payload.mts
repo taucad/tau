@@ -295,6 +295,10 @@ export const isRendererExecutionModule = (moduleId: string): boolean => {
   ) {
     return false;
   }
+  // The window's WGSL compiler for the kernel utilities (FLD-3): `navigator.gpu` calls only, no kernel, linker or naga.
+  if (path.endsWith('packages/plugins/wgsl/src/webgpu.ts')) {
+    return false;
+  }
   if (/node_modules\/nanoraster\/dist\/(?:options|render-error)\.mjs$/u.test(path)) {
     return false;
   }

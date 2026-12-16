@@ -17,6 +17,8 @@ export type TestPart = Readonly<{
   triangles: ReadonlyArray<readonly [number, number, number]>;
   /** The part's sRGB colour, such as `0xff0000`; the primitive has no material when absent. */
   color?: number;
+  /** Linear RGB per vertex, written as `COLOR_0` the way a meshed WGSL field carries its `material`. */
+  vertexColors?: ReadonlyArray<readonly [red: number, green: number, blue: number]>;
 }>;
 
 /** A box's twelve triangles over the corners {@link boxVertices} lists. */
@@ -75,6 +77,16 @@ export const writeTestGlb = async (parts: readonly TestPart[]): Promise<Uint8Arr
       .setArray(Uint32Array.from(part.triangles.flat()))
       .setBuffer(buffer);
     const primitive = document.createPrimitive().setAttribute('POSITION', position).setIndices(indices);
+    if (part.vertexColors !== undefined) {
+      primitive.setAttribute(
+        'COLOR_0',
+        document
+          .createAccessor()
+          .setType('VEC3')
+          .setArray(Float32Array.from(part.vertexColors.flat()))
+          .setBuffer(buffer),
+      );
+    }
     if (part.color !== undefined) {
       primitive.setMaterial(
         document.createMaterial(`part-${index}`).setBaseColorFactor(ColorUtils.hexToFactor(part.color, [0, 0, 0, 1])),

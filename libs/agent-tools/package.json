@@ -70,8 +70,10 @@
     "@taucad/esbuild": "workspace:*",
     "@taucad/project-core": "workspace:*",
     "@taucad/runtime": "workspace:*",
+    "@taucad/wgsl": "workspace:*",
     "@types/js-yaml": "catalog:",
     "geospec-engine": "catalog:",
+    "webgpu": "catalog:",
     "xstate": "catalog:",
     "zod": "catalog:"
   }

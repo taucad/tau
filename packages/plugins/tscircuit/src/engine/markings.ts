@@ -32,6 +32,7 @@
 import type { Document, Material, Node as GltfNode } from '@gltf-transform/core';
 
 import { lineAlphabet } from '#engine/alphabet.js';
+import { glyphSegments } from '#engine/stroke-font.js';
 
 type Element = { readonly type: string } & Record<string, unknown>;
 type Vec2 = readonly [number, number];
@@ -170,7 +171,7 @@ const layoutBlock = (lines: readonly string[]): TextBlock => {
     const baseline = ((lines.length - 1) / 2 - index) * linePitch - 0.5;
     let cursor = -width / 2;
     for (const char of line) {
-      for (const segment of lineAlphabet[char] ?? lineAlphabet[char.toUpperCase()] ?? []) {
+      for (const segment of glyphSegments(char)) {
         raw.push([
           [cursor + segment.x1 * scale, baseline + (segment.y1 - glyphMetrics.baseline) * scale],
           [cursor + segment.x2 * scale, baseline + (segment.y2 - glyphMetrics.baseline) * scale],
@@ -949,7 +950,9 @@ const planFace = (
 // Geometry
 // =============================================================================
 
-const capSegments = 6;
+const capSegments = 12;
+/** Walls meeting at less than about 40 degrees shade as one smooth surface. */
+const smoothWallCosine = Math.cos((40 * Math.PI) / 180);
 const dotSegments = 24;
 
 /** A convex outline (counter-clockwise in the board plane) of a round-capped stroke. */
@@ -1012,18 +1015,52 @@ const slabsOn = (base: number, up: 1 | -1): Slabs => {
     for (let index = 1; index + 1 < outline.length; index++) {
       triangle([capStart, capStart + index, capStart + index + 1], [0, up, 0]);
     }
-    for (const [index, a] of outline.entries()) {
+    // Outward in the board plane (the outline is counter-clockwise), then into the scene frame; none for a
+    // zero-length edge.
+    const outward = outline.map((a, index): [number, number, number] | undefined => {
       const b = outline[(index + 1) % outline.length]!;
       const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (length < 1e-9) {
+      return length < 1e-9 ? undefined : [-(b[1] - a[1]) / length, 0, -(b[0] - a[0]) / length];
+    });
+    const edgeBefore = (index: number) => {
+      for (let step = 1; step < outline.length; step++) {
+        const normal = outward[(index - step + outline.length) % outline.length];
+        if (normal) {
+          return normal;
+        }
+      }
+      return undefined;
+    };
+    // A wall corner where the outline turns gently (round caps) shares the mean of its two walls' normals, so the
+    // curve shades smoothly; at a sharper turn each wall keeps its own.
+    const cornerNormal = (
+      own: readonly [number, number, number],
+      other: readonly [number, number, number] | undefined,
+    ): [number, number, number] => {
+      if (!other || own[0] * other[0] + own[2] * other[2] < smoothWallCosine) {
+        return [...own];
+      }
+      const [x, z] = [own[0] + other[0], own[2] + other[2]];
+      const length = Math.hypot(x, z);
+      return [x / length, 0, z / length];
+    };
+    for (const [index, a] of outline.entries()) {
+      const normal = outward[index];
+      if (!normal) {
         continue;
       }
-      // Outward in the board plane (the outline is counter-clockwise), then into the scene frame.
-      const normal: [number, number, number] = [-(b[1] - a[1]) / length, 0, -(b[0] - a[0]) / length];
+      const b = outline[(index + 1) % outline.length]!;
+      const atA = cornerNormal(normal, edgeBefore(index));
+      const atB = cornerNormal(normal, edgeBefore(index + 2));
       const start = positions.length / 3;
-      for (const corner of [scene(a, base), scene(b, base), scene(b, top), scene(a, top)]) {
+      for (const [corner, cornerNormalAt] of [
+        [scene(a, base), atA],
+        [scene(b, base), atB],
+        [scene(b, top), atB],
+        [scene(a, top), atA],
+      ] as const) {
         positions.push(...corner);
-        normals.push(...normal);
+        normals.push(...cornerNormalAt);
       }
       triangle([start, start + 1, start + 2], normal);
       triangle([start, start + 2, start + 3], normal);

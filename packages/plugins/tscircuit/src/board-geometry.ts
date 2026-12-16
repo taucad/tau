@@ -13,6 +13,7 @@
 
 import type { Document, Extension, Material, Node } from '@gltf-transform/core';
 import { lineAlphabet } from '#engine/alphabet.js';
+import { glyphSegments } from '#engine/stroke-font.js';
 import type { CrossSection, ManifoldToplevel, Vec2 } from '@tscircuit/manifold-2d';
 import { allExtensions } from '@taucad/geometry-core';
 
@@ -58,6 +59,8 @@ const maskExpansion = 0.05;
 const holeMaskExpansion = 0.1;
 const barrelWall = 0.025;
 const circleSegments = 32;
+/** Faces of a slab meeting at less than this angle shade as one smooth surface (a round pad's or stroke's wall). */
+const creaseCosine = Math.cos((40 * Math.PI) / 180);
 
 // =============================================================================
 // Circuit JSON access
@@ -383,7 +386,7 @@ const textSegments = (element: Element): { segments: Array<[Point, Point]>; stro
         cursor += space;
         continue;
       }
-      for (const segment of lineAlphabet[char] ?? lineAlphabet[char.toUpperCase()] ?? []) {
+      for (const segment of glyphSegments(char)) {
         raw.push([
           { x: cursor + segment.x1 * scale, y: baseline + segment.y1 * scale },
           { x: cursor + segment.x2 * scale, y: baseline + segment.y2 * scale },
@@ -808,7 +811,9 @@ const addSlab = (
     return;
   }
   const positions = new Float32Array(triangleCount * 9);
-  const normals = new Float32Array(triangleCount * 9);
+  // Each triangle's area-weighted normal, in the converter's scene frame.
+  const faces = new Float64Array(triangleCount * 3);
+  const touching: number[][] = Array.from({ length: vertProperties.length / numProp }, () => []);
   for (let tri = 0; tri < triangleCount; tri++) {
     const corners: Array<[number, number, number]> = [];
     for (let corner = 0; corner < 3; corner++) {
@@ -818,27 +823,36 @@ const addSlab = (
       const pz = vertProperties[vertex * numProp + 2]!;
       // PCB (x, y, z) to the converter's scene (-x, z, y): a proper rotation, so winding holds.
       corners.push([-px, pz, py]);
+      positions.set([-px, pz, py], tri * 9 + corner * 3);
+      touching[vertex]!.push(tri);
     }
     const [a, b, c] = corners as [[number, number, number], [number, number, number], [number, number, number]];
-    const ux = b[0] - a[0];
-    const uy = b[1] - a[1];
-    const uz = b[2] - a[2];
-    const vx = c[0] - a[0];
-    const vy = c[1] - a[1];
-    const vz = c[2] - a[2];
-    let nx = uy * vz - uz * vy;
-    let ny = uz * vx - ux * vz;
-    let nz = ux * vy - uy * vx;
-    const length = Math.hypot(nx, ny, nz) || 1;
-    nx /= length;
-    ny /= length;
-    nz /= length;
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const;
+    faces.set([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], tri * 3);
+  }
+  const unit = (tri: number): [number, number, number] => {
+    const [x, y, z] = [faces[tri * 3]!, faces[tri * 3 + 1]!, faces[tri * 3 + 2]!];
+    const length = Math.hypot(x, y, z) || 1;
+    return [x / length, y / length, z / length];
+  };
+  // A corner's normal is the mean of the faces at its vertex within the crease angle of its own face, so a round
+  // outline's walls shade smoothly while the wall-to-top edge and sharp corners stay crisp.
+  const normals = new Float32Array(triangleCount * 9);
+  for (let tri = 0; tri < triangleCount; tri++) {
+    const own = unit(tri);
     for (let corner = 0; corner < 3; corner++) {
-      const offset = tri * 9 + corner * 3;
-      positions.set(corners[corner]!, offset);
-      normals[offset] = nx;
-      normals[offset + 1] = ny;
-      normals[offset + 2] = nz;
+      let [x, y, z] = [0, 0, 0];
+      for (const other of touching[triVerts[tri * 3 + corner]!]!) {
+        const normal = unit(other);
+        if (normal[0] * own[0] + normal[1] * own[1] + normal[2] * own[2] >= creaseCosine) {
+          x += faces[other * 3]!;
+          y += faces[other * 3 + 1]!;
+          z += faces[other * 3 + 2]!;
+        }
+      }
+      const length = Math.hypot(x, y, z);
+      normals.set(length > 0 ? [x / length, y / length, z / length] : own, tri * 9 + corner * 3);
     }
   }
   const buffer = document.getRoot().listBuffers()[0] ?? document.createBuffer();

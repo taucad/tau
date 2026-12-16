@@ -408,6 +408,8 @@ describe('Desktop renderer ownership', () => {
               'packages/plugins/slicer/src/preferences.ts',
               'packages/plugins/bambu/src/bambu.machine.ts',
               'packages/plugins/slicer/src/slicer.transcoder.ts',
+              'packages/plugins/wgsl/src/webgpu.ts',
+              'packages/plugins/wgsl/src/wgsl.kernel.ts',
               'libs/chat/src/schemas/rpc.schema.ts',
               'node_modules/nanoraster/dist/options.mjs',
               'node_modules/nanoraster/dist/render-error.mjs',
@@ -425,6 +427,7 @@ describe('Desktop renderer ownership', () => {
         'Renderer execution module in renamed.js: packages/plugins/future-kernel/src/index.ts',
         'Renderer execution module in renamed.js: packages/plugins/bambu/src/bambu.machine.ts',
         'Renderer execution module in renamed.js: packages/plugins/slicer/src/slicer.transcoder.ts',
+        'Renderer execution module in renamed.js: packages/plugins/wgsl/src/wgsl.kernel.ts',
       ].sort(),
     );
   });

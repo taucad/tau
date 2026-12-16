@@ -489,6 +489,9 @@ catalogs:
     '@vscode/codicons':
       specifier: 0.0.46-24
       version: 0.0.46-24
+    '@webgpu/types':
+      specifier: ^0.1.74
+      version: 0.1.74
     '@xyflow/react':
       specifier: ^12.11.0
       version: 12.12.0
@@ -963,6 +966,9 @@ catalogs:
     web-vitals:
       specifier: ^5.3.0
       version: 5.3.0
+    webgpu:
+      specifier: 0.6.2
+      version: 0.6.2
     wesl:
       specifier: 0.7.31
       version: 0.7.31
@@ -2663,6 +2669,9 @@ importers:
       dotenv:
         specifier: 'catalog:'
         version: 17.4.2
+      fast-check:
+        specifier: 'catalog:'
+        version: 4.10.2
       vitest-mock-extended:
         specifier: 'catalog:'
         version: 6.0.1(typescript@5.9.3)(vitest@5.1.2)
@@ -3940,6 +3949,9 @@ importers:
       '@taucad/utils':
         specifier: workspace:*
         version: link:../../../libs/utils
+      '@taucad/wgsl':
+        specifier: workspace:*
+        version: link:../../../packages/plugins/wgsl
       '@taucad/zoo':
         specifier: workspace:*
         version: link:../../../packages/plugins/zoo
@@ -6775,9 +6787,15 @@ importers:
 
   packages/core/field:
     devDependencies:
+      '@webgpu/types':
+        specifier: 'catalog:'
+        version: 0.1.74
       naga-wasm:
         specifier: 'catalog:'
         version: 31.1.0
+      webgpu:
+        specifier: 'catalog:'
+        version: 0.6.2
 
   packages/core/geometry:
     dependencies:
@@ -7190,6 +7208,9 @@ importers:
       '@taucad/geometry-core':
         specifier: workspace:*
         version: link:../../core/geometry
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.3
       libassimp:
         specifier: 'catalog:'
         version: 0.5.0
@@ -17792,6 +17813,9 @@ packages:
 
   '@webassemblyjs/wast-printer@1.14.1':
     resolution: {integrity: sha512-kPSSXE6De1XOR820C90RIo2ogvZG+c3KiHzqUoO/F34Y2shGzesfqv7o57xrxovZJH/MetF5UjroJ/R/3isoiw==}
+
+  '@webgpu/types@0.1.74':
+    resolution: {integrity: sha512-lgiI4hbuLcI9unnm2cL/tvCaQU45dp0xcLWJh5uB/9MBGvIA4F8XIk7nSiBeg+K4xWGYwgZKn80LmERI5CxoTA==}
 
   '@whatwg-node/disposablestack@0.0.6':
     resolution: {integrity: sha512-LOtTn+JgJvX8WfBVJtF08TGrdjuFzGJc4mkP8EdDI8ADbvO7kiexYep1o8dwnt0okb0jYclCDXF13xU7Ge4zSw==}
@@ -28580,6 +28604,9 @@ packages:
   webgl-sdf-generator@1.1.1:
     resolution: {integrity: sha512-9Z0JcMTFxeE+b2x1LJTdnaT8rT8aEp7MVxkNwoycNmJWwPdzoXzMh0BjJSh/AEFP+KPYZUli814h8bJZFIZ2jA==}
 
+  webgpu@0.6.2:
+    resolution: {integrity: sha512-3L4GfmqJLvYUIEWJngEQY+2HQiUlAFkg8+P8NDDj3Xx5hHHIFO/r8JW+ynfqBj7kHN4mbnwO74uB+lrRtLhp4Q==}
+
   webidl-conversions@3.0.1:
     resolution: {integrity: sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ==}
 
@@ -38551,6 +38578,8 @@ snapshots:
     dependencies:
       '@webassemblyjs/ast': 1.14.1
       '@xtuc/long': 4.2.2
+
+  '@webgpu/types@0.1.74': {}
 
   '@whatwg-node/disposablestack@0.0.6':
     dependencies:
@@ -50986,6 +51015,13 @@ snapshots:
   webgl-constants@1.1.1: {}
 
   webgl-sdf-generator@1.1.1: {}
+
+  webgpu@0.6.2:
+    dependencies:
+      '@webgpu/types': 0.1.74
+      debug: 4.4.3(supports-color@11.0.0)
+    transitivePeerDependencies:
+      - supports-color
 
   webidl-conversions@3.0.1: {}
 

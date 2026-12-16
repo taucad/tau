@@ -10,10 +10,12 @@ import type { KernelFileSystem, KernelIssue } from '@taucad/runtime/kernel';
 
 import { compileModel } from '#compile.js';
 import { linkModel } from '#link.js';
-import type { Naga } from '#naga.js';
 import { readDeclarations } from '#source.js';
 import type { SourceParameter } from '#source.js';
 import { resolveTexturePath } from '#textures.js';
+import { compilerValidator } from '#validator.js';
+import type { WgslValidator } from '#validator.js';
+import type { WgslShaderCompiler } from '#webgpu.js';
 
 /** How far below the entry's folder imported files are looked for, and how many are read at most. */
 const importDepth = 3;
@@ -75,94 +77,115 @@ class WgslModelError extends Error {
   }
 }
 
+/* oxlint-disable typescript/explicit-module-boundary-types -- defineKernel's exact inferred contract is the public type, as in `createOpenrscadKernel`. */
 /**
- * Raw WGSL kernel (blueprint WP-03): a `.wgsl` or `.wesl` file that defines `fn field(p: vec3f) -> f32` becomes a
- * field artifact (`model/vnd.tau.field+json`) that the viewer draws on the GPU. Parameters are `override`
- * declarations with `// @param` lines; textures and a clock are `// @texture` and `// @time` lines (contract v0
- * section 4). Linking, the contract check and naga run here, with no GPU.
+ * The WGSL kernel over a validator loader: the one definition behind {@link createWgslKernel} and naga's `wgslKernel`.
+ *
+ * @param loadValidator - Loads the validator when the kernel initializes.
+ * @returns The kernel factory.
+ */
+export const defineWgslKernel = (loadValidator: () => Promise<WgslValidator>) =>
+  defineKernel({
+    id: 'wgsl',
+    extensions: ['wgsl', 'wesl'],
+    name: 'WgslKernel',
+    version: '1.0.0',
+    views: {
+      field: { title: 'Field', mimeType: fieldMimeType },
+    },
+    exports: {},
+
+    async initialize(): Promise<{ validate: WgslValidator }> {
+      return { validate: await loadValidator() };
+    },
+
+    async resolve({ entryPath }, services) {
+      const files = await readModelFiles(services.filesystem, entryPath);
+      // The entry's import closure, so editing a sibling model does not render this one again. A model that does not
+      // link yet depends on every candidate, so the edit that fixes its import renders it.
+      const linked = await linkModel({ entry: entryPath, files });
+      const { textures } = readDeclarations(files.get(entryPath) ?? '');
+      const texturePaths = textures.flatMap((texture) => {
+        const resolved = resolveTexturePath(entryPath, texture.file);
+        return 'path' in resolved ? [resolved.path] : [];
+      });
+      return { resolved: [...('files' in linked ? linked.files : files.keys()), ...texturePaths], unresolved: [] };
+    },
+
+    async describe({ entryPath }, services) {
+      const source = decoder.decode(await services.filesystem.readFile(entryPath));
+      const { parameters, problems } = readDeclarations(source);
+      if (problems.length > 0) {
+        return createKernelError(
+          problems.map(
+            (problem): KernelIssue => ({
+              message: problem.message,
+              code: problem.code ?? 'SHADER_INVALID',
+              location: {
+                fileName: entryPath,
+                startLineNumber: problem.position.line,
+                startColumn: problem.position.column,
+              },
+              type: 'compilation',
+              severity: 'error',
+            }),
+          ),
+        );
+      }
+      return createKernelSuccess({
+        parameters: createKernelParameterDeclaration(
+          Object.fromEntries(parameters.map((parameter) => [parameter.name, parameter.default])),
+          {
+            type: 'object',
+            properties: Object.fromEntries(parameters.map((parameter) => [parameter.name, parameterSchema(parameter)])),
+            additionalProperties: false,
+          },
+          { id: 'urn:taucad:wgsl:parameters', name: 'WgslParameters' },
+        ),
+      });
+    },
+
+    async evaluate({ entryPath, parameters }, services, context) {
+      const result = await compileModel({
+        entry: entryPath,
+        files: await readModelFiles(services.filesystem, entryPath),
+        parameters,
+        readFile: async (path) => services.filesystem.readFile(path),
+        validate: context.validate,
+        tracer: services.tracer,
+      });
+      if ('issues' in result) {
+        throw new WgslModelError(result.issues);
+      }
+      return { handle: result.content, views: ['field'] };
+    },
+
+    async render({ handle }) {
+      return { content: handle };
+    },
+  });
+/**
+ * Options for {@link createWgslKernel}.
  *
  * @public
  */
-export const wgslKernel = defineKernel({
-  id: 'wgsl',
-  extensions: ['wgsl', 'wesl'],
-  name: 'WgslKernel',
-  version: '1.0.0',
-  views: {
-    field: { title: 'Field', mimeType: fieldMimeType },
-  },
-  exports: {},
+export type CreateWgslKernelOptions = Readonly<{
+  /**
+   * The host GPU's own compiler, such as Chromium's Tint reached from a host with no WebGPU of its own (Tau Desktop's
+   * kernel utility). A compiler that cannot run refuses the model with its reason.
+   */
+  compileShader: WgslShaderCompiler;
+}>;
 
-  async initialize() {
-    // Naga (790 KB gzip) loads only when a field model is first opened.
-    const module = await import('naga-wasm');
-    await module.init();
-    const naga: Naga = { parseWgsl: module.parseWgsl, validate: module.validate };
-    return { naga };
-  },
-
-  async resolve({ entryPath }, services) {
-    const files = await readModelFiles(services.filesystem, entryPath);
-    // The entry's import closure, so editing a sibling model does not render this one again. A model that does not
-    // link yet depends on every candidate, so the edit that fixes its import renders it.
-    const linked = await linkModel({ entry: entryPath, files });
-    const { textures } = readDeclarations(files.get(entryPath) ?? '');
-    const texturePaths = textures.flatMap((texture) => {
-      const resolved = resolveTexturePath(entryPath, texture.file);
-      return 'path' in resolved ? [resolved.path] : [];
-    });
-    return { resolved: [...('files' in linked ? linked.files : files.keys()), ...texturePaths], unresolved: [] };
-  },
-
-  async describe({ entryPath }, services) {
-    const source = decoder.decode(await services.filesystem.readFile(entryPath));
-    const { parameters, problems } = readDeclarations(source);
-    if (problems.length > 0) {
-      return createKernelError(
-        problems.map(
-          (problem): KernelIssue => ({
-            message: problem.message,
-            code: problem.code ?? 'SHADER_INVALID',
-            location: {
-              fileName: entryPath,
-              startLineNumber: problem.position.line,
-              startColumn: problem.position.column,
-            },
-            type: 'compilation',
-            severity: 'error',
-          }),
-        ),
-      );
-    }
-    return createKernelSuccess({
-      parameters: createKernelParameterDeclaration(
-        Object.fromEntries(parameters.map((parameter) => [parameter.name, parameter.default])),
-        {
-          type: 'object',
-          properties: Object.fromEntries(parameters.map((parameter) => [parameter.name, parameterSchema(parameter)])),
-          additionalProperties: false,
-        },
-        { id: 'urn:taucad:wgsl:parameters', name: 'WgslParameters' },
-      ),
-    });
-  },
-
-  async evaluate({ entryPath, parameters }, services, context) {
-    const result = await compileModel({
-      entry: entryPath,
-      files: await readModelFiles(services.filesystem, entryPath),
-      parameters,
-      readFile: async (path) => services.filesystem.readFile(path),
-      naga: context.naga,
-      tracer: services.tracer,
-    });
-    if ('issues' in result) {
-      throw new WgslModelError(result.issues);
-    }
-    return { handle: result.content, views: ['field'] };
-  },
-
-  async render({ handle }) {
-    return { content: handle };
-  },
-});
+/**
+ * Raw WGSL kernel (blueprint WP-03) that validates with a host's WebGPU compiler instead of naga, which it never loads
+ * or bundles: a `.wgsl` or `.wesl` file that defines `fn field(p: vec3f) -> f32` becomes a field artifact
+ * (`model/vnd.tau.field+json`). Everything else is `wgslKernel`'s.
+ *
+ * @param options - The compiler.
+ * @returns The kernel factory.
+ * @public
+ */
+export const createWgslKernel = ({ compileShader }: CreateWgslKernelOptions) =>
+  defineWgslKernel(async () => compilerValidator(compileShader));
+/* oxlint-enable typescript/explicit-module-boundary-types */

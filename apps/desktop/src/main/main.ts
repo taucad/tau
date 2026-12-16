@@ -1,6 +1,7 @@
 import { desktopNativeKernelChannels } from '@taucad/types/desktop-native-kernels';
 import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
+import { desktopWgslValidationPortName } from '@taucad/types/desktop-wgsl-validation';
 import type { WindowsSandboxSetUpOutcome } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdateSnapshot } from '@taucad/types/desktop-updates';
@@ -109,6 +110,7 @@ import { registerTerminalRelay } from '#main/terminal-relay.js';
 import { registerAgentSignIn } from '#main/agent-sign-in.js';
 import type { ServicesConcern } from '#main/services-broker.js';
 import { createGeometryBroker } from '#main/geometry-broker.js';
+import { createWgslValidationRelay } from '#main/wgsl-validation-relay.js';
 import {
   bundledGitEnvironment,
   bundledStoreGuardEnvironment,
@@ -1295,6 +1297,12 @@ const bootstrapElectronApp = async (): Promise<void> => {
       return projectRoot !== undefined && projectRoot !== executionRoot && roots.isTrusted(projectRoot);
     },
   });
+  /* The WGSL kernel validates through a window's Tint: each kernel utility gets its own port (FLD-3). */
+  const wgslValidation = createWgslValidationRelay({
+    ipcMain,
+    isTrusted: (frame) => isTrustedSender(frame, origins),
+    createChannel: () => new MessageChannelMain(),
+  });
   const runtimeMain = registerElectronRuntimeMain({
     utilityEntry: kernelUtilityEntry,
     /* The kernel utility appends its engine-identity record (N5/N6) to the same
@@ -1369,6 +1377,7 @@ const bootstrapElectronApp = async (): Promise<void> => {
         compute,
         ...(held === undefined ? {} : { release: held.release }),
         ...fileSystem,
+        applicationPorts: { [desktopWgslValidationPortName]: wgslValidation.connect() },
       };
     },
     serviceName: 'tau-kernel-host',
@@ -3044,6 +3053,7 @@ const bootstrapElectronApp = async (): Promise<void> => {
             } catch (error) {
               log.log('error', 'main.shutdown', error);
             }
+            wgslValidation.dispose();
             try {
               for (const { connection } of computeConnections.values()) {
                 connection.dispose();

@@ -1,7 +1,7 @@
 /* oxlint-disable eslint/no-bitwise -- Stencil references and masks are bit fields. */
 import * as THREE from 'three';
 import type { MeshBasicNodeMaterial, Node, UniformNode } from 'three/webgpu';
-import { clamp, fwidth, max, mix, select, uniform } from 'three/tsl';
+import { clamp, dot, fwidth, max, mix, sRGBTransferEOTF, sRGBTransferOETF, select, uniform, vec3 } from 'three/tsl';
 import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
 import { isSameSectionHalfSpace, resolveSectionFaces, resolveSectionTrimmingPieces } from '#graphics/section-cuts.js';
 import type { SectionFace, SectionHalfSpace, SectionPiece } from '#graphics/section-cuts.js';
@@ -32,6 +32,12 @@ import {
 } from '#graphics/three/materials/striped-material.js';
 import type { StripedCapStripes } from '#graphics/three/materials/striped-material.js';
 import { createVertexColoredStripedNodeMaterial } from '#graphics/three/materials/striped-material.node.js';
+import type { StripedCapColorNodes } from '#graphics/three/materials/striped-material.node.js';
+import {
+  sectionCapDarkStripeScale,
+  sectionCapLightStripeMix,
+  sectionCapStripeLuminanceThreshold,
+} from '#graphics/three/materials/striped-material-resolve-appearance.js';
 import { applySectionCapDepthState } from '#graphics/three/materials/section-cap-depth-state.js';
 import type { FieldSectionCap } from '#graphics/three/materials/field-presenter.node.js';
 import { sectionCapOpenChainColor, sectionCapOpenChainWidthScale } from '#graphics/three/overlay-colors.constants.js';
@@ -39,6 +45,33 @@ import { getBvhGeometryBounds } from '#graphics/three/utils/bvh-cache.js';
 import { resolveSectionCapStyle } from '#graphics/three/utils/section-cap-style.js';
 import type { SectionCapHatch } from '#graphics/three/utils/section-cap-stripe-angles.js';
 import type { SectionLoopCapSource } from '#graphics/three/utils/section-loop-caps.js';
+
+/** An sRGB hex colour's components as written, 0 to 1, without colour management. */
+const writeSrgbComponents = (target: THREE.Vector3, hex: number): void => {
+  target.set(((hex >> 16) & 0xff) / 255, ((hex >> 8) & 0xff) / 255, (hex & 0xff) / 255);
+};
+
+/**
+ * A field cap's base and stripe colours per pixel, as a mesh cap derives them from its part's tint on the CPU
+ * (`mixModelEmphasisTint` then `resolveStripedAppearance`): the field's linear colour is mixed toward the emphasis in
+ * sRGB, and the stripe is the base darkened, or lightened when the base is dark.
+ */
+const fieldCapColors = (
+  color: Node<'vec3'>,
+  toward: UniformNode<'vec3', THREE.Vector3>,
+  amount: UniformNode<'float', number>,
+): StripedCapColorNodes => {
+  // Three types both transfer functions as untyped nodes; each takes and returns a vec3.
+  const own = sRGBTransferOETF(clamp(color, 0, 1)) as Node<'vec3'>;
+  const base = (sRGBTransferEOTF(mix(own, toward, amount)) as Node<'vec3'>).toVar('tauFieldCapBase');
+  const luminance = dot(base, vec3(0.2126, 0.7152, 0.0722));
+  const stripe = select(
+    luminance.greaterThan(sectionCapStripeLuminanceThreshold),
+    base.mul(sectionCapDarkStripeScale),
+    mix(base, vec3(1, 1, 1), sectionCapLightStripeMix),
+  );
+  return { base, stripe };
+};
 
 /** One source to cap: the meshes that bound it, as drawn, and how its cut faces look. */
 export type SectionStencilCapSource = Readonly<{
@@ -52,8 +85,16 @@ export type SectionStencilCapSource = Readonly<{
    * slice found instead of from its meshes, and its open chains are outlined in the open-chain colour.
    */
   loops?: SectionLoopCapSource;
-  /** The cap's tint, emphasis included. */
+  /**
+   * The cap's tint, emphasis included. A field's cap takes its tint per pixel from `field.color` instead, and mixes it
+   * toward this colour by `tintMix`.
+   */
   tintHex: number;
+  /**
+   * For a field: how far its colour at each cap pixel is mixed toward `tintHex` (the part's hover or selection), in
+   * sRGB as `mixModelEmphasisTint` mixes a part's tint. 0, the default, shows the field's own colour.
+   */
+  tintMix?: number;
   /** The part's hatch angle and spacing; every source of one part shares it. Defaults to 45° at the cap spacing. */
   hatch?: SectionCapHatch;
   /** The outline colour where the cut meets the source's surfaces. */
@@ -565,6 +606,9 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
     material: MeshBasicNodeMaterial;
     edge: UniformNode<'color', THREE.Color>;
     width: UniformNode<'float', number>;
+    /** The emphasis colour as sRGB components, and how far the field's colour mixes toward it. */
+    toward: UniformNode<'vec3', THREE.Vector3>;
+    amount: UniformNode<'float', number>;
   }>;
   /** Per field and face slot: the field's cap material, its outline colour and width. */
   const fieldCapMaterials = new Map<FieldSectionCap, Map<number, FieldCapMaterial>>();
@@ -635,8 +679,8 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
 
   /**
    * A field's cap on one face: the mesh caps' striped material, trimmed by the other cuts as theirs are, with the field
-   * at the plane point as the inside test and its zero contour as the outline (`-d / fwidth(d)` is the distance in
-   * pixels to it, inside the cap).
+   * at the plane point as the inside test, its colour there as the tint (mixed toward the part's emphasis) and its zero
+   * contour as the outline (`-d / fwidth(d)` is the distance in pixels to it, inside the cap).
    */
   const fieldCapMaterial = (cap: FieldSectionCap, slot: number): FieldCapMaterial => {
     let bySlot = fieldCapMaterials.get(cap);
@@ -646,7 +690,9 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
     }
     let entry = bySlot.get(slot);
     if (!entry) {
-      const material = createVertexColoredStripedNodeMaterial();
+      const toward = uniform(new THREE.Vector3());
+      const amount = uniform(0);
+      const material = createVertexColoredStripedNodeMaterial(undefined, fieldCapColors(cap.color, toward, amount));
       if (stripes) {
         setVertexColoredStripedMaterialStripes(material, stripes);
       }
@@ -660,7 +706,7 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
       material.colorNode = mix(material.colorNode as Node<'vec3'>, edge, coverage);
       material.maskNode = cap.inside;
       installSectionClip(material, capSlot(slot).clip);
-      entry = { material, edge, width };
+      entry = { material, edge, width, toward, amount };
       bySlot.set(slot, entry);
     }
     return entry;
@@ -814,6 +860,7 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
       feed(source.key);
       feed(source.ownerKey);
       feed(source.tintHex);
+      feed(source.tintMix);
       feed(source.edgeHex);
       feed(source.hatch?.angle);
       feed(source.hatch?.spacingScale);
@@ -1036,6 +1083,8 @@ export const createSectionStencilCaps = (backend: ResolvedGraphicsBackend): Sect
               for (const { face, slot } of faces) {
                 const cap = fieldCapMaterial(field, slot);
                 cap.edge.value.setHex(entry.source.edgeHex);
+                writeSrgbComponents(cap.toward.value, entry.source.tintHex);
+                cap.amount.value = entry.source.tintMix ?? 0;
                 cap.width.value = frame.outlineWidthPixels;
                 takePolygon(face.plane, entry.box, face.bounds, cap.material, capOrder, {
                   base: fieldStyle.normalBaseColor,

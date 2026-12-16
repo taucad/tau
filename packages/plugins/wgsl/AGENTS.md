@@ -14,8 +14,10 @@ Raw WGSL field kernel: links, checks and validates a .wgsl model into a GPU fiel
 ## Entrypoints
 
 - `src/index.ts`
+- `src/webgpu.ts` (`@taucad/wgsl/webgpu`): the WebGPU compiler a renderer serves; imports nothing
 - `src/wgsl.plugin.ts`
-- `src/wgsl.kernel.ts`
+- `src/wgsl.kernel.ts`: `defineWgslKernel` and `createWgslKernel`, with no naga import
+- `src/naga.kernel.ts`: `wgslKernel`, the only module that imports naga-wasm
 - `package.json`
 - `project.json`
 
@@ -56,6 +58,7 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 
 Record durable project-specific facts here after verifying them in current source. Keep task progress in its existing execution record. Route learning candidates through the learning-maintenance owner above, promoting broader rules to their narrowest canonical owner.
 
-- The envelope contract (limits, glue, hashes) is `@taucad/field-core`'s; this package only compiles a source into it. `src/compile.ts` runs the stages in a fixed order (declarations, link, the override check over the files the link read (never an unimported sibling model), textures, lowering, contract check, naga, prefix, envelope, naga with glue) and every refusal is a `SHADER_INVALID` issue at the authored file and line (`RESOURCE_LIMIT` for a breached limit).
-- `naga-wasm` loads in `initialize()` only; nothing at module scope touches it. `src/library/tau-library.ts` is the WESL text of the `tau` library and carries no source spans, so an error inside it is reported at the model line that called it.
+- The envelope contract (limits, glue, hashes) is `@taucad/field-core`'s; this package only compiles a source into it. `src/compile.ts` runs the stages in a fixed order (declarations, link, the override check over the files the link read (never an unimported sibling model), textures, lowering, contract check, validator, prefix, envelope, validator with glue) and every refusal is a `SHADER_INVALID` issue at the authored file and line (`RESOURCE_LIMIT` for a breached limit).
+- `wgslKernel` validates with naga; `createWgslKernel({ compileShader })` validates with a host's WebGPU compiler (`src/validator.ts`), which Tau Desktop uses because its kernel utility has no WebGPU. Only the first error refuses, mapped through the module's spans as naga's is. Keep naga-wasm out of every module but `src/naga.kernel.ts`, so a desktop bundle never carries it.
+- `naga-wasm` loads in `wgslKernel`'s `initialize()` only; nothing at module scope touches it. `src/library/tau-library.ts` is the WESL text of the `tau` library and carries no source spans, so an error inside it is reported at the model line that called it.
 - PNG decoding is Tau's own (`src/png.ts`, over `fflate`): no colour management or gamma, so every host gets the same texels.

@@ -9,7 +9,7 @@ import { defineRuntime } from '@taucad/runtime/worker';
 import { resolveKernel } from '@taucad/types/constants';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { wgslKernel } from '#wgsl.kernel.js';
+import { wgslKernel } from '#naga.kernel.js';
 
 const bracket = readFileSync(new URL('fixtures/bracket.wgsl', import.meta.url), 'utf8');
 const terrain = readFileSync(new URL('fixtures/terrain.wgsl', import.meta.url), 'utf8');

@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 
 import type { IpcMain, MessagePortMain, UtilityProcess } from 'electron';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { _registerComputeStore } from '#cache/kernel-compute-runtime.js';
 import type { ComputeGeneration, ComputeStore, ComputeStoreControl } from '#types/runtime-compute.types.js';
 
@@ -200,6 +200,11 @@ const exitLastUtility = async (code: number, lateStderr?: string): Promise<void>
 };
 
 describe('Electron main runtime helpers', () => {
+  /* Tests index the utilities they fork from 0; one that leaves its utilities listed must not shift the next. */
+  beforeEach(() => {
+    liveUtilities.length = 0;
+  });
+
   it('resolves a distinct trusted compute binding for every admitted fork', async () => {
     const { registerElectronRuntimeMain } = await import('#electron/main.js');
     const generation = 1 as ComputeGeneration;
@@ -982,6 +987,54 @@ describe('Electron main runtime helpers', () => {
     expect(() => handle.connect({ purpose: 'main-process-client' })).toThrow(/port transfer failed/u);
     expect(liveUtilities[nextUtilityIndex]?.kill).toHaveBeenCalledOnce();
     expect(fileSystemPort.close).toHaveBeenCalledOnce();
+    handle.dispose();
+  });
+
+  it('transfers application ports after the filesystem port, named by their boot-frame indices', async () => {
+    const { registerElectronRuntimeMain } = await import('#electron/main.js');
+    const port = (id: string) => ({
+      id,
+      postMessage: vi.fn(),
+      on: vi.fn(),
+      off: vi.fn(),
+      start: vi.fn(),
+      close: vi.fn(),
+    });
+    const fileSystemPort = port('filesystem');
+    const validator = port('validator');
+    const handle = registerElectronRuntimeMain({
+      resolveFork: () => ({
+        fileSystemPort: fileSystemPort as unknown as MessagePortMain,
+        applicationPorts: { validator: validator as unknown as MessagePortMain },
+      }),
+      utilityEntry: '/dist/main/kernel-host.js',
+    });
+
+    handle.connect({ purpose: 'main-process-client' });
+
+    expect(liveUtilities.at(-1)?.postMessage).toHaveBeenLastCalledWith(
+      { taucadRuntime: true, runtimePortIndex: 0, fileSystemPortIndex: 1, applicationPortIndices: { validator: 2 } },
+      [expect.objectContaining({ id: 'utility-port' }), fileSystemPort, validator],
+    );
+    handle.dispose();
+  });
+
+  it('refuses an invalid application port and closes the ports it resolved', async () => {
+    const { registerElectronRuntimeMain } = await import('#electron/main.js');
+    const fileSystemPort = { postMessage: vi.fn(), on: vi.fn(), off: vi.fn(), start: vi.fn(), close: vi.fn() };
+    const release = vi.fn();
+    const handle = registerElectronRuntimeMain({
+      resolveFork: () => ({
+        fileSystemPort: fileSystemPort as unknown as MessagePortMain,
+        applicationPorts: { validator: {} as unknown as MessagePortMain },
+        release,
+      }),
+      utilityEntry: '/dist/main/kernel-host.js',
+    });
+
+    expect(() => handle.connect({ purpose: 'main-process-client' })).toThrow(/invalid application port/u);
+    expect(fileSystemPort.close).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
     handle.dispose();
   });
 

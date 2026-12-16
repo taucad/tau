@@ -69,6 +69,20 @@ if (plan.lane === 'uniforms') {
 | `locateFieldSource`                                                                    | Authored file and line of a module line, for a compile message |
 | `createFieldGlue`, `fieldMarchCore`                                                    | Reference raw-WebGPU glue and the host march core              |
 
+The mesher lives on two subpaths. `@taucad/field-core/mesh` is its CPU half: `planFieldGrid` and `extractFieldMesh`, which reads a `FieldSampler`. `@taucad/field-core/gpu` is its GPU half: `createFieldGpuSampler(program, { grid })` runs the module's `field`, `gradient` and `material` entries through the contract glue in compute passes on a WebGPU device (`navigator.gpu`, or in Node the object from Dawn's `webgpu` package passed as `gpu`), with slots, the clock (`time.default` unless `time` is given) and every texture bound in each pass. With no adapter it throws a `FieldGpuError` whose code is `GPU_UNAVAILABLE`.
+
+```ts
+import { createFieldGpuSampler } from '@taucad/field-core/gpu';
+import { extractFieldMesh, planFieldGrid } from '@taucad/field-core/mesh';
+
+const sampler = await createFieldGpuSampler(program, { grid: planFieldGrid(program.bounds) });
+try {
+  const mesh = await extractFieldMesh(sampler);
+} finally {
+  sampler.destroy();
+}
+```
+
 ## Environment
 
 | Host           | Supported | Notes                                 |

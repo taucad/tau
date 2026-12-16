@@ -45,6 +45,8 @@ allowBuilds:
   # prose linting needs it, so `scripts:validate-prose` fetches it on demand instead (CP-3).
   '@vvago/vale': false
   '@sentry/cli': true
+  # Its postinstall only clears macOS's quarantine attribute from dawn.node, which a registry install never sets.
+  webgpu: false
 catalog:
   # Error tracking (launch gate OBS-7). Exact pins, one @sentry/core across the
   # API, UI and desktop: @sentry/electron 7.20.0 bundles @sentry/node 10.75.0.
@@ -305,6 +307,9 @@ catalog:
   vitest-mock-extended: ^6.0.1
   vscode-uri: 3.1.0
   web-vitals: ^5.3.0
+  # Dawn in Node for the field mesher's GPU sampler rows on a software adapter (@taucad/field-core, test only).
+  webgpu: 0.6.2
+  '@webgpu/types': ^0.1.74
   # WESL linker for the raw WGSL kernel (`import` statements and the `tau` library).
   wesl: 0.7.31
   ws: ^8.22.0

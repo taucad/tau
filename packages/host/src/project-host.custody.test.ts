@@ -105,7 +105,7 @@ describe('createShellCheckouts', () => {
 
     const noExecutionId = {
       status: 'refused',
-      message: 'That command has no execution id, so its files cannot be held or released for it.',
+      message: 'That command has no execution id.',
     };
     expect(await holds.hold('')).toEqual(noExecutionId);
     expect(await holds.release('')).toEqual(noExecutionId);

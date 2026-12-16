@@ -194,7 +194,7 @@ export type ShellCheckouts = ReadonlyMap<string, TurnCheckout> & Readonly<{ exec
 const refusedHold = (message: string): ShellHoldAnswer => ({ status: 'refused', message });
 
 /* The shell service handed over no execution id, or one no lease could name (empty or over 8192 characters). */
-const missingExecution = 'That command has no execution id, so its files cannot be held or released for it.';
+const missingExecution = 'That command has no execution id.';
 
 const holdAnswer = (answer: Awaited<ReturnType<ProjectRevisions['executions']['hold']>>): ShellHoldAnswer =>
   answer.status === 'refused' ? refusedHold(answer.message) : { status: answer.status };

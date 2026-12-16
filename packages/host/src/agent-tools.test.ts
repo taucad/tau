@@ -38,7 +38,7 @@ import type { SystemSkillBundle } from '@taucad/agent-tools/registry';
 
 import { createHostRootMutationQueues, createHostToolRegistry } from '#agent-tools.js';
 import type { HostImageClient, HostRuntimeClient, HostToolRegistryOptions } from '#agent-tools.js';
-import { fakeDocument, fakeRuntime, webpFile } from '#agent-tools-runtime.fixture.js';
+import { fakeDocument, fakeRuntime, glb, webpFile } from '#agent-tools-runtime.fixture.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const roots: string[] = [];
@@ -1326,6 +1326,98 @@ describe('createHostToolRegistry', () => {
     expect(JSON.stringify(single.content)).toContain('data:image/webp;base64,');
     expect(imageTranscode).toHaveBeenCalledWith(expect.objectContaining({ from: 'glb', to: 'webp' }));
     expect(runtime.transcode).not.toHaveBeenCalled();
+  });
+
+  it('draws a field on the image client through the field edge, and its mesh when the field is refused as too costly', async () => {
+    /* A version 0 sphere with no slots (hashes are checked for shape only). */
+    const envelope = JSON.stringify({
+      version: 0,
+      requires: [],
+      module: {
+        code: 'fn m_field(p: vec3f) -> f32 { return length(p) - 10.0; }',
+        entries: { field: 'm_field' },
+        hash: `sha256:${'0'.repeat(64)}`,
+      },
+      uniforms: { members: [], byteLength: 0, values: {}, hash: `sha256:${'1'.repeat(64)}` },
+      frame: { length: 'mm', up: '+z' },
+      bounds: { min: [-10, -10, -10], max: [10, 10, 10], quality: 'proven' },
+      distance: { quality: 'bound', stepScale: 1 },
+      parts: [{ id: 'part', name: 'Part' }],
+    });
+    const fieldEvaluation: Evaluation = {
+      id: 'field-evaluation',
+      success: true,
+      transient: false,
+      views: [
+        { id: 'field', title: 'Field', mimeType: 'model/vnd.tau.field+json' },
+        { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' },
+      ],
+      exports: [],
+      issues: [],
+    };
+    const fieldRendering: Rendering = {
+      success: true,
+      requestId: 'field-render',
+      evaluationId: fieldEvaluation.id,
+      transient: false,
+      view: 'field',
+      artifact: { mimeType: 'model/vnd.tau.field+json', content: envelope },
+      hash: 'field-hash',
+      issues: [],
+    };
+    const meshRendering: Rendering = {
+      success: true,
+      requestId: 'model-render',
+      evaluationId: fieldEvaluation.id,
+      transient: false,
+      view: 'model',
+      artifact: { mimeType: 'model/gltf-binary', content: glb() },
+      hash: 'mesh-hash',
+      issues: [],
+    };
+    let rendered = 0;
+    const document = fakeDocument({
+      evaluation: vi.fn(async (): Promise<UpdateOutcome> => ({ superseded: false, evaluation: fieldEvaluation })),
+      /* The first view rendered is the field; the next, the mesh. */
+      rendering: () => {
+        rendered += 1;
+        return rendered === 1 ? fieldRendering : meshRendering;
+      },
+    });
+    const runtime = fakeRuntime({ open: vi.fn(() => document) });
+    const imageTranscode = vi.fn<HostImageClient['transcode']>(async (input) =>
+      input.from === 'field'
+        ? {
+            success: false,
+            issues: [
+              {
+                message: 'This field is estimated to take 45 s to draw as a field',
+                code: 'RESOURCE_LIMIT',
+                type: 'runtime',
+                severity: 'error',
+                details: { type: 'render', code: 'cost' },
+              },
+            ],
+          }
+        : { success: true, data: [webpFile('render.webp')], issues: [] },
+    );
+    const registry = createHostToolRegistry({
+      workspaceRoot: await makeWorkspace(),
+      runtimeClient: async () => runtime,
+      imageClient: async () => ({ transcode: imageTranscode }),
+    });
+
+    const result = await invoke(registry, 'screenshot', { targetFile: 'main.wgsl', angles: ['isometric'] });
+
+    expect(result.isError, JSON.stringify(result.content)).toBe(false);
+    /* The field refused as too costly, then the mesh's capture and its card picture. */
+    expect(imageTranscode.mock.calls.map(([input]) => input.from)).toEqual(['field', 'glb', 'glb']);
+    const [fieldCall] = imageTranscode.mock.calls[0]!;
+    expect(fieldCall.files).toEqual([
+      { name: 'field.json', mimeType: 'model/vnd.tau.field+json', bytes: new TextEncoder().encode(envelope) },
+    ]);
+    expect(fieldCall.options).toMatchObject({ route: 'auto' });
+    expect(JSON.stringify(result.content)).toContain('"view":"model"');
   });
 
   it('uses the evaluated SVG coordinate unit and keeps unitless capture free of a fabricated physical scale', async () => {

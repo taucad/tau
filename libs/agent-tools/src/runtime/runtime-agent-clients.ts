@@ -53,8 +53,57 @@ import { captureFilesToDataUrls } from '#capture/capture-data-urls.js';
 
 const captureSize = 1600;
 
-/** The media the screenshot tool makes pictures of. */
+/** The media the screenshot tool makes pictures of from a mesh or a drawing. */
 const capturedMimeTypes: ReadonlySet<string> = new Set(['model/gltf-binary', 'image/svg+xml']);
+/** A WGSL field's media type: drawn through the image service's `field` edges. */
+const fieldMimeType = 'model/vnd.tau.field+json';
+
+/**
+ * The code an image service's error carries when it refuses a field the probe estimates too costly to march (the
+ * image transcoder's render code `cost`): the caller then draws the field's meshed `model` view. @public
+ */
+export const fieldCostRefusalCode = 'cost';
+
+/**
+ * The process guard of a field picture (blueprint section 4.6): nothing inside a renderer stops a shader that never
+ * returns, so a host that renders in a worker it can replace gives a field job this many milliseconds and then kills
+ * the worker. @public
+ */
+export const fieldPictureDeadline = 60_000;
+
+/**
+ * Await a field picture under {@link fieldPictureDeadline}: past it, `kill` terminates the worker that holds the
+ * render and the picture fails with the code `timeout`.
+ *
+ * @param render - The pending transcode.
+ * @param kill - Terminates the worker the transcode runs in.
+ * @returns The transcode's result.
+ * @public
+ */
+export const withFieldPictureDeadline = async <Result>(render: Promise<Result>, kill: () => void): Promise<Result> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      kill();
+      reject(
+        Object.assign(
+          new Error(
+            `The field picture did not finish in ${String(fieldPictureDeadline / 1000)} s; its renderer was stopped.`,
+          ),
+          { code: 'timeout' },
+        ),
+      );
+    }, fieldPictureDeadline);
+  });
+  try {
+    return await Promise.race([render, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const isFieldCostRefusal = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === fieldCostRefusalCode;
 
 /**
  * Run a capture, and when a section was requested, name what a cut needs in any failure: the
@@ -193,6 +242,24 @@ export type RuntimeAgentImageJob = (
       content: Uint8Array<ArrayBuffer>;
       format: 'webp';
       exportOptions: ReturnType<typeof buildCaptureExportOptions>;
+    }>
+  | Readonly<{
+      /** A WGSL field (`model/vnd.tau.field+json`) drawn through the image service's `field` edges (blueprint WP-12). */
+      kind: 'capture';
+      identity: string;
+      sourceFormat: 'field';
+      sourcePath: string;
+      geometryHash: string;
+      /** The field envelope, as the artifact carries it. */
+      content: string;
+      format: 'webp';
+      exportOptions: ReturnType<typeof buildCaptureExportOptions> &
+        Readonly<{
+          /** `auto` lets the service refuse a costly field with {@link fieldCostRefusalCode}; `field` always marches. */
+          route: 'auto' | 'field';
+          /** The clock value; the field's default when absent. */
+          time?: number;
+        }>;
     }>
   | Readonly<{
       /** A delivery card's picture in the card look: an exported or delivered model's render. */
@@ -1058,11 +1125,19 @@ export const createRuntimeAgentClients = (
             message: issueMessage(evaluation.issues, 'Evaluation failed'),
           };
         }
-        // The first view a picture can be made of; a model that offers only a field keeps its first view and is
-        // refused below by name.
-        const selectedView =
-          captureInput.view ??
-          (evaluation.views.find((offer) => capturedMimeTypes.has(offer.mimeType)) ?? evaluation.views[0])?.id;
+        /*
+         * A field kernel offers `field` and its meshed `model`. A picture draws the field (blueprint WP-12) unless the
+         * request poses components, which only the mesh has; the image service refuses a field it estimates too costly
+         * to march, and the picture then comes from the mesh. Any other model: the first view a picture can be made of.
+         */
+        const meshView = (
+          evaluation.views.find((offer) => capturedMimeTypes.has(offer.mimeType)) ?? evaluation.views[0]
+        )?.id;
+        const fieldView =
+          captureInput.pose === undefined
+            ? evaluation.views.find((offer) => offer.mimeType === fieldMimeType)?.id
+            : undefined;
+        const selectedView = captureInput.view ?? fieldView ?? meshView;
         if (selectedView === undefined) {
           return {
             success: false,
@@ -1070,187 +1145,257 @@ export const createRuntimeAgentClients = (
             message: 'This model offers no view to capture',
           };
         }
-        const view = document.view(selectedView, {
-          ...(captureInput.instance === undefined ? {} : { instance: captureInput.instance }),
-          ...(captureInput.options === undefined ? {} : { options: captureInput.options }),
-          ...edgeContent(captureInput.includeEdges),
-        });
-        try {
-          const projected = await view.rendering({ signal: context?.signal });
-          if (projected.superseded) {
-            throw new Error('View rendering was superseded');
-          }
-          const { rendering } = projected;
-          if (!rendering.success) {
-            return {
-              success: false,
-              errorCode: issueErrorCode(rendering.issues),
-              message: issueMessage(rendering.issues, 'Render failed'),
+        const activeDocument = document;
+        const captureFrom = async (
+          viewId: string,
+          meshFallback: string | undefined,
+        ): Promise<Awaited<ReturnType<RpcImageClient['captureImages']>>> => {
+          const view = activeDocument.view(viewId, {
+            ...(captureInput.instance === undefined ? {} : { instance: captureInput.instance }),
+            ...(captureInput.options === undefined ? {} : { options: captureInput.options }),
+            ...edgeContent(captureInput.includeEdges),
+          });
+          try {
+            const projected = await view.rendering({ signal: context?.signal });
+            if (projected.superseded) {
+              throw new Error('View rendering was superseded');
+            }
+            const { rendering } = projected;
+            if (!rendering.success) {
+              return {
+                success: false,
+                errorCode: issueErrorCode(rendering.issues),
+                message: issueMessage(rendering.issues, 'Render failed'),
+              };
+            }
+            context?.signal?.throwIfAborted();
+            const artifact = asKnownArtifact(rendering.artifact);
+            if (artifact === undefined) {
+              return {
+                success: false,
+                errorCode: rpcClientErrorCode.unknown,
+                message: `Cannot capture ${rendering.artifact.mimeType}`,
+              };
+            }
+            const provenance =
+              rendering.sourceRevision === undefined ? {} : { sourceRevision: rendering.sourceRevision };
+            const echo = {
+              view: rendering.view,
+              ...(rendering.instance === undefined ? {} : { instance: rendering.instance }),
             };
-          }
-          context?.signal?.throwIfAborted();
-          const artifact = asKnownArtifact(rendering.artifact);
-          if (artifact === undefined) {
-            return {
-              success: false,
-              errorCode: rpcClientErrorCode.unknown,
-              message: `Cannot capture ${rendering.artifact.mimeType}`,
+            if (artifact.mimeType === fieldMimeType) {
+              if (captureInput.pose !== undefined) {
+                return {
+                  success: false,
+                  errorCode: rpcClientErrorCode.validationError,
+                  message: `pose moves components of a mesh; view ${rendering.view} is a GPU field. Omit view to capture the model's mesh, or omit pose.`,
+                };
+              }
+              const saved = savedCapture(captureInput.workbenchView);
+              if (saved?.status === 'refused') {
+                return { success: false, errorCode: rpcClientErrorCode.validationError, message: saved.message };
+              }
+              /* A field has no edges to draw. */
+              const recipe = {
+                angles: captureInput.angles,
+                includeEdges: false,
+                ...(captureInput.section === undefined ? {} : { section: captureInput.section }),
+                ...(saved === undefined ? {} : { workbench: saved.workbench }),
+              };
+              const exportOptions = buildCaptureExportOptions({ ...recipe, size: captureSize });
+              const sectionIdentity =
+                captureInput.section === undefined
+                  ? ''
+                  : `:section:${captureInput.section.plane}:${captureInput.section.offset}:${resolveCaptureSectionKeep(captureInput.section)}`;
+              const singleAngle: ScreenshotAngle | undefined = saved === undefined ? 'isometric' : saved.angle;
+              const batch = exportOptions.mode === 'batch' ? captureInput.angles : undefined;
+              const count = batch?.length ?? 1;
+              const names = batch === undefined ? ['render.webp'] : batch.map((id) => `render-${id}.webp`);
+              let files: readonly ExportFile[];
+              try {
+                files = requireImageFiles(
+                  await withSectionGuidance(captureInput.section, async () =>
+                    input.exportImage({
+                      kind: 'capture',
+                      identity: `agent-host:${targetFile}:${rendering.hash}:${captureInput.angles.join(',')}:${rendering.view}:${rendering.instance ?? ''}${sectionIdentity}${saved?.identity ?? ''}`,
+                      sourceFormat: 'field',
+                      sourcePath: targetFile,
+                      geometryHash: rendering.hash,
+                      content: artifact.content,
+                      format: 'webp',
+                      signal: context?.signal,
+                      exportOptions: { ...exportOptions, route: meshFallback === undefined ? 'field' : 'auto' },
+                    }),
+                  ),
+                  { count, mimeType: 'image/webp', names },
+                );
+              } catch (error) {
+                if (meshFallback !== undefined && isFieldCostRefusal(error)) {
+                  return await captureFrom(meshFallback, undefined);
+                }
+                throw error;
+              }
+              context?.signal?.throwIfAborted();
+              const dataUrls = captureFilesToDataUrls(files);
+              return {
+                success: true,
+                images:
+                  batch === undefined
+                    ? [{ ...echo, ...(singleAngle === undefined ? {} : { angle: singleAngle }), dataUrl: dataUrls[0]! }]
+                    : batch.map((id, index) => ({ ...echo, angle: id, dataUrl: dataUrls[index]! })),
+                ...provenance,
+                ...captureMessage(captureInput.section, undefined, saved?.sentences),
+              };
+            }
+            if (artifact.mimeType === 'image/svg+xml' && captureInput.section !== undefined) {
+              return {
+                success: false,
+                errorCode: rpcClientErrorCode.validationError,
+                message: `section applies to 3D views only; view ${rendering.view} is a 2D drawing. Omit section for this view.`,
+              };
+            }
+            if (artifact.mimeType === 'image/svg+xml' && captureInput.pose !== undefined) {
+              return {
+                success: false,
+                errorCode: rpcClientErrorCode.validationError,
+                message: `pose applies to 3D views only; view ${rendering.view} is a 2D drawing. Omit pose for this view.`,
+              };
+            }
+            if (artifact.mimeType === 'image/svg+xml') {
+              const files = requireImageFiles(
+                await input.exportImage({
+                  kind: 'capture',
+                  identity: `agent-host:${targetFile}:${rendering.hash}:${rendering.view}:${rendering.instance ?? ''}`,
+                  sourceFormat: 'svg',
+                  sourcePath: targetFile,
+                  content: artifact.content,
+                  format: 'png',
+                  signal: context?.signal,
+                  exportOptions: {
+                    width: captureSize,
+                    height: captureSize,
+                    margin: 0.1,
+                    background: '#242424',
+                    axes: false,
+                    scaleBar: artifact.units !== undefined,
+                    ...(artifact.units === undefined ? {} : { lengthSymbol: artifact.units.length }),
+                  },
+                }),
+                { count: 1, mimeType: 'image/png' },
+              );
+              context?.signal?.throwIfAborted();
+              /* A 2D drawing has one canonical view, so each note tells the agent why the 3D-only parts of its request did not apply. */
+              const notes = [
+                ...(isDefaultCaptureAngles(captureInput.angles) ? [] : [planarMultiAngleNotice(rendering.view)]),
+                ...(captureInput.workbenchView === undefined
+                  ? []
+                  : [
+                      `Workbench view ${captureInput.workbenchView.id} selects the 2D view ${rendering.view}; its camera, cuts and display apply to 3D views only.`,
+                    ]),
+              ];
+              return {
+                success: true,
+                images: [{ ...echo, dataUrl: captureFilesToDataUrls(files)[0]! }],
+                ...provenance,
+                ...(notes.length === 0 ? {} : { message: notes.join(' ') }),
+              };
+            }
+            assertGlb(artifact.content);
+            const posed =
+              captureInput.pose === undefined ? undefined : poseModelGlb(artifact.content, captureInput.pose);
+            if (posed?.status === 'refused') {
+              return { success: false, errorCode: rpcClientErrorCode.validationError, message: posed.message };
+            }
+            const saved = savedCapture(captureInput.workbenchView);
+            if (saved?.status === 'refused') {
+              return { success: false, errorCode: rpcClientErrorCode.validationError, message: saved.message };
+            }
+            const recipe = {
+              angles: captureInput.angles,
+              ...(captureInput.includeEdges === undefined ? {} : { includeEdges: captureInput.includeEdges }),
+              ...(captureInput.section === undefined ? {} : { section: captureInput.section }),
+              ...(saved === undefined ? {} : { workbench: saved.workbench }),
             };
-          }
-          // A field has no picture route until the image service learns one (WP-12).
-          if (artifact.mimeType === 'model/vnd.tau.field+json') {
-            return {
-              success: false,
-              errorCode: rpcClientErrorCode.unknown,
-              message: `Cannot capture ${artifact.mimeType}: this model draws as a GPU field in the viewer, and pictures of a field are not available yet.`,
-            };
-          }
-          const provenance = rendering.sourceRevision === undefined ? {} : { sourceRevision: rendering.sourceRevision };
-          const echo = {
-            view: rendering.view,
-            ...(rendering.instance === undefined ? {} : { instance: rendering.instance }),
-          };
-          if (artifact.mimeType === 'image/svg+xml' && captureInput.section !== undefined) {
-            return {
-              success: false,
-              errorCode: rpcClientErrorCode.validationError,
-              message: `section applies to 3D views only; view ${rendering.view} is a 2D drawing. Omit section for this view.`,
-            };
-          }
-          if (artifact.mimeType === 'image/svg+xml' && captureInput.pose !== undefined) {
-            return {
-              success: false,
-              errorCode: rpcClientErrorCode.validationError,
-              message: `pose applies to 3D views only; view ${rendering.view} is a 2D drawing. Omit pose for this view.`,
-            };
-          }
-          if (artifact.mimeType === 'image/svg+xml') {
+            const exportOptions = buildCaptureExportOptions({ ...recipe, size: captureSize });
+            // The image service keys captures by identity, so a cut is part of it.
+            const sectionIdentity =
+              captureInput.section === undefined
+                ? ''
+                : `:section:${captureInput.section.plane}:${captureInput.section.offset}:${resolveCaptureSectionKeep(captureInput.section)}`;
+            /* A pose changes the drawn geometry, so it is part of both keys. */
+            const poseKey = captureInput.pose === undefined ? '' : `:pose:${JSON.stringify(captureInput.pose)}`;
+            /* A single capture names its canonical angle: the isometric default, or the preset a saved view frames. */
+            const singleAngle: ScreenshotAngle | undefined = saved === undefined ? 'isometric' : saved.angle;
+            /* Any angle list but the isometric default is one batch, in the order asked; a saved view is one image. */
+            const batch = exportOptions.mode === 'batch' ? captureInput.angles : undefined;
+            const count = batch?.length ?? 1;
+            const names = batch === undefined ? ['render.webp'] : batch.map((id) => `render-${id}.webp`);
             const files = requireImageFiles(
-              await input.exportImage({
-                kind: 'capture',
-                identity: `agent-host:${targetFile}:${rendering.hash}:${rendering.view}:${rendering.instance ?? ''}`,
-                sourceFormat: 'svg',
-                sourcePath: targetFile,
-                content: artifact.content,
-                format: 'png',
-                signal: context?.signal,
-                exportOptions: {
-                  width: captureSize,
-                  height: captureSize,
-                  margin: 0.1,
-                  background: '#242424',
-                  axes: false,
-                  scaleBar: artifact.units !== undefined,
-                  ...(artifact.units === undefined ? {} : { lengthSymbol: artifact.units.length }),
-                },
-              }),
-              { count: 1, mimeType: 'image/png' },
+              await withSectionGuidance(captureInput.section, async () =>
+                input.exportImage({
+                  kind: 'capture',
+                  identity: `agent-host:${targetFile}:${rendering.hash}:${captureInput.angles.join(',')}:${rendering.view}:${rendering.instance ?? ''}${sectionIdentity}${saved?.identity ?? ''}${poseKey}`,
+                  sourceFormat: 'glb',
+                  sourcePath: targetFile,
+                  geometryHash: `${rendering.hash}${poseKey}`,
+                  content: posed?.content ?? artifact.content,
+                  format: 'webp',
+                  signal: context?.signal,
+                  exportOptions,
+                }),
+              ),
+              { count, mimeType: 'image/webp', names },
             );
             context?.signal?.throwIfAborted();
-            /* A 2D drawing has one canonical view, so each note tells the agent why the 3D-only parts of its request did not apply. */
-            const notes = [
-              ...(isDefaultCaptureAngles(captureInput.angles) ? [] : [planarMultiAngleNotice(rendering.view)]),
-              ...(captureInput.workbenchView === undefined
-                ? []
-                : [
-                    `Workbench view ${captureInput.workbenchView.id} selects the 2D view ${rendering.view}; its camera, cuts and display apply to 3D views only.`,
-                  ]),
-            ];
-            return {
-              success: true,
-              images: [{ ...echo, dataUrl: captureFilesToDataUrls(files)[0]! }],
-              ...provenance,
-              ...(notes.length === 0 ? {} : { message: notes.join(' ') }),
-            };
-          }
-          assertGlb(artifact.content);
-          const posed = captureInput.pose === undefined ? undefined : poseModelGlb(artifact.content, captureInput.pose);
-          if (posed?.status === 'refused') {
-            return { success: false, errorCode: rpcClientErrorCode.validationError, message: posed.message };
-          }
-          const saved = savedCapture(captureInput.workbenchView);
-          if (saved?.status === 'refused') {
-            return { success: false, errorCode: rpcClientErrorCode.validationError, message: saved.message };
-          }
-          const recipe = {
-            angles: captureInput.angles,
-            ...(captureInput.includeEdges === undefined ? {} : { includeEdges: captureInput.includeEdges }),
-            ...(captureInput.section === undefined ? {} : { section: captureInput.section }),
-            ...(saved === undefined ? {} : { workbench: saved.workbench }),
-          };
-          const exportOptions = buildCaptureExportOptions({ ...recipe, size: captureSize });
-          // The image service keys captures by identity, so a cut is part of it.
-          const sectionIdentity =
-            captureInput.section === undefined
-              ? ''
-              : `:section:${captureInput.section.plane}:${captureInput.section.offset}:${resolveCaptureSectionKeep(captureInput.section)}`;
-          /* A pose changes the drawn geometry, so it is part of both keys. */
-          const poseKey = captureInput.pose === undefined ? '' : `:pose:${JSON.stringify(captureInput.pose)}`;
-          /* A single capture names its canonical angle: the isometric default, or the preset a saved view frames. */
-          const singleAngle: ScreenshotAngle | undefined = saved === undefined ? 'isometric' : saved.angle;
-          /* Any angle list but the isometric default is one batch, in the order asked; a saved view is one image. */
-          const batch = exportOptions.mode === 'batch' ? captureInput.angles : undefined;
-          const count = batch?.length ?? 1;
-          const names = batch === undefined ? ['render.webp'] : batch.map((id) => `render-${id}.webp`);
-          const files = requireImageFiles(
-            await withSectionGuidance(captureInput.section, async () =>
-              input.exportImage({
-                kind: 'capture',
-                identity: `agent-host:${targetFile}:${rendering.hash}:${captureInput.angles.join(',')}:${rendering.view}:${rendering.instance ?? ''}${sectionIdentity}${saved?.identity ?? ''}${poseKey}`,
+            const dataUrls = captureFilesToDataUrls(files);
+            /* WP6: the same views in the card look, a second job on the same GLB; best effort under its budget. */
+            const cardBudget = AbortSignal.any([
+              ...(context?.signal === undefined ? [] : [context.signal]),
+              AbortSignal.timeout(cardPictureBudget),
+            ]);
+            const cardFiles = await input
+              .exportImage({
+                kind: 'card',
+                identity: `agent-host:card:${targetFile}:${rendering.hash}:${captureInput.angles.join(',')}:${rendering.view}:${rendering.instance ?? ''}${sectionIdentity}${saved?.identity ?? ''}${poseKey}`,
                 sourceFormat: 'glb',
                 sourcePath: targetFile,
                 geometryHash: `${rendering.hash}${poseKey}`,
                 content: posed?.content ?? artifact.content,
                 format: 'webp',
-                signal: context?.signal,
-                exportOptions,
-              }),
-            ),
-            { count, mimeType: 'image/webp', names },
-          );
-          context?.signal?.throwIfAborted();
-          const dataUrls = captureFilesToDataUrls(files);
-          /* WP6: the same views in the card look, a second job on the same GLB; best effort under its budget. */
-          const cardBudget = AbortSignal.any([
-            ...(context?.signal === undefined ? [] : [context.signal]),
-            AbortSignal.timeout(cardPictureBudget),
-          ]);
-          const cardFiles = await input
-            .exportImage({
-              kind: 'card',
-              identity: `agent-host:card:${targetFile}:${rendering.hash}:${captureInput.angles.join(',')}:${rendering.view}:${rendering.instance ?? ''}${sectionIdentity}${saved?.identity ?? ''}${poseKey}`,
-              sourceFormat: 'glb',
-              sourcePath: targetFile,
-              geometryHash: `${rendering.hash}${poseKey}`,
-              content: posed?.content ?? artifact.content,
-              format: 'webp',
-              signal: cardBudget,
-              exportOptions: buildCardPictureExportOptions(recipe),
-            })
-            .then((made) => (made?.length === count && !cardBudget.aborted ? captureFilesToDataUrls(made) : undefined))
-            .catch(() => undefined);
-          context?.signal?.throwIfAborted();
-          const card = (index: number) =>
-            cardFiles?.[index] === undefined ? {} : { cardPicture: { dataUrl: cardFiles[index] } };
-          return {
-            success: true,
-            images:
-              batch === undefined
-                ? [
-                    {
-                      ...echo,
-                      ...(singleAngle === undefined ? {} : { angle: singleAngle }),
-                      dataUrl: dataUrls[0]!,
-                      ...card(0),
-                    },
-                  ]
-                : batch.map((id, index) => ({ ...echo, angle: id, dataUrl: dataUrls[index]!, ...card(index) })),
-            ...provenance,
-            ...captureMessage(captureInput.section, posed, saved?.sentences),
-          };
-        } finally {
-          view.close();
-        }
+                signal: cardBudget,
+                exportOptions: buildCardPictureExportOptions(recipe),
+              })
+              .then((made) =>
+                made?.length === count && !cardBudget.aborted ? captureFilesToDataUrls(made) : undefined,
+              )
+              .catch(() => undefined);
+            context?.signal?.throwIfAborted();
+            const card = (index: number) =>
+              cardFiles?.[index] === undefined ? {} : { cardPicture: { dataUrl: cardFiles[index] } };
+            return {
+              success: true,
+              images:
+                batch === undefined
+                  ? [
+                      {
+                        ...echo,
+                        ...(singleAngle === undefined ? {} : { angle: singleAngle }),
+                        dataUrl: dataUrls[0]!,
+                        ...card(0),
+                      },
+                    ]
+                  : batch.map((id, index) => ({ ...echo, angle: id, dataUrl: dataUrls[index]!, ...card(index) })),
+              ...provenance,
+              ...captureMessage(captureInput.section, posed, saved?.sentences),
+            };
+          } finally {
+            view.close();
+          }
+        };
+        return await captureFrom(
+          selectedView,
+          selectedView === fieldView && meshView !== fieldView ? meshView : undefined,
+        );
       } catch (error) {
         return input.mapRuntimeError(error, targetFile);
       } finally {

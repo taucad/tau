@@ -3,7 +3,7 @@ A WGSL model is a signed distance field: `fn field(p: vec3f) -> f32` returns mil
 ## Exports, pictures and limits
 
 - `export_model` meshes the field on the GPU (256 cells along the box's longest side) into GLB, glTF, STL or 3MF; all but STL keep the `material` colours. Detail under a cell is lost: keep the box tight. Over 2.5 million triangles is `RESOURCE_LIMIT`.
-- `screenshot` and `test_model` read that mesh, not the field. No thumbnail yet.
+- `screenshot` and the project thumbnail draw the field itself, with its `material`, at the clock's default; a field too costly to march, or a `pose`, draws the mesh. `test_model` reads the mesh.
 - The field draws only on WebGPU; it meshes on WebGPU or WebGL2, and with neither the mesh is `GPU_UNAVAILABLE`.
 
 For STEP or exact edges, offer Replicad or OpenSCAD. Write WGSL when asked for WGSL or WESL, or when the project already has a `.wgsl` or `.wesl` model.

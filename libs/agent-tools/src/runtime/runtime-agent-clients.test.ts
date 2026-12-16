@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CheckedFileWriteResult } from '@taucad/types';
 
-import { createRuntimeAgentClients, createRuntimeParameterAgentClient } from '#runtime/runtime-agent-clients.js';
+import {
+  createRuntimeAgentClients,
+  createRuntimeParameterAgentClient,
+  fieldCostRefusalCode,
+  fieldPictureDeadline,
+  withFieldPictureDeadline,
+} from '#runtime/runtime-agent-clients.js';
 import { buildImageWarmup } from '#runtime/card-look.js';
 import type { RuntimeAgentClient, RuntimeAgentImageExporter } from '#runtime/runtime-agent-clients.js';
 import { glbChunks } from '#runtime/glb-chunks.js';
@@ -585,29 +591,78 @@ describe('createRuntimeAgentClients', () => {
     }
   });
 
-  it('captures the first pictured view when a field is offered first, and refuses a field-only model by name', async () => {
+  it('draws a field through the field edges, and its mesh when the field is too costly or a pose is asked', async () => {
     const fieldView = { id: 'field', title: 'Field', mimeType: 'model/vnd.tau.field+json' };
-    const both = clientsFor(
-      runtimeFixture({
-        evaluate: () => evaluation([fieldView, { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }]),
-      }),
-    );
-    await expect(both.images.captureImages({ targetFile: 'field.wgsl', angles: ['isometric'] })).resolves.toMatchObject(
-      { success: true },
-    );
-    expect(both.viewRequests.map(({ id }) => id)).toEqual(['model']);
+    const modelView = { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' };
+    const render = (_path: string, view: string | undefined) =>
+      view === 'field'
+        ? rendering({ mimeType: 'model/vnd.tau.field+json', content: fieldEnvelope }, view, 'field-hash')
+        : rendering({ mimeType: 'model/gltf-binary', content: glb() }, view, 'mesh-hash');
 
-    const fieldOnly = clientsFor(
-      runtimeFixture({
-        evaluate: () => evaluation([fieldView]),
-        render: (_path, view) => rendering({ mimeType: 'model/vnd.tau.field+json', content: fieldEnvelope }, view),
-      }),
+    const both = clientsFor(runtimeFixture({ evaluate: () => evaluation([fieldView, modelView]), render }));
+    await expect(both.images.captureImages({ targetFile: 'field.wgsl', angles: ['isometric'] })).resolves.toMatchObject(
+      { success: true, images: [{ view: 'field', angle: 'isometric' }] },
     );
-    const refusal = await fieldOnly.images.captureImages({ targetFile: 'field.wgsl', angles: ['isometric'] });
-    expect(refusal.success).toBe(false);
-    expect(refusal).toHaveProperty('message', expect.stringContaining('draws as a GPU field') as string);
-    expect(fieldOnly.viewRequests.map(({ id }) => id)).toEqual(['field']);
-    expect(fieldOnly.exporter).not.toHaveBeenCalled();
+    expect(both.viewRequests.map(({ id }) => id)).toEqual(['field']);
+    expect(both.captureJobs()).toEqual([
+      expect.objectContaining({
+        sourceFormat: 'field',
+        content: fieldEnvelope,
+        geometryHash: 'field-hash',
+        format: 'webp',
+        exportOptions: expect.objectContaining({ route: 'auto', lines: false }) as unknown,
+      }),
+    ]);
+    // A field has no time option in an agent capture: every agent still draws the field's default clock.
+    expect(both.captureJobs()[0]?.exportOptions).not.toHaveProperty('time');
+
+    /* The image service estimates the field too costly to march: the capture comes from the meshed model view. */
+    const costly = clientsFor(
+      runtimeFixture({ evaluate: () => evaluation([fieldView, modelView]), render }),
+      async (job) => {
+        if (job.sourceFormat === 'field') {
+          throw Object.assign(new Error('estimated 45 s'), { code: fieldCostRefusalCode });
+        }
+        return [{ name: 'render.webp', mimeType: 'image/webp', bytes: Uint8Array.of(1) }];
+      },
+    );
+    await expect(
+      costly.images.captureImages({ targetFile: 'field.wgsl', angles: ['isometric'] }),
+    ).resolves.toMatchObject({ success: true, images: [{ view: 'model' }] });
+    expect(costly.viewRequests.map(({ id }) => id)).toEqual(['field', 'model']);
+    expect(costly.captureJobs().map((job) => job.sourceFormat)).toEqual(['field', 'glb']);
+
+    /* A pose moves mesh components, so it draws the mesh from the start. */
+    const posed = clientsFor(runtimeFixture({ evaluate: () => evaluation([fieldView, modelView]), render }));
+    await posed.images.captureImages({
+      targetFile: 'field.wgsl',
+      angles: ['isometric'],
+      pose: { animation: { id: 'spin', time: 0 } },
+    });
+    expect(posed.viewRequests.map(({ id }) => id)).toEqual(['model']);
+
+    /* A model that offers only the field always marches it: there is no mesh to fall back to. */
+    const fieldOnly = clientsFor(runtimeFixture({ evaluate: () => evaluation([fieldView]), render }));
+    await expect(
+      fieldOnly.images.captureImages({ targetFile: 'field.wgsl', angles: ['isometric'] }),
+    ).resolves.toMatchObject({ success: true });
+    expect(fieldOnly.captureJobs()[0]).toMatchObject({ sourceFormat: 'field', exportOptions: { route: 'field' } });
+  });
+
+  it('stops a field picture past its deadline and kills the renderer that holds it', async () => {
+    vi.useFakeTimers();
+    try {
+      const kill = vi.fn();
+      const pending = withFieldPictureDeadline(new Promise<never>(() => undefined), kill);
+      const outcome = expect(pending).rejects.toMatchObject({ code: 'timeout' });
+      await vi.advanceTimersByTimeAsync(fieldPictureDeadline);
+      await outcome;
+      expect(kill).toHaveBeenCalledOnce();
+      await expect(withFieldPictureDeadline(Promise.resolve(7), kill)).resolves.toBe(7);
+      expect(kill).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('passes exact GLB bytes and validates the complete ordered multi-angle batch', async () => {

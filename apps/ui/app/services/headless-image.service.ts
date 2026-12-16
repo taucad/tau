@@ -19,6 +19,10 @@ type ImageExportOptions<Format extends ImageFormat> = Extract<
   GlbTranscodeInput,
   { readonly from: 'glb'; readonly to: Format }
 >['options'];
+type FieldExportOptions<Format extends ImageFormat> = Extract<
+  GlbTranscodeInput,
+  { readonly from: 'field'; readonly to: Format }
+>['options'];
 type ImageClient = Pick<RuntimeClient, 'connect' | 'terminate'> & {
   transcode(input: ImageTranscodeInput): ReturnType<RuntimeClient<typeof imageRuntime>['transcode']>;
   on(event: 'telemetry', handler: (batch: TelemetryBatch) => void): () => void;
@@ -53,7 +57,26 @@ type HeadlessSvgImageJob = {
   };
 }['png' | 'webp'];
 
-export type HeadlessImageJob = HeadlessGlbImageJob | HeadlessSvgImageJob;
+/** A WGSL field envelope (`model/vnd.tau.field+json`) drawn through NanoRaster's implicit-surface input (WP-12). */
+type HeadlessFieldImageJob = {
+  [Format in ImageFormat]: HeadlessImageJobBase & {
+    readonly sourceFormat: 'field';
+    readonly sourcePath: string;
+    readonly geometryHash: string;
+    readonly content: string;
+    readonly format: Format;
+    readonly exportOptions: FieldExportOptions<Format>;
+  };
+}[ImageFormat];
+
+export type HeadlessImageJob = HeadlessGlbImageJob | HeadlessSvgImageJob | HeadlessFieldImageJob;
+
+/**
+ * The process guard of a field picture (blueprint section 4.6): nothing inside the renderer stops a shader that never
+ * returns, so a field job that has not finished after this long terminates the image worker, which the next job
+ * replaces.
+ */
+export const fieldImageDeadlineMilliseconds = 60_000;
 
 /** Host-selected execution, separate from the shared image queue and lifecycle. */
 export type HeadlessImageBackend = {
@@ -91,6 +114,10 @@ export const headlessImageFailureCodeSchema = z.enum([
   'gpu',
   'parse',
   'encode',
+  // A field's WGSL the renderer refused, a field estimated too costly to march, and a field past its deadline.
+  'shader',
+  'cost',
+  'timeout',
   'unknown',
 ]);
 export type HeadlessImageFailureCode = z.infer<typeof headlessImageFailureCodeSchema>;
@@ -138,9 +165,12 @@ const cloneFiles = (files: readonly ExportFile[]): ExportFile[] =>
   files.map((file) => ({ ...file, bytes: new Uint8Array(file.bytes) }));
 
 const captureCacheKey = (job: HeadlessImageJob): string | undefined =>
-  job.kind === 'capture' && job.sourceFormat === 'glb'
-    ? `${job.geometryHash}\0${job.format}\0${canonicalJson(job.exportOptions)}`
+  job.kind === 'capture' && job.sourceFormat !== 'svg'
+    ? `${job.sourceFormat}\0${job.geometryHash}\0${job.format}\0${canonicalJson(job.exportOptions)}`
     : undefined;
+
+/** The identity a job's timings carry: its geometry hash, or a drawing's identity. */
+const timingHash = (job: HeadlessImageJob): string => (job.sourceFormat === 'svg' ? job.identity : job.geometryHash);
 
 const failedAutomaticIdentityLimit = 100;
 /**
@@ -159,7 +189,7 @@ const hasExplicitQueueCapacity = (
   active: QueuedJob | undefined,
 ): boolean => {
   const buffers = new Set<ArrayBuffer>();
-  if (active?.job.sourceFormat === 'glb') {
+  if (active !== undefined && typeof active.job.content !== 'string') {
     buffers.add(active.job.content.buffer);
   }
   let jobs = 0;
@@ -169,7 +199,7 @@ const hasExplicitQueueCapacity = (
       continue;
     }
     jobs += 1;
-    if (job.sourceFormat === 'svg') {
+    if (typeof job.content === 'string') {
       bytes += job.content.length * 2;
     } else if (!buffers.has(job.content.buffer)) {
       buffers.add(job.content.buffer);
@@ -188,7 +218,7 @@ const hasAutomaticQueueCapacity = (queue: readonly QueuedJob[], incoming: Headle
       continue;
     }
     jobs += 1;
-    if (job.sourceFormat === 'svg') {
+    if (typeof job.content === 'string') {
       bytes += job.content.length * 2;
     } else if (!buffers.has(job.content.buffer)) {
       buffers.add(job.content.buffer);
@@ -242,7 +272,7 @@ export class HeadlessImageService {
       throw new Error('HeadlessImageService is disposed');
     }
     const automaticGpuAvailable =
-      job.kind === 'automatic-thumbnail' && job.sourceFormat === 'glb' && this.backend.isAutomaticGpuAvailable
+      job.kind === 'automatic-thumbnail' && job.sourceFormat !== 'svg' && this.backend.isAutomaticGpuAvailable
         ? await this.backend.isAutomaticGpuAvailable()
         : true;
     job.signal?.throwIfAborted();
@@ -278,7 +308,7 @@ export class HeadlessImageService {
       const files = cloneFiles(this.lastSuccessfulCapture.files);
       recordHeadlessImageTiming('cache.hit', performance.now(), {
         identity: job.identity,
-        geometryHash: job.sourceFormat === 'glb' ? job.geometryHash : job.identity,
+        geometryHash: timingHash(job),
         outputCount: files.length,
         outputBytes: files.reduce((total, file) => total + file.bytes.byteLength, 0),
       });
@@ -417,7 +447,7 @@ export class HeadlessImageService {
           recordHeadlessImageTiming('job.complete', startedAt, {
             kind: queued.job.kind,
             identity: queued.job.identity,
-            geometryHash: queued.job.sourceFormat === 'glb' ? queued.job.geometryHash : queued.job.identity,
+            geometryHash: timingHash(queued.job),
             outputCount: files.length,
             outputBytes: files.reduce((total, file) => total + file.bytes.byteLength, 0),
             success: true,
@@ -497,8 +527,11 @@ export class HeadlessImageService {
     const source: ExportFile =
       job.sourceFormat === 'svg'
         ? { name: 'render.svg', bytes: new TextEncoder().encode(job.content), mimeType: 'image/svg+xml' }
-        : { name: 'render.glb', bytes: job.content, mimeType: 'model/gltf-binary' };
+        : job.sourceFormat === 'field'
+          ? { name: 'field.json', bytes: new TextEncoder().encode(job.content), mimeType: 'model/vnd.tau.field+json' }
+          : { name: 'render.glb', bytes: job.content, mimeType: 'model/gltf-binary' };
     const inputBytes = source.bytes.byteLength;
+    const signal = job.signal === undefined ? {} : { signal: job.signal };
     const result =
       job.sourceFormat === 'svg'
         ? await client.transcode({
@@ -506,19 +539,29 @@ export class HeadlessImageService {
             to: job.format,
             files: [source],
             options: job.exportOptions ?? {},
-            ...(job.signal === undefined ? {} : { signal: job.signal }),
+            ...signal,
           })
-        : await client.transcode({
-            from: 'glb',
-            to: job.format,
-            files: [source],
-            options: job.exportOptions,
-            ...(job.signal === undefined ? {} : { signal: job.signal }),
-          });
+        : job.sourceFormat === 'field'
+          ? await this.withFieldDeadline(
+              client.transcode({
+                from: 'field',
+                to: job.format,
+                files: [source],
+                options: job.exportOptions,
+                ...signal,
+              }),
+            )
+          : await client.transcode({
+              from: 'glb',
+              to: job.format,
+              files: [source],
+              options: job.exportOptions,
+              ...signal,
+            });
     recordHeadlessImageTiming('runtime.transcode', transcodeStartedAt, {
       kind: job.kind,
       identity: job.identity,
-      geometryHash: job.sourceFormat === 'glb' ? job.geometryHash : job.identity,
+      geometryHash: timingHash(job),
       inputBytes,
       telemetry: this.activeTelemetry ?? [],
     });
@@ -532,6 +575,30 @@ export class HeadlessImageService {
       this.successfulGlbRender = true;
     }
     return result.data;
+  }
+
+  /**
+   * A field job under {@link fieldImageDeadlineMilliseconds}: past it the image worker is terminated, as a shader that
+   * never returns would otherwise hold the GPU queue for good, and the job fails with `timeout`.
+   */
+  private async withFieldDeadline<Result>(transcode: Promise<Result>): Promise<Result> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        this.terminateClients();
+        reject(
+          new HeadlessImageError(
+            'timeout',
+            `The field picture did not finish in ${String(fieldImageDeadlineMilliseconds / 1000)} s; its image worker was stopped.`,
+          ),
+        );
+      }, fieldImageDeadlineMilliseconds);
+    });
+    try {
+      return await Promise.race([transcode, deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async getImageClient(): Promise<ImageClient> {

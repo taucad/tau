@@ -14,6 +14,7 @@ import {
   captureSettledCadImages,
   presentedSceneHash,
 } from '#services/headless-capture.js';
+import { HeadlessImageError } from '#services/headless-image.service.js';
 import type { HeadlessImageJob } from '#services/headless-image.service.js';
 import { buildViewerCaptureImageOptions } from '@taucad/agent-tools/capture';
 import { awaitFreshRender } from '#machines/await-fresh-render.js';
@@ -977,6 +978,105 @@ describe('headless capture of section cuts', () => {
 
     expect(exportOptions).not.toHaveProperty('sections');
     expectNothingOmitted(omittedSectionCutIds);
+  });
+});
+
+describe('headless capture of a WGSL field', () => {
+  const field = {
+    mimeType: 'model/vnd.tau.field+json',
+    /* A version 0 sphere with no slots (hashes are checked for shape only). */
+    content: JSON.stringify({
+      version: 0,
+      requires: [],
+      module: {
+        code: 'fn m_field(p: vec3f) -> f32 { return length(p) - 10.0; }',
+        entries: { field: 'm_field' },
+        hash: `sha256:${'0'.repeat(64)}`,
+      },
+      uniforms: { members: [], byteLength: 0, values: {}, hash: `sha256:${'1'.repeat(64)}` },
+      frame: { length: 'mm', up: '+z' },
+      bounds: { min: [-10, -10, -10], max: [10, 10, 10], quality: 'proven' },
+      distance: { quality: 'bound', stepScale: 1 },
+      parts: [{ id: 'part', name: 'Part' }],
+    }),
+    hash: 'field-hash',
+  } satisfies Artifact & { hash: string };
+
+  it('should draw the field through the field edge with no edges, at its default clock', async () => {
+    vi.mocked(awaitFreshRender).mockResolvedValue(snapshot(field, '/main.wgsl'));
+    const exportImage = vi.fn<ExportImage>(async () => [webp(2400, 1350)]);
+
+    const capture = await captureCadImages({
+      cadRef: {} as Parameters<typeof captureCadImages>[0]['cadRef'],
+      imageService: { export: exportImage },
+      recipe: { purpose: 'chat', mode: 'isometric' },
+    });
+
+    expect(capture.files).toHaveLength(1);
+    expect(exportImage).toHaveBeenCalledOnce();
+    const job = exportImage.mock.calls[0]?.[0];
+    expect(job).toMatchObject({
+      sourceFormat: 'field',
+      sourcePath: '/main.wgsl',
+      geometryHash: 'field-hash',
+      content: field.content,
+      format: 'webp',
+      exportOptions: { route: 'auto', lines: false },
+    });
+    expect(job?.exportOptions).not.toHaveProperty('time');
+  });
+
+  it("should draw the kernel's meshed model view when the field is refused as too costly", async () => {
+    const meshRendering = {
+      success: true,
+      artifact: gltf,
+      hash: 'mesh-hash',
+      view: 'model',
+      requestId: 'mesh-request',
+      evaluationId: 'evaluation',
+      transient: false,
+      issues: [],
+    } satisfies Rendering;
+    const close = vi.fn();
+    const base = snapshot(field, '/main.wgsl');
+    const withMesh = {
+      ...base,
+      context: {
+        ...base.context,
+        evaluation: {
+          id: 'evaluation',
+          success: true,
+          transient: false,
+          views: [
+            { id: 'field', title: 'Field', mimeType: 'model/vnd.tau.field+json' },
+            { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' },
+          ],
+          exports: [],
+          issues: [],
+        },
+        document: {
+          view: vi.fn(() => ({ rendering: async () => ({ superseded: false, rendering: meshRendering }), close })),
+        },
+      },
+    } as unknown as typeof base;
+    vi.mocked(awaitFreshRender).mockResolvedValue(withMesh);
+    const exportImage = vi.fn<ExportImage>(async (job) => {
+      if (job.sourceFormat === 'field') {
+        throw new HeadlessImageError('cost', 'estimated 45 s');
+      }
+      return [webp(2400, 1350)];
+    });
+
+    const capture = await captureCadImages({
+      cadRef: {} as Parameters<typeof captureCadImages>[0]['cadRef'],
+      imageService: { export: exportImage },
+      recipe: { purpose: 'chat', mode: 'isometric' },
+    });
+
+    expect(capture.files).toHaveLength(1);
+    expect(exportImage.mock.calls.map(([job]) => job.sourceFormat)).toEqual(['field', 'glb']);
+    expect(exportImage.mock.calls[1]?.[0]).toMatchObject({ geometryHash: 'mesh-hash', content: gltf.content });
+    expect(close).toHaveBeenCalledOnce();
   });
 });
 

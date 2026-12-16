@@ -15,11 +15,11 @@ class CloudTierAssurance implements TierAssuranceSource {
   public constructor(private readonly billing: BillingService) {}
 
   public async getTierAssurance(userId: string): Promise<TierAssurance> {
-    /* Purpose authority also asks for principals read from stored evidence rows. One that is not a user id can have no
-     * billing owner binding (its user id references `user.id`), so it answers as an account that never subscribed,
-     * exactly as the binding lookup did before it was parsed. */
+    /* Purpose authority also asks for principals read from stored evidence rows. One that is not a user id has no
+     * established tier, so it answers `free` unassured, as a self-hosted API does: reuse and training stay refused,
+     * and an unestablished tier is never reported as assured. */
     const owner = userIdSchema.safeParse(userId);
-    return owner.success ? this.billing.getTierAssurance(owner.data) : { tier: 'free', assured: true };
+    return owner.success ? this.billing.getTierAssurance(owner.data) : { tier: 'free', assured: false };
   }
 }
 

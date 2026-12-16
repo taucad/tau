@@ -181,6 +181,14 @@ export const shaderSites = [
     risks: ['camera', 'depth', 'clipping', 'lifecycle'],
   },
   {
+    // A meshed field's per-vertex roughness and metallic (`_TAU_ROUGHNESS_METALLIC`) in place of the glTF factors.
+    id: 'gltf-vertex-roughness-metallic',
+    modules: ['packages/viewer/src/graphics/three/materials/gltf-vertex-surface.ts'],
+    authoring: ['on-before-compile', 'tsl'],
+    backends: ['webgl', 'webgpu'],
+    risks: ['lifecycle', 'upstream-drift'],
+  },
+  {
     // Raw WGSL by design (graphics policy: project-authored field modules are a separate class, not an escape hatch).
     // The module text is the project's content; the generated glue and the node graph around it are this site.
     id: 'field-presenter',
@@ -274,6 +282,23 @@ export const shaderEvidence = {
       // The governor's lower step cap is not the picture at rest.
       'packages/viewer/src/machines/field-rest.machine.test.ts::should ask for one frame at the full cap once lowered frames stop, and none while they come',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw a textured, clocked module and share each texture until its last user goes',
+    ],
+  },
+  'gltf-vertex-roughness-metallic': {
+    'generated-source': [
+      'packages/viewer/src/graphics/three/materials/gltf-vertex-surface.test.ts::should read the mesher attribute GLTFLoader keeps under its lowercased name into both renderers',
+    ],
+    lifecycle: [
+      'packages/viewer/src/graphics/three/materials/gltf-vertex-surface.test.ts::should read the mesher attribute GLTFLoader keeps under its lowercased name into both renderers',
+      'packages/viewer/src/graphics/three/materials/gltf-vertex-surface.test.ts::should keep the material factors where the geometry has no such attribute',
+    ],
+    // Both renderers draw the attribute: a smooth metal edge goes dark where the factors alone keep it lit.
+    pixels: [
+      'packages/viewer/src/graphics/three/materials/gltf-vertex-surface.browser.test.ts::should shade a smooth metal edge and a rough dielectric edge from the attribute, and keep the factors without it',
+    ],
+    // The same row on the classic and node renderers, each against its own factor-only draw.
+    'backend-differential': [
+      'packages/viewer/src/graphics/three/materials/gltf-vertex-surface.browser.test.ts::should shade a smooth metal edge and a rough dielectric edge from the attribute, and keep the factors without it',
     ],
   },
   'viewport-control-history': {

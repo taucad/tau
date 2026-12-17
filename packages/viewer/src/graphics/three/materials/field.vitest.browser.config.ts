@@ -3,8 +3,8 @@ import { mergeConfig } from 'vitest/config';
 import viewer from '../viewer-resize.vitest.browser.config.js';
 
 /*
- * The field presenter, harness, grazing and trace rows on their own, with the viewer-resize harness unchanged (Chromium
- * launch, TAU_E2E_WEBGPU_PROFILE, 60 s default test timeout). The `verify-browser` target runs it under the software
+ * The field presenter, harness, grazing and trace rows and the field render bench on their own, with the viewer-resize
+ * harness unchanged (Chromium launch, TAU_E2E_WEBGPU_PROFILE, 60 s default test timeout). The `verify-browser` target runs it under the software
  * profile (SwiftShader WebGPU), and the `ci:browser` lane runs that target on a pull request that touches this project
  * and in the merge queue when it is affected, so a regression in the field trace no longer merges on green (stage 1
  * acceptance review, bug B2). viewer-resize.vitest.browser.config.ts leaves these files out.
@@ -19,6 +19,7 @@ export default mergeConfig(
         'src/graphics/three/materials/field-harness.browser.test.ts',
         'src/graphics/three/materials/field-grazing.browser.test.ts',
         'src/graphics/three/materials/field-trace.browser.test.ts',
+        'src/graphics/three/field-bench.browser.test.ts',
       ],
       browser: {
         screenshotDirectory: '../../out/test-results/vitest-browser/viewer-field',

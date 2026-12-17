@@ -42,7 +42,7 @@ describe('field renderer spans', () => {
     clearRendererSpans();
   });
 
-  it('should time a presenter from compile to first frame to leaving, with frame time, rung and drawing', () => {
+  it('should time a presenter from compile to first frame to leaving, with frame and trace time, scale, marches, rung and drawing', () => {
     const presenter = newPresenter();
     const compile = startFieldCompile();
     now = 1040;
@@ -50,9 +50,27 @@ describe('field renderer spans', () => {
     now = 1056;
     noteFieldFrameDrawn(presenter);
     noteFieldFrameDrawn(presenter);
-    noteFieldFrameTime(presenter, 10);
-    noteFieldFrameTime(presenter, 70);
-    recordFieldRung(presenter, { rung: 1, frameMilliseconds: 70, isExhausted: false });
+    noteFieldFrameTime(presenter, {
+      method: 'timestamp-query',
+      frameMilliseconds: 10,
+      traceMilliseconds: 6,
+      marches: 1,
+      scale: 1,
+    });
+    noteFieldFrameTime(presenter, {
+      method: 'timestamp-query',
+      frameMilliseconds: 70,
+      traceMilliseconds: 60,
+      marches: 5,
+      scale: 1,
+    });
+    recordFieldRung(presenter, {
+      rung: 1,
+      frameMilliseconds: 60,
+      isExhausted: false,
+      timing: 'timestamp-query',
+      scale: 1,
+    });
     noteFieldDrawing(presenter, 16);
     noteFieldDrawing(presenter, 17);
     now = 3056;
@@ -71,8 +89,15 @@ describe('field renderer spans', () => {
       {
         name: 'renderer.field-governor',
         startTime: 1056,
-        duration: 70,
-        attributes: { rung: 1, stepCap: fieldLimits.defaultSteps, isExhausted: false },
+        duration: 60,
+        attributes: {
+          rung: 1,
+          stepCap: fieldLimits.defaultSteps,
+          isExhausted: false,
+          timing: 'timestamp-query',
+          traceMilliseconds: 60,
+          scale: 1,
+        },
       },
       {
         name: 'renderer.field-session',
@@ -86,6 +111,12 @@ describe('field renderer spans', () => {
           stepCap: fieldLimits.defaultSteps,
           drawingSeconds: 0.033,
           textureBytesUploaded: 0,
+          timing: 'timestamp-query',
+          traceMilliseconds: 33,
+          slowestTraceMilliseconds: 60,
+          scale: 1,
+          marchesPerFrame: 3,
+          mostMarchesPerFrame: 5,
         },
       },
     ]);

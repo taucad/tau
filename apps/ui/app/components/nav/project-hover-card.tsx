@@ -1,16 +1,16 @@
-import { createContext, useContext, useState } from 'react';
-import { Clock } from 'lucide-react';
+import { Suspense, createContext, useContext, useState } from 'react';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@taucad/ui/components/hover-card';
-import { formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
-import { ProjectCardMedia } from '#components/project-card.js';
-import { useProjectThumbnail } from '#hooks/use-project-thumbnail.js';
-import { selectProjectFacts } from '#hooks/use-sidebar-status.js';
+import { Skeleton } from '@taucad/ui/components/skeleton';
+import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 import type { ProjectSidebarRow } from '#hooks/use-sidebar-status.js';
 
 /** What the card shows of a listed project. */
 export type ProjectHoverCardProject = Pick<ProjectListItem, 'id' | 'name' | 'lastActivityAt'> &
   Partial<Pick<ProjectListItem, 'description'>>;
+
+/* The body, with the thumbnail read and the card cover, loads on the first hover, out of the sidebar's interactive tier. */
+const ProjectHoverCardBody = lazyCode(async () => import('#components/nav/project-hover-card-body.js'));
 
 /** How long the pointer rests on a row before its card opens: the list's own tooltip delay. */
 const openDelayMilliseconds = 500;
@@ -62,7 +62,9 @@ export function ProjectHoverCard({
         alignOffset={-4}
         className='w-72 overflow-hidden p-0 max-md:hidden pointer-coarse:hidden'
       >
-        <ProjectHoverCardBody project={project} row={row} />
+        <Suspense fallback={<Skeleton aria-hidden className='aspect-16/10 w-full rounded-none' />}>
+          <ProjectHoverCardBody project={project} row={row} />
+        </Suspense>
       </HoverCardContent>
     </HoverCard>
   );
@@ -90,45 +92,5 @@ export function ProjectHoverCardTrigger({ children }: { readonly children: React
     >
       {children}
     </HoverCardTrigger>
-  );
-}
-
-/* Mounted only while the card is open, so a closed card reads no thumbnail. */
-function ProjectHoverCardBody({
-  project,
-  row,
-}: {
-  readonly project: ProjectHoverCardProject;
-  readonly row: ProjectSidebarRow;
-}): React.JSX.Element {
-  const thumbnail = useProjectThumbnail(project.id);
-  /* Only what needs the person: agents working, a chat waiting, a failed open. Open or closed is never said. */
-  const { sentence } = selectProjectFacts(row, false);
-  const description = project.description?.trim();
-  const isThumbnailPending = thumbnail.status === 'registering' || thumbnail.status === 'pending';
-
-  return (
-    <div className='flex flex-col'>
-      <div className='relative aspect-16/10 w-full border-b'>
-        <ProjectCardMedia shouldFill thumbnailSource={thumbnail.url} isThumbnailPending={isThumbnailPending} />
-      </div>
-      <div className='flex flex-col gap-2 p-3'>
-        <div className='flex flex-col gap-0.5'>
-          <p className='line-clamp-2 text-sm font-medium'>{project.name}</p>
-          {description ? <p className='line-clamp-2 text-xs text-muted-foreground'>{description}</p> : null}
-        </div>
-        <div className='flex flex-col gap-1 text-xs text-muted-foreground'>
-          {sentence ? (
-            <p data-testid='project-hover-card-status' className='truncate text-foreground'>
-              {sentence}
-            </p>
-          ) : null}
-          <p className='flex items-center gap-1.5'>
-            <Clock aria-hidden className='size-3.5' />
-            Edited {formatRelativeTime(project.lastActivityAt)}
-          </p>
-        </div>
-      </div>
-    </div>
   );
 }

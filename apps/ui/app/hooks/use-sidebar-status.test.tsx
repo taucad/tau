@@ -148,10 +148,6 @@ vi.mock('#hooks/use-app-ui-preferences.js', () => ({
   useAppUiPreferences: () => ({ isProjectExpanded: () => false, setProjectDisclosure: vi.fn() }),
 }));
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
-/* The project rows' hover card reads its thumbnail only while open; this suite never opens one. */
-vi.mock('#hooks/use-project-thumbnail.js', () => ({
-  useProjectThumbnail: () => ({ url: undefined, status: 'closed', error: undefined, refresh: vi.fn() }),
-}));
 vi.mock('react-router', () => ({
   Link: ({ children, to, ...properties }: { readonly children: ReactNode; readonly to: string }) => (
     <a href={to} {...properties} rel='noreferrer'>

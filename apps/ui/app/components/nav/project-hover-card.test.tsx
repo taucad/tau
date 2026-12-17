@@ -8,6 +8,8 @@ vi.mock('#hooks/use-project-thumbnail.js', () => ({
 }));
 
 const { ProjectHoverCard, ProjectHoverCardTrigger } = await import('#components/nav/project-hover-card.js');
+/* The body loads lazily on the first hover; loading it once here keeps each case to the card's own delay. */
+await import('#components/nav/project-hover-card-body.js');
 
 const project = {
   id: 'wc_one',

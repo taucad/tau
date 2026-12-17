@@ -1629,7 +1629,8 @@ export const tscircuitKernel = defineKernel({
   // translucency, and the FR-4 core shows its own colour at the board's edge.
   // 1.14: silkscreen text on the 3D board and in the PCB view is drawn from the same stroke font, laid out as
   // tscircuit's Gerber exporter plots it, with its curves refined; board and marking walls shade smoothly.
-  version: `1.14.0+kicad.${kicadPackVersion}`,
+  // 1.14.1: the PCB view declares physical stroke widths, so traces, outlines and silkscreen scale with zoom.
+  version: `1.14.1+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {

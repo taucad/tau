@@ -40,6 +40,12 @@ const initialViewBoxMargin = 0.1;
 const fallbackViewBox: Viewbox = { xMin: -10, yMin: -10, xMax: 10, yMax: 10, width: 20, height: 20 };
 const drawingElementSelector = 'path,line,polyline,polygon,circle,ellipse,rect';
 const nonScalingStroke = 'non-scaling-stroke';
+/**
+ * Root attribute and value by which a drawing declares its stroke widths as physical lengths in user units, such as
+ * the trace widths of a PCB. Such strokes scale with zoom like the rest of the geometry.
+ */
+const strokeScalingAttribute = 'data-stroke-scaling';
+const physicalStrokeScaling = 'physical';
 
 const getAttributeValue = (element: Element, name: string): string | undefined =>
   element.getAttribute(name) ?? undefined;
@@ -123,7 +129,16 @@ const hasExplicitVisibleStroke = (element: Element): boolean => {
   });
 };
 
+/**
+ * Draws authored strokes at a constant width on screen, as line drawings from mechanical kernels expect, unless the
+ * root declares physical stroke widths (`data-stroke-scaling="physical"`). An element's own `vector-effect` wins.
+ *
+ * @param root - The sanitized SVG root element.
+ */
 const applySvgDrawingDefaults = (root: Element): void => {
+  if (root.getAttribute(strokeScalingAttribute) === physicalStrokeScaling) {
+    return;
+  }
   for (const element of root.querySelectorAll(drawingElementSelector)) {
     if (hasExplicitVisibleStroke(element) && !element.hasAttribute('vector-effect')) {
       element.setAttribute('vector-effect', nonScalingStroke);

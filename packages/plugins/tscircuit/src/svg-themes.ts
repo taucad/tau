@@ -146,7 +146,9 @@ type BoardOutline = { outline?: ReadonlyArray<{ x: number; y: number }> };
  * Declares the PCB SVG's scale as the schematic SVG declares its own: `data-real-to-screen-transform`, the matrix
  * from board millimetres to SVG pixels. The kernel draws the board edge to edge (`matchBoardAspectRatio`, no padding
  * outside the board), so the scale is the SVG width over the board width. The SVG viewer reads it to size its grid
- * in millimetres. An SVG without a sized board, or with the attribute already, is returned as is.
+ * in millimetres. Its strokes are board widths too (traces, outlines, silkscreen), so it also declares
+ * `data-stroke-scaling="physical"`: the viewer then lets them scale with zoom instead of holding them at a constant
+ * width on screen. An SVG without a sized board, or with the scale already, is returned as is.
  *
  * @param svg - The PCB SVG from circuit-to-svg.
  * @param circuitJson - The circuit JSON it was drawn from.
@@ -174,5 +176,5 @@ export const withPcbScale = (svg: string, circuitJson: ReadonlyArray<{ type: str
   }
   const scale = svgWidth / (maxX - minX);
   const matrix = [scale, 0, 0, -scale, -minX * scale, maxY * scale].join(',');
-  return svg.replace('<svg ', `<svg data-real-to-screen-transform="matrix(${matrix})" `);
+  return svg.replace('<svg ', `<svg data-real-to-screen-transform="matrix(${matrix})" data-stroke-scaling="physical" `);
 };

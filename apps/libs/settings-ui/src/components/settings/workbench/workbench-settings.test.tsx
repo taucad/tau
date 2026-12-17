@@ -9,7 +9,7 @@ import {
   emptyWorkbenchPreferences,
   workbenchPreferencesSection,
 } from '@taucad/preferences';
-import type { LeafPatch, WorkbenchPreferences } from '@taucad/preferences';
+import type { WorkbenchPatch, WorkbenchPreferences } from '@taucad/preferences';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { PersonSettingsProvider } from '#components/settings/person-settings.js';
 import type { PersonSettings, PersonSettingsWriteResult } from '#components/settings/person-settings.js';
@@ -27,7 +27,7 @@ const subscribe = (listener: () => void): (() => void) => {
     listeners.delete(listener);
   };
 };
-const writeWorkbench = (patch: LeafPatch<WorkbenchPreferences>): PersonSettingsWriteResult => {
+const writeWorkbench = (patch: WorkbenchPatch): PersonSettingsWriteResult => {
   record.workbench = workbenchPreferencesSection.schema.parse(
     workbenchPreferencesSection.merge(record.workbench, patch),
   );

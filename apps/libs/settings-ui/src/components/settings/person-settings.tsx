@@ -12,6 +12,7 @@ import type {
   MousePresetId,
   PersonProfile,
   ViewerPreferences,
+  WorkbenchPatch,
   WorkbenchPreferences,
 } from '@taucad/preferences';
 import type { ViewerAnalytics } from '#components/settings/viewer/viewer-person-properties.js';
@@ -44,7 +45,7 @@ export type PersonSettings = Readonly<{
   /** Set or reset viewer-preference leaves. */
   writeViewer: (patch: LeafPatch<ViewerPreferences>) => PersonSettingsWriteResult;
   /** Set or reset workbench pane settings. */
-  writeWorkbench: (patch: LeafPatch<WorkbenchPreferences>) => PersonSettingsWriteResult;
+  writeWorkbench: (patch: WorkbenchPatch) => PersonSettingsWriteResult;
   telemetry: PersonSettingsTelemetry;
   /** The host's analytics, for the viewer's person properties. */
   analytics: ViewerAnalytics;

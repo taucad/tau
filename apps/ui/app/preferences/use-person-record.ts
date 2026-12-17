@@ -5,6 +5,7 @@ import type {
   OnboardingState,
   PersonProfile,
   ViewerPreferences,
+  WorkbenchPatch,
   WorkbenchPreferences,
 } from '@taucad/preferences';
 import { personRecordStores } from '#preferences/person-record.store.js';
@@ -26,7 +27,7 @@ export type PersonRecord = Readonly<{
   /** Add onboarding progress; it never removes any. */
   writeOnboarding: (delta: OnboardingDelta) => SectionWriteResult;
   /** Set or reset workbench pane settings. */
-  writeWorkbench: (patch: LeafPatch<WorkbenchPreferences>) => SectionWriteResult;
+  writeWorkbench: (patch: WorkbenchPatch) => SectionWriteResult;
 }>;
 
 const writers = {

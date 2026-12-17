@@ -9,8 +9,12 @@ import { emptyPersonProfile, personProfileSchema } from '#person-profile.js';
 import type { PersonProfile } from '#person-profile.js';
 import { emptyViewerPreferences, viewerPreferencesSchema } from '#viewer-preferences.js';
 import type { ViewerPreferences } from '#viewer-preferences.js';
-import { emptyWorkbenchPreferences, workbenchPreferencesSchema } from '#workbench-preferences.js';
-import type { WorkbenchPreferences } from '#workbench-preferences.js';
+import {
+  emptyWorkbenchPreferences,
+  mergeWorkbenchPreferences,
+  workbenchPreferencesSchema,
+} from '#workbench-preferences.js';
+import type { WorkbenchPatch, WorkbenchPreferences } from '#workbench-preferences.js';
 
 /**
  * How a section is stored under its key. `synced` is the value and revision last synced with the account; it is
@@ -86,16 +90,16 @@ export const viewerPreferencesSection: SectionDefinition<ViewerPreferences, Leaf
 };
 
 /**
- * The `workbench-preferences` section, written leaf by leaf: one record of settings per workbench pane or plugin.
+ * The `workbench-preferences` section: one record of settings per workbench pane or plugin, each setting written whole.
  *
  * @public
  */
-export const workbenchPreferencesSection: SectionDefinition<WorkbenchPreferences, LeafPatch<WorkbenchPreferences>> = {
+export const workbenchPreferencesSection: SectionDefinition<WorkbenchPreferences, WorkbenchPatch> = {
   name: 'workbench-preferences',
   version: 1,
   schema: workbenchPreferencesSchema,
   empty: emptyWorkbenchPreferences,
-  merge: mergeLeaves,
+  merge: mergeWorkbenchPreferences,
 };
 
 /**

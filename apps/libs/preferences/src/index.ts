@@ -60,8 +60,14 @@ export type {
 } from '#viewer-preferences.js';
 export {
   emptyWorkbenchPreferences,
+  mergeWorkbenchPreferences,
   paneSettingPatch,
   readPaneSetting,
   workbenchPreferencesSchema,
 } from '#workbench-preferences.js';
-export type { PaneSettingAddress, PaneSettingValue, WorkbenchPreferences } from '#workbench-preferences.js';
+export type {
+  PaneSettingAddress,
+  PaneSettingValue,
+  WorkbenchPatch,
+  WorkbenchPreferences,
+} from '#workbench-preferences.js';

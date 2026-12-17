@@ -63,3 +63,29 @@ describe('workbench-preferences', () => {
     );
   });
 });
+
+describe('mergeWorkbenchPreferences', () => {
+  const profile: PaneSettingAddress<unknown> = { pane: 'plugin.slicer', key: 'profile', parse: (value) => value };
+
+  it('replaces an object-valued setting whole rather than merging into it', () => {
+    const stored = JSON.stringify({
+      value: { version: 1, panes: { 'plugin.slicer': { profile: { layer: 0.2, support: true } } } },
+    });
+    const prepared = prepareSectionWrite(
+      workbenchPreferencesSection,
+      stored,
+      paneSettingPatch(profile, { layer: 0.1 }),
+    );
+    expect(prepared.value.panes['plugin.slicer']).toEqual({ profile: { layer: 0.1 } });
+  });
+
+  it('keeps a pane or setting named version, and version keys inside a value', () => {
+    const named: PaneSettingAddress<unknown> = { pane: 'version', key: 'version', parse: (value) => value };
+    const prepared = prepareSectionWrite(
+      workbenchPreferencesSection,
+      undefined,
+      paneSettingPatch(named, { version: 2 }),
+    );
+    expect(prepared.value).toEqual({ version: 1, panes: { version: { version: { version: 2 } } } });
+  });
+});

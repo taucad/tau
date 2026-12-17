@@ -6,8 +6,7 @@ import { flagStateFlags } from '#support/flag-state.js';
 import { flagTest, readAppFlags, runsInFlagStates } from '#support/flag-state-test.js';
 
 /*
- * What each flag gates, in the flag state the run is in: Settings → Viewer and setup's viewer step follow
- * `viewerControls`; `/welcome`, its entry points (the invite on home, Help and the command palette) and the setup
+ * What each flag gates, in the flag state the run is in: `/welcome`, its entry points (the invite on home, Help and the command palette) and the setup
  * answers in Settings → Agents follow `onboarding`. With `onboardingAutoOpen` off, those three entry points are the
  * only ways into setup. Run it under each `ui-e2e:test:e2e` configuration.
  */
@@ -46,13 +45,12 @@ describe('the onboarding flags gate exactly their surfaces', () => {
     expect(await readAppFlags()).toStrictEqual(flagStateFlags[flagState]);
   });
 
-  flagTest('shows Settings → Viewer only with viewerControls on', async ({ flagState }) => {
-    const { viewerControls } = flagStateFlags[flagState];
+  flagTest('shows Settings → Viewer in every flag state', async () => {
     await openHome();
     await openSettings('viewer');
     await target.expectVisible(settingsSection('General'), 30_000);
-    expect(await target.isVisible(settingsSection('Viewer'))).toBe(viewerControls);
-    expect(await target.isVisible(selectors.getByRole('region', { name: 'Viewer settings' }))).toBe(viewerControls);
+    expect(await target.isVisible(settingsSection('Viewer'))).toBe(true);
+    expect(await target.isVisible(selectors.getByRole('region', { name: 'Viewer settings' }))).toBe(true);
   });
 
   flagTest('shows the setup answers in Settings → Agents only with onboarding on', async ({ flagState }) => {
@@ -84,7 +82,7 @@ describe('the onboarding flags gate exactly their surfaces', () => {
   });
 });
 
-describe.runIf(runsInFlagStates(['all-off', 'viewer-controls']))('with onboarding off', () => {
+describe.runIf(runsInFlagStates(['all-off']))('with onboarding off', () => {
   flagTest('sends /welcome home', async () => {
     await target.navigate('/welcome?entry=help');
     await target.expectVisible(selectors.getByCss(composer), 60_000);
@@ -92,12 +90,11 @@ describe.runIf(runsInFlagStates(['all-off', 'viewer-controls']))('with onboardin
   });
 });
 
-describe.runIf(runsInFlagStates(['all-on', 'viewer-controls-onboarding']))('with onboarding on', () => {
-  flagTest('has the viewer step in setup only with viewerControls on', async ({ flagState }) => {
-    const { viewerControls } = flagStateFlags[flagState];
+describe.runIf(runsInFlagStates(['all-on', 'onboarding-no-auto-open']))('with onboarding on', () => {
+  flagTest('has the viewer step in setup', async () => {
     await target.navigate('/welcome?entry=help');
     await target.expectVisible(setupHeading(), 60_000);
-    expect(await target.textContent(selectors.getByText(/^1 of \d$/u))).toBe(viewerControls ? '1 of 4' : '1 of 3');
+    expect(await target.textContent(selectors.getByText(/^1 of \d$/u))).toBe('1 of 4');
   });
 
   flagTest('opens setup from the command palette', async () => {
@@ -109,7 +106,7 @@ describe.runIf(runsInFlagStates(['all-on', 'viewer-controls-onboarding']))('with
   });
 });
 
-describe.runIf(runsInFlagStates(['viewer-controls-onboarding']))('with onboardingAutoOpen off', () => {
+describe.runIf(runsInFlagStates(['onboarding-no-auto-open']))('with onboardingAutoOpen off', () => {
   flagTest('reaches setup from the invite, Help and the palette, and from nothing else on home', async () => {
     await openHome();
     // Home stays: setup does not open by itself.

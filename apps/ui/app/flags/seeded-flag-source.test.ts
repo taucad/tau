@@ -18,7 +18,10 @@ vi.mock('#environment.config.js', () => ({
   },
 }));
 
-type Seeded = typeof globalThis & { __TAU_E2E_POSTHOG_FLAGS__?: unknown; __tauFeatureFlags?: () => unknown };
+type Seeded = typeof globalThis & {
+  __TAU_E2E_POSTHOG_FLAGS__?: unknown;
+  __tauFeatureFlags?: () => unknown;
+};
 
 type Build = { debug: boolean; deployContext?: string };
 
@@ -47,21 +50,12 @@ const client = (variants: Record<string, boolean>) => ({
 
 describe('seeded end-to-end flag state', () => {
   it.each([
-    ['all-off', {}, { viewerControls: false, onboarding: false, onboardingAutoOpen: false }],
+    ['all-off', {}, { onboarding: false, onboardingAutoOpen: false }],
+    ['all-on', { onboarding: true, 'onboarding-auto-open': true }, { onboarding: true, onboardingAutoOpen: true }],
     [
-      'viewer-controls',
-      { 'viewer-controls': true },
-      { viewerControls: true, onboarding: false, onboardingAutoOpen: false },
-    ],
-    [
-      'all-on',
-      { 'viewer-controls': true, onboarding: true, 'onboarding-auto-open': true },
-      { viewerControls: true, onboarding: true, onboardingAutoOpen: true },
-    ],
-    [
-      'viewer-controls-onboarding',
-      { 'viewer-controls': true, onboarding: true, 'onboarding-auto-open': false },
-      { viewerControls: true, onboarding: true, onboardingAutoOpen: false },
+      'onboarding-no-auto-open',
+      { onboarding: true, 'onboarding-auto-open': false },
+      { onboarding: true, onboardingAutoOpen: false },
     ],
   ])('resolves the %s state in an undeployed debug build', async (_name, seed, expected) => {
     const { flags } = await load({ debug: true }, seed);
@@ -70,11 +64,14 @@ describe('seeded end-to-end flag state', () => {
   });
 
   it('keeps the seeded state when a PostHog client evaluates or is withdrawn', async () => {
-    const { remote, flags } = await load({ debug: true }, { 'viewer-controls': true });
-    remote.connectRemoteFlags(client({ 'viewer-controls': false, onboarding: true }));
-    expect(flags.resolveFlags()).toMatchObject({ viewerControls: true, onboarding: false });
+    const { remote, flags } = await load({ debug: true }, { onboarding: true });
+    remote.connectRemoteFlags(client({ onboarding: false, 'onboarding-auto-open': true }));
+    expect(flags.resolveFlags()).toMatchObject({
+      onboarding: true,
+      onboardingAutoOpen: false,
+    });
     remote.disconnectRemoteFlags();
-    expect(flags.resolveFlags().viewerControls).toBe(true);
+    expect(flags.resolveFlags().onboarding).toBe(true);
   });
 
   it('still applies requires to a seeded state', async () => {
@@ -97,10 +94,10 @@ describe('seeded end-to-end flag state', () => {
   });
 
   it('falls back to PostHog when nothing usable is seeded', async () => {
-    const { remote, flags } = await load({ debug: true }, 'viewer-controls');
+    const { remote, flags } = await load({ debug: true }, 'onboarding');
     expect(remote.readRemoteFlagValues()).toBeUndefined();
-    remote.connectRemoteFlags(client({ 'viewer-controls': true }));
-    expect(flags.resolveFlags().viewerControls).toBe(true);
+    remote.connectRemoteFlags(client({ onboarding: true }));
+    expect(flags.resolveFlags().onboarding).toBe(true);
     remote.disconnectRemoteFlags();
   });
 });

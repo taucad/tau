@@ -119,7 +119,7 @@ export function SetupViewerStep({
   const orbitStyle = viewer.controls.orbitStyle ?? 'turntable';
   const mapping = preset;
   /* The preview moves as every open viewer will: the same resolution the project viewer uses. */
-  const navigation = resolveViewerCameraInput({ enabled: true, profile, viewer });
+  const navigation = resolveViewerCameraInput({ profile, viewer });
   return (
     <div className='grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]'>
       <div className='flex min-w-0 flex-col gap-5'>

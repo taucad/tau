@@ -4,16 +4,15 @@ import '@testing-library/jest-dom/vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SidebarProvider } from '@taucad/ui/components/sidebar';
 import { SettingsDialog } from '#components/settings/settings-dialog.js';
 import { availableSettingsSections, searchSettings, settingsSections } from '#components/settings/settings-registry.js';
 import { SettingsRow } from '@taucad/settings-ui/components/settings/settings-item';
 
-const flags = vi.hoisted(() => ({ viewerControls: false }));
 vi.mock('#flags/use-feature.js', () => ({
   useFeature: () => false,
-  useFeatureState: (flag: string) => (flag === 'viewerControls' && flags.viewerControls ? 'on' : 'off'),
+  useFeatureState: () => 'off',
 }));
 vi.mock('#components/settings/settings-content.js', () => ({
   SettingsContent: ({ section }: { readonly section: string }) => <div>Mounted {section} section</div>,
@@ -38,13 +37,10 @@ const mounted = async (): Promise<void> => {
   });
 };
 
-describe('Settings → Viewer behind viewerControls (V1)', () => {
+describe('Settings → Viewer (V1)', () => {
   beforeAll(() => {
     HTMLElement.prototype.scrollTo = vi.fn();
     HTMLElement.prototype.scrollIntoView = vi.fn();
-  });
-  beforeEach(() => {
-    flags.viewerControls = false;
   });
   afterAll(() => {
     HTMLElement.prototype.scrollTo = scrollTo;
@@ -57,41 +53,20 @@ describe('Settings → Viewer behind viewerControls (V1)', () => {
     expect(workspace[1]).toBe('compute');
   });
 
-  it('opens Viewer from ?settings=viewer with the flag on', async () => {
-    flags.viewerControls = true;
+  it('opens Viewer from ?settings=viewer with every runtime flag off', async () => {
     render(<Surface url='/?settings=viewer' />);
     await mounted();
     expect(await screen.findByText('Mounted viewer section')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Viewer' })).toBeInTheDocument();
   });
 
-  it('has no section, no navigation entry and no deep link with the flag off', async () => {
-    render(<Surface url='/?settings=viewer' />);
-    await mounted();
-    expect(await screen.findByText('Mounted general section')).toBeInTheDocument();
-    expect(screen.queryByText('Mounted viewer section')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Viewer' })).not.toBeInTheDocument();
-  });
-
-  it('keeps the section out of search with the flag off, and finds it with the flag on', async () => {
-    expect(availableSettingsSections(() => false).some(({ id }) => id === 'viewer')).toBe(false);
-    expect(availableSettingsSections(() => true).some(({ id }) => id === 'viewer')).toBe(true);
-    expect(searchSettings('viewer')).toEqual([]);
-    expect(searchSettings('grid unit')).toEqual([]);
-    const on = searchSettings(
-      'grid unit',
-      availableSettingsSections(() => true),
-    );
-    expect(on.map(({ section }) => section.id)).toEqual(['viewer']);
-    expect(on[0]?.entries.map(({ id }) => id)).toEqual(['viewer-grid-unit']);
+  it('finds the section in search with every runtime flag off', async () => {
+    expect(availableSettingsSections(() => false).some(({ id }) => id === 'viewer')).toBe(true);
+    const found = searchSettings('grid unit');
+    expect(found.map(({ section }) => section.id)).toEqual(['viewer']);
+    expect(found[0]?.entries.map(({ id }) => id)).toEqual(['viewer-grid-unit']);
 
     const user = userEvent.setup();
-    const off = render(<Surface url='/?settings=general' />);
-    await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'viewer');
-    expect(screen.getByRole('status')).toHaveTextContent('No settings found');
-    off.unmount();
-
-    flags.viewerControls = true;
     render(<Surface url='/?settings=general' />);
     await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'orthographic');
     expect(screen.getByRole('status')).toHaveTextContent('1 setting found');

@@ -6,7 +6,7 @@
  * Rules common to every writer:
  *
  * - Setting a leaf writes the value. When it equals the format value and this device holds a personal default for
- *   the leaf (whatever the state of `viewerControls`), the leaf is added to the device's exceptions for the view first;
+ *   the leaf, the leaf is added to the device's exceptions for the view first;
  *   otherwise any exception for it is removed.
  * - Resetting a leaf writes the format value and removes any exception.
  * - A command succeeds only when the exceptions it changes and the record are both saved; when either is refused or
@@ -26,7 +26,6 @@ import type { LengthUnit, ViewFieldPath, ViewFieldValues, WorkbenchView } from '
 import type { ViewerViewFields } from '@taucad/viewer/cad/viewer-view-fields';
 import type { PersonalViewDefaults } from '@taucad/preferences';
 import { newViewRecord } from '@taucad/workbench-panes/records/view-record';
-import { useFeatureState } from '#flags/use-feature.js';
 import { useProject } from '#hooks/use-project.js';
 import { personRecordStores } from '#preferences/person-record.store.js';
 import { useWorkbenchViewCommands } from '#workbench-records/view-actions.js';
@@ -185,9 +184,9 @@ export const useViewFieldCommands = (): ViewFieldCommands => {
  * The view commands as the viewer bar takes them (`ViewerControls`' `viewFields`), for one view. A grid unit the
  * record cannot hold is ignored.
  *
- * With `viewerControls` on, the bar also learns where each leaf's value comes from (`sourceOf`, resolved over the view
- * record, the person's defaults and this device's exceptions) and what Reset returns a leaf to (`inheritsFrom`), and
- * each set or reset is reported with `level: 'view'`. With it off the bar shows no marks.
+ * The bar also learns where each leaf's value comes from (`sourceOf`, resolved over the view record, the person's
+ * defaults and this device's exceptions) and what Reset returns a leaf to (`inheritsFrom`), and each set or reset is
+ * reported with `level: 'view'`.
  *
  * @param view - The view the bar shows, or `undefined` for a bar that keeps changing the live owner (a shared session).
  * @returns The bar's commands.
@@ -195,18 +194,17 @@ export const useViewFieldCommands = (): ViewFieldCommands => {
 export const useViewerViewFieldCommands = (view: ViewFieldTarget | undefined): ViewerViewFields | undefined => {
   const commands = useViewFieldCommands();
   const { routeKey, viewRecords } = useProject();
-  const viewerControls = useFeatureState('viewerControls') === 'on';
   const telemetry = useOnboardingTelemetry();
   const viewId = view?.viewId;
   const entryPath = view?.entryPath;
   const levels = useViewLevels(routeKey, viewId ?? '');
   const record = viewId === undefined ? undefined : viewRecords.get(viewId);
   const sources = useMemo(() => {
-    if (!viewerControls || entryPath === undefined) {
+    if (entryPath === undefined) {
       return undefined;
     }
     return resolveViewSettings({ tau: tauViewDefaults, ...levels, view: record }).sources;
-  }, [entryPath, levels, record, viewerControls]);
+  }, [entryPath, levels, record]);
   return useMemo(() => {
     if (viewId === undefined || entryPath === undefined) {
       return undefined;

@@ -217,7 +217,7 @@ const expectPreviewRendered = async (): Promise<void> => {
   await settleCamera();
 };
 
-describe.runIf(runsInFlagStates(['all-on', 'viewer-controls-onboarding']))('setup step 3 live preview', () => {
+describe.runIf(runsInFlagStates(['all-on', 'onboarding-no-auto-open']))('setup step 3 live preview', () => {
   flagTest(
     'loads three.js only on step 3, behind a placeholder of the final size (a), with no kernel (b)',
     async () => {

@@ -42,7 +42,7 @@ export const useFlagState = async (state: FlagStateName): Promise<void> => {
 /**
  * The onboarding flags the app on the current page resolved.
  *
- * @returns The three flags.
+ * @returns The two flags.
  * @throws When the page's build does not honour a seeded flag state (a deployed build, or `TAU_DEBUG` off).
  */
 export const readAppFlags = async (): Promise<OnboardingFlags> =>
@@ -51,7 +51,7 @@ export const readAppFlags = async (): Promise<OnboardingFlags> =>
     if (read === undefined) {
       throw new Error(`${probe} is missing: the build does not honour a seeded flag state`);
     }
-    const { viewerControls, onboarding, onboardingAutoOpen } = read();
-    const flags: OnboardingFlags = { viewerControls, onboarding, onboardingAutoOpen };
+    const { onboarding, onboardingAutoOpen } = read();
+    const flags: OnboardingFlags = { onboarding, onboardingAutoOpen };
     return flags;
   }, flagProbeGlobal);

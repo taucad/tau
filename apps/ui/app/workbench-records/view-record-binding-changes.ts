@@ -32,7 +32,7 @@ export const viewDisplayOwners = [
 
 /**
  * The levels above a view that its inheritable leaves resolve over: the person's defaults (absent on a host with no
- * person, or with `viewerControls` off) and this device's exceptions for the view.
+ * person) and this device's exceptions for the view.
  */
 export type ViewResolutionLevels = Readonly<{
   person?: PersonViewFieldDefaults;

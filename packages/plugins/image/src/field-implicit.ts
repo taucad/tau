@@ -195,6 +195,21 @@ export const resolveFieldTime = (program: FieldProgram, time: number | undefined
 };
 
 /**
+ * NanoRaster's `march` for a program: the shared profile, never over-relaxed for a distance of unknown quality, and
+ * shaded with the module's gradient entry when it has one.
+ *
+ * @param program - A program that passed `parseFieldProgram`.
+ * @returns The `march` member of a NanoRaster implicit surface.
+ */
+const fieldMarch = (program: FieldProgram): Nanoraster.RenderImplicitMarch => ({
+  bisections: fieldMarchProfile.march.bisections,
+  unresolved: fieldMarchProfile.march.unresolved,
+  relaxation: program.distance.quality === 'unknown' ? 1 : fieldMarchProfile.march.relaxation,
+  normalOffset: fieldMarchProfile.march.normalOffset,
+  gradient: program.module.entries.gradient !== undefined,
+});
+
+/**
  * NanoRaster's implicit surface for a checked field program.
  *
  * Throws {@link FieldImplicitNameError} when the module itself defines `sdf` or `material`, and `TypeError` when a
@@ -322,13 +337,7 @@ export const fieldToImplicitSurface = (
     maxSteps: Math.min(options.maxSteps ?? fieldMarchProfile.maxSteps, fieldLimits.maximumSteps),
     stepScale: distance.stepScale,
     hitDistance: fieldMarchProfile.hitDistance,
-    march: {
-      bisections: fieldMarchProfile.march.bisections,
-      unresolved: fieldMarchProfile.march.unresolved,
-      relaxation: distance.quality === 'unknown' ? 1 : fieldMarchProfile.march.relaxation,
-      normalOffset: fieldMarchProfile.march.normalOffset,
-      gradient: entries.gradient !== undefined,
-    },
+    march: fieldMarch(program),
     ...(images.length === 0 ? {} : { images }),
   };
 };

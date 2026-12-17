@@ -347,6 +347,8 @@ describe('remote flag status', () => {
 
 describe('useFeatureState with PostHog-backed flags', () => {
   it('should re-render when PostHog flags load, change and are withdrawn', () => {
+    // Start from a decision (no client), as a page without analytics does, whatever ran before.
+    disconnectRemoteFlags();
     const client = createClient();
     const render = vi.fn();
     const { result } = renderHook(() => {

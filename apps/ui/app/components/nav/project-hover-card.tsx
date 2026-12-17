@@ -10,7 +10,11 @@ export type ProjectHoverCardProject = Pick<ProjectListItem, 'id' | 'name' | 'las
   Partial<Pick<ProjectListItem, 'description'>>;
 
 /* The body, with the thumbnail read and the card cover, loads on the first hover, out of the sidebar's interactive tier. */
-const ProjectHoverCardBody = lazyCode(async () => import('#components/nav/project-hover-card-body.js'));
+/* It is optional: if its code cannot load (offline before it was cached), the card stays empty rather than failing the page. */
+const NoCardBody = (): null => null;
+const ProjectHoverCardBody = lazyCode(async () => import('#components/nav/project-hover-card-body.js'), {
+  fallback: NoCardBody,
+});
 
 /** How long the pointer rests on a row before its card opens: the list's own tooltip delay. */
 const openDelayMilliseconds = 500;

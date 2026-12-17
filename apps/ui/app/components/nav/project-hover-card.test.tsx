@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type * as SidebarStatusModule from '#hooks/use-sidebar-status.js';
 import type { ProjectHoverCardProject } from '#components/nav/project-hover-card.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
 vi.mock('#hooks/use-project-thumbnail.js', () => ({
   useProjectThumbnail: () => ({ url: 'blob:thumbnail', status: 'ready', error: undefined, refresh: vi.fn() }),
@@ -11,32 +12,30 @@ const { ProjectHoverCard, ProjectHoverCardTrigger } = await import('#components/
 /* The body loads lazily on the first hover; loading it once here keeps each case to the card's own delay. */
 await import('#components/nav/project-hover-card-body.js');
 
-const project = {
-  id: 'wc_one',
-  projectId: 'proj_one',
+const project: ProjectHoverCardProject = {
+  id: routeKeyFixture('one'),
   name: 'Turbofan Engine',
   description: 'A high-bypass turbofan.',
   lastActivityAt: Date.now(),
-} as unknown as ProjectHoverCardProject;
+};
 
 const row = (
   glyph: SidebarStatusModule.ProjectSidebarRow['glyph'],
   running = 0,
-): SidebarStatusModule.ProjectSidebarRow =>
-  ({
-    routeKey: 'wc_one',
-    glyph,
-    closing: false,
-    attention: 0,
-    conflicted: false,
-    settings: 0,
-    settingsLabel: undefined,
-    failed: 0,
-    running,
-    unread: 0,
-    detail: undefined,
-    runs: running,
-  }) as unknown as SidebarStatusModule.ProjectSidebarRow;
+): SidebarStatusModule.ProjectSidebarRow => ({
+  routeKey: routeKeyFixture('one'),
+  glyph,
+  closing: false,
+  attention: 0,
+  conflicted: false,
+  settings: 0,
+  settingsLabel: undefined,
+  failed: 0,
+  running,
+  unread: 0,
+  detail: undefined,
+  runs: running,
+});
 
 const renderCard = (sidebarRow: SidebarStatusModule.ProjectSidebarRow, isDisabled = false) =>
   render(

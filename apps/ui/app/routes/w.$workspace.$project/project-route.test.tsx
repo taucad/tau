@@ -233,7 +233,6 @@ const sessionWiring: SessionWiring = {
     computeReuseRevision: 0,
     defaultExecution: { kind: 'tau', model: 'fixture-model' },
     modelCatalog: { status: 'loading' },
-    modelPinning: true,
     defaultKernel: 'openscad',
     testingEnabled: true,
   }),

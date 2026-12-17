@@ -1,5 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+// oxlint-disable-next-line tau-lint/no-postgres-client-outside-api-database -- The schema generator's client never connects.
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { staticAuthConfig } from '#config/auth-static.config.js';

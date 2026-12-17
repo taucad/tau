@@ -2,7 +2,6 @@ import 'reflect-metadata'; // oxlint-disable-line import/no-unassigned-import --
 import process from 'node:process';
 import { ConfigService } from '@nestjs/config';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import postgres from 'postgres';
 import type { Environment } from '@taucad/api-core';
 import { assertSchemaCompatibility } from '@taucad/api-database/migration';
 import * as schema from '@taucad/api-database/schema';
@@ -29,6 +28,7 @@ import { R2MirrorSource } from '@taucad/api-git-mirror/mirror/source';
 import { PostgresMirrorLedger } from '@taucad/api-git-mirror/mirror/watermark';
 import { exportBacklog, runMirrorWorker } from '@taucad/api-git-mirror/mirror/worker';
 import { applicationNameOf } from '@taucad/api-database/application-name';
+import { createPostgresClient } from '@taucad/api-database/postgres-client';
 import { storableProjectId } from '@taucad/api-git-core/project-repository-id';
 
 /**
@@ -135,7 +135,7 @@ async function main(): Promise<void> {
   // Started before any instrument is created, as in billing-command; the worker's metrics port opens here.
   const { sdk } = await import('@taucad/api-observability/otel');
   /* eslint-disable @typescript-eslint/naming-convention -- PostgreSQL connection options */
-  const client = postgres(environment.DATABASE_URL, {
+  const client = createPostgresClient(environment.DATABASE_URL, {
     max: 4,
     prepare: false,
     connect_timeout: environment.DATABASE_CONNECT_TIMEOUT_SECONDS,

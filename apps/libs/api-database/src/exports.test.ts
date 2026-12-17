@@ -15,6 +15,7 @@ describe('package exports', () => {
       './billing-protections': './src/billing-protections.ts',
       './migration': './src/database-migration.ts',
       './owner-lock': './src/owner-lock.ts',
+      './postgres-client': './src/postgres-client.ts',
       './project-lifecycle': './src/project-lifecycle.ts',
       './schema': './src/schema/index.ts',
       './schema/billing-payment.types': './src/schema/billing-payment.types.ts',

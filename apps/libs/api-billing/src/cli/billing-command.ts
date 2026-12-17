@@ -10,7 +10,6 @@ import { resolveBillingCollection } from '#billing-collection.js';
 import { BillingAccountClosureService } from '#billing-account-closure.service.js';
 import { recoverAndCancelStripeClosure } from '#billing-account-closure-stripe.js';
 import process from 'node:process';
-import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { financialEnvironmentSchema } from '@taucad/billing';
 import { BillingPolicyService } from '#billing-policy.service.js';
@@ -37,6 +36,7 @@ import {
 } from '#cli/billing-command.operations.js';
 import type { DatabaseService } from '@taucad/api-database';
 import { applicationNameOf } from '@taucad/api-database/application-name';
+import { createPostgresClient, probeDatabaseTransport } from '@taucad/api-database/postgres-client';
 
 /**
  * Recovery notices become email only when this worker knows where the app lives (`TAU_FRONTEND_URL`) and
@@ -129,7 +129,7 @@ async function main(): Promise<void> {
   const ownerCommands = new Set(['protect', 'migrate', 'sync', 'pause-route', 'resume-route']);
   const command = args[0] ?? '';
   const role = ownerCommands.has(command) ? undefined : (runtimeRoles[command] ?? 'tau_billing_policy_publisher');
-  const client = postgres(databaseUrl, {
+  const client = createPostgresClient(databaseUrl, {
     max: 1,
     prepare: false,
     // Bounded reconnect: the worker loop owns retry pacing, the driver must not park it for up to 20 s + 30 s.
@@ -226,6 +226,20 @@ async function main(): Promise<void> {
         // Protected one-shot DDL identity on its own `max: 1` connection; API replicas never migrate.
         // The private service apps' logins (P2.3): Terraform generates each, and only this job reads them.
         // An unset variable leaves that role without a new login instead of failing the release.
+        // Release preflight: the API's own URL (the session pooler in production) is opened through the same
+        // transport policy before any DDL, so a certificate the API would refuse fails here, not on new Machines.
+        const apiDatabaseUrl = process.env.DATABASE_URL;
+        if (apiDatabaseUrl && apiDatabaseUrl !== databaseUrl) {
+          const transport = await probeDatabaseTransport(apiDatabaseUrl);
+          console.log(
+            JSON.stringify({
+              event: 'database.transport',
+              variable: 'DATABASE_URL',
+              host: transport.host,
+              tls: transport.tls,
+            }),
+          );
+        }
         const mirrorPassword = process.env['TAU_MIRROR_DATABASE_PASSWORD'];
         const maintenancePassword = process.env['TAU_MAINTENANCE_DATABASE_PASSWORD'];
         const migration = await runMigrationJob(databaseUrl, {

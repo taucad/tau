@@ -4,7 +4,6 @@ import { Redis } from 'ioredis';
 import { ConfigService } from '@nestjs/config';
 import { and, asc, eq, gt, or } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import postgres from 'postgres';
 import { getMaintenanceEnvironment, maintenanceDatabasePoolMax } from '#config/maintenance-environment.config.js';
 import type { MaintenanceEnvironment } from '#config/maintenance-environment.config.js';
 import * as schema from '@taucad/api-database/schema';
@@ -50,6 +49,7 @@ import {
 } from '@taucad/api-git-mirror/maintenance/lfs-relocation-run';
 import { activeLfsReservationPages } from '@taucad/api-git-mirror/maintenance/lfs-reservation-scope';
 import { applicationNameOf } from '@taucad/api-database/application-name';
+import { createPostgresClient } from '@taucad/api-database/postgres-client';
 import { reapExpiredEmailEvents } from '@taucad/api-email/retention';
 import { pruneDesktopRefreshTokens } from '@taucad/api-auth/desktop-sign-in-retention';
 import { optionValue, optionalOperand as optionalOperandOf, requiredOperand } from '#maintenance-arguments.js';
@@ -322,7 +322,7 @@ async function main(): Promise<void> {
   assertSingletonProcessGroup();
 
   /* eslint-disable @typescript-eslint/naming-convention -- PostgreSQL connection options */
-  const client = postgres(environment.DATABASE_URL, {
+  const client = createPostgresClient(environment.DATABASE_URL, {
     max: maintenanceDatabasePoolMax,
     prepare: false,
     connect_timeout: environment.DATABASE_CONNECT_TIMEOUT_SECONDS,

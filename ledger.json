@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-17T00:15:52.085Z",
+  "updatedAt": "2026-12-17T00:20:14.998Z",
   "ingested": [
     {
       "run": 47001504711,
@@ -20420,6 +20420,18 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 49936149933,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "9a1d48204d5e7937d339e23c024340b0395331f3",
+      "at": "2026-12-17T00:20:00Z",
+      "conclusion": "cancelled",
+      "artifacts": 2,
+      "counted": 125,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -20854,16 +20866,16 @@
       }
     },
     "build123d:test": {
-      "executions": 1487,
-      "tests": 144765,
+      "executions": 1488,
+      "tests": 144863,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-16T23:45:06Z",
+      "lastSeen": "2026-12-17T00:20:00Z",
       "targets": {
         "test linux-x64": 764,
         "test linux-arm64": 448,
-        "test darwin-x64": 238
+        "test darwin-x64": 239
       }
     },
     "build123d:test:native-darwin": {
@@ -21478,14 +21490,14 @@
       }
     },
     "host:test:shell-conformance": {
-      "executions": 719,
-      "tests": 2157,
+      "executions": 720,
+      "tests": 2160,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-17T00:15:30Z",
+      "lastSeen": "2026-12-17T00:20:00Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 534,
+        "test:shell-conformance darwin-arm64": 535,
         "test:shell-conformance darwin-x64": 180
       }
     },
@@ -22035,14 +22047,14 @@
       }
     },
     "sandbox:test:shell-conformance": {
-      "executions": 882,
-      "tests": 22609,
+      "executions": 883,
+      "tests": 22626,
       "failures": 24,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-17T00:15:30Z",
+      "lastSeen": "2026-12-17T00:20:00Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 350,
+        "test:shell-conformance darwin-arm64": 351,
         "test:shell-conformance win32-x64": 353,
         "test:shell-conformance darwin-x64": 175
       }
@@ -22103,14 +22115,14 @@
       }
     },
     "shell-service:test:shell-conformance": {
-      "executions": 635,
-      "tests": 4445,
+      "executions": 636,
+      "tests": 4452,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-17T00:15:30Z",
+      "lastSeen": "2026-12-17T00:20:00Z",
       "targets": {
-        "test:shell-conformance darwin-arm64": 453,
+        "test:shell-conformance darwin-arm64": 454,
         "test:shell-conformance darwin-x64": 180
       }
     },
@@ -23840,18 +23852,18 @@
       "targetKey": "test",
       "file": "src/build123d.native.integration.test.ts",
       "firstSeen": "2026-12-15T03:40:56Z",
-      "lastSeen": "2026-12-16T23:45:06Z",
+      "lastSeen": "2026-12-17T00:20:00Z",
       "lastFailure": "2026-12-15T03:40:56Z",
-      "executions": 174,
+      "executions": 175,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 173,
+      "passStreak": 174,
       "variants": {
         "darwin-x64": {
-          "executions": 34,
+          "executions": 35,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-16T23:45:06Z",
+          "lastSeen": "2026-12-17T00:20:00Z",
           "stableBefore": 204
         },
         "linux-x64": {
@@ -23891,14 +23903,14 @@
         }
       ],
       "passHashes": [
-        "darwin-x64 6301298815321637734",
         "darwin-arm64 4227961079362578705",
         "linux-x64 16787559545662427051",
         "linux-arm64 16787559545662427051",
         "darwin-arm64 603117347884563502",
         "linux-x64 9782826950471131761",
         "linux-arm64 9782826950471131761",
-        "darwin-x64 6103167321251493044"
+        "darwin-x64 6103167321251493044",
+        "darwin-x64 10517614002238371624"
       ],
       "failureShas": [
         "87edffd039bf6b6976f1b3a8d873f48e6e74ca59"

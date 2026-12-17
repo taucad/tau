@@ -161,10 +161,10 @@ describe('choices', () => {
       [
         'cookie',
         () => {
-          ports.setCookie(cookieName.chatTestingEnabled, false);
+          ports.setCookie(cookieName.chatTestingEnabled, true);
         },
         (c) => c.testingEnabled,
-        false,
+        true,
       ],
       [
         'kernel cookie',
@@ -328,9 +328,9 @@ describe('choices', () => {
     });
   });
 
-  it('should default the testing cookie on and the kernel to a concrete one', () => {
+  it('should default the testing cookie off and the kernel to a concrete one', () => {
     const choices = readChoices(createFakePorts());
-    expect(choices.testingEnabled).toBe(true);
+    expect(choices.testingEnabled).toBe(false);
     expect(choices.defaultKernel).toBe('openscad');
   });
 });

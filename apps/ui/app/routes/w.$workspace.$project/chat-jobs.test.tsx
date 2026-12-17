@@ -9,9 +9,12 @@ import {
   jobArtifactIdSchema,
   jobAttemptIdSchema,
   jobIdSchema,
+  jobOrchestratorRunIdSchema,
+  jobProviderIdSchema,
   jobRunnerIdSchema,
+  legacyJobProjectIdSchema,
 } from '@taucad/jobs';
-import type { JobProjection, JobSnapshot } from '@taucad/ui-core/lib/jobs-projection';
+import type { JobProjection, JobSnapshot } from '#lib/jobs-projection.js';
 import type * as JobsHookModule from '#hooks/use-jobs.js';
 import { useJobs } from '#hooks/use-jobs.js';
 import { JobList, JobsPanelBody } from '#routes/w.$workspace.$project/chat-jobs.js';
@@ -38,7 +41,7 @@ const digest = `sha256:${'a'.repeat(64)}`;
 const timestamp = '2026-08-28T00:00:00.000Z';
 const snapshot = (overrides: Partial<JobSnapshot> = {}): JobSnapshot => ({
   jobId: jobIdSchema.parse('job-1'),
-  projectId: 'project-1',
+  projectId: legacyJobProjectIdSchema.parse('project-1'),
   streamId: durableStreamIdSchema.parse('stream-1'),
   idempotencyKey: 'job-key-1',
   definitionDigest: digest,
@@ -54,7 +57,7 @@ const snapshot = (overrides: Partial<JobSnapshot> = {}): JobSnapshot => ({
   },
   state: 'running',
   currentAttempt: 2,
-  orchestratorRunId: 'run-1',
+  orchestratorRunId: jobOrchestratorRunIdSchema.parse('run-1'),
   runnerId: jobRunnerIdSchema.parse('runner-1'),
   leaseUntil: timestamp,
   createdAt: timestamp,
@@ -109,7 +112,7 @@ describe('Jobs workbench', () => {
         attemptId: jobAttemptIdSchema.parse('attempt-2'),
         attempt: 2,
         runnerId: jobRunnerIdSchema.parse('runner-1'),
-        providerId: 'openfoam',
+        providerId: jobProviderIdSchema.parse('openfoam'),
         providerVersion: 'v2406',
         inputDigest: digest,
       },

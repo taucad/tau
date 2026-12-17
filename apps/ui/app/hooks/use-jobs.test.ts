@@ -8,7 +8,10 @@ import {
   jobArtifactIdSchema,
   jobAttemptIdSchema,
   jobIdSchema,
+  jobOrchestratorRunIdSchema,
+  jobProviderIdSchema,
   jobRunnerIdSchema,
+  legacyJobProjectIdSchema,
 } from '@taucad/jobs';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
@@ -20,8 +23,8 @@ import {
   requestJobCancellation,
   useJobs,
 } from '#hooks/use-jobs.js';
-import { createJobProjection } from '@taucad/ui-core/lib/jobs-projection';
-import type { DurableJobRead, JobArtifact, JobProjection, JobSnapshot } from '@taucad/ui-core/lib/jobs-projection';
+import { createJobProjection } from '#lib/jobs-projection.js';
+import type { DurableJobRead, JobArtifact, JobProjection, JobSnapshot } from '#lib/jobs-projection.js';
 
 const project1 = projectIdSchema.parse('proj_JobsOneJobsOneJobsOn0');
 const project2 = projectIdSchema.parse('proj_JobsTwoJobsTwoJobsTw0');
@@ -41,7 +44,7 @@ const digest = `sha256:${'a'.repeat(64)}`;
 const timestamp = '2026-08-28T00:00:00.000Z';
 const snapshot = (overrides: Partial<JobSnapshot> = {}): JobSnapshot => ({
   jobId: jobIdSchema.parse('job-1'),
-  projectId: 'project-1',
+  projectId: legacyJobProjectIdSchema.parse('project-1'),
   streamId: durableStreamIdSchema.parse('stream-1'),
   idempotencyKey: 'job-key-1',
   definitionDigest: digest,
@@ -57,7 +60,7 @@ const snapshot = (overrides: Partial<JobSnapshot> = {}): JobSnapshot => ({
   },
   state: 'running',
   currentAttempt: 1,
-  orchestratorRunId: 'run-1',
+  orchestratorRunId: jobOrchestratorRunIdSchema.parse('run-1'),
   runnerId: jobRunnerIdSchema.parse('runner-1'),
   leaseUntil: timestamp,
   createdAt: timestamp,
@@ -228,7 +231,7 @@ describe('jobs HTTP transport', () => {
         attemptId: jobAttemptIdSchema.parse('attempt-1'),
         attempt: 1,
         runnerId: jobRunnerIdSchema.parse('runner-1'),
-        providerId: 'provider-1',
+        providerId: jobProviderIdSchema.parse('provider-1'),
         providerVersion: '1',
         inputDigest: digest,
       },

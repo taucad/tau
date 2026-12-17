@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
-import { durableEventIdSchema, durableStreamIdSchema, jobIdSchema, jobRunnerIdSchema } from '@taucad/jobs';
+import {
+  durableEventIdSchema,
+  durableStreamIdSchema,
+  jobIdSchema,
+  jobOrchestratorRunIdSchema,
+  jobRunnerIdSchema,
+  legacyJobProjectIdSchema,
+} from '@taucad/jobs';
 import {
   JobProjectionProtocolError,
   applyDurableJobRead,
@@ -16,7 +23,7 @@ const timestamp = '2026-08-28T00:00:00.000Z';
 
 const snapshot = (overrides: Partial<JobSnapshot> = {}): JobSnapshot => ({
   jobId: jobIdSchema.parse('job-1'),
-  projectId: 'project-1',
+  projectId: legacyJobProjectIdSchema.parse('project-1'),
   streamId: durableStreamIdSchema.parse('stream-1'),
   idempotencyKey: 'job-key-1',
   definitionDigest: digest,
@@ -32,7 +39,7 @@ const snapshot = (overrides: Partial<JobSnapshot> = {}): JobSnapshot => ({
   },
   state: 'running',
   currentAttempt: 1,
-  orchestratorRunId: 'run-1',
+  orchestratorRunId: jobOrchestratorRunIdSchema.parse('run-1'),
   runnerId: jobRunnerIdSchema.parse('runner-1'),
   leaseUntil: timestamp,
   createdAt: timestamp,

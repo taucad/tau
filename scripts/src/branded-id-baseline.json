@@ -566,9 +566,6 @@
     },
     "apps/libs/ui-core": {
       "branded-id-field:connectionId": 1,
-      "branded-id-field:orchestratorRunId": 1,
-      "branded-id-field:projectId": 1,
-      "branded-id-field:providerId": 1,
       "branded-id-field:repositoryId": 1,
       "branded-id-signature:buildId": 1,
       "branded-id-signature:deviceId": 2,

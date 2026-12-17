@@ -5,10 +5,14 @@ import {
   jobArtifactIdSchema,
   jobAttemptIdSchema,
   jobIdSchema,
+  jobOrchestratorRunIdSchema,
+  jobProviderIdSchema,
   jobRunnerIdSchema,
+  legacyJobProjectIdSchema,
   storedDurableEventIdSchema,
 } from '@taucad/jobs';
 import type { StoredDurableEventId } from '@taucad/jobs';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 export const jobStates = [
   'queued',
@@ -22,6 +26,12 @@ export const jobStates = [
 ] as const;
 
 export type JobState = (typeof jobStates)[number];
+
+/**
+ * Parses the project id a stored job carries: a `ProjectId`, or a `LegacyJobProjectId` an earlier build stored before
+ * project ids had a kind, so such a job is still listed.
+ */
+const storedJobProjectIdSchema = z.union([projectIdSchema, legacyJobProjectIdSchema]);
 
 const sha256Schema = sha256DigestFormat({ noun: 'content digest' });
 const timestampSchema = z.iso.datetime();
@@ -89,7 +99,7 @@ const jobArtifactSchema = z
         attemptId: jobAttemptIdSchema,
         attempt: z.number().int().positive(),
         runnerId: jobRunnerIdSchema,
-        providerId: z.string().min(1),
+        providerId: jobProviderIdSchema,
         providerVersion: z.string().min(1),
         inputDigest: sha256Schema,
       })
@@ -108,14 +118,14 @@ const jobFailureSchema = z
 export const jobSnapshotSchema = z
   .object({
     jobId: jobIdSchema,
-    projectId: z.string().min(1),
+    projectId: storedJobProjectIdSchema,
     streamId: durableStreamIdSchema,
     idempotencyKey: z.string().min(1),
     definitionDigest: sha256Schema,
     definition: jobDefinitionSchema,
     state: z.enum(jobStates),
     currentAttempt: z.number().int().nonnegative(),
-    orchestratorRunId: z.string().min(1).nullable(),
+    orchestratorRunId: jobOrchestratorRunIdSchema.nullable(),
     runnerId: jobRunnerIdSchema.nullable(),
     leaseUntil: nullableTimestampSchema,
     createdAt: timestampSchema,

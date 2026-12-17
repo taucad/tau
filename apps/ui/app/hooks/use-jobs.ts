@@ -12,8 +12,8 @@ import {
   markJobProjectionSync,
   parseJobList,
   parseJobSnapshot,
-} from '@taucad/ui-core/lib/jobs-projection';
-import type { JobArtifact, JobProjection, JobSnapshot } from '@taucad/ui-core/lib/jobs-projection';
+} from '#lib/jobs-projection.js';
+import type { JobArtifact, JobProjection, JobSnapshot } from '#lib/jobs-projection.js';
 import type { DurableStreamId, JobId } from '@taucad/jobs';
 
 const durableLongPollDuration = 25_000;

@@ -4787,9 +4787,6 @@ importers:
       '@taucad/ids':
         specifier: workspace:*
         version: link:../../../libs/ids
-      '@taucad/jobs':
-        specifier: workspace:*
-        version: link:../../../packages/jobs
       '@taucad/kinematics':
         specifier: workspace:*
         version: link:../../../packages/kinematics

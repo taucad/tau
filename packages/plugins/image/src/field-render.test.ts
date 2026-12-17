@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as nanoraster from 'nanoraster';
 import type { FieldRender } from '@taucad/field-core';
-import { createFieldProgram } from '@taucad/field-core';
+import { createFieldProgram, fieldMarchProfile } from '@taucad/field-core';
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
 import type { TranscoderServices } from '@taucad/runtime/transcoder';
 import { FieldImplicitNameError, fieldToImplicitSurface } from '#field-implicit.js';
@@ -146,9 +146,15 @@ describe('field pictures through NanoRaster', { timeout: 30_000 }, () => {
       );
       return probe.box!.max[2];
     };
-    // Half height 2 + 10 * 1 + time: 13 mm at the default clock of 1 s, 17 mm at 5 s, within a probe pixel.
-    expect(await heightAt(undefined)).toBeCloseTo(13, -0.6);
-    expect(await heightAt(5)).toBeCloseTo(17, -0.6);
+    // Half height 2 + 10 * 1 + time: 13 mm at the default clock of 1 s, 17 mm at 5 s. A probe pixel is
+    // 60 * 1.04 / 64 = 0.975 mm; the box pads one, and a ray that passes the edge within its footprint is drawn as
+    // surface, as in the viewer (`fieldMarchProfile.march.unresolved`), which can add one more.
+    const atDefault = await heightAt(undefined);
+    expect(atDefault).toBeGreaterThanOrEqual(13);
+    expect(atDefault).toBeLessThanOrEqual(13 + 3 * 0.975);
+    const atFive = await heightAt(5);
+    expect(atFive).toBeGreaterThanOrEqual(17);
+    expect(atFive).toBeLessThanOrEqual(17 + 3 * 0.975);
   });
 
   it('should declare the field edges with the field option schemas', async () => {
@@ -277,6 +283,42 @@ describe('field pictures through NanoRaster', { timeout: 30_000 }, () => {
     // NanoRaster compiles it: radius 10 - 1 - 3 - 4 - 0.5 = 1.5 mm.
     const probe = await probeField(nanoraster.renderImages, fieldToImplicitSurface(program), program.bounds);
     expect(probe.box?.max[2]).toBeCloseTo(1.5, -0.5);
+  });
+
+  it("should march with the viewer's profile and shade with the module's gradient entry", async () => {
+    const render: FieldRender = {
+      ...sphere,
+      code: [sphere.code, 'fn m_gradient(p: vec3f) -> vec4f { return vec4f(normalize(p - m_centre), 1.0); }'].join(
+        '\n',
+      ),
+      entries: { ...sphere.entries, gradient: 'm_gradient' },
+    };
+    const program = createFieldProgram(render);
+    const implicit = fieldToImplicitSurface(program);
+    expect(implicit).toMatchObject({
+      maxSteps: fieldMarchProfile.maxSteps,
+      hitDistance: fieldMarchProfile.hitDistance,
+      march: { ...fieldMarchProfile.march, gradient: true },
+    });
+    // The wrapper binds the slots before the module's gradient reads them.
+    expect(implicit.wgsl).toMatch(
+      /fn gradient\(p: vec3f\) -> vec4f \{\n {2}tau_bind\(\);\n {2}return m_gradient\(p\);/u,
+    );
+    const probe = await probeField(nanoraster.renderImages, implicit, program.bounds);
+    // The sphere's top is at 10 + 10 mm; the box pads within the probe's pixel rule (3.25 mm pixels).
+    expect(probe.box?.max[2]).toBeGreaterThanOrEqual(20);
+    expect(probe.box?.max[2]).toBeLessThan(20 + 2.5 * 3.25);
+
+    const unknown = fieldToImplicitSurface(
+      createFieldProgram({ ...sphere, distance: { quality: 'unknown', stepScale: 1 } }),
+    );
+    expect(unknown.march).toMatchObject({ relaxation: 1, gradient: false });
+    expect(unknown.wgsl).not.toContain('fn gradient(');
+    const shadowed = createFieldProgram({
+      ...render,
+      code: `${render.code}\nfn gradient(p: vec3f) -> vec4f { return vec4f(0.0); }`,
+    });
+    expect(() => fieldToImplicitSurface(shadowed)).toThrow(FieldImplicitNameError);
   });
 
   it('should refuse sdf and material only when the module declares them at module scope', () => {

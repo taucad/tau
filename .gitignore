@@ -37,6 +37,7 @@ __pycache__/
 
 # Geometry exports beside example sources; thumbnails are tracked, models are not
 libs/tau-examples/src/**/*.usdz
+libs/tau-examples/src/**/*.usdc
 
 # Benchmark output. The harness writes timestamped runs; results are attached
 # to a research doc, never committed. Replaces the `reports/` rule that

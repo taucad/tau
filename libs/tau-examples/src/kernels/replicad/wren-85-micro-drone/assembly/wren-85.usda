@@ -1,0 +1,214 @@
+#usda 1.0
+(
+    defaultPrim = "Wren85"
+    doc = """Wren 85 micro drone: the airframe parts from Replicad and the flight controller from tscircuit, composed as one USD assembly.
+
+Each part is a USDC file exported by build.sh. Tau exports Y-up metres, so an airframe point (x, y, z) in millimetres, with +X the nose, +Y the left side and +Z up, is (x, z, -y) / 1000 here. The frame, canopy and battery are modelled in the airframe's frame and are referenced as they are. The flight controller, motor, propeller and screw have frames of their own: each instance is a placement Xform holding the reference, so the placement never overrides a transform the part file carries. The placements repeat the tables in lib/params.ts.
+"""
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "Wren85" (
+    kind = "assembly"
+)
+{
+    def Xform "frame" (
+        kind = "component"
+        prepend references = @./frame.usdc@
+    )
+    {
+    }
+
+    def Xform "canopy" (
+        kind = "component"
+        prepend references = @./canopy.usdc@
+    )
+    {
+    }
+
+    def Xform "battery" (
+        kind = "component"
+        prepend references = @./battery.usdc@
+    )
+    {
+    }
+
+    # The board's own frame has +X toward the tail and its mid-plane at the origin: a half
+    # turn about the vertical faces it forward, and the drop sets its underside on the standoffs.
+    def Xform "flight_controller"
+    {
+        double3 xformOp:translate = (0, -0.0045, 0)
+        float3 xformOp:rotateXYZ = (0, 180, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+        def Xform "board" (
+            kind = "component"
+            prepend references = @./flight-controller.usdc@
+        )
+        {
+        }
+    }
+
+    # One M2 screw through each board hole, the underside of its head on the board's top face.
+    def Xform "screw_1"
+    {
+        double3 xformOp:translate = (-0.022, -0.004, -0.008)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "screw" (
+            kind = "component"
+            prepend references = @./screw.usdc@
+        )
+        {
+        }
+    }
+
+    def Xform "screw_2"
+    {
+        double3 xformOp:translate = (-0.022, -0.004, 0.008)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "screw" (
+            kind = "component"
+            prepend references = @./screw.usdc@
+        )
+        {
+        }
+    }
+
+    def Xform "screw_3"
+    {
+        double3 xformOp:translate = (0.018, -0.004, -0.008)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "screw" (
+            kind = "component"
+            prepend references = @./screw.usdc@
+        )
+        {
+        }
+    }
+
+    def Xform "screw_4"
+    {
+        double3 xformOp:translate = (0.018, -0.004, 0.008)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "screw" (
+            kind = "component"
+            prepend references = @./screw.usdc@
+        )
+        {
+        }
+    }
+
+    # Betaflight motor order, props in. Each propeller is clocked 37 degrees further than the last.
+    def Xform "motor_1_rear_right"
+    {
+        double3 xformOp:translate = (-0.0255, -0.009, 0.034)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "motor" (
+            kind = "component"
+            prepend references = @./motor.usdc@
+        )
+        {
+        }
+    }
+
+    def Xform "propeller_1_cw"
+    {
+        double3 xformOp:translate = (-0.0255, -0.0052, 0.034)
+        float3 xformOp:rotateXYZ = (0, 37, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+        def Xform "propeller" (
+            kind = "component"
+            prepend references = @./propeller-cw.usdc@
+        )
+        {
+        }
+    }
+
+    def Xform "motor_2_front_right"
+    {
+        double3 xformOp:translate = (0.0255, -0.009, 0.034)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "motor" (
+            kind = "component"
+            prepend references = @./motor.usdc@
+        )
+        {
+        }
+    }
+
+    def Xform "propeller_2_ccw"
+    {
+        double3 xformOp:translate = (0.0255, -0.0052, 0.034)
+        float3 xformOp:rotateXYZ = (0, 74, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+        def Xform "propeller" (
+            kind = "component"
+            prepend references = @./propeller-ccw.usdc@
+        )
+        {
+        }
+    }
+
+    def Xform "motor_3_rear_left"
+    {
+        double3 xformOp:translate = (-0.0255, -0.009, -0.034)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "motor" (
+            kind = "component"
+            prepend references = @./motor.usdc@
+        )
+        {
+        }
+    }
+
+    def Xform "propeller_3_ccw"
+    {
+        double3 xformOp:translate = (-0.0255, -0.0052, -0.034)
+        float3 xformOp:rotateXYZ = (0, 111, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+        def Xform "propeller" (
+            kind = "component"
+            prepend references = @./propeller-ccw.usdc@
+        )
+        {
+        }
+    }
+
+    def Xform "motor_4_front_left"
+    {
+        double3 xformOp:translate = (0.0255, -0.009, -0.034)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "motor" (
+            kind = "component"
+            prepend references = @./motor.usdc@
+        )
+        {
+        }
+    }
+
+    def Xform "propeller_4_cw"
+    {
+        double3 xformOp:translate = (0.0255, -0.0052, -0.034)
+        float3 xformOp:rotateXYZ = (0, 148, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+        def Xform "propeller" (
+            kind = "component"
+            prepend references = @./propeller-cw.usdc@
+        )
+        {
+        }
+    }
+}

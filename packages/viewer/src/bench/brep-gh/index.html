@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BRep hardware bench (Gate GH)</title>
+  </head>
+  <body
+    style="
+      font:
+        14px system-ui,
+        sans-serif;
+      margin: 24px;
+      max-width: 72ch;
+    "
+  >
+    <h1 style="font-size: 18px">BRep hardware bench (Gate GH, W20)</h1>
+    <p>
+      Runs H1 to H7 from the committed tables and GLBs and downloads one results file. Keep this tab in front and the
+      device on mains power. See
+      <code>run-sheet.md</code>.
+    </p>
+    <form id="bench-form">
+      <label>
+        Device class
+        <select name="deviceClass">
+          <option value="HC1">HC1 desktop, discrete GPU</option>
+          <option value="HC2">HC2 Apple Silicon</option>
+          <option value="HC3">HC3 integrated graphics</option>
+          <option value="HC4">HC4 phone or tablet</option>
+          <option value="HC5">HC5 software adapter</option>
+        </select>
+      </label>
+      <label>
+        Profile
+        <select name="profile">
+          <option value="hardware">hardware (200 frames)</option>
+          <option value="dry-run">dry run (2 frames, small)</option>
+        </select>
+      </label>
+      <label>
+        Size
+        <select name="size">
+          <option value="desktop">2560 x 1440 (desktop classes)</option>
+          <option value="native">this screen's own pixels (HC4)</option>
+        </select>
+      </label>
+      <button type="submit">Run</button>
+    </form>
+    <p><output id="bench-status" data-status="idle">Idle.</output></p>
+    <p><a id="bench-download" hidden>Download results</a></p>
+    <pre id="bench-log" style="white-space: pre-wrap"></pre>
+    <script type="module" src="./brep-gh-page.browser.test.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,402 @@
+{
+  "schema": "tau.brep-gh-fixtures",
+  "version": 1,
+  "table": {
+    "magic": "TFT0",
+    "version": 0,
+    "layout": "Appendix A as amended by S2 and S6 (faceBoxes section); written by the Replicad fork encodeFaceTable"
+  },
+  "generator": {
+    "kernel": "Replicad fork replicad-opencascadejs replicad_single.wasm at fork commit 7e6ab83 (native ReplicadFaceTableExtractor)",
+    "mesh": "Tau mesh path at tau commit 4bf67541: renderTessellated (tessellation high) then convertReplicadGeometriesToGltf with TAU_cad_topology",
+    "oneBuild": "Each table and GLB come from the same kernel build of the example at its default parameters",
+    "script": "Not committed: the fork extractor is not a Tau dependency until the fork prerelease (W22). A copy is in the W20 lane evidence in Tau Brain."
+  },
+  "omitted": [
+    {
+      "id": "bench-vise",
+      "rung": "L10",
+      "reason": "GLB 5.5 MB (2.8 MB gzipped) would take the committed set over 10 MB; L10 appears only in H7"
+    }
+  ],
+  "fixtures": [
+    {
+      "id": "hollow-box",
+      "rung": "L1",
+      "source": "libs/tau-examples/src/kernels/replicad/hollow-box",
+      "parameters": "defaults",
+      "parts": 1,
+      "faces": 19,
+      "tolerance": {
+        "linear": 0.02338535870742632,
+        "angularDegrees": 12
+      },
+      "table": {
+        "file": "hollow-box.table.bin.gz",
+        "bytes": 10652,
+        "gzipBytes": 2853,
+        "sha256": "1c40ba36a6286a0e2f66122ab8c15ec86092a6c190b6ac13aafba32e1c8fbb7c"
+      },
+      "glb": {
+        "file": "hollow-box.glb.gz",
+        "bytes": 33080,
+        "gzipBytes": 6262,
+        "sha256": "9105679ae7c7261bdf50e52110d9de44aa660596d0cb13ced15e539101f63e1b",
+        "triangles": 508
+      },
+      "faceIdsEqualMesh": true,
+      "edgeIdsEqualMesh": true
+    },
+    {
+      "id": "t-slot-rail",
+      "rung": "L2",
+      "source": "libs/tau-examples/src/kernels/replicad/t-slot-rail",
+      "parameters": "defaults",
+      "parts": 1,
+      "faces": 116,
+      "tolerance": {
+        "linear": 0.1506651917614019,
+        "angularDegrees": 12
+      },
+      "table": {
+        "file": "t-slot-rail.table.bin.gz",
+        "bytes": 63124,
+        "gzipBytes": 15079,
+        "sha256": "87f4b11cf45bb08c53fd359f045ddc2ae7e725deb671eb2a9f77ef5366584172"
+      },
+      "glb": {
+        "file": "t-slot-rail.glb.gz",
+        "bytes": 270396,
+        "gzipBytes": 54615,
+        "sha256": "38598400aa0a0c100a60e96d358f43044d213e264d65fb5d04bc0725feeafe74",
+        "triangles": 4688
+      },
+      "faceIdsEqualMesh": true,
+      "edgeIdsEqualMesh": true
+    },
+    {
+      "id": "ibeam",
+      "rung": "L3",
+      "source": "libs/tau-examples/src/kernels/replicad/ibeam",
+      "parameters": "defaults",
+      "parts": 1,
+      "faces": 22,
+      "tolerance": {
+        "linear": 0.12808688460621173,
+        "angularDegrees": 12
+      },
+      "table": {
+        "file": "ibeam.table.bin.gz",
+        "bytes": 11432,
+        "gzipBytes": 2806,
+        "sha256": "211972683d5547d1245aa83a920cb726dd9b2aa55105e6c1eef3b24ccc6c7ed8"
+      },
+      "glb": {
+        "file": "ibeam.glb.gz",
+        "bytes": 24368,
+        "gzipBytes": 4584,
+        "sha256": "98b587bb9447aa069124cb6d1703339ff1fcf278d688d1966d9c4a9d7780a542",
+        "triangles": 300
+      },
+      "faceIdsEqualMesh": true,
+      "edgeIdsEqualMesh": true
+    },
+    {
+      "id": "lego",
+      "rung": "L4",
+      "source": "libs/tau-examples/src/kernels/replicad/lego",
+      "parameters": "defaults",
+      "parts": 1,
+      "faces": 39,
+      "tolerance": {
+        "linear": 0.004636876681695342,
+        "angularDegrees": 12
+      },
+      "table": {
+        "file": "lego.table.bin.gz",
+        "bytes": 31948,
+        "gzipBytes": 9123,
+        "sha256": "77f583319851f64e310f335869aeec7dd6bcc98846cb859fb8cd4e504797057c"
+      },
+      "glb": {
+        "file": "lego.glb.gz",
+        "bytes": 213992,
+        "gzipBytes": 40002,
+        "sha256": "085ac654e2a640ac7372b0c891bc2a11be16bd842542012220a089d68e4258a4",
+        "triangles": 4204
+      },
+      "faceIdsEqualMesh": true,
+      "edgeIdsEqualMesh": true
+    },
+    {
+      "id": "gridfinity-box",
+      "rung": "L5",
+      "source": "libs/tau-examples/src/kernels/replicad/gridfinity-box",
+      "parameters": "defaults",
+      "parts": 1,
+      "faces": 122,
+      "tolerance": {
+        "linear": 0.012229716867281124,
+        "angularDegrees": 12
+      },
+      "table": {
+        "file": "gridfinity-box.table.bin.gz",
+        "bytes": 56256,
+        "gzipBytes": 15295,
+        "sha256": "6ed7370f01ca1b3238c4b000669edf1fb125cc02a5826531b5c878325fed85dc"
+      },
+      "glb": {
+        "file": "gridfinity-box.glb.gz",
+        "bytes": 245280,
+        "gzipBytes": 75198,
+        "sha256": "29fdf40b13a884dd956c7202fa94aefc04a8d0c44ebde56e40e360f19d9776ae",
+        "triangles": 6016
+      },
+      "faceIdsEqualMesh": true,
+      "edgeIdsEqualMesh": true
+    },
+    {
+      "id": "drinking-glass",
+      "rung": "L6",
+      "source": "libs/tau-examples/src/kernels/replicad/drinking-glass",
+      "parameters": "defaults",
+      "parts": 1,
+      "faces": 9,
+      "tolerance": {
+        "linear": 0.029700300905132145,
+        "angularDegrees": 12
+      },
+      "table": {
+        "file": "drinking-glass.table.bin.gz",
+        "bytes": 13588,
+        "gzipBytes": 5930,
+        "sha256": "50dfdeacd221f1990c2df9e6f65cd212ded5305f3d818bb74f74162f7807ec65"
+      },
+      "glb": {
+        "file": "drinking-glass.glb.gz",
+        "bytes": 936508,
+        "gzipBytes": 368995,
+        "sha256": "09ce2f4ff02e4782b8ea911e62c23eacf9d71e72c1f41a8c988055539396421c",
+        "triangles": 36626
+      },
+      "faceIdsEqualMesh": true,
+      "edgeIdsEqualMesh": true
+    },
+    {
+      "id": "bottle",
+      "rung": "L7",
+      "source": "libs/tau-examples/src/kernels/replicad/bottle",
+      "parameters": "defaults",
+      "parts": 1,
+      "faces": 60,
+      "tolerance": {
+        "linear": 0.012402359918685988,
+        "angularDegrees": 12
+      },
+      "table": {
+        "file": "bottle.table.bin.gz",
+        "bytes": 49496,
+        "gzipBytes": 20052,
+        "sha256": "7f9d39370edf82eb2d4430929acb95a17c8a01a0c468b9f819271f13f638f167"
+      },
+      "glb": {
+        "file": "bottle.glb.gz",
+        "bytes": 637336,
+        "gzipBytes": 220609,
+        "sha256": "0aec2c29d1c94b6b987db3360791fd531cd4804ff51c1378acd83915884721c7",
+        "triangles": 21156
+      },
+      "faceIdsEqualMesh": true,
+      "edgeIdsEqualMesh": true
+    },
+    {
+      "id": "wavy-vase",
+      "rung": "L8",
+      "source": "libs/tau-examples/src/kernels/replicad/wavy-vase",
+      "parameters": "defaults",
+      "parts": 1,
+      "faces": 31,
+      "tolerance": {
+        "linear": 0.02969760760936723,
+        "angularDegrees": 12
+      },
+      "table": {
+        "file": "wavy-vase.table.bin.gz",
+        "bytes": 103416,
+        "gzipBytes": 39922,
+        "sha256": "92b7040439d9249f85abb7ddab591a1d03b23401d64e7f466fd791fed88e1095"
+      },
+      "glb": {
+        "file": "wavy-vase.glb.gz",
+        "bytes": 1972004,
+        "gzipBytes": 1085804,
+        "sha256": "5e95dfdf9ee8fb123c1d16d2fda61cab106fffa3edd7b634bcb1f4896dcecbf1",
+        "triangles": 77686
+      },
+      "faceIdsEqualMesh": true,
+      "edgeIdsEqualMesh": true
+    },
+    {
+      "id": "helical-gear",
+      "rung": "L9",
+      "source": "libs/tau-examples/src/kernels/replicad/helical-gear",
+      "parameters": "defaults",
+      "parts": 1,
+      "faces": 200,
+      "tolerance": {
+        "linear": 0.009498493536611299,
+        "angularDegrees": 12
+      },
+      "table": {
+        "file": "helical-gear.table.bin.gz",
+        "bytes": 210604,
+        "gzipBytes": 72856,
+        "sha256": "d0bdc77e695e93a284666f4ce42efcfd22cbac23d0af5605460dfaee76166f73"
+      },
+      "glb": {
+        "file": "helical-gear.glb.gz",
+        "bytes": 3580832,
+        "gzipBytes": 1947016,
+        "sha256": "b3d4f987defd6ac1ae477b16b0be300347dd32b7ec481e6e49dad075e7a279ad",
+        "triangles": 137084
+      },
+      "faceIdsEqualMesh": true,
+      "edgeIdsEqualMesh": true
+    },
+    {
+      "id": "spur-gearbox",
+      "rung": "L11",
+      "source": "libs/tau-examples/src/kernels/replicad/spur-gearbox",
+      "parameters": "defaults",
+      "parts": 19,
+      "faces": 613,
+      "tolerance": {
+        "linear": 0.03174114055882366,
+        "angularDegrees": 12
+      },
+      "table": {
+        "file": "spur-gearbox.table.bin.gz",
+        "bytes": 462208,
+        "gzipBytes": 121607,
+        "sha256": "464ab6de5917cf1f6dd47603c250e9d3ea5f3b012c621b2725dc418d70f6d396"
+      },
+      "glb": {
+        "file": "spur-gearbox.glb.gz",
+        "bytes": 1366632,
+        "gzipBytes": 276563,
+        "sha256": "f9e3ed2150f785dbb2de00a47528d868fe779d824c5e66abd648107820cc5920",
+        "triangles": 24740
+      },
+      "faceIdsEqualMesh": true,
+      "edgeIdsEqualMesh": true
+    },
+    {
+      "id": "six-axis-arm",
+      "rung": "L11",
+      "source": "libs/tau-examples/src/kernels/replicad/six-axis-arm",
+      "parameters": "defaults",
+      "parts": 10,
+      "faces": 120,
+      "tolerance": {
+        "linear": 0.10544081580635355,
+        "angularDegrees": 12
+      },
+      "table": {
+        "file": "six-axis-arm.table.bin.gz",
+        "bytes": 103408,
+        "gzipBytes": 33884,
+        "sha256": "e63094bb955d93800370cc211245323368f7186e756dda6a9d2a5afae75f9ebb"
+      },
+      "glb": {
+        "file": "six-axis-arm.glb.gz",
+        "bytes": 473580,
+        "gzipBytes": 107641,
+        "sha256": "789e0af5e9c898aa837f9c85ef5bee734fb01cebaa39178e997b74317c963d26",
+        "triangles": 8750
+      },
+      "faceIdsEqualMesh": true,
+      "edgeIdsEqualMesh": true
+    },
+    {
+      "id": "heat-exchanger",
+      "rung": "L12",
+      "source": "libs/tau-examples/src/kernels/replicad/heat-exchanger",
+      "parameters": "defaults",
+      "parts": 8,
+      "faces": 965,
+      "tolerance": {
+        "linear": 0.10271380335670569,
+        "angularDegrees": 12
+      },
+      "table": {
+        "file": "heat-exchanger.table.bin.gz",
+        "bytes": 852916,
+        "gzipBytes": 229311,
+        "sha256": "1a1f7962173fedcca04afc6553a0203974a337588c01484b71107f68147618a3"
+      },
+      "glb": {
+        "file": "heat-exchanger.glb.gz",
+        "bytes": 5553896,
+        "gzipBytes": 1264320,
+        "sha256": "2b8ad65fe42699bbd01eadc46a9ac311db409b971f4651960d3dacaf98a721e3",
+        "triangles": 122188
+      },
+      "faceIdsEqualMesh": true,
+      "edgeIdsEqualMesh": true
+    },
+    {
+      "id": "v8-engine",
+      "rung": "L12",
+      "source": "libs/tau-examples/src/kernels/replicad/v8-engine",
+      "parameters": "defaults",
+      "parts": 120,
+      "faces": 1682,
+      "tolerance": {
+        "linear": 0.12845850524657287,
+        "angularDegrees": 12
+      },
+      "table": {
+        "file": "v8-engine.table.bin.gz",
+        "bytes": 1712408,
+        "gzipBytes": 496965,
+        "sha256": "c342c23b9cfd6981d15d9a53da5501287f1f754bed6e69cc54e467caac15a459"
+      },
+      "glb": {
+        "file": "v8-engine.glb.gz",
+        "bytes": 7201348,
+        "gzipBytes": 1601010,
+        "sha256": "b102b838c4366eea2f242d6e55025ccf8fa440699b8543c72443cceb01685087",
+        "triangles": 136016
+      },
+      "faceIdsEqualMesh": true,
+      "edgeIdsEqualMesh": true
+    },
+    {
+      "id": "step-planetary-gearbox",
+      "rung": "S10",
+      "source": "apps/desktop-e2e/fixtures/planetary-gearbox-cad.step",
+      "parameters": "n/a",
+      "parts": 1,
+      "faces": 7597,
+      "tolerance": {
+        "linear": 0.021921735830848343,
+        "angularDegrees": 12
+      },
+      "table": {
+        "file": "step-planetary-gearbox.table.bin.gz",
+        "bytes": 3240020,
+        "gzipBytes": 855228,
+        "sha256": "1a1a30fc0bcbbf2b8dda7a5ffb99399cf2710cdb43c812eb45afb87cd886c8c1"
+      },
+      "glb": {
+        "file": "step-planetary-gearbox.glb.gz",
+        "bytes": 4921664,
+        "gzipBytes": 864761,
+        "sha256": "60d848c3d8271a3b5f3e7bf6e0d2d429a21bc3f2f0fccdba3d6bf7b2f3bf867c",
+        "triangles": 40318
+      },
+      "faceIdsEqualMesh": true,
+      "edgeIdsEqualMesh": true
+    }
+  ]
+}

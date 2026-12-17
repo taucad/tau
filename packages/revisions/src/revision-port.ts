@@ -12,6 +12,7 @@
  * a conflicted revision never leaves the host that created it.
  */
 
+import type { GithubRepositoryId } from '#github-repository-id.js';
 import type { ImmutableRevisionTree, RevisionId } from '#algorithms/index.js';
 import type {
   RecordedProvenance,
@@ -38,7 +39,7 @@ export type Remote = Readonly<{
   url: string;
   kind: RemoteKind;
   provider?: 'github';
-  repositoryId?: string;
+  repositoryId?: GithubRepositoryId;
   fetchOnly?: boolean;
 }>;
 
@@ -346,7 +347,7 @@ export type SetRevisionRemoteInput = Readonly<{
   url: string;
   provider?: 'github';
   /** Stable decimal GitHub repository id. */
-  repositoryId?: string;
+  repositoryId?: GithubRepositoryId;
   /** Fetch and display this relationship, but never offer it a ref. */
   fetchOnly?: boolean;
 }>;

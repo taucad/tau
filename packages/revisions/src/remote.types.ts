@@ -1,4 +1,5 @@
 import type { RemoteKind, RemoteStorageRefusal } from '#revision-port.js';
+import type { GithubRepositoryId } from '#github-repository-id.js';
 import type { SyncFailureReason } from '#sync.types.js';
 
 /**
@@ -77,7 +78,7 @@ export type RemoteFacet = Readonly<{
   /** True when this project may fetch but must never push to the remote. */
   fetchOnly: boolean;
   provider: 'github' | undefined;
-  repositoryId: string | undefined;
+  repositoryId: GithubRepositoryId | undefined;
   /**
    * The last replacement the new remote refused (R2).
    *
@@ -122,7 +123,7 @@ export type RemoteMachineEvent =
       kind: RemoteKind | 'none';
       url?: string;
       provider?: 'github';
-      repositoryId?: string;
+      repositoryId?: GithubRepositoryId;
       fetchOnly?: boolean;
     }>
   /**

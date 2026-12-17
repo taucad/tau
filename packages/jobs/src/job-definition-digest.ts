@@ -33,6 +33,15 @@ const toHex = (bytes: Uint8Array<ArrayBuffer>): string => {
 };
 
 /**
+ * The lowercase SHA-256 hex digest of a string's UTF-8 bytes.
+ *
+ * @param text - The string to hash.
+ * @returns 64 lowercase hex characters.
+ */
+export const sha256Hex = async (text: string): Promise<string> =>
+  toHex(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
+
+/**
  * Compute the canonical SHA-256 identity of a serializable job definition.
  * Object keys are sorted recursively so equivalent provider options hash identically across processes.
  *
@@ -41,7 +50,5 @@ const toHex = (bytes: Uint8Array<ArrayBuffer>): string => {
  * @public
  */
 export const digestJobDefinition = async (definition: JobDefinition): Promise<`sha256:${string}`> => {
-  const bytes = new TextEncoder().encode(canonicalize(definition));
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
-  return `sha256:${toHex(new Uint8Array(digest))}`;
+  return `sha256:${await sha256Hex(canonicalize(definition))}`;
 };

@@ -15,9 +15,10 @@ export const modelHighlightAppearance = {
   capTintMix: 0.7,
 } as const;
 
+/** Hover shades no surface, a section cap included: the outline and edges carry it. */
 export const modelHoverAppearance = {
   color: modelHighlightAppearance.color,
-  capTintMix: 0.35,
+  capTintMix: 0,
 } as const;
 
 export type ModelMaterialAppearanceSnapshot = Readonly<{

@@ -254,7 +254,7 @@ describe('SectionContourFills', () => {
     expect(harness.gl.render).toHaveBeenCalledTimes(3);
   });
 
-  it('should outline and tint a hovered component in its emphasis', async () => {
+  it('should outline a hovered component in its emphasis', async () => {
     harness = await mountFills(cutSetOf(planeCut(0.1)), [ownedBox()]);
     mocks.modelInteractionContext = createModelInteractionContext(componentId);
     harness.frame();

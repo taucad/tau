@@ -10,8 +10,6 @@ import { Logger as PinoLogger } from 'nestjs-pino';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import { FastifyOtelInstrumentation } from '@fastify/otel';
-import { idPrefix } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
 import { AppModule } from '#app.module.js';
 import { getEnvironment } from '@taucad/api-core';
 import type { Environment } from '@taucad/api-core';
@@ -21,13 +19,14 @@ import { corsBaseConfiguration } from '@taucad/api-core/constants/cors';
 import { createTauCorsOriginValidator } from '@taucad/api-core/utils/cors';
 import { getTrustProxyOption } from '@taucad/api-core/utils/trust-proxy';
 import { httpBodyLimit } from '@taucad/api-core/constants/http-body';
+import { generateHttpRequestId } from '@taucad/api-core/http-request-id';
 import { installApiUnhandledRejectionHandler } from '#api-unhandled-rejection-handler.js';
 import { closeGracefullyOnSignal, drainingServerOptions } from '@taucad/api-lifecycle';
 
 async function createApiApp() {
   const fastifyAdapter = new FastifyAdapter({
     bodyLimit: httpBodyLimit,
-    genReqId: () => generatePrefixedId(idPrefix.request),
+    genReqId: generateHttpRequestId,
     disableRequestLogging: true, // Disables automatic 'incoming request'/'request completed' logs - these are handled by custom loggers.
     // On Fly, `request.ip` is the client address Fly Proxy forwards rather than the proxy's own;
     // every per-IP budget keys on it. See `trustFlyProxy` for why it cannot be spoofed.

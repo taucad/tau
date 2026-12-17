@@ -18,6 +18,8 @@ import { chatIdSchema } from '@taucad/agent-host/wire';
 import type { AgentLauncher, AgentLauncherOptions } from '@taucad/agent-host/launcher';
 import { createNodeChatStore } from '@taucad/agent-host/node';
 import type { NodeFsProviderClient } from '@taucad/filesystem/backend';
+import { parseLeasedShellExecutionName } from '@taucad/project-core/shell-execution-id';
+import type { LeasedShellExecutionName } from '@taucad/project-core/shell-execution-id';
 import type { RevisionUserActor } from '@taucad/revisions';
 import type { RuntimeFileSystemBase } from '@taucad/runtime/types';
 import { createActor } from 'xstate';
@@ -191,6 +193,9 @@ export type ShellCheckouts = ReadonlyMap<string, TurnCheckout> & Readonly<{ exec
 
 const refusedHold = (message: string): ShellHoldAnswer => ({ status: 'refused', message });
 
+/* The shell service handed over no execution id, or one no lease could name (empty or over 8192 characters). */
+const missingExecution = 'That command has no execution id.';
+
 const holdAnswer = (answer: Awaited<ReturnType<ProjectRevisions['executions']['hold']>>): ShellHoldAnswer =>
   answer.status === 'refused' ? refusedHold(answer.message) : { status: answer.status };
 
@@ -262,24 +267,37 @@ export const createShellCheckouts = (
 ): Readonly<{ checkouts: ShellCheckouts; placement: (port: TurnPlacementPort) => TurnPlacementPort }> => {
   const attempts = new Map<string, TurnAttemptKey>();
   const holdsOf = (runId: string): ShellExecutionHolds => {
-    const heldUnder = new Map<string, TurnAttemptKey>();
+    const heldUnder = new Map<LeasedShellExecutionName, TurnAttemptKey>();
     return Object.freeze({
+      /*
+       * The shell service names an execution by the UUID its provider minted (`@taucad/sandbox` imports no kind); a
+       * lease names one as its earlier rule allowed (any text of 1 to 8192 characters). An id no lease could name is
+       * refused before the revision store is asked.
+       */
       hold: async (executionId: string) => {
+        const execution = parseLeasedShellExecutionName(executionId);
+        if (execution === undefined) {
+          return refusedHold(missingExecution);
+        }
         const key = attempts.get(runId);
         if (key === undefined) {
           return refusedHold('This run has no admitted turn attempt, so its files cannot be held for a command.');
         }
-        heldUnder.set(executionId, key);
-        return holdAnswer(await input.executions.hold({ key, executionId }));
+        heldUnder.set(execution, key);
+        return holdAnswer(await input.executions.hold({ key, executionId: execution }));
       },
       release: async (executionId: string) => {
-        const key = heldUnder.get(executionId) ?? attempts.get(runId);
+        const execution = parseLeasedShellExecutionName(executionId);
+        if (execution === undefined) {
+          return refusedHold(missingExecution);
+        }
+        const key = heldUnder.get(execution) ?? attempts.get(runId);
         if (key === undefined) {
           return refusedHold('This run has no admitted turn attempt, so its hold cannot be found.');
         }
-        const answer = holdAnswer(await input.executions.release({ key, executionId }));
+        const answer = holdAnswer(await input.executions.release({ key, executionId: execution }));
         if (answer.status !== 'refused') {
-          heldUnder.delete(executionId);
+          heldUnder.delete(execution);
         }
         return answer;
       },

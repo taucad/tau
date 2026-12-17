@@ -13,7 +13,7 @@ import type { ImportStagingPort } from '@taucad/filesystem/importer';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import type { BatchEntry } from '@taucad/filesystem';
 import { ImmutableRevisionTree, revisionId } from '@taucad/revisions/algorithms';
-import { RevisionPortError, revisionBranchName } from '@taucad/revisions';
+import { RevisionPortError, githubRepositoryIdSchema, revisionBranchName } from '@taucad/revisions';
 import type { bootstrapRemoteRevisionStore } from '@taucad/revisions';
 import { linkedImportPin, linkedImportPort, stageLinkedImport } from '#machines/import-linked.js';
 import type { LinkedImportRequest } from '#machines/import-linked.js';
@@ -33,7 +33,12 @@ const request: LinkedImportRequest = {
   origin: 'https://github.com',
   repositoryUrl: 'https://github.com/octo/design.git',
   authorization: 'Basic eDp0',
-  remote: { name: 'github-3', url: 'https://github.com/octo/design.git', provider: 'github', repositoryId: '3' },
+  remote: {
+    name: 'github-3',
+    url: 'https://github.com/octo/design.git',
+    provider: 'github',
+    repositoryId: githubRepositoryIdSchema.parse('3'),
+  },
   sourceRef: 'refs/heads/main',
   sourceHead: 'a'.repeat(40),
   targetBranch: 'main',

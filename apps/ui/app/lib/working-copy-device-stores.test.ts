@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
 import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding';
 import { generateWorkingCopyId, migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import {
@@ -31,7 +32,7 @@ describe('releaseWorkingCopyDeviceStores', () => {
     });
     for (const copy of [key, other]) {
       githubProjectBinding.set(copy, {
-        connectionId: '11111111-1111-4111-8111-111111111111',
+        connectionId: githubConnectionIdSchema.parse('11111111-1111-4111-8111-111111111111'),
         repositoryId: 1,
         repositoryUrl: 'https://github.com/acme/gearbox',
         generation: 1,

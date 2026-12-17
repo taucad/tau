@@ -1,0 +1,5 @@
+---
+revisions: minor
+---
+
+`@taucad/revisions` names the shell executions a turn lease holds by their kind (branded ids ID9). `TurnLease.executionIds` is `readonly LeasedShellExecutionName[]` and `TurnExecutionInput.executionId` a `LeasedShellExecutionName`; the type is reached through those two types (it is declared in `@taucad/project-core/shell-execution-id`, not a named export of this package). A host names an execution as its lease record names it: the `ShellExecutionId` its shell provider minted, or an earlier name. Stored lease records read as before, with one bound: an execution held under a name that is not a UUID reads as a legacy execution, keeps its checkout held and can still be released, and a name is now read up to 8192 characters (no build has written a longer one; every provider mints a UUID). A record whose `executionIds` is not a list of distinct readable names still blocks the run rather than freeing its checkout. A hold or release of a name the reader would not read back (empty, or over 8192 characters) is refused with `TURN_UNKNOWN` and changes no record.

@@ -1,6 +1,7 @@
+import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
 import { projectManifestSchemaUrl, serializeProjectManifest, projectToManifest } from '@taucad/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { largeObjectThresholdBytes } from '@taucad/revisions';
+import { githubRepositoryIdSchema, largeObjectThresholdBytes } from '@taucad/revisions';
 import type { RevisionRow } from '@taucad/revisions';
 import type * as GithubConnections from '#lib/github-connections.js';
 import { githubConnections } from '#lib/github-connections.js';
@@ -16,7 +17,7 @@ vi.mock('#lib/github-connections.js', () => ({
 
 const selection: Parameters<typeof prepareLinkedGithubImport>[0]['selection'] = {
   connection: {
-    id: '00000000-0000-4000-8000-000000000001',
+    id: githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001'),
     subject: 1,
     login: 'octo',
     avatarUrl: undefined,
@@ -171,7 +172,7 @@ describe('prepareLinkedGithubImport', () => {
         name: 'github-3',
         url: 'https://github.com/octo/design.git',
         provider: 'github',
-        repositoryId: '3',
+        repositoryId: githubRepositoryIdSchema.parse('3'),
         fetchOnly: false,
       },
       sourceRef: 'refs/heads/main',

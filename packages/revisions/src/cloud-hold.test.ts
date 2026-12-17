@@ -2,6 +2,7 @@
  * The cloud hold's guard (project identity OQ19, I13): which remotes are the cloud's, and that every call to one is
  * refused before its request while the copy is held.
  */
+import { githubRepositoryIdSchema } from '#github-repository-id.js';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,7 +37,7 @@ const guarded = async (held: boolean) => {
     name: 'github-22',
     url: 'https://github.com/o/r.git',
     provider: 'github',
-    repositoryId: '22',
+    repositoryId: githubRepositoryIdSchema.parse('22'),
   });
   /* Every call the guard lets through is answered here, and none reaches a network. */
   const port: RevisionPort = {

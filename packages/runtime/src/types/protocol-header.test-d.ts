@@ -7,10 +7,11 @@ import { describe, it, assertType } from 'vitest';
 import type { ProtocolHeader, WireMessage } from '#types/protocol-header.types.js';
 
 describe('ProtocolHeader (type-d)', () => {
-  it('should require v, seq and accept optional cid', () => {
+  it('should require v and seq and carry no command correlation field', () => {
     const minimal: ProtocolHeader = { v: 4, seq: 0 };
     assertType<ProtocolHeader>(minimal);
 
+    // @ts-expect-error -- the header has no `cid`: no transport ever set or read one
     const correlated: ProtocolHeader = { v: 4, seq: 1, cid: 'cmd_xyz' };
     assertType<ProtocolHeader>(correlated);
   });

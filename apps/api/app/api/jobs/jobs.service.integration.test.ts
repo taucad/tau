@@ -270,7 +270,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
     return legacyJobId;
   };
 
-  it('sets aside, once, a queued job whose stored id does not parse and claims the next one', async () => {
+  it('sets aside, for an hour, a queued job whose stored id does not parse and claims the next one', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     try {
       const legacyJobId = await insertLegacyJob({ state: 'queued', minutesAgo: 1 });
@@ -283,6 +283,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
         definitionDigest: await digestJobDefinition(definition),
       });
 
+      const claimedAt = Date.now();
       await expect(jobs.claimDispatch()).resolves.toMatchObject({ jobId: submission.job['jobId'] });
       await expect(jobs.claimDispatch()).resolves.toBeUndefined();
 
@@ -290,19 +291,18 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
         .select()
         .from(jobDispatchOutbox)
         .where(eq(jobDispatchOutbox.jobId, legacyJobId));
-      expect(outbox).toMatchObject({
-        attempts: 0,
-        availableAt: new Date('9999-12-31T00:00:00.000Z'),
-        claimedUntil: null,
-      });
+      expect(outbox).toMatchObject({ attempts: 0, claimedUntil: null });
       expect(outbox?.lastError).toContain('does not parse');
+      // Out of reach for an hour, then claimable again, so an earlier build or a repaired row still dispatches it.
+      expect(outbox?.availableAt.getTime()).toBeGreaterThanOrEqual(claimedAt + 60 * 60_000 - 1000);
+      expect(outbox?.availableAt.getTime()).toBeLessThanOrEqual(Date.now() + 60 * 60_000 + 1000);
       expect(warn.mock.calls.filter(([, message]) => String(message).includes('queued job'))).toHaveLength(1);
     } finally {
       warn.mockRestore();
     }
   });
 
-  it('sets aside, once, a cancellation whose stored job id does not parse and claims the next one', async () => {
+  it('sets aside, for an hour, a cancellation whose stored job id does not parse and claims the next one', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     try {
       const legacyJobId = await insertLegacyJob({ state: 'cancel_requested', minutesAgo: 2 });
@@ -321,6 +321,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
         .set({ state: 'cancel_requested', orchestratorRunId, cancelRequestedAt: new Date(Date.now() - 60_000) })
         .where(eq(jobRun.id, jobId));
 
+      const claimedAt = Date.now();
       await expect(jobs.claimCancellation()).resolves.toEqual({ jobId, orchestratorRunId });
       await expect(jobs.claimCancellation()).resolves.toBeUndefined();
 
@@ -328,7 +329,8 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
         .select({ cancellationDispatchedAt: jobRun.cancellationDispatchedAt })
         .from(jobRun)
         .where(eq(jobRun.id, legacyJobId));
-      expect(legacy).toEqual({ cancellationDispatchedAt: new Date('9999-12-31T00:00:00.000Z') });
+      expect(legacy?.cancellationDispatchedAt?.getTime()).toBeGreaterThanOrEqual(claimedAt + 60 * 60_000 - 1000);
+      expect(legacy?.cancellationDispatchedAt?.getTime()).toBeLessThanOrEqual(Date.now() + 60 * 60_000 + 1000);
       expect(warn.mock.calls.filter(([, message]) => String(message).includes('cancellation'))).toHaveLength(1);
     } finally {
       warn.mockRestore();

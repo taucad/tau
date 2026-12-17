@@ -247,8 +247,21 @@ const worldBounds = (input: FaceTableInput, parts: readonly PreparedPart[]): Box
  * @returns The table bytes, or the issues the written table fails with.
  * @public
  */
-// oxlint-disable-next-line max-lines-per-function, max-statements -- The container is laid out in § 2 order.
 export function writeFaceTable(input: FaceTableInput): Read<Uint8Array<ArrayBuffer>> {
+  const bytes = encodeFaceTable(input);
+  const read = readFaceTable(bytes, { strict: true });
+  return read.ok ? { ok: true, value: bytes, issues: [] } : read;
+}
+
+/**
+ * Lays out the container without validating it: what `writeFaceTable` writes before its check. For tests that need a
+ * table the validator refuses (the negative corpus).
+ *
+ * @param input - The parts, instances, materials and build.
+ * @returns The table bytes.
+ */
+// oxlint-disable-next-line max-lines-per-function, max-statements -- The container is laid out in § 2 order.
+export function encodeFaceTable(input: FaceTableInput): Uint8Array<ArrayBuffer> {
   const parts = input.parts.map((part) => prepare(part));
   const instances = instanceWords(input);
   const materials = materialWords(input);
@@ -396,8 +409,7 @@ export function writeFaceTable(input: FaceTableInput): Read<Uint8Array<ArrayBuff
   for (const entry of planned) {
     out.set(entry.bytes, bodyOffset + entry.offset);
   }
-  const read = readFaceTable(out, { strict: true });
-  return read.ok ? { ok: true, value: out, issues: [] } : read;
+  return out;
 }
 
 const identityIds = (counts: PartCounts): OrdinalIds => ({

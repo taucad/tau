@@ -252,7 +252,8 @@ export function recomputePartBoxes(words: PartWords, faces: Iterable<number>): v
 }
 
 /**
- * The loop boxes of a part recomputed from its curves, rounded outward (face-table-v1.md § 5.3).
+ * The loop boxes of a part recomputed from its curves, rounded outward (face-table-v1.md § 5.3). A loop with no
+ * readable curve gets a zero box; the validator refuses such a loop by its curves (rule V5), not by its box.
  *
  * @param words - The part's views.
  * @returns 4 floats a loop.
@@ -261,14 +262,15 @@ export function loopBoxesOf(words: PartWords): Float32Array {
   const count = words.loops.length / recordWords.loop;
   const boxes = new Float32Array(count * recordWords.loopBox);
   for (let loop = 0; loop < count; loop++) {
-    writeOutward(boxes, loop * recordWords.loopBox, loopBox(words, loop));
+    const box = loopBox(words, loop);
+    writeOutward(boxes, loop * recordWords.loopBox, box.every(Number.isFinite) ? box : [0, 0, 0, 0]);
   }
   return boxes;
 }
 
 /**
  * The face boxes of a part recomputed from its records, rounded outward (face-table-v1.md § 5.2). A face whose record
- * cannot be read gets an empty box (`+∞` minimums, `−∞` maximums), which the validator refuses.
+ * cannot be read gets a zero box; the validator refuses such a face by its record (rule V9), not by its box.
  *
  * @param words - The part's views.
  * @returns 6 floats a face.
@@ -277,7 +279,7 @@ export function faceBoxesOf(words: PartWords): Float32Array {
   const count = words.faces.length / recordWords.face;
   const boxes = new Float32Array(count * recordWords.faceBox);
   for (let face = 0; face < count; face++) {
-    writeOutward(boxes, face * recordWords.faceBox, computeFaceBox(words, face) ?? emptySpaceBox());
+    writeOutward(boxes, face * recordWords.faceBox, computeFaceBox(words, face) ?? [0, 0, 0, 0, 0, 0]);
   }
   return boxes;
 }

@@ -1,11 +1,19 @@
-import { draw, drawEllipse, drawRoundedRectangle, makeBox, makeCylinder, type Shape3D, type Sketch } from 'replicad';
-import { fuselageSolid } from '../lib/fuselage.js';
+import {
+  draw,
+  drawRoundedRectangle,
+  makeBox,
+  makeCylinder,
+  type Shape3D,
+  type Sketch,
+} from 'replicad';
+import { aboveSheer, fuselageSolid } from '../lib/fuselage.js';
 import {
   battery,
   board,
   bodyHalfWidth,
   boardHalfWidth,
   body,
+  cellWindow,
   clip,
   deck,
   duct,
@@ -17,37 +25,94 @@ import {
   standoff,
   tailWindow,
   tunnel,
+  vane,
 } from '../lib/params.js';
 
 const span = 200;
 const floorZ = -(body.depth - body.wall);
 const boardTopZ = board.bottomZ + board.thickness;
 
-/** Everything above `z`, as a tool for trimming a solid to its lower part. */
-const above = (z: number): Shape3D => makeBox([-span, -span, z], [span, span, span]);
-
-/** Duct ring: one revolved section with a bellmouth lip that thins to the exit. */
+/**
+ * Duct wall: an aerofoil section revolved about the motor axis. Reading up the inside, a
+ * diffuser, a parallel throat across the blade tips and a quarter-ellipse bellmouth; then over
+ * the lip crest and down a convex outer skin to a 0.6 mm trailing edge.
+ */
 const ductRing = (): Shape3D => {
-  const { innerRadius, lipRadius, exitRadius, topZ, bottomZ } = duct;
-  const apex = (innerRadius + lipRadius) / 2;
-  return draw([innerRadius, bottomZ])
-    .vLineTo(topZ - 3.2)
-    .cubicBezierCurveTo([apex, topZ], [innerRadius, topZ - 1.4], [innerRadius + 0.2, topZ])
-    .cubicBezierCurveTo([lipRadius, topZ - 1.8], [lipRadius - 0.3, topZ], [lipRadius, topZ - 0.8])
-    .cubicBezierCurveTo([exitRadius, bottomZ], [lipRadius, topZ - 6], [exitRadius, bottomZ + 5])
+  const {
+    innerRadius,
+    exitInnerRadius,
+    lipRadius,
+    crestRadius,
+    exitRadius,
+    topZ,
+    bottomZ,
+    throatTopZ,
+    throatBottomZ,
+  } = duct;
+  return draw([exitInnerRadius, bottomZ])
+    .cubicBezierCurveTo(
+      [innerRadius, throatBottomZ],
+      [exitInnerRadius - 0.1, bottomZ + 3.4],
+      [innerRadius, throatBottomZ - 3],
+    )
+    .vLineTo(throatTopZ)
+    .cubicBezierCurveTo(
+      [crestRadius, topZ],
+      [innerRadius, throatTopZ + 2],
+      [crestRadius - 0.8, topZ],
+    )
+    .cubicBezierCurveTo(
+      [lipRadius, topZ - 2.6],
+      [crestRadius + 0.75, topZ],
+      [lipRadius, topZ - 1.3],
+    )
+    .cubicBezierCurveTo(
+      [exitRadius, bottomZ],
+      [lipRadius, topZ - 7.6],
+      [exitRadius + 0.3, bottomZ + 4.6],
+    )
     .close()
     .sketchOnPlane('XZ')
     .revolve() as Shape3D;
 };
 
-/** Motor cup: a socket the can presses into, closed by a rounded foot with a lead hole. */
+/** The duct's outer skin as a solid of revolution: the envelope the vane tips are trimmed to. */
+const ductEnvelope = (): Shape3D => {
+  const { lipRadius, exitRadius, topZ, bottomZ } = duct;
+  const inset = 0.25;
+  return draw([0, bottomZ - 6])
+    .hLineTo(exitRadius - inset)
+    .vLineTo(bottomZ)
+    .cubicBezierCurveTo(
+      [lipRadius - inset, topZ - 2.6],
+      [exitRadius + 0.3 - inset, bottomZ + 4.6],
+      [lipRadius - inset, topZ - 7.6],
+    )
+    .vLineTo(topZ)
+    .hLineTo(0)
+    .close()
+    .sketchOnPlane('XZ')
+    .revolve() as Shape3D;
+};
+
+/** Motor cup: a socket the can presses into, with a rounded rim and a rounded foot that carries a lead hole. */
 const motorCup = (): Shape3D => {
   const outer = motor.canRadius + duct.cupWall;
   const seatZ = motor.canTopZ - motor.canLength;
-  return draw([motor.canRadius, duct.cupTopZ])
-    .hLineTo(outer)
-    .vLineTo(duct.cupBottomZ + 2.8)
-    .cubicBezierCurveTo([2.4, duct.cupBottomZ], [outer, duct.cupBottomZ + 1], [3.9, duct.cupBottomZ])
+  return draw([motor.canRadius, duct.cupTopZ - 0.3])
+    .lineTo([motor.canRadius + 0.3, duct.cupTopZ])
+    .hLineTo(outer - 0.55)
+    .cubicBezierCurveTo(
+      [outer, duct.cupTopZ - 0.55],
+      [outer - 0.25, duct.cupTopZ],
+      [outer, duct.cupTopZ - 0.25],
+    )
+    .vLineTo(duct.cupBottomZ + 3.4)
+    .cubicBezierCurveTo(
+      [2.4, duct.cupBottomZ],
+      [outer, duct.cupBottomZ + 1.2],
+      [4.1, duct.cupBottomZ],
+    )
     .hLineTo(1.2)
     .vLineTo(seatZ)
     .hLineTo(motor.canRadius)
@@ -56,13 +121,55 @@ const motorCup = (): Shape3D => {
     .revolve() as Shape3D;
 };
 
-/** One streamlined strut from the cup to the duct wall, along +X. */
-const strut = (): Shape3D => {
-  const from = motor.canRadius + 0.4;
-  const to = duct.innerRadius + 0.4;
-  return (drawEllipse(duct.strutHalfHeight, duct.strutHalfThickness).rotate(90).sketchOnPlane('YZ', from) as Sketch)
-    .extrude(to - from)
-    .translateZ(duct.strutZ);
+/**
+ * One vane section in the YZ plane at `radius` along +X: a symmetric aerofoil with its rounded
+ * leading edge up, facing the propeller, its greatest thickness at 30 % of the chord and a
+ * 0.4 mm trailing edge. Every station has the same five edges, so the loft pairs them directly.
+ */
+const vaneSection = (
+  { radius, topZ, bottomZ, thickness, lean }: (typeof vane.stations)[number],
+  hand: number,
+): Sketch => {
+  const chord = topZ - bottomZ;
+  const half = thickness / 2;
+  const edge = 0.2;
+  const crest = topZ - 0.3 * chord;
+  return draw([edge, bottomZ])
+    .cubicBezierCurveTo(
+      [half, crest],
+      [edge + 0.1, bottomZ + 0.3 * chord],
+      [half, crest - 0.22 * chord],
+    )
+    .cubicBezierCurveTo(
+      [0, topZ],
+      [half, crest + 0.2 * chord],
+      [0.62 * half, topZ],
+    )
+    .cubicBezierCurveTo(
+      [-half, crest],
+      [-0.62 * half, topZ],
+      [-half, crest + 0.2 * chord],
+    )
+    .cubicBezierCurveTo(
+      [-edge, bottomZ],
+      [-half, crest - 0.22 * chord],
+      [-edge - 0.1, bottomZ + 0.3 * chord],
+    )
+    .close()
+    .translate(hand * lean, 0)
+    .sketchOnPlane('YZ', radius) as Sketch;
+};
+
+/**
+ * One stator vane along +X, lofted through its stations: a deep root that runs down the cup like
+ * a gusset, a slender mid-span and a tip that thickens into the duct wall, so both ends blend in
+ * without a fillet pass. `hand` (+1 or -1) is the side the tip leans to.
+ */
+const statorVane = (hand: number): Shape3D => {
+  const [first, ...rest] = vane.stations.map((station) =>
+    vaneSection(station, hand),
+  ) as [Sketch, ...Sketch[]];
+  return first.loftWith(rest, { ruled: false });
 };
 
 /** Where motor `id`'s leads cross the side wall: at the station of its solder pads on the board. */
@@ -83,9 +190,12 @@ const pylonWeb = (sx: number): Shape3D => {
   type Point = [number, number];
   const cx = sx * motorCentre.x;
   const cy = motorCentre.y;
-  const ringRadius = duct.innerRadius + 0.55;
+  const ringRadius = duct.exitInnerRadius + 0.3;
   const wallPoint = (x: number): Point => [x, bodyHalfWidth(x) - pylon.embed];
-  const ringPoint = (x: number): Point => [x, cy - Math.sqrt(ringRadius ** 2 - (x - cx) ** 2)];
+  const ringPoint = (x: number): Point => [
+    x,
+    cy - Math.sqrt(ringRadius ** 2 - (x - cx) ** 2),
+  ];
   const aft = Math.max(cx - pylon.halfSpan, body.tailX + 3);
   const fore = Math.min(cx + pylon.halfSpan, body.noseStartX + 8);
   const inside: Point = [(aft + fore) / 2, body.halfWidth];
@@ -93,11 +203,21 @@ const pylonWeb = (sx: number): Shape3D => {
   const blendThrough = (from: Point, to: Point): Point => {
     const middle: Point = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
     const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    let normal: Point = [-(to[1] - from[1]) / length, (to[0] - from[0]) / length];
-    if (normal[0] * (inside[0] - middle[0]) + normal[1] * (inside[1] - middle[1]) < 0) {
+    let normal: Point = [
+      -(to[1] - from[1]) / length,
+      (to[0] - from[0]) / length,
+    ];
+    if (
+      normal[0] * (inside[0] - middle[0]) +
+        normal[1] * (inside[1] - middle[1]) <
+      0
+    ) {
       normal = [-normal[0], -normal[1]];
     }
-    return [middle[0] + normal[0] * pylon.blend, middle[1] + normal[1] * pylon.blend];
+    return [
+      middle[0] + normal[0] * pylon.blend,
+      middle[1] + normal[1] * pylon.blend,
+    ];
   };
 
   const samples = 8;
@@ -118,18 +238,27 @@ const pylonWeb = (sx: number): Shape3D => {
 };
 
 /**
- * Ring, cup, struts and pylon for rotor `id` at (sx, sy). One strut points at the lead hole,
- * so the motor leads run along it from the cup to the wall.
+ * Ring, cup, vanes and pylon for rotor `id` at (sx, sy), built on the +Y side. One vane points
+ * at the lead hole, so the motor leads run along it from the cup to the wall. The vanes lean
+ * with the propeller's rotation; mirroring the mount to the -Y side reverses both together.
  */
 const rotorMount = (id: number, sx: number, sy: number): Shape3D => {
   const cx = sx * motorCentre.x;
-  const toward = (Math.atan2(-motorCentre.y + body.halfWidth, leadStation(id) - cx) * 180) / Math.PI;
-  const struts = Array.from({ length: duct.strutCount }, (_, index) =>
-    strut().rotate(toward + (360 / duct.strutCount) * index, [0, 0, 0], [0, 0, 1]),
+  const toward =
+    (Math.atan2(-motorCentre.y + body.halfWidth, leadStation(id) - cx) * 180) /
+    Math.PI;
+  const envelope = ductEnvelope();
+  const vanes = Array.from({ length: vane.count }, (_, index) =>
+    statorVane(-sx)
+      .intersect(envelope.clone())
+      .rotate(toward + (360 / vane.count) * index, [0, 0, 0], [0, 0, 1]),
   );
-  // Built on the +Y side and mirrored, so left and right mounts are exact mirror images.
-  const mount = ductRing()
-    .fuseAll([motorCup(), ...struts])
+  // The seam edge of each revolved body is turned to face the middle of the airframe.
+  const seam = (Math.atan2(-motorCentre.y, -cx) * 180) / Math.PI;
+  const inboard = (revolved: Shape3D): Shape3D =>
+    revolved.rotate(seam, [0, 0, 0], [0, 0, 1]);
+  const mount = inboard(ductRing())
+    .fuseAll([inboard(motorCup()), ...vanes])
     .translate([cx, motorCentre.y, 0])
     .fuse(pylonWeb(sx));
   return sy > 0 ? mount : mount.mirror('XZ');
@@ -140,7 +269,11 @@ const standoffBoss = (): Shape3D =>
   draw([0, deck.topZ - 0.2])
     .hLineTo(standoff.radius + 0.9)
     .vLineTo(deck.topZ)
-    .cubicBezierCurveTo([standoff.radius, deck.topZ + 0.9], [standoff.radius + 0.4, deck.topZ], [standoff.radius, deck.topZ + 0.4])
+    .cubicBezierCurveTo(
+      [standoff.radius, deck.topZ + 0.9],
+      [standoff.radius + 0.4, deck.topZ],
+      [standoff.radius, deck.topZ + 0.4],
+    )
     .vLineTo(board.bottomZ)
     .hLineTo(0)
     .close()
@@ -171,19 +304,32 @@ const snapClip = (): Shape3D => {
 /** Lower shell: fuselage tub with deck, standoffs, clips, battery tunnel and the four rotor mounts. */
 export function buildFrame(): Shape3D {
   const cavity = fuselageSolid(body.wall);
-  let tub = fuselageSolid(0).cut(cavity.clone()).cut(above(0));
+
+  // Primary form: the mould line with the four rotor mounts grown out of it, opened along the
+  // sheer line and hollowed. Cutting the cavity last also trims the duct lips flush with the inner wall.
+  let tub = fuselageSolid(0)
+    .fuseAll(motors.map(({ id, sx, sy }) => rotorMount(id, sx, sy)))
+    .cut(aboveSheer())
+    .cut(cavity.clone());
 
   // Deck between the battery tunnel and the electronics bay, trimmed to the inner wall.
-  const deckSlab = cavity
-    .clone()
-    .intersect(makeBox([-span, -span, deck.topZ - deck.thickness], [span, span, deck.topZ]));
+  const deckSlab = cavity.intersect(
+    makeBox(
+      [-span, -span, deck.topZ - deck.thickness],
+      [span, span, deck.topZ],
+    ),
+  );
 
   // Guide rails keep the cell centred; they stop where the belly starts to rise.
   const railY = battery.width / 2 + battery.clearance;
   const rails = [1, -1].map((side) =>
     makeBox(
       [body.tailX + body.wall - 0.2, side * railY, floorZ - 0.2],
-      [tunnel.railNoseX, side * (railY + tunnel.railThickness), floorZ + tunnel.railHeight],
+      [
+        tunnel.railNoseX,
+        side * (railY + tunnel.railThickness),
+        floorZ + tunnel.railHeight,
+      ],
     ),
   );
   const noseStop = makeBox(
@@ -191,29 +337,37 @@ export function buildFrame(): Shape3D {
     [tunnel.railNoseX, railY, floorZ + tunnel.railHeight],
   );
 
-  const bosses = board.holes.map(({ x, y }) => standoffBoss().translate([x, y, 0]));
+  const bosses = board.holes.map(({ x, y }) =>
+    standoffBoss().translate([x, y, 0]),
+  );
   const clips = [snapClip(), snapClip().mirror('XZ')];
 
   tub = tub.fuseAll([deckSlab, ...rails, noseStop, ...bosses, ...clips]);
 
-  // Rotor mounts fuse through the side walls; the cavity is cut back so no ring metal intrudes.
-  tub = tub.fuseAll(motors.map(({ id, sx, sy }) => rotorMount(id, sx, sy)));
-
   const pilots = board.holes.map(({ x, y }) =>
-    makeCylinder(standoff.pilotDiameter / 2, standoff.pilotDepth, [x, y, board.bottomZ - standoff.pilotDepth]),
+    makeCylinder(standoff.pilotDiameter / 2, standoff.pilotDepth, [
+      x,
+      y,
+      board.bottomZ - standoff.pilotDepth,
+    ]),
   );
 
   // Tail: the cell slides in under the deck; the connectors look out above it.
   const tunnelMouth = (
-    drawRoundedRectangle(2 * railY, deck.topZ - deck.thickness - floorZ, 1.2).sketchOnPlane('YZ', body.tailX - 1) as Sketch
+    drawRoundedRectangle(
+      2 * railY,
+      deck.topZ - deck.thickness - floorZ,
+      1.2,
+    ).sketchOnPlane('YZ', body.tailX - 1) as Sketch
   )
     .extrude(body.wall + 2)
     .translateZ((deck.topZ - deck.thickness + floorZ) / 2);
   const connectorWindow = (
-    drawRoundedRectangle(2 * tailWindow.halfWidth, tailWindow.topZ - tailWindow.bottomZ, tailWindow.radius).sketchOnPlane(
-      'YZ',
-      body.tailX - 1,
-    ) as Sketch
+    drawRoundedRectangle(
+      2 * tailWindow.halfWidth,
+      tailWindow.topZ - tailWindow.bottomZ,
+      tailWindow.radius,
+    ).sketchOnPlane('YZ', body.tailX - 1) as Sketch
   )
     .extrude(body.wall + 2)
     .translateZ((tailWindow.topZ + tailWindow.bottomZ) / 2);
@@ -221,10 +375,11 @@ export function buildFrame(): Shape3D {
   // Belly: a finger window to push the cell out, and two slots that free the latch tongue.
   const { fingerWindow, latchWidth, latchLength } = tunnel;
   const window = (
-    drawRoundedRectangle(fingerWindow.length, fingerWindow.width, fingerWindow.width / 2 - 0.01).sketchOnPlane(
-      'XY',
-      -body.depth - 1,
-    ) as Sketch
+    drawRoundedRectangle(
+      fingerWindow.length,
+      fingerWindow.width,
+      fingerWindow.width / 2 - 0.01,
+    ).sketchOnPlane('XY', -body.depth - 1) as Sketch
   )
     .extrude(body.wall + 2)
     .translateX(fingerWindow.x);
@@ -239,13 +394,41 @@ export function buildFrame(): Shape3D {
   const leadHoles = motors.map(({ id, sx, sy }) => {
     const x = leadStation(id);
     const dx = x - sx * motorCentre.x;
-    const ductInner = motorCentre.y - Math.sqrt(duct.innerRadius ** 2 - dx ** 2);
+    const ductInner =
+      motorCentre.y - Math.sqrt(duct.innerRadius ** 2 - dx ** 2);
     const inner = bodyHalfWidth(x) - body.wall - 0.6;
     const outer = ductInner + 0.6;
-    return makeCylinder(leadHole.radius, outer - inner, [x, sy * inner, leadHole.z], [0, sy, 0]);
+    return makeCylinder(
+      leadHole.radius,
+      outer - inner,
+      [x, sy * inner, leadHole.z],
+      [0, sy, 0],
+    );
   });
 
-  tub = tub.cutAll([...pilots, tunnelMouth, connectorWindow, window, ...latchSlots, ...leadHoles]);
+  // Cell windows: a slot through each side wall between the pylons shows the cell and lets it shed heat.
+  const cellWindows = [1, -1].map((side) => {
+    const slot = (
+      drawRoundedRectangle(
+        cellWindow.length,
+        cellWindow.height,
+        cellWindow.height / 2 - 0.01,
+      ).sketchOnPlane('XZ', -(railY + tunnel.railThickness + 0.3)) as Sketch
+    )
+      .extrude(-(body.halfWidth - railY))
+      .translate([cellWindow.x, 0, cellWindow.z]);
+    return side > 0 ? slot : slot.mirror('XZ');
+  });
+
+  tub = tub.cutAll([
+    ...pilots,
+    tunnelMouth,
+    connectorWindow,
+    window,
+    ...latchSlots,
+    ...leadHoles,
+    ...cellWindows,
+  ]);
 
   // Latch barb: stands proud of the tunnel floor just aft of the cell.
   const barbX = battery.tailX;
@@ -259,11 +442,13 @@ export function buildFrame(): Shape3D {
       .lineTo([body.tailX + 0.2, floorZ - body.wall])
       .close()
       .sketchOnPlane('XZ', -(latchWidth / 2 - 0.4)) as Sketch
-  ).extrude(-(latchWidth - 0.8));
+  ).extrude(latchWidth - 0.8);
 
   return tub.fuse(barb);
 }
 
 export default function main() {
-  return [{ shape: buildFrame(), name: 'frame', color: '#eceef1', roughness: 0.55 }];
+  return [
+    { shape: buildFrame(), name: 'frame', color: '#eceef1', roughness: 0.55 },
+  ];
 }

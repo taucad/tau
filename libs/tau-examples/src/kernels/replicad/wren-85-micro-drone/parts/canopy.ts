@@ -1,6 +1,11 @@
-import { drawRoundedRectangle, makeBox, type Shape3D, type Sketch } from 'replicad';
-import { fuselageSolid } from '../lib/fuselage.js';
-import { body, tailWindow } from '../lib/params.js';
+import {
+  drawRoundedRectangle,
+  makeBox,
+  type Shape3D,
+  type Sketch,
+} from 'replicad';
+import { aboveSheer, fuselageSolid } from '../lib/fuselage.js';
+import { body, sheer, tailWindow } from '../lib/params.js';
 
 const span = 200;
 
@@ -9,25 +14,30 @@ const lipDepth = 1.4;
 const lipWall = 0.8;
 
 /**
- * Canopy: the top of the fuselage mould line as a shell, with a lip that registers inside
- * the lower shell, cooling slots over the electronics and a tail notch for the connectors.
+ * Canopy: the mould line above the sheer as a shell, with a lip that registers inside the
+ * lower shell along the level run of the seam, cooling slots over the electronics and a tail
+ * notch for the connectors. Its nose edge is the same swept surface that parts the bow.
  */
 export function buildCanopy(): Shape3D {
   const cavity = fuselageSolid(body.wall);
-  const dome = fuselageSolid(0)
-    .cut(cavity.clone())
-    .cut(makeBox([-span, -span, -span], [span, span, 0]));
+  const dome = fuselageSolid(0).cut(cavity.clone()).intersect(aboveSheer());
 
   // The lip is the cavity's own skin, so it follows the inner wall at every station.
   const lip = cavity
     .cut(fuselageSolid(body.wall + lipWall))
-    .intersect(makeBox([body.tailX + body.wall + 0.6, -span, -lipDepth], [body.noseX - 6, span, 0.4]));
+    .intersect(
+      makeBox(
+        [body.tailX + body.wall + 0.6, -span, -lipDepth],
+        [sheer.riseX - 1, span, 0.4],
+      ),
+    );
 
   const tailNotch = (
-    drawRoundedRectangle(2 * tailWindow.halfWidth, tailWindow.topZ - tailWindow.bottomZ, tailWindow.radius).sketchOnPlane(
-      'YZ',
-      body.tailX - 1,
-    ) as Sketch
+    drawRoundedRectangle(
+      2 * tailWindow.halfWidth,
+      tailWindow.topZ - tailWindow.bottomZ,
+      tailWindow.radius,
+    ).sketchOnPlane('YZ', body.tailX - 1) as Sketch
   )
     .extrude(body.wall + 4)
     .translateZ((tailWindow.topZ + tailWindow.bottomZ) / 2);
@@ -46,5 +56,7 @@ export function buildCanopy(): Shape3D {
 }
 
 export default function main() {
-  return [{ shape: buildCanopy(), name: 'canopy', color: '#20242b', roughness: 0.35 }];
+  return [
+    { shape: buildCanopy(), name: 'canopy', color: '#20242b', roughness: 0.35 },
+  ];
 }

@@ -1,34 +1,68 @@
 import { draw, type Shape3D, type Sketch } from 'replicad';
-import { body, bodyCrown, bodyDepth, bodyHalfWidth } from './params.js';
+import { body, bodyCrown, bodyDepth, bodyHalfWidth, sheer } from './params.js';
+
+const span = 200;
 
 /**
- * One fuselage cross-section in the YZ plane, drawn from the right end of the seam:
- * a flat-sided belly with two radiused corners, closed by a two-span Bezier canopy
- * arch. The arch leaves the seam vertically, so the lower shell and the canopy meet
- * tangent to each other. Every section has the same seven edges, which lets the
- * loft pair them station to station without twisting.
+ * Largest share of a section's half-width and depth its bilge may take. Toward the nose the
+ * sections shrink below the full bilge and this ratio takes over; kept under one half, it leaves
+ * a keel flat and a wall flat in every section, which the loft to the nose point needs.
+ */
+const limit = 0.46;
+
+/** Control-arm fraction that makes a cubic Bezier a quarter-ellipse. */
+const quarter = 0.5523;
+
+/**
+ * One fuselage cross-section in the YZ plane, drawn from the right end of the seam: a wall
+ * that drops vertically past the board, turns through a tall quarter-ellipse bilge into a flat
+ * keel, and is closed by a two-span Bezier canopy arch. The arch leaves the seam vertically,
+ * so the lower shell and the canopy meet tangent to each other. Every section has the same
+ * seven edges, which lets the loft pair them station to station without twisting.
  */
 const section = (x: number, inset: number): Sketch => {
   const halfWidth = bodyHalfWidth(x) - inset;
   const crown = bodyCrown(x) - inset;
   const depth = bodyDepth(x) - inset;
-  const radius = Math.min(body.bellyRadius - inset, 0.46 * halfWidth, 0.46 * depth);
+  const run = Math.min(body.bilgeRun - inset, limit * halfWidth);
+  const rise = Math.min(body.bilgeRise - inset, limit * depth);
+  const turn = -(depth - rise);
   const handle = body.canopyFullness;
   return draw([halfWidth, 0])
-    .vLineTo(-(depth - radius))
-    .tangentArcTo([halfWidth - radius, -depth])
-    .hLineTo(-(halfWidth - radius))
-    .tangentArcTo([-halfWidth, -(depth - radius)])
+    .vLineTo(turn)
+    .cubicBezierCurveTo(
+      [halfWidth - run, -depth],
+      [halfWidth, turn - quarter * rise],
+      [halfWidth - run + quarter * run, -depth],
+    )
+    .hLineTo(-(halfWidth - run))
+    .cubicBezierCurveTo(
+      [-halfWidth, turn],
+      [-(halfWidth - run + quarter * run), -depth],
+      [-halfWidth, turn - quarter * rise],
+    )
     .vLineTo(0)
-    .cubicBezierCurveTo([0, crown], [-halfWidth, handle * crown], [-handle * halfWidth, crown])
-    .cubicBezierCurveTo([halfWidth, 0], [handle * halfWidth, crown], [halfWidth, handle * crown])
+    .cubicBezierCurveTo(
+      [0, crown],
+      [-halfWidth, handle * crown],
+      [-handle * halfWidth, crown],
+    )
+    .cubicBezierCurveTo(
+      [halfWidth, 0],
+      [handle * halfWidth, crown],
+      [halfWidth, handle * crown],
+    )
     .close()
     .sketchOnPlane('YZ', x) as Sketch;
 };
 
 /** Stations from `from` to `to`, packed toward the nose where the form closes. */
 const stations = (from: number, to: number, count: number): number[] =>
-  Array.from({ length: count }, (_, index) => from + (to - from) * Math.sin((Math.PI / 2) * (index / (count - 1))));
+  Array.from(
+    { length: count },
+    (_, index) =>
+      from + (to - from) * Math.sin((Math.PI / 2) * (index / (count - 1))),
+  );
 
 /**
  * The fuselage mould line lofted through its sections and closed to a point at the nose.
@@ -38,6 +72,36 @@ const stations = (from: number, to: number, count: number): number[] =>
 export const fuselageSolid = (inset = 0): Shape3D => {
   const tail = body.tailX + inset;
   const last = body.noseX - (inset === 0 ? 1.2 : 4);
-  const [first, ...rest] = stations(tail, last, 10).map((x) => section(x, inset)) as [Sketch, ...Sketch[]];
-  return first.loftWith(rest, inset === 0 ? { ruled: false, endPoint: [body.noseX, 0, 0] } : { ruled: false });
+  const [first, ...rest] = stations(tail, last, 10).map((x) =>
+    section(x, inset),
+  ) as [Sketch, ...Sketch[]];
+  return first.loftWith(
+    rest,
+    inset === 0
+      ? { ruled: false, endPoint: [body.noseX, 0, 0] }
+      : { ruled: false },
+  );
+};
+
+/**
+ * Everything above the sheer line, lowered by `drop`: the tool that parts the mould line into
+ * the lower shell (cut) and the canopy (intersect). One Bezier carries the seam from level to
+ * its sweep over the bow, so the parting faces of the two shells are the same surface.
+ */
+export const aboveSheer = (drop = 0): Shape3D => {
+  const { riseX, endX, endZ } = sheer;
+  return (
+    draw([-span, -drop])
+      .hLineTo(riseX)
+      .cubicBezierCurveTo(
+        [endX, endZ - drop],
+        [riseX + 9.5, -drop],
+        [endX - 3.2, endZ - drop - 6.4],
+      )
+      .hLineTo(span)
+      .vLineTo(span)
+      .hLineTo(-span)
+      .close()
+      .sketchOnPlane('XZ', -span) as Sketch
+  ).extrude(2 * span);
 };

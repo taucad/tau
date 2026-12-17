@@ -24,19 +24,39 @@ type Occurrence = {
  * +Z up, Z = 0 at the shell seam) or placed into it here from the shared motor table.
  * The board is the mechanical blank; `board.tsx` is the same board as a circuit.
  */
-export default function main(p: Partial<typeof defaultParams> = defaultParams): Occurrence[] {
+export default function main(
+  p: Partial<typeof defaultParams> = defaultParams,
+): Occurrence[] {
   const { canopy } = { ...defaultParams, ...p };
   const boardTopZ = board.bottomZ + board.thickness;
-  const occurrences: Occurrence[] = [{ shape: buildFrame(), name: 'frame', color: '#eceef1', roughness: 0.55 }];
+  const occurrences: Occurrence[] = [
+    { shape: buildFrame(), name: 'frame', color: '#eceef1', roughness: 0.55 },
+  ];
 
   if (canopy) {
-    occurrences.push({ shape: buildCanopy(), name: 'canopy', color: '#20242b', roughness: 0.35 });
+    occurrences.push({
+      shape: buildCanopy(),
+      name: 'canopy',
+      color: '#20242b',
+      roughness: 0.35,
+    });
   }
 
   const blank = buildBoardBlank();
   occurrences.push(
-    { shape: blank.laminate, name: 'board/laminate', color: '#14261c', roughness: 0.5 },
-    { shape: blank.usb, name: 'board/usb-c-envelope', color: '#b9bcc2', metalness: 0.9, roughness: 0.35 },
+    {
+      shape: blank.laminate,
+      name: 'board/laminate',
+      color: '#14261c',
+      roughness: 0.5,
+    },
+    {
+      shape: blank.usb,
+      name: 'board/usb-c-envelope',
+      color: '#b9bcc2',
+      metalness: 0.9,
+      roughness: 0.35,
+    },
     {
       shape: blank.batteryConnector,
       name: 'board/battery-connector-envelope',
@@ -58,15 +78,44 @@ export default function main(p: Partial<typeof defaultParams> = defaultParams): 
 
   const cell = buildBattery();
   occurrences.push(
-    { shape: cell.cell, name: 'battery/cell', color: '#3a3f47', roughness: 0.5 },
-    { shape: cell.tabCover, name: 'battery/tab-cover', color: '#f2b705', roughness: 0.6 },
-    { shape: cell.positiveLead, name: 'battery/lead-positive', color: '#d8232a', roughness: 0.7 },
-    { shape: cell.negativeLead, name: 'battery/lead-negative', color: '#17191c', roughness: 0.7 },
-    { shape: cell.plug, name: 'battery/plug', color: '#f4f1e8', roughness: 0.6 },
+    {
+      shape: cell.cell,
+      name: 'battery/cell',
+      color: '#f2b705',
+      metalness: 0.3,
+      roughness: 0.45,
+    },
+    {
+      shape: cell.tabCover,
+      name: 'battery/tab-cover',
+      color: '#22262c',
+      roughness: 0.6,
+    },
+    {
+      shape: cell.positiveLead,
+      name: 'battery/lead-positive',
+      color: '#d8232a',
+      roughness: 0.7,
+    },
+    {
+      shape: cell.negativeLead,
+      name: 'battery/lead-negative',
+      color: '#17191c',
+      roughness: 0.7,
+    },
+    {
+      shape: cell.plug,
+      name: 'battery/plug',
+      color: '#f4f1e8',
+      roughness: 0.6,
+    },
   );
 
   const motorParts = buildMotor();
-  const propellers = { CW: buildPropeller({ rotation: 'CW' }), CCW: buildPropeller({ rotation: 'CCW' }) };
+  const propellers = {
+    CW: buildPropeller({ rotation: 'CW' }),
+    CCW: buildPropeller({ rotation: 'CCW' }),
+  };
   for (const { id, sx, sy, rotation } of motors) {
     const x = sx * motorCentre.x;
     const y = sy * motorCentre.y;

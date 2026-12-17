@@ -42,21 +42,47 @@ export const motor = {
   shaftTipZ: -3.2,
 } as const;
 
-/** Duct ring around each propeller, fused to the lower shell, with the motor cup hung on three struts. */
+/**
+ * Duct around each propeller, fused to the lower shell. Its wall is an aerofoil section revolved
+ * about the motor axis: a bellmouth lip, a short parallel throat at the propeller plane and a
+ * diffuser that opens to a thin trailing edge.
+ */
 export const duct = {
+  /** Throat radius at the propeller plane: 0.8 mm of tip clearance. */
   innerRadius: 20.8,
-  /** Outer radius at the bellmouth lip and at the trailing edge. */
-  lipRadius: 22.4,
-  exitRadius: 21.6,
+  /** Inner radius at the exit, a 3.5 degree half-angle diffuser. */
+  exitInnerRadius: 21.3,
+  /** Largest outer radius, at the back of the lip. */
+  lipRadius: 23.5,
+  /** Radius of the lip's crest, where the inlet turns over. */
+  crestRadius: 22.2,
+  /** Outer radius at the trailing edge, which is 0.6 mm thick. */
+  exitRadius: 21.9,
   topZ: -0.4,
-  bottomZ: -14.4,
-  strutCount: 3,
-  strutZ: -12.5,
-  strutHalfHeight: 1.7,
-  strutHalfThickness: 0.85,
+  bottomZ: -15,
+  /** The parallel throat spans the blade tips. */
+  throatTopZ: -4,
+  throatBottomZ: -6.6,
   cupWall: 1.05,
   cupTopZ: -10.4,
   cupBottomZ: -30.4,
+} as const;
+
+/**
+ * Stator vanes that hang the motor cup in the duct: three aerofoil sections lofted from a deep
+ * root on the cup to the duct wall. Each row is one loft station: radius from the motor axis,
+ * leading edge (top) and trailing edge (bottom) heights, thickness, and the tangential lean that
+ * sweeps the vane back so a blade never passes the whole of its span at once.
+ */
+export const vane = {
+  count: 3,
+  stations: [
+    { radius: 4.5, topZ: -10.8, bottomZ: -18.4, thickness: 2.5, lean: 0 },
+    { radius: 7.2, topZ: -11, bottomZ: -15.4, thickness: 1.5, lean: 0.2 },
+    { radius: 13, topZ: -11.1, bottomZ: -14.5, thickness: 1.3, lean: 1.1 },
+    { radius: 18.6, topZ: -10.8, bottomZ: -14.5, thickness: 1.5, lean: 2.5 },
+    { radius: 21.7, topZ: -10.1, bottomZ: -14.7, thickness: 2.4, lean: 3.5 },
+  ],
 } as const;
 
 /** Fuselage mould line. */
@@ -80,11 +106,22 @@ export const body = {
   /** Canopy height above the seam at the tail. */
   tailCrown: 5.2,
   wall: 1.2,
-  /** Radius of the two belly corners of the cross-section. */
-  bellyRadius: 4.5,
+  /** The two bilges of the cross-section are quarter-ellipses: `bilgeRun` wide and `bilgeRise` tall. */
+  bilgeRun: 5.2,
+  bilgeRise: 8,
   /** Bezier handle length of the canopy arch, as a fraction of its half-width and height: 0.552 is an ellipse. */
   canopyFullness: 0.66,
 } as const;
+
+/**
+ * Sheer line: the seam between the lower shell and the canopy. It is level from the tail to
+ * `riseX`, then sweeps up over the nose, so the lower shell carries the whole bow and the canopy
+ * lifts off behind it. The board's nose stops short of the closed part of the bow and drops straight in.
+ */
+export const sheer = { riseX: 23, endX: 40, endZ: 9.6 } as const;
+
+/** Window through each side wall beside the cell, between the front and rear pylons. */
+export const cellWindow = { x: 0, length: 19, height: 4.2, z: -12.7 } as const;
 
 /** Electronics deck: battery tunnel below, board above. */
 export const deck = { topZ: -8, thickness: 1 } as const;
@@ -145,19 +182,41 @@ export const leadHole = { radius: 1.1, z: -6.5 } as const;
  * motor axis; each end meets the ring `setback` short of that and blends in with an arc of
  * sagitta `blend`. `embed` is how far the web sinks into the wall so the fuse is never tangent.
  */
-export const pylon = { halfSpan: 12.5, setback: 2.4, blend: 0.7, embed: 0.45, topZ: -1.6, bottomZ: -13.2 } as const;
+export const pylon = {
+  halfSpan: 12.5,
+  setback: 2.4,
+  blend: 0.7,
+  embed: 0.45,
+  topZ: -1.6,
+  bottomZ: -13.2,
+} as const;
 
 /**
  * Standoff boss under each board hole. An M2 thread-forming screw cuts its own thread in the
  * pilot, which is blind so a screw can never reach the cell in the tunnel below.
  */
-export const standoff = { radius: 2.1, pilotDiameter: 1.6, pilotDepth: 3.5 } as const;
+export const standoff = {
+  radius: 2.1,
+  pilotDiameter: 1.6,
+  pilotDepth: 3.5,
+} as const;
 
 /** M2 x 4 pan-head thread-forming screw. */
-export const screw = { diameter: 2, length: 4, headRadius: 1.9, headHeight: 1.3 } as const;
+export const screw = {
+  diameter: 2,
+  length: 4,
+  headRadius: 1.9,
+  headHeight: 1.3,
+} as const;
 
 /** Snap clip that latches over the board at each edge notch. */
-export const clip = { width: 4.4, thickness: 0.8, gap: 0.15, hook: 0.6, rise: 1.3 } as const;
+export const clip = {
+  width: 4.4,
+  thickness: 0.8,
+  gap: 0.15,
+  hook: 0.6,
+  rise: 1.3,
+} as const;
 
 /** Guide rails on the tunnel floor, and the tail latch that keeps the cell in. */
 export const tunnel = {
@@ -171,7 +230,12 @@ export const tunnel = {
 } as const;
 
 /** Opening in the tail above the deck for the USB-C and battery connectors. */
-export const tailWindow = { halfWidth: 9.6, bottomZ: -4.4, topZ: 1.6, radius: 1 } as const;
+export const tailWindow = {
+  halfWidth: 9.6,
+  bottomZ: -4.4,
+  topZ: 1.6,
+  radius: 1,
+} as const;
 
 const smoothstep = (u: number): number => {
   const t = Math.min(1, Math.max(0, u));
@@ -181,10 +245,15 @@ const smoothstep = (u: number): number => {
 /** Outer half-width of the fuselage planform at station x. */
 export const bodyHalfWidth = (x: number): number => {
   if (x >= body.noseStartX) {
-    const u = Math.min(1, (x - body.noseStartX) / (body.noseX - body.noseStartX));
+    const u = Math.min(
+      1,
+      (x - body.noseStartX) / (body.noseX - body.noseStartX),
+    );
     return body.halfWidth * Math.sqrt(Math.max(0, 1 - u * u));
   }
-  const taper = smoothstep((body.tailBlendX - x) / (body.tailBlendX - body.tailX));
+  const taper = smoothstep(
+    (body.tailBlendX - x) / (body.tailBlendX - body.tailX),
+  );
   return body.halfWidth - (body.halfWidth - body.tailHalfWidth) * taper;
 };
 
@@ -203,7 +272,10 @@ export const bodyDepth = (x: number): number => {
   if (x <= body.bellyNoseStartX) {
     return body.depth;
   }
-  const u = Math.min(1, (x - body.bellyNoseStartX) / (body.noseX - body.bellyNoseStartX));
+  const u = Math.min(
+    1,
+    (x - body.bellyNoseStartX) / (body.noseX - body.bellyNoseStartX),
+  );
   return body.depth * Math.sqrt(Math.max(0, 1 - u * u));
 };
 
@@ -213,8 +285,12 @@ export const boardHalfWidth = (x: number): number => {
   if (x <= board.noseStartX) {
     return wall;
   }
-  const straight = bodyHalfWidth(board.noseStartX) - body.wall - board.edgeClearance;
-  const u = Math.min(1, (x - board.noseStartX) / (board.noseX - board.noseStartX));
+  const straight =
+    bodyHalfWidth(board.noseStartX) - body.wall - board.edgeClearance;
+  const u = Math.min(
+    1,
+    (x - board.noseStartX) / (board.noseX - board.noseStartX),
+  );
   return Math.min(wall, straight * Math.sqrt(Math.max(0, 1 - u * u)));
 };
 
@@ -222,7 +298,10 @@ export const boardHalfWidth = (x: number): number => {
  * Board outline as a closed polygon, counter-clockwise from the tail-right corner.
  * The tscircuit `<board outline>` and the Replicad board blank both use these points.
  */
-export const boardOutline = (noseSegments = 28, tailSegments = 6): Array<{ x: number; y: number }> => {
+export const boardOutline = (
+  noseSegments = 28,
+  tailSegments = 6,
+): Array<{ x: number; y: number }> => {
   const { tailX, noseX, noseStartX, clipNotch } = board;
   const round = (value: number): number => Math.round(value * 1000) / 1000;
   const right: Array<{ x: number; y: number }> = [];
@@ -246,5 +325,8 @@ export const boardOutline = (noseSegments = 28, tailSegments = 6): Array<{ x: nu
     right.push({ x, y: -boardHalfWidth(x) });
   }
   const left = right.map(({ x, y }) => ({ x, y: -y })).reverse();
-  return [...right, { x: noseX, y: 0 }, ...left].map(({ x, y }) => ({ x: round(x), y: round(y) }));
+  return [...right, { x: noseX, y: 0 }, ...left].map(({ x, y }) => ({
+    x: round(x),
+    y: round(y),
+  }));
 };

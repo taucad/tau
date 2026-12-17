@@ -1,4 +1,11 @@
-import { drawRoundedRectangle, makeBox, Sketcher, sketchCircle, type Shape3D, type Sketch } from 'replicad';
+import {
+  drawRoundedRectangle,
+  makeBox,
+  Sketcher,
+  sketchCircle,
+  type Shape3D,
+  type Sketch,
+} from 'replicad';
 import { battery, board, body } from '../lib/params.js';
 
 const floorZ = -(body.depth - body.wall);
@@ -11,7 +18,12 @@ export const batteryPlacement = {
 } as const;
 
 /** PH 2.0 plug seated in the board's battery connector, and the two lead stations. */
-const plug = { length: 6.2, width: 5.6, height: 4.4, rearX: body.tailX - 2.4 } as const;
+const plug = {
+  length: 6.2,
+  width: 5.6,
+  height: 4.4,
+  rearX: body.tailX - 2.4,
+} as const;
 const plugZ = boardTopZ + 0.5 + plug.height / 2;
 const leadOffset = 1;
 
@@ -27,7 +39,9 @@ const lead = (y: number): Shape3D => {
     .tangentArcTo([battery.tailX - 1.2, plugZ])
     .lineTo([endX, plugZ])
     .done();
-  return path.sweepSketch((plane, origin) => sketchCircle(0.55, { plane, origin }));
+  return path.sweepSketch((plane, origin) =>
+    sketchCircle(0.55, { plane, origin }),
+  );
 };
 
 /**
@@ -43,12 +57,21 @@ export function buildBattery(): {
 } {
   const tabLength = 3.2;
   const section = (width: number, height: number, radius: number): Sketch =>
-    drawRoundedRectangle(width, height, radius).sketchOnPlane('YZ', battery.tailX + tabLength) as Sketch;
+    drawRoundedRectangle(width, height, radius).sketchOnPlane(
+      'YZ',
+      battery.tailX + tabLength,
+    ) as Sketch;
   const cell = section(battery.width, battery.height, 1.7)
     .extrude(battery.length - tabLength)
     .fillet(0.9, (edge) => edge.inPlane('YZ', battery.tailX + battery.length))
     .translateZ(batteryPlacement.z);
-  const tabCover = (drawRoundedRectangle(battery.width - 0.6, battery.height - 0.8, 1.3).sketchOnPlane('YZ', battery.tailX) as Sketch)
+  const tabCover = (
+    drawRoundedRectangle(
+      battery.width - 0.6,
+      battery.height - 0.8,
+      1.3,
+    ).sketchOnPlane('YZ', battery.tailX) as Sketch
+  )
     .extrude(tabLength)
     .translateZ(batteryPlacement.z);
   const plugY = board.batteryConnector.y;
@@ -66,12 +89,39 @@ export function buildBattery(): {
 }
 
 export default function main() {
-  const { cell, tabCover, positiveLead, negativeLead, plug: plugBody } = buildBattery();
+  const {
+    cell,
+    tabCover,
+    positiveLead,
+    negativeLead,
+    plug: plugBody,
+  } = buildBattery();
   return [
-    { shape: cell, name: 'battery/cell', color: '#3a3f47', roughness: 0.5 },
-    { shape: tabCover, name: 'battery/tab-cover', color: '#f2b705', roughness: 0.6 },
-    { shape: positiveLead, name: 'battery/lead-positive', color: '#d8232a', roughness: 0.7 },
-    { shape: negativeLead, name: 'battery/lead-negative', color: '#17191c', roughness: 0.7 },
+    {
+      shape: cell,
+      name: 'battery/cell',
+      color: '#f2b705',
+      metalness: 0.3,
+      roughness: 0.45,
+    },
+    {
+      shape: tabCover,
+      name: 'battery/tab-cover',
+      color: '#22262c',
+      roughness: 0.6,
+    },
+    {
+      shape: positiveLead,
+      name: 'battery/lead-positive',
+      color: '#d8232a',
+      roughness: 0.7,
+    },
+    {
+      shape: negativeLead,
+      name: 'battery/lead-negative',
+      color: '#17191c',
+      roughness: 0.7,
+    },
     { shape: plugBody, name: 'battery/plug', color: '#f4f1e8', roughness: 0.6 },
   ];
 }

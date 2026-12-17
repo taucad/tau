@@ -3,38 +3,46 @@ import { propeller } from '../lib/params.js';
 
 export const defaultParams = { rotation: 'CW' };
 
+/** Blade root radius, inside the hub, and the tip radius. */
+const rootRadius = 1.8;
+const tipRadius = propeller.radius;
+
 /**
- * Blade stations from the hub to the tip: radius, chord, thickness as a fraction of chord,
- * and sweep toward the trailing edge. Pitch angle comes from the geometric pitch, so every
- * station advances the same distance per revolution.
+ * Blade stations, evenly spaced in span so the loft's B-spline has no crowded knots to
+ * overshoot between. Each row is a span fraction from root (0) to tip (1); chord, thickness
+ * and sweep are smooth functions of it below, so neighbouring sections differ only a little.
  */
-const stations: ReadonlyArray<
-  readonly [radius: number, chord: number, thickness: number, sweep: number]
-> = [
-  [1.8, 4.4, 0.16, 0],
-  [4.8, 6.3, 0.13, 0],
-  [8, 7.6, 0.11, 0.1],
-  [12, 7.4, 0.1, 0.4],
-  [16, 6, 0.09, 0.9],
-  [18.4, 4.3, 0.09, 1.45],
-  [19.5, 2.5, 0.1, 1.85],
-  [19.9, 1.2, 0.14, 2.1],
-  [20, 0.5, 0.2, 2.2],
-];
+const spans = [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.82, 0.92, 0.985];
 
-/** Largest pitch angle, at the root, where the helix would otherwise stand the blade on edge. */
-const maxPitch = 40;
+/** The last span fraction, which sits on the tip radius. */
+const tipSpan = 0.985;
 
+/**
+ * Planform: a quadratic chord peaking near 45 % span, multiplied by an elliptic tip factor
+ * that rounds the tip without closing the loft to a point.
+ */
+const chordAt = (u: number): number =>
+  (4.4 + 14 * u - 14.5 * u * u) * Math.sqrt(1 - u ** 8);
+
+/** Thickness as a fraction of chord: thick at the root for stiffness, thin outboard. */
+const thicknessAt = (u: number): number => 0.14 - 0.05 * u;
+
+/** Sweep of the section toward the trailing edge, growing smoothly to the tip. */
+const sweepAt = (u: number): number => 2 * u * u;
+
+/**
+ * Pitch angle for a constant geometric pitch, with the radius softened near the axis so the
+ * root twist rises smoothly instead of standing the blade on edge or meeting a clamp.
+ */
 const pitchAngle = (radius: number): number =>
-  Math.min(
-    maxPitch,
-    (Math.atan(propeller.pitch / (2 * Math.PI * radius)) * 180) / Math.PI,
-  );
+  (Math.atan(propeller.pitch / (2 * Math.PI * Math.hypot(radius, 3))) * 180) /
+  Math.PI;
 
 /**
  * Cambered blade section drawn with two Bezier spans, nose at the origin and chord along +X.
  * The nose handles are vertical, which rounds the leading edge; the spans meet again at a
- * fine trailing edge.
+ * fine trailing edge. Thickness scales the whole section uniformly, so every station is the
+ * same shape and the loft between them stays fair.
  */
 const aerofoil = (chord: number, thickness: number) => {
   const scale = thickness / 0.1;
@@ -42,11 +50,11 @@ const aerofoil = (chord: number, thickness: number) => {
     .cubicBezierCurveTo(
       [chord, 0],
       [0, 0.085 * chord * scale],
-      [0.45 * chord, (0.06 + 0.075 * scale) * chord],
+      [0.45 * chord, 0.135 * chord * scale],
     )
     .cubicBezierCurveTo(
       [0, 0],
-      [0.5 * chord, (0.06 - 0.03 * scale) * chord],
+      [0.5 * chord, 0.03 * chord * scale],
       [0, -0.045 * chord * scale],
     )
     .close();
@@ -57,15 +65,16 @@ const aerofoil = (chord: number, thickness: number) => {
  * is the high edge. Each section is pitched about its 35 % chord point.
  */
 const blade = (): Shape3D => {
-  const sections = stations.map(
-    ([radius, chord, thickness, sweep]) =>
-      aerofoil(chord, thickness)
-        .translate([-0.35 * chord + sweep, 0])
-        .rotate(-pitchAngle(radius))
-        .sketchOnPlane('YZ', radius) as Sketch,
-  );
+  const sections = spans.map((u) => {
+    const radius = rootRadius + ((tipRadius - rootRadius) * u) / tipSpan;
+    const chord = chordAt(u);
+    return aerofoil(chord, thicknessAt(u))
+      .translate([-0.35 * chord + sweepAt(u), 0])
+      .rotate(-pitchAngle(radius))
+      .sketchOnPlane('YZ', radius) as Sketch;
+  });
   // No loft end point: closing a twisted loft to a point re-pairs the section vertices and
-  // spirals the surface. The last station is a 0.5 mm chord, which reads as a rounded tip.
+  // spirals the surface. The last station is a short chord, which reads as a rounded tip.
   const [root, ...outer] = sections as [Sketch, ...Sketch[]];
   return root.loftWith(outer, { ruled: false });
 };

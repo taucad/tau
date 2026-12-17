@@ -193,7 +193,11 @@ export const shaderSites = [
     // The module text is the project's content; the generated glue and the node graph around it are this site.
     id: 'field-presenter',
     helpers: ['packages/viewer/src/graphics/three/materials/field-trace.ts'],
-    modules: ['packages/viewer/src/graphics/three/materials/field-presenter.node.ts'],
+    // The trace pass and the retained G-buffer the scene resolve reads (field render performance blueprint, FP-1).
+    modules: [
+      'packages/viewer/src/graphics/three/materials/field-presenter.node.ts',
+      'packages/viewer/src/graphics/three/materials/field-frame.ts',
+    ],
     authoring: ['tsl', 'field-module'],
     backends: ['webgpu'],
     risks: ['camera', 'depth', 'custom-position', 'lifecycle', 'upstream-drift'],
@@ -271,6 +275,8 @@ export const shaderEvidence = {
     ],
     'generated-source': [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should call tau_trace once and the field from two call sites, with hits assigned at function scope',
+      // The scene resolve reads the G-buffer: its fragment holds no module code.
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should trace the field in its own fragment pass, and resolve the scene from the G-buffer with no module code',
       'packages/viewer/src/graphics/three/materials/field-trace.test.ts::should thread textures, the clock and the slots through every field call',
       'packages/viewer/src/graphics/three/materials/field-trace.test.ts::should take a ray that runs out of steps as unresolved surface, searched through the march call, never a miss',
     ],
@@ -292,6 +298,9 @@ export const shaderEvidence = {
     ],
     lifecycle: [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should adopt an equal module hash and write new values without a shader module or pipeline',
+      // One trace per trace key (P-1), and nothing created by a slot write (P-6).
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should trace once per camera or slot change and not for 100 frames that change nothing it reads',
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should create no module, pipeline, texture or target across 600 slot writes (P-6)',
       // The governor's lower step cap is not the picture at rest.
       'packages/viewer/src/machines/field-rest.machine.test.ts::should ask for one frame at the full cap once lowered frames stop, and none while they come',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw a textured, clocked module and share each texture until its last user goes',

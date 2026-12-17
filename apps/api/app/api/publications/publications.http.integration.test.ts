@@ -17,7 +17,7 @@ import { FastifyAdapter } from '@nestjs/platform-fastify';
 import cookie from '@fastify/cookie';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import { idPrefix, publicationApiCode } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { generateHttpRequestId } from '@taucad/api-core/http-request-id';
 import { ProjectShareController, SharesController } from '@taucad/api-projects/publications/project-share.controller';
 import { PublicationsController } from '@taucad/api-projects/publications/publications.controller';
 import { PublicationsService } from '@taucad/api-projects/publications/publications.service';
@@ -156,7 +156,7 @@ describe('Publications HTTP integration', () => {
 
     app = moduleRef.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter({
-        genReqId: () => generatePrefixedId(idPrefix.request),
+        genReqId: generateHttpRequestId,
       }),
     );
 

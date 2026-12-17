@@ -206,6 +206,7 @@ export default defineConfig({
     'pcb-view': 'src/engine/pcb-view.ts',
     'silkscreen-checks': 'src/engine/silkscreen-checks.ts',
     'mask-optics': 'src/engine/mask-optics.ts',
+    fabrication: 'src/engine/fabrication.ts',
   },
   outDir: 'dist/engine',
   format: 'esm',

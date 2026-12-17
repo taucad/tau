@@ -220,7 +220,8 @@ const renderSvgView = async (session: TestSession, id: 'schematic' | 'pcb'): Pro
   return output.content;
 };
 
-type ExportFormat = 'glb' | 'csv' | 'txt' | 'json';
+// `bom` by ID: a board's pick-and-place export also writes CSV.
+type ExportFormat = 'glb' | 'bom' | 'txt' | 'json';
 
 const exportBytes = async (
   session: TestSession,
@@ -1820,7 +1821,7 @@ describe('TscircuitKernel', () => {
   });
 
   describe('exportGeometry', () => {
-    it('should list exactly the glb, csv, txt and json export routes for the kernel', async () => {
+    it('should list exactly the glb, csv, txt, json and zip export routes for the kernel', async () => {
       const client = createClient({ 'main.tsx': fixtureBoard });
       // Kernel routes join the manifest once the kernel module has loaded.
       expectGlb(await render(client, 'main.tsx'));
@@ -1829,13 +1830,14 @@ describe('TscircuitKernel', () => {
       const routes = client.client.capabilities?.routes ?? [];
       expect(routes.every((route) => route.transcoderId === undefined)).toBe(true);
       const formats = routes.map((route) => route.targetFormat).sort((left, right) => left.localeCompare(right));
-      expect(formats).toEqual(['csv', 'glb', 'json', 'txt']);
+      // One `csv` route serves both the bill of materials and the pick-and-place file, each selected by export ID.
+      expect(formats).toEqual(['csv', 'glb', 'json', 'txt', 'zip']);
     });
 
     it('should export a bill of materials CSV with one row per fixture part', async () => {
       const client = createClient({ 'main.tsx': fixtureBoard });
 
-      const { name, text } = await exportText(client, 'csv');
+      const { name, text } = await exportText(client, 'bom');
 
       expect(name).toBe('bom.csv');
       // Every fixture cell is quoted and comma-free, so a split per line reads the RFC-4180 rows.

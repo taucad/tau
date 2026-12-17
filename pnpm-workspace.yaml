@@ -150,6 +150,9 @@ catalog:
   earcut: 3.2.4
   circuit-json-to-gltf: 0.0.169
   circuit-json-to-bom-csv: 0.0.28
+  # Fabrication exports (Gerber and Excellon drill; pick-and-place CSV), bundled into the lazy engine.
+  circuit-json-to-gerber: 0.0.132
+  circuit-json-to-pnp-csv: 0.0.23
   circuit-json-to-readable-netlist: 0.0.17
   circuit-json-to-spice: 0.0.52
   circuit-to-svg: 0.0.463
@@ -569,6 +572,8 @@ overrides:
   '@types/node': 'catalog:'
   '@types/react-dom@>=19.0.0 <20.0.0': 19.2.3
   '@types/react@>=19.0.0 <20.0.0': 19.2.17
+  # One stroke font: circuit-json-to-gerber's ^0.0.25 alphabet has the same glyphs as Tau's 0.0.26 (only the TTF differs).
+  circuit-json-to-gerber>@tscircuit/alphabet: 'catalog:'
   fastify: 'catalog:'
   graphics-debug@0.0.100>react-router-dom: '-'
   graphics-debug@0.0.99>react-router-dom: '-'

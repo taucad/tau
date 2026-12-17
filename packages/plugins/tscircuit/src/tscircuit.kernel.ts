@@ -4,7 +4,8 @@
  * Bundles a TSX board with the runtime bundler, evaluates it once through
  * `@tscircuit/core` to settled circuit JSON (the native handle), and meshes that
  * JSON by view: a GLB board, a schematic SVG or a
- * PCB SVG. Exports (`glb`, `csv` BOM, `txt` netlist, `json`) derive from the same
+ * PCB SVG. Exports (`glb`, `csv` BOM, `txt` netlist, `json`; for a board also a Gerber and drill `zip` and a
+ * pick-and-place `csv`) derive from the same
  * handle without re-evaluating (charter D8). Evaluation and conversion read only local inputs: no parts
  * engine, local autorouter, and `fetch` is trapped during evaluation and GLB
  * conversion so every URL becomes a warning issue instead of a request
@@ -183,12 +184,14 @@ const boardViewOptionsSchema = z.object({
 
 type BoardViewOptions = z.output<typeof boardViewOptionsSchema>;
 
-/** Per-format export option schemas: GLB shares the runtime's glTF convention; the text formats take none. @public */
+/** Per-format export option schemas: GLB shares the runtime's glTF convention; the other formats take none. @public */
 const tscircuitExportSchemas = {
   board: gltfExportConventionSchema.extend(boardViewOptionsSchema.shape),
   bom: z.object({}),
   netlist: z.object({}),
   circuit: z.object({}),
+  gerber: z.object({}),
+  pnp: z.object({}),
 } as const satisfies Record<string, z.ZodType>;
 
 type GlbConvention = z.output<typeof gltfExportConventionSchema>;
@@ -1656,7 +1659,9 @@ export const tscircuitKernel = defineKernel({
   // along each trace's foot.
   // 1.19: a mask's scattering is inferred from its colour, so the titanium white mask hides copper and the translucent
   // `yellow` preset (#a08307) shows it; every mask has a satin coat.
-  version: `1.19.0+kicad.${kicadPackVersion}`,
+  // 1.20: a board also exports its Gerber and Excellon drill files as one zip (`gerber`) and its pick-and-place CSV
+  // (`pnp`), both from tscircuit's own exporters.
+  version: `1.20.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {
@@ -1702,6 +1707,19 @@ export const tscircuitKernel = defineKernel({
       mimeType: 'application/json',
       extension: 'json',
       optionsSchema: tscircuitExportSchemas.circuit,
+    },
+    // Board only: `evaluate` offers these two when the circuit has a `pcb_board`.
+    gerber: {
+      title: 'Gerber and drill files (zip)',
+      mimeType: 'application/zip',
+      extension: 'zip',
+      optionsSchema: tscircuitExportSchemas.gerber,
+    },
+    pnp: {
+      title: 'Pick and place (CSV)',
+      mimeType: 'text/csv',
+      extension: 'csv',
+      optionsSchema: tscircuitExportSchemas.pnp,
     },
   },
 
@@ -2067,6 +2085,20 @@ export const tscircuitKernel = defineKernel({
       case 'circuit': {
         return {
           files: [textExportFile('json', 'circuit.json', JSON.stringify(circuitJson, null, 2))],
+          issues,
+        };
+      }
+      case 'gerber': {
+        const { fabricationZip } = await import('#engine/fabrication.js');
+        return {
+          files: [createExportFile('zip', 'gerbers.zip', fabricationZip(asCircuitJson(circuitJson)))],
+          issues,
+        };
+      }
+      case 'pnp': {
+        const { pickAndPlaceCsv } = await import('#engine/fabrication.js');
+        return {
+          files: [textExportFile('csv', 'pnp.csv', pickAndPlaceCsv(asCircuitJson(circuitJson)))],
           issues,
         };
       }

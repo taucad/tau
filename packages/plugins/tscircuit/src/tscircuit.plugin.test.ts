@@ -26,7 +26,7 @@ describe('@taucad/tscircuit', () => {
     expect(Object.keys(await import('#index.js')).sort()).toEqual(['plugin', 'tscircuit', 'tscircuitKernel']);
     const definition = tscircuitKernel();
     expect(Object.keys(definition.views)).toEqual(['board', 'schematic', 'pcb']);
-    expect(Object.keys(definition.exports)).toEqual(['board', 'bom', 'netlist', 'circuit']);
+    expect(Object.keys(definition.exports)).toEqual(['board', 'bom', 'netlist', 'circuit', 'gerber', 'pnp']);
     expect(
       Object.fromEntries(Object.entries(definition.exports).map(([id, declaration]) => [id, declaration.extension])),
     ).toEqual({
@@ -34,12 +34,14 @@ describe('@taucad/tscircuit', () => {
       bom: 'csv',
       netlist: 'txt',
       circuit: 'json',
+      gerber: 'zip',
+      pnp: 'csv',
     });
     expect(definition.views.pcb.optionsSchema).toMatchObject({
       properties: { pinNumbers: { title: 'Pin numbers', type: 'boolean' } },
     });
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-    for (const id of ['board', 'schematic', 'pcb', 'bom', 'netlist', 'circuit']) {
+    for (const id of ['board', 'schematic', 'pcb', 'bom', 'netlist', 'circuit', 'gerber', 'pnp']) {
       expect(readme).toContain(`\`${id}\``);
     }
   });

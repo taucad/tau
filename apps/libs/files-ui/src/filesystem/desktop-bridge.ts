@@ -1,3 +1,4 @@
+import type { DesktopFieldSamplingBridge } from '@taucad/types/desktop-field-sampling';
 import type { DesktopNativeKernelBridge } from '@taucad/types/desktop-native-kernels';
 import type { DesktopSandboxBridge } from '@taucad/types/desktop-sandbox';
 import type { DesktopUpdateBridge } from '@taucad/types/desktop-updates';
@@ -44,6 +45,8 @@ type DesktopShell = {
   readonly sandbox?: DesktopSandboxBridge;
   /** WGSL validation the kernel utilities ask this window for (FLD-3); absent on a shell that predates it. */
   readonly wgslValidation?: DesktopWgslValidationBridge;
+  /** Field sampling the kernel utilities' WGSL mesher asks this window for (FLD-5); absent on a shell that predates it. */
+  readonly fieldSampling?: DesktopFieldSamplingBridge;
   /** Relay tag preload stamps on the message carrying a services port. */
   readonly relayTag: string;
   readonly nodeFs: { readonly homeRoot: string };
@@ -635,6 +638,10 @@ export const desktopSandbox = (): DesktopSandboxBridge | undefined =>
 /** WGSL validation for the desktop kernel utilities, served by a window's WebGPU; never in a web session. */
 export const desktopWgslValidation = (): DesktopWgslValidationBridge | undefined =>
   isDesktopBuildTarget ? (globalThis as { tau?: DesktopShell }).tau?.wgslValidation : undefined;
+
+/** Field sampling for the desktop kernel utilities' WGSL mesher, served by a window's WebGPU; never in a web session. */
+export const desktopFieldSampling = (): DesktopFieldSamplingBridge | undefined =>
+  isDesktopBuildTarget ? (globalThis as { tau?: DesktopShell }).tau?.fieldSampling : undefined;
 
 /** Updates are available only through the desktop preload, never in a web session. */
 export const desktopUpdates = (): DesktopUpdateBridge | undefined =>

@@ -2,6 +2,8 @@ import { desktopNativeKernelChannels } from '@taucad/types/desktop-native-kernel
 import type { DesktopNativeKernelBridge } from '@taucad/types/desktop-native-kernels';
 import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
 import type { DesktopSandboxBridge } from '@taucad/types/desktop-sandbox';
+import { desktopFieldSamplingChannels } from '@taucad/types/desktop-field-sampling';
+import type { DesktopFieldSamplingBridge } from '@taucad/types/desktop-field-sampling';
 import { desktopWgslValidationChannels } from '@taucad/types/desktop-wgsl-validation';
 import type { DesktopWgslValidationBridge } from '@taucad/types/desktop-wgsl-validation';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
@@ -423,6 +425,21 @@ describe('desktop WGSL validation preload bridge (FLD-3)', () => {
     request({ requestId: 5, code: 'after' });
     expect(compile).toHaveBeenCalledTimes(2);
     expect(vi.mocked(ipcRenderer.send)).toHaveBeenLastCalledWith(desktopWgslValidationChannels.stop);
+  });
+});
+
+describe('desktop field sampling preload bridge (FLD-5)', () => {
+  it("should offer to serve, relay each utility's channel into the page and stop on unsubscribe", async () => {
+    const { relayElectronPorts } = await import('@taucad/runtime/electron/preload');
+    const { fieldSampling } = state.exposed.get('tau') as { readonly fieldSampling: DesktopFieldSamplingBridge };
+    vi.mocked(ipcRenderer.send).mockClear();
+
+    const stop = fieldSampling.serve();
+    expect(vi.mocked(ipcRenderer.send).mock.calls).toEqual([[desktopFieldSamplingChannels.serve]]);
+    stop();
+    expect(vi.mocked(ipcRenderer.send)).toHaveBeenLastCalledWith(desktopFieldSamplingChannels.stop);
+    // The channels are ports, which cannot cross `contextBridge`: they take the relay every Electron port takes.
+    expect(vi.mocked(relayElectronPorts)).toHaveBeenCalledWith(desktopFieldSamplingChannels.port);
   });
 });
 

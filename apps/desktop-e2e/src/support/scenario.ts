@@ -80,6 +80,21 @@ export const revealComposer = async (page: Page): Promise<Locator> => {
   return composer;
 };
 
+/**
+ * Turn on Settings → Agent → Testing tools for this profile, then reload so the composer reads it. The setting is off by
+ * default (#3803), and with it off the host refuses `test_model` (`TOOL_DISABLED`), so a spec whose turn runs GeoSpec
+ * tests turns it on first, as a person would.
+ *
+ * @param page - The renderer page, with the composer on screen.
+ */
+export const enableTestingTools = async (page: Page): Promise<void> => {
+  await page.evaluate(() => {
+    localStorage.setItem('tau-chat-testing-enabled', 'true');
+  });
+  await page.reload();
+  await expectVisible(composerOf(page), 120_000);
+};
+
 /** The chat's stop button — present exactly while a run is in flight. */
 export const stopButtonOf = (page: Page): Locator => page.getByRole('button', { name: 'Stop', exact: true }).last();
 

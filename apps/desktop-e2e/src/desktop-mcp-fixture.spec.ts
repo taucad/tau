@@ -16,6 +16,7 @@ import {
   selectKernel,
   submitPrompt,
   testRunHeadline,
+  enableTestingTools,
 } from '#support/scenario.js';
 
 /**
@@ -77,6 +78,7 @@ test('serves the utility MCP endpoint to an agent it spawned', async () => {
     await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
     await expectSignedIn(page);
 
+    await enableTestingTools(page);
     await selectKernel(page, 'OpenSCAD');
     await connectPickedFolder(session);
     const rows = await openAgentList(page);

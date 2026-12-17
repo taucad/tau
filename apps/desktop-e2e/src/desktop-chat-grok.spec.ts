@@ -17,6 +17,7 @@ import {
   selectKernel,
   sendPrompt,
   submitPrompt,
+  enableTestingTools,
 } from '#support/scenario.js';
 
 let session: DesktopSession | undefined;
@@ -47,6 +48,7 @@ test.skipIf(process.env['TAU_E2E_GROK'] !== 'true')(
     await page.setViewportSize({ width: 1440, height: 1000 });
     try {
       await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
+      await enableTestingTools(page);
       await selectKernel(page, 'Build123d');
       await connectPickedFolder(session);
       expect(await selectAgent(page, 'Grok Build', 'Grok 4.7')).toMatch(/^Agent and model: Grok Build, /u);
@@ -244,6 +246,7 @@ test.skipIf(process.env['TAU_E2E_GROK'] !== 'true')(
       });
       await page.reload();
       await expectVisible(composerOf(page), 120_000);
+      await enableTestingTools(page);
       await selectKernel(page, 'OpenSCAD');
       await connectPickedFolder(session);
       await selectAgent(page, 'Grok Build', 'Grok 4.7');

@@ -234,6 +234,7 @@ describe('plugin generator', () => {
       'src/asset-ownership.test.ts',
       'src/camera-public-surface.test.ts',
       'src/field-implicit.ts',
+      'src/field-march.test.ts',
       'src/field-probe.ts',
       'src/field-render.test.ts',
       'src/field-render.ts',

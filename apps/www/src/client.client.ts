@@ -1,7 +1,5 @@
 import { initializeHostDownload } from '#www/download-catalog.client.js';
 import { scheduleAppWarm } from '#www/app-warm.client.js';
-import type * as Live from '#www/live.js';
-import { readStoryProgress } from '#www/story-progress.js';
 import { randomUuid } from '@taucad/utils/id';
 import { sanitizeEvent, campaignCodes } from '#www/analytics.js';
 import { environmentHref } from '#www/environment.js';
@@ -251,129 +249,26 @@ export function initializePage(signal: AbortSignal): () => void {
     { signal },
   );
 
-  // Everything below is progressive: the page is complete with static art and text alone.
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const saveData =
-    'connection' in navigator &&
-    typeof navigator.connection === 'object' &&
-    navigator.connection !== null &&
-    'saveData' in navigator.connection &&
-    navigator.connection.saveData === true;
-  const storyStage = document.querySelector('[data-story-stage]');
-  const heroStage = document.querySelector('[data-hero-stage]');
-  const chapters = [...document.querySelectorAll('[data-story-chapter]')];
-  const labels = chapters.map((chapter) => chapter.querySelector('.kicker')?.textContent.trim() ?? '');
-
-  // Still frames follow the reading position whenever the live scene is not running.
-  if (storyStage instanceof HTMLElement && chapters.length > 0) {
-    const poster = storyStage.querySelector('[data-story-poster]');
-    const count = storyStage.querySelector('[data-story-count]');
-    let shown = -1;
-    let pending = 0;
-    const sync = () => {
-      pending = 0;
-      const chapter = Math.min(chapters.length - 1, Math.floor(readStoryProgress(chapters) + 0.12));
-      const live = storyStage.classList.contains('is-live');
-      if (poster instanceof HTMLImageElement && !live && poster.dataset['chapter'] !== String(chapter)) {
-        poster.dataset['chapter'] = String(chapter);
-        poster.src = `/_www/assets/story-${chapter}.webp`;
-      }
-      if (chapter === shown) {
+  // The hero composer counts as the hero's primary action however it is submitted. The typed idea is never sent.
+  document.addEventListener(
+    'submit',
+    (event) => {
+      if (
+        !(event.target instanceof HTMLFormElement) ||
+        !Object.hasOwn(event.target.dataset, 'heroComposer') ||
+        consent !== 'accepted'
+      ) {
         return;
       }
-      shown = chapter;
-      for (const [i, element] of chapters.entries()) {
-        element.classList.toggle('is-active', i === chapter);
+      const key = 'marketing_cta_click:hero';
+      if (clicks.has(key)) {
+        return;
       }
-      storyStage.dataset['chapter'] = String(chapter);
-      if (count) {
-        count.textContent = `${labels[chapter]?.replace(/^(\d+)\s*/u, '$1 / 09 · ')}`;
-      }
-    };
-    addEventListener(
-      'scroll',
-      () => {
-        pending ||= requestAnimationFrame(sync);
-      },
-      { signal, passive: true },
-    );
-    addEventListener('www:still', sync, { signal });
-    sync();
-    cleanups.push(() => {
-      cancelAnimationFrame(pending);
-    });
-  }
-
-  const capable =
-    'WebGL2RenderingContext' in globalThis && 'DecompressionStream' in globalThis && !saveData && !reduced.matches;
-
-  let live: Promise<typeof Live> | undefined;
-  let started = false;
-  const startLive = async () => {
-    if (started) {
-      return;
-    }
-    started = true;
-    try {
-      live ??= import('#www/live.js');
-      const module = await live;
-      if (!signal.aborted) {
-        await module.start(
-          {
-            heroStage: heroStage ?? undefined,
-            storyStage: storyStage ?? undefined,
-            chapters,
-          },
-          signal,
-        );
-      }
-    } catch {
-      for (const stage of [heroStage, storyStage]) {
-        if (stage instanceof HTMLElement) {
-          stage.dataset['fallback'] = 'true';
-        }
-      }
-    }
-  };
-  if (capable && (heroStage ?? storyStage)) {
-    // A real visitor intent upgrades the poster; first paint never pays for WebGL.
-    const activate = document.querySelector<HTMLButtonElement>('[data-activate-hero]');
-    if (activate) {
-      activate.hidden = false;
-      activate.addEventListener(
-        'click',
-        async () => {
-          await startLive();
-          if (!signal.aborted) {
-            document.querySelector<HTMLElement>('#turn-input')?.focus();
-          }
-        },
-        { signal },
-      );
-    }
-    heroStage?.addEventListener(
-      'pointerdown',
-      () => {
-        void startLive();
-      },
-      { signal, once: true, passive: true },
-    );
-    if (storyStage) {
-      const near = new IntersectionObserver(
-        ([entry]) => {
-          if (entry?.isIntersecting) {
-            near.disconnect();
-            void startLive();
-          }
-        },
-        { rootMargin: '600px 0px' },
-      );
-      near.observe(storyStage);
-      cleanups.push(() => {
-        near.disconnect();
-      });
-    }
-  }
+      clicks.add(key);
+      void send({ name: 'marketing_cta_click', placement: 'hero' });
+    },
+    { signal },
+  );
 
   return () => {
     for (const cleanup of cleanups) {

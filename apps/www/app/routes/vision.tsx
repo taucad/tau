@@ -12,7 +12,7 @@ export const content = (): React.JSX.Element => (
       {intro({
         eyebrow: 'Vision',
         title: 'From idea to physical part',
-        body: 'We’re building open-source tools that take a design from an idea to something you can make: editable CAD, geometry checks and exports for manufacturing.',
+        body: 'We’re building open-source tools that take a design from an idea to something you can make: editable CAD for parts and electronics, and exports for manufacturing.',
         aside: (
           <img
             className='vision-metal'
@@ -51,8 +51,8 @@ export const content = (): React.JSX.Element => (
           component.
         </p>
         <p>
-          Every design keeps its editable source and its check results. See an example in the{' '}
-          <SiteLink href='/#story'>planetary gearbox walkthrough</SiteLink>, or open the{' '}
+          Every design keeps its editable source and its history. See an example in the{' '}
+          <SiteLink href='/#project'>micro drone project</SiteLink>, or open the{' '}
           <SiteLink href={`${appOrigin}/vision`}>interactive 3D vision {out}</SiteLink> in the Tau app.
         </p>
       </div>

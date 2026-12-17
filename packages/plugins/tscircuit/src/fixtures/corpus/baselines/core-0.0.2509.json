@@ -19,7 +19,7 @@
         "rendered": true,
         "componentsWithoutBody": [],
         "issues": {
-          "warning": 26
+          "warning": 22
         },
         "modelSources": {
           "C1": "pack Capacitor_SMD/C_0402_1005Metric turn 0",
@@ -55,7 +55,7 @@
         "rendered": true,
         "componentsWithoutBody": ["CTANT_pack", "USBMICRO_pack"],
         "issues": {
-          "warning": 82
+          "warning": 74
         },
         "modelSources": {
           "C_builtin": "pack Capacitor_SMD/C_0603_1608Metric turn 0",
@@ -113,7 +113,7 @@
         "rendered": true,
         "componentsWithoutBody": [],
         "issues": {
-          "warning": 105
+          "warning": 90
         },
         "modelSources": {
           "J_2X5": "kicad:Connector_PinHeader_2.54mm/PinHeader_2x05_P2.54mm_Vertical",
@@ -169,7 +169,7 @@
         "rendered": true,
         "componentsWithoutBody": [],
         "issues": {
-          "warning": 146
+          "warning": 119
         },
         "modelSources": {
           "D_DO41": "kicad:Diode_THT/D_DO-41_SOD81_P10.16mm_Horizontal",
@@ -255,7 +255,7 @@
         "rendered": true,
         "componentsWithoutBody": [],
         "issues": {
-          "warning": 73
+          "warning": 53
         },
         "modelSources": {
           "C0201": "pack Capacitor_SMD/C_0201_0603Metric turn 0",
@@ -330,7 +330,7 @@
         "componentsWithoutBody": ["BAT1"],
         "issues": {
           "error": 1,
-          "warning": 38
+          "warning": 34
         },
         "modelSources": {
           "BAT1": "none",
@@ -374,7 +374,7 @@
         "rendered": true,
         "componentsWithoutBody": [],
         "issues": {
-          "warning": 314
+          "warning": 286
         },
         "modelSources": {
           "D_DO41_B0": "kicad:Diode_THT/D_DO-41_SOD81_P10.16mm_Horizontal",

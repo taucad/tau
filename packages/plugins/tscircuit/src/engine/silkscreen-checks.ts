@@ -433,6 +433,46 @@ const textIssues = (element: Element, label: Label | undefined): KernelIssue[] =
   return issues;
 };
 
+/**
+ * One small-text warning per side: boards often print every label at one small size, so a warning per text would
+ * bury the other checks. A side with several small texts gets a single warning at the smallest, naming them all.
+ */
+const smallTextSummary = (issues: readonly KernelIssue[]): KernelIssue[] => {
+  const bySide = new Map<string, KernelIssue[]>();
+  for (const issue of issues) {
+    const layer = String((issue.details as { layer?: string }).layer ?? 'top');
+    bySide.set(layer, [...(bySide.get(layer) ?? []), issue]);
+  }
+  return [...bySide].map(([layer, sideIssues]) => {
+    if (sideIssues.length === 1) {
+      return sideIssues[0]!;
+    }
+    const detailsOf = (issue: KernelIssue): { text: string; fontSize: number; lineWidth: number; center: Point } => {
+      const details = issue.details as {
+        text: string;
+        fontSize: number;
+        lineWidth: number;
+        center: { x: number; y: number };
+      };
+      return { ...details, center: [details.center.x, details.center.y] };
+    };
+    const smallest = sideIssues.map((issue) => detailsOf(issue)).sort((a, b) => a.fontSize - b.fontSize)[0]!;
+    return warning(
+      `${sideIssues.length} silkscreen texts on the ${layer} side are under ${minimumTextHeight} mm or plotted with a line under ${minimumLineWidth} mm and may not print legibly; the smallest is ${quoted(smallest.text)} ${at(layer, smallest.center)} at ${round(smallest.fontSize)} mm with a ${smallest.lineWidth} mm line.`,
+      {
+        kind: 'silkscreen-small-text',
+        center: smallest.center,
+        layer,
+        text: smallest.text,
+        fontSize: smallest.fontSize,
+        lineWidth: smallest.lineWidth,
+        count: sideIssues.length,
+        texts: sideIssues.map((issue) => detailsOf(issue).text),
+      },
+    );
+  });
+};
+
 const designatorIssues = (circuitJson: readonly Element[], texts: readonly Element[]): KernelIssue[] => {
   const printed = new Set(texts.map((element) => (stringOf(element, 'text') ?? '').trim()));
   const names = new Map(
@@ -462,7 +502,7 @@ const designatorIssues = (circuitJson: readonly Element[], texts: readonly Eleme
 /**
  * Checks a settled circuit's silkscreen and reports each problem as a warning with its board position in
  * `details.center`: a label printed over an exposed pad, two labels on one side that overlap, text under
- * {@link minimumTextHeight} or plotted with a line under {@link minimumLineWidth}, upside-down text (`ccw_rotation`
+ * {@link minimumTextHeight} or plotted with a line under {@link minimumLineWidth} (one warning per side), upside-down text (`ccw_rotation`
  * 180), characters the stroke font lacks, and a placed component whose name no silkscreen text prints.
  *
  * @param circuitJson - The settled circuit JSON.
@@ -481,7 +521,7 @@ export const silkscreenIssues = (circuitJson: ReadonlyArray<{ readonly type: str
     ...overlapIssues(labels),
     ...byKind('silkscreen-upside-down'),
     ...byKind('silkscreen-missing-glyph'),
-    ...byKind('silkscreen-small-text'),
+    ...smallTextSummary(byKind('silkscreen-small-text')),
     ...designatorIssues(elements, texts),
   ];
 };

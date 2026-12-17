@@ -91,6 +91,24 @@ describe('silkscreenIssues', () => {
     expect(minimumLineWidth).toBe(0.1);
   });
 
+  it('reports small text once per side, at the smallest', () => {
+    const small = silkscreenIssues([
+      text({ text: 'A', font_size: 0.6, pcb_silkscreen_text_id: 'a' }),
+      text({ text: 'B', font_size: 0.5, pcb_silkscreen_text_id: 'b', anchor_position: { x: 5, y: 0 } }),
+      text({
+        text: 'C',
+        font_size: 0.5,
+        pcb_silkscreen_text_id: 'c',
+        layer: 'bottom',
+        anchor_position: { x: 0, y: 9 },
+      }),
+    ]);
+    expect(ofKind(small, 'silkscreen-small-text')).toEqual([
+      expect.objectContaining({ layer: 'top', count: 2, text: 'B', fontSize: 0.5, texts: ['A', 'B'] }),
+      expect.objectContaining({ layer: 'bottom', text: 'C' }),
+    ]);
+  });
+
   it('flags upside-down text at any whole turn plus 180°', () => {
     expect(ofKind(issues, 'silkscreen-upside-down')).toEqual([
       expect.objectContaining({ text: 'UP', ccwRotation: 180 }),
@@ -146,12 +164,12 @@ describe('silkscreenIssues', () => {
 
   it('gives two texts that read alike distinct messages, naming where each is', () => {
     const messages = silkscreenIssues([
-      text({ text: '2 GND', font_size: 1, anchor_position: { x: -8, y: -18 } }),
-      text({ text: '2 GND', font_size: 1, anchor_position: { x: -2, y: -18 } }),
+      text({ text: '2 GND', ccw_rotation: 180, anchor_position: { x: -8, y: -18 } }),
+      text({ text: '2 GND', ccw_rotation: 180, anchor_position: { x: -2, y: -18 } }),
     ]).map(({ message }) => message);
     expect(messages).toHaveLength(2);
     expect(new Set(messages).size).toBe(2);
-    expect(messages[0]).toMatch(/^Silkscreen "2 GND" \(top, at -8\.\d\d, -18\.\d\d mm\) is 1 mm text/u);
+    expect(messages[0]).toMatch(/^Silkscreen "2 GND" \(top, at -[78]\.\d\d, -1[78]\.\d\d mm\) is upside down/u);
   });
 
   it('finds nothing on clean silkscreen', () => {

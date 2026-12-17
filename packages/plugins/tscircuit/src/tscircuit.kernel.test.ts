@@ -356,6 +356,56 @@ describe('TscircuitKernel', () => {
       });
     });
 
+    it('reports a board’s silkscreen problems as positioned warnings', async () => {
+      const runtime = createMockKernelRuntime();
+      vi.spyOn(runtime.bundler, 'bundle').mockResolvedValue({
+        code: '',
+        issues: [],
+        success: true,
+        dependencies: [],
+        unresolvedPaths: [],
+      });
+      vi.spyOn(runtime, 'execute').mockResolvedValue({ success: true, value: { default: () => undefined } });
+      /* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names are snake_case. */
+      const label = (text: string, x: number) => ({
+        type: 'pcb_silkscreen_text',
+        pcb_silkscreen_text_id: `label_${text}`,
+        anchor_alignment: 'center',
+        anchor_position: { x, y: 0 },
+        font_size: 1.2,
+        layer: 'top',
+        text,
+        ccw_rotation: 0,
+      });
+      /* eslint-enable @typescript-eslint/naming-convention -- end of circuit JSON fields. */
+      const context = {
+        acquire: false,
+        renderCircuit: async () => ({
+          circuitJson: [{ type: 'pcb_board' }, label('AB', 0), label('CD', 0.3)],
+          authoredSheets: new Map<string, string>(),
+        }),
+      };
+      const result = await definition.evaluate(
+        { entryPath: 'main.tsx', parameters: {}, options: {} },
+        runtime,
+        context,
+      );
+      /* oxlint-disable @typescript-eslint/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any in structured assertions. */
+      expect(result.issues).toEqual([
+        expect.objectContaining({
+          code: 'RUNTIME',
+          severity: 'warning',
+          message: expect.stringMatching(/^Silkscreen "AB" and "CD" overlap \(top, at -?[\d.]+, -?[\d.]+ mm\)\.$/),
+          details: expect.objectContaining({
+            producer: 'tscircuit',
+            kind: 'silkscreen-overlap',
+            center: { x: expect.any(Number), y: expect.any(Number) },
+          }),
+        }),
+      ]);
+      /* oxlint-enable @typescript-eslint/no-unsafe-assignment */
+    });
+
     it('maps authored sheet names across reorder and expires duplicate or generated identities', async () => {
       const runtime = createMockKernelRuntime();
       vi.spyOn(runtime.bundler, 'bundle').mockResolvedValue({
@@ -1013,10 +1063,15 @@ describe('TscircuitKernel', () => {
       { part: 'M_PATH', cadModel: `{ objUrl: './part.obj' }`, host: './part.obj', reason: 'missing-file' },
     ];
     const courtyard = { width: 4, height: 3 };
-    /** The issues about a part that are not core's own circuit diagnostics (which name parts too). */
+    /** The issues about a part that are not core's own circuit diagnostics or silkscreen checks (which name parts too). */
     const partIssues = (issues: readonly KernelIssue[], name: string) =>
       issues.filter(
-        (issue) => issue.message.includes(name) && !(isRecordObject(issue.details) && 'elementType' in issue.details),
+        (issue) =>
+          issue.message.includes(name) &&
+          !(
+            isRecordObject(issue.details) &&
+            ('elementType' in issue.details || String(issue.details['kind']).startsWith('silkscreen-'))
+          ),
       );
     const placed = (index: number) => ({ x: -12 + (index % 5) * 6, y: index < 5 ? 5 : -5 });
     const part = (name: string, cadModel: string, index: number) => `

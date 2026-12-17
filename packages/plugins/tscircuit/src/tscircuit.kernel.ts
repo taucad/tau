@@ -1645,7 +1645,9 @@ export const tscircuitKernel = defineKernel({
   // tscircuit's Gerber exporter plots it, with its curves refined; board and marking walls shade smoothly.
   // 1.15: the PCB view draws the whole board: its edge on a neutral surround, either side (the bottom seen from below),
   // one copper layer, courtyards, fabrication notes and paste on request, and pin numbers that contrast with their pads.
-  version: `1.15.0+kicad.${kicadPackVersion}`,
+  // 1.16: a board's silkscreen is checked, with a positioned warning for each label over an exposed pad, overlapping
+  // labels, small or thin text, upside-down text, characters the stroke font lacks and parts without a designator.
+  version: `1.16.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {
@@ -1919,10 +1921,17 @@ export const tscircuitKernel = defineKernel({
     const handle: TscircuitNativeHandle = { circuitJson, sheets: sheets.map };
     const hasBoard = circuitJson.some((element) => element.type === 'pcb_board');
     const hasSchematic = circuitJson.some((element) => element.type.startsWith('schematic_'));
+    // Silkscreen problems are in the data and would be fabricated as drawn: flag them, never hide them in a view.
+    let silkscreen: KernelIssue[] = [];
+    if (hasBoard) {
+      const { silkscreenIssues } = await import('#engine/silkscreen-checks.js');
+      silkscreen = silkscreenIssues(circuitJson);
+    }
     return {
       handle,
       issues: [
         ...collectCircuitIssues(circuitJson),
+        ...silkscreen,
         ...orphanPartIssues(circuitJson),
         ...ignoredPropertyIssues(ignoredProps),
         ...networkIssues,

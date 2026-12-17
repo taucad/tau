@@ -6,7 +6,7 @@ const span = 200;
 /**
  * Largest share of a section's half-width and depth its bilge may take. Toward the nose the
  * sections shrink below the full bilge and this ratio takes over; kept under one half, it leaves
- * a keel flat and a wall flat in every section, which the loft to the nose point needs.
+ * a keel flat and a wall flat in every section, down to the last one at the nose pad.
  */
 const limit = 0.46;
 
@@ -56,6 +56,9 @@ const section = (x: number, inset: number): Sketch => {
     .sketchOnPlane('YZ', x) as Sketch;
 };
 
+/** How far short of the nose station the mould line ends, in a small flat pad. */
+const nosePad = 0.3;
+
 /** Where the parallel mid-body ends and the nose starts to close. */
 const shoulderX = 14;
 
@@ -83,22 +86,19 @@ const stations = (from: number, to: number): number[] => {
 };
 
 /**
- * The fuselage mould line lofted through its sections and closed to a point at the nose.
- * `inset` shrinks every section by the same amount, which gives the cavity for a shell of
- * that wall. The cavity stops at a flat bulkhead short of the tip, so the nose is a solid bumper.
+ * The fuselage mould line lofted through its sections. It stops just short of the nose station
+ * in a small flat pad: closing the loft to a point leaves a pole there that no tessellator
+ * shades cleanly. `inset` shrinks every section by the same amount, which gives the cavity for a
+ * shell of that wall. The cavity stops at a flat bulkhead short of the tip, so the nose is a
+ * solid bumper.
  */
 export const fuselageSolid = (inset = 0): Shape3D => {
   const tail = body.tailX + inset;
-  const last = body.noseX - (inset === 0 ? 1.2 : 4);
+  const last = body.noseX - (inset === 0 ? nosePad : 4);
   const [first, ...rest] = stations(tail, last).map((x) =>
     section(x, inset),
   ) as [Sketch, ...Sketch[]];
-  return first.loftWith(
-    rest,
-    inset === 0
-      ? { ruled: false, endPoint: [body.noseX, 0, 0] }
-      : { ruled: false },
-  );
+  return first.loftWith(rest, { ruled: false });
 };
 
 /**

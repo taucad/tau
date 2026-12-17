@@ -330,7 +330,7 @@ describe('PartGallery', () => {
     });
   });
 
-  it("shows a layout's chat beside the render and takes the part there without closing", async () => {
+  it("opens on Properties, offers a layout's chat beside them, and takes the part there without closing", async () => {
     const graphicsRef = createGraphicsRef();
     render(
       <KeyboardProvider>
@@ -344,12 +344,15 @@ describe('PartGallery', () => {
     );
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Open gallery' }));
-    expect(await screen.findByRole('complementary', { name: 'Chat' })).toHaveTextContent('The focused chat');
+    expect(await screen.findByRole('complementary', { name: 'Properties' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Physical facts' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Properties' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Chat' }));
+    expect(screen.getByRole('complementary', { name: 'Chat' })).toHaveTextContent('The focused chat');
 
     await user.click(screen.getByRole('button', { name: 'Chat' }));
     await user.click(await screen.findByRole('menuitemradio', { name: 'Properties' }));
-    expect(screen.getByRole('region', { name: 'Physical facts' })).toBeVisible();
-
     await user.click(screen.getByRole('button', { name: 'More actions for Housing' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Add to chat' }));
     expect(await screen.findByRole('complementary', { name: 'Chat' })).toBeVisible();

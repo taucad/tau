@@ -1,6 +1,6 @@
 ---
 title: 'Preview Surface Policy'
-description: 'Layout and interaction rules for full-size preview viewers (parts, images, files): a large inset sheet, one header row of identity and controls, set navigation, and a side panel that carries chat.'
+description: 'Layout and interaction rules for full-size preview viewers (parts, images, files): a large inset sheet, one header row of identity and controls, set navigation, and a side panel of item details and chat.'
 status: active
 created: '2026-12-17'
 updated: '2026-12-17'
@@ -18,7 +18,7 @@ Internal reference for any surface that opens one item of a set at full size to 
 
 ## Rationale
 
-A preview is the one place where a modal earns its keep ([UX Policy](ux-policy.md) Rule 1 is about edits, not looking): the person wants the item as large as the window allows, then wants to get back to where they were. The layout these rules encode is the one mature file viewers converge on: a large sheet with a margin that closes it, one header row that says what you are looking at and holds every control, previous and next through the set, and a side panel that keeps the conversation beside the item so a question about it needs no context switch. Writing it down keeps every Tau viewer the same, so a person learns it once.
+A preview is the one place where a modal earns its keep ([UX Policy](ux-policy.md) Rule 1 is about edits, not looking): the person wants the item as large as the window allows, then wants to get back to where they were. The layout these rules encode is the one mature file viewers converge on: a large sheet with a margin that closes it, one header row that says what you are looking at and holds every control, previous and next through the set, the item's details beside it, and the conversation a click away so a question about it needs no context switch. Writing it down keeps every Tau viewer the same, so a person learns it once.
 
 ## Rules
 
@@ -84,9 +84,9 @@ The sheet has one side panel on its inline-end edge, `clamp(20rem, 32%, 28rem)` 
 
 In a sheet narrower than 48 rem the panel stacks under the stage at half the height. The container query reads a wrapper inside the sheet, never the sheet's own classes: a container cannot query itself.
 
-### 7. Chat Comes First in the Side Panel
+### 7. The Item's Details Lead; Chat Is One Click Away
 
-When the host has a chat, it is the side panel's first panel and its default: the item and the conversation about it side by side. The host passes it as a panel (`sidePanels`, id `chat`), and renders the viewer where the chat's session and composer scope reach it (the Tau desktop workspace's `PartGalleryOutlet`). The item's own details (Properties) come after the host's panels.
+The side panel opens on the item's own details (a part's Properties): a preview is for looking at the item, and its facts are what the person reaches for first. When the host has a chat it is the next panel, chosen from the panel picker or opened by "Add to chat". The host passes it as a panel (`sidePanels`, id `chat`), and renders the viewer where the chat's session and composer scope reach it (the Tau desktop workspace's `PartGalleryOutlet`). A panel the person chose is remembered for the next open (Rule 6).
 
 "Add to chat" opens the chat panel and inserts the item into its composer without closing the viewer. The composer that mounted last takes inserted references; when it unmounts, the one before it takes them again (`ChatContextInsertionProvider`), so a chat in the viewer never takes references away from the workspace's chat lane.
 
@@ -122,7 +122,7 @@ Every key binding ignores typing in an input, so the chat composer in the side p
 - [ ] One header row: format badge, name picker, context, position, previous, next, download, ⋯, panel toggle, close
 - [ ] Arrows, picker and `←` `→` all browse the set
 - [ ] Side panel on the end edge, toggled by button and `I`, remembered across opens
-- [ ] Chat is the first panel where the host has one; "Add to chat" keeps the viewer open
+- [ ] Side panel opens on the item's details; chat follows where the host has one, and "Add to chat" opens it and keeps the viewer open
 - [ ] Stacks under the stage in a narrow sheet
 
 ## References

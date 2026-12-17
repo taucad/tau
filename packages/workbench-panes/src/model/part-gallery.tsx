@@ -100,11 +100,11 @@ export const chatPanelId = 'chat';
  */
 export type PartGallerySidePanelId = typeof chatPanelId | 'properties';
 
-/** The side panel id of the part's Properties, which every gallery shows last. */
+/** The side panel id of the part's Properties, which every gallery shows first and opens on. */
 const propertiesPanelId: PartGallerySidePanelId = 'properties';
 
 /**
- * A host panel in the gallery's side panel, such as its chat. The gallery adds the part's Properties after the host's.
+ * A host panel in the gallery's side panel, such as its chat. The part's Properties come first and are the default; the host's panels follow.
  *
  * @public
  */
@@ -132,7 +132,7 @@ export type PartGalleryProps = Readonly<{
    * same hook while the gallery is open.
    */
   usePreviews: (request: PartGalleryPreviewRequest) => PartGalleryPreviews;
-  /** The host's side panels, shown before Properties; the first is the default. A chat uses {@link chatPanelId}. */
+  /** The host's side panels, shown after Properties, which is the default. A chat uses {@link chatPanelId}. */
   sidePanels?: readonly PartGallerySidePanel[];
   onClose: () => void;
 }>;
@@ -159,7 +159,7 @@ function previewableParts(manifest: GeometryComponentManifest): GeometryComponen
 /**
  * The part gallery, shared by the Tau app and the agent plugin viewer, built to the Preview Surface Policy: one part's
  * render in a large inset sheet, a header with its format, a part picker, its place in the model, its position and
- * every control, and a side panel with the host's panels (its chat) and the part's Properties. The arrow keys move
+ * every control, and a side panel with the part's Properties and the host's panels (its chat). The arrow keys move
  * between parts, `I` toggles the side panel, and Escape or a click in the margin closes it.
  * The host owns when it is open (one per workspace), its part verbs and its preview renderer.
  *
@@ -400,7 +400,7 @@ function sourceExtension(sourceFile: string | undefined): string {
  * The preview viewer (Preview Surface Policy): a large sheet inset from the window, whose margin closes it. One header
  * row carries the part's identity at the start (format badge, part picker, place in the model) and its controls at the
  * end (position, previous and next, download, more, side panel, close); the render fills the stage below; a side panel
- * on the end edge shows the host's panels (chat first) and the part's Properties.
+ * on the end edge shows the part's Properties first, then the host's panels (its chat).
  */
 function PartSheet({
   manifest,
@@ -442,12 +442,12 @@ function PartSheet({
 
   const panels = useMemo<readonly PartGallerySidePanel[]>(
     () => [
-      ...sidePanels,
       {
         id: propertiesPanelId,
         label: 'Properties',
         render: () => <PartPropertiesPanel node={part} entryPath={manifest.sourceFile} isIdentityHidden />,
       },
+      ...sidePanels,
     ],
     [manifest.sourceFile, part, sidePanels],
   );

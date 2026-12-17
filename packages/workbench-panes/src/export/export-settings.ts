@@ -1,0 +1,64 @@
+import type { FileExtension } from '@taucad/types';
+import { fileExtensionSet } from '@taucad/types/constants/mime-types';
+import { definePaneSetting } from '#host/pane-settings.js';
+import type { PaneSetting } from '#host/pane-settings.js';
+
+const parseFormat = (value: unknown): FileExtension | undefined =>
+  typeof value === 'string' && fileExtensionSet.has(value as FileExtension) ? (value as FileExtension) : undefined;
+
+/**
+ * The Export pane's person-level settings, kept across projects.
+ *
+ * - `preferredFormat`: the format a project starts with, chosen in Settings. Unset means "last used".
+ * - `lastFormat`: the format last chosen in any project's Export pane; written by the pane on every choice.
+ *
+ * A project's own choice (its `.tau/export/preferences.json`) still wins over both.
+ *
+ * @public
+ */
+export const exportPaneSettings: Readonly<{
+  preferredFormat: PaneSetting<FileExtension>;
+  lastFormat: PaneSetting<FileExtension>;
+}> = Object.freeze({
+  preferredFormat: definePaneSetting('export', 'preferredFormat', parseFormat),
+  lastFormat: definePaneSetting('export', 'lastFormat', parseFormat),
+});
+
+/**
+ * Formats the Export pane lists first; the rest open from its "More formats" row. Settings offers these as the
+ * preferred format.
+ *
+ * @public
+ */
+export const commonExportFormats: readonly FileExtension[] = Object.freeze([
+  'step',
+  '3mf',
+  'glb',
+  'obj',
+  'stl',
+  'usdz',
+]);
+
+/**
+ * The format a project's Export pane starts with: the project's own choice, else the person's preferred format, else
+ * the format they last used, taking the first of these the entry offers.
+ *
+ * @param candidates - The project's kept choice, the preferred format and the last-used format, in that order.
+ * @param offered - The formats the entry offers.
+ * @returns The format to select, or `undefined` when none of them is offered.
+ *
+ * @public
+ */
+export function resolveInitialExportFormat(
+  candidates: Readonly<{
+    project: readonly FileExtension[];
+    preferred: FileExtension | undefined;
+    last: FileExtension | undefined;
+  }>,
+  offered: ReadonlySet<FileExtension>,
+): FileExtension | undefined {
+  const { project, preferred, last } = candidates;
+  return [...project, preferred, last].find(
+    (format): format is FileExtension => format !== undefined && offered.has(format),
+  );
+}

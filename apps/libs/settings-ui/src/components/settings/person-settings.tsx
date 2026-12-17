@@ -1,11 +1,19 @@
 /**
- * What the person-record settings read from the host app: Settings → Viewer and Settings → Agents' Setup answers row.
+ * What the person-record settings read from the host app: Settings → Viewer, Settings → Workbench and Settings →
+ * Agents' Setup answers row.
  * The app owns the person record's storage, its analytics and its onboarding events, so it supplies them here and the
  * settings only read and call them.
  */
 import { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
-import type { GizmoStyleId, LeafPatch, MousePresetId, PersonProfile, ViewerPreferences } from '@taucad/preferences';
+import type {
+  GizmoStyleId,
+  LeafPatch,
+  MousePresetId,
+  PersonProfile,
+  ViewerPreferences,
+  WorkbenchPreferences,
+} from '@taucad/preferences';
 import type { ViewerAnalytics } from '#components/settings/viewer/viewer-person-properties.js';
 
 /**
@@ -29,10 +37,14 @@ export type PersonSettingsTelemetry = Readonly<{
 export type PersonSettings = Readonly<{
   profile: PersonProfile;
   viewer: ViewerPreferences;
+  /** Workbench pane and plugin settings, one record per pane. */
+  workbench: WorkbenchPreferences;
   /** Set or reset profile leaves. */
   writeProfile: (patch: LeafPatch<PersonProfile>) => PersonSettingsWriteResult;
   /** Set or reset viewer-preference leaves. */
   writeViewer: (patch: LeafPatch<ViewerPreferences>) => PersonSettingsWriteResult;
+  /** Set or reset workbench pane settings. */
+  writeWorkbench: (patch: LeafPatch<WorkbenchPreferences>) => PersonSettingsWriteResult;
   telemetry: PersonSettingsTelemetry;
   /** The host's analytics, for the viewer's person properties. */
   analytics: ViewerAnalytics;

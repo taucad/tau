@@ -6,6 +6,7 @@ import {
   FlaskConical,
   HardDrive,
   Lock,
+  PanelsTopLeft,
   Printer,
   Shield,
   Settings2,
@@ -339,6 +340,21 @@ const baseSections = [
         description: 'The length unit the grid shows',
         keywords: ['millimetre', 'inch', 'units', 'metric', 'imperial', 'view defaults'],
         options: ['Millimeter', 'Centimeter', 'Meter', 'Inch', 'Foot', 'Yard'],
+      },
+    ],
+  },
+  {
+    /* Settings of workbench panes and plugin capabilities, kept across projects: one group per pane. */
+    id: 'workbench',
+    label: 'Workbench',
+    icon: PanelsTopLeft,
+    group: 'Workspace',
+    entries: [
+      {
+        id: 'export-preferred-format',
+        label: 'Preferred export format',
+        description: 'The format the Export pane starts with in a project',
+        keywords: ['export', 'format', 'default', 'download', 'stl', 'step', '3mf', 'glb', 'obj', 'usdz', 'cad'],
       },
     ],
   },

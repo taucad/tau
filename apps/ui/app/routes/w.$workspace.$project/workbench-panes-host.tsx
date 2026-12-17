@@ -7,6 +7,7 @@ import { findEntryGraphics, listGeometryEntryPaths } from '@taucad/workbench-pan
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
 import { useProject } from '#hooks/use-project.js';
 import { useStageEntryPath } from '#routes/w.$workspace.$project/stage-entry.js';
+import { usePaneSetting } from '#preferences/use-pane-setting.js';
 
 /** An entry's file icon, as the Editor's tabs and Open files rows draw it. */
 const renderUnitIcon = (entryPath: string): ReactNode => (
@@ -73,7 +74,10 @@ export function ProjectWorkbenchPanesHost({
   sources,
   children,
 }: {
-  readonly sources: Omit<WorkbenchPanesHost, 'useUnits' | 'claimUnits' | 'useStageEntryPath' | 'renderUnitIcon'>;
+  readonly sources: Omit<
+    WorkbenchPanesHost,
+    'useUnits' | 'claimUnits' | 'useStageEntryPath' | 'renderUnitIcon' | 'usePaneSetting'
+  >;
   readonly children: ReactNode;
 }): React.JSX.Element {
   const claimUnits = useProjectUnitClaims();
@@ -84,6 +88,7 @@ export function ProjectWorkbenchPanesHost({
       claimUnits,
       useStageEntryPath,
       renderUnitIcon,
+      usePaneSetting,
     }),
     [claimUnits, sources],
   );

@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import {
+  emptyWorkbenchPreferences,
+  paneSettingPatch,
+  prepareSectionWrite,
+  readPaneSetting,
+  readSection,
+  workbenchPreferencesSection,
+} from '@taucad/preferences';
+import type { PaneSettingAddress } from '@taucad/preferences';
+
+const preferredFormat: PaneSettingAddress<string> = {
+  pane: 'export',
+  key: 'preferredFormat',
+  parse: (value) => (typeof value === 'string' ? value : undefined),
+};
+
+const write = (raw: string | undefined, value: string | undefined): string => {
+  const prepared = prepareSectionWrite(workbenchPreferencesSection, raw, paneSettingPatch(preferredFormat, value));
+  if (prepared.status !== 'write') {
+    throw new Error('expected a write');
+  }
+  return prepared.raw;
+};
+
+describe('workbench-preferences', () => {
+  it('reads an absent section as empty, with no pane setting set', () => {
+    const read = readSection(workbenchPreferencesSection, undefined);
+    expect(read).toEqual({ status: 'empty', value: emptyWorkbenchPreferences });
+    expect(readPaneSetting(read.value, preferredFormat)).toBeUndefined();
+  });
+
+  it('sets a pane setting and reads it back', () => {
+    const raw = write(undefined, 'stl');
+    expect(readPaneSetting(readSection(workbenchPreferencesSection, raw).value, preferredFormat)).toBe('stl');
+  });
+
+  it('resets a pane setting when written undefined', () => {
+    const raw = write(write(undefined, 'stl'), undefined);
+    expect(readSection(workbenchPreferencesSection, raw).value).toEqual({ version: 1, panes: { export: {} } });
+  });
+
+  it('keeps settings of panes and keys this build does not know', () => {
+    const plugin = JSON.stringify({
+      value: { version: 1, panes: { 'plugin.slicer': { profile: { layer: 0.2 } }, export: { later: [1] } } },
+    });
+    const raw = write(plugin, 'step');
+    expect(readSection(workbenchPreferencesSection, raw).value).toEqual({
+      version: 1,
+      panes: { 'plugin.slicer': { profile: { layer: 0.2 } }, export: { later: [1], preferredFormat: 'step' } },
+    });
+  });
+
+  it('reads a stored value the setting does not understand as unset', () => {
+    const raw = JSON.stringify({ value: { version: 1, panes: { export: { preferredFormat: 42 } } } });
+    expect(readPaneSetting(readSection(workbenchPreferencesSection, raw).value, preferredFormat)).toBeUndefined();
+  });
+
+  it('leaves a section a later build wrote alone', () => {
+    const raw = JSON.stringify({ value: { version: 2, panes: {} } });
+    expect(prepareSectionWrite(workbenchPreferencesSection, raw, paneSettingPatch(preferredFormat, 'stl')).status).toBe(
+      'newer',
+    );
+  });
+});

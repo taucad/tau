@@ -26,6 +26,7 @@ export {
   readSection,
   storedSectionSchema,
   viewerPreferencesSection,
+  workbenchPreferencesSection,
 } from '#stored-section.js';
 export type {
   SectionDefinition,
@@ -57,3 +58,10 @@ export type {
   PersonalViewDefaults,
   ViewerPreferences,
 } from '#viewer-preferences.js';
+export {
+  emptyWorkbenchPreferences,
+  paneSettingPatch,
+  readPaneSetting,
+  workbenchPreferencesSchema,
+} from '#workbench-preferences.js';
+export type { PaneSettingAddress, PaneSettingValue, WorkbenchPreferences } from '#workbench-preferences.js';

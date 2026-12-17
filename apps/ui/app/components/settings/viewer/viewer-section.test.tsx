@@ -51,10 +51,9 @@ describe('Settings → Viewer behind viewerControls (V1)', () => {
     HTMLElement.prototype.scrollIntoView = scrollIntoView;
   });
 
-  it('is the first entry of the Workspace group, before Compute', () => {
+  it('is the first entry of the Workspace group, before Workbench and Compute', () => {
     const workspace = settingsSections.filter(({ group }) => group === 'Workspace').map(({ id }) => id);
-    expect(workspace[0]).toBe('viewer');
-    expect(workspace[1]).toBe('compute');
+    expect(workspace.slice(0, 3)).toEqual(['viewer', 'workbench', 'compute']);
   });
 
   it('opens Viewer from ?settings=viewer with the flag on', async () => {

@@ -43,6 +43,8 @@ import {
 } from '@taucad/viewer/parameters/rjsf-utils';
 import { rjsfValidator } from '@taucad/viewer/parameters/rjsf-validator';
 import { useWorkbenchPanesHost } from '#host/workbench-host.jsx';
+import { useMountedPaneSetting } from '#host/pane-settings.js';
+import { commonExportFormats, exportPaneSettings, resolveInitialExportFormat } from '#export/export-settings.js';
 import {
   compileExportConfigurationManifest,
   defaultExportPreferences,
@@ -559,14 +561,7 @@ function getFormatInfo(format: FileExtension): { name: string; description: stri
 }
 
 /** Formats listed in the format picker; the rest open from its "More formats" row. */
-const commonExportFormats: ReadonlySet<FileExtension> = new Set<FileExtension>([
-  'step',
-  '3mf',
-  'glb',
-  'obj',
-  'stl',
-  'usdz',
-]);
+const commonExportFormatSet: ReadonlySet<FileExtension> = new Set<FileExtension>(commonExportFormats);
 
 const getFormatValue = (entry: ExportFormatEntry): string => entry.format;
 
@@ -617,9 +612,9 @@ function FormatSelector({
   const [isOpen, setIsOpen] = useState(false);
 
   const { commonGroups, moreGroups } = useMemo(() => {
-    const hasCommonFormat = formats.some(({ format }) => commonExportFormats.has(format));
+    const hasCommonFormat = formats.some(({ format }) => commonExportFormatSet.has(format));
     // Without any common format to lead with, every format stays in the first list.
-    const isCommon = (format: FileExtension): boolean => !hasCommonFormat || commonExportFormats.has(format);
+    const isCommon = (format: FileExtension): boolean => !hasCommonFormat || commonExportFormatSet.has(format);
     return {
       commonGroups: groupExportFormatsByFidelity(formats.filter(({ format }) => isCommon(format))),
       moreGroups: groupExportFormatsByFidelity(formats.filter(({ format }) => !isCommon(format))),
@@ -1113,10 +1108,21 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
   /* On a phone the pane is a docked drawer: its pickers and options are card rows that push pages (OP19, OP93). */
   const isPushed = useCanPushParameterPages();
 
+  /* The person's own export settings, kept across projects: the format Settings names as preferred, and the format
+     last chosen in any project. */
+  const usePaneSetting = host.usePaneSetting ?? useMountedPaneSetting;
+  const [preferredFormat] = usePaneSetting(exportPaneSettings.preferredFormat);
+  const [lastFormat, setLastFormat] = usePaneSetting(exportPaneSettings.lastFormat);
+
   const { formatContent, formatOptions } = preferences;
-  // One format per export; a kept list from before keeps its first format the entry still offers.
-  const selectedEntry = availableFormats.find((entry) => preferences.selectedFormats.includes(entry.format));
-  const selectedFormat = selectedEntry?.format;
+  /* One format per export: the project's kept choice (a list from before keeps its first format the entry still
+     offers), else the person's preferred format, else the one they last used. */
+  const offeredFormats = useMemo(() => new Set(availableFormats.map(({ format }) => format)), [availableFormats]);
+  const selectedFormat = resolveInitialExportFormat(
+    { project: preferences.selectedFormats, preferred: preferredFormat, last: lastFormat },
+    offeredFormats,
+  );
+  const selectedEntry = availableFormats.find((entry) => entry.format === selectedFormat);
   const offersDownload = source.destinations.includes('download');
   const offersProject = source.destinations.includes('project');
   const isDestinationFixed = source.destinations.length === 1;
@@ -1141,8 +1147,9 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
   const handleFormatSelect = useCallback(
     (format: FileExtension) => {
       persistPreferences({ ...preferences, selectedFormats: [format] });
+      setLastFormat(format);
     },
-    [preferences, persistPreferences],
+    [preferences, persistPreferences, setLastFormat],
   );
 
   const handleOptionsChange = useCallback(

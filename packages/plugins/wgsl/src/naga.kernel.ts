@@ -10,16 +10,16 @@ import { nagaValidator } from '#validator.js';
  *
  * @public
  */
-export const wgslKernel = defineWgslKernel(
-  async () => {
+export const wgslKernel = defineWgslKernel({
+  loadValidator: async () => {
     const module = await import('naga-wasm');
     await module.init();
     return nagaValidator({ parseWgsl: module.parseWgsl, validate: module.validate });
   },
   // The mesher's WebGL2 fallback (blueprint WP-13) translates through naga, so it is wired here and nowhere else.
-  async () => {
+  loadWebGl2Sampler: async () => {
     const [naga, { webGl2MeshSampler }] = await Promise.all([import('naga-wasm'), import('#mesh-webgl2.js')]);
     await naga.init();
     return webGl2MeshSampler(naga);
   },
-);
+});

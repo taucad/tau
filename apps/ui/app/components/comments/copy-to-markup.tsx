@@ -5,7 +5,6 @@ import { readFileAsDataUrl } from '@taucad/chat-ui/utils/attachment-intake';
 import { toast } from '@taucad/ui/components/sonner';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 import { useChatAttachmentDirectories } from '#components/chat/attachment-preview.js';
-import { useFeatureState } from '#flags/use-feature.js';
 import { useOptionalChatComposer } from '#hooks/active-chat-provider.js';
 import { attachmentModelForExecution } from '#utils/chat.utils.js';
 
@@ -37,7 +36,6 @@ export function useMarkUpCopy(onFinish?: () => void): Readonly<{
   markup: React.ReactNode;
   endMarkUp: () => void;
 }> {
-  const isOn = useFeatureState('commentPins') === 'on';
   const composer = useOptionalChatComposer();
   const draftRef = composer?.draftActorRef;
   const directories = useChatAttachmentDirectories();
@@ -86,7 +84,7 @@ export function useMarkUpCopy(onFinish?: () => void): Readonly<{
     },
     [draftRef, execution, selectedModel],
   );
-  const isOffered = isOn && draftRef !== undefined && directories !== undefined;
+  const isOffered = draftRef !== undefined && directories !== undefined;
   const finish = useRef(onFinish);
   useEffect(() => {
     finish.current = onFinish;

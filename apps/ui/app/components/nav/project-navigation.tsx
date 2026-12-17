@@ -41,6 +41,7 @@ import type { ProjectClosePlan } from '#services/chat-session-store.js';
 import { selectProjectFacts, useProjectSidebarRow, useSidebarCommands } from '#hooks/use-sidebar-status.js';
 
 import { NativeFileManagerIcon, useOpenProjectInFileManager } from '#hooks/use-native-file-manager.js';
+import { ProjectNavigationThumbnail } from '#components/nav/project-navigation-thumbnail.js';
 import { isServedProjectLocator } from '#lib/served-page.js';
 
 const projectsPerPage = 5;
@@ -319,7 +320,11 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
    * (R10): the item reads the row once and hands it to everything that draws
    * it, instead of three folds and three subscription trees per row. */
   const row = useProjectSidebarRow(project.id);
-  const facts = selectProjectFacts(row, isExpanded);
+  /* Only an open project (a live session, or the one on screen while it opens) heads a collapsible area: its chevron,
+   * its model's thumbnail and its chats. A closed project is a plain row at a chat's weight, with nothing to expand. */
+  const isOpen = isActive || row.glyph !== 'none';
+  const isDisclosed = isOpen && isExpanded;
+  const facts = selectProjectFacts(row, isDisclosed);
   const isCloudPending = useTauCloudIntent(project.id) === 'open';
   const canCreateChat = Boolean(project.slugs) && !isCloudPending;
   /* The folder a `tau serve` daemon serves is where the person pointed it: the page neither copies it beside itself
@@ -335,7 +340,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
   };
   /* One lit row (Q8): the open chat's row while its project shows its chats, otherwise this row. The link keeps
    * `aria-current` either way. The chat list always draws the open chat, so an open chat is a visible one. */
-  const isLit = isActive && !(isExpanded && projectChatIdFromSearch(location.search) !== undefined);
+  const isLit = isActive && !(isDisclosed && projectChatIdFromSearch(location.search) !== undefined);
   const { closeProject } = useSidebarCommands();
   const chatSessions = useChatSessionStore();
   const [askingToClose, setAskingToClose] = useState(false);
@@ -442,7 +447,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
   );
 
   return (
-    <SidebarMenuItem data-slot='project-item' data-expanded={isExpanded}>
+    <SidebarMenuItem data-slot='project-item' data-expanded={isDisclosed} data-open={isOpen}>
       <SidebarRowContextMenu items={menuItems} isDisabled={isEditing} className='w-48'>
         {/* The chevron leads the row, in the column the nav icons occupy, and the name starts on the nav labels'
             edge, as every name in the sidebar does: 38 px in, 50 on a phone (the owner's decision of 2026-12-08,
@@ -452,7 +457,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
         <div
           data-slot='project-trigger'
           data-active={isLit}
-          className={sidebarRowClass(isEditing)}
+          className={cn(sidebarRowClass(isEditing), !isOpen && !isEditing && sidebarNameInsetClass)}
           onDoubleClick={isEditing ? undefined : onRename}
         >
           {isEditing ? (
@@ -461,35 +466,41 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
               value={project.name}
               variant='ghost'
               shouldStartEditing
-              className={cn(sidebarRowEditorClass, 'pl-7 max-md:pl-9.25 [&_[data-slot=input]]:font-medium!')}
+              className={cn(
+                sidebarRowEditorClass,
+                'pl-7 max-md:pl-9.25',
+                isOpen ? '[&_[data-slot=input]]:font-medium!' : '[&_[data-slot=input]]:font-normal!',
+              )}
               onSave={onRenameSave}
               onEditingChange={onEditingChange}
             />
           ) : (
             <>
-              <SidebarRowAction
-                glyph='xs'
-                /* On a phone the toggle fills the row's 40 px height, so it shares the name's top, and its target
+              {isOpen ? (
+                <SidebarRowAction
+                  glyph='xs'
+                  /* On a phone the toggle fills the row's 40 px height, so it shares the name's top, and its target
                    stops 1 px past its box, where the name's link starts (OP25, Rule 1). */
-                className='group-hover/row:text-foreground max-md:h-full max-md:[--touch-reach-inline:1px]'
-                aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${project.name}`}
-                aria-expanded={isExpanded}
-                aria-controls={chatsId}
-                onClick={() => {
-                  void onToggle();
-                }}
-                /* Two quick toggles are a toggle, not a rename. */
-                onDoubleClick={(event) => {
-                  event.stopPropagation();
-                }}
-              >
-                <ChevronDown
-                  aria-hidden
-                  /* Claude's measure: a 12 px chevron at a 2.5 stroke (16 px on a phone). */
-                  strokeWidth={2.5}
-                  className={cn('transition-transform motion-reduce:transition-none', !isExpanded && '-rotate-90')}
-                />
-              </SidebarRowAction>
+                  className='group-hover/row:text-foreground max-md:h-full max-md:[--touch-reach-inline:1px]'
+                  aria-label={`${isDisclosed ? 'Collapse' : 'Expand'} ${project.name}`}
+                  aria-expanded={isDisclosed}
+                  aria-controls={chatsId}
+                  onClick={() => {
+                    void onToggle();
+                  }}
+                  /* Two quick toggles are a toggle, not a rename. */
+                  onDoubleClick={(event) => {
+                    event.stopPropagation();
+                  }}
+                >
+                  <ChevronDown
+                    aria-hidden
+                    /* Claude's measure: a 12 px chevron at a 2.5 stroke (16 px on a phone). */
+                    strokeWidth={2.5}
+                    className={cn('transition-transform motion-reduce:transition-none', !isDisclosed && '-rotate-90')}
+                  />
+                </SidebarRowAction>
+              ) : null}
               {/* The project row heads its chats (sidebar hierarchy blueprint Q1) and is useful without any: the name
                   takes the row's size and colour, as a chat's does (14/20, the `sheet` row text on a phone), one
                   weight heavier, medium against their regular. The link fills the row to its end, so the row opens
@@ -506,7 +517,7 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
                 isPending={isPending}
                 hasTooltip={false}
                 onClick={onOpen}
-                className='font-medium'
+                className={isOpen ? 'font-medium' : 'font-normal'}
               />
               {/* The actions sit over the dissolved tail of the name, ⋯ then New chat 2 px apart, exactly as a chat
                   row's ⋯ does (D13, D15): at rest under a mouse nothing is reserved for them, so the name runs to the
@@ -562,7 +573,10 @@ const ProjectNavigationItem = memo(function ProjectNavigationItem({
           closeProject(project.id);
         }}
       />
-      <ProjectChatList project={project} isProjectActive={isActive} isExpanded={isExpanded} />
+      {isDisclosed ? (
+        <ProjectNavigationThumbnail projectId={project.id} name={project.name} to={target} isActive={isActive} />
+      ) : null}
+      <ProjectChatList project={project} isProjectActive={isActive} isExpanded={isDisclosed} />
     </SidebarMenuItem>
   );
 });

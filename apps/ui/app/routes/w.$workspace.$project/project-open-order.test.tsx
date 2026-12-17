@@ -453,6 +453,7 @@ vi.mock('#providers/part-thumbnail-provider.js', async (importOriginal) => ({
 }));
 vi.mock('#components/geometry/cad/part-gallery.js', () => ({
   PartGalleryProvider: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
+  PartGalleryOutlet: () => null,
 }));
 vi.mock('#components/tour/tour-host.js', () => ({
   TourHost: ({ children }: React.PropsWithChildren) => <div>{children}</div>,

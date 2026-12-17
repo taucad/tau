@@ -256,7 +256,7 @@ type Stage = {
   scene: Scene;
   errors: string[];
   modules: Array<{ code: string; messages: Promise<Array<{ type: string; message: string }>> }>;
-  counts: { shaderModules: number; renderPipelines: number };
+  counts: { shaderModules: number; renderPipelines: number; textures: number };
   render: (camera: Camera) => void;
   readLinear: () => Promise<Float32Array>;
   readDepth: () => Promise<Float32Array>;
@@ -309,7 +309,12 @@ const createStage = async (): Promise<Stage> => {
   const { device } = renderer.backend as any;
   const errors: string[] = [];
   const modules: Stage['modules'] = [];
-  const counts = { shaderModules: 0, renderPipelines: 0 };
+  const counts = { shaderModules: 0, renderPipelines: 0, textures: 0 };
+  const createTexture = device.createTexture.bind(device);
+  device.createTexture = (descriptor: unknown) => {
+    counts.textures++;
+    return createTexture(descriptor);
+  };
   device.addEventListener('uncapturederror', (event: any) => errors.push(String(event.error.message)));
   const createModule = device.createShaderModule.bind(device);
   device.createShaderModule = (descriptor: { code: string }) => {
@@ -571,6 +576,73 @@ describe('the field presenter generated shader', () => {
     expect(assignment).toBeGreaterThan(-1);
     const before = main.slice(0, assignment);
     expect([...before.matchAll(/{/g)].length - [...before.matchAll(/}/g)].length).toBe(1);
+  });
+});
+
+describe('the field presenter trace pass (FP-1)', () => {
+  it('should trace once per camera or slot change and not for 100 frames that change nothing it reads', async () => {
+    const camera = createPerspective();
+    stage.render(camera);
+    const start = presenter.countTraces();
+    // Hover, selection and gizmo highlights ask for frames that change no trace input: each reads the G-buffer.
+    for (let frame = 0; frame < 100; frame++) {
+      stage.render(camera);
+    }
+    expect(presenter.countTraces() - start).toBe(0);
+
+    camera.position.x += 0.002;
+    camera.updateMatrixWorld(true);
+    stage.render(camera);
+    stage.render(camera);
+    expect(presenter.countTraces() - start).toBe(1);
+
+    presenter.writeValues({ m_width: 62 });
+    stage.render(camera);
+    stage.render(camera);
+    expect(presenter.countTraces() - start).toBe(2);
+
+    const orthographic = createOrthographic();
+    stage.render(orthographic);
+    stage.render(orthographic);
+    expect(presenter.countTraces() - start).toBe(3);
+    presenter.writeValues(bracketProgram().uniforms.values);
+    stage.render(camera);
+    await settle(stage.renderer);
+    expect(stage.errors).toEqual([]);
+  });
+
+  it('should create no module, pipeline, texture or target across 600 slot writes (P-6)', async () => {
+    const camera = createPerspective();
+    presenter.writeValues({ m_width: 61 });
+    stage.render(camera);
+    await settle(stage.renderer);
+    const before = { ...stage.counts };
+    const traces = presenter.countTraces();
+    for (let write = 0; write < 600; write++) {
+      presenter.writeValues({ m_width: 60 + (write % 20), m_blend: 2 + (write % 5) });
+      stage.render(camera);
+    }
+    await settle(stage.renderer);
+
+    expect(presenter.countTraces() - traces).toBe(600);
+    expect(stage.counts).toEqual(before);
+    expect(stage.errors).toEqual([]);
+    presenter.writeValues(bracketProgram().uniforms.values);
+    // 600 traced frames on SwiftShader: about 35 s on a workstation.
+  }, 240_000);
+
+  it('should trace the field in its own fragment pass, and resolve the scene from the G-buffer with no module code', () => {
+    stage.render(createPerspective());
+    const resolve = stage.modules.filter(
+      (module) =>
+        module.code.includes('@fragment') &&
+        module.code.includes('tauResolvedPoint') &&
+        !module.code.includes('fn tau_trace'),
+    );
+    expect(resolve.length).toBeGreaterThan(0);
+    for (const module of resolve) {
+      expect(module.code).not.toContain('m_field');
+    }
   });
 });
 

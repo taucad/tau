@@ -4,6 +4,7 @@ import type { FieldRender } from '@taucad/field-core';
 import {
   createFieldTraceSource,
   fieldBisections,
+  fieldConeSamples,
   fieldRelaxation,
   fieldSearchSamples,
   fieldSettleSamples,
@@ -105,5 +106,25 @@ describe('createFieldTraceSource', () => {
     // The flag flags.x is distance.quality 'unknown': no relaxation without a distance bound.
     expect(entry).toContain(`var omega = select(${fieldRelaxation.toFixed(2)}, 1.0, flags.x > 0.5);`);
     expect(entry).toContain('if (relaxed && !cut && abs(d) * march.y + r_prev < t - t_prev) {');
+  });
+
+  it('should start the march at the proved start, and run the cone prepass on the march rule inside the bounds', () => {
+    const source = createFieldTraceSource(createFieldProgram(ball));
+
+    // The trace takes the prepass's start as a parameter and marches from the later of it and the box entry.
+    expect(source.entry).toContain('ro: vec3f, rd: vec3f, tFar: f32, tStart: f32, boundsMin: vec3f');
+    expect(source.entry).toContain('let t0 = max(max(span.x, 0.0), tStart);');
+    // The prepass assigns the slots, calls the field once, only at a point clamped into the bounds, and scales it by
+    // the step scale exactly as the march does (P-3).
+    expect(source.cone).toContain('fn tau_cone(');
+    expect(source.cone).toContain('m_radius = tau_slot_m_radius;');
+    expect(callSites(source.cone, 'm_field')).toEqual(['q']);
+    expect(source.cone).toContain('let q = clamp(p, boundsMin, boundsMax);');
+    expect(source.cone).toContain('let radius = m_field(q) * march.y - length(p - q);');
+    expect(source.cone).toContain(`i < ${String(fieldConeSamples)}u`);
+    // A tile none of whose rays meets the box, or whose parent tile proved them all misses, is empty.
+    expect(source.cone).toContain('if (span.x > span.y || tFrom > 1.0e37) { return 3.0e38; }');
+    // The prepass is its own entry: the trace and its glue never call it.
+    expect(`${source.glue}\n${source.entry}`).not.toContain('tau_cone');
   });
 });

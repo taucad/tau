@@ -14,7 +14,7 @@ import { PageHeader } from '#components/layout/page-header.js';
  * (`lib/debug-routes-gate.ts`): the dev server, or a build with `TAU_DEBUG_ROUTES=1`.
  *
  * Query parameters: `fields` (comma-separated: bracket, lampshade, textured-clock), `scenarios` (orbit, scrub-global,
- * scrub-local, playback, hover, soak), `quick=1` (20-frame drags, 20 toggles, 2 s playback, 10 s soak) and `auto=1`
+ * scrub-local, playback, hover, soak), `variants` (presenter, cone: the plain march and the cone prepass), `quick=1` (20-frame drags, 20 toggles, 2 s playback, 10 s soak) and `auto=1`
  * (start on load, for a scripted browser).
  */
 
@@ -53,11 +53,17 @@ export const readFieldBenchMatrix = (
     texturedClock: readFixture('textured-clock'),
   }).filter((field) => names === undefined || names.includes(field.name));
   const scenarios = search.get('scenarios')?.split(',') as FieldBenchOptions['scenarios'];
+  const variants = search.get('variants')?.split(',') as FieldBenchOptions['variants'];
   const quick =
     search.get('quick') === '1'
       ? { dragFrames: 20, hoverToggles: 20, playbackMilliseconds: 2000, soakMilliseconds: 10_000 }
       : {};
-  return { fields, ...(scenarios === undefined ? {} : { scenarios }), ...quick };
+  return {
+    fields,
+    ...(scenarios === undefined ? {} : { scenarios }),
+    ...(variants === undefined ? {} : { variants }),
+    ...quick,
+  };
 };
 
 const download = (report: FieldBenchReport): void => {

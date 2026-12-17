@@ -1,5 +1,6 @@
 /* oxlint-disable new-cap -- TSL's node factories (`Fn`) are capitalised. */
 import {
+  DataTexture,
   FloatType,
   HalfFloatType,
   Matrix4,
@@ -15,16 +16,18 @@ import {
   Vector4,
   Color,
 } from 'three';
-import type { Camera } from 'three';
+import type { Camera, Texture } from 'three';
 import { NodeMaterial, QuadMesh } from 'three/webgpu';
 import type { Node, Renderer, UniformNode } from 'three/webgpu';
 import {
   abs,
   clamp,
+  cross,
   dot,
   float,
   floor,
   ivec2,
+  length,
   max,
   mix,
   mrt,
@@ -58,6 +61,20 @@ export const fieldTargetLayout = [
 
 /** The per-side scale of the `motion` target against the drawing buffer (blueprint section 1). @public */
 export const fieldMotionScale = 0.71;
+
+/**
+ * The cone prepass's tile sizes in trace pixels, coarse first (blueprint section 3): one centre ray per 16-pixel tile,
+ * then per 4-pixel tile from where its 16-pixel tile's proof ended. The trace reads the last level. @public
+ */
+export const fieldConeTiles = [16, 4] as const;
+
+/**
+ * Whether a presenter runs the cone prepass for a field that bounds its distance, unless its options say otherwise.
+ * The prepass only moves where rays start (P-2), so a device tier where hardware shows no win turns it off without
+ * changing the picture. It is fixed when the presenter is created: the frame budget never turns it on or off (P-4).
+ * @public
+ */
+export const fieldConePrepass = true;
 
 /**
  * A screen rectangle in target pixels, top row first (WebGPU's framebuffer convention), as the trace pass scissors.
@@ -212,6 +229,18 @@ export type FieldTraceOutput = Readonly<{
   surface: Node<'vec2'>;
 }>;
 
+/**
+ * One tile of the cone prepass as its fragment sees it: the tile's centre ray and how far the tile's pixel rays spread
+ * from it, `spread.x + spread.y * t` across at ray distance `t` (an orthographic tile's rays are parallel, a cylinder
+ * of radius `spread.x`; a perspective tile's leave one eye within the angle whose sine is `spread.y`), and where the
+ * coarser tile around it proved its rays empty to (0 at the coarsest level).
+ */
+export type FieldConeTile = Readonly<{
+  ray: FieldPixelRay;
+  spread: Node<'vec2'>;
+  from: Node<'float'>;
+}>;
+
 /** A frame as Three's node frame gives it to an update-before hook. */
 export type FieldTraceFrame = Readonly<{
   renderer?: unknown;
@@ -234,6 +263,18 @@ export type FieldFrame = Readonly<{
   /** Install the trace pass's outputs. Call once. */
   setTraceOutput: (output: FieldTraceOutput) => void;
   /**
+   * Install the cone prepass: `build` returns, for one tile, the ray distance up to which no ray of the tile meets the
+   * surface. It is called once per level of {@link fieldConeTiles}, each level its own material over the same nodes.
+   * Call once, before the first trace.
+   */
+  setConeOutput: (build: (tile: FieldConeTile) => Node<'float'>) => void;
+  /** Whether traces run the cone prepass (a field that bounds its distance) or start every ray at 0. A uniform write. */
+  setConeEnabled: (enabled: boolean) => void;
+  /** The trace fragment's proved ray start: its 4-pixel tile's prepass result, or 0 with the prepass off. */
+  traceStart: Node<'float'>;
+  /** Cone prepass passes drawn since the frame was created (one per level per traced state). */
+  conePasses: () => number;
+  /**
    * Trace the field for this frame's camera unless the G-buffer holds that state already. `exact` compares the whole
    * key (the scene pass); otherwise a trace of the same revision from the same eye serves (the pick and overlay
    * passes, whose cropped projection samples the same rays), and a trace is taken only when none does.
@@ -243,6 +284,8 @@ export type FieldFrame = Readonly<{
   traces: () => number;
   /** The rest target, for diagnostics and tests. */
   rest: RenderTarget;
+  /** The prepass targets, one per level of {@link fieldConeTiles}, for diagnostics and tests. */
+  starts: readonly RenderTarget[];
   dispose: () => void;
 }>;
 
@@ -281,6 +324,32 @@ const createTarget = (name: string): RenderTarget => {
   color!.format = RGBAFormat;
   return target;
 };
+
+/**
+ * One `r32float` target of the cone prepass: a ray start per tile.
+ *
+ * @param name - The texture's label.
+ * @returns The target, sized on first use.
+ */
+const createStartTarget = (name: string): RenderTarget => {
+  const target = new RenderTarget(1, 1, { depthBuffer: false, samples: 0, type: FloatType, format: RedFormat });
+  const { texture } = target;
+  texture.name = name;
+  texture.minFilter = NearestFilter;
+  texture.magFilter = NearestFilter;
+  texture.generateMipmaps = false;
+  texture.colorSpace = NoColorSpace;
+  return target;
+};
+
+/**
+ * Tiles of `tile` pixels that cover `count` pixels.
+ *
+ * @param count - Pixels.
+ * @param tile - Pixels per tile.
+ * @returns At least one tile.
+ */
+const tilesOver = (count: number, tile: number): number => Math.max(Math.ceil(count / tile), 1);
 
 /** Octahedral encoding of a unit vector into [-1, 1]^2, branch-free. */
 const octahedralEncode = (n: Node<'vec3'>): Node<'vec2'> => {
@@ -369,6 +438,92 @@ export function createFieldFrame(source: FieldFrameSource): FieldFrame {
       kind: colorKind.a.mul(3).round(),
     };
   };
+
+  // The cone prepass (blueprint section 3): one r32float target per level, a ray start per tile, drawn before the trace
+  // on every traced frame. They follow the drawing buffer as `rest` does.
+  const starts = fieldConeTiles.map((tile) => createStartTarget(`TauFieldConeStart${String(tile)}`));
+  const coneOn = uniform(0);
+  const coneQuads = fieldConeTiles.map((tile) => {
+    const coneQuad = new QuadMesh();
+    coneQuad.name = `TauFieldCone${String(tile)}`;
+    return coneQuad;
+  });
+  const coneMaterials: NodeMaterial[] = [];
+  let conePassCount = 0;
+  const finest = fieldConeTiles.at(-1)!;
+  const noParent = new DataTexture(new Float32Array([0]), 1, 1, RedFormat, FloatType);
+  noParent.minFilter = NearestFilter;
+  noParent.magFilter = NearestFilter;
+  noParent.generateMipmaps = false;
+  noParent.needsUpdate = true;
+  const traceStart = select(
+    coneOn.greaterThan(0.5),
+    textureLoad(starts.at(-1)!.texture, ivec2(floor(floor(screenCoordinate.xy).div(finest)))).x,
+    float(0),
+  );
+
+  /**
+   * A level's tile, from its own tile and parent tile sizes. Every level is the same graph over its own uniforms and
+   * parent texture, so the levels share one shader module: the coarsest reads a one-texel stand-in and ignores it (a
+   * target of this frame would be reallocated after the pass that bound it when the canvas resizes).
+   *
+   * @param tile - The level's tile size in trace pixels.
+   * @param parentTile - The coarser level's tile size, 0 at the coarsest.
+   * @param parent - The coarser level's starts.
+   * @returns The tile as the prepass fragment sees it.
+   */
+  const coneTile = (
+    tile: UniformNode<'float', number>,
+    parentTile: UniformNode<'float', number>,
+    parent: Texture,
+  ): FieldConeTile => {
+    const origin = floor(screenCoordinate.xy).mul(tile);
+    const centre = rayAt(origin.add(tile.mul(0.5)));
+    let sine: Node<'float'> = float(0);
+    let lateral: Node<'float'> = float(0);
+    // The tile's corner rays bound every pixel ray of the tile, whose centres lie inside it.
+    for (const [x, y] of [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ] as const) {
+      const ray = rayAt(origin.add(vec2(x, y).mul(tile)));
+      sine = max(sine, length(cross(centre.rd, ray.rd)));
+      const offset = ray.ro.sub(centre.ro);
+      lateral = max(lateral, length(offset.sub(centre.rd.mul(dot(offset, centre.rd)))));
+    }
+    const span = source.boundsMax.sub(source.boundsMin).length();
+    const from = select(
+      parentTile.greaterThan(0.5),
+      textureLoad(parent, ivec2(floor(origin.div(max(parentTile, 1))))).x,
+      float(0),
+    );
+    return {
+      ray: centre,
+      // Rounding slack: a cone a little wider than the tile's.
+      spread: vec2(lateral.mul(1.002).add(span.mul(1e-6)), sine.mul(1.002).add(1e-6)),
+      from,
+    };
+  };
+  const setConeOutput = (build: (tile: FieldConeTile) => Node<'float'>): void => {
+    for (const [level, tile] of fieldConeTiles.entries()) {
+      const material = new NodeMaterial();
+      material.name = `TauFieldCone${String(tile)}`;
+      material.blending = NoBlending;
+      material.depthTest = false;
+      material.depthWrite = false;
+      material.fog = false;
+      material.premultipliedAlpha = false;
+      const parentTile = level === 0 ? 0 : fieldConeTiles[level - 1]!;
+      const parent = level === 0 ? noParent : starts[level - 1]!.texture;
+      const start = build(coneTile(uniform(tile), uniform(parentTile), parent));
+      material.fragmentNode = vec4(start, 0, 0, 1);
+      coneQuads[level]!.material = material;
+      coneMaterials.push(material);
+    }
+  };
+  let isConeEnabled = false;
 
   const quad = new QuadMesh();
   quad.name = 'TauFieldTrace';
@@ -501,6 +656,21 @@ export function createFieldFrame(source: FieldFrameSource): FieldFrame {
         Math.max(Math.round(width * fieldMotionScale), 1),
         Math.max(Math.round(height * fieldMotionScale), 1),
       );
+      for (const [level, tile] of fieldConeTiles.entries()) {
+        starts[level]!.setSize(tilesOver(width, tile), tilesOver(height, tile));
+      }
+    }
+    const isConeRun = isConeEnabled && coneMaterials.length === fieldConeTiles.length;
+    coneOn.value = isConeRun ? 1 : 0;
+    if (isConeRun) {
+      // Each level's scissor holds the tiles over the bounds' rectangle; tiles outside it keep the clear, a start of 0.
+      for (const [level, tile] of fieldConeTiles.entries()) {
+        const x0 = Math.floor(rectangle.x / tile);
+        const y0 = Math.floor(rectangle.y / tile);
+        const x1 = Math.ceil((rectangle.x + rectangle.width) / tile);
+        const y1 = Math.ceil((rectangle.y + rectangle.height) / tile);
+        starts[level]!.scissor.set(x0, y0, Math.max(x1 - x0, 1), Math.max(y1 - y0, 1));
+      }
     }
     // The scissor holds the bounds' rectangle (an empty one draws one pixel, so the clear still lands).
     rest.scissor.set(rectangle.x, rectangle.y, Math.max(rectangle.width, 1), Math.max(rectangle.height, 1));
@@ -520,6 +690,14 @@ export function createFieldFrame(source: FieldFrameSource): FieldFrame {
       // Cleared to kind 0, a proven miss, outside the rectangle.
       renderer.setClearColor(0x00_00_00, 0);
       renderer.setScissorTest(true);
+      if (isConeRun) {
+        for (const [level, coneQuad] of coneQuads.entries()) {
+          renderer.setRenderTarget(starts[level]!);
+          coneQuad.render(renderer);
+          conePassCount += 1;
+        }
+        renderer.setRenderTarget(rest);
+      }
       quad.render(renderer);
       traceCount += 1;
     } finally {
@@ -536,13 +714,27 @@ export function createFieldFrame(source: FieldFrameSource): FieldFrame {
     fragmentRay: () => rayAt(floor(screenCoordinate.xy).add(0.5)),
     sample,
     setTraceOutput,
+    setConeOutput,
+    setConeEnabled(enabled) {
+      isConeEnabled = enabled;
+    },
+    traceStart,
+    conePasses: () => conePassCount,
     ensure,
     traces: () => traceCount,
     rest,
+    starts,
     dispose() {
       rest.dispose();
       motion.dispose();
+      for (const target of starts) {
+        target.dispose();
+      }
+      noParent.dispose();
       traceMaterial?.dispose();
+      for (const material of coneMaterials) {
+        material.dispose();
+      }
     },
   };
 }

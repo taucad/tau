@@ -401,24 +401,62 @@ export function createFieldFrame(source: FieldFrameSource): FieldFrame {
   const viewMatrix = new Matrix4();
   const viewProjectionValue = new Matrix4();
   const worldCorners = unitCorners.map(() => new Vector3());
-  const eyePosition = new Vector3();
   // Three's `Color4` (a colour with alpha) is not exported; the renderer writes its four components into this.
   const clearColor = Object.assign(new Color(), { a: 1 }) as unknown as Parameters<Renderer['getClearColor']>[0];
-  let traced: { renderer: Renderer; revision: number; eye: Vector3 } | undefined;
+  // What the G-buffer last traced: a pass whose camera has the same placement and kind of projection samples its rays
+  // (a perspective camera's all pass through its eye, an orthographic camera's run along its view direction).
+  let traced: { renderer: Renderer; revision: number; placement: Matrix4; orthographic: boolean } | undefined;
   let traceCount = 0;
+
+  // Whether the traced view holds every ray of `camera`'s view: its four corner rays project inside the trace's view.
+  const viewCorner = new Vector4();
+  const inverseViewProjection = new Matrix4();
+  const isCovered = (camera: Camera): boolean => {
+    inverseViewProjection.copy(camera.projectionMatrix).invert().premultiply(camera.matrixWorld);
+    for (const [x, y] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ] as const) {
+      viewCorner.set(x, y, 0.5, 1).applyMatrix4(inverseViewProjection);
+      viewCorner.applyMatrix4(viewProjection.value);
+      if (
+        !(viewCorner.w > 0) ||
+        Math.abs(viewCorner.x / viewCorner.w) > 1 + 1e-6 ||
+        Math.abs(viewCorner.y / viewCorner.w) > 1 + 1e-6
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
 
   const ensure = ({ renderer, camera }: FieldTraceFrame, exact: boolean): void => {
     if (!isRenderer(renderer) || !isCamera(camera) || traceMaterial === undefined) {
       return;
     }
     const revision = source.revision();
-    eyePosition.setFromMatrixPosition(camera.matrixWorld);
+    const orthographic = (camera as Partial<{ isOrthographicCamera: boolean }>).isOrthographicCamera === true;
     // A G-buffer lives on one renderer's device: another renderer (a capture's) traces into its own.
     const sameRenderer = traced?.renderer === renderer;
-    if (!exact && traced?.renderer === renderer && traced.revision === revision && traced.eye.equals(eyePosition)) {
+    if (
+      !exact &&
+      traced?.renderer === renderer &&
+      traced.revision === revision &&
+      traced.orthographic === orthographic &&
+      traced.placement.equals(camera.matrixWorld) &&
+      isCovered(camera)
+    ) {
       return;
     }
     renderer.getDrawingBufferSize(drawingBuffer);
+    // A pass that traces for itself (a pick before any covering scene frame) traces at its own target's size, so the
+    // texel centres are its pixel centres.
+    const passTarget = exact ? null : renderer.getRenderTarget();
+    if (passTarget !== null) {
+      drawingBuffer.set(passTarget.width, passTarget.height);
+    }
     const width = Math.max(Math.floor(drawingBuffer.x), 1);
     const height = Math.max(Math.floor(drawingBuffer.y), 1);
     viewMatrix.copy(camera.matrixWorld).invert();
@@ -449,16 +487,13 @@ export function createFieldFrame(source: FieldFrameSource): FieldFrame {
       return;
     }
     key.set(next);
-    traced = { renderer, revision, eye: eyePosition.clone() };
+    traced = { renderer, revision, placement: camera.matrixWorld.clone(), orthographic };
 
     cameraWorld.value.copy(camera.matrixWorld);
     inverseProjection.value.copy(camera.projectionMatrix).invert();
     viewProjection.value.copy(viewProjectionValue);
     size.value.set(width, height);
-    lens.value.set(
-      (camera as Partial<{ isOrthographicCamera: boolean }>).isOrthographicCamera ? 1 : 0,
-      2 / (camera.projectionMatrix.elements[5] * height),
-    );
+    lens.value.set(orthographic ? 1 : 0, 2 / (camera.projectionMatrix.elements[5] * height));
     if (rest.width !== width || rest.height !== height) {
       // The targets follow the drawing buffer, never a scale: a resize of the canvas is the only reallocation.
       rest.setSize(width, height);

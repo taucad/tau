@@ -30,18 +30,13 @@ import type { Node } from 'three/webgpu';
 import {
   Fn,
   OnBeforeMaterialUpdate,
-  cameraPosition,
   cameraProjectionMatrix,
   cameraViewMatrix,
-  cameraWorldMatrix,
-  float,
-  int,
   mix,
   normalViewGeometry,
   positionViewDirection,
   positionWorld,
   sampler,
-  screenSize,
   texture,
   texture3D,
   uniform,
@@ -107,9 +102,9 @@ export type FieldPresenter = Readonly<{
   mesh: Mesh;
   material: MeshStandardNodeMaterial;
   /**
-   * The pick variant on the same box and module (blueprint section 4.4, Picking): the pick record `(id, world
-   * position)` of the marched hit, cap included, and the hit's depth. The viewer's GPU picker draws it through
-   * `ModelOwnMaterials`.
+   * The pick variant on the same box (blueprint section 4.4, Picking): the pick record `(id, world position)` of the
+   * hit the G-buffer holds for the pixel, cap included, and the hit's depth. It contains no module code: it reads the
+   * trace the scene pass drew. The viewer's GPU picker draws it through `ModelOwnMaterials`.
    */
   pickMaterial: MeshBasicNodeMaterial;
   /** The field at the fragment's world point, for the section caps pass; shares the presenter's uniforms. */
@@ -496,47 +491,6 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   const orthographic = uniform(0).onRenderUpdate(({ camera }) =>
     (camera as Partial<{ isOrthographicCamera: boolean }> | undefined)?.isOrthographicCamera ? 1 : 0,
   );
-  const back = worldToModule.mul(vec4(positionWorld, 1)).xyz.toVar('tauBoxBack');
-  const eye = worldToModule.mul(vec4(cameraPosition, 1)).xyz.toVar('tauEye');
-  const forward = worldToModule
-    .mul(cameraWorldMatrix.mul(vec4(0, 0, -1, 0)))
-    .xyz.normalize()
-    .toVar('tauForward');
-  const span = boundsMax.sub(boundsMin).length().toVar('tauSpan');
-  const toBack = back.sub(eye).toVar('tauToBack');
-  const rd = mix(toBack.normalize(), forward, orthographic).toVar('tauRayDirection');
-  const ro = mix(eye, back.sub(forward.mul(span)), orthographic).toVar('tauRayOrigin');
-  const far = mix(toBack.length(), span.mul(2), orthographic).toVar('tauRayFar');
-  // The pixel's footprint along the ray, in module units: 2 / (P[1][1] * height) is the angle one pixel of the target
-  // spans for a perspective camera, and its size in world units for an orthographic one (both with the zoom and any
-  // view offset). The march takes a ray within half of it as the surface this pixel sees.
-  // Column 1 of the projection: its y is P[1][1].
-  const projectionColumn = cameraProjectionMatrix.element(int(1)) as unknown as Node<'vec4'>;
-  const pixelSpan = float(2).div(projectionColumn.y.mul(screenSize.y)).toVar('tauPixelSpan');
-  const moduleUnitsPerWorld = worldToModule.mul(vec4(1, 0, 0, 0)).xyz.length();
-  const cone = mix(vec2(0, pixelSpan), vec2(pixelSpan.mul(moduleUnitsPerWorld), 0), orthographic).toVar('tauCone');
-  const hit = (
-    trace({
-      ro,
-      rd,
-      tFar: far,
-      boundsMin,
-      boundsMax,
-      march,
-      flags,
-      maxSteps,
-      cone,
-      toWorld: moduleToWorld,
-      section,
-      ...sectionArguments,
-      ...(program.time ? { clock: time } : {}),
-      ...slotArguments,
-      ...textureArguments,
-    }) as unknown as Node<'vec4'>
-  ).toVar('tauHit');
-  const point = ro.add(rd.mul(hit.x)).toVar('tauHitPoint');
-  const world = moduleToWorld.mul(vec4(point, 1)).xyz.toVar('tauHitWorld');
-  const view = cameraViewMatrix.mul(vec4(world, 1)).xyz.toVar('tauHitView');
 
   // The trace pass (field render performance blueprint, section 1): the field is marched once per pixel of the bounds'
   // screen rectangle into the retained G-buffer, and only when the trace key changed (P-1).
@@ -618,12 +572,17 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   })();
   mesh.material = material;
 
-  // The pick and overlay variants still march in their own pass.
-  const isHit = hit.y.greaterThan(0.5);
-  const hitDepth = Fn(() => {
-    const clip = cameraProjectionMatrix.mul(vec4(view, 1));
-    return clip.z.div(clip.w);
-  })();
+  // The pick and overlay variants read the same G-buffer and contain no module code. Each pass that draws one first
+  // makes sure the G-buffer holds a trace of this state from this eye (the scene pass's, normally): a pick's cropped
+  // projection samples the same rays, so only a trace that does not exist yet is drawn, with the pass's own camera.
+  const resolvedMask = (): Node<'bool'> =>
+    Fn(() => {
+      OnBeforeMaterialUpdate((update: FieldTraceFrame) => {
+        frame.ensure(update, false);
+      });
+      return isResolvedHit;
+    })() as unknown as Node<'bool'>;
+  const resolvedDepth = material.depthNode;
 
   // The variants share every node above, so a uniform write reaches each of them; each is one more pipeline. The pick
   // and emphasis variants mask by the same hit as the scene: the surface, the cap and an unresolved ray.
@@ -639,9 +598,9 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     fog: false,
   });
   pickMaterial.lights = false;
-  pickMaterial.maskNode = isHit;
-  pickMaterial.depthNode = hitDepth;
-  pickMaterial.outputNode = vec4(pickId, world);
+  pickMaterial.maskNode = resolvedMask();
+  pickMaterial.depthNode = resolvedDepth;
+  pickMaterial.outputNode = vec4(pickId, resolvedWorld);
 
   const overlayVariants = new Map<MeshBasicMaterial, MeshBasicNodeMaterial>();
   const overlayVariant = (base: MeshBasicMaterial): MeshBasicNodeMaterial => {
@@ -670,8 +629,8 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
       // The base owns colour and opacity (the emphasis overlay repacks its mask channels in place).
       variant.colorNode = uniform(new Color()).onRenderUpdate(() => base.color);
       variant.opacityNode = uniform(1).onRenderUpdate(() => base.opacity);
-      variant.maskNode = isHit;
-      variant.depthNode = hitDepth;
+      variant.maskNode = resolvedMask();
+      variant.depthNode = resolvedDepth;
       overlayVariants.set(base, variant);
     }
     return variant;

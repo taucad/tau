@@ -270,11 +270,15 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should end the search of an unresolved ray where the next removed span starts, not find the solid inside it',
       'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should place an unresolved ray that starts inside a removed span where it leaves the span, not inside it',
       'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should draw every random ray that meets %s, at every step cap and footprint',
+      // Pick and emphasis read the G-buffer: the picked point within 0.05 mm, no further trace pass (FP-2).
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should pick and outline a hovered, selected field from the trace, with the module in the trace pipeline only',
       // The pick variant reports the point the scene drew for an unresolved ray (O7).
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should pick the point the scene drew for a ray that ran out of steps, and draw it as surface',
     ],
     'generated-source': [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should call tau_trace once and the field from two call sites, with hits assigned at function scope',
+      // No pick or overlay shader holds tau_trace; the module builds into the trace pipeline only (FP-2).
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should pick and outline a hovered, selected field from the trace, with the module in the trace pipeline only',
       // The scene resolve reads the G-buffer: its fragment holds no module code.
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should trace the field in its own fragment pass, and resolve the scene from the G-buffer with no module code',
       'packages/viewer/src/graphics/three/materials/field-trace.test.ts::should thread textures, the clock and the slots through every field call',

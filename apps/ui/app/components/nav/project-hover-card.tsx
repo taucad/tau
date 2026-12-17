@@ -11,7 +11,7 @@ export type ProjectHoverCardProject = Pick<ProjectListItem, 'id' | 'name' | 'las
 
 /* The body, with the thumbnail read and the card cover, loads on the first hover, out of the sidebar's interactive tier. */
 /* It is optional: if its code cannot load (offline before it was cached), the card stays empty rather than failing the page. */
-const NoCardBody = (): null => null;
+const NoCardBody = (): React.ReactNode => undefined;
 const ProjectHoverCardBody = lazyCode(async () => import('#components/nav/project-hover-card-body.js'), {
   fallback: NoCardBody,
 });

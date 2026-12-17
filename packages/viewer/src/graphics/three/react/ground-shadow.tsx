@@ -20,12 +20,15 @@ import { isViewportWebGpu } from '#graphics/three/viewport-cad-renderer.js';
 import { groundBasis, groundElevationFade, resolveGroundFrame } from '#graphics/three/ground/ground-frame.js';
 import type { GroundBasis, GroundFrame } from '#graphics/three/ground/ground-frame.js';
 import {
+  collectFieldGroundCasters,
   collectGroundCasters,
   groundCasterBounds,
+  joinGroundCasters,
   mergeGroundCasters,
   simplifyGroundCaster,
 } from '#graphics/three/ground/ground-caster.js';
 import type { GroundCaster } from '#graphics/three/ground/ground-caster.js';
+import { FieldGroundCasters } from '#graphics/three/ground/field-ground-casters.js';
 import { GroundShadowBaker } from '#graphics/three/ground/ground-shadow-bake.js';
 import { createGroundComposite } from '#graphics/three/ground/ground-shadow-composite.js';
 import { GroundOcclusionLight, registerGroundOcclusion } from '#graphics/three/ground/ground-occlusion.js';
@@ -61,8 +64,8 @@ const cameraElevationSine = (camera: Camera, basis: GroundBasis, center: Vector3
 };
 
 /**
- * The soft ground shadow under the model: baked once per presented geometry, settled pose, render frame, up axis or
- * render tier, never while orbiting; drawn each frame as one floor quad in its own overlay pass, after the post owner and
+ * The soft ground shadow under the model: baked once per presented geometry, settled pose, render frame, up axis,
+ * render tier or settled field shape, never while orbiting; drawn each frame as one floor quad in its own overlay pass, after the post owner and
  * before the grid. It also places the part's ground occlusion. Tau Brain `research/viewer-ground-shadow-blueprint.md`.
  *
  * @param props - The model's group and whether the shadow is shown.
@@ -137,7 +140,14 @@ export function GroundShadow({
     invalidate();
   }, [isLightsOn, invalidate]);
 
-  const state = useRef({ dirty: true, pending: undefined as PendingBake | undefined, baked: false });
+  const state = useRef({
+    dirty: true,
+    pending: undefined as PendingBake | undefined,
+    baked: false,
+    // The meshes' merged caster, collected when the model changes; the fields trace theirs when their shape changes.
+    meshes: undefined as GroundCaster | undefined,
+    fields: new FieldGroundCasters(),
+  });
   const basis = groundBasis(upDirection);
   const originLevel = useMemo(() => {
     const origin = toThreeRenderPoint({ renderFrame, pointMeters: [0, 0, 0] });
@@ -148,6 +158,8 @@ export function GroundShadow({
     state.current.dirty = true;
     // A caster prepared for the old state would bake one stale frame.
     state.current.pending = undefined;
+    state.current.meshes = undefined;
+    state.current.fields.reset([]);
     invalidate();
   }, [
     geometryKey,
@@ -181,6 +193,61 @@ export function GroundShadow({
     state.current.baked = true;
   };
 
+  const dropBake = (): void => {
+    state.current.baked = false;
+    occlusion.strength.value = 0;
+  };
+
+  /** Resolve the frame of a caster and queue its bake for the next frame. */
+  const prepare = (merged: GroundCaster): void => {
+    const frame =
+      merged.triangles > 0
+        ? resolveGroundFrame({ bounds: groundCasterBounds(merged), basis, originLevel, tier })
+        : undefined;
+    if (!frame) {
+      dropBake();
+      return;
+    }
+    const lockBand = 4 * viewerRenderProfile.ground.cutBelowFloor * frame.diagonal;
+    // The next frame bakes it, so a dense part's clustering and its bake land in separate frames.
+    state.current.pending = {
+      caster: simplifyGroundCaster(merged, { up: basis.up, floor: frame.floor, lockBand }),
+      frame,
+      basis,
+    };
+    invalidate();
+  };
+
+  /**
+   * Trace the fields whose shape held since the last frame, and queue a bake once every field's latest trace landed.
+   */
+  const castFields = (): void => {
+    const { current } = state;
+    // A field traces its solid only once its shape holds for a frame, never for a camera move; while a slider drags it,
+    // the last bake stays until the trace of where the drag stopped lands.
+    if (!isEnabled || current.fields.size === 0) {
+      return;
+    }
+    const isChanging = current.fields.update(
+      async (source) => source.trace(gl, basis),
+      () => {
+        invalidate();
+      },
+    );
+    if (isChanging) {
+      invalidate();
+    }
+    if (settledPoseRevision !== undefined && current.meshes && current.fields.takeChange()) {
+      const meshes = current.meshes.triangles > 0 ? [current.meshes] : [];
+      const casters = [...meshes, ...current.fields.casters()];
+      if (casters.length > 0) {
+        prepare(joinGroundCasters(casters));
+      } else {
+        dropBake();
+      }
+    }
+  };
+
   useFrame(({ camera }) => {
     const { current } = state;
     if (current.pending) {
@@ -189,28 +256,22 @@ export function GroundShadow({
     }
     if (current.dirty && isEnabled && settledPoseRevision !== undefined) {
       const model = modelRef.current;
-      const merged = mergeGroundCasters(model ? collectGroundCasters(model) : []);
-      const frame =
-        merged.triangles > 0
-          ? resolveGroundFrame({ bounds: groundCasterBounds(merged), basis, originLevel, tier })
-          : undefined;
-      if (frame) {
+      const meshes = mergeGroundCasters(model ? collectGroundCasters(model) : []);
+      const fields = model ? collectFieldGroundCasters(model) : [];
+      if (meshes.triangles > 0 || fields.length > 0) {
         current.dirty = false;
-        const lockBand = 4 * viewerRenderProfile.ground.cutBelowFloor * frame.diagonal;
-        // The next frame bakes it, so a dense part's clustering and its bake land in separate frames.
-        current.pending = {
-          caster: simplifyGroundCaster(merged, { up: basis.up, floor: frame.floor, lockBand }),
-          frame,
-          basis,
-        };
-        invalidate();
+        current.meshes = meshes;
+        current.fields.reset(fields);
+        if (fields.length === 0) {
+          prepare(meshes);
+        }
       } else {
         // Nothing casts yet, or every component is hidden: drop the last bake rather than show it again. The attempt
         // stays open, because a model still mounting has no meshes until a later frame.
-        current.baked = false;
-        occlusion.strength.value = 0;
+        dropBake();
       }
     }
+    castFields();
     const fade =
       isEnabled && current.baked ? groundElevationFade(cameraElevationSine(camera, basis, composite.center())) : 0;
     composite.setFade(fade);

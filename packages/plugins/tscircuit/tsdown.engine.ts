@@ -203,6 +203,7 @@ export default defineConfig({
     alignment: 'src/engine/alignment.ts',
     markings: 'src/engine/markings.ts',
     'board-relief': 'src/engine/board-relief.ts',
+    'silkscreen-checks': 'src/engine/silkscreen-checks.ts',
   },
   outDir: 'dist/engine',
   format: 'esm',

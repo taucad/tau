@@ -1629,7 +1629,9 @@ export const tscircuitKernel = defineKernel({
   // translucency, and the FR-4 core shows its own colour at the board's edge.
   // 1.14: silkscreen text on the 3D board and in the PCB view is drawn from the same stroke font, laid out as
   // tscircuit's Gerber exporter plots it, with its curves refined; board and marking walls shade smoothly.
-  version: `1.14.0+kicad.${kicadPackVersion}`,
+  // 1.15: a board's silkscreen is checked, with a positioned warning for each label over an exposed pad, overlapping
+  // labels, small or thin text, upside-down text, characters the stroke font lacks and parts without a designator.
+  version: `1.15.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {
@@ -1903,10 +1905,17 @@ export const tscircuitKernel = defineKernel({
     const handle: TscircuitNativeHandle = { circuitJson, sheets: sheets.map };
     const hasBoard = circuitJson.some((element) => element.type === 'pcb_board');
     const hasSchematic = circuitJson.some((element) => element.type.startsWith('schematic_'));
+    // Silkscreen problems are in the data and would be fabricated as drawn: flag them, never hide them in a view.
+    let silkscreen: KernelIssue[] = [];
+    if (hasBoard) {
+      const { silkscreenIssues } = await import('#engine/silkscreen-checks.js');
+      silkscreen = silkscreenIssues(circuitJson);
+    }
     return {
       handle,
       issues: [
         ...collectCircuitIssues(circuitJson),
+        ...silkscreen,
         ...orphanPartIssues(circuitJson),
         ...ignoredPropertyIssues(ignoredProps),
         ...networkIssues,

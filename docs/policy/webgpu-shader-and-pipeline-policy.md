@@ -3,7 +3,7 @@ title: 'WebGPU Shader and Pipeline Policy'
 description: 'Rules for portable Three.js shaders, generated-source evidence, and render-pipeline ownership'
 status: active
 created: '2026-05-15'
-updated: '2026-12-15'
+updated: '2026-12-17'
 related:
   - docs/policy/graphics-backend-policy.md
   - docs/policy/webgpu-rendering-pipeline.md
@@ -16,6 +16,7 @@ related:
   - docs/research/gltf-edges-fat-line-performance.md
   - docs/research/webgl-section-view-white-occlusion.md
   - docs/research/threejs-shader-foundation-and-testing-blueprint.md
+  - docs/research/brep-wgsl-field-rendering-blueprint.md
 ---
 
 # WebGPU Shader and Pipeline Policy
@@ -220,6 +221,8 @@ Every custom shader site must be registered in `shader-policy.ts` and prove each
 Raw WGSL/GLSL is an escape hatch, not the default. Use shared TSL for the node WebGPU and node WebGL2 backends. Preserve required classic fallback behavior without duplicating every node-only optimization. Record the initialized execution backend independently of renderer family. A raw WGSL specialization requires a measured bottleneck, a documented portability boundary, and the same validation layers.
 
 Project-authored field modules are a separate class, not an escape hatch. WGSL that a kernel returns in a field artifact (`model/vnd.tau.field+json`) may be compiled by the viewer's field presenter and by Tau's headless renderer when all of these hold: the kernel validated it without a GPU; it declares no entry point, binding or `enable`; Tau-authored glue owns every entry point, binding and loop bound; it is compiled asynchronously under the field presenter's guards (step cap, frame governor or picture time budget, quarantine after device loss); and the presenter itself is an inventory entry that passes the six validation layers with reference modules. A project's module is content, not an inventory entry.
+
+The BRep table presenter is Tau-authored and is not that class; it meets this rule as written. It draws a `brep-table` artifact (`model/vnd.tau.brep-table`) with one static set of programs: analytic proxy, Bézier Newton, evaluated grid, crossing count and cap, shade and lines, and pick. The model is data to them: an artifact carries no shader text, and no project module is compiled. Each program is compiled once for each projection and for picking. No edit creates a shader module or pipeline, structural edits included: a parameter step or a new table writes words and transforms into the existing GPU data. The programs compute no parameter arithmetic; the word program is evaluated on the CPU in 64-bit floats. Every loop is bounded by table sizes the reader validated and by host uniforms. The presenter is one inventory entry that passes the six validation layers with reference tables; a program added to the set joins that entry with its own evidence.
 
 **Why**: A graph snapshot can remain stable while generated source, validation, state, or pixels regress. The layers catch different failure classes and keep the inventory auditable.
 

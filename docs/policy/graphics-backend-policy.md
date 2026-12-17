@@ -3,7 +3,7 @@ title: 'Graphics Backend Policy'
 description: 'Dual WebGL/WebGPU Three.js rendering, portable shaders, resource ownership, interaction, backend evidence, and kernel mesh resolution'
 status: active
 created: '2026-05-07'
-updated: '2026-12-15'
+updated: '2026-12-17'
 related:
   - docs/policy/compatibility-policy.md
   - docs/research/viewer-webgpu-selector-removal.md
@@ -15,6 +15,7 @@ related:
   - docs/research/threejs-shader-foundation-and-testing-blueprint.md
   - docs/research/viewer-section-view-performance.md
   - docs/research/kernel-tessellation-policy-blueprint.md
+  - docs/research/brep-wgsl-field-rendering-blueprint.md
 ---
 
 # Graphics Backend Policy
@@ -53,7 +54,9 @@ Do not instantiate a renderer in a consumer unless that file is an established s
 
 Viewport-visible custom materials require a TSL/NodeMaterial WebGPU path alongside any WebGL GLSL material still in service. Keep one semantic parameter contract across both implementations.
 
-The field presenter is the one exception. It draws project-authored WGSL and has no WebGL path. On WebGL2 the viewer shows the kernel's meshed view, or a stated "needs WebGPU" condition when the kernel offers none. Host-owned inputs of the presenter (section planes, lights, step cap) keep one semantic contract with the mesh materials.
+The field presenter and the BRep table presenter are the two exceptions. The field presenter draws project-authored WGSL and has no WebGL path. On WebGL2 the viewer shows the kernel's meshed view, or a stated "needs WebGPU" condition when the kernel offers none. Host-owned inputs of the field presenter (section planes, lights, step cap) keep one semantic contract with the mesh materials.
+
+The BRep table presenter draws the `brep` view of a `brep-table` artifact with static Tau programs ([shader policy rule 10](webgpu-shader-and-pipeline-policy.md)) and has no WebGL path. The `brep` view is WebGPU-only: WebGL2 sessions and software adapters keep the kernel's mesh view (`model`), and so do GeoSpec, AR and print. Captures and thumbnails read the mesh view of the committed build. Until hardware qualification passes for a device class, `brep` is offered after `model` there and is shown only when chosen. Its section planes, lights and picking keep the mesh view's contract, and its face and edge ids equal the mesh view's for the same build.
 
 Inside a reusable `Fn`, call `.toVar()` without an explicit name; an immediately invoked one-use `Fn(...)()` may use a name. Reused declaration names collide when TSL inlines the function.
 

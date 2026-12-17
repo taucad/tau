@@ -8,11 +8,13 @@ import { toThreeRenderPoint } from '@taucad/three/spatial';
 import { useViewerEnvironment } from '#environment/viewer-environment.jsx';
 import {
   useGraphicsSelector,
+  useKinematicsRef,
   useKinematicsSelector,
   useModelInteractionSelector,
   useRenderFrame,
 } from '#hooks/use-graphics.jsx';
 import { selectPresentedGeometryKey } from '#machines/graphics.machine.js';
+import type { KinematicsRef } from '#machines/graphics.machine.js';
 import type { kinematicsMachine } from '#machines/kinematics.machine.js';
 import { SceneOverlay } from '#graphics/three/scene-overlay.jsx';
 import { useRenderTier } from '#graphics/three/use-render-tier.js';
@@ -42,6 +44,18 @@ const selectSettledPoseRevision = ({ context }: SnapshotFrom<typeof kinematicsMa
   Object.values(context.unitsById).some((unit) => unit.drag !== undefined || unit.playback.status === 'playing')
     ? undefined
     : context.revision;
+
+/** The settled pose revision the kinematics actor holds now, read outside React's last render. */
+const selectCurrentSettledPoseRevision = (kinematics: KinematicsRef): number | undefined =>
+  selectSettledPoseRevision(kinematics.getSnapshot());
+
+/**
+ * How long a settled pose must hold before the shadow is baked again. Milliseconds. A Motion-pane slider or a
+ * timeline scrub settles the pose on every step; baking each one merged, clustered and drew the whole model per step
+ * (about 60 ms of script for the turbofan), so a scrub ran at a few frames a second. The shadow follows once the pose
+ * rests, as it does after a clip or a drag.
+ */
+const groundShadowPoseQuiet = 150;
 
 type PendingBake = { caster: GroundCaster; frame: GroundFrame; basis: GroundBasis };
 
@@ -86,6 +100,7 @@ export function GroundShadow({
   const isLightsOn = useGraphicsSelector((state) => state.context.isLightsOn);
   const geometryKey = useGraphicsSelector(selectPresentedGeometryKey);
   const presentedRevision = useGraphicsSelector((state) => state.context.gltfPresentation.presentedRevision);
+  const kinematicsRef = useKinematicsRef();
   const settledPoseRevision = useKinematicsSelector(selectSettledPoseRevision);
   // Hiding, isolating or fading a component changes what casts.
   const displayRevision = useModelInteractionSelector((state) => state.context.displayRevision);
@@ -137,7 +152,17 @@ export function GroundShadow({
     invalidate();
   }, [isLightsOn, invalidate]);
 
-  const state = useRef({ dirty: true, pending: undefined as PendingBake | undefined, baked: false });
+  const state = useRef({
+    dirty: true,
+    pending: undefined as PendingBake | undefined,
+    baked: false,
+    /** The settled pose revision the last bake was prepared for. */
+    poseRevision: undefined as number | undefined,
+    /** The settled pose revision that has held for the quiet window, so the next frame bakes it. */
+    restedRevision: undefined as number | undefined,
+    /** The quiet-window timer, armed by a frame that finds the settled pose changed. */
+    wake: undefined as ReturnType<typeof setTimeout> | undefined,
+  });
   const basis = groundBasis(upDirection);
   const originLevel = useMemo(() => {
     const origin = toThreeRenderPoint({ renderFrame, pointMeters: [0, 0, 0] });
@@ -152,7 +177,6 @@ export function GroundShadow({
   }, [
     geometryKey,
     presentedRevision,
-    settledPoseRevision,
     displayRevision,
     originLevel,
     metersPerRenderUnit,
@@ -161,6 +185,41 @@ export function GroundShadow({
     isEnabled,
     invalidate,
   ]);
+
+  // A pose change drops the stale caster at once; the frame loop bakes again once the pose has rested.
+  useEffect(() => {
+    if (settledPoseRevision === undefined || settledPoseRevision === state.current.poseRevision) {
+      return;
+    }
+    state.current.pending = undefined;
+    invalidate();
+  }, [settledPoseRevision, invalidate]);
+
+  useEffect(
+    () => () => {
+      clearTimeout(state.current.wake);
+    },
+    [],
+  );
+
+  /*
+   * Waits out the quiet window for a settled revision. The window ends on a timer that reads the actor itself, not this
+   * component's last render: a scrub step that landed meanwhile (even while slow frames held React back) changed the
+   * revision there, and the window starts again for it.
+   */
+  const awaitRest = (revision: number): void => {
+    const { current } = state;
+    current.wake = setTimeout(() => {
+      current.wake = undefined;
+      const latest = selectCurrentSettledPoseRevision(kinematicsRef);
+      if (latest === revision) {
+        current.restedRevision = revision;
+        invalidate();
+      } else if (latest !== undefined) {
+        awaitRest(latest);
+      }
+    }, groundShadowPoseQuiet);
+  };
 
   useEffect(() => {
     occlusion.strength.value = isEnabled && state.current.baked ? viewerRenderProfile.ground.occlusion.strength : 0;
@@ -183,11 +242,20 @@ export function GroundShadow({
 
   useFrame(({ camera }) => {
     const { current } = state;
+    const latestPose = selectCurrentSettledPoseRevision(kinematicsRef);
+    if (latestPose !== undefined && latestPose !== current.poseRevision) {
+      if (current.restedRevision === latestPose) {
+        current.restedRevision = undefined;
+        current.dirty = true;
+      } else if (current.wake === undefined) {
+        awaitRest(latestPose);
+      }
+    }
     if (current.pending) {
       bake(current.pending);
       current.pending = undefined;
     }
-    if (current.dirty && isEnabled && settledPoseRevision !== undefined) {
+    if (current.dirty && isEnabled && latestPose !== undefined) {
       const model = modelRef.current;
       const merged = mergeGroundCasters(model ? collectGroundCasters(model) : []);
       const frame =
@@ -196,6 +264,7 @@ export function GroundShadow({
           : undefined;
       if (frame) {
         current.dirty = false;
+        current.poseRevision = latestPose;
         const lockBand = 4 * viewerRenderProfile.ground.cutBelowFloor * frame.diagonal;
         // The next frame bakes it, so a dense part's clustering and its bake land in separate frames.
         current.pending = {

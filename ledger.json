@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-17T00:49:09.117Z",
+  "updatedAt": "2026-12-17T01:07:40.825Z",
   "ingested": [
     {
       "run": 47001504711,
@@ -20471,6 +20471,18 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 49944882340,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "11e22d6a4134986170421c06401f4b42b8586d2b",
+      "at": "2026-12-17T01:07:29Z",
+      "conclusion": "cancelled",
+      "artifacts": 1,
+      "counted": 98,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -20905,16 +20917,16 @@
       }
     },
     "build123d:test": {
-      "executions": 1490,
-      "tests": 145059,
+      "executions": 1491,
+      "tests": 145157,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-17T00:42:43Z",
+      "lastSeen": "2026-12-17T01:07:29Z",
       "targets": {
         "test linux-x64": 765,
         "test linux-arm64": 449,
-        "test darwin-x64": 239
+        "test darwin-x64": 240
       }
     },
     "build123d:test:native-darwin": {
@@ -23891,18 +23903,18 @@
       "targetKey": "test",
       "file": "src/build123d.native.integration.test.ts",
       "firstSeen": "2026-12-15T03:40:56Z",
-      "lastSeen": "2026-12-17T00:42:43Z",
+      "lastSeen": "2026-12-17T01:07:29Z",
       "lastFailure": "2026-12-15T03:40:56Z",
-      "executions": 177,
+      "executions": 178,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 176,
+      "passStreak": 177,
       "variants": {
         "darwin-x64": {
-          "executions": 35,
+          "executions": 36,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-17T00:20:00Z",
+          "lastSeen": "2026-12-17T01:07:29Z",
           "stableBefore": 204
         },
         "linux-x64": {
@@ -23947,9 +23959,9 @@
         "linux-arm64 16787559545662427051",
         "darwin-arm64 603117347884563502",
         "darwin-x64 6103167321251493044",
-        "darwin-x64 10517614002238371624",
         "linux-arm64 9782826950471131761",
-        "linux-x64 9782826950471131761"
+        "linux-x64 9782826950471131761",
+        "darwin-x64 10517614002238371624"
       ],
       "failureShas": [
         "87edffd039bf6b6976f1b3a8d873f48e6e74ca59"

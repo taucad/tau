@@ -8,6 +8,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import { MetricsService } from '@taucad/api-observability/metrics';
 import type { AuthSessionResolutionAttributes } from '@taucad/api-observability/metrics';
 import { authInstanceKey } from '#auth.constant.js';
+import { signedInOf } from '#auth-identity.js';
 import type { AuthSession, AuthUser } from '#auth.type.js';
 import { DesktopGrantVerifier, isOpaqueBearer } from '#desktop-grant.js';
 import type { AuthClientKind } from '#desktop-grant.js';
@@ -213,9 +214,10 @@ export class SessionResolver {
         query: mode === 'authoritative' ? { disableCookieCache: true } : undefined,
         returnHeaders: true,
       });
+      const signedIn = response ? signedInOf(response.session, response.user) : undefined;
       return freezeResolution({
-        session: response?.session ?? null,
-        user: response?.user ?? null,
+        session: signedIn?.session ?? null,
+        user: signedIn?.user ?? null,
         setCookies: responseHeaders.getSetCookie(),
         mode,
         coalesced: false,

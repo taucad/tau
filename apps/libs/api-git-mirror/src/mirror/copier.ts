@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { repositoryLocator } from '@taucad/api-git-core/store/locator';
+import { repositoryLocator, storableOwnerId } from '@taucad/api-git-core/store/locator';
 import { indexKeyFor, isTombstoned } from '@taucad/api-git-core/store/manifest';
 import type { Manifest } from '@taucad/api-git-core/store/manifest';
 import type { RepositoryLocator } from '@taucad/api-git-core/store/port';
@@ -23,6 +23,7 @@ import type { Verification } from '#mirror/transfer.js';
 import type { CopyCandidate, MirrorLedger, TombstonedOwner } from '#mirror/watermark.js';
 import { notStorableProjectId } from '@taucad/api-git-core/project-repository-id';
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * DM1, the generation-driven key copier (W13 B1–B6, Finding 2): one copy round
@@ -456,8 +457,11 @@ const firstUncopiedAt = (candidate: CopyCandidate, manifest: Manifest): Date | u
  * an erased owner's copy ends with its last lock (B6, at most about 31 days).
  */
 export const ensureOwnerMarker = async (context: CopierContext, owner: TombstonedOwner): Promise<boolean> => {
-  const key = ownerMarkerKey(owner.ownerId, owner.deletedAt);
-  const index = await indexVersions(context.destination, ownerMarkerPrefix(owner.ownerId), context.signal);
+  /* The row's owner names a key, so it is checked as every key segment is: a row that is not storable fails here, alone,
+     with the error the marker key always raised, and the caller reports it and leaves it for the next poll. */
+  const ownerId = storableOwnerId(owner.ownerId);
+  const key = ownerMarkerKey(ownerId, owner.deletedAt);
+  const index = await indexVersions(context.destination, ownerMarkerPrefix(ownerId), context.signal);
   if (holds(index, key)) {
     return false;
   }
@@ -525,7 +529,7 @@ export const markTombstonedOwners = async (context: CopierContext, limit = 100):
   return marked;
 };
 
-const ownerTombstoned = async (context: CopierContext, ownerId: string): Promise<boolean> => {
+const ownerTombstoned = async (context: CopierContext, ownerId: UserId): Promise<boolean> => {
   try {
     return (await context.ledger.tombstone(ownerId)) !== undefined;
   } catch (error) {

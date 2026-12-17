@@ -7,12 +7,13 @@ import type {
 } from '@taucad/api-projects/entitlements/commercial-entitlements';
 import { commercialEntitlementsKey } from '@taucad/api-projects/entitlements/commercial-entitlements';
 import { storageLimitBytesByTier } from '@taucad/billing';
+import type { UserId } from '@taucad/types/user-id';
 
 @Injectable()
 class CloudCommercialEntitlementsService implements CommercialEntitlementsService {
   public constructor(private readonly billing: BillingService) {}
 
-  public async getEntitlements(userId: string): Promise<CommercialEntitlements> {
+  public async getEntitlements(userId: UserId): Promise<CommercialEntitlements> {
     return this.billing.getEntitlements(userId);
   }
 }

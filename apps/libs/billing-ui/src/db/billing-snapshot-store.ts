@@ -33,9 +33,11 @@ import type { WireUsageSnapshot } from '@taucad/billing';
 import { useBillingSession } from '@taucad/billing/hooks/billing-session';
 import type { UsageSnapshotQuery, UsageSnapshotResult } from '@taucad/billing/hooks/use-usage-snapshot';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
+import { userIdSchema } from '@taucad/types/user-id';
+import type { UserId } from '@taucad/types/user-id';
 import {
   awaitTransaction,
-  currentAllowedScope,
+  isOutsideAllowedScope,
   currentPurgeGeneration,
   mutex,
   openDatabase,
@@ -47,13 +49,10 @@ import {
   storeLock,
 } from '#db/billing-snapshot-database.js';
 import type { BillingRevisionMinimum, ProfileRecord, SnapshotRecord } from '#db/billing-snapshot-database.js';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 
 /** Local cache ceiling from B4 R4, not an API history limit. */
 const maxSavedRows = 1000;
-
-const outsideAllowedScope = (snapshot: WireUsageSnapshot): boolean =>
-  currentAllowedScope() !== undefined &&
-  (currentAllowedScope()?.environment !== snapshot.environment || currentAllowedScope()?.ownerId !== snapshot.ownerId);
 
 /** A validated saved snapshot with the account label to show beside it. */
 export type SavedUsage = {
@@ -112,7 +111,7 @@ const recordKey = (snapshot: WireUsageSnapshot, queryKey: string): string =>
  */
 export const readSavedUsage = async (
   queryKey: string,
-  session: { readonly environment?: string; readonly ownerId?: string } = {},
+  session: { readonly environment?: string; readonly ownerId?: UserId } = {},
   minRevision?: string,
 ): Promise<SavedUsage | undefined> =>
   mutex.run(storeLock, async () => {
@@ -171,7 +170,7 @@ export const readSavedUsage = async (
 
 /** Reads the durable receipt/purchase freshness fence for the selected account. */
 export const readBillingRevisionMinimum = async (
-  session: { readonly environment?: string; readonly ownerId?: string } = {},
+  session: { readonly environment?: string; readonly ownerId?: UserId } = {},
 ): Promise<BillingRevisionMinimum | undefined> =>
   mutex.run(storeLock, async () => {
     const db = await openDatabase();
@@ -189,10 +188,17 @@ export const readBillingRevisionMinimum = async (
       ) {
         return undefined;
       }
+      /* The stored owner and subject are text an earlier build wrote: a profile whose owner is not a user id, or whose
+       * subject is not a billing subject id, gives no fence, as an absent one does, and stays where it is. */
+      const ownerId = session.ownerId ?? userIdSchema.safeParse(profile.ownerId).data;
+      const subjectId = billingSubjectIdSchema.safeParse(profile.subjectId).data;
+      if (ownerId === undefined || subjectId === undefined) {
+        return undefined;
+      }
       return {
         environment: profile.environment,
-        ownerId: profile.ownerId,
-        subjectId: profile.subjectId,
+        ownerId,
+        subjectId,
         revision: profile.minimumRevision,
       };
     } finally {
@@ -204,12 +210,7 @@ export const readBillingRevisionMinimum = async (
 export const recordBillingRevisionMinimum = async (minimum: BillingRevisionMinimum): Promise<void> => {
   const generation = currentPurgeGeneration();
   const changed = await mutex.run(storeLock, async () => {
-    if (
-      generation !== currentPurgeGeneration() ||
-      (currentAllowedScope() !== undefined &&
-        (currentAllowedScope()?.environment !== minimum.environment ||
-          currentAllowedScope()?.ownerId !== minimum.ownerId))
-    ) {
+    if (generation !== currentPurgeGeneration() || isOutsideAllowedScope(minimum)) {
       return false;
     }
     const db = await openDatabase();
@@ -265,7 +266,7 @@ export const writeSavedUsage = async (
 ): Promise<SavedUsageOutcome> => {
   const generation = currentPurgeGeneration();
   return mutex.run(storeLock, async () => {
-    if (generation !== currentPurgeGeneration() || outsideAllowedScope(snapshot)) {
+    if (generation !== currentPurgeGeneration() || isOutsideAllowedScope(snapshot)) {
       return 'stale';
     }
     const db = await openDatabase();

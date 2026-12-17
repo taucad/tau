@@ -16,6 +16,8 @@ import type { RepositoryStore } from '#store/port.js';
 import { createMemoryRepositoryStore, seedLease } from '#testing/publication-lease.fixture.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 import type { ProjectRepositoryId } from '#project-repository-id.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 /* eslint-disable @typescript-eslint/naming-convention -- process environment names */
 const isolatedGit = {
@@ -67,11 +69,11 @@ const pushInto = (working: string, leaseDirectory: string): void => {
 
 const fresh = (): {
   store: RepositoryStore;
-  ownerId: string;
+  ownerId: UserId;
   projectId: ProjectRepositoryId;
 } => ({
   store: createMemoryRepositoryStore(),
-  ownerId: `user_dw1_${randomBytes(4).toString('hex')}`,
+  ownerId: testUserId(`user_dw1_${randomBytes(4).toString('hex')}`),
   projectId: testRepositoryId(`proj_dw1_${randomBytes(4).toString('hex')}`),
 });
 

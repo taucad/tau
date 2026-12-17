@@ -7,6 +7,7 @@ import { GitRepositoryService } from '#api/git/git.service.js';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { projectIdPipe } from '@taucad/api-projects/id-pipes';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import type { UserId } from '@taucad/types/user-id';
 
 /** Usage reads per caller per window (RV-W8 F8): a Sync region reads on connect and after a push. */
 export const usageReadsPerWindow = 30;
@@ -61,7 +62,7 @@ export class UsageController {
   @Get(':projectId/usage')
   public async usage(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<StorageUsage> {
     const budget = await this.rateLimiter.consumeWindowBudget({

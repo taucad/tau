@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
+import type { billingFinancialCase } from '@taucad/api-database/schema';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { testBillingSubjectId } from '@taucad/billing/testing/billing-ids.fixture';
 import {
   classifyTaxEvidence,
   earliestRollingCrossing,
   paidTaxSourceIncompleteness,
+  projectFinancialCase,
   projectPaidTaxEvidence,
   taxFactEvidenceSchema,
 } from '#billing-tax.service.js';
@@ -291,4 +296,51 @@ describe('paid tax source projection', () => {
     await expect(projectPaidTaxEvidence({ paidEvidence, invoice })).rejects.toThrow('tax_invoice_identity_mismatch');
   });
   /* eslint-enable @typescript-eslint/naming-convention -- Stripe fixture field block ends */
+});
+
+describe('projectFinancialCase', () => {
+  const at = new Date('2026-12-01T00:00:00.000Z');
+  const row: typeof billingFinancialCase.$inferSelect = {
+    id: 'case-1',
+    environment: 'development',
+    stripeAccountId: 'acct_platform',
+    livemode: false,
+    kind: 'tax_registration_review',
+    dedupeKey: 'eu-uk-b2c-rolling-12-month',
+    accountId: null,
+    sourceType: null,
+    sourceId: null,
+    currency: null,
+    knownAmountMinor: null,
+    evidence: {},
+    owner: 'finance',
+    nextStep: 'wait',
+    state: 'open',
+    firstEffectiveAt: at,
+    firstSeenAt: at,
+    lastSeenAt: at,
+    deadlineAt: null,
+    resolvedAt: null,
+    resolutionEvidence: null,
+  };
+  const project = (subjectId: string) =>
+    projectFinancialCase({ row, ownerId: testUserId('user-a'), subjectId, environment: 'development' });
+
+  it('answers the credit account as the subject kind', () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    expect(project('acct-a')).toMatchObject({ caseId: 'case-1', subjectId: testBillingSubjectId('acct-a') });
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('answers a credit account that is not a subject id as it is, with a warning, and never throws', () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    expect(project('acct a/b')).toMatchObject({ caseId: 'case-1', subjectId: 'acct a/b', nextStep: 'wait' });
+    expect(warn).toHaveBeenCalledOnce();
+    expect(String(warn.mock.calls[0]?.[0])).toContain('case-1');
+    expect(String(warn.mock.calls[0]?.[0])).not.toContain('acct a/b');
+    warn.mockRestore();
+  });
 });

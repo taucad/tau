@@ -20,12 +20,14 @@ import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject, storableProjectId } from '@taucad/api-git-core/project-repository-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { userIdSchema } from '@taucad/types/user-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
 const access: GitAccess = {
   projectId: projectIdOf('1'),
-  ownerId: 'user_1',
+  ownerId: testUserId('user_1'),
   role: 'owner',
   callerId: 'user_1',
   remainingBytes: 1024,
@@ -484,7 +486,11 @@ describe('GitLfsService finalized-object boundary', () => {
   });
 
   it('should refuse to form a tenant key from an unstorable identifier', () => {
-    expect(() => tenantLfsObjectKey('../escape', repositoryIdOfProject(access.projectId), oid)).toThrow(RangeError);
+    // A traversal is never a user id, so it cannot reach a key; a user id outside the storable set is refused.
+    expect(userIdSchema.safeParse('../escape').success).toBe(false);
+    expect(() => tenantLfsObjectKey(testUserId('user.escape'), repositoryIdOfProject(access.projectId), oid)).toThrow(
+      RangeError,
+    );
     // The project's traversal is refused before a key is built: text reaches the key only as a project repository id.
     expect(() => storableProjectId('proj/../other')).toThrow(RangeError);
   });

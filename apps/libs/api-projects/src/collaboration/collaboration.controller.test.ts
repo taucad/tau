@@ -12,6 +12,7 @@ import type { ProjectInviteEmailService } from '#collaboration/project-invite-em
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -22,9 +23,9 @@ const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(id
  * an unavailable limiter refuses the invite rather than letting it through.
  */
 describe('CollaboratorsController', () => {
-  const ownerId = 'user_owner';
-  const strangerId = 'user_stranger';
-  const inviteeId = 'user_invitee';
+  const ownerId = testUserId('user_owner');
+  const strangerId = testUserId('user_stranger');
+  const inviteeId = testUserId('user_invitee');
   const projectId = projectIdOf('collabfixture');
 
   /** The invitation table, keyed as the schema keys it: (project, email). */

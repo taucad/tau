@@ -7,9 +7,10 @@ import { backoffMilliseconds, pollOnce, probeTtlMilliseconds, runMirrorWorker } 
 import type { ProbeState } from '#mirror/worker.js';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const alice = repositoryLocator({
-  ownerId: 'user_alice',
+  ownerId: testUserId('user_alice'),
   projectId: testRepositoryId('proj_one'),
 });
 const options = { concurrency: 2, backfillShare: 0.5 };
@@ -53,7 +54,7 @@ describe('pollOnce', () => {
     await pollOnce({ context: h.context, ...options });
 
     expect(h.ledger.row(testRepositoryId('proj_one')).copiedGeneration).toBe(1);
-    expect(h.destination.keys()).toContain(ownerMarkerKey('user_gone', h.time.now()));
+    expect(h.destination.keys()).toContain(ownerMarkerKey(testUserId('user_gone'), h.time.now()));
     expect(total(h.recorded, 'tau.mirror.rounds', { outcome: 'copied' })).toBe(1);
   });
 
@@ -126,7 +127,7 @@ describe('pollOnce', () => {
   it('should back a failing repository off without holding up the rest', async () => {
     const h = harness();
     const bob = repositoryLocator({
-      ownerId: 'user_bob',
+      ownerId: testUserId('user_bob'),
       projectId: testRepositoryId('proj_two'),
     });
     h.ledger.recordGeneration(alice, 3);

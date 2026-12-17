@@ -37,9 +37,10 @@ import { cloudProjectUrl } from '@taucad/project-core/cloud-path';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 import type { HeldRevision } from '#hooks/use-revisions.js';
-import { joinPushes, parsePushPage } from '#lib/revision-push-records.js';
+import { joinPushes, parsePushPage, pushMemberKeyOf } from '#lib/revision-push-records.js';
 import type { PushMember, PushPage } from '#lib/revision-push-records.js';
 import type { PushEntry, PushRecordSnapshot } from '#types/revision-push.types.js';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * One refresh of the push records: the store is keyed by the project's route key (D8), and the read names the cloud
@@ -52,7 +53,7 @@ export type RefreshPushRecordsInput = Readonly<{
   routeKey: string;
   /** The cloud project the request names. */
   cloudProjectId: ProjectId;
-  accountId: string;
+  accountId: UserId;
   token: string | undefined;
 }>;
 
@@ -81,7 +82,7 @@ export type RevisionPushStore = Readonly<{
   /** Subscribe to every change of the store; returns the unsubscribe function. */
   subscribePushRecords: (listener: () => void) => () => void;
   /** The push record one account reads for one project, joined to the rows held. */
-  getPushRecords: (routeKey: string | undefined, accountId: string | undefined) => PushRecordSnapshot | undefined;
+  getPushRecords: (routeKey: string | undefined, accountId: UserId | undefined) => PushRecordSnapshot | undefined;
   /** Forget every project's records and rows, for tests. */
   resetPushRecords: () => void;
 }>;
@@ -105,7 +106,7 @@ type PushState = {
   lastToken: string | undefined;
 };
 
-const stateKey = (projectId: string, accountId: string): string => `${accountId}\0${projectId}`;
+const stateKey = (projectId: string, accountId: UserId): string => `${accountId}\0${projectId}`;
 
 /**
  * Make the page's push store over the app's services.
@@ -194,7 +195,7 @@ export const createRevisionPushStore = (services: RevisionPushStoreServices): Re
       }
       state.read = true;
       for (const member of answer.members) {
-        state.members.set(member.accountId, member);
+        state.members.set(pushMemberKeyOf(member), member);
       }
       for (const push of answer.pushes) {
         if (push.generation > state.after) {
@@ -293,7 +294,7 @@ export const createRevisionPushStore = (services: RevisionPushStoreServices): Re
    */
   const getPushRecords = (
     projectId: string | undefined,
-    accountId: string | undefined,
+    accountId: UserId | undefined,
   ): PushRecordSnapshot | undefined => {
     if (projectId === undefined || accountId === undefined) {
       return undefined;

@@ -14,6 +14,8 @@ import {
   RedisOwnerInFlightCap,
 } from '#admission/owner-in-flight.js';
 import type { OwnerInFlightCap, OwnerSlot } from '#admission/owner-in-flight.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 const redisReachable = async (url: string | undefined): Promise<boolean> => {
   if (url === undefined) {
@@ -56,7 +58,7 @@ const releaseOf = (slot: OwnerSlot): (() => void) => {
  */
 const capContract = (name: string, create: () => Promise<OwnerInFlightCap>): void => {
   describe(name, () => {
-    const owner = (): string => `user_da6_${randomBytes(4).toString('hex')}`;
+    const owner = (): UserId => testUserId(`user_da6_${randomBytes(4).toString('hex')}`);
 
     it('admits ten requests for one owner and refuses the eleventh', async () => {
       const cap = await create();
@@ -202,7 +204,7 @@ describe.skipIf(!(await redisReachable(process.env.REDIS_URL)))('the Redis cap',
       keyPrefix,
     });
     caps.push(one, two);
-    const ownerId = `user_da6_${randomBytes(4).toString('hex')}`;
+    const ownerId = testUserId(`user_da6_${randomBytes(4).toString('hex')}`);
     const slots = await Promise.all(
       Array.from({ length: 2 * ownerInFlightRequestCap }, async (_, index) =>
         (index % 2 === 0 ? one : two).acquire(ownerId, 'request'),
@@ -221,7 +223,7 @@ describe.skipIf(!(await redisReachable(process.env.REDIS_URL)))('the Redis cap',
       heartbeatMilliseconds: 50,
       expiryMilliseconds: 200,
     });
-    const ownerId = `user_da6_${randomBytes(4).toString('hex')}`;
+    const ownerId = testUserId(`user_da6_${randomBytes(4).toString('hex')}`);
     for (let index = 0; index < ownerInFlightPushCap; index += 1) {
       // oxlint-disable-next-line no-await-in-loop -- admissions are counted in order
       await crashed.acquire(ownerId, 'push');
@@ -240,7 +242,7 @@ describe.skipIf(!(await redisReachable(process.env.REDIS_URL)))('the Redis cap',
       heartbeatMilliseconds: 50,
       expiryMilliseconds: 200,
     });
-    const ownerId = `user_da6_${randomBytes(4).toString('hex')}`;
+    const ownerId = testUserId(`user_da6_${randomBytes(4).toString('hex')}`);
     const releases: Array<() => void> = [];
     for (let index = 0; index < ownerInFlightPushCap; index += 1) {
       // oxlint-disable-next-line no-await-in-loop -- admissions are counted in order
@@ -264,7 +266,7 @@ describe.skipIf(!(await redisReachable(process.env.REDIS_URL)))('the Redis cap',
       { instanceId: 'broken' },
     );
     caps.push(broken);
-    const slot = await broken.acquire('user_da6_broken', 'push');
+    const slot = await broken.acquire(testUserId('user_da6_broken'), 'push');
     expect(slot.admitted).toBe(true);
   });
 });
@@ -312,10 +314,10 @@ describe('the over-cap answer', () => {
     const releases: Array<() => void> = [];
     for (let index = 0; index < ownerInFlightPushCap; index += 1) {
       // oxlint-disable-next-line no-await-in-loop -- admissions are counted in order
-      releases.push(await gate.admit({ ownerId: 'user_da6', operation: 'receive_pack' }));
+      releases.push(await gate.admit({ ownerId: testUserId('user_da6'), operation: 'receive_pack' }));
     }
     const refused = await gate
-      .admit({ ownerId: 'user_da6', operation: 'receive_pack' })
+      .admit({ ownerId: testUserId('user_da6'), operation: 'receive_pack' })
       .catch((error: unknown) => error);
 
     expect(refused).toBeInstanceOf(HttpException);
@@ -330,7 +332,7 @@ describe('the over-cap answer', () => {
       outcome: 'owner_capped',
     });
     /* A fetch still fits: five pushes are five of the owner's ten requests. */
-    releases.push(await gate.admit({ ownerId: 'user_da6', operation: 'upload_pack' }));
+    releases.push(await gate.admit({ ownerId: testUserId('user_da6'), operation: 'upload_pack' }));
     for (const release of releases) {
       release();
     }
@@ -342,20 +344,20 @@ describe('the over-cap answer', () => {
     const releases: Array<() => void> = [];
     for (let index = 0; index < ownerInFlightRequestCap; index += 1) {
       // oxlint-disable-next-line no-await-in-loop -- admissions are counted in order
-      releases.push(await gate.admit({ ownerId: 'user_da6', operation: 'advertise' }));
+      releases.push(await gate.admit({ ownerId: testUserId('user_da6'), operation: 'advertise' }));
     }
-    expect(cap.inFlight('user_da6')).toEqual({ requests: 10, pushes: 0 });
+    expect(cap.inFlight(testUserId('user_da6'))).toEqual({ requests: 10, pushes: 0 });
     for (const release of releases) {
       release();
     }
-    expect(cap.inFlight('user_da6')).toEqual({ requests: 0, pushes: 0 });
+    expect(cap.inFlight(testUserId('user_da6'))).toEqual({ requests: 0, pushes: 0 });
   });
 
   it('is open outside the module, so a service built by hand is never capped', async () => {
     const gate = OwnerInFlightGate.open();
     const releases = await Promise.all(
       Array.from({ length: 3 * ownerInFlightRequestCap }, async () =>
-        gate.admit({ ownerId: 'user_da6', operation: 'receive_pack' }),
+        gate.admit({ ownerId: testUserId('user_da6'), operation: 'receive_pack' }),
       ),
     );
     expect(releases).toHaveLength(30);

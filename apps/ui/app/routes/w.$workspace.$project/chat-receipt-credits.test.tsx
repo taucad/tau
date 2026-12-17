@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as AskDeadline from '#lib/ask-deadline.js';
 import { BillingSessionProvider } from '@taucad/billing/hooks/billing-session';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /* One ask deadline is 5 s in the app; these rows run it at 50 ms. */
 vi.mock('#lib/ask-deadline.js', async (importOriginal) => {
@@ -21,7 +22,7 @@ vi.mock('@taucad/billing-ui/db/billing-snapshot-store', () => ({
 const { ProjectCreditsLine, ReceiptCreditsSummary, ReceiptCreditsText, formatReceiptTotal, receiptDeadlines } =
   await import('#routes/w.$workspace.$project/chat-receipt-credits.js');
 
-const identity = { schemaVersion: 1, environment: 'development', ownerId: 'user', subjectId: 'account' };
+const identity = { schemaVersion: 1, environment: 'development', ownerId: testUserId('user'), subjectId: 'account' };
 
 const pendingReceipt = (operationId: string) => ({
   ...identity,
@@ -76,7 +77,7 @@ const renderWithSession = (node: ReactNode, bound = true): void => {
       <BillingSessionProvider
         value={
           bound
-            ? { apiBaseUrl: 'https://api.example', userId: 'user', environment: 'development' }
+            ? { apiBaseUrl: 'https://api.example', userId: testUserId('user'), environment: 'development' }
             : { apiBaseUrl: undefined, environment: undefined, userId: undefined }
         }
       >

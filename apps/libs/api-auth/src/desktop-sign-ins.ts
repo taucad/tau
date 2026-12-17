@@ -2,6 +2,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { DatabaseService } from '@taucad/api-database';
 import { oauthAccessToken, oauthRefreshToken } from '@taucad/api-database/schema';
 import { desktopClientId } from '#config/desktop-oauth.js';
+import type { BetterAuthUser } from '#auth.type.js';
 
 /**
  * Ends every Tau Desktop sign-in an account holds: its refresh tokens are revoked and its access tokens deleted, so
@@ -11,21 +12,27 @@ import { desktopClientId } from '#config/desktop-oauth.js';
  * session: its `offline_access` refresh token outlives the browser session that approved it, by design (spike finding
  * 3). A new password is the moment the owner takes the account back, so the desktops sign in again too.
  *
+ * It takes the account as Better Auth handed it, unparsed: the password has already changed when the hooks call it, so
+ * no parse may stand between the change and the revocation (branded ids ID7).
+ *
  * @param database - The API's Drizzle database.
- * @param userId - The account.
+ * @param account - The account, its id as Better Auth stores it.
  */
-export const revokeDesktopSignIns = async (database: DatabaseService['database'], userId: string): Promise<void> => {
+export const revokeDesktopSignIns = async (
+  database: DatabaseService['database'],
+  account: Pick<BetterAuthUser, 'id'>,
+): Promise<void> => {
   await database
     .update(oauthRefreshToken)
     .set({ revoked: new Date() })
     .where(
       and(
-        eq(oauthRefreshToken.userId, userId),
+        eq(oauthRefreshToken.userId, account.id),
         eq(oauthRefreshToken.clientId, desktopClientId),
         isNull(oauthRefreshToken.revoked),
       ),
     );
   await database
     .delete(oauthAccessToken)
-    .where(and(eq(oauthAccessToken.userId, userId), eq(oauthAccessToken.clientId, desktopClientId)));
+    .where(and(eq(oauthAccessToken.userId, account.id), eq(oauthAccessToken.clientId, desktopClientId)));
 };

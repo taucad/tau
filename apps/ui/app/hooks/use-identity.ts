@@ -17,12 +17,15 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { useSession } from '@better-auth-ui/react';
 import { z } from 'zod';
 import { Topic } from '@taucad/events';
+import { userIdSchema } from '@taucad/types/user-id';
 import { authClient } from '#lib/auth-client.js';
 import { ENV } from '#environment.config.js';
 import { publishIdentityState } from '#lib/identity-answer.js';
 
+/* The user id is parsed here, where the page receives it from the session and from the last-known record (branded
+ * ids ID7): a stored record whose id is not a user id reads as none, as a corrupt record does, and is left in place. */
 const identityUserSchema = z.object({
-  id: z.string().min(1),
+  id: userIdSchema,
   name: z.string().optional(),
   email: z.string().optional(),
   image: z.string().nullable().optional(),

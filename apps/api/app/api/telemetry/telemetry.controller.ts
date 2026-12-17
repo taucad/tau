@@ -14,6 +14,7 @@ import { AuthGuard, OptionalAuth, OptionalUser, PublicAuth } from '@taucad/api-a
 import { MetricsService } from '@taucad/api-observability/metrics';
 import { IngestPayloadDto } from '#api/telemetry/telemetry.dto.js';
 import { RuntimeIngestService } from '#api/telemetry/runtime-ingest.service.js';
+import type { UserId } from '@taucad/types/user-id';
 
 const maximumSyncLagMilliseconds = 24 * 60 * 60 * 1000;
 const maximumSyncPending = 10_000;
@@ -58,7 +59,7 @@ export class TelemetryController {
   @OptionalAuth()
   public async ingest(
     @Body() body: IngestPayloadDto,
-    @OptionalUser('id') userId: string | undefined,
+    @OptionalUser('id') userId: UserId | undefined,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<IngestReceipt | undefined> {

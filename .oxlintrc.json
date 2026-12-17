@@ -1246,10 +1246,7 @@
     // Debt: branded-ids ID9
     { "files": ["apps/libs/api-testing/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids ID7
-    {
-      "files": ["apps/libs/billing/**"],
-      "rules": { "tau-lint/branded-id-field": "warn", "tau-lint/branded-id-signature": "warn" }
-    },
+    { "files": ["apps/libs/billing/**"], "rules": { "tau-lint/branded-id-field": "warn" } },
     // Debt: branded-ids ID7
     {
       "files": ["apps/libs/billing-ui/**"],

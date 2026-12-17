@@ -5,6 +5,7 @@ import type {
   SupplierValuation,
 } from '@taucad/api-database/schema/billing.types';
 import type { creditOperation } from '@taucad/api-database/schema';
+import type { UserId } from '@taucad/types/user-id';
 
 export type CreditSource = 'promo' | 'plan' | 'purchased';
 export type QualifiedCategory = 'llm' | 'zoo_engine';
@@ -18,7 +19,7 @@ export type SourceAmounts = {
 
 export type QualifiedAdmissionInput = {
   environment: BillingEnvironment;
-  authUserId: string;
+  authUserId: UserId;
   surface: string;
   attemptKey: string;
   requestDigest: string;

@@ -8,6 +8,8 @@ import type { Environment } from '@taucad/api-core';
 import type { DatabaseService } from '@taucad/api-database';
 import type { RedisService } from '@taucad/api-redis';
 import { GithubService } from '#api/github/github.service.js';
+import { testAuthSessionId } from '@taucad/api-auth/testing';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const configuration: Partial<Environment> = {
   GITHUB_REPOSITORY_APP_CLIENT_ID: 'client-id',
@@ -195,7 +197,12 @@ describe('GithubService connection completion', () => {
       persisted = row;
       return [row];
     });
-    const started = await github.start('tau-user', 'session-1', '/import', 'desktop-poll');
+    const started = await github.start(
+      testUserId('tau-user'),
+      testAuthSessionId('session-1'),
+      '/import',
+      'desktop-poll',
+    );
     const authorization = new URL(started.authorizationUrl);
     const state = authorization.searchParams.get('state');
     expect(state).toBeTruthy();
@@ -213,28 +220,45 @@ describe('GithubService connection completion', () => {
     const replay = new URL(await github.callback({ state, code: 'a'.repeat(32) }));
     expect(Object.fromEntries(replay.searchParams)).toStrictEqual({ error: 'GITHUB_CALLBACK_EXPIRED' });
 
-    await expect(github.complete('tau-user', 'session-2', started.attemptId)).rejects.toThrow();
-    await expect(github.complete('tau-user', 'session-1', started.attemptId)).rejects.toThrow('database unavailable');
-    await expect(github.complete('tau-user', 'session-1', started.attemptId)).resolves.toMatchObject({
+    await expect(
+      github.complete(testUserId('tau-user'), testAuthSessionId('session-2'), started.attemptId),
+    ).rejects.toThrow();
+    await expect(
+      github.complete(testUserId('tau-user'), testAuthSessionId('session-1'), started.attemptId),
+    ).rejects.toThrow('database unavailable');
+    await expect(
+      github.complete(testUserId('tau-user'), testAuthSessionId('session-1'), started.attemptId),
+    ).resolves.toMatchObject({
       subject: 42,
       login: 'octo',
       generation: 1,
     });
     expect(JSON.stringify(persisted)).not.toContain('access-secret');
     expect(JSON.stringify(persisted)).not.toContain('refresh-secret');
-    await expect(github.complete('tau-user', 'session-1', started.attemptId)).rejects.toThrow();
+    await expect(
+      github.complete(testUserId('tau-user'), testAuthSessionId('session-1'), started.attemptId),
+    ).rejects.toThrow();
   });
 
   it('lets only the initiating session cancel an OAuth attempt', async () => {
     const github = service();
-    const started = await github.start('tau-user', 'session-1', '/import', 'desktop-poll');
+    const started = await github.start(
+      testUserId('tau-user'),
+      testAuthSessionId('session-1'),
+      '/import',
+      'desktop-poll',
+    );
     const state = new URL(started.authorizationUrl).searchParams.get('state');
     if (state === null) {
       throw new Error('Missing OAuth state');
     }
 
-    await expect(github.cancel('tau-user', 'session-2', started.attemptId)).rejects.toThrow();
-    await expect(github.cancel('tau-user', 'session-1', started.attemptId)).resolves.toBeUndefined();
+    await expect(
+      github.cancel(testUserId('tau-user'), testAuthSessionId('session-2'), started.attemptId),
+    ).rejects.toThrow();
+    await expect(
+      github.cancel(testUserId('tau-user'), testAuthSessionId('session-1'), started.attemptId),
+    ).resolves.toBeUndefined();
     await expect(github.callback({ state, code: 'a'.repeat(32) })).resolves.toBe(
       'https://tau.test/github/complete?error=GITHUB_CALLBACK_EXPIRED',
     );
@@ -243,7 +267,9 @@ describe('GithubService connection completion', () => {
   it.each(['', 'attempt-1', '00000000-0000-0000-0000-000000000000'])(
     'should refuse completion of the malformed attempt id %j with 400 GITHUB_COMPLETION_INVALID',
     async (attemptId) => {
-      await expect(service().complete('tau-user', 'session-1', attemptId)).rejects.toMatchObject({
+      await expect(
+        service().complete(testUserId('tau-user'), testAuthSessionId('session-1'), attemptId),
+      ).rejects.toMatchObject({
         status: 400,
         response: { code: 'GITHUB_COMPLETION_INVALID' },
       });
@@ -328,7 +354,12 @@ describe('GithubService REST cache and refusals', () => {
 describe('GithubService callback failures', () => {
   it('should redirect a consent denial to the completion page and answer the poll with it once', async () => {
     const { github } = harness();
-    const started = await github.start('tau-user', 'session-1', '/import', 'desktop-poll');
+    const started = await github.start(
+      testUserId('tau-user'),
+      testAuthSessionId('session-1'),
+      '/import',
+      'desktop-poll',
+    );
 
     const redirect = new URL(
       await github.callback({ state: stateOf(started.authorizationUrl), error: 'access_denied' }),
@@ -341,14 +372,20 @@ describe('GithubService callback failures', () => {
       mode: 'desktop-poll',
       error: 'GITHUB_CONSENT_DENIED',
     });
-    await expect(github.complete('tau-user', 'session-2', started.attemptId)).rejects.toMatchObject({
+    await expect(
+      github.complete(testUserId('tau-user'), testAuthSessionId('session-2'), started.attemptId),
+    ).rejects.toMatchObject({
       response: { code: 'GITHUB_COMPLETION_OWNER_MISMATCH' },
     });
-    await expect(github.complete('tau-user', 'session-1', started.attemptId)).rejects.toMatchObject({
+    await expect(
+      github.complete(testUserId('tau-user'), testAuthSessionId('session-1'), started.attemptId),
+    ).rejects.toMatchObject({
       status: 400,
       response: { code: 'GITHUB_CONSENT_DENIED' },
     });
-    await expect(github.complete('tau-user', 'session-1', started.attemptId)).rejects.toMatchObject({
+    await expect(
+      github.complete(testUserId('tau-user'), testAuthSessionId('session-1'), started.attemptId),
+    ).rejects.toMatchObject({
       status: 400,
       response: { code: 'GITHUB_COMPLETION_EXPIRED' },
     });
@@ -356,9 +393,16 @@ describe('GithubService callback failures', () => {
 
   it('should answer GITHUB_COMPLETION_PENDING while GitHub has not redirected back', async () => {
     const { github } = harness();
-    const started = await github.start('tau-user', 'session-1', '/import', 'desktop-poll');
+    const started = await github.start(
+      testUserId('tau-user'),
+      testAuthSessionId('session-1'),
+      '/import',
+      'desktop-poll',
+    );
 
-    await expect(github.complete('tau-user', 'session-1', started.attemptId)).rejects.toMatchObject({
+    await expect(
+      github.complete(testUserId('tau-user'), testAuthSessionId('session-1'), started.attemptId),
+    ).rejects.toMatchObject({
       status: 409,
       response: { code: 'GITHUB_COMPLETION_PENDING' },
     });
@@ -378,18 +422,27 @@ describe('GithubService callback failures', () => {
       }),
     );
     const { github } = harness();
-    const started = await github.start('tau-user', 'session-1', '/import', 'desktop-poll');
+    const started = await github.start(
+      testUserId('tau-user'),
+      testAuthSessionId('session-1'),
+      '/import',
+      'desktop-poll',
+    );
 
     const callback = github.callback({ state: stateOf(started.authorizationUrl), code: 'a'.repeat(32) });
     await exchanging;
 
-    await expect(github.complete('tau-user', 'session-1', started.attemptId)).rejects.toMatchObject({
+    await expect(
+      github.complete(testUserId('tau-user'), testAuthSessionId('session-1'), started.attemptId),
+    ).rejects.toMatchObject({
       status: 409,
       response: { code: 'GITHUB_COMPLETION_PENDING' },
     });
     answerExchange(json(tokenBody));
     expect(new URL(await callback).searchParams.get('error')).toBeNull();
-    await expect(github.complete('tau-user', 'session-1', started.attemptId)).resolves.toMatchObject({
+    await expect(
+      github.complete(testUserId('tau-user'), testAuthSessionId('session-1'), started.attemptId),
+    ).resolves.toMatchObject({
       subject: 42,
       login: 'octo',
     });
@@ -440,13 +493,15 @@ describe('GithubService callback failures', () => {
   ])('should map a %s token exchange to %s and record it against the attempt', async (_case, response, code) => {
     stubGithub(response);
     const { github } = harness();
-    const started = await github.start('tau-user', 'session-1', '/w/project', 'browser');
+    const started = await github.start(testUserId('tau-user'), testAuthSessionId('session-1'), '/w/project', 'browser');
 
     const redirect = new URL(await github.callback({ state: stateOf(started.authorizationUrl), code: 'a'.repeat(32) }));
 
     expect(redirect.searchParams.get('error')).toBe(code);
     expect(redirect.searchParams.get('attempt')).toBe(started.attemptId);
-    await expect(github.complete('tau-user', 'session-1', started.attemptId)).rejects.toMatchObject({
+    await expect(
+      github.complete(testUserId('tau-user'), testAuthSessionId('session-1'), started.attemptId),
+    ).rejects.toMatchObject({
       response: { code },
     });
   });
@@ -466,7 +521,9 @@ describe('GithubService start validation', () => {
     ['/import', 'popup', 'GITHUB_COMPLETION_MODE_INVALID'],
     ['/import', 7, 'GITHUB_COMPLETION_MODE_INVALID'],
   ])('should refuse returnTo %j with mode %j as 400 %s', async (returnTo, completionMode, code) => {
-    await expect(service().start('tau-user', 'session-1', returnTo, completionMode)).rejects.toMatchObject({
+    await expect(
+      service().start(testUserId('tau-user'), testAuthSessionId('session-1'), returnTo, completionMode),
+    ).rejects.toMatchObject({
       status: 400,
       response: { code },
     });
@@ -477,12 +534,12 @@ describe('GithubService concurrent completion', () => {
   it('should create one connection and bump the generation once for two concurrent completers', async () => {
     stubGithub(() => json(tokenBody));
     const { github, database } = harness();
-    const started = await github.start('tau-user', 'session-1', '/import', 'browser');
+    const started = await github.start(testUserId('tau-user'), testAuthSessionId('session-1'), '/import', 'browser');
     await github.callback({ state: stateOf(started.authorizationUrl), code: 'a'.repeat(32) });
 
     const [first, second] = await Promise.all([
-      github.complete('tau-user', 'session-1', started.attemptId),
-      github.complete('tau-user', 'session-1', started.attemptId),
+      github.complete(testUserId('tau-user'), testAuthSessionId('session-1'), started.attemptId),
+      github.complete(testUserId('tau-user'), testAuthSessionId('session-1'), started.attemptId),
     ]);
 
     expect(first).toStrictEqual(second);
@@ -494,15 +551,19 @@ describe('GithubService concurrent completion', () => {
   it('should refuse another Tau account as the wrong owner and keep the attempt for its own', async () => {
     stubGithub(() => json(tokenBody));
     const { github, database } = harness();
-    const started = await github.start('tau-user', 'session-1', '/import', 'browser');
+    const started = await github.start(testUserId('tau-user'), testAuthSessionId('session-1'), '/import', 'browser');
     await github.callback({ state: stateOf(started.authorizationUrl), code: 'a'.repeat(32) });
 
-    await expect(github.complete('other-user', 'session-9', started.attemptId)).rejects.toMatchObject({
+    await expect(
+      github.complete(testUserId('other-user'), testAuthSessionId('session-9'), started.attemptId),
+    ).rejects.toMatchObject({
       status: 401,
       response: { code: 'GITHUB_COMPLETION_OWNER_MISMATCH' },
     });
     expect(database.database.insert).not.toHaveBeenCalled();
-    await expect(github.complete('tau-user', 'session-1', started.attemptId)).resolves.toMatchObject({ subject: 42 });
+    await expect(
+      github.complete(testUserId('tau-user'), testAuthSessionId('session-1'), started.attemptId),
+    ).resolves.toMatchObject({ subject: 42 });
   });
 });
 

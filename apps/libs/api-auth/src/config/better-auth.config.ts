@@ -19,6 +19,8 @@ import { staticAuthConfig } from '#config/auth-static.config.js';
 import { cliDeviceAuthorization } from '#config/cli-device-authorization.js';
 import { desktopOauthProvider, desktopTokenPolicy } from '#config/desktop-oauth.js';
 import { revokeDesktopSignIns } from '#desktop-sign-ins.js';
+import { authUserIdOf } from '#auth-identity.js';
+import type { UserId } from '@taucad/types/user-id';
 import { emailDomainNotAllowed, isEmailDomainAllowed } from '#email-domain-allowlist.js';
 import type { EmailService } from '@taucad/api-email';
 import type { AccountDeletionGate, AccountDeletionHook, AuthRateLimitStore } from '#auth-extensions.js';
@@ -306,8 +308,11 @@ export function getBetterAuthConfig(options: BetterAuthConfigOptions): BetterAut
          * of its own, so writing first bought nothing to pay for that.
          */
         beforeDelete: async (user, request) => {
+          // Inside the try: an id no mint made fails the deletion before anything is closed or written.
+          let userId: UserId;
           try {
-            await options.closure?.prepareForAuthDeletion({ authUserId: user.id, request });
+            userId = authUserIdOf(user.id);
+            await options.closure?.prepareForAuthDeletion({ authUserId: userId, request });
           } catch (error) {
             throw deletionRefusal(error);
           }
@@ -316,18 +321,18 @@ export function getBetterAuthConfig(options: BetterAuthConfigOptions): BetterAut
              goes, and never for a deletion that was refused (W10 a4). */
           for (const hook of deletionHooks.filter(({ stage }) => stage === 'before-storage-tombstone')) {
             // oxlint-disable-next-line no-await-in-loop -- the steps run in the order bound, each after the last
-            await hook.run({ userId: user.id });
+            await hook.run({ userId });
           }
           await databaseService.database
             .insert(storageTombstone)
-            .values({ ownerId: user.id, purgeAfter: new Date(Date.now() + storageTombstoneGrace) })
+            .values({ ownerId: userId, purgeAfter: new Date(Date.now() + storageTombstoneGrace) })
             .onConflictDoNothing();
           /* Last, once nothing above can refuse: an erased account admits no
              further evidence, and every trace it reported or that its projects
              hold is named for deletion before the cascade removes the receipts (T13). */
           for (const hook of deletionHooks.filter(({ stage }) => stage === 'after-storage-tombstone')) {
             // oxlint-disable-next-line no-await-in-loop -- the steps run in the order bound, each after the last
-            await hook.run({ userId: user.id });
+            await hook.run({ userId });
           }
         },
       },
@@ -399,7 +404,7 @@ export function getBetterAuthConfig(options: BetterAuthConfigOptions): BetterAut
           logger.error(`Password-changed notice failed for ${user.id}: ${String(error)}`);
         }
         // A new password signs every Tau Desktop out too: their sign-ins are not sessions, which the change ends.
-        await revokeDesktopSignIns(databaseService.database, user.id);
+        await revokeDesktopSignIns(databaseService.database, user);
       }),
     },
 
@@ -449,7 +454,7 @@ export function getBetterAuthConfig(options: BetterAuthConfigOptions): BetterAut
       async onPasswordReset({ user }, request) {
         logger.log(`Password reset completed for ${user.id}`);
         // The reset ends every session (`revokeSessionsOnPasswordReset`); Tau Desktop sign-ins are not sessions.
-        await revokeDesktopSignIns(databaseService.database, user.id);
+        await revokeDesktopSignIns(databaseService.database, user);
         await sendPasswordChanged(user, request);
       },
       /*

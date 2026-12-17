@@ -11,6 +11,7 @@ import type { ReactNode } from 'react';
 import { useSession } from '@better-auth-ui/react';
 import { authClient } from '#lib/auth-client.js';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
+import { userIdSchema } from '@taucad/types/user-id';
 
 /**
  * Mirror the session into the revision actor store.
@@ -20,7 +21,9 @@ import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor'
 export function RevisionActorIdentity(): ReactNode {
   const { data: session } = useSession(authClient);
   const user = session?.user;
-  const id = user?.id;
+  /* The session's user id, parsed where the page receives it: one that is not a user id mints as no one, as signed
+   * out does. */
+  const id = userIdSchema.safeParse(user?.id).data;
   const name = user?.name;
 
   useEffect(() => {

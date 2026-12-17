@@ -22,6 +22,7 @@ import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -170,7 +171,10 @@ describe('the catalogue', () => {
 
   it('should read the sizes from one listing of packs and one of listings, keeping only the tips', async () => {
     const store = createMemoryRepositoryStore();
-    const locator = repositoryLocator({ ownerId: 'user_owner', projectId: repositoryIdOfProject(projectIdOf('cat')) });
+    const locator = repositoryLocator({
+      ownerId: testUserId('user_owner'),
+      projectId: repositoryIdOfProject(projectIdOf('cat')),
+    });
     const put = async (key: string, size: number): Promise<void> =>
       store.putObject(locator, key, new Uint8Array(size), { contentLength: size, sha256: '' });
     await put(indexKeyFor(packA), 11);
@@ -187,13 +191,16 @@ describe('the catalogue', () => {
 describe('GET /v1/projects/:projectId/git/catalogue', () => {
   const access: GitAccess = {
     projectId: projectIdOf('cat'),
-    ownerId: 'user_owner',
+    ownerId: testUserId('user_owner'),
     role: 'owner',
     callerId: 'user_owner',
     remainingBytes: 1024,
     storageLimitBytes: 1024,
   };
-  const locator = repositoryLocator({ ownerId: 'user_owner', projectId: repositoryIdOfProject(projectIdOf('cat')) });
+  const locator = repositoryLocator({
+    ownerId: testUserId('user_owner'),
+    projectId: repositoryIdOfProject(projectIdOf('cat')),
+  });
 
   const route = async (options: { enabled?: boolean; allowed?: boolean; account?: string } = {}) => {
     const store = createMemoryRepositoryStore();
@@ -226,7 +233,13 @@ describe('GET /v1/projects/:projectId/git/catalogue', () => {
 
   it('should authorize a read and sign every link under the repository prefix in the private tier', async () => {
     const { controller, reply, request, repositories, fileLinks } = await route();
-    const catalogue = await controller.catalogue(projectIdOf('cat'), undefined, 'user_owner', request, reply);
+    const catalogue = await controller.catalogue(
+      projectIdOf('cat'),
+      undefined,
+      testUserId('user_owner'),
+      request,
+      reply,
+    );
     expect(repositories.authorize).toHaveBeenCalledWith(
       expect.objectContaining({ projectId: projectIdOf('cat'), mode: 'read' }),
     );
@@ -251,7 +264,7 @@ describe('GET /v1/projects/:projectId/git/catalogue', () => {
       const { controller, reply, request } = await route(options);
       // oxlint-disable-next-line no-await-in-loop -- as above
       await expect(
-        controller.catalogue(projectIdOf('cat'), undefined, 'user_owner', request, reply),
+        controller.catalogue(projectIdOf('cat'), undefined, testUserId('user_owner'), request, reply),
       ).rejects.toMatchObject({
         status: 404,
         response: { code: 'GIT_CATALOGUE_UNAVAILABLE' },
@@ -262,11 +275,11 @@ describe('GET /v1/projects/:projectId/git/catalogue', () => {
   it('should refuse an unknown family with 400 and a spent window with 429, reading nothing', async () => {
     const unknown = await route();
     await expect(
-      unknown.controller.catalogue(projectIdOf('cat'), 'ops', 'user_owner', unknown.request, unknown.reply),
+      unknown.controller.catalogue(projectIdOf('cat'), 'ops', testUserId('user_owner'), unknown.request, unknown.reply),
     ).rejects.toMatchObject({ status: 400 });
     const spent = await route({ allowed: false });
     await expect(
-      spent.controller.catalogue(projectIdOf('cat'), undefined, 'user_owner', spent.request, spent.reply),
+      spent.controller.catalogue(projectIdOf('cat'), undefined, testUserId('user_owner'), spent.request, spent.reply),
     ).rejects.toMatchObject({ status: 429 });
     expect(spent.reply.header).toHaveBeenCalledWith('retry-after', '9');
     expect(spent.repositories.authorize).not.toHaveBeenCalled();
@@ -278,7 +291,7 @@ describe('GET /v1/projects/:projectId/git/catalogue', () => {
       repeated.controller.catalogue(
         projectIdOf('cat'),
         ['heads', 'tags'],
-        'user_owner',
+        testUserId('user_owner'),
         repeated.request,
         repeated.reply,
       ),

@@ -7,6 +7,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Environment } from '@taucad/api-core';
 import type { RedisService } from '@taucad/api-redis';
 import { attachHostDevice } from '@taucad/api-auth';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import {
   gitRequestsPerUserPerWindow,
   gitRequestsPerWindow,
@@ -78,7 +79,7 @@ const ownRequest = (): FastifyRequest => ({ raw: mock<IncomingMessage>(), header
 const hostRequest = (projectId: ProjectId): FastifyRequest => {
   const raw = mock<IncomingMessage>();
   attachHostDevice(raw, {
-    ownerId: 'user-owner',
+    ownerId: testUserId('user-owner'),
     deviceId: 'agent_cloud',
     projectId,
   });
@@ -93,7 +94,7 @@ describe('GitController request budget (D22)', () => {
         authorized += 1;
         return {
           projectId: projectIdOf('w9'),
-          ownerId: 'user-owner',
+          ownerId: testUserId('user-owner'),
           role: 'read',
           remainingBytes: 0,
           storageLimitBytes: 0,
@@ -113,14 +114,20 @@ describe('GitController request budget (D22)', () => {
       await controller.infoRefs(
         `${projectIdOf('w9')}.git`,
         'git-upload-pack',
-        'user-reader',
+        testUserId('user-reader'),
         ownRequest(),
         replyStub().reply,
       );
     }
     const { reply, headers } = replyStub();
     await expect(
-      controller.infoRefs(`${projectIdOf('w9')}.git`, 'git-upload-pack', 'user-reader', ownRequest(), reply),
+      controller.infoRefs(
+        `${projectIdOf('w9')}.git`,
+        'git-upload-pack',
+        testUserId('user-reader'),
+        ownRequest(),
+        reply,
+      ),
     ).rejects.toMatchObject({
       status: 429,
       response: { code: 'GIT_RATE_LIMITED' },
@@ -134,7 +141,7 @@ describe('GitController request budget (D22)', () => {
       controller.infoRefs(
         `${projectIdOf('w9')}.git`,
         'git-upload-pack',
-        'user-someone-else',
+        testUserId('user-someone-else'),
         ownRequest(),
         replyStub().reply,
       ),
@@ -160,11 +167,17 @@ describe('GitController request budget (D22)', () => {
 
     for (let request = 0; request < gitRequestsPerUserPerWindow; request += 1) {
       // oxlint-disable-next-line no-await-in-loop -- sequential by definition: the budget is a count
-      await controller.infoRefs(generateProjectId(), 'git-upload-pack', 'user-cycler', ownRequest(), replyStub().reply);
+      await controller.infoRefs(
+        generateProjectId(),
+        'git-upload-pack',
+        testUserId('user-cycler'),
+        ownRequest(),
+        replyStub().reply,
+      );
     }
     const { reply, headers } = replyStub();
     await expect(
-      controller.infoRefs(projectIdOf('fresh'), 'git-upload-pack', 'user-cycler', ownRequest(), reply),
+      controller.infoRefs(projectIdOf('fresh'), 'git-upload-pack', testUserId('user-cycler'), ownRequest(), reply),
     ).rejects.toMatchObject({
       status: 429,
     });
@@ -178,7 +191,7 @@ describe('GitController request budget (D22)', () => {
       {
         authorize: async () => ({
           projectId: projectIdOf('w9'),
-          ownerId: 'user-owner',
+          ownerId: testUserId('user-owner'),
           role: 'read',
         }),
         advertiseRefs: async () => {
@@ -198,7 +211,7 @@ describe('GitController request budget (D22)', () => {
     const { reply, headers } = replyStub();
 
     await expect(
-      controller.infoRefs(projectIdOf('w9'), 'git-upload-pack', 'user-reader', ownRequest(), reply),
+      controller.infoRefs(projectIdOf('w9'), 'git-upload-pack', testUserId('user-reader'), ownRequest(), reply),
     ).rejects.toMatchObject({
       status: 429,
     });
@@ -216,7 +229,7 @@ describe('GitController cloud host attribution (W10, D21)', () => {
           authorized.push(args);
           return {
             projectId: projectIdOf('w1'),
-            ownerId: 'user-owner',
+            ownerId: testUserId('user-owner'),
             role: 'write',
             remainingBytes: 1,
             storageLimitBytes: 1,
@@ -236,7 +249,7 @@ describe('GitController cloud host attribution (W10, D21)', () => {
         once: () => undefined,
         writableFinished: true,
       });
-      await controller.receivePack(projectIdOf('w1'), 'user-owner', request, reply);
+      await controller.receivePack(projectIdOf('w1'), testUserId('user-owner'), request, reply);
     };
 
     await push(hostRequest(projectIdOf('w1')));
@@ -256,7 +269,7 @@ describe('GitController cloud host budgets (RV-W10 F1, F2)', () => {
           authorized.push(args);
           return {
             projectId: projectIdOf('w1'),
-            ownerId: 'user-owner',
+            ownerId: testUserId('user-owner'),
             role: 'write',
             remainingBytes: 0,
             storageLimitBytes: 0,
@@ -273,7 +286,7 @@ describe('GitController cloud host budgets (RV-W10 F1, F2)', () => {
       await controller.infoRefs(
         projectIdOf('w1'),
         'git-upload-pack',
-        'user-owner',
+        testUserId('user-owner'),
         hostRequest(projectIdOf('w1')),
         replyStub().reply,
       );
@@ -282,14 +295,20 @@ describe('GitController cloud host budgets (RV-W10 F1, F2)', () => {
       controller.infoRefs(
         projectIdOf('w1'),
         'git-upload-pack',
-        'user-owner',
+        testUserId('user-owner'),
         hostRequest(projectIdOf('w1')),
         replyStub().reply,
       ),
     ).rejects.toMatchObject({ status: 429 });
 
     await expect(
-      controller.infoRefs(projectIdOf('w1'), 'git-upload-pack', 'user-owner', ownRequest(), replyStub().reply),
+      controller.infoRefs(
+        projectIdOf('w1'),
+        'git-upload-pack',
+        testUserId('user-owner'),
+        ownRequest(),
+        replyStub().reply,
+      ),
     ).resolves.toBeDefined();
     expect(authorized[0]?.viaDevice).toBe('agent_cloud');
     expect(authorized.at(-1)?.viaDevice).toBeUndefined();
@@ -313,7 +332,7 @@ describe('GitController cloud host budgets (RV-W10 F1, F2)', () => {
       controller.removeRef(
         projectIdOf('w1'),
         'refs/heads/conflicts/main/device-b',
-        'user-owner',
+        testUserId('user-owner'),
         hostRequest(projectIdOf('w1')),
         replyStub().reply,
       ),
@@ -346,7 +365,7 @@ describe('GitController LFS lock verification', () => {
     };
 
     await expect(
-      controller.lfsLocksVerify(`${projectIdOf('wp12')}.git`, 'user-owner', ownRequest(), reply),
+      controller.lfsLocksVerify(`${projectIdOf('wp12')}.git`, testUserId('user-owner'), ownRequest(), reply),
     ).resolves.toEqual({
       ours: [],
       theirs: [],
@@ -371,7 +390,7 @@ describe('GitController LFS lock verification', () => {
     );
 
     await expect(
-      controller.lfsLocksVerify(projectIdOf('wp12'), 'user-stranger', ownRequest(), replyStub().reply),
+      controller.lfsLocksVerify(projectIdOf('wp12'), testUserId('user-stranger'), ownRequest(), replyStub().reply),
     ).rejects.toMatchObject({ status: 404 });
   });
 });
@@ -481,7 +500,7 @@ describe('GitController sync telemetry', () => {
     );
   const access = {
     projectId: projectIdOf('d1'),
-    ownerId: 'user-owner',
+    ownerId: testUserId('user-owner'),
     role: 'owner',
     remainingBytes: 1,
     storageLimitBytes: 1,
@@ -509,7 +528,7 @@ describe('GitController sync telemetry', () => {
       header: stub.header,
       raw: { once: vi.fn() },
     } as unknown as FastifyReply;
-    await controller.receivePack(`${projectIdOf('d1')}.git`, 'user-owner', push, reply);
+    await controller.receivePack(`${projectIdOf('d1')}.git`, testUserId('user-owner'), push, reply);
 
     expect(recorded.syncOperations.add).toHaveBeenCalledExactlyOnceWith(1, {
       'tau.sync.operation': 'push',
@@ -542,7 +561,7 @@ describe('GitController sync telemetry', () => {
         raw: { once: vi.fn() },
       } as unknown as FastifyReply;
 
-      await controller.receivePack(`${projectIdOf('d1')}.git`, 'user-owner', push, reply);
+      await controller.receivePack(`${projectIdOf('d1')}.git`, testUserId('user-owner'), push, reply);
       expect(warn).toHaveBeenCalledExactlyOnceWith(
         {
           projectId: projectIdOf('d1'),
@@ -557,7 +576,7 @@ describe('GitController sync telemetry', () => {
         },
         'A push was refused for some refs',
       );
-      await controller.receivePack(`${projectIdOf('d1')}.git`, 'user-owner', push, reply);
+      await controller.receivePack(`${projectIdOf('d1')}.git`, testUserId('user-owner'), push, reply);
       expect(log).toHaveBeenCalledWith(
         {
           projectId: projectIdOf('d1'),
@@ -568,7 +587,7 @@ describe('GitController sync telemetry', () => {
       );
       /* The flush-only probe names no ref, and is not logged as a push. */
       log.mockClear();
-      await controller.receivePack(`${projectIdOf('d1')}.git`, 'user-owner', push, reply);
+      await controller.receivePack(`${projectIdOf('d1')}.git`, testUserId('user-owner'), push, reply);
       expect(log).not.toHaveBeenCalled();
     } finally {
       warn.mockRestore();
@@ -589,7 +608,13 @@ describe('GitController sync telemetry', () => {
         recorded,
       );
 
-      await controller.infoRefs(`${projectIdOf('d1')}.git`, service, 'user-owner', ownRequest(), replyStub().reply);
+      await controller.infoRefs(
+        `${projectIdOf('d1')}.git`,
+        service,
+        testUserId('user-owner'),
+        ownRequest(),
+        replyStub().reply,
+      );
 
       expect(recorded.syncOperations.add).toHaveBeenCalledExactlyOnceWith(1, {
         'tau.sync.operation': 'advertise',
@@ -629,7 +654,7 @@ describe('GitController sync telemetry', () => {
       header: stub.header,
       raw: { once: vi.fn() },
     } as unknown as FastifyReply;
-    await controller.receivePack(`${projectIdOf('d1')}.git`, 'user-owner', push, reply);
+    await controller.receivePack(`${projectIdOf('d1')}.git`, testUserId('user-owner'), push, reply);
 
     expect(recorded.syncOperations.add).toHaveBeenCalledExactlyOnceWith(1, {
       'tau.sync.operation': 'push',
@@ -658,7 +683,7 @@ describe('GitController sync telemetry', () => {
       controller.infoRefs(
         `${projectIdOf('d1')}.git`,
         'git-receive-pack',
-        'user-owner',
+        testUserId('user-owner'),
         ownRequest(),
         replyStub().reply,
       ),
@@ -700,7 +725,7 @@ describe('GitController sync telemetry', () => {
       } as unknown as FastifyReply;
 
       await expect(
-        controller.receivePack(`${projectIdOf('d1')}.git`, 'user-owner', push, reply),
+        controller.receivePack(`${projectIdOf('d1')}.git`, testUserId('user-owner'), push, reply),
       ).rejects.toBeInstanceOf(HttpException);
 
       expect(recorded.syncRefusals.add).toHaveBeenCalledExactlyOnceWith(1, {
@@ -737,12 +762,12 @@ describe('GitController sync telemetry', () => {
       raw: { once: vi.fn() },
     } as unknown as FastifyReply;
 
-    await expect(controller.uploadPack(`${projectIdOf('d1')}.git`, 'user-owner', push, reply)).rejects.toBeInstanceOf(
-      HttpException,
-    );
-    await expect(controller.uploadPack(`${projectIdOf('d1')}.git`, 'user-owner', push, reply)).rejects.toThrow(
-      'socket hang up',
-    );
+    await expect(
+      controller.uploadPack(`${projectIdOf('d1')}.git`, testUserId('user-owner'), push, reply),
+    ).rejects.toBeInstanceOf(HttpException);
+    await expect(
+      controller.uploadPack(`${projectIdOf('d1')}.git`, testUserId('user-owner'), push, reply),
+    ).rejects.toThrow('socket hang up');
 
     expect(recorded.syncRefusals.add).toHaveBeenCalledExactlyOnceWith(1, {
       'tau.sync.operation': 'fetch',
@@ -771,7 +796,7 @@ describe('GitController sync telemetry', () => {
       controller.infoRefs(
         `${projectIdOf('d1')}.git`,
         'git-receive-pack',
-        'user-owner',
+        testUserId('user-owner'),
         ownRequest(),
         replyStub().reply,
       ),
@@ -856,7 +881,7 @@ describe('GitController sync telemetry', () => {
         } as unknown as FastifyReply;
         await controller.receivePack(
           `${projectIdOf('d1')}.git`,
-          'user-owner',
+          testUserId('user-owner'),
           pushWith({ 'user-agent': 'git/2.55.0' }),
           reply,
         );
@@ -909,7 +934,7 @@ describe('GitController sync telemetry', () => {
       } as unknown as FastifyReply;
       await controller.receivePack(
         `${projectIdOf('d1')}.git`,
-        'user-owner',
+        testUserId('user-owner'),
         pushWith({ 'tau-client-rules': '1' }),
         reply,
       );
@@ -942,7 +967,7 @@ describe('GitController sync telemetry', () => {
         header: stub.header,
         raw: { once: vi.fn() },
       } as unknown as FastifyReply;
-      await controller.receivePack(`${projectIdOf('d1')}.git`, 'user-owner', push, reply);
+      await controller.receivePack(`${projectIdOf('d1')}.git`, testUserId('user-owner'), push, reply);
       expect(recorded.syncHookRefusals.add).not.toHaveBeenCalled();
     });
   });

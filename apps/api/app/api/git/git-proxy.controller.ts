@@ -36,6 +36,7 @@ import { httpHeader } from '@taucad/api-core/constants/http-header';
 import { GitProxyQueryDto } from '#api/git/git.dto.js';
 import { RedisService } from '@taucad/api-redis';
 import { z } from 'zod';
+import type { UserId } from '@taucad/types/user-id';
 
 /** Only git's own smart-HTTP endpoints are reachable through the proxy. */
 const gitEndpointPattern = /\/(?:info\/refs|git-upload-pack|git-receive-pack|info\/lfs\/objects\/batch)$/u;
@@ -442,7 +443,7 @@ export class GitProxyController {
 
   @Get('proxy')
   public async proxyGet(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Query() query: GitProxyQueryDto,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -452,7 +453,7 @@ export class GitProxyController {
 
   @Post('proxy')
   public async proxyPost(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Query() query: GitProxyQueryDto,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -462,7 +463,7 @@ export class GitProxyController {
 
   @Get('lfs/:handle')
   public async relayGet(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Param('handle') handle: string,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -472,7 +473,7 @@ export class GitProxyController {
 
   @Post('lfs/:handle')
   public async relayPost(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Param('handle') handle: string,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -482,7 +483,7 @@ export class GitProxyController {
 
   @Put('lfs/:handle')
   public async relayPut(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Param('handle') handle: string,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,

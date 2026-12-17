@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // oxlint-disable-next-line no-restricted-imports -- test wrapper targets the adjacent TSX provider.
 import { BillingSessionProvider } from './billing-session.js';
 import { useModelEstimates } from '#hooks/use-model-estimates.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 const estimates = {
   environment: 'development',
@@ -29,11 +31,17 @@ const estimates = {
   ],
 };
 
-function setup(userId: string | undefined = 'user') {
+function setup(userId: UserId | undefined = testUserId('user')) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { readonly children: ReactNode }) => (
     <QueryClientProvider client={client}>
-      <BillingSessionProvider value={{ apiBaseUrl: 'https://api.example', userId, environment: 'development' }}>
+      <BillingSessionProvider
+        value={{
+          apiBaseUrl: 'https://api.example',
+          userId,
+          environment: 'development',
+        }}
+      >
         {children}
       </BillingSessionProvider>
     </QueryClientProvider>

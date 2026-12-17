@@ -60,6 +60,7 @@
     "@taucad/api-git-core": "workspace:*",
     "@taucad/api-object-storage": "workspace:*",
     "@taucad/telemetry": "workspace:*",
+    "@taucad/types": "workspace:*",
     "drizzle-orm": "^0.45.2"
   },
   "devDependencies": {

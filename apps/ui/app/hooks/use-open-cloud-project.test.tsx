@@ -14,6 +14,7 @@ import { tauCloudIntent } from '#lib/tau-cloud-intent.js';
 import type { CloudProject } from '#hooks/use-cloud-projects.js';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { toLibraryRows } from '#routes/projects_/cloud-projects.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Deployment environment keys.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
@@ -170,7 +171,7 @@ const fetchMock = vi.fn<typeof fetch>();
 describe('useOpenCloudProject', () => {
   beforeEach(() => {
     localStorage.clear();
-    setRevisionSessionUser({ id: 'account-a', name: 'A' });
+    setRevisionSessionUser({ id: testUserId('account-a'), name: 'A' });
     fetchMock.mockReset();
     fetchMock.mockImplementation(async () =>
       Response.json([
@@ -866,7 +867,7 @@ describe('useOpenCloudProject', () => {
       mockCreateProject.mockImplementation(async (options: { id: string; cloudIntent?: 'open' }) => {
         journalCreate(options);
         if (change === 'account') {
-          setRevisionSessionUser({ id: 'account-b', name: 'B' });
+          setRevisionSessionUser({ id: testUserId('account-b'), name: 'B' });
         }
         tauCloudIntent.set(createdKey, change === 'account' ? 'open' : 'connected', shared.id);
         fetchMock.mockResolvedValue(Response.json([]));

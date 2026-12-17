@@ -88,6 +88,7 @@ import type {
   TerminalReceipt,
 } from '#credit-ledger.types.js';
 import type { BillingEnvironment } from '@taucad/api-database/schema/billing.types';
+import type { UserId } from '@taucad/types/user-id';
 
 type Tx = Parameters<Parameters<DatabaseService['database']['transaction']>[0]>[0];
 type Account = typeof creditAccount.$inferSelect;
@@ -519,7 +520,7 @@ export class CreditLedgerService {
   ) {}
 
   /** Creates stable financial identity before a financial transaction takes the account lock. */
-  public async ensureAccountBinding(input: { environment: string; authUserId: string }): Promise<string> {
+  public async ensureAccountBinding(input: { environment: string; authUserId: UserId }): Promise<string> {
     try {
       return await this.databaseService.database.transaction(async (tx) => {
         const [found] = await tx
@@ -578,7 +579,7 @@ export class CreditLedgerService {
   /** Called only after invocation qualification; a count denial wakes reload without provider I/O. */
   public async recordFundedWorkDenial(input: {
     environment: BillingEnvironment;
-    authUserId: string;
+    authUserId: UserId;
     attemptKey: string;
     requestDigest: string;
   }): Promise<void> {
@@ -634,7 +635,7 @@ export class CreditLedgerService {
   /** Advisory count-resource check only; no locks or holds span network I/O. Admission rechecks money atomically. */
   public async inputCountEligibility(input: {
     environment: BillingEnvironment;
-    authUserId: string;
+    authUserId: UserId;
     activity: string;
     sku: string;
     replica: QualifiedAdmissionInput['replica'];
@@ -1177,7 +1178,7 @@ export class CreditLedgerService {
    */
   public async previousSettledInput(input: {
     environment: BillingEnvironment;
-    authUserId: string;
+    authUserId: UserId;
     chatHint: string;
   }): Promise<PreviousSettledInput | undefined> {
     const [row] = await this.databaseService.database
@@ -1224,7 +1225,7 @@ export class CreditLedgerService {
   /** Finds the authenticated attempt without creating a financial account. */
   public async getOperationForAttempt(input: {
     environment: BillingEnvironment;
-    authUserId: string;
+    authUserId: UserId;
     surface: string;
     attemptKey: string;
   }): Promise<typeof creditOperation.$inferSelect | undefined> {
@@ -1259,7 +1260,7 @@ export class CreditLedgerService {
    */
   public async resolveAttempt(input: {
     environment: BillingEnvironment;
-    authUserId: string;
+    authUserId: UserId;
     surface: string;
     attemptKey: string;
   }): Promise<typeof creditOperation.$inferSelect | { readonly voided: true }> {
@@ -1295,7 +1296,7 @@ export class CreditLedgerService {
   /** Calls the typed, deduplicated current-period issuer only from admission. */
   public async issueCurrentPromotion(input: {
     environment: BillingEnvironment;
-    authUserId: string;
+    authUserId: UserId;
     replica: QualifiedAdmissionInput['replica'];
   }): Promise<boolean> {
     const effective = await this.policyService.selectEffectivePolicy(input);
@@ -1370,7 +1371,7 @@ export class CreditLedgerService {
   /** Resolves due LLM work only for the authenticated financial owner and trusted activity pool. */
   public async recoverDueLlmOperationsForOwner(input: {
     environment: BillingEnvironment;
-    authUserId: string;
+    authUserId: UserId;
     activity: string;
   }): Promise<OwnerLlmRecoveryResult> {
     const capacity = classifyFundedLlmCapacity(input.activity);

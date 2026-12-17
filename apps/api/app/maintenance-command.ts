@@ -11,7 +11,7 @@ import * as schema from '@taucad/api-database/schema';
 import { project, projectGitLfsObject, storageTombstone } from '@taucad/api-database/schema';
 import { ObjectStorageService } from '@taucad/api-object-storage';
 import type { StorageAccount } from '@taucad/api-object-storage';
-import { repositoryLocator } from '@taucad/api-git-core/store/locator';
+import { repositoryLocator, storableOwnerId } from '@taucad/api-git-core/store/locator';
 import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-store';
 import { dueCondition, lfsRetirementWindowMilliseconds, retireDueLfsObjects } from '#api/git/lfs-retirement.js';
 import { markOrphanedLfsObjects } from '#api/git/lfs-orphans.js';
@@ -353,7 +353,7 @@ async function main(): Promise<void> {
     if (held.storageAccountId !== null) {
       throw new Error('The second copy holds only repositories in the Tau default account');
     }
-    return repositoryLocator({ ownerId, projectId: storableProjectId(projectId) });
+    return repositoryLocator({ ownerId: storableOwnerId(ownerId), projectId: storableProjectId(projectId) });
   };
   /** `restore-owner`'s step: one repository, reported as one line; false when it was refused or failed. */
   const restoreOneOfOwner = async (copy: S3MirrorDestination, ownerId: string, projectId: string): Promise<boolean> => {
@@ -555,7 +555,7 @@ async function main(): Promise<void> {
                 ? {}
                 : {
                     confirmation: {
-                      ownerId: required(args, 'confirm-owner'),
+                      ownerId: storableOwnerId(required(args, 'confirm-owner')),
                       projectId: storableProjectId(required(args, 'confirm-project')),
                       fingerprint: required(args, 'confirm-plan'),
                     },
@@ -622,7 +622,7 @@ async function main(): Promise<void> {
         const copy = copyReader();
         let failed = 0;
         try {
-          for (const projectId of await copiedProjects(copy, ownerId)) {
+          for (const projectId of await copiedProjects(copy, storableOwnerId(ownerId))) {
             // oxlint-disable-next-line no-await-in-loop -- one repository at a time
             failed += (await restoreOneOfOwner(copy, ownerId, projectId)) ? 0 : 1;
           }
@@ -656,7 +656,7 @@ async function main(): Promise<void> {
           primary,
           database,
           locator: repositoryLocator({
-            ownerId,
+            ownerId: storableOwnerId(ownerId),
             projectId: storableProjectId(projectId),
             ...(held.storageAccountId === null ? {} : { accountId: held.storageAccountId }),
           }),
@@ -728,7 +728,7 @@ async function main(): Promise<void> {
             throw new ProjectInAnotherStorageAccountError();
           }
           return repositoryLocator({
-            ownerId: target.ownerId,
+            ownerId: storableOwnerId(target.ownerId),
             projectId: storableProjectId(target.projectId),
             ...(target.storageAccountId === null ? {} : { accountId: target.storageAccountId }),
           });
@@ -738,10 +738,11 @@ async function main(): Promise<void> {
           {
             database,
             hydrate: async (target) => {
+              const locator = locatorOf(target);
               const admitted = await hydrateAdmittedLease({
                 store,
-                locator: locatorOf(target),
-                ownerId: target.ownerId,
+                locator,
+                ownerId: locator.ownerId,
                 admission,
               });
               return {

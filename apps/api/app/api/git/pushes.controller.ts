@@ -24,6 +24,7 @@ import { buildPushPage, parsePushAfter, pushersOf, pushReadsPerWindow, visiblePu
 import type { PushPage } from '#api/git/pushes.js';
 import { projectIdPipe } from '@taucad/api-projects/id-pipes';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import type { UserId } from '@taucad/types/user-id';
 
 const pushReadWindowSeconds = 60;
 
@@ -60,7 +61,7 @@ export class GitPushesController {
   public async pushes(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
     @Query('after') afterQuery: unknown,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<PushPage> {

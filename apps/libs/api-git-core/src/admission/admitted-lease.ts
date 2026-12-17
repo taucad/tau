@@ -3,6 +3,7 @@ import { hydratedBytes, reservationFor } from '#admission/reservation.js';
 import { hydrateLease, readLeaseManifest } from '#store/lease.js';
 import type { RepositoryLease } from '#store/lease.js';
 import type { RepositoryLocator, RepositoryStore } from '#store/port.js';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * A read-only lease built under real-byte admission (DA3), for a process that
@@ -37,7 +38,7 @@ export type AdmittedLease = {
 export const hydrateAdmittedLease = async (args: {
   readonly store: RepositoryStore;
   readonly locator: RepositoryLocator;
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   readonly admission: LeaseAdmission;
   readonly parentDirectory?: string;
 }): Promise<AdmittedLease> => {

@@ -26,7 +26,9 @@
     "./desktop-terminal": "./src/desktop-terminal.ts",
     "./desktop-updates": "./src/desktop-updates.ts",
     "./desktop-wgsl-validation": "./src/desktop-wgsl-validation.ts",
-    "./deployment": "./src/deployment.ts"
+    "./deployment": "./src/deployment.ts",
+    "./user-id": "./src/user-id.ts",
+    "./testing/user-id.fixture": "./src/testing/user-id.fixture.ts"
   },
   "imports": {
     "#*.js": "./src/*.ts",

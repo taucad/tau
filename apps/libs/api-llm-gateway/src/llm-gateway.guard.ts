@@ -1,4 +1,4 @@
-import { HttpStatus, Inject, Injectable, UnauthorizedException, createParamDecorator } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger, UnauthorizedException, createParamDecorator } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
@@ -9,14 +9,17 @@ import { HostsService } from '@taucad/api-hosts';
 import { createTauCorsOriginValidator } from '@taucad/api-core/utils/cors';
 import { LlmGatewayError } from '#llm-gateway.error.js';
 import { readSingleHeader } from '#llm-gateway.headers.js';
+import { userIdSchema } from '@taucad/types/user-id';
+import type { UserId } from '@taucad/types/user-id';
 
 const principalKey = Symbol('llmGatewayPrincipal');
 // oxlint-disable-next-line typescript/no-restricted-types -- AuthGuard assigns `session?.user ?? null` (auth.guard.ts:58); typing it `undefined` would describe a value this request never carries.
-type PrincipalRequest = FastifyRequest & { [principalKey]?: string; user?: { id?: string } | null };
+type PrincipalRequest = FastifyRequest & { [principalKey]?: UserId; user?: { id?: UserId } | null };
 
 @Injectable()
 export class LlmGatewayAuthGuard extends AuthGuard implements CanActivate {
   private readonly validateOrigin: ReturnType<typeof createTauCorsOriginValidator>;
+  readonly #logger = new Logger(LlmGatewayAuthGuard.name);
 
   public constructor(
     @Inject(Reflector) reflector: Reflector,
@@ -55,7 +58,17 @@ export class LlmGatewayAuthGuard extends AuthGuard implements CanActivate {
     if (!device) {
       throw new LlmGatewayError(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED', 'Authentication is required.');
     }
-    request[principalKey] = device.ownerId;
+    /* The device row's owner, parsed where it is read (branded ids ID7): a host whose stored owner is not a user id is
+     * refused alone, with a warning, as an unknown credential is. */
+    const ownerId = userIdSchema.safeParse(device.ownerId);
+    if (!ownerId.success) {
+      this.#logger.warn(
+        { deviceId: device.id },
+        'A host device’s stored owner is not a user id; its credential is refused',
+      );
+      throw new LlmGatewayError(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED', 'Authentication is required.');
+    }
+    request[principalKey] = ownerId.data;
     return true;
   }
 
@@ -86,7 +99,7 @@ export class LlmGatewayAuthGuard extends AuthGuard implements CanActivate {
   }
 }
 
-export const readLlmGatewayPrincipal = (request: FastifyRequest): string => {
+export const readLlmGatewayPrincipal = (request: FastifyRequest): UserId => {
   const principal = (request as PrincipalRequest)[principalKey];
   if (!principal) {
     throw new LlmGatewayError(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED', 'Authentication is required.');
@@ -95,6 +108,6 @@ export const readLlmGatewayPrincipal = (request: FastifyRequest): string => {
 };
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- parameter decorators follow NestJS class-like naming.
-export const LlmGatewayPrincipal = createParamDecorator((_data: unknown, context: ExecutionContext): string => {
+export const LlmGatewayPrincipal = createParamDecorator((_data: unknown, context: ExecutionContext): UserId => {
   return readLlmGatewayPrincipal(context.switchToHttp().getRequest<FastifyRequest>());
 });

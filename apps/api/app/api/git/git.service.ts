@@ -61,7 +61,7 @@ import { copyPendingOnAdvance } from '@taucad/api-git-mirror/mirror/watermark';
 import { writeLfsReachability } from '#api/git/lfs-reachability-marks.js';
 import { RepositoryRouteGuard } from '@taucad/api-git-core/routing/route-guard';
 import { RepositoryStoreError } from '@taucad/api-git-core/store/errors';
-import { repositoryLocator } from '@taucad/api-git-core/store/locator';
+import { repositoryLocator, storableOwnerId } from '@taucad/api-git-core/store/locator';
 import { decodeManifest, isTombstoned, onlyCompactedSince } from '@taucad/api-git-core/store/manifest';
 import type { Manifest } from '@taucad/api-git-core/store/manifest';
 import type { RepositoryLocator, RepositoryStore } from '@taucad/api-git-core/store/port';
@@ -76,6 +76,8 @@ import { ObjectStorageService } from '@taucad/api-object-storage';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
+import type { UserId } from '@taucad/types/user-id';
+import { userIdSchema } from '@taucad/types/user-id';
 
 /**
  * The Tau Hosted Remote's request path in tau-api (charter D1, D3, D4; north
@@ -132,7 +134,7 @@ const digestOf = (bytes: Uint8Array<ArrayBuffer>): string => createHash('sha256'
 export type GitAccess = {
   readonly projectId: ProjectId;
   /** The tenant whose prefix, plan and bill the bytes land on — never the pusher (D27). */
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   /** What the authenticated caller may do with this project. */
   readonly role: ProjectRole;
   /**
@@ -876,9 +878,18 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
       );
       return undefined;
     }
+    /* Its owner the same way: `project.owner_id` references `user.id`, so this skips nothing in practice. */
+    const ownerId = userIdSchema.safeParse(target.ownerId);
+    if (!ownerId.success) {
+      this.#logger.warn(
+        { projectId: target.projectId },
+        'A stored project owner does not parse; its derived state is not repaired',
+      );
+      return undefined;
+    }
     const access: GitAccess = {
       projectId: parsed.data,
-      ownerId: target.ownerId,
+      ownerId: ownerId.data,
       role: 'owner',
       callerId: derivedStateCaller,
       remainingBytes: 0,
@@ -987,6 +998,8 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
       resolveLfsObject: async (object) => {
         const held = await resolveLfsObjectLocation(this.storage, {
           ...object,
+          /* A publication's owner, as its row holds it: checked here as the locator always checked it. */
+          ownerId: storableOwnerId(object.ownerId),
           projectId: repositoryIdOfProject(object.projectId),
         });
         return held?.location;

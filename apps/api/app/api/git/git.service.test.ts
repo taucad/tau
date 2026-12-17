@@ -91,6 +91,8 @@ import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { generateProjectId, projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -114,7 +116,7 @@ vi.mock('@taucad/api-git-core/store/lease', async (importOriginal) => {
  * so this suite starts from it and proves the repair.
  */
 
-const ownerId = 'user-w4a';
+const ownerId = testUserId('user-w4a');
 const projectId = projectIdOf('w4a');
 const scratchDirectories: string[] = [];
 
@@ -1269,7 +1271,7 @@ describe('owner in-flight cap and slow bodies (DC1)', () => {
   const store = memoryStore();
 
   /** DA6's gate with its in-process count, the request cap shrunk to one so the suite can fill it. */
-  const cappedGate = (cap: number): { readonly gate: OwnerInFlightGate; readonly held: (owner: string) => number } => {
+  const cappedGate = (cap: number): { readonly gate: OwnerInFlightGate; readonly held: (owner: UserId) => number } => {
     const counts = new MemoryOwnerInFlightCap({ requests: cap });
     return { gate: new OwnerInFlightGate({ cap: counts }), held: (owner) => counts.inFlight(owner).requests };
   };
@@ -1301,7 +1303,7 @@ describe('owner in-flight cap and slow bodies (DC1)', () => {
     /* Refused before a grant: tau-storage saw only owner A's first request. */
     expect(served).toHaveBeenCalledTimes(1);
 
-    const other: GitAccess = { ...access, ownerId: 'user-dc1-other', callerId: 'user-dc1-other' };
+    const other: GitAccess = { ...access, ownerId: testUserId('user-dc1-other'), callerId: 'user-dc1-other' };
     const output = await service.uploadPack({ access: other, body: flushBody(), gzipped: false });
     output.resume();
     await finished(output);
@@ -1313,7 +1315,7 @@ describe('owner in-flight cap and slow bodies (DC1)', () => {
     await finished(firstOutput);
     await settledBoth(service);
     expect(held(ownerId)).toBe(0);
-    expect(held('user-dc1-other')).toBe(0);
+    expect(held(testUserId('user-dc1-other'))).toBe(0);
   }, 60_000);
 
   it('should hold the slow-body floor at 8 KiB per 30 s window', () => {
@@ -1730,8 +1732,8 @@ describe('GitRepositoryService security floor (W9)', () => {
     /* Room for eight leases on this disk, whatever its size. */
     workerOf(service).leaseReservationFloorBytes = Math.floor((bavail * bsize) / 8.5);
     workerOf(service).admissionWaitMilliseconds = 0;
-    const ownerB: GitAccess = { ...access, ownerId: 'user-w9-b', callerId: 'user-w9-b' };
-    const ownerC: GitAccess = { ...access, ownerId: 'user-w9-c', callerId: 'user-w9-c' };
+    const ownerB: GitAccess = { ...access, ownerId: testUserId('user-w9-b'), callerId: 'user-w9-b' };
+    const ownerC: GitAccess = { ...access, ownerId: testUserId('user-w9-c'), callerId: 'user-w9-c' };
     const gate = Promise.withResolvers<void>();
     const held: Array<Promise<unknown>> = [];
     /** Starts one lease that stays open until the gate opens, and waits until it is admitted. */
@@ -2169,7 +2171,7 @@ describe('GitRepositoryService security floor (W9)', () => {
 const databaseUrl = process.env.DATABASE_URL;
 
 describe.skipIf(!(await databaseReachable(databaseUrl)))('derived_generation is a compare-and-swap (F4)', () => {
-  const casOwnerId = `user-w4a-cas-${randomBytes(5).toString('hex')}`;
+  const casOwnerId = testUserId(`user-w4a-cas-${randomBytes(5).toString('hex')}`);
   const casProjectId = generateProjectId();
   let client: ReturnType<typeof postgres>;
   let database: ReturnType<typeof drizzle<typeof schema>>;
@@ -2833,7 +2835,7 @@ describe('GitRepositoryService admission by kind and real bytes (DA3)', () => {
       const owners = ['a', 'b', 'c', 'd', 'e', 'f'].map(
         (name): GitAccess => ({
           ...bytesAccess,
-          ownerId: `user-da3-${name}`,
+          ownerId: testUserId(`user-da3-${name}`),
           callerId: `user-da3-${name}`,
         }),
       );
@@ -2844,7 +2846,11 @@ describe('GitRepositoryService admission by kind and real bytes (DA3)', () => {
       }
       expect(on('gitLeaseReservedBytes').record.mock.calls.at(-1)).toEqual([6 * reservation]);
       await expect(
-        holdLease(service, { ...bytesAccess, ownerId: 'user-da3-g', callerId: 'user-da3-g' }, async () => undefined),
+        holdLease(
+          service,
+          { ...bytesAccess, ownerId: testUserId('user-da3-g'), callerId: 'user-da3-g' },
+          async () => undefined,
+        ),
       ).rejects.toMatchObject({ response: { code: 'GIT_LEASE_DISK_FULL' } });
       await Promise.all(closes.map(async (close) => close()));
     } finally {

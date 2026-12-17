@@ -11,6 +11,7 @@ import { parseSigningKey } from '#forwarding/contract/keys.js';
 import { StorageGitService } from '#worker/storage-git.service.js';
 import { createMemoryRepositoryStore, seedLease } from '#testing/publication-lease.fixture.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * DC2 on the worker: tau-storage's leases draw their packs from the pack cache
@@ -19,7 +20,7 @@ import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
  */
 describe('StorageGitService pack cache (DC2)', () => {
   const scratch = mkdtempSync(path.join(tmpdir(), 'tau-dc2-worker-'));
-  const owner = 'user-dc2-worker';
+  const owner = testUserId('user-dc2-worker');
   const project = testRepositoryId('proj-dc2-worker');
   const store = createMemoryRepositoryStore();
   let reads = 0;

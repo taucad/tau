@@ -21,8 +21,10 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { PublicAuth, UseAuth, User } from '@taucad/api-auth';
 import { GithubService } from '#api/github/github.service.js';
 import type { Environment } from '@taucad/api-core';
+import type { UserId } from '@taucad/types/user-id';
+import type { AuthSessionId } from '@taucad/api-auth';
 
-type AuthenticatedRequest = FastifyRequest & { session: { session: { id: string } } };
+type AuthenticatedRequest = FastifyRequest & { session: { session: { id: AuthSessionId } } };
 type StartBody = Readonly<{ returnTo?: unknown; completionMode?: unknown }>;
 const pageOf = (value: string | undefined): number => {
   const page = Number(value ?? '1');
@@ -60,7 +62,7 @@ export class GithubController {
 
   @Post('connections/start')
   public async start(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: AuthenticatedRequest,
     @Body() body: unknown,
   ): ReturnType<GithubService['start']> {
@@ -93,7 +95,7 @@ export class GithubController {
   @Post('connections/complete')
   @Header('Cache-Control', 'no-store')
   public async complete(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: AuthenticatedRequest,
     @Body() body: unknown,
   ): ReturnType<GithubService['complete']> {
@@ -104,13 +106,13 @@ export class GithubController {
 
   @Get('connections')
   @Header('Cache-Control', 'no-store')
-  public async list(@User('id') userId: string): ReturnType<GithubService['list']> {
+  public async list(@User('id') userId: UserId): ReturnType<GithubService['list']> {
     return this.github.list(userId);
   }
 
   @Post('connections/:id/token')
   public async token(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Param('id') id: string,
     @Body() body: unknown,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -129,7 +131,7 @@ export class GithubController {
   @Get('connections/:id/repositories/:repositoryId/access')
   @Header('Cache-Control', 'no-store')
   public async access(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Param('id') id: string,
     @Param('repositoryId') repositoryId: string,
   ): ReturnType<GithubService['repositoryAccess']> {
@@ -139,7 +141,7 @@ export class GithubController {
   @Post('connections/:id/repositories/:repositoryId/write')
   @Header('Cache-Control', 'no-store')
   public async writeAccess(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Param('id') id: string,
     @Param('repositoryId') repositoryId: string,
     @Req() request: FastifyRequest,
@@ -160,14 +162,14 @@ export class GithubController {
 
   @Delete('connections/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  public async remove(@User('id') userId: string, @Param('id') id: string): ReturnType<GithubService['remove']> {
+  public async remove(@User('id') userId: UserId, @Param('id') id: string): ReturnType<GithubService['remove']> {
     return this.github.remove(userId, id);
   }
 
   @Delete('connection-attempts/:attemptId')
   @HttpCode(HttpStatus.NO_CONTENT)
   public async cancel(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: AuthenticatedRequest,
     @Param('attemptId') attemptId: string,
   ): ReturnType<GithubService['cancel']> {
@@ -177,7 +179,7 @@ export class GithubController {
   @Get('installations')
   @Header('Cache-Control', 'no-store')
   public async installations(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Query('connectionId') connectionId: unknown,
     @Query('page') page?: string,
   ): ReturnType<GithubService['installations']> {
@@ -187,7 +189,7 @@ export class GithubController {
   @Get('repositories')
   @Header('Cache-Control', 'no-store')
   public async repositories(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Query('connectionId') connectionId: unknown,
     @Query('installationId') installationId: string,
     @Query('page') page?: string,
@@ -198,7 +200,7 @@ export class GithubController {
   @Get('repositories/:id/branches')
   @Header('Cache-Control', 'no-store')
   public async branches(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Param('id') id: string,
     @Query('connectionId') connectionId: unknown,
     @Query('page') page?: string,
@@ -209,7 +211,7 @@ export class GithubController {
   @Get('repositories/:id')
   @Header('Cache-Control', 'no-store')
   public async repository(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Param('id') id: string,
     @Query('connectionId') connectionId: unknown,
   ): ReturnType<GithubService['repository']> {
@@ -219,7 +221,7 @@ export class GithubController {
   @Get('repositories/:id/branch')
   @Header('Cache-Control', 'no-store')
   public async branch(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Param('id') id: string,
     @Query('connectionId') connectionId: unknown,
     @Query('name') name: unknown,
@@ -230,7 +232,7 @@ export class GithubController {
   @Get('repositories/:id/tree')
   @Header('Cache-Control', 'no-store')
   public async tree(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Param('id') id: string,
     @Query('connectionId') connectionId: unknown,
     @Query('head') head: string,

@@ -99,6 +99,7 @@
     "@taucad/ids": "workspace:*",
     "@taucad/project-core": "workspace:*",
     "@taucad/revisions": "workspace:*",
+    "@taucad/types": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "ioredis": "^5.11.1"
   },

@@ -16,6 +16,7 @@ import type { DatabaseService } from '@taucad/api-database';
 import type { billingAccountClosure, billingOwnerBinding } from '@taucad/api-database/schema';
 import * as schema from '@taucad/api-database/schema';
 import { seedPaidPurchase } from '#testing/billing-payment.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 describe('account closure cancellation boundary', () => {
   it('requires recovery of the original subscription identity and exposes no create operation', async () => {
@@ -44,7 +45,7 @@ describe('account closure cancellation boundary', () => {
     const database = mockDeep<DatabaseService>();
     database.database.query.billingOwnerBinding.findFirst.mockResolvedValue(undefined);
     const service = new BillingAccountClosureService(database, { recoverAndCancel: vi.fn() }, 'development');
-    await expect(service.prepareForAuthDeletion({ authUserId: 'ordinary-user' })).resolves.toBeUndefined();
+    await expect(service.prepareForAuthDeletion({ authUserId: testUserId('ordinary-user') })).resolves.toBeUndefined();
     expect(database.database.transaction).not.toHaveBeenCalled();
   });
 
@@ -65,7 +66,7 @@ describe('account closure cancellation boundary', () => {
       }),
     );
     const service = new BillingAccountClosureService(database, { recoverAndCancel: vi.fn() }, 'development');
-    await expect(service.prepareForAuthDeletion({ authUserId: 'user-a' })).resolves.toBeUndefined();
+    await expect(service.prepareForAuthDeletion({ authUserId: testUserId('user-a') })).resolves.toBeUndefined();
     expect(database.database.transaction).not.toHaveBeenCalled();
   });
 
@@ -77,8 +78,8 @@ describe('account closure cancellation boundary', () => {
     database.database.query.billingAccountClosure.findFirst.mockResolvedValue(undefined);
     const service = new BillingAccountClosureService(database, { recoverAndCancel: vi.fn() }, 'development');
     vi.spyOn(service, 'prepare').mockResolvedValue(mock<WireAccountClosure>({ state: 'ready_for_auth_deletion' }));
-    await expect(service.prepareForAuthDeletion({ authUserId: 'user-a' })).resolves.toBeUndefined();
-    expect(service.prepare).toHaveBeenCalledWith({ authUserId: 'user-a', requestId: 'auth-delete:user-a' });
+    await expect(service.prepareForAuthDeletion({ authUserId: testUserId('user-a') })).resolves.toBeUndefined();
+    expect(service.prepare).toHaveBeenCalledWith({ authUserId: testUserId('user-a'), requestId: 'auth-delete:user-a' });
   });
 
   it('returns the current closure through its retained revoked binding', async () => {
@@ -98,9 +99,9 @@ describe('account closure cancellation boundary', () => {
       }),
     );
     const service = new BillingAccountClosureService(database, { recoverAndCancel: vi.fn() }, 'development');
-    await expect(service.current({ authUserId: 'user-a' })).resolves.toMatchObject({
+    await expect(service.current({ authUserId: testUserId('user-a') })).resolves.toMatchObject({
       closureId: 'closure-a',
-      ownerId: 'user-a',
+      ownerId: testUserId('user-a'),
       subjectId: 'account-a',
       state: 'cancellation_pending',
     });
@@ -178,7 +179,7 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
     const first = postgres(databaseUrl!, { max: 1, prepare: false });
     const second = postgres(databaseUrl!, { max: 1, prepare: false });
     const suffix = crypto.randomUUID();
-    const userId = `closure-user-${suffix}`;
+    const userId = testUserId(`closure-user-${suffix}`);
     const accountId = `closure-account-${suffix}`;
     const bindingId = `closure-binding-${suffix}`;
     const closureId = `closure-${suffix}`;
@@ -226,7 +227,7 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
   it('claims and applies on database time despite a regressed and an advanced worker clock', async () => {
     const client = postgres(databaseUrl!, { max: 1, prepare: false });
     const suffix = crypto.randomUUID();
-    const userId = `skew-user-${suffix}`;
+    const userId = testUserId(`skew-user-${suffix}`);
     const accountId = `skew-account-${suffix}`;
     const bindingId = `skew-binding-${suffix}`;
     const closureId = `skew-closure-${suffix}`;
@@ -367,7 +368,7 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
     const first = postgres(databaseUrl!, { max: 1, prepare: false });
     const second = postgres(databaseUrl!, { max: 1, prepare: false });
     const suffix = crypto.randomUUID();
-    const userId = `owner-user-${suffix}`;
+    const userId = testUserId(`owner-user-${suffix}`);
     const accountId = `owner-account-${suffix}`;
     const bindingId = `owner-binding-${suffix}`;
     try {
@@ -412,7 +413,7 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
   it('should refuse preparation while a payment action is pending and proceed once it is canceled', async () => {
     const client = postgres(databaseUrl!, { max: 1, prepare: false });
     const suffix = crypto.randomUUID();
-    const userId = `pending-user-${suffix}`;
+    const userId = testUserId(`pending-user-${suffix}`);
     const accountId = `pending-account-${suffix}`;
     const requestId = `pending-close-${suffix}`;
     try {

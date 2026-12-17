@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingPaymentActions, rememberPendingPaymentAction } from '@taucad/billing-ui/lib/pending-payment-actions';
 import { DesktopPaymentFollowUp } from '#cloud/payment-return.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const getPaymentAction = vi.hoisted(() => vi.fn());
 vi.mock('@taucad/billing-ui/lib/billing-payment-client', () => ({
@@ -21,7 +22,11 @@ vi.mock('@taucad/billing-ui/lib/billing-payment-client', () => ({
 }));
 vi.mock('#lib/build-target.js', () => ({ isDesktopTarget: () => true }));
 vi.mock('@taucad/billing/hooks/billing-session', () => ({
-  useBillingSession: () => ({ apiBaseUrl: 'https://api.tau.new', environment: 'development', userId: 'user-a' }),
+  useBillingSession: () => ({
+    apiBaseUrl: 'https://api.tau.new',
+    environment: 'development',
+    userId: testUserId('user-a'),
+  }),
 }));
 vi.mock('#cloud/cloud-financial-session.js', () => ({
   useCloudFinancialSession: () => ({
@@ -62,7 +67,7 @@ describe('DesktopPaymentFollowUp (D14)', () => {
     rememberPendingPaymentAction({
       actionId: 'action_1',
       environment: 'development',
-      ownerId: 'user-a',
+      ownerId: testUserId('user-a'),
       openedAt: Date.now(),
     });
     getPaymentAction.mockResolvedValue(fulfilled);
@@ -70,7 +75,9 @@ describe('DesktopPaymentFollowUp (D14)', () => {
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('added to your balance'));
     });
-    expect(pendingPaymentActions({ environment: 'development', ownerId: 'user-a' }, Date.now())).toEqual([]);
+    expect(pendingPaymentActions({ environment: 'development', ownerId: testUserId('user-a') }, Date.now())).toEqual(
+      [],
+    );
   });
 
   it('refetches the billing queries, and no other, when the window regains focus without hiding', async () => {
@@ -88,7 +95,7 @@ describe('DesktopPaymentFollowUp (D14)', () => {
     rememberPendingPaymentAction({
       actionId: 'action_9',
       environment: 'development',
-      ownerId: 'user-b',
+      ownerId: testUserId('user-b'),
       openedAt: Date.now(),
     });
     mount(new QueryClient());

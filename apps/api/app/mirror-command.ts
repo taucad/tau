@@ -244,7 +244,10 @@ async function main(): Promise<void> {
         }
         const candidate = await context.ledger.candidate(storableProjectId(projectId));
         if (candidate === undefined) {
-          throw new Error(`No project_git row in the Tau default account for '${projectId}'`);
+          // A row whose owner is not a user id is set aside with its own warning (`toCandidate`), so this names both.
+          throw new Error(
+            `No copyable project_git row in the Tau default account for '${projectId}': none exists, or its owner is not a user id (see the warning above)`,
+          );
         }
         const result = await copyRepository(context, candidate);
         report({

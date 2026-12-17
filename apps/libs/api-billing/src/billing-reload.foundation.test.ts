@@ -28,6 +28,8 @@ import {
   qualifyReloadSetup,
   qualifyReloadTaxCalculation,
 } from '#billing-payments.recovery.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 const address = {
   city: 'Wellington',
@@ -809,8 +811,8 @@ describe('billing reload native service foundation', { concurrent: false }, () =
 
   it('queues a funded-work wake only for an account with an enabled consent', async () => {
     const denial = (
-      authUserId: string,
-    ): { environment: 'development'; authUserId: string; attemptKey: string; requestDigest: string } => ({
+      authUserId: UserId,
+    ): { environment: 'development'; authUserId: UserId; attemptKey: string; requestDigest: string } => ({
       environment: 'development',
       authUserId,
       attemptKey: randomUUID(),
@@ -1342,7 +1344,7 @@ type AutomaticConfirm = {
 };
 
 type EnabledConsent = {
-  readonly userId: string;
+  readonly userId: UserId;
   readonly consentId: string;
   readonly accountId: string;
   readonly consent: typeof billingReloadConsent.$inferSelect;
@@ -1468,7 +1470,7 @@ async function parkReloadWork(accountId: string): Promise<void> {
     });
 }
 
-async function accountFor(userId: string): Promise<string> {
+async function accountFor(userId: UserId): Promise<string> {
   const binding = await database.query.billingOwnerBinding.findFirst({
     where: (table, operators) => operators.eq(table.authUserId, userId),
   });
@@ -1636,8 +1638,8 @@ async function seedSupersededAutomatic(input: {
   return { purchaseId, legId };
 }
 
-async function seedUser(): Promise<string> {
-  const id = randomUUID();
+async function seedUser(): Promise<UserId> {
+  const id = testUserId(randomUUID());
   await database
     .insert(user)
     .values({ id, name: 'Reload Foundation', email: `${id}@test.invalid`, emailVerified: true });

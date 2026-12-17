@@ -5,6 +5,7 @@ import type { Database } from '@taucad/api-database/owner-lock';
 import type { RepositoryStore } from '@taucad/api-git-core/store/port';
 import { completeProjectDeletion } from '@taucad/api-git-core/project-deletion';
 import { projectRecoveryBudget, recoverProjectDeletions, runMaintenanceWorker } from '#maintenance/worker.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 vi.mock('@taucad/api-git-core/project-deletion', () => ({ completeProjectDeletion: vi.fn() }));
 
@@ -61,7 +62,7 @@ describe('bounded maintenance recovery', () => {
     vi.mocked(completeProjectDeletion).mockImplementation(async ({ fence, projectId }) => {
       try {
         await fence(
-          { locator: { ownerId: 'owner', projectId }, committedBy: 'owner', at: new Date() },
+          { locator: { ownerId: testUserId('owner'), projectId }, committedBy: 'owner', at: new Date() },
           AbortSignal.timeout(5000),
         );
       } catch (error) {

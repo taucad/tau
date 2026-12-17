@@ -59,7 +59,7 @@ describe('ProjectHoverCard', () => {
     const content = card.closest<HTMLElement>('[data-slot=project-hover-card]');
     expect(content).toBeInTheDocument();
     expect(content?.querySelector('img')).toHaveAttribute('src', 'blob:thumbnail');
-    expect(screen.getByTestId('project-hover-card-status')).toHaveTextContent(/^2 agents working$/u);
+    expect(screen.getByTestId('project-hover-card-status')).toMatchTextContent(/^2 agents working$/u);
     expect(screen.queryByText(/^(Open|Closed)$/u)).not.toBeInTheDocument();
     expect(screen.queryByText(/chats?$/u)).not.toBeInTheDocument();
     expect(screen.getByText(/^Edited /u)).toBeInTheDocument();

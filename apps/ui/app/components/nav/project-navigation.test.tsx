@@ -89,8 +89,21 @@ vi.mock('react-router', () => ({
   useNavigate: () => mockNavigate,
   useNavigation: () => ({ location: pendingLocation, state: pendingLocation ? 'loading' : 'idle' }),
 }));
-vi.mock('#components/nav/project-navigation-thumbnail.js', () => ({
-  ProjectNavigationThumbnail: ({ name }: { readonly name: string }) => <div data-testid={`thumbnail-${name}`} />,
+vi.mock('#components/nav/project-hover-card.js', () => ({
+  ProjectHoverCard: ({
+    project,
+    isDisabled,
+    children,
+  }: {
+    readonly project: { readonly name: string };
+    readonly isDisabled: boolean;
+    readonly children: React.ReactNode;
+  }) => (
+    <div data-testid={`hover-card-${project.name}`} data-disabled={isDisabled}>
+      {children}
+    </div>
+  ),
+  ProjectHoverCardTrigger: ({ children }: { readonly children: React.ReactElement }) => children,
 }));
 vi.mock('#components/nav/project-chat-list.js', () => ({
   ProjectChatList: ({
@@ -229,12 +242,6 @@ const closedRow = (routeKey: string): SidebarStatusModule.ProjectSidebarRow => (
   runs: 0,
 });
 
-/* An open project: its session is live and idle. */
-const openRow = (routeKey: string): SidebarStatusModule.ProjectSidebarRow => ({
-  ...closedRow(routeKey),
-  glyph: 'idle',
-});
-
 const keyProjOne = routeKeyFixture('proj_one');
 const keyProjTwo = routeKeyFixture('proj_two');
 
@@ -289,7 +296,7 @@ describe('ProjectNavigation', () => {
     mockNavigate.mockResolvedValue(undefined);
     liveRouteKeys = [];
     closedReasons = {};
-    mockRow.mockImplementation((projectId: string) => openRow(projectId));
+    mockRow.mockImplementation((projectId: string) => closedRow(projectId));
     mockGetProjectClosePlan.mockResolvedValue({
       stoppableRunCount: 0,
       stoppableChatIds: [],
@@ -705,6 +712,15 @@ describe('ProjectNavigation', () => {
   });
 
   /* D17: renaming outlines the row, and the Save button stays hidden. */
+  it('anchors a hover card to every project row, and turns it off while the row is renamed', () => {
+    render(<ProjectNavigation />);
+    const row = screen.getByRole('link', { name: 'One' }).closest<HTMLElement>('[data-slot=project-trigger]');
+    expect(screen.getByTestId('hover-card-One')).toContainElement(row);
+    expect(screen.getByTestId('hover-card-Two')).toHaveAttribute('data-disabled', 'false');
+    fireEvent.doubleClick(row!);
+    expect(screen.getByTestId('hover-card-One')).toHaveAttribute('data-disabled', 'true');
+  });
+
   it('outlines the whole row while it is renamed', () => {
     render(<ProjectNavigation />);
     fireEvent.click(screen.getAllByRole('button', { name: 'Rename' })[0]!);
@@ -807,7 +823,6 @@ describe('ProjectNavigation', () => {
   });
 
   it('offers no Close on a project that is already closed', () => {
-    mockRow.mockImplementation((projectId: string) => closedRow(projectId));
     render(<ProjectNavigation />);
     expect(screen.queryByRole('button', { name: 'Close One' })).not.toBeInTheDocument();
   });
@@ -822,41 +837,5 @@ describe('ProjectNavigation', () => {
     expect(screen.getByRole('link', { name: 'One' })).not.toHaveAttribute('aria-describedby');
     expect(screen.getByRole('link', { name: 'Two' })).not.toHaveAttribute('aria-describedby');
     expect(screen.queryByText(/Closed/u)).not.toBeInTheDocument();
-  });
-
-  /* A closed project heads nothing: no chevron, no thumbnail, no chats, its name at a chat's weight on the nav labels'
-   * edge. Only an open project, or the one on screen while it opens, is a collapsible group drawn at medium weight. */
-  it('draws a closed project as a plain row with nothing to expand, at a chat’s weight', () => {
-    pathname = '/w/home/one';
-    mockIsProjectExpanded.mockReturnValue(true);
-    mockRow.mockImplementation((projectId: string) => closedRow(projectId));
-    render(<ProjectNavigation />);
-
-    const closedLink = screen.getByRole('link', { name: 'Two' });
-    expect(screen.queryByRole('button', { name: /^(Expand|Collapse) Two$/u })).not.toBeInTheDocument();
-    expect(screen.queryByTestId('chats-Two')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('thumbnail-Two')).not.toBeInTheDocument();
-    expect(closedLink).toHaveClass('font-normal');
-    expect(closedLink).not.toHaveClass('font-medium');
-    expect(closedLink.closest('[data-slot=project-trigger]')).toHaveClass('pl-7.5');
-    expect(closedLink.closest('[data-slot=project-item]')).toHaveAttribute('data-open', 'false');
-
-    /* The project on screen is open while its session comes up. */
-    const activeLink = screen.getByRole('link', { name: 'One' });
-    expect(activeLink).toHaveClass('font-medium');
-    expect(screen.getByRole('button', { name: 'Collapse One' })).toBeInTheDocument();
-    expect(screen.getByTestId('chats-One')).toBeInTheDocument();
-  });
-
-  it('shows an open project’s model thumbnail above its chats only while it is expanded', () => {
-    pathname = '/w/home/one';
-    render(<ProjectNavigation />);
-
-    const thumbnail = screen.getByTestId('thumbnail-One');
-    expect(thumbnail.compareDocumentPosition(screen.getByTestId('chats-One'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(screen.queryByTestId('thumbnail-Two')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse One' }));
-    expect(mockSetProjectDisclosure).toHaveBeenCalledWith(keyProjOne, false);
   });
 });

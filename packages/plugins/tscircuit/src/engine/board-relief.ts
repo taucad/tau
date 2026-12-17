@@ -2,10 +2,12 @@
  * Relief surfaces of the presentation board: smooth height fields over a 2D region, built from offset rings.
  *
  * A region and a few insets (or outsets) of it are nested rings. The band between each pair of consecutive rings is
- * triangulated with earcut, every vertex takes a height from the ring it lies on (found by exact coordinate) or from a
+ * triangulated (earcut, then Delaunay flips), every vertex takes a height from the ring it lies on (found by exact coordinate) or from a
  * caller's height function, and the surface gets smooth, area-weighted normals. The mask over copper uses it, bevelled
  * from the laminate mask's height at a trace's outline to the ridge top at a small inset ({@link maskBevel}), so a
- * trace's edge is a sloped, highlight-catching band, not a vertical step.
+ * trace's edge is a sloped, highlight-catching band, not a vertical step. A tented via's mask is a dimple over its
+ * drill ({@link maskDimple}), and silkscreen is draped over that surface ({@link drape}), as ink printed on a cured
+ * mask follows it.
  *
  * Coordinates are the board frame: millimetres, x and y as in circuit JSON, and the height measured outward from a
  * reference plane the caller chooses. It lives in the lazily loaded engine so the toolkit stays small.
@@ -103,12 +105,100 @@ const distanceToContours = (contours: readonly SimplePolygon[], x: number, y: nu
   nearestOnContours(contours, x, y)[2];
 
 /**
- * Triangulates one region piece (an outer contour with its holes) with earcut and appends counter-clockwise triangles.
- * @param contours - The piece's contours, from `CrossSection.toPolygons()` of a decomposed piece.
- * @param indexOf - The mesh index of a contour vertex.
- * @param out - Triangle indices to append to.
+ * Flips shared edges until the triangulation is constrained Delaunay (Lawson's algorithm); edges only one triangle
+ * uses stay. Earcut clips an ear wherever one is valid, so in the band between two rings of a round shape it leaves
+ * triangles with all three corners on one ring: level facets across what should be a slope, and a faceted surface.
+ * The Delaunay triangulation of a band has every triangle span its two rings.
+ *
+ * @param points - The vertices.
+ * @param triangles - Vertex indices in counter-clockwise triples; rewritten in place.
  */
-const triangulatePiece = (contours: SimplePolygon[], indexOf: (point: Vec2) => number, out: number[]): void => {
+const delaunayFlip = (points: readonly Vec2[], triangles: number[]): void => {
+  const count = triangles.length / 3;
+  const size = points.length;
+  const owner = new Map<number, number>();
+  for (let slot = 0; slot < triangles.length; slot++) {
+    const next = slot % 3 === 2 ? slot - 2 : slot + 1;
+    owner.set(triangles[slot]! * size + triangles[next]!, slot);
+  }
+  // The slot of the triangle across each edge, or -1 on the boundary.
+  const across = new Int32Array(triangles.length).fill(-1);
+  for (let slot = 0; slot < triangles.length; slot++) {
+    const next = slot % 3 === 2 ? slot - 2 : slot + 1;
+    across[slot] = owner.get(triangles[next]! * size + triangles[slot]!) ?? -1;
+  }
+  const pending: number[] = [];
+  for (let slot = 0; slot < triangles.length; slot++) {
+    // An edge more than two triangles use (a degenerate cut) is left as a boundary.
+    if (across[slot]! >= 0 && across[across[slot]!] !== slot) {
+      across[slot] = -1;
+    }
+  }
+  for (let slot = 0; slot < triangles.length; slot++) {
+    if (across[slot]! > slot) {
+      pending.push(slot);
+    }
+  }
+  const link = (slot: number, other: number): void => {
+    across[slot] = other;
+    if (other >= 0) {
+      across[other] = slot;
+    }
+  };
+  // Lawson's flips end; the cap is for a rounding error that would trade one edge back and forth.
+  let budget = count * 8 + 64;
+  while (pending.length > 0 && budget > 0) {
+    const ab = pending.pop()!;
+    const ba = across[ab]!;
+    if (ba < 0) {
+      continue;
+    }
+    const bc = ab % 3 === 2 ? ab - 2 : ab + 1;
+    const ca = bc % 3 === 2 ? bc - 2 : bc + 1;
+    const ad = ba % 3 === 2 ? ba - 2 : ba + 1;
+    const db = ad % 3 === 2 ? ad - 2 : ad + 1;
+    const [va, vb, vc, vd] = [triangles[ab]!, triangles[bc]!, triangles[ca]!, triangles[db]!];
+    const [a, b, c, d] = [points[va]!, points[vb]!, points[vc]!, points[vd]!];
+    const [ax, ay, bx, by, cx, cy] = [a[0] - d[0], a[1] - d[1], b[0] - d[0], b[1] - d[1], c[0] - d[0], c[1] - d[1]];
+    const [al, bl, cl] = [ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy];
+    // Positive when `d` is inside the circle through the counter-clockwise `a`, `b`, `c`.
+    const inCircle = ax * (by * cl - bl * cy) - ay * (bx * cl - bl * cx) + al * (bx * cy - by * cx);
+    if (inCircle <= 1e-9 * (al + bl + cl) ** 2) {
+      continue;
+    }
+    // The quad `a`, `d`, `b`, `c` is convex when both new triangles turn counter-clockwise.
+    if (ax * cy - ay * cx >= 0 || cx * by - cy * bx >= 0) {
+      continue;
+    }
+    budget--;
+    // `(a, b, c)` and `(b, a, d)` become `(d, c, a)` and `(c, d, b)`: the shared edge is now `c`-`d`.
+    const [outerBc, outerCa, outerAd, outerDb] = [across[bc]!, across[ca]!, across[ad]!, across[db]!];
+    triangles[ab] = vd;
+    triangles[bc] = vc;
+    triangles[ca] = va;
+    triangles[ba] = vc;
+    triangles[ad] = vd;
+    triangles[db] = vb;
+    link(ab, ba);
+    link(bc, outerCa);
+    link(ca, outerAd);
+    link(ad, outerDb);
+    link(db, outerBc);
+    pending.push(bc, ca, ad, db);
+  }
+};
+
+/**
+ * Triangulates one region piece (an outer contour with its holes) and appends counter-clockwise triangles: with
+ * earcut, then, for a piece of a slope, {@link delaunayFlip}.
+ * @param contours - The piece's contours, from `CrossSection.toPolygons()` of a decomposed piece.
+ * @param target - `indexOf`, the mesh index of a contour vertex; `out`, the triangle indices to append to; `sloped`,
+ *   whether the piece's vertices differ in height, so that its triangles' shape shows.
+ */
+const triangulatePiece = (
+  contours: SimplePolygon[],
+  { indexOf, out, sloped }: { indexOf: (point: Vec2) => number; out: number[]; sloped: boolean },
+): void => {
   const outers = contours.filter((contour) => signedArea(contour) > 0);
   const holes = contours.filter((contour) => signedArea(contour) < 0);
   for (const outer of outers) {
@@ -129,21 +219,23 @@ const triangulatePiece = (contours: SimplePolygon[], indexOf: (point: Vec2) => n
         points.push(point);
       }
     }
-    const triangles = earcut(flat, holeStarts, 2);
-    for (let index = 0; index + 2 < triangles.length; index += 3) {
-      const a = points[triangles[index]!]!;
-      const b = points[triangles[index + 1]!]!;
-      const c = points[triangles[index + 2]!]!;
+    const triangles: number[] = [];
+    const cut = earcut(flat, holeStarts, 2);
+    for (let index = 0; index + 2 < cut.length; index += 3) {
+      const [ia, ib, ic] = [cut[index]!, cut[index + 1]!, cut[index + 2]!];
+      const [a, b, c] = [points[ia]!, points[ib]!, points[ic]!];
       const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-      if (area === 0) {
-        continue;
-      }
-      const [ia, ib, ic] = [indexOf(a), indexOf(b), indexOf(c)];
       if (area > 0) {
-        out.push(ia, ib, ic);
-      } else {
-        out.push(ia, ic, ib);
+        triangles.push(ia, ib, ic);
+      } else if (area < 0) {
+        triangles.push(ia, ic, ib);
       }
+    }
+    if (sloped) {
+      delaunayFlip(points, triangles);
+    }
+    for (const corner of triangles) {
+      out.push(indexOf(points[corner]!));
     }
   }
 };
@@ -155,12 +247,13 @@ const triangulatePiece = (contours: SimplePolygon[], indexOf: (point: Vec2) => n
  *
  * @param rings - Outer to inner; each lies inside the one before. The caller keeps ownership.
  * @param options - `flatTop`: the innermost ring's surface gets its own vertices (a crease at its edge), so a wide flat
- *   top keeps an upward normal instead of interpolating the slope's.
+ *   top keeps an upward normal instead of interpolating the slope's. `cut`: a region left out of every band, whose
+ *   rim vertices lie on no ring (the caller fills it with another surface).
  * @returns The bands' topology.
  */
 export const ringBands = (
   rings: readonly CrossSection[],
-  { flatTop = false }: { flatTop?: boolean } = {},
+  { flatTop = false, cut }: { flatTop?: boolean; cut?: CrossSection } = {},
 ): RingBands => {
   const xy: number[] = [];
   const ringOf: number[] = [];
@@ -205,29 +298,33 @@ export const ringBands = (
     }
     return index;
   };
-  const triangulate = (region: CrossSection, indexOf: (point: Vec2) => number): void => {
+  const triangulate = (whole: CrossSection, indexOf: (point: Vec2) => number, sloped: boolean): void => {
+    const region = cut && !cut.isEmpty() ? whole.subtract(cut) : whole;
     const pieces = region.decompose();
     try {
       for (const piece of pieces) {
-        triangulatePiece(piece.toPolygons(), indexOf, triangles);
+        triangulatePiece(piece.toPolygons(), { indexOf, out: triangles, sloped });
       }
     } finally {
       for (const piece of pieces) {
         piece.delete();
+      }
+      if (region !== whole) {
+        region.delete();
       }
     }
   };
   for (let ring = 0; ring + 1 < rings.length; ring++) {
     const band = rings[ring]!.subtract(rings[ring + 1]!);
     try {
-      triangulate(band, vertex(shared, false));
+      triangulate(band, vertex(shared, false), true);
     } finally {
       band.delete();
     }
   }
   const innermost = rings.at(-1);
   if (innermost) {
-    triangulate(innermost, flatTop ? vertex(plateau, true) : vertex(shared, false));
+    triangulate(innermost, flatTop ? vertex(plateau, true) : vertex(shared, false), false);
   }
   const skirt: number[] = [];
   const outerVertex = vertex(shared, false);
@@ -250,11 +347,12 @@ export const ringBands = (
  *
  * @param bands - The topology ({@link ringBands}).
  * @param heights - The height of each vertex.
- * @param skirtBase - When given, a vertical wall runs from this height up to the outer ring's contours, facing out, so
- *   the surface closes against whatever it stands on.
+ * @param skirtBase - When given, a vertical wall runs from this height (one for the surface, or one per vertex) up
+ *   to the skirt's edges, facing out, so the surface closes against whatever it stands on.
  * @returns The relief.
  */
-export const reliefOf = (bands: RingBands, heights: Float64Array, skirtBase?: number): Relief => {
+export const reliefOf = (bands: RingBands, heights: Float64Array, skirtBase?: number | Float64Array): Relief => {
+  const baseAt = (vertex: number): number => (typeof skirtBase === 'number' ? skirtBase : (skirtBase?.[vertex] ?? 0));
   const vertexCount = bands.ring.length;
   const skirtEdges = skirtBase === undefined ? 0 : bands.skirt.length / 2;
   const total = vertexCount + skirtEdges * 4;
@@ -312,8 +410,8 @@ export const reliefOf = (bands: RingBands, heights: Float64Array, skirtBase?: nu
       // Outward for a counter-clockwise outer contour and for a clockwise hole alike.
       const [nx, ny] = [(by - ay) / length, -(bx - ax) / length];
       const corners: Array<[number, number, number]> = [
-        [ax, ay, skirtBase],
-        [bx, by, skirtBase],
+        [ax, ay, baseAt(a)],
+        [bx, by, baseAt(b)],
         [bx, by, heights[b]!],
         [ax, ay, heights[a]!],
       ];
@@ -332,57 +430,400 @@ export const reliefOf = (bands: RingBands, heights: Float64Array, skirtBase?: nu
 const reliefJoinSegments = 16;
 
 /**
+ * A region with a height profile across its edge: the region and insets of it, outer to inner, each at one height. A
+ * point inside is as high as its distance from the region's outline says, linearly between two rings and level
+ * inside the last.
+ */
+type Terrace = {
+  /** The region, then its insets; the region is the caller's and the insets are owned. */
+  readonly rings: CrossSection[];
+  /** Each ring's inset from the region's outline, millimetres; the first is 0. */
+  readonly insets: number[];
+  /** Each ring's height. */
+  readonly heights: number[];
+  /** The terrace as drawn ({@link terraceRelief}): its vertices, and the triangles of its height field. */
+  field?: { readonly positions: Float32Array; readonly indices: Uint32Array };
+};
+
+/**
+ * The insets of a region that are not empty, with their heights.
+ * @param region - The region (the caller keeps ownership).
+ * @param insets - Each ring's inset; the first is 0, for the region itself.
+ * @param heights - Each ring's height.
+ * @returns The terrace; free it with {@link freeTerrace}.
+ */
+const terraceOf = (region: CrossSection, insets: readonly number[], heights: readonly number[]): Terrace => {
+  const rings: CrossSection[] = [region];
+  for (const inset of insets.slice(1)) {
+    const ring = region.offset(-inset, 'Round', 2, reliefJoinSegments);
+    if (ring.isEmpty()) {
+      ring.delete();
+      break;
+    }
+    rings.push(ring);
+  }
+  return { rings, insets: insets.slice(0, rings.length), heights: heights.slice(0, rings.length) };
+};
+
+const freeTerrace = (terrace: Terrace): void => {
+  for (const ring of terrace.rings.slice(1)) {
+    ring.delete();
+  }
+};
+
+/**
+ * A terrace as a relief: the bands between its rings, each vertex at its ring's height.
+ * @param terrace - The terrace.
+ * @param options - `flatTop` and `cut` as {@link ringBands} takes them; `base`, the height a skirt wall around the
+ *   region's outline drops to.
+ * @returns The relief; the terrace keeps its height field.
+ */
+const terraceRelief = (
+  terrace: Terrace,
+  { flatTop = false, cut, base }: { flatTop?: boolean; cut?: CrossSection; base?: number } = {},
+): Relief => {
+  const { rings, heights: ringHeights } = terrace;
+  const bands = ringBands(rings, { flatTop, cut });
+  let ringContours: SimplePolygon[][] | undefined;
+  const heights = new Float64Array(bands.ring.length);
+  for (let index = 0; index < heights.length; index++) {
+    let ring = bands.ring[index]!;
+    if (bands.plateau[index] === 1) {
+      // The innermost ring is shallower than the profile's width where a feature is too narrow for every inset.
+      ring = rings.length - 1;
+    } else if (ring < 0) {
+      // A vertex a boolean made: it lies on the nearer of the rings.
+      ringContours ??= rings.map((candidate) => candidate.toPolygons());
+      const [x, y] = [bands.xy[index * 2]!, bands.xy[index * 2 + 1]!];
+      let nearest = Number.POSITIVE_INFINITY;
+      for (const [candidate, contours] of ringContours.entries()) {
+        const distance = distanceToContours(contours, x, y);
+        if (distance < nearest) {
+          nearest = distance;
+          ring = candidate;
+        }
+      }
+    }
+    heights[index] = ringHeights[ring]!;
+  }
+  const relief = reliefOf(bands, heights, base);
+  terrace.field = { positions: relief.positions, indices: bands.indices };
+  return relief;
+};
+
+/**
  * The mask over copper with a bevelled edge: from `foot` at the region's outline it rises along a quarter-sine profile
  * (steep at the foot, rounding over at the top) to `top` at an inset of `width`, and is flat inside that. The outline
  * closes down to `base` with a skirt wall.
  *
  * @param region - The mask over copper (the caller keeps ownership).
  * @param profile - Heights and the bevel's width, in millimetres; `steps` inset rings (2 or 3) round the profile.
+ * @returns The terrace, or `undefined` for an empty region.
+ */
+const bevelTerrace = (
+  region: CrossSection,
+  { foot, top, width, steps = 3 }: { foot: number; top: number; width: number; steps?: number },
+): Terrace | undefined => {
+  if (region.isEmpty()) {
+    return undefined;
+  }
+  const insets = [0, ...Array.from({ length: steps }, (_, step) => (width * (step + 1)) / steps)];
+  return terraceOf(
+    region,
+    insets,
+    insets.map((inset) => foot + (top - foot) * Math.sin((Math.PI / 2) * (inset / width))),
+  );
+};
+
+/**
+ * The mask over copper with a bevelled edge ({@link bevelTerrace}) as a relief.
+ * @param region - The mask over copper (the caller keeps ownership).
+ * @param profile - Heights, the bevel's width and the skirt's `base`, in millimetres.
  * @returns The relief, or `undefined` for an empty region.
  */
 export const maskBevel = (
   region: CrossSection,
-  { base, foot, top, width, steps = 3 }: { base: number; foot: number; top: number; width: number; steps?: number },
+  profile: { base: number; foot: number; top: number; width: number; steps?: number },
 ): Relief | undefined => {
-  if (region.isEmpty()) {
+  const terrace = bevelTerrace(region, profile);
+  if (!terrace) {
     return undefined;
   }
-  const insets = Array.from({ length: steps }, (_, step) => (width * (step + 1)) / steps);
-  const rings: CrossSection[] = [region];
   try {
-    for (const inset of insets) {
-      const ring = region.offset(-inset, 'Round', 2, reliefJoinSegments);
-      if (ring.isEmpty()) {
-        ring.delete();
-        break;
+    return terraceRelief(terrace, { flatTop: true, base: profile.base });
+  } finally {
+    freeTerrace(terrace);
+  }
+};
+
+/**
+ * How far from a tented drill's rim the mask goes on sinking into the hole, and how deep it ends, millimetres.
+ * Liquid mask printed over an open via hole has nothing under it there: it runs over the hole's knee and down the
+ * barrel and cures as a pit, not a level cap (fabricators describe the resist flowing into the hole and thinning on
+ * the ring, and a small opening often left in the middle). No published profile of that pit was found, so these are
+ * estimates: a parabolic shoulder that leaves the rim at 45°, as deep as a covered pad stands above the laminate.
+ */
+const dimpleShoulder = 0.1;
+const dimpleDepth = 0.05;
+
+/**
+ * The mask over tented drills: from `top` at a drill's rim it sinks along a parabola to {@link dimpleDepth} below
+ * that at {@link dimpleShoulder} inside the rim, and is level inside that.
+ * @param tents - The tented drills (the caller keeps ownership).
+ * @param top - The mask's height at a drill's rim.
+ * @returns The terrace, or `undefined` without tents.
+ */
+const dimpleTerrace = (tents: CrossSection, top: number): Terrace | undefined => {
+  if (tents.isEmpty()) {
+    return undefined;
+  }
+  const insets = [0, 1, 2, 3].map((step) => (dimpleShoulder * step) / 3);
+  return terraceOf(
+    tents,
+    insets,
+    insets.map((inset) => top - dimpleDepth * (1 - (1 - inset / dimpleShoulder) ** 2)),
+  );
+};
+
+// -----------------------------------------------------------------------------
+// Draping
+// -----------------------------------------------------------------------------
+
+/** Cell size of the lookup grids, millimetres: a few bevel widths. */
+const gridCell = 0.1;
+const cellKey = (ix: number, iy: number): number => (ix + 0x80_00) * 0x1_00_00 + (iy + 0x80_00);
+
+/**
+ * Register a segment in every grid cell it passes near: a point within a quarter cell of the segment is in a cell
+ * next to one that holds it.
+ * @param cells - The grid.
+ * @param segment - The segment's ends, `[ax, ay, bx, by]`.
+ * @param item - What to register.
+ */
+const registerSegment = (
+  cells: Map<number, number[]>,
+  [ax, ay, bx, by]: readonly [number, number, number, number],
+  item: number,
+): void => {
+  const samples = Math.ceil(Math.hypot(bx - ax, by - ay) / (gridCell / 2)) + 1;
+  let last = Number.NaN;
+  for (let sample = 0; sample <= samples; sample++) {
+    const t = sample / samples;
+    const key = cellKey(Math.floor((ax + (bx - ax) * t) / gridCell), Math.floor((ay + (by - ay) * t) / gridCell));
+    if (key !== last) {
+      last = key;
+      const cell = cells.get(key);
+      if (!cell) {
+        cells.set(key, [item]);
+      } else if (cell.at(-1) !== item) {
+        cell.push(item);
       }
-      rings.push(ring);
     }
-    const ringHeights = [0, ...insets].map((inset) => foot + (top - foot) * Math.sin((Math.PI / 2) * (inset / width)));
-    const bands = ringBands(rings, { flatTop: true });
-    const ringContours = rings.map((ring) => ring.toPolygons());
-    const heights = new Float64Array(bands.ring.length);
-    for (let index = 0; index < heights.length; index++) {
-      let ring = bands.ring[index]!;
-      if (ring < 0) {
-        // A vertex the band boolean made: it lies on the nearer of the rings.
-        const [x, y] = [bands.xy[index * 2]!, bands.xy[index * 2 + 1]!];
-        let nearest = Number.POSITIVE_INFINITY;
-        for (const [candidate, contours] of ringContours.entries()) {
-          const distance = distanceToContours(contours, x, y);
-          if (distance < nearest) {
-            nearest = distance;
-            ring = candidate;
+  }
+};
+
+/**
+ * A terrace's height under a point, read from the surface as drawn, so what lies on it touches it: the sloped
+ * triangles of its height field in a grid, interpolated at the point.
+ * @param terrace - The terrace, after {@link terraceRelief}.
+ * @returns The height at a point, or `undefined` where no sloped triangle holds it.
+ */
+const fieldHeightOf = (terrace: Terrace): ((x: number, y: number) => number | undefined) => {
+  const { field } = terrace;
+  if (!field) {
+    return () => undefined;
+  }
+  const { positions, indices } = field;
+  const level = terrace.heights.at(-1)!;
+  const cells = new Map<number, number[]>();
+  const corner = (triangle: number, at: number): [number, number, number] => {
+    const vertex = indices[triangle + at]! * 3;
+    return [positions[vertex]!, positions[vertex + 1]!, positions[vertex + 2]!];
+  };
+  for (let triangle = 0; triangle + 2 < indices.length; triangle += 3) {
+    const [a, b, c] = [corner(triangle, 0), corner(triangle, 1), corner(triangle, 2)];
+    // The level top is large, flat triangles; a point on it needs no lookup.
+    if (a[2] === b[2] && b[2] === c[2] && Math.abs(a[2] - level) < 1e-6) {
+      continue;
+    }
+    registerSegment(cells, [a[0], a[1], b[0], b[1]], triangle);
+    registerSegment(cells, [b[0], b[1], c[0], c[1]], triangle);
+    registerSegment(cells, [c[0], c[1], a[0], a[1]], triangle);
+  }
+  return (x, y) => {
+    const [cx, cy] = [Math.floor(x / gridCell), Math.floor(y / gridCell)];
+    let nearest: number | undefined;
+    let miss = 1e-3;
+    for (let ix = cx - 1; ix <= cx + 1; ix++) {
+      for (let iy = cy - 1; iy <= cy + 1; iy++) {
+        for (const triangle of cells.get(cellKey(ix, iy)) ?? []) {
+          const [a, b, c] = [corner(triangle, 0), corner(triangle, 1), corner(triangle, 2)];
+          const area = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+          if (area === 0) {
+            continue;
+          }
+          const u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / area;
+          const v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / area;
+          // How far outside the triangle the point is, in barycentric units; 0 inside.
+          const outside = Math.max(0, -u, -v, u + v - 1);
+          if (outside < miss) {
+            miss = outside;
+            nearest = u * a[2] + v * b[2] + (1 - u - v) * c[2];
+            if (outside === 0) {
+              return nearest;
+            }
           }
         }
       }
-      // The innermost ring is shallower than `width` where a feature is too narrow for every inset.
-      heights[index] = ringHeights[bands.plateau[index] === 1 ? rings.length - 1 : ring]!;
     }
-    return reliefOf(bands, heights, base);
+    return nearest;
+  };
+};
+
+/**
+ * The mask's surface on one side of the board: level at `foot` over laminate, with terraces where it rises over
+ * copper and sinks into tented drills. Each later terrace lies inside the first and replaces it there.
+ */
+export type MaskSurface = { readonly foot: number; readonly terraces: readonly Terrace[] };
+
+/**
+ * A layer of even thickness lying on the mask: silkscreen ink, which is printed on the cured mask and follows it over
+ * a trace's ridge and into a via's dimple. The region is cut along every terrace ring it crosses, so the layer bends
+ * exactly where the mask does; each vertex stands `thickness` above the mask under it, and a wall around the region's
+ * outline closes it down to the mask.
+ *
+ * @param region - The layer's outline (the caller keeps ownership).
+ * @param surface - The mask it lies on.
+ * @param thickness - The layer's thickness, millimetres.
+ * @returns The relief, or `undefined` for an empty region.
+ */
+export const drape = (region: CrossSection, surface: MaskSurface, thickness: number): Relief | undefined => {
+  if (region.isEmpty()) {
+    return undefined;
+  }
+  // Pieces of the region by where they lie: on no terrace (`zone` -1), or on a terrace inside its ring `level`.
+  type Piece = { section: CrossSection; zone: number; level: number };
+  let pieces: Piece[] = [{ section: region, zone: -1, level: 0 }];
+  const release = (piece: Piece): void => {
+    if (piece.section !== region) {
+      piece.section.delete();
+    }
+  };
+  try {
+    for (const [zone, terrace] of surface.terraces.entries()) {
+      for (const [level, ring] of terrace.rings.entries()) {
+        const next: Piece[] = [];
+        for (const piece of pieces) {
+          // A terrace's inner rings cut only what its outer ring holds; a later terrace cuts only what the first holds.
+          const crossed =
+            level === 0 ? zone === 0 || piece.zone >= 0 : piece.zone === zone && piece.level === level - 1;
+          if (!crossed) {
+            next.push(piece);
+            continue;
+          }
+          const inside = piece.section.intersect(ring);
+          const outside = piece.section.subtract(ring);
+          release(piece);
+          for (const [section, part] of [
+            [inside, { zone, level }],
+            [outside, { zone: piece.zone, level: piece.level }],
+          ] as const) {
+            if (section.isEmpty()) {
+              section.delete();
+            } else {
+              next.push({ section, ...part });
+            }
+          }
+        }
+        pieces = next;
+      }
+    }
+
+    const fields = new Map<number, (x: number, y: number) => number | undefined>();
+    const heightIn = (piece: Piece, x: number, y: number): number => {
+      const terrace = surface.terraces[piece.zone];
+      if (!terrace) {
+        return surface.foot;
+      }
+      const { insets, heights } = terrace;
+      if (piece.level >= insets.length - 1) {
+        return heights.at(-1)!;
+      }
+      let field = fields.get(piece.zone);
+      if (!field) {
+        field = fieldHeightOf(terrace);
+        fields.set(piece.zone, field);
+      }
+      // Off the drawn slope by a rounding error: the nearer of the two rings the piece lies between.
+      return field(x, y) ?? heights[piece.level]!;
+    };
+
+    const xy: number[] = [];
+    const mask: number[] = [];
+    const triangles: number[] = [];
+    const shared = new Map<string, number>();
+    for (const piece of pieces) {
+      const indexOf = (point: Vec2): number => {
+        const key = vertexKey(point[0], point[1]);
+        let index = shared.get(key);
+        if (index === undefined) {
+          index = mask.length;
+          shared.set(key, index);
+          xy.push(point[0], point[1]);
+          mask.push(heightIn(piece, point[0], point[1]));
+        }
+        return index;
+      };
+      // Level off the terraces and inside a terrace's last ring; a slope between two rings.
+      const terrace = surface.terraces[piece.zone];
+      const sloped = terrace !== undefined && piece.level < terrace.insets.length - 1;
+      const parts = piece.section.decompose();
+      try {
+        for (const part of parts) {
+          triangulatePiece(part.toPolygons(), { indexOf, out: triangles, sloped });
+        }
+      } finally {
+        for (const part of parts) {
+          part.delete();
+        }
+      }
+    }
+    // The wall stands on the edges only one triangle uses: the region's outline, cut where the terraces cut it.
+    const edgeKey = (a: number, b: number): number => a * mask.length + b;
+    const used = new Set<number>();
+    for (let index = 0; index + 2 < triangles.length; index += 3) {
+      const [a, b, c] = [triangles[index]!, triangles[index + 1]!, triangles[index + 2]!];
+      used.add(edgeKey(a, b)).add(edgeKey(b, c)).add(edgeKey(c, a));
+    }
+    const skirt: number[] = [];
+    for (let index = 0; index + 2 < triangles.length; index += 3) {
+      const [a, b, c] = [triangles[index]!, triangles[index + 1]!, triangles[index + 2]!];
+      for (const [from, to] of [
+        [a, b],
+        [b, c],
+        [c, a],
+      ] as const) {
+        if (!used.has(edgeKey(to, from))) {
+          skirt.push(from, to);
+        }
+      }
+    }
+    const bands: RingBands = {
+      xy: Float64Array.from(xy),
+      ring: new Int32Array(mask.length),
+      plateau: new Uint8Array(mask.length),
+      indices: Uint32Array.from(triangles),
+      skirt: Uint32Array.from(skirt),
+    };
+    const base = Float64Array.from(mask);
+    return reliefOf(
+      bands,
+      base.map((height) => height + thickness),
+      base,
+    );
   } finally {
-    for (const ring of rings.slice(1)) {
-      ring.delete();
+    for (const piece of pieces) {
+      release(piece);
     }
   }
 };
@@ -461,15 +902,17 @@ const maskBevelWidth = 0.04;
 const maskBevelShare = 0.38;
 
 /**
- * Append one side's mask over copper, bevelled ({@link maskBevel}) from the laminate mask's height at the copper's
- * outline to the ridge top, as liquid photoimageable mask thins over a trace's corner.
+ * Append one side's mask over copper: bevelled ({@link bevelTerrace}) from the laminate mask's height at the copper's
+ * outline to the ridge top, as liquid photoimageable mask thins over a trace's corner, and sunk into a dimple over
+ * each tented drill ({@link dimpleTerrace}).
  *
  * @param document - The glTF document.
- * @param node - The board node the primitive joins.
- * @param region - The side's mask over copper (the caller keeps ownership).
+ * @param node - The board node the primitives join.
+ * @param region - The side's mask over copper, tented drills included (the caller keeps ownership).
  * @param bevel - The side, the board's half thickness, the mask's heights over laminate (`foot`) and over copper
- *   (`top`) above the core face, the circuit JSON (whose narrowest trace on the side bounds the bevel's width) and the
- *   material.
+ *   (`top`) above the core face, the circuit JSON (whose narrowest trace on the side bounds the bevel's width), the
+ *   tented drills with the material of the mask over them, and the material.
+ * @returns The mask's surface, for {@link addDrapedLayer}; free it with {@link freeMaskSurface}.
  */
 // oxlint-disable-next-line eslint/max-params -- as `addRelief`: a surface, where it goes, and its profile and material.
 export const addMaskBevel = (
@@ -483,28 +926,71 @@ export const addMaskBevel = (
     top: number;
     elements: ReadonlyArray<{ type: string }>;
     material: Material;
+    tents?: { region: CrossSection; material: Material };
   },
-): void => {
-  const { side, half, foot, top, elements, material } = bevel;
+): MaskSurface => {
+  const { side, half, foot, top, elements, material, tents } = bevel;
   let narrowest = Number.POSITIVE_INFINITY;
   for (const element of elements as ReadonlyArray<Record<string, unknown>>) {
     const route: unknown = element['route'];
     if (element['type'] === 'pcb_trace' && Array.isArray(route)) {
       for (const point of route as Array<Record<string, unknown>>) {
         const { width } = point;
-        if (point['route_type'] === 'wire' && (point['layer'] === 'bottom') === (side === 'bottom')) {
+        if (point['route_type'] === 'wire' && point['layer'] === side) {
           narrowest = Math.min(narrowest, typeof width === 'number' && width > 0 ? width : 0.15);
         }
       }
     }
   }
-  const relief = maskBevel(region, {
-    base: 0,
-    foot,
-    top,
-    width: Math.min(maskBevelWidth, maskBevelShare * narrowest),
-  });
+  const terraces: Terrace[] = [];
+  const ridge = bevelTerrace(region, { foot, top, width: Math.min(maskBevelWidth, maskBevelShare * narrowest) });
+  if (ridge) {
+    terraces.push(ridge);
+    const dimples = tents ? dimpleTerrace(tents.region, top) : undefined;
+    addRelief(
+      document,
+      node,
+      `${side}-mask-copper`,
+      [terraceRelief(ridge, { flatTop: true, cut: dimples ? tents?.region : undefined, base: 0 })],
+      { side, half, offset: 0, material },
+    );
+    if (dimples && tents) {
+      terraces.push(dimples);
+      addRelief(document, node, `${side}-mask-tent`, [terraceRelief(dimples)], {
+        side,
+        half,
+        offset: 0,
+        material: tents.material,
+      });
+    }
+  }
+  return { foot, terraces };
+};
+
+/** Free the rings a {@link MaskSurface} owns. */
+export const freeMaskSurface = (surface: MaskSurface): void => {
+  for (const terrace of surface.terraces) {
+    freeTerrace(terrace);
+  }
+};
+
+/**
+ * Append a layer of even thickness draped on one side's mask ({@link drape}): the silkscreen.
+ * @param document - The glTF document.
+ * @param node - The board node the primitive joins.
+ * @param region - The layer's outline (the caller keeps ownership).
+ * @param layer - The mask's surface, the side, the board's half thickness, the layer's thickness and its material.
+ */
+// oxlint-disable-next-line eslint/max-params -- as `addRelief`: a surface, where it goes, and its profile and material.
+export const addDrapedLayer = (
+  document: Document,
+  node: Node,
+  region: CrossSection,
+  layer: { surface: MaskSurface; side: 'top' | 'bottom'; half: number; thickness: number; material: Material },
+): void => {
+  const { surface, side, half, thickness, material } = layer;
+  const relief = drape(region, surface, thickness);
   if (relief) {
-    addRelief(document, node, `${side}-mask-copper`, [relief], { side, half, offset: 0, material });
+    addRelief(document, node, `${side}-silkscreen`, [relief], { side, half, offset: 0, material });
   }
 };

@@ -28,7 +28,7 @@ describe('PCB palettes', () => {
 
   it('defaults to a green mask with white silkscreen', () => {
     expect(pcbPaletteOptions({ palette: 'fabrication' }, []).colorOverrides).toMatchObject({
-      soldermask: { top: 'rgb(8, 69, 31)' },
+      soldermask: { top: 'rgb(34, 82, 31)' },
       silkscreen: { top: 'rgb(237, 237, 230)' },
     });
   });

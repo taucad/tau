@@ -51,7 +51,7 @@ const skeletonWidths = ['w-24', 'w-16', 'w-28', 'w-20', 'w-24'] as const;
 
 /** What a sidebar project row draws: a listed project. */
 export type SidebarProject = Pick<ProjectListItem, 'id' | 'projectId' | 'name' | 'lastActivityAt' | 'slugs'> &
-  Partial<Pick<ProjectListItem, 'locator' | 'description' | 'assets' | 'tags'>>;
+  Partial<Pick<ProjectListItem, 'locator' | 'description'>>;
 
 export const sortProjectsByActivity = <Row extends Pick<ProjectListItem, 'id' | 'lastActivityAt'>>(
   projects: readonly Row[],

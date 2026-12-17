@@ -1,18 +1,16 @@
-import { createContext, useContext, useMemo, useState } from 'react';
-import { Clock, FileCode, MessageSquare } from 'lucide-react';
+import { createContext, useContext, useState } from 'react';
+import { Clock } from 'lucide-react';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@taucad/ui/components/hover-card';
-import { cn } from '@taucad/ui/utils/cn';
 import { formatRelativeTime } from '@taucad/ui-core/utils/date.utils';
 import { ProjectCardMedia } from '#components/project-card.js';
 import { useProjectThumbnail } from '#hooks/use-project-thumbnail.js';
-import { useChatRecords } from '#hooks/use-chat-records.js';
-import { pluralize, selectProjectFacts } from '#hooks/use-sidebar-status.js';
+import { selectProjectFacts } from '#hooks/use-sidebar-status.js';
 import type { ProjectSidebarRow } from '#hooks/use-sidebar-status.js';
 
 /** What the card shows of a listed project. */
-export type ProjectHoverCardProject = Pick<ProjectListItem, 'id' | 'projectId' | 'name' | 'lastActivityAt'> &
-  Partial<Pick<ProjectListItem, 'description' | 'assets' | 'tags'>>;
+export type ProjectHoverCardProject = Pick<ProjectListItem, 'id' | 'name' | 'lastActivityAt'> &
+  Partial<Pick<ProjectListItem, 'description'>>;
 
 /** How long the pointer rests on a row before its card opens: the list's own tooltip delay. */
 const openDelayMilliseconds = 500;
@@ -20,7 +18,6 @@ const openDelayMilliseconds = 500;
 const closeDelayMilliseconds = 150;
 /** The row ends 8 px inside the sidebar's edge (the group's `px-2`); the card starts 8 px past that edge. */
 const sideOffsetPixels = 16;
-const maxTags = 3;
 
 /**
  * A project row's hover card: a picture of the model and what is worth knowing at a glance, opened beside the sidebar
@@ -96,7 +93,7 @@ export function ProjectHoverCardTrigger({ children }: { readonly children: React
   );
 }
 
-/* Mounted only while the card is open, so a closed card reads no thumbnail and no chats. */
+/* Mounted only while the card is open, so a closed card reads no thumbnail. */
 function ProjectHoverCardBody({
   project,
   row,
@@ -105,17 +102,9 @@ function ProjectHoverCardBody({
   readonly row: ProjectSidebarRow;
 }): React.JSX.Element {
   const thumbnail = useProjectThumbnail(project.id);
-  const copy = useMemo(
-    () => ({ workingCopyId: project.id, projectId: project.projectId }),
-    [project.id, project.projectId],
-  );
-  const { chats, isLoading: isLoadingChats } = useChatRecords(copy);
-  const chatCount = chats.filter((chat) => chat.deletedAt === undefined && chat.purgedAt === undefined).length;
-  const isOpen = row.glyph !== 'none';
+  /* Only what needs the person: agents working, a chat waiting, a failed open. Open or closed is never said. */
   const { sentence } = selectProjectFacts(row, false);
-  const entryPath = project.assets?.main?.entryPath;
   const description = project.description?.trim();
-  const tags = project.tags?.slice(0, maxTags) ?? [];
   const isThumbnailPending = thumbnail.status === 'registering' || thumbnail.status === 'pending';
 
   return (
@@ -128,49 +117,17 @@ function ProjectHoverCardBody({
           <p className='line-clamp-2 text-sm font-medium'>{project.name}</p>
           {description ? <p className='line-clamp-2 text-xs text-muted-foreground'>{description}</p> : null}
         </div>
-        <dl className='grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1 text-xs text-muted-foreground'>
-          <dt className='flex items-center'>
-            <span
-              aria-hidden
-              className={cn('mx-1 size-1.5 rounded-full', isOpen ? 'bg-primary' : 'bg-muted-foreground/40')}
-            />
-            <span className='sr-only'>Status</span>
-          </dt>
-          <dd data-testid='project-hover-card-status' className='truncate text-foreground'>
-            {isOpen ? 'Open' : 'Closed'}
-            {sentence ? <span className='text-muted-foreground'> · {sentence}</span> : null}
-          </dd>
-          <dt>
-            <MessageSquare aria-hidden className='size-3.5' />
-            <span className='sr-only'>Chats</span>
-          </dt>
-          <dd data-testid='project-hover-card-chats'>
-            {isLoadingChats && chatCount === 0 ? '…' : pluralize(chatCount, 'chat')}
-          </dd>
-          <dt>
-            <Clock aria-hidden className='size-3.5' />
-            <span className='sr-only'>Last activity</span>
-          </dt>
-          <dd>Edited {formatRelativeTime(project.lastActivityAt)}</dd>
-          {entryPath ? (
-            <>
-              <dt>
-                <FileCode aria-hidden className='size-3.5' />
-                <span className='sr-only'>Main file</span>
-              </dt>
-              <dd className='truncate font-mono'>{entryPath}</dd>
-            </>
+        <div className='flex flex-col gap-1 text-xs text-muted-foreground'>
+          {sentence ? (
+            <p data-testid='project-hover-card-status' className='truncate text-foreground'>
+              {sentence}
+            </p>
           ) : null}
-        </dl>
-        {tags.length > 0 ? (
-          <ul className='flex flex-wrap gap-1'>
-            {tags.map((tag) => (
-              <li key={tag} className='rounded-sm bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground'>
-                {tag}
-              </li>
-            ))}
-          </ul>
-        ) : null}
+          <p className='flex items-center gap-1.5'>
+            <Clock aria-hidden className='size-3.5' />
+            Edited {formatRelativeTime(project.lastActivityAt)}
+          </p>
+        </div>
       </div>
     </div>
   );

@@ -6,14 +6,6 @@ import type { ProjectHoverCardProject } from '#components/nav/project-hover-card
 vi.mock('#hooks/use-project-thumbnail.js', () => ({
   useProjectThumbnail: () => ({ url: 'blob:thumbnail', status: 'ready', error: undefined, refresh: vi.fn() }),
 }));
-vi.mock('#hooks/use-chat-records.js', () => ({
-  useChatRecords: () => ({
-    chats: [{ id: 'chat_1' }, { id: 'chat_2' }, { id: 'chat_3', deletedAt: 1 }],
-    isLoading: false,
-    error: undefined,
-    retry: vi.fn(),
-  }),
-}));
 
 const { ProjectHoverCard, ProjectHoverCardTrigger } = await import('#components/nav/project-hover-card.js');
 
@@ -23,8 +15,6 @@ const project = {
   name: 'Turbofan Engine',
   description: 'A high-bypass turbofan.',
   lastActivityAt: Date.now(),
-  assets: { main: { entryPath: 'main.ts' } },
-  tags: ['engine', 'replicad'],
 } as unknown as ProjectHoverCardProject;
 
 const row = (
@@ -69,28 +59,26 @@ describe('ProjectHoverCard', () => {
     const content = card.closest<HTMLElement>('[data-slot=project-hover-card]');
     expect(content).toBeInTheDocument();
     expect(content?.querySelector('img')).toHaveAttribute('src', 'blob:thumbnail');
-    expect(screen.getByTestId('project-hover-card-status')).toHaveTextContent('Open · 2 agents working');
-    expect(screen.getByTestId('project-hover-card-chats')).toHaveTextContent('2 chats');
-    expect(screen.getByText('main.ts')).toBeInTheDocument();
-    expect(screen.getByText('engine')).toBeInTheDocument();
+    expect(screen.getByTestId('project-hover-card-status')).toHaveTextContent(/^2 agents working$/u);
+    expect(screen.queryByText(/^(Open|Closed)$/u)).not.toBeInTheDocument();
+    expect(screen.queryByText(/chats?$/u)).not.toBeInTheDocument();
     expect(screen.getByText(/^Edited /u)).toBeInTheDocument();
   });
 
-  it('says a closed project is closed', async () => {
+  it('says nothing about whether a quiet project is open or closed', async () => {
     renderCard(row('none'));
     hover(screen.getByTestId('row'));
-    expect(await screen.findByTestId('project-hover-card-status', {}, { timeout: 2000 })).toHaveTextContent(
-      /^Closed$/u,
-    );
+    expect(await screen.findByText(/^Edited /u, {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(screen.queryByTestId('project-hover-card-status')).not.toBeInTheDocument();
   });
 
   it('closes on a press and stays off while the row is renamed', async () => {
     const view = renderCard(row('idle'));
     const trigger = screen.getByTestId('row');
     hover(trigger);
-    await screen.findByTestId('project-hover-card-status', {}, { timeout: 2000 });
+    await screen.findByText(/^Edited /u, {}, { timeout: 2000 });
     fireEvent.pointerDown(trigger, { pointerType: 'mouse' });
-    expect(screen.queryByTestId('project-hover-card-status')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Edited /u)).not.toBeInTheDocument();
 
     view.unmount();
     renderCard(row('idle'), true);
@@ -98,6 +86,6 @@ describe('ProjectHoverCard', () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 700);
     });
-    expect(screen.queryByTestId('project-hover-card-status')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Edited /u)).not.toBeInTheDocument();
   });
 });

@@ -31,6 +31,7 @@ import {
   selectChatModel,
   selectKernel,
   submitPrompt,
+  enableTestingTools,
 } from '#support/scenario.js';
 
 const modelSource = 'cube([10, 10, 10]);\n';
@@ -140,6 +141,7 @@ it('should evaluate, test, capture and export shell-authored bytes through one r
   try {
     await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
     await expectSignedIn(page);
+    await enableTestingTools(page);
     await selectKernel(page, 'OpenSCAD');
     await connectPickedFolder(session);
     await selectChatModel(page, gatewayFixtureModelName);

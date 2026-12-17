@@ -19,6 +19,7 @@ import {
   submitPrompt,
   waitForProjectOnDisk,
   waitForRunToSettle,
+  enableTestingTools,
 } from '#support/scenario.js';
 
 /**
@@ -83,6 +84,7 @@ test.skipIf(!live)('models the bracket from the attached specification on a live
   try {
     await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
     await expectSignedIn(page);
+    await enableTestingTools(page);
     await selectKernel(page, 'OpenSCAD');
     await connectPickedFolder(session);
 

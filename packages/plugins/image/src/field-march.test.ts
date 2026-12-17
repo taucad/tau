@@ -93,6 +93,24 @@ const wrongPixels = (picture: Uint8Array<ArrayBuffer>, reference: Uint8Array<Arr
   return count;
 };
 
+/**
+ * Pixels the reference covers fully that the frame under test leaves uncovered: a ray that stepped over the whole wall
+ * (research Finding 2) or lost the surface.
+ *
+ * @param picture - The frame under test.
+ * @param reference - The reference frame.
+ * @returns The count of such pixels.
+ */
+const missingPixels = (picture: Uint8Array<ArrayBuffer>, reference: Uint8Array<ArrayBuffer>): number => {
+  let count = 0;
+  for (let offset = 3; offset < picture.length; offset += 4) {
+    if (reference[offset] === 255 && picture[offset] === 0) {
+      count += 1;
+    }
+  }
+  return count;
+};
+
 describe('a thin shell on the field march profile', () => {
   it(
     'should draw a thin shell whose distance overestimates at the depth of a fine reference march',
@@ -109,6 +127,11 @@ describe('a thin shell on the field march profile', () => {
       const unbisected = await drawEar({ ...implicit, march: { ...implicit.march, bisections: 0 } });
       expect(wrongPixels(unbisected, reference)).toBeGreaterThan(20);
       expect(wrongPixels(picture, reference)).toBe(0);
+      // Rays the reference covers that the picture leaves empty. 50 of the 18,432 here, the same with or without
+      // bisection: a step that clears the whole 2 mm wall leaves no sign change to bisect (research Finding 2), a
+      // breach of the field's own distance bound that the march profile has not yet decided. Pinned so that more holes,
+      // or a march that loses the surface, fail here.
+      expect(missingPixels(picture, reference)).toBeLessThanOrEqual(60);
     },
   );
 });

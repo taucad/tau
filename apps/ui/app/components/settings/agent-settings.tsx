@@ -6,7 +6,7 @@ import { formatKeyCombination } from '@taucad/ui/utils/keys';
 import { usePlatform } from '@taucad/ui/hooks/use-platform';
 import { sendNowKeyCombination } from '#components/chat/chat-textarea-submit-button.js';
 import { useCookie } from '#hooks/use-cookie.js';
-import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
+import { chatTestingEnabledDefault, cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { useDeploymentMode } from '#cloud/use-deployment-mode.js';
 import { DefaultPermissionsSetting } from '#components/settings/default-permissions-setting.js';
 import { desktopPermissions } from '@taucad/files-ui/filesystem/desktop-permissions';
@@ -81,7 +81,7 @@ export function AgentSettings(): React.JSX.Element {
   const [includeFileSystem, setIncludeFileSystem] = useCookie(cookieName.chatCtxFs, true);
   const [includeActiveFile, setIncludeActiveFile] = useCookie(cookieName.chatCtxActive, true);
   const [includeOpenFiles, setIncludeOpenFiles] = useCookie(cookieName.chatCtxOpen, true);
-  const [testingEnabled, setTestingEnabled] = useCookie(cookieName.chatTestingEnabled, true);
+  const [testingEnabled, setTestingEnabled] = useCookie(cookieName.chatTestingEnabled, chatTestingEnabledDefault);
   const [isQueueingFollowUps, setIsQueueingFollowUps] = useCookie(cookieName.chatQueueFollowUps, false);
   const sendNowKeys = formatKeyCombination(sendNowKeyCombination, usePlatform());
 

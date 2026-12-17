@@ -1,5 +1,6 @@
 /**
- * The four flag states that ship (blueprint Finding 13, row FL4), and how an end-to-end run puts the app in one.
+ * The three flag states that ship (blueprint Finding 13, row FL4), and how an end-to-end run puts the app in one.
+ * `viewerControls` is retired and always on, so no state decides it.
  *
  * Tau's onboarding flags are PostHog feature flags. A run does not reach PostHog: it seeds the state's PostHog
  * variants on a page global before any page script runs, and the app's flag source
@@ -17,19 +18,18 @@ export const flagProbeGlobal = '__tauFeatureFlags';
 /** The environment variable that names a run's flag state; unset is `all-off`. */
 export const flagStateVariable = 'TAU_E2E_FLAG_STATE';
 
-export const flagStateNames = ['all-off', 'viewer-controls', 'all-on', 'viewer-controls-onboarding'] as const;
+export const flagStateNames = ['all-off', 'all-on', 'onboarding-no-auto-open'] as const;
 export type FlagStateName = (typeof flagStateNames)[number];
 
 /** The registry flags a state decides, as the app resolves them. */
-export type OnboardingFlags = Readonly<{ viewerControls: boolean; onboarding: boolean; onboardingAutoOpen: boolean }>;
+export type OnboardingFlags = Readonly<{ onboarding: boolean; onboardingAutoOpen: boolean }>;
 
 /** What each state resolves to in the app. */
 export const flagStateFlags: Readonly<Record<FlagStateName, OnboardingFlags>> = {
-  'all-off': { viewerControls: false, onboarding: false, onboardingAutoOpen: false },
-  'viewer-controls': { viewerControls: true, onboarding: false, onboardingAutoOpen: false },
-  'all-on': { viewerControls: true, onboarding: true, onboardingAutoOpen: true },
+  'all-off': { onboarding: false, onboardingAutoOpen: false },
+  'all-on': { onboarding: true, onboardingAutoOpen: true },
   /* Where the guardrail of Finding 12 leaves an environment when it fires. */
-  'viewer-controls-onboarding': { viewerControls: true, onboarding: true, onboardingAutoOpen: false },
+  'onboarding-no-auto-open': { onboarding: true, onboardingAutoOpen: false },
 };
 
 /**
@@ -42,7 +42,6 @@ export const flagStateFlags: Readonly<Record<FlagStateName, OnboardingFlags>> = 
 export const flagStateVariants = (state: FlagStateName): Readonly<Record<string, boolean>> => {
   const flags = flagStateFlags[state];
   return {
-    'viewer-controls': flags.viewerControls,
     onboarding: flags.onboarding,
     'onboarding-auto-open': flags.onboardingAutoOpen,
   };

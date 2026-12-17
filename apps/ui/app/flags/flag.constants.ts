@@ -132,13 +132,6 @@ export const flagRegistry = {
     description:
       "Offer Zoo to automatic kernel routing. Off while Zoo's cloud dispatch is closed; the change that opens dispatch turns it on",
   },
-  viewerControls: {
-    showInExperimental: false,
-    schema: z.boolean().default(false),
-    posthogKey: 'viewer-controls',
-    label: 'Viewer controls',
-    description: 'Control presets, gizmo styles and Settings → Viewer',
-  },
   onboarding: {
     showInExperimental: false,
     schema: z.boolean().default(false),

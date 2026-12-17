@@ -30,20 +30,9 @@ import {
   languageShortName,
   presetCopy,
   presetReasonText,
-  setupStepIds,
   viewerRowText,
 } from '#components/onboarding/setup-copy.js';
 import type { GizmoChoiceId, SetupStepId } from '#components/onboarding/setup-copy.js';
-
-/**
- * The steps setup shows. Step 3 needs `viewerControls`: while it is off a viewer choice changes nothing, so the step
- * is left out.
- *
- * @param isViewerControlsEnabled - The `viewerControls` flag.
- * @returns The steps, in order.
- */
-export const setupSteps = (isViewerControlsEnabled: boolean): readonly SetupStepId[] =>
-  isViewerControlsEnabled ? setupStepIds : setupStepIds.filter((step) => step !== 'viewer');
 
 /**
  * Step 1's rule: "Just exploring" clears the other goals, and any other goal clears it.
@@ -159,8 +148,6 @@ export type AnswerRowsInput = Readonly<{
   profile: PersonProfile;
   viewer: ViewerPreferences;
   kernels: KernelLanguages;
-  /** The Viewer row is shown only while `viewerControls` is on: otherwise the answer changes no viewer. */
-  isViewerControlsEnabled: boolean;
 }>;
 
 /**
@@ -179,12 +166,7 @@ export const viewerSummary = (viewer: ViewerPreferences, profile: PersonProfile)
  * @param input - The record and the host facts.
  * @returns The rows, in order.
  */
-export const answerRows = ({
-  profile,
-  viewer,
-  kernels,
-  isViewerControlsEnabled,
-}: AnswerRowsInput): readonly AnswerRow[] => {
+export const answerRows = ({ profile, viewer, kernels }: AnswerRowsInput): readonly AnswerRow[] => {
   const makes = profile.goals.filter((goal) => goal !== 'exploring').map((goal) => goalCopy[goal].label.toLowerCase());
   const reads = profile.languages.flatMap((language) => (language === 'none' ? [] : [languageShortName[language]]));
   const told = agentRowText({ makes, reads, noCode: profile.languages.includes('none') });
@@ -204,21 +186,19 @@ export const answerRows = ({
       text: line === undefined ? agentText : `${agentText}. ${line}`,
       isPending: told === undefined,
     },
-  ];
-  if (isViewerControlsEnabled) {
-    rows.push({
+    {
       id: 'viewer',
       label: answersPanelCopy.viewer,
       text: hasViewerAnswer ? viewerSummary(viewer, profile) : answersPanelCopy.viewerDefault,
       isPending: !hasViewerAnswer,
-    });
-  }
-  rows.push({
-    id: 'home',
-    label: answersPanelCopy.home,
-    text: homeRowText(chosen === undefined ? homeRowExample.general : homeRowExample[chosen]),
-    isPending: chosen === undefined,
-  });
+    },
+    {
+      id: 'home',
+      label: answersPanelCopy.home,
+      text: homeRowText(chosen === undefined ? homeRowExample.general : homeRowExample[chosen]),
+      isPending: chosen === undefined,
+    },
+  ];
   return rows;
 };
 

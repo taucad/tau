@@ -33,8 +33,8 @@ const readAppFlags = async (current: DesktopSession): Promise<OnboardingFlags> =
     if (read === undefined) {
       throw new Error(`${probe} is missing: the renderer does not honour a seeded flag state`);
     }
-    const { viewerControls, onboarding, onboardingAutoOpen } = read();
-    const flags: OnboardingFlags = { viewerControls, onboarding, onboardingAutoOpen };
+    const { onboarding, onboardingAutoOpen } = read();
+    const flags: OnboardingFlags = { onboarding, onboardingAutoOpen };
     return flags;
   }, flagProbeGlobal);
 
@@ -57,10 +57,7 @@ test.for(flagStateNames)('opens the renderer in the %s flag state', async (state
   expect(await readAppFlags(session)).toStrictEqual(flagStateFlags[state]);
 
   await page.evaluate(() => {
-    localStorage.setItem(
-      'tau:flags',
-      JSON.stringify({ viewerControls: true, onboarding: true, onboardingAutoOpen: true }),
-    );
+    localStorage.setItem('tau:flags', JSON.stringify({ onboarding: true, onboardingAutoOpen: true }));
   });
   await page.reload({ waitUntil: 'load' });
   await expectVisible(firstScreen(page, state), 120_000);

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandPaletteItem } from '#components/layout/command-palette.js';
 
-const flags = vi.hoisted(() => ({ onboarding: true, viewerControls: true }));
+const flags = vi.hoisted(() => ({ onboarding: true }));
 vi.mock('#flags/use-feature.js', () => ({
   useFeature: (flag: keyof typeof flags) => flags[flag],
   useFeatureState: (flag: keyof typeof flags) => (flags[flag] ? 'on' : 'off'),

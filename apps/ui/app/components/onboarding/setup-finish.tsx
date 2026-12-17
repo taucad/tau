@@ -21,11 +21,10 @@ export type SetupFinishProps = Readonly<{
   /** `tour.ended` is set: the summary says the tour was taken instead of what the switch holds. */
   hasTakenTour: boolean;
   isDesktop: boolean;
-  isViewerControlsEnabled: boolean;
   onStartBuilding: () => void;
   /** Desktop only: open a folder of projects. */
   onOpenFolder?: () => Promise<void>;
-  /** Open Settings → Viewer; absent while that section does not exist. */
+  /** Open Settings → Viewer; absent when the section cannot be linked. */
   onOpenViewerSettings?: () => void;
   onChangeAnswers: () => void;
   /** Once the tour has ended: take it again, as a replay. Absent when there is no project to take it in. */
@@ -33,8 +32,8 @@ export type SetupFinishProps = Readonly<{
 }>;
 
 /**
- * The screen after Finish: a summary of three lines (two, and no Settings → Viewer link, while `viewerControls`
- * is off), Start building, and on the desktop Open a folder.
+ * The screen after Finish: a summary of three lines, Start building, Settings → Viewer, and on the desktop Open a
+ * folder.
  *
  * @param properties - What to summarise and the leaving actions.
  * @returns The screen.
@@ -46,7 +45,6 @@ export function SetupFinish({
   isTourWanted,
   hasTakenTour,
   isDesktop,
-  isViewerControlsEnabled,
   onStartBuilding,
   onOpenFolder,
   onOpenViewerSettings,
@@ -59,7 +57,7 @@ export function SetupFinish({
       : profile.goals.map((goal) => goalCopy[goal].label.toLowerCase()).join(', ');
   const lines = [
     summaryMakesText(goals),
-    ...(isViewerControlsEnabled ? [summaryViewerText(viewerSummary(viewer, profile))] : []),
+    summaryViewerText(viewerSummary(viewer, profile)),
     hasTakenTour ? setupFinishCopy.tourTaken : isTourWanted ? setupFinishCopy.tourOn : setupFinishCopy.tourOff,
   ];
   return (
@@ -95,11 +93,11 @@ export function SetupFinish({
               {setupFinishCopy.openFolder}
             </Button>
           ) : null}
-          {isViewerControlsEnabled && onOpenViewerSettings !== undefined ? (
+          {onOpenViewerSettings === undefined ? null : (
             <Button variant='outline' onClick={onOpenViewerSettings}>
               {setupFinishCopy.viewerSettings}
             </Button>
-          ) : null}
+          )}
           {hasTakenTour && onReplayTour !== undefined ? (
             <Button variant='outline' onClick={onReplayTour}>
               {tourSwitchCopy.again}

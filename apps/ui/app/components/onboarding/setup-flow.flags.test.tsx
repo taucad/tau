@@ -80,7 +80,7 @@ describe('setup on a viewer-step link when the flag load fails', () => {
     expect(viewerHeading()).toBeInTheDocument();
   });
 
-  it('should keep the viewer step when a later PostHog refresh answers viewerControls off', () => {
+  it('should keep the viewer step when a later PostHog refresh answers', () => {
     const posthog = createPendingClient();
     connectRemoteFlags(posthog.client);
     renderViewerLink();
@@ -89,22 +89,22 @@ describe('setup on a viewer-step link when the flag load fails', () => {
     });
 
     act(() => {
-      posthog.answer({ onboarding: true, 'viewer-controls': false });
+      posthog.answer({ onboarding: true });
     });
 
     expect(viewerHeading()).toBeInTheDocument();
   });
 
-  it('should leave the viewer step out when PostHog answers viewerControls off before setup is shown', () => {
+  it('should open the viewer step when PostHog answers before setup is shown', () => {
     const posthog = createPendingClient();
     connectRemoteFlags(posthog.client);
     renderViewerLink();
 
     act(() => {
-      posthog.answer({ onboarding: true, 'viewer-controls': false });
+      posthog.answer({ onboarding: true });
     });
 
-    expect(viewerHeading()).toBeUndefined();
-    expect(screen.getByText('1 of 3')).toBeInTheDocument();
+    expect(viewerHeading()).toBeInTheDocument();
+    expect(screen.getByText('3 of 4')).toBeInTheDocument();
   });
 });

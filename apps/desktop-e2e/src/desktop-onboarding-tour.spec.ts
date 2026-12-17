@@ -92,7 +92,7 @@ const storedTour = async (page: Page): Promise<unknown> =>
 test('walks the five tips in a project from the folder, with the desktop’s own export line', async () => {
   session = await launchDesktopApp({
     token: 'unused',
-    flagState: 'viewer-controls-onboarding',
+    flagState: 'onboarding-no-auto-open',
     profileRoot: await newProfile(),
     preserveProfile: true,
   });

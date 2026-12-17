@@ -8,19 +8,25 @@ import { ControlSurface } from '@taucad/ui/components/control-surface';
 import { Heading } from '@taucad/ui/components/heading';
 import { cn } from '@taucad/ui/utils/cn';
 import { searchParameterName } from '@taucad/ui-core/constants/search-parameter.constants';
-import { useFeature, useFeatureGate } from '#flags/use-feature.js';
+import { useFeature } from '#flags/use-feature.js';
 import { settingsSectionSchema } from '@taucad/settings-ui/components/settings/settings-section';
 import { isDesktopTarget } from '#lib/build-target.js';
 import { personRecordStores } from '#preferences/person-record.store.js';
 import type { SectionWriteResult } from '#preferences/section-store.js';
 import { usePersonRecord } from '#preferences/use-person-record.js';
 import { SetupAnswersPanel } from '#components/onboarding/setup-answers-panel.js';
-import { setupChromeCopy, setupStepCopy, setupStorageCopy, stepCountLabel } from '#components/onboarding/setup-copy.js';
+import {
+  setupChromeCopy,
+  setupStepCopy,
+  setupStepIds,
+  setupStorageCopy,
+  stepCountLabel,
+} from '#components/onboarding/setup-copy.js';
 import type { GizmoChoiceId, SetupStepId } from '#components/onboarding/setup-copy.js';
 import { SetupFinish } from '#components/onboarding/setup-finish.js';
 import { SetupHowStep } from '#components/onboarding/setup-how-step.js';
 import { readKernelLanguages } from '#components/onboarding/setup-kernel-languages.js';
-import { announceChangedRows, answerRows, hasTakenTour, setupSteps } from '#components/onboarding/setup-model.js';
+import { announceChangedRows, answerRows, hasTakenTour } from '#components/onboarding/setup-model.js';
 import { SetupBackgroundStep, SetupGoalsStep } from '#components/onboarding/setup-question-steps.js';
 import { SetupViewerStep } from '#components/onboarding/setup-viewer-step.js';
 import { useSetupTelemetry } from '#components/onboarding/setup-telemetry.js';
@@ -112,11 +118,8 @@ export type SetupFlowProps = Readonly<{
  */
 export function SetupFlow({ entry, initialStep, onReplayTour, onOpenFolder }: SetupFlowProps): React.JSX.Element {
   const navigate = useNavigate();
-  /* A gate, like the route's: a failed flag load keeps a viewer-step link on its step, and a later answer of off does
-     not take away a step already shown. */
-  const isViewerControlsEnabled = useFeatureGate('viewerControls') === 'open';
   const isWarehouseEnabled = useFeature('partsWarehouse');
-  const steps = setupSteps(isViewerControlsEnabled);
+  const steps: readonly SetupStepId[] = setupStepIds;
   const { profile, viewer, onboarding, writeProfile, writeViewer, writeOnboarding } = usePersonRecord();
   const kernels = useMemo(() => readKernelLanguages(), []);
   const isDesktop = isDesktopTarget();
@@ -130,7 +133,6 @@ export function SetupFlow({ entry, initialStep, onReplayTour, onOpenFolder }: Se
   const heading = useRef<HTMLHeadingElement>(null);
   const shownStage = useRef<Stage>(stage);
 
-  /* A step this setup does not have (step 3 with `viewerControls` off) opens step 1. */
   const current: Stage = stage === 'done' || steps.includes(stage) ? stage : 'goals';
   const index = current === 'done' ? steps.length : steps.indexOf(current);
 
@@ -147,7 +149,7 @@ export function SetupFlow({ entry, initialStep, onReplayTour, onOpenFolder }: Se
     }
   }, [current]);
 
-  const rows = answerRows({ profile, viewer, kernels, isViewerControlsEnabled });
+  const rows = answerRows({ profile, viewer, kernels });
 
   /** The record as the stores hold it now, after a write in this handler. */
   const readRecord = (): Readonly<{ profile: typeof profile; viewer: typeof viewer }> => ({
@@ -174,7 +176,7 @@ export function SetupFlow({ entry, initialStep, onReplayTour, onOpenFolder }: Se
   /** Write one answer, then announce the rows it changed and say whether the device kept it. */
   const answer = (section: RecordSection, write: () => SectionWriteResult): void => {
     const result = write();
-    const after = answerRows({ ...readRecord(), kernels, isViewerControlsEnabled });
+    const after = answerRows({ ...readRecord(), kernels });
     setAnnouncement(announceChangedRows(rows, after));
     noteWrite(section, result);
   };
@@ -259,7 +261,6 @@ export function SetupFlow({ entry, initialStep, onReplayTour, onOpenFolder }: Se
               isTourWanted={isTourWanted}
               hasTakenTour={hasTakenTour(onboarding)}
               isDesktop={isDesktop}
-              isViewerControlsEnabled={isViewerControlsEnabled}
               onStartBuilding={() => {
                 void navigate('/');
               }}

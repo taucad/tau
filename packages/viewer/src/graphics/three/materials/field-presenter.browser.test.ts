@@ -648,6 +648,118 @@ describe('the field presenter trace pass (FP-1)', () => {
   });
 });
 
+describe('the field presenter cone prepass (FP-4)', () => {
+  /** The camera inside the bracket's bounds box, above the boss and outside the solid, looking down at it. */
+  const createInsideBox = (): PerspectiveCamera => {
+    const camera = new PerspectiveCamera(70, width / height, 0.001, 10);
+    camera.up.set(0, 0, 1);
+    camera.position.set(0.035, 0.015, 0.03);
+    camera.lookAt(0, 0, 0.004);
+    camera.updateMatrixWorld(true);
+    return camera;
+  };
+  // The bracket cut down its middle: x > 0 removed, the cap on the plane x = 0 facing the cameras.
+  const cut = sectionOf([[[1, 0, 0, 0]]]);
+  const cases = [
+    ['perspective', createPerspective, false],
+    ['orthographic', createOrthographic, false],
+    ['perspective through a section cut', createPerspective, true],
+    ['orthographic through a section cut', createOrthographic, true],
+    ['from inside the bounds box', createInsideBox, false],
+  ] as const;
+
+  it.each(cases)('should draw what the plain march draws, %s', async (_name, createCamera, isCut) => {
+    const plain = createFieldPresenter(bracketProgram(), { conePrepass: false });
+    const plainGroup = place(stage, plain);
+    const camera = createCamera();
+    const draw = async (shown: Group): Promise<Float32Array> => {
+      group.visible = shown === group;
+      plainGroup.visible = shown === plainGroup;
+      stage.render(camera);
+      return stage.readDepth();
+    };
+    let withCone: Float32Array;
+    let withoutCone: Float32Array;
+    try {
+      for (const each of [presenter, plain]) {
+        each.writeSection(isCut ? cut : sectionOf([]));
+        // A new state: the earlier rows may have traced this camera already.
+        each.writeValues(bracketProgram().uniforms.values);
+      }
+      const conePasses = presenter.countConePasses();
+      withCone = await draw(group);
+      withoutCone = await draw(plainGroup);
+      expect(presenter.countConePasses() - conePasses).toBe(2);
+      expect(plain.countConePasses()).toBe(0);
+    } finally {
+      group.visible = true;
+      stage.scene.remove(plainGroup);
+      plain.dispose();
+      presenter.writeSection(sectionOf([]));
+    }
+
+    const clearDepth = withoutCone[0]!;
+    let drawn = 0;
+    let differentCoverage = 0;
+    let deepest = 0;
+    for (const [index, depth] of withoutCone.entries()) {
+      const isPlainDrawn = depth !== clearDepth;
+      const isConeDrawn = withCone[index] !== clearDepth;
+      drawn += isPlainDrawn ? 1 : 0;
+      if (isPlainDrawn !== isConeDrawn) {
+        differentCoverage++;
+      } else if (isPlainDrawn) {
+        const coneZ = depthToViewZ(camera, withCone[index]!);
+        let apart = Math.abs(coneZ - depthToViewZ(camera, depth)) * 1000;
+        if (apart > 0.05 && !isCut) {
+          // Where the two marches part, the CPU sphere trace decides: the cone's start must not be what is off. (One
+          // grazing pixel from inside the box, measured: the plain march 0.59 mm short, the cone within 1 um.)
+          const ray = pixelRay(camera, index % width, Math.floor(index / width));
+          const hit = traceCpu(ray, values);
+          const slab = traceSlab(ray);
+          const t = Math.min(hit?.t ?? Infinity, slab ?? Infinity);
+          const cpuZ = new Vector3(...ray.origin)
+            .addScaledVector(new Vector3(...ray.direction), t)
+            .applyMatrix4(camera.matrixWorldInverse).z;
+          apart = Math.abs(coneZ - cpuZ) * 1000;
+        }
+        deepest = Math.max(deepest, apart);
+      }
+    }
+    expect(stage.errors).toEqual([]);
+    expect(drawn).toBeGreaterThan(2000);
+    // A start moves only where the march begins (P-2): the same pixels, at the same depth as S-02 holds it.
+    expect(differentCoverage).toBe(0);
+    expect(deepest).toBeLessThanOrEqual(0.05);
+  });
+
+  it('should run only for a field that bounds its distance, and stop when an adopted program has no bound', async () => {
+    const camera = createPerspective();
+    const textured = createFieldPresenter(texturedProgram(3));
+    group.visible = false;
+    const texturedGroup = place(stage, textured);
+    stage.render(camera);
+    expect(textured.countTraces()).toBe(1);
+    expect(textured.countConePasses()).toBe(0);
+    stage.scene.remove(texturedGroup);
+    textured.dispose();
+    group.visible = true;
+
+    // The same module adopted with no distance bound: its traces start every ray at 0, with no shader created.
+    stage.render(camera);
+    const before = { ...stage.counts };
+    const passes = presenter.countConePasses();
+    presenter.adopt({ ...bracketProgram({ width: 61 }), distance: { quality: 'unknown', stepScale: 1 } });
+    stage.render(camera);
+    expect(presenter.countConePasses()).toBe(passes);
+    presenter.adopt(bracketProgram());
+    stage.render(camera);
+    expect(presenter.countConePasses()).toBe(passes + 2);
+    expect(stage.counts).toEqual(before);
+    expect(stage.errors).toEqual([]);
+  });
+});
+
 describe('the field presenter lifecycle', () => {
   it('should adopt an equal module hash and write new values without a shader module or pipeline', async () => {
     const camera = createPerspective();
@@ -1423,11 +1535,15 @@ describe('the field presenter pick and emphasis on the G-buffer (FP-2)', () => {
 
     const created = stage.modules.slice(firstModule);
     const withModule = new Set(created.filter((module) => module.code.includes('m_fp2_ball')).map(({ code }) => code));
-    // The trace pass; the section caps pass adds the two cap probes when a cut meets the field: at most 4 in all.
-    expect(withModule.size).toBe(1);
-    for (const code of withModule) {
-      expect(code).toContain('tauHit = tau_trace(');
-    }
+    // The trace pass and the cone prepass, one module for both of its levels (FP-4); the section caps pass adds the
+    // two cap probes when a cut meets the field: at most 4 in all.
+    expect(withModule.size).toBe(2);
+    const traceModules = [...withModule].filter((code) => code.includes('tauHit = tau_trace('));
+    const coneModules = [...withModule].filter((code) => /(?<!fn )\btau_cone\s*\(/.test(code));
+    expect(traceModules).toHaveLength(1);
+    expect(coneModules).toHaveLength(1);
+    expect(coneModules[0]).not.toContain('tau_trace(');
+    expect(ball.countConePasses()).toBe(2);
     // No resolve shader (scene, pick, emphasis) holds the march.
     for (const module of created.filter(({ code }) => code.includes('tauResolvedPoint'))) {
       expect(module.code).not.toContain('tau_trace');

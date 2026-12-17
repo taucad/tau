@@ -3,7 +3,6 @@ import { act, render, renderHook, screen } from '@testing-library/react';
 import { useMarkUpCopy } from '#components/comments/copy-to-markup.js';
 
 const state = vi.hoisted(() => ({
-  flag: 'on' as 'on' | 'off',
   send: vi.fn(),
   attachments: [{ url: 'attachments/a.png' }] as unknown[],
   queue: [] as Array<{ target: string }>,
@@ -15,7 +14,6 @@ const draftActorRef = vi.hoisted(() => ({
   getSnapshot: () => ({ context: { draftAttachments: state.attachments, attachmentQueue: state.queue } }),
 }));
 
-vi.mock('#flags/use-feature.js', () => ({ useFeatureState: () => state.flag }));
 vi.mock('#components/chat/attachment-preview.js', () => ({
   useChatAttachmentDirectories: () => ({ composer: '/composer', transcript: '/transcript' }),
 }));
@@ -42,7 +40,6 @@ vi.mock('#components/comments/draft-image-markup.js', () => ({
 
 describe('useMarkUpCopy', () => {
   beforeEach(() => {
-    state.flag = 'on';
     state.send.mockClear();
     vi.stubGlobal(
       'fetch',
@@ -97,13 +94,6 @@ describe('useMarkUpCopy', () => {
       await copy;
     });
     expect(state.send).not.toHaveBeenCalled();
-    expect(result.current.markup).toBeUndefined();
-  });
-
-  it('should offer nothing while the flag is off', () => {
-    state.flag = 'off';
-    const { result } = renderHook(() => useMarkUpCopy());
-    expect(result.current.markUp).toBeUndefined();
     expect(result.current.markup).toBeUndefined();
   });
 });

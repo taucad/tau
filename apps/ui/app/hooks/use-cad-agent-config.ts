@@ -10,7 +10,7 @@ import { usePersonRecord } from '#preferences/use-person-record.js';
 import { personFieldFromProfile } from '@taucad/preferences';
 import { useChatSnapshot } from '#hooks/use-chat-snapshot.js';
 import { useContextPayload } from '#hooks/use-context-payload.js';
-import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
+import { chatTestingEnabledDefault, cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { isBrowserAgentHostProviderKind, probeBrowserAgentHostCapability } from '#services/agent-host-client.js';
 import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import { useOptionalFileManager } from '#hooks/use-file-manager.js';
@@ -406,7 +406,7 @@ export const useCadAgentConfig = (): CadAgentConfig => {
   useBrowserAgentHostProjectAvailability(model.provider.id);
   const mode = useChatSelector((state) => state.draftMode as ChatMode);
   const toolChoice = useChatSelector((state) => state.draftToolChoice as ToolSelection);
-  const [testingEnabled] = useCookie(cookieName.chatTestingEnabled, true);
+  const [testingEnabled] = useCookie(cookieName.chatTestingEnabled, chatTestingEnabledDefault);
   const snapshot = useChatSnapshot(preference);
   const contextPayload = useContextPayload();
   const person = usePersonField(execution.kind);

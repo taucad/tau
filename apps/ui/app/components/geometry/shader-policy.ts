@@ -193,7 +193,8 @@ export const shaderSites = [
     // The module text is the project's content; the generated glue and the node graph around it are this site.
     id: 'field-presenter',
     helpers: ['packages/viewer/src/graphics/three/materials/field-trace.ts'],
-    // The trace pass and the retained G-buffer the scene resolve reads (field render performance blueprint, FP-1).
+    // The trace pass and the retained G-buffer the scene resolve reads (field render performance blueprint, FP-1), and
+    // the cone prepass before the trace (FP-4).
     modules: [
       'packages/viewer/src/graphics/three/materials/field-presenter.node.ts',
       'packages/viewer/src/graphics/three/materials/field-frame.ts',
@@ -274,8 +275,16 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should pick and outline a hovered, selected field from the trace, with the module in the trace pipeline only',
       // The pick variant reports the point the scene drew for an unresolved ray (O7).
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should pick the point the scene drew for a ray that ran out of steps, and draw it as surface',
+      // The cone prepass against an oracle walk: no pixel lost, none added, on the fixtures and O4's adversarial ones,
+      // in both projections and at two footprints, through a cut and from inside the box (FP-4).
+      'packages/viewer/src/graphics/three/materials/field-cone.browser.test.ts::should lose no pixel and add none in the clear on $name, $camera, in every view and at both footprints',
+      'packages/viewer/src/graphics/three/materials/field-cone.browser.test.ts::should hold with a section cut, starting no ray past a kept surface or a cap',
+      'packages/viewer/src/graphics/three/materials/field-cone.browser.test.ts::should hold with the eye inside the box, and draw what the plain march draws from inside the solid',
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw what the plain march draws, %s',
     ],
     'generated-source': [
+      // The start of tau_trace and the field call of tau_cone on the march rule inside the bounds (FP-4).
+      'packages/viewer/src/graphics/three/materials/field-trace.test.ts::should start the march at the proved start, and run the cone prepass on the march rule inside the bounds',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should call tau_trace once and the field from two call sites, with hits assigned at function scope',
       // No pick or overlay shader holds tau_trace; the module builds into the trace pipeline only (FP-2).
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should pick and outline a hovered, selected field from the trace, with the module in the trace pipeline only',
@@ -305,6 +314,8 @@ export const shaderEvidence = {
       // One trace per trace key (P-1), and nothing created by a slot write (P-6).
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should trace once per camera or slot change and not for 100 frames that change nothing it reads',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should create no module, pipeline, texture or target across 600 slot writes (P-6)',
+      // The prepass runs for a field that bounds its distance only, and an adopt turns it off and on with no shader.
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should run only for a field that bounds its distance, and stop when an adopted program has no bound',
       // The governor's lower step cap is not the picture at rest.
       'packages/viewer/src/machines/field-rest.machine.test.ts::should ask for one frame at the full cap once lowered frames stop, and none while they come',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw a textured, clocked module and share each texture until its last user goes',

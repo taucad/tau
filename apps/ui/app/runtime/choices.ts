@@ -22,7 +22,7 @@ import { reasoningLevels } from '@taucad/chat/constants';
 import { cadAgentExecutionSchema } from '@taucad/chat/schemas';
 import { resolveNewChatExecution } from '@taucad/chat-ui/utils/new-chat-execution';
 import { withoutHostId } from '@taucad/chat-ui/utils/chat-execution';
-import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
+import { chatTestingEnabledDefault, cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import {
   getRemoteComputePlacement,
   getRemoteComputeSelectionRevision,
@@ -168,7 +168,7 @@ export const readChoices = (ports: ChoicesPorts): ProjectChoices => {
     modelCatalog,
     modelPinning: ports.flags.read('modelPinning'),
     defaultKernel: resolveRememberedKernel({ raw: ports.cookies.read(cookieName.cadKernel) }).kernel,
-    testingEnabled: typeof testingEnabled === 'boolean' ? testingEnabled : true,
+    testingEnabled: typeof testingEnabled === 'boolean' ? testingEnabled : chatTestingEnabledDefault,
   };
 };
 

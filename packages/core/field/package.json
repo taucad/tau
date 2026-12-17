@@ -1,6 +1,6 @@
 {
   "name": "@taucad/field-core",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.11",
   "description": "The field artifact contract: envelope, validator, uniform layout, hashes, preview plan and WGSL glue",
   "type": "module",
   "sideEffects": false,

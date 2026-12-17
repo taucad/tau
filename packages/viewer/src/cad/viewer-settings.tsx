@@ -53,8 +53,7 @@ import type { ViewerViewFieldPath, ViewerViewFields, ViewerViewFieldValues } fro
 import { SettingsNumberRow, useIsSettingsSheet } from '#cad/settings-number-row.jsx';
 import { useViewerSettingsResetParts } from '#cad/viewer-settings-reset.jsx';
 import type { ViewerFrameRateLimit } from '#graphics/graphics-settings.js';
-import { displayRefresh } from '#graphics/three/display-refresh.js';
-import { pacedFrameRate } from '#graphics/three/frame-pacer.js';
+import { displayRefresh, pacedFrameRate } from '#graphics/three/display-refresh.js';
 
 // Up direction options
 type UpDirection = 'x' | 'y' | 'z';

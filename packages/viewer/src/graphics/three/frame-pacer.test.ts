@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createDisplayRefresh } from '#graphics/three/display-refresh.js';
-import { createFramePacer, frameDivisor, pacedFrameRate } from '#graphics/three/frame-pacer.js';
+import { createDisplayRefresh, frameDivisor, pacedFrameRate } from '#graphics/three/display-refresh.js';
+import { createFramePacer } from '#graphics/three/frame-pacer.js';
 
 vi.mock('@react-three/fiber', () => ({ addEffect: () => () => undefined }));
 

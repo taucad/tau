@@ -5,42 +5,8 @@
  * evenly.
  */
 import { addEffect } from '@react-three/fiber';
-import type { ViewerFrameRateLimit } from '#graphics/graphics-settings.js';
 import { displayRefresh } from '#graphics/three/display-refresh.js';
 import type { DisplayRefresh } from '#graphics/three/display-refresh.js';
-
-/** The capped frame rate. Hertz. */
-const cappedRate = 60;
-
-/**
- * How many display refreshes each paced frame spans: 1 at Native; at 60 fps, the whole divisor whose rate comes
- * closest to 60, the faster one on a tie (85 Hz draws every second refresh, at 42.5; 120 Hz every second; 144 Hz every
- * second, at 72; 165 Hz every third, at 55).
- *
- * @param limit - The frame rate setting.
- * @param hz - The display's refresh rate, if known.
- * @returns The divisor, at least 1.
- * @public
- */
-export const frameDivisor = (limit: ViewerFrameRateLimit, hz: number | undefined): number => {
-  if (limit === 'native' || hz === undefined) {
-    return 1;
-  }
-  const below = Math.max(1, Math.floor(hz / cappedRate));
-  const above = below + 1;
-  return Math.abs(hz / above - cappedRate) < Math.abs(hz / below - cappedRate) ? above : below;
-};
-
-/**
- * The frame rate a setting gives on a display.
- *
- * @param limit - The frame rate setting.
- * @param hz - The display's refresh rate, if known.
- * @returns Frames a second, or `undefined` when the refresh rate is unknown.
- * @public
- */
-export const pacedFrameRate = (limit: ViewerFrameRateLimit, hz: number | undefined): number | undefined =>
-  hz === undefined ? undefined : Math.round(hz / frameDivisor(limit, hz));
 
 let frameTimestamp: number | undefined;
 let timestampUsers = 0;

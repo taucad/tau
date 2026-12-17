@@ -17,13 +17,8 @@ import type { KinematicsRef, KinematicsSceneAdapterLogic } from '#machines/graph
 import { getKinematicsUnitState } from '#machines/kinematics.machine.js';
 import type { KinematicsUnitState } from '#machines/kinematics.machine.js';
 import { useViewerEnvironment, useViewerFeature } from '#environment/viewer-environment.jsx';
-import { displayRefresh } from '#graphics/three/display-refresh.js';
-import {
-  createFramePacer,
-  frameDivisor,
-  readFrameTimestamp,
-  retainFrameTimestamps,
-} from '#graphics/three/frame-pacer.js';
+import { displayRefresh, frameDivisor } from '#graphics/three/display-refresh.js';
+import { createFramePacer, readFrameTimestamp, retainFrameTimestamps } from '#graphics/three/frame-pacer.js';
 import type { FramePacer } from '#graphics/three/frame-pacer.js';
 
 /** Longest wall-clock step one playback tick may take, so a stalled or resumed tab does not jump. */

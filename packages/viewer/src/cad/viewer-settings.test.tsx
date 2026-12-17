@@ -8,6 +8,7 @@ import { KernelSettings, kernelSettingsGroups } from '#cad/kernel-settings.jsx';
 import { ViewerSettings } from '#cad/viewer-settings.jsx';
 import { ViewerViewFieldsProvider } from '#cad/viewer-view-fields.jsx';
 import type { ViewerViewFieldPath, ViewerViewFieldSource, ViewerViewFields } from '#cad/viewer-view-fields.jsx';
+import type * as DisplayRefreshModule from '#graphics/three/display-refresh.js';
 
 type GraphicsState = {
   readonly context: {
@@ -57,7 +58,8 @@ const mocks = vi.hoisted(() => ({
   displayHz: 144 as number | undefined,
 }));
 
-vi.mock('#graphics/three/display-refresh.js', () => ({
+vi.mock('#graphics/three/display-refresh.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof DisplayRefreshModule>()),
   displayRefresh: {
     hz: () => mocks.displayHz,
     measure: async () => mocks.displayHz,

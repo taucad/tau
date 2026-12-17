@@ -7,7 +7,7 @@ import { CaptureViewControl } from '#components/geometry/cad/capture-view-contro
 import { useCad, useCadSelector } from '#hooks/use-cad.js';
 import { selectCadOperationTimeout } from '#machines/cad.machine.js';
 import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
-import { useViewerFrameRate } from '#components/geometry/use-viewer-frame-rate.js';
+import { useViewerFrameRate } from '#components/geometry/app-viewer-environment.js';
 
 type ChatViewerControlsProps = Readonly<{
   /** Capture writes to the active chat draft and is unavailable in read-only shared sessions. */

@@ -8,6 +8,7 @@
 import { InstancedBufferGeometry, Matrix4, Vector3 } from 'three';
 import type { BufferGeometry, InstancedMesh, Mesh, Object3D } from 'three';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
+import type { GroundBasis } from '#graphics/three/ground/ground-frame.js';
 
 /** Triangles above which the caster is simplified before baking (Tau Brain viewer-ground-shadow-blueprint.md). */
 export const groundCasterTriangleBudget = 16_000;
@@ -24,9 +25,45 @@ const excludedTags = [
   sceneTag.gltfSurfacePresentation,
   sceneTag.sectionViewHelper,
   sceneTag.measurementUi,
-  // The field casts no ground shadow in the first release (blueprint section 4.4); its proxy box is not its shape.
+  // A field's proxy box is not its shape: the field casts through its own {@link FieldGroundCaster} instead.
   sceneTag.fieldPresentation,
 ] as const;
+
+/**
+ * How a presented field casts the ground shadow: it traces its own solid, top down and bottom up, into a caster, only
+ * when its shape changes. A field has no triangles, and its proxy box is not its shape.
+ *
+ * @public
+ */
+export type FieldGroundCaster = Readonly<{
+  /**
+   * Counts changes to what the field's solid is: slots, clock, bounds, textures and placement. Not the section, which
+   * no caster honours, nor the frame governor's step share, which a ground trace never uses.
+   */
+  revision: () => number;
+  /**
+   * Trace the field's solid over the floor `basis` and build its caster in world units; `undefined` when the field
+   * meets no ray or the renderer cannot trace it.
+   */
+  trace: (renderer: unknown, basis: GroundBasis) => Promise<GroundCaster | undefined>;
+}>;
+
+const fieldCasters = new WeakMap<Object3D, FieldGroundCaster>();
+
+/**
+ * Register (or, with `undefined`, remove) the ground caster of a field's proxy box.
+ *
+ * @param object - The field presenter's proxy box.
+ * @param caster - Its caster.
+ * @public
+ */
+export const setFieldGroundCaster = (object: Object3D, caster: FieldGroundCaster | undefined): void => {
+  if (caster === undefined) {
+    fieldCasters.delete(object);
+  } else {
+    fieldCasters.set(object, caster);
+  }
+};
 
 /**
  * A surface mesh. Fat lines (`LineSegments2`, `Line2`) are meshes of instanced quads whose positions are a unit
@@ -68,6 +105,32 @@ export const collectGroundCasters = (root: Object3D): Mesh[] => {
   };
   visit(root);
   return meshes;
+};
+
+/**
+ * The visible fields under `root` that cast the ground shadow, through their registered {@link FieldGroundCaster}.
+ *
+ * @param root - The model's group.
+ * @returns The casters, in traversal order.
+ * @public
+ */
+export const collectFieldGroundCasters = (root: Object3D): FieldGroundCaster[] => {
+  const casters: FieldGroundCaster[] = [];
+  const visit = (object: Object3D): void => {
+    const isHelper = [sceneTag.sectionViewHelper, sceneTag.measurementUi].some((tag) => object.userData[tag]);
+    if (!object.visible || isHelper) {
+      return;
+    }
+    const caster = object.userData[sceneTag.fieldPresentation] ? fieldCasters.get(object) : undefined;
+    if (caster !== undefined) {
+      casters.push(caster);
+    }
+    for (const child of object.children) {
+      visit(child);
+    }
+  };
+  visit(root);
+  return casters;
 };
 
 const triangleCount = (geometry: BufferGeometry): number =>
@@ -254,4 +317,129 @@ export const simplifyGroundCaster = (
     cell: diagonal / clusterMinimumCells,
     cells: clusterMinimumCells,
   });
+};
+
+/**
+ * A solid sampled as one span per floor cell: the heights along `up` of its highest and lowest surface over the cell's
+ * centre, `NaN` where the cell's vertical line misses it. Cell `(column, row)` is at index `row * columns + column`, its
+ * centre at `origin + (column × step[0]) across + (row × step[1]) along`.
+ *
+ * @public
+ */
+export type GroundHeightfield = Readonly<{
+  basis: GroundBasis;
+  origin: readonly [across: number, along: number];
+  step: readonly [across: number, along: number];
+  columns: number;
+  rows: number;
+  top: Float32Array;
+  bottom: Float32Array;
+}>;
+
+/**
+ * Close a heightfield into a caster: its top and bottom surfaces over every square of four solid cell centres, and a
+ * wall between them along the outline, all wound outward. A shadow is the projection of a solid's boundary, so the
+ * closed spans cast the solid's shadow, up to an overhang that a span fills in and half a cell along the outline.
+ *
+ * @param field - The heightfield.
+ * @returns The caster in world units; empty when no square of four cells is solid.
+ * @public
+ */
+export const createHeightfieldCaster = (field: GroundHeightfield): GroundCaster => {
+  const { basis, origin, step, columns, rows, top, bottom } = field;
+  const vertexOf = new Int32Array(columns * rows).fill(-1);
+  const positions: number[] = [];
+  const isSolid = (column: number, row: number): boolean =>
+    column >= 0 && row >= 0 && column < columns && row < rows && !Number.isNaN(top[row * columns + column]!);
+  const isSquare = (column: number, row: number): boolean =>
+    isSolid(column, row) && isSolid(column + 1, row) && isSolid(column, row + 1) && isSolid(column + 1, row + 1);
+  const push = (column: number, row: number, level: number): void => {
+    const across = origin[0] + column * step[0];
+    const along = origin[1] + row * step[1];
+    for (let axis = 0; axis < 3; axis++) {
+      positions.push(basis.across[axis]! * across + basis.along[axis]! * along + basis.up[axis]! * level);
+    }
+  };
+  // Each solid cell is two vertices: its top at 2k and its bottom at 2k + 1.
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      if (!isSolid(column, row)) {
+        continue;
+      }
+      const cell = row * columns + column;
+      vertexOf[cell] = positions.length / 6;
+      push(column, row, top[cell]!);
+      push(column, row, bottom[cell]!);
+    }
+  }
+  const indices: number[] = [];
+  const topOf = (column: number, row: number): number => 2 * vertexOf[row * columns + column]!;
+  // The square's corners counter-clockwise seen from above (`across` × `along` = `up`), each edge with the square
+  // across it.
+  const corners = [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+  ] as const;
+  const neighbours = [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+  ] as const;
+  for (let row = 0; row + 1 < rows; row++) {
+    for (let column = 0; column + 1 < columns; column++) {
+      if (!isSquare(column, row)) {
+        continue;
+      }
+      const [a, b, c, d] = corners.map(([x, y]) => topOf(column + x, row + y)) as [number, number, number, number];
+      indices.push(a, b, c, a, c, d);
+      indices.push(a + 1, c + 1, b + 1, a + 1, d + 1, c + 1);
+      for (const [edge, [x, y]] of neighbours.entries()) {
+        if (isSquare(column + x, row + y)) {
+          continue;
+        }
+        // A wall down the outline edge from one corner to the next, its outside on the right going round.
+        const [fromX, fromY] = corners[edge]!;
+        const [toX, toY] = corners[(edge + 1) % 4]!;
+        const from = topOf(column + fromX, row + fromY);
+        const to = topOf(column + toX, row + toY);
+        indices.push(from, from + 1, to + 1, from, to + 1, to);
+      }
+    }
+  }
+  return { positions: new Float32Array(positions), indices: new Uint32Array(indices), triangles: indices.length / 3 };
+};
+
+/**
+ * Join casters into one.
+ *
+ * @param casters - The casters, in world units.
+ * @returns Their union, or the caster itself when there is one.
+ * @public
+ */
+export const joinGroundCasters = (casters: readonly GroundCaster[]): GroundCaster => {
+  if (casters.length === 1) {
+    return casters[0]!;
+  }
+  let vertexCount = 0;
+  let indexCount = 0;
+  for (const caster of casters) {
+    vertexCount += caster.positions.length / 3;
+    indexCount += caster.indices.length;
+  }
+  const positions = new Float32Array(vertexCount * 3);
+  const indices = new Uint32Array(indexCount);
+  let vertexOffset = 0;
+  let indexOffset = 0;
+  for (const caster of casters) {
+    positions.set(caster.positions, vertexOffset * 3);
+    for (let index = 0; index < caster.indices.length; index++) {
+      indices[indexOffset + index] = caster.indices[index]! + vertexOffset;
+    }
+    vertexOffset += caster.positions.length / 3;
+    indexOffset += caster.indices.length;
+  }
+  return { positions, indices, triangles: indexCount / 3 };
 };

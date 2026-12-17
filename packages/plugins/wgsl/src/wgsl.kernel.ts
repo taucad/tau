@@ -15,7 +15,7 @@ import { linkModel } from '#link.js';
 import { readDeclarations } from '#source.js';
 import type { SourceParameter } from '#source.js';
 import { resolveTexturePath } from '#textures.js';
-import type { WgslWebGl2SamplerOpener } from '#mesh-sampler.js';
+import type { WgslFieldSamplerOpener, WgslWebGl2SamplerOpener } from '#mesh-sampler.js';
 import { compilerValidator } from '#validator.js';
 import type { WgslValidator } from '#validator.js';
 import type { WgslShaderCompiler } from '#webgpu.js';
@@ -91,19 +91,27 @@ const lazyWebGl2 =
   async (program, job) =>
     (await load())(program, job);
 
+/** Options of {@link defineWgslKernel}: the validator and, optionally, where the mesher samples. */
+export type DefineWgslKernelOptions = Readonly<{
+  /** Loads the validator when the kernel initializes. */
+  loadValidator: () => Promise<WgslValidator>;
+  /**
+   * Loads the mesher's WebGL2 fallback when a host with no WebGPU adapter meshes; without one such a host refuses with
+   * `GPU_UNAVAILABLE`, and the kernel neither loads nor bundles naga.
+   */
+  loadWebGl2Sampler?: () => Promise<WgslWebGl2SamplerOpener>;
+  /** The host's sampler. Given, it is the mesher's only route: neither `navigator.gpu` nor WebGL2 is tried. */
+  openFieldSampler?: WgslFieldSamplerOpener;
+}>;
+
 /* oxlint-disable typescript/explicit-module-boundary-types -- defineKernel's exact inferred contract is the public type, as in `createOpenrscadKernel`. */
 /**
  * The WGSL kernel over a validator loader: the one definition behind {@link createWgslKernel} and naga's `wgslKernel`.
  *
- * @param loadValidator - Loads the validator when the kernel initializes.
- * @param loadWebGl2Sampler - Loads the mesher's WebGL2 fallback when a host with no WebGPU adapter meshes; without
- * one such a host refuses with `GPU_UNAVAILABLE`, and the kernel neither loads nor bundles naga.
+ * @param options - The validator loader, and the mesher's WebGL2 fallback or the host's sampler, if any.
  * @returns The kernel factory.
  */
-export const defineWgslKernel = (
-  loadValidator: () => Promise<WgslValidator>,
-  loadWebGl2Sampler?: () => Promise<WgslWebGl2SamplerOpener>,
-) =>
+export const defineWgslKernel = ({ loadValidator, loadWebGl2Sampler, openFieldSampler }: DefineWgslKernelOptions) =>
   defineKernel({
     id: 'wgsl',
     extensions: ['wgsl', 'wesl'],
@@ -205,6 +213,8 @@ export const defineWgslKernel = (
       const meshed = await meshField(input.handle, {
         cells: fieldMeshCells.view,
         signal: services.signal,
+        // The host's sampler, when given, is the only route; `createWgslMeshSampler` never tries the fallback then.
+        ...(openFieldSampler ? { openFieldSampler } : {}),
         ...(loadWebGl2Sampler ? { webgl2: lazyWebGl2(loadWebGl2Sampler) } : {}),
       });
       return { content: writeFieldMesh(meshed, 'glb') };
@@ -215,6 +225,8 @@ export const defineWgslKernel = (
       const meshed = await meshField(input.handle, {
         cells: fieldMeshCells.export,
         signal: services.signal,
+        // The host's sampler, when given, is the only route; `createWgslMeshSampler` never tries the fallback then.
+        ...(openFieldSampler ? { openFieldSampler } : {}),
         ...(loadWebGl2Sampler ? { webgl2: lazyWebGl2(loadWebGl2Sampler) } : {}),
       });
       const bytes = writeFieldMesh(meshed, input.exportId, {
@@ -235,17 +247,27 @@ export type CreateWgslKernelOptions = Readonly<{
    * kernel utility). A compiler that cannot run refuses the model with its reason.
    */
   compileShader: WgslShaderCompiler;
+  /**
+   * Where this kernel's mesher samples the field (the `model` view and the mesh exports). When given, it is the only
+   * route: the kernel neither asks `navigator.gpu` nor falls back to WebGL2. Omitted, the kernel samples on its own
+   * host's WebGPU. Tau Desktop's kernel utility, which has no WebGPU, opens each job on a window's GPU.
+   */
+  openFieldSampler?: WgslFieldSamplerOpener;
 }>;
 
 /**
  * Raw WGSL kernel (blueprint WP-03) that validates with a host's WebGPU compiler instead of naga, which it never loads
  * or bundles: a `.wgsl` or `.wesl` file that defines `fn field(p: vec3f) -> f32` becomes a field artifact
- * (`model/vnd.tau.field+json`). Everything else is `wgslKernel`'s.
+ * (`model/vnd.tau.field+json`). Its mesher samples on the host's `openFieldSampler` when given, otherwise on
+ * `navigator.gpu`. Everything else is `wgslKernel`'s.
  *
- * @param options - The compiler.
+ * @param options - The compiler, and optionally the host's field sampler.
  * @returns The kernel factory.
  * @public
  */
-export const createWgslKernel = ({ compileShader }: CreateWgslKernelOptions) =>
-  defineWgslKernel(async () => compilerValidator(compileShader));
+export const createWgslKernel = ({ compileShader, openFieldSampler }: CreateWgslKernelOptions) =>
+  defineWgslKernel({
+    loadValidator: async () => compilerValidator(compileShader),
+    ...(openFieldSampler ? { openFieldSampler } : {}),
+  });
 /* oxlint-enable typescript/explicit-module-boundary-types */

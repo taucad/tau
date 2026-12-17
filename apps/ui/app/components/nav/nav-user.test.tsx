@@ -88,6 +88,15 @@ vi.mock('@taucad/ui/components/dropdown-menu', () => ({
   DropdownMenuItem: ({ children }: { readonly children?: React.ReactNode }) => <div role='menuitem'>{children}</div>,
   DropdownMenuLabel: ({ children }: { readonly children?: React.ReactNode }) => <div>{children}</div>,
   DropdownMenuSeparator: () => <hr />,
+  DropdownMenuSub: ({ children }: { readonly children?: React.ReactNode }) => <div data-testid='sub'>{children}</div>,
+  DropdownMenuSubTrigger: ({ children }: { readonly children?: React.ReactNode }) => (
+    <button type='button' aria-haspopup='true'>
+      {children}
+    </button>
+  ),
+  DropdownMenuSubContent: ({ children }: { readonly children?: React.ReactNode }) => (
+    <div data-testid='sub-content'>{children}</div>
+  ),
   DropdownMenuTrigger: ({ children }: { readonly children?: React.ReactNode }) => <div>{children}</div>,
 }));
 
@@ -179,6 +188,23 @@ describe('NavUser', () => {
     expect(screen.queryByText('About Tau')).not.toBeInTheDocument();
   });
 
+  /* A row that opens another site ends in an arrow up and to the right; a row that stays in Tau does not. */
+  it('marks the Help rows that leave Tau', () => {
+    onboardingFlag.isEnabled = true;
+    render(<NavUser />, { wrapper: MemoryRouter });
+
+    const mark = (name: string): Element | undefined =>
+      screen.getByRole('link', { name }).querySelector('[data-slot=external-mark]') ?? undefined;
+    for (const name of ['Documentation', 'Community Discord', 'GitHub', 'Report a bug', 'Privacy', 'Terms']) {
+      expect(mark(name)).toBeDefined();
+    }
+    expect(mark('Set up Tau')).toBeUndefined();
+    expect(mark('How Tau works')).toBeUndefined();
+    expect(
+      screen.getByRole('menuitem', { name: 'Cookie preferences' }).querySelector('[data-slot=external-mark]'),
+    ).toBeNull();
+  });
+
   /* Help opens setup, and its explainer at step 4. */
   it('should offer Set up Tau and How Tau works in Help with onboarding on', () => {
     onboardingFlag.isEnabled = true;
@@ -206,8 +232,8 @@ describe('NavUser', () => {
     expect(help?.querySelector('[data-drawer-title]')).toHaveAttribute('data-drawer-title', 'Help');
   });
 
-  /* Rule 7 (OP39): the phone sidebar's bottom bar holds the account circle, and Help joins its menu. */
-  it('should render the account as the chrome circle with Help in its menu on a phone', () => {
+  /* Rule 7 (OP39): the phone sidebar's bottom bar holds the account circle, and Help is one row that pushes its page. */
+  it('should render the account as the chrome circle with Help as a page of its menu on a phone', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: true,
       media: query,
@@ -218,13 +244,11 @@ describe('NavUser', () => {
 
     const account = screen.getByTestId('user-button');
     expect(account).toHaveAttribute('data-size', 'chrome');
-    expect(screen.queryByRole('button', { name: 'Help' })).not.toBeInTheDocument();
-    expect(within(account).getByText('Help')).toBeInTheDocument();
-    expect(within(account).getByRole('link', { name: 'Documentation' })).toHaveAttribute(
-      'href',
-      'https://docs.tau.new',
-    );
-    expect(within(account).getByText(`Tau v${metaConfig.version}`)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Help' })).toHaveAttribute('aria-haspopup', 'true');
+    const page = within(within(account).getByTestId('sub-content'));
+    expect(page.getByRole('link', { name: 'Documentation' })).toHaveAttribute('href', 'https://docs.tau.new');
+    expect(page.getByRole('link', { name: 'Privacy' })).toBeInTheDocument();
+    expect(page.getByText(`Tau v${metaConfig.version}`)).toBeInTheDocument();
   });
 
   it('should link the legal pages to the web deployment the desktop shell is bound to', () => {
@@ -277,7 +301,9 @@ describe('Website preference navigation', () => {
     // The test document is plain http, where a Secure cookie would not stick; only the origin matters here.
     vi.stubGlobal('location', { protocol: 'http:', origin: 'https://tau.new', assign });
     render(<NavUser />, { wrapper: MemoryRouter });
-    fireEvent.click(screen.getByRole('link', { name: 'Visit website' }));
+    const link = screen.getByRole('link', { name: 'Tau homepage' });
+    expect(link.querySelector('[data-slot=external-mark]')).toBeNull();
+    fireEvent.click(link);
     expect(Cookies.get('tau-entry')).toBe('website');
     expect(assign).toHaveBeenCalledWith('/');
   });
@@ -287,7 +313,7 @@ describe('Website preference navigation', () => {
     vi.stubGlobal('location', { protocol: 'http:', origin: 'https://tau.new', assign });
     vi.spyOn(document, 'cookie', 'set').mockImplementation(() => undefined);
     render(<NavUser />, { wrapper: MemoryRouter });
-    const link = screen.getByRole('link', { name: 'Visit website' });
+    const link = screen.getByRole('link', { name: 'Tau homepage' });
     expect(link).toHaveAttribute('href', '/?website=1');
     fireEvent.click(link);
     expect(assign).not.toHaveBeenCalled();
@@ -295,13 +321,14 @@ describe('Website preference navigation', () => {
   it('should open the public website from a build that runs none', () => {
     globalThis.window.ENV = clientEnvironment;
     render(<NavUser />, { wrapper: MemoryRouter });
-    const link = screen.getByRole('link', { name: 'Visit website' });
+    const link = screen.getByRole('link', { name: 'Tau homepage' });
     expect(link).toHaveAttribute('href', 'https://tau.new/');
     expect(link).toHaveAttribute('target', '_blank');
+    expect(link.querySelector('[data-slot=external-mark]')).not.toBeNull();
   });
   it('should omit the web-only switch in desktop', () => {
     vi.stubEnv('TAU_TARGET', 'desktop');
     render(<NavUser />, { wrapper: MemoryRouter });
-    expect(screen.queryByRole('link', { name: 'Visit website' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Tau homepage' })).not.toBeInTheDocument();
   });
 });

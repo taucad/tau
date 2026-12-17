@@ -1,6 +1,7 @@
 import { desktopNativeKernelChannels } from '@taucad/types/desktop-native-kernels';
 import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
+import { desktopFieldSamplingPortName } from '@taucad/types/desktop-field-sampling';
 import { desktopWgslValidationPortName } from '@taucad/types/desktop-wgsl-validation';
 import type { WindowsSandboxSetUpOutcome } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
@@ -111,6 +112,7 @@ import { registerAgentSignIn } from '#main/agent-sign-in.js';
 import type { ServicesConcern } from '#main/services-broker.js';
 import { createGeometryBroker } from '#main/geometry-broker.js';
 import { createWgslValidationRelay } from '#main/wgsl-validation-relay.js';
+import { createFieldSamplingBroker } from '#main/field-sampling-broker.js';
 import {
   bundledGitEnvironment,
   bundledStoreGuardEnvironment,
@@ -1303,6 +1305,13 @@ const bootstrapElectronApp = async (): Promise<void> => {
     isTrusted: (frame) => isTrustedSender(frame, origins),
     createChannel: () => new MessageChannelMain(),
   });
+  /* The WGSL kernel's mesher samples on a window's GPU: each kernel utility gets a control port, and main brokers a
+   * direct channel between it and a serving window, so no sampling bytes pass through main (FLD-5). */
+  const fieldSampling = createFieldSamplingBroker({
+    ipcMain,
+    isTrusted: (frame) => isTrustedSender(frame, origins),
+    createChannel: () => new MessageChannelMain(),
+  });
   const runtimeMain = registerElectronRuntimeMain({
     utilityEntry: kernelUtilityEntry,
     /* The kernel utility appends its engine-identity record (N5/N6) to the same
@@ -1377,7 +1386,10 @@ const bootstrapElectronApp = async (): Promise<void> => {
         compute,
         ...(held === undefined ? {} : { release: held.release }),
         ...fileSystem,
-        applicationPorts: { [desktopWgslValidationPortName]: wgslValidation.connect() },
+        applicationPorts: {
+          [desktopWgslValidationPortName]: wgslValidation.connect(),
+          [desktopFieldSamplingPortName]: fieldSampling.connect(),
+        },
       };
     },
     serviceName: 'tau-kernel-host',
@@ -3054,6 +3066,7 @@ const bootstrapElectronApp = async (): Promise<void> => {
               log.log('error', 'main.shutdown', error);
             }
             wgslValidation.dispose();
+            fieldSampling.dispose();
             try {
               for (const { connection } of computeConnections.values()) {
                 connection.dispose();

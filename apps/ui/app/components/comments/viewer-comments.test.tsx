@@ -61,7 +61,6 @@ const graphics = vi.hoisted(() => ({
 
 const phone = vi.hoisted(() => ({ isPhone: false }));
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => phone.isPhone }));
-vi.mock('#flags/use-feature.js', () => ({ useFeatureState: () => 'on' }));
 vi.mock('#hooks/active-chat-provider.js', () => ({
   useOptionalChatComposer: () => ({
     draftActorRef: draft.actor,

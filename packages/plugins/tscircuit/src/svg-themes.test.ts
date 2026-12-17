@@ -2,22 +2,32 @@
 import { describe, expect, it } from 'vitest';
 
 import { convertCircuitJsonToPcbSvg } from '#engine/svg.js';
-import { pcbPaletteOptions, schematicThemeOptions, withPcbScale } from '#svg-themes.js';
+import { pcbPaletteOptions, pcbSurroundColor, schematicThemeOptions, withPcbScale } from '#svg-themes.js';
 
 describe('PCB palettes', () => {
-  it('keeps circuit-to-svg defaults for the engineering palette', () => {
-    expect(pcbPaletteOptions('engineering', [])).toEqual({});
+  it('keeps circuit-to-svg defaults for the engineering palette, every layer unless one is asked for', () => {
+    expect(pcbPaletteOptions({ palette: 'engineering' }, [])).toEqual({});
+    expect(pcbPaletteOptions({ palette: 'engineering', layer: 'all' }, [])).toEqual({});
+    expect(pcbPaletteOptions({ palette: 'engineering', layer: 'inner2' }, [])).toEqual({ layer: 'inner2' });
   });
 
-  it('draws the fabricated top side in the board mask colour by default', () => {
+  it('draws the fabricated top side in the board mask colour on the neutral surround by default', () => {
     const board: { type: string; solder_mask_color: string } = { type: 'pcb_board', solder_mask_color: 'blue' };
     const options = pcbPaletteOptions(undefined, [board]);
-    expect(options).toMatchObject({ showSolderMask: true, layer: 'top', backgroundColor: 'rgb(8, 31, 107)' });
+    expect(options).toMatchObject({ showSolderMask: true, layer: 'top', backgroundColor: pcbSurroundColor });
     expect(options.colorOverrides).toMatchObject({ soldermask: { top: 'rgb(8, 31, 107)' } });
   });
 
+  it('fills the board with the bottom mask colour on the bottom side', () => {
+    const board = { type: 'pcb_board', solder_mask_color: 'blue', bottom_solder_mask_color: 'red' };
+    const options = pcbPaletteOptions({ side: 'bottom' }, [board]);
+    expect(options).toMatchObject({ layer: 'bottom' });
+    const { soldermask } = options.colorOverrides as { soldermask: { top: string; bottom: string } };
+    expect(soldermask.top).toBe(soldermask.bottom);
+  });
+
   it('defaults to a green mask with white silkscreen', () => {
-    expect(pcbPaletteOptions('fabrication', []).colorOverrides).toMatchObject({
+    expect(pcbPaletteOptions({ palette: 'fabrication' }, []).colorOverrides).toMatchObject({
       soldermask: { top: 'rgb(8, 69, 31)' },
       silkscreen: { top: 'rgb(237, 237, 230)' },
     });
@@ -78,6 +88,40 @@ describe('PCB scale', () => {
     const attribute = (name: string): number => Number(new RegExp(` ${name}="([^"]+)"`).exec(pad)?.[1]);
     expect([attribute('width'), attribute('height')]).toEqual([80, 40]);
     expect([attribute('x') + 40, attribute('y') + 20]).toEqual([400, 200]);
+  });
+
+  it('reads the matrix from the drawn board edge when the converter pads the board', () => {
+    // A silkscreen line overhangs the board's left edge by 5 mm, so the board no longer starts at the SVG's left edge.
+    const overhanging = [
+      ...circuitJson,
+      {
+        type: 'pcb_silkscreen_path',
+        pcb_silkscreen_path_id: 'overhang',
+        pcb_component_id: 'part',
+        layer: 'top',
+        route: [
+          { x: -12, y: -2 },
+          { x: -7, y: -2 },
+        ],
+        stroke_width: 0.1,
+      },
+    ];
+    const svg = withPcbScale(
+      convertCircuitJsonToPcbSvg(overhanging as Parameters<typeof convertCircuitJsonToPcbSvg>[0], {
+        matchBoardAspectRatio: true,
+        drawPaddingOutsideBoard: true,
+      }),
+      overhanging,
+    );
+    const matrix = /data-real-to-screen-transform="matrix\(([^)]+)\)"/.exec(svg)?.[1]?.split(',').map(Number) ?? [];
+    const [a = 0, d = 0, translateX = 0, translateY = 0] = [matrix[0], matrix[3], matrix[4], matrix[5]];
+    // The pad's centre (3, -2) mm maps onto the drawn pad's centre.
+    const pad = /<rect class="pcb-pad"[^>]*>/.exec(svg)?.[0] ?? '';
+    const attribute = (name: string): number => Number(new RegExp(` ${name}="([^"]+)"`).exec(pad)?.[1]);
+    expect(a).toBeCloseTo(-d, 9);
+    expect(attribute('width')).toBeCloseTo(2 * a, 6);
+    expect(a * 3 + translateX).toBeCloseTo(attribute('x') + attribute('width') / 2, 6);
+    expect(d * -2 + translateY).toBeCloseTo(attribute('y') + attribute('height') / 2, 6);
   });
 
   it('leaves an SVG without a sized board unchanged', () => {

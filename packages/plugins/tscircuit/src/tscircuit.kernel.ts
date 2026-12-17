@@ -34,7 +34,7 @@ import { z } from 'zod';
 
 import type { BoardPresentationOptions } from '#board-geometry.js';
 import type { PartAppearance } from '#presentation-materials.js';
-import { pcbPaletteOptions, schematicThemeOptions, withPcbScale } from '#svg-themes.js';
+import { schematicThemeOptions } from '#svg-themes.js';
 import {
   kicadFootprintCacheUrl,
   kicadPackVersion,
@@ -135,11 +135,25 @@ export const tscircuitOptionsSchema = z.object({
 });
 
 const pcbViewOptionsSchema = z.object({
-  pinNumbers: z.boolean().optional().meta({ title: 'Pin numbers' }),
+  side: z.enum(['top', 'bottom']).optional().meta({
+    title: 'Side',
+    description: 'The top side, or the bottom side seen from below (mirrored left to right).',
+  }),
   palette: z.enum(['fabrication', 'engineering']).optional().meta({
     title: 'Palette',
     description: 'Fabrication preview (mask, finish, silkscreen) or engineering layer colours.',
   }),
+  layer: z.enum(['all', 'top', 'inner1', 'inner2', 'inner3', 'inner4', 'inner5', 'inner6', 'bottom']).optional().meta({
+    title: 'Copper layer',
+    description: 'Engineering palette: every layer at once (all, the default) or one copper layer alone.',
+  }),
+  pinNumbers: z.boolean().optional().meta({ title: 'Pin numbers' }),
+  courtyards: z.boolean().optional().meta({ title: 'Courtyards' }),
+  fabricationNotes: z.boolean().optional().meta({
+    title: 'Fabrication notes',
+    description: 'Fabrication-layer notes and outlines; off by default in the fabrication palette, on in engineering.',
+  }),
+  paste: z.boolean().optional().meta({ title: 'Solder paste' }),
 });
 
 const schematicViewOptionsSchema = z.object({
@@ -1629,9 +1643,11 @@ export const tscircuitKernel = defineKernel({
   // translucency, and the FR-4 core shows its own colour at the board's edge.
   // 1.14: silkscreen text on the 3D board and in the PCB view is drawn from the same stroke font, laid out as
   // tscircuit's Gerber exporter plots it, with its curves refined; board and marking walls shade smoothly.
-  // 1.15: a board's silkscreen is checked, with a positioned warning for each label over an exposed pad, overlapping
+  // 1.15: the PCB view draws the whole board: its edge on a neutral surround, either side (the bottom seen from below),
+  // one copper layer, courtyards, fabrication notes and paste on request, and pin numbers that contrast with their pads.
+  // 1.16: a board's silkscreen is checked, with a positioned warning for each label over an exposed pad, overlapping
   // labels, small or thin text, upside-down text, characters the stroke font lacks and parts without a designator.
-  version: `1.15.0+kicad.${kicadPackVersion}`,
+  version: `1.16.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {
@@ -1946,25 +1962,8 @@ export const tscircuitKernel = defineKernel({
         };
       }
       case 'pcb': {
-        const [{ convertCircuitJsonToPcbSvg }, { strokeAlphabetText }] = await Promise.all([
-          import('#engine/svg.js'),
-          import('#engine/stroke-font.js'),
-        ]);
-        return {
-          content: strokeAlphabetText(
-            withPcbScale(
-              withViewBox(
-                convertCircuitJsonToPcbSvg(asCircuitJson(circuitJson), {
-                  showPinNumbers: request.options.pinNumbers,
-                  ...pcbPaletteOptions(request.options.palette, circuitJson),
-                  matchBoardAspectRatio: true,
-                  drawPaddingOutsideBoard: false,
-                }),
-              ),
-              circuitJson,
-            ),
-          ),
-        };
+        const { renderPcbView } = await import('#engine/pcb-view.js');
+        return { content: withViewBox(renderPcbView(circuitJson, request.options)) };
       }
       case 'board': {
         const { content, issues } = await circuitJsonToGlb(circuitJson, displayGlbConvention, {

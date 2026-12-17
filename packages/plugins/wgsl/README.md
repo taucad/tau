@@ -74,6 +74,9 @@ Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, o
 | `wgslKernel`                 | kernel factory  | direct `kernels` composition, with options                                              |
 | `createWgslKernel`           | kernel builder  | a kernel that validates with a host's WebGPU compiler; naga is never bundled            |
 | `createWebGpuShaderCompiler` | function        | also `@taucad/wgsl/webgpu`, which imports nothing else: a compiler over `navigator.gpu` |
+| `WgslFieldSamplerOpener`     | type            | `createWgslKernel`'s `openFieldSampler`: a host's per-job field sampler                 |
+| `WgslMeshJob`                | type            | one mesher job: `grid`, and optionally `values`, `time` and `signal`                    |
+| `WgslMeshSampler`            | type            | an opened job: `{ api: 'webgpu' \| 'webgl2', sampler }`                                 |
 
 One preset, `default`, selecting `kernels.default`.
 
@@ -98,9 +101,45 @@ Object.defineProperty(globalThis.navigator, 'gpu', { value: create([]) });
 
 The same field gives the same mesh on one adapter; across adapters only exactly rounded fields promise equal topology.
 
-A kernel built with `createWgslKernel` in a host with no WebGPU of its own (Tau Desktop's kernel utility) validates
-through the window's compiler and has no WebGL2 fallback, which would need naga: its `model` view and exports refuse with
-`GPU_UNAVAILABLE` until that host installs a WebGPU entry.
+A kernel built with `createWgslKernel` has no WebGL2 fallback, which would need naga. A host with no WebGPU of its own
+gives it a sampler instead.
+
+### A host's own sampler
+
+`createWgslKernel({ compileShader, openFieldSampler })` meshes on whatever GPU the host chooses: another process, a
+window, a worker, Dawn or a test double. The kernel calls `openFieldSampler(program, job)` once per mesher job; it
+resolves with `{ api, sampler }` once `sampler.values` holds every grid node, the kernel calls `gradients` and
+`materials`, and it always calls `destroy` exactly once, after success, failure or cancellation. Given, the opener is
+the kernel's only sampling route: it neither asks `navigator.gpu` nor falls back to WebGL2. A host that wants a local GPU
+first tries it inside its opener.
+
+```typescript
+import { createFieldGpuSampler } from '@taucad/field-core/gpu';
+import { createWgslKernel } from '@taucad/wgsl';
+import { createWebGpuShaderCompiler } from '@taucad/wgsl/webgpu';
+import { create } from 'webgpu';
+
+// Held for the life of the process: Dawn aborts when V8 collects its instance mid-call.
+const gpu = create([]);
+
+export const nodeWgslKernel = createWgslKernel({
+  compileShader: createWebGpuShaderCompiler(gpu),
+  openFieldSampler: async (program, job) => ({
+    api: 'webgpu',
+    sampler: await createFieldGpuSampler(program, { ...job, gpu }),
+  }),
+})();
+```
+
+| The opener                                                           | The view or export                                                  |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| throws `FieldGpuError` `GPU_UNAVAILABLE` (nothing can sample)        | `GPU_UNAVAILABLE`, naming the GPU this host provides and its reason |
+| throws `FieldGpuError` `GPU_FAILED` (device lost, pass refused)      | `GPU_FAILED` with its reason                                        |
+| throws anything else, or a point pass does                           | `GPU_FAILED` with the error's message                               |
+| rejects after `job.signal` aborts (it should reject with its reason) | cancelled with `job.signal.reason`                                  |
+
+Tau Desktop's kernel utility opens each job on a window's GPU: main brokers a direct channel between the utility and
+the window, and a dedicated worker in the window samples with `createFieldGpuSampler`.
 
 ## Environment
 

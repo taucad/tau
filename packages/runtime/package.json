@@ -352,6 +352,7 @@
     "@taucad/archive-core": "workspace:*",
     "@taucad/events": "workspace:*",
     "@taucad/fs-bridge": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/json-schema": "workspace:*",
     "@taucad/memory": "workspace:*",
     "@taucad/nx": "workspace:*",

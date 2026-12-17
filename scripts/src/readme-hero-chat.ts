@@ -16,7 +16,7 @@
  * (`readme-hero-model.ts`), so a new Opus release needs no edit here.
  */
 
-import { readdir, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readdir, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -605,6 +605,8 @@ const placement: TurnPlacementPort = {
 const chatDirectory = join(projectDirectory, '.tau', 'chats', chatId);
 await mkdir(chatDirectory, { recursive: true });
 const logPath = join(chatDirectory, 'events.jsonl');
+// A log from an earlier run already holds this run id, so the host would replay it instead of recording anew.
+await rm(logPath, { force: true });
 
 let messageSerial = 0;
 let epochSerial = 0;

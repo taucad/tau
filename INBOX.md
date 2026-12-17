@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-17T04:42:26.661Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-17T04:44:38.500Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (17 of 20)
 

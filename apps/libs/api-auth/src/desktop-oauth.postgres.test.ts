@@ -197,7 +197,7 @@ describe('Tau Desktop OAuth sign-in on PostgreSQL', () => {
   it('should end every desktop sign-in of the account on a password change (revokeDesktopSignIns)', async () => {
     const tokens = await signInDesktop(cookie);
 
-    await revokeDesktopSignIns(database, userId);
+    await revokeDesktopSignIns(database, { id: userId });
 
     const refreshed = await call('/oauth2/token', {
       method: 'POST',

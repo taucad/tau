@@ -6,6 +6,7 @@ import { ReadDurableEventsDto } from '#api/durable-events/durable-events.dto.js'
 import { DurableEventsService } from '#api/durable-events/durable-events.service.js';
 import type { DurableStreamReadOutcome } from '#api/durable-events/durable-events.types.js';
 import { durableStreamIdPipe } from '#api/jobs/job-id-pipes.js';
+import type { UserId } from '@taucad/types/user-id';
 
 @Controller({ path: 'streams', version: '1' })
 @UseGuards(AuthGuard)
@@ -17,7 +18,7 @@ export class DurableEventsController {
   public async readEvents(
     @Param('streamId', durableStreamIdPipe) streamId: DurableStreamId,
     @Query() query: ReadDurableEventsDto,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
   ): Promise<Exclude<DurableStreamReadOutcome, { readonly found: false }>> {
     const outcome = await this.durableEvents.waitForCallerEvents({
       streamId,

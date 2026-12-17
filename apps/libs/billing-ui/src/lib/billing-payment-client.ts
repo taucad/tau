@@ -3,17 +3,19 @@ import { randomUuid } from '@taucad/utils/id';
 import { toast } from 'sonner';
 import { wirePaymentActionSchema } from '@taucad/billing';
 import type { WirePaymentAction } from '@taucad/billing';
+import type { UserId } from '@taucad/types/user-id';
 import type { FinancialSessionRequest } from '#providers/financial-session-provider.js';
 import { recordBillingRevisionMinimum } from '#db/billing-snapshot-store.js';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 import { isDesktopTarget } from '@taucad/ui-core/lib/build-target';
 import { pageReadsOffline } from '@taucad/ui-core/lib/page-offline';
+import type { BillingSubjectId } from '@taucad/billing/billing-ids';
 
 export type PaymentActionBinding = {
   readonly apiBaseUrl: string;
   readonly environment: WirePaymentAction['environment'];
-  readonly ownerId: string;
-  readonly subjectId?: string;
+  readonly ownerId: UserId;
+  readonly subjectId?: BillingSubjectId;
   readonly financialSession?: FinancialSessionRequest;
 };
 

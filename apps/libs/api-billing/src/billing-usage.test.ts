@@ -12,6 +12,7 @@ import { environmentSchemaBase } from '@taucad/api-core';
 import type { Environment } from '@taucad/api-core';
 import type { DatabaseService, DatabaseType } from '@taucad/api-database';
 import type { MetricsService } from '@taucad/api-observability/metrics';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 type Tx = Parameters<Parameters<DatabaseType['transaction']>[0]>[0];
 
@@ -50,7 +51,12 @@ describe('BillingUsageService query admission', () => {
     );
 
     await expect(
-      service.getAttemptReceipt({ authUserId: 'owner', surface: 'gateway', attemptKey: 'key', rawQuery: {} }),
+      service.getAttemptReceipt({
+        authUserId: testUserId('owner'),
+        surface: 'gateway',
+        attemptKey: 'key',
+        rawQuery: {},
+      }),
     ).resolves.toEqual({ state: 'not_found', voided: true });
     expect(metrics.billingAttemptResolutions.add).toHaveBeenCalledWith(1, {
       'deployment.environment': 'staging',
@@ -61,7 +67,7 @@ describe('BillingUsageService query admission', () => {
   it('rejects caller-provided ownership selectors before touching PostgreSQL', async () => {
     const { databaseService, service } = createService();
     await expect(
-      service.getUsage({ authUserId: 'user_1', rawQuery: { accountId: 'someone_else' } }),
+      service.getUsage({ authUserId: testUserId('user_1'), rawQuery: { accountId: 'someone_else' } }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(databaseService.database.transaction).not.toHaveBeenCalled();
   });
@@ -70,7 +76,7 @@ describe('BillingUsageService query admission', () => {
     const { databaseService, service } = createService();
     await expect(
       service.getUsage({
-        authUserId: 'user_1',
+        authUserId: testUserId('user_1'),
         rawQuery: {
           range: 'custom',
           startDate: '2026-02-30',
@@ -80,7 +86,7 @@ describe('BillingUsageService query admission', () => {
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
-      service.getUsage({ authUserId: 'user_1', rawQuery: { timezone: 'Mars/Olympus_Mons' } }),
+      service.getUsage({ authUserId: testUserId('user_1'), rawQuery: { timezone: 'Mars/Olympus_Mons' } }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(databaseService.database.transaction).not.toHaveBeenCalled();
   });
@@ -90,20 +96,23 @@ describe('BillingUsageService query admission', () => {
     databaseService.database.transaction.mockRejectedValue(new Error('database reached'));
 
     await expect(
-      service.getUsage({ authUserId: 'user_1', rawQuery: { models: ['moonshotai/Kimi-K3.1-Pro', 'gpt-5.5'] } }),
+      service.getUsage({
+        authUserId: testUserId('user_1'),
+        rawQuery: { models: ['moonshotai/Kimi-K3.1-Pro', 'gpt-5.5'] },
+      }),
     ).rejects.toThrow('database reached');
     await expect(
-      service.getUsage({ authUserId: 'user_1', rawQuery: { models: 'moonshotai//Kimi' } }),
+      service.getUsage({ authUserId: testUserId('user_1'), rawQuery: { models: 'moonshotai//Kimi' } }),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
-      service.getUsage({ authUserId: 'user_1', rawQuery: { projects: 'project/one' } }),
+      service.getUsage({ authUserId: testUserId('user_1'), rawQuery: { projects: 'project/one' } }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(databaseService.database.transaction).toHaveBeenCalledOnce();
   });
 
   it('fails closed at request time when the server billing environment is invalid', async () => {
     const { databaseService, service } = createService('invalid');
-    await expect(service.getUsage({ authUserId: 'user_1', rawQuery: {} })).rejects.toBeInstanceOf(
+    await expect(service.getUsage({ authUserId: testUserId('user_1'), rawQuery: {} })).rejects.toBeInstanceOf(
       ServiceUnavailableException,
     );
     expect(databaseService.database.transaction).not.toHaveBeenCalled();
@@ -153,7 +162,7 @@ describe('BillingUsageService query admission', () => {
         ]),
       );
 
-    const first = await service.getBalance({ authUserId: 'user_1', rawQuery: { pageSize: '1' } });
+    const first = await service.getBalance({ authUserId: testUserId('user_1'), rawQuery: { pageSize: '1' } });
     const cursor = first.history?.nextCursor;
     if (first.availability.state !== 'available' || !cursor) {
       throw new Error('Expected a funded balance continuation cursor');
@@ -164,7 +173,7 @@ describe('BillingUsageService query admission', () => {
       .mockResolvedValueOnce(queryRows([]))
       .mockResolvedValueOnce(queryRows([{ ...authority, revision: '4', promo_atoms: '1' }]));
     const continued = await service.getBalance({
-      authUserId: 'user_1',
+      authUserId: testUserId('user_1'),
       rawQuery: { pageSize: '1', historyCursor: cursor },
     });
 
@@ -217,7 +226,7 @@ describe('BillingUsageService query admission', () => {
       .mockResolvedValueOnce(queryRows([]));
 
     const result = await service.getUsage({
-      authUserId: 'user_1',
+      authUserId: testUserId('user_1'),
       rawQuery: { range: 'all_time', collection: 'rows' },
     });
 
@@ -283,7 +292,7 @@ describe('BillingUsageService attempt receipts (W2)', () => {
     const { service, transaction } = pendingService();
 
     const answer = await service.getAttemptReceipt({
-      authUserId: 'user_1',
+      authUserId: testUserId('user_1'),
       surface: 'gateway',
       attemptKey: 'run-1:1:0',
       rawQuery: {},
@@ -304,7 +313,7 @@ describe('BillingUsageService attempt receipts (W2)', () => {
     const { service } = pendingService();
 
     const receipt = await service.getOperationReceipt({
-      authUserId: 'user_1',
+      authUserId: testUserId('user_1'),
       operationId: 'operation_1',
       rawQuery: {},
     });
@@ -328,7 +337,7 @@ describe('BillingUsageService attempt receipts (W2)', () => {
       .mockResolvedValueOnce(queryRows([pendingRow]));
 
     const batch = await service.getOperationReceipts({
-      authUserId: 'user_1',
+      authUserId: testUserId('user_1'),
       rawQuery: { operationIds: ['operation_2', 'operation_1', 'operation_2'] },
     });
 
@@ -345,7 +354,7 @@ describe('BillingUsageService attempt receipts (W2)', () => {
 
     for (const rawQuery of [{}, { operationIds: tooMany }, { operationIds: 'operation_1', pageSize: '1' }]) {
       // oxlint-disable-next-line no-await-in-loop -- each refusal is checked on its own.
-      await expect(service.getOperationReceipts({ authUserId: 'user_1', rawQuery })).rejects.toBeInstanceOf(
+      await expect(service.getOperationReceipts({ authUserId: testUserId('user_1'), rawQuery })).rejects.toBeInstanceOf(
         BadRequestException,
       );
     }

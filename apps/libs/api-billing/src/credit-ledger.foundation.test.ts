@@ -31,6 +31,7 @@ import type { OracleCommand, OracleEvidence, OracleState } from '#testing/credit
 import { qualifiedMeterContracts, validateCommercialPolicy } from '#billing-policy.js';
 import type { CommercialPolicy } from '#billing-policy.js';
 import type { AccountSnapshot, QualifiedAdmissionInput, TerminalEvidence } from '#credit-ledger.types.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
@@ -98,7 +99,7 @@ const createFixture = async (
   };
   const suffix = randomUUID();
   const environment: QualifiedAdmissionInput['environment'] = 'development';
-  const userId = `user-${suffix}`;
+  const userId = testUserId(`user-${suffix}`);
   const activationId = `activation-${suffix}`;
   const promotionProgramId = `promo-${suffix}`;
   const promotionFundingId = `promo-funding-${suffix}`;
@@ -304,7 +305,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
 
   it('should bootstrap one stable binding across two independent connections', async () => {
     const suffix = randomUUID();
-    const userId = `user-${suffix}`;
+    const userId = testUserId(`user-${suffix}`);
     await firstDatabase.insert(user).values({ id: userId, name: 'Race', email: `${suffix}@test.invalid` });
     const ids = await Promise.all([
       firstLedger.ensureAccountBinding({
@@ -320,7 +321,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
   });
 
   it.each(['revoked', 'closed'])('does not recreate a %s financial owner', async (state) => {
-    const userId = `user-${randomUUID()}`;
+    const userId = testUserId(`user-${randomUUID()}`);
     await firstDatabase.insert(user).values({ id: userId, name: 'Closed owner', email: `${userId}@test.invalid` });
     const accountId = await firstLedger.ensureAccountBinding({ environment: 'development', authUserId: userId });
     if (state === 'revoked') {
@@ -740,7 +741,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     const operationIds = results.flatMap((result) => (result.status === 'denied' ? [] : [result.operationId]));
     expect(new Set(operationIds).size).toBe(1);
     await expect(firstLedger.admitOperation({ ...request, requestDigest: 'sha256:changed' })).rejects.toThrow('digest');
-    const otherUserId = `wrong-owner-${randomUUID()}`;
+    const otherUserId = testUserId(`wrong-owner-${randomUUID()}`);
     await firstDatabase
       .insert(user)
       .values({ id: otherUserId, name: 'Wrong Owner', email: `${otherUserId}@test.invalid` });
@@ -893,7 +894,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
       purchasedAtoms: 0n,
     });
     const suffix = randomUUID();
-    const secondUserId = `promo-user-${suffix}`;
+    const secondUserId = testUserId(`promo-user-${suffix}`);
     await firstDatabase.insert(user).values({
       id: secondUserId,
       name: 'Promo Race',
@@ -1902,7 +1903,7 @@ describe('LLM durable evidence and fenced recovery', () => {
     await expect(
       firstLedger.recoverDueLlmOperationsForOwner({
         environment: fixture.environment,
-        authUserId: 'unbound-user',
+        authUserId: testUserId('unbound-user'),
         activity: 'title',
       }),
     ).resolves.toEqual({
@@ -2718,7 +2719,7 @@ describe('credit operation model (GI-S2, GI-A4)', () => {
     pinned?: readonly OracleCommand[],
   ): ReturnType<typeof observe> => {
     const next = random(seed);
-    const authUserId = `model-${seed}-${randomUUID()}`;
+    const authUserId = testUserId(`model-${seed}-${randomUUID()}`);
     await firstDatabase
       .insert(user)
       .values({ id: authUserId, name: 'Model', email: `${authUserId}@test.invalid`, emailVerified: true });

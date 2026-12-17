@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 type SessionState = {
   readonly data: unknown;
@@ -23,7 +24,7 @@ const { identityRecordPrefix, readIdentityRecord, resolveIdentity, useIdentity, 
 
 const recordKey = `${identityRecordPrefix}http://localhost:4000`;
 const one = {
-  id: 'user-1',
+  id: testUserId('user-1'),
   name: 'One',
   email: 'one@example.test',
   image: null,
@@ -186,6 +187,17 @@ describe('useIdentity', () => {
     const { result } = renderHook(() => useIdentity());
 
     expect(result.current.state).toBe('unknown');
+  });
+
+  it('reads a record whose id is not a user id as none, and leaves it in place', () => {
+    const stored = JSON.stringify({ ...one, id: 'a/b' });
+    localStorage.setItem(recordKey, stored);
+    mockUseSession.mockReturnValue(offline);
+
+    const { result } = renderHook(() => useIdentity());
+
+    expect(result.current.state).toBe('unknown');
+    expect(localStorage.getItem(recordKey)).toBe(stored);
   });
 
   it('follows a record another window writes', () => {

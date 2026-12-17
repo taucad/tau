@@ -38,6 +38,7 @@ import type { CopyIndex, ObjectDigest, ReadSnapshot } from '#mirror/snapshots.js
 import { assertSingletonProcessGroup } from '#maintenance/singleton.js';
 import { readStoredRepositoryId } from '@taucad/api-git-core/project-repository-id';
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * DR1, restore v2: rebuild one repository in the primary from the B2 second
@@ -190,7 +191,7 @@ const refuseErased = async (
 /** Every project of `ownerId` the copy holds a snapshot for, by version listing, sorted. */
 export const copiedProjects = async (
   copy: CopyReader,
-  ownerId: string,
+  ownerId: UserId,
   signal?: AbortSignal,
 ): Promise<ProjectRepositoryId[]> => {
   const prefix = `tenants/${storableOwnerId(ownerId)}/repos/`;

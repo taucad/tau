@@ -25,6 +25,8 @@ import type { PackCacheEvents } from '#store/pack-cache.js';
 import type { RepositoryLocator, RepositoryStore } from '#store/port.js';
 import { createMemoryRepositoryStore, seedLease } from '#testing/publication-lease.fixture.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * DC2's pack cache, against real git: packs pushed by stock `receive-pack`,
@@ -179,7 +181,7 @@ afterAll(() => {
 describe('PackCache (DC2)', () => {
   it('should hold the pack bytes once for two concurrent leases of one repository, read once', async () => {
     const { store, reads } = countingStore();
-    const locator = repositoryLocator({ ownerId: 'user-dc2-a', projectId: testRepositoryId('proj-dc2-a') });
+    const locator = repositoryLocator({ ownerId: testUserId('user-dc2-a'), projectId: testRepositoryId('proj-dc2-a') });
     await seed(store, locator, source('export const a = 1;\n'));
     reads.clear();
     const cache = newCache();
@@ -210,8 +212,11 @@ describe('PackCache (DC2)', () => {
 
   it('should never evict a file an open lease is using', async () => {
     const { store } = countingStore();
-    const held = repositoryLocator({ ownerId: 'user-dc2-b', projectId: testRepositoryId('proj-dc2-held') });
-    const other = repositoryLocator({ ownerId: 'user-dc2-b', projectId: testRepositoryId('proj-dc2-other') });
+    const held = repositoryLocator({ ownerId: testUserId('user-dc2-b'), projectId: testRepositoryId('proj-dc2-held') });
+    const other = repositoryLocator({
+      ownerId: testUserId('user-dc2-b'),
+      projectId: testRepositoryId('proj-dc2-other'),
+    });
     await seed(store, held, source('export const held = 1;\n'));
     await seed(store, other, source('export const other = 2;\n'));
     /* Room for one repository's pack and index, not two: set once the first is cached. */
@@ -243,7 +248,10 @@ describe('PackCache (DC2)', () => {
     /* Released, it is the least recently used, and the next fill evicts it. */
     const again = await hydrateLease({ store, locator: other, parentDirectory: scratch, cache });
     await again.dispose();
-    const third = repositoryLocator({ ownerId: 'user-dc2-b', projectId: testRepositoryId('proj-dc2-third') });
+    const third = repositoryLocator({
+      ownerId: testUserId('user-dc2-b'),
+      projectId: testRepositoryId('proj-dc2-third'),
+    });
     await seed(store, third, source('export const third = 3;\n'));
     const filling = await hydrateLease({ store, locator: third, parentDirectory: scratch, cache });
     await filling.dispose();
@@ -253,7 +261,7 @@ describe('PackCache (DC2)', () => {
 
   it('should never link a cached pack the manifest no longer lists', async () => {
     const { store } = countingStore();
-    const locator = repositoryLocator({ ownerId: 'user-dc2-c', projectId: testRepositoryId('proj-dc2-c') });
+    const locator = repositoryLocator({ ownerId: testUserId('user-dc2-c'), projectId: testRepositoryId('proj-dc2-c') });
     const working = source('export const c = 1;\n');
     await seed(store, locator, working);
     const cache = newCache();
@@ -284,8 +292,8 @@ describe('PackCache (DC2)', () => {
 
   it('should keep two tenants apart when their packs share one basename', async () => {
     const { store } = countingStore();
-    const mine = repositoryLocator({ ownerId: 'user-dc2-d1', projectId: testRepositoryId('proj-dc2-d') });
-    const theirs = repositoryLocator({ ownerId: 'user-dc2-d2', projectId: testRepositoryId('proj-dc2-d') });
+    const mine = repositoryLocator({ ownerId: testUserId('user-dc2-d1'), projectId: testRepositoryId('proj-dc2-d') });
+    const theirs = repositoryLocator({ ownerId: testUserId('user-dc2-d2'), projectId: testRepositoryId('proj-dc2-d') });
     await seed(store, mine, source('export const mine = 1;\n'));
     await seed(store, theirs, source('export const theirs = 2;\n'));
     /* Rename their pack to my pack's key: same basename, other bytes. */
@@ -338,7 +346,7 @@ describe('PackCache (DC2)', () => {
 
   it('should serve every round of a storm while the cache is wiped mid-storm', async () => {
     const { store } = countingStore();
-    const locator = repositoryLocator({ ownerId: 'user-dc2-e', projectId: testRepositoryId('proj-dc2-e') });
+    const locator = repositoryLocator({ ownerId: testUserId('user-dc2-e'), projectId: testRepositoryId('proj-dc2-e') });
     await seed(store, locator, source('export const e = 1;\n'));
     const events = recordingEvents();
     const cache = newCache(1024 ** 3, events);
@@ -368,7 +376,7 @@ describe('PackCache (DC2)', () => {
 
   it('should hydrate a repository larger than the budget straight from the store and cache none of it', async () => {
     const { store, total } = countingStore();
-    const locator = repositoryLocator({ ownerId: 'user-dc2-f', projectId: testRepositoryId('proj-dc2-f') });
+    const locator = repositoryLocator({ ownerId: testUserId('user-dc2-f'), projectId: testRepositoryId('proj-dc2-f') });
     await seed(store, locator, source('export const f = 1;\n'));
     const events = recordingEvents();
     const cache = newCache(1, events);
@@ -386,7 +394,7 @@ describe('PackCache (DC2)', () => {
   });
 
   describe('cached inodes are read-only (FR18)', () => {
-    const locator = repositoryLocator({ ownerId: 'user-dc2-g', projectId: testRepositoryId('proj-dc2-g') });
+    const locator = repositoryLocator({ ownerId: testUserId('user-dc2-g'), projectId: testRepositoryId('proj-dc2-g') });
     let store: RepositoryStore;
     let working: string;
     let cache: PackCache;
@@ -465,7 +473,7 @@ describe('PackCache (DC2)', () => {
 describe('PackCache failure paths (DC2 review)', () => {
   /** A seeded repository and its manifest's pack key. */
   const seeded = async (
-    ownerId: string,
+    ownerId: UserId,
     content: string,
   ): Promise<{ store: RepositoryStore; locator: RepositoryLocator; packKey: string }> => {
     const store = createMemoryRepositoryStore();
@@ -478,7 +486,7 @@ describe('PackCache failure paths (DC2 review)', () => {
   const isPack = (file: string): boolean => file.endsWith('.pack');
 
   it('should not cache a pack whose read came back shorter than the manifest says', async () => {
-    const { store, locator, packKey } = await seeded('user-dc2-short', 'export const short = 1;\n');
+    const { store, locator, packKey } = await seeded(testUserId('user-dc2-short'), 'export const short = 1;\n');
     const truncating: RepositoryStore = {
       ...store,
       getObject: async (at, key, range) => {
@@ -497,7 +505,7 @@ describe('PackCache failure paths (DC2 review)', () => {
   });
 
   it('should drop a cached pack a failed hydrate used, so the next lease reads it again', async () => {
-    const { store, locator, packKey } = await seeded('user-dc2-corrupt', 'export const corrupt = 1;\n');
+    const { store, locator, packKey } = await seeded(testUserId('user-dc2-corrupt'), 'export const corrupt = 1;\n');
     /* Same size, wrong bytes, and no stored index: `index-pack` in the lease is what fails. */
     const read = (await store.readManifest(locator))!;
     const manifest = decodeManifest(read.manifest);
@@ -516,8 +524,8 @@ describe('PackCache failure paths (DC2 review)', () => {
   });
 
   it('should give back the hold when the eviction after a fill fails', async () => {
-    const first = await seeded('user-dc2-evict-a', 'export const a = 1;\n');
-    const second = await seeded('user-dc2-evict-b', 'export const b = 2;\n');
+    const first = await seeded(testUserId('user-dc2-evict-a'), 'export const a = 1;\n');
+    const second = await seeded(testUserId('user-dc2-evict-b'), 'export const b = 2;\n');
     let budget = 1024 ** 3;
     caches += 1;
     const cache = new PackCache({

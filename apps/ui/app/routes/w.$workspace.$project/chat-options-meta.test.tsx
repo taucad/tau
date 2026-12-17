@@ -5,6 +5,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ComponentProps, ReactNode } from 'react';
 import { BillingSessionProvider } from '@taucad/billing/hooks/billing-session';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /* A funded deployment with the Cloud chunk loaded (adaptive app deployment mode W12). */
 vi.mock('#cloud/use-deployment-mode.js', async () => {
@@ -121,7 +122,9 @@ function renderMeta(): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { readonly children: ReactNode }) => (
     <QueryClientProvider client={client}>
-      <BillingSessionProvider value={{ apiBaseUrl: 'https://api.example', userId: 'user', environment: 'development' }}>
+      <BillingSessionProvider
+        value={{ apiBaseUrl: 'https://api.example', userId: testUserId('user'), environment: 'development' }}
+      >
         {children}
       </BillingSessionProvider>
     </QueryClientProvider>
@@ -182,7 +185,7 @@ describe('ChatOptionsMeta — receipt credits', () => {
   const receipt = {
     schemaVersion: 1,
     environment: 'development',
-    ownerId: 'user',
+    ownerId: testUserId('user'),
     subjectId: 'account',
     snapshotRevision: '9',
     asOf: '2026-09-12T00:00:00.000Z',
@@ -204,7 +207,7 @@ describe('ChatOptionsMeta — receipt credits', () => {
               receipt: {
                 schemaVersion: 1,
                 environment: 'development',
-                ownerId: 'user',
+                ownerId: testUserId('user'),
                 subjectId: 'account',
                 kind: 'base',
                 operationId: 'op_1',

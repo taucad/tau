@@ -16,6 +16,7 @@ import type { CloudPlanFacts } from '#cloud/plan-facts.types.js';
 import { useCommercialFeatures } from '#cloud/commercial-features.js';
 import { isKernelRoutable } from '#cloud/kernel-commerce.js';
 import { preflightCredit } from '#hooks/use-credit-preflight.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const harness = vi.hoisted(() => ({
   mode: undefined as unknown,
@@ -37,9 +38,9 @@ vi.mock('#hooks/use-settings-dialog.js', () => ({
   }),
 }));
 
-const alice: CloudIdentity = { apiBaseUrl: 'https://api.test', environment: 'staging', ownerId: 'alice' };
+const alice: CloudIdentity = { apiBaseUrl: 'https://api.test', environment: 'staging', ownerId: testUserId('alice') };
 const aliceProduction: CloudIdentity = { ...alice, environment: 'prod-us' };
-const bob: CloudIdentity = { ...alice, ownerId: 'bob' };
+const bob: CloudIdentity = { ...alice, ownerId: testUserId('bob') };
 const proFacts: CloudPlanFacts = {
   commercial: { canCreatePrivateShares: true, canSyncFiles: true, storageLimitBytes: 1024, canUpgradePlan: true },
   kernels: { allowed: ['replicad', 'zoo'] },

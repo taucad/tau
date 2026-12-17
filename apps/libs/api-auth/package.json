@@ -49,6 +49,7 @@
     "@taucad/api-email": "workspace:*",
     "@taucad/api-observability": "workspace:*",
     "@taucad/billing": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/types": "workspace:*",
     "@taucad/utils": "workspace:*",
     "better-auth": "catalog:",

@@ -6,14 +6,14 @@ import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { AuthGuard, SessionResolver } from '@taucad/api-auth';
-import { fakeSessionResolver } from '@taucad/api-auth/testing';
+import { fakeSessionResolver, testAuthSession, testAuthUser } from '@taucad/api-auth/testing';
 import type { FakeSessionLookup } from '@taucad/api-auth/testing';
 import { AccountController } from '#api/account/account.controller.js';
 import { AccountService } from '#api/account/account.service.js';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 
 const instant = new Date('2026-11-27T00:00:00.000Z');
-const user = {
+const user = testAuthUser({
   id: 'user-a',
   name: 'Owner',
   email: 'owner@test.invalid',
@@ -21,8 +21,8 @@ const user = {
   createdAt: instant,
   updatedAt: instant,
   image: null,
-};
-const session = {
+});
+const session = testAuthSession({
   id: 'family-a',
   userId: user.id,
   token: 'session-token-never-answered',
@@ -31,7 +31,7 @@ const session = {
   updatedAt: instant,
   ipAddress: null,
   userAgent: null,
-};
+});
 
 const withApp = async (
   client: 'web' | 'desktop',

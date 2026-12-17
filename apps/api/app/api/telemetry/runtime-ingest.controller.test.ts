@@ -29,6 +29,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { mock } from 'vitest-mock-extended';
 import { AuthGuard, SessionResolver } from '@taucad/api-auth';
 import { fakeSessionResolver } from '@taucad/api-auth/testing';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { FakeSession, FakeSessionLookup } from '@taucad/api-auth/testing';
 import { logServiceProvider } from '@taucad/api-core/constants/app';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
@@ -235,7 +236,7 @@ const createApp = async (
   getSession.mockImplementation(async (lookup) => {
     const header = lookup.headers['x-test-user'];
     const user = typeof header === 'string' ? header : null;
-    return user === null ? null : mock<Session>({ user: { id: user } });
+    return user === null ? null : mock<Session>({ user: { id: testUserId(user) } });
   });
   const values: Record<string, unknown> = {
     TAU_RUNTIME_TELEMETRY: 'on',

@@ -20,6 +20,7 @@ import type { OperationsGaugeMetrics } from '#cli/billing-command.operations.js'
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 import type { QualifiedAdmissionInput, TerminalEvidence } from '#credit-ledger.types.js';
 import type { MetricsService } from '@taucad/api-observability/metrics';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
@@ -34,7 +35,7 @@ afterAll(async () => client.end());
 
 const createFixture = async () => {
   const suffix = randomUUID();
-  const authUserId = `recovery-${suffix}`;
+  const authUserId = testUserId(`recovery-${suffix}`);
   const sku = `sku-${suffix}`;
   const meterContractId = `meter-${suffix}`;
   qualifiedMeterContracts.set(meterContractId, new Set(['uncached_input:']));

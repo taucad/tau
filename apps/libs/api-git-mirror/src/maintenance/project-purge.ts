@@ -17,7 +17,7 @@ import {
 } from '@taucad/api-database/schema';
 import { gitLfsObjectKey, isProjectRepositoryId } from '@taucad/api-git-core/git.constants';
 import { tenantLfsObjectKey } from '@taucad/api-git-core/lfs-keys';
-import { repositoryLocator } from '@taucad/api-git-core/store/locator';
+import { repositoryLocator, storableOwnerId } from '@taucad/api-git-core/store/locator';
 import { decodeManifest, encodeManifest, isTombstoned, succeedManifest } from '@taucad/api-git-core/store/manifest';
 import type { RepositoryLocator, RepositoryStore } from '@taucad/api-git-core/store/port';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
@@ -25,6 +25,7 @@ import type { StorageNamespace } from '@taucad/api-object-storage/constants';
 import { assertSingletonProcessGroup } from '#maintenance/singleton.js';
 import { readStoredRepositoryId, storableProjectId } from '@taucad/api-git-core/project-repository-id';
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
+import type { UserId } from '@taucad/types/user-id';
 
 /** Objects above this bound require approval of this exact owner, project and inventory. */
 export const projectPurgeObjectBound = 10_000;
@@ -38,7 +39,7 @@ type PlannedObject = {
   modifiedAt: string | undefined;
 };
 export type ProjectPurgePlan = {
-  ownerId: string;
+  ownerId: UserId;
   projectId: ProjectRepositoryId;
   objects: number;
   bytes: number;
@@ -83,7 +84,7 @@ const locatorFor = (deletion: Deletion, driver: ObjectStorageService): Repositor
     throw new Error('Project purge storage account unavailable');
   }
   return repositoryLocator({
-    ownerId: deletion.ownerId,
+    ownerId: storableOwnerId(deletion.ownerId),
     projectId: storableProjectId(deletion.projectId),
     ...(deletion.storageAccountId === null ? {} : { accountId: deletion.storageAccountId }),
   });
@@ -188,7 +189,7 @@ const planInventory = async (args: Dependencies, deletion: Deletion, file?: stri
     await appendFile(file, lines.join(''));
   }
   return {
-    ownerId: deletion.ownerId,
+    ownerId: storableOwnerId(deletion.ownerId),
     projectId: storableProjectId(deletion.projectId),
     objects,
     bytes,
@@ -277,7 +278,7 @@ export const purgeDeletedProject = async (
     at?: Date;
     dryRun?: boolean;
     objectBound?: number;
-    confirmation?: { ownerId: string; projectId: ProjectRepositoryId; fingerprint: string };
+    confirmation?: { ownerId: UserId; projectId: ProjectRepositoryId; fingerprint: string };
   },
 ): Promise<ProjectPurgeOutcome> => {
   assertSingletonProcessGroup();

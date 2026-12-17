@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { AuthGuard, SessionResolver } from '@taucad/api-auth';
 import { fakeSessionResolver } from '@taucad/api-auth/testing';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { FakeSession, FakeSessionLookup } from '@taucad/api-auth/testing';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import { CloudHostEvidenceGuard, HostsService } from '@taucad/api-hosts';
@@ -107,7 +108,7 @@ describe('TelemetryPurposeController', () => {
 
   it('still answers a session for any project it names', async () => {
     const { app, getSession, purposes } = await createApp();
-    getSession.mockResolvedValue(mock<Session>({ user: { id: 'user-1' } }));
+    getSession.mockResolvedValue(mock<Session>({ user: { id: testUserId('user-1') } }));
 
     const response = await app.inject({ method: 'GET', url: `/v1/telemetry-purposes?projectId=${projectIdOf('two')}` });
 

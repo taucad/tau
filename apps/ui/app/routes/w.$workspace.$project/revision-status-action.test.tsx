@@ -25,6 +25,7 @@ import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
 import { testChatId } from '#services/agent-ids.fixture.js';
 import { revisionBranchName } from '@taucad/revisions';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 let focusedChatId: string | undefined = 'chat-1';
 const editorRef = {
@@ -371,7 +372,7 @@ describe('RevisionStatusAction', () => {
     ).toBeInTheDocument();
 
     act(() => {
-      setRevisionSessionUser({ id: 'user-1' });
+      setRevisionSessionUser({ id: testUserId('user-1') });
     });
 
     expect(

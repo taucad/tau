@@ -399,8 +399,11 @@ export function DesktopPaymentFollowUp(): React.JSX.Element | undefined {
   const { environment, userId } = useBillingSession();
   const queryClient = useQueryClient();
   const round = useSyncExternalStore(subscribeWindowFocus, readWindowFocusRound, () => 0);
+  /* The round is module-wide: a follow-up mounted after an earlier focus refetches only on a focus it sees itself. */
+  const refetchedRound = useRef(round);
   useEffect(() => {
-    if (round > 0) {
+    if (round !== refetchedRound.current) {
+      refetchedRound.current = round;
       void queryClient.refetchQueries({ queryKey: ['billing'] });
     }
   }, [queryClient, round]);

@@ -12,6 +12,7 @@ import {
 } from '@taucad/billing';
 import type { WireOperationReceipt } from '@taucad/billing';
 import { useBillingSession } from '@taucad/billing/hooks/billing-session';
+import type { UserId } from '@taucad/types/user-id';
 import { recordBillingRevisionMinimum } from '@taucad/billing-ui/db/billing-snapshot-store';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 import { createAskDeadlines } from '#lib/ask-deadline.js';
@@ -74,7 +75,7 @@ export const usageOperationIds = (usageParts: readonly UsageData[]): string[] =>
   return [...ids].sort();
 };
 
-type ReceiptSession = Readonly<{ apiBaseUrl: string; userId: string; environment: string }>;
+type ReceiptSession = Readonly<{ apiBaseUrl: string; userId: UserId; environment: string }>;
 
 /**
  * Receipt reads in flight, by session and operation, so surfaces that mount together (the per-turn badge, the chat

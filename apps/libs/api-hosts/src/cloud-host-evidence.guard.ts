@@ -6,6 +6,7 @@ import { AuthGuard, SessionResolver } from '@taucad/api-auth';
 import { HostsService } from '#hosts.service.js';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { userIdSchema } from '@taucad/types/user-id';
 
 /** A provisioned cloud host reporting for its owner on its own project (T11). */
 export type CloudHostReporter = {
@@ -58,7 +59,16 @@ export class CloudHostEvidenceGuard extends AuthGuard implements CanActivate {
       );
       throw new UnauthorizedException({ code: 'UNAUTHORIZED' });
     }
-    request.user = { id: device.ownerId };
+    /* The owner column references `user.id`, so every stored owner is a user id; one that does not parse is refused alike. */
+    const ownerId = userIdSchema.safeParse(device.ownerId);
+    if (!ownerId.success) {
+      this.#logger.warn(
+        { deviceId: device.id },
+        'A cloud host’s stored owner id does not parse; its credential is refused',
+      );
+      throw new UnauthorizedException({ code: 'UNAUTHORIZED' });
+    }
+    request.user = { id: ownerId.data };
     request[reporterKey] = { deviceId: device.id, projectId: projectId.data };
     return true;
   }

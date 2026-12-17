@@ -1,0 +1,290 @@
+[
+  {
+    "type": "pcb_board",
+    "pcb_board_id": "pcb_board_0",
+    "center": {
+      "x": 30,
+      "y": 15
+    },
+    "width": 80,
+    "height": 40,
+    "thickness": 1.6,
+    "num_layers": 2
+  },
+  {
+    "type": "source_component",
+    "source_component_id": "source_component_0",
+    "name": "R1"
+  },
+  {
+    "type": "pcb_component",
+    "pcb_component_id": "pcb_component_0",
+    "source_component_id": "source_component_0",
+    "center": {
+      "x": 0,
+      "y": 0
+    },
+    "width": 1,
+    "height": 1,
+    "layer": "top",
+    "rotation": 0
+  },
+  {
+    "type": "pcb_smtpad",
+    "pcb_smtpad_id": "pcb_smtpad_0",
+    "shape": "rect",
+    "x": 0,
+    "y": 0,
+    "width": 1,
+    "height": 1,
+    "layer": "top",
+    "is_covered_with_solder_mask": false,
+    "pcb_component_id": "pcb_component_0"
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_0",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 0,
+      "y": 0.2
+    },
+    "font": "tscircuit2024",
+    "font_size": 1.2,
+    "layer": "top",
+    "text": "R1",
+    "ccw_rotation": 0,
+    "pcb_component_id": "pcb_component_0"
+  },
+  {
+    "type": "source_component",
+    "source_component_id": "source_component_1",
+    "name": "R2"
+  },
+  {
+    "type": "pcb_component",
+    "pcb_component_id": "pcb_component_1",
+    "source_component_id": "source_component_1",
+    "center": {
+      "x": 10,
+      "y": 0
+    },
+    "width": 1,
+    "height": 1,
+    "layer": "top",
+    "rotation": 0
+  },
+  {
+    "type": "pcb_smtpad",
+    "pcb_smtpad_id": "pcb_smtpad_1",
+    "shape": "rect",
+    "x": 10,
+    "y": 0,
+    "width": 1,
+    "height": 1,
+    "layer": "top",
+    "is_covered_with_solder_mask": true,
+    "pcb_component_id": "pcb_component_1"
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_1",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 10,
+      "y": 0
+    },
+    "font": "tscircuit2024",
+    "font_size": 1.2,
+    "layer": "top",
+    "text": "R2",
+    "ccw_rotation": 0,
+    "pcb_component_id": "pcb_component_1"
+  },
+  {
+    "type": "source_component",
+    "source_component_id": "source_component_2",
+    "name": "R3"
+  },
+  {
+    "type": "pcb_component",
+    "pcb_component_id": "pcb_component_2",
+    "source_component_id": "source_component_2",
+    "center": {
+      "x": 20,
+      "y": 0
+    },
+    "width": 1,
+    "height": 1,
+    "layer": "top",
+    "rotation": 0
+  },
+  {
+    "type": "pcb_smtpad",
+    "pcb_smtpad_id": "pcb_smtpad_2",
+    "shape": "rect",
+    "x": 20,
+    "y": 0,
+    "width": 1,
+    "height": 1,
+    "layer": "bottom",
+    "is_covered_with_solder_mask": false,
+    "pcb_component_id": "pcb_component_2"
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_2",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 20,
+      "y": 0
+    },
+    "font": "tscircuit2024",
+    "font_size": 1.2,
+    "layer": "top",
+    "text": "R3",
+    "ccw_rotation": 0,
+    "pcb_component_id": "pcb_component_2"
+  },
+  {
+    "type": "pcb_plated_hole",
+    "pcb_plated_hole_id": "pcb_plated_hole_0",
+    "shape": "circle",
+    "x": 40,
+    "y": 0,
+    "outer_diameter": 1.5,
+    "hole_diameter": 0.8,
+    "layers": ["top", "bottom"],
+    "is_covered_with_solder_mask": false
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_3",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 40,
+      "y": 0.6
+    },
+    "font": "tscircuit2024",
+    "font_size": 1.2,
+    "layer": "bottom",
+    "text": "PH",
+    "ccw_rotation": 0
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_4",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 0,
+      "y": 10
+    },
+    "font": "tscircuit2024",
+    "font_size": 1.2,
+    "layer": "top",
+    "text": "AB",
+    "ccw_rotation": 0
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_5",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 0.3,
+      "y": 10
+    },
+    "font": "tscircuit2024",
+    "font_size": 1.2,
+    "layer": "top",
+    "text": "CD",
+    "ccw_rotation": 0
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_6",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 0,
+      "y": 10
+    },
+    "font": "tscircuit2024",
+    "font_size": 1.2,
+    "layer": "bottom",
+    "text": "EF",
+    "ccw_rotation": 0
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_7",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 0,
+      "y": 13
+    },
+    "font": "tscircuit2024",
+    "font_size": 1.2,
+    "layer": "top",
+    "text": "GH",
+    "ccw_rotation": 0
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_8",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 0,
+      "y": 20
+    },
+    "font": "tscircuit2024",
+    "font_size": 0.5,
+    "layer": "top",
+    "text": "SM",
+    "ccw_rotation": 0
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_9",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 10,
+      "y": 20
+    },
+    "font": "tscircuit2024",
+    "font_size": 1.2,
+    "layer": "top",
+    "text": "UP",
+    "ccw_rotation": 180
+  },
+  {
+    "type": "pcb_silkscreen_text",
+    "pcb_silkscreen_text_id": "pcb_silkscreen_text_10",
+    "anchor_alignment": "center",
+    "anchor_position": {
+      "x": 20,
+      "y": 20
+    },
+    "font": "tscircuit2024",
+    "font_size": 1.2,
+    "layer": "top",
+    "text": "A:B",
+    "ccw_rotation": 0
+  },
+  {
+    "type": "source_component",
+    "source_component_id": "source_component_3",
+    "name": "U9"
+  },
+  {
+    "type": "pcb_component",
+    "pcb_component_id": "pcb_component_3",
+    "source_component_id": "source_component_3",
+    "center": {
+      "x": 30,
+      "y": 30
+    },
+    "width": 1,
+    "height": 1,
+    "layer": "top",
+    "rotation": 0
+  }
+]

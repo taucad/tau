@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as PaymentClient from '#lib/billing-payment-client.js';
 import { CancelPlanSettings } from '#components/billing/cancel-plan-settings.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /* The real shared redirect: only the request is a stand-in, so the row shows what a Billing caller does when its
  * answer arrives after the page went offline. */
@@ -15,7 +16,11 @@ vi.mock('#lib/billing-payment-client.js', async (importOriginal) => ({
     }),
 }));
 
-const binding = { apiBaseUrl: 'https://api.tau.new', environment: 'development', ownerId: 'user-a' } as const;
+const binding = {
+  apiBaseUrl: 'https://api.tau.new',
+  environment: 'development',
+  ownerId: testUserId('user-a'),
+} as const;
 
 describe('CancelPlanSettings when the page goes offline with a request in flight', () => {
   afterEach(() => {
@@ -34,7 +39,7 @@ describe('CancelPlanSettings when the page goes offline with a request in flight
         state: 'redirect_required',
         redirectUrl: 'https://billing.stripe.com/p/session_1',
         actionId: 'portal_1',
-        ownerId: 'user-a',
+        ownerId: testUserId('user-a'),
         environment: 'development',
       });
     });

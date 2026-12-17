@@ -19,6 +19,7 @@ import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 import { seedPaidPurchase, fulfillPaidFixture } from '#testing/billing-payment.fixture.js';
 import type { QualifiedAdmissionInput, TerminalEvidence } from '#credit-ledger.types.js';
 import type { SupplierValuation } from '@taucad/api-database/schema/billing.types';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (databaseUrl === undefined || process.env['BILLING_TEST_OWNED'] === undefined) {
@@ -44,7 +45,7 @@ const valuation: SupplierValuation = {
 const createFixture = async () => {
   const suffix = randomUUID();
   const environment = 'development';
-  const userId = `supplier-user-${suffix}`;
+  const userId = testUserId(`supplier-user-${suffix}`);
   const sku = `supplier-sku-${suffix}`;
   const meterContractId = `supplier-meter-${suffix}`;
   await database

@@ -9,6 +9,7 @@ import { act, cleanup, render, renderHook, waitFor } from '@testing-library/reac
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RemoteFacet, RevisionStatusProjection } from '@taucad/revisions';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /* eslint-disable-next-line @typescript-eslint/naming-convention -- `window.ENV`'s keys are the deployment's own environment variable names. */
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
@@ -207,17 +208,17 @@ const migratedA = migratedWorkingCopyId(projectIdSchema.parse('proj_aaaaaaaaaaaa
 
 describe('tauCloudIntent', () => {
   it('keeps pending opens owned by the signed-in account, including unavailable storage', () => {
-    setRevisionSessionUser({ id: 'account-a', name: 'A' });
+    setRevisionSessionUser({ id: testUserId('account-a'), name: 'A' });
     tauCloudIntent.set(ownedProject, 'open');
     expect(canOpenCloudProject(ownedProject)).toBe(true);
-    setRevisionSessionUser({ id: 'account-b', name: 'B' });
+    setRevisionSessionUser({ id: testUserId('account-b'), name: 'B' });
     expect(canOpenCloudProject(ownedProject)).toBe(false);
     const failingStorage = vi.spyOn(globalThis.localStorage, 'setItem').mockImplementation(() => {
       throw new Error('quota');
     });
     tauCloudIntent.set(memoryProject, 'open');
     failingStorage.mockRestore();
-    setRevisionSessionUser({ id: 'account-c', name: 'C' });
+    setRevisionSessionUser({ id: testUserId('account-c'), name: 'C' });
     expect(canOpenCloudProject(memoryProject)).toBe(false);
     tauCloudIntent.set(ownedProject, undefined);
     tauCloudIntent.set(memoryProject, undefined);
@@ -284,7 +285,7 @@ describe('tauCloudIntent', () => {
 
     it("should fence an intent by the project the key's row holds, though the caller names none", () => {
       remember();
-      setRevisionSessionUser({ id: 'account-a', name: 'A' });
+      setRevisionSessionUser({ id: testUserId('account-a'), name: 'A' });
       localStorage.setItem(
         'tau:cloud-project-deletions:account-a',
         JSON.stringify([{ id: projectId, state: 'deleted' }]),
@@ -339,7 +340,7 @@ describe('fetchCloudProjects', () => {
 
     await expect(fetchCloudProjects()).resolves.toEqual([
       {
-        id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+        id: testUserId('proj_aaaaaaaaaaaaaaaaaaaaa'),
         name: 'Gearbox',
         role: 'owner',
         updatedAt: Date.parse('2026-09-13T01:00:00Z'),
@@ -362,7 +363,7 @@ describe('useTauCloudIntentConnection', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
-    setRevisionSessionUser({ id: 'account-a', name: 'A' });
+    setRevisionSessionUser({ id: testUserId('account-a'), name: 'A' });
     Object.assign(account, { auth: 'authed', isResolved: true, canSyncFiles: true });
   });
 
@@ -477,7 +478,7 @@ describe('useTauCloudIntentConnection', () => {
     rerender({ head: 'rev-1' });
     expect(tauCloudIntent.get(routeKey)).toBe('noticed');
 
-    setRevisionSessionUser({ id: 'account-b', name: 'B' });
+    setRevisionSessionUser({ id: testUserId('account-b'), name: 'B' });
     await act(async () => {
       releaseFirstTurnBackup(routeKey);
       await Promise.resolve();
@@ -606,7 +607,7 @@ describe('useTauCloudIntentConnection', () => {
       });
       view.unmount();
       if (change === 'account') {
-        setRevisionSessionUser({ id: 'account-b', name: 'B' });
+        setRevisionSessionUser({ id: testUserId('account-b'), name: 'B' });
       }
       const next = change === 'account' ? 'open' : 'connected';
       tauCloudIntent.set(routeKey, next);

@@ -7,6 +7,7 @@ import { IngestEntryName, AttributeKey } from '@taucad/telemetry';
 import type { AgentTurnContext, ClientMetricEntry } from '@taucad/telemetry';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { RuntimeIngestService } from '#api/telemetry/runtime-ingest.service.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 type AgentTurnDetail = Extract<ClientMetricEntry, { name: typeof IngestEntryName.AGENT_TURN }>['detail'];
 
@@ -69,7 +70,7 @@ describe('TelemetryController', () => {
   const reply = { status: vi.fn(), header: vi.fn() } as unknown as FastifyReply;
   const request = { headers: {}, ip: '192.0.2.1' } as unknown as FastifyRequest;
   const ingestSignedIn = (body: IngestPayloadDto): void => {
-    void controller.ingest(body, 'user-1', request, reply);
+    void controller.ingest(body, testUserId('user-1'), request, reply);
   };
 
   const syncAttempt = {

@@ -8,6 +8,7 @@ import { prepareLinkedGithubImport, readLinkedGithubManifest } from '#lib/github
 import { revisionWho } from '@taucad/revisions-ui/lib/revision-who';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 vi.mock('#lib/github-connections.js', () => ({
   githubConnections: { token: vi.fn() },
@@ -70,7 +71,7 @@ describe('readLinkedGithubManifest', () => {
 describe('prepareLinkedGithubImport', () => {
   /* A GitHub connection belongs to a signed-in Tau account (B1). */
   beforeEach(() => {
-    setRevisionSessionUser({ id: 'tau-user-1' });
+    setRevisionSessionUser({ id: testUserId('tau-user-1') });
   });
   afterEach(() => {
     setRevisionSessionUser(undefined);
@@ -105,7 +106,7 @@ describe('prepareLinkedGithubImport', () => {
 
   it('records the setup revision as the signed-in Tau person, with the GitHub no-reply author beside it (D33, I3)', async () => {
     vi.mocked(githubConnections.token).mockResolvedValue({ accessToken: 't', expiresAt: '', generation: 4 });
-    setRevisionSessionUser({ id: 'tau-user-1', name: 'Ada' });
+    setRevisionSessionUser({ id: testUserId('tau-user-1'), name: 'Ada' });
 
     const { request, generation } = await prepareLinkedGithubImport({
       selection: { ...selection, files: [] },
@@ -143,7 +144,7 @@ describe('prepareLinkedGithubImport', () => {
       tags: [],
     };
     const context = {
-      session: { id: 'tau-user-1', name: 'Ada' },
+      session: { id: testUserId('tau-user-1'), name: 'Ada' },
       pushRecord: undefined,
       showAnonymousId: false,
     };

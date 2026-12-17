@@ -14,6 +14,7 @@ import { generateProjectId, generateWorkingCopyId } from '@taucad/project-core/p
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { revisionId } from '@taucad/revisions/algorithms';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const cloudProject = generateProjectId();
 
@@ -161,7 +162,7 @@ const store: RevisionSettlementStore = {
 };
 
 const authorship: RevisionAuthorship = {
-  accountId: 'usr_ada',
+  accountId: testUserId('usr_ada'),
   whoOf: (entry) => ({ line: entry.source === 'agent' ? 'Agent' : '', isYou: entry.source !== 'agent' }),
 };
 
@@ -259,7 +260,7 @@ describe('createRevisionHistoryHooks', () => {
       expect(refreshPushRecords).toHaveBeenCalledWith({
         routeKey: 'p',
         cloudProjectId: cloudProject,
-        accountId: 'usr_ada',
+        accountId: testUserId('usr_ada'),
         token: 'backedUp:rev-1',
       });
     });
@@ -286,7 +287,7 @@ describe('createRevisionHistoryHooks', () => {
       expect(refreshPushRecords).toHaveBeenCalledWith({
         routeKey: copy.routeKey,
         cloudProjectId: copy.projectId,
-        accountId: 'usr_ada',
+        accountId: testUserId('usr_ada'),
         token: 'backedUp:rev-1',
       });
     });

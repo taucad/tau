@@ -7,6 +7,7 @@ import { effectiveTrainingConsent } from '@taucad/billing/training-consent';
 import { tierAssuranceKey } from '@taucad/api-agent-observability/telemetry-purposes/tier-assurance';
 import type { TierAssuranceSource } from '@taucad/api-agent-observability/telemetry-purposes/tier-assurance';
 import { Span } from '@taucad/api-observability';
+import type { UserId } from '@taucad/types/user-id';
 
 type StoredPreferences = Pick<
   typeof user.$inferSelect,
@@ -24,7 +25,7 @@ export class PrivacyService {
    * Get privacy preferences for a user. `allowsAiTraining` is the effective consent for the user's plan.
    */
   @Span()
-  public async getPrivacyPreferences(userId: string): Promise<PrivacyPreferences> {
+  public async getPrivacyPreferences(userId: UserId): Promise<PrivacyPreferences> {
     const result = await this.databaseService.database.query.user.findFirst({
       where: eq(user.id, userId),
       columns: {
@@ -43,7 +44,7 @@ export class PrivacyService {
    */
   @Span()
   public async updatePrivacyPreferences(
-    userId: string,
+    userId: UserId,
     preferences: UpdatePrivacyPreferencesInput,
   ): Promise<PrivacyPreferences> {
     const [updated] = await this.databaseService.database
@@ -63,7 +64,7 @@ export class PrivacyService {
     return this.toPreferences(userId, updated);
   }
 
-  private async toPreferences(userId: string, stored: StoredPreferences | undefined): Promise<PrivacyPreferences> {
+  private async toPreferences(userId: UserId, stored: StoredPreferences | undefined): Promise<PrivacyPreferences> {
     const { tier, assured } = await this.tierAssurance.getTierAssurance(userId);
     return {
       allowsAiTraining: effectiveTrainingConsent({

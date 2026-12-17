@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { UseAuth, User } from '@taucad/api-auth';
 import type { Environment } from '@taucad/api-core';
 import { GithubGistService } from '#api/github/github-gist.service.js';
+import type { UserId } from '@taucad/types/user-id';
 
 @Controller({ path: 'github/gists', version: '1' })
 @UseAuth()
@@ -19,7 +20,7 @@ export class GithubGistController {
   @Get('capability')
   @Header('Cache-Control', 'no-store')
   public async capability(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
   ): ReturnType<GithubGistService['capability']> {
     return this.gists.capability(userId, fromNodeHeaders(request.headers));
@@ -28,7 +29,7 @@ export class GithubGistController {
   @Post('use')
   @Header('Cache-Control', 'no-store')
   public async use(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @Body() body: unknown,
   ): ReturnType<GithubGistService['setEnabled']> {
@@ -43,7 +44,7 @@ export class GithubGistController {
   @Post('mutate')
   @Header('Cache-Control', 'no-store')
   public async mutate(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @Body() body: unknown,
   ): ReturnType<GithubGistService['mutate']> {

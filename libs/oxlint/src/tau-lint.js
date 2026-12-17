@@ -44,6 +44,7 @@ import { noEngineeringVocabularyInCopyRule } from './rules/no-engineering-vocabu
 import { noSystemicChatCopyRule } from './rules/no-systemic-chat-copy.js';
 import { noSaveRevisionInCopyRule } from './rules/no-save-revision-in-copy.js';
 import { noAuthInstanceOutsideApiAuthRule } from './rules/no-auth-instance-outside-api-auth.js';
+import { noPostgresClientOutsideApiDatabaseRule } from './rules/no-postgres-client-outside-api-database.js';
 import { noStaticHeavyImportRule } from './rules/no-static-heavy-import.js';
 import { xstateContractRule } from './rules/xstate-contract.js';
 import { xstateOwnerMachineRule } from './rules/xstate-owner-machine.js';
@@ -127,6 +128,7 @@ const plugin = {
     'no-systemic-chat-copy': noSystemicChatCopyRule,
     'no-save-revision-in-copy': noSaveRevisionInCopyRule,
     'no-auth-instance-outside-api-auth': noAuthInstanceOutsideApiAuthRule,
+    'no-postgres-client-outside-api-database': noPostgresClientOutsideApiDatabaseRule,
     'no-static-heavy-import': noStaticHeavyImportRule,
     'xstate-contract': xstateContractRule,
     'xstate-owner-machine': xstateOwnerMachineRule,

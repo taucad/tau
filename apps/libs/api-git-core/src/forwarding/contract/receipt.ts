@@ -3,6 +3,7 @@ import type { SigningKey, VerificationKeys } from '#forwarding/contract/keys.js'
 import { acceptedVersions, openToken, signToken } from '#forwarding/contract/signed-token.js';
 import type { EnvelopeRejection } from '#forwarding/contract/signed-token.js';
 import { projectRepositoryIdSchema } from '#project-repository-id.js';
+import { userIdSchema } from '@taucad/types/user-id';
 
 /**
  * The storage receipt: what tau-storage tells tau-api after a committed push,
@@ -53,7 +54,8 @@ const factsSchema = z.object({
   /** The grant's request id; with `kind`, what makes the receipt route idempotent. */
   rid: z.string().regex(/^[\da-f]{32}$/u),
   kind: z.enum(receiptKinds),
-  owner: z.string().min(1).max(256),
+  /** The account the repository is stored under: the grant's owner, a user id. */
+  owner: userIdSchema,
   /** The project's repository: what every key the request touches names it by (`project-repository-id.ts`). */
   project: projectRepositoryIdSchema,
   account: z.string().min(1).max(256).optional(),

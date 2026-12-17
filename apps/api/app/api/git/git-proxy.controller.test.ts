@@ -12,6 +12,7 @@ import type { Environment } from '@taucad/api-core';
 import { z } from 'zod';
 import { GitProxyController, sealRelayRecord } from '#api/git/git-proxy.controller.js';
 import type { RedisService } from '@taucad/api-redis';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /* Hermetic DNS: every hostname answers one public address unless a test says otherwise. */
 const dns = vi.hoisted(() => ({ lookup: vi.fn() }));
@@ -108,7 +109,7 @@ describe('GitProxyController', () => {
 
     const controller = proxyController();
     await controller.proxyGet(
-      'user-1',
+      testUserId('user-1'),
       { url: 'https://github.com/tau/example.git/info/refs' },
       request({
         authorization: 'Bearer tau-session-token',
@@ -122,7 +123,7 @@ describe('GitProxyController', () => {
     expect(calls[0]?.authorization).toBe('Bearer github-token');
 
     await controller.proxyGet(
-      'user-1',
+      testUserId('user-1'),
       { url: 'https://github.com/tau/example.git/info/refs' },
       request({ authorization: 'Bearer tau-session-token' }),
       reply(),
@@ -149,7 +150,7 @@ describe('GitProxyController', () => {
     const answer = reply();
 
     await proxyController().proxyGet(
-      'user-1',
+      testUserId('user-1'),
       { url: 'https://github.com/tau/example.git/info/refs' },
       request({}),
       answer,
@@ -181,7 +182,12 @@ describe('GitProxyController', () => {
 
     const controller = proxyController();
     await expect(
-      controller.proxyGet('user-1', { url: 'https://github.com/tau/example.git/info/refs' }, request({}), reply()),
+      controller.proxyGet(
+        testUserId('user-1'),
+        { url: 'https://github.com/tau/example.git/info/refs' },
+        request({}),
+        reply(),
+      ),
     ).rejects.toThrow();
 
     // The hop was never taken: the upstream saw exactly one request, and it was
@@ -223,7 +229,7 @@ describe('GitProxyController', () => {
     const answer = reply();
     const body = await text(
       await controller.proxyGet(
-        'user-1',
+        testUserId('user-1'),
         { url: 'https://github.com/tau/example.git/info/refs' },
         request({ 'x-tau-proxy-authorization': 'Bearer ghs_installation_token' }),
         answer,
@@ -262,7 +268,12 @@ describe('GitProxyController', () => {
     );
 
     const controller = proxyController();
-    await controller.proxyGet('user-1', { url: 'https://gitlab.com/tau/example.git/info/refs' }, request({}), reply());
+    await controller.proxyGet(
+      testUserId('user-1'),
+      { url: 'https://gitlab.com/tau/example.git/info/refs' },
+      request({}),
+      reply(),
+    );
     expect(calls).toHaveLength(3);
 
     // One hop past the cap is a refusal, not a silent truncation.
@@ -280,7 +291,7 @@ describe('GitProxyController', () => {
     const loopingController = proxyController();
     await expect(
       loopingController.proxyGet(
-        'user-1',
+        testUserId('user-1'),
         { url: 'https://gitlab.com/tau/example.git/info/refs' },
         request({}),
         reply(),
@@ -315,10 +326,12 @@ describe('GitProxyController', () => {
     const upstream = vi.fn();
     vi.stubGlobal('fetch', upstream);
 
-    await expect(proxyController().proxyGet('user-1', { url }, request({}), reply())).rejects.toMatchObject({
-      status: 400,
-      response: { code },
-    });
+    await expect(proxyController().proxyGet(testUserId('user-1'), { url }, request({}), reply())).rejects.toMatchObject(
+      {
+        status: 400,
+        response: { code },
+      },
+    );
     expect(upstream).not.toHaveBeenCalled();
   });
 
@@ -330,7 +343,9 @@ describe('GitProxyController', () => {
    */
   it('reaches a local git http-backend only when TAU_GIT_REMOTE_ALLOW_PRIVATE is set', async () => {
     const local = 'http://127.0.0.1:5014/two-client.git/info/refs';
-    await expect(proxyController().proxyGet('user-1', { url: local }, request({}), reply())).rejects.toThrow();
+    await expect(
+      proxyController().proxyGet(testUserId('user-1'), { url: local }, request({}), reply()),
+    ).rejects.toThrow();
 
     const calls: string[] = [];
     vi.stubGlobal(
@@ -341,7 +356,7 @@ describe('GitProxyController', () => {
       }),
     );
     const relaxed = proxyController(true);
-    await relaxed.proxyGet('user-1', { url: local }, request({}), reply());
+    await relaxed.proxyGet(testUserId('user-1'), { url: local }, request({}), reply());
     expect(calls).toEqual([local]);
 
     for (const url of [
@@ -350,7 +365,7 @@ describe('GitProxyController', () => {
       'ftp://127.0.0.1/two-client.git/info/refs',
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- one refusal at a time, by design
-      await expect(relaxed.proxyGet('user-1', { url }, request({}), reply()), url).rejects.toThrow();
+      await expect(relaxed.proxyGet(testUserId('user-1'), { url }, request({}), reply()), url).rejects.toThrow();
     }
     expect(calls).toHaveLength(1);
 
@@ -395,7 +410,7 @@ describe('GitProxyController', () => {
     );
     const controller = proxyController(true, redis);
     const result = await controller.proxyPost(
-      'user-1',
+      testUserId('user-1'),
       { url: 'http://127.0.0.1/repo.git/info/lfs/objects/batch' },
       request({}, 'POST'),
       reply(),
@@ -430,12 +445,14 @@ describe('GitProxyController', () => {
     }
     const handle = storedKey.slice('git:lfs:relay:'.length);
     const refused = { response: { code: 'GIT_LFS_HANDLE_REFUSED' } };
-    await expect(controller.relayGet('user-1', handle, request({}), reply())).rejects.toMatchObject(refused);
+    await expect(controller.relayGet(testUserId('user-1'), handle, request({}), reply())).rejects.toMatchObject(
+      refused,
+    );
     await expect(
-      controller.relayGet('user-1', handle, request({ 'x-tau-lfs-key': 'A'.repeat(43) }), reply()),
+      controller.relayGet(testUserId('user-1'), handle, request({ 'x-tau-lfs-key': 'A'.repeat(43) }), reply()),
     ).rejects.toMatchObject(refused);
     await expect(
-      controller.relayGet('user-2', handle, request({ 'x-tau-lfs-key': issued }), reply()),
+      controller.relayGet(testUserId('user-2'), handle, request({ 'x-tau-lfs-key': issued }), reply()),
     ).rejects.toMatchObject(refused);
     vi.unstubAllGlobals();
   });
@@ -452,19 +469,19 @@ describe('GitProxyController', () => {
 
     const controller = proxyController();
     await controller.proxyPost(
-      'user-1',
+      testUserId('user-1'),
       { url: 'https://github.com/tau/x.git/info/lfs/objects/batch' },
       request({ accept: lfsMediaType, 'content-type': lfsMediaType }, 'POST'),
       reply(),
     );
     await controller.proxyGet(
-      'user-1',
+      testUserId('user-1'),
       { url: 'https://github.com/tau/x.git/info/refs' },
       request({ accept: 'text/html' }),
       reply(),
     );
     await proxyController(false, verifyRelayRedis('https://lfs.example.com/verify')).relayPost(
-      'user-1',
+      testUserId('user-1'),
       relayHandle,
       request({ accept: lfsMediaType, 'x-tau-lfs-key': relayKey }, 'POST', Readable.from([Buffer.from('{}')])),
       reply(),
@@ -485,15 +502,20 @@ describe('GitProxyController', () => {
 
     const controller = proxyController();
     await controller.proxyPost(
-      'user-1',
+      testUserId('user-1'),
       { url: 'https://github.com/tau/x.git/info/lfs/objects/batch' },
       request({ accept: lfsMediaType, 'content-type': lfsMediaType }, 'POST'),
       reply(),
     );
-    await controller.proxyGet('user-1', { url: 'https://github.com/tau/x.git/info/refs' }, request({}), reply());
+    await controller.proxyGet(
+      testUserId('user-1'),
+      { url: 'https://github.com/tau/x.git/info/refs' },
+      request({}),
+      reply(),
+    );
     /* The relayed verify names itself too: GitHub refuses an anonymous agent (D45). */
     await proxyController(false, verifyRelayRedis('https://lfs.example.com/verify')).relayPost(
-      'user-1',
+      testUserId('user-1'),
       relayHandle,
       request({ accept: lfsMediaType, 'x-tau-lfs-key': relayKey }, 'POST', Readable.from([Buffer.from('{}')])),
       reply(),
@@ -514,7 +536,7 @@ describe('GitProxyController', () => {
     const batch = { operation: 'upload', objects: [{ oid: 'e3b0', size: 0 }] };
 
     await proxyController().proxyPost(
-      'user-1',
+      testUserId('user-1'),
       { url: 'https://github.com/tau/x.git/info/lfs/objects/batch' },
       { ...request({ accept: lfsMediaType, 'content-type': lfsMediaType }, 'POST'), body: batch } as FastifyRequest,
       reply(),
@@ -535,7 +557,7 @@ describe('GitProxyController', () => {
 
     const body = await text(
       await proxyController().proxyGet(
-        'user-1',
+        testUserId('user-1'),
         { url: 'https://github.com/tau/x.git/info/refs' },
         request({ 'x-tau-proxy-authorization': 'Bearer ghs_installation_token' }),
         answer,
@@ -562,7 +584,7 @@ describe('GitProxyController', () => {
 
     await expect(
       proxyController().proxyGet(
-        'user-1',
+        testUserId('user-1'),
         { url: 'https://github.com/tau/x.git/info/refs' },
         request(headers),
         reply(),
@@ -576,10 +598,20 @@ describe('GitProxyController', () => {
     const controller = proxyController();
 
     await expect(
-      controller.proxyGet('user-1', { url: 'https://github.com:8443/tau/x.git/info/refs' }, request({}), reply()),
+      controller.proxyGet(
+        testUserId('user-1'),
+        { url: 'https://github.com:8443/tau/x.git/info/refs' },
+        request({}),
+        reply(),
+      ),
     ).rejects.toMatchObject({ response: { code: 'GIT_PROXY_PORT_REFUSED' } });
     // `:443` is the default port and the URL parser drops it.
-    await controller.proxyGet('user-1', { url: 'https://github.com:443/tau/x.git/info/refs' }, request({}), reply());
+    await controller.proxyGet(
+      testUserId('user-1'),
+      { url: 'https://github.com:443/tau/x.git/info/refs' },
+      request({}),
+      reply(),
+    );
     expect(upstream).toHaveBeenCalledTimes(1);
   });
 
@@ -598,7 +630,12 @@ describe('GitProxyController', () => {
       );
       // oxlint-disable-next-line no-await-in-loop -- one failure at a time, by design
       await expect(
-        controller().proxyGet('user-1', { url: 'https://github.com/tau/x.git/info/refs' }, request({}), reply()),
+        controller().proxyGet(
+          testUserId('user-1'),
+          { url: 'https://github.com/tau/x.git/info/refs' },
+          request({}),
+          reply(),
+        ),
         failure.message,
       ).rejects.toMatchObject({ response: { code: 'GIT_PROXY_UPSTREAM_FAILED' } });
     }
@@ -612,7 +649,7 @@ describe('GitProxyController', () => {
       // oxlint-disable-next-line no-await-in-loop -- one failure at a time, by design
       await expect(
         controller().proxyPost(
-          'user-1',
+          testUserId('user-1'),
           { url: 'https://github.com/tau/x.git/info/lfs/objects/batch' },
           request({}, 'POST'),
           reply(),
@@ -631,7 +668,7 @@ describe('GitProxyController', () => {
     );
     await expect(
       controller().proxyPost(
-        'user-1',
+        testUserId('user-1'),
         { url: 'https://github.com/tau/x.git/git-receive-pack' },
         request({}, 'POST'),
         reply(),
@@ -652,25 +689,42 @@ describe('GitProxyController', () => {
       'https://[::ffff:192.168.0.1]/x.git/info/refs',
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- one refusal at a time, by design
-      await expect(controller.proxyGet('user-1', { url }, request({}), reply()), url).rejects.toMatchObject({
-        response: { code: 'GIT_PROXY_HOST_REFUSED' },
-      });
+      await expect(controller.proxyGet(testUserId('user-1'), { url }, request({}), reply()), url).rejects.toMatchObject(
+        {
+          response: { code: 'GIT_PROXY_HOST_REFUSED' },
+        },
+      );
     }
     // The resolver prints these with a dotted tail; its answers meet the same rule.
     for (const address of ['::ffff:10.0.0.1', '::127.0.0.1', '64:ff9b::192.168.1.1', '64:ff9b::a00:1']) {
       dns.lookup.mockResolvedValueOnce([{ address, family: 6 }]);
       // oxlint-disable-next-line no-await-in-loop -- one refusal at a time, by design
       await expect(
-        controller.proxyGet('user-1', { url: 'https://git.example.com/x.git/info/refs' }, request({}), reply()),
+        controller.proxyGet(
+          testUserId('user-1'),
+          { url: 'https://git.example.com/x.git/info/refs' },
+          request({}),
+          reply(),
+        ),
         address,
       ).rejects.toMatchObject({ response: { code: 'GIT_PROXY_HOST_REFUSED' } });
     }
     expect(upstream).not.toHaveBeenCalled();
 
     // A NAT64 route to a public host is ordinary on an IPv6-only network.
-    await controller.proxyGet('user-1', { url: 'https://[64:ff9b::808:808]/x.git/info/refs' }, request({}), reply());
+    await controller.proxyGet(
+      testUserId('user-1'),
+      { url: 'https://[64:ff9b::808:808]/x.git/info/refs' },
+      request({}),
+      reply(),
+    );
     dns.lookup.mockResolvedValueOnce([{ address: '64:ff9b::8.8.8.8', family: 6 }]);
-    await controller.proxyGet('user-1', { url: 'https://git.example.com/x.git/info/refs' }, request({}), reply());
+    await controller.proxyGet(
+      testUserId('user-1'),
+      { url: 'https://git.example.com/x.git/info/refs' },
+      request({}),
+      reply(),
+    );
     expect(upstream).toHaveBeenCalledTimes(2);
   });
 
@@ -691,13 +745,23 @@ describe('GitProxyController', () => {
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- one refusal at a time, by design
       await expect(
-        controller.proxyGet('user-1', { url: `https://[${address}]/x.git/info/refs` }, request({}), reply()),
+        controller.proxyGet(
+          testUserId('user-1'),
+          { url: `https://[${address}]/x.git/info/refs` },
+          request({}),
+          reply(),
+        ),
         address,
       ).rejects.toMatchObject({ response: { code: 'GIT_PROXY_HOST_REFUSED' } });
       dns.lookup.mockResolvedValueOnce([{ address, family: 6 }]);
       // oxlint-disable-next-line no-await-in-loop -- one refusal at a time, by design
       await expect(
-        controller.proxyGet('user-1', { url: 'https://git.example.com/x.git/info/refs' }, request({}), reply()),
+        controller.proxyGet(
+          testUserId('user-1'),
+          { url: 'https://git.example.com/x.git/info/refs' },
+          request({}),
+          reply(),
+        ),
         address,
       ).rejects.toMatchObject({ response: { code: 'GIT_PROXY_HOST_REFUSED' } });
     }
@@ -706,7 +770,12 @@ describe('GitProxyController', () => {
     // The same forms around a public IPv4 address stay reachable.
     for (const address of ['::ffff:0:808:808', '2002:808:808::1']) {
       // oxlint-disable-next-line no-await-in-loop -- sequential by design
-      await controller.proxyGet('user-1', { url: `https://[${address}]/x.git/info/refs` }, request({}), reply());
+      await controller.proxyGet(
+        testUserId('user-1'),
+        { url: `https://[${address}]/x.git/info/refs` },
+        request({}),
+        reply(),
+      );
     }
     expect(upstream).toHaveBeenCalledTimes(2);
   });
@@ -719,9 +788,9 @@ describe('GitProxyController', () => {
     const controller = proxyController(false, redis);
     const url = 'https://github.com/tau/x.git/info/refs';
 
-    await controller.proxyGet('user-1', { url }, request({}), reply());
+    await controller.proxyGet(testUserId('user-1'), { url }, request({}), reply());
     counted.mockResolvedValueOnce(601);
-    await expect(controller.proxyGet('user-1', { url }, request({}), reply())).rejects.toMatchObject({
+    await expect(controller.proxyGet(testUserId('user-1'), { url }, request({}), reply())).rejects.toMatchObject({
       response: { code: 'GIT_PROXY_RATE_LIMITED' },
     });
     expect(upstream).toHaveBeenCalledTimes(1);
@@ -740,7 +809,7 @@ describe('GitProxyController', () => {
     const controller = proxyController(false, redis);
 
     await expect(
-      controller.relayGet('user-1', relayHandle, request({ 'x-tau-lfs-key': 'A'.repeat(43) }), reply()),
+      controller.relayGet(testUserId('user-1'), relayHandle, request({ 'x-tau-lfs-key': 'A'.repeat(43) }), reply()),
     ).rejects.toMatchObject({ status: 429, response: { code: 'GIT_PROXY_RATE_LIMITED' } });
     expect(get).not.toHaveBeenCalled();
     expect(counted.mock.calls[0]?.[2]).toMatch(/^git:lfs-relay:rl:user-1:/u);
@@ -762,7 +831,7 @@ describe('GitProxyController', () => {
       dns.lookup.mockResolvedValueOnce([{ address: '127.0.0.1', family: 4 }]);
       const controller = proxyController(true, undefined, 'pinned');
       const answer = await controller.proxyGet(
-        'user-1',
+        testUserId('user-1'),
         { url: `http://localhost:${String(port)}/tau/x.git/info/refs?service=git-upload-pack` },
         request({}),
         reply(),
@@ -788,7 +857,7 @@ describe('GitProxyController', () => {
       const controller = proxyController(true, verifyRelayRedis(`http://127.0.0.1:${String(port)}/verify`), 'pinned');
       await expect(
         controller.relayPost(
-          'user-1',
+          testUserId('user-1'),
           relayHandle,
           request(
             { accept: lfsMediaType, 'x-tau-lfs-key': relayKey },
@@ -822,7 +891,7 @@ describe('GitProxyController', () => {
         'pinned',
       );
       await controller.relayPut(
-        'user-1',
+        testUserId('user-1'),
         relayHandle,
         request({ 'x-tau-lfs-key': relayKey }, 'PUT', Readable.from([Buffer.from('abc')])),
         reply(),

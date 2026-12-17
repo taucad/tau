@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { userIdSchema } from '@taucad/types/user-id';
 import { maxCreditAtoms } from '#credit-atoms.js';
+import { billingSubjectIdSchema, creditOperationIdSchema, creditTransactionIdSchema } from '#billing-ids.js';
 
 const maxAtomDigits = maxCreditAtoms.toString().length;
 const minCreditAtoms = -9_223_372_036_854_775_808n;
@@ -124,8 +126,8 @@ export const wireUsageActivitySchema = z
 const identityEnvelope = {
   schemaVersion: z.literal(1),
   environment: financialEnvironmentSchema,
-  ownerId: financialIdentitySchema,
-  subjectId: financialIdentitySchema,
+  ownerId: userIdSchema,
+  subjectId: billingSubjectIdSchema,
 };
 const historicalModelSchema = z
   .object({
@@ -142,7 +144,7 @@ export const wireCreditBalanceSchema = z
   .object({
     schemaVersion: z.literal(1),
     environment: financialEnvironmentSchema,
-    subjectId: financialIdentitySchema,
+    subjectId: billingSubjectIdSchema,
     revision: unsignedIntegerStringSchema,
     asOf: timestampSchema,
     promoGrantCreditAtoms: unsignedIntegerStringSchema,
@@ -299,8 +301,8 @@ export type WireTokenSummary = z.infer<typeof wireTokenSummarySchema>;
 
 const receiptCore = {
   ...identityEnvelope,
-  operationId: financialIdentitySchema,
-  baseTransactionId: financialIdentitySchema,
+  operationId: creditOperationIdSchema,
+  baseTransactionId: creditTransactionIdSchema,
   terminalRevision: positiveAtomIntegerStringSchema,
   policyVersion: financialIdentitySchema,
   activationId: financialIdentitySchema,
@@ -362,10 +364,10 @@ export const wireCorrectionReceiptSchema = z
   .object({
     ...identityEnvelope,
     kind: z.literal('correction'),
-    transactionId: financialIdentitySchema,
+    transactionId: creditTransactionIdSchema,
     revision: positiveAtomIntegerStringSchema,
-    operationId: financialIdentitySchema,
-    baseTransactionId: financialIdentitySchema,
+    operationId: creditOperationIdSchema,
+    baseTransactionId: creditTransactionIdSchema,
     model: historicalModelSchema,
     activity: wireUsageActivitySchema,
     usageOccurredAt: timestampSchema.nullable(),
@@ -528,7 +530,7 @@ const operationEnvelope = {
   ...identityEnvelope,
   snapshotRevision: unsignedIntegerStringSchema,
   asOf: timestampSchema,
-  operationId: financialIdentitySchema,
+  operationId: creditOperationIdSchema,
 };
 const correctionPageSchema = page(wireCorrectionReceiptSchema);
 const terminalOperationReceiptSchema = z
@@ -611,7 +613,7 @@ const journalTotalSchema = z
   .superRefine(validateTotals);
 const historyItemSchema = z
   .object({
-    transactionId: financialIdentitySchema,
+    transactionId: creditTransactionIdSchema,
     revision: positiveAtomIntegerStringSchema,
     kind: journalKindSchema,
     accountDeltaCreditAtoms: signedIntegerStringSchema,
@@ -697,7 +699,7 @@ export type WireBalanceExplanation = z.infer<typeof wireBalanceExplanationSchema
 export const wireModelEstimatesSchema = z
   .object({
     environment: financialEnvironmentSchema,
-    ownerId: financialIdentitySchema,
+    ownerId: userIdSchema,
     routes: z
       .array(
         z

@@ -29,6 +29,7 @@ import type { RepositoryLease } from '#store/lease.js';
 import { repositoryLocator } from '#store/locator.js';
 import type { ManifestBytes, RepositoryLocator, RepositoryStore, StoredObject } from '#store/port.js';
 import type { ProjectRepositoryId } from '#project-repository-id.js';
+import type { UserId } from '@taucad/types/user-id';
 
 /** One repository's prefix, the way the S3 adapter composes it (D24). */
 const prefixOf = (locator: RepositoryLocator): string => `${locator.ownerId}/${locator.projectId}`;
@@ -133,7 +134,7 @@ const pushEnvironment: Record<string, string> = {
  */
 export const seedLease = async (args: {
   store: RepositoryStore;
-  ownerId: string;
+  ownerId: UserId;
   projectId: ProjectRepositoryId;
   /** A non-bare repository with the branch and tags to publish. */
   source: string;

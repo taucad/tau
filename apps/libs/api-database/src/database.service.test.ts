@@ -101,10 +101,15 @@ describe('DatabaseService', () => {
 
       expect(mockExecute).toHaveBeenCalledTimes(1);
       expect(mockAssertCompatibility).toHaveBeenCalledTimes(1);
-      expect(logger.info).toHaveBeenCalledWith({ session }, 'Database connectivity probe succeeded');
+      expect(logger.info).toHaveBeenCalledWith({ session, tls: true }, 'Database connectivity probe succeeded');
       expect(logger.warn).not.toHaveBeenCalled();
       expect(logger.info).toHaveBeenCalledWith('Database schema is compatible with this build');
       expect(logger.info).toHaveBeenCalledWith('Database service initialized');
+    });
+
+    it('should require verified TLS for a database off this machine', () => {
+      const options = mockPostgres.mock.calls[0]![1];
+      expect(options['ssl']).toMatchObject({ rejectUnauthorized: true, minVersion: 'TLSv1.2' });
     });
 
     it('should bound the pool and assume the de-privileged runtime role on every connection', () => {
@@ -221,27 +226,18 @@ describe('DatabaseService', () => {
       expect(schemaPayload['hint']).toContain('Insufficient privilege');
     });
 
-    it('should still log a probe failure (with undefined host/port) when DATABASE_URL is malformed', async () => {
-      configuration['DATABASE_URL'] = 'not-a-valid-url';
-      // Re-create the service with the malformed URL.
-      await module.close();
-      module = await Test.createTestingModule({
+    it('should refuse to build its pools from a DATABASE_URL that does not parse, without echoing it', async () => {
+      configuration['DATABASE_URL'] = 'not-a-valid-url-secret';
+      const compiling = Test.createTestingModule({
         providers: [
           DatabaseService,
           { provide: ConfigService, useValue: mockConfigService },
           { provide: getLoggerToken(DatabaseService.name), useValue: logger },
         ],
       }).compile();
-      service = module.get<DatabaseService>(DatabaseService);
 
-      const probeError = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
-      mockExecute.mockRejectedValueOnce(probeError);
-
-      await expect(service.onModuleInit()).rejects.toThrow('Database connectivity probe failed');
-
-      const malformedCall = vi.mocked(logger.error).mock.calls[0]!;
-      const malformedPayload = malformedCall[0] as Record<string, unknown>;
-      expect(malformedPayload).toMatchObject({ err: probeError, host: undefined, port: undefined });
+      await expect(compiling).rejects.toThrow('The database URL does not parse');
+      await expect(compiling).rejects.not.toThrow('secret');
     });
   });
 

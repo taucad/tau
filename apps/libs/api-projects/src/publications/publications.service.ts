@@ -52,7 +52,7 @@ import type { MaterializedPublication, MaterializerDependencies } from '#publica
 import type { ResolvedViewerIdentity } from '#publications/viewer-identity.types.js';
 import { PublicationRateLimiterService, RedisService } from '@taucad/api-redis';
 import { decodeManifest } from '@taucad/api-git-core/store/manifest';
-import { repositoryLocator } from '@taucad/api-git-core/store/locator';
+import { repositoryLocator, storableOwnerId } from '@taucad/api-git-core/store/locator';
 import type { RepositoryStore } from '@taucad/api-git-core/store/port';
 import { repositoryStoreKey } from '@taucad/api-git-core/git.constants';
 import { resolveLfsObjectLocation } from '@taucad/api-git-core/lfs-keys';
@@ -72,6 +72,7 @@ import { MetricsService } from '@taucad/api-observability/metrics';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import type { ProjectShareAccessId, ProjectShareId, PublicationId } from '@taucad/project-core/publication-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
+import type { UserId } from '@taucad/types/user-id';
 
 /** The shared placeholder card image every publication starts with. */
 const defaultOgImageKey = 'defaults/og.png';
@@ -214,6 +215,8 @@ export class PublicationsService {
       resolveLfsObject: async (object) => {
         const held = await resolveLfsObjectLocation(this.storage, {
           ...object,
+          /* A publication's owner, as its row holds it: checked here as the locator always checked it. */
+          ownerId: storableOwnerId(object.ownerId),
           projectId: repositoryIdOfProject(object.projectId),
         });
         return held?.location;
@@ -266,7 +269,7 @@ export class PublicationsService {
    * @param args - The owner and the pointer they are publishing.
    * @returns The version's id, the link and its setting.
    */
-  public async publishFromRevision(args: { ownerId: string; request: PublishRequest }): Promise<PublishResponse> {
+  public async publishFromRevision(args: { ownerId: UserId; request: PublishRequest }): Promise<PublishResponse> {
     const { ownerId, request } = args;
     await assertProjectActive(this.databaseService.database, request.projectId, ownerId);
 
@@ -997,7 +1000,10 @@ export class PublicationsService {
 
     try {
       const read = await this.repositoryStore.readManifest(
-        repositoryLocator({ ownerId: publication.ownerId, projectId: repositoryIdOfProject(publication.projectId) }),
+        repositoryLocator({
+          ownerId: storableOwnerId(publication.ownerId),
+          projectId: repositoryIdOfProject(publication.projectId),
+        }),
       );
       if (read === undefined) {
         return false;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { planTenantPurge } from '#maintenance/purge.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /** A driver listing `keys` (each 10 bytes) under whatever prefix it is asked for. */
 const listing = (keys: readonly string[]): ObjectStorageService =>
@@ -22,7 +23,7 @@ describe('planTenantPurge and key segments that are not project repository ids',
         'user_alice/lfs/proj_one/objects/aa',
         'user_alice/lfs/not.an.id/objects/bb',
       ]),
-      'user_alice',
+      testUserId('user_alice'),
     );
 
     expect(plan).toStrictEqual({

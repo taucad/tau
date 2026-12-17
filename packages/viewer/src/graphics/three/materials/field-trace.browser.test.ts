@@ -129,7 +129,7 @@ ${source.entry}
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let r = rays[id.x];
   results[id.x] = tau_trace(
-    r[0u].xyz, r[1u].xyz, 1.0e6, vec3f(${bounds.min.join(', ')}), vec3f(${bounds.max.join(', ')}),
+    r[0u].xyz, r[1u].xyz, 1.0e6, 0.0, vec3f(${bounds.min.join(', ')}), vec3f(${bounds.max.join(', ')}),
     vec4f(${String(hitEpsilon)}, 1.0, ${String(hitEpsilon)}, 0.0), vec4f(0.0), ${String(maxSteps)}u, r[2u].xy,
     mat4x4f(vec4f(1.0, 0.0, 0.0, 0.0), vec4f(0.0, 1.0, 0.0, 0.0), vec4f(0.0, 0.0, 1.0, 0.0), vec4f(0.0, 0.0, 0.0, 1.0)),
     r[2u].zw, ${sections}

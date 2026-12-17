@@ -8,18 +8,20 @@ import {
   prepareReloadConsent,
 } from '#lib/billing-lifecycle-client.js';
 import type { PaymentActionBinding } from '#lib/billing-payment-client.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { testBillingSubjectId } from '@taucad/billing/testing/billing-ids.fixture';
 
 const binding = {
   apiBaseUrl: 'https://api.tau.new',
   environment: 'development',
-  ownerId: 'user-a',
-  subjectId: 'account-a',
+  ownerId: testUserId('user-a'),
+  subjectId: testBillingSubjectId('account-a'),
 } satisfies PaymentActionBinding;
 const closure = {
   version: 'account-closure-v1',
   environment: 'development',
-  ownerId: 'user-a',
-  subjectId: 'account-a',
+  ownerId: testUserId('user-a'),
+  subjectId: testBillingSubjectId('account-a'),
   closureId: 'closure-a',
   state: 'ready_for_auth_deletion',
   attention: null,
@@ -56,8 +58,8 @@ describe('billing lifecycle client', () => {
       version: 'payment-action-v1',
       actionId: 'action-a',
       environment: 'development',
-      ownerId: 'user-a',
-      subjectId: 'account-a',
+      ownerId: testUserId('user-a'),
+      subjectId: testBillingSubjectId('account-a'),
       purpose: 'manual_topup',
       state: 'redirect_required',
       frozen: {
@@ -102,7 +104,7 @@ describe('billing lifecycle client', () => {
   it('rejects a foreign owner and a stale response', async () => {
     const fetch = vi
       .fn()
-      .mockResolvedValue(new Response(JSON.stringify({ ...closure, ownerId: 'user-b' }), { status: 200 }));
+      .mockResolvedValue(new Response(JSON.stringify({ ...closure, ownerId: testUserId('user-b') }), { status: 200 }));
     vi.stubGlobal('fetch', fetch);
     await expect(prepareAccountClosure(binding, 'request-a')).rejects.toThrow('identity changed');
     const token = { generation: 1, signal: new AbortController().signal, isCurrent: () => false };

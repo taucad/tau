@@ -83,7 +83,7 @@ export const Caller = createParamDecorator((_data: unknown, context: ExecutionCo
  * @example With property extraction
  * ```typescript
  * \@Get('me/id')
- * getUserId(@User('id') userId: string) {
+ * getUserId(@User('id') userId: UserId) {
  *   return userId;
  * }
  * ```

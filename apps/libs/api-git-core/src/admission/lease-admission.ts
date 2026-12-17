@@ -1,3 +1,4 @@
+import type { UserId } from '@taucad/types/user-id';
 /**
  * Lease admission by real bytes, with owner fairness that does not depend on a
  * slot count (Hosted Remote Storage DA3; blueprint OD2, replacing D33's flat
@@ -139,7 +140,7 @@ export class LeaseAdmission {
    * @param ownerId - The repository owner.
    * @returns Leases that owner holds here now.
    */
-  public ownerLeases(ownerId: string): number {
+  public ownerLeases(ownerId: UserId): number {
     return this.#owners.get(ownerId)?.leases ?? 0;
   }
 
@@ -150,7 +151,7 @@ export class LeaseAdmission {
    * @returns The ticket, or the refusal that stood when the wait ran out.
    */
   public async admit(request: {
-    readonly ownerId: string;
+    readonly ownerId: UserId;
     readonly reservationBytes: number;
     readonly waitMilliseconds?: number;
   }): Promise<AdmissionResult> {

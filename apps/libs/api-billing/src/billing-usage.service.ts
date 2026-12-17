@@ -30,6 +30,8 @@ import type { BillingEnvironment } from '@taucad/api-database/schema/billing.typ
 import { MetricsService } from '@taucad/api-observability/metrics';
 import { DatabaseService } from '@taucad/api-database';
 import type { DatabaseType } from '@taucad/api-database';
+import { userIdSchema } from '@taucad/types/user-id';
+import type { UserId } from '@taucad/types/user-id';
 
 type Tx = Parameters<Parameters<DatabaseType['transaction']>[0]>[0];
 type QueryDatabase = Pick<DatabaseType, 'transaction'>;
@@ -80,7 +82,7 @@ type CursorPayload = {
   version: 1;
   collection: Collection | 'corrections' | 'balance_history';
   environment: string;
-  ownerId: string;
+  ownerId: UserId;
   subjectId: string;
   bindingId: string;
   snapshotRevision: string;
@@ -174,6 +176,41 @@ type EventRow = {
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/u;
 const cursorPattern = /^v1_[A-Za-z0-9_-]{39,2045}$/u;
+
+/** The balance buckets a balance-history cursor carries, every one of them. */
+const cursorBalanceBuckets = [
+  'debt_atoms',
+  'pending_issuance_atoms',
+  'plan_atoms',
+  'plan_held_atoms',
+  'promo_atoms',
+  'promo_held_atoms',
+  'purchased_atoms',
+  'purchased_held_atoms',
+].join(',');
+
+/**
+ * The balance an opened cursor carries, parsed bucket by bucket.
+ *
+ * @param balance - The sealed payload's `balance`, as decrypted.
+ * @returns The balance, or `undefined` for a cursor that carries none.
+ * @throws When it is not exactly the balance buckets, each an unsigned integer string.
+ */
+const cursorBalanceOf = (balance: unknown): Record<string, string> | undefined => {
+  if (balance === undefined || balance === null || balance === false || balance === 0 || balance === '') {
+    return undefined;
+  }
+  const entries = typeof balance === 'object' ? Object.entries(balance) : [];
+  if (
+    entries
+      .map(([name]) => name)
+      .sort()
+      .join(',') !== cursorBalanceBuckets
+  ) {
+    throw new Error('shape');
+  }
+  return Object.fromEntries(entries.map(([name, value]) => [name, unsignedIntegerStringSchema.parse(value)]));
+};
 const cursorSalt = 'tau-billing-usage-cursor';
 /** Milliseconds. */
 const statementTimeout = 5000;
@@ -345,7 +382,7 @@ const tokenSummary = (row: EventRow): Record<string, unknown> => {
   };
 };
 
-const eventWire = (row: EventRow, identity: { environment: string; ownerId: string; subjectId: string }): unknown => {
+const eventWire = (row: EventRow, identity: { environment: string; ownerId: UserId; subjectId: string }): unknown => {
   const common = {
     schemaVersion: 1,
     ...identity,
@@ -406,7 +443,7 @@ export class BillingUsageService {
   ) {}
 
   /** Reads an immutable, account-revision-scoped usage snapshot. */
-  public async getUsage(input: { authUserId: string; rawQuery: unknown }): Promise<WireUsageSnapshot> {
+  public async getUsage(input: { authUserId: UserId; rawQuery: unknown }): Promise<WireUsageSnapshot> {
     const environment = this.configuredEnvironment();
     const request = this.parseUsageQuery(
       this.parseRawObject(input.rawQuery, [
@@ -560,7 +597,7 @@ export class BillingUsageService {
   }
 
   /** Returns PostgreSQL's plan for the production terminal-operation keyset scan to the isolated foundation test. */
-  public async explainUsageRowsForTest(input: { authUserId: string; rawQuery: unknown }): Promise<string[]> {
+  public async explainUsageRowsForTest(input: { authUserId: UserId; rawQuery: unknown }): Promise<string[]> {
     const environment = this.configuredEnvironment();
     const request = this.parseUsageQuery(
       this.parseRawObject(input.rawQuery, [
@@ -620,7 +657,7 @@ export class BillingUsageService {
   }
 
   /** Reads the all-category balance and bounded journal explanation. */
-  public async getBalance(input: { authUserId: string; rawQuery: unknown }): Promise<WireBalanceExplanation> {
+  public async getBalance(input: { authUserId: UserId; rawQuery: unknown }): Promise<WireBalanceExplanation> {
     const environment = this.configuredEnvironment();
     const raw = this.parseRawObject(input.rawQuery, ['minRevision', 'historyCursor', 'pageSize']);
     const minRevision = raw.minRevision === undefined ? undefined : parseUnsignedInput(raw.minRevision, 'minRevision');
@@ -781,7 +818,7 @@ export class BillingUsageService {
 
   /** Recovers the ordinary receipt identity when a caller lost the admission header. */
   public async getAttemptReceipt(input: {
-    authUserId: string;
+    authUserId: UserId;
     surface: string;
     attemptKey: string;
     rawQuery: unknown;
@@ -825,7 +862,7 @@ export class BillingUsageService {
 
   /** Reads one owner-scoped operation and a bounded correction page. */
   public async getOperationReceipt(input: {
-    authUserId: string;
+    authUserId: UserId;
     operationId: string;
     rawQuery: unknown;
   }): Promise<WireOperationReceipt> {
@@ -842,7 +879,7 @@ export class BillingUsageService {
    * database time ever shows.
    */
   public async getOperationReceipts(input: {
-    authUserId: string;
+    authUserId: UserId;
     rawQuery: unknown;
   }): Promise<WireOperationReceiptBatch> {
     const raw = this.parseRawObject(input.rawQuery, ['operationIds']);
@@ -864,7 +901,7 @@ export class BillingUsageService {
    * (`settlesBy`, set only when the receipt is `pending`).
    */
   private async readOperationReceipt(input: {
-    authUserId: string;
+    authUserId: UserId;
     operationId: string;
     rawQuery: unknown;
   }): Promise<{ readonly receipt: WireOperationReceipt; readonly settlesBy: string | undefined }> {
@@ -1160,7 +1197,7 @@ export class BillingUsageService {
   private async resolveAuthority(
     transaction: Tx,
     environment: string,
-    authUserId: string,
+    authUserId: UserId,
   ): Promise<AuthorityRow | undefined> {
     const [authority] = await rows<AuthorityRow>(
       transaction,
@@ -1342,7 +1379,7 @@ export class BillingUsageService {
       position?: string[];
       cursorContext: Omit<CursorPayload, 'version' | 'collection' | 'position'>;
       secret: string;
-      identity: { environment: string; ownerId: string; subjectId: string };
+      identity: { environment: string; ownerId: UserId; subjectId: string };
     },
   ): Promise<unknown> {
     if (args.name === 'rows') {
@@ -1535,50 +1572,54 @@ export class BillingUsageService {
       const key = Buffer.from(hkdfSync('sha256', secret, cursorSalt, 'cursor-encryption-v1', 32));
       const decipher = createDecipheriv('aes-256-gcm', key, nonce);
       decipher.setAuthTag(tag);
-      const payload = JSON.parse(
+      const parsed: unknown = JSON.parse(
         Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8'),
-      ) as Partial<CursorPayload>;
+      );
+      if (typeof parsed !== 'object' || parsed === null) {
+        throw new Error('shape');
+      }
+      const payload: Readonly<Record<string, unknown>> = { ...parsed };
+      const { position, asOf, filterHash, balance } = payload;
       if (
-        payload.version !== 1 ||
-        payload.collection !== collection ||
-        !Array.isArray(payload.position) ||
-        payload.position.length > 3
+        payload['version'] !== 1 ||
+        payload['collection'] !== collection ||
+        !Array.isArray(position) ||
+        position.length > 3
       ) {
         throw new Error('shape');
       }
-      financialEnvironmentSchema.parse(payload.environment);
-      financialIdentitySchema.parse(payload.ownerId);
-      financialIdentitySchema.parse(payload.subjectId);
-      financialIdentitySchema.parse(payload.bindingId);
-      unsignedIntegerStringSchema.parse(payload.snapshotRevision);
+      /* Each field is parsed where the sealed cursor is opened, and the payload is built from what parsed. */
+      const environment = financialEnvironmentSchema.parse(payload['environment']);
+      const ownerId = userIdSchema.parse(payload['ownerId']);
+      const subjectId = financialIdentitySchema.parse(payload['subjectId']);
+      const bindingId = financialIdentitySchema.parse(payload['bindingId']);
+      const snapshotRevision = unsignedIntegerStringSchema.parse(payload['snapshotRevision']);
+      const positionParts = position.flatMap((part: unknown) =>
+        typeof part === 'string' && part.length <= 128 ? [part] : [],
+      );
       if (
-        typeof payload.asOf !== 'string' ||
-        !Number.isFinite(Date.parse(payload.asOf)) ||
-        typeof payload.filterHash !== 'string' ||
-        !/^[A-Za-z0-9_-]{43}$/u.test(payload.filterHash) ||
-        payload.position.some((part) => typeof part !== 'string' || part.length > 128)
+        typeof asOf !== 'string' ||
+        !Number.isFinite(Date.parse(asOf)) ||
+        typeof filterHash !== 'string' ||
+        !/^[A-Za-z0-9_-]{43}$/u.test(filterHash) ||
+        positionParts.length !== position.length
       ) {
         throw new Error('shape');
       }
-      if (payload.balance) {
-        const expected = [
-          'debt_atoms',
-          'pending_issuance_atoms',
-          'plan_atoms',
-          'plan_held_atoms',
-          'promo_atoms',
-          'promo_held_atoms',
-          'purchased_atoms',
-          'purchased_held_atoms',
-        ];
-        if (Object.keys(payload.balance).sort().join(',') !== expected.join(',')) {
-          throw new Error('shape');
-        }
-        for (const value of Object.values(payload.balance)) {
-          unsignedIntegerStringSchema.parse(value);
-        }
-      }
-      return payload as CursorPayload;
+      const opened: CursorPayload = {
+        version: 1,
+        collection,
+        environment,
+        ownerId,
+        subjectId,
+        bindingId,
+        snapshotRevision,
+        asOf,
+        filterHash,
+        position: positionParts,
+      };
+      const openedBalance = cursorBalanceOf(balance);
+      return openedBalance === undefined ? opened : { ...opened, balance: openedBalance };
     } catch {
       throw new BadRequestException('Invalid billing cursor');
     }
@@ -1587,7 +1628,7 @@ export class BillingUsageService {
   private verifyCursor(
     cursor: CursorPayload,
     authority: AuthorityRow,
-    ownerId: string,
+    ownerId: UserId,
     environment: string,
     request: { filterHash: string; minRevision?: string },
   ): void {
@@ -1603,13 +1644,13 @@ export class BillingUsageService {
     }
   }
 
-  private unfundedSubject(environment: string, ownerId: string): string {
+  private unfundedSubject(environment: string, ownerId: UserId): string {
     return `unfunded:${createHash('sha256').update(`tau-billing-unfunded-v1\0${environment}\0${ownerId}`).digest('hex')}`;
   }
 
   private unfundedSnapshot(
     environment: string,
-    ownerId: string,
+    ownerId: UserId,
     request: ReturnType<BillingUsageService['parseUsageQuery']>,
     asOf: string,
   ): WireUsageSnapshot {
@@ -1640,7 +1681,7 @@ export class BillingUsageService {
 
   private unavailableSnapshot(
     environment: string,
-    ownerId: string,
+    ownerId: UserId,
     query: CanonicalQuery,
     reason: 'authority_unavailable' | 'revision_unavailable',
     authority?: AuthorityRow,
@@ -1727,7 +1768,7 @@ export class BillingUsageService {
     };
   }
 
-  private unfundedBalance(environment: string, ownerId: string, asOf: string): Record<string, unknown> {
+  private unfundedBalance(environment: string, ownerId: UserId, asOf: string): Record<string, unknown> {
     const authority: AuthorityRow = {
       binding_id: '',
       account_id: this.unfundedSubject(environment, ownerId),
@@ -1760,7 +1801,7 @@ export class BillingUsageService {
 
   private unavailableBalance(
     environment: string,
-    ownerId: string,
+    ownerId: UserId,
     asOf: string,
     reason: 'authority_unavailable' | 'revision_unavailable',
     authority?: AuthorityRow,
@@ -1781,7 +1822,7 @@ export class BillingUsageService {
 
   private unavailableReceipt(
     environment: string,
-    ownerId: string,
+    ownerId: UserId,
     operationId: string,
     asOf: string,
     reason: 'authority_unavailable' | 'revision_unavailable' | 'not_found',

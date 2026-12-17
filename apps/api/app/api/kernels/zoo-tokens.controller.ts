@@ -3,6 +3,7 @@ import { Controller, Header, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { UseAuth, User } from '@taucad/api-auth';
 import { ZooTokenService } from '#api/kernels/zoo-token.service.js';
 import type { ZooToken } from '#api/kernels/zoo-token.service.js';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * Mint the Zoo-scoped token a trusted host hands its kernel process (see {@link ZooTokenService}).
@@ -25,7 +26,7 @@ export class ZooTokensController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @Header('cache-control', 'no-store')
-  public mint(@User('id') userId: string): ZooToken {
+  public mint(@User('id') userId: UserId): ZooToken {
     return this.tokens.mint(userId);
   }
 }

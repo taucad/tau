@@ -10,6 +10,7 @@ import {
 } from '#maintenance/lfs-integrity.js';
 import type { LfsIntegrityRow } from '#maintenance/lfs-integrity.js';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * The existing-object inventory: what the store reports for each tenant-key
@@ -21,7 +22,7 @@ const oidOf = (content: string): string => createHash('sha256').update(content).
 const base64Of = (hex: string): string => Buffer.from(hex, 'hex').toString('base64');
 
 const row = (content: string, size = 3, finalized = true): LfsIntegrityRow => ({
-  ownerId: 'owner-a',
+  ownerId: testUserId('owner-a'),
   projectId: testRepositoryId('project-a'),
   oid: oidOf(content),
   size,

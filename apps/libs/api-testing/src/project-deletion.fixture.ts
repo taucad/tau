@@ -7,6 +7,8 @@ import * as schema from '@taucad/api-database/schema';
 import { createScratchDatabase } from '@taucad/api-database/testing/scratch-database';
 import { generateProjectId } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 /** Refuse the shared developer database even when the integration config loads it. */
 export const assertDeletionDatabase = (connection: string | undefined): string => {
@@ -39,19 +41,19 @@ export const createDeletionDatabase = async (): Promise<{ client: postgres.Sql; 
 export const seedDeletionProject = async (
   database: Database,
 ): Promise<{
-  ownerId: string;
-  readerId: string;
-  writerId: string;
-  strangerId: string;
+  ownerId: UserId;
+  readerId: UserId;
+  writerId: UserId;
+  strangerId: UserId;
   projectId: ProjectId;
   /** A second project row whose id extends this one's, so a prefix match would reach it. */
   neighborId: string;
 }> => {
   const suffix = randomUUID();
-  const ownerId = `owner_${suffix}`;
-  const readerId = `reader_${suffix}`;
-  const writerId = `writer_${suffix}`;
-  const strangerId = `stranger_${suffix}`;
+  const ownerId = testUserId(`owner_${suffix}`);
+  const readerId = testUserId(`reader_${suffix}`);
+  const writerId = testUserId(`writer_${suffix}`);
+  const strangerId = testUserId(`stranger_${suffix}`);
   const projectId = generateProjectId();
   const neighborId = `${projectId}-neighbor`;
   await database.insert(schema.user).values(

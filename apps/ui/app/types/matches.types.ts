@@ -64,7 +64,11 @@ export type Handle = {
    * checks are indeterminate so the CDN-cached HTML stays viewer-neutral.
    */
   enablePageWrapper?: boolean | ((context: PageChromeContext) => boolean);
-  /** Render the generic page header. Defaults to true. */
+  /**
+   * Render the generic page header. Defaults to true. In the desktop app the shell then owns the top row and makes all
+   * of it the window's drag band; a route that sets `false` draws its own bar and must declare that bar's drag region
+   * (`[app-region:drag]`, with `no-drag` on its controls), since the shell's band covers only the titlebar controls.
+   */
   enablePageHeader?: boolean;
   /**
    * Who scrolls the page. `document` (the default): the page grows and the shell scrolls it, wrapped or wrapperless.

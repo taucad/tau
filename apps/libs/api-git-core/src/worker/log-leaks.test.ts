@@ -7,6 +7,7 @@ import { signReceipt } from '#forwarding/contract/receipt.js';
 import { JsonLineLogger } from '#worker/json-logger.js';
 import { findLogLeaks } from '#worker/log-leaks.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * DC1 (W9 review FR20): no log line from the forwarder, the worker or the LFS
@@ -19,7 +20,7 @@ const grant = mintGrant(
   {
     method: 'POST',
     path: storagePath(testRepositoryId('proj-dc1-log'), 'git-receive-pack'),
-    owner: 'user-dc1-log',
+    owner: testUserId('user-dc1-log'),
     project: testRepositoryId('proj-dc1-log'),
     callerId: 'user-dc1-log',
     committedBy: 'user-dc1-log',
@@ -35,7 +36,7 @@ const receipt = signReceipt(
   {
     rid: 'a'.repeat(32),
     kind: 'commit',
-    owner: 'user-dc1-log',
+    owner: testUserId('user-dc1-log'),
     project: testRepositoryId('proj-dc1-log'),
     generation: 1,
     incarnation: 'b'.repeat(32),

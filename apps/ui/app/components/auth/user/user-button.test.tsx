@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const session = vi.hoisted(() => ({ data: undefined as unknown, isPending: true }));
 
@@ -37,7 +38,7 @@ describe('UserButton', () => {
   /* W9 D1 (R1): offline, a failed or paused check is not a sign-out. */
   it('shows the last-known person on an offline launch, quietly unverified, and never offers "Sign in"', async () => {
     writeIdentityRecord({
-      id: 'user-1',
+      id: testUserId('user-1'),
       name: 'Ada Lovelace',
       email: 'ada@example.test',
     });
@@ -65,7 +66,7 @@ describe('UserButton', () => {
       status: vi.fn(async () => ({})),
       onAuthChanged: () => () => undefined,
     };
-    writeIdentityRecord({ id: 'user-1', name: 'Ada Lovelace', email: 'ada@example.test' });
+    writeIdentityRecord({ id: testUserId('user-1'), name: 'Ada Lovelace', email: 'ada@example.test' });
     render(<UserButton size='default' />);
 
     await userEvent.click(screen.getByRole('button', { name: /Ada Lovelace/u }));
@@ -77,7 +78,7 @@ describe('UserButton', () => {
   });
 
   it('never offers "Use a different account" on the web', async () => {
-    writeIdentityRecord({ id: 'user-1', name: 'Ada Lovelace', email: 'ada@example.test' });
+    writeIdentityRecord({ id: testUserId('user-1'), name: 'Ada Lovelace', email: 'ada@example.test' });
     render(<UserButton size='default' />);
 
     await userEvent.click(screen.getByRole('button', { name: /Ada Lovelace/u }));

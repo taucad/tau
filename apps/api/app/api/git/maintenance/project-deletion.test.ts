@@ -30,6 +30,7 @@ import { releaseDeletedProjectPublicationReferences as releasePublicationReferen
 import { restoreRepository } from '@taucad/api-git-mirror/maintenance/restore';
 import { createDeletionDatabase } from '@taucad/api-testing';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const planWrites = vi.hoisted(() => ({ calls: 0, lines: 0, maxLines: 0, maxBytes: 0 }));
 vi.mock('node:fs/promises', async (original) => {
@@ -80,7 +81,7 @@ describe.skipIf(!process.env['CPD_ACCEPTANCE_POSTGRES_CONTAINER'])('project purg
 
   const seed = async () => {
     const suffix = randomUUID();
-    const ownerId = `storage-owner-${suffix}`;
+    const ownerId = testUserId(`storage-owner-${suffix}`);
     const projectId = `storage-project-${suffix}`;
     await database
       .insert(schema.user)

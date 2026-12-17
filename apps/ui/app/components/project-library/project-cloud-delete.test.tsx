@@ -9,6 +9,7 @@ import { CloudProjectCard, OpenCloudProjectButton } from '#routes/projects_/clou
 import type { CloudProject } from '#hooks/use-cloud-projects.js';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const cloudOnlyProject = projectIdSchema.parse('proj_cloudonly000000000000');
 
@@ -42,7 +43,7 @@ const renderMenu = (project: CloudProject = cloud, isCloudOnly = true) => {
 };
 beforeEach(() => {
   localStorage.clear();
-  setRevisionSessionUser({ id: 'owner', name: 'Owner' });
+  setRevisionSessionUser({ id: testUserId('owner'), name: 'Owner' });
 });
 afterEach(() => {
   cleanup();
@@ -130,7 +131,7 @@ describe('cloud deletion menu', () => {
     expect(request).not.toHaveBeenCalled();
 
     act(() => {
-      setRevisionSessionUser({ id: 'owner', name: 'Owner' });
+      setRevisionSessionUser({ id: testUserId('owner'), name: 'Owner' });
     });
     expect(confirm).toBeEnabled();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
@@ -159,7 +160,7 @@ describe('cloud deletion menu', () => {
       const confirm = await screen.findByRole('button', { name: 'Delete cloud copy' });
       if (!isInitiallyResolved) {
         act(() => {
-          setRevisionSessionUser({ id: 'owner', name: 'Owner' });
+          setRevisionSessionUser({ id: testUserId('owner'), name: 'Owner' });
         });
       }
       expect(confirm).toBeEnabled();
@@ -168,7 +169,7 @@ describe('cloud deletion menu', () => {
       });
       expect(confirm).toBeDisabled();
       act(() => {
-        setRevisionSessionUser({ id: 'other-owner', name: 'Other owner' });
+        setRevisionSessionUser({ id: testUserId('other-owner'), name: 'Other owner' });
       });
       expect(confirm).toBeDisabled();
       expect(screen.getByRole('alert')).toHaveTextContent('You’re signed in to a different account now');

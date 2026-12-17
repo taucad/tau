@@ -20,6 +20,7 @@ import { CloudSurface } from '#cloud/cloud-surface.js';
 import { cloudPort } from '#cloud/cloud-port.js';
 import { reportBootStage, resetBootSignals } from '#lib/boot-signals.js';
 import { writeIdentityRecord } from '#hooks/use-identity.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const pendingMode: DeploymentModeSnapshot = { state: 'unknown', problem: 'pending' };
 const harness = vi.hoisted(() => ({
@@ -432,7 +433,7 @@ describe('adaptive root boundary', () => {
     expect(seen.at(-1)).toEqual({
       apiBaseUrl: 'http://localhost:4000',
       environment: 'staging',
-      userId: 'a',
+      userId: testUserId('a'),
       isOwnerVerified: true,
     });
     expect(view.container.textContent).toBe('shell');
@@ -506,9 +507,9 @@ describe('adaptive root boundary', () => {
         </QueryClientProvider>,
       );
     };
-    const keepsA = { environment: 'staging', ownerId: 'a' };
+    const keepsA = { environment: 'staging', ownerId: testUserId('a') };
     const launchOffline = async () => {
-      writeIdentityRecord({ id: 'a', name: 'A', email: 'a@example.test' });
+      writeIdentityRecord({ id: testUserId('a'), name: 'A', email: 'a@example.test' });
       harness.mode = funded;
       harness.offline = true;
       const mounted = mount();
@@ -524,7 +525,7 @@ describe('adaptive root boundary', () => {
       expect(seen.at(-1)).toEqual({
         apiBaseUrl: 'http://localhost:4000',
         environment: 'staging',
-        userId: 'a',
+        userId: testUserId('a'),
         isOwnerVerified: false,
       });
       expect(
@@ -546,7 +547,7 @@ describe('adaptive root boundary', () => {
       expect(seen.at(-1)).toEqual({
         apiBaseUrl: 'http://localhost:4000',
         environment: 'staging',
-        userId: 'a',
+        userId: testUserId('a'),
         isOwnerVerified: true,
       });
       expect(mounts.count).toBe(1);
@@ -567,9 +568,9 @@ describe('adaptive root boundary', () => {
       });
       expect(harness.purgeSavedUsage).toHaveBeenCalledWith({
         environment: 'staging',
-        ownerId: 'b',
+        ownerId: testUserId('b'),
       });
-      expect(posted).toEqual([{ keep: { environment: 'staging', ownerId: 'b' } }]);
+      expect(posted).toEqual([{ keep: { environment: 'staging', ownerId: testUserId('b') } }]);
     });
   });
 

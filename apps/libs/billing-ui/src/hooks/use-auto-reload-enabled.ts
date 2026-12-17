@@ -1,14 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCredits } from '@taucad/billing/hooks/use-credits';
 import { useBillingSession } from '@taucad/billing/hooks/billing-session';
+import type { UserId } from '@taucad/types/user-id';
 import { getReloadConsent } from '#lib/billing-lifecycle-client.js';
+import type { BillingSubjectId } from '@taucad/billing/billing-ids';
 
 /** The API, billing environment, owner and billing account a reload consent is read for. */
 type ReloadConsentScope = {
   readonly apiBaseUrl?: string | undefined;
   readonly environment?: string | undefined;
-  readonly ownerId?: string | undefined;
-  readonly subjectId?: string | undefined;
+  readonly ownerId?: UserId | undefined;
+  readonly subjectId?: BillingSubjectId | undefined;
 };
 
 /**

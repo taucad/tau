@@ -12,6 +12,7 @@ import { BillingPolicyService } from '#billing-policy.service.js';
 import { BillingRecoveryNoticeEmailTransport } from '#billing-recovery-notice.transport.js';
 import { createBillingStripeClient } from '#billing-stripe.js';
 import { CreditLedgerService } from '#credit-ledger.service.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
@@ -78,7 +79,7 @@ const payments = new BillingPaymentsService(
 );
 
 const seedOwner = async (): Promise<{ readonly accountId: string; readonly email: string }> => {
-  const userId = randomUUID();
+  const userId = testUserId(randomUUID());
   const address = `${userId}@test.invalid`;
   await database.insert(user).values({ id: userId, name: 'Notice Owner', email: address, emailVerified: true });
   const accountId = await ledger.ensureAccountBinding({ authUserId: userId, environment: 'development' });

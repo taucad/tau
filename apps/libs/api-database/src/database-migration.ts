@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { setTimeout } from 'node:timers/promises';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
-import postgres from 'postgres';
+import type postgres from 'postgres';
 import { installBillingProtections } from '#billing-protections.js';
 import { installMaintenanceRole, installMirrorRole } from '#service-roles.js';
 import { applicationNameOf } from '#application-name.js';
+import { createPostgresClient } from '#postgres-client.js';
 
 /** Drizzle's generated journal; `when` is the millisecond stamp the migrator stores as `created_at`. */
 type MigrationJournal = { entries: Array<{ readonly tag: string; readonly when: number }> };
@@ -174,7 +175,7 @@ const migrateOnce = async (
   databaseUrl: string,
   options: MigrationJobOptions,
 ): Promise<{ count: number; head: MigrationHead }> => {
-  const client = postgres(databaseUrl, {
+  const client = createPostgresClient(databaseUrl, {
     max: 1,
     prepare: false,
     connection: {
@@ -203,7 +204,7 @@ const migrateOnce = async (
 };
 
 const countApplied = async (databaseUrl: string): Promise<number> => {
-  const client = postgres(databaseUrl, { max: 1, prepare: false });
+  const client = createPostgresClient(databaseUrl, { max: 1, prepare: false });
   try {
     const applied = await readAppliedMigrations(client);
     return applied.count;

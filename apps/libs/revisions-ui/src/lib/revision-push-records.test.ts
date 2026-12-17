@@ -106,13 +106,77 @@ describe('parsePushPage', () => {
         { generation: 3, pusher: { kind: 'anonymous' }, viaDevice: false, tips: [] },
       ],
       members: [
-        { accountId: 'user-b', name: 'Bea', isMember: true },
-        { accountId: 'user-x', isMember: false },
+        { kind: 'account', accountId: 'user-b', name: 'Bea', isMember: true },
+        { kind: 'account', accountId: 'user-x', isMember: false },
       ],
       next: 3,
     });
     expect(JSON.stringify(page)).not.toContain('@');
   });
+
+  it('keeps a push or member whose account is not a user id as the text it recorded', () => {
+    const page = parsePushPage({
+      format: 1,
+      pushes: [
+        { generation: 1, pusher: { kind: 'account', accountId: 'a/b' }, viaDevice: false, tips: [] },
+        { generation: 2, pusher: { kind: 'account', accountId: 'user-b' }, viaDevice: false, tips: [] },
+        { generation: 3, pusher: { kind: 'account', accountId: 42 }, viaDevice: false, tips: [] },
+      ],
+      members: [{ accountId: '' }, { accountId: 'user-b', role: 'owner' }, { accountId: 7 }],
+    });
+
+    expect(page).toEqual({
+      pushes: [
+        { generation: 1, pusher: { kind: 'recorded', label: 'a/b' }, viaDevice: false, tips: [] },
+        { generation: 2, pusher: { kind: 'account', accountId: 'user-b' }, viaDevice: false, tips: [] },
+      ],
+      members: [
+        { kind: 'recorded', label: '', isMember: false },
+        { kind: 'account', accountId: 'user-b', isMember: true },
+      ],
+    });
+  });
+
+  it.each(['restore:Jane Doe', 'restore:jane@example.com'])(
+    "keeps a storage restore's push by %s, and its commits stay that push's",
+    (committedBy) => {
+      const page = parsePushPage({
+        format: 1,
+        pushes: [
+          {
+            generation: 4,
+            pusher: { kind: 'account', accountId: committedBy, name: 'Restore' },
+            anonymous: true,
+            viaDevice: false,
+            tips: [{ ref: 'refs/heads/main', tip: 'm3' }],
+          },
+          {
+            generation: 5,
+            pusher: { kind: 'account', accountId: 'user-b' },
+            viaDevice: false,
+            tips: [{ ref: 'refs/heads/main', tip: 'm5' }],
+          },
+        ],
+        members: [{ accountId: committedBy, name: 'Restore' }],
+      });
+
+      expect(page?.pushes[0]).toEqual({
+        generation: 4,
+        pusher: { kind: 'recorded', label: committedBy, name: 'Restore' },
+        anonymous: true,
+        viaDevice: false,
+        tips: ['m3'],
+      });
+      expect(page?.members).toEqual([{ kind: 'recorded', label: committedBy, name: 'Restore', isMember: false }]);
+
+      const joined = joinPushes(page?.pushes ?? [], parents);
+
+      expect(joined.get('m3')?.pusher).toEqual({ kind: 'recorded', label: committedBy, name: 'Restore' });
+      expect(joined.get('m1')?.generation).toBe(4);
+      expect(joined.get('m4')?.pusher).toEqual({ kind: 'account', accountId: 'user-b' });
+      expect(joined.get('f2')?.generation).toBe(5);
+    },
+  );
 
   it('reads no format it does not know', () => {
     expect(parsePushPage({ format: 2, pushes: [], members: [] })).toBeUndefined();

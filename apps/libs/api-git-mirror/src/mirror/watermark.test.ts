@@ -3,9 +3,9 @@ import { toCandidate, toCandidatePage, toCandidateRows } from '#mirror/watermark
 import type { CandidateRow } from '#mirror/watermark.js';
 
 /** A `project_git` row as Postgres returns it; `projectId` is whatever an earlier build stored. */
-const row = (projectId: string, pending = true): CandidateRow => ({
+const row = (projectId: string, pending = true, ownerId = 'user_alice'): CandidateRow => ({
   projectId,
-  ownerId: 'user_alice',
+  ownerId,
   generation: 2,
   copiedGeneration: 1,
   copyPendingSince: pending ? new Date('2026-12-01T00:00:00Z') : null,
@@ -33,6 +33,14 @@ describe('toCandidate', () => {
       expect(toCandidate(row(projectId))).toBeUndefined();
     },
   );
+  // `readStoredOwnerId` warns for it, naming the project (its own tests pin the warning).
+  it('should set aside a row whose owner is not a user id', () => {
+    expect(toCandidate(row('proj_one', true, '../owner'))).toBeUndefined();
+    expect(toCandidateRows([row('proj_one', true, '../owner'), row('proj_two')])).toMatchObject({
+      candidates: [{ projectId: 'proj_two' }],
+      setAside: ['proj_one'],
+    });
+  });
 });
 
 describe('toCandidateRows', () => {

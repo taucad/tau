@@ -17,6 +17,7 @@ import { ProjectsController } from '#projects/projects.controller.js';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * FX2 (E2E-F defect C) against a real PostgreSQL: *Connect Tau Cloud* always
@@ -31,15 +32,15 @@ const databaseUrl = process.env.DATABASE_URL;
 
 describe.skipIf(!(await databaseReachable(databaseUrl)))('PUT /v1/projects/:id by a member (FX2)', () => {
   const suffix = randomBytes(5).toString('hex');
-  const ownerId = `user-fx2-owner-${suffix}`;
-  const writerId = `user-fx2-writer-${suffix}`;
-  const readerId = `user-fx2-reader-${suffix}`;
-  const strangerId = `user-fx2-stranger-${suffix}`;
-  const newcomerId = `user-fx2-newcomer-${suffix}`;
+  const ownerId = testUserId(`user-fx2-owner-${suffix}`);
+  const writerId = testUserId(`user-fx2-writer-${suffix}`);
+  const readerId = testUserId(`user-fx2-reader-${suffix}`);
+  const strangerId = testUserId(`user-fx2-stranger-${suffix}`);
+  const newcomerId = testUserId(`user-fx2-newcomer-${suffix}`);
   const projectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, `fxs${suffix}x`));
   const newProjectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, `fxf${suffix}x`));
   /** Collaborators need no plan (D27); only the owner and the would-be owners hold one. */
-  const entitled = new Set([ownerId, strangerId, newcomerId]);
+  const entitled = new Set<string>([ownerId, strangerId, newcomerId]);
   let client: ReturnType<typeof postgres>;
   let controller: ProjectsController;
   /** Daily-budget units spent, by rate-limiter key. */

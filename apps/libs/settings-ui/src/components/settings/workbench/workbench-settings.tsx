@@ -7,7 +7,6 @@ import { useCallback, useState } from 'react';
 import { paneSettingPatch, readPaneSetting } from '@taucad/preferences';
 import type { FileExtension } from '@taucad/types';
 import { formatConfigurations } from '@taucad/types/constants';
-import { FormatFileIcon } from '@taucad/ui/components/format-badge';
 import { commonExportFormats, exportPaneSettings } from '@taucad/workbench-panes/export/export-settings';
 import { SettingsGroup, SettingsRow } from '#components/settings/settings-item.js';
 import { SettingsChoice } from '#components/settings/settings-choice.js';
@@ -30,7 +29,6 @@ const preferredFormatOptions: ReadonlyArray<SettingsChoiceOption<PreferredFormat
     value: format,
     name: format.toUpperCase(),
     description: formatName(format),
-    icon: <FormatFileIcon filename={`file.${format}`} className='size-4' />,
   })),
 ];
 

@@ -12,7 +12,7 @@
 
 import type * as Nanoraster from 'nanoraster';
 import type { FieldBox, FieldProgram, FieldUniform } from '@taucad/field-core';
-import { decodeFieldTexels, fieldLimits, fieldUniformComponents } from '@taucad/field-core';
+import { decodeFieldTexels, fieldLimits, fieldMarchProfile, fieldUniformComponents } from '@taucad/field-core';
 
 /**
  * Tau's surface where a module has no `material` entry: the viewer's field grey (linear 0.6, roughness 0.5, not
@@ -41,7 +41,7 @@ export type FieldImplicitOptions = Readonly<{
   time?: number;
   /** The box rays march inside, in the field frame; the envelope's `bounds` when absent. */
   bounds?: FieldBox;
-  /** The step cap; the contract's default (256), or its maximum when `distance.stepScale` is under 0.5. */
+  /** The step cap; `fieldMarchProfile.maxSteps` (256), the viewer's, when absent. */
   maxSteps?: number;
   /** Texels already decoded, by texture index, so a probe and a picture decode the base64 once. */
   texels?: ReadonlyArray<Uint8Array<ArrayBuffer>>;
@@ -169,9 +169,6 @@ const definesAtModuleScope = (code: string, name: string): boolean => {
   return false;
 };
 
-const diagonal = (box: FieldBox): number =>
-  Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]);
-
 /**
  * The texels of every texture of a checked program, decoded from base64 once, in `textures` order.
  *
@@ -213,7 +210,7 @@ export const fieldToImplicitSurface = (
 ): Nanoraster.RenderImplicitSurface => {
   const { module, uniforms, distance } = program;
   const { entries } = module;
-  for (const reserved of ['sdf', 'material']) {
+  for (const reserved of entries.gradient === undefined ? ['sdf', 'material'] : ['sdf', 'material', 'gradient']) {
     if (definesAtModuleScope(module.code, reserved)) {
       throw new FieldImplicitNameError(reserved);
     }
@@ -228,8 +225,8 @@ export const fieldToImplicitSurface = (
   if (program.time) {
     assignments.push(`${program.time.name} = ${clockOverride};`);
   }
-  // The slope rule (contract section 5, rule 4) at NanoRaster's default hit distance: 1e-4 of the box diagonal.
-  const tap = 1e-4 * Math.max(diagonal(bounds), Number.MIN_VALUE);
+  // The slope rule (contract section 5, rule 4) with the viewer's taps: four at the profile's hit distance.
+  const tap = fieldMarchProfile.hitDistance;
   const sdfBody =
     distance.quality === 'unknown'
       ? [
@@ -263,6 +260,14 @@ export const fieldToImplicitSurface = (
           '  tau_bind();',
           `  let m = ${entries.material}(p${textureArguments});`,
           '  return tau_Surface(m.color, m.roughness, m.metallic);',
+          '}',
+        ]),
+    ...(entries.gradient === undefined
+      ? []
+      : [
+          'fn gradient(p: vec3f) -> vec4f {',
+          '  tau_bind();',
+          `  return ${entries.gradient}(p${textureArguments});`,
           '}',
         ]),
     '',
@@ -312,8 +317,18 @@ export const fieldToImplicitSurface = (
           },
         }
       : {}),
-    maxSteps: options.maxSteps ?? (distance.stepScale < 0.5 ? fieldLimits.maximumSteps : fieldLimits.defaultSteps),
+    // The viewer's march, member by member from the shared profile, so a capture draws the surface the viewer draws.
+    // A field whose distance quality is unknown is never over-relaxed.
+    maxSteps: Math.min(options.maxSteps ?? fieldMarchProfile.maxSteps, fieldLimits.maximumSteps),
     stepScale: distance.stepScale,
+    hitDistance: fieldMarchProfile.hitDistance,
+    march: {
+      bisections: fieldMarchProfile.march.bisections,
+      unresolved: fieldMarchProfile.march.unresolved,
+      relaxation: distance.quality === 'unknown' ? 1 : fieldMarchProfile.march.relaxation,
+      normalOffset: fieldMarchProfile.march.normalOffset,
+      gradient: entries.gradient !== undefined,
+    },
     ...(images.length === 0 ? {} : { images }),
   };
 };

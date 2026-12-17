@@ -493,8 +493,77 @@ describe('buildPresentationBoard', () => {
 
       const coreBottom = boundsOf(document, 'core')!.min[1]!;
       const overCopper = boundsOf(document, 'bottom-mask-copper')!;
-      expect(overCopper.max[1]).toBeCloseTo(coreBottom, 6);
+      // A trace with no mask opening rises from the laminate mask's surface: no wall drops to the core face.
+      expect(overCopper.max[1]).toBeCloseTo(coreBottom - 0.022, 6);
       expect(overCopper.min[1]).toBeCloseTo(coreBottom - 0.045, 6);
+    });
+  });
+
+  describe('mask seam at a copper outline', () => {
+    const bottomTrace = [
+      circuitJson[0]!,
+      {
+        type: 'pcb_trace',
+        route: [
+          { route_type: 'wire', x: -5, y: 0, width: 0.3, layer: 'bottom' },
+          { route_type: 'wire', x: 3, y: 2, width: 0.3, layer: 'bottom' },
+        ],
+      },
+    ];
+    /** Vertical triangles of a layer: walls. */
+    const wallsOf = (document: Document, name: string): number => {
+      const corners = trianglesOf(document, name);
+      let walls = 0;
+      for (let index = 0; index + 8 < corners.length; index += 9) {
+        const [ax, ay, az, bx, by, bz, cx, cy, cz] = corners.subarray(index, index + 9) as unknown as number[];
+        const [ux, uy, uz, vx, vy, vz] = [bx! - ax!, by! - ay!, bz! - az!, cx! - ax!, cy! - ay!, cz! - az!];
+        const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+        if (Math.abs(ny) < 0.2 * Math.hypot(nx, ny, nz)) {
+          walls++;
+        }
+      }
+      return walls;
+    };
+
+    it('should join the mask over copper to the mask over laminate with no hidden wall between them', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, bottomTrace);
+
+      // A hidden wall at the seam stands right behind the visible mask, where the viewer's slope-scaled depth bias
+      // lets it show through as a jagged line along the trace.
+      expect(wallsOf(document, 'bottom-mask-copper')).toBe(0);
+      // The laminate mask keeps its wall at the board's outline only: four sides, two triangles each.
+      expect(wallsOf(document, 'bottom-mask')).toBe(8);
+    });
+
+    it('should share every outline position of the mask over copper with the mask over laminate, so no crack opens', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, bottomTrace);
+
+      const key = ({ x, y, h }: { x: number; y: number; h: number }): string => `${x},${y},${h}`;
+      const laminate = new Set(verticesOf(document, 'bottom-mask').map((vertex) => key(vertex)));
+      const foot = boundsOf(document, 'bottom-mask')!.min[1]!;
+      const outline = verticesOf(document, 'bottom-mask-copper').filter(({ h }) => Math.abs(h - foot) < 1e-6);
+      expect(outline.length).toBeGreaterThan(16);
+      expect(outline.every((vertex) => laminate.has(key(vertex)))).toBe(true);
+    });
+
+    it('should draw the mask underside inside the mask, under the trace too, in the laminate mask material', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, bottomTrace);
+
+      const coreBottom = boundsOf(document, 'core')!.min[1]!;
+      const underside = boundsOf(document, 'bottom-mask-underside')!;
+      // Behind a bevel face the viewer's depth bias pushes back, the mask shows rather than the bare laminate.
+      expect(underside.min[1]).toBeCloseTo(coreBottom - 0.011, 6);
+      expect(underside.max[1]).toBeCloseTo(coreBottom - 0.011, 6);
+      expect(covers(document, 'bottom-mask-underside', { x: -1, y: 0.5 })).toBe(true);
+      const primitive = document
+        .getRoot()
+        .listMeshes()
+        .flatMap((mesh) => mesh.listPrimitives())
+        .find((candidate) => candidate.getAttribute('POSITION')?.getName() === 'bottom-mask-underside-position');
+      expect(primitive?.getMaterial()?.getName()).toBe('pcb-mask-bottom');
     });
   });
 
@@ -681,7 +750,7 @@ describe('buildPresentationBoard', () => {
       expect(top.length).toBeGreaterThan(0);
     });
 
-    it('should close the bevel down to the core face at its outline, against the laminate mask', async () => {
+    it('should close the bevel down to the core face at the pad opening and meet the laminate mask elsewhere', async () => {
       const document = new Document();
       await buildPresentationBoard(document, circuitJson);
 
@@ -750,6 +819,9 @@ describe('buildPresentationBoard', () => {
         expect(covers(document, `${side}-mask-tent`, centre), side).toBe(true);
         expect(covers(document, `${side}-mask-copper`, centre), side).toBe(false);
         expect(covers(document, `${side}-mask`, ring), side).toBe(false);
+        // The mask's underside stops at the drill, where the dimple sinks below the core face.
+        expect(covers(document, `${side}-mask-underside`, ring), side).toBe(true);
+        expect(covers(document, `${side}-mask-underside`, centre), side).toBe(false);
       }
       // A dimple: the mask over the drill's middle lies 50 µm below the mask over the ring, as unplugged mask cures.
       const ringTop = surfaceHeightAt(document, 'top-mask-copper', ring);

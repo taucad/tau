@@ -992,7 +992,8 @@ export const buildPresentationBoard = async (
         // is bevelled: from the laminate mask's height at the copper's outline it rounds up to the ridge top over a
         // few tens of micrometres, as liquid photoimageable mask thins over a trace's corner, so the board catches
         // a highlight along each trace. No copper is drawn under the mask, so no copper wall can show beside the
-        // thinner mask over the laminate.
+        // thinner mask over the laminate. The mask over laminate is one surface with it, joined at the copper's
+        // outline with no hidden wall there for the viewer's depth bias to reveal.
         const surface = addMaskBevel(document, root, maskOnCopper, {
           side,
           half,
@@ -1001,9 +1002,9 @@ export const buildPresentationBoard = async (
           elements,
           material: materials.maskOverCopper[side],
           tents: { region: tents, material: materials.maskOverHole[side] },
+          laminate: { region: maskOnLaminate, material: materials.mask[side] },
         });
         try {
-          addSlab(document, root, `${side}-mask`, maskOnLaminate, ...span(0, maskThickness), materials.mask[side]);
           // Silkscreen is ink printed on the cured mask, so it lies on the mask's surface at one ink thickness: up a
           // trace's bevel, along its ridge and into a tented via's dimple, in one piece. It stands on the mask rather
           // than inside the board, so the viewer's slope-scaled depth bias, which pushes the board's faces back at

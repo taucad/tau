@@ -25,7 +25,9 @@ export const prefixedIdFormat = (input: { readonly prefix: IdPrefix; readonly no
     );
 
 /**
- * The format of a content digest: `sha256:` and 64 lowercase hex digits.
+ * The format of a content digest: `sha256:` and 64 lowercase hex digits. The hex digits are spelled `0-9`, not `\d`: the
+ * pattern is published in JSON Schema, and a validator outside ECMAScript (Python `re`, .NET) reads `\d` as any Unicode
+ * decimal digit.
  *
  * @param input - The noun the failure message names (`'content digest'`).
  * @returns A string schema that refuses any other shape with `invalid_format`.
@@ -33,7 +35,7 @@ export const prefixedIdFormat = (input: { readonly prefix: IdPrefix; readonly no
  * @public
  */
 export const sha256DigestFormat = (input: { readonly noun: string }): z.ZodString =>
-  z.string().regex(/^sha256:[\da-f]{64}$/u, `Expected a ${input.noun}: sha256: followed by 64 lowercase hex digits.`);
+  z.string().regex(/^sha256:[0-9a-f]{64}$/u, `Expected a ${input.noun}: sha256: followed by 64 lowercase hex digits.`);
 
 /**
  * The characters each opaque alphabet admits.

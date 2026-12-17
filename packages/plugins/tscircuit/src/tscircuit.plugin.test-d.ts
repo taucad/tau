@@ -23,11 +23,17 @@ test('tscircuit.plugin types', () => {
   type ExportRequest = Parameters<NonNullable<Definition['export']>>[0];
   expectTypeOf<Extract<RenderRequest, { view: 'board' }>['options']>().toEqualTypeOf<{
     finish?: 'enig' | 'hasl' | 'bare';
+    markings?: boolean;
   }>();
   expectTypeOf<Extract<RenderRequest, { view: 'schematic' }>['instance']>().toEqualTypeOf<string | undefined>();
   expectTypeOf<Extract<RenderRequest, { view: 'pcb' }>['options']>().toEqualTypeOf<{
-    pinNumbers?: boolean;
+    side?: 'top' | 'bottom';
     palette?: 'fabrication' | 'engineering';
+    layer?: 'all' | 'top' | 'inner1' | 'inner2' | 'inner3' | 'inner4' | 'inner5' | 'inner6' | 'bottom';
+    pinNumbers?: boolean;
+    courtyards?: boolean;
+    fabricationNotes?: boolean;
+    paste?: boolean;
   }>();
   expectTypeOf<Extract<ExportRequest, { exportId: 'board' }>['options']>().toExtend<{
     coordinateSystem: 'y-up' | 'z-up';

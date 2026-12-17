@@ -21,6 +21,7 @@ import { smlib } from '@taucad/smlib';
 import { smlibpy } from '@taucad/smlibpy';
 import { slicer } from '@taucad/slicer';
 import { tscircuit } from '@taucad/tscircuit';
+import { createWgslKernel } from '@taucad/wgsl';
 import { zoo } from '@taucad/zoo';
 
 import { awaitNativeKernels, desktopNativeBounds, installDesktopNativeKernels } from '#native-kernels.js';
@@ -28,6 +29,8 @@ import type { NativeKernelsFrame } from '#native-kernels-frame.js';
 import { desktopZooCloseErrors } from '#zoo-close-errors.js';
 import { openDiagnosticsLog } from '#diagnostics.js';
 import { kernelEngineEvent, kernelEngineRecord } from '#kernel-diagnostics.js';
+import { desktopWgslValidation } from '#wgsl-validation-port.js';
+import { desktopFieldSampler } from '#field-sampler-port.js';
 
 export const desktopRuntimeConfigSchema = z.object({
   tauApiUrl: z.url(),
@@ -83,6 +86,17 @@ const desktopBundlerAcquisition = (): 'open' | 'locked' => {
   const value = process.env['TAU_ACQUISITION']?.trim() ?? '';
   return value === '' || value === 'open' ? 'open' : 'locked';
 };
+
+/**
+ * Raw WGSL fields (`.wgsl`, `.wesl`). This utility has no WebGPU, so the kernel validates each module with a window's
+ * own Tint through main (`#wgsl-validation-port.js`), never naga-wasm, and its mesher (the `model` view and mesh
+ * exports) samples each job on a window's GPU over a channel main brokers (`#field-sampler-port.js`); the viewer
+ * ray-marches the field in the window.
+ */
+export const desktopWgslKernel = createWgslKernel({
+  compileShader: desktopWgslValidation.compileShader,
+  openFieldSampler: desktopFieldSampler.openFieldSampler,
+})();
 
 export const desktopAssimpBackend = process.arch === 'arm64' ? 'native' : 'wasm';
 
@@ -146,7 +160,7 @@ const createDesktopRuntimeImplementation = (options: DesktopRuntimeOptions = {})
             desktopBundlerAcquisition() === 'locked' ? { kernels: { default: { parts: 'local' } } } : undefined,
           ),
         ],
-        kernels: [desktopOpenrscadKernel],
+        kernels: [desktopOpenrscadKernel, desktopWgslKernel],
         middleware: [parameterFileResolver(), parameterUnits(), geometryCache(), gltfEdgeDetection()],
       };
     },

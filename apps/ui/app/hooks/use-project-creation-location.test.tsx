@@ -13,6 +13,8 @@ import {
   WorkspaceOverlapError,
   workspaceIdentityConflictCopy,
 } from '@taucad/ui-core/filesystem/workspace-errors';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 
 type TestHandle = { readonly name: string };
 type TestWorkspaceEntry = { readonly workspace: Workspace; readonly handle: TestHandle };
@@ -148,7 +150,7 @@ vi.mock('@taucad/ui/components/sonner', () => ({ toast: { error: mockToastError,
 
 const { useProjectCreationLocation } = await import('#hooks/use-project-creation-location.js');
 
-const workspace = (workspaceId: string, name: string, lastConnectedAt: number): Workspace => ({
+const workspace = (workspaceId: WorkspaceId, name: string, lastConnectedAt: number): Workspace => ({
   workspaceId,
   name,
   lastConnectedAt,
@@ -261,21 +263,27 @@ describe('useProjectCreationLocation', () => {
   });
 
   it('restores the exact preference and models connected, permission, and disconnected rows', async () => {
-    const rows = [workspace('wsp_old', 'Old', 1), workspace('wsp_new', 'New', 3), workspace('wsp_locked', 'Locked', 2)];
+    const rows = [
+      workspace(testWorkspaceId('old'), 'Old', 1),
+      workspace(testWorkspaceId('new'), 'New', 3),
+      workspace(testWorkspaceId('locked'), 'Locked', 2),
+    ];
     mockListWorkspaces.mockResolvedValue(rows);
     mockGetPreference.mockResolvedValue({
-      location: { kind: 'workspace', workspaceId: 'wsp_locked' },
+      location: { kind: 'workspace', workspaceId: testWorkspaceId('locked') },
       repaired: undefined,
     });
     mockGetWorkspace.mockImplementation(async (id: string) =>
-      id === 'wsp_old'
+      id === testWorkspaceId('old')
         ? undefined
         : {
             workspace: rows.find((row) => row.workspaceId === id)!,
             handle: { name: id },
           },
     );
-    mockCheckPermission.mockImplementation(async (handle) => (handle.name === 'wsp_locked' ? 'denied' : 'granted'));
+    mockCheckPermission.mockImplementation(async (handle) =>
+      handle.name === testWorkspaceId('locked') ? 'denied' : 'granted',
+    );
 
     const { result } = renderHook(() => useProjectCreationLocation());
     await waitForReady(result);
@@ -288,13 +296,13 @@ describe('useProjectCreationLocation', () => {
       ['Locked', 'permission'],
       ['Old', 'disconnected'],
     ]);
-    expect(result.current.value).toEqual({ kind: 'workspace', workspaceId: 'wsp_locked' });
+    expect(result.current.value).toEqual({ kind: 'workspace', workspaceId: testWorkspaceId('locked') });
     expect(result.current.canCreate).toBe(false);
     expect(result.current.selectedWorkspaceRecovery?.kind).toBe('grant');
   });
 
   it('creates in Home with a one-time notice while the chosen folder is not found, keeping the stored choice (R4, B9)', async () => {
-    const workshop = { ...workspace('wsp_node', 'Workshop', 5), path: '/Users/tester/Workshop' };
+    const workshop = { ...workspace(testWorkspaceId('node'), 'Workshop', 5), path: '/Users/tester/Workshop' };
     mockListWorkspaces.mockResolvedValue([workshop]);
     rootStatusState.roots = [
       { storageRootKey: 'node:/Users/tester/Workshop', backend: 'node', state: 'notFound', code: 'ENOENT' },
@@ -319,7 +327,7 @@ describe('useProjectCreationLocation', () => {
   });
 
   it('falls back to Home when the chosen folder is reported not found after the choice was read (B9, T-REH.1)', async () => {
-    const workshop = { ...workspace('wsp_node', 'Workshop', 5), path: '/Users/tester/Workshop' };
+    const workshop = { ...workspace(testWorkspaceId('node'), 'Workshop', 5), path: '/Users/tester/Workshop' };
     const notFound = {
       storageRootKey: 'node:/Users/tester/Workshop',
       backend: 'node',
@@ -331,12 +339,12 @@ describe('useProjectCreationLocation', () => {
     mockGetPreference.mockImplementation(async (options) =>
       options?.rootStatuses?.includes(notFound) === true
         ? { location: { kind: 'home' }, repaired: 'workspace-unavailable' }
-        : { location: { kind: 'workspace', workspaceId: 'wsp_node' }, repaired: undefined },
+        : { location: { kind: 'workspace', workspaceId: testWorkspaceId('node') }, repaired: undefined },
     );
 
     const { result } = renderHook(() => useProjectCreationLocation());
     await waitForReady(result);
-    expect(capableReady(result.current).value).toEqual({ kind: 'workspace', workspaceId: 'wsp_node' });
+    expect(capableReady(result.current).value).toEqual({ kind: 'workspace', workspaceId: testWorkspaceId('node') });
 
     act(() => {
       publishRootStatuses([notFound]);
@@ -352,18 +360,18 @@ describe('useProjectCreationLocation', () => {
     });
 
     await waitFor(() => {
-      expect(capableReady(result.current).value).toEqual({ kind: 'workspace', workspaceId: 'wsp_node' });
+      expect(capableReady(result.current).value).toEqual({ kind: 'workspace', workspaceId: testWorkspaceId('node') });
     });
   });
 
   it('keeps a folder the person picked here when root statuses change', async () => {
-    const workshop = { ...workspace('wsp_node', 'Workshop', 5), path: '/Users/tester/Workshop' };
+    const workshop = { ...workspace(testWorkspaceId('node'), 'Workshop', 5), path: '/Users/tester/Workshop' };
     mockListWorkspaces.mockResolvedValue([workshop]);
 
     const { result } = renderHook(() => useProjectCreationLocation());
     await waitForReady(result);
     act(() => {
-      capableReady(result.current).select({ kind: 'workspace', workspaceId: 'wsp_node' });
+      capableReady(result.current).select({ kind: 'workspace', workspaceId: testWorkspaceId('node') });
     });
     mockGetPreference.mockClear();
 
@@ -374,19 +382,19 @@ describe('useProjectCreationLocation', () => {
     });
 
     expect(mockGetPreference).not.toHaveBeenCalled();
-    expect(capableReady(result.current).value).toEqual({ kind: 'workspace', workspaceId: 'wsp_node' });
+    expect(capableReady(result.current).value).toEqual({ kind: 'workspace', workspaceId: testWorkspaceId('node') });
   });
 
   it('reports an unreconnectable host as unsupported, never as a user cancel', async () => {
     pickerBackend = 'node';
-    const stale = workspace('wsp_stale', 'Stale', 1);
+    const stale = workspace(testWorkspaceId('stale'), 'Stale', 1);
     mockListWorkspaces.mockResolvedValue([stale]);
     mockGetWorkspace.mockResolvedValue(undefined);
 
     const { result } = renderHook(() => useProjectCreationLocation());
     await waitForReady(result);
     act(() => {
-      capableReady(result.current).select({ kind: 'workspace', workspaceId: 'wsp_stale' });
+      capableReady(result.current).select({ kind: 'workspace', workspaceId: testWorkspaceId('stale') });
     });
     const recovery = capableReady(result.current).selectedWorkspaceRecovery;
     expect(recovery?.kind).toBe('reconnect');
@@ -397,13 +405,21 @@ describe('useProjectCreationLocation', () => {
 
     // This host has no handle-producing picker, so nothing was ever shown —
     // calling that an abort would blame the user for a silent no-op.
-    expect(mockWorkspaceOpenFailed).toHaveBeenCalledWith({ workspaceId: 'wsp_stale', reason: 'unsupported' });
-    expect(mockWorkspaceOpenFailed).not.toHaveBeenCalledWith({ workspaceId: 'wsp_stale', reason: 'aborted' });
+    expect(mockWorkspaceOpenFailed).toHaveBeenCalledWith({
+      workspaceId: testWorkspaceId('stale'),
+      reason: 'unsupported',
+    });
+    expect(mockWorkspaceOpenFailed).not.toHaveBeenCalledWith({
+      workspaceId: testWorkspaceId('stale'),
+      reason: 'aborted',
+    });
     expect(mockToastError).toHaveBeenCalledOnce();
   });
 
   it('offers a picked node folder as a connected location without probing a handle', async () => {
-    mockListWorkspaces.mockResolvedValue([{ ...workspace('wsp_node', 'Workshop', 5), path: '/Users/tester/Workshop' }]);
+    mockListWorkspaces.mockResolvedValue([
+      { ...workspace(testWorkspaceId('node'), 'Workshop', 5), path: '/Users/tester/Workshop' },
+    ]);
 
     const { result } = renderHook(() => useProjectCreationLocation());
     await waitForReady(result);
@@ -420,13 +436,13 @@ describe('useProjectCreationLocation', () => {
     expect(mockCheckPermission).not.toHaveBeenCalled();
 
     act(() => {
-      capableReady(result.current).select({ kind: 'workspace', workspaceId: 'wsp_node' });
+      capableReady(result.current).select({ kind: 'workspace', workspaceId: testWorkspaceId('node') });
     });
     expect(result.current.canCreate).toBe(true);
   });
 
   it('selects an unavailable row before granting it and refreshes after the gesture', async () => {
-    const locked = workspace('wsp_locked', 'Locked', 1);
+    const locked = workspace(testWorkspaceId('locked'), 'Locked', 1);
     const handle = { name: 'Locked' };
     mockListWorkspaces.mockResolvedValue([locked]);
     mockGetWorkspace.mockResolvedValue({ workspace: locked, handle });
@@ -461,7 +477,7 @@ describe('useProjectCreationLocation', () => {
         }),
     );
     Object.defineProperty(globalThis.window, 'showDirectoryPicker', { configurable: true, value: showDirectoryPicker });
-    const connected = workspace('wsp_workshop', 'Workshop', 1);
+    const connected = workspace(testWorkspaceId('workshop'), 'Workshop', 1);
     mockCreateWorkspace.mockResolvedValue({ ...connected, minted: true });
     mockListWorkspaces.mockResolvedValueOnce([]).mockResolvedValue([connected]);
     mockGetWorkspace.mockResolvedValue({ workspace: connected, handle: pickedHandle });
@@ -500,7 +516,7 @@ describe('useProjectCreationLocation', () => {
   });
 
   it('reconnects a known workspace without changing the selected location', async () => {
-    const disconnected = workspace('wsp_disconnected', 'Disconnected', 1);
+    const disconnected = workspace(testWorkspaceId('disconnected'), 'Disconnected', 1);
     const replacementHandle = { name: 'Reconnected' };
     mockListWorkspaces.mockResolvedValue([disconnected]);
     mockGetPreference.mockResolvedValue({
@@ -534,7 +550,7 @@ describe('useProjectCreationLocation', () => {
   });
 
   it('retains a disconnected selection when reconnect is cancelled', async () => {
-    const disconnected = workspace('wsp_disconnected', 'Disconnected', 1);
+    const disconnected = workspace(testWorkspaceId('disconnected'), 'Disconnected', 1);
     mockListWorkspaces.mockResolvedValue([disconnected]);
     mockGetPreference.mockResolvedValue({
       location: { kind: 'workspace', workspaceId: disconnected.workspaceId },
@@ -563,7 +579,7 @@ describe('useProjectCreationLocation', () => {
   });
 
   it('explains an exact reconnect identity conflict without changing the selection', async () => {
-    const disconnected = workspace('wsp_disconnected', 'Disconnected', 1);
+    const disconnected = workspace(testWorkspaceId('disconnected'), 'Disconnected', 1);
     mockListWorkspaces.mockResolvedValue([disconnected]);
     mockGetPreference.mockResolvedValue({
       location: { kind: 'workspace', workspaceId: disconnected.workspaceId },
@@ -574,7 +590,7 @@ describe('useProjectCreationLocation', () => {
     mockReplaceWorkspaceHandle.mockRejectedValue(
       new WorkspaceIdentityConflictError('marker-owned-by-another-workspace', {
         workspaceId: disconnected.workspaceId,
-        conflictingWorkspaceId: 'wsp_other',
+        conflictingWorkspaceId: testWorkspaceId('other'),
       }),
     );
     const { result } = renderHook(() => useProjectCreationLocation());
@@ -592,7 +608,7 @@ describe('useProjectCreationLocation', () => {
   });
 
   it('explains a reconnect refused for a folder nested with another workspace (project identity OQ10)', async () => {
-    const disconnected = workspace('wsp_disconnected', 'Disconnected', 1);
+    const disconnected = workspace(testWorkspaceId('disconnected'), 'Disconnected', 1);
     mockListWorkspaces.mockResolvedValue([disconnected]);
     mockGetPreference.mockResolvedValue({
       location: { kind: 'workspace', workspaceId: disconnected.workspaceId },
@@ -600,7 +616,7 @@ describe('useProjectCreationLocation', () => {
     });
     mockGetWorkspace.mockResolvedValue(undefined);
     vi.mocked(globalThis.window.showDirectoryPicker).mockResolvedValue({ name: 'Parts' } as FileSystemDirectoryHandle);
-    const refusal = new WorkspaceOverlapError('workspace', { workspaceId: 'wsp_other' });
+    const refusal = new WorkspaceOverlapError('workspace', { workspaceId: testWorkspaceId('other') });
     mockReplaceWorkspaceHandle.mockRejectedValue(refusal);
     const { result } = renderHook(() => useProjectCreationLocation());
     await waitForReady(result);
@@ -628,8 +644,8 @@ describe('useProjectCreationLocation', () => {
   });
 
   it('ignores a stale refresh that resolves after a newer one', async () => {
-    const oldWorkspace = workspace('wsp_old', 'Old', 1);
-    const newWorkspace = workspace('wsp_new', 'New', 2);
+    const oldWorkspace = workspace(testWorkspaceId('old'), 'Old', 1);
+    const newWorkspace = workspace(testWorkspaceId('new'), 'New', 2);
     const { result } = renderHook(() => useProjectCreationLocation());
     await waitForReady(result);
     let resolveOld!: (workspaces: Workspace[]) => void;

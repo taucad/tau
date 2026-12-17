@@ -8,7 +8,7 @@ import type {
   WireValidator,
 } from '@taucad/rpc';
 import { msgpackCodec } from '@taucad/rpc/codec/msgpack';
-import type { ContentDigest } from '@taucad/cache-core';
+import { contentDigestSchema } from '@taucad/cache-core';
 import { assertRootedPath } from '@taucad/utils/path';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { z } from 'zod';
@@ -200,9 +200,6 @@ const bindingOutcomeSchema = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('operator-action-required'), ceremonyId: identitySchema }),
 ]);
 const bindingRemovalSchema = z.strictObject({ status: z.literal('removed'), machineId: identitySchema });
-const digestSchema = z.custom<ContentDigest>(
-  (value) => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value),
-);
 const isProjectRelativePath = (value: string): boolean => {
   try {
     return value.isWellFormed() && assertRootedPath(value) === value;
@@ -213,7 +210,7 @@ const isProjectRelativePath = (value: string): boolean => {
 const artifactSchema = z.strictObject({
   projectId: projectIdSchema,
   path: z.string().min(1).max(512).refine(isProjectRelativePath, 'Expected a normalized project-relative path.'),
-  digest: digestSchema,
+  digest: contentDigestSchema,
   length: z
     .number()
     .int()
@@ -225,10 +222,10 @@ const artifactSchema = z.strictObject({
 });
 const preparedJobSchema = z.strictObject({
   preparedId: identitySchema,
-  preparedDigest: digestSchema,
-  configurationDigest: digestSchema,
-  providerDataDigest: digestSchema,
-  setupDigest: digestSchema,
+  preparedDigest: contentDigestSchema,
+  configurationDigest: contentDigestSchema,
+  providerDataDigest: contentDigestSchema,
+  setupDigest: contentDigestSchema,
   machineId: identitySchema,
   physicalMachineId: identitySchema,
   artifact: artifactSchema,

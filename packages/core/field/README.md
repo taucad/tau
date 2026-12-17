@@ -69,6 +69,30 @@ if (plan.lane === 'uniforms') {
 | `locateFieldSource`                                                                    | Authored file and line of a module line, for a compile message |
 | `createFieldGlue`, `fieldMarchCore`                                                    | Reference raw-WebGPU glue and the host march core              |
 
+The mesher lives on two subpaths. `@taucad/field-core/mesh` is its CPU half: `planFieldGrid` and `extractFieldMesh`, which reads a `FieldSampler`. `@taucad/field-core/gpu` is its GPU half: `createFieldGpuSampler(program, { grid })` runs the module's `field`, `gradient` and `material` entries through the contract glue in compute passes on a WebGPU device (`navigator.gpu`, or in Node the object from Dawn's `webgpu` package passed as `gpu`), with slots, the clock (`time.default` unless `time` is given) and every texture bound in each pass. With no adapter it throws a `FieldGpuError` whose code is `GPU_UNAVAILABLE`.
+
+```ts
+import { createFieldGpuSampler } from '@taucad/field-core/gpu';
+import { extractFieldMesh, planFieldGrid } from '@taucad/field-core/mesh';
+
+const sampler = await createFieldGpuSampler(program, { grid: planFieldGrid(program.bounds) });
+try {
+  const mesh = await extractFieldMesh(sampler);
+} finally {
+  sampler.destroy();
+}
+```
+
+A browser with WebGL2 and no WebGPU uses `@taucad/field-core/webgl2` instead: `createFieldWebGl2Sampler(program, { grid, naga })` takes the same job and returns the same shape. naga (the initialised `naga-wasm` functions, passed in so this package keeps no runtime dependency) translates the module, the glue and three fragment entries to GLSL ES 3.00; the grid is drawn as tiled z-slices into float render targets, and gradients and materials as point passes. It runs on an `OffscreenCanvas` by default, so in a worker. It needs `EXT_color_buffer_float`; without a WebGL2 context or that extension it throws `FieldGpuError` `GPU_UNAVAILABLE` with `fieldNeedsWebGpuMessage`.
+
+```ts
+import * as naga from 'naga-wasm';
+import { createFieldWebGl2Sampler } from '@taucad/field-core/webgl2';
+
+await naga.init();
+const sampler = await createFieldWebGl2Sampler(program, { grid: planFieldGrid(program.bounds), naga });
+```
+
 ## Environment
 
 | Host           | Supported | Notes                                 |

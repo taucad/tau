@@ -8,7 +8,7 @@ import { entitlementsFromTier, serializeEntitlements } from '@taucad/billing';
 import { BillingSessionProvider } from './billing-session.js';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-import { useEntitlements, useKernelTierRequirement } from '#hooks/use-entitlements.js';
+import { entitlementsRefetchDelay, useEntitlements, useKernelTierRequirement } from '#hooks/use-entitlements.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const billingQueryClient = new QueryClient();
@@ -63,6 +63,98 @@ describe('useEntitlements', () => {
       expect(fetchMock).toHaveBeenCalledOnce();
     });
     expect(result.current).toEqual({ ...entitlementsFromTier('free'), isResolved: false, isError: false });
+  });
+});
+
+describe('entitlementsRefetchDelay', () => {
+  const asOf = new Date('2026-12-16T12:00:00.000Z');
+  const at = (ms: number) => new Date(asOf.getTime() + ms);
+  const pro = entitlementsFromTier('pro');
+  const hour = 60 * 60 * 1000;
+
+  it('does not refetch an answer with no lifecycle', () => {
+    expect(entitlementsRefetchDelay(undefined)).toBe(false);
+    expect(entitlementsRefetchDelay(pro)).toBe(false);
+  });
+
+  it('refetches just after a boundary within a day, measured on the server clock', () => {
+    const answer = {
+      ...pro,
+      lifecycle: { kind: 'active', plan: 'pro', renewsAt: at(3 * hour) },
+      asOf,
+      nextTransitionAt: at(3 * hour),
+    } as const;
+    expect(entitlementsRefetchDelay(answer)).toBe(3 * hour + 1000);
+  });
+
+  it('leaves a boundary more than a day away to focus refetches', () => {
+    const answer = {
+      ...pro,
+      lifecycle: { kind: 'active', plan: 'pro', renewsAt: at(30 * hour) },
+      asOf,
+      nextTransitionAt: at(30 * hour),
+    } as const;
+    expect(entitlementsRefetchDelay(answer)).toBe(false);
+  });
+
+  it('polls every five minutes while a renewal is being collected', () => {
+    const answer = {
+      ...pro,
+      lifecycle: {
+        kind: 'rollover',
+        plan: 'pro',
+        periodEndedAt: at(-hour),
+        expected: 'renewal',
+      },
+      asOf,
+      nextTransitionAt: at(6 * 24 * hour),
+    } as const;
+    expect(entitlementsRefetchDelay(answer)).toBe(5 * 60 * 1000);
+  });
+
+  it('refetches a boundary that has already passed at once', () => {
+    const answer = {
+      ...pro,
+      lifecycle: { kind: 'active', plan: 'pro', renewsAt: at(-1) },
+      asOf,
+      nextTransitionAt: at(-1),
+    } as const;
+    expect(entitlementsRefetchDelay(answer)).toBe(1000);
+  });
+});
+
+describe('useEntitlements boundary refetch', () => {
+  beforeEach(() => {
+    billingQueryClient.clear();
+    billingQueryClient.setDefaultOptions({ queries: { retry: false } });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('asks again once the next boundary passes', async () => {
+    const asOf = new Date('2026-12-16T12:00:00.000Z');
+    const boundary = new Date(asOf.getTime() + 10_000);
+    const answer = {
+      ...entitlementsFromTier('pro'),
+      lifecycle: { kind: 'active', plan: 'pro', renewsAt: boundary },
+      asOf,
+      nextTransitionAt: boundary,
+    } as const;
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => serializeEntitlements(answer),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderHook(() => useEntitlements(), { wrapper });
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+    await vi.advanceTimersByTimeAsync(11_500);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -7,6 +7,9 @@ import type { CreateAssimpOptions } from 'libassimp';
 import { assimpEdgeSchemas } from '#assimp-export-options.js';
 import { assimpTranscoder } from '#assimp.transcoder.js';
 
+/** The glTF vertex colour attribute. */
+const color0 = 'COLOR_0';
+
 const assimpMock = vi.hoisted(() => ({
   convert: vi.fn(),
   createAssimp: vi.fn(),
@@ -288,6 +291,30 @@ describe('assimp transcoder', () => {
       ['glTF JSON that does not parse', [file('model.gltf', new TextEncoder().encode('{'))]],
     ])('should leave point clouds off for %s', async (_name, files) => {
       expect(await exported('stl', files, { binary: true })).toEqual({ binary: true });
+    });
+
+    it('should keep a 3MF uncoloured and say so when the companion PLY has no vertex colours', async () => {
+      const threeMf = new Uint8Array([1, 2, 3]);
+      assimpMock.convert
+        .mockResolvedValueOnce({ files: [{ name: 'model.3mf', bytes: threeMf }] })
+        .mockResolvedValueOnce({ files: [{ name: 'model.ply', bytes: new TextEncoder().encode('solid\n') }] });
+      const resolved = await definition();
+      const runtime = createRuntime();
+      const context = await resolved.initialize({ backend: 'auto' }, runtime);
+      const files = [file('model.glb', glb([{ primitives: [{ attributes: { [color0]: 0 } }] }]))];
+
+      const result = await resolved.transcode({ from: 'glb', to: '3mf', files, options: {} }, runtime, context);
+
+      expect(result.success ? result.data.map(({ bytes }) => [...bytes]) : undefined).toEqual([[1, 2, 3]]);
+      expect(assimpMock.convert.mock.calls.at(-1)?.[1]).toMatchObject({ to: 'ply', exportOptions: { binary: true } });
+      expect(runtime.logger.warn).toHaveBeenCalledWith(expect.stringContaining('without vertex colours'));
+      expect(result.issues).toEqual([
+        expect.objectContaining({
+          code: 'REPRESENTATION_UNSUPPORTED',
+          severity: 'warning',
+          message: "Exported model.3mf without vertex colours: its vertices do not match the model's.",
+        }),
+      ]);
     });
   });
 

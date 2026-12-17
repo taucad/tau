@@ -38,6 +38,17 @@ export type GlbPrimitive = {
   /** Per-vertex tangent xyz and bitangent handedness w. */
   tangents?: Float32Array;
   /**
+   * Linear RGB per vertex in `[0, 1]`, written as `COLOR_0` (VEC3 float). The material's base colour RGB is then
+   * written white, keeping its alpha, so the vertex colour is not tinted twice.
+   */
+  colors?: Float32Array;
+  /**
+   * Roughness and metallic per vertex in `[0, 1]`, written as the custom attribute `_TAU_ROUGHNESS_METALLIC` (VEC2
+   * float). Their means over the primitive's vertices replace the material's roughness and metallic factors, so a
+   * reader that ignores the attribute still sees the average surface.
+   */
+  roughnessMetallic?: Float32Array;
+  /**
    * Triangle or line indices. Omit them for a de-indexed soup: glTF draws arrays when a primitive
    * has no `indices`, so an identity buffer only adds payload bytes and an accessor.
    * Uint16 indices may reach 65534; use Uint32 for larger values. The writer preserves the supplied width.
@@ -326,12 +337,14 @@ const validateManifoldTopology = (node: GlbNode): ValidatedManifoldTopology => {
         !arraysEqual(primitive.positions, first.positions) ||
         !arraysEqual(primitive.normals, first.normals) ||
         !arraysEqual(primitive.tangents, first.tangents) ||
+        !arraysEqual(primitive.colors, first.colors) ||
+        !arraysEqual(primitive.roughnessMetallic, first.roughnessMetallic) ||
         (primitive.texCoords?.length ?? 0) !== (first.texCoords?.length ?? 0) ||
         (primitive.texCoords ?? []).some((coordinates, index) => !arraysEqual(coordinates, first.texCoords?.[index])),
     )
   ) {
     throw new Error(
-      'manifoldTopology primitives must share identical POSITION, NORMAL, TANGENT and TEXCOORD attributes',
+      'manifoldTopology primitives must share identical POSITION, NORMAL, TANGENT, TEXCOORD, COLOR_0 and _TAU_ROUGHNESS_METALLIC attributes',
     );
   }
 
@@ -454,6 +467,8 @@ function buildGltf(input: GlbInput): GltfLayout {
   const floatValidation = new Map<ArrayBufferLike, Map<string, ReturnType<typeof computeMinMax> | undefined>>();
   const validatedPrimitives = new Set<GlbPrimitive>();
   const validatedTangents = new Set<number>();
+  const validatedColors = new Set<Float32Array>();
+  const vertexMaterials = new Map<GlbPrimitive, GlbMaterial>();
   const trusted = input.trustedGeometry === true;
 
   function isNumberArray(value: unknown): value is number[] {
@@ -613,13 +628,57 @@ function buildGltf(input: GlbInput): GltfLayout {
   }
 
   /**
+   * The material a primitive is written with: its own, or, when it carries vertex colours or roughness and metallic,
+   * a copy whose base colour RGB is white and whose roughness and metallic factors are the vertex means.
+   *
+   * @param primitive - primitive whose material is resolved
+   * @returns the material to deduplicate and write
+   */
+  function vertexMaterial(primitive: GlbPrimitive): GlbMaterial {
+    const { colors, roughnessMetallic, material } = primitive;
+    if (colors === undefined && roughnessMetallic === undefined) {
+      return material;
+    }
+    const cached = vertexMaterials.get(primitive);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const pbr = { ...material.pbrMetallicRoughness };
+    if (colors !== undefined) {
+      pbr.baseColorFactor = [1, 1, 1, pbr.baseColorFactor?.[3] ?? 1];
+    }
+    if (roughnessMetallic !== undefined) {
+      if (!(roughnessMetallic instanceof Float32Array) || roughnessMetallic.length === 0) {
+        throw new TypeError('_TAU_ROUGHNESS_METALLIC requires complete nonempty FLOAT vectors');
+      }
+      let roughness = 0;
+      let metallic = 0;
+      for (let index = 0; index < roughnessMetallic.length; index += 2) {
+        const r = roughnessMetallic[index]!;
+        const m = roughnessMetallic[index + 1]!;
+        if (!(r >= 0 && r <= 1 && m >= 0 && m <= 1)) {
+          throw new TypeError('_TAU_ROUGHNESS_METALLIC components must lie in [0, 1]');
+        }
+        roughness += r;
+        metallic += m;
+      }
+      const count = roughnessMetallic.length / 2;
+      pbr.roughnessFactor = roughness / count;
+      pbr.metallicFactor = metallic / count;
+    }
+    const resolved: GlbMaterial = { ...material, pbrMetallicRoughness: pbr };
+    vertexMaterials.set(primitive, resolved);
+    return resolved;
+  }
+
+  /**
    * Deduplicate materials by their property key.
    *
    * @param primitive - primitive whose material is validated and deduplicated
    * @returns index into the materials array
    */
   function getOrCreateMaterial(primitive: GlbPrimitive): number {
-    const mat = primitive.material;
+    const mat = vertexMaterial(primitive);
     const layout = `${primitive.texCoords?.length ?? 0}:${primitive.tangents !== undefined}`;
     const cached = materialInputs.get(mat)?.get(layout);
     if (cached !== undefined) {
@@ -702,6 +761,23 @@ function buildGltf(input: GlbInput): GltfLayout {
     };
     for (const [index, coordinates] of (primitive.texCoords ?? []).entries()) {
       add(`TEXCOORD_${index}`, coordinates, 2);
+    }
+    const { colors, roughnessMetallic } = primitive;
+    if (colors !== undefined) {
+      if (!trusted && colors instanceof Float32Array && !validatedColors.has(colors)) {
+        // oxlint-disable-next-line @typescript-eslint/prefer-for-of, unicorn-js/no-for-loop -- Serialized entries must not be replaced by a custom iterator.
+        for (let index = 0; index < colors.length; index++) {
+          const channel = colors[index]!;
+          if (!(channel >= 0 && channel <= 1)) {
+            throw new TypeError('COLOR_0 components must lie in [0, 1]');
+          }
+        }
+        validatedColors.add(colors);
+      }
+      add('COLOR_0', colors, 3);
+    }
+    if (roughnessMetallic !== undefined) {
+      add('_TAU_ROUGHNESS_METALLIC', roughnessMetallic, 2);
     }
     if (primitive.tangents) {
       if (!primitive.normals || primitive.normals.length !== primitive.positions.length) {

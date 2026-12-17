@@ -194,6 +194,8 @@ export { WatchRegistry, watchEventsOfChangeSetFor } from '#watch-registry.js';
 export type { ChangeSetWatchRequest, WatchRegistryOptions } from '#watch-registry.js';
 export { streamChunkSize, bufferToStream } from '#backend/stream-utils.js';
 export { CrossTabCoordinator } from '#cross-tab-coordinator.js';
+export { generateTabId, tabIdSchema } from '#tab-id.js';
+export type { TabId } from '#tab-id.js';
 export { mapConcurrent } from '#concurrency.js';
 export {
   countLineBytes,

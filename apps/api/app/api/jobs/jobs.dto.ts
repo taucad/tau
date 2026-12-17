@@ -1,6 +1,7 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { jobArtifactIdSchema, jobAttemptIdSchema, jobIdSchema, jobRunnerIdSchema } from '@taucad/jobs';
 
 const sha256Schema = z.templateLiteral(['sha256:', z.string().regex(/^[\da-f]{64}$/u)]);
 const safeLogicalPathSchema = z
@@ -110,7 +111,7 @@ export const jobProgressSchema = z.object({
 });
 
 export const jobArtifactManifestSchema = z.object({
-  artifactId: z.string().min(1).max(256),
+  artifactId: jobArtifactIdSchema,
   digest: sha256Schema,
   size: z
     .number()
@@ -122,10 +123,10 @@ export const jobArtifactManifestSchema = z.object({
   logicalPath: safeLogicalPathSchema,
   storageKey: z.string().trim().min(1).max(2048),
   provenance: z.object({
-    jobId: z.string().min(1),
-    attemptId: z.string().min(1),
+    jobId: jobIdSchema,
+    attemptId: jobAttemptIdSchema,
     attempt: z.number().int().positive(),
-    runnerId: z.string().min(1),
+    runnerId: jobRunnerIdSchema,
     providerId: z.string().min(1),
     providerVersion: z.string().min(1),
     inputDigest: sha256Schema,
@@ -139,7 +140,7 @@ export const jobFailureSchema = z.object({
 });
 
 const attemptIdentitySchema = z.object({
-  attemptId: z.string().min(1).max(256),
+  attemptId: jobAttemptIdSchema,
   attempt: z.number().int().positive(),
 });
 
@@ -174,7 +175,7 @@ export const finishJobAttemptSchema = attemptIdentitySchema.extend({
 export class FinishJobAttemptDto extends createZodDto(finishJobAttemptSchema) {}
 
 const workerArtifactAttemptSchema = attemptIdentitySchema.extend({
-  jobId: z.string().min(1).max(256),
+  jobId: jobIdSchema,
 });
 
 export const workerArtifactUploadSchema = workerArtifactAttemptSchema.extend({

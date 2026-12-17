@@ -6,6 +6,7 @@ import {
   nativeDeploymentsOf,
   UnpreparedKernelError,
 } from '@taucad/native-process-core/store';
+import { createFieldProgram } from '@taucad/field-core';
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
 import { resolveRuntimeDefinition } from '@taucad/runtime/worker';
 import { assertKernelRosterCoverage } from '@taucad/runtime-testing/roster';
@@ -27,7 +28,55 @@ const resolveDesktopRuntime = async (frame: NativeKernelsFrame = nativeKernelsFi
 
 describe('desktop runtime kernels', () => {
   it('should cover the product catalog, native kernels included', async () => {
-    assertKernelRosterCoverage({ runtime: await resolveDesktopRuntime(), catalog: kernelConfigurations });
+    assertKernelRosterCoverage({
+      runtime: await resolveDesktopRuntime(),
+      catalog: kernelConfigurations,
+    });
+  });
+
+  it("should list WGSL, validating through a window's compiler rather than naga", async () => {
+    const { kernels } = await resolveDesktopRuntime();
+    const wgslKernel = kernels.find((kernel) => kernel.id === 'wgsl')!;
+    const definition = await resolveRuntimePluginDefinition<{
+      initialize: (options: unknown, services: unknown) => Promise<{ validate: (code: string) => Promise<unknown> }>;
+    }>('kernel', wgslKernel);
+    const context = await definition.initialize({}, {});
+
+    expect(wgslKernel.extensions).toEqual(['wgsl', 'wesl']);
+    // No port has arrived in this test process, so the module is refused with the reason rather than passed unchecked.
+    await expect(context.validate('fn f() {}')).resolves.toEqual({
+      message:
+        'The WGSL could not be validated on this host: this Tau has no channel to a window that can validate WGSL.',
+      position: undefined,
+    });
+  });
+
+  it("should mesh WGSL on a window's GPU only, refusing with the host's reason before a port arrives", async () => {
+    const { kernels } = await resolveDesktopRuntime();
+    const wgslKernel = kernels.find((kernel) => kernel.id === 'wgsl')!;
+    const definition = await resolveRuntimePluginDefinition<{
+      render: (input: { view: string; handle: string }, services: { signal?: AbortSignal }) => Promise<unknown>;
+    }>('kernel', wgslKernel);
+    const handle = JSON.stringify(
+      createFieldProgram({
+        code: 'fn m_field(p: vec3f) -> f32 { return length(p) - 10.0; }',
+        entries: { field: 'm_field' },
+        uniforms: [],
+        bounds: { min: [-12, -12, -12], max: [12, 12, 12], quality: 'proven' },
+        part: { id: 'part', name: 'Part' },
+      }),
+    );
+
+    // No control port has arrived in this test process; the kernel never falls back to a GPU of its own.
+    await expect(definition.render({ view: 'model', handle }, {})).rejects.toMatchObject({
+      issues: [
+        {
+          code: 'GPU_UNAVAILABLE',
+          message:
+            'A field is meshed on the GPU, and the GPU this host provides could not sample it: this Tau has no channel to a window that can sample fields.',
+        },
+      ],
+    });
   });
 
   it('should compose PicoVoxel after Manifold with its default wasm option', async () => {
@@ -205,6 +254,8 @@ describe('desktop runtime kernels', () => {
       openrscad: [],
       smlib: [],
       tscircuit: [],
+      // Its validation runs in a window's GPU process, not this utility.
+      wgsl: [],
     });
   });
 });

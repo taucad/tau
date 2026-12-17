@@ -2,7 +2,7 @@ import { revisionId } from '@taucad/project-core/revision-id';
 import type { RevisionId } from '@taucad/project-core/revision-id';
 import { assertRootedPath } from '@taucad/utils/path';
 
-import { canonicalizeCacheValue } from '@taucad/cache-core';
+import { canonicalizeCacheValue, contentDigestSchema } from '@taucad/cache-core';
 import type { CacheValue, ContentDigest } from '@taucad/cache-core';
 
 const maximumIdentityLength = 256;
@@ -12,7 +12,6 @@ const maximumConfigurationDepth = 128;
 const maximumConfigurationNodes = 100_000;
 const maximumConfigurationStringLength = 1_048_576;
 const maximumConfigurationCharacters = 4_194_304;
-const digestPattern = /^sha256:[\da-f]{64}$/u;
 const pointerPattern = /^(?:\/(?:[^~/]|~[01])*)*$/u;
 
 /** Qualified identity of one immutable workspace revision. @public */
@@ -170,11 +169,11 @@ const parseIdentity = (value: unknown, pointer: string): string => {
 };
 
 const parseDigest = (value: unknown, pointer: string): ContentDigest => {
-  if (typeof value !== 'string' || !digestPattern.test(value)) {
+  const parsed = contentDigestSchema.safeParse(value);
+  if (!parsed.success) {
     throw new TypeError(`${pointer} must be a lowercase algorithm-qualified SHA-256 digest.`);
   }
-  // Runtime validation above establishes the shared digest brand.
-  return value as ContentDigest;
+  return parsed.data;
 };
 
 const readConfigurationValue = (value: unknown): CacheValue => {

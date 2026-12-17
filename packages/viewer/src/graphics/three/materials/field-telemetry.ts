@@ -1,17 +1,19 @@
 /**
  * The field presenter's renderer spans (blueprint section 4.9): compile time, first-frame time, frame time and the
  * march step cap at the governor's rung, texture bytes uploaded, seconds of continuous drawing, and quarantine after a
- * lost device (recorded where the
- * quarantine happens, in `field-guards.ts`). Each span is closed and recorded once per event; nothing is recorded per frame. Spans carry counts and
- * timings only, never a module hash, source or value.
+ * lost device (recorded where the quarantine happens, in `field-guards.ts`). The performance blueprint's FP-0 adds the
+ * trace time (GPU time of the passes that marched the field) with the method that measured it, the trace's resolution
+ * scale and the marches per frame. Each span is closed and recorded once per event; nothing is recorded per frame.
+ * Spans carry counts and timings only, never a module hash, source or value.
  */
 
 import { fieldLimits } from '@taucad/field-core';
 
-import { fieldStepRungs } from '#graphics/three/materials/field-guards.js';
+import type { FieldFrameTiming, FieldTimingMethod } from '#graphics/three/materials/field-frame-timing.js';
 import { readFieldTextureBytesUploaded } from '#graphics/three/materials/field-presenter.node.js';
 import type { FieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import { recordRendererSpan } from '#lib/renderer-telemetry.js';
+import { fieldTraceScale } from '#graphics/three/materials/field-guards.js';
 
 /** One presenter's time on screen, summed until it leaves. */
 type FieldSession = {
@@ -23,18 +25,15 @@ type FieldSession = {
   drawingMilliseconds: number;
   lowestRung: number;
   textureBytesAtStart: number;
+  timing: FieldTimingMethod | undefined;
+  traceMilliseconds: number;
+  slowestTraceMilliseconds: number;
+  scale: number;
+  marches: number;
+  mostMarches: number;
 };
 
 const sessions = new WeakMap<FieldPresenter, FieldSession>();
-
-/**
- * The march step cap a rung allows, for the host's default cap.
- *
- * @param rung - Index into the governor's rungs.
- * @returns Steps per ray.
- */
-const stepCapAt = (rung: number): number =>
-  Math.max(1, Math.round(fieldLimits.defaultSteps * (fieldStepRungs[rung] ?? 1)));
 
 /**
  * Begin timing a presenter's compile.
@@ -79,6 +78,12 @@ export const recordFieldCompile = (
       drawingMilliseconds: 0,
       lowestRung: 0,
       textureBytesAtStart: readFieldTextureBytesUploaded(),
+      timing: undefined,
+      traceMilliseconds: 0,
+      slowestTraceMilliseconds: 0,
+      scale: 0,
+      marches: 0,
+      mostMarches: 0,
     });
   }
 };
@@ -104,20 +109,31 @@ export const noteFieldFrameDrawn = (presenter: FieldPresenter): void => {
 };
 
 /**
- * Note the GPU time of one frame, as the frame governor measured it.
+ * Note one measured frame, as the frame governor's clock measured it: its GPU time, the trace time, the trace's
+ * resolution scale and the marches it drew.
  *
  * @param presenter - The presenter on screen.
- * @param milliseconds - The frame's GPU time.
+ * @param frame - The frame's timing and the scale its trace ran at.
  * @public
  */
-export const noteFieldFrameTime = (presenter: FieldPresenter, milliseconds: number): void => {
+export const noteFieldFrameTime = (
+  presenter: FieldPresenter,
+  frame: Pick<FieldFrameTiming, 'method' | 'frameMilliseconds' | 'traceMilliseconds' | 'marches'> &
+    Readonly<{ scale: number }>,
+): void => {
   const session = sessions.get(presenter);
   if (session === undefined) {
     return;
   }
   session.frames += 1;
-  session.frameMilliseconds += milliseconds;
-  session.slowestFrameMilliseconds = Math.max(session.slowestFrameMilliseconds, milliseconds);
+  session.frameMilliseconds += frame.frameMilliseconds;
+  session.slowestFrameMilliseconds = Math.max(session.slowestFrameMilliseconds, frame.frameMilliseconds);
+  session.timing = frame.method;
+  session.traceMilliseconds += frame.traceMilliseconds;
+  session.slowestTraceMilliseconds = Math.max(session.slowestTraceMilliseconds, frame.traceMilliseconds);
+  session.scale += frame.scale;
+  session.marches += frame.marches;
+  session.mostMarches = Math.max(session.mostMarches, frame.marches);
 };
 
 /**
@@ -135,16 +151,23 @@ export const noteFieldDrawing = (presenter: FieldPresenter, milliseconds: number
 };
 
 /**
- * Record a governor rung change (`renderer.field-governor`): the new rung, its march step cap, the frame time that
- * caused it and whether the lowest rung missed the budget.
+ * Record a governor change (`renderer.field-governor`): the new rung, its march step cap, the trace time that caused
+ * it with the method that measured it, the trace's scale, and whether the governor is exhausted (set, or cleared by a
+ * run of frames within budget).
  *
  * @param presenter - The presenter on screen.
- * @param change - The rung, the measured frame time and whether the governor is exhausted.
+ * @param change - The rung, the measured trace time, its method and scale, and whether the governor is exhausted.
  * @public
  */
 export const recordFieldRung = (
   presenter: FieldPresenter,
-  change: Readonly<{ rung: number; frameMilliseconds: number; isExhausted: boolean }>,
+  change: Readonly<{
+    rung: number;
+    frameMilliseconds: number;
+    isExhausted: boolean;
+    timing: FieldTimingMethod;
+    scale: number;
+  }>,
 ): void => {
   const session = sessions.get(presenter);
   if (session !== undefined) {
@@ -153,13 +176,22 @@ export const recordFieldRung = (
   recordRendererSpan('renderer.field-governor', {
     startTime: performance.now(),
     duration: change.frameMilliseconds,
-    attributes: { rung: change.rung, stepCap: stepCapAt(change.rung), isExhausted: change.isExhausted },
+    attributes: {
+      rung: change.rung,
+      stepCap: fieldLimits.defaultSteps,
+      isExhausted: change.isExhausted,
+      timing: change.timing,
+      traceMilliseconds: change.frameMilliseconds,
+      scale: change.scale,
+    },
   });
 };
 
 /**
  * Record a presenter's time on screen as it leaves (`renderer.field-session`): frames timed, their mean and slowest
- * GPU time, the lowest rung and its step cap, seconds of continuous drawing and texel bytes uploaded by later adopts.
+ * GPU time, the mean and slowest trace time and the method that measured them, the mean trace scale, the mean and most
+ * marches per frame, the lowest rung and its step cap, seconds of continuous drawing and texel bytes uploaded by later
+ * adopts.
  *
  * @param presenter - The presenter leaving the screen.
  * @public
@@ -179,9 +211,15 @@ export const endFieldSession = (presenter: FieldPresenter): void => {
       meanFrameMilliseconds: session.frames === 0 ? 0 : session.frameMilliseconds / session.frames,
       slowestFrameMilliseconds: session.slowestFrameMilliseconds,
       lowestRung: session.lowestRung,
-      stepCap: stepCapAt(session.lowestRung),
+      stepCap: fieldLimits.defaultSteps,
       drawingSeconds: session.drawingMilliseconds / 1000,
       textureBytesUploaded: readFieldTextureBytesUploaded() - session.textureBytesAtStart,
+      ...(session.timing === undefined ? {} : { timing: session.timing }),
+      traceMilliseconds: session.frames === 0 ? 0 : session.traceMilliseconds / session.frames,
+      slowestTraceMilliseconds: session.slowestTraceMilliseconds,
+      scale: session.frames === 0 ? fieldTraceScale : session.scale / session.frames,
+      marchesPerFrame: session.frames === 0 ? 0 : session.marches / session.frames,
+      mostMarchesPerFrame: session.mostMarches,
     },
   });
 };

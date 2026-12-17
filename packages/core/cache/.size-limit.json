@@ -1,7 +1,7 @@
 [
   {
-    "name": "all cache-core ESM entries",
+    "name": "all cache-core ESM entries — measured 9.42 kB brotli on 2026-12-15, after the content, action and scene digests became id kinds on the bundled @taucad/ids helper (branded ids ID4; idSchema and sha256DigestFormat, zod stays a peer); limit raised from 9 kB to 9.5 kB",
     "path": "dist/**/*.mjs",
-    "limit": "9 kB"
+    "limit": "9.5 kB"
   }
 ]

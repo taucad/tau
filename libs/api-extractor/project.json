@@ -209,6 +209,7 @@
         "{workspaceRoot}/packages/plugins/smlibpy/agent/cad-smlibpy",
         "{workspaceRoot}/packages/plugins/zoo/agent/cad-zoo",
         "{workspaceRoot}/packages/plugins/tscircuit/agent/cad-tscircuit",
+        "{workspaceRoot}/packages/plugins/wgsl/agent/cad-wgsl",
         "{workspaceRoot}/packages/workbench/agent/workbench",
         "{workspaceRoot}/packages/workbench/agent/resources.js",
         "{workspaceRoot}/packages/workbench/agent/resources.d.ts",

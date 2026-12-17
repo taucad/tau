@@ -13,6 +13,8 @@ import { racyTimestampMilliseconds } from '#external-change-ingest.js';
 import { backgroundIoConcurrency } from '#io-scheduler.js';
 import { projectIdSchema } from '@taucad/types';
 import { migratedRouteKeys } from '#testing/route-keys.js';
+import { generateWorkspaceId } from '@taucad/project-core/workspace-id';
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 
 type ObserverRecord = {
   readonly type: 'appeared' | 'disappeared' | 'modified' | 'moved' | 'unknown' | 'errored';
@@ -58,7 +60,7 @@ const activeServices: WorkspaceFileService[] = [];
 
 const webAccessConfiguration = (
   directoryHandle: FileSystemDirectoryHandle,
-  workspaceId: string,
+  workspaceId: WorkspaceId,
 ): ProjectRootConfiguration => {
   const scope = { backend: 'webaccess', directoryHandle, workspaceId } as const;
   return {
@@ -93,7 +95,7 @@ async function createWebAccessService(options?: {
   provider: FileSystemProvider;
   handle: ReturnType<typeof createMockRootHandle>;
   eventBus: ChangeEventBus;
-  workspaceId: string;
+  workspaceId: WorkspaceId;
 }> {
   if (options?.native === true) {
     vi.stubGlobal('FileSystemObserver', TestFileSystemObserver);
@@ -118,7 +120,7 @@ async function createWebAccessService(options?: {
     mountTable,
   });
   activeServices.push(service);
-  const workspaceId = `wsp_${crypto.randomUUID()}`;
+  const workspaceId = generateWorkspaceId();
   const scope = { backend: 'webaccess', directoryHandle, workspaceId } as const;
   const provider = await providerRegistry.getProvider(scope);
   await provider.writeFile(`${alphaPhysicalRoot}/main.ts`, 'before');
@@ -423,6 +425,20 @@ describe('WorkspaceFileService external webaccess observation', () => {
     await service.pollExternalChanges();
     expect(events).toEqual([]);
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  /* Branded ids ID5 (B3): the bridge passes an entry whose workspace id does not read as it was sent; the authority
+   * skips it by name, and the other entries still mount. */
+  it('skips a webaccess project route whose workspace id does not parse, by name', async () => {
+    const { service, handle, workspaceId } = await createWebAccessService();
+    const configuration = webAccessConfiguration(handle as unknown as FileSystemDirectoryHandle, workspaceId);
+    const [alpha, beta] = configuration.projects;
+    const loose = { ...alpha, workspaceId: 'wsp_loose' } as unknown as ProjectRootConfiguration['projects'][number];
+
+    const result = await service.configureProjectRoots({ ...configuration, projects: [loose, beta!] });
+
+    expect(result.skipped).toEqual([{ kind: 'project', reason: 'invalid-workspace-id', projectId: alphaProjectId }]);
+    await expect(service.readFile(`/projects/${betaProjectId}/main.ts`, 'utf8')).resolves.toBe('beta');
   });
 
   it('refuses a webaccess project route without its canonical discovery root', async () => {

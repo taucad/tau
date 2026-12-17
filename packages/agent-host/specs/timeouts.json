@@ -1397,6 +1397,14 @@
       "owner": "viewer memory"
     },
     {
+      "id": "HI2",
+      "bound": "Field picture deadline (60 s): a WGSL field job that has not finished terminates the image worker, since nothing inside the renderer stops a shader that never returns; the next job starts a fresh worker",
+      "site": "apps/ui/app/services/headless-image.service.ts",
+      "token": "setTimeout(stopHungField, fieldImageDeadlineMilliseconds)",
+      "class": "External edge",
+      "owner": "WGSL field pictures (WP-12)"
+    },
+    {
       "id": "CARD-PICTURE",
       "bound": "A capture's card pictures (cardPictureBudget, 2 s): a second image job on the same GLB; past it the card shows the capture and the capture is unchanged",
       "site": "apps/ui/app/services/headless-capture.ts",

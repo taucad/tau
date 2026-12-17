@@ -14,6 +14,7 @@ import type { EditorState } from '@taucad/ui-core/types/editor.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 
 const projectOneId = projectIdSchema.parse('proj_one000000000000000000');
 const projectTwoId = projectIdSchema.parse('proj_two000000000000000000');
@@ -177,8 +178,10 @@ describe('IndexedDbStorageProvider', () => {
       request.addEventListener('upgradeneeded', () => {
         request.result.createObjectStore('editor', { keyPath: 'projectId' }).put({
           projectId: projectOneId,
-          openFiles: [{ paneId: 'pane-a', path: 'main.ts', name: 'main.ts', lastAccessedAt: 1 }],
-          activePaneId: 'pane-a',
+          openFiles: [
+            { paneId: editorPaneIdSchema.parse('pane-a'), path: 'main.ts', name: 'main.ts', lastAccessedAt: 1 },
+          ],
+          activePaneId: editorPaneIdSchema.parse('pane-a'),
           focusedChatId: 'chat-a',
           panelState: defaultPanelState,
           previousLayout,
@@ -210,8 +213,8 @@ describe('IndexedDbStorageProvider', () => {
     const row = await provider.getEditorState(copyOne);
     expect(row).toEqual({
       workingCopyId: copyOne,
-      openFiles: [{ paneId: 'pane-a', path: 'main.ts', name: 'main.ts', lastAccessedAt: 1 }],
-      activePaneId: 'pane-a',
+      openFiles: [{ paneId: editorPaneIdSchema.parse('pane-a'), path: 'main.ts', name: 'main.ts', lastAccessedAt: 1 }],
+      activePaneId: editorPaneIdSchema.parse('pane-a'),
       focusedChatId: 'chat-a',
       panelState: defaultPanelState,
       fileSidebars: { 'main.ts': 312, 'parts/other.ts': 240 },
@@ -444,7 +447,7 @@ describe('IndexedDbStorageProvider', () => {
       const editorState: EditorState = {
         workingCopyId: copyOne,
         openFiles: [],
-        activePaneId: 'pane-main',
+        activePaneId: editorPaneIdSchema.parse('pane-main'),
         focusedChatId: testChatId('chat_replay'),
         panelState: defaultPanelState,
         fileSidebars: {},
@@ -459,6 +462,57 @@ describe('IndexedDbStorageProvider', () => {
       const read = await provider.getEditorState(copyOne);
       expect(read).toEqual({ ...editorState, focusedChatId: undefined });
       expect(read?.activePaneId).toBe('pane-main');
+    });
+
+    /* Branded ids ID5 (OQ-B6): a layout from before tabs had ids holds a tab with no pane id; every stored string reads. */
+    it('reads every stored pane id, and gives a tab whose id does not read a fresh one in its place', async () => {
+      const provider = new IndexedDbStorageProvider();
+      const editorState: EditorState = {
+        workingCopyId: copyOne,
+        openFiles: [
+          { paneId: editorPaneIdSchema.parse('pane-main'), path: 'main.ts', name: 'main.ts', lastAccessedAt: 1 },
+          { paneId: editorPaneIdSchema.parse('pane-lib'), path: 'lib.ts', name: 'lib.ts', lastAccessedAt: 2 },
+        ],
+        activePaneId: editorPaneIdSchema.parse('pane-main'),
+        focusedChatId: testChatId('chat_replay'),
+        panelState: defaultPanelState,
+        fileSidebars: {},
+        graphicsBackendPreferences: {},
+        updatedAt: 8,
+      };
+      /* An older build's row, with a tab that has no id and an active id no tab names: written over a copy. */
+      const olderRow: EditorState = { ...editorState, openFiles: editorState.openFiles.map((file) => ({ ...file })) };
+      Object.assign(olderRow.openFiles[1]!, { paneId: undefined });
+      Object.assign(olderRow, { activePaneId: 42 });
+      await provider.putEditorStateRecord(olderRow);
+
+      const read = await provider.getEditorState(copyOne);
+      expect(read?.openFiles.map(({ path }) => path)).toEqual(['main.ts', 'lib.ts']);
+      expect(read?.openFiles[0]?.paneId).toBe('pane-main');
+      expect(read?.openFiles[1]?.paneId).toMatch(/^pane_[\dA-Za-z]{21}$/u);
+      expect(read?.activePaneId).toBeUndefined();
+    });
+
+    /* Before tabs had ids a layout named its active tab by path: that tab comes back active under its new id. */
+    it('makes the tab a layout from before pane ids named by activeFilePath the active one', async () => {
+      const provider = new IndexedDbStorageProvider();
+      const olderRow = {
+        workingCopyId: copyOne,
+        openFiles: [
+          { path: 'main.ts', name: 'main.ts', lastAccessedAt: 1 },
+          { path: 'lib.ts', name: 'lib.ts', lastAccessedAt: 2 },
+        ],
+        activeFilePath: 'lib.ts',
+        panelState: defaultPanelState,
+        fileSidebars: {},
+        graphicsBackendPreferences: {},
+        updatedAt: 8,
+      };
+      await provider.putEditorStateRecord(olderRow as unknown as EditorState);
+
+      const read = await provider.getEditorState(copyOne);
+      expect(read?.openFiles[1]?.paneId).toMatch(/^pane_[\dA-Za-z]{21}$/u);
+      expect(read?.activePaneId).toBe(read?.openFiles[1]?.paneId);
     });
 
     it('admits permanent deletion only while the project is atomically trashed', async () => {
@@ -765,7 +819,7 @@ describe('IndexedDbStorageProvider — working copies (project identity W5)', ()
     const editorRow = {
       projectId: project,
       openFiles: [],
-      activePaneId: 'pane-a',
+      activePaneId: editorPaneIdSchema.parse('pane-a'),
       focusedChatId: 'chat_kept',
       panelState: defaultPanelState,
       fileSidebars: { 'main.ts': 300 },

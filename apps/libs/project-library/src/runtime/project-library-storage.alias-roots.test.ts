@@ -10,13 +10,14 @@ import { projectToManifest } from '@taucad/types';
 import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { LibraryDiscoveryResult } from '#types/library-discovery.types.js';
 import type { ProjectLibraryObjectStore } from '#types/project-library-io.types.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const projectP = projectIdSchema.parse(`proj_${'p'.repeat(21)}`);
 const copyKey = workingCopyIdSchema.parse(`wc_${'c'.repeat(21)}`);
 /* The row was written through the second workspace row; the pass read the folder through the first. */
 const aliasRow: WorkingCopyRow = {
   backend: 'webaccess',
-  workspaceId: 'w2',
+  workspaceId: testWorkspaceId('w2'),
   providerBasePath: 'gearbox',
   workingCopyId: copyKey,
   projectId: projectP,
@@ -33,20 +34,30 @@ vi.mock('@taucad/files-ui/filesystem/handle-store', async (importOriginal) => ({
 const { buildProjectListing, persistentStorageRootKey, routeDiscoveryView } =
   await import('#runtime/project-library-storage.js');
 
-const listedKey = persistentStorageRootKey({ backend: 'webaccess', workspaceId: 'w1' });
-const aliasKey = persistentStorageRootKey({ backend: 'webaccess', workspaceId: 'w2' });
+const listedKey = persistentStorageRootKey({ backend: 'webaccess', workspaceId: testWorkspaceId('w1') });
+const aliasKey = persistentStorageRootKey({ backend: 'webaccess', workspaceId: testWorkspaceId('w2') });
 const manifest = projectToManifest({ name: 'Gearbox', description: '', tags: [], assets: {} });
 const discovery = {
   roots: [
-    { status: 'complete', root: { backend: 'webaccess', workspaceId: 'w1' } },
-    { status: 'inaccessible', root: { backend: 'webaccess', workspaceId: 'w2' }, reason: 'alias', aliasOf: listedKey },
+    { status: 'complete', root: { backend: 'webaccess', workspaceId: testWorkspaceId('w1') } },
+    {
+      status: 'inaccessible',
+      root: { backend: 'webaccess', workspaceId: testWorkspaceId('w2') },
+      reason: 'alias',
+      aliasOf: listedKey,
+    },
   ],
   entries: [
     {
       status: 'valid',
       projectId: projectP,
       manifest,
-      locator: { backend: 'webaccess', storageRootKey: listedKey, workspaceId: 'w1', relativeDirectory: 'gearbox' },
+      locator: {
+        backend: 'webaccess',
+        storageRootKey: listedKey,
+        workspaceId: testWorkspaceId('w1'),
+        relativeDirectory: 'gearbox',
+      },
     },
   ],
 } as unknown as LibraryDiscoveryResult;

@@ -76,6 +76,15 @@ export function loadTexture(
         `Texture "${texture.name}" is ${String(header.width)} x ${String(header.height)} texels; a 2d texture has at most ${String(fieldLimits.texture2dSide)} a side.`,
       );
     }
+    // The fewest texel bytes the PNG can decode to: one channel unless the declared format needs four. Checked
+    // before anything is inflated, so a header that asks for more than the artifact may hold costs nothing.
+    const leastTexelBytes =
+      header.width * header.height * (texture.format === undefined || texture.format === 'r8unorm' ? 1 : 4);
+    if (leastTexelBytes > fieldLimits.texelBytes) {
+      return limit(
+        `Texture "${texture.name}" is ${String(header.width)} x ${String(header.height)} texels, at least ${String(leastTexelBytes)} texel bytes; an artifact holds at most ${String(fieldLimits.texelBytes)}.`,
+      );
+    }
     let decoded: ReturnType<typeof decodePng>;
     try {
       decoded = decodePng(bytes);

@@ -7,6 +7,7 @@ import type { WorkspaceConnectionState } from '@taucad/files-ui/machines/workspa
 import FilesRoute from '#routes/files/route.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { RootStatus } from '@taucad/filesystem';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 type ToastSuccessOptions = {
   readonly action: { readonly label: string; readonly onClick: () => void | Promise<void> };
@@ -50,7 +51,7 @@ const {
 });
 
 const workspace: Workspace = {
-  workspaceId: 'wsp_connected',
+  workspaceId: testWorkspaceId('connected'),
   name: 'Workshop',
   lastConnectedAt: 1,
   slug: 'workshop',
@@ -244,7 +245,7 @@ describe('FilesRoute layout', () => {
     connectionState.connected = true;
     workspaceConnectionState.current = { phase: 'idle' };
     catalogState.extraWorkspaces = Array.from({ length: 29 }, (_unused, index) => ({
-      workspaceId: `wsp_extra_${index}`,
+      workspaceId: testWorkspaceId(`extra${index + 1}x`),
       name: `Extra ${index}`,
       lastConnectedAt: 1,
       slug: `extra-${index}`,
@@ -283,7 +284,7 @@ describe('FilesRoute layout', () => {
 
 describe('FilesRoute folders that are not found', () => {
   const nodeWorkspace = (name: string): Workspace => ({
-    workspaceId: `wsp_${name.toLowerCase()}`,
+    workspaceId: testWorkspaceId(name),
     name,
     slug: name.toLowerCase(),
     lastConnectedAt: 1,

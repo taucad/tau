@@ -13,6 +13,9 @@ import type { IndexChanges, ObservedRow } from '#project-index/project-index.js'
 import { ProjectIndexes } from '#project-index/project-indexes.js';
 import { parseIndexSnapshot, readIndexSnapshot, serializeIndexSnapshot } from '#project-index/index-snapshot.js';
 import { tauPathPolicy } from '#path-registry.js';
+import { exampleTabId } from '#testing/example-ids.js';
+
+const tabIdA = exampleTabId('a');
 
 const file = (path: string, size: number, mtimeMs: number): ObservedRow => ({ path, kind: 'file', size, mtimeMs });
 const directory = (path: string): ObservedRow => ({ path, kind: 'dir', size: 0, mtimeMs: 0 });
@@ -203,7 +206,7 @@ describe('ProjectIndexes removal record', () => {
       new ProjectIndexes({
         resolve: () => ({ provider, path: 'project', persist: { lockName: 'tau-index:test:removals' } }),
         policy: tauPathPolicy,
-        tab: () => ({ tabId: 'tab-a', seq: 0 }),
+        tab: () => ({ tabId: tabIdA, seq: 0 }),
         persistDelayMilliseconds: 60_000,
       });
     const first = over();

@@ -4,6 +4,9 @@ import type { FileSystemProvider } from '#types.js';
 import { ProjectIndexes } from '#project-index/project-indexes.js';
 import type { IndexRootResolution } from '#project-index/project-indexes.js';
 import { tauPathPolicy } from '#path-registry.js';
+import { exampleTabId } from '#testing/example-ids.js';
+
+const tabIdA = exampleTabId('a');
 
 /**
  * A permanent delete forgets only what reads or holds the removed bytes (project-library fast-path FW5), where it once
@@ -37,7 +40,7 @@ const indexesOver = (table: Table): ProjectIndexes =>
       return resolution();
     },
     policy: tauPathPolicy,
-    tab: () => ({ tabId: 'tab-a', seq: 0 }),
+    tab: () => ({ tabId: tabIdA, seq: 0 }),
     persistDelayMilliseconds: 60_000,
   });
 
@@ -220,7 +223,7 @@ describe('ProjectIndexes.forgetRemovedDirectory', () => {
       },
       mountPrefixes: () => ['/home', '/home/x'],
       policy: tauPathPolicy,
-      tab: () => ({ tabId: 'tab-a', seq: 0 }),
+      tab: () => ({ tabId: tabIdA, seq: 0 }),
       persistDelayMilliseconds: 60_000,
     });
     await indexes.ready('/home');

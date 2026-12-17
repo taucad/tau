@@ -106,6 +106,8 @@ which parses what it generates.
 
 `@taucad/project-core/acp-session-id` declares `AcpSessionId` and `acpSessionIdSchema`: one session an external agent opened over the Agent Client Protocol, in whatever shape the agent minted it. It is opaque: any characters, 1 to 1024 of them. An ACP frame keeps the protocol's own string; Tau parses the id where it records or resumes the session.
 
+`@taucad/project-core/workspace-id` declares `WorkspaceId`, `workspaceIdSchema` and `generateWorkspaceId`: one folder a person connected to Tau, which keys the handle store, the `webaccess:<workspace id>` storage root, webaccess project routes and `.tau/workspace.json`. Tau alone mints it, so its format is strict: `wsp_` and 21 letters or digits.
+
 `@taucad/project-core/checkout-id` declares the two ids a checkout comparison names, as opaque kinds kept apart by their brands: `CheckoutId` and `checkoutIdSchema` (the live checkout or a linked one), and `TreeId` and `treeIdSchema` (a git tree object id). `@taucad/project-core/revision-id` brands one immutable revision: `RevisionId`, validated and branded by `revisionIdSchema` (1 to 256 letters, digits and `. _ : -`, starting with a letter or digit), with `revisionId(value)` as its throwing parse.
 
 `@taucad/project-core/cloud-path` builds every URL that names a Tau Cloud project, for first-party use: `cloudProjectUrl`, `cloudGitUrl` and `cloudGitRemoteUrl` take a `ProjectId`, never a working-copy key, and `isCloudGitRemoteOf` tells whether a git remote URL names a project's repository.

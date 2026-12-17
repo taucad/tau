@@ -270,6 +270,8 @@ const kernelIssueClass: Readonly<Record<(typeof kernelIssueCodes)[number], CodeC
   FIELD_PROGRAM_INVALID: 'input',
   GEOMETRY_INVALID: 'input',
   GLTF_BYTES_INVALID: 'input',
+  GPU_FAILED: 'environment',
+  GPU_UNAVAILABLE: 'environment',
   HANDLE_MISSING: 'implementation',
   INVALID_ANNOTATION: 'input',
   INVALID_RECORD: 'input',

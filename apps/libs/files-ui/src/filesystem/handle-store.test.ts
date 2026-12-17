@@ -7,6 +7,9 @@ import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import { migratedWorkingCopyId, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type * as HandleStore from '#filesystem/handle-store.js';
 import type { WorkingCopyRow } from '#filesystem/working-copy-row.js';
+import { testWorkspaceId } from '#testing/workspace-id.fixture.js';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { workspaceIdSchema } from '@taucad/project-core/workspace-id';
 
 /** The build target the store resolves at module scope; a case sets it before {@link loadStore}. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -396,7 +399,54 @@ const rawDeleteHandle = async (workspaceId: string): Promise<void> =>
       }),
   );
 
+/**
+ * A `BroadcastChannel` whose channels reach only the channels made in the same case.
+ *
+ * Every case imports a fresh store, and each store keeps its own channel and its own 50 ms publish timer. Node's
+ * channels reach every channel of the same name in the process, so a store a finished case left with a publish
+ * pending posted into the next case's listener whenever the timer outlived that case's drain wait (seed 708776921).
+ * The store opens its channel when the write lands, so a late timer still posts on its own case's bus. Delivery stays
+ * asynchronous and never reaches the posting channel, as in a browser.
+ *
+ * @returns A channel class bound to one case's bus.
+ */
+const isolatedBroadcastChannel = (): typeof BroadcastChannel => {
+  const open = new Set<IsolatedBroadcastChannel>();
+
+  class IsolatedBroadcastChannel extends EventTarget {
+    public readonly name: string;
+
+    public constructor(name: string) {
+      super();
+      this.name = name;
+      open.add(this);
+    }
+
+    public postMessage(message: unknown): void {
+      if (!open.has(this)) {
+        throw new DOMException('The channel is closed.', 'InvalidStateError');
+      }
+      for (const channel of open) {
+        if (channel !== this && channel.name === this.name) {
+          queueMicrotask(() => {
+            if (open.has(channel)) {
+              channel.dispatchEvent(new MessageEvent('message', { data: message }));
+            }
+          });
+        }
+      }
+    }
+
+    public close(): void {
+      open.delete(this);
+    }
+  }
+
+  return IsolatedBroadcastChannel as unknown as typeof BroadcastChannel;
+};
+
 beforeEach(() => {
+  vi.stubGlobal('BroadcastChannel', isolatedBroadcastChannel());
   // Fake-indexeddb structured-clones inserted values; the mock handles carry
   // methods, which a real structured clone rejects. Browsers serialize handles
   // natively, so identity pass-through is the faithful stand-in.
@@ -1101,6 +1151,69 @@ describe('pre-slug workspace rows', () => {
   });
 });
 
+/* Branded ids ID5 (OQ-B6): every build minted `wsp_` and 21 letters or digits; a row that holds another id is set aside
+ * alone, with one warning, and left in the store as it is. */
+describe('workspace rows whose id is not a workspace id', () => {
+  it('lists the other rows, warns once, and leaves the row stored', async () => {
+    const { createWorkspace, listWorkspaces } = await loadStore();
+    const kept = await createWorkspace(makeHandle('Kept'));
+    const stray = { workspaceId: 'not-a-workspace-id', name: 'Stray', slug: 'stray', lastConnectedAt: 1 };
+    await withRawDb(
+      async (db) =>
+        new Promise<void>((resolve, reject) => {
+          const tx = db.transaction('workspaces', 'readwrite');
+          tx.objectStore('workspaces').put(stray);
+          tx.addEventListener('complete', () => {
+            resolve();
+          });
+          tx.addEventListener('error', () => {
+            reject(tx.error ?? new Error('write failed'));
+          });
+        }),
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const listed = await listWorkspaces();
+    await listWorkspaces();
+
+    expect(listed.map(({ workspaceId }) => workspaceId)).toEqual([kept.workspaceId]);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('Set aside a workspace row'))).toHaveLength(
+      1,
+    );
+    expect(await rawReadWorkspace('not-a-workspace-id')).toMatchObject({ name: 'Stray' });
+    warn.mockRestore();
+  });
+
+  it('reads a creation choice naming such a row as Home and keeps the choice stored', async () => {
+    const { getProjectCreationLocation } = await loadStore();
+    await getProjectCreationLocation({ webAccessSupported: true });
+    const stray = { workspaceId: 'wsp_loose', name: 'Stray', slug: 'stray', lastConnectedAt: 1 };
+    await withRawDb(
+      async (db) =>
+        new Promise<void>((resolve, reject) => {
+          const tx = db.transaction('workspaces', 'readwrite');
+          tx.objectStore('workspaces').put(stray);
+          tx.addEventListener('complete', () => {
+            resolve();
+          });
+          tx.addEventListener('error', () => {
+            reject(tx.error ?? new Error('write failed'));
+          });
+        }),
+    );
+    const choice = { key: 'project-creation-location', location: { kind: 'workspace', workspaceId: 'wsp_loose' } };
+    await rawWriteMeta(choice);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await expect(getProjectCreationLocation({ webAccessSupported: true })).resolves.toEqual({
+      location: { kind: 'home' },
+      repaired: 'workspace-unavailable',
+    });
+    expect(await rawReadMeta('project-creation-location')).toEqual(choice);
+    warn.mockRestore();
+  });
+});
+
 describe('createWorkspace mint reporting', () => {
   it('writes only live workspace metadata', async () => {
     const { createWorkspace } = await loadStore();
@@ -1292,7 +1405,7 @@ describe('workspace disconnect and undo', () => {
     await disconnectWorkspace(workspace.workspaceId);
 
     await expect(disconnectWorkspace(workspace.workspaceId)).resolves.toBeUndefined();
-    await expect(disconnectWorkspace('wsp_unknown')).resolves.toBeUndefined();
+    await expect(disconnectWorkspace(testWorkspaceId('unknown'))).resolves.toBeUndefined();
   });
 });
 
@@ -1611,7 +1724,7 @@ describe('project creation location preference', () => {
 
   it.each([
     [{ kind: 'workspace', workspaceId: 'project_wrong' }, 'invalid'],
-    [{ kind: 'workspace', workspaceId: 'wsp_unknown' }, 'unknown-workspace'],
+    [{ kind: 'workspace', workspaceId: testWorkspaceId('unknown') }, 'unknown-workspace'],
   ] as const)('repairs malformed or stale metadata %# to Home', async (location, reason) => {
     const { getProjectCreationLocation } = await loadStore();
     await getProjectCreationLocation({ webAccessSupported: true });
@@ -1686,7 +1799,7 @@ describe('project-root configuration broadcasts', () => {
   it('coalesces a burst of durable writes into one cross-tab notification', async () => {
     const { setProjectFileSystemConfig } = await loadStore();
     const channel = new BroadcastChannel(`${appMetaConfig.databasePrefix}project-root-configuration`);
-    // Let notifications still pending from earlier tests in this file drain.
+    // Let any notification this case's store already scheduled drain; earlier cases post on their own bus.
     await new Promise((resolve) => {
       setTimeout(resolve, 150);
     });
@@ -1743,8 +1856,8 @@ describe('project-root configuration broadcasts', () => {
       expect(listener).toHaveBeenCalledTimes(3);
     });
     await disconnectWorkspace(workspace.workspaceId);
-    await disconnectWorkspace('wsp_unknown');
-    await restoreWorkspaceHandle('wsp_unknown', disconnected.handle);
+    await disconnectWorkspace(testWorkspaceId('unknown'));
+    await restoreWorkspaceHandle(testWorkspaceId('unknown'), disconnected.handle);
     await new Promise((resolve) => {
       setTimeout(resolve, 100);
     });
@@ -1947,7 +2060,7 @@ describe('removeWorkspace', () => {
   it('should report an unknown workspace without writing', async () => {
     const { removeWorkspace } = await loadStore();
 
-    await expect(removeWorkspace('wsp_unknown')).resolves.toBe(false);
+    await expect(removeWorkspace(testWorkspaceId('unknown'))).resolves.toBe(false);
   });
 });
 
@@ -2582,7 +2695,7 @@ describe('relinkWorkspace (Locate)', () => {
         evidence({
           marker: {
             $schema: workspaceMarkerSchemaUrl,
-            workspaceId: 'wsp_someoneElse000000000',
+            workspaceId: testWorkspaceId('someoneElse'),
             slug: 'elsewhere',
             createdAt: '2026-07-24T00:11:47.808Z',
           },
@@ -2848,7 +2961,7 @@ describe('Home engine mirror', () => {
  */
 describe('folder list from the grants after a database reset', () => {
   const grantedPath = '/Users/tester/Projects/Workshop';
-  const markedWorkspaceId = 'wsp_K3d9Qm2Lx7Vb4Np8Rt1Zs';
+  const markedWorkspaceId = workspaceIdSchema.parse('wsp_K3d9Qm2Lx7Vb4Np8Rt1Zs');
 
   const installGrants = (
     paths: string[],
@@ -3108,12 +3221,13 @@ describe('node roots from the daemon that served the page', () => {
 /* W7 review: a checkout route is placed by its working copy's key and its root as well as its project and directory. */
 describe('setCheckoutRootConfigs', () => {
   const projectId = projectIdSchema.parse('proj_000000000000000000011');
+  const checkoutId = checkoutIdSchema.parse('chk_one');
   const route = {
     routeId: migratedWorkingCopyId(projectId),
     projectId,
-    checkoutId: 'chk_one',
+    checkoutId,
     backend: 'webaccess',
-    workspaceId: 'w-one',
+    workspaceId: testWorkspaceId('one'),
     providerBasePath: '.tau/checkouts/one',
   } as const;
 
@@ -3124,13 +3238,13 @@ describe('setCheckoutRootConfigs', () => {
 
     const otherCopy = workingCopyIdSchema.parse('wc_othercopy000000000000');
     expect(setCheckoutRootConfigs([{ ...route, routeId: otherCopy }])).toBe(true);
-    expect(setCheckoutRootConfigs([{ ...route, routeId: otherCopy, workspaceId: 'w-two' }])).toBe(true);
+    expect(setCheckoutRootConfigs([{ ...route, routeId: otherCopy, workspaceId: testWorkspaceId('two') }])).toBe(true);
     expect(
       setCheckoutRootConfigs([
         {
           routeId: otherCopy,
           projectId,
-          checkoutId: 'chk_one',
+          checkoutId,
           backend: 'node',
           path: '/w-two',
           providerBasePath: route.providerBasePath,

@@ -1,6 +1,6 @@
 import { definePlugin } from '@taucad/runtime/plugin';
 
-import { wgslKernel } from '#wgsl.kernel.js';
+import { wgslKernel } from '#naga.kernel.js';
 
 /** Canonical `@taucad/wgsl` plugin factory. @public */
 export const wgsl = definePlugin({

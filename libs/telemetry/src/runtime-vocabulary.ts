@@ -35,7 +35,17 @@ export const middlewareIds = [
 export const bundlerIds = ['esbuild', 'rolldown'] as const;
 
 /** Transcoder plugin ids (`TranscoderPlugin.id`). @public */
-export const transcoderIds = ['assimp', 'cadmpeg', 'gltf', 'heif', 'raster', 'render', 'slicer', 'svg'] as const;
+export const transcoderIds = [
+  'assimp',
+  'cadmpeg',
+  'field-render',
+  'gltf',
+  'heif',
+  'raster',
+  'render',
+  'slicer',
+  'svg',
+] as const;
 
 /** Job provider ids (`JobProviderIdentity.id`). @public */
 export const jobProviderIds = ['tau.calculix.container', 'tau.openfoam.container'] as const;
@@ -92,6 +102,7 @@ export const fileFormats = [
   'f3z',
   'fbx',
   'fcstd',
+  'field',
   'gcode.3mf',
   'gif',
   'glb',
@@ -153,6 +164,9 @@ export const conversionEdges = [
   'bmp→jpeg',
   'bmp→png',
   'bmp→webp',
+  'field→jpeg',
+  'field→png',
+  'field→webp',
   'gif→jpeg',
   'gif→png',
   'gif→webp',
@@ -256,6 +270,8 @@ export const kernelIssueCodes = [
   'FIELD_PROGRAM_INVALID',
   'GEOMETRY_INVALID',
   'GLTF_BYTES_INVALID',
+  'GPU_FAILED',
+  'GPU_UNAVAILABLE',
   'HANDLE_MISSING',
   'INVALID_ANNOTATION',
   'INVALID_RECORD',

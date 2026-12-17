@@ -1,20 +1,9 @@
+import type { ActionDigest, ContentDigest, SceneDigest } from '#digest-kinds.js';
+
 /** A recursively immutable value with one unambiguous canonical JSON representation. @public */
 export type CacheValue =
   // oxlint-disable-next-line typescript/no-restricted-types -- canonical JSON has an explicit null value
   null | boolean | number | string | readonly CacheValue[] | Readonly<{ [key: string]: CacheValue }>;
-
-declare const contentDigestBrand: unique symbol;
-declare const actionDigestBrand: unique symbol;
-declare const sceneDigestBrand: unique symbol;
-
-/** A validated lowercase SHA-256 identity for immutable bytes. @public */
-export type ContentDigest = `sha256:${string}` & { readonly [contentDigestBrand]: true };
-
-/** A validated lowercase SHA-256 identity for a canonical compute action. @public */
-export type ActionDigest = `sha256:${string}` & { readonly [actionDigestBrand]: true };
-
-/** A validated lowercase SHA-256 identity for a canonical scene value. @public */
-export type SceneDigest = `sha256:${string}` & { readonly [sceneDigestBrand]: true };
 
 /** Metadata bytes and immutable content leaves for one reusable result. @public */
 export type EncodedContent = {

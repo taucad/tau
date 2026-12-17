@@ -1,14 +1,29 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { asc, eq } from 'drizzle-orm';
 import type { PinoLogger } from 'nestjs-pino';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mockDeep } from 'vitest-mock-extended';
 import type { JobArtifactManifest, JobDefinition } from '@taucad/jobs';
-import { digestJobDefinition } from '@taucad/jobs';
+import {
+  digestJobDefinition,
+  jobArtifactIdSchema,
+  jobAttemptIdSchema,
+  jobIdSchema,
+  jobRunnerIdSchema,
+} from '@taucad/jobs';
+import { generateProjectId } from '@taucad/project-core/project-id';
 import type { Environment } from '@taucad/api-core';
-import { durableStreamEvent, jobArtifact, user } from '@taucad/api-database/schema';
+import {
+  durableStream,
+  durableStreamEvent,
+  jobArtifact,
+  jobDispatchOutbox,
+  jobRun,
+  user,
+} from '@taucad/api-database/schema';
 import { DatabaseService } from '@taucad/api-database';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
 import type { DurableEventsService } from '#api/durable-events/durable-events.service.js';
@@ -83,7 +98,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
   });
 
   it('atomically deduplicates admission, fences attempts, and publishes one ordered result', async () => {
-    const projectId = `project-${randomUUID()}`;
+    const projectId = generateProjectId();
     const idempotencyKey = randomUUID();
     const definition = createDefinition();
     const definitionDigest = await digestJobDefinition(definition);
@@ -103,11 +118,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
       }),
     ).rejects.toMatchObject({ response: { code: 'JOB_IDEMPOTENCY_CONFLICT' } });
 
-    const jobId = [...jobIds][0];
-    expect(jobId).toEqual(expect.any(String));
-    if (typeof jobId !== 'string') {
-      throw new TypeError('Job admission did not return a job ID.');
-    }
+    const jobId = jobIdSchema.parse([...jobIds][0]);
 
     const claims = await Promise.all(Array.from({ length: 8 }, async () => jobs.claimDispatch()));
     const claim = claims.find((candidate) => candidate !== undefined);
@@ -124,9 +135,9 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
     const identity = {
       ownerId,
       jobId,
-      attemptId: `attempt-${randomUUID()}`,
+      attemptId: jobAttemptIdSchema.parse(`attempt-${randomUUID()}`),
       attempt: 1,
-      runnerId: `runner-${randomUUID()}`,
+      runnerId: jobRunnerIdSchema.parse(`runner-${randomUUID()}`),
     };
     await expect(
       jobs.registerRunner({
@@ -143,7 +154,12 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
       accepted: true,
     });
     await expect(
-      jobs.startAttempt({ ...identity, runnerId: 'runner-conflict', workflowRunId, definitionDigest }),
+      jobs.startAttempt({
+        ...identity,
+        runnerId: jobRunnerIdSchema.parse('runner-conflict'),
+        workflowRunId,
+        definitionDigest,
+      }),
     ).resolves.toEqual({ accepted: false, reason: 'attempt-conflict' });
     await expect(
       jobs.reportProgress({
@@ -154,7 +170,7 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
 
     const artifactDigest = `sha256:${createHash('sha256').update('{}').digest('hex')}` as const;
     const artifact: JobArtifactManifest = {
-      artifactId: `artifact-${randomUUID()}`,
+      artifactId: jobArtifactIdSchema.parse(`artifact-${randomUUID()}`),
       digest: artifactDigest,
       size: 2,
       mediaType: 'application/json',
@@ -207,18 +223,115 @@ describe.skipIf(!runIntegration)('JobsService PostgreSQL integration', () => {
     const definition = createDefinition();
     const submission = await jobs.submit({
       ownerId,
-      projectId: `project-${randomUUID()}`,
+      projectId: generateProjectId(),
       idempotencyKey: randomUUID(),
       definition,
       definitionDigest: await digestJobDefinition(definition),
     });
-    const { jobId } = submission.job;
-    if (typeof jobId !== 'string') {
-      throw new TypeError('Job admission did not return a job ID.');
-    }
+    const jobId = jobIdSchema.parse(submission.job['jobId']);
 
     await expect(jobs.requestCancellation({ ownerId, jobId, reason: 'integration-test' })).resolves.toBe('accepted');
     await expect(jobs.get({ ownerId, jobId })).resolves.toMatchObject({ state: 'cancelled' });
     await expect(jobs.claimDispatch()).resolves.toBeUndefined();
+  });
+
+  /** Stores a job as an earlier build might have, under an id that is no job id, `minutesAgo` before now. */
+  const insertLegacyJob = async (input: {
+    readonly state: 'queued' | 'cancel_requested';
+    readonly minutesAgo: number;
+  }): Promise<string> => {
+    const legacyJobId = `job legacy/${randomUUID()}`;
+    const legacyStreamId = `str-legacy-${randomUUID()}`;
+    const at = new Date(Date.now() - input.minutesAgo * 60_000);
+    const definition = createDefinition();
+    await databaseService.database
+      .insert(durableStream)
+      .values({ id: legacyStreamId, ownerId, kind: 'job', subjectId: legacyJobId, snapshot: {} });
+    await databaseService.database.insert(jobRun).values({
+      id: legacyJobId,
+      ownerId,
+      projectId: 'project-legacy',
+      streamId: legacyStreamId,
+      idempotencyKey: randomUUID(),
+      definitionHash: await digestJobDefinition(definition),
+      definition,
+      state: input.state,
+      createdAt: at,
+      updatedAt: at,
+      ...(input.state === 'cancel_requested'
+        ? { orchestratorRunId: `workflow-${randomUUID()}`, cancelRequestedAt: at }
+        : {}),
+    });
+    if (input.state === 'queued') {
+      await databaseService.database
+        .insert(jobDispatchOutbox)
+        .values({ jobId: legacyJobId, availableAt: at, createdAt: at });
+    }
+    return legacyJobId;
+  };
+
+  it('sets aside, once, a queued job whose stored id does not parse and claims the next one', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const legacyJobId = await insertLegacyJob({ state: 'queued', minutesAgo: 1 });
+      const definition = createDefinition();
+      const submission = await jobs.submit({
+        ownerId,
+        projectId: generateProjectId(),
+        idempotencyKey: randomUUID(),
+        definition,
+        definitionDigest: await digestJobDefinition(definition),
+      });
+
+      await expect(jobs.claimDispatch()).resolves.toMatchObject({ jobId: submission.job['jobId'] });
+      await expect(jobs.claimDispatch()).resolves.toBeUndefined();
+
+      const [outbox] = await databaseService.database
+        .select()
+        .from(jobDispatchOutbox)
+        .where(eq(jobDispatchOutbox.jobId, legacyJobId));
+      expect(outbox).toMatchObject({
+        attempts: 0,
+        availableAt: new Date('9999-12-31T00:00:00.000Z'),
+        claimedUntil: null,
+      });
+      expect(outbox?.lastError).toContain('does not parse');
+      expect(warn.mock.calls.filter(([, message]) => String(message).includes('queued job'))).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('sets aside, once, a cancellation whose stored job id does not parse and claims the next one', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const legacyJobId = await insertLegacyJob({ state: 'cancel_requested', minutesAgo: 2 });
+      const definition = createDefinition();
+      const submission = await jobs.submit({
+        ownerId,
+        projectId: generateProjectId(),
+        idempotencyKey: randomUUID(),
+        definition,
+        definitionDigest: await digestJobDefinition(definition),
+      });
+      const jobId = jobIdSchema.parse(submission.job['jobId']);
+      const orchestratorRunId = `workflow-${randomUUID()}`;
+      await databaseService.database
+        .update(jobRun)
+        .set({ state: 'cancel_requested', orchestratorRunId, cancelRequestedAt: new Date(Date.now() - 60_000) })
+        .where(eq(jobRun.id, jobId));
+
+      await expect(jobs.claimCancellation()).resolves.toEqual({ jobId, orchestratorRunId });
+      await expect(jobs.claimCancellation()).resolves.toBeUndefined();
+
+      const [legacy] = await databaseService.database
+        .select({ cancellationDispatchedAt: jobRun.cancellationDispatchedAt })
+        .from(jobRun)
+        .where(eq(jobRun.id, legacyJobId));
+      expect(legacy).toEqual({ cancellationDispatchedAt: new Date('9999-12-31T00:00:00.000Z') });
+      expect(warn.mock.calls.filter(([, message]) => String(message).includes('cancellation'))).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

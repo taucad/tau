@@ -20,6 +20,7 @@ describe('browser skill resources', () => {
       'cad-smlibpy',
       'cad-zoo',
       'cad-tscircuit',
+      'cad-wgsl',
       'geospec-authoring',
     ]);
 

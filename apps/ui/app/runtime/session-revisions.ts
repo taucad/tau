@@ -36,6 +36,7 @@
  *
  * @module
  */
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { createCallbackLogic } from 'xstate';
 import { replaceEqualDeep } from '@tanstack/react-query';
@@ -399,7 +400,7 @@ export const createSessionRevisionsAheadPorts = (
 });
 
 /** One linked checkout a route is installed for: its id and the tree its working copy's registry records (OQ6). */
-type LinkedCheckout = Readonly<{ checkoutId: string; tree: string | undefined }>;
+type LinkedCheckout = Readonly<{ checkoutId: CheckoutId; tree: string | undefined }>;
 
 /**
  * Give this working copy's linked checkouts their routes (blueprint S27, W2 review R4), as `WorkbenchCheckoutRoot` did.

@@ -3,7 +3,12 @@ import { lstat, open, realpath } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 import { z } from 'zod';
 import { decodeStoredEnvelope } from '#compute-stored-envelope.js';
-import { actionDigest, canonicalizeCacheValue, canonicalizeComputeAction, contentDigest } from '@taucad/cache-core';
+import {
+  actionDigestSchema,
+  canonicalizeCacheValue,
+  canonicalizeComputeAction,
+  contentDigestSchema,
+} from '@taucad/cache-core';
 import type { CacheValue, ComputeAction } from '@taucad/cache-core';
 import type { ComputeStoreEntry } from '@taucad/runtime/kernel';
 
@@ -17,7 +22,6 @@ const boundedFragment = z
     (value) => new TextEncoder().encode(value).byteLength <= maximumFragmentBytes,
     'Compute canonical fragment bound',
   );
-const digestText = z.string().regex(/^sha256:[0-9a-f]{64}$/u);
 const uint = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const cacheValue: z.ZodType<CacheValue> = z.lazy(() =>
   z.union([z.null(), z.boolean(), z.string(), z.number(), z.array(cacheValue), z.record(z.string(), cacheValue)]),
@@ -26,7 +30,7 @@ const producerSchema = z
   .object({
     id: z.string().min(1),
     version: z.string().min(1),
-    implementationAssets: z.array(digestText.transform((value) => contentDigest({ value }))).min(1),
+    implementationAssets: z.array(contentDigestSchema).min(1),
   })
   .strict();
 const inputSchema = z.discriminatedUnion('kind', [
@@ -34,14 +38,14 @@ const inputSchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('content'),
       role: z.string().min(1),
-      digest: digestText.transform((value) => contentDigest({ value })),
+      digest: contentDigestSchema,
     })
     .strict(),
   z
     .object({
       kind: z.literal('action'),
       role: z.string().min(1),
-      digest: digestText.transform((value) => actionDigest({ value })),
+      digest: actionDigestSchema,
     })
     .strict(),
 ]);
@@ -198,8 +202,8 @@ const recordSchema = z
   .object({
     action: actionSchema,
     canonicalAction: z.string().refine((value) => new TextEncoder().encode(value).byteLength <= 262_144),
-    actionDigest: digestText.transform((value) => actionDigest({ value })),
-    contentDigest: digestText.transform((value) => contentDigest({ value })),
+    actionDigest: actionDigestSchema,
+    contentDigest: contentDigestSchema,
     filename: z.string().regex(/^[0-9a-f]{64}\.(?:vdb|mesh|bool|layout)$/u),
     size: uint,
     nativeBytes: uint,
@@ -224,10 +228,7 @@ export const manifestSchema = z
       .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u)
       .optional(),
     // Preload records named by reference that the worker did not hold, so it ran without them.
-    unresolved: z
-      .array(digestText.transform((value) => actionDigest({ value })))
-      .max(4096)
-      .optional(),
+    unresolved: z.array(actionDigestSchema).max(4096).optional(),
   })
   .strict();
 

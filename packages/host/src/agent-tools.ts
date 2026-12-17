@@ -60,7 +60,9 @@ import { createSkillResolver } from '@taucad/agent-tools/skills';
 import {
   createRuntimeAgentClients,
   createRuntimeParameterAgentClient,
+  fieldCostRefusalCode,
   withEntryAdoption,
+  withFieldPictureDeadline,
 } from '@taucad/agent-tools/runtime';
 import type { ModelAdmissionLimits } from '@taucad/agent-tools/runtime';
 import { createGeoSpecConfigSession, runGeoSpecTests, tauClientExporter } from '@taucad/agent-tools/geospec';
@@ -1031,20 +1033,26 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
       async exportImage(job) {
         const client = options.imageClient === undefined ? await requireRuntime(job) : await options.imageClient();
         job.signal?.throwIfAborted();
-        const bytes = job.sourceFormat === 'svg' ? new TextEncoder().encode(job.content) : job.content;
-        const result = await client.transcode({
+        const bytes = typeof job.content === 'string' ? new TextEncoder().encode(job.content) : job.content;
+        const source = {
+          svg: { name: 'drawing.svg', mimeType: 'image/svg+xml' },
+          glb: { name: 'render.glb', mimeType: 'model/gltf-binary' },
+          field: { name: 'field.json', mimeType: 'model/vnd.tau.field+json' },
+        }[job.sourceFormat];
+        const transcoding = client.transcode({
           from: job.sourceFormat,
           to: job.format,
-          files: [
-            {
-              name: job.sourceFormat === 'svg' ? 'drawing.svg' : 'render.glb',
-              mimeType: job.sourceFormat === 'svg' ? 'image/svg+xml' : 'model/gltf-binary',
-              bytes,
-            },
-          ],
+          files: [{ ...source, bytes }],
           options: job.exportOptions,
           signal: job.signal,
         });
+        /* A field picture runs under the process guard when it has the image runtime's own worker to stop. */
+        const imageWorker =
+          options.imageClient === undefined ? undefined : (client as Partial<Pick<RuntimeClient, 'terminate'>>);
+        const result =
+          job.sourceFormat === 'field' && imageWorker?.terminate !== undefined
+            ? await withFieldPictureDeadline(transcoding, () => imageWorker.terminate?.())
+            : await transcoding;
         if (!result.success) {
           const message = issueMessage(result.issues, 'Image capture failed');
           const overLimit = result.issues.some(
@@ -1057,7 +1065,18 @@ export const createHostToolRegistry = (options: HostToolRegistryOptions): ToolRe
               issue.details.code === 'parse' &&
               /accessor \d+ count \d+ exceeds \d+|declared accessor values exceed \d+/u.test(issue.message),
           );
-          throw Object.assign(new Error(message), overLimit ? { code: 'RESULT_TOO_LARGE' } : {});
+          /* A field the image service estimates too costly to march: the capture then draws the field's mesh. */
+          const tooCostly = result.issues.some(
+            (issue) =>
+              issue.details !== null &&
+              typeof issue.details === 'object' &&
+              'code' in issue.details &&
+              issue.details.code === fieldCostRefusalCode,
+          );
+          throw Object.assign(
+            new Error(message),
+            overLimit ? { code: 'RESULT_TOO_LARGE' } : tooCostly ? { code: fieldCostRefusalCode } : {},
+          );
         }
         return result.data;
       },

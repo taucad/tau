@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { wireAccountClosureSchema, wireEntitlementsSchema, wirePaymentActionSchema } from '@taucad/billing';
+import {
+  parseEntitlementLifecycle,
+  wireAccountClosureSchema,
+  wireEntitlementsSchema,
+  wirePaymentActionSchema,
+} from '@taucad/billing';
 import type { WireEntitlements, WirePaymentAction } from '@taucad/billing';
 import { closeAccount, createAccount } from '#support/account.js';
 import type { Account } from '#support/account.js';
@@ -67,14 +72,14 @@ const waitForEntitlements = async (
   return { entitlements, seconds: Math.round((Date.now() - started) / 1000) };
 };
 
-const describeEntitlements = ({
-  tier,
-  status,
-  cancelAtPeriodEnd,
-  paidThrough,
-  canUseProKernels,
-}: WireEntitlements): string =>
-  `tier ${tier} ${status}, cancelAtPeriodEnd ${String(cancelAtPeriodEnd)}, paidThrough ${paidThrough ?? 'none'}, pro kernels ${String(canUseProKernels)}`;
+/** A cancelled subscription that still runs to its period end, so the customer can resume it. */
+const isResumable = ({ lifecycle }: WireEntitlements): boolean => {
+  const parsed = parseEntitlementLifecycle(lifecycle);
+  return parsed?.kind === 'ending' && parsed.resumable;
+};
+
+const describeEntitlements = ({ tier, lifecycle, nextTransitionAt, canUseProKernels }: WireEntitlements): string =>
+  `tier ${tier}, lifecycle ${JSON.stringify(lifecycle ?? null)}, next transition ${nextTransitionAt ?? 'none'}, pro kernels ${String(canUseProKernels)}`;
 
 describe('Pro subscription', () => {
   let account: Account;
@@ -224,10 +229,7 @@ describe('Pro subscription', () => {
       evidence.push(await screenshot(page, 'pr-04-portal-canceled'));
       const returned = await portal.returnToApp();
       const returnUrl = page.url();
-      const { entitlements, seconds } = await waitForEntitlements(
-        account,
-        ({ cancelAtPeriodEnd }) => cancelAtPeriodEnd,
-      );
+      const { entitlements, seconds } = await waitForEntitlements(account, isResumable);
       // A portal visit is not a payment: the return says billing was updated and never offers a Checkout.
       const shown = await waitForPortalReturnToasts(page);
       const settings = billingSettings(page);
@@ -242,7 +244,7 @@ describe('Pro subscription', () => {
         `banner "${bannerText}"`,
         await screenshot(page, 'pr-04-banner'),
       );
-      expect(entitlements.cancelAtPeriodEnd).toBe(true);
+      expect(isResumable(entitlements)).toBe(true);
       expect(entitlements.tier).toBe('pro');
       expect(new URL(returnUrl).searchParams.get('billing_return')).toBe('portal');
       expect(new URL(returnUrl).searchParams.has('payment_action')).toBe(false);
@@ -270,10 +272,7 @@ describe('Pro subscription', () => {
       evidence.push(await screenshot(page, 'pr-05-portal-renewed'));
       const returned = await portal.returnToApp();
       const returnUrl = page.url();
-      const { entitlements, seconds } = await waitForEntitlements(
-        account,
-        ({ cancelAtPeriodEnd }) => !cancelAtPeriodEnd,
-      );
+      const { entitlements, seconds } = await waitForEntitlements(account, (read) => !isResumable(read));
       const shown = await waitForPortalReturnToasts(page);
       await settings.open();
       await settings.waitForPlan();
@@ -285,7 +284,7 @@ describe('Pro subscription', () => {
         `banner ${isBannerShown ? 'still shown' : 'gone'}`,
         await screenshot(page, 'pr-05-renewed'),
       );
-      expect(entitlements.cancelAtPeriodEnd).toBe(false);
+      expect(parseEntitlementLifecycle(entitlements.lifecycle)?.kind).toBe('active');
       expect(entitlements.tier).toBe('pro');
       expect(isBannerShown).toBe(false);
       expect(new URL(returnUrl).searchParams.get('billing_return')).toBe('portal');

@@ -52,4 +52,5 @@ export * from '#credit-ledger.service.js';
 export type * from '#credit-ledger.types.js';
 export type * from '#observed-settlement.js';
 export * from '#resolve-default-card.js';
+export * from '#entitlement-lifecycle.js';
 export * from '#subscription-tier.js';

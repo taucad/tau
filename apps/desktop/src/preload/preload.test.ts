@@ -2,6 +2,10 @@ import { desktopNativeKernelChannels } from '@taucad/types/desktop-native-kernel
 import type { DesktopNativeKernelBridge } from '@taucad/types/desktop-native-kernels';
 import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
 import type { DesktopSandboxBridge } from '@taucad/types/desktop-sandbox';
+import { desktopFieldSamplingChannels } from '@taucad/types/desktop-field-sampling';
+import type { DesktopFieldSamplingBridge } from '@taucad/types/desktop-field-sampling';
+import { desktopWgslValidationChannels } from '@taucad/types/desktop-wgsl-validation';
+import type { DesktopWgslValidationBridge } from '@taucad/types/desktop-wgsl-validation';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdateBridge } from '@taucad/types/desktop-updates';
 import type { BrowserBridge, BrowserSnapshot } from '@taucad/types/browser';
@@ -386,6 +390,56 @@ describe('desktop sandbox preload bridge (Windows sandbox target state, W3)', ()
     vi.mocked(ipcRenderer.invoke).mockClear();
     await sandbox.setUp();
     expect(vi.mocked(ipcRenderer.invoke).mock.calls).toEqual([[desktopSandboxChannels.setUp]]);
+  });
+});
+
+describe('desktop WGSL validation preload bridge (FLD-3)', () => {
+  const request = (payload: unknown): void => {
+    for (const listener of state.listeners.get(desktopWgslValidationChannels.request) ?? []) {
+      listener({}, payload);
+    }
+  };
+
+  it("should offer to serve, answer each request with the page's compiler and stop on unsubscribe", async () => {
+    const { wgslValidation } = state.exposed.get('tau') as { readonly wgslValidation: DesktopWgslValidationBridge };
+    vi.mocked(ipcRenderer.send).mockClear();
+    const messages = [{ type: 'error', message: 'bad', lineNum: 1, linePos: 2 }] as const;
+    const compile = vi.fn(async (code: string) =>
+      code === 'throw' ? Promise.reject(new Error('no adapter')) : { messages },
+    );
+    const stop = wgslValidation.serve(compile);
+
+    expect(vi.mocked(ipcRenderer.send).mock.calls).toEqual([[desktopWgslValidationChannels.serve]]);
+    request({ requestId: 3, code: 'fn f() {}' });
+    request({ requestId: 4, code: 'throw' });
+    request({ requestId: 'x', code: 'ignored' });
+    await vi.waitFor(() => {
+      expect(vi.mocked(ipcRenderer.send).mock.calls.slice(1)).toEqual([
+        [desktopWgslValidationChannels.answer, { requestId: 3, answer: { messages } }],
+        [desktopWgslValidationChannels.answer, { requestId: 4, answer: { unavailable: 'no adapter' } }],
+      ]);
+    });
+    expect(compile).toHaveBeenCalledTimes(2);
+
+    stop();
+    request({ requestId: 5, code: 'after' });
+    expect(compile).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(ipcRenderer.send)).toHaveBeenLastCalledWith(desktopWgslValidationChannels.stop);
+  });
+});
+
+describe('desktop field sampling preload bridge (FLD-5)', () => {
+  it("should offer to serve, relay each utility's channel into the page and stop on unsubscribe", async () => {
+    const { relayElectronPorts } = await import('@taucad/runtime/electron/preload');
+    const { fieldSampling } = state.exposed.get('tau') as { readonly fieldSampling: DesktopFieldSamplingBridge };
+    vi.mocked(ipcRenderer.send).mockClear();
+
+    const stop = fieldSampling.serve();
+    expect(vi.mocked(ipcRenderer.send).mock.calls).toEqual([[desktopFieldSamplingChannels.serve]]);
+    stop();
+    expect(vi.mocked(ipcRenderer.send)).toHaveBeenLastCalledWith(desktopFieldSamplingChannels.stop);
+    // The channels are ports, which cannot cross `contextBridge`: they take the relay every Electron port takes.
+    expect(vi.mocked(relayElectronPorts)).toHaveBeenCalledWith(desktopFieldSamplingChannels.port);
   });
 });
 

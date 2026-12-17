@@ -70,6 +70,7 @@ import { ExactMeasurementProvider } from '@taucad/viewer/graphics/three/react/ex
 import type { ExactOccurrenceDistanceRequest } from '@taucad/viewer/graphics/three/react/exact-measurement';
 import { measureExactOccurrenceDistance } from '#workers/measurement-exact.client.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
+import { useFieldViewDrawable } from '#lib/field-view-support.js';
 
 /** The viewer's report of a field module's GPU issues. */
 type FieldGpuReport = Parameters<NonNullable<React.ComponentProps<typeof CadViewer>['onFieldGpuIssues']>>[0];
@@ -83,7 +84,13 @@ const toGpuKernelIssue = (issue: FieldGpuIssue): KernelIssue => ({
   type: 'compilation',
   ...(issue.file === undefined || issue.line === undefined
     ? {}
-    : { location: { fileName: issue.file, startLineNumber: issue.line, startColumn: 1 } }),
+    : {
+        location: {
+          fileName: issue.file,
+          startLineNumber: issue.line,
+          startColumn: 1,
+        },
+      }),
 });
 
 const emptyViewerPreviewSnapshot: ReadonlyMap<string, PartThumbnailState> = new Map();
@@ -117,10 +124,11 @@ function usePaneRuntimeView({
 }> {
   const [lastSuccess, setLastSuccess] = useState<{ key: string; rendering: Rendering } | undefined>();
   const [viewError, setViewError] = useState<{ key: string; message: string } | undefined>();
+  const fieldDrawable = useFieldViewDrawable();
   const offered = evaluation?.success
     ? selectedId
       ? evaluation.views.find((view) => view.id === selectedId)
-      : defaultWorkbenchView(evaluation.views)
+      : defaultWorkbenchView(evaluation.views, fieldDrawable)
     : undefined;
   const requestedId = selectedId ?? offered?.id;
   const content = interactiveViewContent({
@@ -894,7 +902,10 @@ const ViewerContent = memo(function ({
   // The GPU's verdict on a field module joins the unit's issues under their own owner (blueprint section 4.5).
   const reportFieldGpuIssues = useCallback(
     (report: FieldGpuReport) => {
-      cadRef?.send({ type: 'gpuIssuesReported', issues: report.issues.map(toGpuKernelIssue) });
+      cadRef?.send({
+        type: 'gpuIssuesReported',
+        issues: report.issues.map(toGpuKernelIssue),
+      });
     },
     [cadRef],
   );
@@ -926,8 +937,9 @@ const ViewerContent = memo(function ({
   const kernelId = useCadSelector(selectCadActiveKernelId, undefined);
   const savedView = viewRecords.get(viewId);
   const selectedKernelView = savedView?.selectedKernelView;
+  const fieldDrawable = useFieldViewDrawable();
   const offeredViewId =
-    selectedKernelView ?? (evaluation?.success ? defaultWorkbenchView(evaluation.views)?.id : undefined);
+    selectedKernelView ?? (evaluation?.success ? defaultWorkbenchView(evaluation.views, fieldDrawable)?.id : undefined);
   const selectedState = savedView?.kernelViews?.find((state) => state.id === offeredViewId);
   // The options panel's live draft leads the saved record, so edits re-render as they happen.
   const liveOptions = useLiveViewOptions(viewId);

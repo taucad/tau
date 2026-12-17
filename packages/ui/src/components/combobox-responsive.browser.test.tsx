@@ -6,6 +6,7 @@ import { commands, page, userEvent } from 'vitest/browser';
 import { ComboBoxResponsive } from '#components/combobox-responsive.js';
 import type { ComboBoxGroup } from '#components/combobox-responsive.js';
 import { ResponsiveSurfaceProvider } from '#hooks/use-mobile.js';
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '#components/drawer.js';
 
 declare module 'vitest/internal/browser' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Augments the installed browser command registry.
@@ -339,5 +340,83 @@ describe('ComboBoxResponsive actions', () => {
     const lit = list.querySelector<HTMLElement>('[cmdk-item][aria-selected=true]')!;
     expect(lit.textContent).toBe('Item 15');
     expect(lit.getBoundingClientRect().bottom).toBeLessThanOrEqual(band.getBoundingClientRect().top + 0.5);
+  });
+});
+
+describe('ComboBoxResponsive sheet reach when a sub-view outgrows 50%', () => {
+  const kernels = Array.from({ length: 24 }, (_, index) => ({ value: `kernel-${index}`, title: `Kernel ${index}` }));
+  const groups: ComboBoxGroup[] = [
+    {
+      key: 'context',
+      rows: [
+        { value: 'camera', title: 'Camera' },
+        {
+          value: 'kernel',
+          title: 'Kernel',
+          trailing: {
+            kind: 'value',
+            text: 'Auto',
+            view: { key: 'kernel', title: 'Kernel', groups: [{ key: 'all', rows: kernels }] },
+          },
+        },
+      ],
+    },
+  ];
+
+  beforeEach(async () => {
+    await page.viewport(390, 844);
+  });
+
+  it('reaches full when a pushed sub-view overflows the 50% snap of a sheet that opened fitting it (OP48, OP69)', async () => {
+    render(
+      <ResponsiveSurfaceProvider isMobile container={undefined}>
+        <ComboBoxResponsive title='Add context' description='Add context' groups={groups} onSelect={vi.fn()}>
+          <button type='button'>Open</button>
+        </ComboBoxResponsive>
+      </ResponsiveSurfaceProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    const dialog = await screen.findByRole('dialog');
+    await settle(dialog);
+    expect(dialog).toHaveAttribute('data-reach', 'half');
+
+    await userEvent.click(screen.getByRole('option', { name: /Kernel/u }));
+    await screen.findByRole('option', { name: 'Kernel 23' });
+
+    await expect.poll(() => dialog.dataset['reach']).toBe('full');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Expand' }));
+    await settle(dialog);
+    const last = screen.getByRole('option', { name: 'Kernel 23' });
+    last.scrollIntoView({ block: 'end' });
+    expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(globalThis.innerHeight);
+  });
+
+  it('reaches full when a picker pushed as a page inside a sheet that fit at 50% overflows it (OP19, OP69)', async () => {
+    render(
+      <ResponsiveSurfaceProvider isMobile container={undefined}>
+        <Drawer defaultOpen>
+          <DrawerContent data-testid='host'>
+            <DrawerTitle>Host</DrawerTitle>
+            <DrawerDescription className='sr-only'>Host sheet</DrawerDescription>
+            <ComboBoxResponsive
+              title='Kernel'
+              description='Pick a kernel'
+              groups={[{ key: 'all', rows: kernels }]}
+              onSelect={vi.fn()}
+            >
+              <button type='button'>Pick kernel</button>
+            </ComboBoxResponsive>
+          </DrawerContent>
+        </Drawer>
+      </ResponsiveSurfaceProvider>,
+    );
+    const host = screen.getByTestId('host');
+    await settle(host);
+    expect(host).toHaveAttribute('data-reach', 'half');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pick kernel' }));
+    await screen.findByRole('option', { name: 'Kernel 23' });
+
+    await expect.poll(() => host.dataset['reach']).toBe('full');
   });
 });

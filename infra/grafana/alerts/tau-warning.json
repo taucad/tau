@@ -685,6 +685,74 @@
       }
     },
     {
+      "uid": "billing-renewal-window-stale",
+      "title": "P1: Pro Renewal Not Settled Within 3 Hours",
+      "condition": "rollover_stale",
+      "data": [
+        {
+          "refId": "rollover_stale",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "prometheus",
+          "model": {
+            "expr": "max by (app) (tau_billing_entitlement_lifecycle_age_seconds{app=~\".*\",service_name=\"tau-api\",kind=\"rollover\"}) > 10800",
+            "intervalMs": 15000,
+            "maxDataPoints": 20,
+            "refId": "rollover_stale"
+          }
+        }
+      ],
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "for": "0s",
+      "annotations": {
+        "runbook_url": "docs/handbooks/cloud/operate/stripe-catalog-and-webhooks.md",
+        "summary": "An account has been in the `rollover` entitlement lifecycle for more than 3 hours: its paid period ended and no paid renewal, recorded payment failure or confirmed end has reached Tau since. Stripe pays a renewal about 61 minutes after the period ends, so this is a late or lost `invoice.paid`, an invoice Stripe has not finalized, or a stopped reconciler. The customer keeps Pro through the 7-day renewal window, so it warns rather than pages; at the end of the window the account becomes `unsettled` and loses Pro. Read the account's subscription in Stripe, then the billing lifecycle `list-stripe-sources` for its invoice; requeue the source once its cause is fixed. Raised at the first evaluation after the hourly gauge write. Grouped by Fly `app`."
+      },
+      "labels": {
+        "severity": "warning",
+        "service": "tau-api",
+        "component": "billing"
+      }
+    },
+    {
+      "uid": "billing-lifecycle-unsettled",
+      "title": "P1: Paid Plan Ended Without a Confirmed End",
+      "condition": "unsettled_stale",
+      "data": [
+        {
+          "refId": "unsettled_stale",
+          "queryType": "",
+          "relativeTimeRange": {
+            "from": 600,
+            "to": 0
+          },
+          "datasourceUid": "prometheus",
+          "model": {
+            "expr": "max by (app) (tau_billing_entitlement_lifecycle_age_seconds{app=~\".*\",service_name=\"tau-api\",kind=\"unsettled\"}) > 21600",
+            "intervalMs": 15000,
+            "maxDataPoints": 20,
+            "refId": "unsettled_stale"
+          }
+        }
+      ],
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "for": "0s",
+      "annotations": {
+        "runbook_url": "docs/handbooks/cloud/operate/stripe-catalog-and-webhooks.md",
+        "summary": "An account has been in the `unsettled` entitlement lifecycle for more than 6 hours: its renewal window ran out with its subscription slot still running, and Stripe has confirmed neither a renewal nor an end. Access is already Free and the slot still blocks a new subscription, so the customer cannot pay again from the Billing page. After Stripe cancels a subscription whose retries are exhausted, this state normally lasts about 1 hour 13 minutes. Read the subscription in Stripe: if it ended, requeue its `subscription` source; if it is active and paid, requeue its latest invoice source. Raised at the first evaluation after the hourly gauge write. Grouped by Fly `app`."
+      },
+      "labels": {
+        "severity": "warning",
+        "service": "tau-api",
+        "component": "billing"
+      }
+    },
+    {
       "uid": "runtime-implementation-failures",
       "title": "TauRuntimeImplementationFailures",
       "condition": "implementation_failures",

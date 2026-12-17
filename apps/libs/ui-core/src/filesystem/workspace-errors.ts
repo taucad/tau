@@ -11,6 +11,8 @@
  *      for the rationale (no more silent fallbacks to `indexeddb`).
  */
 
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
+
 /**
  * Why a webaccess workspace-directory binding is required but cannot be
  * resolved. Drives the recovery copy in `WorkspaceDirectoryPanel` and
@@ -46,9 +48,9 @@ export class WorkspaceDirectoryRequiredError extends Error {
    * Exact workspace id when the failed request named one, including missing,
    * disconnected, permission, and unsupported failures.
    */
-  public readonly workspaceId: string | undefined;
+  public readonly workspaceId: WorkspaceId | undefined;
 
-  public constructor(code: WorkspaceDirectoryRequiredCode, options?: { workspaceId?: string; cause?: unknown }) {
+  public constructor(code: WorkspaceDirectoryRequiredCode, options?: { workspaceId?: WorkspaceId; cause?: unknown }) {
     super(messageFor(code));
     this.name = 'WorkspaceDirectoryRequiredError';
     this.code = code;
@@ -91,12 +93,12 @@ export type WorkspaceIdentityConflictCode =
 /** A reconnect selection would merge or overwrite two durable workspace identities. */
 export class WorkspaceIdentityConflictError extends Error {
   public readonly code: WorkspaceIdentityConflictCode;
-  public readonly workspaceId: string;
-  public readonly conflictingWorkspaceId: string | undefined;
+  public readonly workspaceId: WorkspaceId;
+  public readonly conflictingWorkspaceId: WorkspaceId | undefined;
 
   public constructor(
     code: WorkspaceIdentityConflictCode,
-    options: { readonly workspaceId: string; readonly conflictingWorkspaceId?: string },
+    options: { readonly workspaceId: WorkspaceId; readonly conflictingWorkspaceId?: WorkspaceId },
   ) {
     super(
       code === 'stale-target'
@@ -126,9 +128,9 @@ export type WorkspaceOverlapTarget = 'home' | 'workspace';
  */
 export class WorkspaceOverlapError extends Error {
   public readonly overlaps: WorkspaceOverlapTarget;
-  public readonly workspaceId: string | undefined;
+  public readonly workspaceId: WorkspaceId | undefined;
 
-  public constructor(overlaps: WorkspaceOverlapTarget, options?: { readonly workspaceId?: string }) {
+  public constructor(overlaps: WorkspaceOverlapTarget, options?: { readonly workspaceId?: WorkspaceId }) {
     super(
       overlaps === 'home'
         ? 'That folder overlaps Tau’s Home folder. Choose a folder outside it.'

@@ -20,10 +20,12 @@
     "./browser": "./src/browser.ts",
     "./desktop": "./src/desktop.ts",
     "./desktop-agent-sign-in": "./src/desktop-agent-sign-in.ts",
+    "./desktop-field-sampling": "./src/desktop-field-sampling.ts",
     "./desktop-native-kernels": "./src/desktop-native-kernels.ts",
     "./desktop-sandbox": "./src/desktop-sandbox.ts",
     "./desktop-terminal": "./src/desktop-terminal.ts",
     "./desktop-updates": "./src/desktop-updates.ts",
+    "./desktop-wgsl-validation": "./src/desktop-wgsl-validation.ts",
     "./deployment": "./src/deployment.ts",
     "./user-id": "./src/user-id.ts",
     "./testing/user-id.fixture": "./src/testing/user-id.fixture.ts"

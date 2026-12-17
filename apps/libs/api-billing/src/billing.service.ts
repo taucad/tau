@@ -1,8 +1,8 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type Stripe from 'stripe';
-import { and, desc, eq, isNull } from 'drizzle-orm';
-import type { Entitlements, SubscriptionStatus } from '@taucad/billing';
+import { and, eq, isNull } from 'drizzle-orm';
+import type { Entitlements } from '@taucad/billing';
 import { entitlementsFromTier, financialEnvironmentSchema } from '@taucad/billing';
 import { DatabaseService } from '@taucad/api-database';
 import {
@@ -15,13 +15,20 @@ import {
 import type { Environment } from '@taucad/api-core';
 import { effectiveTrainingConsent } from '@taucad/billing/training-consent';
 import { Span } from '@taucad/api-observability';
-import { stripeReadClientKey } from '#billing.constants.js';
+import { billingClockKey, stripeReadClientKey } from '#billing.constants.js';
 import { resolveDefaultCard } from '#resolve-default-card.js';
-import { subscriptionTierOf, subscriptionTierAssuranceOf } from '#subscription-tier.js';
+import type { Lifecycle, LifecycleResult } from '#entitlement-lifecycle.js';
+import { assuranceOf, clientLifecycleOf, lifecycleOf, tierOf } from '#entitlement-lifecycle.js';
 import type { TierAssurance } from '#subscription-tier.js';
 import type { UserId } from '@taucad/types/user-id';
 
 type SubscriptionRow = typeof subscription.$inferSelect;
+
+/** An account's lifecycle as read for one request, with the binding it was read through. */
+type LifecycleRead = LifecycleResult<SubscriptionRow> & {
+  readonly binding: typeof billingOwnerBinding.$inferSelect | undefined;
+  readonly now: number;
+};
 
 /**
  * Entitlement fields Enterprise deals may override via `subscription_extension`
@@ -50,6 +57,11 @@ export class BillingService {
     private readonly databaseService: DatabaseService,
     private readonly configService: ConfigService<Environment, true>,
     @Inject(stripeReadClientKey) private readonly stripe: Stripe,
+    /** The clock entitlements are computed at. Tests inject one; deployed builds always use the real clock. */
+    // oxlint-disable-next-line eslint/new-cap -- Nest's Optional decorator is a function by contract.
+    @Optional()
+    @Inject(billingClockKey)
+    private readonly clock: () => number = Date.now,
   ) {}
 
   /** Reads PostgreSQL; a stale cached active label cannot extend paid access. */
@@ -70,29 +82,15 @@ export class BillingService {
    */
   @Span()
   public async getTierAssurance(userId: UserId): Promise<TierAssurance> {
-    const environment = financialEnvironmentSchema.safeParse(
-      this.configService.get('BILLING_ENVIRONMENT', { infer: true }),
-    );
-    if (!environment.success) {
+    const read = await this.readLifecycle(userId);
+    if (read === undefined) {
       /* A build with no financial environment establishes nothing. */
       return { tier: 'free', assured: false };
     }
-    const binding = await this.databaseService.database.query.billingOwnerBinding.findFirst({
-      where: and(
-        eq(billingOwnerBinding.authUserId, userId),
-        eq(billingOwnerBinding.environment, environment.data),
-        isNull(billingOwnerBinding.revokedAt),
-      ),
-    });
-    if (binding === undefined) {
-      /* No binding at all is an account that has never subscribed. */
-      return { tier: 'free', assured: true };
-    }
-    const rows = await this.databaseService.database.query.subscription.findMany({
-      where: and(eq(subscription.accountId, binding.accountId), eq(subscription.environment, binding.environment)),
-      orderBy: desc(subscription.paidThrough),
-    });
-    return subscriptionTierAssuranceOf(rows, Date.now());
+    return {
+      tier: tierOf(read.lifecycle),
+      assured: assuranceOf(read.lifecycle),
+    };
   }
 
   /**
@@ -110,35 +108,23 @@ export class BillingService {
       where: eq(user.id, userId),
       columns: { allowsAiTraining: true, aiTrainingDecidedAt: true },
     });
-    const environment = financialEnvironmentSchema.safeParse(
-      this.configService.get('BILLING_ENVIRONMENT', { infer: true }),
-    );
-    const binding = environment.success
-      ? await this.databaseService.database.query.billingOwnerBinding.findFirst({
-          where: and(
-            eq(billingOwnerBinding.authUserId, userId),
-            eq(billingOwnerBinding.environment, environment.data),
-            isNull(billingOwnerBinding.revokedAt),
-          ),
-        })
-      : undefined;
-    const subscriptionRows =
-      binding === undefined
-        ? []
-        : await this.databaseService.database.query.subscription.findMany({
-            where: and(
-              eq(subscription.accountId, binding.accountId),
-              eq(subscription.environment, binding.environment),
-            ),
-            orderBy: desc(subscription.paidThrough),
-          });
-    const now = Date.now();
-    const { relevant, tier } = subscriptionTierOf(subscriptionRows, now);
-    const { assured } = subscriptionTierAssuranceOf(subscriptionRows, now);
-    const status = this.resolveStatus(relevant);
+    const read = await this.readLifecycle(userId);
+    const now = read?.now ?? this.clock();
+    /* No financial environment: nothing is established, which is `unsettled` and unverified (assurance false). */
+    const lifecycle: Lifecycle = read?.lifecycle ?? {
+      kind: 'unsettled',
+      plan: undefined,
+      since: new Date(now),
+      cause: 'unverified',
+    };
+    const binding = read?.binding;
+    const tier = tierOf(lifecycle);
+    const assured = assuranceOf(lifecycle);
     const base = entitlementsFromTier(tier);
-    const overrides = tier === 'enterprise' && relevant ? await this.loadOverrides(relevant.id) : {};
-    const stripeAccountId = this.configService.get('STRIPE_ACCOUNT_ID', { infer: true });
+    const overrides = tier === 'enterprise' && read?.row ? await this.loadOverrides(read.row.id) : {};
+    const stripeAccountId = this.configService.get('STRIPE_ACCOUNT_ID', {
+      infer: true,
+    });
     const livemode = this.configService.get('STRIPE_LIVEMODE', { infer: true });
     const customer =
       binding === undefined || !stripeAccountId || livemode === undefined
@@ -160,7 +146,6 @@ export class BillingService {
       ...base,
       ...overrides,
       tier,
-      status,
       // Free follows the user's preference; a paid plan is off until the user opts in themselves.
       trainingConsent: effectiveTrainingConsent({
         tier,
@@ -170,26 +155,10 @@ export class BillingService {
       }),
       hasPaymentMethod: defaultCard !== undefined,
       paymentMethod: defaultCard ? { brand: defaultCard.brand, last4: defaultCard.last4 } : undefined,
-      paidThrough: relevant?.paidThrough ?? undefined,
-      graceEndsAt: relevant?.graceEndsAt ?? undefined,
-      cancelAtPeriodEnd: relevant?.cancelAtPeriodEnd ?? false,
+      lifecycle: clientLifecycleOf(lifecycle),
+      asOf: new Date(now),
+      nextTransitionAt: read?.nextTransitionAt,
     };
-  }
-
-  private resolveStatus(row: SubscriptionRow | undefined): SubscriptionStatus {
-    if (!row) {
-      return 'none';
-    }
-    if (row.status === 'active' && row.paidThrough !== null) {
-      return 'active';
-    }
-    if (row.status === 'past_due') {
-      return 'past_due';
-    }
-    if (row.status === 'canceled') {
-      return 'canceled';
-    }
-    return 'none';
   }
 
   private async loadOverrides(subscriptionId: string): Promise<Partial<Entitlements>> {
@@ -209,5 +178,40 @@ export class BillingService {
       }
     }
     return sanitized as Partial<Entitlements>;
+  }
+
+  /**
+   * The one read every entitlement answer derives from: the account's subscriptions in this environment, folded
+   * into its lifecycle at one instant. `undefined` when the build has no financial environment.
+   *
+   * @param userId - The account to read.
+   * @returns The lifecycle read, or `undefined`.
+   */
+  private async readLifecycle(userId: UserId): Promise<LifecycleRead | undefined> {
+    const environment = financialEnvironmentSchema.safeParse(
+      this.configService.get('BILLING_ENVIRONMENT', { infer: true }),
+    );
+    if (!environment.success) {
+      return undefined;
+    }
+    const binding = await this.databaseService.database.query.billingOwnerBinding.findFirst({
+      where: and(
+        eq(billingOwnerBinding.authUserId, userId),
+        eq(billingOwnerBinding.environment, environment.data),
+        isNull(billingOwnerBinding.revokedAt),
+      ),
+    });
+    /* No binding at all is an account that has never subscribed. */
+    const rows =
+      binding === undefined
+        ? []
+        : await this.databaseService.database.query.subscription.findMany({
+            where: and(
+              eq(subscription.accountId, binding.accountId),
+              eq(subscription.environment, binding.environment),
+            ),
+          });
+    const now = this.clock();
+    return { ...lifecycleOf(rows, now), binding, now };
   }
 }

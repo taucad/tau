@@ -22,6 +22,12 @@ describe('available kernel configurations', () => {
     expect(availableKernelConfigurations().filter(({ id }) => ['picogk', 'build123d'].includes(id))).toHaveLength(2);
   });
 
+  it("should offer WGSL in the browser and on the desktop, whose kernel validates with the window's Tint", () => {
+    expect(availableKernelConfigurations().some(({ id }) => id === 'wgsl')).toBe(true);
+    vi.mocked(desktopBridge, { partial: true }).mockReturnValue({ runtimeKernelIds: ['picogk'] });
+    expect(availableKernelConfigurations().some(({ id }) => id === 'wgsl')).toBe(true);
+  });
+
   it('should offer routing only kernels every entitlement fact allows', () => {
     vi.mocked(desktopBridge, { partial: true }).mockReturnValue({ runtimeKernelIds: ['build123d'] });
     const executable = availableKernelConfigurations().map(({ id }) => id);

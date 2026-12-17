@@ -1,4 +1,6 @@
 import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import type {
   AuthorityCheckedFileWrite,
   CheckedFileWriteResult,
@@ -30,7 +32,13 @@ import { WatchRegistry } from '#watch-registry.js';
 import { bufferToStream, validateFileReadStreamOptions } from '#backend/stream-utils.js';
 /* The scope discriminants are the backend layer's own vocabulary (D13); the
  * authority reads capabilities and admission answers, never a backend name. */
-import { isDurableScope, matchesProtectedMountScope, scopeForRouteConfig, toScope } from '#backend/scope.js';
+import {
+  isDurableScope,
+  matchesProtectedMountScope,
+  routeWorkspaceIdReads,
+  scopeForRouteConfig,
+  toScope,
+} from '#backend/scope.js';
 import { CrossTabCoordinator } from '#cross-tab-coordinator.js';
 /* External change and cross-tab receive are their own modules (D13/W9); the
  * authority keeps the one public poll and owns nothing of either mechanism. */
@@ -127,7 +135,7 @@ const skippedRoute = (entry: {
 /** What one staging pass shares between its route families. */
 type RouteStagingPass = {
   /** Webaccess handles the routes reference by workspace id. */
-  readonly webAccessRoots: ReadonlyMap<string, Extract<StorageRootConfig, { backend: 'webaccess' }>>;
+  readonly webAccessRoots: ReadonlyMap<WorkspaceId, Extract<StorageRootConfig, { backend: 'webaccess' }>>;
   /** Physical routes already claimed by this pass; extended in place. */
   readonly physicalRoutes: Set<string>;
   /** Skipped entries of this pass; extended in place. */
@@ -1871,11 +1879,11 @@ export class WorkspaceFileService {
     skipped: SkippedConfigurationEntry[],
   ): {
     stagedRoots: StagedDiscoveryRoot[];
-    webAccessRoots: ReadonlyMap<string, Extract<StorageRootConfig, { backend: 'webaccess' }>>;
+    webAccessRoots: ReadonlyMap<WorkspaceId, Extract<StorageRootConfig, { backend: 'webaccess' }>>;
     rootEntries: ConfiguredRootEntry[];
   } {
     const physicalRoots = new Set<string>();
-    const webAccessRoots = new Map<string, Extract<StorageRootConfig, { backend: 'webaccess' }>>();
+    const webAccessRoots = new Map<WorkspaceId, Extract<StorageRootConfig, { backend: 'webaccess' }>>();
     const stagedRoots: StagedDiscoveryRoot[] = [];
     const rootEntries: ConfiguredRootEntry[] = [];
     for (const [index, root] of roots.entries()) {
@@ -1976,9 +1984,9 @@ export class WorkspaceFileService {
       const skip = (reason: SkippedConfigurationEntry['reason']): void => {
         skipped.push({ kind: 'checkout', reason });
       };
-      /* `/checkouts/a/b` canonicalizes to itself, so a slashed id would install
-       * a route nested under another checkout's prefix. */
-      if (config.checkoutId.includes('/')) {
+      /* The bridge passes the checkout routes as they were sent, so the id is checked here: `/checkouts/a/b`
+       * canonicalizes to itself, so a slashed id would install a route nested under another checkout's prefix. */
+      if (!checkoutIdSchema.safeParse(config.checkoutId).success) {
         skip('checkout-rule');
         continue;
       }
@@ -2031,6 +2039,12 @@ export class WorkspaceFileService {
     const { prefix, config, providerBasePath, kind } = route;
     const { webAccessRoots, physicalRoutes, skipped } = pass;
     const { projectId } = config;
+    /* The bridge passes a webaccess entry whose workspace id does not parse as it was sent (B3), so the id is checked
+     * here, as a checkout's id is, and the entry skipped by name rather than by a root lookup that misses. */
+    if (!routeWorkspaceIdReads(config)) {
+      skipped.push(skippedRoute({ kind, reason: 'invalid-workspace-id', projectId }));
+      return undefined;
+    }
     let scope: WorkspaceScope;
     let storageRootKey: string;
     try {

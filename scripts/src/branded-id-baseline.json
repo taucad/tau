@@ -36,7 +36,6 @@
     "apps/libs/ui-core": "ID9",
     "apps/libs/ui-kit": "ID9",
     "apps/r2-audit": "ID9",
-    "apps/runtime-e2e": "ID8",
     "apps/ui": "ID9",
     "apps/ui-e2e": "ID9",
     "apps/www": "ID9",
@@ -97,38 +96,29 @@
   },
   "projects": {
     "apps/api": {
-      "branded-id-field:artifactId": 1,
-      "branded-id-field:attemptId": 3,
-      "branded-id-field:eventId": 1,
+      "branded-id-field:attemptId": 1,
       "branded-id-field:id": 13,
-      "branded-id-field:jobId": 2,
       "branded-id-field:providerId": 1,
       "branded-id-field:repositoryId": 1,
-      "branded-id-field:runnerId": 1,
-      "branded-id-field:streamId": 1,
       "branded-id-field:uploadId": 1,
       "branded-id-field:userId": 1,
       "branded-id-field:workflowRunId": 1,
       "branded-id-signature:_ownerId": 1,
       "branded-id-signature:_userId": 1,
       "branded-id-signature:accountId": 1,
-      "branded-id-signature:artifactId": 2,
-      "branded-id-signature:attemptId": 7,
+      "branded-id-signature:attemptId": 5,
       "branded-id-signature:callerId": 1,
       "branded-id-signature:clientId": 1,
       "branded-id-signature:connectionId": 11,
-      "branded-id-signature:id": 16,
+      "branded-id-signature:id": 15,
       "branded-id-signature:installationId": 1,
-      "branded-id-signature:jobId": 17,
       "branded-id-signature:orchestratorRunId": 2,
       "branded-id-signature:ownerId": 36,
-      "branded-id-signature:projectId": 17,
+      "branded-id-signature:projectId": 14,
       "branded-id-signature:repositoryId": 2,
       "branded-id-signature:requestId": 4,
-      "branded-id-signature:runnerId": 5,
       "branded-id-signature:sessionId": 1,
       "branded-id-signature:signInId": 2,
-      "branded-id-signature:streamId": 6,
       "branded-id-signature:subjectId": 2,
       "branded-id-signature:uploadId": 1,
       "branded-id-signature:userId": 24,
@@ -480,7 +470,6 @@
       "branded-id-signature:activeKernelId": 3,
       "branded-id-signature:attachmentId": 4,
       "branded-id-signature:attemptId": 4,
-      "branded-id-signature:canonicalWorkspaceId": 1,
       "branded-id-signature:ceremonyId": 1,
       "branded-id-signature:id": 6,
       "branded-id-signature:initialSelectedId": 1,
@@ -489,13 +478,11 @@
       "branded-id-signature:operationId": 12,
       "branded-id-signature:previousWorkspaceId": 1,
       "branded-id-signature:projectId": 17,
-      "branded-id-signature:removedWorkspaceIds": 1,
       "branded-id-signature:requestId": 1,
       "branded-id-signature:rootId": 3,
       "branded-id-signature:runId": 1,
       "branded-id-signature:runtimeKernelIds": 2,
-      "branded-id-signature:sourceWorkspaceId": 1,
-      "branded-id-signature:workspaceId": 20
+      "branded-id-signature:workspaceId": 8
     },
     "apps/libs/lsp-fs": {
       "branded-id-field:requestId": 1
@@ -504,7 +491,6 @@
       "id-declaration:Exclude<GoalId, 'exploring'>": 1
     },
     "apps/libs/project-library": {
-      "branded-id-signature:canonicalWorkspaceId": 2,
       "branded-id-signature:chatId": 18,
       "branded-id-signature:exceptOperationId": 1,
       "branded-id-signature:failedOperationIds": 1,
@@ -514,7 +500,7 @@
       "branded-id-signature:requestId": 25,
       "branded-id-signature:resourceId": 4,
       "branded-id-signature:sourceProjectId": 1,
-      "branded-id-signature:workspaceId": 12
+      "branded-id-signature:workspaceId": 5
     },
     "apps/libs/project-workspace": {
       "branded-id-signature:id": 1,
@@ -552,33 +538,18 @@
       "branded-id-signature:shareId": 2
     },
     "apps/libs/ui-core": {
-      "branded-id-field:artifactId": 1,
-      "branded-id-field:attemptId": 1,
       "branded-id-field:connectionId": 1,
-      "branded-id-field:eventId": 1,
-      "branded-id-field:jobId": 2,
-      "branded-id-field:orchestratorRunId": 1,
-      "branded-id-field:projectId": 1,
-      "branded-id-field:providerId": 1,
       "branded-id-field:repositoryId": 1,
-      "branded-id-field:runnerId": 2,
-      "branded-id-field:streamId": 3,
-      "branded-id-field:subjectId": 1,
-      "branded-id-signature:activePaneId": 1,
       "branded-id-signature:buildId": 1,
-      "branded-id-signature:conflictingWorkspaceId": 2,
       "branded-id-signature:deviceId": 2,
-      "branded-id-signature:eventId": 1,
       "branded-id-signature:fixtureId": 1,
       "branded-id-signature:id": 2,
       "branded-id-signature:journeyId": 1,
       "branded-id-signature:operationId": 10,
-      "branded-id-signature:paneId": 1,
       "branded-id-signature:parentSpanId": 1,
       "branded-id-signature:projectId": 10,
       "branded-id-signature:runId": 1,
-      "branded-id-signature:spanId": 1,
-      "branded-id-signature:workspaceId": 7
+      "branded-id-signature:spanId": 1
     },
     "apps/libs/ui-kit": {
       "branded-id-signature:id": 3
@@ -588,9 +559,6 @@
       "branded-id-signature:accountId": 1,
       "branded-id-signature:id": 2,
       "branded-id-signature:tokenIds": 1
-    },
-    "apps/runtime-e2e": {
-      "id-declaration:Digest": 2
     },
     "apps/ui": {
       "branded-id-field:attemptId": 1,
@@ -605,17 +573,16 @@
       "branded-id-field:runId": 2,
       "branded-id-field:tabId": 1,
       "branded-id-field:viewId": 1,
-      "branded-id-field:workspaceId": 2,
+      "branded-id-field:workspaceId": 1,
       "branded-id-signature:_nativeKernelId": 1,
       "branded-id-signature:_projectId": 1,
       "branded-id-signature:accountId": 2,
       "branded-id-signature:actionId": 1,
       "branded-id-signature:activeCandidateId": 1,
       "branded-id-signature:activeKernelId": 2,
-      "branded-id-signature:activePaneId": 5,
+      "branded-id-signature:activePaneId": 3,
       "branded-id-signature:activeRunId": 1,
       "branded-id-signature:activeUnitId": 1,
-      "branded-id-signature:activeWorkspaceId": 4,
       "branded-id-signature:actorId": 3,
       "branded-id-signature:annotationImageId": 1,
       "branded-id-signature:approvalId": 5,
@@ -627,7 +594,6 @@
       "branded-id-signature:buildId": 1,
       "branded-id-signature:callId": 3,
       "branded-id-signature:cancelId": 2,
-      "branded-id-signature:cancellingJobIds": 2,
       "branded-id-signature:chatId": 4,
       "branded-id-signature:checkoutId": 5,
       "branded-id-signature:chunkId": 1,
@@ -658,7 +624,7 @@
       "branded-id-signature:intentId": 11,
       "branded-id-signature:interruptId": 1,
       "branded-id-signature:isolatedComponentIds": 2,
-      "branded-id-signature:jobId": 6,
+      "branded-id-signature:jobId": 1,
       "branded-id-signature:kernelId": 4,
       "branded-id-signature:labelId": 1,
       "branded-id-signature:liveCheckoutId": 1,
@@ -705,7 +671,6 @@
       "branded-id-signature:sessionId": 6,
       "branded-id-signature:sourceProjectId": 1,
       "branded-id-signature:spanId": 2,
-      "branded-id-signature:streamId": 1,
       "branded-id-signature:tabId": 5,
       "branded-id-signature:takeBackRunId": 1,
       "branded-id-signature:targetId": 1,
@@ -718,7 +683,7 @@
       "branded-id-signature:viewId": 63,
       "branded-id-signature:withdrawnId": 1,
       "branded-id-signature:workerId": 1,
-      "branded-id-signature:workspaceId": 7,
+      "branded-id-signature:workspaceId": 2,
       "id-declaration:{ _sentryDebugIds?: InjectedDebugIds }": 1,
       "id-declaration:<{ route: string; panel: WorkbenchPanelId } | undefined>": 1,
       "id-declaration:<KeptJobId['current']>": 2,
@@ -815,9 +780,7 @@
       "branded-id-signature:resourceId": 1,
       "branded-id-signature:revisionId": 3,
       "branded-id-signature:viewId": 1,
-      "id-declaration:animationIdSchema": 1,
-      "id-declaration:contentDigestSchema": 1,
-      "id-declaration:fileDigestSchema": 2
+      "id-declaration:animationIdSchema": 1
     },
     "libs/file-links": {
       "branded-id-signature:ownerId": 2,
@@ -825,7 +788,7 @@
     },
     "libs/fs-bridge": {
       "branded-id-field:operationId": 1,
-      "branded-id-field:workspaceId": 4,
+      "branded-id-field:workspaceId": 1,
       "id-declaration:machineSettingsTypeIdSchema": 1
     },
     "libs/sandbox": {
@@ -884,8 +847,7 @@
       "id-declaration:MachineProfileId": 1,
       "id-declaration:MachineTypeId": 1,
       "id-declaration:PublicationKernelId": 1,
-      "id-declaration:Record<KernelId, CodeLanguage>": 1,
-      "id-declaration:workspaceIdSchema": 1
+      "id-declaration:Record<KernelId, CodeLanguage>": 1
     },
     "libs/vite": {
       "branded-id-signature:facadeModuleId": 1,
@@ -968,11 +930,7 @@
       "branded-id-signature:id": 4
     },
     "packages/core/cache": {
-      "branded-id-signature:id": 4,
-      "id-declaration:ActionDigest": 3,
-      "id-declaration:ContentDigest": 3,
-      "id-declaration:ContentDigest[]": 1,
-      "id-declaration:SceneDigest": 3
+      "branded-id-signature:id": 4
     },
     "packages/core/dotnet-kernel": {
       "branded-id-signature:requestId": 1
@@ -1000,15 +958,11 @@
     "packages/filesystem": {
       "branded-id-field:id": 1,
       "branded-id-field:operationId": 1,
-      "branded-id-field:tabId": 1,
-      "branded-id-field:workspaceId": 1,
       "branded-id-signature:changesetId": 1,
-      "branded-id-signature:checkoutId": 2,
       "branded-id-signature:id": 14,
       "branded-id-signature:operationId": 14,
       "branded-id-signature:originClientId": 2,
-      "branded-id-signature:tabId": 4,
-      "branded-id-signature:workspaceId": 8
+      "branded-id-signature:workspaceId": 1
     },
     "packages/host": {
       "branded-id-field:accountId": 2,
@@ -1053,20 +1007,15 @@
       "branded-id-signature:requestId": 12,
       "branded-id-signature:revisionId": 1,
       "branded-id-signature:runId": 6,
-      "branded-id-signature:runnerId": 5,
+      "branded-id-signature:runnerId": 4,
       "branded-id-signature:sessionId": 9,
       "branded-id-signature:transcoderId": 1,
       "id-declaration:modelIdSchema": 1,
       "id-declaration:PinnedDigest": 2
     },
     "packages/jobs": {
-      "branded-id-signature:artifactId": 1,
-      "branded-id-signature:attemptId": 1,
       "branded-id-signature:id": 1,
-      "branded-id-signature:jobId": 11,
-      "branded-id-signature:providerId": 1,
-      "branded-id-signature:runnerId": 4,
-      "id-declaration:ContentDigest": 1
+      "branded-id-signature:providerId": 1
     },
     "packages/kinematics": {
       "branded-id-signature:id": 2,
@@ -1088,9 +1037,7 @@
       "branded-id-signature:id": 1,
       "branded-id-signature:parameterId": 3,
       "branded-id-signature:requestId": 9,
-      "branded-id-signature:schemaId": 1,
-      "id-declaration:ContentDigest": 1,
-      "id-declaration:Readonly<Record<string, ContentDigest | 'missing'>>": 1
+      "branded-id-signature:schemaId": 1
     },
     "packages/plugins/bambu": {
       "branded-id-signature:nozzleId": 1,
@@ -1103,11 +1050,7 @@
     "packages/plugins/build123d": {
       "branded-id-field:handleId": 1,
       "branded-id-field:id": 2,
-      "branded-id-signature:handleId": 1,
-      "id-declaration:ActionDigest[]": 1,
-      "id-declaration:actionDigestSchema": 1,
-      "id-declaration:contentDigestSchema": 1,
-      "id-declaration:sceneDigestSchema": 1
+      "branded-id-signature:handleId": 1
     },
     "packages/plugins/cadmpeg": {
       "branded-id-signature:id": 1
@@ -1152,11 +1095,7 @@
       "branded-id-field:faceId": 1,
       "branded-id-field:handleId": 1,
       "branded-id-field:id": 2,
-      "branded-id-signature:handleId": 1,
-      "id-declaration:ActionDigest[]": 1,
-      "id-declaration:actionDigestSchema": 1,
-      "id-declaration:contentDigestSchema": 1,
-      "id-declaration:sceneDigestSchema": 1
+      "branded-id-signature:handleId": 1
     },
     "packages/plugins/tscircuit": {
       "branded-id-signature:pcbComponentId": 1
@@ -1287,22 +1226,12 @@
       "branded-id-signature:transportId": 2,
       "branded-id-signature:vendorId": 2,
       "branded-id-signature:workspaceId": 6,
-      "id-declaration:<ContentDigest | 'missing'>": 2,
-      "id-declaration:ActionDigest": 3,
-      "id-declaration:ActionDigest[]": 2,
-      "id-declaration:actionDigestSchema": 1,
-      "id-declaration:Array<{\n                  digest: ActionDigest;\n                }>": 1,
-      "id-declaration:Array<{ actionDigest: ActionDigest }>": 1,
       "id-declaration:as any": 2,
-      "id-declaration:ContentDigest": 5,
-      "id-declaration:contentDigestSchema": 1,
       "id-declaration:KernelProviderId": 1,
       "id-declaration:machineTypeIdSchema": 1,
       "id-declaration:profileIdSchema": 1,
       "id-declaration:ResolvedExportId": 1,
-      "id-declaration:runtimeContentDigestSchema": 1,
       "id-declaration:TransportId": 1,
-      "id-declaration:z.custom": 7,
       "id-declaration:z.ZodType<MachineTypeId>": 2
     },
     "packages/runtime-testing": {

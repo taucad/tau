@@ -1,6 +1,6 @@
 import { InstanceValidator, SchemaValidator } from '@json-structure/sdk';
 import type { JsonValue, ValidationError } from '@json-structure/sdk';
-import { canonicalizeCacheValue, digestContent } from '@taucad/cache-core';
+import { canonicalizeCacheValue, contentDigestSchema, digestContent } from '@taucad/cache-core';
 import type { CacheValue, ContentDigest } from '@taucad/cache-core';
 import { admitUnit, unitProfile } from '@taucad/units/unit';
 import { quantityKinds, quantityReferences } from '@taucad/units/quantity';
@@ -203,7 +203,6 @@ const profile = unitProfile;
 const schemaUri = 'https://json-structure.org/meta/extended/v0/#';
 /** The resource every parameter schema root is addressed by; module-internal, never a caller's word. @internal */
 export const rootResource = 'urn:taucad:parameter-schema:root';
-const contentDigestPattern = /^sha256:[0-9a-f]{64}$/u;
 const decimalLexicalPattern = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/u;
 const numericTypes = new Set([
   'int8',
@@ -1872,20 +1871,26 @@ export const admitParameterDeclaration = (value: unknown): ParameterDeclaration 
 };
 
 const requireDigest = (value: unknown, field: string): ContentDigest => {
-  if (typeof value !== 'string' || !contentDigestPattern.test(value)) {
-    fail(diagnostic('INVALID_SCHEMA', `${field} must be a SHA-256 content digest`, rootResource, ''));
-  }
-  return value as ContentDigest;
+  const parsed = contentDigestSchema.safeParse(value);
+  return parsed.success
+    ? parsed.data
+    : fail(diagnostic('INVALID_SCHEMA', `${field} must be a SHA-256 content digest`, rootResource, ''));
 };
 
 const admitSourceFiles = (value: unknown): Readonly<Record<string, ContentDigest | 'missing'>> => {
   if (!isRecord(value)) {
-    fail(diagnostic('INVALID_SCHEMA', 'source file identity must be a record', rootResource, '/identity/sourceFiles'));
+    return fail(
+      diagnostic('INVALID_SCHEMA', 'source file identity must be a record', rootResource, '/identity/sourceFiles'),
+    );
   }
-  const files = value as Record<string, unknown>;
-  for (const [path, digest] of Object.entries(files)) {
-    if (!isNonEmptyString(path) || (digest !== 'missing' && !contentDigestPattern.test(String(digest)))) {
-      fail(
+  // `Object.fromEntries` defines each path as an own property, so a `__proto__` path stays a path.
+  return Object.fromEntries(
+    Object.entries(value).map(([path, digest]) => {
+      const parsed = digest === 'missing' ? undefined : contentDigestSchema.safeParse(digest);
+      if (isNonEmptyString(path) && parsed?.success !== false) {
+        return [path, parsed === undefined ? 'missing' : parsed.data] as const;
+      }
+      return fail(
         diagnostic(
           'INVALID_SCHEMA',
           'source file identity requires non-empty paths and SHA-256 digests or missing markers',
@@ -1893,9 +1898,8 @@ const admitSourceFiles = (value: unknown): Readonly<Record<string, ContentDigest
           `/identity/sourceFiles/${escapePointer(path)}`,
         ),
       );
-    }
-  }
-  return files as Readonly<Record<string, ContentDigest | 'missing'>>;
+    }),
+  );
 };
 
 const cloneSourceFiles = (value: unknown): ParameterManifest['identity']['sourceFiles'] =>

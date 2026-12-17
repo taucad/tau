@@ -12,6 +12,7 @@ import type { ChangeEvent, FileSystemProvider, WatchEvent } from '#types.js';
 import { getEventAuthorities } from '#event-origin-registry.js';
 import { projectIdSchema } from '@taucad/types';
 import { migratedRouteKeys } from '#testing/route-keys.js';
+import { exampleWorkspaceId } from '#testing/example-ids.js';
 
 /**
  * Unified scope-routing tests for {@link WorkspaceFileService}.
@@ -486,14 +487,14 @@ describe('WorkspaceFileService — rooted project filesystems', () => {
     firstHandle.isSameEntry.mockResolvedValue(true);
     await service.configureProjectRoots({
       projects: [],
-      roots: [{ backend: 'webaccess', workspaceId: 'wsp_same', directoryHandle: firstHandle }],
+      roots: [{ backend: 'webaccess', workspaceId: exampleWorkspaceId('same'), directoryHandle: firstHandle }],
     });
     const events: WatchEvent[] = [];
     const stop = service.watch({ paths: ['/'], recursive: true }, (event) => events.push(event));
 
     await service.configureProjectRoots({
       projects: [],
-      roots: [{ backend: 'webaccess', workspaceId: 'wsp_same', directoryHandle: secondHandle }],
+      roots: [{ backend: 'webaccess', workspaceId: exampleWorkspaceId('same'), directoryHandle: secondHandle }],
     });
 
     expect(events).toEqual([]);

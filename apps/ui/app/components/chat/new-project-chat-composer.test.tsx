@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CadAgentExecution } from '@taucad/chat';
 import type { ChatTextareaHandle, ChatTextareaProperties } from '#components/chat/chat-textarea-types.js';
 import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const mockNavigate = vi.fn(async () => undefined);
 const mockCreateProject = vi.fn();
@@ -75,9 +76,9 @@ const readyLocation = (): ProjectCreationLocationState => ({
   phase: 'ready',
   hasWebAccessCapability: true,
   shouldShowPicker: true,
-  value: { kind: 'workspace', workspaceId: 'wsp_workshop' },
+  value: { kind: 'workspace', workspaceId: testWorkspaceId('workshop') },
   selectedOption: {
-    location: { kind: 'workspace', workspaceId: 'wsp_workshop' },
+    location: { kind: 'workspace', workspaceId: testWorkspaceId('workshop') },
     status: 'connected',
     label: 'Workshop',
     detail: 'on your disk',
@@ -165,7 +166,7 @@ describe('NewProjectChatComposer', () => {
       editorState: {
         panelState: { desktopLayout: { chatOpen: true, compactAuxiliary: 'chat' }, mobileActiveTab: 'chat' },
       },
-      location: { kind: 'workspace', workspaceId: 'wsp_workshop' },
+      location: { kind: 'workspace', workspaceId: testWorkspaceId('workshop') },
     });
     expect(mockConsumeDraft).toHaveBeenCalledOnce();
     expect(mockNavigate).toHaveBeenCalledWith('/w/workshop/bracket');

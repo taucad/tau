@@ -15,6 +15,7 @@
  * `docs/policy/filesystem-policy.md` Rule 13b.
  */
 
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { FolderOpen } from 'lucide-react';
 import {
@@ -46,7 +47,7 @@ const subscribeToNothing = (): (() => void) => () => undefined;
 
 type WorkspaceUnavailableRecoveryProps = {
   readonly reason: WorkspaceUnavailableReason;
-  readonly workspaceId: string | undefined;
+  readonly workspaceId: WorkspaceId | undefined;
   readonly workspaceName: string | undefined;
   readonly className?: string;
 };
@@ -61,7 +62,7 @@ export function WorkspaceUnavailableRecovery({
   const projectManager = useProjectManager();
   const telemetry = useWorkspaceTelemetry();
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
-  const [pickedWorkspaceId, setPickedWorkspaceId] = useState<string | undefined>(workspaceId);
+  const [pickedWorkspaceId, setPickedWorkspaceId] = useState(workspaceId);
   const [isBusy, setIsBusy] = useState(false);
   /* Without folder access (Safari, Brave) no folder can be connected, granted or switched to here, so the panel says
    * Home is the only location rather than offering commands that do nothing. Read inline, not through a shared hook
@@ -213,7 +214,9 @@ export function WorkspaceUnavailableRecovery({
                     <Select
                       value={pickedWorkspaceId}
                       onValueChange={(value) => {
-                        setPickedWorkspaceId(value);
+                        setPickedWorkspaceId(
+                          workspaces.find((workspace) => workspace.workspaceId === value)?.workspaceId,
+                        );
                       }}
                     >
                       <SelectTrigger className='flex-1'>

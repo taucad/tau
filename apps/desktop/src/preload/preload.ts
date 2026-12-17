@@ -5,6 +5,10 @@ import type {
   DesktopNativeKernelBridge,
 } from '@taucad/types/desktop-native-kernels';
 import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
+import { desktopFieldSamplingChannels } from '@taucad/types/desktop-field-sampling';
+import type { DesktopFieldSamplingBridge } from '@taucad/types/desktop-field-sampling';
+import { desktopWgslValidationChannels } from '@taucad/types/desktop-wgsl-validation';
+import type { DesktopWgslValidationBridge } from '@taucad/types/desktop-wgsl-validation';
 import type { DesktopSandboxBridge, WindowsSandboxSetUpOutcome } from '@taucad/types/desktop-sandbox';
 import { desktopUpdateChannels } from '@taucad/types/desktop-updates';
 import type { DesktopUpdateBridge, DesktopUpdateSnapshot } from '@taucad/types/desktop-updates';
@@ -133,6 +137,8 @@ ipcRenderer.on(hostHandOffChannel, (_event, value: unknown) => {
 
 exposeElectronRuntime();
 relayElectronPorts(servicesPortRelayTag);
+/* Field sampling (FLD-5): each kernel utility's direct channel to this window arrives as a relayed port. */
+relayElectronPorts(desktopFieldSamplingChannels.port);
 
 contextBridge.exposeInMainWorld('ENV', bootstrap.env);
 
@@ -207,10 +213,51 @@ const sandbox: DesktopSandboxBridge = {
   setUp: async () => ipcRenderer.invoke(desktopSandboxChannels.setUp) as Promise<WindowsSandboxSetUpOutcome>,
 };
 
+/* WGSL validation (FLD-3): the kernel utilities have no WebGPU, so this window compiles their modules with its Tint. */
+const wgslValidation: DesktopWgslValidationBridge = {
+  serve: (compile) => {
+    const handler = (_event: Electron.IpcRendererEvent, request: unknown): void => {
+      const { requestId, code } = (request ?? {}) as { readonly requestId?: unknown; readonly code?: unknown };
+      if (typeof requestId !== 'number' || typeof code !== 'string') {
+        return;
+      }
+      // async-iife: bootstrap -- an IPC listener cannot return the answer's settlement; the answer goes back by IPC.
+      void (async (): Promise<void> => {
+        let answer: unknown;
+        try {
+          answer = await compile(code);
+        } catch (error) {
+          answer = { unavailable: error instanceof Error ? error.message : String(error) };
+        }
+        ipcRenderer.send(desktopWgslValidationChannels.answer, { requestId, answer });
+      })();
+    };
+    ipcRenderer.on(desktopWgslValidationChannels.request, handler);
+    ipcRenderer.send(desktopWgslValidationChannels.serve);
+    return () => {
+      ipcRenderer.off(desktopWgslValidationChannels.request, handler);
+      ipcRenderer.send(desktopWgslValidationChannels.stop);
+    };
+  },
+};
+
+/* Field sampling (FLD-5): the kernel utilities have no WebGPU, so their WGSL mesher samples on this window's GPU. The
+ * channels themselves arrive relayed on `desktopFieldSamplingChannels.port`; main relays no sampling bytes. */
+const fieldSampling: DesktopFieldSamplingBridge = {
+  serve: () => {
+    ipcRenderer.send(desktopFieldSamplingChannels.serve);
+    return () => {
+      ipcRenderer.send(desktopFieldSamplingChannels.stop);
+    };
+  },
+};
+
 contextBridge.exposeInMainWorld('tau', {
   updates,
   nativeKernels,
   sandbox,
+  wgslValidation,
+  fieldSampling,
   /* The page matches relays on this tag rather than repeating the literal:
    * a duplicated string across a process boundary is how relays go quiet. */
   relayTag: servicesPortRelayTag,

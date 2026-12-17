@@ -6,7 +6,8 @@ import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 
 /** Product offerings executable by the active runtime host. */
 export const availableKernelConfigurations = (): readonly KernelEntry[] => {
-  const advertised = new Set(desktopBridge()?.runtimeKernelIds ?? []);
+  const bridge = desktopBridge();
+  const advertised = new Set(bridge?.runtimeKernelIds ?? []);
   if (picogkBrowserAssets()) {
     advertised.add('picogk');
   }

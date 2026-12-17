@@ -115,6 +115,8 @@ export const idPrefix = {
   /**
    * An editor pane id: the stable identity of a Dockview editor tab (`OpenFile.paneId`, `EditorState.activePaneId`,
    * the Dockview panel id). The "pane" terminology mirrors VS Code's `IEditorPane` and keeps it apart from a browser tab.
+   * One namespace: every Dockview panel id the workbench mints (launcher, new-tab and browser panels too) is a pane id,
+   * since a panel id flows into a pane id.
    */
   pane: 'pane',
   /**
@@ -122,6 +124,12 @@ export const idPrefix = {
    * Stable across renames of the underlying folder; immutable for the lifetime of a project bound to it.
    */
   workspace: 'wsp',
+  /**
+   * A browser tab of the page: the sender each tab's cross-tab change notices name (`ChangeNotice.tabId`), minted once
+   * per tab. A tab on an earlier build names itself by a UUID, which the kind still reads. A Project Index snapshot
+   * stores tab ids as the keys of its vector (`seqByTab`), as unbranded text: UUIDs from earlier builds included.
+   */
+  tab: 'tab',
 } as const satisfies Record<string, string>;
 
 /** The keys of `table` whose prefix is `prefix`. */

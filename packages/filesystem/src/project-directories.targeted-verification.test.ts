@@ -15,6 +15,7 @@ import type { ProjectDirectoryReading } from '#project-directories.js';
 import type { PermanentDeleteProjectDirectoryResult, ProjectLocator } from '#mount-table.js';
 import type { FileSystemProvider } from '#types.js';
 import { isNotFoundError } from '#workspace-errors.js';
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import { randomUuid } from '@taucad/utils/id';
 import { ChangeEventBus } from '#change-event-bus.js';
 import { MountTable } from '#mount-table.js';
@@ -61,14 +62,17 @@ const manifest = (name: string): Uint8Array<ArrayBuffer> =>
   );
 const unreadable = (): Error => Object.assign(new Error('The file could not be read.'), { name: 'NotReadableError' });
 
-type Roots = Readonly<{ home: string; workspace: string; workspaceId: string }>;
+type Roots = Readonly<{ home: string; workspace: string; workspaceId: WorkspaceId }>;
 const rootsOf = async (profile: DiscoveryProfile): Promise<Roots> => {
   const [home, workspace] = await profile.service.getRootStatuses();
   const scope = profile.workspaceScope;
+  if (scope.backend !== 'webaccess') {
+    throw new Error('The discovery profile mounts its workspace as a connected folder.');
+  }
   return {
     home: home!.storageRootKey,
     workspace: workspace!.storageRootKey,
-    workspaceId: scope.backend === 'webaccess' ? scope.workspaceId : '',
+    workspaceId: scope.workspaceId,
   };
 };
 const homeAt = (roots: Roots, relativeDirectory: string): ProjectLocator => ({

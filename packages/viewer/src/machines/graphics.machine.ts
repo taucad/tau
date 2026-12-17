@@ -2293,7 +2293,13 @@ const graphicsMachineDefinition = setup({
           };
         },
         updateArtifact: ({ context, event }, enq) => {
-          if (context.ownsModelInteractionRef && event.artifact.mimeType !== 'model/gltf-binary') {
+          const isField = event.artifact.mimeType === 'model/vnd.tau.field+json';
+          // A new rendering of the field on screen (a parameter commit, an edit) keeps its part's selection and focus,
+          // as a glTF part does; its `fieldPresented` reloads the one-part manifest.
+          // Two artifacts with no source file are not known to be one model.
+          const isSameSource = event.sourceFile !== undefined && event.sourceFile === context.artifactSourceFile;
+          const isSameField = isField && context.artifact?.mimeType === 'model/vnd.tau.field+json' && isSameSource;
+          if (context.ownsModelInteractionRef && event.artifact.mimeType !== 'model/gltf-binary' && !isSameField) {
             const incomingUnitId = event.sourceFile
               ? deriveModelInteractionUnitId({ sourceFile: event.sourceFile })
               : undefined;
@@ -2336,7 +2342,8 @@ const graphicsMachineDefinition = setup({
           if (!isGltf) {
             clearLoadedMechanism(context, enq);
           }
-          if (event.artifact.mimeType !== 'model/vnd.tau.field+json') {
+          // Nothing plays until asked: a different model's clock starts stopped, whatever the last one was doing.
+          if (!isField || !isSameSource) {
             enq.sendTo(context.fieldClockRef, { type: 'declare', time: undefined });
           }
           return {
@@ -2367,7 +2374,7 @@ const graphicsMachineDefinition = setup({
                     ),
               modelInteractionUnitId,
               presentedManifest:
-                event.artifact.mimeType === 'model/gltf-binary' ? context.presentedManifest : undefined,
+                event.artifact.mimeType === 'model/gltf-binary' || isSameField ? context.presentedManifest : undefined,
               pickableMeshesVersion:
                 event.artifact.mimeType === 'model/gltf-binary'
                   ? context.pickableMeshesVersion

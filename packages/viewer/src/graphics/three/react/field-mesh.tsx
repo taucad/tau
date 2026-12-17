@@ -1,17 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type * as THREE from 'three';
 import { addAfterEffect, useFrame, useThree } from '@react-three/fiber';
-import { useSelector } from '@xstate/react';
+import { useActorRef, useSelector } from '@xstate/react';
 import { readFieldProgram } from '@taucad/runtime';
 import type { FieldArtifact } from '@taucad/runtime';
 import type { FieldProgram } from '@taucad/field-core';
 import { FieldTextureBudgetError, createFieldPresenter } from '#graphics/three/materials/field-presenter.node.js';
 import {
-  fieldStepRungs,
+  fieldTraceScale,
   governFieldFrame,
   holdFieldOnScreen,
   initialFieldGovernor,
+  isFieldFrameGoverned,
 } from '#graphics/three/materials/field-guards.js';
+import { createFieldFrameClock } from '#graphics/three/materials/field-frame-timing.js';
+import { fieldRestMachine } from '#machines/field-rest.machine.js';
 import type { FieldGovernor } from '#graphics/three/materials/field-guards.js';
 import {
   endFieldSession,
@@ -278,7 +281,7 @@ export function FieldMesh({
   }, [presenter, program, preview, artifactKey, invalidate]);
 
   useFieldClockFrames(clockRef, presenter, gl.domElement);
-  useFieldGovernor(presenter, { device, clockRef, reportRef });
+  useFieldGovernor(presenter, { device, renderer: gl, clockRef, reportRef });
 
   const sectionClip = useSectionClip();
   const handlers = useFieldInteraction({ presenter, groupRef, unitId, part });
@@ -434,19 +437,30 @@ function useFieldClockFrames(
  * The frame governor (blueprint section 4.4): after each frame it times the GPU work that frame submitted, and steps
  * the presenter's step cap down a rung after two frames over budget, back up after a run of fast ones. When the
  * lowest rung still misses the budget the clock pauses and the module reports `RESOURCE_LIMIT`; the field still draws.
+ * A frame below the full cap draws the rays that ran out of steps as surface, where they came closest to it, so its
+ * silhouettes may carry a fringe of a few pixels; once no frame follows it the field rest actor asks for one more at
+ * the full cap, which the governor does not time: the picture at rest is the sharp one, and the next moving frame
+ * takes the rung again.
+ *
+ * The governor times the passes that marched the field with timestamp queries where the device has them, otherwise
+ * the submitted-work envelope (`field-frame-timing.ts`). It times nothing for a short while after the presenter starts
+ * drawing or the canvas resizes, and a run of frames within budget clears an exhausted governor and its issue; the
+ * paused clock stays paused until a person plays it (acceptance review bug B3).
  *
  * @param presenter - The presenter on screen.
- * @param host - The canvas's WebGPU device, the view's field clock (paused when the budget cannot be met) and the
- * host's GPU issue callback.
+ * @param host - The canvas's WebGPU device and renderer, the view's field clock (paused when the budget cannot be met)
+ * and the host's GPU issue callback.
  */
 function useFieldGovernor(
   presenter: FieldPresenter | undefined,
   {
     device,
+    renderer,
     clockRef,
     reportRef,
   }: Readonly<{
     device: GovernedDevice | undefined;
+    renderer: unknown;
     clockRef: FieldClockRef;
     reportRef: Readonly<{ current: ((report: FieldGpuReport) => void) | undefined }>;
   }>,
@@ -454,27 +468,64 @@ function useFieldGovernor(
   const invalidate = useThree((state) => state.invalidate);
   const governor = useRef(initialFieldGovernor);
   const applied = useRef(initialFieldGovernor);
+  // The frame at rest: asked for once frames stop below the full cap, and whether the frame just drawn was it.
+  const rest = useRef({ isPending: false, isDrawn: false });
+  // Whether this canvas drew since the last after-render hook, which runs for every canvas's frames.
+  const isFrameDrawn = useRef(false);
+  // When the presenter started drawing or the canvas last resized: frames before the quiet window ends are not governed.
+  const quietSince = useRef(0);
+  const size = useThree((state) => state.size);
+  useEffect(() => {
+    quietSince.current = performance.now();
+  }, [size.width, size.height]);
+  const restLogic = useMemo(
+    () =>
+      fieldRestMachine.provide({
+        actions: {
+          requestRestFrame: () => {
+            rest.current.isPending = true;
+            invalidate();
+          },
+        },
+      }),
+    [invalidate],
+  );
+  const restActor = useActorRef(restLogic);
 
   useEffect(() => {
     governor.current = initialFieldGovernor;
     applied.current = initialFieldGovernor;
+    rest.current = { isPending: false, isDrawn: false };
+    isFrameDrawn.current = false;
     presenter?.setStepShare(1);
-    const queue = device?.queue;
-    if (presenter === undefined || queue === undefined) {
+    quietSince.current = performance.now();
+    if (presenter === undefined || device?.queue === undefined) {
       return;
     }
+    const clock = createFieldFrameClock(renderer, presenter.mesh);
     const live = { stopped: false };
     const measure = async (): Promise<void> => {
-      const submitted = performance.now();
-      await queue.onSubmittedWorkDone();
-      if (live.stopped) {
+      const isRestFrame = rest.current.isDrawn;
+      rest.current.isDrawn = false;
+      const isGoverned = isFieldFrameGoverned(performance.now(), quietSince.current);
+      const timing = await clock.measure();
+      if (live.stopped || timing === undefined) {
         return;
       }
-      const milliseconds = performance.now() - submitted;
-      noteFieldFrameTime(presenter, milliseconds);
+      noteFieldFrameTime(presenter, { ...timing, scale: fieldTraceScale });
+      if (isRestFrame || !isGoverned) {
+        return;
+      }
+      const milliseconds = timing.traceMilliseconds;
       const next = governFieldFrame(governor.current, milliseconds);
-      if (next.rung !== governor.current.rung) {
-        recordFieldRung(presenter, { rung: next.rung, frameMilliseconds: milliseconds, isExhausted: next.isExhausted });
+      if (next.rung !== governor.current.rung || next.isExhausted !== governor.current.isExhausted) {
+        recordFieldRung(presenter, {
+          rung: next.rung,
+          frameMilliseconds: milliseconds,
+          isExhausted: next.isExhausted,
+          timing: timing.method,
+          scale: fieldTraceScale,
+        });
       }
       governor.current = next;
       if (next.rung !== applied.current.rung || next.isExhausted !== applied.current.isExhausted) {
@@ -482,22 +533,37 @@ function useFieldGovernor(
       }
     };
     const stop = addAfterEffect(() => {
+      // Another canvas's frame neither times this field nor consumes its frame at rest.
+      if (!isFrameDrawn.current) {
+        return;
+      }
+      isFrameDrawn.current = false;
       // async-iife: bootstrap -- the after-render hook cannot await; the next frame reads what the timing found.
       void measure();
     });
     return () => {
       live.stopped = true;
       stop();
+      clock.dispose();
     };
-  }, [presenter, device, invalidate]);
+  }, [presenter, device, renderer, invalidate]);
 
   useFrame(() => {
     applyFieldGovernor(presenter, { clockRef, report: reportRef.current }, { governor, applied });
+    if (presenter === undefined) {
+      return;
+    }
+    isFrameDrawn.current = true;
+    const isRestFrame = rest.current.isPending;
+    rest.current.isPending = false;
+    rest.current.isDrawn = isRestFrame;
+    // The step cap is fixed: every frame, governed or at rest, marches with the full cap (owner ruling 2026-12-16).
+    restActor.send({ type: 'frameDrawn', isComplete: true });
   });
 }
 
 /**
- * Apply a governor change on the frame after it was measured.
+ * Apply a governor change on the frame after it was measured: its rung's telemetry, the clock and the issue.
  *
  * @param presenter - The presenter on screen.
  * @param host - The view's field clock and the host's GPU issue callback.
@@ -511,9 +577,6 @@ const applyFieldGovernor = (
   const next = governor.current;
   if (presenter === undefined || next === applied.current) {
     return;
-  }
-  if (next.rung !== applied.current.rung) {
-    presenter.setStepShare(fieldStepRungs[next.rung] ?? 1);
   }
   if (next.isExhausted && !applied.current.isExhausted) {
     clockRef.send({ type: 'pause' });
@@ -529,6 +592,10 @@ const applyFieldGovernor = (
         },
       ],
     });
+  }
+  if (!next.isExhausted && applied.current.isExhausted) {
+    // A run of frames within budget: the issue clears. The clock stays paused until a person plays it.
+    report?.({ moduleHash: presenter.moduleHash, issues: [] });
   }
   applied.current = next;
 };

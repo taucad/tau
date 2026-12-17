@@ -26,6 +26,7 @@ import type {
   WorkbenchAdapterPorts,
   WorkbenchDockOperations,
 } from '#workbench-records/workbench-adapter.js';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 
 type Tab = Extract<WorkbenchLaneNode, { kind: 'group' }>['tabs'][number];
 type EditorEvent = Parameters<WorkbenchAdapterEditor['send']>[0];
@@ -54,7 +55,9 @@ afterEach(() => {
  * observers waits until they return. `openFile` for a file it does not hold waits for `materialise`.
  */
 function scriptedEditor(initial: readonly string[], options: Readonly<{ opensAtOnce?: boolean }> = {}) {
-  let openFiles: OpenFile[] = initial.map((path) => ({ path, paneId: `pane-${path}` }) as unknown as OpenFile);
+  let openFiles: OpenFile[] = initial.map(
+    (path) => ({ path, paneId: editorPaneIdSchema.parse(`pane-${path}`) }) as unknown as OpenFile,
+  );
   let activePaneId = openFiles.at(-1)?.paneId;
   const sent: EditorEvent[] = [];
   const materialising = new Set<string>();
@@ -92,8 +95,11 @@ function scriptedEditor(initial: readonly string[], options: Readonly<{ opensAtO
     }
     if (event.type === 'openFile' && !openFiles.some((file) => file.path === event.path)) {
       if (options.opensAtOnce) {
-        openFiles = [...openFiles, { path: event.path, paneId: `pane-${event.path}` } as unknown as OpenFile];
-        activePaneId = `pane-${event.path}`;
+        openFiles = [
+          ...openFiles,
+          { path: event.path, paneId: editorPaneIdSchema.parse(`pane-${event.path}`) } as unknown as OpenFile,
+        ];
+        activePaneId = editorPaneIdSchema.parse(`pane-${event.path}`);
         notify();
         return;
       }
@@ -136,8 +142,8 @@ function scriptedEditor(initial: readonly string[], options: Readonly<{ opensAtO
     materialise(path: string) {
       materialising.delete(path);
       run(() => {
-        openFiles = [...openFiles, { path, paneId: `pane-${path}` } as unknown as OpenFile];
-        activePaneId = `pane-${path}`;
+        openFiles = [...openFiles, { path, paneId: editorPaneIdSchema.parse(`pane-${path}`) } as unknown as OpenFile];
+        activePaneId = editorPaneIdSchema.parse(`pane-${path}`);
         notify();
       });
     },

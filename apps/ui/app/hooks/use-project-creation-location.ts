@@ -1,3 +1,4 @@
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { directoryPicker, webAccessDirectoryPicker } from '@taucad/files-ui/constants/browser.constants';
 import {
@@ -156,7 +157,7 @@ export const useProjectCreationLocation = (): ProjectCreationLocationState => {
   const isStoredChoiceRef = useRef(false);
 
   const grantWorkspace = useCallback(
-    async (workspaceId: string): Promise<void> => {
+    async (workspaceId: WorkspaceId): Promise<void> => {
       const entry = await getWorkspace(workspaceId);
       if (!entry || !(await requestHandlePermission(entry.handle))) {
         telemetry.workspaceOpenFailed({ workspaceId, reason: entry ? 'permission' : 'disconnected' });
@@ -173,7 +174,7 @@ export const useProjectCreationLocation = (): ProjectCreationLocationState => {
   );
 
   const reconnectWorkspace = useCallback(
-    async (workspaceId: string): Promise<void> => {
+    async (workspaceId: WorkspaceId): Promise<void> => {
       const workspaces = await listWorkspaces();
       const workspace = workspaces.find((entry) => entry.workspaceId === workspaceId);
       if (workspace && isNodeWorkspace(workspace)) {

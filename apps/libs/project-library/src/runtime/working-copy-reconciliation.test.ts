@@ -20,6 +20,7 @@ import {
 } from '#runtime/working-copy-reconciliation.js';
 import type { CopyEvidence, ReconcileInput, RowProbe } from '#runtime/working-copy-reconciliation.js';
 import { heldCopiesInFolder } from '#runtime/held-copy-folder.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const id = (letter: string): ProjectId => projectIdSchema.parse(`proj_${letter.repeat(21)}`);
 const key = (letter: string): WorkingCopyId => workingCopyIdSchema.parse(`wc_${letter.repeat(21)}`);
@@ -27,11 +28,16 @@ const projectP = id('p');
 const projectQ = id('q');
 const manifest = projectToManifest({ name: 'Gearbox', description: '', tags: [], assets: {} });
 
-/* Two roots: Home (`opfs`) and a connected folder (`webaccess:w1`). */
+/* Two roots: Home (`opfs`) and a connected folder (`webaccess:` and its workspace id). */
 const at = (directory: string, root: 'home' | 'folder' = 'home'): ProjectLocator =>
   root === 'home'
     ? { backend: 'opfs', storageRootKey: 'opfs', relativeDirectory: directory }
-    : { backend: 'webaccess', storageRootKey: 'webaccess:w1', workspaceId: 'w1', relativeDirectory: directory };
+    : {
+        backend: 'webaccess',
+        storageRootKey: `webaccess:${testWorkspaceId('w1')}`,
+        workspaceId: testWorkspaceId('w1'),
+        relativeDirectory: directory,
+      };
 
 // oxlint-disable-next-line eslint/max-params -- a classification table's row reads as positional columns.
 const row = (
@@ -49,7 +55,8 @@ const row = (
       ? { backend: 'opfs', providerBasePath: directory, ...keys, ...extra }
       : {
           backend: 'webaccess',
-          workspaceId: root === 'folder' ? 'w1' : root === 'away' ? 'w2' : 'w9',
+          workspaceId:
+            root === 'folder' ? testWorkspaceId('w1') : root === 'away' ? testWorkspaceId('w2') : testWorkspaceId('w9'),
           providerBasePath: directory,
           ...keys,
           ...extra,
@@ -83,12 +90,12 @@ const input = (
   rootStatuses: new Map(
     Object.entries({
       opfs: 'complete',
-      'webaccess:w1': 'complete',
-      'webaccess:w2': 'inaccessible',
+      [`webaccess:${testWorkspaceId('w1')}`]: 'complete',
+      [`webaccess:${testWorkspaceId('w2')}`]: 'inaccessible',
       ...options.statuses,
     }),
   ),
-  knownWorkspaces: new Set(['w1', 'w2']),
+  knownWorkspaces: new Set([testWorkspaceId('w1'), testWorkspaceId('w2')]),
   quarantined: new Set(),
   rootKeyOf,
   probes: new Map(

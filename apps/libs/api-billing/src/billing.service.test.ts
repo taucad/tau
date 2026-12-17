@@ -22,6 +22,7 @@ const row = (fields: Partial<SubscriptionRow> = {}): SubscriptionRow => ({
   customerBindingId: 'customer-a',
   plan: 'pro',
   status: 'active',
+  slotState: 'current',
   paidThrough: new Date('2026-10-01T00:00:00Z'),
   failedRenewalInvoiceId: null,
   graceEndsAt: null,
@@ -83,9 +84,15 @@ describe('owned paid access deadlines', () => {
     const { service } = createService([row({ status: 'canceled', cancelAtPeriodEnd: true })]);
     expect(await service.getEntitlements(testUserId('user-a'))).toMatchObject({
       tier: 'pro',
-      status: 'canceled',
       hasPaymentMethod: false,
-      paidThrough: new Date('2026-10-01T00:00:00Z'),
+      lifecycle: {
+        kind: 'ending',
+        plan: 'pro',
+        endsAt: new Date('2026-10-01T00:00:00Z'),
+        resumable: true,
+      },
+      asOf: now,
+      nextTransitionAt: new Date('2026-10-01T00:00:00Z'),
     });
   });
 
@@ -100,7 +107,7 @@ describe('owned paid access deadlines', () => {
     ]);
     expect(await expired.service.getEntitlements(testUserId('user-a'))).toMatchObject({
       tier: 'free',
-      status: 'past_due',
+      lifecycle: { kind: 'unsettled', cause: 'renewal_overdue' },
     });
     const current = createService([
       row({
@@ -112,7 +119,68 @@ describe('owned paid access deadlines', () => {
     ]);
     expect(await current.service.getEntitlements(testUserId('user-a'))).toMatchObject({
       tier: 'pro',
-      status: 'past_due',
+      lifecycle: {
+        kind: 'grace',
+        graceEndsAt: new Date('2026-09-08T00:00:00Z'),
+      },
+    });
+  });
+
+  it('reports a lapsed plan as lapsed Free, whatever its stale cancel flag says (audit F1)', async () => {
+    const { service } = createService([
+      row({
+        status: 'canceled',
+        slotState: 'ended',
+        cancelAtPeriodEnd: true,
+        paidThrough: new Date('2026-09-01T00:00:00Z'),
+      }),
+    ]);
+    const entitlements = await service.getEntitlements(testUserId('user-a'));
+    expect(entitlements).toMatchObject({
+      tier: 'free',
+      lifecycle: {
+        kind: 'lapsed',
+        plan: 'pro',
+        endedAt: new Date('2026-09-01T00:00:00Z'),
+      },
+    });
+    expect(entitlements).not.toHaveProperty('cancelAtPeriodEnd');
+    expect(entitlements).not.toHaveProperty('paidThrough');
+  });
+
+  it('keeps Pro, and keeps the Free training default off, while a renewal is settled (audit F6)', async () => {
+    const { service } = createService([row({ paidThrough: new Date('2026-09-06T11:00:00Z') })]);
+    expect(await service.getEntitlements(testUserId('user-a'))).toMatchObject({
+      tier: 'pro',
+      trainingConsent: false,
+      lifecycle: {
+        kind: 'rollover',
+        expected: 'renewal',
+        periodEndedAt: new Date('2026-09-06T11:00:00Z'),
+      },
+    });
+    expect(await service.getTierAssurance(testUserId('user-a'))).toEqual({
+      tier: 'pro',
+      assured: true,
+    });
+  });
+
+  it('computes at the injected clock, and agrees with tier assurance there', async () => {
+    const { database } = createService([row({ paidThrough: new Date('2026-09-06T11:00:00Z') })]);
+    const config = new ConfigService<Environment, true>({
+      BILLING_ENVIRONMENT: 'development',
+    });
+    const after = Date.parse('2026-09-20T00:00:00Z');
+    const service = new BillingService(database, config, mockDeep<Stripe>(), () => after);
+    const entitlements = await service.getEntitlements(testUserId('user-a'));
+    expect(entitlements).toMatchObject({
+      tier: 'free',
+      lifecycle: { kind: 'unsettled' },
+      asOf: new Date(after),
+    });
+    expect(await service.getTierAssurance(testUserId('user-a'))).toEqual({
+      tier: 'free',
+      assured: false,
     });
   });
 

@@ -181,11 +181,23 @@ export const shaderSites = [
     risks: ['camera', 'depth', 'clipping', 'lifecycle'],
   },
   {
+    // A meshed field's per-vertex roughness and metallic (`_TAU_ROUGHNESS_METALLIC`) in place of the glTF factors.
+    id: 'gltf-vertex-roughness-metallic',
+    modules: ['packages/viewer/src/graphics/three/materials/gltf-vertex-surface.ts'],
+    authoring: ['on-before-compile', 'tsl'],
+    backends: ['webgl', 'webgpu'],
+    risks: ['lifecycle', 'upstream-drift'],
+  },
+  {
     // Raw WGSL by design (graphics policy: project-authored field modules are a separate class, not an escape hatch).
     // The module text is the project's content; the generated glue and the node graph around it are this site.
     id: 'field-presenter',
     helpers: ['packages/viewer/src/graphics/three/materials/field-trace.ts'],
-    modules: ['packages/viewer/src/graphics/three/materials/field-presenter.node.ts'],
+    // The trace pass and the retained G-buffer the scene resolve reads (field render performance blueprint, FP-1).
+    modules: [
+      'packages/viewer/src/graphics/three/materials/field-presenter.node.ts',
+      'packages/viewer/src/graphics/three/materials/field-frame.ts',
+    ],
     authoring: ['tsl', 'field-module'],
     backends: ['webgpu'],
     risks: ['camera', 'depth', 'custom-position', 'lifecycle', 'upstream-drift'],
@@ -244,16 +256,42 @@ export const shaderEvidence = {
   'field-presenter': {
     reference: [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',
+      // Grazing rays on thin walls at every governor rung and two footprints, against a CPU sign-change walk with no
+      // step cap: nothing it sees is lost, edges included, and the fringe a rung adds is bounded (oracle O1).
+      'packages/viewer/src/graphics/three/materials/field-grazing.browser.test.ts::should draw every surface the CPU trace sees $name, at $resolution and a step share of $share',
+      // The trace entry alone in a compute pass: a probe past a thin wall, a section span.
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should find the face of a wall thinner than the probe step, not stop where the ray settled',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should enter a removed span that starts at the settled sample, and cap the solid where it leaves',
+      // A ray that runs out of steps is unresolved, drawn as surface, never a miss: analytic fixtures (O4) and random
+      // rays (O5) at every step cap, and a search that ends at the next removed span.
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should draw a 0.2 mm slab and a 0.2 mm shell met at 0.5, 1 and 2 degrees, never behind the face, at a cap of %s',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should draw a cylinder met within 0.01 to 2 pixels of its silhouette, and pass it within 2 pixels, at a cap of %s',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should draw the ball of a field whose value understates its distance a hundredfold, at a cap of %s',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should end the search of an unresolved ray where the next removed span starts, not find the solid inside it',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should place an unresolved ray that starts inside a removed span where it leaves the span, not inside it',
+      'packages/viewer/src/graphics/three/materials/field-trace.browser.test.ts::should draw every random ray that meets %s, at every step cap and footprint',
+      // Pick and emphasis read the G-buffer: the picked point within 0.05 mm, no further trace pass (FP-2).
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should pick and outline a hovered, selected field from the trace, with the module in the trace pipeline only',
+      // The pick variant reports the point the scene drew for an unresolved ray (O7).
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should pick the point the scene drew for a ray that ran out of steps, and draw it as surface',
     ],
     'generated-source': [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should call tau_trace once and the field from two call sites, with hits assigned at function scope',
+      // No pick or overlay shader holds tau_trace; the module builds into the trace pipeline only (FP-2).
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should pick and outline a hovered, selected field from the trace, with the module in the trace pipeline only',
+      // The scene resolve reads the G-buffer: its fragment holds no module code.
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should trace the field in its own fragment pass, and resolve the scene from the G-buffer with no module code',
       'packages/viewer/src/graphics/three/materials/field-trace.test.ts::should thread textures, the clock and the slots through every field call',
+      'packages/viewer/src/graphics/three/materials/field-trace.test.ts::should take a ray that runs out of steps as unresolved surface, searched through the march call, never a miss',
     ],
     'real-compile': [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw a textured, clocked module and share each texture until its last user goes',
     ],
     pixels: [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should write depth and normals that match the CPU sphere trace, behind and in front of a mesh',
+      'packages/viewer/src/graphics/three/materials/field-grazing.browser.test.ts::should draw every surface the CPU trace sees $name, at $resolution and a step share of $share',
+      // The section cap's per-pixel tint: the module's material(p), Tau's default without one, emphasis mixed in.
+      "packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should tint the cap with the module's material(p), Tau's default without one, and mix in the emphasis",
     ],
     // WebGPU only: the two projections are the differential the one shader must hold (it picks the ray at run time).
     'backend-differential': [
@@ -264,7 +302,30 @@ export const shaderEvidence = {
     ],
     lifecycle: [
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should adopt an equal module hash and write new values without a shader module or pipeline',
+      // One trace per trace key (P-1), and nothing created by a slot write (P-6).
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should trace once per camera or slot change and not for 100 frames that change nothing it reads',
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should create no module, pipeline, texture or target across 600 slot writes (P-6)',
+      // The governor's lower step cap is not the picture at rest.
+      'packages/viewer/src/machines/field-rest.machine.test.ts::should ask for one frame at the full cap once lowered frames stop, and none while they come',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw a textured, clocked module and share each texture until its last user goes',
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should follow a parameter that changes the colour with a uniform write and no shader module or pipeline',
+    ],
+  },
+  'gltf-vertex-roughness-metallic': {
+    'generated-source': [
+      'packages/viewer/src/graphics/three/materials/gltf-vertex-surface.test.ts::should read the mesher attribute GLTFLoader keeps under its lowercased name into both renderers',
+    ],
+    lifecycle: [
+      'packages/viewer/src/graphics/three/materials/gltf-vertex-surface.test.ts::should read the mesher attribute GLTFLoader keeps under its lowercased name into both renderers',
+      'packages/viewer/src/graphics/three/materials/gltf-vertex-surface.test.ts::should keep the material factors where the geometry has no such attribute',
+    ],
+    // Both renderers draw the attribute: a smooth metal edge goes dark where the factors alone keep it lit.
+    pixels: [
+      'packages/viewer/src/graphics/three/materials/gltf-vertex-surface.browser.test.ts::should shade a smooth metal edge and a rough dielectric edge from the attribute, and keep the factors without it',
+    ],
+    // The same row on the classic and node renderers, each against its own factor-only draw.
+    'backend-differential': [
+      'packages/viewer/src/graphics/three/materials/gltf-vertex-surface.browser.test.ts::should shade a smooth metal edge and a rough dielectric edge from the attribute, and keep the factors without it',
     ],
   },
   'viewport-control-history': {
@@ -419,6 +480,8 @@ export const shaderEvidence = {
       `${sectionStencilCapsBrowser}::should outline the cut edges, beside the caps`,
       `${sectionStencilCapsBrowser}::should draw an unbroken line along every visible cut edge`,
       `${sectionStencilCapsBrowser}::should antialias the line, as model edges are, rather than cut it off at whole pixels`,
+      // A field's cap: the overlay pass with the field's own colour per pixel as the striped material's tint.
+      "packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should tint the cap with the module's material(p), Tau's default without one, and mix in the emphasis",
     ],
     'backend-differential': [
       `${sectionStencilCapsBrowser}::should show overlap on exactly the pixels where two owners overlap`,

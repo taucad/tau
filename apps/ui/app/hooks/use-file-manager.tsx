@@ -1,3 +1,4 @@
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import { observeHomeProjectSaves } from '@taucad/files-ui/filesystem/observe-home-project-saves';
 import { FileServicesProvider } from '@taucad/files-ui/hooks/use-file-services';
 import { FileManagerContext } from '@taucad/ui-core/contexts/file-manager-context';
@@ -208,11 +209,11 @@ export type WorkspaceFacade = {
   /** Push the persisted locator set to the worker after a config change. */
   syncProjectRoots: () => Promise<void>;
   /** Replace a workspace handle and synchronize this tab before resolving. */
-  replaceWorkspaceHandle: (workspaceId: string, handle: FileSystemDirectoryHandle) => Promise<void>;
+  replaceWorkspaceHandle: (workspaceId: WorkspaceId, handle: FileSystemDirectoryHandle) => Promise<void>;
   /** Remove retained folder authority while preserving workspace identity and project bindings. */
-  disconnectWorkspace: (workspaceId: string) => Promise<WorkspaceEntry | undefined>;
+  disconnectWorkspace: (workspaceId: WorkspaceId) => Promise<WorkspaceEntry | undefined>;
   /** Restore an Undo handle only while the workspace remains disconnected. */
-  restoreWorkspaceHandle: (workspaceId: string, handle: FileSystemDirectoryHandle) => Promise<boolean>;
+  restoreWorkspaceHandle: (workspaceId: WorkspaceId, handle: FileSystemDirectoryHandle) => Promise<boolean>;
 };
 
 /** What a file-manager provider gives its subtree; the shared `FileManagerContext` types only what library components use. */
@@ -393,7 +394,7 @@ type FileManagerContextType = {
    */
   activeWorkspaceName: string | undefined;
   /** Active workspace `wsp_*` id, or `undefined` when not webaccess. */
-  activeWorkspaceId: string | undefined;
+  activeWorkspaceId: WorkspaceId | undefined;
   /**
    * Why webaccess can't be initialized (handle missing or permission
    * revoked), or `undefined` when the backend is healthy. Drives the
@@ -409,7 +410,7 @@ type FileManagerContextType = {
    * ambient state. Rejects when called outside a project route
    * (`routeKey === undefined`).
    */
-  bindProjectToWorkspace: (workspaceId: string) => Promise<void>;
+  bindProjectToWorkspace: (workspaceId: WorkspaceId) => Promise<void>;
   /** Opaque, fully writable filesystem rooted at this provider's project. */
   runtimeFileSystem: RuntimeFileSystem;
 };
@@ -1055,7 +1056,7 @@ function FileManagerScope({
   }, [isOwnerReporter, routeKey, backendType, contentService, workerChangeChannel]);
 
   const bindProjectToWorkspace = useCallback(
-    async (workspaceId: string): Promise<void> => {
+    async (workspaceId: WorkspaceId): Promise<void> => {
       if (!routeKey) {
         throw new Error('bindProjectToWorkspace requires a project scope (provider mounted without routeKey)');
       }

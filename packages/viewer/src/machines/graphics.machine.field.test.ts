@@ -80,6 +80,49 @@ describe('graphics field unit', () => {
     expect(unit.selectedComponentIds).toEqual(['plate']);
     expect(unit.hoveredComponentId).toBe('plate');
   });
+
+  it('should keep the part selected and focused across a new rendering of the same model, not of another', () => {
+    const actor = start();
+    const unitOf = (unitId: string) =>
+      getModelInteractionUnitState(actor.getSnapshot().context.modelInteractionRef.getSnapshot().context, unitId);
+    const manifest = createFieldComponentManifest({ id: 'plate', name: 'Plate' }, { sourceFile: 'model.wgsl' });
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first', sourceFile: 'model.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'first', unitId: 'source:model.wgsl', manifest });
+    actor.send({ type: 'toggleModelComponentSelection', unitId: 'source:model.wgsl', componentId: 'plate' });
+    actor.send({ type: 'focusModelComponent', unitId: 'source:model.wgsl', componentId: 'plate' });
+    expect(unitOf('source:model.wgsl').focusedComponentId).toBe('plate');
+
+    // A parameter commit: the same file, a new hash.
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'second', sourceFile: 'model.wgsl' });
+    expect(unitOf('source:model.wgsl').selectedComponentIds).toEqual(['plate']);
+    expect(unitOf('source:model.wgsl').focusedComponentId).toBe('plate');
+    expect(actor.getSnapshot().context.presentedManifest).toBe(manifest);
+    actor.send({ type: 'fieldPresented', key: 'second', unitId: 'source:model.wgsl', manifest });
+    expect(unitOf('source:model.wgsl').selectedComponentIds).toEqual(['plate']);
+
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'other', sourceFile: 'other.wgsl' });
+    expect(unitOf('source:model.wgsl').selectedComponentIds).toEqual([]);
+    expect(unitOf('source:model.wgsl').focusedComponentId).toBeUndefined();
+    expect(actor.getSnapshot().context.presentedManifest).toBeUndefined();
+  });
+});
+
+describe('graphics field with no source file', () => {
+  it('should treat two fields with no source file as different models', () => {
+    const actor = start();
+    const unitOf = (unitId: string) =>
+      getModelInteractionUnitState(actor.getSnapshot().context.modelInteractionRef.getSnapshot().context, unitId);
+    const manifest = createFieldComponentManifest({ id: 'plate', name: 'Plate' }, {});
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first' });
+    actor.send({ type: 'fieldPresented', key: 'first', unitId: 'field:first', manifest, time: { default: 0 } });
+    actor.send({ type: 'toggleModelComponentSelection', unitId: 'field:first', componentId: 'plate' });
+    actor.getSnapshot().context.fieldClockRef.send({ type: 'play' });
+    expect(unitOf('field:first').selectedComponentIds).toEqual(['plate']);
+
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'second' });
+    expect(unitOf('field:first').selectedComponentIds).toEqual([]);
+    expect(selectFieldClockStatus(actor.getSnapshot().context.fieldClockRef.getSnapshot())).toBe('stopped');
+  });
 });
 
 describe('graphics field clock', () => {
@@ -103,6 +146,26 @@ describe('graphics field clock', () => {
     actor.send({ type: 'fieldPresented', key: 'third' });
     expect(selectFieldClockStatus(clockOf(actor))).toBe('stopped');
     expect(selectFieldClockValue(clockOf(actor))).toBeUndefined();
+  });
+
+  it('should leave the clock of a different model stopped when it replaces a playing one', () => {
+    const actor = start();
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'first', sourceFile: 'a.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'first', time: { default: 0, loop: 8 } });
+    actor.getSnapshot().context.fieldClockRef.send({ type: 'play' });
+    actor.getSnapshot().context.fieldClockRef.send({ type: 'tick', elapsed: 3 });
+
+    // A new rendering of the same model keeps playing.
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'second', sourceFile: 'a.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'second', time: { default: 0, loop: 8 } });
+    expect(selectFieldClockStatus(clockOf(actor))).toBe('playing');
+    expect(selectFieldClockValue(clockOf(actor))).toBe(3);
+
+    // Nothing plays until asked: another model with a clock opens at rest.
+    actor.send({ type: 'updateArtifact', artifact: field, hash: 'other', sourceFile: 'b.wgsl' });
+    actor.send({ type: 'fieldPresented', key: 'other', time: { default: 1, loop: 8 } });
+    expect(selectFieldClockStatus(clockOf(actor))).toBe('stopped');
+    expect(selectFieldClockValue(clockOf(actor))).toBe(1);
   });
 
   it('should stop the clock when another kind of artifact or none replaces the field', () => {

@@ -3,7 +3,9 @@ import { testChatId } from '#services/agent-ids.fixture.js';
 import { describe, expect, it } from 'vitest';
 import type { Chat } from '@taucad/chat';
 import { defaultPanelState } from '@taucad/ui-core/constants/editor.constants';
-import { pickDuplicatedFocusedChatId } from '#hooks/object-store.worker.js';
+import { createInitialEditorState, pickDuplicatedFocusedChatId } from '#hooks/object-store.worker.js';
+import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 import { mergePanelState } from '@taucad/ui-core/utils/panel-state.utils';
 
 function makeChat(overrides: Partial<Chat> & { id: string; updatedAt: number }): CreatedChat {
@@ -92,5 +94,34 @@ describe('mergePanelState', () => {
     });
 
     expect(mergePanelState(defaultPanelState, { kernelPaneview: {} })).toMatchObject({ modelPaneview: {} });
+  });
+});
+
+describe('createInitialEditorState', () => {
+  const workingCopyId = migratedWorkingCopyId(projectIdSchema.parse('proj_seededtabs00000000000'));
+
+  it('gives a seeded tab that names no pane id a fresh one and keeps a named one', () => {
+    const named = editorPaneIdSchema.parse('pane-named');
+    const state = createInitialEditorState({
+      workingCopyId,
+      chatId: undefined,
+      overrides: {
+        openFiles: [
+          { path: 'main.ts', name: 'main.ts', lastAccessedAt: 1 },
+          { paneId: named, path: 'lib.ts', name: 'lib.ts', lastAccessedAt: 2 },
+        ],
+        activePaneId: named,
+      },
+      timestamp: 3,
+    });
+
+    expect(state.openFiles.map((file) => file.path)).toEqual(['main.ts', 'lib.ts']);
+    expect(state.openFiles[0]?.paneId).toMatch(/^pane_[\dA-Za-z]{21}$/u);
+    expect(state.openFiles[1]?.paneId).toBe('pane-named');
+    expect(state.activePaneId).toBe('pane-named');
+  });
+
+  it('opens no file when the creation seeds none', () => {
+    expect(createInitialEditorState({ workingCopyId, chatId: undefined, timestamp: 1 }).openFiles).toEqual([]);
   });
 });

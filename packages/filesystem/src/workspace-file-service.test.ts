@@ -20,6 +20,8 @@ import {
 import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
 import { tauPathPolicy } from '#path-registry.js';
 import { migratedRouteKeys } from '#testing/route-keys.js';
+import { exampleCheckoutId } from '#testing/example-ids.js';
+import type { CheckoutRootConfig } from '#mount-table.js';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
@@ -39,7 +41,7 @@ describe('WorkspaceFileService', () => {
 
   describe('checkout routes', () => {
     const projectId = projectIdSchema.parse('proj_kkkkkkkkkkkkkkkkkkkkk');
-    const checkoutId = 'chk_bracket_fillet';
+    const checkoutId = exampleCheckoutId('chk_bracket_fillet');
     const checkoutBasePath = `.tau/checkouts/${projectId}/${checkoutId}`;
 
     /*
@@ -166,12 +168,13 @@ describe('WorkspaceFileService', () => {
       const result = await service.configureProjectRoots({
         projects: [{ ...migratedRouteKeys(projectId), backend: 'indexeddb', providerBasePath: projectId }],
         checkouts: [
+          /* An untyped caller's route: its id is not one, so the authority skips it and keeps the call. */
           {
             checkoutId: `${checkoutId}/nested`,
             ...migratedRouteKeys(projectId),
             backend: 'indexeddb',
             providerBasePath: `${checkoutBasePath}/nested`,
-          },
+          } as unknown as CheckoutRootConfig,
         ],
         roots: [{ backend: 'indexeddb' }],
       } as const);

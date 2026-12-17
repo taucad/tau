@@ -40,15 +40,61 @@ describe('entitlements wire round-trip', () => {
     expect(parseEntitlements(serializeEntitlements(withoutCard)).paymentMethod).toBeUndefined();
   });
 
-  it('should round-trip the paid-through date through ISO strings', () => {
-    const paidThrough = new Date('2026-08-17T00:00:00.000Z');
-    const original = { ...entitlementsFromTier('pro'), paidThrough, cancelAtPeriodEnd: true };
+  it('should round-trip the lifecycle and its instants through ISO strings', () => {
+    const original = {
+      ...entitlementsFromTier('pro'),
+      lifecycle: {
+        kind: 'grace',
+        plan: 'pro',
+        periodEndedAt: new Date('2026-12-06T03:29:12.000Z'),
+        graceEndsAt: new Date('2026-12-13T03:29:12.000Z'),
+      },
+      asOf: new Date('2026-12-07T00:00:00.000Z'),
+      nextTransitionAt: new Date('2026-12-13T03:29:12.000Z'),
+    } as const;
 
     // oxlint-disable-next-line prefer-structured-clone -- structuredClone preserves Date, defeating the JSON-fidelity assertion
     const rehydrated = parseEntitlements(JSON.parse(JSON.stringify(serializeEntitlements(original))));
 
-    expect(rehydrated.paidThrough).toStrictEqual(paidThrough);
-    expect(rehydrated.cancelAtPeriodEnd).toBe(true);
+    expect(rehydrated).toStrictEqual(original);
+  });
+
+  it('should drop the retired lifecycle fields from the wire', () => {
+    const wire = serializeEntitlements(entitlementsFromTier('pro'));
+
+    for (const retired of ['status', 'paidThrough', 'graceEndsAt', 'cancelAtPeriodEnd']) {
+      expect(wire).not.toHaveProperty(retired);
+    }
+  });
+
+  it('should read a response from a server before the lifecycle as an unknown lifecycle', () => {
+    const {
+      lifecycle: _lifecycle,
+      asOf: _asOf,
+      nextTransitionAt: _next,
+      ...older
+    } = serializeEntitlements(entitlementsFromTier('free'));
+    const legacy = {
+      ...older,
+      status: 'canceled',
+      paidThrough: '2026-12-07T22:29:23.000Z',
+      cancelAtPeriodEnd: true,
+    };
+
+    const parsed = parseEntitlements(legacy);
+
+    expect(parsed.tier).toBe('free');
+    expect(parsed.lifecycle).toBeUndefined();
+    expect(parsed).not.toHaveProperty('cancelAtPeriodEnd');
+  });
+
+  it('should read a lifecycle kind this build does not know as an unknown lifecycle', () => {
+    const wire = {
+      ...serializeEntitlements(entitlementsFromTier('pro')),
+      lifecycle: { kind: 'paused', plan: 'pro' },
+    };
+
+    expect(parseEntitlements(wire).lifecycle).toBeUndefined();
   });
 
   it('should reject malformed wire payloads', () => {

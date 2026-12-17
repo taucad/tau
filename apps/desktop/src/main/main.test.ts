@@ -57,6 +57,7 @@ const state = vi.hoisted(() => ({
         compute?: unknown;
         env?: Readonly<Record<string, string>>;
         fileSystemPort?: unknown;
+        applicationPorts?: Readonly<Record<string, unknown>>;
         release?: () => void;
       }),
   workers: [] as NodeWorker[],
@@ -349,7 +350,10 @@ vi.mock('electron', () => ({
       );
     }),
   },
-  MessageChannelMain: vi.fn(() => ({ port1: {}, port2: {} })),
+  MessageChannelMain: vi.fn(function messageChannel() {
+    const port = () => ({ on: vi.fn(), start: vi.fn(), postMessage: vi.fn(), close: vi.fn() });
+    return { port1: port(), port2: port() };
+  }),
   net: { fetch: vi.fn(), isOnline: vi.fn(() => true) },
   powerMonitor: { on: vi.fn() },
   powerSaveBlocker: { start: vi.fn(() => 1), stop: vi.fn() },
@@ -1098,6 +1102,12 @@ describe('desktop main compute owner', () => {
         computeMode: 'memory',
       });
       expect(home.env).toEqual(checkout.env);
+      // Each utility gets its own WGSL validation port, which main relays to a window's Tint (FLD-3), and its own
+      // field sampling control port, on which main brokers a direct channel to a window's GPU (FLD-5).
+      expect(Object.keys(home.applicationPorts ?? {})).toEqual(['wgslValidation', 'fieldSampling']);
+      expect(home.applicationPorts?.['wgslValidation']).not.toBe(checkout.applicationPorts?.['wgslValidation']);
+      expect(home.applicationPorts?.['fieldSampling']).not.toBe(checkout.applicationPorts?.['fieldSampling']);
+      expect(home.applicationPorts?.['fieldSampling']).not.toBe(home.applicationPorts?.['wgslValidation']);
       expect(state.servicesConnect).toHaveBeenLastCalledWith('runtimeFileSystem', {
         workspaceRoot: join(projectRoot, '.tau/checkouts/run'),
       });

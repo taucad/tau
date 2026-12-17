@@ -28,7 +28,8 @@ type ActiveSnapPoint = React.ComponentProps<typeof DrawerPrimitive.Root>['active
 /**
  * How far a bottom drawer whose snaps the primitive owns reaches (Mobile UI Policy, Rule 5; OP48, OP49, OP69): `half`
  * when its content fits inside the 50% snap, so it has that one height and an upward drag meets vaul's resistance, and
- * `full` when it does not, so its snaps are 50% and full. A nested drawer takes its top-level drawer's reach.
+ * `full` when it does not, so its snaps are 50% and full. A nested drawer reaches full when its parent does or its own
+ * content needs it.
  *
  * @public
  */
@@ -84,9 +85,10 @@ function useDrawerSnapState(
   const isBottom = (properties.direction ?? 'bottom') === 'bottom';
   const isOwned = !isSiteSnapped && isBottom && fit !== undefined && fit !== 'unowned';
   /* A drawer that has overflowed once keeps its full snap until it closes, so a shrinking list never drops the snap the
-     user is standing on. A nested drawer takes its top-level drawer's reach, whatever its own content needs. */
+     user is standing on. A nested drawer reaches full under a full-reach parent, and on its own when its content needs
+     it: a parent that fits at 50% never caps a longer list under it at 50%. */
   const ownReach: DrawerReach = fit === 'overflows' ? 'full' : 'half';
-  const reach = isOwned ? ((isNested ? inheritedReach : undefined) ?? ownReach) : undefined;
+  const reach = isOwned ? (isNested && inheritedReach === 'full' ? 'full' : ownReach) : undefined;
   const points = properties.snapPoints ?? (reach === 'full' ? fullReachSnapPoints : undefined);
   const [localPoint, setLocalPoint] = React.useState<ActiveSnapPoint>(properties.snapPoints?.[0] ?? null);
   const reportFit = React.useCallback((next: DrawerContentFit) => {
@@ -844,6 +846,31 @@ function startDrawerMotion(
 }
 
 /**
+ * The boxes a drawer's content lays out, and the `display: contents` wrappers between them and the content (a
+ * `DrawerList`, the push layer a page renders into). A wrapper has no box, so a `ResizeObserver` on it never fires: what
+ * it holds is watched instead, at any depth, and the wrapper's own children are watched for a view or page swapped in.
+ *
+ * @param element - The drawer's content.
+ * @returns Its boxes, through any wrapper, and the wrappers.
+ */
+function contentBoxes(element: Element): { boxes: Element[]; wrappers: Element[] } {
+  const boxes: Element[] = [];
+  const wrappers: Element[] = [];
+  const visit = (parent: Element): void => {
+    for (const child of parent.children) {
+      if (getComputedStyle(child).display === 'contents') {
+        wrappers.push(child);
+        visit(child);
+      } else {
+        boxes.push(child);
+      }
+    }
+  };
+  visit(element);
+  return { boxes, wrappers };
+}
+
+/**
  * Measures whether a drawer's content fits inside its 50% snap (OP69): once on open and again whenever the content or
  * the viewport resizes, through one `ResizeObserver`, never per frame. The content is laid out at full height (OP79),
  * so what overflows the half-height box, and what its own scroll regions hide, is what does not fit.
@@ -874,19 +901,24 @@ function useContentFit(
       return undefined;
     }
     const observer = new ResizeObserver(measure);
-    const observeChildren = (): void => {
-      observer.observe(element);
-      for (const child of element.children) {
-        observer.observe(child);
-      }
-    };
-    /* A row added straight into the content resizes nothing the observer watches yet: watch it, and measure. */
+    /* A row added to the content, or a view or page swapped in under a wrapper, resizes nothing the observer watches
+       yet: watch it, and measure. */
     const children = new MutationObserver(() => {
-      observeChildren();
+      observeBoxes();
       measure();
     });
+    const observeBoxes = (): void => {
+      observer.observe(element);
+      const { boxes, wrappers } = contentBoxes(element);
+      for (const box of boxes) {
+        observer.observe(box);
+      }
+      for (const wrapper of wrappers) {
+        children.observe(wrapper, { childList: true });
+      }
+    };
     measure();
-    observeChildren();
+    observeBoxes();
     children.observe(element, { childList: true });
     return () => {
       observer.disconnect();

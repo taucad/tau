@@ -22,10 +22,15 @@ import type { z } from 'zod';
 import { createCameraView, frameCameraBounds, perspectiveVerticalSpan, resolveCameraState } from '@taucad/camera';
 import type { CameraBounds, CameraVector } from '@taucad/camera';
 import { defineTranscoder } from '@taucad/runtime/transcoder';
-import type { ExportFile } from '@taucad/runtime/types';
+import type { TranscoderServices } from '@taucad/runtime/transcoder';
+import type { ExportFile, TranscodeResult } from '@taucad/runtime/types';
+import type { FieldProgram } from '@taucad/field-core';
+import type { Bounds } from '#gltf-scene-bounds.js';
 import { readGltfSceneBounds } from '#gltf-scene-bounds.js';
+import { fieldIssue, prepareField, readFieldProgram, shaderIssue } from '#field-render.js';
+import type { PreparedField } from '#field-render.js';
 import { loadImageBackend } from '#image-backend.js';
-import { imageEdgeSchemas } from '#image-export-options.js';
+import { fieldImageEdgeSchemas, imageEdgeSchemas } from '#image-export-options.js';
 import { toNanorasterCamera } from '#nanoraster-camera.js';
 
 /**
@@ -55,7 +60,15 @@ const edges = [
   },
 ] as const;
 
+/** The `field → png | webp | jpeg` edges: a WGSL field through NanoRaster's implicit-surface input (WP-12). */
+const fieldEdges = [
+  { from: 'field', to: 'png', optionsSchema: fieldImageEdgeSchemas.png },
+  { from: 'field', to: 'webp', optionsSchema: fieldImageEdgeSchemas.webp },
+  { from: 'field', to: 'jpeg', optionsSchema: fieldImageEdgeSchemas.jpeg },
+] as const;
+
 type ImageExportOptions = z.output<(typeof imageEdgeSchemas)[keyof typeof imageEdgeSchemas]>;
+type FieldExportOptions = z.output<(typeof fieldImageEdgeSchemas)[keyof typeof fieldImageEdgeSchemas]>;
 
 const toExportFile = ({ name, bytes, mimeType }: Nanoraster.RenderedImageFile, outputName = name): ExportFile => ({
   name: outputName,
@@ -72,7 +85,12 @@ const asRenderSections = (
       }
     | undefined,
 ): Nanoraster.RenderSections | undefined =>
-  sections ? { ...sections, planes: sections.planes as Nanoraster.RenderSections['planes'] } : undefined;
+  sections
+    ? {
+        ...sections,
+        planes: sections.planes as Nanoraster.RenderSections['planes'],
+      }
+    : undefined;
 
 type BoundsCamera = Readonly<{
   framing: 'bounds';
@@ -198,11 +216,287 @@ const withViewerClipping = ({
     target: camera.target,
     direction: offset,
     up: camera.up,
-    verticalSpan: perspectiveVerticalSpan({ distance: Math.hypot(...offset), verticalFieldOfView, zoom }),
+    verticalSpan: perspectiveVerticalSpan({
+      distance: Math.hypot(...offset),
+      verticalFieldOfView,
+      zoom,
+    }),
     viewport: { width, height, pixelRatio: 1 },
     bounds,
   });
   return { ...camera, clipping: { ...resolveCameraState({ view }).clipping } };
+};
+
+/** Width and height of every view a job draws. */
+const jobViewSizes = (options: ImageExportOptions): ReadonlyArray<readonly [number, number]> =>
+  options.mode === 'batch'
+    ? options.views.map((view) => [view.width ?? options.width, view.height ?? options.height] as const)
+    : [[options.width, options.height]];
+
+type ImageContext = {
+  renderer: typeof Nanoraster;
+  adapter: Nanoraster.AdapterInfo | undefined;
+};
+
+/** One image transcode of GLB bytes or a field envelope, shared by both transcoders. */
+const transcodeImages = async (
+  input: Readonly<{
+    from: 'glb' | 'field';
+    to: 'png' | 'webp' | 'jpeg';
+    files: readonly ExportFile[];
+    options: unknown;
+  }>,
+  services: TranscoderServices,
+  context: ImageContext,
+): Promise<TranscodeResult> => {
+  if (input.files.length !== 1) {
+    return {
+      success: false,
+      issues: [
+        {
+          message: `Image transcoding expected exactly one ${input.from === 'field' ? 'field' : 'GLB'} source artifact, received ${input.files.length}`,
+          code: 'RUNTIME',
+          type: 'runtime',
+          severity: 'error',
+        },
+      ],
+    };
+  }
+
+  const { bytes } = input.files[0]!;
+  let renderSpan: ReturnType<typeof services.tracer.startSpan> | undefined;
+  let program: FieldProgram | undefined;
+  try {
+    // The runtime validates each edge payload before invoking its transcoder.
+    const { time, route, ...imageOptions } = input.options as FieldExportOptions;
+    const options = imageOptions as ImageExportOptions;
+    const { renderImages } = context.renderer;
+    let prepared: PreparedField | undefined;
+    if (input.from === 'field') {
+      const read = readFieldProgram(bytes);
+      if ('issue' in read) {
+        return { success: false, issues: [read.issue] };
+      }
+      program = read.program;
+      const selectsPrimitives =
+        options.visiblePrimitives !== undefined ||
+        (options.mode === 'batch' && options.views.some((view) => view.visiblePrimitives !== undefined));
+      if (selectsPrimitives) {
+        return {
+          success: false,
+          issues: [
+            fieldIssue({
+              message: 'A field has no primitives to select; omit visiblePrimitives.',
+              code: 'RUNTIME',
+              renderCode: 'parse',
+            }),
+          ],
+        };
+      }
+    }
+    renderSpan = services.tracer.startSpan('image.render', {
+      mode: options.mode,
+      format: input.to,
+      width: options.width,
+      height: options.height,
+      ...(context.adapter
+        ? {
+            adapterBackend: context.adapter.backend,
+            adapterName: context.adapter.name,
+            adapterDeviceType: context.adapter.deviceType,
+          }
+        : {}),
+    });
+    services.logger.log(`Rendering ${input.from === 'field' ? 'field' : 'GLB'} → ${input.to}`);
+    if (program !== undefined) {
+      const outcome = await prepareField({
+        program,
+        renderImages,
+        time,
+        route,
+        views: jobViewSizes(options),
+        occlusion: (options.ao?.intensity ?? 1) > 0,
+        world: callerWorldConvention(options.world),
+      });
+      // The probe may have run past a cancellation: never start the picture after one.
+      services.signal.throwIfAborted();
+      if ('issue' in outcome) {
+        renderSpan.end({
+          success: false,
+          errorCode: (outcome.issue.details as { code: string }).code,
+        });
+        return { success: false, issues: [outcome.issue] };
+      }
+      prepared = outcome.prepared;
+    }
+    const source: Nanoraster.RenderSource = prepared?.source ?? bytes;
+    const needsSceneBounds =
+      options.mode === 'batch'
+        ? options.views.some((view) => cameraNeedsSceneBounds(view.camera, view.visiblePrimitives !== undefined))
+        : cameraNeedsSceneBounds(options.camera, false);
+    const boundsFitStartedAt = needsSceneBounds ? performance.now() : undefined;
+    const boundsParseStartedAt = boundsFitStartedAt === undefined ? undefined : performance.now();
+    const cameraBounds: Bounds | undefined =
+      boundsFitStartedAt === undefined
+        ? undefined
+        : (prepared?.cameraBounds ??
+          (await readGltfSceneBounds({
+            bytes,
+            targetWorld: callerWorldConvention(options.world),
+          })));
+    const boundsParseDuration =
+      boundsParseStartedAt === undefined ? undefined : performance.now() - boundsParseStartedAt;
+    const cameraSolveStartedAt = cameraBounds ? performance.now() : undefined;
+    const resolveImageCamera = ({
+      camera,
+      width,
+      height,
+      selected = false,
+    }: {
+      readonly camera: { readonly framing: string };
+      readonly width: number;
+      readonly height: number;
+      readonly selected?: boolean;
+    }): Nanoraster.RenderCamera => {
+      if (isUnclippedPerspectiveCamera(camera)) {
+        if (!cameraBounds) {
+          throw new Error('Viewer clip planes require finite scene bounds.');
+        }
+        return withViewerClipping({
+          camera,
+          bounds: cameraBounds,
+          width,
+          height,
+        });
+      }
+      if (!isBoundsCamera(camera)) {
+        return camera as Nanoraster.RenderCamera;
+      }
+      if (selected) {
+        return { ...camera, framing: 'fit' };
+      }
+      if (!cameraBounds) {
+        throw new Error('Bounds camera resolution requires finite scene bounds.');
+      }
+      return resolveBoundsCamera({
+        camera,
+        bounds: cameraBounds,
+        width,
+        height,
+      });
+    };
+    let images: ReadonlyArray<Nanoraster.RenderedImage<string, typeof input.to>> & {
+      readonly timings: Nanoraster.RenderTimings;
+    };
+    let boundsFitDuration: number | undefined;
+    let cameraSolveDuration: number | undefined;
+    if (options.mode === 'batch') {
+      const { mode: _, views, sections, ...renderOptions } = options;
+      const resolvedViews = views.map((view) => ({
+        ...view,
+        camera: resolveImageCamera({
+          camera: view.camera,
+          width: view.width ?? options.width,
+          height: view.height ?? options.height,
+          selected: view.visiblePrimitives !== undefined,
+        }),
+      }));
+      cameraSolveDuration = cameraSolveStartedAt === undefined ? undefined : performance.now() - cameraSolveStartedAt;
+      boundsFitDuration = boundsFitStartedAt === undefined ? undefined : performance.now() - boundsFitStartedAt;
+      images = await renderImages(source, {
+        format: input.to,
+        ...renderOptions,
+        sections: asRenderSections(sections),
+        views: resolvedViews,
+        timings: true,
+      });
+    } else {
+      const { mode: _, camera, label, sections, ...renderOptions } = options;
+      const resolvedCamera = resolveImageCamera({
+        camera,
+        width: options.width,
+        height: options.height,
+      });
+      cameraSolveDuration = cameraSolveStartedAt === undefined ? undefined : performance.now() - cameraSolveStartedAt;
+      boundsFitDuration = boundsFitStartedAt === undefined ? undefined : performance.now() - boundsFitStartedAt;
+      images = await renderImages(source, {
+        format: input.to,
+        ...renderOptions,
+        sections: asRenderSections(sections),
+        views: [{ id: 'single', camera: resolvedCamera, label }],
+        timings: true,
+      });
+    }
+    const { timings } = images;
+    const outputBytes = images.reduce((total, { file }) => total + file.bytes.byteLength, 0);
+    /* oxlint-disable tau-lint/no-time-unit-suffix -- Public telemetry keys state the nanoraster native duration unit. */
+    renderSpan.end({
+      success: true,
+      ...(prepared === undefined
+        ? {}
+        : {
+            route: 'field',
+            fieldTime: prepared.time,
+            ...(prepared.probe === undefined ? {} : { probeMs: prepared.probe.probeMilliseconds }),
+            ...(prepared.estimate === undefined ? {} : { estimateMs: prepared.estimate }),
+          }),
+      outputCount: images.length,
+      outputBytes,
+      ...(boundsFitDuration === undefined ? {} : { boundsFitMs: boundsFitDuration }),
+      ...(boundsParseDuration === undefined ? {} : { boundsParseMs: boundsParseDuration }),
+      ...(cameraSolveDuration === undefined ? {} : { cameraSolveMs: cameraSolveDuration }),
+      parseMs: timings.parse,
+      setupMs: timings.setup,
+      capBuildMs: timings.capBuild,
+      uploadMs: timings.upload,
+      renderMs: timings.views.reduce((total, view) => total + view.render, 0),
+      overlayMs: timings.views.reduce((total, view) => total + view.overlay, 0),
+      encodeMs: timings.views.reduce((total, view) => total + view.encode, 0),
+      peakReadbackBytes: timings.peakReadbackBytes,
+      glbParses: timings.glbParses,
+      adapterDeviceRequests: timings.adapterDeviceRequests,
+      pipelineSets: timings.pipelineSets,
+      presentationBuilds: timings.presentationBuilds,
+      sceneUploads: timings.sceneUploads,
+      targetAllocations: timings.targetAllocations,
+      sectionSourceCount: timings.sections.length,
+      sectionUncertifiedSourceCount: timings.sections.filter(({ certified }) => !certified).length,
+      sectionClosedLoopCount: timings.sections.reduce((total, { closedLoops }) => total + closedLoops, 0),
+      sectionOpenChainCount: timings.sections.reduce((total, { openChains }) => total + openChains, 0),
+    });
+    /* oxlint-enable tau-lint/no-time-unit-suffix */
+    const data = images.map(({ file }) => toExportFile(file));
+    if (options.mode === 'single') {
+      data[0] = toExportFile(images[0]!.file, `render.${input.to}`);
+    }
+    return { success: true, data, issues: [] };
+  } catch (error) {
+    const renderError = context.renderer.RenderError.from(error);
+    renderSpan?.end({ success: false, errorCode: renderError.code });
+    if (program !== undefined && renderError.code === 'shader') {
+      return {
+        success: false,
+        issues: [shaderIssue(program, renderError.message)],
+      };
+    }
+    return {
+      success: false,
+      issues: [
+        {
+          message: renderError.message,
+          code: 'RUNTIME',
+          type: 'runtime',
+          severity: 'error',
+          details: { type: 'render', code: renderError.code },
+        },
+      ],
+    };
+  }
+};
+
+const initializeRenderer = async (): Promise<ImageContext> => {
+  const renderer = await loadImageBackend();
+  return { renderer, adapter: await renderer.describeAdapter() };
 };
 
 /** GLB-to-image transcoder with strict single and ordered batch modes. @public */
@@ -222,183 +516,16 @@ export const renderTranscoder = defineTranscoder({
   // 17.0.0 = nanoraster 0.10: AO profile H2, the viewer's smooth GTAO distance falloff and untrimmed denoise.
   // 18.0.0 = nanoraster 0.11: light sources keep their emission under AO; the analytic environment, `emitters`,
   //          `bloom`, `ground` and gradient `background` reach the backend, so Tau captures draw the viewer's scene.
-  version: '18.0.0',
+  // 19.0.0 = nanoraster 0.12: one lighting text for meshes and implicit surfaces.
+  version: '19.0.0',
   edges,
 
   async initialize() {
-    const renderer = await loadImageBackend();
-    return { renderer, adapter: await renderer.describeAdapter() };
+    return initializeRenderer();
   },
 
-  async transcode(
-    input,
-    services,
-    context: { renderer: typeof Nanoraster; adapter: Nanoraster.AdapterInfo | undefined },
-  ) {
-    if (input.files.length !== 1) {
-      return {
-        success: false,
-        issues: [
-          {
-            message: `Image transcoding expected exactly one GLB source artifact, received ${input.files.length}`,
-            code: 'RUNTIME',
-            type: 'runtime',
-            severity: 'error',
-          },
-        ],
-      };
-    }
-
-    const glb = input.files[0]!.bytes;
-    let renderSpan: ReturnType<typeof services.tracer.startSpan> | undefined;
-    try {
-      // The runtime validates each edge payload before invoking its transcoder.
-      const options = input.options as ImageExportOptions;
-      const { renderImages } = context.renderer;
-      renderSpan = services.tracer.startSpan('image.render', {
-        mode: options.mode,
-        format: input.to,
-        width: options.width,
-        height: options.height,
-        ...(context.adapter
-          ? {
-              adapterBackend: context.adapter.backend,
-              adapterName: context.adapter.name,
-              adapterDeviceType: context.adapter.deviceType,
-            }
-          : {}),
-      });
-      services.logger.log(`Rendering GLB → ${input.to}`);
-      const needsSceneBounds =
-        options.mode === 'batch'
-          ? options.views.some((view) => cameraNeedsSceneBounds(view.camera, view.visiblePrimitives !== undefined))
-          : cameraNeedsSceneBounds(options.camera, false);
-      const boundsFitStartedAt = needsSceneBounds ? performance.now() : undefined;
-      const boundsParseStartedAt = boundsFitStartedAt === undefined ? undefined : performance.now();
-      const cameraBounds =
-        boundsFitStartedAt === undefined
-          ? undefined
-          : await readGltfSceneBounds({ bytes: glb, targetWorld: callerWorldConvention(options.world) });
-      const boundsParseDuration =
-        boundsParseStartedAt === undefined ? undefined : performance.now() - boundsParseStartedAt;
-      const cameraSolveStartedAt = cameraBounds ? performance.now() : undefined;
-      const resolveImageCamera = ({
-        camera,
-        width,
-        height,
-        selected = false,
-      }: {
-        readonly camera: { readonly framing: string };
-        readonly width: number;
-        readonly height: number;
-        readonly selected?: boolean;
-      }): Nanoraster.RenderCamera => {
-        if (isUnclippedPerspectiveCamera(camera)) {
-          if (!cameraBounds) {
-            throw new Error('Viewer clip planes require finite scene bounds.');
-          }
-          return withViewerClipping({ camera, bounds: cameraBounds, width, height });
-        }
-        if (!isBoundsCamera(camera)) {
-          return camera as Nanoraster.RenderCamera;
-        }
-        if (selected) {
-          return { ...camera, framing: 'fit' };
-        }
-        if (!cameraBounds) {
-          throw new Error('Bounds camera resolution requires finite scene bounds.');
-        }
-        return resolveBoundsCamera({ camera, bounds: cameraBounds, width, height });
-      };
-      let images: ReadonlyArray<Nanoraster.RenderedImage<string, typeof input.to>> & {
-        readonly timings: Nanoraster.RenderTimings;
-      };
-      let boundsFitDuration: number | undefined;
-      let cameraSolveDuration: number | undefined;
-      if (options.mode === 'batch') {
-        const { mode: _, views, sections, ...renderOptions } = options;
-        const resolvedViews = views.map((view) => ({
-          ...view,
-          camera: resolveImageCamera({
-            camera: view.camera,
-            width: view.width ?? options.width,
-            height: view.height ?? options.height,
-            selected: view.visiblePrimitives !== undefined,
-          }),
-        }));
-        cameraSolveDuration = cameraSolveStartedAt === undefined ? undefined : performance.now() - cameraSolveStartedAt;
-        boundsFitDuration = boundsFitStartedAt === undefined ? undefined : performance.now() - boundsFitStartedAt;
-        images = await renderImages(glb, {
-          format: input.to,
-          ...renderOptions,
-          sections: asRenderSections(sections),
-          views: resolvedViews,
-          timings: true,
-        });
-      } else {
-        const { mode: _, camera, label, sections, ...renderOptions } = options;
-        const resolvedCamera = resolveImageCamera({ camera, width: options.width, height: options.height });
-        cameraSolveDuration = cameraSolveStartedAt === undefined ? undefined : performance.now() - cameraSolveStartedAt;
-        boundsFitDuration = boundsFitStartedAt === undefined ? undefined : performance.now() - boundsFitStartedAt;
-        images = await renderImages(glb, {
-          format: input.to,
-          ...renderOptions,
-          sections: asRenderSections(sections),
-          views: [{ id: 'single', camera: resolvedCamera, label }],
-          timings: true,
-        });
-      }
-      const { timings } = images;
-      const outputBytes = images.reduce((total, { file }) => total + file.bytes.byteLength, 0);
-      /* oxlint-disable tau-lint/no-time-unit-suffix -- Public telemetry keys state the nanoraster native duration unit. */
-      renderSpan.end({
-        success: true,
-        outputCount: images.length,
-        outputBytes,
-        ...(boundsFitDuration === undefined ? {} : { boundsFitMs: boundsFitDuration }),
-        ...(boundsParseDuration === undefined ? {} : { boundsParseMs: boundsParseDuration }),
-        ...(cameraSolveDuration === undefined ? {} : { cameraSolveMs: cameraSolveDuration }),
-        parseMs: timings.parse,
-        setupMs: timings.setup,
-        capBuildMs: timings.capBuild,
-        uploadMs: timings.upload,
-        renderMs: timings.views.reduce((total, view) => total + view.render, 0),
-        overlayMs: timings.views.reduce((total, view) => total + view.overlay, 0),
-        encodeMs: timings.views.reduce((total, view) => total + view.encode, 0),
-        peakReadbackBytes: timings.peakReadbackBytes,
-        glbParses: timings.glbParses,
-        adapterDeviceRequests: timings.adapterDeviceRequests,
-        pipelineSets: timings.pipelineSets,
-        presentationBuilds: timings.presentationBuilds,
-        sceneUploads: timings.sceneUploads,
-        targetAllocations: timings.targetAllocations,
-        sectionSourceCount: timings.sections.length,
-        sectionUncertifiedSourceCount: timings.sections.filter(({ certified }) => !certified).length,
-        sectionClosedLoopCount: timings.sections.reduce((total, { closedLoops }) => total + closedLoops, 0),
-        sectionOpenChainCount: timings.sections.reduce((total, { openChains }) => total + openChains, 0),
-      });
-      /* oxlint-enable tau-lint/no-time-unit-suffix */
-      const data = images.map(({ file }) => toExportFile(file));
-      if (options.mode === 'single') {
-        data[0] = toExportFile(images[0]!.file, `render.${input.to}`);
-      }
-      return { success: true, data, issues: [] };
-    } catch (error) {
-      const renderError = context.renderer.RenderError.from(error);
-      renderSpan?.end({ success: false, errorCode: renderError.code });
-      return {
-        success: false,
-        issues: [
-          {
-            message: renderError.message,
-            code: 'RUNTIME',
-            type: 'runtime',
-            severity: 'error',
-            details: { type: 'render', code: renderError.code },
-          },
-        ],
-      };
-    }
+  async transcode(input, services, context: ImageContext) {
+    return transcodeImages(input, services, context);
   },
 
   async onDispose() {
@@ -406,5 +533,34 @@ export const renderTranscoder = defineTranscoder({
     // renderer per process, so the GPU device stays resident for the worker's
     // lifetime (warm after the first render) and is reclaimed when the worker
     // exits; oversized render targets are evicted by the library itself.
+  },
+});
+
+/**
+ * Field-to-image transcoder (Tau Brain `research/wgsl-kernel-gpu-render-output-blueprint.md`, WP-12): a WGSL field
+ * envelope (`model/vnd.tau.field+json`) drawn through NanoRaster's implicit-surface input, with the same options as the
+ * GLB edges plus `time` and `route`. It probes the field at low resolution for a tight box and a cost first; with
+ * `route: 'auto'` a field estimated too costly to march is refused with the render code `cost`, so the caller draws
+ * the kernel's meshed `model` view instead. WGSL the renderer refuses is `SHADER_INVALID`, located through the
+ * envelope's `sources`. Its own definition, not more edges on {@link renderTranscoder}, because the runtime keys a
+ * transcoder's edge options by target format. @public
+ */
+export const fieldTranscoder = defineTranscoder({
+  id: 'field-render',
+  name: 'FieldRenderTranscoder',
+  // Bump whenever the adapter's shim, probe or framing changes the picture for identical input.
+  version: '1.0.0',
+  edges: fieldEdges,
+
+  async initialize() {
+    return initializeRenderer();
+  },
+
+  async transcode(input, services, context: ImageContext) {
+    return transcodeImages(input, services, context);
+  },
+
+  async onDispose() {
+    // As the GLB transcoder: the renderer and its device belong to the process.
   },
 });

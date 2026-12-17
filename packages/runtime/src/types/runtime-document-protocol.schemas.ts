@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { contentDigestSchema } from '@taucad/cache-core';
 import type { WireProtocolSchemas } from '@taucad/rpc';
 import type { JSONSchema7 } from '@taucad/json-schema';
 import { isJsonSchema, isWireJson } from '#types/runtime-metadata-validation.js';
@@ -15,7 +16,6 @@ import {
   runtimeLogBatchArgsSchema,
   runtimeTelemetryArgsSchema,
   runtimeCapabilitiesUpdatedArgsSchema,
-  runtimeContentDigestSchema,
   runtimeObservationModeSchema,
   workerOperationFactsSchema,
   runtimeIssueSchema,
@@ -238,8 +238,8 @@ const describeArgs = z
         mode: z.enum(['default', 'declared-only']).optional(),
         profile: z.literal('tau-json-structure-units-03-v1').optional(),
         inferenceLanguage: z.string().optional(),
-        projectBindingDigest: runtimeContentDigestSchema.optional(),
-        sourceUnitDigest: runtimeContentDigestSchema.optional(),
+        projectBindingDigest: contentDigestSchema.optional(),
+        sourceUnitDigest: contentDigestSchema.optional(),
       })
       .strip()
       .optional(),

@@ -1,0 +1,447 @@
+// @vitest-environment node
+/* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names are snake_case. */
+/**
+ * Part markings and package bodies measured from the board GLB of circuits core renders: the ink lies on each
+ * model's own top face, inside it, reads from its own side, and the QFN body is black epoxy (audit W2, W4).
+ */
+import { Document } from '@gltf-transform/core';
+import type { Material, Node } from '@gltf-transform/core';
+import { createNodeIo, linearToSrgb } from '@taucad/geometry-core';
+import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
+import { createMockKernelRuntime } from '@taucad/runtime-testing';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import { boardMeshOfNode } from '#engine/alignment.js';
+import { hasGlyphs, minCapHeight, partNumberPrefixes, textSettings, topFaceOf } from '#engine/markings.js';
+import { tscircuitKernel } from '#tscircuit.kernel.js';
+
+type Element = { readonly type: string } & Record<string, unknown>;
+type Part = { readonly element: string; readonly name: string } & Record<string, unknown>;
+type Vec2 = readonly [number, number];
+
+const renderCircuit = async (parts: readonly Part[]): Promise<Element[]> => {
+  const [{ RootCircuit }, { React }] = await Promise.all([import('#engine/core.js'), import('#engine/react.js')]);
+  const circuit = new RootCircuit();
+  circuit.add(
+    React.createElement(
+      'board',
+      { width: '60mm', height: '40mm', routingDisabled: true },
+      ...parts.map(({ element, ...props }, index) =>
+        React.createElement(element, {
+          key: props.name,
+          pcbX: -24 + (index % 5) * 12,
+          pcbY: -12 + Math.floor(index / 5) * 12,
+          ...props,
+        }),
+      ),
+    ),
+  );
+  await circuit.renderUntilSettled();
+  return circuit.getCircuitJson() as Element[];
+};
+
+const parts: readonly Part[] = [
+  { element: 'chip', name: 'U1', footprint: 'qfn24_w4_h4_p0.5mm', manufacturerPartNumber: 'MPU-6050' },
+  { element: 'chip', name: 'U2', footprint: 'qfn24_w4_h4_p0.5mm', manufacturerPartNumber: 'MPU-6050', pcbRotation: 30 },
+  {
+    element: 'chip',
+    name: 'U3',
+    footprint: 'qfn24_w4_h4_p0.5mm',
+    manufacturerPartNumber: 'MPU-6050',
+    layer: 'bottom',
+    pcbRotation: 90,
+  },
+  { element: 'chip', name: 'U4', footprint: 'soic8', manufacturerPartNumber: 'NE555DR', pcbRotation: 90 },
+  { element: 'chip', name: 'U5', footprint: 'sot23_5', manufacturerPartNumber: 'MCP73831T-2ACI/OT' },
+  { element: 'chip', name: 'U6', footprint: '0402', manufacturerPartNumber: 'TPD1E10B06' },
+  { element: 'resistor', name: 'R1', footprint: '0402', resistance: '1k', manufacturerPartNumber: 'RC0402' },
+  {
+    element: 'chip',
+    name: 'U7',
+    footprint: 'soic8',
+    manufacturerPartNumber: 'NE555DR',
+    layer: 'bottom',
+    pcbRotation: 45,
+  },
+  // Small packages whose part numbers are shrunk to fit or shortened at a natural boundary.
+  { element: 'chip', name: 'U8', footprint: 'sot23_6', manufacturerPartNumber: 'USBLC6-2SC6' },
+  { element: 'chip', name: 'U9', footprint: 'sot23_5', manufacturerPartNumber: 'AP2112K-3.3TRG1' },
+  { element: 'chip', name: 'Q1', footprint: 'sot23', manufacturerPartNumber: 'AO3401A' },
+  { element: 'diode', name: 'D1', footprint: 'sod123', manufacturerPartNumber: 'B5819W' },
+  { element: 'diode', name: 'D2', footprint: 'sod323', manufacturerPartNumber: 'B5819WS' },
+  // A connector drawn as a <chip>: its model's KiCad library says it has no marking face, even as a flat placeholder.
+  {
+    element: 'chip',
+    name: 'J1',
+    footprint: 'soic8',
+    manufacturerPartNumber: 'USB4105-GF-A',
+    cadModel: { stepUrl: 'https://kicad-mod-cache.tscircuit.com/Connector_USB/USB_C_Receptacle.step' },
+  },
+];
+
+const definitionOf = async () => resolveRuntimePluginDefinition('kernel', tscircuitKernel({ parts: 'local' }));
+
+let circuitJson: Element[];
+let definition: Awaited<ReturnType<typeof definitionOf>>;
+
+const renderBoard = async (options: { markings?: boolean }) => {
+  const runtime = createMockKernelRuntime();
+  const context = await definition.initialize({ parts: 'local' }, runtime);
+  const handle = { circuitJson, sheets: new Map() };
+  const rendered = await definition.render!({ view: 'board', handle, options }, runtime, context);
+  const io = await createNodeIo();
+  return io.readBinary(rendered.content as Uint8Array<ArrayBuffer>);
+};
+
+/** A node's vertices in the board frame (mm, z up from the board's mid-plane) from a metre-scaled board GLB. */
+const boardPoints = (node: Node): Array<[number, number, number]> => {
+  const { positions } = boardMeshOfNode(node, 1000);
+  return Array.from({ length: positions.length / 3 }, (_, index) => [
+    positions[index * 3]!,
+    positions[index * 3 + 1]!,
+    positions[index * 3 + 2]!,
+  ]);
+};
+
+const hull = (points: readonly Vec2[]): Vec2[] => {
+  const sorted = points.toSorted((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const turn = (o: Vec2, a: Vec2, b: Vec2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list: readonly Vec2[]) => {
+    const out: Vec2[] = [];
+    for (const point of list) {
+      while (out.length >= 2 && turn(out.at(-2)!, out.at(-1)!, point) <= 1e-12) {
+        out.pop();
+      }
+      out.push(point);
+    }
+    out.pop();
+    return out;
+  };
+  return [...half(sorted), ...half(sorted.toReversed())];
+};
+
+/** Signed distance inside a counter-clockwise convex polygon: positive inside, the distance to the nearest edge. */
+const insideDistance = (polygon: readonly Vec2[], [x, y]: Vec2): number => {
+  let distance = Infinity;
+  for (const [index, a] of polygon.entries()) {
+    const b = polygon[(index + 1) % polygon.length]!;
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    distance = Math.min(distance, ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / length);
+  }
+  return distance;
+};
+
+/** A body's top vertices (board frame, within 0.01 mm of its highest) grouped by their primitive's colour. */
+const topByMaterial = (node: Node): Map<string, Vec2[]> => {
+  const all: Array<{ material: string; point: [number, number, number] }> = [];
+  const visit = (current: Node): void => {
+    const m = current.getWorldMatrix();
+    for (const primitive of current.getMesh()?.listPrimitives() ?? []) {
+      const array = primitive.getAttribute('POSITION')!.getArray()!;
+      const material = JSON.stringify(primitive.getMaterial()?.getBaseColorFactor() ?? []);
+      for (let index = 0; index + 2 < array.length; index += 3) {
+        const [x, y, z] = [array[index]!, array[index + 1]!, array[index + 2]!];
+        const sceneX = m[0] * x + m[4] * y + m[8] * z + m[12];
+        const sceneY = m[1] * x + m[5] * y + m[9] * z + m[13];
+        const sceneZ = m[2] * x + m[6] * y + m[10] * z + m[14];
+        all.push({ material, point: [-sceneX * 1000, sceneZ * 1000, sceneY * 1000] });
+      }
+    }
+    for (const child of current.listChildren()) {
+      visit(child);
+    }
+  };
+  visit(node);
+  const top = Math.max(...all.map(({ point }) => point[2]));
+  const groups = new Map<string, Vec2[]>();
+  for (const { material, point } of all.filter((entry) => entry.point[2] >= top - 0.01)) {
+    groups.set(material, [...(groups.get(material) ?? []), [point[0], point[1]]]);
+  }
+  return groups;
+};
+
+type MarkingExtras = {
+  part: string;
+  text?: string[];
+  capHeight?: number;
+  reading?: Vec2;
+  upward?: Vec2;
+  pin1?: Vec2;
+};
+
+const markingOf = (node: Node): MarkingExtras =>
+  (node.getExtras() as { tscircuit: { marking: MarkingExtras } }).tscircuit.marking;
+
+describe('part markings', () => {
+  beforeAll(async () => {
+    circuitJson = await renderCircuit(parts);
+    definition = await definitionOf();
+  }, 60_000);
+
+  it('lies on each marked model top face, inside it less a margin, for top, turned and bottom parts', async () => {
+    const document = await renderBoard({});
+    const nodes = document.getRoot().listNodes();
+    const markings = new Map(
+      nodes.filter((node) => node.getName().endsWith(' marking')).map((node) => [markingOf(node).part, node]),
+    );
+    const layers = new Map(
+      circuitJson
+        .filter((element) => element.type === 'source_component')
+        .map((source) => {
+          const pcb = circuitJson.find(
+            (element) =>
+              element.type === 'pcb_component' && element['source_component_id'] === source['source_component_id'],
+          );
+          return [source['name'] as string, pcb?.['layer'] === 'bottom' ? -1 : 1] as const;
+        }),
+    );
+
+    // Text on every QFN, SOIC, SOT-23 and SOD-123 package. Nothing where no text of three characters fits at the least
+    // cap height: a chip on an 0402 face, and the SOD-323 beside its cathode band.
+    for (const part of ['U1', 'U2', 'U3', 'U4', 'U5', 'U7', 'U8', 'U9', 'Q1', 'D1']) {
+      expect(markingOf(markings.get(part)!).text, part).toBeDefined();
+    }
+    expect(markings.has('U6')).toBe(false);
+    expect(markings.has('D2')).toBe(false);
+    expect(markings.has('R1')).toBe(false);
+    expect(markings.has('J1')).toBe(false);
+    expect(nodes.some((node) => node.getName() === 'J1' && node.getMesh())).toBe(true);
+
+    for (const [part, marking] of markings) {
+      const up = layers.get(part)!;
+      const body = nodes.find((node) => node.getName() === part && node.getMesh())!;
+      const bodyPoints = boardPoints(body);
+      const top = Math.max(...bodyPoints.map((point) => point[2] * up));
+      const face = hull(bodyPoints.filter((point) => point[2] * up >= top - 0.01).map(([x, y]): Vec2 => [x, y]));
+      for (const [x, y, z] of boardPoints(marking)) {
+        // On the face: from its height to the ink's thickness above it, never below it.
+        expect(z * up - top, part).toBeGreaterThanOrEqual(-1e-4);
+        expect(z * up - top, part).toBeLessThanOrEqual(0.01);
+        // Inside the face, at least 0.1 mm from its edge.
+        expect(insideDistance(face, [x, y]), part).toBeGreaterThanOrEqual(0.1);
+      }
+    }
+  }, 120_000);
+
+  it('shrinks small packages to fit, inside the top face less its margin, at the least cap height or more', async () => {
+    const document = await renderBoard({});
+    const nodes = document.getRoot().listNodes();
+    for (const part of ['U5', 'U8', 'U9', 'Q1', 'D1']) {
+      const marking = nodes.find((node) => node.getName() === `${part} marking`)!;
+      const { text, capHeight } = markingOf(marking);
+      expect(text, part).toBeDefined();
+      expect(capHeight!, part).toBeGreaterThanOrEqual(minCapHeight);
+      const bodyPoints = boardPoints(nodes.find((node) => node.getName() === part && node.getMesh())!);
+      const top = Math.max(...bodyPoints.map((point) => point[2]));
+      const face = hull(bodyPoints.filter((point) => point[2] >= top - 0.01).map(([x, y]): Vec2 => [x, y]));
+      // The face's margin for a small package is its least, 0.15 mm.
+      for (const [x, y] of boardPoints(marking)) {
+        expect(insideDistance(face, [x, y]), part).toBeGreaterThanOrEqual(0.15 - 1e-3);
+      }
+    }
+    // Diodes carry a cathode band, never a pin-1 dot, and their text keeps off the band (the top in another finish).
+    const part = 'D1';
+    const marking = nodes.find((node) => node.getName() === `${part} marking`)!;
+    expect(markingOf(marking).pin1, part).toBeUndefined();
+    const polygonArea = (points: readonly Vec2[]) => {
+      let twice = 0;
+      for (const [index, a] of points.entries()) {
+        const b = points[(index + 1) % points.length]!;
+        twice += a[0] * b[1] - a[1] * b[0];
+      }
+      return Math.abs(twice) / 2;
+    };
+    const regions = [...topByMaterial(nodes.find((node) => node.getName() === part && node.getMesh())!).values()]
+      .map((points) => hull(points))
+      .toSorted((a, b) => polygonArea(a) - polygonArea(b));
+    expect(regions.length, part).toBeGreaterThan(1);
+    const band = regions[0]!;
+    expect(polygonArea(band), part).toBeGreaterThan(0.05);
+    for (const [x, y] of boardPoints(marking)) {
+      expect(insideDistance(band, [x, y]), part).toBeLessThan(0);
+    }
+  }, 120_000);
+
+  it('runs the text along the part, reads it from its own side and puts the dot at pin 1', async () => {
+    const document = await renderBoard({});
+    const markings = document
+      .getRoot()
+      .listNodes()
+      .filter((node) => node.getName().endsWith(' marking'))
+      .map((node) => markingOf(node));
+    const of = (part: string) => markings.find((marking) => marking.part === part)!;
+    const crossZ = (a: Vec2, b: Vec2) => a[0] * b[1] - a[1] * b[0];
+
+    // Top parts read counter-clockwise up, bottom parts clockwise in the board frame: right-reading from their side.
+    for (const part of ['U1', 'U2', 'U4']) {
+      expect(crossZ(of(part).reading!, of(part).upward!), part).toBeCloseTo(1, 6);
+    }
+    for (const part of ['U3', 'U7']) {
+      expect(crossZ(of(part).reading!, of(part).upward!), part).toBeCloseTo(-1, 6);
+    }
+    // The turned QFN's text runs along its own (turned) sides.
+    const [rx, ry] = of('U2').reading!;
+    const angle = ((((Math.atan2(ry, rx) * 180) / Math.PI) % 90) + 90) % 90;
+    expect(Math.min(Math.abs(angle - 30), Math.abs(angle - 120 + 90))).toBeLessThan(0.5);
+    // The SOIC's text runs along its body's long side, the pin rows, turned with the part.
+    const soic = document
+      .getRoot()
+      .listNodes()
+      .find((node) => node.getName() === 'U4' && node.getMesh())!;
+    const soicPoints = boardPoints(soic);
+    const soicTop = Math.max(...soicPoints.map((point) => point[2]));
+    const extent = (direction: Vec2) => {
+      const along = soicPoints
+        .filter((point) => point[2] >= soicTop - 0.01)
+        .map(([x, y]) => x * direction[0] + y * direction[1]);
+      return Math.max(...along) - Math.min(...along);
+    };
+    expect(extent(of('U4').reading!)).toBeGreaterThan(1.2 * extent(of('U4').upward!));
+
+    // Authored bodies get a dot nearest pin 1; KiCad models (the SOIC) mark pin 1 themselves.
+    for (const part of ['U1', 'U2', 'U3']) {
+      const dot = of(part).pin1!;
+      const source = circuitJson.find((element) => element.type === 'source_component' && element['name'] === part)!;
+      const pcb = circuitJson.find(
+        (element) =>
+          element.type === 'pcb_component' && element['source_component_id'] === source['source_component_id'],
+      )!;
+      const pads = circuitJson.filter(
+        (element) => element.type === 'pcb_smtpad' && element['pcb_component_id'] === pcb['pcb_component_id'],
+      );
+      const nearest = pads.toSorted(
+        (a, b) =>
+          Math.hypot((a['x'] as number) - dot[0], (a['y'] as number) - dot[1]) -
+          Math.hypot((b['x'] as number) - dot[0], (b['y'] as number) - dot[1]),
+      )[0]!;
+      expect(nearest['port_hints'], part).toContain('1');
+    }
+    expect(of('U4').pin1).toBeUndefined();
+  }, 120_000);
+
+  it('draws the whole part number or a leading part of it, never a reference designator', async () => {
+    const document = await renderBoard({});
+    for (const node of document
+      .getRoot()
+      .listNodes()
+      .filter((candidate) => candidate.getName().endsWith(' marking'))) {
+      const { part, text } = markingOf(node);
+      const mpn = parts.find((entry) => entry.name === part)!['manufacturerPartNumber'] as string;
+      if (text) {
+        expect([mpn, ...partNumberPrefixes(mpn)].flatMap((candidate) => textSettings(candidate))).toContainEqual(text);
+        expect(text.join('')).not.toContain(part);
+      }
+    }
+  }, 120_000);
+
+  it('leaves a model that prints its own text unmarked, but not one with only a pin-1 dot', () => {
+    const document = new Document();
+    const [body, ink] = [document.createMaterial('body'), document.createMaterial('ink')];
+    /** A 2 x 3 mm body 1.6 mm tall, with flat squares of ink engraved 0.01 mm into its top at `marks`. */
+    const model = (marks: Vec2[]) => {
+      const positions: number[] = [];
+      const triangles: number[] = [];
+      const materials: Material[] = [];
+      const quad = (
+        [x0, y0, x1, y1]: readonly [number, number, number, number],
+        z: number,
+        material: Material,
+      ): void => {
+        const base = positions.length / 3;
+        positions.push(x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z);
+        triangles.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        materials.push(material, material);
+      };
+      quad([-1, -1.5, 1, 1.5], 1.6, body);
+      quad([-1, -1.5, 1, 1.5], 0, body);
+      for (const [x, y] of marks) {
+        quad([x - 0.1, y - 0.1, x + 0.1, y + 0.1], 1.59, ink);
+      }
+      return { positions, triangles, materials };
+    };
+    const printed = (marks: Vec2[]): boolean | string => {
+      const face = topFaceOf(model(marks), 1);
+      return typeof face === 'string' ? face : face.printed;
+    };
+    expect(printed([])).toBe(false);
+    expect(printed([[-0.6, -1.1]])).toBe(false);
+    expect(
+      printed([
+        [-0.4, 0],
+        [0, 0],
+        [0.4, 0],
+      ]),
+    ).toBe(true);
+  });
+
+  it('marks only text the stroke font can draw', () => {
+    expect(hasGlyphs('AP2112K-3.3TRG1')).toBe(true);
+    expect(hasGlyphs('PTS810 SJM')).toBe(true);
+    expect(hasGlyphs('RES 1%')).toBe(false);
+    expect(hasGlyphs('A&B')).toBe(false);
+  });
+
+  it('sets a long part number on two lines, broken after a separator', () => {
+    expect(textSettings('MCP73831T-2ACI/OT')).toContainEqual(['MCP73831T-2ACI/', 'OT']);
+    expect(textSettings('PTS810 SJM')).toContainEqual(['PTS810', 'SJM']);
+    expect(textSettings('MPU6050')).toEqual([['MPU6050']]);
+  });
+
+  it('shortens a part number only at a separator or a letter-digit change, longest first', () => {
+    // Before a separator, or at a letter-digit change after four characters; trailing punctuation is dropped.
+    expect(partNumberPrefixes('ABCD12-EF/GH 7')).toEqual(['ABCD12-EF/GH', 'ABCD12-EF', 'ABCD12', 'ABCD']);
+    expect(partNumberPrefixes('XY12.5Z')).toEqual(['XY12.5']);
+    expect(partNumberPrefixes('AB-12')).toEqual([]);
+    // A change in the first four characters is not a boundary.
+    expect(partNumberPrefixes('LM7805')).toEqual([]);
+    expect(partNumberPrefixes('AP2112K-3.3TRG1')).toContain('AP2112K');
+    expect(partNumberPrefixes('USBLC6-2SC6')).toContain('USBLC6');
+    expect(partNumberPrefixes('MCP73831T-2ACI/OT')).toContain('MCP73831T');
+    expect(partNumberPrefixes('B5819WS')).toEqual(['B5819']);
+    // Every shortened form is a leading part of at least three characters, never the whole.
+    for (const text of ['SN74LVC1G08DBVR', 'TPS63020DSJR', 'A-B-C', '1N4148W-7-F']) {
+      for (const prefix of partNumberPrefixes(text)) {
+        expect(text.startsWith(prefix) && prefix !== text && prefix.length >= 3, `${text} ${prefix}`).toBe(true);
+      }
+    }
+  });
+
+  it('draws no markings when the option is off', async () => {
+    const document = await renderBoard({ markings: false });
+    expect(
+      document
+        .getRoot()
+        .listNodes()
+        .some((node) => node.getName().endsWith(' marking')),
+    ).toBe(false);
+    expect(
+      document
+        .getRoot()
+        .listMaterials()
+        .some((material) => material.getName().startsWith('part-marking')),
+    ).toBe(false);
+  }, 120_000);
+
+  it('gives the footprinter QFN a black epoxy body and tin terminals (W4)', async () => {
+    const document = await renderBoard({ markings: false });
+    const body = document
+      .getRoot()
+      .listNodes()
+      .find((node) => node.getName() === 'U1' && node.getMesh())!;
+    // The material at the body's highest vertex is its moulded top.
+    let top = { height: -Infinity, luminance: Infinity };
+    const metals: number[] = [];
+    for (const primitive of body.getMesh()!.listPrimitives()) {
+      const material = primitive.getMaterial()!;
+      const [r = 0, g = 0, b = 0] = material.getBaseColorFactor();
+      const luminance = linearToSrgb(0.2126 * r + 0.7152 * g + 0.0722 * b);
+      const height = primitive.getAttribute('POSITION')!.getMax([])[1]!;
+      if (height > top.height) {
+        top = { height, luminance };
+      }
+      metals.push(material.getMetallicFactor());
+    }
+    expect(top.luminance).toBeLessThan(0.15);
+    expect(metals).toContain(1);
+  }, 120_000);
+});

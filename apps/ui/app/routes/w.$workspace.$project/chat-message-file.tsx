@@ -105,7 +105,7 @@ export function ChatMessageFileAttachments({ parts, directory }: ChatMessageFile
 
   return (
     <>
-      <OmniScroller aria-label='Attached files' className='flex max-w-full scroll-shadows-x flex-row gap-2'>
+      <OmniScroller aria-label='Attached files' className='flex max-w-full flex-row gap-2 scroll-shadows-x'>
         {attachmentEntries.map((entry, entryIndex) => {
           if (entry.type === 'file') {
             return (

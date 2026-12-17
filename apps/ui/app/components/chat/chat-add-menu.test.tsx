@@ -10,6 +10,7 @@ import { Hand, ShieldAlert } from 'lucide-react';
 import type { KernelPreference } from '@taucad/types/constants';
 import { availableKernelConfigurations } from '#constants/available-kernel-configurations.js';
 import type { ProjectCreationLocationState } from '#hooks/use-project-creation-location.js';
+import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 /*
  * The composer's + menu, "Add context" (OP32), on its real combobox: the actions at the top level, then the kernel
@@ -40,7 +41,7 @@ vi.mock('#hooks/use-cookie.js', () => ({ useCookie: (_name: string, initial: unk
 
 const { ChatAddMenu } = await import('#components/chat/chat-add-menu.js');
 
-const workshop = { kind: 'workspace', workspaceId: 'wsp_workshop' } as const;
+const workshop = { kind: 'workspace', workspaceId: testWorkspaceId('workshop') } as const;
 const location = (): ProjectCreationLocationState => ({
   phase: 'ready',
   hasWebAccessCapability: true,
@@ -257,7 +258,7 @@ describe('ChatAddMenu', () => {
     expect(composer.setActivePreference).toHaveBeenCalledWith('manifold');
   });
 
-  it('searches on the Kernel view, whose 13 kernels are above 8, and not on More kernels alone (OP102, OP92 (2))', async () => {
+  it('searches on the Kernel view, whose 14 kernels are above 8, and on More kernels, whose 9 are too (OP102, OP92 (2))', async () => {
     const user = await open();
     await openView(user, /^Kernel/u);
     expect(screen.getByRole('combobox')).toBeInTheDocument();
@@ -265,7 +266,7 @@ describe('ChatAddMenu', () => {
     await waitFor(() => {
       expect(screen.getByRole('option', { name: 'Back to Kernel' })).toBeInTheDocument();
     });
-    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.getByRole('combobox')).toBeInTheDocument();
   });
 
   it('shows the permission mode behind the shield, opens its view and sets it (OP5, OP38)', async () => {

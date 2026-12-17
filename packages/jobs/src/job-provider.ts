@@ -1,5 +1,6 @@
 import type { JobArtifactStore } from '#job-artifact-store.js';
 import { createJobComputeReuseService } from '#job-compute-reuse.js';
+import { jobArtifactIdSchema } from '#job-ids.js';
 import type {
   JobArtifactManifest,
   JobAttemptLease,
@@ -240,7 +241,12 @@ export const createJobProviderHost = (options: {
             throw new TypeError(`Job artifact logicalPath is not a safe relative path: ${artifactInput.logicalPath}`);
           }
           artifactOrdinal += 1;
-          const artifactId = `${input.lease.attemptId}:artifact:${String(artifactOrdinal)}`;
+          const artifactId = jobArtifactIdSchema.safeParse(
+            `${input.lease.attemptId}:artifact:${String(artifactOrdinal)}`,
+          );
+          if (!artifactId.success) {
+            throw new TypeError(`Job artifact id is not valid: ${artifactId.error.issues[0]?.message ?? ''}`);
+          }
           const stored = await options.artifactStore.put({
             bytes: artifactInput.bytes,
             mediaType: artifactInput.mediaType,
@@ -253,7 +259,7 @@ export const createJobProviderHost = (options: {
           });
           return {
             ...stored,
-            artifactId,
+            artifactId: artifactId.data,
             role: artifactInput.role,
             logicalPath: artifactInput.logicalPath,
             mediaType: artifactInput.mediaType,

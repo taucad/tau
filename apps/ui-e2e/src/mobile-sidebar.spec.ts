@@ -23,11 +23,13 @@ const revealShare = 0.82;
 
 const sidebarSheet = (): Locator => selectors.getByRole('dialog', { name: 'Sidebar' });
 const sidebarInset = (): Locator => selectors.getByCss('[data-slot="sidebar-inset"]');
+/** The one part that slides: the provider's wrapper, holding the page and the page's own overlay root. */
+const slidingPage = (): Locator => selectors.getByCss('[data-slot="sidebar-wrapper"]');
 const sidebarPanel = (): Locator => selectors.getByCss('[data-slot="sidebar-panel"]');
 const sidebarStrip = (): Locator => sidebarSheet().getByRole('button', { name: 'Close sidebar', exact: true });
 /** The page's horizontal offset, read from its computed transform (0 when it has none). */
 const insetOffset = async (): Promise<number> =>
-  target.evaluateLocator(sidebarInset(), (inset) => new DOMMatrixReadOnly(getComputedStyle(inset).transform).m41);
+  target.evaluateLocator(slidingPage(), (page) => new DOMMatrixReadOnly(getComputedStyle(page).transform).m41);
 const navigation = (): Locator => selectors.getByRole('navigation', { name: 'Workbench' });
 /** The phone chat header's title: the chat's name, a capsule only while the chat has tasks (OP36). */
 const chatTitle = (): Locator =>
@@ -160,14 +162,17 @@ test.each([
     expect(await insetOffset()).toBeCloseTo(viewport.width * revealShare, 0);
     const panel = await target.evaluateLocator(sidebarPanel(), (element) => {
       const style = getComputedStyle(element);
-      return { radius: style.borderTopRightRadius, clip: style.clipPath };
+      return { radius: style.borderTopRightRadius, clip: style.clipPath, transform: style.transform };
     });
     expect(panel.radius).toBe('0px');
+    // One moving part: the panel is neither clipped nor moved, so no edge of it can lag the page's.
+    expect(panel.clip).toBe('none');
+    expect(panel.transform).toBe('none');
     const strip = await target.boundingBox(sidebarStrip());
     if (!strip) {
       throw new Error('The sidebar strip has no layout box.');
     }
-    // The strip moves with the page: what is left of it on screen is the 18% the page keeps.
+    // The strip is still, over the 18% the page keeps.
     expect(strip.x).toBeCloseTo(viewport.width * revealShare, 0);
     expect(strip.x + strip.width).toBeGreaterThanOrEqual(viewport.width - 0.5);
     expect(await target.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(
@@ -255,10 +260,10 @@ test('dims the uncovered sidebar under a scrim, and Escape closes it with focus 
   await openSeededProject(viewport);
   await openSidebarSheet();
 
-  // The open sidebar sits in the shared overlay layer, so what opens from it stacks above by open order.
+  // The open sidebar's strip sits in the shared overlay layer, so what opens from it stacks above by open order.
   expect(
-    await target.evaluateLocator(sidebarSheet(), (element) => getComputedStyle(element).zIndex),
-    'the sidebar takes the shared overlay layer',
+    await target.evaluateLocator(sidebarStrip(), (element) => getComputedStyle(element).zIndex),
+    'the strip takes the shared overlay layer',
   ).toBe('50');
   // Fully open, the scrim over the sidebar is clear; the page beside it is inert and hidden from assistive technology.
   expect(
@@ -313,8 +318,8 @@ test('jumps without motion under reduced motion', async () => {
   await target.click(selectors.getByRole('button', { name: 'Open sidebar', exact: true }), { touch: true });
   await target.expectVisible(sidebarSheet());
   // Tailwind's `motion-reduce:transition-none` leaves a duration of at most 10µs.
-  const durations = await target.evaluateLocator(sidebarInset(), (inset) =>
-    getComputedStyle(inset)
+  const durations = await target.evaluateLocator(slidingPage(), (page) =>
+    getComputedStyle(page)
       .transitionDuration.split(',')
       .map((value) => Number.parseFloat(value)),
   );
@@ -537,4 +542,34 @@ test('starts a new chat with the composer focused and renames in place from the 
   await expect.poll(async () => target.textContent(chatTitle())).toContain('Renamed on a phone');
   expect(await target.evaluate(() => document.body.style.position)).not.toBe('fixed');
   expect(await target.evaluate(() => document.body.style.pointerEvents)).not.toBe('none');
+});
+
+test('slides an open docked chat drawer with the page as one piece, and keeps it under the sidebar', async () => {
+  const viewport = { width: 390, height: 844 };
+  await openSeededProject(viewport);
+  await target.click(navigation().getByRole('button', { name: 'Chat', exact: true }), { touch: true });
+  await target.expectVisible(composer(), 60_000);
+  const drawerLeft = async (): Promise<number> =>
+    target.evaluateLocator(composer(), (field) => {
+      const drawer = field.closest<HTMLElement>('[data-slot="drawer-content"]');
+      if (!drawer) {
+        throw new Error('The composer is not in a drawer.');
+      }
+      return drawer.getBoundingClientRect().left;
+    });
+  const restingLeft = await drawerLeft();
+  // A surface opened from the page mounts in the page's own overlay root, inside the part that slides.
+  expect(
+    await target.evaluateLocator(composer(), (field) => field.closest('[data-slot="page-overlay-root"]') !== null),
+  ).toBe(true);
+
+  await openSidebarSheet();
+  // The drawer moved exactly as far as the page did: one transform carries both.
+  expect((await drawerLeft()) - restingLeft).toBeCloseTo(await insetOffset(), 0);
+  expect(await isPaintedOnTop(sidebarSheet().getByRole('link', { name: 'Projects', exact: true }))).toBe(true);
+
+  await target.click(sidebarStrip(), { touch: true });
+  await target.expectHidden(sidebarSheet());
+  await settleMotion();
+  expect(await drawerLeft()).toBeCloseTo(restingLeft, 0);
 });

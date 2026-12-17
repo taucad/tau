@@ -218,6 +218,73 @@ const kernelExtensions = (client: TauExporterClient): readonly string[] => {
   ];
 };
 
+type GltfJson = { meshes?: Array<{ primitives?: Array<{ attributes?: Record<string, unknown> }> }> };
+
+/** Whether a glTF names an application-specific (`_`-prefixed) vertex attribute; drops them in place. */
+const dropCustomAttributes = (json: GltfJson): boolean => {
+  let dropped = false;
+  for (const primitive of (json.meshes ?? []).flatMap(({ primitives = [] }) => primitives)) {
+    const kept = Object.entries(primitive.attributes ?? {}).filter(([name]) => !name.startsWith('_'));
+    if (primitive.attributes !== undefined && kept.length < Object.keys(primitive.attributes).length) {
+      primitive.attributes = Object.fromEntries(kept);
+      dropped = true;
+    }
+  }
+  return dropped;
+};
+
+const glbMagic = 0x46_54_6c_67;
+const jsonChunk = 0x4e_4f_53_4a;
+
+/**
+ * The GLB without its application-specific vertex attributes, such as a meshed WGSL field's
+ * `_TAU_ROUGHNESS_METALLIC`. The glTF specification allows them, but geospec-engine 0.7 reads glTF with the `gltf`
+ * crate's `extras` feature off and refuses the whole document; the attributes carry no geometry, so their accessors
+ * stay, unreferenced. Bytes without one, or that are not a glTF, are returned unchanged.
+ *
+ * ponytail: remove once geospec-engine accepts `_`-prefixed semantics.
+ *
+ * @public
+ * @param bytes - The exported primary file.
+ * @param format - Its format; only `glb` is rewritten.
+ * @returns The admissible bytes.
+ */
+export const withoutCustomAttributes = (
+  bytes: Uint8Array<ArrayBuffer>,
+  format: GeoSpecExportFormat,
+): Uint8Array<ArrayBuffer> => {
+  try {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (format !== 'glb' || bytes.byteLength < 20 || view.getUint32(0, true) !== glbMagic) {
+      return bytes;
+    }
+    const jsonLength = view.getUint32(12, true);
+    if (view.getUint32(16, true) !== jsonChunk || 20 + jsonLength > bytes.byteLength) {
+      return bytes;
+    }
+    const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + jsonLength))) as GltfJson;
+    if (!dropCustomAttributes(json)) {
+      return bytes;
+    }
+    const text = new TextEncoder().encode(JSON.stringify(json));
+    const padded = Math.ceil(text.byteLength / 4) * 4;
+    const rest = bytes.subarray(20 + jsonLength);
+    const out = new Uint8Array(20 + padded + rest.byteLength);
+    const header = new DataView(out.buffer);
+    out.set(bytes.subarray(0, 8));
+    header.setUint32(8, out.byteLength, true);
+    header.setUint32(12, padded, true);
+    header.setUint32(16, jsonChunk, true);
+    out.set(text, 20);
+    out.fill(0x20, 20 + text.byteLength, 20 + padded);
+    out.set(rest, 20 + padded);
+    return out;
+  } catch {
+    // Not a glTF this reads: GeoSpec's own admission reports it.
+    return bytes;
+  }
+};
+
 /**
  * Export one model through a connected Runtime client.
  *
@@ -313,7 +380,7 @@ const exportThrough = async (
   }
   const revision = exported.sourceRevision;
   return {
-    bytes: primary.bytes,
+    bytes: withoutCustomAttributes(primary.bytes, format),
     format,
     sourceUnit: intent.sourceUnit,
     resources: resources.map(({ name, bytes }) => ({ name, bytes })),

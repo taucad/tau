@@ -1,9 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import {
+  durableEventIdSchema,
+  durableStreamIdSchema,
+  jobIdSchema,
+  jobOrchestratorRunIdSchema,
+  jobRunnerIdSchema,
+  legacyJobProjectIdSchema,
+} from '@taucad/jobs';
 import {
   JobProjectionProtocolError,
   applyDurableJobRead,
   createJobProjection,
   parseDurableJobRead,
+  parseJobList,
 } from '#lib/jobs-projection.js';
 import type { DurableJobRead, JobSnapshot } from '#lib/jobs-projection.js';
 
@@ -11,9 +22,9 @@ const digest = `sha256:${'a'.repeat(64)}`;
 const timestamp = '2026-08-28T00:00:00.000Z';
 
 const snapshot = (overrides: Partial<JobSnapshot> = {}): JobSnapshot => ({
-  jobId: 'job-1',
-  projectId: 'project-1',
-  streamId: 'stream-1',
+  jobId: jobIdSchema.parse('job-1'),
+  projectId: legacyJobProjectIdSchema.parse('project-1'),
+  streamId: durableStreamIdSchema.parse('stream-1'),
   idempotencyKey: 'job-key-1',
   definitionDigest: digest,
   definition: {
@@ -28,8 +39,8 @@ const snapshot = (overrides: Partial<JobSnapshot> = {}): JobSnapshot => ({
   },
   state: 'running',
   currentAttempt: 1,
-  orchestratorRunId: 'run-1',
-  runnerId: 'runner-1',
+  orchestratorRunId: jobOrchestratorRunIdSchema.parse('run-1'),
+  runnerId: jobRunnerIdSchema.parse('runner-1'),
   leaseUntil: timestamp,
   createdAt: timestamp,
   updatedAt: timestamp,
@@ -40,9 +51,9 @@ const snapshot = (overrides: Partial<JobSnapshot> = {}): JobSnapshot => ({
 });
 
 const event = (sequence: number) => ({
-  streamId: 'stream-1',
+  streamId: durableStreamIdSchema.parse('stream-1'),
   sequence,
-  eventId: `event-${sequence}`,
+  eventId: durableEventIdSchema.parse(examplePrefixedId(idPrefix.event, String(sequence))),
   type: 'job.progress',
   occurredAt: timestamp,
   payload: {
@@ -62,7 +73,13 @@ const page = ({
   readonly truncatedBeforeSequence?: number;
 }): DurableJobRead => ({
   found: true,
-  snapshot: { streamId: 'stream-1', kind: 'job', subjectId: 'job-1', sequence, data },
+  snapshot: {
+    streamId: durableStreamIdSchema.parse('stream-1'),
+    kind: 'job',
+    subjectId: jobIdSchema.parse('job-1'),
+    sequence,
+    data,
+  },
   events,
   ...(truncatedBeforeSequence === undefined ? {} : { truncatedBeforeSequence }),
   nextSequence: sequence,
@@ -101,6 +118,23 @@ describe('durable job projection', () => {
     expect(projection.activity.map(({ sequence }) => sequence)).toEqual([3, 4]);
   });
 
+  it('applies a page whose stored event carries a legacy event id, with no sequence gap', () => {
+    const served = page({ sequence: 3, events: [event(1), event(2), event(3)] });
+    const raw = {
+      ...served,
+      events: served.events.map((entry) => (entry.sequence === 2 ? { ...entry, eventId: 'event legacy/2' } : entry)),
+    };
+
+    const projection = applyDurableJobRead({ current: createJobProjection(snapshot()), raw });
+
+    expect(projection.cursor).toBe(3);
+    expect(projection.activity.map(({ sequence, eventId }) => [sequence, eventId])).toEqual([
+      [1, event(1).eventId],
+      [2, 'event legacy/2'],
+      [3, event(3).eventId],
+    ]);
+  });
+
   it('rejects malformed stream envelopes and unknown snapshot fields', () => {
     expect(() => parseDurableJobRead({ found: true })).toThrow(JobProjectionProtocolError);
     expect(() =>
@@ -112,5 +146,18 @@ describe('durable job projection', () => {
         },
       }),
     ).toThrow(JobProjectionProtocolError);
+  });
+
+  it('sets aside, alone, a listed job that does not parse', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const kept = snapshot({ jobId: jobIdSchema.parse('job-2') });
+
+      expect(parseJobList([{ ...snapshot(), jobId: 'job/1' }, kept])).toEqual([kept]);
+      expect(warn).toHaveBeenCalledOnce();
+      expect(() => parseJobList({ jobs: [] })).toThrow(JobProjectionProtocolError);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

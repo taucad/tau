@@ -40,6 +40,7 @@ import type {
   WorkbenchDockReady,
   WorkbenchDockReleased,
 } from '#workbench-records/workbench-adapter.js';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 
 const { featureState, mobileState, mockOpenPanel, mockProjectSend, mockToastError, mockPrintBody, mockExportBody } =
   vi.hoisted(() => ({
@@ -875,25 +876,25 @@ describe('FileEditor routing', () => {
 
   it('does not rerender for unrelated or unchanged open file entries', () => {
     mockUseFileContent.mockReturnValue({ kind: 'loading' });
-    editorMachineSnapshot.context.openFiles = [{ paneId: 'pane-1', path: 'image.png' }];
+    editorMachineSnapshot.context.openFiles = [{ paneId: editorPaneIdSchema.parse('pane-1'), path: 'image.png' }];
     render(<FileEditor paneId='pane-1' filePath='image.png' panelApi={mockPanelApi} />);
     const renders = mockUseFileContent.mock.calls.length;
 
     act(() => {
       publishOpenFiles([
-        { paneId: 'pane-1', path: 'image.png' },
-        { paneId: 'other-pane', path: 'other.txt' },
+        { paneId: editorPaneIdSchema.parse('pane-1'), path: 'image.png' },
+        { paneId: editorPaneIdSchema.parse('other-pane'), path: 'other.txt' },
       ]);
     });
     expect(mockUseFileContent).toHaveBeenCalledTimes(renders);
 
     act(() => {
-      publishOpenFiles([{ paneId: 'pane-1', path: 'image.png', readOnly: true }]);
+      publishOpenFiles([{ paneId: editorPaneIdSchema.parse('pane-1'), path: 'image.png', readOnly: true }]);
     });
     expect(mockUseFileContent).toHaveBeenCalledTimes(renders + 1);
 
     act(() => {
-      publishOpenFiles([{ paneId: 'pane-1', path: 'renamed.png', readOnly: true }]);
+      publishOpenFiles([{ paneId: editorPaneIdSchema.parse('pane-1'), path: 'renamed.png', readOnly: true }]);
     });
     expect(mockUseFileContent).toHaveBeenLastCalledWith('renamed.png');
   });
@@ -1177,7 +1178,10 @@ describe('FileEditor routing', () => {
   it.each(['Select peer file', 'Select file to edit…'])(
     'keeps the original pane identity until a picker selection is materialized (%s)',
     async (selector) => {
-      const original = panel('pane-original', { filePath: 'src/original.ts', paneId: 'pane-original' });
+      const original = panel('pane-original', {
+        filePath: 'src/original.ts',
+        paneId: editorPaneIdSchema.parse('pane-original'),
+      });
       const dockview = createTestDockview([original]);
       original.api.updateParameters.mockImplementation((parameters: Record<string, unknown>) => {
         Object.assign(original.params, parameters);
@@ -1208,7 +1212,7 @@ describe('FileEditor routing', () => {
       const pending = reconcileWorkbenchFiles({
         api: dockview.api,
         openFiles: materialized,
-        activePaneId: 'pane-peer',
+        activePaneId: editorPaneIdSchema.parse('pane-peer'),
         isMobile: false,
         pendingUserFilePath: 'src/peer.ts',
         pendingFilePlacements: new Map(),
@@ -1606,7 +1610,7 @@ describe('FileEditor routing', () => {
     it('saves the live renamed path using an accepted document transaction', async () => {
       const document = new EditorDocument('src/renamed.ts', 'hello');
       mockDocuments.set(document.path, document);
-      editorMachineSnapshot.context.openFiles = [{ paneId: 'pane-1', path: document.path }];
+      editorMachineSnapshot.context.openFiles = [{ paneId: editorPaneIdSchema.parse('pane-1'), path: document.path }];
       mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('hello') });
       showEditButton(document, 'new content');
       render(<FileEditor paneId='pane-1' filePath='src/original.ts' panelApi={mockPanelApi} />);
@@ -1632,7 +1636,7 @@ describe('FileEditor routing', () => {
     it('rejects edits from a read-only pane', async () => {
       const document = new EditorDocument('src/read-only.ts', 'hello');
       mockDocuments.set(document.path, document);
-      editorMachineSnapshot.context.openFiles = [{ paneId: 'pane-1', path: document.path }];
+      editorMachineSnapshot.context.openFiles = [{ paneId: editorPaneIdSchema.parse('pane-1'), path: document.path }];
       mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('hello') });
       showEditButton(document, 'changed');
       render(<FileEditor paneId='pane-1' filePath={document.path} readOnly panelApi={mockPanelApi} />);
@@ -1644,7 +1648,7 @@ describe('FileEditor routing', () => {
     it('reports a failed checked save once', async () => {
       const document = new EditorDocument('src/main.ts', 'hello');
       mockDocuments.set(document.path, document);
-      editorMachineSnapshot.context.openFiles = [{ paneId: 'pane-1', path: document.path }];
+      editorMachineSnapshot.context.openFiles = [{ paneId: editorPaneIdSchema.parse('pane-1'), path: document.path }];
       mockSessionSave.mockRejectedValueOnce(new Error('disk full'));
       mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('hello') });
       showEditButton(document, 'changed');
@@ -1665,7 +1669,7 @@ describe('FileEditor routing', () => {
         viewId: 'pane-1',
       });
       mockDocuments.set(document.path, document);
-      editorMachineSnapshot.context.openFiles = [{ paneId: 'pane-1', path: document.path }];
+      editorMachineSnapshot.context.openFiles = [{ paneId: editorPaneIdSchema.parse('pane-1'), path: document.path }];
       mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('hello world') });
       mockResolveViewer.mockReturnValue(({ textEditor }: EditorCallbacks) => (
         <button type='button' data-testid='trigger-undo' onClick={() => textEditor?.onHistory(document, 'undo')}>
@@ -1681,7 +1685,7 @@ describe('FileEditor routing', () => {
 
   describe('save flush points (D17)', () => {
     const textPane = (path: string): void => {
-      editorMachineSnapshot.context.openFiles = [{ paneId: 'pane-1', path }];
+      editorMachineSnapshot.context.openFiles = [{ paneId: editorPaneIdSchema.parse('pane-1'), path }];
       mockUseFileContent.mockReturnValue({ kind: 'text', content: new TextEncoder().encode('hello') });
       mockResolveViewer.mockReturnValue(() => <input data-testid='pane-input' />);
     };
@@ -1795,7 +1799,7 @@ const panel = (id: string, params: Record<string, unknown> = {}): TestPanel => (
 });
 
 const openFile = (paneId: string, path: string) => ({
-  paneId,
+  paneId: editorPaneIdSchema.parse(paneId),
   path,
   name: path.split('/').pop() ?? path,
   lastAccessedAt: 1,
@@ -2209,7 +2213,7 @@ describe('workbench adapter record apply (A0.3)', () => {
         ...editorMachineSnapshot,
         context: {
           ...editorMachineSnapshot.context,
-          openFiles: phase === 'opened' ? [{ paneId: 'pane-part', path: 'part.ts' }] : [],
+          openFiles: phase === 'opened' ? [{ paneId: editorPaneIdSchema.parse('pane-part'), path: 'part.ts' }] : [],
           // A cancelled materialisation leaves the request behind, as the editor does today.
           pendingOpenFile: phase === 'opened' ? undefined : { path: 'part.ts' },
         },
@@ -2550,7 +2554,7 @@ describe('Workbench file reconciliation', () => {
     reconcileWorkbenchFiles({
       api: dockview.api,
       openFiles: [openFile('pane-part', 'src/part.ts')],
-      activePaneId: 'pane-part',
+      activePaneId: editorPaneIdSchema.parse('pane-part'),
       isMobile: false,
       pendingUserFilePath: 'src/part.ts',
       pendingFilePlacements: placements,
@@ -3068,13 +3072,13 @@ describe('Workbench file reconciliation', () => {
 
   it('reconciles only file panels and leaves utilities under Dockview control', () => {
     const utility = panel(workbenchPanels.parameters.id);
-    const staleFile = panel('pane-stale', { filePath: 'stale.ts', paneId: 'pane-stale' });
+    const staleFile = panel('pane-stale', { filePath: 'stale.ts', paneId: editorPaneIdSchema.parse('pane-stale') });
     const dockview = createTestDockview([utility, staleFile]);
 
     reconcileWorkbenchFiles({
       api: dockview.api,
       openFiles: [openFile('pane-main', 'main.ts')],
-      activePaneId: 'pane-main',
+      activePaneId: editorPaneIdSchema.parse('pane-main'),
       isMobile: false,
       pendingUserFilePath: undefined,
       pendingFilePlacements: new Map(),
@@ -3090,13 +3094,13 @@ describe('Workbench file reconciliation', () => {
 
   it('updates a renamed file in place without disturbing a utility tab', () => {
     const utility = panel(workbenchPanels.parameters.id);
-    const file = panel('pane-main', { filePath: 'before.ts', paneId: 'pane-main' });
+    const file = panel('pane-main', { filePath: 'before.ts', paneId: editorPaneIdSchema.parse('pane-main') });
     const dockview = createTestDockview([utility, file]);
 
     reconcileWorkbenchFiles({
       api: dockview.api,
       openFiles: [openFile('pane-main', 'src/after.ts')],
-      activePaneId: 'pane-main',
+      activePaneId: editorPaneIdSchema.parse('pane-main'),
       isMobile: false,
       pendingUserFilePath: undefined,
       pendingFilePlacements: new Map(),
@@ -3104,7 +3108,7 @@ describe('Workbench file reconciliation', () => {
 
     expect(file.api.updateParameters).toHaveBeenCalledWith({
       filePath: 'src/after.ts',
-      paneId: 'pane-main',
+      paneId: editorPaneIdSchema.parse('pane-main'),
       readOnly: undefined,
     });
     expect(file.api.setTitle).toHaveBeenCalledWith('after.ts');
@@ -3118,7 +3122,7 @@ describe('Workbench file reconciliation', () => {
     const pending = reconcileWorkbenchFiles({
       api: dockview.api,
       openFiles: files,
-      activePaneId: 'pane-chosen',
+      activePaneId: editorPaneIdSchema.parse('pane-chosen'),
       isMobile,
       pendingUserFilePath: 'chosen-folder.md',
       pendingFilePlacements: new Map(),
@@ -3130,7 +3134,7 @@ describe('Workbench file reconciliation', () => {
     reconcileWorkbenchFiles({
       api: dockview.api,
       openFiles: files,
-      activePaneId: 'pane-chosen',
+      activePaneId: editorPaneIdSchema.parse('pane-chosen'),
       isMobile,
       pendingUserFilePath: pending,
       pendingFilePlacements: new Map(),
@@ -3139,14 +3143,14 @@ describe('Workbench file reconciliation', () => {
   });
 
   it('activates a user-opened file while machine-origin reconciliation stays inactive', () => {
-    const file = panel('pane-main', { filePath: 'main.ts', paneId: 'pane-main' });
+    const file = panel('pane-main', { filePath: 'main.ts', paneId: editorPaneIdSchema.parse('pane-main') });
     const dockview = createTestDockview([panel(workbenchPanels.parameters.id), file]);
 
     expect(
       reconcileWorkbenchFiles({
         api: dockview.api,
         openFiles: [openFile('pane-main', 'main.ts')],
-        activePaneId: 'pane-main',
+        activePaneId: editorPaneIdSchema.parse('pane-main'),
         isMobile: false,
         pendingUserFilePath: undefined,
         pendingFilePlacements: new Map(),
@@ -3157,7 +3161,7 @@ describe('Workbench file reconciliation', () => {
     reconcileWorkbenchFiles({
       api: dockview.api,
       openFiles: [openFile('pane-main', 'main.ts')],
-      activePaneId: 'pane-main',
+      activePaneId: editorPaneIdSchema.parse('pane-main'),
       isMobile: false,
       pendingUserFilePath: 'main.ts',
       pendingFilePlacements: new Map(),
@@ -3174,7 +3178,7 @@ describe('Workbench file reconciliation', () => {
     reconcileWorkbenchFiles({
       api: dockview.api,
       openFiles: [openFile('pane-part', 'src/part.ts')],
-      activePaneId: 'pane-part',
+      activePaneId: editorPaneIdSchema.parse('pane-part'),
       isMobile: false,
       pendingUserFilePath: 'src/part.ts',
       pendingFilePlacements: placements,
@@ -3256,7 +3260,7 @@ describe('Workbench file reconciliation', () => {
     const closeWorkbench = vi.fn();
 
     handleWorkbenchPanelRemoved({
-      panel: panel('pane-main', { filePath: 'main.ts', paneId: 'pane-main' }),
+      panel: panel('pane-main', { filePath: 'main.ts', paneId: editorPaneIdSchema.parse('pane-main') }),
       remainingPanelCount: 1,
       isRestoringLayout: false,
       closeFile,

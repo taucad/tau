@@ -732,6 +732,17 @@ jobs:
         if: startsWith(matrix.lane, 'test-') && steps.queue.outputs.run-id == ''
         uses: ./.github/actions/setup-linux-sandbox
 
+      # Suites that run WGSL on a WebGPU device under plain Node (the field mesher's GPU half, Dawn) need a Vulkan
+      # adapter, and the runner has no GPU: lavapipe, Mesa's Vulkan CPU driver, as in the queue's end-to-end rows.
+      - name: Install a software Vulkan driver for GPU suites
+        if: startsWith(matrix.lane, 'test-') && steps.queue.outputs.run-id == ''
+        uses: ./.github/actions/apt-install
+        with:
+          packages: mesa-vulkan-drivers
+      - name: Select the software Vulkan driver
+        if: startsWith(matrix.lane, 'test-') && steps.queue.outputs.run-id == ''
+        run: echo 'VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json' >> "$GITHUB_ENV"
+
       # The PR gate documented in docs/policy/release-policy.md: under version plans,
       # a touched release project with no plan is an unreleased change. Base and head
       # come from NX_BASE/NX_HEAD, which `nrwl/nx-set-shas` exported above. Not run on
@@ -1116,6 +1127,14 @@ jobs:
       - name: Setup Linux sandbox prerequisites
         uses: ./.github/actions/setup-linux-sandbox
 
+      # GPU suites under plain Node need a Vulkan adapter: lavapipe, as in the affected test lanes.
+      - name: Install a software Vulkan driver for GPU suites
+        uses: ./.github/actions/apt-install
+        with:
+          packages: mesa-vulkan-drivers
+      - name: Select the software Vulkan driver
+        run: echo 'VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json' >> "$GITHUB_ENV"
+
       # The shard's task graph, for its pinned downloads (as in the affected lanes).
       - name: Find the shard's pinned downloads
         id: pins
@@ -1269,6 +1288,13 @@ jobs:
       # As the test lanes: some suites run the native sandbox.
       - name: Setup Linux sandbox prerequisites
         uses: ./.github/actions/setup-linux-sandbox
+      # As the test lanes: GPU suites under plain Node need a Vulkan adapter (lavapipe).
+      - name: Install a software Vulkan driver for GPU suites
+        uses: ./.github/actions/apt-install
+        with:
+          packages: mesa-vulkan-drivers
+      - name: Select the software Vulkan driver
+        run: echo 'VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json' >> "$GITHUB_ENV"
 
       # As the test lanes: the pinned downloads the burned-in targets' task graph reaches come from the Actions cache.
       - name: Find the burn-in's pinned downloads

@@ -68,6 +68,7 @@
     "@nestjs/testing": "catalog:",
     "@taucad/formal": "workspace:*",
     "dotenv": "catalog:",
+    "fast-check": "catalog:",
     "vitest-mock-extended": "catalog:",
     "zod": "catalog:"
   }

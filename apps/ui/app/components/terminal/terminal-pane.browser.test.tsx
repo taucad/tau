@@ -189,7 +189,9 @@ it('keeps the last column of full lines visible when the request card shortens a
     this: HTMLCanvasElement,
     ...arguments_: Parameters<typeof getContext>
   ) {
-    return arguments_[0] === 'webgl2' || arguments_[0] === 'webgl' ? null : Reflect.apply(getContext, this, arguments_);
+    // Read as a string: with the WebGPU types loaded, the last `getContext` overload narrows the id to 'webgpu'.
+    const contextId: string = arguments_[0];
+    return contextId === 'webgl2' || contextId === 'webgl' ? null : Reflect.apply(getContext, this, arguments_);
   } as typeof getContext);
   onTestFinished(() => {
     unavailable.mockRestore();

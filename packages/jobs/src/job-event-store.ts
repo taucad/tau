@@ -1,3 +1,4 @@
+import type { JobId } from '#job-ids.js';
 import type {
   JobArtifactManifest,
   JobAttemptIdentity,
@@ -29,7 +30,7 @@ export type JobEvent =
 
 /** One ordered, durably recorded job event. @public */
 export type DurableJobEvent = {
-  readonly jobId: string;
+  readonly jobId: JobId;
   readonly sequence: number;
   readonly recordedAt: number;
   readonly event: JobEvent;
@@ -49,7 +50,7 @@ export type JobEventStore = {
    * @returns The appended record or a sequence-conflict outcome.
    */
   append(input: {
-    readonly jobId: string;
+    readonly jobId: JobId;
     readonly expectedSequence: number;
     readonly recordedAt: number;
     readonly event: JobEvent;
@@ -60,7 +61,7 @@ export type JobEventStore = {
    * @param input - Job identity and last observed sequence.
    * @returns Events whose sequence is greater than the supplied cursor.
    */
-  read(input: { readonly jobId: string; readonly afterSequence: number }): Promise<readonly DurableJobEvent[]>;
+  read(input: { readonly jobId: JobId; readonly afterSequence: number }): Promise<readonly DurableJobEvent[]>;
   /**
    * Subscribe to appended events at any point in the store lifecycle.
    *
@@ -80,11 +81,11 @@ export type JobEventStore = {
  *
  * @example <caption>Append from the initial cursor</caption>
  * ```typescript
- * import { createMemoryJobEventStore } from '@taucad/jobs';
+ * import { createMemoryJobEventStore, generateJobId } from '@taucad/jobs';
  *
  * const events = createMemoryJobEventStore();
  * void events.append({
- *   jobId: 'job-1',
+ *   jobId: generateJobId(),
  *   expectedSequence: 0,
  *   recordedAt: Date.now(),
  *   event: { type: 'job-cancelled', reason: 'not needed' },
@@ -92,7 +93,7 @@ export type JobEventStore = {
  * ```
  */
 export const createMemoryJobEventStore = (): JobEventStore => {
-  const records = new Map<string, DurableJobEvent[]>();
+  const records = new Map<JobId, DurableJobEvent[]>();
   const handlers = new Set<(record: DurableJobEvent) => void>();
 
   return {

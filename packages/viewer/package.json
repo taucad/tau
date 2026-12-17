@@ -68,6 +68,8 @@
     "./graphics/three/controls/camera-wheel-router": "./src/graphics/three/controls/camera-wheel-router.ts",
     "./graphics/three/controls/section-handles": "./src/graphics/three/controls/section-handles.ts",
     "./graphics/three/controls/viewport-gizmo-styles": "./src/graphics/three/controls/viewport-gizmo-styles.ts",
+    "./graphics/three/field-bench": "./src/graphics/three/field-bench.ts",
+    "./graphics/three/field-bench-fixtures": "./src/graphics/three/field-bench-fixtures.ts",
     "./graphics/three/gltf-world": "./src/graphics/three/gltf-world.ts",
     "./graphics/world-conventions": "./src/graphics/world-conventions.ts",
     "./graphics/three/materials/infinite-grid-material": "./src/graphics/three/materials/infinite-grid-material.ts",
@@ -299,6 +301,16 @@
         "types": "./dist/graphics/three/controls/viewport-gizmo-styles.d.mts",
         "import": "./dist/graphics/three/controls/viewport-gizmo-styles.mjs",
         "default": "./dist/graphics/three/controls/viewport-gizmo-styles.mjs"
+      },
+      "./graphics/three/field-bench": {
+        "types": "./dist/graphics/three/field-bench.d.mts",
+        "import": "./dist/graphics/three/field-bench.mjs",
+        "default": "./dist/graphics/three/field-bench.mjs"
+      },
+      "./graphics/three/field-bench-fixtures": {
+        "types": "./dist/graphics/three/field-bench-fixtures.d.mts",
+        "import": "./dist/graphics/three/field-bench-fixtures.mjs",
+        "default": "./dist/graphics/three/field-bench-fixtures.mjs"
       },
       "./graphics/three/gltf-world": {
         "types": "./dist/graphics/three/gltf-world.d.mts",

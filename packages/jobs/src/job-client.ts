@@ -6,6 +6,7 @@ import type {
   JobSubmission,
   JobSubmitOutcome,
 } from '#job-coordinator.js';
+import type { JobId } from '#job-ids.js';
 
 /** Consumer-facing durable job client. @public */
 export type JobClient = {
@@ -22,21 +23,21 @@ export type JobClient = {
    * @param input - Durable job identity.
    * @returns A discriminated found or missing projection.
    */
-  get(input: { readonly jobId: string }): Promise<JobQueryOutcome>;
+  get(input: { readonly jobId: JobId }): Promise<JobQueryOutcome>;
   /**
    * Read durable events after a reconnect cursor.
    *
    * @param input - Job identity and last observed sequence.
    * @returns Strictly later ordered events.
    */
-  readEvents(input: { readonly jobId: string; readonly afterSequence: number }): Promise<readonly DurableJobEvent[]>;
+  readEvents(input: { readonly jobId: JobId; readonly afterSequence: number }): Promise<readonly DurableJobEvent[]>;
   /**
    * Persist a cancellation request for queued or active work.
    *
    * @param input - Job identity and human-readable reason.
    * @returns A discriminated accepted, missing, or terminal outcome.
    */
-  cancel(input: { readonly jobId: string; readonly reason: string }): Promise<JobCancellationOutcome>;
+  cancel(input: { readonly jobId: JobId; readonly reason: string }): Promise<JobCancellationOutcome>;
   /**
    * Subscribe to durable events at any point in the client lifecycle.
    *

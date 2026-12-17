@@ -3,7 +3,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "packages/viewer",
   "projectType": "library",
-  "tags": ["scope:shared", "type:package"],
+  "tags": ["scope:shared", "type:package", "ci:browser"],
   "targets": {
     "build": {
       "dependsOn": ["^build"]
@@ -65,7 +65,7 @@
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
-        "description": "The Three.js node frame, post-processing passes, camera controls, viewport gizmo and resize continuation suite (viewer-resize.vitest.browser.config.ts) under TAU_E2E_WEBGPU_PROFILE, without post-processing-antialias.browser.test.tsx (test:e2e:post-processing-antialias). One task of test:e2e.",
+        "description": "The Three.js node frame, post-processing passes, camera controls, viewport gizmo and resize continuation suite (viewer-resize.vitest.browser.config.ts) under TAU_E2E_WEBGPU_PROFILE, without post-processing-antialias.browser.test.tsx (test:e2e:post-processing-antialias) and the four field files (verify-browser). One task of test:e2e.",
         "browsers": ["chromium"]
       },
       "options": {
@@ -107,6 +107,20 @@
         "cwd": "{projectRoot}",
         "command": "../../node_modules/.bin/vitest run --config src/graphics/three/viewer-resize.vitest.browser.config.ts src/graphics/three/node-frame-reference.browser.test.ts src/graphics/three/post-processing-antialias.browser.test.tsx",
         "env": { "TAU_E2E_WEBGPU_PROFILE": "hardware" }
+      }
+    },
+    "verify-browser": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "metadata": {
+        "description": "The field presenter, harness, grazing and trace rows and the field render bench (materials/field.vitest.browser.config.ts) on SwiftShader WebGPU (TAU_E2E_WEBGPU_PROFILE=software). The ci:browser lane of ci.yml runs it on a pull request that touches this project and in the merge queue whenever this project is affected, so these rows gate merges (stage 1 acceptance review, bug B2). About 15 s of tests.",
+        "browsers": ["chromium"]
+      },
+      "cache": false,
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config src/graphics/three/materials/field.vitest.browser.config.ts",
+        "env": { "TAU_E2E_WEBGPU_PROFILE": "software" }
       }
     },
     "capture:viewer-parity": {

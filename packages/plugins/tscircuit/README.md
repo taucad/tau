@@ -103,16 +103,30 @@ the path as a string) places its SMD, plated and non-plated pads and its silkscr
 from KiCad's frame to tscircuit's.
 
 The `schematic` view takes a `theme` option (`light` by default, `dark`, or `engineering` for KiCad's
-colours) and the `pcb` view a `palette` option (`fabrication` by default, drawing the top side in the
-board's solder mask colour with gold pads, or `engineering`).
+colours) and the `pcb` view a `palette` option (`fabrication` by default, drawing one side as fabricated in the
+board's solder mask colour with gold pads, or `engineering`). The `pcb` view draws the board's edge on a neutral
+surround, so overhanging parts and non-rectangular outlines read correctly; `side` picks `top` (default) or `bottom`,
+seen from below and mirrored; `layer` shows one copper layer in the engineering palette (`all` by default);
+`courtyards`, `paste` and `fabricationNotes` add those layers (fabrication notes are on by default only in the
+engineering palette); `pinNumbers` labels pads in an ink that contrasts with the pad.
 Exports are named `board` (`glb`), `bom` (`csv`), `netlist` (`txt`), and `circuit` (`json`).
 An authored schematic sheet with a unique name keeps its selection across reorder; unnamed or
 ambiguous sheets receive evaluation-local IDs and titles marked “current evaluation”; their choices expire on the next evaluation. Parts outside
 all sheets produce a warning naming the parts. SVG output is fitted in pixels and carries no
 physical units. The GLB builds the board from its copper, finish, solder mask and silkscreen layer geometry.
-No board texture is rasterized. The `board` view and export take the runtime's `includeEdges` content, as the
+No board texture is rasterized. The mask conforms over the copper and bevels down over its edges, so a
+trace reads as a raised ridge. Silkscreen text, on the board and in the `pcb` view, is drawn from tscircuit's stroke font
+at the size, pitch and line weight tscircuit's Gerber exporter plots, with its curves refined; a character the font
+lacks (such as `:`) is left out, as it is from the Gerber. The `board` view and export take the runtime's `includeEdges` content, as the
 mechanical kernels do: it draws feature edges on the part bodies and the board outline and holes, never on the
-copper, mask or silkscreen.
+copper, mask or silkscreen. Its `markings` option (on by default) draws each IC's, module's and diode's
+`manufacturerPartNumber` on its model's flat top face, on one or two lines, shrunk to fit down to a 0.2 mm cap height;
+when the whole number does not fit, its longest leading part that ends before a `-`, `/` or space, or at a change
+between letters and digits after four characters, and fits (`AP2112K-3.3TRG1` can become `AP2112K`). Text with a character the stroke font
+cannot draw is not marked, and a model that prints its own text on its top (as EasyEDA models do) gets no second
+marking. A pin-1 dot goes on bodies whose model is generated (KiCad-library and STEP models are
+taken to mark pin 1 themselves), except diodes, whose text keeps off their cathode band; reference designators
+are never drawn on bodies.
 
 Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, or your own host. See
 [`@taucad/runtime`](https://www.npmjs.com/package/@taucad/runtime) for the client lifecycle.

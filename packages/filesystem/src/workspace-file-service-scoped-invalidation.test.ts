@@ -11,6 +11,7 @@ import { WatchRegistry } from '#watch-registry.js';
 import type { WorkspaceFileService } from '#workspace-file-service.js';
 import { createIdbWorkspaceFileService, createWorkspaceFileService } from '#testing/workspace-service-harness.js';
 import { migratedRouteKeys } from '#testing/route-keys.js';
+import { exampleCheckoutId } from '#testing/example-ids.js';
 
 /**
  * Scoped invalidation in the authority (project-library fast-path FW5): a topology change resets the watches that can
@@ -291,7 +292,7 @@ describe.each<Mode>(['scoped', 'global'])('a topology change with %s resets', (m
     const { service } = await memoryAuthority();
     await service.configureProjectRoots({ projects: [route(x, 'dir-x'), route(y, 'dir-y')], roots: [] });
     const mirrors = await libraryMirrors(service);
-    const checkout: CheckoutRootConfig = { ...route(x, '.tau/checkouts/c1'), checkoutId: 'chk_c1' };
+    const checkout: CheckoutRootConfig = { ...route(x, '.tau/checkouts/c1'), checkoutId: exampleCheckoutId('chk_c1') };
 
     const result = await service.configureProjectRoots({
       projects: [route(x, 'dir-x'), route(y, 'dir-y')],
@@ -429,8 +430,8 @@ describe('a permanent delete', () => {
     await service.configureProjectRoots({
       projects: [durable(x, 'x'), durable(y, 'y')],
       checkouts: [
-        { ...durable(x, '.tau/checkouts/x'), checkoutId: 'chk_x' },
-        { ...durable(y, '.tau/checkouts/y'), checkoutId: 'chk_y' },
+        { ...durable(x, '.tau/checkouts/x'), checkoutId: exampleCheckoutId('chk_x') },
+        { ...durable(y, '.tau/checkouts/y'), checkoutId: exampleCheckoutId('chk_y') },
       ],
       roots: [{ backend: 'indexeddb' }],
     });

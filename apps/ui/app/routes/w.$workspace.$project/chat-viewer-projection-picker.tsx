@@ -22,6 +22,7 @@ import { setLocalInstanceChoice, useLocalInstanceChoice } from '#workbench-recor
 import { newViewRecord } from '@taucad/workbench-panes/records/view-record';
 import { useWorkbenchViewCommands } from '#workbench-records/view-actions.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
+import { useFieldViewDrawable } from '#lib/field-view-support.js';
 
 type ViewOffer = Extract<Evaluation, { success: true }>['views'][number];
 
@@ -48,6 +49,7 @@ export function ViewerProjectionPicker({
   readonly cadActor: ActorRefFrom<typeof cadMachine>;
 }): React.JSX.Element | undefined {
   const evaluation = useSelector(cadActor, selectCadEvaluation);
+  const fieldDrawable = useFieldViewDrawable();
   const { viewRecords } = useProject();
   const viewCommands = useWorkbenchViewCommands();
   const record = viewRecords.get(viewId);
@@ -60,7 +62,7 @@ export function ViewerProjectionPicker({
   }
   const offered = selected
     ? evaluation.views.find((view) => view.id === selected)
-    : defaultWorkbenchView(evaluation.views);
+    : defaultWorkbenchView(evaluation.views, fieldDrawable);
   const state = record?.kernelViews?.find((view) => view.id === offered?.id);
   const showSwitch = evaluation.views.length > 1 || Boolean(selected && !offered);
   const localForView = localChoice?.viewId === offered?.id ? localChoice : undefined;
@@ -71,7 +73,7 @@ export function ViewerProjectionPicker({
   }
   const choose = (id: string): void => {
     // The default view is the first one the viewer presents: choosing it follows whatever the model offers first.
-    const nextId = id === defaultWorkbenchView(evaluation.views)?.id ? undefined : id;
+    const nextId = id === defaultWorkbenchView(evaluation.views, fieldDrawable)?.id ? undefined : id;
     setLocalInstanceChoice(viewId, undefined);
     chooseProjection({ viewCommands, viewId, entryPath, evaluation, nextId });
   };
@@ -82,7 +84,9 @@ export function ViewerProjectionPicker({
     viewCommands.edit(viewId, (current) => {
       const nextRecord = current ?? newViewRecord(entryPath);
       const states = nextRecord.kernelViews ?? [];
-      const prior = states.find((view) => view.id === kernelViewId) ?? { id: kernelViewId };
+      const prior = states.find((view) => view.id === kernelViewId) ?? {
+        id: kernelViewId,
+      };
       return workbenchRecords.view.schema.parse({
         ...nextRecord,
         kernelViews: [...states.filter((view) => view.id !== kernelViewId), { ...prior, ...change }],
@@ -93,10 +97,16 @@ export function ViewerProjectionPicker({
       return;
     }
     if (id.startsWith('local:')) {
-      setLocalInstanceChoice(viewId, { evaluationId: evaluation.id, viewId: offered.id, instanceId: id });
+      setLocalInstanceChoice(viewId, {
+        evaluationId: evaluation.id,
+        viewId: offered.id,
+        instanceId: id,
+      });
     } else {
       setLocalInstanceChoice(viewId, undefined);
-      void editViewState(offered.id, { authoredInstance: id === '' ? undefined : id });
+      void editViewState(offered.id, {
+        authoredInstance: id === '' ? undefined : id,
+      });
     }
   };
   const title = offered?.title ?? `${selected} unavailable`;
@@ -145,6 +155,7 @@ function ViewMenu({
   readonly boundary: HTMLElement | undefined;
   readonly onChoose: (id: string) => void;
 }): React.JSX.Element {
+  const fieldDrawable = useFieldViewDrawable();
   const isUnavailable = selected !== undefined && !views.some((view) => view.id === selected);
   return (
     <DropdownMenu modal={false}>
@@ -164,7 +175,10 @@ function ViewMenu({
         aria-label='Pane view'
       >
         <DropdownMenuLabel>View</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={selected ?? defaultWorkbenchView(views)?.id ?? ''} onValueChange={onChoose}>
+        <DropdownMenuRadioGroup
+          value={selected ?? defaultWorkbenchView(views, fieldDrawable)?.id ?? ''}
+          onValueChange={onChoose}
+        >
           {isUnavailable ? (
             <DropdownMenuRadioItem disabled value={selected}>
               {selected} (unavailable)

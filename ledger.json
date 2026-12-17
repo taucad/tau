@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-17T03:35:24.510Z",
+  "updatedAt": "2026-12-17T03:38:42.800Z",
   "ingested": [
     {
       "run": 47022450333,
@@ -11,32 +11,6 @@
       "conclusion": "success",
       "artifacts": 4,
       "counted": 321,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 47026136962,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3291",
-      "sha": "f78f283c7e5d800392a374222e1e4cf2d3a95fc8",
-      "at": "2026-12-03T03:38:07Z",
-      "conclusion": "success",
-      "artifacts": 73,
-      "counted": 45991,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 47028552502,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "f78f283c7e5d800392a374222e1e4cf2d3a95fc8",
-      "at": "2026-12-03T03:38:29Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -20934,6 +20908,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 49968359065,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "ac2bf4b3704ec124d2338e65f57a6097d726c7b9",
+      "at": "2026-12-17T03:37:24Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -21280,14 +21267,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 708,
-      "tests": 708,
+      "executions": 709,
+      "tests": 709,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-17T03:35:08Z",
+      "lastSeen": "2026-12-17T03:37:24Z",
       "targets": {
-        "vitest linux-x64 project=suites": 675
+        "vitest linux-x64 project=suites": 676
       }
     },
     "archive-core:test": {
@@ -29063,20 +29050,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 47026136962,
-          "attempt": 1,
-          "at": "2026-12-03T03:38:07Z",
-          "hash": "14863233794808687117",
-          "variant": "linux-x64",
-          "sha": "f78f283c7e5d800392a374222e1e4cf2d3a95fc8",
-          "lineage": "pr-3291",
-          "base": "87f9406f488d75fa0f4fcebb962ad80617af9cb4",
-          "execution": 47,
-          "variantExecution": 47,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 47070456958,
           "attempt": 1,
           "at": "2026-12-03T09:15:41Z",
@@ -30514,20 +30487,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 47026136962,
-          "attempt": 1,
-          "at": "2026-12-03T03:38:07Z",
-          "hash": "14863233794808687117",
-          "variant": "linux-x64",
-          "sha": "f78f283c7e5d800392a374222e1e4cf2d3a95fc8",
-          "lineage": "pr-3291",
-          "base": "87f9406f488d75fa0f4fcebb962ad80617af9cb4",
-          "execution": 47,
-          "variantExecution": 47,
-          "error": "TimeoutError: locator.click: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 47070456958,
           "attempt": 1,
@@ -52608,20 +52567,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 47026136962,
-          "attempt": 1,
-          "at": "2026-12-03T03:38:07Z",
-          "hash": "1922943243229717181",
-          "variant": "linux-x64",
-          "sha": "f78f283c7e5d800392a374222e1e4cf2d3a95fc8",
-          "lineage": "pr-3291",
-          "base": "87f9406f488d75fa0f4fcebb962ad80617af9cb4",
-          "execution": 14,
-          "variantExecution": 14,
-          "error": "TypeError: W13/V18 · S48(15) desktop→browser: source chat must reach its terminal sidebar card: .toMatch() expects to receive a string, but got undefined",
-          "shadow": true
-        },
-        {
           "run": 47070456958,
           "attempt": 1,
           "at": "2026-12-03T09:15:41Z",
@@ -53897,20 +53842,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 47026136962,
-          "attempt": 1,
-          "at": "2026-12-03T03:38:07Z",
-          "hash": "1922943243229717181",
-          "variant": "linux-x64",
-          "sha": "f78f283c7e5d800392a374222e1e4cf2d3a95fc8",
-          "lineage": "pr-3291",
-          "base": "87f9406f488d75fa0f4fcebb962ad80617af9cb4",
-          "execution": 14,
-          "variantExecution": 14,
-          "error": "TypeError: W13/V18 · S48(15) browser→desktop: source chat must reach its terminal sidebar card: .toMatch() expects to receive a string, but got undefined",
-          "shadow": true
-        },
         {
           "run": 47070456958,
           "attempt": 1,
@@ -88117,20 +88048,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 47026136962,
-          "attempt": 1,
-          "at": "2026-12-03T03:38:07Z",
-          "hash": "17732963962076041553",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "f78f283c7e5d800392a374222e1e4cf2d3a95fc8",
-          "lineage": "pr-3291",
-          "base": "87f9406f488d75fa0f4fcebb962ad80617af9cb4",
-          "execution": 74,
-          "variantExecution": 74,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 47070456958,
           "attempt": 1,
           "at": "2026-12-03T09:15:41Z",
@@ -91184,20 +91101,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 47026136962,
-          "attempt": 1,
-          "at": "2026-12-03T03:38:07Z",
-          "hash": "17732963962076041553",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "f78f283c7e5d800392a374222e1e4cf2d3a95fc8",
-          "lineage": "pr-3291",
-          "base": "87f9406f488d75fa0f4fcebb962ad80617af9cb4",
-          "execution": 22,
-          "variantExecution": 22,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 47070456958,
           "attempt": 1,
@@ -106122,20 +106025,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 47026136962,
-          "attempt": 1,
-          "at": "2026-12-03T03:38:07Z",
-          "hash": "469638263934932442",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "f78f283c7e5d800392a374222e1e4cf2d3a95fc8",
-          "lineage": "pr-3291",
-          "base": "87f9406f488d75fa0f4fcebb962ad80617af9cb4",
-          "execution": 111,
-          "variantExecution": 111,
-          "error": "AssertionError: expected [ 'Add at 13,580', …(7) ] to deeply equal []",
-          "shadow": true
-        },
         {
           "run": 47070456958,
           "attempt": 1,
@@ -152818,20 +152707,6 @@
       ],
       "openFailures": [
         {
-          "run": 47026136962,
-          "attempt": 1,
-          "at": "2026-12-03T03:38:07Z",
-          "hash": "15204362807544358211",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "f78f283c7e5d800392a374222e1e4cf2d3a95fc8",
-          "lineage": "pr-3291",
-          "base": "87f9406f488d75fa0f4fcebb962ad80617af9cb4",
-          "execution": 150,
-          "variantExecution": 150,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
-        {
           "run": 47070456958,
           "attempt": 1,
           "at": "2026-12-03T09:15:41Z",
@@ -174991,20 +174866,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 47026136962,
-          "attempt": 1,
-          "at": "2026-12-03T03:38:07Z",
-          "hash": "9231831953993459560",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "f78f283c7e5d800392a374222e1e4cf2d3a95fc8",
-          "lineage": "pr-3291",
-          "base": "87f9406f488d75fa0f4fcebb962ad80617af9cb4",
-          "execution": 48,
-          "variantExecution": 48,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 47070456958,
           "attempt": 1,

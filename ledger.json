@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-17T07:31:38.076Z",
+  "updatedAt": "2026-12-17T07:33:06.930Z",
   "ingested": [
     {
       "run": 47070456958,
@@ -21361,6 +21361,18 @@
       "rejected": 0
     },
     {
+      "run": 49998599400,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "7f1f2ed8032685700d1cc39048424963dd5bb46d",
+      "at": "2026-12-17T07:33:02Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 49998829627,
       "attempt": 1,
       "event": "merge_group",
@@ -21371,6 +21383,32 @@
       "artifacts": 36,
       "counted": 28408,
       "replayed": 19193,
+      "rejected": 0
+    },
+    {
+      "run": 50000768832,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "9f36e67c58208e4b43cf0bb2d76d2d57620984a7",
+      "at": "2026-12-17T07:31:42Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 50000768948,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "9f36e67c58208e4b43cf0bb2d76d2d57620984a7",
+      "at": "2026-12-17T07:32:59Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
       "rejected": 0
     }
   ],
@@ -21718,14 +21756,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 718,
-      "tests": 718,
+      "executions": 719,
+      "tests": 719,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-17T07:12:23Z",
+      "lastSeen": "2026-12-17T07:32:59Z",
       "targets": {
-        "vitest linux-x64 project=suites": 685
+        "vitest linux-x64 project=suites": 686
       }
     },
     "archive-core:test": {
@@ -212401,7 +212439,6 @@
     }
   },
   "shadowTimedRuns": [
-    48664006634,
     48664316206,
     48664320210,
     48664809895,
@@ -212800,7 +212837,8 @@
     49995690654,
     49997205759,
     49997749754,
-    49998829627
+    49998829627,
+    50000768832
   ],
   "quarantineTracks": {
     "apps/react-e2e/quarantine.json [\"specs/framework-development.spec.ts > should render non-empty geometry through the framework development server\",null,null,null] #347 2026-12-11": {

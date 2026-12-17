@@ -20,6 +20,7 @@ import {
   bufferUsage,
   gpuLimitNames,
   mapMode,
+  optionalGpuLimitNames,
   navigatorGpu,
   shaderStage,
   textureUsage,
@@ -1004,7 +1005,13 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
       description: adapter.info.description,
     },
     features: [...adapter.features].map(String).toSorted(),
-    limits: Object.fromEntries(gpuLimitNames.map((name) => [name, adapter.limits[name]])),
+    limits: Object.fromEntries([
+      ...gpuLimitNames.map((name) => [name, adapter.limits[name]] as const),
+      ...optionalGpuLimitNames.flatMap((name) => {
+        const value = adapter.limits[name];
+        return typeof value === 'number' ? [[name, value] as const] : [];
+      }),
+    ]),
     timestampQuery,
     compilationMessages: created.messages,
     modules: created.modules,

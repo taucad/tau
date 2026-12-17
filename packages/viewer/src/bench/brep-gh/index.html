@@ -23,7 +23,8 @@
     <form id="bench-form">
       <label>
         Device class
-        <select name="deviceClass">
+        <select name="deviceClass" required>
+          <option value="" selected disabled>Choose the class</option>
           <option value="HC1">HC1 desktop, discrete GPU</option>
           <option value="HC2">HC2 Apple Silicon</option>
           <option value="HC3">HC3 integrated graphics</option>

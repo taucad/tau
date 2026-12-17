@@ -178,10 +178,16 @@ export const gpuLimitNames = [
 /** One of {@link gpuLimitNames}. */
 export type GpuLimitName = (typeof gpuLimitNames)[number];
 
+/** Limits the results file records where the adapter reports them (compatibility-mode adapters, for one). */
+export const optionalGpuLimitNames = ['maxStorageBuffersInFragmentStage', 'maxStorageBuffersInVertexStage'] as const;
+
+/** One of {@link optionalGpuLimitNames}. */
+export type OptionalGpuLimitName = (typeof optionalGpuLimitNames)[number];
+
 /** `GPUAdapter`. */
 export type GpuAdapter = {
   readonly features: ReadonlySet<string>;
-  readonly limits: Readonly<Record<GpuLimitName, number>>;
+  readonly limits: Readonly<Record<GpuLimitName, number> & Partial<Record<OptionalGpuLimitName, number>>>;
   readonly info: GpuAdapterInfo;
   readonly requestDevice: (descriptor?: GpuDescriptor) => Promise<GpuDevice>;
 };

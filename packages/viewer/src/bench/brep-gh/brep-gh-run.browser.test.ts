@@ -24,12 +24,12 @@ import type {
 } from '#bench/brep-gh/brep-gh-host.browser.test.js';
 import { meshBaselineOf } from '#bench/brep-gh/brep-gh-glb.browser.test.js';
 import {
+  cpuFaceHit,
   evaluateProgram,
-  exactDistance,
   layoutAgreement,
   relocateOutputs,
 } from '#bench/brep-gh/brep-gh-cpu.browser.test.js';
-import type { ParametricArtifact } from '#bench/brep-gh/brep-gh-cpu.browser.test.js';
+import type { CpuFaceHit, CpuRay, ParametricArtifact } from '#bench/brep-gh/brep-gh-cpu.browser.test.js';
 import type { DecodedTable, PackedTable } from '#bench/brep-gh/brep-gh-table.browser.test.js';
 
 /** The device classes of Gate GH. */
@@ -40,6 +40,27 @@ export type DeviceClass = (typeof deviceClasses)[number];
 
 /** The bench's profiles: the operator's `hardware` session, or a `dry-run` that proves the kit. */
 export type BenchProfileName = 'hardware' | 'dry-run';
+
+/**
+ * The device class a run stands for, or an error before anything is measured: a run with no class has no frame line
+ * and could only read FA or FC. A hardware session names HC1 to HC4; HC5, the software adapter, is the dry run.
+ *
+ * @param value - `BREP_GH_CLASS`, or the page's choice.
+ * @param profile - The run's profile.
+ * @returns The class.
+ */
+export const parseDeviceClass = (value: string | undefined, profile: BenchProfileName): DeviceClass => {
+  const known = deviceClasses.find((deviceClass) => deviceClass === value);
+  if (!known) {
+    throw new Error(
+      `BREP_GH_CLASS must be one of ${deviceClasses.join(', ')}; got ${value ? `"${value}"` : 'nothing'}`,
+    );
+  }
+  if (profile === 'hardware' && known === 'HC5') {
+    throw new Error('HC5 is the software adapter: run the dry run (viewer:bench:brep-gh:dry) instead');
+  }
+  return known;
+};
 
 /** The fixtures each measurement reads (charter: Gate GH's measurement table and the ladder). */
 export const benchFixtures = {
@@ -106,7 +127,7 @@ export type FixtureSource = {
 /** What the operator chose. */
 export type BenchOptions = {
   profile: BenchProfileName;
-  deviceClass: DeviceClass | 'unspecified';
+  deviceClass: DeviceClass;
   /** Drawing size of the frame rows; defaults to the class's (2,560 x 1,440 on desktop classes). */
   size?: { width: number; height: number };
   /** The display's refresh interval, measured by the caller (`requestAnimationFrame`). */
@@ -149,28 +170,47 @@ const lineSchema = z.object({
   measurement: z.string(),
   line: z.string(),
   value: z.number().optional(),
+  /** `charter`: Gate GH's criteria table states the line. `reasoned`: the bench's own line. */
   source: z.enum(['charter', 'reasoned']),
+  /** A reasoned line decides nothing until the principal architect confirms or changes it. */
+  status: z.enum(['charter line', 'pending architect confirmation']),
   decision: z.string(),
+});
+
+const mismatchSchema = z.object({
+  tableOnly: z.number().int(),
+  meshOnly: z.number().int(),
+  otherFace: z.number().int(),
 });
 
 const correctnessSchema = z.object({
   fixture: z.string(),
   view: z.string(),
   coveredPixels: z.number().int(),
-  interiorMismatch: z.object({
-    tableOnly: z.number().int(),
-    meshOnly: z.number().int(),
-    otherFace: z.number().int(),
-  }),
+  /** A1: pixels more than one pixel from an id change in the mesh render whose id differs. */
+  interiorMismatch: mismatchSchema,
+  /** S6's count, interior in both renders: kept to compare with S6's 0 on 22 views. */
+  s6InteriorMismatch: mismatchSchema,
   edgePixelMismatch: z.number().int(),
+  /** Interior other-face pixels where the CPU hits both faces within A2's line: coincident faces, not counted in A1. */
+  coincidentFaceTies: z.number().int(),
+  /**
+   * A1's mismatches by the CPU's reading: `tableFrame` where the table frame is wrong, `meshDeviation` where the CPU
+   * confirms the table frame and the kernel's mesh departs from the exact faces by more than a pixel.
+   */
+  interiorAttribution: z.object({ tableFrame: z.number().int(), meshDeviation: z.number().int() }),
+  /** A4, on the mesh-interior mask. */
   pick: z.object({
     samples: z.number().int(),
     interior: z.number().int(),
     interiorDiffer: z.number().int(),
   }),
+  /** A2: CPU intersections from the ray's origin; `missed` pixels have no CPU hit on the face the GPU names. */
   depth: z.object({
     checked: z.number().int(),
-    skippedFreeform: z.number().int(),
+    freeform: z.number().int(),
+    missed: z.number().int(),
+    unsupported: z.number().int(),
     maxMillimetres: z.number(),
   }),
 });
@@ -178,8 +218,10 @@ const correctnessSchema = z.object({
 /** The results file's schema, version 1. */
 export const benchResultsSchema = z.object({
   schema: z.literal('tau.brep-gh-bench'),
-  version: z.literal(1),
+  version: z.literal(2),
   createdAt: z.string(),
+  /** Taken after the lines are declared and immediately before the first measurement (H5's pipeline creation). */
+  measuredFrom: z.string(),
   finishedAt: z.string().optional(),
   profile: z.enum(['hardware', 'dry-run']),
   deviceClass: z.string(),
@@ -207,7 +249,7 @@ export const benchResultsSchema = z.object({
     rungs: z.array(z.number()),
     timing: z.enum(['timestamp-query', 'submitted-work-done']),
   }),
-  /** Declared before the first measurement; `declaredAt` precedes every row's time. */
+  /** Declared before the first measurement: `declaredAt` is at most `measuredFrom`. */
   lines: z.object({ declaredAt: z.string(), entries: z.array(lineSchema) }),
   h1: z.array(frameRowSchema),
   h2: z.array(frameRowSchema),
@@ -232,6 +274,7 @@ export const benchResultsSchema = z.object({
     coldMilliseconds: z.number(),
     cachedMilliseconds: z.number(),
     compilationMessages: z.array(z.string()),
+    /** From `maxStorageBuffersInFragmentStage` where the adapter reports it, else the per-stage limit. */
     storageBuffersInFragment: z.boolean(),
   }),
   h6: z.array(
@@ -303,7 +346,7 @@ export const statsOf = (values: readonly number[]): BenchStats => {
 };
 
 /** The frame line of a class: H1's 95th percentile (charter, Gate GH decision criteria). */
-const classFrameLine = (deviceClass: DeviceClass | 'unspecified'): number | undefined => {
+const classFrameLine = (deviceClass: DeviceClass): number | undefined => {
   if (deviceClass === 'HC1' || deviceClass === 'HC2') {
     return 16.7;
   }
@@ -316,63 +359,89 @@ const classFrameLine = (deviceClass: DeviceClass | 'unspecified'): number | unde
 const governorLine = 50;
 const depthLine = 0.05;
 
-/** The lines, as the GH criteria table states them, declared before any measurement. */
-const declareLines = (deviceClass: DeviceClass | 'unspecified'): BenchResults['lines']['entries'] => {
+/** The `atan2` probe's inputs: the quadrant edges where a driver's builtin has gone wrong (X4). */
+const atan2Inputs: Array<[number, number]> = [
+  [0, -1],
+  [0, 1],
+  [1, 0],
+  [-1, 0],
+  [1, -1],
+  [-1, -1],
+  [1e-30, -1],
+  [-1e-30, -1],
+];
+
+/** The `atan2` probe's tolerance against the CPU's 64-bit `Math.atan2`, in radians. */
+const atan2Line = 1e-6;
+
+const charterLine = { source: 'charter', status: 'charter line' } as const;
+const reasonedLine = { source: 'reasoned', status: 'pending architect confirmation' } as const;
+
+/** The lines, as Gate GH's criteria table states them (and the bench's own, marked), declared before measuring. */
+const declareLines = (deviceClass: DeviceClass): BenchResults['lines']['entries'] => {
   const frameLine = classFrameLine(deviceClass);
   return [
     {
-      measurement: 'H1',
-      line: `p95 of the table frame at most ${frameLine ?? 'n/a (HC5 or no class)'} ms on every analytic rung`,
-      value: frameLine,
-      source: 'charter',
-      decision: 'The default view for the class (D24, W44): table view first when H7 passes and this holds',
+      measurement: 'H7',
+      line: `A1 interior mismatches 0; A2 depth at most ${depthLine} mm on every view, with at least one sample checked and none missed; A4 interior pick samples that differ 0; the shaders' own atan2 within ${atan2Line} rad of the CPU on all ${atan2Inputs.length} probes`,
+      value: 0,
+      ...charterLine,
+      decision: 'Blocks the class on a correctness failure, whatever the speed: FC',
     },
     {
       measurement: 'H1',
-      line: 'some governor rung keeps p95 at or under 50 ms',
+      line: `p95 of the analytic proxy frame at most ${frameLine ?? 'n/a (HC5)'} ms at full size on every analytic rung`,
+      value: frameLine,
+      ...charterLine,
+      decision: 'Table view default (D24, W44), with H7 passing and the H6 edit comparison below',
+    },
+    {
+      measurement: 'H1',
+      line: `some governor rung keeps p95 at or under ${governorLine} ms on every analytic rung`,
       value: governorLine,
-      source: 'charter',
-      decision: 'FA: mesh at rest, table for edits, when the line above fails',
+      ...charterLine,
+      decision:
+        'FA (mesh at rest, table for edits), with H7 passing and the H6 edit comparison below. H1 fails for exact intersection when neither H1 line holds',
+    },
+    {
+      measurement: 'H6',
+      line: "a program-lane step costs no more than the mesh path's whole edit (default) or beats it (FA). The kit tests the sufficient form: H6 step p95 at most (default) or below (FA) the mesh path's upload-and-frame p95, since the kernel's time is at least 0; otherwise the comparison needs the kernel's time",
+      ...charterLine,
+      decision: 'Part of the default and FA criteria; unresolved by the kit when the sufficient form does not hold',
+    },
+    {
+      measurement: 'H3',
+      line: `on every H3 fixture, some evaluated grid size keeps p95 within the class line (${frameLine ?? 'n/a'} ms) at full size`,
+      value: frameLine,
+      ...charterLine,
+      decision:
+        'FB (table-driven patches) when H1 fails for exact intersection and this holds; the freeform technique at rest and while interacting (D22, W41)',
     },
     {
       measurement: 'H2',
       line: 'hierarchy p95 below the proxy p95 on the same fixture and rung',
-      source: 'reasoned',
+      ...reasonedLine,
       decision: 'The analytic technique for each backend (D22)',
-    },
-    {
-      measurement: 'H3',
-      line: `grid p95 within the class line (${frameLine ?? 'n/a'} ms) where Newton's is not`,
-      value: frameLine,
-      source: 'charter',
-      decision: 'The freeform technique at rest and while interacting (D22, W41); FB when H1 fails and this holds',
     },
     {
       measurement: 'H4',
       line: `table frame with caps p95 at most ${frameLine ?? 'n/a'} ms`,
       value: frameLine,
-      source: 'reasoned',
+      ...reasonedLine,
       decision: 'Caps every frame (holds) or only at rest (fails) (W42)',
     },
     {
       measurement: 'H5',
       line: 'cold creation of the fixed pipelines at most 250 ms; storage buffers bind in the fragment stage',
       value: 250,
-      source: 'reasoned',
+      ...reasonedLine,
       decision: 'Whether warm-up may precede the first frame; storage buffers or data textures (W40)',
     },
     {
       measurement: 'H6',
       line: 'p95 of evaluation + upload + frame at most one display interval',
-      source: 'charter',
+      ...charterLine,
       decision: 'One sample a display frame during a drag (holds) or throttled (fails) (W43)',
-    },
-    {
-      measurement: 'H7',
-      line: `A1 interior mismatches 0; A2 depth at most ${depthLine} mm; A4 interior pick samples that differ 0`,
-      value: 0,
-      source: 'charter',
-      decision: 'Blocks the class on a correctness failure, whatever the speed',
     },
   ];
 };
@@ -404,9 +473,21 @@ const cutPieces = (cut: string, bounds: number[]): SectionPiece[] => {
 
 type Loaded = { packed: PackedTable; bounds: number[] };
 
-/** Interior pixels: no id change within one pixel in either render (S6). */
-const nearEdgeMask = (a: Readback, b: Readback): Uint8Array<ArrayBuffer> => {
-  const { width, height } = a;
+/** The id planes of two renders of one view. */
+export type IdFrames = {
+  table: Pick<Readback, 'width' | 'height' | 'id'>;
+  mesh: Pick<Readback, 'width' | 'height' | 'id'>;
+};
+
+/**
+ * Pixels within one pixel of an id change in the given renders. A1 and A4 take the mask from the kernel's own mesh
+ * render alone (the charter's "more than 1 pixel from a boundary"); S6's reproduction count takes it from both.
+ *
+ * @param renders - One render, or both.
+ * @returns 1 where a pixel is near an edge.
+ */
+const nearEdgeMask = (renders: ReadonlyArray<IdFrames['mesh']>): Uint8Array<ArrayBuffer> => {
+  const { width, height } = renders[0]!;
   const near = new Uint8Array(width * height);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
@@ -419,7 +500,7 @@ const nearEdgeMask = (a: Readback, b: Readback): Uint8Array<ArrayBuffer> => {
             continue;
           }
           const other = ny * width + nx;
-          if (a.id[other] !== a.id[index] || b.id[other] !== b.id[index]) {
+          if (renders.some((render) => render.id[other] !== render.id[index])) {
             near[index] = 1;
             break;
           }
@@ -430,39 +511,56 @@ const nearEdgeMask = (a: Readback, b: Readback): Uint8Array<ArrayBuffer> => {
   return near;
 };
 
-const faceOfId = (table: DecodedTable, id: number): DecodedTable['parts'][number]['faces'][number] | undefined =>
-  table.parts[(id - 1) >>> 16]?.faces[(id - 1) & 0xff_ff];
+type Mismatch = { tableOnly: number; meshOnly: number; otherFace: number };
 
-/** A1, A2 and A4 of one view: the table frame against the mesh frame, and the table's depth against the CPU. */
-const compareViews = (
-  { table, mesh }: { table: Readback; mesh: Readback },
-  decoded: DecodedTable,
-  view: BenchView,
-): Omit<BenchResults['h7']['rows'][number], 'fixture' | 'view'> => {
-  const near = nearEdgeMask(table, mesh);
-  let covered = 0;
-  let tableOnly = 0;
-  let meshOnly = 0;
-  let otherFace = 0;
-  let edgePixelMismatch = 0;
+const countMismatch = ({ table, mesh }: IdFrames, near: Uint8Array<ArrayBuffer>): Mismatch & { edge: number } => {
+  const counts = { tableOnly: 0, meshOnly: 0, otherFace: 0, edge: 0 };
   for (let index = 0; index < table.id.length; index += 1) {
     const a = table.id[index]!;
     const b = mesh.id[index]!;
-    if (a === 0 && b === 0) {
-      continue;
-    }
-    covered += 1;
     if (a === b) {
       continue;
     }
     if (near[index] === 1) {
-      edgePixelMismatch += 1;
+      counts.edge += 1;
     } else if (a !== 0 && b !== 0) {
-      otherFace += 1;
+      counts.otherFace += 1;
     } else if (a === 0) {
-      meshOnly += 1;
+      counts.meshOnly += 1;
     } else {
-      tableOnly += 1;
+      counts.tableOnly += 1;
+    }
+  }
+  return counts;
+};
+
+/** A1 and A4 of one view, the mesh-interior mask A2 samples from, and the interior mismatch pixels. */
+export type PixelAgreement = Pick<
+  BenchResults['h7']['rows'][number],
+  'coveredPixels' | 'interiorMismatch' | 's6InteriorMismatch' | 'edgePixelMismatch' | 'pick'
+> & { meshNearEdge: Uint8Array<ArrayBuffer>; interiorMismatchPixels: number[] };
+
+/**
+ * A1 and A4 of one view: the table frame's face ids against the kernel's own mesh frame. A pixel is interior when no
+ * id changes within one pixel of it in the mesh render, so an isolated wrong pixel, a hole or a thin wrong line in the
+ * table frame counts. S6's two-render count (interior in both renders) is kept beside it for the reproduction.
+ *
+ * @param frames - The id planes of the table and mesh renders of one view.
+ * @returns The counts and the mesh-interior mask.
+ */
+export const pixelAgreement = (frames: IdFrames): PixelAgreement => {
+  const { table, mesh } = frames;
+  const meshNearEdge = nearEdgeMask([mesh]);
+  const { edge, ...interiorMismatch } = countMismatch(frames, meshNearEdge);
+  const { edge: _s6Edge, ...s6InteriorMismatch } = countMismatch(frames, nearEdgeMask([table, mesh]));
+  let coveredPixels = 0;
+  for (let index = 0; index < table.id.length; index += 1) {
+    coveredPixels += table.id[index] === 0 && mesh.id[index] === 0 ? 0 : 1;
+  }
+  const interiorMismatchPixels: number[] = [];
+  for (let index = 0; index < table.id.length; index += 1) {
+    if (table.id[index] !== mesh.id[index] && meshNearEdge[index] === 0) {
+      interiorMismatchPixels.push(index);
     }
   }
   // A4: a pick on a 4-pixel grid, as the viewer makes it: one pixel of the id target.
@@ -471,7 +569,7 @@ const compareViews = (
     for (let x = 2; x < table.width; x += 4) {
       const index = y * table.width + x;
       pick.samples += 1;
-      if ((table.id[index] === 0 && mesh.id[index] === 0) || near[index] === 1) {
+      if ((table.id[index] === 0 && mesh.id[index] === 0) || meshNearEdge[index] === 1) {
         continue;
       }
       pick.interior += 1;
@@ -480,46 +578,110 @@ const compareViews = (
       }
     }
   }
-  // A2: up to 512 interior table pixels on an even stride, against the CPU intersection of the named face.
-  const depth = { checked: 0, skippedFreeform: 0, maxMillimetres: 0 };
-  const stride = Math.max(1, Math.floor(table.id.length / 4096));
-  for (let index = 0; index < table.id.length && depth.checked + depth.skippedFreeform < 512; index += stride) {
-    const id = table.id[index]!;
-    if (id === 0 || (id & 0x80_00_00_00) !== 0 || near[index] === 1) {
-      continue;
-    }
-    const face = faceOfId(decoded, id);
-    if (!face) {
-      continue;
-    }
-    const ray = pixelRay(view, index % table.width, Math.floor(index / table.width));
-    const exact = exactDistance(face, ray, table.distance[index]!);
-    if (exact === undefined) {
-      depth.skippedFreeform += 1;
-      continue;
-    }
-    depth.checked += 1;
-    depth.maxMillimetres = Math.max(depth.maxMillimetres, Math.abs(exact - table.distance[index]!));
-  }
   return {
-    coveredPixels: covered,
-    interiorMismatch: { tableOnly, meshOnly, otherFace },
-    edgePixelMismatch,
+    coveredPixels,
+    interiorMismatch,
+    s6InteriorMismatch,
+    edgePixelMismatch: edge,
     pick,
-    depth,
+    meshNearEdge,
+    interiorMismatchPixels,
   };
 };
 
-const atan2Inputs: Array<[number, number]> = [
-  [0, -1],
-  [0, 1],
-  [1, 0],
-  [-1, 0],
-  [1, -1],
-  [-1, -1],
-  [1e-30, -1],
-  [-1e-30, -1],
-];
+/** Most A2 samples a view takes, spread evenly over its interior face pixels. */
+const depthSamples = 512;
+
+/**
+ * A1, A2 and A4 of one view: the table frame against the mesh frame, and the table's depth against the CPU.
+ *
+ * @param frames - The table and mesh readbacks of the view.
+ * @param decoded - The table the frames drew.
+ * @param view - The view (for each pixel's ray).
+ * @returns The view's H7 row, without its names.
+ */
+export const compareViews = (
+  { table, mesh }: { table: Readback; mesh: Readback },
+  decoded: DecodedTable,
+  view: BenchView,
+): Omit<BenchResults['h7']['rows'][number], 'fixture' | 'view'> => {
+  const { meshNearEdge, interiorMismatchPixels, ...agreement } = pixelAgreement({ table, mesh });
+  // Each interior mismatch, read against the CPU's own intersections of the two faces with the pixel's ray. A depth
+  // tie between coincident faces of the model (both hit within A2's line) is neither render's error: it is counted
+  // apart and leaves A1 and A4. Every other mismatch stays in A1, attributed to the table frame (the CPU puts the
+  // table's face elsewhere, or a face of the mesh where the table drew none) or to the mesh's own deviation from the
+  // exact faces (the CPU confirms the table frame).
+  const attribution = { tableFrame: 0, meshDeviation: 0 };
+  const ties = new Set<number>();
+  const cpuHit = (id: number, ray: CpuRay): CpuFaceHit | undefined => {
+    const face = id === 0 ? undefined : decoded.parts[(id - 1) >>> 16]?.faces[(id - 1) & 0xff_ff];
+    return face ? cpuFaceHit(face, ray) : undefined;
+  };
+  for (const index of interiorMismatchPixels) {
+    const ray = pixelRay(view, index % table.width, Math.floor(index / table.width));
+    const ofTable = cpuHit(table.id[index]!, ray);
+    const ofMesh = cpuHit(mesh.id[index]!, ray);
+    const tableDistance = ofTable?.kind === 'hit' ? ofTable.distance : undefined;
+    const meshDistance = ofMesh?.kind === 'hit' ? ofMesh.distance : undefined;
+    if (
+      tableDistance !== undefined &&
+      meshDistance !== undefined &&
+      Math.abs(tableDistance - meshDistance) <= depthLine
+    ) {
+      ties.add(index);
+    } else if (
+      // A hole where the mesh's face has no exact hit, or the table's face hit with no nearer hit of the mesh's face.
+      table.id[index] === 0
+        ? meshDistance === undefined
+        : tableDistance !== undefined && (meshDistance === undefined || meshDistance >= tableDistance)
+    ) {
+      attribution.meshDeviation += 1;
+    } else {
+      attribution.tableFrame += 1;
+    }
+  }
+  agreement.interiorMismatch.otherFace -= ties.size;
+  for (const index of ties) {
+    const x = index % table.width;
+    const y = Math.floor(index / table.width);
+    agreement.pick.interiorDiffer -= x % 4 === 2 && y % 4 === 2 ? 1 : 0;
+  }
+  // A2: interior pixels where both renders name the same face, sampled across the whole frame.
+  const eligible: number[] = [];
+  for (let index = 0; index < table.id.length; index += 1) {
+    const id = table.id[index]!;
+    if (id !== 0 && (id & 0x80_00_00_00) === 0 && id === mesh.id[index] && meshNearEdge[index] === 0) {
+      eligible.push(index);
+    }
+  }
+  const depth = { checked: 0, freeform: 0, missed: 0, unsupported: 0, maxMillimetres: 0 };
+  const step = Math.max(1, eligible.length / depthSamples);
+  for (let sample = 0; sample < Math.min(depthSamples, eligible.length); sample += 1) {
+    const index = eligible[Math.floor(sample * step)]!;
+    const id = table.id[index]!;
+    const part = decoded.parts[(id - 1) >>> 16];
+    const ordinal = (id - 1) & 0xff_ff;
+    const face = part?.faces[ordinal];
+    if (!face) {
+      depth.unsupported += 1;
+      continue;
+    }
+    const ray = pixelRay(view, index % table.width, Math.floor(index / table.width));
+    const hit = cpuFaceHit(face, ray);
+    if (hit.kind === 'unsupported') {
+      depth.unsupported += 1;
+      continue;
+    }
+    depth.freeform += hit.freeform ? 1 : 0;
+    if (hit.kind === 'miss') {
+      depth.missed += 1;
+      continue;
+    }
+    depth.checked += 1;
+    depth.maxMillimetres = Math.max(depth.maxMillimetres, Math.abs(hit.distance - table.distance[index]!));
+  }
+  return { ...agreement, coincidentFaceTies: ties.size, interiorAttribution: attribution, depth };
+};
 
 /**
  * Run Gate GH's measurements and return the results file.
@@ -543,6 +705,8 @@ export const runBrepGhBench = async (options: BenchOptions): Promise<BenchResult
     entries: declareLines(options.deviceClass),
   };
 
+  // H5 is the first measurement: createBenchHost times the pipelines' creation.
+  const measuredFrom = new Date().toISOString();
   const host: BenchHost = await createBenchHost();
   const { startup } = host;
   const softwareAdapter = /swiftshader|lavapipe|llvmpipe|warp|software/iu.test(
@@ -551,8 +715,9 @@ export const runBrepGhBench = async (options: BenchOptions): Promise<BenchResult
   const timing = startup.timestampQuery ? 'timestamp-query' : 'submitted-work-done';
   const results: BenchResults = {
     schema: 'tau.brep-gh-bench',
-    version: 1,
+    version: 2,
     createdAt,
+    measuredFrom,
     profile: options.profile,
     deviceClass: options.deviceClass,
     userAgent: options.userAgent,
@@ -581,7 +746,11 @@ export const runBrepGhBench = async (options: BenchOptions): Promise<BenchResult
       coldMilliseconds: startup.coldMilliseconds,
       cachedMilliseconds: startup.cachedMilliseconds,
       compilationMessages: startup.compilationMessages,
-      storageBuffersInFragment: (startup.limits['maxStorageBuffersPerShaderStage'] ?? 0) >= 3,
+      // Compatibility-mode adapters report a fragment-stage limit below the per-stage one.
+      storageBuffersInFragment:
+        (startup.limits['maxStorageBuffersInFragmentStage'] ??
+          startup.limits['maxStorageBuffersPerShaderStage'] ??
+          0) >= 3,
     },
     h6: [],
     h7: { rows: [], atan2: [] },
@@ -898,8 +1067,15 @@ export const runBrepGhBench = async (options: BenchOptions): Promise<BenchResult
           ...compareViews({ table, mesh }, packed.table, view),
         };
         results.h7.rows.push(row);
+        if (row.depth.checked === 0) {
+          results.skipped.push({
+            measurement: 'H7',
+            fixture,
+            reason: `A2 not measured on ${row.view}: no sample checked (H7 cannot pass)`,
+          });
+        }
         say(
-          `H7 ${fixture} ${row.view}: interior ${row.interiorMismatch.tableOnly}/${row.interiorMismatch.meshOnly}/${row.interiorMismatch.otherFace}, pick ${row.pick.interiorDiffer}, depth ${row.depth.maxMillimetres.toExponential(2)} mm`,
+          `H7 ${fixture} ${row.view}: interior ${row.interiorMismatch.tableOnly}/${row.interiorMismatch.meshOnly}/${row.interiorMismatch.otherFace} (table ${row.interiorAttribution.tableFrame}, mesh ${row.interiorAttribution.meshDeviation}, ties ${row.coincidentFaceTies}), pick ${row.pick.interiorDiffer}, depth ${row.depth.maxMillimetres.toExponential(2)} mm on ${row.depth.checked} (${row.depth.missed} missed)`,
         );
       }
     }
@@ -935,80 +1111,182 @@ export const runBrepGhBench = async (options: BenchOptions): Promise<BenchResult
     pipelinesAfterWarmup: after.pipelines - afterWarmup.pipelines,
     uncapturedErrors: host.errors(),
   };
-  results.verdict = verdictOf(results, options.deviceClass);
+  results.verdict = verdictOf(results);
   results.finishedAt = new Date().toISOString();
   host.destroy();
   return results;
 };
 
 /**
- * The outcome for the class, read from the declared lines (charter, Gate GH decision criteria). The principal
- * architect decides; this is the reading the results support.
+ * Why H7 does not pass, or nothing: an empty or partial H7 never passes. Each row needs covered pixels, A1 and A4 at
+ * 0, and A2 checked on at least one sample with no miss and within the line; the `atan2` probe needs all of its
+ * inputs within its line.
  *
  * @param results - The measured results.
- * @param deviceClass - The class the run stands for.
+ * @returns One line a problem.
+ */
+export const h7Problems = (results: Pick<BenchResults, 'h7'>): string[] => {
+  const problems: string[] = [];
+  const { rows, atan2 } = results.h7;
+  if (rows.length === 0) {
+    problems.push('H7 has no rows');
+  }
+  if (atan2.length !== atan2Inputs.length) {
+    problems.push(`H7's atan2 probe has ${atan2.length} of ${atan2Inputs.length} inputs`);
+  }
+  for (const probe of atan2) {
+    const error = Math.abs(probe.own - probe.expected);
+    if (!(error < atan2Line)) {
+      problems.push(`atan2(${probe.y}, ${probe.x}) is off by ${error}`);
+    }
+  }
+  for (const row of rows) {
+    const name = `${row.fixture} ${row.view}`;
+    const { tableOnly, meshOnly, otherFace } = row.interiorMismatch;
+    if (row.coveredPixels === 0) {
+      problems.push(`${name}: no covered pixel`);
+    }
+    if (tableOnly + meshOnly + otherFace > 0) {
+      const { tableFrame, meshDeviation } = row.interiorAttribution;
+      problems.push(
+        `${name}: A1 ${tableOnly} table-only, ${meshOnly} mesh-only, ${otherFace} other-face pixels (by the CPU: ${tableFrame} in the table frame, ${meshDeviation} the mesh's deviation)`,
+      );
+    }
+    if (row.pick.interiorDiffer > 0) {
+      problems.push(`${name}: A4 ${row.pick.interiorDiffer} interior pick samples differ`);
+    }
+    if (row.depth.checked === 0) {
+      problems.push(`${name}: A2 not measured (no sample checked)`);
+    }
+    if (row.depth.missed > 0) {
+      problems.push(`${name}: A2 ${row.depth.missed} samples with no CPU hit on their face`);
+    }
+    if (!(row.depth.maxMillimetres <= depthLine)) {
+      problems.push(`${name}: A2 ${row.depth.maxMillimetres} mm over ${depthLine} mm`);
+    }
+  }
+  return problems;
+};
+
+/**
+ * Why the run itself is not valid, or nothing: A3 (no module or pipeline after start-up) and no uncaptured WebGPU
+ * error.
+ *
+ * @param results - The measured results.
+ * @returns One line a problem.
+ */
+export const runProblems = (results: Pick<BenchResults, 'a3'>): string[] => {
+  const problems: string[] = [];
+  if (results.a3.modulesAfterWarmup > 0 || results.a3.pipelinesAfterWarmup > 0) {
+    problems.push(
+      `A3: ${results.a3.modulesAfterWarmup} modules and ${results.a3.pipelinesAfterWarmup} pipelines after start-up`,
+    );
+  }
+  if (results.a3.uncapturedErrors.length > 0) {
+    problems.push(`${results.a3.uncapturedErrors.length} uncaptured WebGPU errors`);
+  }
+  return problems;
+};
+
+const p95Of = (row: FrameRow): number => row.milliseconds.p95 ?? Infinity;
+
+const isTableRow = (row: FrameRow): boolean => row.technique !== 'mesh';
+
+/** Each fixture's table rows. */
+const tableRowsByFixture = (rows: readonly FrameRow[]): Map<string, FrameRow[]> => {
+  const byFixture = new Map<string, FrameRow[]>();
+  for (const row of rows.filter((entry) => isTableRow(entry))) {
+    byFixture.set(row.fixture, [...(byFixture.get(row.fixture) ?? []), row]);
+  }
+  return byFixture;
+};
+
+/**
+ * The H6 edit comparison the kit can settle: a step whose p95 is at most (or below) the mesh path's upload-and-frame
+ * p95 costs no more than (or beats) the mesh path's whole edit, because the kernel's time is at least 0.
+ */
+const editComparison = (results: BenchResults, strict: boolean): 'holds' | 'unresolved' | 'not measured' => {
+  if (results.h6.length === 0) {
+    return 'not measured';
+  }
+  const holds = results.h6.every((row) => {
+    const step = row.stepMilliseconds.p95 ?? Infinity;
+    const mesh = row.meshUploadAndFrameMilliseconds.p95 ?? -Infinity;
+    return strict ? step < mesh : step <= mesh;
+  });
+  return holds ? 'holds' : 'unresolved';
+};
+
+const withEdit = (outcome: string, comparison: ReturnType<typeof editComparison>): string =>
+  comparison === 'holds' ? outcome : `${outcome}, subject to the H6 edit comparison (${comparison} by the kit)`;
+
+/**
+ * The outcome for the class, read from Gate GH's criteria table in its order: H7 blocks; the table view is the
+ * default when H1 holds the class line at full size on every analytic rung; FA when some governor rung holds 50 ms on
+ * every analytic rung; both also need a program-lane step to cost no more than (beat) the mesh path's whole edit; FB
+ * when H1 fails for exact intersection (neither line holds) and H3 shows, on every freeform fixture, an evaluated grid
+ * within the class line at full size; FC otherwise. The principal architect decides; this is the reading the results
+ * support.
+ *
+ * @param results - The measured results.
  * @returns Outcome and reasons.
  */
-export const verdictOf = (results: BenchResults, deviceClass: DeviceClass | 'unspecified'): BenchResults['verdict'] => {
-  const reasons: string[] = [];
+// oxlint-disable-next-line complexity -- The criteria table, row by row.
+export const verdictOf = (results: BenchResults): BenchResults['verdict'] => {
+  const deviceClass = results.deviceClass as DeviceClass;
   if (results.softwareAdapter) {
     return {
       deviceClass,
-      outcome: 'none: software adapter (HC5 is ruled by D25: the mesh view)',
+      outcome: 'none: software adapter (HC5 reads the mesh view: D25, recommended)',
       reasons: ['Frame times from a software adapter decide nothing'],
     };
   }
-  const correctness = results.h7.rows.every(
-    (row) =>
-      row.interiorMismatch.tableOnly + row.interiorMismatch.meshOnly + row.interiorMismatch.otherFace === 0 &&
-      row.pick.interiorDiffer === 0 &&
-      row.depth.maxMillimetres <= depthLine,
-  );
-  if (!correctness || results.h7.rows.length === 0) {
-    reasons.push(results.h7.rows.length === 0 ? 'H7 did not run' : 'H7 failed: the class is blocked');
-    return { deviceClass, outcome: 'FC: mesh only', reasons };
+  const invalid = runProblems(results);
+  if (invalid.length > 0) {
+    return { deviceClass, outcome: 'invalid run', reasons: invalid };
+  }
+  const h7 = h7Problems(results);
+  if (results.h7.rows.length === 0 || results.h7.atan2.length === 0) {
+    return { deviceClass, outcome: 'incomplete: H7 not measured', reasons: h7 };
+  }
+  if (h7.length > 0) {
+    return { deviceClass, outcome: 'FC: mesh only (H7 failed: the class is blocked)', reasons: h7 };
+  }
+  const h1 = tableRowsByFixture(results.h1);
+  if (h1.size === 0) {
+    return { deviceClass, outcome: 'incomplete: H1 not measured', reasons: ['H7 passes'] };
   }
   const classLine = classFrameLine(deviceClass);
-  const fullRows = results.h1.filter((row) => row.technique !== 'mesh' && row.scale === 1);
   const meetsDefault =
     classLine !== undefined &&
-    fullRows.length > 0 &&
-    fullRows.every((row) => (row.milliseconds.p95 ?? Infinity) <= classLine);
-  const fixtures = new Set(results.h1.filter((row) => row.technique !== 'mesh').map((row) => row.fixture));
-  const meetsGovernor =
-    fixtures.size > 0 &&
-    [...fixtures].every((fixture) =>
-      results.h1.some(
-        (row) =>
-          row.fixture === fixture && row.technique !== 'mesh' && (row.milliseconds.p95 ?? Infinity) <= governorLine,
-      ),
+    [...h1.values()].every((rows) => rows.some((row) => row.scale === 1 && p95Of(row) <= classLine));
+  const meetsGovernor = [...h1.values()].every((rows) => rows.some((row) => p95Of(row) <= governorLine));
+  const h3 = tableRowsByFixture(results.h3);
+  const gridsWithin =
+    classLine !== undefined &&
+    h3.size > 0 &&
+    [...h3.values()].every((rows) =>
+      rows.some((row) => row.technique.includes('grid') && row.scale === 1 && p95Of(row) <= classLine),
     );
+  const atMost = editComparison(results, false);
+  const beats = editComparison(results, true);
   const displayInterval = results.display.intervalMilliseconds ?? 16.7;
   const dragInInterval =
     results.h6.length > 0 && results.h6.every((row) => (row.stepMilliseconds.p95 ?? Infinity) <= displayInterval);
-  reasons.push(
-    `H1 at full size ${meetsDefault ? 'meets' : 'misses'} the class line (${classLine ?? 'n/a'} ms)`,
-    `H1 ${meetsGovernor ? 'meets' : 'misses'} the governor line (${governorLine} ms) on some rung for every fixture`,
-    `H6 ${dragInInterval ? 'fits' : 'does not fit'} one display interval (${displayInterval.toFixed(1)} ms)`,
-    "H6's comparison with the mesh path's whole edit needs the kernel's time, measured outside this kit",
-  );
+  const reasons = [
+    'H7 passes',
+    `H1 at full size ${meetsDefault ? 'holds' : 'misses'} the class line (${classLine ?? 'n/a'} ms) on every analytic rung`,
+    `H1 ${meetsGovernor ? 'holds' : 'misses'} the governor line (${governorLine} ms) on some rung of every analytic rung`,
+    `H3 ${gridsWithin ? 'shows' : 'does not show'} an evaluated grid within the class line at full size on every freeform fixture${h3.size === 0 ? ' (not measured)' : ''}`,
+    `H6 edit comparison (sufficient form, kernel time at least 0): at most ${atMost}, beats ${beats}`,
+    `H6 ${dragInInterval ? 'fits' : 'does not fit'} one display interval (${displayInterval.toFixed(1)} ms) (W43)`,
+  ];
   if (meetsDefault) {
-    return {
-      deviceClass,
-      outcome: 'table view default (subject to the H6 edit comparison)',
-      reasons,
-    };
+    return { deviceClass, outcome: withEdit('table view default', atMost), reasons };
   }
   if (meetsGovernor) {
-    return {
-      deviceClass,
-      outcome: 'FA: mesh at rest, table for edits',
-      reasons,
-    };
+    return { deviceClass, outcome: withEdit('FA: mesh at rest, table for edits', beats), reasons };
   }
-  const gridsWithin =
-    classLine !== undefined &&
-    results.h3.some((row) => row.technique.includes('grid') && (row.milliseconds.p95 ?? Infinity) <= classLine);
   if (gridsWithin) {
     return { deviceClass, outcome: 'FB: table-driven patches', reasons };
   }

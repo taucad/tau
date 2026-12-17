@@ -130,8 +130,8 @@ export type DecodedTable = {
   body: Uint8Array<ArrayBuffer>;
 };
 
-/** Face flag: the face's natural boundary is its trim (no trim test). */
-const untrimmedFlag = 8;
+/** Face flag: a Bézier face with its natural boundary, drawn without a trim test (S4 defect 4). */
+export const untrimmedFlag = 8;
 const tableMagic = 0x30_54_46_54; // 'TFT0'
 const faceRecordWords = 16;
 const nodeRecordWords = 8;
@@ -574,7 +574,8 @@ const monotonePieces = (curve: Vector3[]): Vector3[][] => {
   return pieces;
 };
 
-type Patch = {
+/** One rational Bézier patch of a freeform face: homogeneous control net (u fastest, vec4) over its face domain. */
+export type Patch = {
   degreeU: number;
   degreeV: number;
   controlPoints: Float64Array;
@@ -583,8 +584,15 @@ type Patch = {
   part: number;
 };
 
-/** Split a control net (u fastest, vec4) at t along u (direction 0) or v (direction 1). */
-const splitNet = (patch: Patch, net: Float64Array, direction: 0 | 1): [Float64Array, Float64Array] => {
+/**
+ * Split a control net (u fastest, vec4) at its midpoint along u (direction 0) or v (direction 1).
+ *
+ * @param patch - The patch the net belongs to (its degrees).
+ * @param net - The homogeneous control net.
+ * @param direction - 0 splits u, 1 splits v.
+ * @returns The low and high halves.
+ */
+export const splitNet = (patch: Patch, net: Float64Array, direction: 0 | 1): [Float64Array, Float64Array] => {
   const t = 0.5;
   const countU = patch.degreeU + 1;
   const countV = patch.degreeV + 1;
@@ -620,7 +628,13 @@ const splitNet = (patch: Patch, net: Float64Array, direction: 0 | 1): [Float64Ar
   return [left, right];
 };
 
-const netBox = (net: Float64Array): { min: Vector3; max: Vector3 } => {
+/**
+ * Box of a homogeneous net's projected control points (the patch lies inside it for positive weights).
+ *
+ * @param net - The homogeneous control net.
+ * @returns Its box.
+ */
+export const netBox = (net: Float64Array): { min: Vector3; max: Vector3 } => {
   const min: Vector3 = [Infinity, Infinity, Infinity];
   const max: Vector3 = [-Infinity, -Infinity, -Infinity];
   for (let offset = 0; offset < net.length; offset += 4) {
@@ -784,8 +798,12 @@ const curveEnds = (curve: TrimCurve): Array<[number, number]> => {
  * Even-odd needs closed loops. The extractor may write an internal edge a boolean left inside a face as a one-curve
  * loop, which flips parity over half the face (S6, `spur-gearbox`). Drop dangling chains: repeatedly remove curves
  * with an endpoint no other curve of the loop shares.
+ *
+ * @param curves - One loop's curves.
+ * @param scale - The face's parameter scale, for the joint tolerance.
+ * @returns The curves of closed chains.
  */
-const closedCurves = (curves: TrimCurve[], scale: number): TrimCurve[] => {
+export const closedCurves = (curves: TrimCurve[], scale: number): TrimCurve[] => {
   const tolerance = 1e-5 * Math.max(scale, 1);
   const near = (a: [number, number], b: [number, number]): boolean =>
     Math.abs(a[0] - b[0]) <= tolerance && Math.abs(a[1] - b[1]) <= tolerance;
@@ -875,7 +893,15 @@ const pushSegments = (segments: WordStream, curve: TrimCurve): void => {
   }
 };
 
-const facePatches = (face: DecodedFace, globalFace: number, part: number): Patch[] => {
+/**
+ * The rational Bézier patches the presenter draws for a freeform face (`bezierSet` or `extrusion`), else none.
+ *
+ * @param face - The face record.
+ * @param globalFace - The face's index in the block.
+ * @param part - The face's part.
+ * @returns Its patches.
+ */
+export const facePatches = (face: DecodedFace, globalFace: number, part: number): Patch[] => {
   const { surface } = face;
   if (surface.kind === 'bezierSet') {
     return surface.patches.map((patch) => {

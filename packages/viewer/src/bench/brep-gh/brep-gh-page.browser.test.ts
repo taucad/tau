@@ -2,16 +2,14 @@
  * Hardware bench kit (W20), the static page: the same run as the vitest entry, in any WebGPU browser (Safari, Firefox,
  * a phone), served by `pnpm nx run viewer:bench:brep-gh:page`. It downloads the results file instead of writing it.
  */
-import { deviceClasses, runBrepGhBench } from '#bench/brep-gh/brep-gh-run.browser.test.js';
-import type { BenchProfileName, DeviceClass } from '#bench/brep-gh/brep-gh-run.browser.test.js';
+import { h7Problems, parseDeviceClass, runBrepGhBench, runProblems } from '#bench/brep-gh/brep-gh-run.browser.test.js';
+import type { BenchProfileName } from '#bench/brep-gh/brep-gh-run.browser.test.js';
 import { committedFixtures, measureDisplayInterval } from '#bench/brep-gh/brep-gh-fixtures.browser.test.js';
 
 const form = document.querySelector<HTMLFormElement>('#bench-form');
 const status = document.querySelector<HTMLOutputElement>('#bench-status');
 const log = document.querySelector<HTMLPreElement>('#bench-log');
 const download = document.querySelector<HTMLAnchorElement>('#bench-download');
-
-const isDeviceClass = (value: string): value is DeviceClass => (deviceClasses as readonly string[]).includes(value);
 
 const setStatus = (state: string, text: string): void => {
   if (status) {
@@ -33,7 +31,6 @@ const listParameter = (name: string): string[] | undefined => {
 const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
   const data = new FormData(formElement);
   const chosen = data.get('deviceClass');
-  const chosenClass = typeof chosen === 'string' ? chosen : '';
   const profile: BenchProfileName = data.get('profile') === 'dry-run' ? 'dry-run' : 'hardware';
   const native = data.get('size') === 'native';
   const size = native
@@ -47,9 +44,11 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
     (element as HTMLInputElement).disabled = true;
   }
   try {
+    // Refuses to start without a known class, before any GPU work.
+    const deviceClass = parseDeviceClass(typeof chosen === 'string' ? chosen : undefined, profile);
     const results = await runBrepGhBench({
       profile,
-      deviceClass: isDeviceClass(chosenClass) ? chosenClass : 'unspecified',
+      deviceClass,
       size,
       displayIntervalMilliseconds: await measureDisplayInterval(),
       // `?only=H1,H7&fixtures=hollow-box` narrows a run, as BREP_GH_ONLY and BREP_GH_FIXTURES do.
@@ -71,6 +70,11 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
       download.download = `brep-gh-${results.profile}-${results.deviceClass}-${results.createdAt.replaceAll(':', '-')}.json`;
       download.hidden = false;
       download.click();
+    }
+    // The page has no Vitest around it: it shows the checks the command asserts.
+    const problems = [...runProblems(results), ...h7Problems(results)];
+    if (log && problems.length > 0) {
+      log.textContent += `Checks that do not pass:\n${problems.join('\n')}\n`;
     }
     setStatus('done', `Done: ${results.verdict.outcome}`);
   } catch (error) {

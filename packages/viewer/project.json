@@ -128,7 +128,7 @@
       "parallelism": false,
       "cache": false,
       "metadata": {
-        "description": "Gate GH's hardware bench (BRep WGSL field rendering blueprint, W20): H1 to H7 from the committed tables and GLBs in src/bench/brep-gh/fixtures on this machine's GPU, writing one results file to out/brep-gh/. Set BREP_GH_CLASS (HC1 to HC5). Operator-run only, never a CI or merge gate; see src/bench/brep-gh/run-sheet.md.",
+        "description": "Gate GH's hardware bench (BRep WGSL field rendering blueprint, W20): H1 to H7 from the committed tables and GLBs in src/bench/brep-gh/fixtures on this machine's GPU, writing one results file to out/reports/benchmarks/brep-gh/. Requires BREP_GH_CLASS (HC1 to HC4); refuses to start without it. Operator-run only, never a CI or merge gate; see src/bench/brep-gh/run-sheet.md.",
         "browsers": ["chromium"]
       },
       "options": {
@@ -149,6 +149,20 @@
         "cwd": "{projectRoot}",
         "command": "vitest run --config src/bench/brep-gh/brep-gh.vitest.browser.config.ts",
         "env": { "TAU_E2E_WEBGPU_PROFILE": "software", "BREP_GH_CLASS": "HC5" }
+      }
+    },
+    "bench:brep-gh:checks": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "cache": false,
+      "metadata": {
+        "description": "The bench's own checks alone (planted wrong pixels for A1 and A4, A2's CPU intersection, H7 completeness, the verdict's reading of Gate GH): seconds, no GPU work. Every bench:brep-gh command runs them first.",
+        "browsers": ["chromium"]
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config src/bench/brep-gh/brep-gh.vitest.browser.config.ts src/bench/brep-gh/brep-gh-checks.browser.test.ts",
+        "env": { "TAU_E2E_WEBGPU_PROFILE": "software" }
       }
     },
     "bench:brep-gh:page": {

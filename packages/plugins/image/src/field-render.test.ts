@@ -149,14 +149,12 @@ describe('field pictures through NanoRaster', { timeout: 30_000 }, () => {
     // Half height 2 + 10 * 1 + time: 13 mm at the default clock of 1 s, 17 mm at 5 s. A probe pixel is
     // 60 * 1.04 / 64 = 0.975 mm; the box pads one, and a ray that passes the edge within its footprint is drawn as
     // surface, as in the viewer (`fieldMarchProfile.march.unresolved`), which can add one more.
-    for (const [time, height] of [
-      [undefined, 13],
-      [5, 17],
-    ] as const) {
-      const top = await heightAt(time);
-      expect(top).toBeGreaterThanOrEqual(height);
-      expect(top).toBeLessThanOrEqual(height + 3 * 0.975);
-    }
+    const atDefault = await heightAt(undefined);
+    expect(atDefault).toBeGreaterThanOrEqual(13);
+    expect(atDefault).toBeLessThanOrEqual(13 + 3 * 0.975);
+    const atFive = await heightAt(5);
+    expect(atFive).toBeGreaterThanOrEqual(17);
+    expect(atFive).toBeLessThanOrEqual(17 + 3 * 0.975);
   });
 
   it('should declare the field edges with the field option schemas', async () => {

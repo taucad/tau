@@ -8,7 +8,7 @@ import { matchJobCapabilities } from '#job-capability-matching.js';
 import { createJobClient } from '#job-client.js';
 import { createJobConformanceProvider, jobConformanceType } from '#job-conformance-provider.js';
 import { digestJobDefinition } from '#job-definition-digest.js';
-import { jobAttemptIdSchema, jobIdSchema, jobRunnerIdSchema } from '#job-ids.js';
+import { jobArtifactIdSchema, jobAttemptIdSchema, jobIdSchema, jobRunnerIdSchema } from '#job-ids.js';
 import { createInMemoryJobCoordinator } from '#job-coordinator.js';
 import { createMemoryJobEventStore } from '#job-event-store.js';
 import { createJobComputeStores } from '#job-compute-reuse.js';
@@ -116,7 +116,10 @@ describe('job provider author API', () => {
     }
   });
 
-  it('should fail an attempt whose artifact id would not parse before storing any bytes', async () => {
+  it('should publish artifacts of an attempt whose id is too long to prefix them with a bounded id', async () => {
+    // 246 characters: `<attempt id>:artifact:1` would be 257, one over a JobArtifactId's 256.
+    const longAttemptId = jobAttemptIdSchema.parse('a'.repeat(246));
+    const attemptHash = '934f3812ac2986862ed564d7de5d2a1a3d74c76f9ad0b32eb32514f1579c338a';
     const artifactStore = createMemoryJobArtifactStore();
     const put = vi.spyOn(artifactStore, 'put');
     const provider = defineJobProvider({
@@ -125,13 +128,19 @@ describe('job provider author API', () => {
       version: '1.0.0',
       types: ['conformance.echo'],
       async execute(_input, runtime) {
-        await runtime.writeArtifact({
+        const first = await runtime.writeArtifact({
           role: 'result',
           logicalPath: 'result.txt',
           mediaType: 'text/plain',
           bytes: new TextEncoder().encode('x'),
         });
-        return { status: 'completed', artifacts: [], result: null };
+        const second = await runtime.writeArtifact({
+          role: 'log',
+          logicalPath: 'log.txt',
+          mediaType: 'text/plain',
+          bytes: new TextEncoder().encode('y'),
+        });
+        return { status: 'completed', artifacts: [first, second], result: null };
       },
     });
     const host = createJobProviderHost({ providers: [provider], artifactStore });
@@ -139,7 +148,7 @@ describe('job provider author API', () => {
     const outcome = await host.execute({
       lease: {
         jobId: jobIdSchema.parse('job-1'),
-        attemptId: jobAttemptIdSchema.parse('a'.repeat(256)),
+        attemptId: longAttemptId,
         attempt: 1,
         runnerId: jobRunnerIdSchema.parse('runner-1'),
         definition: createDefinition(),
@@ -149,9 +158,16 @@ describe('job provider author API', () => {
       onProgress: async () => undefined,
     });
 
-    expect(outcome).toMatchObject({ status: 'failed', failure: { code: 'PROVIDER_EXECUTION_FAILED' } });
-    expect(outcome.status === 'failed' ? outcome.failure.message : '').toContain('job artifact id');
-    expect(put).not.toHaveBeenCalled();
+    expect(outcome.status).toBe('completed');
+    if (outcome.status !== 'completed') {
+      expect.fail('provider should have completed');
+    }
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(outcome.artifacts.map((artifact) => artifact.artifactId)).toEqual([
+      jobArtifactIdSchema.parse(`attempt-sha256-${attemptHash}:artifact:1`),
+      jobArtifactIdSchema.parse(`attempt-sha256-${attemptHash}:artifact:2`),
+    ]);
+    expect(outcome.artifacts.map((artifact) => artifact.provenance.attemptId)).toEqual([longAttemptId, longAttemptId]);
   });
 
   it('should deduplicate content while returning defensive byte copies', async () => {

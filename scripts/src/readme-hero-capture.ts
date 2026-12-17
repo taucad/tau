@@ -23,13 +23,12 @@
  *
  * Constraints learned the hard way:
  *   - Never reload the renderer or call `page.goto`: the desktop services broker quiesces and the viewer hangs on
- *     "Loading runtime formats…". Themes switch through the app's `BroadcastChannel('tau-theme')`.
+ *     "Loading runtime formats…". Themes switch through the app's client-facts record.
  *   - Never scroll the home page: the community gallery runs live kernel previews and can crash the renderer. The
  *     project opens through its sidebar chat link only.
  *   - The API only allows the packaged `app://tau` origin, so a dev renderer's model-catalog fetch fails and the
  *     composer shows a raw model id. The catalog is fetched here and served to the renderer.
- *   - A fresh launch does not apply the view record's display flags, so Axes and Post-processing are set in the viewer
- *     menu and verified.
+ *   - A fresh launch does not apply the view record's display flags, so Axes is set in the viewer menu and verified.
  *   - The window is focused for coloured traffic lights and ignores real mouse events from launch, so a pointer
  *     neither hovers, orbits the camera nor seeks the clip.
  *   - Saved lane widths and window state survive between runs, so both are reset before the project opens.
@@ -188,14 +187,17 @@ const parseUrlFlag = (flag: string, value: string): URL => {
   }
 };
 
-/** Switch the app theme in place: native chrome plus the app's own theme channel, never a reload. */
+/** Switch the app theme in place: native chrome plus the app's client-facts record, never a reload. */
 const setTheme = async (app: ElectronApplication, page: Page, theme: Theme): Promise<void> => {
   await app.evaluate(({ nativeTheme }, next) => {
     nativeTheme.themeSource = next;
   }, theme);
+  // The theme is a fact in the app's client-facts record; a `storage` event is how another tab's write reaches it.
   await page.evaluate((next) => {
-    localStorage.setItem('tau-theme', next);
-    new BroadcastChannel('tau-theme').postMessage({ theme: next, metadata: { definedBy: 'USER' } });
+    const key = 'tau-client-facts';
+    const record = JSON.parse(localStorage.getItem(key) ?? '{"v":1}') as Record<string, unknown>;
+    localStorage.setItem(key, JSON.stringify({ ...record, theme: next }));
+    globalThis.dispatchEvent(new StorageEvent('storage', { key }));
   }, theme);
   await sleep(page, 3500);
 };
@@ -290,15 +292,10 @@ const stageMotion = async (page: Page): Promise<void> => {
   }
 };
 
-/** Set Axes off and Post-processing (ambient occlusion) on in the viewer menu, then verify both. */
+/** Set Axes off in the viewer menu and verify it. */
 const stageViewer = async (page: Page): Promise<void> => {
   const openMenu = async (): Promise<void> => {
-    if (
-      !(await page
-        .getByText(/Ambient occlusion is/u)
-        .first()
-        .isVisible())
-    ) {
+    if (!(await page.getByRole('menuitem').filter({ hasText: 'Axes' }).first().isVisible())) {
       await page.getByRole('button', { name: 'Viewer settings' }).first().focus();
       await page.keyboard.press('Enter');
       await sleep(page, 900);
@@ -323,8 +320,8 @@ const stageViewer = async (page: Page): Promise<void> => {
       throw new UsageError(`Viewer setting "${label}" did not become ${wanted}.`);
     }
   };
+  // Ambient occlusion is always on, so Axes is the only display flag to set.
   await ensure('Axes', 'unchecked');
-  await ensure('Post-processing', 'checked');
   await page.keyboard.press('Escape');
   await sleep(page, 800);
   const fitView = page.getByRole('button', { name: 'Fit view' }).first();

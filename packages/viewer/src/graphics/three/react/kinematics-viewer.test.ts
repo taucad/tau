@@ -139,9 +139,11 @@ describe('useKinematicsViewer', () => {
     );
     hooks.invalidate.mockClear();
     hooks.frame = undefined;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     cleanup();
     hooks.adapter?.actor.stop();
     kinematics.stop();
@@ -267,10 +269,54 @@ describe('useKinematicsViewer', () => {
       // The first frame only starts the clock.
       renderFrame(1000);
       expect(unit().playback.time).toBe(0);
+      act(() => {
+        vi.advanceTimersByTime(16);
+      });
       expect(hooks.invalidate).toHaveBeenCalled();
 
       renderFrame(1016);
       expect(unit().playback.time).toBeCloseTo(0.016);
+    });
+
+    it('should pace playback frames at about 60 a second and leave the ticked pose to the frame that applies it', () => {
+      renderViewer();
+      send({ type: 'play', unitId });
+      renderFrame(1000);
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+      hooks.invalidate.mockClear();
+
+      // A 120 Hz display runs a frame every 8.3 ms; the tick moves the arm, and that frame draws it.
+      const before = arm.matrix.clone();
+      renderFrame(1008);
+      expect(arm.matrix.equals(before)).toBe(false);
+      expect(hooks.invalidate).not.toHaveBeenCalled();
+
+      // The next frame is requested once, about 16 ms later, however many frames ran meanwhile.
+      renderFrame(1016);
+      act(() => {
+        vi.advanceTimersByTime(11);
+      });
+      expect(hooks.invalidate).not.toHaveBeenCalled();
+      act(() => {
+        vi.advanceTimersByTime(2);
+      });
+      expect(hooks.invalidate).toHaveBeenCalledTimes(1);
+    });
+
+    it('should cancel the pending playback frame when the viewer unmounts', () => {
+      const view = renderViewer();
+      send({ type: 'play', unitId });
+      renderFrame(1000);
+      view.unmount();
+      hooks.invalidate.mockClear();
+
+      act(() => {
+        vi.runAllTimers();
+      });
+
+      expect(hooks.invalidate).not.toHaveBeenCalled();
     });
 
     it('should cap one tick at 100 ms so a stalled frame does not jump the clip', () => {

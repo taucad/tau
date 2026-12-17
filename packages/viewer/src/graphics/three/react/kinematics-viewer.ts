@@ -21,6 +21,16 @@ import { useViewerFeature } from '#environment/viewer-environment.jsx';
 /** Longest wall-clock step one playback tick may take, so a stalled or resumed tab does not jump. */
 const maxTickMilliseconds = 100;
 
+/**
+ * Shortest wall-clock interval between playback frames: about 60 a second. A playback frame is a full redraw (surfaces,
+ * edges, ambient occlusion, antialiasing), so on a 120 Hz display drawing every vsync doubled the GPU work of a clip for
+ * motion the eye hardly tells apart. Milliseconds.
+ */
+const playbackFrameMilliseconds = 1000 / 60;
+
+/** How much earlier than the interval the next frame is requested, so a late timer still meets the next 60 Hz vsync. */
+const playbackFrameSlackMilliseconds = 4;
+
 export type MotionTestState = Pick<KinematicsUnitState, 'coordinates' | 'revision' | 'playback' | 'drag' | 'atLimit'>;
 
 export type MotionTestBridgeApi = Readonly<{
@@ -120,13 +130,31 @@ function useKinematicsTestBridge(unitId: string, scene: Object3D | undefined): v
   }, [get, isTauDebugEnabled, kinematicsRef, scene, unitId]);
 }
 
-/** The playback clock's last frame time, which the scene adapter forgets when playback starts, stops or resumes. */
-type PlaybackClock = { current: number | undefined };
+/**
+ * The playback clock: its last frame time, which the scene adapter forgets when playback starts, stops or resumes;
+ * whether a tick is being applied inside a frame, whose own render draws the pose; and the timer for the next frame.
+ */
+type PlaybackClock = {
+  current: number | undefined;
+  ticking: boolean;
+  nextFrame: ReturnType<typeof setTimeout> | undefined;
+};
 
-/** Advances playback from the render loop, only while playing and while the document is visible. */
+/**
+ * Advances playback from the render loop, only while playing and while the document is visible, and requests the next
+ * frame no sooner than {@link playbackFrameMilliseconds} later.
+ */
 function useKinematicsPlaybackClock(unitId: string, clock: PlaybackClock): void {
   const kinematicsRef = useKinematicsRef();
   const invalidate = useThree((state) => state.invalidate);
+
+  useEffect(
+    () => () => {
+      clearTimeout(clock.nextFrame);
+      clock.nextFrame = undefined;
+    },
+    [clock],
+  );
 
   useFrame(() => {
     const playback = selectUnitPlayback(kinematicsRef, unitId);
@@ -138,10 +166,19 @@ function useKinematicsPlaybackClock(unitId: string, clock: PlaybackClock): void 
     const lastFrameAt = clock.current;
     clock.current = now;
     if (lastFrameAt !== undefined) {
-      kinematicsRef.send({ type: 'tick', unitId, elapsed: Math.min(now - lastFrameAt, maxTickMilliseconds) / 1000 });
+      // This frame's render draws the ticked pose, so the scene adapter requests no frame for it.
+      clock.ticking = true;
+      try {
+        kinematicsRef.send({ type: 'tick', unitId, elapsed: Math.min(now - lastFrameAt, maxTickMilliseconds) / 1000 });
+      } finally {
+        clock.ticking = false;
+      }
     }
-    // Demand rendering: request the next frame only while the clip runs.
-    invalidate();
+    // Demand rendering: request the next frame only while the clip runs, at about 60 frames a second.
+    clock.nextFrame ??= setTimeout(() => {
+      clock.nextFrame = undefined;
+      invalidate();
+    }, playbackFrameMilliseconds - playbackFrameSlackMilliseconds);
   });
 }
 
@@ -178,7 +215,8 @@ export function createKinematicsSceneAdapter(host: KinematicsSceneHost): Kinemat
         wasPlaying = playing;
         changed ||= playing && document.visibilityState !== 'hidden';
       }
-      if (changed) {
+      // A tick's pose is drawn by the frame that applies it; the playback clock paces the next one.
+      if (changed && !clock.ticking) {
         invalidate();
       }
     };
@@ -246,7 +284,7 @@ export function useKinematicsViewer({ unitId, scene, getPickableMeshes }: Kinema
 }> {
   const graphicsActor = useGraphics();
   const invalidate = useThree((state) => state.invalidate);
-  const [clock] = useState<PlaybackClock>(() => ({ current: undefined }));
+  const [clock] = useState<PlaybackClock>(() => ({ current: undefined, ticking: false, nextFrame: undefined }));
 
   const attachScene = useMemo(() => {
     if (!scene) {

@@ -425,13 +425,33 @@ const createDriverSweep = (
   };
 };
 
+/*
+ * The driver sweep of each loaded mechanism, built once. Playback resolves its clip on every tick; a sweep built per
+ * tick was a fresh object each time, so `sampleAnimation` prepared its tracks again (it caches them by clip identity)
+ * and every frame allocated the clip, its keyframes and its tracks.
+ */
+const driverSweeps = new WeakMap<
+  Mechanism,
+  Readonly<{ degreesOfFreedom: readonly DegreeOfFreedom[]; sweep: Animation | undefined }>
+>();
+
+const getDriverSweep = (mechanism: Mechanism, degreesOfFreedom: readonly DegreeOfFreedom[]): Animation | undefined => {
+  const cached = driverSweeps.get(mechanism);
+  if (cached?.degreesOfFreedom === degreesOfFreedom) {
+    return cached.sweep;
+  }
+  const sweep = createDriverSweep(mechanism, degreesOfFreedom);
+  driverSweeps.set(mechanism, { degreesOfFreedom, sweep });
+  return sweep;
+};
+
 const resolveAnimation = (
   mechanism: Mechanism,
   degreesOfFreedom: readonly DegreeOfFreedom[],
   animationId: string | undefined,
 ): Animation | undefined =>
   animationId === undefined
-    ? createDriverSweep(mechanism, degreesOfFreedom)
+    ? getDriverSweep(mechanism, degreesOfFreedom)
     : mechanism.animations?.find((animation) => animation.id === animationId);
 
 /**

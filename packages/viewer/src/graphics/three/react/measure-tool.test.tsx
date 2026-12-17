@@ -231,13 +231,15 @@ describe('MeasureTool', () => {
     vi.unstubAllGlobals();
   });
 
-  it('cancels a pending selection when the model pose changes', () => {
+  it('should leave a pending selection to graphics when the model pose changes, sending it nothing per pose', () => {
     pressCentre();
+    mocks.send.mockClear();
     act(() => {
       mocks.kinematics!.send({ type: 'loadMechanism', unitId: 'file:main.ts', mechanism });
     });
-    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'measurementPoseChanged' }));
-    expect(mocks.send).toHaveBeenCalledWith({ type: 'cancelCurrentMeasurement' });
+    // Graphics' pose observer drops the measurement in progress when the episode begins and when it rests.
+    expect(mocks.send).not.toHaveBeenCalledWith({ type: 'cancelCurrentMeasurement' });
+    expect(mocks.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'poseRevisionObserved' }));
   });
 
   it('should revise active measurement candidates only when camera values change', () => {

@@ -1438,12 +1438,12 @@ export function MeasureTool(): React.JSX.Element {
     renderFrame: () => renderFrame,
     currentStart: () => currentStartRef.current,
     invalidateCandidates,
-    poseChanged: (revision, isActive) => {
-      graphicsActor.send({ type: 'measurementPoseChanged', revision });
+    // Graphics hears when a pose episode begins and rests, and drops the measurement in progress then; each frame of
+    // the episode only refreshes what this tool offers under the pointer.
+    poseChanged: (isActive) => {
       if (!isActive) {
         return;
       }
-      graphicsActor.send({ type: 'cancelCurrentMeasurement' });
       selectedTargetRef.current = undefined;
       invalidateCandidates();
     },

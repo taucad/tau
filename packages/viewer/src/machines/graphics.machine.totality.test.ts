@@ -107,6 +107,7 @@ const samples: Samples = {
     { type: 'cameraViewChanged', verticalSpan: 0 },
   ],
   poseRevisionObserved: [{ type: 'poseRevisionObserved', revision: 1 }],
+  poseRested: [{ type: 'poseRested', revision: 1 }],
   presentationHostAttached: [
     {
       type: 'presentationHostAttached',
@@ -198,7 +199,6 @@ const samples: Samples = {
   setMeasurePreviewDistance: [{ type: 'setMeasurePreviewDistance', distance: 1 }],
   setMeasureLockedTarget: [{ type: 'setMeasureLockedTarget', id: 'missing' }],
   measurementSourceChanged: [{ type: 'measurementSourceChanged', geometryKey: 'g2' }],
-  measurementPoseChanged: [{ type: 'measurementPoseChanged', revision: 1 }],
   measurementCutChanged: [{ type: 'measurementCutChanged' }],
   addMeasurementRecord: [{ type: 'addMeasurementRecord', record }],
   resolveMeasurementRecord: [{ type: 'resolveMeasurementRecord', id: 'missing', patch: {} }],

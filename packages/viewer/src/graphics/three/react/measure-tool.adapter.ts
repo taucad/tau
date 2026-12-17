@@ -127,8 +127,8 @@ export type MeasureToolHost = Readonly<{
   currentStart: () => readonly [number, number, number] | undefined;
   /** The presented camera or pose changed: drop the candidates the tool holds in world space. */
   invalidateCandidates: () => void;
-  /** The pose moved to `revision`; `isActive` is whether Measure is on. */
-  poseChanged: (revision: number, isActive: boolean) => void;
+  /** The pose moved; `isActive` is whether Measure is on. */
+  poseChanged: (isActive: boolean) => void;
   /** The committed cuts changed while Measure is on. */
   cutsChanged: (context: GraphicsContext) => void;
 }>;
@@ -400,7 +400,7 @@ export const createMeasureToolAdapters = ({
         return;
       }
       ({ revision } = snapshot.context);
-      host.current?.poseChanged(revision, isActive);
+      host.current?.poseChanged(isActive);
       report({ type: 'poseChanged', revision });
     });
 

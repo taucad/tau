@@ -1111,3 +1111,14 @@ export const selectKinematicsDragging = (snapshot: Readonly<{ hasTag: (tag: 'dra
  */
 export const selectKinematicsPressHeld = (snapshot: Readonly<{ hasTag: (tag: 'pressHeld') => boolean }>): boolean =>
   snapshot.hasTag('pressHeld');
+
+/**
+ * Whether a drag or a playing clip is still moving a unit's pose. A slider edit, reset, seek or finished clip settles
+ * the pose in the step that changes it.
+ *
+ * @param context - The kinematics actor's context.
+ * @returns `true` while any unit's pose is driven continuously.
+ * @public
+ */
+export const selectKinematicsPoseMoving = ({ unitsById }: KinematicsMachineContext): boolean =>
+  Object.values(unitsById).some((unit) => unit.drag !== undefined || unit.playback.status === 'playing');

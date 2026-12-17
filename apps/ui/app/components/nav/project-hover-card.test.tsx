@@ -90,4 +90,22 @@ describe('ProjectHoverCard', () => {
     });
     expect(screen.queryByText(/^Edited /u)).not.toBeInTheDocument();
   });
+
+  /* The row's context-menu trigger wraps this one, so its handlers must reach the row. */
+  it('passes an outer trigger’s props and handlers through to the row', () => {
+    const onContextMenu = vi.fn();
+    const onPointerDown = vi.fn();
+    render(
+      <ProjectHoverCard project={project} row={row('idle')} isDisabled={false}>
+        <ProjectHoverCardTrigger data-state='closed' onContextMenu={onContextMenu} onPointerDown={onPointerDown}>
+          <div data-testid='row'>Turbofan Engine</div>
+        </ProjectHoverCardTrigger>
+      </ProjectHoverCard>,
+    );
+    const trigger = screen.getByTestId('row');
+    fireEvent.contextMenu(trigger);
+    fireEvent.pointerDown(trigger, { pointerType: 'mouse' });
+    expect(onContextMenu).toHaveBeenCalledOnce();
+    expect(onPointerDown).toHaveBeenCalledOnce();
+  });
 });

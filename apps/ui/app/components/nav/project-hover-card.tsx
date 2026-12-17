@@ -1,4 +1,4 @@
-import { Suspense, createContext, useContext, useState } from 'react';
+import { Suspense, createContext, useCallback, useContext, useState } from 'react';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@taucad/ui/components/hover-card';
 import { Skeleton } from '@taucad/ui/components/skeleton';
@@ -46,6 +46,14 @@ export function ProjectHoverCard({
   const [isOpen, setIsOpen] = useState(false);
   /* A press closes the card until the pointer leaves the row, so a menu the press opens is never under it. */
   const [isPressed, setIsPressed] = useState(false);
+  /* A press (or a right-click) ends the card outright, so it does not come back when the pointer moves on to the
+   * menu it opened; it can open again only on a new hover. */
+  const onPress = useCallback((pressed: boolean): void => {
+    setIsPressed(pressed);
+    if (pressed) {
+      setIsOpen(false);
+    }
+  }, []);
   return (
     <HoverCard
       open={isOpen && !isDisabled && !isPressed}
@@ -53,7 +61,7 @@ export function ProjectHoverCard({
       closeDelay={closeDelayMilliseconds}
       onOpenChange={setIsOpen}
     >
-      <PressContext.Provider value={setIsPressed}>{children}</PressContext.Provider>
+      <PressContext.Provider value={onPress}>{children}</PressContext.Provider>
       <HoverCardContent
         data-slot='project-hover-card'
         side='right'
@@ -74,19 +82,28 @@ const PressContext = createContext<(isPressed: boolean) => void>(() => undefined
 
 /**
  * The element the card is anchored to: the project row. A press closes the card until the pointer leaves the row.
+ * It sits inside the row's context-menu trigger, so it passes on every prop and the ref that trigger gives it.
  *
- * @param properties - The row element, which takes the trigger's props and ref.
+ * @param properties - The row element, which takes both triggers' props and ref, and the context menu's props.
  * @returns The row as the card's trigger.
  */
-export function ProjectHoverCardTrigger({ children }: { readonly children: React.ReactElement }): React.JSX.Element {
+export function ProjectHoverCardTrigger({
+  children,
+  onPointerDown,
+  onPointerLeave,
+  ...properties
+}: React.ComponentProps<typeof HoverCardTrigger> & { readonly children: React.ReactElement }): React.JSX.Element {
   const setIsPressed = useContext(PressContext);
   return (
     <HoverCardTrigger
+      {...properties}
       asChild
-      onPointerDown={() => {
+      onPointerDown={(event) => {
+        onPointerDown?.(event);
         setIsPressed(true);
       }}
-      onPointerLeave={() => {
+      onPointerLeave={(event) => {
+        onPointerLeave?.(event);
         setIsPressed(false);
       }}
     >

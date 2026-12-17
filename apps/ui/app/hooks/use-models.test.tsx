@@ -12,9 +12,6 @@ import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { metaConfig } from '#constants/meta.constants.js';
 import { redeemLoopbackHandOff, resetLoopbackAgentHosts } from '#lib/agent-host-placement.js';
 
-const flags = vi.hoisted(() => ({ modelPinning: true }));
-vi.mock('#flags/use-feature.js', () => ({ useFeature: (name: 'modelPinning') => flags[name] }));
-
 const codex: AcpAgentExecution = {
   kind: 'acp',
   hostId: desktopAgentHostId,
@@ -36,7 +33,6 @@ const storageKeys = [
   cookieName.chatModel,
   cookieName.chatEffort,
   cookieName.chatModelOverrides,
-  cookieName.chatModelPinned,
 ].map((name) => `${metaConfig.cookiePrefix}${name}`);
 
 let queryClient: QueryClient;
@@ -56,7 +52,6 @@ beforeEach(() => {
 
 afterEach(() => {
   resetLoopbackAgentHosts();
-  flags.modelPinning = true;
   for (const key of storageKeys) {
     store.remove(key);
   }
@@ -273,8 +268,7 @@ describe('useModels', () => {
     });
   });
 
-  describe('pinned models and availability', () => {
-    const pinnedKey = `${metaConfig.cookiePrefix}${cookieName.chatModelPinned}`;
+  describe('availability', () => {
     const overridesKey = `${metaConfig.cookiePrefix}${cookieName.chatModelOverrides}`;
     const catalog = [catalogRow('opus', true), catalogRow('sonnet', true), catalogRow('hidden')];
     const loaded = async () => {
@@ -286,72 +280,6 @@ describe('useModels', () => {
       return hook;
     };
     const row = (id: string) => catalog.find((entry) => entry.id === id) as unknown as Model;
-
-    it('should keep pins in pin order and leave a pinned model where it is', async () => {
-      const { result } = await loaded();
-      act(() => {
-        result.current.setPinned(row('sonnet'), true);
-        result.current.setPinned(row('opus'), true);
-        result.current.setPinned(row('sonnet'), true);
-      });
-      expect(result.current.pinnedIds).toEqual(['sonnet', 'opus']);
-      act(() => {
-        result.current.setPinned(row('sonnet'), false);
-      });
-      expect(result.current.pinnedIds).toEqual(['opus']);
-      expect(store.get(pinnedKey)).toEqual(['opus']);
-    });
-
-    it('should keep a pinned model in the picker, even switched off before or reset after', async () => {
-      const { result } = await loaded();
-      act(() => {
-        result.current.setAvailable(row('hidden'), false);
-      });
-      expect(result.current.isAvailable(row('hidden'))).toBe(false);
-      act(() => {
-        result.current.setPinned(row('hidden'), true);
-      });
-      expect(result.current.isAvailable(row('hidden'))).toBe(true);
-      act(() => {
-        result.current.resetAvailability();
-      });
-      expect(result.current.isAvailable(row('hidden'))).toBe(true);
-      act(() => {
-        result.current.setPinned(row('hidden'), false);
-      });
-      expect(result.current.isAvailable(row('hidden'))).toBe(false);
-    });
-
-    it('should ignore unknown pins on read, prune them on write, and read a malformed list as empty', async () => {
-      store.update(pinnedKey, ['retired', 'opus']);
-      const { result } = await loaded();
-      expect(result.current.pinnedIds).toEqual(['opus']);
-      act(() => {
-        result.current.setPinned(row('sonnet'), true);
-      });
-      expect(store.get(pinnedKey)).toEqual(['opus', 'sonnet']);
-
-      act(() => {
-        store.update(pinnedKey, { opus: true });
-      });
-      expect(result.current.pinnedIds).toEqual([]);
-    });
-
-    it('should ignore stored pins while the pinning flag is off', async () => {
-      flags.modelPinning = false;
-      store.update(pinnedKey, ['hidden']);
-      const { result } = await loaded();
-      expect(result.current.isPinningEnabled).toBe(false);
-      expect(result.current.pinnedIds).toEqual([]);
-      expect(result.current.isAvailable(row('hidden'))).toBe(false);
-    });
-
-    it('should keep pins the catalog cannot confirm while it is unavailable', () => {
-      respond({ message: 'Bad Gateway' }, { status: 502 });
-      store.update(pinnedKey, ['retired']);
-      const { result } = renderHook(() => useModels(), { wrapper });
-      expect(result.current.pinnedIds).toEqual(['retired']);
-    });
 
     it('should store a toggle that agrees with the recommendation, prune unknown ids, and reset', async () => {
       store.update(overridesKey, { retired: true });

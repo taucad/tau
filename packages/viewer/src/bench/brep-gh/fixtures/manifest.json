@@ -10,7 +10,8 @@
     "kernel": "Replicad fork replicad-opencascadejs replicad_single.wasm at fork commit 7e6ab83 (native ReplicadFaceTableExtractor)",
     "mesh": "Tau mesh path at tau commit 4bf67541: renderTessellated (tessellation high) then convertReplicadGeometriesToGltf with TAU_cad_topology",
     "oneBuild": "Each table and GLB come from the same kernel build of the example at its default parameters",
-    "script": "Not committed: the fork extractor is not a Tau dependency until the fork prerelease (W22). A copy is in the W20 lane evidence in Tau Brain."
+    "script": "../brep-gh-fixtures-generate.browser.test.ts (pnpm nx run viewer:bench:brep-gh:fixtures with BREP_GH_REPLICAD set to a fork checkout at 7e6ab83 or later until the fork release, W22); it reproduces these files byte for byte. X4's three artifacts are copied from X4, not generated.",
+    "next": "Regenerated in table format version 1 after W24 (the version 1 table core), from the fork's release"
   },
   "omitted": [
     {

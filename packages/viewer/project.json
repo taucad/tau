@@ -165,6 +165,19 @@
         "env": { "TAU_E2E_WEBGPU_PROFILE": "software" }
       }
     },
+    "bench:brep-gh:fixtures": {
+      "executor": "nx:run-commands",
+      "parallelism": false,
+      "cache": false,
+      "metadata": {
+        "description": "Rebuilds the bench's fixtures (one kernel build per ladder rung: the face table and the mesh path's GLB) into out/artifacts/brep-gh-fixtures/. Operator-run only: needs BREP_GH_REPLICAD (a Replicad fork checkout with the native face-table extractor) until the fork release (W22). See src/bench/brep-gh/run-sheet.md."
+      },
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "vitest run --config src/bench/brep-gh/brep-gh-fixtures.vitest.config.ts",
+        "env": { "BREP_GH_GENERATE": "1" }
+      }
+    },
     "bench:brep-gh:page": {
       "executor": "nx:run-commands",
       "cache": false,

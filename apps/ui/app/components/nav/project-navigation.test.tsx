@@ -89,6 +89,22 @@ vi.mock('react-router', () => ({
   useNavigate: () => mockNavigate,
   useNavigation: () => ({ location: pendingLocation, state: pendingLocation ? 'loading' : 'idle' }),
 }));
+vi.mock('#components/nav/project-hover-card.js', () => ({
+  ProjectHoverCard: ({
+    project,
+    isDisabled,
+    children,
+  }: {
+    readonly project: { readonly name: string };
+    readonly isDisabled: boolean;
+    readonly children: React.ReactNode;
+  }) => (
+    <div data-testid={`hover-card-${project.name}`} data-disabled={isDisabled}>
+      {children}
+    </div>
+  ),
+  ProjectHoverCardTrigger: ({ children }: { readonly children: React.ReactElement }) => children,
+}));
 vi.mock('#components/nav/project-chat-list.js', () => ({
   ProjectChatList: ({
     project,
@@ -696,6 +712,15 @@ describe('ProjectNavigation', () => {
   });
 
   /* D17: renaming outlines the row, and the Save button stays hidden. */
+  it('anchors a hover card to every project row, and turns it off while the row is renamed', () => {
+    render(<ProjectNavigation />);
+    const row = screen.getByRole('link', { name: 'One' }).closest<HTMLElement>('[data-slot=project-trigger]');
+    expect(screen.getByTestId('hover-card-One')).toContainElement(row);
+    expect(screen.getByTestId('hover-card-Two')).toHaveAttribute('data-disabled', 'false');
+    fireEvent.doubleClick(row!);
+    expect(screen.getByTestId('hover-card-One')).toHaveAttribute('data-disabled', 'true');
+  });
+
   it('outlines the whole row while it is renamed', () => {
     render(<ProjectNavigation />);
     fireEvent.click(screen.getAllByRole('button', { name: 'Rename' })[0]!);

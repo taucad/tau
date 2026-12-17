@@ -75,6 +75,7 @@ import type {
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
 import {
   cleanLargeObjects,
+  readGithubRepositoryId,
   revisionBranchNameSchema,
   guardCloudHold,
   hasCloudHold,
@@ -1884,6 +1885,9 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
         /* Routed by the root to its `remote` child, so the page still speaks
          * only to the root (A38). */
         case 'connectRemote': {
+          /* A value that is not a GitHub repository id is left out: the remote refuses a GitHub connect without
+           * one, as it did when it read the text itself. */
+          const repositoryId = readGithubRepositoryId(command.repositoryId);
           actor.send({
             type: 'remote',
             event: {
@@ -1891,7 +1895,7 @@ export const createWorkerProjectRevisions = (given: WorkerProjectRevisionsOption
               kind: command.kind,
               ...(command.url === undefined ? {} : { url: command.url }),
               ...(command.provider === undefined ? {} : { provider: command.provider }),
-              ...(command.repositoryId === undefined ? {} : { repositoryId: command.repositoryId }),
+              ...(repositoryId === undefined ? {} : { repositoryId }),
               ...(command.fetchOnly === true ? { fetchOnly: true } : {}),
             },
           });

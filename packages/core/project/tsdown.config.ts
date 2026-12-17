@@ -14,6 +14,7 @@ const baseConfig: UserConfig = {
     'src/agent-host-id.ts',
     'src/acp-session-id.ts',
     'src/workspace-id.ts',
+    'src/shell-execution-id.ts',
     'src/cloud-path.ts',
     'src/share-artifact.ts',
     'src/share-direct.ts',

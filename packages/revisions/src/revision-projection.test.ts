@@ -5,6 +5,7 @@
  * carries its own rows) — they were the browser worker's, and the Node daemon
  * now gates its status frames on the same comparator.
  */
+import { githubRepositoryIdSchema } from '#github-repository-id.js';
 import { revisionBranchName } from '#revision-authority.js';
 import { describe, expect, it } from 'vitest';
 import { tauPathPolicy } from '@taucad/filesystem/path-registry';
@@ -45,7 +46,7 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
       reason: 'quota',
       fetchOnly: true,
       provider: 'github',
-      repositoryId: 'repo-1',
+      repositoryId: githubRepositoryIdSchema.parse('1001'),
       quota: { remainingBytes: 3, shortfallBytes: 4 },
     } as const,
     publish: {
@@ -141,7 +142,10 @@ describe('the projection comparator (P52, W18 DEF-6)', () => {
     ['remote.reason', (status) => ({ ...status, remote: { ...status.remote, reason: 'rejected' } })],
     ['remote.fetchOnly', (status) => ({ ...status, remote: { ...status.remote, fetchOnly: false } })],
     ['remote.provider', (status) => ({ ...status, remote: { ...status.remote, provider: undefined } })],
-    ['remote.repositoryId', (status) => ({ ...status, remote: { ...status.remote, repositoryId: 'repo-2' } })],
+    [
+      'remote.repositoryId',
+      (status) => ({ ...status, remote: { ...status.remote, repositoryId: githubRepositoryIdSchema.parse('1002') } }),
+    ],
     ['publish.phase', (status) => ({ ...status, publish: { ...status.publish, phase: 'error' } })],
     [
       'publish.tags.name',

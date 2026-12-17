@@ -1,6 +1,8 @@
 import type { JobArtifactStore } from '#job-artifact-store.js';
 import { createJobComputeReuseService } from '#job-compute-reuse.js';
+import { sha256Hex } from '#job-definition-digest.js';
 import { jobArtifactIdSchema } from '#job-ids.js';
+import type { JobArtifactId, JobAttemptId } from '#job-ids.js';
 import type {
   JobArtifactManifest,
   JobAttemptLease,
@@ -11,6 +13,26 @@ import type {
 } from '#job.types.js';
 
 import type { ComputeReuseService } from '@taucad/cache-core';
+
+/** The longest artifact id {@link artifactIdFor} names: a {@link JobArtifactId} holds 256 characters. */
+const artifactIdMaxLength = 256;
+
+/**
+ * Names an attempt's `ordinal`th artifact `<attempt id>:artifact:<n>`. An attempt id too long for that to fit is
+ * replaced by its SHA-256 (`attempt-sha256-<64 hex>:artifact:<n>`), so the id stays unique per attempt and bounded
+ * whatever the orchestrator chose; the artifact's provenance still carries the attempt id whole.
+ *
+ * @param attemptId - The leased attempt.
+ * @param ordinal - The artifact's 1-based position in the attempt.
+ * @returns The artifact's id.
+ */
+const artifactIdFor = async (attemptId: JobAttemptId, ordinal: number): Promise<JobArtifactId> => {
+  const suffix = `:artifact:${String(ordinal)}`;
+  const direct = `${attemptId}${suffix}`;
+  return jobArtifactIdSchema.parse(
+    direct.length <= artifactIdMaxLength ? direct : `attempt-sha256-${await sha256Hex(attemptId)}${suffix}`,
+  );
+};
 
 /** Serializable metadata exposed by a job provider. @public */
 export type JobProvider = {
@@ -241,12 +263,7 @@ export const createJobProviderHost = (options: {
             throw new TypeError(`Job artifact logicalPath is not a safe relative path: ${artifactInput.logicalPath}`);
           }
           artifactOrdinal += 1;
-          const artifactId = jobArtifactIdSchema.safeParse(
-            `${input.lease.attemptId}:artifact:${String(artifactOrdinal)}`,
-          );
-          if (!artifactId.success) {
-            throw new TypeError(`Job artifact id is not valid: ${artifactId.error.issues[0]?.message ?? ''}`);
-          }
+          const artifactId = await artifactIdFor(input.lease.attemptId, artifactOrdinal);
           const stored = await options.artifactStore.put({
             bytes: artifactInput.bytes,
             mediaType: artifactInput.mediaType,
@@ -259,7 +276,7 @@ export const createJobProviderHost = (options: {
           });
           return {
             ...stored,
-            artifactId: artifactId.data,
+            artifactId,
             role: artifactInput.role,
             logicalPath: artifactInput.logicalPath,
             mediaType: artifactInput.mediaType,

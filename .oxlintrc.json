@@ -1236,8 +1236,6 @@
     },
     // Debt: branded-ids ID1
     { "files": ["apps/libs/api-object-storage/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids ID9
-    { "files": ["apps/libs/api-observability/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids ID1
     {
       "files": ["apps/libs/api-projects/**"],

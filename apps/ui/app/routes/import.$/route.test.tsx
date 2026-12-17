@@ -1,4 +1,5 @@
 import { createProjectFixture } from '@taucad/ui-core/lib/project.fixture';
+import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,8 @@ import ImportRoute from '#routes/import.$/route.js';
 import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding';
 import type * as LinkedImportModule from '#lib/github-linked-import.js';
 import type * as ReactRouterModule from 'react-router';
+
+const githubConnection1 = githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001');
 
 type GitHubApiClient = ReturnType<typeof getGitHubClient>;
 
@@ -163,7 +166,12 @@ const manifest = serializeProjectManifest(
   ),
 );
 const selection = {
-  connection: { id: 'connection-1', subject: 7, login: 'octo', generation: 1 },
+  connection: {
+    id: githubConnectionIdSchema.parse('00000000-0000-4000-8000-00000000000c'),
+    subject: 7,
+    login: 'octo',
+    generation: 1,
+  },
   installation: {
     id: 10,
     owner: { id: 10, login: 'octo', avatarUrl: null, type: 'User' },
@@ -238,7 +246,7 @@ describe('ImportRoute GitHub card', () => {
   it('should offer to open a repository that is already a project instead of importing it again', async () => {
     slugs.byId.set(existingProjectId, { workspaceSlug: 'home', projectSlug: 'part' });
     githubProjectBinding.set(existingProjectId, {
-      connectionId: '00000000-0000-4000-8000-000000000001',
+      connectionId: githubConnection1,
       repositoryId: selection.repository.id,
       repositoryUrl: selection.repository.cloneUrl,
       generation: 1,
@@ -258,11 +266,14 @@ describe('ImportRoute GitHub card', () => {
     const copyKey = 'wc_linkedcopy00000000000';
     picked.selection = {
       ...selection,
-      connection: { ...selection.connection, id: '00000000-0000-4000-8000-000000000001' },
+      connection: {
+        ...selection.connection,
+        id: githubConnection1,
+      },
     };
     /* A row whose key is minted: its binding is that working copy's, never its project id's. */
     githubProjectBinding.set(copyKey, {
-      connectionId: '00000000-0000-4000-8000-000000000001',
+      connectionId: githubConnection1,
       repositoryId: selection.repository.id,
       repositoryUrl: selection.repository.cloneUrl,
       generation: 1,
@@ -696,7 +707,10 @@ describe('ImportRoute GitHub card', () => {
     picked.selection = {
       ...selection,
       manifest: legacyBytes,
-      connection: { ...selection.connection, id: '00000000-0000-4000-8000-000000000001' },
+      connection: {
+        ...selection.connection,
+        id: githubConnection1,
+      },
     };
     linkedImport.prepare.mockResolvedValueOnce({ request: linkedRequest, generation: 1 });
     projects.create.mockImplementationOnce(async ({ id }: { id: string }) => ({
@@ -722,7 +736,10 @@ describe('ImportRoute GitHub card', () => {
     /* The project binding stores the connection, whose id is a UUID. */
     picked.selection = {
       ...selection,
-      connection: { ...selection.connection, id: '00000000-0000-4000-8000-000000000001' },
+      connection: {
+        ...selection.connection,
+        id: githubConnection1,
+      },
     };
     linkedImport.prepare.mockResolvedValueOnce({ request: linkedRequest, generation: 1 });
     projects.create.mockImplementationOnce(async ({ id }: { id: string }) => {
@@ -749,7 +766,10 @@ describe('ImportRoute GitHub card', () => {
     const user = userEvent.setup();
     picked.selection = {
       ...selection,
-      connection: { ...selection.connection, id: '00000000-0000-4000-8000-000000000001' },
+      connection: {
+        ...selection.connection,
+        id: githubConnection1,
+      },
     };
     linkedImport.prepare.mockResolvedValueOnce({ request: linkedRequest, generation: 1 });
     projects.create.mockImplementationOnce(async ({ id }: { id: string }) => ({
@@ -882,7 +902,10 @@ describe('ImportRoute GitHub card', () => {
     picked.selection = {
       ...selection,
       manifest: authored,
-      connection: { ...selection.connection, id: '00000000-0000-4000-8000-000000000001' },
+      connection: {
+        ...selection.connection,
+        id: githubConnection1,
+      },
     };
     linkedImport.prepare.mockResolvedValueOnce({ request: linkedRequest, generation: 1 });
     projects.create.mockImplementationOnce(async ({ id }: { id: string }) => ({
@@ -911,7 +934,10 @@ describe('ImportRoute GitHub card', () => {
     picked.selection = {
       ...selection,
       manifest: respelled(),
-      connection: { ...selection.connection, id: '00000000-0000-4000-8000-000000000001' },
+      connection: {
+        ...selection.connection,
+        id: githubConnection1,
+      },
     };
     linkedImport.prepare.mockResolvedValueOnce({ request: linkedRequest, generation: 1 });
     projects.create.mockImplementationOnce(async ({ id }: { id: string }) => ({

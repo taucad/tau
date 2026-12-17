@@ -90,5 +90,10 @@
       "dist/libs/ids/src/id-mint.mjs"
     ],
     "limit": "1.1 kB"
+  },
+  {
+    "name": "shell-execution-id closure (file-only; dependencies excluded): the shell execution id kind, its legacy lease name and the bundled @taucad/ids files it loads. 661 B brotli on Linux, 2026-12-16, from a clean build (ID9)",
+    "path": ["dist/shell-execution-id.mjs", "dist/libs/ids/src/id-schema.mjs", "dist/libs/ids/src/id-formats.mjs"],
+    "limit": "0.7 kB"
   }
 ]

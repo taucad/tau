@@ -1,8 +1,9 @@
 import { Topic } from '@taucad/events';
 import { z } from 'zod';
+import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
 
 const schema = z.object({
-  connectionId: z.uuid(),
+  connectionId: githubConnectionIdSchema,
   repositoryId: z.number().int().positive(),
   repositoryUrl: z.url(),
   generation: z.number().int().positive(),

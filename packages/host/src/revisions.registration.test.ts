@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { projectToManifest, serializeProjectManifest } from '@taucad/project-core';
-import { RevisionPortError, createIsomorphicGitRevisionPort } from '@taucad/revisions';
+import { RevisionPortError, createIsomorphicGitRevisionPort, githubRepositoryIdSchema } from '@taucad/revisions';
 import type { Remote, RevisionPort } from '@taucad/revisions';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 
@@ -29,7 +29,7 @@ const github: Remote = {
   url: 'https://github.com/octo/design.git',
   kind: 'git',
   provider: 'github',
-  repositoryId: '3',
+  repositoryId: githubRepositoryIdSchema.parse('3'),
 };
 const roots: string[] = [];
 const releases: Array<() => Promise<void>> = [];

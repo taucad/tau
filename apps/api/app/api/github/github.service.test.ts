@@ -7,9 +7,12 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 import type { Environment } from '@taucad/api-core';
 import type { DatabaseService } from '@taucad/api-database';
 import type { RedisService } from '@taucad/api-redis';
+import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
 import { GithubService } from '#api/github/github.service.js';
 import { testAuthSessionId } from '@taucad/api-auth/testing';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+
+const connectionOne = githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001');
 
 const configuration: Partial<Environment> = {
   GITHUB_REPOSITORY_APP_CLIENT_ID: 'client-id',
@@ -572,7 +575,7 @@ describe('GithubService refresh token retention', () => {
     vi.stubGlobal('fetch', vi.fn(answer));
     const context = harness();
     context.connect(new Date(Date.now() - 1000));
-    const outcome = context.github.token('tau-user', '00000000-0000-4000-8000-000000000001');
+    const outcome = context.github.token('tau-user', connectionOne);
     return { ...context, outcome };
   };
   const cleared = (updates: readonly Row[]): boolean => updates.some((patch) => patch['refreshToken'] === null);
@@ -650,7 +653,7 @@ describe('GithubService connection removal', () => {
     const { github, rows, connect } = harness();
     connect(new Date(Date.now() + 3_600_000));
 
-    await github.remove('tau-user', '00000000-0000-4000-8000-000000000001');
+    await github.remove('tau-user', connectionOne);
 
     expect(requests).toHaveLength(1);
     expect(requests[0]?.url).toBe('https://api.github.com/applications/client-id/grant');
@@ -675,7 +678,7 @@ describe('GithubService connection removal', () => {
     const { github, rows, connect } = harness();
     connect(new Date(Date.now() + 3_600_000));
 
-    await expect(github.remove('tau-user', '00000000-0000-4000-8000-000000000001')).resolves.toBeUndefined();
+    await expect(github.remove('tau-user', connectionOne)).resolves.toBeUndefined();
     expect(rows).toHaveLength(0);
   });
 });
@@ -701,19 +704,19 @@ describe('GithubService connection ownership', () => {
       },
     });
 
-    await expect(github.token('other-user', '00000000-0000-4000-8000-000000000001')).rejects.toMatchObject({
+    await expect(github.token('other-user', connectionOne)).rejects.toMatchObject({
       status: 401,
       response: { code: 'GITHUB_CONNECTION_NOT_FOUND' },
     });
     expect(fetch).not.toHaveBeenCalled();
-    await expect(github.token('tau-user', '00000000-0000-4000-8000-000000000001')).resolves.toMatchObject({
+    await expect(github.token('tau-user', connectionOne)).resolves.toMatchObject({
       accessToken: 'stored-access',
     });
   });
 });
 
 describe('GithubService lookup by stable id', () => {
-  const connectionId = '00000000-0000-4000-8000-000000000001';
+  const connectionId = connectionOne;
   const head = 'c'.repeat(40);
   const lookups = (body: unknown, init?: ResponseInit): string[] => {
     const urls: string[] = [];
@@ -894,7 +897,7 @@ describe('GithubService rate limits', () => {
     const { github, connect } = harness();
     connect(new Date(Date.now() + 3_600_000));
 
-    const rejection = github.repository('tau-user', '00000000-0000-4000-8000-000000000001', 7);
+    const rejection = github.repository('tau-user', connectionOne, 7);
     await expect(rejection).rejects.toMatchObject({ status: 429, response: { code: 'GITHUB_RATE_LIMITED' } });
     await expect(rejection).rejects.toSatisfy(
       (error: { response: { retryAfterSeconds?: number } }) => error.response.retryAfterSeconds === seconds,
@@ -909,7 +912,7 @@ describe('GithubService rate limits', () => {
     const { github, connect } = harness();
     connect(new Date(Date.now() + 3_600_000));
 
-    await expect(github.repository('tau-user', '00000000-0000-4000-8000-000000000001', 7)).rejects.toMatchObject({
+    await expect(github.repository('tau-user', connectionOne, 7)).rejects.toMatchObject({
       status: 403,
       response: { code: 'GITHUB_ACCESS_REFUSED' },
     });

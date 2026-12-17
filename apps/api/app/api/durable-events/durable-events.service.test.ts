@@ -9,7 +9,7 @@ import type { ProjectAccessService } from '@taucad/api-projects/collaboration/pr
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
-import { durableEventIdSchema, durableStreamIdSchema } from '@taucad/jobs';
+import { durableEventIdSchema, durableStreamIdSchema, storedDurableStreamIdSchema } from '@taucad/jobs';
 
 const testEventId = (seed: string) => durableEventIdSchema.parse(examplePrefixedId(idPrefix.event, seed));
 
@@ -213,6 +213,66 @@ describe('DurableEventsService', () => {
       nextSequence: 3,
     });
     expect(outcome.found && 'truncatedBeforeSequence' in outcome).toBe(false);
+  });
+
+  it('replays a job stream an earlier build stored under an id that is no durable stream id', async () => {
+    const { databaseService, service } = createService();
+    const legacyStreamId = storedDurableStreamIdSchema.parse('stream/legacy 1');
+    const streamRow = {
+      id: legacyStreamId,
+      ownerId: 'owner-1',
+      kind: 'job',
+      subjectId: 'job-1',
+      nextSequence: 1,
+      snapshotSequence: 1,
+      snapshot: { state: 'running' },
+      createdAt: new Date('2026-08-28T00:00:00.000Z'),
+      updatedAt: new Date('2026-08-28T00:00:00.000Z'),
+    };
+    const transaction = {
+      select: vi
+        .fn()
+        .mockReturnValueOnce({
+          from: () => ({ where: () => ({ for: () => ({ limit: async () => [streamRow] }) }) }),
+        })
+        .mockReturnValueOnce({
+          from: () => ({
+            where: () => ({
+              orderBy: () => ({
+                limit: async () => [
+                  {
+                    streamId: legacyStreamId,
+                    sequence: 1,
+                    eventId: testEventId('1'),
+                    attempt: null,
+                    type: 'job.progress',
+                    occurredAt: new Date('2026-08-28T00:00:00.000Z'),
+                    payload: {},
+                  },
+                ],
+              }),
+            }),
+          }),
+        }),
+      delete: vi.fn(() => ({ where: vi.fn(async () => undefined) })),
+    };
+    databaseService.database.transaction.mockImplementation(async (operation) =>
+      operation(transaction as unknown as DatabaseTransaction),
+    );
+
+    await expect(
+      service.waitForCallerEvents({
+        streamId: legacyStreamId,
+        userId: 'owner-1',
+        afterSequence: 0,
+        longPollDuration: 0,
+      }),
+    ).resolves.toEqual({
+      found: true,
+      snapshot: { streamId: legacyStreamId, kind: 'job', subjectId: 'job-1', sequence: 1, data: { state: 'running' } },
+      events: [expect.objectContaining({ streamId: legacyStreamId, sequence: 1, eventId: testEventId('1') })],
+      nextSequence: 1,
+    });
   });
 
   it('does not request a PostgreSQL row lock from a forward read-only transaction', async () => {

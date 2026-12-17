@@ -6,7 +6,10 @@ import type { Environment } from '@taucad/api-core';
 import type { DatabaseService } from '@taucad/api-database';
 import type { RedisService } from '@taucad/api-redis';
 import type { githubConnection, githubRepositoryWrite } from '@taucad/api-database/schema';
+import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
 import { GithubService } from '#api/github/github.service.js';
+
+const connection = githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000002');
 
 const repository = {
   id: 9,
@@ -44,7 +47,7 @@ const fixture = () => {
   };
   config.get.mockImplementation((key: keyof Environment) => environment[key]);
   const row = mock<typeof githubConnection.$inferSelect>({
-    id: 'connection',
+    id: connection,
     userId: 'user',
     githubSubject: 42,
     authorizationVersion: 1,
@@ -99,7 +102,7 @@ const fixture = () => {
   const allow = () =>
     database.database.query.githubRepositoryWrite.findFirst.mockResolvedValue(
       mock<typeof githubRepositoryWrite.$inferSelect>({
-        connectionId: 'connection',
+        connectionId: connection,
         repositoryId: 9,
         ownerId: 7,
         installationId: 12,
@@ -113,12 +116,12 @@ afterEach(() => vi.unstubAllGlobals());
 describe('GitHub repository capabilities', () => {
   it('should issue exactly one repository read credential while writes default off', async () => {
     const { service, scopedRequests } = fixture();
-    expect(await service.repositoryAccess('user', 'connection', 9)).toMatchObject({
+    expect(await service.repositoryAccess('user', connection, 9)).toMatchObject({
       canRead: true,
       canWrite: true,
       writeEnabled: false,
     });
-    const result = await service.repositoryToken('user', 'connection', { repositoryId: 9, operation: 'read' });
+    const result = await service.repositoryToken('user', connection, { repositoryId: 9, operation: 'read' });
     expect(result.accessToken).toBe('read-token');
     expect(scopedRequests).toEqual([
       {
@@ -133,20 +136,20 @@ describe('GitHub repository capabilities', () => {
     const { service, provider } = fixture();
     Object.assign(provider.scoped.installation, { id: 12 });
     await expect(
-      service.repositoryToken('user', 'connection', { repositoryId: 9, operation: 'read' }),
+      service.repositoryToken('user', connection, { repositoryId: 9, operation: 'read' }),
     ).resolves.toMatchObject({ accessToken: 'read-token' });
   });
   it('should reject a different installation ID when the provider includes it', async () => {
     const { service, provider } = fixture();
     Object.assign(provider.scoped.installation, { id: 99 });
     await expect(
-      service.repositoryToken('user', 'connection', { repositoryId: 9, operation: 'read' }),
+      service.repositoryToken('user', connection, { repositoryId: 9, operation: 'read' }),
     ).rejects.toMatchObject({ response: { code: 'GITHUB_SCOPED_TOKEN_INVALID' } });
   });
   it('should refuse write credential requests before calling the scope endpoint', async () => {
     const { service, scopedRequests } = fixture();
     await expect(
-      service.repositoryToken('user', 'connection', { repositoryId: 9, operation: 'write' }),
+      service.repositoryToken('user', connection, { repositoryId: 9, operation: 'write' }),
     ).rejects.toMatchObject({ response: { code: 'GITHUB_REPOSITORY_WRITE_DISABLED' } });
     expect(scopedRequests).toEqual([]);
   });
@@ -155,7 +158,7 @@ describe('GitHub repository capabilities', () => {
     allow();
     provider.scoped.installation.permissions.contents = 'write';
     provider.scoped.token = 'write-token';
-    const lease = await service.repositoryToken('user', 'connection', { repositoryId: 9, operation: 'write' });
+    const lease = await service.repositoryToken('user', connection, { repositoryId: 9, operation: 'write' });
     expect(lease.accessToken).toBe('write-token');
     expect(scopedRequests).toEqual([
       {
@@ -193,7 +196,7 @@ describe('GitHub repository capabilities', () => {
         row.authorizationVersion = 2;
       }
       await expect(
-        service.repositoryToken('user', 'connection', { repositoryId: 9, operation: 'write' }),
+        service.repositoryToken('user', connection, { repositoryId: 9, operation: 'write' }),
       ).rejects.toThrow();
       expect(scopedRequests).toEqual([]);
     },
@@ -221,7 +224,7 @@ describe('GitHub repository capabilities', () => {
         provider.scoped.expires_at = new Date(0).toISOString();
       }
       await expect(
-        service.repositoryToken('user', 'connection', { repositoryId: 9, operation: 'read' }),
+        service.repositoryToken('user', connection, { repositoryId: 9, operation: 'read' }),
       ).rejects.toMatchObject({ response: { code: 'GITHUB_SCOPED_TOKEN_INVALID' } });
     },
   );
@@ -232,7 +235,7 @@ describe('GitHub repository capabilities', () => {
     database.database.query.githubRepositoryWrite.findFirst
       .mockResolvedValueOnce(
         mock<typeof githubRepositoryWrite.$inferSelect>({
-          connectionId: 'connection',
+          connectionId: connection,
           repositoryId: 9,
           ownerId: 7,
           installationId: 12,
@@ -241,7 +244,7 @@ describe('GitHub repository capabilities', () => {
       )
       .mockResolvedValue(undefined);
     await expect(
-      service.repositoryToken('user', 'connection', { repositoryId: 9, operation: 'write' }),
+      service.repositoryToken('user', connection, { repositoryId: 9, operation: 'write' }),
     ).rejects.toMatchObject({ response: { code: 'GITHUB_REPOSITORY_WRITE_DISABLED' } });
     expect(scopedRequests).toHaveLength(1);
   });
@@ -249,9 +252,9 @@ describe('GitHub repository capabilities', () => {
     const { service, database, fetch } = fixture();
     const deletion = mockDeep<ReturnType<DatabaseService['database']['delete']>>();
     database.database.delete.mockReturnValue(deletion);
-    await expect(
-      service.setRepositoryWrite('user', 'connection', { repositoryId: 9, enabled: false }),
-    ).resolves.toEqual({ writeEnabled: false });
+    await expect(service.setRepositoryWrite('user', connection, { repositoryId: 9, enabled: false })).resolves.toEqual({
+      writeEnabled: false,
+    });
     expect(deletion.where).toHaveBeenCalledOnce();
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -261,11 +264,11 @@ describe('GitHub repository capabilities', () => {
     database.database.insert.mockReturnValue(insertion);
     const values = mockDeep<ReturnType<typeof insertion.values>>();
     insertion.values.mockReturnValue(values);
-    await expect(service.setRepositoryWrite('user', 'connection', { repositoryId: 9, enabled: true })).resolves.toEqual(
-      { writeEnabled: true },
-    );
+    await expect(service.setRepositoryWrite('user', connection, { repositoryId: 9, enabled: true })).resolves.toEqual({
+      writeEnabled: true,
+    });
     expect(insertion.values).toHaveBeenCalledWith({
-      connectionId: 'connection',
+      connectionId: connection,
       repositoryId: 9,
       ownerId: 7,
       installationId: 12,
@@ -283,10 +286,10 @@ describe('GitHub repository capabilities', () => {
       return mockDeep<ReturnType<typeof deletion.where>>();
     });
     provider.repositories = [];
-    expect(await service.repositoryAccess('user', 'connection', 9)).toMatchObject({ writeEnabled: false });
+    expect(await service.repositoryAccess('user', connection, 9)).toMatchObject({ writeEnabled: false });
     expect(deletion.where).toHaveBeenCalledOnce();
     provider.repositories = [repository];
-    expect(await service.repositoryAccess('user', 'connection', 9)).toMatchObject({
+    expect(await service.repositoryAccess('user', connection, 9)).toMatchObject({
       canWrite: true,
       writeEnabled: false,
     });

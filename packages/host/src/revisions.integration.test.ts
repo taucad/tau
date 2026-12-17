@@ -2377,6 +2377,47 @@ describe.runIf(gitToolchainOnPath)('a Tau-managed remote credential over the hos
   }, 60_000);
 });
 
+/* ID9d: the host parses a connect's repository id itself. A value that is not a GitHub repository id is left out of
+ * the remote's event, so the remote refuses the GitHub connect exactly as it did when it read the text. */
+describe('a GitHub connect over the host channel', () => {
+  it('leaves out a repository id that is not decimal, so the remote refuses the connect', async () => {
+    const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-github-repository-id-'));
+    roots.push(workspaceRoot);
+    const port = createIsomorphicGitRevisionPort({ filesystem: new NodeFsProvider(workspaceRoot) });
+    const asked: Array<Parameters<RevisionPort['setRemote']>[0]> = [];
+    const revisions = createProjectRevisions({
+      via: 'desktop',
+      workspaceRoot,
+      projectId: projectIdSchema.parse('proj_AAAAAAAAAAAAAAAAAAAAA'),
+      port: {
+        ...port,
+        setRemote: async (input) => {
+          asked.push(input);
+          await port.setRemote(input);
+        },
+      },
+    });
+    try {
+      await revisions.channel.request({ command: 'open' });
+      await revisions.channel.request({
+        command: 'connectRemote',
+        kind: 'git',
+        url: 'https://git.example.invalid/owner/repository.git',
+        provider: 'github',
+        repositoryId: 'ghe-abc',
+      });
+
+      await expect
+        .poll(() => revisions.status().remote, { timeout: 20_000 })
+        .toMatchObject({ error: 'A GitHub remote requires a decimal repository id.' });
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).not.toHaveProperty('repositoryId');
+    } finally {
+      await revisions.release();
+    }
+  }, 60_000);
+});
+
 describe('explicit GitHub credential custody over the host channel', () => {
   it('rejects absent or expired credentials and releases a valid credential after a refused push', async () => {
     const workspaceRoot = await mkdtemp(join(tmpdir(), 'tau-host-explicit-credential-'));

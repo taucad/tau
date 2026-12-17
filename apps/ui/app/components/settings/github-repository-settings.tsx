@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import type { GithubConnectionId } from '@taucad/types/github-connection-id';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ExternalLink, Plus, RefreshCw } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
@@ -85,7 +86,7 @@ const RepositoryRow = memo(function RepositoryRow({
   installation,
   repository,
 }: {
-  readonly connectionId: string;
+  readonly connectionId: GithubConnectionId;
   readonly installation: GithubInstallation;
   readonly repository: GithubRepository;
 }): React.JSX.Element {
@@ -117,7 +118,7 @@ const RepositoryList = memo(function RepositoryList({
   connectionId,
   installation,
 }: {
-  readonly connectionId: string;
+  readonly connectionId: GithubConnectionId;
   readonly installation: GithubInstallation;
 }): React.JSX.Element {
   const repositories = useInfiniteQuery({

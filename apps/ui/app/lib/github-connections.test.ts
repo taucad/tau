@@ -1,3 +1,4 @@
+import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   GithubRequestError,
@@ -7,6 +8,8 @@ import {
   githubSetupReturn,
   safeReturnPath,
 } from '#lib/github-connections.js';
+
+const connectionOne = githubConnectionIdSchema.parse('00000000-0000-4000-8000-00000000000c');
 
 const token = { accessToken: 'test-access', expiresAt: '2026-09-23T12:00:00.000Z', generation: 1 };
 const repository = {
@@ -43,7 +46,7 @@ describe('githubConnections', () => {
 
   it('should name the repository and operation on token requests and omit content-type on deletes', async () => {
     fetch.mockResolvedValueOnce(Response.json(token));
-    await githubConnections.token('connection-1', { repositoryId: 30, operation: 'read' });
+    await githubConnections.token(connectionOne, { repositoryId: 30, operation: 'read' });
     expect(fetch.mock.lastCall?.[1]).toMatchObject({
       method: 'POST',
       credentials: 'include',
@@ -53,7 +56,7 @@ describe('githubConnections', () => {
 
     /* The API answers both deletes 204 with no body. */
     fetch.mockResolvedValueOnce(new Response(undefined, { status: 204 }));
-    await expect(githubConnections.remove('connection-1')).resolves.toBeUndefined();
+    await expect(githubConnections.remove(connectionOne)).resolves.toBeUndefined();
     expect(fetch.mock.lastCall?.[1]).toMatchObject({ method: 'DELETE' });
     expect(headersOf(fetch).has('content-type')).toBe(false);
 
@@ -76,14 +79,16 @@ describe('githubConnections', () => {
 
   it('should read one repository and one branch by exact name', async () => {
     fetch.mockResolvedValueOnce(Response.json(repository));
-    await expect(githubConnections.repository('connection-1', 30)).resolves.toEqual(repository);
-    expect(String(fetch.mock.lastCall?.[0])).toMatch(/\/v1\/github\/repositories\/30\?connectionId=connection-1$/u);
+    await expect(githubConnections.repository(connectionOne, 30)).resolves.toEqual(repository);
+    expect(String(fetch.mock.lastCall?.[0])).toMatch(
+      /\/v1\/github\/repositories\/30\?connectionId=00000000-0000-4000-8000-00000000000c$/u,
+    );
 
     const branch = { name: 'feature/deep', head: 'a'.repeat(40) };
     fetch.mockResolvedValueOnce(Response.json(branch));
-    await expect(githubConnections.branch('connection-1', 30, 'feature/deep')).resolves.toEqual(branch);
+    await expect(githubConnections.branch(connectionOne, 30, 'feature/deep')).resolves.toEqual(branch);
     expect(String(fetch.mock.lastCall?.[0])).toMatch(
-      /\/v1\/github\/repositories\/30\/branch\?connectionId=connection-1&name=feature%2Fdeep$/u,
+      /\/v1\/github\/repositories\/30\/branch\?connectionId=00000000-0000-4000-8000-00000000000c&name=feature%2Fdeep$/u,
     );
   });
 
@@ -113,7 +118,7 @@ describe('a removed GitHub account (R23)', () => {
   it("should say what reconnecting does where a project's backup credential is minted", async () => {
     fetch.mockResolvedValueOnce(Response.json({ code: 'GITHUB_CONNECTION_NOT_FOUND' }, { status: 401 }));
     const error: unknown = await githubConnections
-      .token('connection-1', { repositoryId: 30, operation: 'read' })
+      .token(connectionOne, { repositoryId: 30, operation: 'read' })
       .catch((error: unknown) => error);
 
     expect(error).toMatchObject({ status: 401, code: 'GITHUB_CONNECTION_NOT_FOUND' });
@@ -123,7 +128,7 @@ describe('a removed GitHub account (R23)', () => {
   it('should send a linked import to the account list, not to the backup', async () => {
     fetch.mockResolvedValueOnce(Response.json({ code: 'GITHUB_CONNECTION_NOT_FOUND' }, { status: 401 }));
     const error: unknown = await githubConnections
-      .token('connection-1', { repositoryId: 30, operation: 'read', purpose: 'import' })
+      .token(connectionOne, { repositoryId: 30, operation: 'read', purpose: 'import' })
       .catch((error: unknown) => error);
 
     expect(error).toMatchObject({ status: 401, code: 'GITHUB_CONNECTION_NOT_FOUND' });
@@ -134,7 +139,7 @@ describe('a removed GitHub account (R23)', () => {
 
   it('should send the repository picker to its own account list', async () => {
     fetch.mockResolvedValueOnce(Response.json({ code: 'GITHUB_CONNECTION_NOT_FOUND' }, { status: 401 }));
-    const error: unknown = await githubConnections.installations('connection-1').catch((error: unknown) => error);
+    const error: unknown = await githubConnections.installations(connectionOne).catch((error: unknown) => error);
 
     expect(githubErrorMessage(error)).toBe(
       'This GitHub account is no longer connected. Refresh and choose another account.',

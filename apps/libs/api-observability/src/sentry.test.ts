@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as Sentry from '@sentry/node';
 import type { ErrorEvent } from '@sentry/node';
+import { httpRequestIdSchema } from '@taucad/api-core/http-request-id';
 import {
   AutomatedRunFailure,
   getSentryRelease,
@@ -81,10 +82,15 @@ describe('scrubSentryEvent', () => {
 });
 
 describe('without SENTRY_DSN', () => {
+  // A shuffled run may reach this block after the client's: start from no events, as that block does.
+  beforeEach(() => {
+    sentEvents.length = 0;
+  });
+
   it('should report nothing from either reporter', async () => {
     expect(Sentry.isInitialized()).toBe(false);
 
-    reportServerError(new Error('boom'), 'req_test');
+    reportServerError(new Error('boom'), httpRequestIdSchema.parse('req_test'));
     reportReadinessFailure({ indicator: 'database' });
 
     expect(await captured()).toStrictEqual([]);
@@ -135,7 +141,7 @@ describe('with a Sentry client', () => {
   });
 
   it('should tag a server error with its request id and not carry it into the next error', async () => {
-    reportServerError(new Error('first'), 'req_first');
+    reportServerError(new Error('first'), httpRequestIdSchema.parse('req_first'));
     reportServerError(new Error('second'));
 
     const [first, second] = await captured();
@@ -145,7 +151,7 @@ describe('with a Sentry client', () => {
 
   it('should file a server error under the browser trace that caused it, and not the next one (SB17)', async () => {
     const traceId = '0af7651916cd43dd8448eb211c80319c';
-    reportServerError(new Error('traced'), 'req_traced', `${traceId}-b7ad6b7169203331-1`);
+    reportServerError(new Error('traced'), httpRequestIdSchema.parse('req_traced'), `${traceId}-b7ad6b7169203331-1`);
     reportServerError(new Error('untraced'));
 
     const [traced, untraced] = await captured();

@@ -18,6 +18,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { projectManifestSchemaUrl, serializeProjectManifest } from '@taucad/project-core';
+import { shellExecutionIdSchema } from '@taucad/project-core/shell-execution-id';
 import { createActor, createMachine } from 'xstate';
 
 import { AbstractFileSystemProvider } from '@taucad/filesystem/backend';
@@ -1034,6 +1035,8 @@ describe('a turn lease', () => {
 });
 
 describe('execution custody in turn records', () => {
+  const heldExecution = shellExecutionIdSchema.parse('00000000-0000-4000-8000-000000000001');
+  const otherExecution = shellExecutionIdSchema.parse('00000000-0000-4000-8000-000000000002');
   const key = {
     runId: exampleRunId('run-1'),
     turnId: exampleTurnId('turn-1'),
@@ -1045,7 +1048,7 @@ describe('execution custody in turn records', () => {
   it('should preserve held records through every effect-level retirement and replacement path', async () => {
     const { actors, filesystem } = await fixture();
     await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live') });
-    expect(await actors.turns.executions.hold({ key, executionId: 'execution' })).toEqual({ status: 'applied' });
+    expect(await actors.turns.executions.hold({ key, executionId: heldExecution })).toEqual({ status: 'applied' });
     const held = await filesystem.readFile(recordPath, 'utf8');
     await expect(
       run(actors.turn.retireLease, { key, checkoutId: exampleCheckoutId('live'), outcome: 'finalized' }),
@@ -1063,13 +1066,47 @@ describe('execution custody in turn records', () => {
       run(actors.turn.writeLease, { key: { ...key, attempt: 2 }, checkoutId: exampleCheckoutId('live') }),
     ).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
     expect(await filesystem.readFile(recordPath, 'utf8')).toBe(held);
-    expect(await actors.turns.executions.release({ key, executionId: 'execution' })).toEqual({ status: 'applied' });
+    expect(await actors.turns.executions.release({ key, executionId: heldExecution })).toEqual({ status: 'applied' });
     await run(actors.turn.writeLease, { key: { ...key, attempt: 2 }, checkoutId: exampleCheckoutId('live') });
-    expect(await actors.turns.executions.release({ key, executionId: 'execution' })).toMatchObject({
+    expect(await actors.turns.executions.release({ key, executionId: heldExecution })).toMatchObject({
       status: 'refused',
       code: 'TURN_UNKNOWN',
     });
     expect(JSON.parse(await filesystem.readFile(recordPath, 'utf8'))).toMatchObject({ attempt: 2 });
+  });
+
+  it('should keep reading an execution an earlier lease held under a name that is not a UUID, and release it by it', async () => {
+    const { actors, filesystem } = await fixture();
+    await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live') });
+    const stored = JSON.parse(await filesystem.readFile(recordPath, 'utf8')) as Record<string, unknown>;
+    await filesystem.writeFile(recordPath, JSON.stringify({ ...stored, executionIds: ['execution', heldExecution] }));
+
+    const [lease] = await actors.turns.leases();
+    expect(lease?.executionIds).toEqual(['execution', heldExecution]);
+    await expect(
+      run(actors.turn.retireLease, { key, checkoutId: exampleCheckoutId('live'), outcome: 'finalized' }),
+    ).rejects.toMatchObject({ code: 'CHECKOUT_CONFLICT' });
+    const [legacy, current] = lease?.executionIds ?? [];
+    expect(await actors.turns.executions.release({ key, executionId: legacy! })).toEqual({ status: 'applied' });
+    expect(await actors.turns.executions.release({ key, executionId: current! })).toEqual({ status: 'applied' });
+    expect(JSON.parse(await filesystem.readFile(recordPath, 'utf8'))).toMatchObject({ executionIds: [] });
+  });
+
+  /* A caller past the type could hand over text the lease reader refuses; the writer refuses it, so reads agree. */
+  it.each([
+    ['an empty name', ''],
+    ['a name over 8192 characters', 'e'.repeat(8193)],
+  ])('should refuse to hold %s and leave the record readable', async (_case, executionId) => {
+    const { actors, filesystem } = await fixture();
+    await run(actors.turn.writeLease, { key, checkoutId: exampleCheckoutId('live') });
+    const before = await filesystem.readFile(recordPath, 'utf8');
+    const unread = { key, executionId } as unknown as Parameters<RevisionActors['turns']['executions']['hold']>[0];
+
+    expect(await actors.turns.executions.hold(unread)).toMatchObject({ status: 'refused', code: 'TURN_UNKNOWN' });
+    expect(await actors.turns.executions.release(unread)).toMatchObject({ status: 'refused', code: 'TURN_UNKNOWN' });
+    expect(await filesystem.readFile(recordPath, 'utf8')).toBe(before);
+    const [lease] = await actors.turns.leases();
+    expect(lease?.executionIds ?? []).toEqual([]);
   });
 
   it.each([42, ['execution', 'execution'], [''], [1], null])(
@@ -1081,7 +1118,7 @@ describe('execution custody in turn records', () => {
       await filesystem.writeFile(recordPath, malformed);
       await expect(actors.turns.leases()).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
       await expect(actors.turns.retire(key)).rejects.toMatchObject({ code: 'INVALID_REPOSITORY' });
-      expect(await actors.turns.executions.hold({ key, executionId: 'other' })).toMatchObject({
+      expect(await actors.turns.executions.hold({ key, executionId: otherExecution })).toMatchObject({
         status: 'refused',
         code: 'REVISIONS_UNAVAILABLE',
       });
@@ -1291,7 +1328,8 @@ describe('execution custody in turn records', () => {
         headRevisionId: 'legacy-head',
       },
     ]);
-    expect(await actors.turns.executions.hold({ key, executionId: 'new' })).toMatchObject({
+    const newExecution = shellExecutionIdSchema.parse('00000000-0000-4000-8000-000000000003');
+    expect(await actors.turns.executions.hold({ key, executionId: newExecution })).toMatchObject({
       status: 'refused',
       code: 'TURN_UNKNOWN',
     });

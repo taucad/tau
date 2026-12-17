@@ -9,7 +9,8 @@ import type { HttpErrorResponse } from '@taucad/types';
 import { wirePaymentActionSchema } from '@taucad/billing';
 import type { WirePaymentAction } from '@taucad/billing';
 import { httpHeader } from '@taucad/api-core/constants/http-header';
-import { resolveRequestId } from '#middlewares/request-id.middleware.js';
+import { resolveHttpRequestId } from '@taucad/api-core/http-request-id';
+import type { HttpRequestId } from '@taucad/api-core/http-request-id';
 import { fundedRetryAfterSeconds, LlmGatewayError } from '@taucad/api-llm-gateway';
 import { ReadinessRefusalException } from '#api/health/readiness-refusal.exception.js';
 import { isRetryableGitRefusal, reportServerError } from '@taucad/api-observability/sentry';
@@ -56,7 +57,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const request = context.getRequest<FastifyRequest>();
 
     // Extract request ID: prefer a well-formed header, otherwise use Fastify's generated ID
-    const requestId = resolveRequestId(request.headers[httpHeader.requestId], request.id as string | undefined);
+    const requestId = resolveHttpRequestId(request.headers[httpHeader.requestId], request.id);
 
     // A streamed route (the model gateway) can fail after its response has left:
     // a second reply only produces `FST_ERR_REP_ALREADY_SENT` and hides the cause.
@@ -155,7 +156,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       };
     }
 
-    this.recordFailure(exception, errorResponse, request.headers['sentry-trace']);
+    this.recordFailure(exception, errorResponse, { requestId, sentryTrace: request.headers['sentry-trace'] });
 
     // Set request ID in response header (matching middleware behavior)
     if (requestId) {
@@ -171,9 +172,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
    *
    * @param code - The refusal code, one of `retryableGitRefusalCodes`.
    * @param statusCode - The HTTP status, 503.
-   * @param requestId - The `req_…` id the response carries, when there is one.
+   * @param requestId - The request id the response carries, when there is one.
    */
-  protected logRetryableGitRefusal(code: string | undefined, statusCode: number, requestId: string | undefined): void {
+  protected logRetryableGitRefusal(
+    code: string | undefined,
+    statusCode: number,
+    requestId: HttpRequestId | undefined,
+  ): void {
     this.logger.warn({ code, statusCode, requestId }, 'Retryable git refusal');
   }
 
@@ -182,12 +187,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
    *
    * @param exception - The thrown value.
    * @param response - The error body the request is answered with.
-   * @param sentryTrace - The request's `sentry-trace` header (SB17).
+   * @param request - The request id the response carries, when there is one, and the request's `sentry-trace`
+   *   header (SB17).
    */
   private recordFailure(
     exception: unknown,
-    { statusCode, error, code, requestId }: HttpErrorResponse,
-    sentryTrace: string | string[] | undefined,
+    { statusCode, error, code }: HttpErrorResponse,
+    { requestId, sentryTrace }: { requestId: HttpRequestId | undefined; sentryTrace: string | string[] | undefined },
   ): void {
     // Log error details. A readiness refusal was already logged, counted and reported
     // per indicator by the health controller: it is the probe working, not a fault.
@@ -217,7 +223,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
   private fromHttpException(
     exception: HttpException,
     path: string,
-    requestId: string | undefined,
+    requestId: HttpRequestId | undefined,
   ): HttpErrorResponse & { action?: WirePaymentAction } {
     const statusCode = exception.getStatus();
     const exceptionResponse = exception.getResponse();

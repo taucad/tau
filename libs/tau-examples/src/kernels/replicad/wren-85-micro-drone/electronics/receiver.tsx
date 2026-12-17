@@ -1,4 +1,5 @@
 /* oxlint-disable typescript/explicit-module-boundary-types -- Element types come from the kernel's injected React runtime, not this workspace. */
+/* eslint-disable @typescript-eslint/naming-convention -- Pin labels and connection keys are the parts' datasheet pin names. */
 
 const section = 'receiver';
 
@@ -48,11 +49,38 @@ export function Receiver() {
         schPinArrangement={{
           leftSide: {
             direction: 'top-to-bottom',
-            pins: ['NSS', 'SCK', 'MOSI', 'MISO', 'NRESET', 'BUSY', 'DIO1', 'DIO2', 'DIO3', 'XTA', 'XTB'],
+            pins: [
+              'NSS',
+              'SCK',
+              'MOSI',
+              'MISO',
+              'NRESET',
+              'BUSY',
+              'DIO1',
+              'DIO2',
+              'DIO3',
+              'XTA',
+              'XTB',
+            ],
           },
           rightSide: {
             direction: 'top-to-bottom',
-            pins: ['RFIO', 'VR_PA', 'VBAT', 'VBAT_IO', 'DCC_SW', 'DCC_FB', 'VDD_IN', 'GND1', 'GND2', 'GND3', 'GND4', 'GND5', 'GND6', 'EP'],
+            pins: [
+              'RFIO',
+              'VR_PA',
+              'VBAT',
+              'VBAT_IO',
+              'DCC_SW',
+              'DCC_FB',
+              'VDD_IN',
+              'GND1',
+              'GND2',
+              'GND3',
+              'GND4',
+              'GND5',
+              'GND6',
+              'EP',
+            ],
           },
         }}
         schPinStyle={{
@@ -100,16 +128,92 @@ export function Receiver() {
         pcbX={10.4}
         pcbY={4.6}
         schSectionName={section}
-        connections={{ pin1: 'net.RX_XTB', pin2: 'net.GND', pin3: 'net.RX_XTA', pin4: 'net.GND' }}
+        connections={{
+          pin1: 'net.RX_XTB',
+          pin2: 'net.GND',
+          pin3: 'net.RX_XTA',
+          pin4: 'net.GND',
+        }}
       />
-      <capacitor name='C15' capacitance='470pF' footprint='0402' pcbX={14.1} pcbY={3.4} pcbRotation={90} schSectionName={section} connections={{ pin1: 'net.RX_VR_PA', pin2: 'net.GND' }} />
-      <capacitor name='C16' capacitance='470nF' footprint='0402' pcbX={13.3} pcbY={5.4} schSectionName={section} connections={{ pin1: 'net.RX_VDD', pin2: 'net.GND' }} />
-      <inductor name='L1' inductance='15uH' manufacturerPartNumber='MLZ1608M150WT000' footprint='0603' pcbX={10.2} pcbY={-4} schSectionName={section} connections={{ pin1: 'net.RX_VDD', pin2: 'net.RX_DCC_SW' }} />
-      <capacitor name='C17' capacitance='100nF' footprint='0402' pcbX={14.4} pcbY={-3} pcbRotation={90} schSectionName={section} connections={{ pin1: 'net.V3V3', pin2: 'net.GND' }} />
-      <capacitor name='C18' capacitance='100nF' footprint='0402' pcbX={8.2} pcbY={-2} pcbRotation={90} schSectionName={section} connections={{ pin1: 'net.V3V3', pin2: 'net.GND' }} />
-      <capacitor name='C19' capacitance='0.8pF' footprint='0402' pcbX={14.8} pcbY={1.5} pcbRotation={90} schSectionName={section} connections={{ pin1: 'net.RF_IO', pin2: 'net.GND' }} />
-      <inductor name='L2' inductance='2.4nH' manufacturerPartNumber='LQP15MN2N4B02D' footprint='0402' pcbX={15.2} pcbY={0.25} schSectionName={section} connections={{ pin1: 'net.RF_IO', pin2: 'net.RF_ANT' }} />
-      <capacitor name='C20' capacitance='0.8pF' footprint='0402' pcbX={16.3} pcbY={-1} pcbRotation={90} schSectionName={section} connections={{ pin1: 'net.RF_ANT', pin2: 'net.GND' }} />
+      <capacitor
+        name='C15'
+        capacitance='470pF'
+        footprint='0402'
+        pcbX={14.1}
+        pcbY={3.4}
+        pcbRotation={90}
+        schSectionName={section}
+        connections={{ pin1: 'net.RX_VR_PA', pin2: 'net.GND' }}
+      />
+      <capacitor
+        name='C16'
+        capacitance='470nF'
+        footprint='0402'
+        pcbX={13.3}
+        pcbY={5.4}
+        schSectionName={section}
+        connections={{ pin1: 'net.RX_VDD', pin2: 'net.GND' }}
+      />
+      <inductor
+        name='L1'
+        inductance='15uH'
+        manufacturerPartNumber='MLZ1608M150WT000'
+        footprint='0603'
+        pcbX={10.2}
+        pcbY={-4}
+        schSectionName={section}
+        connections={{ pin1: 'net.RX_VDD', pin2: 'net.RX_DCC_SW' }}
+      />
+      <capacitor
+        name='C17'
+        capacitance='100nF'
+        footprint='0402'
+        pcbX={14.4}
+        pcbY={-3}
+        pcbRotation={90}
+        schSectionName={section}
+        connections={{ pin1: 'net.V3V3', pin2: 'net.GND' }}
+      />
+      <capacitor
+        name='C18'
+        capacitance='100nF'
+        footprint='0402'
+        pcbX={8.2}
+        pcbY={-2}
+        pcbRotation={90}
+        schSectionName={section}
+        connections={{ pin1: 'net.V3V3', pin2: 'net.GND' }}
+      />
+      <capacitor
+        name='C19'
+        capacitance='0.8pF'
+        footprint='0402'
+        pcbX={14.8}
+        pcbY={1.5}
+        pcbRotation={90}
+        schSectionName={section}
+        connections={{ pin1: 'net.RF_IO', pin2: 'net.GND' }}
+      />
+      <inductor
+        name='L2'
+        inductance='2.4nH'
+        manufacturerPartNumber='LQP15MN2N4B02D'
+        footprint='0402'
+        pcbX={15.2}
+        pcbY={0.25}
+        schSectionName={section}
+        connections={{ pin1: 'net.RF_IO', pin2: 'net.RF_ANT' }}
+      />
+      <capacitor
+        name='C20'
+        capacitance='0.8pF'
+        footprint='0402'
+        pcbX={16.3}
+        pcbY={-1}
+        pcbRotation={90}
+        schSectionName={section}
+        connections={{ pin1: 'net.RF_ANT', pin2: 'net.GND' }}
+      />
       <connector
         name='J3'
         manufacturerPartNumber='U.FL-R-SMT-1'

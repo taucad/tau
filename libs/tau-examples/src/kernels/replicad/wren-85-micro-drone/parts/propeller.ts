@@ -8,7 +8,9 @@ export const defaultParams = { rotation: 'CW' };
  * and sweep toward the trailing edge. Pitch angle comes from the geometric pitch, so every
  * station advances the same distance per revolution.
  */
-const stations: ReadonlyArray<readonly [radius: number, chord: number, thickness: number, sweep: number]> = [
+const stations: ReadonlyArray<
+  readonly [radius: number, chord: number, thickness: number, sweep: number]
+> = [
   [1.8, 4.4, 0.16, 0],
   [4.8, 6.3, 0.13, 0],
   [8, 7.6, 0.11, 0.1],
@@ -24,7 +26,10 @@ const stations: ReadonlyArray<readonly [radius: number, chord: number, thickness
 const maxPitch = 40;
 
 const pitchAngle = (radius: number): number =>
-  Math.min(maxPitch, (Math.atan(propeller.pitch / (2 * Math.PI * radius)) * 180) / Math.PI);
+  Math.min(
+    maxPitch,
+    (Math.atan(propeller.pitch / (2 * Math.PI * radius)) * 180) / Math.PI,
+  );
 
 /**
  * Cambered blade section drawn with two Bezier spans, nose at the origin and chord along +X.
@@ -34,8 +39,16 @@ const pitchAngle = (radius: number): number =>
 const aerofoil = (chord: number, thickness: number) => {
   const scale = thickness / 0.1;
   return draw([0, 0])
-    .cubicBezierCurveTo([chord, 0], [0, 0.085 * chord * scale], [0.45 * chord, (0.06 + 0.075 * scale) * chord])
-    .cubicBezierCurveTo([0, 0], [0.5 * chord, (0.06 - 0.03 * scale) * chord], [0, -0.045 * chord * scale])
+    .cubicBezierCurveTo(
+      [chord, 0],
+      [0, 0.085 * chord * scale],
+      [0.45 * chord, (0.06 + 0.075 * scale) * chord],
+    )
+    .cubicBezierCurveTo(
+      [0, 0],
+      [0.5 * chord, (0.06 - 0.03 * scale) * chord],
+      [0, -0.045 * chord * scale],
+    )
     .close();
 };
 
@@ -71,12 +84,16 @@ export function buildPropeller(p = defaultParams): Shape3D {
     .cubicBezierCurveTo([0, top], [propeller.hubRadius, top - 0.5], [1.4, top])
     .close()
     .sketchOnPlane('XZ')
-    .revolve() as Shape3D;
+    .revolve();
   const blades = Array.from({ length: propeller.blades }, (_, index) =>
     blade().rotate((360 / propeller.blades) * index, [0, 0, 0], [0, 0, 1]),
   );
   // The bore is blind: the hub presses on until the shaft tip seats.
-  const bore = makeCylinder(propeller.bore / 2, top - bottom - 0.6, [0, 0, bottom - 0.1]);
+  const bore = makeCylinder(propeller.bore / 2, top - bottom - 0.6, [
+    0,
+    0,
+    bottom - 0.1,
+  ]);
   const rotor = hub.fuseAll(blades).cut(bore);
   return p.rotation === 'CCW' ? (rotor.mirror('XZ') as Shape3D) : rotor;
 }

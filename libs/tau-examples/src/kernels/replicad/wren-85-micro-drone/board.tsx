@@ -13,6 +13,7 @@
 import {
   hsePaths,
   receiverCrystalPaths,
+  type TracePath,
 } from './electronics/crystal-routes.js';
 import { Gyro } from './electronics/gyro.js';
 import { FlightMcu } from './electronics/mcu.js';
@@ -32,10 +33,40 @@ const holeLand = 2 * screw.headRadius;
  */
 export const defaultParameters = { savedRouting: true };
 
+/** Plated, grounded mounting hole `index` of the airframe's standoff pattern. */
+function MountingHole({ index }: { index: 0 | 1 | 2 | 3 }) {
+  const hole = fc.holes[index];
+  return (
+    <platedhole
+      name={`H${index + 1}`}
+      shape='circle'
+      holeDiameter={fc.holeDiameter}
+      outerDiameter={holeLand}
+      connectsTo='net.GND'
+      pcbX={hole.x}
+      pcbY={hole.y}
+    />
+  );
+}
+
+/** Copper keepout beside the clip notch on one edge: `side` is +1 for the left edge and -1 for the right. */
+function ClipKeepout({ side }: { side: 1 | -1 }) {
+  return (
+    <keepout
+      shape='rect'
+      width={fc.clipNotch.length + 0.8}
+      height={1.8}
+      layers={['top', 'bottom']}
+      pcbX={fc.clipNotch.x}
+      pcbY={side * 9.8}
+    />
+  );
+}
+
 export default function Wren85FlightController(
-  props: Partial<typeof defaultParameters>,
+  parameters: Partial<typeof defaultParameters>,
 ) {
-  const { savedRouting } = { ...defaultParameters, ...props };
+  const { savedRouting } = { ...defaultParameters, ...parameters };
   return (
     <board
       title='Wren 85 FC'
@@ -55,7 +86,8 @@ export default function Wren85FlightController(
         <autoroutingphase
           name='saved-routes'
           phaseIndex={1}
-          pcbTracePaths={savedRoutes as never}
+          // A JSON import widens `route_type` and the layer names to `string`.
+          pcbTracePaths={savedRoutes as unknown as TracePath[]}
         />
       ) : (
         <>
@@ -77,31 +109,14 @@ export default function Wren85FlightController(
       <schematicsection name='receiver' displayName='ExpressLRS receiver' />
       <schematicsection name='motors' displayName='Motor drivers' />
 
-      {fc.holes.map((hole, index) => (
-        <platedhole
-          key={`hole-${index + 1}`}
-          name={`H${index + 1}`}
-          shape='circle'
-          holeDiameter={fc.holeDiameter}
-          outerDiameter={holeLand}
-          connectsTo='net.GND'
-          pcbX={hole.x}
-          pcbY={hole.y}
-        />
-      ))}
+      <MountingHole index={0} />
+      <MountingHole index={1} />
+      <MountingHole index={2} />
+      <MountingHole index={3} />
 
       {/* No copper beside the clip notches or in the slivers between the mounting lands and the board edge. */}
-      {[1, -1].map((side) => (
-        <keepout
-          key={`notch-${side}`}
-          shape='rect'
-          width={fc.clipNotch.length + 0.8}
-          height={1.8}
-          layers={['top', 'bottom']}
-          pcbX={fc.clipNotch.x}
-          pcbY={side * 9.8}
-        />
-      ))}
+      <ClipKeepout side={1} />
+      <ClipKeepout side={-1} />
       <Power />
       <FlightMcu />
       <Gyro />

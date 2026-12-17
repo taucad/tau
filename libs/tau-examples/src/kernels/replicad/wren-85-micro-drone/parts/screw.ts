@@ -21,7 +21,7 @@ export function buildScrew(): Shape3D {
     )
     .close()
     .sketchOnPlane('XZ')
-    .revolve() as Shape3D;
+    .revolve();
   // Cross recess, two slots deep enough for a PH0 driver.
   const slot = (angle: number): Shape3D =>
     makeBox(

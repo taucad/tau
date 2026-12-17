@@ -1,4 +1,5 @@
 /* oxlint-disable typescript/explicit-module-boundary-types -- Element types come from the kernel's injected React runtime, not this workspace. */
+/* eslint-disable @typescript-eslint/naming-convention -- Pin labels and connection keys are the parts' datasheet pin names. */
 import { board as fc } from '../lib/params.js';
 
 const section = 'power';
@@ -47,11 +48,33 @@ export function Power() {
         schPinArrangement={{
           rightSide: {
             direction: 'top-to-bottom',
-            pins: ['VBUS_A4', 'VBUS_A9', 'VBUS_B4', 'VBUS_B9', 'CC1', 'CC2', 'DP_A6', 'DP_B6', 'DM_A7', 'DM_B7', 'SBU1', 'SBU2'],
+            pins: [
+              'VBUS_A4',
+              'VBUS_A9',
+              'VBUS_B4',
+              'VBUS_B9',
+              'CC1',
+              'CC2',
+              'DP_A6',
+              'DP_B6',
+              'DM_A7',
+              'DM_B7',
+              'SBU1',
+              'SBU2',
+            ],
           },
           leftSide: {
             direction: 'top-to-bottom',
-            pins: ['SHIELD1', 'SHIELD2', 'SHIELD3', 'SHIELD4', 'GND_A1', 'GND_A12', 'GND_B1', 'GND_B12'],
+            pins: [
+              'SHIELD1',
+              'SHIELD2',
+              'SHIELD3',
+              'SHIELD4',
+              'GND_A1',
+              'GND_A12',
+              'GND_B1',
+              'GND_B12',
+            ],
           },
         }}
         noConnect={['SBU1', 'SBU2']}
@@ -76,8 +99,25 @@ export function Power() {
           SHIELD4: 'net.GND',
         }}
       />
-      <resistor name='R1' resistance='5.1k' footprint='0402' pcbX={-24.8} pcbY={6.9} pcbRotation={90} schSectionName={section} connections={{ pin1: 'net.CC1', pin2: 'net.GND' }} />
-      <resistor name='R2' resistance='5.1k' footprint='0402' pcbX={-24.3} pcbY={2.3} schSectionName={section} connections={{ pin1: 'net.CC2', pin2: 'net.GND' }} />
+      <resistor
+        name='R1'
+        resistance='5.1k'
+        footprint='0402'
+        pcbX={-24.8}
+        pcbY={6.9}
+        pcbRotation={90}
+        schSectionName={section}
+        connections={{ pin1: 'net.CC1', pin2: 'net.GND' }}
+      />
+      <resistor
+        name='R2'
+        resistance='5.1k'
+        footprint='0402'
+        pcbX={-24.3}
+        pcbY={2.3}
+        schSectionName={section}
+        connections={{ pin1: 'net.CC2', pin2: 'net.GND' }}
+      />
 
       {/* The KiCad footprint is anchored on pin 1; the envelope centre in params sits 2.45 mm aft and 1 mm right of it. */}
       <connector
@@ -91,10 +131,36 @@ export function Power() {
         pinLabels={{ pin1: 'POS', pin2: 'NEG' }}
         connections={{ POS: 'net.VBAT', NEG: 'net.GND' }}
       />
-      <capacitor name='C1' capacitance='22uF' footprint='0805' pcbX={-25.4} pcbY={-6.9} pcbRotation={90} schSectionName={section} connections={{ pin1: 'net.VBAT', pin2: 'net.GND' }} />
+      <capacitor
+        name='C1'
+        capacitance='22uF'
+        footprint='0805'
+        pcbX={-25.4}
+        pcbY={-6.9}
+        pcbRotation={90}
+        schSectionName={section}
+        connections={{ pin1: 'net.VBAT', pin2: 'net.GND' }}
+      />
 
-      <diode name='D5' schottky manufacturerPartNumber='B5819WS' footprint='sod323' pcbX={-23.9} pcbY={0.8} schSectionName={section} connections={{ anode: 'net.VBUS', cathode: 'net.VSYS' }} />
-      <resistor name='R3' resistance='100k' footprint='0402' pcbX={-23.9} pcbY={-0.4} schSectionName={section} connections={{ pin1: 'net.VBUS', pin2: 'net.GND' }} />
+      <diode
+        name='D5'
+        schottky
+        manufacturerPartNumber='B5819WS'
+        footprint='sod323'
+        pcbX={-23.9}
+        pcbY={0.8}
+        schSectionName={section}
+        connections={{ anode: 'net.VBUS', cathode: 'net.VSYS' }}
+      />
+      <resistor
+        name='R3'
+        resistance='100k'
+        footprint='0402'
+        pcbX={-23.9}
+        pcbY={-0.4}
+        schSectionName={section}
+        connections={{ pin1: 'net.VBUS', pin2: 'net.GND' }}
+      />
       <mosfet
         name='Q5'
         channelType='p'
@@ -105,9 +171,21 @@ export function Power() {
         pcbY={-2.6}
         schSectionName={section}
         pinLabels={{ pin1: 'gate', pin2: 'source', pin3: 'drain' }}
-        connections={{ gate: 'net.VBUS', source: 'net.VSYS', drain: 'net.VBAT' }}
+        connections={{
+          gate: 'net.VBUS',
+          source: 'net.VSYS',
+          drain: 'net.VBAT',
+        }}
       />
-      <capacitor name='C2' capacitance='4.7uF' footprint='0603' pcbX={-20.3} pcbY={3.3} schSectionName={section} connections={{ pin1: 'net.VSYS', pin2: 'net.GND' }} />
+      <capacitor
+        name='C2'
+        capacitance='4.7uF'
+        footprint='0603'
+        pcbX={-20.3}
+        pcbY={3.3}
+        schSectionName={section}
+        connections={{ pin1: 'net.VSYS', pin2: 'net.GND' }}
+      />
       <chip
         name='U3'
         manufacturerPartNumber='TLV75533PDBVR'
@@ -115,20 +193,64 @@ export function Power() {
         pcbX={-20.2}
         pcbY={0.5}
         schSectionName={section}
-        pinLabels={{ pin1: 'IN', pin2: 'GND', pin3: 'EN', pin4: 'NC', pin5: 'OUT' }}
+        pinLabels={{
+          pin1: 'IN',
+          pin2: 'GND',
+          pin3: 'EN',
+          pin4: 'NC',
+          pin5: 'OUT',
+        }}
         schPinArrangement={{
           leftSide: { direction: 'top-to-bottom', pins: ['IN', 'EN'] },
           rightSide: { direction: 'top-to-bottom', pins: ['OUT', 'NC'] },
           bottomSide: { direction: 'left-to-right', pins: ['GND'] },
         }}
         noConnect={['NC']}
-        connections={{ IN: 'net.VSYS', EN: 'net.VSYS', GND: 'net.GND', OUT: 'net.V3V3' }}
+        connections={{
+          IN: 'net.VSYS',
+          EN: 'net.VSYS',
+          GND: 'net.GND',
+          OUT: 'net.V3V3',
+        }}
       />
-      <capacitor name='C3' capacitance='4.7uF' footprint='0603' pcbX={-17.5} pcbY={1.3} pcbRotation={90} schSectionName={section} connections={{ pin1: 'net.V3V3', pin2: 'net.GND' }} />
+      <capacitor
+        name='C3'
+        capacitance='4.7uF'
+        footprint='0603'
+        pcbX={-17.5}
+        pcbY={1.3}
+        pcbRotation={90}
+        schSectionName={section}
+        connections={{ pin1: 'net.V3V3', pin2: 'net.GND' }}
+      />
 
-      <resistor name='R4' resistance='10k' footprint='0402' pcbX={-21} pcbY={-2.9} schSectionName={section} connections={{ pin1: 'net.VBAT', pin2: 'net.VBAT_ADC' }} />
-      <resistor name='R5' resistance='10k' footprint='0402' pcbX={-19} pcbY={-2.9} schSectionName={section} connections={{ pin1: 'net.VBAT_ADC', pin2: 'net.GND' }} />
-      <capacitor name='C4' capacitance='100nF' footprint='0402' pcbX={-19} pcbY={-4.2} schSectionName={section} connections={{ pin1: 'net.VBAT_ADC', pin2: 'net.GND' }} />
+      <resistor
+        name='R4'
+        resistance='10k'
+        footprint='0402'
+        pcbX={-21}
+        pcbY={-2.9}
+        schSectionName={section}
+        connections={{ pin1: 'net.VBAT', pin2: 'net.VBAT_ADC' }}
+      />
+      <resistor
+        name='R5'
+        resistance='10k'
+        footprint='0402'
+        pcbX={-19}
+        pcbY={-2.9}
+        schSectionName={section}
+        connections={{ pin1: 'net.VBAT_ADC', pin2: 'net.GND' }}
+      />
+      <capacitor
+        name='C4'
+        capacitance='100nF'
+        footprint='0402'
+        pcbX={-19}
+        pcbY={-4.2}
+        schSectionName={section}
+        connections={{ pin1: 'net.VBAT_ADC', pin2: 'net.GND' }}
+      />
     </>
   );
 }

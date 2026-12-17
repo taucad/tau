@@ -73,7 +73,7 @@ const ductRing = (): Shape3D => {
     )
     .close()
     .sketchOnPlane('XZ')
-    .revolve() as Shape3D;
+    .revolve();
 };
 
 /** The duct's outer skin as a solid of revolution: the envelope the vane tips are trimmed to. */
@@ -92,7 +92,7 @@ const ductEnvelope = (): Shape3D => {
     .hLineTo(0)
     .close()
     .sketchOnPlane('XZ')
-    .revolve() as Shape3D;
+    .revolve();
 };
 
 /** Motor cup: a socket the can presses into, with a rounded rim and a rounded foot that carries a lead hole. */
@@ -118,7 +118,7 @@ const motorCup = (): Shape3D => {
     .hLineTo(motor.canRadius)
     .close()
     .sketchOnPlane('XZ')
-    .revolve() as Shape3D;
+    .revolve();
 };
 
 /**
@@ -292,7 +292,7 @@ const standoffBoss = (): Shape3D =>
     .hLineTo(0)
     .close()
     .sketchOnPlane('XZ')
-    .revolve() as Shape3D;
+    .revolve();
 
 /** Snap clip on the +Y side: a cantilever with a lead-in ramp and a flat catch over the board. */
 const snapClip = (): Shape3D => {

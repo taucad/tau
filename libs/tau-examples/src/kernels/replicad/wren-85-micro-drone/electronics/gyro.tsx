@@ -1,4 +1,5 @@
 /* oxlint-disable typescript/explicit-module-boundary-types -- Element types come from the kernel's injected React runtime, not this workspace. */
+/* eslint-disable @typescript-eslint/naming-convention -- Pin labels and connection keys are the parts' datasheet pin names. */
 
 const section = 'gyro';
 
@@ -30,8 +31,25 @@ export function Gyro() {
           pin14: 'SDI',
         }}
         schPinArrangement={{
-          leftSide: { direction: 'top-to-bottom', pins: ['VDD', 'VDDIO', 'GND', 'RESV7'] },
-          rightSide: { direction: 'top-to-bottom', pins: ['CS', 'SCLK', 'SDI', 'SDO', 'INT1', 'INT2', 'RESV2', 'RESV3', 'RESV10', 'RESV11'] },
+          leftSide: {
+            direction: 'top-to-bottom',
+            pins: ['VDD', 'VDDIO', 'GND', 'RESV7'],
+          },
+          rightSide: {
+            direction: 'top-to-bottom',
+            pins: [
+              'CS',
+              'SCLK',
+              'SDI',
+              'SDO',
+              'INT1',
+              'INT2',
+              'RESV2',
+              'RESV3',
+              'RESV10',
+              'RESV11',
+            ],
+          },
         }}
         noConnect={['RESV2', 'RESV3', 'INT2', 'RESV10', 'RESV11']}
         connections={{
@@ -46,8 +64,25 @@ export function Gyro() {
           SDI: 'net.GYRO_SDI',
         }}
       />
-      <capacitor name='C13' capacitance='100nF' footprint='0402' pcbX={4} pcbY={-4.4} schSectionName={section} connections={{ pin1: 'net.V3V3', pin2: 'net.GND' }} />
-      <capacitor name='C14' capacitance='100nF' footprint='0402' pcbX={6.4} pcbY={-1.2} pcbRotation={90} schSectionName={section} connections={{ pin1: 'net.GND', pin2: 'net.V3V3' }} />
+      <capacitor
+        name='C13'
+        capacitance='100nF'
+        footprint='0402'
+        pcbX={4}
+        pcbY={-4.4}
+        schSectionName={section}
+        connections={{ pin1: 'net.V3V3', pin2: 'net.GND' }}
+      />
+      <capacitor
+        name='C14'
+        capacitance='100nF'
+        footprint='0402'
+        pcbX={6.4}
+        pcbY={-1.2}
+        pcbRotation={90}
+        schSectionName={section}
+        connections={{ pin1: 'net.GND', pin2: 'net.V3V3' }}
+      />
     </>
   );
 }

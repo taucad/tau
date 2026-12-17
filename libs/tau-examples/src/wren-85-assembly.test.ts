@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { board, motor, motorCentre, motors, propeller } from './kernels/replicad/wren-85-micro-drone/lib/params.js';
+import { board, motor, motorCentre, motors, propeller } from '#kernels/replicad/wren-85-micro-drone/lib/params.js';
 
 const assemblyRoot = join(import.meta.dirname, 'kernels/replicad/wren-85-micro-drone/assembly');
 const assembly = readFileSync(join(assemblyRoot, 'wren-85.usda'), 'utf8');
@@ -82,7 +82,7 @@ describe('Wren 85 USD assembly', () => {
       ),
     );
 
-    expect([...referenced].toSorted()).toStrictEqual([...exported].toSorted());
+    expect(referenced).toStrictEqual(exported);
   });
 
   it('should take the canopy off in the open variant by a stronger opinion, not a copy', () => {

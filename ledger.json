@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-17T02:37:03.011Z",
+  "updatedAt": "2026-12-17T02:38:47.364Z",
   "ingested": [
     {
       "run": 47021159558,
@@ -20780,6 +20780,32 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 49960141818,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "73232949ec3166d920d05ad1a35e3cd3b4e5cd5e",
+      "at": "2026-12-17T02:37:18Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 49960141839,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "73232949ec3166d920d05ad1a35e3cd3b4e5cd5e",
+      "at": "2026-12-17T02:38:03Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -21126,14 +21152,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 703,
-      "tests": 703,
+      "executions": 704,
+      "tests": 704,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-17T02:32:59Z",
+      "lastSeen": "2026-12-17T02:38:03Z",
       "targets": {
-        "vitest linux-x64 project=suites": 670
+        "vitest linux-x64 project=suites": 671
       }
     },
     "archive-core:test": {
@@ -210424,7 +210450,6 @@
     }
   },
   "shadowTimedRuns": [
-    48528443256,
     48530092904,
     48530800100,
     48533631248,
@@ -210823,7 +210848,8 @@
     49955025493,
     49957515573,
     49958026649,
-    49958131417
+    49958131417,
+    49960141818
   ],
   "quarantineTracks": {
     "apps/react-e2e/quarantine.json [\"specs/framework-development.spec.ts > should render non-empty geometry through the framework development server\",null,null,null] #347 2026-12-11": {

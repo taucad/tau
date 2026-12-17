@@ -114,8 +114,10 @@ An authored schematic sheet with a unique name keeps its selection across reorde
 ambiguous sheets receive evaluation-local IDs and titles marked “current evaluation”; their choices expire on the next evaluation. Parts outside
 all sheets produce a warning naming the parts. SVG output is fitted in pixels and carries no
 physical units. The GLB builds the board from its copper, finish, solder mask and silkscreen layer geometry.
-No board texture is rasterized. The mask conforms over the copper and bevels down over its edges, so a
-trace reads as a raised ridge. Silkscreen text, on the board and in the `pcb` view, is drawn from tscircuit's stroke font
+No board texture is rasterized. Only the outer copper layers show. The mask conforms over the copper and bevels down over its edges, so a
+trace reads as a raised ridge, and its colour over copper, laminate and a via's drill is derived from the mask colour by a
+light-absorbing layer model (the `green` preset is `#22521f`). Vias are tented and left unplugged unless the circuit says
+otherwise, as tscircuit's Gerber exporter plots them, so the mask sinks into each drill. Silkscreen lies on the mask's relief. Silkscreen text, on the board and in the `pcb` view, is drawn from tscircuit's stroke font
 at the size, pitch and line weight tscircuit's Gerber exporter plots, with its curves refined; a character the font
 lacks (such as `:`) is left out, as it is from the Gerber. The `board` view and export take the runtime's `includeEdges` content, as the
 mechanical kernels do: it draws feature edges on the part bodies and the board outline and holes, never on the

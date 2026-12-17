@@ -27,7 +27,7 @@ vi.stubGlobal(
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     requests.push(url);
     const body = url.includes('/flags/')
-      ? { flags: { 'viewer-controls': { key: 'viewer-controls', enabled: true } } }
+      ? { flags: { onboarding: { key: 'onboarding', enabled: true } } }
       : { hasFeatureFlags: true };
     return new Response(JSON.stringify(body), { status: 200 });
   }),
@@ -47,7 +47,7 @@ function Workspace(): React.JSX.Element {
         setEnabled(!isEnabled);
       }}
     >
-      {`viewerControls=${String(useFeatureState('viewerControls') === 'on')}`}
+      {`onboarding=${String(useFeatureState('onboarding') === 'on')}`}
     </button>
   );
 }
@@ -70,9 +70,9 @@ describe('PostHog-backed flags through the desktop analytics boundary', () => {
       </DesktopAnalyticsProvider>,
       { wrapper: MemoryRouter },
     );
-    expect(screen.getByRole('button')).toHaveTextContent('viewerControls=false');
+    expect(screen.getByRole('button')).toHaveTextContent('onboarding=false');
     await vi.waitFor(() => {
-      expect(screen.getByRole('button')).toHaveTextContent('viewerControls=true');
+      expect(screen.getByRole('button')).toHaveTextContent('onboarding=true');
     }, sdkResponse);
     expect(requests.some((url) => url.startsWith('https://us.i.posthog.com/flags/'))).toBe(true);
 
@@ -80,7 +80,7 @@ describe('PostHog-backed flags through the desktop analytics boundary', () => {
       screen.getByRole('button').click();
     });
     await vi.waitFor(() => {
-      expect(screen.getByRole('button')).toHaveTextContent('viewerControls=false');
+      expect(screen.getByRole('button')).toHaveTextContent('onboarding=false');
     }, sdkResponse);
   });
 });

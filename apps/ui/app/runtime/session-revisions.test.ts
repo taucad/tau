@@ -8,6 +8,7 @@
  * binding and `WorkbenchCheckoutRoot` did from React: the revision facts (S3), the chats' arrival (S1), the focused
  * project (F12) and the checkout the workbench follows (S23).
  */
+import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActor, setup, types } from 'xstate';
@@ -683,7 +684,7 @@ describe('session revisions', () => {
     session.start();
 
     githubProjectBinding.set(projectId, {
-      connectionId: '00000000-0000-4000-8000-000000000001',
+      connectionId: githubConnectionIdSchema.parse('00000000-0000-4000-8000-000000000001'),
       repositoryId: 7,
       repositoryUrl: 'https://github.com/acme/widget',
       generation: 1,

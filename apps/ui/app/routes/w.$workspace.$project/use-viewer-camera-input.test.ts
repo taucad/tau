@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it } from 'vitest';
 import { gizmoStyleIds as preferenceGizmoIds, mousePresetIds, orbitStyleIds } from '@taucad/preferences';
 import type { GizmoStyleId as PreferenceGizmoId, MousePresetId, OrbitStyleId } from '@taucad/preferences';
 import type { OrbitStyle } from '@taucad/viewer/graphics/three/controls/camera-wheel-router';
@@ -10,15 +10,8 @@ import type { GizmoStyleId as ViewerGizmoId } from '@taucad/viewer/graphics/thre
 import { usePersonRecord } from '#preferences/use-person-record.js';
 import { useViewerCameraInput } from '#routes/w.$workspace.$project/use-viewer-camera-input.js';
 
-const flags = vi.hoisted(() => ({ viewerControls: true }));
-vi.mock('#flags/use-feature.js', () => ({
-  useFeature: () => false,
-  useFeatureState: (flag: string) => (flag === 'viewerControls' && flags.viewerControls ? 'on' : 'off'),
-}));
-
 afterEach(() => {
   globalThis.localStorage.clear();
-  flags.viewerControls = true;
 });
 
 /* BD12: the viewer and the preferences library each declare their closed enums; they must stay equal. */
@@ -88,14 +81,5 @@ describe('useViewerCameraInput (C9)', () => {
       person.result.current.writeViewer({ controls: { orbitStyle: 'free' } });
     });
     expect(input.result.current.cameraInput).toEqual({ preset: 'tau', orbitStyle: 'free' });
-  });
-
-  it("passes nothing with viewerControls off, so the viewer keeps today's bindings", () => {
-    flags.viewerControls = false;
-    const { person, input } = renderRecords();
-    act(() => {
-      person.result.current.writeViewer({ controls: { preset: 'alt' } });
-    });
-    expect(input.result.current).toEqual({});
   });
 });

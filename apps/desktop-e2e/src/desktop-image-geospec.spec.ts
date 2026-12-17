@@ -32,6 +32,7 @@ import {
   selectKernel,
   submitPrompt,
   testRunHeadline,
+  enableTestingTools,
 } from '#support/scenario.js';
 
 const solidSource = `import { drawCircle } from 'replicad';
@@ -112,6 +113,7 @@ test('[completed-artifact] captures SVG and GLB geometry and reports GeoSpec pas
     await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
     await authenticatePackagedDesktop(session, token);
     await expectSignedIn(page);
+    await enableTestingTools(page);
     await selectKernel(page, 'Replicad');
     await connectPickedFolder(session);
     await selectChatModel(page, gatewayFixtureModelName);
@@ -319,6 +321,7 @@ it('accepts the project Runtime mesh', async () => {
     await authenticatePackagedDesktop(session, token);
     await expectSignedIn(page);
     expect(await page.evaluate(() => localStorage.getItem('tau:flags'))).toBe(JSON.stringify({ nativeGeoSpec: false }));
+    await enableTestingTools(page);
     await selectKernel(page, 'Replicad');
     await connectPickedFolder(session);
     await selectChatModel(page, gatewayFixtureModelName);

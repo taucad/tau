@@ -1,4 +1,5 @@
 /* oxlint-disable max-lines -- the root's path table and its enumeration row (MC-S5) are one suite */
+import { githubRepositoryIdSchema } from '#github-repository-id.js';
 import { createActor, createAsyncLogic, initialTransition, transition } from 'xstate';
 import type { ActorRefFrom, AnyActorRef, AnyMachineSnapshot } from 'xstate';
 import { describe, expect, it } from 'vitest';
@@ -2711,7 +2712,7 @@ describe('projectRevisionsMachine', () => {
         kind: 'git',
         url: 'https://github.com/o/r.git',
         provider: 'github',
-        repositoryId: '99',
+        repositoryId: githubRepositoryIdSchema.parse('99'),
       },
     });
     await flush();
@@ -3256,7 +3257,15 @@ describe('explicit push host lifecycle', () => {
     try {
       await readyRegistry(harness, [live]);
       harness.promises.settle('readRemote', {
-        output: { remote: { name: 'origin', kind: 'git', url: repositoryUrl, provider: 'github', repositoryId: '9' } },
+        output: {
+          remote: {
+            name: 'origin',
+            kind: 'git',
+            url: repositoryUrl,
+            provider: 'github',
+            repositoryId: githubRepositoryIdSchema.parse('9'),
+          },
+        },
       });
       await flush();
       harness.promises.settle('readPending', { output: { version: 1, entries: [] } });

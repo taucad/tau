@@ -95,7 +95,6 @@ export const settingsSections: readonly SettingsSectionDefinition[] = settingsSe
  * gates above. With the flag off the section, its search results and its deep link are absent.
  */
 const flaggedSections: Readonly<Partial<Record<SettingsSection, FeatureFlagName>>> = {
-  viewer: 'viewerControls',
   /* Off by default; turned on from Experimental. Desktop only: the web build has no machine host (above). */
   machines: 'machines',
 };
@@ -171,15 +170,14 @@ export function availableSettingsSections(
  * @returns The sections, stable while the flags are.
  */
 export function useSettingsSections(): readonly SettingsSectionDefinition[] {
-  const viewerControls = useFeatureState('viewerControls') === 'on';
   const onboarding = useFeatureState('onboarding') === 'on';
   const machines = useFeatureState('machines') === 'on';
   const isFunded = useDeploymentMode().state === 'funded';
   const hasFolderAccess = useHasFolderAccess();
   return useMemo(() => {
-    const flags: Readonly<Partial<Record<FeatureFlagName, boolean>>> = { viewerControls, onboarding, machines };
+    const flags: Readonly<Partial<Record<FeatureFlagName, boolean>>> = { onboarding, machines };
     return availableSettingsSections((flag) => flags[flag] === true, isFunded, hasFolderAccess);
-  }, [viewerControls, onboarding, machines, isFunded, hasFolderAccess]);
+  }, [onboarding, machines, isFunded, hasFolderAccess]);
 }
 
 /**

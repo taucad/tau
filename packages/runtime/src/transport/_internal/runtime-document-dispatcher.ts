@@ -1,12 +1,12 @@
 import { createChannelServer } from '@taucad/rpc';
 import type { ChannelServer, ChannelServerHandle, Port, WithTransferables } from '@taucad/rpc';
-import type { ExportFile, LogEntry, OnWorkerLog } from '@taucad/types';
-import { generatePrefixedId } from '@taucad/utils/id';
+import type { ExportFile, OnWorkerLog } from '@taucad/types';
 import type { KernelWorker } from '#framework/kernel-worker.js';
 import { logFlushDebounce } from '#framework/runtime-framework.constants.js';
 import { createErrorTrap } from '#framework/worker-error-trap.js';
 import { createTelemetryOrigin, telemetryEpoch } from '#framework/worker-telemetry.js';
 import { packageVersion } from '#utils/package-info.js';
+import { generateLogId } from '#types/runtime-wire-common.schemas.js';
 import { protocolVersion } from '#types/protocol-header.types.js';
 import type {
   RuntimeDocumentProtocol,
@@ -46,7 +46,7 @@ export function createDocumentWorkerDispatcher(
   let initializing = false;
   let publicationId = 0;
   let computeStore: ReturnType<typeof createComputeStoreChannelClient> | undefined;
-  const pendingLogs: LogEntry[] = [];
+  const pendingLogs: RuntimeDocumentProtocol['notifies']['logBatch']['args']['entries'] = [];
   let logTimer: ReturnType<typeof setTimeout> | undefined;
   const notify: ChannelServerHandle<RuntimeDocumentProtocol>['notify'] = (name, args) => {
     server?.notify(name, args);
@@ -62,9 +62,7 @@ export function createDocumentWorkerDispatcher(
   };
   const onLog: OnWorkerLog = (entry) => {
     pendingLogs.push({
-      /* The `log` prefix of `idPrefix`, named as its literal so the runtime does not ship Tau's whole prefix table;
-       * `generatePrefixedId` checks it is one of the table's prefixes. */
-      id: generatePrefixedId('log'),
+      id: generateLogId(),
       timestamp: Date.now(),
       level: entry.level,
       message: entry.message,

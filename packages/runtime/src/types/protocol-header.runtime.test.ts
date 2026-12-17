@@ -79,16 +79,4 @@ describe('WireMessage', () => {
     expect(wire.v).toBe(4);
     expect(wire.seq).toBe(0);
   });
-
-  it('should accept an optional command correlation field', () => {
-    type SamplePayload = { type: 'render' };
-    const wire: WireMessage<SamplePayload> = {
-      type: 'render',
-      v: 4,
-      seq: 7,
-      cid: 'cmd_abc123',
-    };
-
-    expect(wire.cid).toBe('cmd_abc123');
-  });
 });

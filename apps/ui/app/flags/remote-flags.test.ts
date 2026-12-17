@@ -62,7 +62,6 @@ afterEach(() => {
 
 describe('PostHog-backed flag registry', () => {
   it.each([
-    ['viewerControls', 'viewer-controls'],
     ['onboarding', 'onboarding'],
     ['onboardingAutoOpen', 'onboarding-auto-open'],
   ] as const)('declares %s as a hidden flag following PostHog key %s, off by default', (name, key) => {
@@ -95,22 +94,22 @@ describe('remote flag resolution', () => {
   });
 
   it("prefers PostHog's evaluated value over the default once flags load", () => {
-    connectRemoteFlags(createClient({ onboarding: true, 'viewer-controls': 'test-variant', unrelated: true }));
+    connectRemoteFlags(createClient({ onboarding: true, 'onboarding-auto-open': 'test-variant', unrelated: true }));
     expect(resolveFlags().onboarding).toBe(true);
-    expect(resolveFlags().viewerControls).toBe(true);
-    expect(readRemoteFlagValues()).toStrictEqual({ onboarding: true, viewerControls: true });
+    expect(resolveFlags().onboardingAutoOpen).toBe(true);
+    expect(readRemoteFlagValues()).toStrictEqual({ onboarding: true, onboardingAutoOpen: true });
   });
 
   it('keeps the default for a key PostHog did not return and honours an explicit false', () => {
     expect(resolveFlags(emptyStorage, { onboarding: false })).toMatchObject({
       onboarding: false,
-      viewerControls: false,
+      onboardingAutoOpen: false,
     });
   });
 
   it('ignores a stored local override for a hidden PostHog-backed flag', () => {
-    const storage = { getItem: () => JSON.stringify({ onboarding: true, viewerControls: true }) };
-    expect(resolveFlags(storage, undefined)).toMatchObject({ onboarding: false, viewerControls: false });
+    const storage = { getItem: () => JSON.stringify({ onboarding: true, onboardingAutoOpen: true }) };
+    expect(resolveFlags(storage, undefined)).toMatchObject({ onboarding: false, onboardingAutoOpen: false });
   });
 
   it('turns onboardingAutoOpen on only while onboarding is on', () => {
@@ -134,7 +133,7 @@ describe('remote flag resolution', () => {
   });
 
   it('returns every PostHog-backed flag to its default when analytics are withdrawn or declined', () => {
-    const client = createClient({ onboarding: true, 'viewer-controls': true });
+    const client = createClient({ onboarding: true, 'onboarding-auto-open': true });
     connectRemoteFlags(client);
     expect(resolveFlags().onboarding).toBe(true);
     disconnectRemoteFlags();
@@ -348,6 +347,8 @@ describe('remote flag status', () => {
 
 describe('useFeatureState with PostHog-backed flags', () => {
   it('should re-render when PostHog flags load, change and are withdrawn', () => {
+    // Start from a decision (no client), as a page without analytics does, whatever ran before.
+    disconnectRemoteFlags();
     const client = createClient();
     const render = vi.fn();
     const { result } = renderHook(() => {
@@ -513,7 +514,7 @@ describe('three-valued flag state', () => {
     const known = whenFeatureKnown('onboarding');
     client.evaluate({ onboarding: true });
     await expect(known).resolves.toBe(true);
-    await expect(whenFeatureKnown('viewerControls')).resolves.toBe(false);
+    await expect(whenFeatureKnown('onboardingAutoOpen')).resolves.toBe(false);
   });
 });
 

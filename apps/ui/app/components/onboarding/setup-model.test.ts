@@ -9,7 +9,6 @@ import {
   hostLine,
   legendBindings,
   presetReason,
-  setupSteps,
   toggleGoal,
   toggleLanguage,
 } from '#components/onboarding/setup-model.js';
@@ -22,11 +21,6 @@ const browser: KernelLanguages = {
 };
 
 describe('setup model', () => {
-  it('has four steps with viewerControls on and three with it off', () => {
-    expect(setupSteps(true)).toEqual(['goals', 'background', 'viewer', 'how']);
-    expect(setupSteps(false)).toEqual(['goals', 'background', 'how']);
-  });
-
   it('keeps "Just exploring" and "I\'d rather not write code" exclusive', () => {
     expect(toggleGoal(['printing'], 'exploring', true)).toEqual(['exploring']);
     expect(toggleGoal(['exploring'], 'art', true)).toEqual(['art']);

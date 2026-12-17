@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from 'node:fs/promises';
+import { githubRepositoryIdSchema } from '#github-repository-id.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -11,6 +12,8 @@ import { bootstrapRemoteRevisionStore } from '#remote-bootstrap.js';
 import { startGitHttpBackend } from '#test/git-http-backend.js';
 import { generatedGitattributesContent, generatedIgnoreContent } from '#workspace-config.js';
 import { recordedBy } from '#test/identity.js';
+
+const githubRepository99 = githubRepositoryIdSchema.parse('99');
 
 const author = { name: 'Tau', email: 'noreply@tau.new' };
 const provenance = {
@@ -76,7 +79,12 @@ describe('bootstrapRemoteRevisionStore', () => {
       });
       const result = await bootstrapRemoteRevisionStore({
         port: destination,
-        remote: { name: 'origin', url: fixture.url, provider: 'github', repositoryId: '99' },
+        remote: {
+          name: 'origin',
+          url: fixture.url,
+          provider: 'github',
+          repositoryId: githubRepository99,
+        },
         sourceRef: 'refs/heads/main',
         sourceHead,
         targetBranch: 'main',
@@ -107,7 +115,7 @@ describe('bootstrapRemoteRevisionStore', () => {
       expect(importedRevision?.parents).toEqual([sourceHead]);
       expect(await destination.readHead()).toEqual({ branch: 'main', head: result.head });
       expect(await destination.listRemotes()).toEqual([
-        expect.objectContaining({ provider: 'github', repositoryId: '99' }),
+        expect.objectContaining({ provider: 'github', repositoryId: githubRepository99 }),
       ]);
 
       const unchanged = createIsomorphicGitRevisionPort({

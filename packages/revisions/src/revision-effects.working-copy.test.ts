@@ -4,6 +4,7 @@
  * records the hold in its own `.git` and removes its cloud remote (OQ12, OQ19, I9, I13); and a push names the project
  * the directory holds now (R6).
  */
+import { githubRepositoryIdSchema } from '#github-repository-id.js';
 import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +26,8 @@ import type { Checkout, RevisionPort } from '#revision-port.js';
 import { recordedBy, testIdentity, testPerson } from '#test/identity.js';
 import { exampleCheckoutId } from '#test/example-ids.js';
 import { revisionBranchName } from '#revision-authority.js';
+
+const githubRepository22 = githubRepositoryIdSchema.parse('22');
 
 const projectId = projectIdSchema.parse('proj_W4ProjectAAAAAAAAAAAA');
 const workingCopyId = workingCopyIdSchema.parse('wc_W4CopyAAAAAAAAAAAAAAA');
@@ -339,7 +342,7 @@ describe('a working copy beside its project', () => {
       name: 'github-22',
       url: 'https://github.com/o/r.git',
       provider: 'github',
-      repositoryId: '22',
+      repositoryId: githubRepository22,
     });
     /* The copy opens as its actors start: what it finds is what the folder held. */
     const { port, actors } = open(copy, { cloudHeld: detected });
@@ -709,7 +712,7 @@ describe('a working copy beside its project', () => {
       name: 'github-22',
       url: 'https://github.com/o/r.git',
       provider: 'github',
-      repositoryId: '22',
+      repositoryId: githubRepository22,
     });
 
     const later = open(copy);

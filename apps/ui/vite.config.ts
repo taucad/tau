@@ -224,6 +224,12 @@ const uiTableModulePattern = /[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]ta
 const imageViewerModulePattern =
   /[\\/](?:apps[\\/]ui[\\/]app[\\/]components[\\/]ui[\\/]image-carousel-dialog\.tsx|packages[\\/]ui[\\/]src[\\/]components[\\/]carousel\.tsx|apps[\\/]libs[\\/]ui-kit[\\/]src[\\/]components[\\/]viewer-layer\.tsx|node_modules[\\/](?:.+[\\/])?embla-carousel[^\\/]*[\\/].+)$/u;
 
+/**
+ * The GitHub connection id kind (`@taucad/types/github-connection-id`), pinned to the image viewer's chunk beside
+ * `@taucad/ids`, which that group already takes (gate G1).
+ */
+export const githubConnectionIdModulePattern = /[\\/]libs[\\/]types[\\/]src[\\/]github-connection-id\.ts$/u;
+
 const normalizeProvenancePath = (moduleId: string): string => {
   const normalized = moduleId.replaceAll('\\', '/');
   const workspaceRoot = `${path.resolve(__dirname, '../..').replaceAll('\\', '/')}/`;
@@ -791,7 +797,18 @@ export default defineConfig(({ command, mode }) => {
                    * one of its dependencies into chunks of their own (project route 323 requests). Pinned, the project
                    * route measured 309 requests and Home 230.
                    */
-                  { name: 'image-viewer', test: imageViewerModulePattern },
+                  /*
+                   * The GitHub connection id kind rides in the same chunk. The project route's GitHub binding store and
+                   * the GitHub client both read it, and the client is also on the connection completion page
+                   * (`github.complete`), so left to automatic chunking the kind matched no other chunk's set of entries
+                   * and became a 0.5 KB chunk of its own (project route 317 requests, Home 239). Every page that reads
+                   * it loads this chunk already; pinned, the project route measured 316 requests and Home 238.
+                   */
+                  {
+                    name: 'image-viewer',
+                    test: (id: string): boolean =>
+                      imageViewerModulePattern.test(id) || githubConnectionIdModulePattern.test(id),
+                  },
                 ],
               },
             },

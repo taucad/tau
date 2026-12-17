@@ -150,7 +150,7 @@ const showParameters = async (): Promise<void> => {
   await target.expectVisible(selectors.getByCss('[data-slot=parameters] input').first(), 60_000);
 };
 
-describe.runIf(runsInFlagStates(['all-on', 'viewer-controls-onboarding']))('the product tour', () => {
+describe.runIf(runsInFlagStates(['all-on', 'onboarding-no-auto-open']))('the product tour', () => {
   flagTest('walks the five tips in order and reports each tour event with exactly its properties', async () => {
     await target.setViewport({ width: 1600, height: 1000 });
     await openProjectWithTour({ analytics: true });

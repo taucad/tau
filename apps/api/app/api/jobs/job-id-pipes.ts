@@ -5,8 +5,8 @@
 import { NotFoundException } from '@nestjs/common';
 import type { PipeTransform } from '@nestjs/common';
 import type { z } from 'zod';
-import { durableStreamIdSchema, jobArtifactIdSchema, jobIdSchema } from '@taucad/jobs';
-import type { DurableStreamId, JobArtifactId, JobId } from '@taucad/jobs';
+import { jobArtifactIdSchema, jobIdSchema, storedDurableStreamIdSchema } from '@taucad/jobs';
+import type { JobArtifactId, JobId, StoredDurableStreamId } from '@taucad/jobs';
 
 /** A pipe that parses a route param into its kind; a test calls `transform` with the value alone. */
 type IdPipe<Kind> = PipeTransform<string, Kind> & { readonly transform: (value: string) => Kind };
@@ -27,5 +27,11 @@ export const jobIdPipe: IdPipe<JobId> = idPipe(jobIdSchema, 'Job not found.');
 /** A route's artifact id (`/v1/jobs/:jobId/artifacts/:artifactId`); anything else is the unknown artifact's `404`. */
 export const jobArtifactIdPipe: IdPipe<JobArtifactId> = idPipe(jobArtifactIdSchema, 'Job artifact not found.');
 
-/** A route's stream id (`/v1/streams/:streamId/events`); anything else is the unknown stream's `404`. */
-export const durableStreamIdPipe: IdPipe<DurableStreamId> = idPipe(durableStreamIdSchema, 'Durable stream not found.');
+/**
+ * A route's stream id (`/v1/streams/:streamId/events`), read as a stored one (OQ-B6): a stream an earlier build wrote
+ * under an id that is no `DurableStreamId` still replays. An empty or oversized id is the unknown stream's `404`.
+ */
+export const storedDurableStreamIdPipe: IdPipe<StoredDurableStreamId> = idPipe(
+  storedDurableStreamIdSchema,
+  'Durable stream not found.',
+);

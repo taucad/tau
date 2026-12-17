@@ -16,6 +16,7 @@
  * save streams the paths it changed, never the whole project.
  */
 
+import { readGithubRepositoryId } from '#github-repository-id.js';
 import { randomUUID } from 'node:crypto';
 import {
   access,
@@ -3929,11 +3930,11 @@ export const createNativeGitRevisionPort = (options: NativeGitRevisionPortOption
       const records = await Promise.all(
         remotes.map(async (remote) => {
           const provider = await optionalConfig(`remote.${remote.name}.tauProvider`);
-          const repositoryId = await optionalConfig(`remote.${remote.name}.tauRepositoryId`);
+          const repositoryId = readGithubRepositoryId(await optionalConfig(`remote.${remote.name}.tauRepositoryId`));
           const fetchOnly = await optionalConfig(`remote.${remote.name}.tauFetchOnly`);
           return remoteOf(remote.name, remote.url, {
             ...(provider === 'github' ? { provider } : {}),
-            ...(/^\d+$/u.test(repositoryId) ? { repositoryId } : {}),
+            ...(repositoryId === undefined ? {} : { repositoryId }),
             ...(fetchOnly === 'true' ? { fetchOnly: true } : {}),
           });
         }),

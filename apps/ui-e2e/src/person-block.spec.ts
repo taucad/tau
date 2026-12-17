@@ -85,7 +85,7 @@ const inAgentSettings = async (act: () => Promise<void>): Promise<void> => {
 };
 
 test('sends the person block with each turn while the switch is on', async () => {
-  await useFlagState('viewer-controls-onboarding');
+  await useFlagState('onboarding-no-auto-open');
   await seedSetupAnswers();
   const [chatId] = await openChat([reply('Reply one.')]);
 
@@ -102,7 +102,7 @@ test('sends the person block with each turn while the switch is on', async () =>
 });
 
 test('sends no person block while the switch is off', async () => {
-  await useFlagState('viewer-controls-onboarding');
+  await useFlagState('onboarding-no-auto-open');
   await seedSetupAnswers(true);
   const [chatId] = await openChat([reply('Reply one.')]);
 
@@ -125,7 +125,7 @@ test('sends no person block while the switch is off', async () => {
 });
 
 test('drops the person block from the next turn after Clear', async () => {
-  await useFlagState('viewer-controls-onboarding');
+  await useFlagState('onboarding-no-auto-open');
   await seedSetupAnswers();
   const [chatId] = await openChat([reply('Reply one.'), reply('Reply two.')]);
 

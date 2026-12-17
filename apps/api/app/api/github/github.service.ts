@@ -23,6 +23,8 @@ import type { Environment } from '@taucad/api-core';
 import { DatabaseService } from '@taucad/api-database';
 import { githubConnection, githubRepositoryWrite } from '@taucad/api-database/schema';
 import { RedisService } from '@taucad/api-redis';
+import { generateGithubConnectionId } from '@taucad/types/github-connection-id';
+import type { GithubConnectionId } from '@taucad/types/github-connection-id';
 import { authSessionIdSchema } from '@taucad/api-auth';
 import type { AuthSessionId } from '@taucad/api-auth';
 import { userIdSchema } from '@taucad/types/user-id';
@@ -167,7 +169,7 @@ const attemptKey = (attemptId: string): string => `github:connection:attempt:${a
 const cancelledKey = (attemptId: string): string => `github:connection:cancelled:${attemptId}`;
 const failedKey = (attemptId: string): string => `github:connection:failed:${attemptId}`;
 const completionLockKey = (attemptId: string): string => `github:connection:complete:${attemptId}`;
-const refreshKey = (connectionId: string): string => `github:connection:refresh:${connectionId}`;
+const refreshKey = (connectionId: GithubConnectionId): string => `github:connection:refresh:${connectionId}`;
 const base64url = (value: Uint8Array<ArrayBuffer>): string => Buffer.from(value).toString('base64url');
 const oauthChallenge = (verifier: string): string =>
   base64url(Uint8Array.from(createHash('sha256').update(verifier).digest()));
@@ -276,6 +278,38 @@ type RepositoryAccess = Readonly<{
   authorizationVersion: number;
   verifiedAt: string;
 }>;
+
+/**
+ * A branch name the API asks GitHub for by exact name: names may contain `/`, but no empty, `.` or `..` segment.
+ *
+ * @param name - The requested name.
+ * @returns The name.
+ * @throws BadRequestException `GITHUB_BRANCH_INVALID` for anything else.
+ */
+export const githubBranchNameOf = (name: unknown): string => {
+  if (
+    typeof name !== 'string' ||
+    name.length > 255 ||
+    name.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')
+  ) {
+    throw new BadRequestException({ code: 'GITHUB_BRANCH_INVALID' });
+  }
+  return name;
+};
+
+/**
+ * A tree head the API asks GitHub for: a full lower-case SHA-1 commit id.
+ *
+ * @param head - The requested head.
+ * @returns The head.
+ * @throws BadRequestException `GITHUB_HEAD_INVALID` for anything else.
+ */
+export const githubTreeHeadOf = (head: string): string => {
+  if (!/^[0-9a-f]{40}$/u.test(head)) {
+    throw new BadRequestException({ code: 'GITHUB_HEAD_INVALID' });
+  }
+  return head;
+};
 
 @Injectable()
 export class GithubService {
@@ -610,7 +644,7 @@ export class GithubService {
         }
         return connectionSummary(existing);
       }
-      const id = existing?.id ?? randomUUID();
+      const id = existing?.id ?? generateGithubConnectionId();
       const generation = (existing?.generation ?? 0) + 1;
       const values = {
         id,
@@ -715,7 +749,7 @@ export class GithubService {
   }
 
   /** Revokes the grant at GitHub (best effort, never blocking removal), then deletes the connection row. */
-  public async remove(userId: string, connectionId: string): Promise<void> {
+  public async remove(userId: string, connectionId: GithubConnectionId): Promise<void> {
     try {
       const { accessToken } = await this.token(userId, connectionId);
       await this.revokeGrant(accessToken);
@@ -755,7 +789,7 @@ export class GithubService {
     }
   }
 
-  private async owned(userId: string, connectionId: string): Promise<ConnectionRow> {
+  private async owned(userId: string, connectionId: GithubConnectionId): Promise<ConnectionRow> {
     const row = await this.databaseService.database.query.githubConnection.findFirst({
       where: and(eq(githubConnection.id, connectionId), eq(githubConnection.userId, userId)),
     });
@@ -767,7 +801,7 @@ export class GithubService {
 
   public async token(
     userId: string,
-    connectionId: string,
+    connectionId: GithubConnectionId,
   ): Promise<{ accessToken: string; expiresAt: string; generation: number }> {
     for (let attempt = 0; attempt < refreshWaitAttempts; attempt += 1) {
       // oxlint-disable-next-line no-await-in-loop -- lock ownership must be observed before each retry.
@@ -791,7 +825,7 @@ export class GithubService {
       if (locked === 'OK') {
         try {
           // oxlint-disable-next-line no-await-in-loop -- the lock holder performs the single refresh.
-          return await this.refresh(userId, row);
+          return await this.refresh(userId, connectionId);
         } finally {
           // oxlint-disable-next-line no-await-in-loop -- release follows the refresh in the same lock attempt.
           await this.redisService.client.eval(releaseLockLua, 1, refreshKey(connectionId), lockValue);
@@ -804,7 +838,11 @@ export class GithubService {
   }
 
   /** Fresh provider evidence and the separate Tau write-use decision. */
-  public async repositoryAccess(userId: string, connectionId: string, repositoryId: number): Promise<RepositoryAccess> {
+  public async repositoryAccess(
+    userId: string,
+    connectionId: GithubConnectionId,
+    repositoryId: number,
+  ): Promise<RepositoryAccess> {
     const row = await this.owned(userId, connectionId);
     const { accessToken } = await this.token(userId, connectionId);
     let repository: z.infer<typeof repositorySchema>;
@@ -873,7 +911,7 @@ export class GithubService {
   /** A setting change never obtains a write credential or pushes project bytes. */
   public async setRepositoryWrite(
     userId: string,
-    connectionId: string,
+    connectionId: GithubConnectionId,
     input: { repositoryId: number; enabled: boolean },
   ): Promise<{ writeEnabled: boolean }> {
     await this.owned(userId, connectionId);
@@ -916,7 +954,7 @@ export class GithubService {
   /** The root credential is never returned over HTTP; each client lease names one repository and operation. */
   public async repositoryToken(
     userId: string,
-    connectionId: string,
+    connectionId: GithubConnectionId,
     input: { repositoryId: number; operation: 'read' | 'write' },
   ): Promise<{ accessToken: string; expiresAt: string; generation: number }> {
     const access = await this.repositoryAccess(userId, connectionId, input.repositoryId);
@@ -996,9 +1034,9 @@ export class GithubService {
 
   private async refresh(
     userId: string,
-    initial: ConnectionRow,
+    connectionId: GithubConnectionId,
   ): Promise<{ accessToken: string; expiresAt: string; generation: number }> {
-    const row = await this.owned(userId, initial.id);
+    const row = await this.owned(userId, connectionId);
     if (row.accessTokenExpiresAt.getTime() > Date.now() + refreshSkewMilliseconds) {
       return {
         accessToken: this.open(row.accessToken, userId, `access:${row.id}`),
@@ -1100,7 +1138,7 @@ export class GithubService {
     return { installUrl: `https://github.com/apps/${encodeURIComponent(appSlug)}/installations/new` };
   }
 
-  public async installations(userId: string, connectionId: string, page: number): Promise<unknown> {
+  public async installations(userId: string, connectionId: GithubConnectionId, page: number): Promise<unknown> {
     const { accessToken, generation } = await this.token(userId, connectionId);
     const path = `/user/installations?per_page=100&page=${String(page)}`;
     const body = z
@@ -1126,7 +1164,7 @@ export class GithubService {
 
   public async repositories(
     userId: string,
-    connectionId: string,
+    connectionId: GithubConnectionId,
     installationId: number,
     page: number,
   ): Promise<unknown> {
@@ -1147,7 +1185,7 @@ export class GithubService {
    * for any repository the user can see (a public one included) with the *user's* permissions, so the access is
    * reported only for a repository one of the connection's App installations holds, and is `unknown` otherwise.
    */
-  public async repository(userId: string, connectionId: string, repositoryId: number): Promise<unknown> {
+  public async repository(userId: string, connectionId: GithubConnectionId, repositoryId: number): Promise<unknown> {
     const { accessToken, generation } = await this.token(userId, connectionId);
     const cacheScope = `${userId}:${connectionId}:${String(generation)}`;
     const path = `/repositories/${String(repositoryId)}`;
@@ -1214,16 +1252,15 @@ export class GithubService {
   }
 
   /** One branch by exact name; names may contain `/`. */
-  public async branch(userId: string, connectionId: string, repositoryId: number, name: unknown): Promise<unknown> {
-    if (
-      typeof name !== 'string' ||
-      name.length > 255 ||
-      name.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')
-    ) {
-      throw new BadRequestException({ code: 'GITHUB_BRANCH_INVALID' });
-    }
+  public async branch(
+    userId: string,
+    connectionId: GithubConnectionId,
+    repositoryId: number,
+    name: unknown,
+  ): Promise<unknown> {
+    const branchName = githubBranchNameOf(name);
     const { accessToken, generation } = await this.token(userId, connectionId);
-    const path = `/repositories/${String(repositoryId)}/branches/${name
+    const path = `/repositories/${String(repositoryId)}/branches/${branchName
       .split('/')
       .map((segment) => encodeURIComponent(segment))
       .join('/')}`;
@@ -1233,7 +1270,12 @@ export class GithubService {
     return { name: branch.name, head: branch.commit.sha };
   }
 
-  public async branches(userId: string, connectionId: string, repositoryId: number, page: number): Promise<unknown> {
+  public async branches(
+    userId: string,
+    connectionId: GithubConnectionId,
+    repositoryId: number,
+    page: number,
+  ): Promise<unknown> {
     const { accessToken, generation } = await this.token(userId, connectionId);
     const path = `/repositories/${String(repositoryId)}/branches?per_page=100&page=${String(page)}`;
     const body = z
@@ -1242,10 +1284,13 @@ export class GithubService {
     return { branches: body.map((branch) => ({ name: branch.name, head: branch.commit.sha })), page };
   }
 
-  public async tree(userId: string, connectionId: string, repositoryId: number, head: string): Promise<unknown> {
-    if (!/^[0-9a-f]{40}$/u.test(head)) {
-      throw new BadRequestException({ code: 'GITHUB_HEAD_INVALID' });
-    }
+  public async tree(
+    userId: string,
+    connectionId: GithubConnectionId,
+    repositoryId: number,
+    head: string,
+  ): Promise<unknown> {
+    githubTreeHeadOf(head);
     const { accessToken, generation } = await this.token(userId, connectionId);
     const path = `/repositories/${String(repositoryId)}/git/trees/${head}?recursive=1`;
     const cacheScope = `${userId}:${connectionId}:${String(generation)}`;

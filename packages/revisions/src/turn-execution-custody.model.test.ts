@@ -7,6 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { shellExecutionIdSchema } from '@taucad/project-core/shell-execution-id';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 import { createActor } from 'xstate';
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
@@ -17,6 +18,12 @@ import type { RevisionActors } from '#revision-effects.js';
 import { recordedBy, testIdentity } from '#test/identity.js';
 import { revisionBranchName } from '#revision-authority.js';
 import { exampleChatId, exampleProjectId, exampleRunId, exampleTurnId } from '#test/example-ids.js';
+
+/** Shell executions a host holds under a turn lease. */
+const executionOne = shellExecutionIdSchema.parse('00000000-0000-4000-8000-000000000001');
+const executionTwo = shellExecutionIdSchema.parse('00000000-0000-4000-8000-000000000002');
+const executionZero = shellExecutionIdSchema.parse('00000000-0000-4000-8000-000000000010');
+const neverHeldExecution = shellExecutionIdSchema.parse('00000000-0000-4000-8000-000000000011');
 
 const roots: string[] = [];
 const owners: RevisionActors[] = [];
@@ -56,16 +63,18 @@ describe('TurnExecutionCustody durable record projection', () => {
   it('should retain the lease after root loss until every exact execution is released', async () => {
     const { filesystem, open } = await fixture();
     const first = open();
-    expect(await first.turns.executions.hold({ key, executionId: 'one' })).toEqual({ status: 'applied' });
-    expect(await first.turns.executions.hold({ key, executionId: 'two' })).toEqual({ status: 'applied' });
-    expect(JSON.parse(await filesystem.readFile(path, 'utf8'))).toMatchObject({ executionIds: ['one', 'two'] });
+    expect(await first.turns.executions.hold({ key, executionId: executionOne })).toEqual({ status: 'applied' });
+    expect(await first.turns.executions.hold({ key, executionId: executionTwo })).toEqual({ status: 'applied' });
+    expect(JSON.parse(await filesystem.readFile(path, 'utf8'))).toMatchObject({
+      executionIds: [executionOne, executionTwo],
+    });
     first.release();
     const recovered = open();
     expect(await recovered.turns.claim(key.runId)).toBe('held');
     expect(await recovered.turns.retire(key)).toBe('held');
-    expect(await recovered.turns.executions.release({ key, executionId: 'one' })).toEqual({ status: 'applied' });
+    expect(await recovered.turns.executions.release({ key, executionId: executionOne })).toEqual({ status: 'applied' });
     expect(await recovered.turns.retire(key)).toBe('held');
-    expect(await recovered.turns.executions.release({ key, executionId: 'two' })).toEqual({ status: 'applied' });
+    expect(await recovered.turns.executions.release({ key, executionId: executionTwo })).toEqual({ status: 'applied' });
     expect(await recovered.turns.retire(key)).toBe('retired');
     expect(await filesystem.exists(path)).toBe(false);
   });
@@ -73,14 +82,14 @@ describe('TurnExecutionCustody durable record projection', () => {
   it('should reject stale identities without treating replay as proof of acquisition', async () => {
     const { filesystem, open } = await fixture();
     const { turns } = open();
-    expect(await turns.executions.release({ key, executionId: 'never-held' })).toEqual({ status: 'replayed' });
-    expect(await turns.executions.hold({ key, executionId: 'one' })).toEqual({ status: 'applied' });
-    expect(await turns.executions.hold({ key, executionId: 'one' })).toEqual({ status: 'replayed' });
-    expect(await turns.executions.release({ key: { ...key, attempt: 2 }, executionId: 'one' })).toMatchObject({
+    expect(await turns.executions.release({ key, executionId: neverHeldExecution })).toEqual({ status: 'replayed' });
+    expect(await turns.executions.hold({ key, executionId: executionOne })).toEqual({ status: 'applied' });
+    expect(await turns.executions.hold({ key, executionId: executionOne })).toEqual({ status: 'replayed' });
+    expect(await turns.executions.release({ key: { ...key, attempt: 2 }, executionId: executionOne })).toMatchObject({
       status: 'refused',
       code: 'TURN_UNKNOWN',
     });
-    expect(JSON.parse(await filesystem.readFile(path, 'utf8'))).toMatchObject({ executionIds: ['one'] });
+    expect(JSON.parse(await filesystem.readFile(path, 'utf8'))).toMatchObject({ executionIds: [executionOne] });
   });
 
   it('should not lose either hold when two roots concurrently update the same record', async () => {
@@ -89,11 +98,13 @@ describe('TurnExecutionCustody durable record projection', () => {
     const second = open();
     expect(
       await Promise.all([
-        first.turns.executions.hold({ key, executionId: 'one' }),
-        second.turns.executions.hold({ key, executionId: 'two' }),
+        first.turns.executions.hold({ key, executionId: executionOne }),
+        second.turns.executions.hold({ key, executionId: executionTwo }),
       ]),
     ).toEqual([{ status: 'applied' }, { status: 'applied' }]);
-    expect(JSON.parse(await filesystem.readFile(path, 'utf8'))).toMatchObject({ executionIds: ['one', 'two'] });
+    expect(JSON.parse(await filesystem.readFile(path, 'utf8'))).toMatchObject({
+      executionIds: [executionOne, executionTwo],
+    });
   });
 });
 
@@ -146,12 +157,12 @@ describe('TurnExecutionCustody checkout discard projection', () => {
         });
         actor.start();
       });
-    expect(await owner.turns.executions.hold({ key, executionId: 'one' })).toEqual({ status: 'applied' });
+    expect(await owner.turns.executions.hold({ key, executionId: executionOne })).toEqual({ status: 'applied' });
     // Discard with a registry snapshot that no longer lists the lease: the effect itself refuses.
     await expect(discard()).rejects.toThrow('Running work');
     const retained = await port.listCheckouts?.();
     expect(retained?.some((checkout) => checkout.id === checkoutId)).toBe(true);
-    expect(await owner.turns.executions.release({ key, executionId: 'one' })).toEqual({ status: 'applied' });
+    expect(await owner.turns.executions.release({ key, executionId: executionOne })).toEqual({ status: 'applied' });
     await discard();
   }, 30_000);
 });
@@ -186,11 +197,11 @@ describe('TurnExecutionCustody close racing an in-flight hold', () => {
     });
     owners.push(owner);
     // A first hold and release teaches this root the run, so the close below answers from memory.
-    expect(await owner.turns.executions.hold({ key, executionId: 'zero' })).toEqual({ status: 'applied' });
-    expect(await owner.turns.executions.release({ key, executionId: 'zero' })).toEqual({ status: 'applied' });
+    expect(await owner.turns.executions.hold({ key, executionId: executionZero })).toEqual({ status: 'applied' });
+    expect(await owner.turns.executions.release({ key, executionId: executionZero })).toEqual({ status: 'applied' });
 
     gating = true;
-    const holding = owner.turns.executions.hold({ key, executionId: 'one' });
+    const holding = owner.turns.executions.hold({ key, executionId: executionOne });
     await writing.promise;
     expect(await owner.turns.executions.close(key)).toBe('held');
     gating = false;
@@ -198,9 +209,9 @@ describe('TurnExecutionCustody close racing an in-flight hold', () => {
     expect(await holding).toEqual({ status: 'applied' });
 
     expect(await owner.turns.executions.close(key)).toBe('held');
-    expect(await owner.turns.executions.release({ key, executionId: 'one' })).toEqual({ status: 'applied' });
+    expect(await owner.turns.executions.release({ key, executionId: executionOne })).toEqual({ status: 'applied' });
     expect(await owner.turns.executions.close(key)).toBe('closed');
-    expect(await owner.turns.executions.hold({ key, executionId: 'two' })).toMatchObject({
+    expect(await owner.turns.executions.hold({ key, executionId: executionTwo })).toMatchObject({
       status: 'refused',
       code: 'REVISIONS_BUSY',
     });
@@ -228,7 +239,7 @@ describe('TurnExecutionCustody completion admission projection', () => {
     try {
       const admitted = await placement.admit({ requestId: 'admit', key });
       expect(admitted.status).toBe('applied');
-      expect(await revisions.turns.executions.hold({ key, executionId: 'one' })).toEqual({ status: 'applied' });
+      expect(await revisions.turns.executions.hold({ key, executionId: executionOne })).toEqual({ status: 'applied' });
 
       // Complete while held: a bounded refusal that keeps the lease and announces nothing.
       expect(await placement.complete({ requestId: 'complete-1', key, cut: true })).toMatchObject({
@@ -242,11 +253,13 @@ describe('TurnExecutionCustody completion admission projection', () => {
       });
 
       // Confirmed stop releases the hold; completion then settles, and no later hold can slip in behind it.
-      expect(await revisions.turns.executions.release({ key, executionId: 'one' })).toEqual({ status: 'applied' });
+      expect(await revisions.turns.executions.release({ key, executionId: executionOne })).toEqual({
+        status: 'applied',
+      });
       expect(await placement.complete({ requestId: 'complete-3', key, cut: true })).toMatchObject({
         status: 'applied',
       });
-      expect(await revisions.turns.executions.hold({ key, executionId: 'two' })).toMatchObject({
+      expect(await revisions.turns.executions.hold({ key, executionId: executionTwo })).toMatchObject({
         status: 'refused',
         code: 'REVISIONS_BUSY',
       });

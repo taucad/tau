@@ -1647,7 +1647,11 @@ export const tscircuitKernel = defineKernel({
   // one copper layer, courtyards, fabrication notes and paste on request, and pin numbers that contrast with their pads.
   // 1.16: a board's silkscreen is checked, with a positioned warning for each label over an exposed pad, overlapping
   // labels, small or thin text, upside-down text, characters the stroke font lacks and parts without a designator.
-  version: `1.16.0+kicad.${kicadPackVersion}`,
+  // 1.16.1: the PCB view declares physical stroke widths, so traces, outlines and silkscreen scale with zoom.
+  // 1.17: the 3D board draws only its outer copper; the mask's colour over copper and over a via's drill is derived from
+  // its colour by an absorbing layer model under a satin coat, vias are tented over an open drill, silkscreen lies on the
+  // mask's relief, and the `green` preset is #22521f.
+  version: `1.17.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {

@@ -1,8 +1,11 @@
+import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GithubRepositoryWriteSettings } from '#components/github/github-repository-write-settings.js';
+
+const connection = githubConnectionIdSchema.parse('00000000-0000-4000-8000-00000000000c');
 const fixture = vi.hoisted(() => ({ access: vi.fn(), setWrite: vi.fn() }));
 vi.mock('#lib/github-connections.js', () => ({
   githubConnections: fixture,
@@ -22,7 +25,7 @@ const show = (push = vi.fn(async () => undefined), pushUnavailable?: string) => 
       client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
     >
       <GithubRepositoryWriteSettings
-        connectionId='connection'
+        connectionId={connection}
         repositoryId={9}
         onPush={push}
         pushUnavailable={pushUnavailable}
@@ -50,7 +53,7 @@ describe('repository write approval and first push', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Back up to GitHub' })).toBeEnabled();
     });
-    expect(fixture.setWrite).toHaveBeenCalledWith('connection', { repositoryId: 9, enabled: true });
+    expect(fixture.setWrite).toHaveBeenCalledWith(connection, { repositoryId: 9, enabled: true });
     expect(push).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Back up to GitHub' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Backed up to GitHub');

@@ -335,8 +335,8 @@ it.each(['webgpu', 'webgl'] as const)(
     resources.overlayGroup.children[1]!.visible = false;
     const output = new Scene();
     output.add(resources.overlayGroup);
-    const capture = async (hover: Mesh[]): Promise<Uint8Array<ArrayBuffer>> => {
-      syncModelEmphasisProxies(resources, { hover, selected: [] });
+    const capture = async (selected: Mesh[]): Promise<Uint8Array<ArrayBuffer>> => {
+      syncModelEmphasisProxies(resources, { hover: [], selected });
       syncModelEmphasisFrame(resources);
       renderer.setRenderTarget(target);
       renderer.setClearColor(0x00_00_00, 1);
@@ -356,7 +356,7 @@ it.each(['webgpu', 'webgl'] as const)(
       expect(maxDifference).toBeLessThanOrEqual(1);
 
       // At full strength the depth tie must hold everywhere: a pixel the prepass claims but its wash misses stays black.
-      resources.wash.hover.opacity = 1;
+      resources.wash.selected.opacity = 1;
       const opaque = await capture([front, buried]);
       let missed = 0;
       for (let index = 0; index < opaque.length; index += 4) {

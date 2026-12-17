@@ -27,18 +27,6 @@ const SectionViewTestBridge = lazyCode(
 );
 
 /**
- * This device's Frame rate setting for kinematic playback: Native (every display refresh) unless the person chose
- * 60 fps. It is device-local, like the graphics backend: the refresh rate belongs to this computer's display. It lives
- * here rather than in a module of its own so the route's viewer controls share this chunk instead of adding a request.
- *
- * @returns The setting and its setter.
- */
-export function useViewerFrameRate(): readonly [ViewerFrameRateLimit, (next: ViewerFrameRateLimit) => void] {
-  const [stored, setStored] = useCookie<ViewerFrameRateLimit>(cookieName.viewerFrameRate, 'native');
-  return [stored === '60' ? '60' : 'native', setStored];
-}
-
-/**
  * Map the app's theme, accent colour and feature flags onto the viewer's environment, so every
  * `@taucad/viewer` component below draws with the workspace's look and switches. The `?graphicsBackend=` override
  * is read from the router location so a client-side navigation that adds or changes it switches the backend. The
@@ -51,7 +39,9 @@ export function AppViewerEnvironment({ children }: { readonly children: ReactNod
   const { search } = useLocation();
   const backendOverride = parseGraphicsBackendQueryOverride(search);
   const renderTierFeatures = parseRenderTierQueryOverride(search, renderTierOverrideAllowed)?.features;
-  const [frameRateLimit] = useViewerFrameRate();
+  // The Frame rate setting is device-local, like the graphics backend: the refresh rate belongs to this display.
+  const [storedFrameRate] = useCookie<ViewerFrameRateLimit>(cookieName.viewerFrameRate, 'native');
+  const frameRateLimit: ViewerFrameRateLimit = storedFrameRate === '60' ? '60' : 'native';
 
   const environment = useMemo(
     (): ViewerEnvironment => ({

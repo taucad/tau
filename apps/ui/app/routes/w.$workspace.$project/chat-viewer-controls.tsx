@@ -7,7 +7,9 @@ import { CaptureViewControl } from '#components/geometry/cad/capture-view-contro
 import { useCad, useCadSelector } from '#hooks/use-cad.js';
 import { selectCadOperationTimeout } from '#machines/cad.machine.js';
 import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
-import { useViewerFrameRate } from '#components/geometry/app-viewer-environment.js';
+import type { ViewerFrameRateLimit } from '@taucad/viewer/graphics/graphics-settings';
+import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
+import { useCookie } from '#hooks/use-cookie.js';
 
 type ChatViewerControlsProps = Readonly<{
   /** Capture writes to the active chat draft and is unavailable in read-only shared sessions. */
@@ -39,7 +41,9 @@ export function ChatViewerControls({
 }: ChatViewerControlsProps): React.JSX.Element {
   const cadRef = useCad();
   const operationTimeoutValue = useCadSelector(selectCadOperationTimeout, defaultOperationTimeout);
-  const [frameRateValue, setFrameRate] = useViewerFrameRate();
+  // Read here rather than through a shared hook module, which would add a chunk to the project route's first load.
+  const [storedFrameRate, setFrameRate] = useCookie<ViewerFrameRateLimit>(cookieName.viewerFrameRate, 'native');
+  const frameRateValue: ViewerFrameRateLimit = storedFrameRate === '60' ? '60' : 'native';
   const setOperationTimeout = useCallback(
     (operationTimeout: number) => {
       cadRef?.send({ type: 'setOperationTimeout', operationTimeout });

@@ -1159,8 +1159,6 @@
       "branded-id-signature:checkoutId": 1,
       "branded-id-signature:cutId": 2,
       "branded-id-signature:deviceId": 3,
-      "branded-id-signature:executionId": 1,
-      "branded-id-signature:executionIds": 1,
       "branded-id-signature:id": 12,
       "branded-id-signature:planId": 2,
       "branded-id-signature:projectId": 1,

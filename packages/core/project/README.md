@@ -108,6 +108,8 @@ which parses what it generates.
 
 `@taucad/project-core/workspace-id` declares `WorkspaceId`, `workspaceIdSchema` and `generateWorkspaceId`: one folder a person connected to Tau, which keys the handle store, the `webaccess:<workspace id>` storage root, webaccess project routes and `.tau/workspace.json`. Tau alone mints it, so its format is strict: `wsp_` and 21 letters or digits.
 
+`@taucad/project-core/shell-execution-id` declares `ShellExecutionId` and `shellExecutionIdSchema`: one prepared shell execution, a UUID the shell provider mints before any process exists and names its custody record by. A turn lease reads the executions it holds with `parseLeasedShellExecutionName`, which keeps any other non-empty text, the lease's earlier rule, as a `LegacyShellExecutionId`.
+
 `@taucad/project-core/checkout-id` declares the two ids a checkout comparison names, as opaque kinds kept apart by their brands: `CheckoutId` and `checkoutIdSchema` (the live checkout or a linked one), and `TreeId` and `treeIdSchema` (a git tree object id). `@taucad/project-core/revision-id` brands one immutable revision: `RevisionId`, validated and branded by `revisionIdSchema` (1 to 256 letters, digits and `. _ : -`, starting with a letter or digit), with `revisionId(value)` as its throwing parse.
 
 `@taucad/project-core/cloud-path` builds every URL that names a Tau Cloud project, for first-party use: `cloudProjectUrl`, `cloudGitUrl` and `cloudGitRemoteUrl` take a `ProjectId`, never a working-copy key, and `isCloudGitRemoteOf` tells whether a git remote URL names a project's repository.

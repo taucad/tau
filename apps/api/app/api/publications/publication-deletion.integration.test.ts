@@ -31,6 +31,7 @@ import { databaseReachable } from '@taucad/api-database/testing/database-reachab
 import { generateProjectId } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { generateProjectShareId, generatePublicationId } from '@taucad/project-core/publication-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /** Real transactions and independent pooled connections; all data lives in a disposable database. */
 describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publication deletion lifecycle', () => {
@@ -68,7 +69,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('publicati
   const seed = async <Id extends string = ProjectId>(legacyProjectId?: Id) => {
     const projectId = legacyProjectId ?? generateProjectId();
     const suffix = randomUUID();
-    const ownerId = `owner_${suffix}`;
+    const ownerId = testUserId(`owner_${suffix}`);
     const publicationId = generatePublicationId();
     const revisionId = 'a'.repeat(40);
     const manifestKey = `publications/${publicationId}/${revisionId}.json`;

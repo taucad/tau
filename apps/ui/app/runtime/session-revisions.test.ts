@@ -46,6 +46,7 @@ import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.j
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
 import { revisionBranchName } from '@taucad/revisions';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /* The session's route key as the root table files it, spelled out because the mock is hoisted: `routeKeyFixture('prj_revisions')`. */
 const { tableKey } = vi.hoisted(() => ({ tableKey: 'wc_prjrevisions000000000' }));
@@ -439,7 +440,7 @@ describe('session revisions', () => {
     const log: ClientLog = [];
     const client = createFakeClient('a', log);
     revisionClientTestApi.adopt(projectId, workerA, client);
-    const fake = createFakePorts({ user: { id: 'usr_1', name: 'Ada' } });
+    const fake = createFakePorts({ user: { id: testUserId('usr_1'), name: 'Ada' } });
     const fileManager = createFileManager({
       worker: workerA,
       treeService: createTree(log),
@@ -570,7 +571,7 @@ describe('session revisions', () => {
     await settle();
     log.length = 0;
 
-    fake.setUser({ id: 'usr_2' });
+    fake.setUser({ id: testUserId('usr_2') });
     expect(log).toEqual(['a:setUser:usr_2', expect.stringMatching(/^a:send:setActor:/u)]);
     expect(sent(log, 'a', 'setActor').at(-1)).toEqual({ command: 'setActor', actor: { kind: 'user', id: 'usr_2' } });
     log.length = 0;
@@ -586,7 +587,7 @@ describe('session revisions', () => {
     const log: ClientLog = [];
     const client = createFakeClient('a', log);
     revisionClientTestApi.adopt(projectId, workerA, client);
-    const fake = createFakePorts({ user: { id: 'usr_1' } });
+    const fake = createFakePorts({ user: { id: testUserId('usr_1') } });
     const fileManager = createFileManager({ worker: workerA, rootDirectory: `/projects/${projectId}` });
     const session = createSession(fake.ports, fileManager.ref, { guard });
     session.start();
@@ -619,18 +620,23 @@ describe('session revisions', () => {
     const log: ClientLog = [];
     const client = createFakeClient('a', log);
     revisionClientTestApi.adopt(projectId, workerA, client);
-    const fake = createFakePorts({ user: { id: 'usr_1' } });
+    const fake = createFakePorts({ user: { id: testUserId('usr_1') } });
     fake.setSalt(`${workspace}/usr_1`, 'salt-one');
     fake.setAnonymous(workspace, true);
     const fileManager = createFileManager({ worker: workerA, rootDirectory: `/projects/${projectId}` });
     const session = createSession(fake.ports, fileManager.ref, { guard });
     session.start();
-    const first = revisionUserActor({ workspace, user: { id: 'usr_1' }, anonymous: true, salt: 'salt-one' });
+    const first = revisionUserActor({
+      workspace,
+      user: { id: testUserId('usr_1') },
+      anonymous: true,
+      salt: 'salt-one',
+    });
     expect(sent(log, 'a', 'setActor').at(-1)).toEqual({ command: 'setActor', actor: first });
 
-    fake.setUser({ id: 'usr_2' });
+    fake.setUser({ id: testUserId('usr_2') });
 
-    const second = revisionUserActor({ workspace, user: { id: 'usr_2' }, anonymous: true });
+    const second = revisionUserActor({ workspace, user: { id: testUserId('usr_2') }, anonymous: true });
     expect(second).not.toEqual(first);
     expect(sent(log, 'a', 'setActor').at(-1)).toEqual({ command: 'setActor', actor: second });
     session.stop();
@@ -640,7 +646,7 @@ describe('session revisions', () => {
   it("should ask for the account's salt once per account and held salt, never for an empty workspace", () => {
     const guard = guardActors();
     const log: ClientLog = [];
-    const fake = createFakePorts({ user: { id: 'usr_1' } });
+    const fake = createFakePorts({ user: { id: testUserId('usr_1') } });
     const fileManager = createFileManager({ rootDirectory: `/projects/${projectId}` });
     const session = createSession(fake.ports, fileManager.ref, { guard });
     session.start();
@@ -651,14 +657,14 @@ describe('session revisions', () => {
     fake.refetchUser();
     expect(fake.saltRequests).toEqual([`${workspace}/usr_1`]);
 
-    fake.setUser({ id: 'usr_2' });
+    fake.setUser({ id: testUserId('usr_2') });
     expect(fake.saltRequests).toEqual([`${workspace}/usr_1`, `${workspace}/usr_2`]);
     fake.setSalt(`${workspace}/usr_2`, 'held');
     fake.setUser(undefined);
     expect(fake.saltRequests).toHaveLength(2);
     session.stop();
 
-    const unnamed = createFakePorts({ user: { id: 'usr_1' } });
+    const unnamed = createFakePorts({ user: { id: testUserId('usr_1') } });
     const unnamedSession = createSession(unnamed.ports, fileManager.ref, { guard, workspace: '' });
     unnamedSession.start();
     expect(unnamed.saltRequests).toEqual([]);
@@ -672,7 +678,7 @@ describe('session revisions', () => {
     const log: ClientLog = [];
     const client = createFakeClient('a', log);
     revisionClientTestApi.adopt(projectId, workerA, client);
-    const fake = createFakePorts({ user: { id: 'usr_1', name: 'Ada' } });
+    const fake = createFakePorts({ user: { id: testUserId('usr_1'), name: 'Ada' } });
     const fileManager = createFileManager({ worker: workerA, rootDirectory: `/projects/${projectId}` });
     const session = createSession(fake.ports, fileManager.ref, { guard });
     session.start();
@@ -749,7 +755,7 @@ describe('session revisions', () => {
     const client = createFakeClient('a', log);
     client.userAnswer.resolve();
     revisionClientTestApi.adopt(projectId, workerA, client);
-    const fake = createFakePorts({ user: { id: 'usr_1' } });
+    const fake = createFakePorts({ user: { id: testUserId('usr_1') } });
     const fileManager = createFileManager({
       worker: workerA,
       treeService: createTree(log),
@@ -767,7 +773,7 @@ describe('session revisions', () => {
     expect(fake.listeners()).toBe(0);
     expect(fileManager.listeners).toBe(0);
     log.length = 0;
-    fake.setUser({ id: 'usr_2' });
+    fake.setUser({ id: testUserId('usr_2') });
     githubProjectBinding.remove(projectId);
     client.setApplying([]);
     expect(log).toEqual([]);
@@ -808,7 +814,7 @@ describe('session revisions', () => {
     fileManager.set({ worker: undefined });
     expect(log.slice(-2)).toEqual(['a:setCredential:withdrawn', 'a:close']);
     log.length = 0;
-    fake.setUser({ id: 'usr_2' });
+    fake.setUser({ id: testUserId('usr_2') });
     githubProjectBinding.remove(projectId);
 
     expect(log).toEqual([]);
@@ -833,7 +839,7 @@ describe('session revisions', () => {
     await settle();
     log.length = 0;
 
-    fake.setUser({ id: 'usr_9' });
+    fake.setUser({ id: testUserId('usr_9') });
     githubProjectBinding.remove(projectId);
 
     expect(log.every((line) => line.startsWith('b:'))).toBe(true);
@@ -1363,7 +1369,7 @@ describe('session revisions take a close cut owed by an earlier document (A7d)',
     globalThis.localStorage.clear();
   });
 
-  const ada = { id: 'usr_1', name: 'Ada' } as const;
+  const ada = { id: testUserId('usr_1'), name: 'Ada' } as const;
   const adaKey = { workspace, projectId, actorId: 'usr_1' } as const;
 
   /** One document: a session whose `revisions` child has a client on `worker`, with its open answered. */
@@ -1487,7 +1493,7 @@ describe('session revisions take a close cut owed by an earlier document (A7d)',
     const debts = createDebtStore();
     await reload(await openDocument('a', workerA, { log, debts, user: ada }));
     log.length = 0;
-    const next = await openDocument('b', workerB, { log, debts, user: { id: 'usr_2', name: 'Bea' } });
+    const next = await openDocument('b', workerB, { log, debts, user: { id: testUserId('usr_2'), name: 'Bea' } });
     next.fake.setAnonymous(workspace, true);
     await settle();
     expect(cuts(log)).toEqual([]);

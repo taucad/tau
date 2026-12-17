@@ -18,6 +18,7 @@ import type {
 } from '@taucad/api-database/schema/billing-payment.types';
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 import { qualifyReloadCustomerLocation } from '#billing-payments.recovery.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 if (process.env['BILLING_TEST_DATABASE_URL'] === undefined || process.env['BILLING_TEST_OWNED'] === undefined) {
   throw new Error('Use the isolated billing launcher');
@@ -764,7 +765,7 @@ const waitForLegLease = async (legId: string): Promise<void> => {
 
 const seedOwnerBinding = async () => {
   const suffix = randomUUID();
-  const userId = `process-${suffix}`;
+  const userId = testUserId(`process-${suffix}`);
   await database
     .insert(schema.user)
     .values({ id: userId, name: 'Process recovery', email: `${suffix}@test.invalid`, emailVerified: true });

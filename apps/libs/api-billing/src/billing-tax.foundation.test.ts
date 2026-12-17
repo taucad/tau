@@ -18,6 +18,8 @@ import { CreditLedgerService } from '#credit-ledger.service.js';
 import type { DatabaseService, DatabaseType } from '@taucad/api-database';
 import type Stripe from 'stripe';
 import * as schema from '@taucad/api-database/schema';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 const digest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -257,8 +259,8 @@ const correctionEvidence = (suffix: string): NonNullable<QualifiedCashTaxCorrect
   sources: refundSources(suffix),
 });
 
-async function ownedAccount(sql: postgres.Sql, suffix: string): Promise<{ userId: string; accountId: string }> {
-  const userId = `user-${suffix}`;
+async function ownedAccount(sql: postgres.Sql, suffix: string): Promise<{ userId: UserId; accountId: string }> {
+  const userId = testUserId(`user-${suffix}`);
   const accountId = `account-${suffix}`;
   await sql`insert into public."user" (id,name,email,email_verified,allows_ai_training,created_at,updated_at)
     values (${userId},'Tax fixture',${`${suffix}@example.invalid`},true,true,now(),now())`;

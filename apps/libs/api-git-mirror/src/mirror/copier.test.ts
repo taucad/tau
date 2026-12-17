@@ -10,9 +10,10 @@ import type { FakeSource, Harness } from '#mirror/mirror.fixture.js';
 import { runRetentionSweep } from '#mirror/retention.js';
 import { exportBacklog } from '#mirror/worker.js';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const alice = repositoryLocator({
-  ownerId: 'user_alice',
+  ownerId: testUserId('user_alice'),
   projectId: testRepositoryId('proj_one'),
 });
 
@@ -357,7 +358,7 @@ describe('copyRepository on a tombstoned repository', () => {
     expect(await markTombstonedOwners(h.context)).toBe(1);
     expect(await markTombstonedOwners(h.context)).toBe(0);
 
-    const marker = h.destination.latest(ownerMarkerKey('user_gone', deletedAt))!;
+    const marker = h.destination.latest(ownerMarkerKey(testUserId('user_gone'), deletedAt))!;
     expect(JSON.parse(new TextDecoder().decode(marker.bytes))).toStrictEqual({
       format: 1,
       ownerId: 'user_gone',
@@ -387,7 +388,7 @@ describe('markTombstonedOwners', () => {
 
     expect(await markTombstonedOwners(h.context)).toBe(1);
 
-    expect(h.destination.keys()).toStrictEqual([ownerMarkerKey('user_gone', deletedAt)]);
+    expect(h.destination.keys()).toStrictEqual([ownerMarkerKey(testUserId('user_gone'), deletedAt)]);
     expect(h.ledger.tombstones.get('not a storable id')?.copyMarkedAt).toBeUndefined();
     expect(total(h.recorded, 'tau.mirror.copy_failures', { stage: 'dest_write', reason: 'other' })).toBe(1);
     expect(h.events).toContainEqual(expect.objectContaining({ event: 'tau_mirror.owner_marker_failed' }));
@@ -409,7 +410,7 @@ describe('markTombstonedOwners', () => {
 
     expect(await markTombstonedOwners(h.context)).toBe(0);
 
-    expect(h.destination.keys()).toStrictEqual([ownerMarkerKey('user_gone', deletedAt)]);
+    expect(h.destination.keys()).toStrictEqual([ownerMarkerKey(testUserId('user_gone'), deletedAt)]);
     expect(total(h.recorded, 'tau.mirror.copy_failures', { stage: 'watermark', reason: 'other' })).toBe(1);
     expect(total(h.recorded, 'tau.mirror.copy_failures', { stage: 'dest_write' })).toBe(0);
   });

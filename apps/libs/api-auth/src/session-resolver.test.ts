@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { ZodError } from 'zod';
 import { mockDeep } from 'vitest-mock-extended';
 import { betterAuth } from 'better-auth';
 import type { Auth } from 'better-auth';
 import { memoryAdapter } from 'better-auth/adapters/memory';
 import { APIError } from 'better-auth/api';
 import type { MetricsService } from '@taucad/api-observability/metrics';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import { staticAuthConfig } from '#config/auth-static.config.js';
 import { SessionResolver } from '#session-resolver.js';
 import type { SessionLookup, SessionResolution } from '#session-resolver.js';
@@ -237,7 +240,7 @@ describe('SessionResolver', () => {
 
       expect(getSession).toHaveBeenCalledTimes(1);
       expect(resolutions.filter((resolution) => resolution.coalesced)).toHaveLength(11);
-      expect(resolutions.every((resolution) => resolution.user?.id === 'user-1')).toBe(true);
+      expect(resolutions.every((resolution) => resolution.user?.id === testUserId('user-1'))).toBe(true);
       expect(flights().size).toBe(0);
     });
 
@@ -334,7 +337,7 @@ describe('SessionResolver', () => {
         });
 
         expect(getSession).toHaveBeenCalledTimes(4);
-        expect(resolutions.every((resolution) => resolution.user?.id === 'user-1')).toBe(true);
+        expect(resolutions.every((resolution) => resolution.user?.id === testUserId('user-1'))).toBe(true);
         expect(flights().size).toBe(0);
         expect(unhandled).not.toHaveBeenCalled();
       } finally {
@@ -384,6 +387,33 @@ describe('SessionResolver', () => {
 
       expect(metrics.authSessionResolutions.add.mock.calls).toEqual([
         [1, { mode: 'cached', credential: 'none', outcome: 'error', coalesced: 'false' }],
+      ]);
+    });
+  });
+
+  describe('identity parse', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('should fail loudly on a user id no mint made, logging the session and never the id', async () => {
+      const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const { resolver, getSession, metrics } = createResolver();
+      const unparsed = 'not a user id';
+      getSession.mockResolvedValue(
+        answer({ session: { ...signedIn.session, userId: unparsed }, user: { ...signedIn.user, id: unparsed } }),
+      );
+
+      // Not unauthenticated: a ZodError reaches the guard, which answers 500.
+      await expect(resolver.resolve(cookieGet())).rejects.toBeInstanceOf(ZodError);
+
+      expect(error).toHaveBeenCalledExactlyOnceWith(
+        { sessionId: 'session-1' },
+        "A signed-in session's ids do not parse, so the request fails",
+      );
+      expect(JSON.stringify(error.mock.calls)).not.toContain(unparsed);
+      expect(metrics.authSessionResolutions.add.mock.calls).toEqual([
+        [1, { mode: 'cached', credential: 'cookie', outcome: 'error', coalesced: 'false' }],
       ]);
     });
   });

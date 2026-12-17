@@ -10,6 +10,7 @@ import type {
   ModelInvocationService,
   ModelInvocationSurface,
 } from '@taucad/api-llm-gateway';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * Refusals a helper absorbs instead of surfacing (W6, W11a): an operator-paused route and a restricted account. Both
@@ -70,7 +71,7 @@ export class ChatService {
   // eslint-disable-next-line max-params-no-constructor/max-params-no-constructor -- authenticated invocation identity
   public async getBuildNameGenerator(
     messages: ModelMessage[],
-    userId: string,
+    userId: UserId,
     attemptKey: string,
     hints: ChatGenerationHints,
     signal: AbortSignal,
@@ -91,7 +92,7 @@ export class ChatService {
   // eslint-disable-next-line max-params-no-constructor/max-params-no-constructor -- authenticated invocation identity
   public async getCommitMessageGenerator(
     messages: ModelMessage[],
-    userId: string,
+    userId: UserId,
     attemptKey: string,
     hints: ChatGenerationHints,
     signal: AbortSignal,
@@ -114,7 +115,7 @@ export class ChatService {
     surface: ModelInvocationSurface,
     system: string,
     messages: ModelMessage[],
-    authUserId: string,
+    authUserId: UserId,
     attemptKey: string,
     hints: ChatGenerationHints,
     signal: AbortSignal,

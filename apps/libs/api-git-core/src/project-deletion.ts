@@ -1,5 +1,5 @@
 import { setTimeout as waitForRetry } from 'node:timers/promises';
-import { repositoryLocator } from '#store/locator.js';
+import { repositoryLocator, storableOwnerId } from '#store/locator.js';
 import { RepositoryStoreError } from '#store/errors.js';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
@@ -20,6 +20,7 @@ import {
 } from '@taucad/api-database/schema';
 import type { RepositoryLocator } from '#store/port.js';
 import type { ProjectRepositoryId } from '#project-repository-id.js';
+import type { UserId } from '@taucad/types/user-id';
 
 export type ProjectDeletionStatus = {
   projectId: ProjectRepositoryId;
@@ -29,6 +30,18 @@ export type ProjectDeletionStatus = {
 
 /** Authorize from durable rows, including retries after memberships were removed. */
 export async function readOwnedProjectDeletion(
+  database: Database,
+  projectId: ProjectRepositoryId,
+  userId: UserId,
+): Promise<ProjectDeletionStatus> {
+  return readDeletionOwnedBy(database, projectId, userId);
+}
+
+/**
+ * {@link readOwnedProjectDeletion} for an owner as its deletion row stores it: the row's owner is only compared, so a
+ * failed fence answers the same status whatever text the row holds.
+ */
+async function readDeletionOwnedBy(
   database: Database,
   projectId: ProjectRepositoryId,
   userId: string,
@@ -65,7 +78,7 @@ export async function readOwnedProjectDeletion(
 export async function requestProjectDeletion(input: {
   database: Database;
   projectId: ProjectRepositoryId;
-  userId: string;
+  userId: UserId;
   enabled: boolean;
 }): Promise<void> {
   await withOwnerLock(input.database, input.userId, async (transaction) => {
@@ -191,7 +204,7 @@ export async function completeProjectDeletion(input: {
       input.fence,
       {
         locator: repositoryLocator({
-          ownerId: deletion.ownerId,
+          ownerId: storableOwnerId(deletion.ownerId),
           projectId: input.projectId,
           ...(deletion.storageAccountId === null ? {} : { accountId: deletion.storageAccountId }),
         }),
@@ -231,7 +244,7 @@ export async function completeProjectDeletion(input: {
         nextAttemptAt: new Date(at.getTime() + Math.min(300_000, 1000 * 2 ** Math.min(deletion.attempts, 8))),
       })
       .where(and(eq(projectDeletion.projectId, input.projectId), isNull(projectDeletion.deletedAt)));
-    return readOwnedProjectDeletion(input.database, input.projectId, deletion.ownerId);
+    return readDeletionOwnedBy(input.database, input.projectId, deletion.ownerId);
   }
 }
 

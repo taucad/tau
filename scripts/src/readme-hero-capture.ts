@@ -23,13 +23,12 @@
  *
  * Constraints learned the hard way:
  *   - Never reload the renderer or call `page.goto`: the desktop services broker quiesces and the viewer hangs on
- *     "Loading runtime formats…". Themes switch through the app's `BroadcastChannel('tau-theme')`.
+ *     "Loading runtime formats…". Themes switch through the app's client-facts record.
  *   - Never scroll the home page: the community gallery runs live kernel previews and can crash the renderer. The
  *     project opens through its sidebar chat link only.
  *   - The API only allows the packaged `app://tau` origin, so a dev renderer's model-catalog fetch fails and the
  *     composer shows a raw model id. The catalog is fetched here and served to the renderer.
- *   - A fresh launch does not apply the view record's display flags, so Axes and Post-processing are set in the viewer
- *     menu and verified.
+ *   - A fresh launch does not apply the view record's display flags, so Axes is set in the viewer menu and verified.
  *   - The window is focused for coloured traffic lights and ignores real mouse events from launch, so a pointer
  *     neither hovers, orbits the camera nor seeks the clip.
  *   - Saved lane widths and window state survive between runs, so both are reset before the project opens.
@@ -39,7 +38,7 @@
  * Exit codes: 0 success, 1 bad arguments or an unexpected app state, 2 network failure, 3 missing dependency.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
@@ -47,6 +46,8 @@ import { parseArgs } from 'node:util';
 
 import { _electron as electron } from 'playwright';
 import type { ElectronApplication, Page } from 'playwright';
+
+import { heroEffort, latestOpus } from '#readme-hero-model.js';
 
 const repoRoot = resolve(import.meta.dirname, '../..');
 const desktopDirectory = join(repoRoot, 'apps/desktop');
@@ -163,6 +164,31 @@ const writeWorkbenchLayout = (projectDirectory: string): void => {
 };
 
 /**
+ * Refuse a showcase chat recorded with an older model: the hero always shows the newest Opus at medium effort.
+ *
+ * @param projectDirectory - The hero project inside the profile's home.
+ * @param catalog - The model catalog body.
+ */
+const assertLatestModel = (projectDirectory: string, catalog: string): void => {
+  const expected = latestOpus(JSON.parse(catalog));
+  const chatsDirectory = join(projectDirectory, '.tau/chats');
+  const records = existsSync(chatsDirectory)
+    ? readdirSync(chatsDirectory)
+        .map((entry) => join(chatsDirectory, entry, 'chat.json'))
+        .filter((file) => existsSync(file))
+        .map((file) => JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>)
+    : [];
+  const chat = records.find((record) => record['name'] === chatName);
+  const execution = chat?.['activeExecution'] as { model?: unknown; effort?: unknown } | undefined;
+  if (execution?.model !== expected.id || execution.effort !== heroEffort) {
+    throw new UsageError(
+      `The "${chatName}" chat was recorded with ${String(execution?.model)} at ${String(execution?.effort)}; ` +
+        `rerun scripts/src/readme-hero-chat.ts so it shows ${expected.id} at ${heroEffort}.`,
+    );
+  }
+};
+
+/**
  * Clear a saved maximized or full-screen window: the app restores it after launch, over the capture's window size.
  *
  * @param profile - The Electron userData directory.
@@ -188,14 +214,17 @@ const parseUrlFlag = (flag: string, value: string): URL => {
   }
 };
 
-/** Switch the app theme in place: native chrome plus the app's own theme channel, never a reload. */
+/** Switch the app theme in place: native chrome plus the app's client-facts record, never a reload. */
 const setTheme = async (app: ElectronApplication, page: Page, theme: Theme): Promise<void> => {
   await app.evaluate(({ nativeTheme }, next) => {
     nativeTheme.themeSource = next;
   }, theme);
+  // The theme is a fact in the app's client-facts record; a `storage` event is how another tab's write reaches it.
   await page.evaluate((next) => {
-    localStorage.setItem('tau-theme', next);
-    new BroadcastChannel('tau-theme').postMessage({ theme: next, metadata: { definedBy: 'USER' } });
+    const key = 'tau-client-facts';
+    const record = JSON.parse(localStorage.getItem(key) ?? '{"v":1}') as Record<string, unknown>;
+    localStorage.setItem(key, JSON.stringify({ ...record, theme: next }));
+    globalThis.dispatchEvent(new StorageEvent('storage', { key }));
   }, theme);
   await sleep(page, 3500);
 };
@@ -290,15 +319,10 @@ const stageMotion = async (page: Page): Promise<void> => {
   }
 };
 
-/** Set Axes off and Post-processing (ambient occlusion) on in the viewer menu, then verify both. */
+/** Set Axes off in the viewer menu and verify it. */
 const stageViewer = async (page: Page): Promise<void> => {
   const openMenu = async (): Promise<void> => {
-    if (
-      !(await page
-        .getByText(/Ambient occlusion is/u)
-        .first()
-        .isVisible())
-    ) {
+    if (!(await page.getByRole('menuitem').filter({ hasText: 'Axes' }).first().isVisible())) {
       await page.getByRole('button', { name: 'Viewer settings' }).first().focus();
       await page.keyboard.press('Enter');
       await sleep(page, 900);
@@ -323,8 +347,8 @@ const stageViewer = async (page: Page): Promise<void> => {
       throw new UsageError(`Viewer setting "${label}" did not become ${wanted}.`);
     }
   };
+  // Ambient occlusion is always on, so Axes is the only display flag to set.
   await ensure('Axes', 'unchecked');
-  await ensure('Post-processing', 'checked');
   await page.keyboard.press('Escape');
   await sleep(page, 800);
   const fitView = page.getByRole('button', { name: 'Fit view' }).first();
@@ -396,6 +420,7 @@ const main = async (): Promise<void> => {
   const { origin } = parseUrlFlag('renderer-url', rendererUrl);
   parseUrlFlag('api-url', apiUrl);
   const catalog = await fetchCatalog(apiUrl);
+  assertLatestModel(projectDirectory, catalog);
   writeWorkbenchLayout(projectDirectory);
   resetWindowState(profile);
   mkdirSync(outputDirectory, { recursive: true });

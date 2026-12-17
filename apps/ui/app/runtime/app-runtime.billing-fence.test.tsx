@@ -16,12 +16,14 @@ import {
   FinancialSessionProvider,
   FinancialSessionScope,
 } from '@taucad/billing-ui/providers/financial-session-provider';
+import type { FinancialSessionIdentity } from '@taucad/billing-ui/providers/financial-session-provider';
 import { SessionsProvider, useProjectSession, useSessions } from '#hooks/use-sessions.js';
 import { UnloadProvider } from '#hooks/use-flush-on-close.js';
 import { AppRuntimeProvider } from '#runtime/app-runtime-provider.js';
 import { createAppRuntime } from '#runtime/app-runtime.js';
 import { createFakeEnvironmentHost } from '#runtime/environment.fixture.js';
 import type * as FileManagerHostModule from '#runtime/file-manager-host.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const keyP1 = routeKeyFixture('p1');
 
@@ -68,10 +70,10 @@ function Probe({ seen }: { readonly seen: Seen }): undefined {
   return undefined;
 }
 
-const identityOf = (ownerId: string): { apiBaseUrl: string; environment: string; ownerId: string } => ({
+const identityOf = (ownerId: string): FinancialSessionIdentity => ({
   apiBaseUrl: 'https://api.example.test',
   environment: 'development',
-  ownerId,
+  ownerId: testUserId(ownerId),
 });
 
 describe('B9: the runtime survives an owner change below the billing fence', () => {

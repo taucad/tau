@@ -8,6 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { AuthGuard, SessionResolver } from '@taucad/api-auth';
 import { fakeSessionResolver } from '@taucad/api-auth/testing';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { FakeSession, FakeSessionLookup } from '@taucad/api-auth/testing';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import { VoiceController } from '#api/voice/voice.controller.js';
@@ -48,7 +49,7 @@ const stubProvider = (script: (received: Received) => AsyncIterable<Transcriptio
 const apps: NestFastifyApplication[] = [];
 const createApp = async (provider: TranscriptionProvider, signedIn = true) => {
   const getSession = vi.fn<FakeSessionLookup>();
-  getSession.mockResolvedValue(signedIn ? mock<Session>({ user: { id: 'user-1' } }) : null);
+  getSession.mockResolvedValue(signedIn ? mock<Session>({ user: { id: testUserId('user-1') } }) : null);
   const module = await Test.createTestingModule({
     controllers: [VoiceController],
     providers: [

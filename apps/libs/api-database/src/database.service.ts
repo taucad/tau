@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { sql } from 'drizzle-orm';
-import postgres from 'postgres';
+import type postgres from 'postgres';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import type { OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import type { Environment } from '@taucad/api-core';
@@ -11,6 +11,7 @@ import { SqlLogger } from '#database.logger.js';
 import { assertSchemaCompatibility } from '#database-migration.js';
 import { mapPostgresErrorToHint } from '#postgres-error-hint.utils.js';
 import { applicationNameOf } from '#application-name.js';
+import { createPostgresClient, databaseTransportOf } from '#postgres-client.js';
 import {
   countedSocketOption,
   initializePoolSeries,
@@ -151,7 +152,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       this.logger.error({ err: error, host, port, hint }, 'Database connectivity probe failed');
       throw new Error('Database connectivity probe failed', { cause: error });
     }
-    this.logger.info({ session }, 'Database connectivity probe succeeded');
+    this.logger.info(
+      { session, tls: databaseTransportOf(this.connectionString).tls },
+      'Database connectivity probe succeeded',
+    );
     this.warnOnDroppedStartupParameters(session);
   }
 
@@ -189,7 +193,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     const runtimeRole = this.configService.get('DATABASE_RUNTIME_ROLE', { infer: true });
     initializePoolSeries(pool);
     /* eslint-disable @typescript-eslint/naming-convention -- postgres.js option and PostgreSQL startup parameter names */
-    return postgres(this.connectionString, {
+    return createPostgresClient(this.connectionString, {
       prepare: false,
       max,
       connect_timeout: this.configService.get('DATABASE_CONNECT_TIMEOUT_SECONDS', { infer: true }),

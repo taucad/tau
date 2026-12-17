@@ -122,6 +122,33 @@ describe('billing Stripe transport', () => {
     },
   );
 
+  it('should parse a webhook event id of any shape up to 255 characters and refuse a longer one', () => {
+    const stripe = createBillingStripeClient({ secretKey: 'sk_test_fixture' });
+    const secret = 'whsec_fixture';
+    const parseWith = (id: string) => {
+      const payload = JSON.stringify({
+        id,
+        object: 'event',
+        api_version: stripeApiVersion,
+        created: 1,
+        livemode: false,
+        type: 'payment_intent.succeeded',
+        data: { object: { id: 'pi_event_id', object: 'payment_intent' } },
+      });
+      const signature = stripe.webhooks.generateTestHeaderString({ payload, secret });
+      return parseVerifiedStripeEvent(stripe, {
+        rawBody: new TextEncoder().encode(payload),
+        signature,
+        secret,
+        livemode: false,
+      });
+    };
+
+    expect(parseWith('not-an-evt-prefix').id).toBe('not-an-evt-prefix');
+    expect(parseWith('x'.repeat(255)).id).toHaveLength(255);
+    expect(() => parseWith('x'.repeat(256))).toThrow('Stripe event id');
+  });
+
   it('should reject a webhook signed with an empty secret', () => {
     const stripe = createBillingStripeClient({ secretKey: 'sk_test_fixture' });
     const payload = JSON.stringify({

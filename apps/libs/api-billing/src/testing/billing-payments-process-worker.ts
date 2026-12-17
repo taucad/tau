@@ -6,6 +6,8 @@ import { BillingPaymentsService } from '#billing-payments.service.js';
 import { BillingPolicyService } from '#billing-policy.service.js';
 import { CreditLedgerService } from '#credit-ledger.service.js';
 import { createBillingStripeClient } from '#billing-stripe.js';
+import { userIdSchema } from '@taucad/types/user-id';
+import type { UserId } from '@taucad/types/user-id';
 
 type Command =
   | { readonly stripeUrl: string; readonly operation: 'recover'; readonly limit: number }
@@ -13,7 +15,7 @@ type Command =
   | {
       readonly stripeUrl: string;
       readonly operation: 'confirm' | 'recover-action';
-      readonly userId: string;
+      readonly userId: UserId;
       readonly actionId: string;
     };
 
@@ -54,7 +56,7 @@ const command = await new Promise<Command>((resolve) => {
       resolve({
         stripeUrl: value.stripeUrl,
         operation: value.operation,
-        userId: value.userId,
+        userId: userIdSchema.parse(value.userId),
         actionId: value.actionId,
       });
       return;

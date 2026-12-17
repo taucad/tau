@@ -20,6 +20,9 @@ describe('package exports', () => {
       './training-consent': './src/training-consent.ts',
       './plan-catalog': './src/tau-plan-catalog.ts',
       './kernel-tier-requirements': './src/kernel-tier-requirements.ts',
+      './billing-ids': './src/billing-ids.ts',
+      './stripe-ids': './src/stripe-ids.ts',
+      './testing/billing-ids.fixture': './src/testing/billing-ids.fixture.ts',
     });
   });
 

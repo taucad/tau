@@ -8,6 +8,8 @@ import {
   useFinancialSession,
 } from '#providers/financial-session-provider.js';
 import type { FinancialSessionIdentity } from '#providers/financial-session-provider.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 const purgeSavedUsage = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('#db/billing-snapshot-database.js', () => ({ purgeSavedUsage }));
@@ -54,15 +56,15 @@ describe('FinancialSessionProvider', () => {
     const queryClient = new QueryClient();
     const { result } = renderHook(() => useFinancialSession(), { wrapper: wrap(queryClient) });
     act(() => {
-      result.current.bind({ apiBaseUrl: 'https://api', environment: 'development', ownerId: 'a' });
+      result.current.bind({ apiBaseUrl: 'https://api', environment: 'development', ownerId: testUserId('a') });
     });
     const firstA = result.current.capture();
     act(() => {
-      result.current.bind({ apiBaseUrl: 'https://api', environment: 'development', ownerId: 'b' });
+      result.current.bind({ apiBaseUrl: 'https://api', environment: 'development', ownerId: testUserId('b') });
     });
     const ownerB = result.current.capture();
     act(() => {
-      result.current.bind({ apiBaseUrl: 'https://api', environment: 'development', ownerId: 'a' });
+      result.current.bind({ apiBaseUrl: 'https://api', environment: 'development', ownerId: testUserId('a') });
     });
     const secondA = result.current.capture();
     expect([firstA.generation, ownerB.generation, secondA.generation]).toEqual([1, 2, 3]);
@@ -89,12 +91,12 @@ describe('FinancialSessionProvider', () => {
     const { result } = renderHook(() => useFinancialSession(), { wrapper: wrap(new QueryClient()) });
 
     act(() => {
-      result.current.bind({ apiBaseUrl: 'https://api', environment: 'development', ownerId: 'a' });
-      result.current.bind({ apiBaseUrl: 'https://api', environment: 'development', ownerId: 'b' });
+      result.current.bind({ apiBaseUrl: 'https://api', environment: 'development', ownerId: testUserId('a') });
+      result.current.bind({ apiBaseUrl: 'https://api', environment: 'development', ownerId: testUserId('b') });
     });
 
-    expect(purgeSavedUsage).toHaveBeenNthCalledWith(1, { environment: 'development', ownerId: 'a' });
-    expect(purgeSavedUsage).toHaveBeenNthCalledWith(2, { environment: 'development', ownerId: 'b' });
+    expect(purgeSavedUsage).toHaveBeenNthCalledWith(1, { environment: 'development', ownerId: testUserId('a') });
+    expect(purgeSavedUsage).toHaveBeenNthCalledWith(2, { environment: 'development', ownerId: testUserId('b') });
   });
 
   it('applies a purge announced by another tab without announcing it again', async () => {
@@ -123,6 +125,27 @@ describe('FinancialSessionProvider', () => {
     other.close();
   });
 
+  it('keeps the announced owner, and keeps nobody behind a closed fence when that owner is not a user id', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FinancialSessionProvider>
+          <FinancialSessionScope identity={undefined}>ready</FinancialSessionScope>
+        </FinancialSessionProvider>
+      </QueryClientProvider>,
+    );
+    const other = new BroadcastChannel('tau-financial-session-purge');
+
+    other.postMessage({ keep: { environment: 'development', ownerId: 'user-a' } });
+    await waitFor(() => {
+      expect(purgeSavedUsage).toHaveBeenLastCalledWith({ environment: 'development', ownerId: testUserId('user-a') });
+    });
+    other.postMessage({ keep: { environment: 'development', ownerId: 'a/b' } });
+    await waitFor(() => {
+      expect(purgeSavedUsage).toHaveBeenLastCalledWith('nobody');
+    });
+    other.close();
+  });
+
   it('ignores a message that is not a purge announcement', async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -144,7 +167,7 @@ describe('FinancialSessionProvider', () => {
 const owner = (ownerId: string): FinancialSessionIdentity => ({
   apiBaseUrl: 'https://api',
   environment: 'development',
-  ownerId,
+  ownerId: testUserId(ownerId),
 });
 
 describe('FinancialSessionScope', () => {
@@ -231,7 +254,7 @@ describe('FinancialSessionScope', () => {
 
     rerender(tree(owner('a')));
 
-    expect(purgeSavedUsage).toHaveBeenCalledWith({ environment: 'development', ownerId: 'a' });
+    expect(purgeSavedUsage).toHaveBeenCalledWith({ environment: 'development', ownerId: testUserId('a') });
     expect(queryClient.getQueryData(['billing', 'credits'])).toBeUndefined();
     expect(before?.isCurrent()).toBe(false);
   });
@@ -334,12 +357,12 @@ describe('FinancialSessionScope', () => {
       }, []);
       return undefined;
     };
-    const tree = (identity: FinancialSessionIdentity | undefined, ownerId: string | undefined): React.JSX.Element => (
+    const tree = (identity: FinancialSessionIdentity | undefined, ownerId: UserId | undefined): React.JSX.Element => (
       <FinancialSessionScope identity={identity} ownerId={ownerId}>
         <Counted />
       </FinancialSessionScope>
     );
-    const setup = (identity: FinancialSessionIdentity | undefined, ownerId: string | undefined) => {
+    const setup = (identity: FinancialSessionIdentity | undefined, ownerId: UserId | undefined) => {
       mounts.count = 0;
       const queryClient = new QueryClient();
       const posted: unknown[] = [];
@@ -354,11 +377,11 @@ describe('FinancialSessionScope', () => {
     };
 
     it('(b) keeps the tree and saved usage, drops billing queries and tells no tab when the mode leaves funded', async () => {
-      const { queryClient, posted, rerender } = setup(owner('a'), 'a');
+      const { queryClient, posted, rerender } = setup(owner('a'), testUserId('a'));
       await waitFor(() => {
         expect(mounts.count).toBe(1);
       });
-      rerender(tree(undefined, 'a'));
+      rerender(tree(undefined, testUserId('a')));
       expect(queryClient.getQueryData(['billing', 'credits'])).toBeUndefined();
       expect(purgeSavedUsage).not.toHaveBeenCalled();
       expect(posted).toEqual([]);
@@ -366,18 +389,18 @@ describe('FinancialSessionScope', () => {
     });
 
     it('(b) keeps the tree when the same owner moves to another billing environment', async () => {
-      const { posted, rerender } = setup(owner('a'), 'a');
+      const { posted, rerender } = setup(owner('a'), testUserId('a'));
       await waitFor(() => {
         expect(mounts.count).toBe(1);
       });
-      rerender(tree({ ...owner('a'), environment: 'staging' }, 'a'));
+      rerender(tree({ ...owner('a'), environment: 'staging' }, testUserId('a')));
       expect(purgeSavedUsage).not.toHaveBeenCalled();
       expect(posted).toEqual([]);
       expect(mounts.count).toBe(1);
     });
 
     it('(a) remounts, purges and tells other tabs when a bound owner signs out, as today', async () => {
-      const { posted, rerender } = setup(owner('a'), 'a');
+      const { posted, rerender } = setup(owner('a'), testUserId('a'));
       await waitFor(() => {
         expect(mounts.count).toBe(1);
       });
@@ -390,11 +413,11 @@ describe('FinancialSessionScope', () => {
     });
 
     it('(c) neither remounts nor purges when the owner changes while no identity is bound', async () => {
-      const { posted, rerender } = setup(undefined, 'a');
+      const { posted, rerender } = setup(undefined, testUserId('a'));
       await waitFor(() => {
         expect(mounts.count).toBe(1);
       });
-      rerender(tree(undefined, 'b'));
+      rerender(tree(undefined, testUserId('b')));
       rerender(tree(undefined, undefined));
       expect(purgeSavedUsage).not.toHaveBeenCalled();
       expect(posted).toEqual([]);
@@ -415,7 +438,7 @@ describe('FinancialSessionScope', () => {
       await waitFor(() => {
         expect(mounts.count).toBe(2);
       });
-      expect(purgeSavedUsage).toHaveBeenCalledWith({ environment: 'development', ownerId: 'b' });
+      expect(purgeSavedUsage).toHaveBeenCalledWith({ environment: 'development', ownerId: testUserId('b') });
     });
   });
 });

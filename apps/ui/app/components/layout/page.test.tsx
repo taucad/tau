@@ -361,7 +361,8 @@ describe('Page sidebar divider drag', () => {
     expect(controls.style.cssText).toBe('');
   });
 
-  it('should size the desktop titlebar and its drag band directly during a sidebar divider step', () => {
+  it('should size the desktop titlebar and its island drag band directly during a sidebar divider step', () => {
+    state.enablePageHeader = false;
     vi.stubEnv('TAU_TARGET', 'desktop');
     const { container } = render(<Page />);
     const shell = container.querySelector<HTMLElement>('[data-slot=application-shell]')!;
@@ -479,21 +480,55 @@ describe('Page header contract', () => {
 });
 
 describe('Desktop window drag band', () => {
-  it('should confine dragging to the occupied titlebar island and leave route chrome clickable', () => {
+  it('should span the whole top row of a headered page and leave route chrome clickable', () => {
     state.hasBreadcrumb = true;
     vi.stubEnv('TAU_TARGET', 'desktop');
     const { container } = render(<Page />);
 
-    expect(container.querySelector('[data-slot=desktop-drag-band]')).toHaveClass(
-      'fixed',
-      'w-(--titlebar-controls-width)',
-      'top-0',
-      'h-9',
-      '[app-region:drag]',
-    );
+    const band = container.querySelector('[data-slot=desktop-drag-band]');
+    expect(band).toHaveClass('fixed', 'w-full', 'top-0', 'left-0', 'h-9', '[app-region:drag]');
+    expect(band).toHaveAttribute('data-extent', 'window');
     for (const chrome of container.querySelectorAll('header > div')) {
       expect(chrome).toHaveClass('[app-region:no-drag]');
     }
+  });
+
+  it.each([
+    ['open', true],
+    ['closed', false],
+  ])(
+    'should span the whole top row of a headerless page and start the page below it with the sidebar %s',
+    (_, open) => {
+      state.sidebarOpen = open;
+      vi.stubEnv('TAU_TARGET', 'desktop');
+      const { container } = render(<Page />);
+
+      expect(container.querySelector('header')).not.toBeInTheDocument();
+      expect(container.querySelector('[data-slot=desktop-drag-band]')).toHaveAttribute('data-extent', 'window');
+      // The page starts under the 36px titlebar row in both sidebar states, so the band covers none of its controls.
+      expect(container.querySelector('section')).toHaveClass('pt-9');
+      expect(container.querySelector('section')).not.toHaveClass('md:sidebar-closed:pt-9');
+    },
+  );
+
+  it('should confine the band to the titlebar controls on a route that draws its own bar', () => {
+    state.enablePageHeader = false;
+    vi.stubEnv('TAU_TARGET', 'desktop');
+    const { container } = render(<Page />);
+
+    const band = container.querySelector('[data-slot=desktop-drag-band]');
+    expect(band).toHaveClass('w-(--titlebar-controls-width)');
+    expect(band).toHaveAttribute('data-extent', 'titlebar-controls');
+    expect(container.querySelector('section')).not.toHaveClass('pt-9');
+  });
+
+  it('should leave the window-wide band its width during a sidebar divider step', () => {
+    vi.stubEnv('TAU_TARGET', 'desktop');
+    const { container } = render(<Page />);
+    state.onPaneDragStart?.([sidebarPreferredWidth, 800]);
+    state.onPaneChange?.([300, 724]);
+
+    expect(container.querySelector<HTMLElement>('[data-slot=desktop-drag-band]')?.style.width).toBe('');
   });
 
   it('survives the routes that opt out of the application shell', () => {

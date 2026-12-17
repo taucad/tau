@@ -16,6 +16,7 @@ import {
   requestProjectDeletion,
 } from '@taucad/api-git-core/project-deletion';
 import type { ProjectDeletionStatus } from '@taucad/api-git-core/project-deletion';
+import type { UserId } from '@taucad/types/user-id';
 
 @Controller({ path: 'projects', version: '1' })
 @UseAuth()
@@ -31,7 +32,7 @@ export class ProjectDeletionController {
   @Header('Cache-Control', 'private, no-store')
   public async status(
     @Param('projectId') projectId: string,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
   ): Promise<ProjectDeletionStatus> {
     return readOwnedProjectDeletion(this.databaseService.database, this.repositoryIdOf(projectId), userId);
   }
@@ -40,7 +41,7 @@ export class ProjectDeletionController {
   @Header('Cache-Control', 'private, no-store')
   public async delete(
     @Param('projectId') projectId: string,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<ProjectDeletionStatus> {
     const repositoryId = this.repositoryIdOf(projectId);

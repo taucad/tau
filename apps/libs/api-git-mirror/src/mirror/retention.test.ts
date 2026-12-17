@@ -6,12 +6,13 @@ import { repositoryKey, snapshotKey } from '#mirror/keys.js';
 import { day, harness, sha256Hex, total } from '#mirror/mirror.fixture.js';
 import { runRetentionSweep } from '#mirror/retention.js';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const alice = repositoryLocator({
-  ownerId: 'user_alice',
+  ownerId: testUserId('user_alice'),
   projectId: testRepositoryId('proj_one'),
 });
-const bob = repositoryLocator({ ownerId: 'user_bob', projectId: testRepositoryId('proj_two') });
+const bob = repositoryLocator({ ownerId: testUserId('user_bob'), projectId: testRepositoryId('proj_two') });
 
 const seeded = async () => {
   const h = harness();

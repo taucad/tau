@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { decideAdmission, LeaseAdmission } from '#admission/lease-admission.js';
 import type { AdmissionResult, LeaseTicket } from '#admission/lease-admission.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+
+const ownerA = testUserId('owner-a');
+const ownerB = testUserId('owner-b');
+const ownerC = testUserId('owner-c');
+const ownerG = testUserId('owner-g');
 
 const mebibyte = 1024 ** 2;
 const gibibyte = 1024 ** 3;
@@ -80,7 +86,7 @@ describe('LeaseAdmission', () => {
 
     for (let lease = 0; lease < 16; lease += 1) {
       // oxlint-disable-next-line no-await-in-loop -- each admission is taken before the next is asked for
-      tickets.push(ticketOf(await admission.admit({ ownerId: 'owner-a', reservationBytes: 64 * mebibyte + 1024 })));
+      tickets.push(ticketOf(await admission.admit({ ownerId: ownerA, reservationBytes: 64 * mebibyte + 1024 })));
     }
 
     expect(admission.leases).toBe(16);
@@ -95,8 +101,8 @@ describe('LeaseAdmission', () => {
   it('gives an owner holding one lease a second when the disk is plentiful', async () => {
     const admission = new LeaseAdmission({ readFreeBytes: fakeDisk(stagingFree).read });
 
-    const first = ticketOf(await admission.admit({ ownerId: 'owner-a', reservationBytes: 64 * mebibyte }));
-    const second = await admission.admit({ ownerId: 'owner-a', reservationBytes: 64 * mebibyte });
+    const first = ticketOf(await admission.admit({ ownerId: ownerA, reservationBytes: 64 * mebibyte }));
+    const second = await admission.admit({ ownerId: ownerA, reservationBytes: 64 * mebibyte });
 
     expect(second).toMatchObject({ admitted: true, waited: false });
     first.release();
@@ -107,15 +113,15 @@ describe('LeaseAdmission', () => {
     const admission = new LeaseAdmission({ readFreeBytes: fakeDisk(8 * gibibyte).read, waitMilliseconds: 0 });
 
     const held = [
-      ticketOf(await admission.admit({ ownerId: 'owner-a', reservationBytes: 2 * gibibyte })),
-      ticketOf(await admission.admit({ ownerId: 'owner-a', reservationBytes: 2 * gibibyte })),
+      ticketOf(await admission.admit({ ownerId: ownerA, reservationBytes: 2 * gibibyte })),
+      ticketOf(await admission.admit({ ownerId: ownerA, reservationBytes: 2 * gibibyte })),
     ];
-    await expect(admission.admit({ ownerId: 'owner-a', reservationBytes: 2 * gibibyte })).resolves.toEqual({
+    await expect(admission.admit({ ownerId: ownerA, reservationBytes: 2 * gibibyte })).resolves.toEqual({
       admitted: false,
       refusal: 'owner_busy',
     });
-    held.push(ticketOf(await admission.admit({ ownerId: 'owner-b', reservationBytes: 2 * gibibyte })));
-    await expect(admission.admit({ ownerId: 'owner-c', reservationBytes: 2 * gibibyte + 1 })).resolves.toEqual({
+    held.push(ticketOf(await admission.admit({ ownerId: ownerB, reservationBytes: 2 * gibibyte })));
+    await expect(admission.admit({ ownerId: ownerC, reservationBytes: 2 * gibibyte + 1 })).resolves.toEqual({
       admitted: false,
       refusal: 'disk_full',
     });
@@ -130,11 +136,11 @@ describe('LeaseAdmission', () => {
     const reservation = gibibyte + 2 * mebibyte + 64 * mebibyte;
     const tickets: LeaseTicket[] = [];
 
-    for (const owner of ['a', 'b', 'c', 'd', 'e', 'f']) {
+    for (const owner of ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => testUserId(`owner-${name}`))) {
       // oxlint-disable-next-line no-await-in-loop -- in order, so the seventh sees six reservations
-      tickets.push(ticketOf(await admission.admit({ ownerId: `owner-${owner}`, reservationBytes: reservation })));
+      tickets.push(ticketOf(await admission.admit({ ownerId: owner, reservationBytes: reservation })));
     }
-    await expect(admission.admit({ ownerId: 'owner-g', reservationBytes: reservation })).resolves.toEqual({
+    await expect(admission.admit({ ownerId: ownerG, reservationBytes: reservation })).resolves.toEqual({
       admitted: false,
       refusal: 'disk_full',
     });
@@ -149,16 +155,16 @@ describe('LeaseAdmission', () => {
     const disk = fakeDisk(4 * gibibyte);
     const admission = new LeaseAdmission({ readFreeBytes: disk.read, waitMilliseconds: 0 });
 
-    const large = ticketOf(await admission.admit({ ownerId: 'owner-a', reservationBytes: 3 * gibibyte }));
+    const large = ticketOf(await admission.admit({ ownerId: ownerA, reservationBytes: 3 * gibibyte }));
     /* The hydrate wrote 3 GiB: statfs now reports 1 GiB free, and the lease owes nothing more. */
     disk.free = gibibyte;
     large.landed(3 * gibibyte);
 
-    const next = await admission.admit({ ownerId: 'owner-b', reservationBytes: gibibyte });
+    const next = await admission.admit({ ownerId: ownerB, reservationBytes: gibibyte });
     expect(next.admitted, 'the landed bytes were subtracted from free disk a second time').toBe(true);
     /* A landing larger than the reservation never makes room the disk does not have. */
     large.landed(5 * gibibyte);
-    await expect(admission.admit({ ownerId: 'owner-c', reservationBytes: 1 })).resolves.toMatchObject({
+    await expect(admission.admit({ ownerId: ownerC, reservationBytes: 1 })).resolves.toMatchObject({
       admitted: false,
     });
 
@@ -168,9 +174,9 @@ describe('LeaseAdmission', () => {
 
   it('waits a short, bounded time for a release before refusing', async () => {
     const admission = new LeaseAdmission({ readFreeBytes: fakeDisk(gibibyte).read, waitMilliseconds: 2000 });
-    const held = ticketOf(await admission.admit({ ownerId: 'owner-a', reservationBytes: gibibyte }));
+    const held = ticketOf(await admission.admit({ ownerId: ownerA, reservationBytes: gibibyte }));
 
-    const waiting = admission.admit({ ownerId: 'owner-b', reservationBytes: gibibyte });
+    const waiting = admission.admit({ ownerId: ownerB, reservationBytes: gibibyte });
     setTimeout(() => {
       held.release();
     }, 20);
@@ -182,10 +188,10 @@ describe('LeaseAdmission', () => {
 
   it('refuses once the wait has run out, and the refused request holds nothing', async () => {
     const admission = new LeaseAdmission({ readFreeBytes: fakeDisk(gibibyte).read, waitMilliseconds: 50 });
-    const held = ticketOf(await admission.admit({ ownerId: 'owner-a', reservationBytes: gibibyte }));
+    const held = ticketOf(await admission.admit({ ownerId: ownerA, reservationBytes: gibibyte }));
     const startedAt = performance.now();
 
-    await expect(admission.admit({ ownerId: 'owner-b', reservationBytes: 1 })).resolves.toEqual({
+    await expect(admission.admit({ ownerId: ownerB, reservationBytes: 1 })).resolves.toEqual({
       admitted: false,
       refusal: 'disk_full',
     });
@@ -198,14 +204,14 @@ describe('LeaseAdmission', () => {
 
   it('gives a release back once, however often it is called', async () => {
     const admission = new LeaseAdmission({ readFreeBytes: fakeDisk(gibibyte).read });
-    const ticket = ticketOf(await admission.admit({ ownerId: 'owner-a', reservationBytes: mebibyte }));
+    const ticket = ticketOf(await admission.admit({ ownerId: ownerA, reservationBytes: mebibyte }));
 
     ticket.release();
     ticket.release();
 
     expect(admission.leases).toBe(0);
     expect(admission.reservedBytes).toBe(0);
-    expect(admission.ownerLeases('owner-a')).toBe(0);
+    expect(admission.ownerLeases(ownerA)).toBe(0);
   });
 
   it('decides and reserves in one step, so concurrent admissions cannot both take the last room', async () => {
@@ -213,7 +219,7 @@ describe('LeaseAdmission', () => {
 
     const results = await Promise.all(
       ['a', 'b', 'c'].map(async (owner) =>
-        admission.admit({ ownerId: `owner-${owner}`, reservationBytes: 600 * mebibyte }),
+        admission.admit({ ownerId: testUserId(`owner-${owner}`), reservationBytes: 600 * mebibyte }),
       ),
     );
 

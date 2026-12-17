@@ -15,6 +15,12 @@ export type FieldTraceSource = Readonly<{
    * in the overlay phase (one field evaluation per cap pixel, no march).
    */
   probe: string;
+  /**
+   * `tau_cone`: the cone prepass of a field that bounds its distance (field render performance blueprint, section 3).
+   * It assigns the slots and the clock and returns, for one tile's centre ray, the parameter up to which no ray of the
+   * tile meets the surface, or `3e38` when no ray of the tile can meet the bounds at all.
+   */
+  cone: string;
   /** The `tau_trace` parameter names of the slots, in member order. */
   slotParameters: readonly string[];
   /** The `tau_trace` parameter names of each texture and its sampler, in `textures` order. */
@@ -38,6 +44,9 @@ export const fieldSearchSamples = 24;
 /** The bisections that place a sign change found by the march or by the search of an unresolved ray. @public */
 export const fieldBisections = 12;
 
+/** The most samples the cone prepass takes along one tile's centre ray. @public */
+export const fieldConeSamples = 48;
+
 /**
  * The kinds `tau_trace` returns in its result's `y`: a proven miss, the surface, the section cap, and a ray that ran
  * out of steps. An unresolved ray has proved nothing about the rest of its path, so it is drawn, picked and
@@ -54,6 +63,10 @@ const sectionParameters = Array.from({ length: maxSectionPieces }, (_, index) =>
  * Generate the presenter's WGSL glue for a field program. Everything here depends only on the inputs of
  * `module.hash` (entries, slot layout, texture names and dimensions, the clock slot's name), so a program with an
  * equal hash reuses the presenter. The field has two call sites, the march loop and the tap loop; the material one.
+ *
+ * `tStart` is where the march may begin along the ray, proved empty by the cone prepass ({@link FieldTraceSource.cone});
+ * 0 for none. The march starts at the larger of it and the ray's entry into the bounds, so a start past the interval's
+ * end is a proven miss.
  *
  * `march` = (hit epsilon, step scale, normal epsilon, unused); `flags.x` turns on the slope-corrected step of
  * `distance.quality: 'unknown'` (contract section 5, rule 4). `cone` is the pixel's footprint in module units at
@@ -209,7 +222,7 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
     ...(program.time ? [`${program.time.name} = clock;`] : []),
   ];
   const entry = `fn tau_trace(
-  ro: vec3f, rd: vec3f, tFar: f32, boundsMin: vec3f, boundsMax: vec3f,
+  ro: vec3f, rd: vec3f, tFar: f32, tStart: f32, boundsMin: vec3f, boundsMax: vec3f,
   march: vec4f, flags: vec4f, maxSteps: u32, cone: vec2f, toWorld: mat4x4f, section: vec2f${sectionParameters
     .map(({ first, second }) => `, ${first}: vec4f, ${second}: vec4f`)
     .join('')}${program.time ? ', clock: f32' : ''}${slots
@@ -218,7 +231,8 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
 ) -> vec4f {
   ${assignments.join('\n  ')}
   let span = tau_clip_box(ro, rd, boundsMin, boundsMax, march.x);
-  let t0 = max(span.x, 0.0);
+  // The cone prepass proved [0, tStart] empty for every ray of this pixel's tile: no surface and no solid, so no cap.
+  let t0 = max(max(span.x, 0.0), tStart);
   let t1 = min(span.y, tFar);
   // A render-frame half-space dot(n, x) - c becomes dot(transpose(toWorld) * (n, -c), (p, 1)) on module points.
   let toModule = transpose(toWorld);
@@ -465,5 +479,44 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
   ${assignments.join('\n  ')}
   return ${field}(p${textureArguments});
 }`;
-  return { glue, entry, probe, slotParameters, textureParameters, sectionParameters };
+  // The cone prepass (blueprint section 3, the proof of spike S2b). Every ray of a tile lies within angle A of its
+  // centre ray (perspective: one eye, spread.y = sin A) or within spread.x of it (orthographic: parallel rays from one
+  // plane, a cylinder). A sample at t on the centre ray with safe radius R, the march's own rule field * stepScale,
+  // proves the ball B(p, R) empty of surface; with R > lateral = spread.x + t sin A the ball holds every tile ray for
+  // its parameters in [t cos A - reach, t cos A + reach], reach = sqrt(R^2 - lateral^2), and the next sample stands at
+  // the end of what is proved, so the proved intervals join. A ball whose centre lies outside the solid and that holds
+  // no surface lies outside the solid: a removed section span inside it holds no cap either, so a start never skips a
+  // kept surface or a cap. The centre ray is clipped to the box grown by the cone's largest radius, so its interval
+  // holds every tile ray's interval in the box; a sample outside the box is taken at the nearest box point and loses
+  // the distance to it, so the field is never called outside the bounds. A sample inside the solid (the eye inside
+  // it) proves nothing and the start stays where it is.
+  const cone = `fn tau_cone(
+  ro: vec3f, rd: vec3f, spread: vec2f, tFrom: f32, boundsMin: vec3f, boundsMax: vec3f, march: vec4f${
+    program.time ? ', clock: f32' : ''
+  }${slots.map((slot, index) => `, ${slotParameters[index]!}: ${argumentType(slot.type)}`).join('')}${textureDeclarations}
+) -> f32 {
+  ${assignments.join('\n  ')}
+  let sin_a = spread.y;
+  let cos_a = sqrt(max(1.0 - sin_a * sin_a, 0.0));
+  let far = length(max(abs(boundsMin - ro), abs(boundsMax - ro)));
+  let grow = vec3f(spread.x + 2.0 * far * sin_a);
+  let span = tau_clip_box(ro, rd, boundsMin - grow, boundsMax + grow, 0.0);
+  // No tile ray meets the bounds, or the parent tile proved all of them misses.
+  if (span.x > span.y || tFrom > 1.0e37) { return 3.0e38; }
+  var free = max(max(span.x, 0.0), tFrom);
+  for (var i = 0u; i < ${String(fieldConeSamples)}u; i++) {
+    if (free > span.y) { return 3.0e38; }
+    let p = ro + rd * free;
+    let q = clamp(p, boundsMin, boundsMax);
+    let radius = ${field}(q${textureArguments}) * march.y - length(p - q);
+    let lateral = spread.x + free * sin_a;
+    if (!(radius > lateral)) { break; }
+    let next = free * cos_a + sqrt(radius * radius - lateral * lateral);
+    if (!(next > free)) { break; }
+    free = next;
+  }
+  // Rounding slack: a start a little short of what was proved.
+  return max(free - 1.0e-3 - 1.0e-5 * free, 0.0);
+}`;
+  return { glue, entry, probe, cone, slotParameters, textureParameters, sectionParameters };
 }

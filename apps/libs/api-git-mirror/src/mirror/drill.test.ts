@@ -16,6 +16,7 @@ import type { Harness } from '#mirror/mirror.fixture.js';
 import type { CopyCandidate, PendingLfsObject } from '#mirror/watermark.js';
 import { projectRepositoryIdSchema } from '@taucad/api-git-core/project-repository-id';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * DR2-lite, the verify drill `tau-mirror` runs daily: a random sample of copied
@@ -24,8 +25,8 @@ import { testRepositoryId } from '@taucad/api-git-core/testing/project-repositor
  * PostgreSQL and `git index-pack` are `drill.integration.test.ts`.
  */
 
-const alice = repositoryLocator({ ownerId: 'user_alice', projectId: testRepositoryId('proj_one') });
-const bob = repositoryLocator({ ownerId: 'user_bob', projectId: testRepositoryId('proj_two') });
+const alice = repositoryLocator({ ownerId: testUserId('user_alice'), projectId: testRepositoryId('proj_one') });
+const bob = repositoryLocator({ ownerId: testUserId('user_bob'), projectId: testRepositoryId('proj_two') });
 
 class FakeDrillLedger implements DrillLedger {
   public readonly runs = new Map<string, DrillRun & { environment: string; startedAt: Date }>();

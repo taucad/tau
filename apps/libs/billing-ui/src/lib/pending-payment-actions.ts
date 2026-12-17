@@ -1,4 +1,5 @@
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * The payment actions a desktop opened in the system browser (adaptive app deployment mode D14): their ids, not secret,
@@ -14,7 +15,10 @@ export const pendingPaymentActionLifetimeMilliseconds = 24 * 60 * 60 * 1000;
  * share no module (gate G1). Its test holds the two together. */
 const storageKey = `${appMetaConfig.databasePrefix}pending-payment-actions`;
 
-/** One stored action. @public */
+/**
+ * One stored action. `ownerId` is the text the window that opened it stored, compared with the session's user id; a
+ * stored action is never rewritten for its owner's shape. @public
+ */
 export type PendingPaymentAction = Readonly<{
   actionId: string;
   environment: string;
@@ -73,7 +77,7 @@ export const rememberPendingPaymentAction = (entry: PendingPaymentAction): void 
  * @public
  */
 export const pendingPaymentActions = (
-  identity: Readonly<{ environment: string; ownerId: string }>,
+  identity: Readonly<{ environment: string; ownerId: UserId }>,
   now: number,
 ): string[] => {
   const all = read();

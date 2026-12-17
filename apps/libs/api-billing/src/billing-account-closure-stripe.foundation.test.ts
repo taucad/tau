@@ -18,6 +18,8 @@ import { qualifiedMeterContracts, validateCommercialPolicy } from '#billing-poli
 import { createBillingStripeClient } from '#billing-stripe.js';
 import { fulfillPaidFixture, seedPaidPurchase } from '#testing/billing-payment.fixture.js';
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl || !process.env['BILLING_TEST_OWNED']) {
@@ -33,7 +35,7 @@ describe('owned Stripe closure and auth deletion', () => {
   it('recovers unknown original creation and a lost cancellation response without a second DELETE', async () => {
     const id = randomUUID();
     const accountId = `closure-account-${id}`;
-    const authUserId = `closure-user-${id}`;
+    const authUserId = testUserId(`closure-user-${id}`);
     await database
       .insert(schema.user)
       .values({ id: authUserId, name: 'Closure fixture', email: `${id}@example.test`, emailVerified: true });
@@ -433,7 +435,7 @@ afterAll(
 
 /** Drives the real closure flow to a closed tombstone through an actual `public.user` deletion. */
 async function closeAndDeleteOwner(input: {
-  readonly authUserId: string;
+  readonly authUserId: UserId;
   readonly accountId: string;
   readonly expectedCancellations: number;
 }): Promise<{ readonly closureId: string; readonly closedAt: Date }> {
@@ -496,7 +498,7 @@ async function expectTombstoneUnchanged(input: {
 describe('retained obligations after closure and auth deletion', () => {
   it('settles a usage hold admitted before closure and admits no new funded work', async () => {
     const id = randomUUID();
-    const authUserId = `closure-usage-${id}`;
+    const authUserId = testUserId(`closure-usage-${id}`);
     const sku = `closure-sku-${id}`;
     const meterContractId = `closure-meter-${id}`;
     qualifiedMeterContracts.set(meterContractId, new Set(['uncached_input:']));
@@ -616,7 +618,7 @@ describe('retained obligations after closure and auth deletion', () => {
 
   it('grants an already-processing renewal invoice exactly once after the owner is deleted', async () => {
     const id = randomUUID();
-    const authUserId = `closure-renewal-${id}`;
+    const authUserId = testUserId(`closure-renewal-${id}`);
     const bindingId = `closure-renewal-binding-${id}`;
     const localSubscriptionId = `closure-renewal-subscription-${id}`;
     const remoteSubscriptionId = `sub_${id}`;
@@ -766,7 +768,7 @@ describe('closure expiry of an unpaid subscription Checkout', () => {
   it('expires an open unpaid Checkout on exact evidence and never claims closed before deletion', async () => {
     const id = randomUUID();
     const accountId = `expire-account-${id}`;
-    const authUserId = `expire-user-${id}`;
+    const authUserId = testUserId(`expire-user-${id}`);
     const bindingId = `expire-customer-${id}`;
     const subscriptionId = `expire-subscription-${id}`;
     const sessionId = `cs_${id}`;

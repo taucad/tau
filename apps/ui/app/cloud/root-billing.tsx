@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { BillingSessionProvider } from '@taucad/billing/hooks/billing-session';
 import type { BillingSession } from '@taucad/billing/hooks/billing-session';
+import type { UserId } from '@taucad/types/user-id';
 import {
   FinancialSessionProvider,
   FinancialSessionScope,
@@ -49,7 +50,7 @@ export const fundedIdentity = (
     apiBaseUrl: string | undefined;
     state: 'funded' | 'unfunded' | 'unknown';
     environment: string | undefined;
-    ownerId: string | undefined;
+    ownerId: UserId | undefined;
   }>,
 ): CloudIdentity | undefined =>
   input.state === 'funded' &&

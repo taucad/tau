@@ -24,13 +24,13 @@ import {
 } from '@taucad/api-billing';
 import type { BillableModelProviderAdapter, BillingPolicyService } from '@taucad/api-billing';
 import { AuthGuard, SessionResolver } from '@taucad/api-auth';
-import { fakeSessionResolver } from '@taucad/api-auth/testing';
+import { fakeSessionResolver, testAuthSession, testAuthUser } from '@taucad/api-auth/testing';
 import type { FakeSessionLookup } from '@taucad/api-auth/testing';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import type { Environment } from '@taucad/api-core';
 
 const instant = new Date('2026-09-12T12:00:00.000Z');
-const owner = {
+const owner = testAuthUser({
   id: 'owner-a',
   name: 'Owner',
   email: 'owner@test.invalid',
@@ -38,8 +38,8 @@ const owner = {
   createdAt: instant,
   updatedAt: instant,
   image: null,
-};
-const session = {
+});
+const session = testAuthSession({
   id: 'session',
   userId: owner.id,
   token: 'test-session',
@@ -48,7 +48,7 @@ const session = {
   updatedAt: instant,
   ipAddress: null,
   userAgent: null,
-};
+});
 
 /* The real resolver against mocked transports: the estimate must come from the
  * admission path's own qualification, not a parallel pricing formula. */

@@ -63,6 +63,42 @@ const phoneHeaderOffsetClasses = 'max-md:mt-(--header-height) max-md:h-[calc(100
  */
 export const desktopTitlebarInset = 'md:sidebar-closed:pt-9 md:pointer-coarse:sidebar-closed:pt-10';
 
+/**
+ * The desktop app's headerless page inset: the whole top row is the window's titlebar, so the page starts below it
+ * whether or not the sidebar is open. Nothing of the page sits under the window-wide drag band, where Electron's
+ * `app-region: drag` would swallow its clicks whatever `pointer-events` or stacking says.
+ */
+const desktopHeaderlessInset = 'pt-9';
+
+/**
+ * How far the desktop window's drag band reaches across the top row.
+ *
+ * - `window`: the whole width. Every route whose top row the shell owns gets it: headered pages (the header's
+ *   controls opt out with `no-drag`), headerless pages (which start below the row, `desktopHeaderlessInset`) and
+ *   routes without the shell. A new page is draggable across its top without doing anything.
+ * - `titlebar-controls`: only the titlebar controls island. A route that draws its own bar (`enablePageHeader:
+ *   false`) owns its top row and declares its own drag region on that bar (dockview's tab strip, `FloatingPanel`).
+ */
+type DesktopDragBandExtent = 'window' | 'titlebar-controls';
+
+/**
+ * The desktop window's grab band (`titleBarStyle: 'hiddenInset'` gives macOS no implicit drag area). Chromium unions
+ * the `drag` rects and subtracts the `no-drag` ones, so interactive chrome in the band opts itself back out.
+ */
+function DesktopDragBand({ extent }: { readonly extent: DesktopDragBandExtent }): React.JSX.Element {
+  return (
+    <span
+      aria-hidden
+      data-slot='desktop-drag-band'
+      data-extent={extent}
+      className={cn(
+        'pointer-events-none fixed top-0 left-0 z-0 h-9 [app-region:drag]',
+        extent === 'window' ? 'w-full' : 'w-(--titlebar-controls-width)',
+      )}
+    />
+  );
+}
+
 /*
  * Each history entry keeps its place in the shell's scroller. React Router's
  * `ScrollRestoration` restores `window`, but `html, body { overflow: hidden }`
@@ -313,7 +349,7 @@ const resolveHeaderLayout = ({
       reserveHeader,
       isPhoneOnly,
       insetClass: '[--header-height:0px]',
-      sectionClass: enablePageHeader ? desktopTitlebarInset : undefined,
+      sectionClass: enablePageHeader ? (isDesktopTarget ? desktopHeaderlessInset : desktopTitlebarInset) : undefined,
       ...phone,
     };
   }
@@ -462,9 +498,11 @@ const WebTitlebarControls = ({
  * The shell's children that take their width from `--titlebar-controls-width`, which follows `--sidebar-panel-width`
  * while the sidebar is open. A divider drag sizes them directly (R3).
  */
-const titlebarWidthSelector = ['web-titlebar-controls', 'desktop-titlebar', 'desktop-drag-band']
-  .map((slot) => `:scope > [data-slot=${slot}]`)
-  .join(', ');
+const titlebarWidthSelector = [
+  ':scope > [data-slot=web-titlebar-controls]',
+  ':scope > [data-slot=desktop-titlebar]',
+  ':scope > [data-slot=desktop-drag-band][data-extent=titlebar-controls]',
+].join(', ');
 
 /**
  * Keeps `--sidebar-panel-width` on the shell in step with the sidebar pane without writing it at pointer rate.
@@ -555,9 +593,11 @@ const shellPaneClasses = {
 const ApplicationShell = ({
   children,
   isDesktopTarget,
+  dragBandExtent,
 }: {
   readonly children: ReactNode;
   readonly isDesktopTarget: boolean;
+  readonly dragBandExtent: DesktopDragBandExtent;
 }): React.JSX.Element => {
   const { isMobile, open } = useSidebar();
   const isFullscreen = useDesktopFullscreen();
@@ -613,13 +653,7 @@ const ApplicationShell = ({
         } as CSSProperties
       }
     >
-      {isDesktopTarget ? (
-        <span
-          aria-hidden
-          data-slot='desktop-drag-band'
-          className='pointer-events-none fixed top-0 left-0 z-0 h-9 w-(--titlebar-controls-width) [app-region:drag]'
-        />
-      ) : null}
+      {isDesktopTarget ? <DesktopDragBand extent={dragBandExtent} /> : null}
       {isDesktopTarget ? (
         <DesktopTitlebarControls isFullscreen={isFullscreen} onSidebarResize={resizeSidebar} />
       ) : (
@@ -772,14 +806,8 @@ export function Page({ error }: { readonly error?: ReactNode }): React.JSX.Eleme
   // value is `false`, or when its function form returns `false` for the current
   // viewer (see `Handle.enablePageWrapper`). The wrapper stays on unless some
   // match opts out.
-  // Wrapperless routes retain native chrome; wrapped pages confine dragging to the controls island.
-  const desktopDragBand = desktopTarget ? (
-    <span
-      aria-hidden
-      data-slot='desktop-drag-band'
-      className='pointer-events-none fixed inset-x-0 top-0 z-0 h-9 [app-region:drag]'
-    />
-  ) : null;
+  // Wrapperless routes draw no shell chrome, so the whole top row is the window's to drag.
+  const desktopDragBand = desktopTarget ? <DesktopDragBand extent='window' /> : null;
 
   const chromeContext = { authState: resolvedAuth, flags };
   const enablePageWrapper = !pageWrapperMatches.some((match) => {
@@ -831,7 +859,10 @@ export function Page({ error }: { readonly error?: ReactNode }): React.JSX.Eleme
   return (
     <CommandPaletteProvider>
       <SidebarProvider className='h-dvh min-h-0 overflow-hidden'>
-        <ApplicationShell isDesktopTarget={desktopTarget}>
+        <ApplicationShell
+          isDesktopTarget={desktopTarget}
+          dragBandExtent={enablePageHeader ? 'window' : 'titlebar-controls'}
+        >
           <SidebarInset className={cn('size-full min-w-0', insetClass)}>
             {reserveHeader ? (
               <PageShellHeader

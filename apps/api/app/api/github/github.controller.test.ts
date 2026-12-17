@@ -13,7 +13,7 @@ import { GithubGistController } from '#api/github/github-gist.controller.js';
 import { GithubGistService } from '#api/github/github-gist.service.js';
 import { GithubService } from '#api/github/github.service.js';
 import { AuthGuard, SessionResolver } from '@taucad/api-auth';
-import { fakeSessionResolver } from '@taucad/api-auth/testing';
+import { fakeSessionResolver, testAuthSession, testAuthUser } from '@taucad/api-auth/testing';
 import type { FakeSessionLookup } from '@taucad/api-auth/testing';
 import type { Environment } from '@taucad/api-core';
 import { corsBaseConfiguration } from '@taucad/api-core/constants/cors';
@@ -36,7 +36,7 @@ const configured: Partial<Environment> = {
 };
 const instant = new Date('2026-09-23T00:00:00.000Z');
 const signedIn = {
-  user: {
+  user: testAuthUser({
     id: 'tau-user',
     name: 'Tau',
     email: 'tau@test.invalid',
@@ -44,8 +44,8 @@ const signedIn = {
     createdAt: instant,
     updatedAt: instant,
     image: null,
-  },
-  session: {
+  }),
+  session: testAuthSession({
     id: 'session-1',
     userId: 'tau-user',
     token: 'test-session',
@@ -54,7 +54,7 @@ const signedIn = {
     updatedAt: instant,
     ipAddress: null,
     userAgent: null,
-  },
+  }),
 };
 
 const withApp = async (

@@ -62,7 +62,7 @@ const filesPane = () => selectors.getByRole('region', { name: /^Files for /u }).
 const fileTreeItem = (path: string) =>
   filesPane().getByCss(`[data-testid="file-tree-item"][data-file-tree-path="${path}"]`);
 const stopButton = () => selectors.getByCss('button:has(svg.lucide-square)').last();
-const cookieValue = (value: string): string => encodeURIComponent(JSON.stringify(value));
+const cookieValue = (value: string | boolean): string => encodeURIComponent(JSON.stringify(value));
 const waitForComposer = async (): Promise<void> =>
   target.waitFor(() => document.querySelector('[aria-label="Ask Tau to build anything..."]') !== null, null, {
     timeout: 60_000,
@@ -109,6 +109,8 @@ const prepare = async (
   await target.setViewport({ width: 1440, height: 900 });
   await target.addCookies([
     { domain: 'localhost', name: 'tau-cad-kernel', path: '/', value: cookieValue('openscad') },
+    /* The scripts call test_model, which the agent may call only with Testing tools on (off by default). */
+    { domain: 'localhost', name: 'tau-chat-testing-enabled', path: '/', value: cookieValue(true) },
     { domain: 'localhost', name: 'tau-cookie-consent', path: '/', value: cookieValue('declined') },
   ]);
 };

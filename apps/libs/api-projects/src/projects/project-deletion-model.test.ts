@@ -5,6 +5,7 @@ import { decodeManifest, encodeManifest, succeedManifest } from '@taucad/api-git
 import type { CommitToken, ManifestBytes, RepositoryStore } from '@taucad/api-git-core/store/port';
 import { retentionWindowMilliseconds } from '@taucad/api-git-core/store/limits';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /** Durable manifest state survives replacement of the caller, as in CPD-01 Crash/Recover. */
 const durableStore = () => {
@@ -25,7 +26,7 @@ const durableStore = () => {
   return store;
 };
 
-const locator = { ownerId: 'user_cpd_model', projectId: testRepositoryId('proj_cpd_model') };
+const locator = { ownerId: testUserId('user_cpd_model'), projectId: testRepositoryId('proj_cpd_model') };
 
 describe('ProjectDeletion model conformance: manifest fence', () => {
   it('should fence an absent repository and preserve its deadline when recovery repeats the commit', async () => {

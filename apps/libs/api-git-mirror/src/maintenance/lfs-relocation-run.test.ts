@@ -11,6 +11,7 @@ import {
 import type { LfsRelocationProject, LfsRelocationTarget } from '#maintenance/lfs-relocation-run.js';
 import type { LfsReservation } from '#maintenance/lfs-reservation-scope.js';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * The `relocate-lfs` operator run. The relocation itself (copy, then verify
@@ -59,7 +60,7 @@ const projectLines = (lines: ReadonlyArray<Record<string, unknown>>) =>
 describe('lfsRelocationProjects', () => {
   it('should yield each project once with every row, across page boundaries', async () => {
     const row = (projectId: string, index: number): LfsReservation => ({
-      ownerId: `owner-${projectId}`,
+      ownerId: testUserId(`owner-${projectId}`),
       projectId: testRepositoryId(projectId),
       oid: oid(index),
       size: index,
@@ -87,7 +88,7 @@ describe('lfsRelocationProjects', () => {
 
 describe('surveyLegacyLfsObjects', () => {
   it('should count each reservation by where its bytes are', async () => {
-    const target = { ownerId: 'owner-a', projectId: testRepositoryId('project-a') };
+    const target = { ownerId: testUserId('owner-a'), projectId: testRepositoryId('project-a') };
     const rows = [
       { oid: oid(1), size: 10 },
       { oid: oid(2), size: 30 },
@@ -139,7 +140,7 @@ describe('parseLfsRelocationConcurrency', () => {
 
 describe('relocateLegacyLfsInventory', () => {
   const target = (ownerId: string, projectId: string): LfsRelocationTarget => ({
-    ownerId,
+    ownerId: testUserId(ownerId),
     projectId: testRepositoryId(projectId),
     rows: [{ oid: oid(Number(projectId.at(-1))), size: 4 }],
   });

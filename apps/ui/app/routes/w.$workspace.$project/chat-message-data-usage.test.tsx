@@ -7,6 +7,8 @@ import type { UsageData } from '@taucad/chat';
 import { BillingSessionProvider } from '@taucad/billing/hooks/billing-session';
 import { ChatMessageDataUsage } from '#routes/w.$workspace.$project/chat-message-data-usage.js';
 import { receiptDeadlines } from '#routes/w.$workspace.$project/chat-receipt-credits.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 /* A funded deployment with the Cloud chunk loaded (adaptive app deployment mode W12). */
 vi.mock('#cloud/use-deployment-mode.js', async () => {
@@ -48,7 +50,7 @@ vi.mock('#hooks/use-cookie.js', () => ({ useCookie: (_name: string, fallback: bo
 vi.mock('@taucad/billing-ui/db/billing-snapshot-store', () => ({ recordBillingRevisionMinimum }));
 vi.mock('#lib/agent-host-placement.js', () => ({ externalAgentDisplayName: (id: string) => id }));
 
-const identity = { schemaVersion: 1, environment: 'development', ownerId: 'user', subjectId: 'account' };
+const identity = { schemaVersion: 1, environment: 'development', ownerId: testUserId('user'), subjectId: 'account' };
 const activity = { kind: 'agent', projectHint: null, chatHint: null, parentAttemptKey: null };
 const tokens = {
   status: 'complete',
@@ -147,13 +149,19 @@ const stubReceipts = (byOperationId: Readonly<Record<string, unknown>>, { batch 
 
 function renderUsage(
   usageParts: UsageData[],
-  userId: string | undefined = 'user',
+  userId: UserId | undefined = testUserId('user'),
   { apiBaseUrl = 'https://api.example' } = {},
 ): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { readonly children: ReactNode }) => (
     <QueryClientProvider client={client}>
-      <BillingSessionProvider value={{ apiBaseUrl, userId, environment: 'development' }}>
+      <BillingSessionProvider
+        value={{
+          apiBaseUrl,
+          userId,
+          environment: 'development',
+        }}
+      >
         {children}
       </BillingSessionProvider>
     </QueryClientProvider>
@@ -178,7 +186,7 @@ describe('ChatMessageDataUsage', () => {
     });
     expect(recordBillingRevisionMinimum).toHaveBeenCalledWith({
       environment: 'development',
-      ownerId: 'user',
+      ownerId: testUserId('user'),
       subjectId: 'account',
       revision: '9',
     });
@@ -219,9 +227,13 @@ describe('ChatMessageDataUsage', () => {
 
   it('should read one operation at a time from an API without the batch route', async () => {
     stubReceipts({ op1: terminalReceipt('op1', '12345'), op2: pendingReceipt('op2') }, { batch: false });
-    renderUsage([usagePart({ operationId: 'op1' }), usagePart({ id: 'dat_2', operationId: 'op2' })], 'user', {
-      apiBaseUrl: 'https://legacy.example',
-    });
+    renderUsage(
+      [usagePart({ operationId: 'op1' }), usagePart({ id: 'dat_2', operationId: 'op2' })],
+      testUserId('user'),
+      {
+        apiBaseUrl: 'https://legacy.example',
+      },
+    );
 
     await waitFor(() => {
       expect(screen.getByLabelText(/Tau credits: 1 · 1 pending/)).toBeInTheDocument();
@@ -237,7 +249,7 @@ describe('ChatMessageDataUsage', () => {
    * another operation is refused outright, so the turn has no answer (checking,
    * then "can't check", I15) rather than rendering somebody else's charge. */
   it.each([
-    ['another owner', { ownerId: 'other' }],
+    ['another owner', { ownerId: testUserId('other') }],
     ['another environment', { environment: 'staging' }],
     ['another operation', { operationId: 'op_other' }],
   ])('refuses a receipt belonging to %s', async (_label, override) => {

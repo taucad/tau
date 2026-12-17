@@ -3,6 +3,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateProjectId } from '@taucad/project-core/project-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Deployment environment keys.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
@@ -22,7 +23,7 @@ describe('refreshPushRecords in safe mode (W9 R5)', () => {
     refreshPushRecords({
       routeKey: 'proj_1',
       cloudProjectId: generateProjectId(),
-      accountId: 'user_1',
+      accountId: testUserId('user_1'),
       token: undefined,
     });
     await new Promise((resolve) => {

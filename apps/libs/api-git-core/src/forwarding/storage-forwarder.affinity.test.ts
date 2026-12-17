@@ -23,6 +23,7 @@ import { StorageForwarder } from '#forwarding/storage-forwarder.js';
 import { StorageRouter } from '#forwarding/storage-router.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 import type { ProjectRepositoryId } from '#project-repository-id.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * DC2's router against a stand-in for Fly Proxy in front of three tau-storage
@@ -34,7 +35,7 @@ import type { ProjectRepositoryId } from '#project-repository-id.js';
 const members = ['5683d5e1b46e18', '9185079a124e98', 'e2865123a62986'];
 
 const factsFor = (project: ProjectRepositoryId): GrantFacts => ({
-  owner: 'user-dc2-hop',
+  owner: testUserId('user-dc2-hop'),
   project,
   callerId: 'user-dc2-hop',
   committedBy: 'user-dc2-hop',

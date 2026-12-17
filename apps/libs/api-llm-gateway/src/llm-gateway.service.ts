@@ -7,11 +7,12 @@ import type { HostLabels, ModelInvocationService, ModelProviderWire, TurnTelemet
 import { modelInvocationServiceKey } from '#model-invocation.types.js';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
 import type { ModelAttemptId } from '@taucad/agent-host/wire';
+import type { UserId } from '@taucad/types/user-id';
 
 export type LlmGatewayRelayInput = {
   readonly provider: ModelProviderWire;
   readonly body: unknown;
-  readonly principalId: string;
+  readonly principalId: UserId;
   readonly attemptId: ModelAttemptId;
   readonly reply: FastifyReply;
   readonly signal: AbortSignal;

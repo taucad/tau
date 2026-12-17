@@ -21,6 +21,7 @@ import { decodeManifest } from '#store/manifest.js';
 import type { Manifest } from '#store/manifest.js';
 import type { RepositoryLocator, RepositoryStore } from '#store/port.js';
 import type { ProjectRepositoryId } from '#project-repository-id.js';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * The lease directories of the hosts alive in this process, by name under
@@ -146,7 +147,7 @@ export type LeaseRequest = {
   /** Resolves the repository; a refusal here is mapped like a store refusal. */
   readonly locator: () => Promise<RepositoryLocator>;
   /** Whose share of the lease disk this lease counts against. */
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   /** What the plan still allows, which bounds a push's quarantine. */
   readonly remainingBytes: number;
   /**

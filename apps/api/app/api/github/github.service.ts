@@ -25,6 +25,10 @@ import { githubConnection, githubRepositoryWrite } from '@taucad/api-database/sc
 import { RedisService } from '@taucad/api-redis';
 import { generateGithubConnectionId } from '@taucad/types/github-connection-id';
 import type { GithubConnectionId } from '@taucad/types/github-connection-id';
+import { authSessionIdSchema } from '@taucad/api-auth';
+import type { AuthSessionId } from '@taucad/api-auth';
+import { userIdSchema } from '@taucad/types/user-id';
+import type { UserId } from '@taucad/types/user-id';
 
 const apiVersion = '2026-03-10';
 const startTtlSeconds = 600;
@@ -66,7 +70,13 @@ const tokenSchema = z.object({
 });
 /** GitHub's token endpoint answers most refusals with 200 and an `error` field. */
 const tokenErrorSchema = z.object({ error: z.string().min(1) });
-const attemptSchema = z.object({ userId: z.string(), sessionId: z.string(), attemptId: z.string(), state: z.string() });
+/* Records Tau wrote minutes before from a parsed session, whatever build wrote them: their ids are kinds again on read. */
+const attemptSchema = z.object({
+  userId: userIdSchema,
+  sessionId: authSessionIdSchema,
+  attemptId: z.string(),
+  state: z.string(),
+});
 const callbackFailureCodes = [
   'GITHUB_CONSENT_DENIED',
   'GITHUB_CALLBACK_EXPIRED',
@@ -75,7 +85,11 @@ const callbackFailureCodes = [
   'GITHUB_APP_CREDENTIALS_INVALID',
 ] as const;
 type CallbackFailureCode = (typeof callbackFailureCodes)[number];
-const failureSchema = z.object({ userId: z.string(), sessionId: z.string(), code: z.enum(callbackFailureCodes) });
+const failureSchema = z.object({
+  userId: userIdSchema,
+  sessionId: authSessionIdSchema,
+  code: z.enum(callbackFailureCodes),
+});
 /* Socket errors raised before a request byte leaves this process; anything else may have reached GitHub. */
 const preSendErrorCodes: ReadonlySet<string> = new Set([
   'ENOTFOUND',
@@ -443,8 +457,8 @@ export class GithubService {
 
   /** Starts an attempt; `returnTo` and `completionMode` arrive unvalidated from the request body. */
   public async start(
-    userId: string,
-    sessionId: string,
+    userId: UserId,
+    sessionId: AuthSessionId,
     returnTo: unknown = '/import',
     completionMode: unknown = 'browser',
   ): Promise<{ attemptId: string; authorizationUrl: string }> {
@@ -588,8 +602,8 @@ export class GithubService {
   }
 
   public async complete(
-    userId: string,
-    sessionId: string,
+    userId: UserId,
+    sessionId: AuthSessionId,
     attemptId: string,
   ): Promise<{ id: string; subject: number; login: string; avatarUrl?: string; generation: number }> {
     this.requireConfiguration();
@@ -697,7 +711,7 @@ export class GithubService {
     throw new BadRequestException({ code: 'GITHUB_COMPLETION_EXPIRED' });
   }
 
-  public async cancel(userId: string, sessionId: string, attemptId: string): Promise<void> {
+  public async cancel(userId: UserId, sessionId: AuthSessionId, attemptId: string): Promise<void> {
     if (!uuidPattern.test(attemptId)) {
       throw new BadRequestException({ code: 'GITHUB_COMPLETION_INVALID' });
     }

@@ -64,7 +64,7 @@ export const cookieName = {
   chatQueueFollowUps: 'chat-queue-follow-ups',
 
   /* Chat Tools */
-  // Whether GeoSpec testing tools are enabled.
+  // Whether GeoSpec testing tools are enabled (default `chatTestingEnabledDefault`).
   chatTestingEnabled: 'chat-testing-enabled',
 
   /* Projects */
@@ -122,3 +122,9 @@ export const cookieName = {
  * Union of all cookie names.
  */
 export type CookieName = ConstantRecord<typeof cookieName>;
+
+/**
+ * Whether GeoSpec testing tools are on for a person who has not chosen ({@link cookieName.chatTestingEnabled}).
+ * Off: the agent writes no `*.geospec.ts` checks unless the person turns Testing tools on in Agent settings.
+ */
+export const chatTestingEnabledDefault = false;

@@ -19,7 +19,6 @@ import { useProject } from '#hooks/use-project.js';
 import { useFileManager } from '#hooks/use-file-manager.js';
 import { useChatRecords } from '#hooks/use-chat-records.js';
 import { useDraftActions } from '#hooks/use-chat.js';
-import { useFeatureState } from '#flags/use-feature.js';
 import { toast } from '@taucad/ui/components/sonner';
 import { randomUuid } from '@taucad/utils/id';
 import type { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
@@ -118,8 +117,7 @@ const DraftImageMarkup = lazyCode(async () => {
 });
 
 /**
- * Mark up of a composer image, offered while the comment pins flag is on: the image viewer opened from a tile turns
- * into it in place.
+ * Mark up of a composer image: the image viewer opened from a tile turns into it in place.
  *
  * @param options - The composer's mode, pin numbers by tile and attachment directory.
  * @returns The tile strip's mark up props.
@@ -133,7 +131,6 @@ const useComposerMarkUp = ({
   markupByAttachment: ReturnType<typeof useChatTextareaLogic>['markupByAttachment'];
   directory: ReturnType<typeof useChatTextareaLogic>['attachmentDirectory'];
 }>) => {
-  const isOffered = useFeatureState('commentPins') === 'on';
   const renderMarkUp = useCallback(
     (index: number, onDone: () => void, onCancel: () => void): React.ReactNode => (
       <Suspense fallback={null}>
@@ -148,7 +145,7 @@ const useComposerMarkUp = ({
     ),
     [directory, mode],
   );
-  return isOffered ? { renderMarkUp, markupByAttachment } : {};
+  return { renderMarkUp, markupByAttachment };
 };
 
 /* Loaded when the draft first holds a comment: most drafts never do. */

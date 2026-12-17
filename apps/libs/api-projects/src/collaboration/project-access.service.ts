@@ -7,6 +7,8 @@ import { assertActiveProjectLocked, assertProjectActive } from '@taucad/api-data
 import { project, projectCollaborator, projectInvitation, user } from '@taucad/api-database/schema';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import { readStoredOwnerId } from '@taucad/api-git-core/store/locator';
+import type { UserId } from '@taucad/types/user-id';
 
 /** What an account may do with a project. The owner is implicit and manages the rest (D27). */
 export type ProjectRole = 'owner' | 'write' | 'read';
@@ -17,7 +19,7 @@ export type ProjectNeed = ProjectRole;
 /** The answer `authorize` gives, carrying the owner whose plan and storage the bytes land on. */
 export type ProjectAccess = {
   readonly projectId: ProjectId;
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   readonly role: ProjectRole;
 };
 
@@ -520,13 +522,16 @@ export class ProjectAccessService {
       .where(eq(project.id, projectId))
       .limit(1);
 
+    /* `project.owner_id` references `user.id`, and every user id any build minted is a `UserId` (`authUserIdOf`). A row
+       whose owner still does not parse grants no access, with a warning, and fails nothing else (OQ-B6). */
+    const ownerId = row === undefined ? undefined : readStoredOwnerId(row.ownerId, 'project access');
     const access: ProjectAccess | undefined =
-      row === undefined
+      row === undefined || ownerId === undefined
         ? undefined
         : row.ownerId === userId
-          ? { projectId, ownerId: row.ownerId, role: 'owner' }
+          ? { projectId, ownerId, role: 'owner' }
           : row.role === 'write' || row.role === 'read'
-            ? { projectId, ownerId: row.ownerId, role: row.role }
+            ? { projectId, ownerId, role: row.role }
             : undefined;
 
     /* Cleared whole rather than evicted one by one: entries live five seconds,

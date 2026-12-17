@@ -16,6 +16,7 @@ import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { projectIdPipe } from '#id-pipes.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -58,13 +59,13 @@ describe('authenticated project previews', () => {
       }),
     );
     database.transaction.mockImplementation(async (callback) => callback(transaction));
-    access.authorize.mockResolvedValue({ projectId, ownerId: 'owner', role: 'write' });
+    access.authorize.mockResolvedValue({ projectId, ownerId: testUserId('owner'), role: 'write' });
     budget.consumeDailyBudget.mockResolvedValue({ allowed: true, count: 1 });
     storage.putBlob.mockResolvedValue({ lost: false, alreadyExisted: false, etag: 'etag' });
   });
 
   it('should write one bounded private image under the authorized owner, never caller-selected storage', async () => {
-    const result = await controller.put(projectId, 'collaborator', { image: image().toString('base64') });
+    const result = await controller.put(projectId, testUserId('collaborator'), { image: image().toString('base64') });
     expect(access.authorize).toHaveBeenCalledWith(projectId, 'collaborator', 'write');
     const stored = storage.putBlob.mock.calls[0]?.[0];
     expect(stored).toMatchObject({
@@ -78,17 +79,19 @@ describe('authenticated project previews', () => {
 
   it('should refuse an upload whose admission was revoked while awaiting the rate limiter', async () => {
     access.authorize
-      .mockResolvedValueOnce({ projectId, ownerId: 'owner', role: 'write' })
+      .mockResolvedValueOnce({ projectId, ownerId: testUserId('owner'), role: 'write' })
       .mockRejectedValueOnce(new NotFoundException());
-    await expect(controller.put(projectId, 'owner', { image: image().toString('base64') })).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      controller.put(projectId, testUserId('owner'), { image: image().toString('base64') }),
+    ).rejects.toBeInstanceOf(NotFoundException);
     expect(storage.putBlob).not.toHaveBeenCalled();
   });
 
   it('should atomically preserve an existing image during cached backfill', async () => {
     storage.putBlob.mockResolvedValue({ lost: true, alreadyExisted: true });
-    await expect(controller.put(projectId, 'owner', { image: image().toString('base64') }, '*')).rejects.toMatchObject({
+    await expect(
+      controller.put(projectId, testUserId('owner'), { image: image().toString('base64') }, '*'),
+    ).rejects.toMatchObject({
       status: 412,
     });
     expect(storage.putBlob).toHaveBeenCalledWith(expect.objectContaining({ ifNoneMatch: '*' }));
@@ -96,19 +99,19 @@ describe('authenticated project previews', () => {
 
   it('should authorize every image read before probing private storage and distinguish absence', async () => {
     storage.headBlob.mockResolvedValue(undefined);
-    await expect(controller.get(projectId, 'reader', reply)).resolves.toBeUndefined();
+    await expect(controller.get(projectId, testUserId('reader'), reply)).resolves.toBeUndefined();
     expect(access.authorize).toHaveBeenCalledWith(projectId, 'reader', 'read');
     access.authorize.mockRejectedValue(new NotFoundException());
     storage.headBlob.mockClear();
-    await expect(controller.get(projectId, 'stranger', reply)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(controller.get(projectId, testUserId('stranger'), reply)).rejects.toBeInstanceOf(NotFoundException);
     expect(storage.headBlob).not.toHaveBeenCalled();
   });
 
   it('should deny read-only writers and malformed project ids without spending budget or storing', async () => {
     access.authorize.mockRejectedValue(new ForbiddenException());
-    await expect(controller.put(projectId, 'reader', { image: image().toString('base64') })).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
+    await expect(
+      controller.put(projectId, testUserId('reader'), { image: image().toString('base64') }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
     expect(() => projectIdPipe.transform('../other')).toThrow(BadRequestException);
     expect(storage.putBlob).not.toHaveBeenCalled();
     expect(budget.consumeDailyBudget).not.toHaveBeenCalled();
@@ -134,13 +137,13 @@ describe('authenticated project previews', () => {
       contentType: 'image/webp',
       etag: 'one',
     });
-    await expect(controller.get(projectId, 'reader', reply)).rejects.toThrow('size limit');
+    await expect(controller.get(projectId, testUserId('reader'), reply)).rejects.toThrow('size limit');
   });
 
   it('should return the saved image without opening any repository or CAD data', async () => {
     storage.headBlob.mockResolvedValue({ size: 30, contentType: 'image/webp', etag: 'one', cacheControl: '' });
     storage.getBlob.mockResolvedValue({ body: Readable.from([image()]), contentType: 'image/webp', etag: 'one' });
-    const result = await controller.get(projectId, 'reader', reply);
+    const result = await controller.get(projectId, testUserId('reader'), reply);
     expect(result?.getHeaders()).toMatchObject({ type: 'image/webp', length: 30 });
     expect(storage.getBlob).toHaveBeenCalledTimes(1);
   });

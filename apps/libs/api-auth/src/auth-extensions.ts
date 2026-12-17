@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * Extension ports of the auth module. Auth declares them and runs them at the
@@ -12,7 +13,7 @@ export const accountDeletionGateToken = Symbol('AUTH_ACCOUNT_DELETION_GATE');
 
 /** @see accountDeletionGateToken */
 export type AccountDeletionGate = {
-  prepareForAuthDeletion(input: { readonly authUserId: string; readonly request?: Request }): Promise<void>;
+  prepareForAuthDeletion(input: { readonly authUserId: UserId; readonly request?: Request }): Promise<void>;
 };
 
 /** Work an account deletion runs once the gate has let it through, in the order bound. */
@@ -25,7 +26,7 @@ export const accountDeletionHooksToken = Symbol('AUTH_ACCOUNT_DELETION_HOOKS');
  */
 export type AccountDeletionHook = {
   readonly stage: 'before-storage-tombstone' | 'after-storage-tombstone';
-  readonly run: (input: { readonly userId: string }) => Promise<void>;
+  readonly run: (input: { readonly userId: UserId }) => Promise<void>;
 };
 
 /**

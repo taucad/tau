@@ -13,6 +13,8 @@ import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { flush } from '@taucad/xstate-testing/clock';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProjectLibraryFiles } from '@taucad/project-library/runtime/project-library';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { FinancialSessionIdentity } from '@taucad/billing-ui/providers/financial-session-provider';
 
 const files = vi.hoisted(() => ({
   recordFiles: {
@@ -68,10 +70,10 @@ function Probe({ seen, ownerId }: { readonly seen: Seen; readonly ownerId: strin
   return undefined;
 }
 
-const identityOf = (ownerId: string): { apiBaseUrl: string; environment: string; ownerId: string } => ({
+const identityOf = (ownerId: string): FinancialSessionIdentity => ({
   apiBaseUrl: 'https://api.example.test',
   environment: 'development',
-  ownerId,
+  ownerId: testUserId(ownerId),
 });
 
 describe('B9: the library and the chat store survive an owner change below the billing fence', () => {

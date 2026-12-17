@@ -33,7 +33,10 @@ import type {
   MirrorLedger,
   PendingLfsObject,
   TombstonedOwner,
+  StoredTombstoneOwner,
 } from '#mirror/watermark.js';
+import { userIdSchema } from '@taucad/types/user-id';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * In-memory doubles for the copier's three ports, faithful where the copier's
@@ -339,7 +342,7 @@ const repo = (locator: RepositoryLocator): string => `${locator.ownerId}/${locat
 type LedgerRow = {
   /** The project as the column holds it: text a test may set to a value that is not a project repository id. */
   projectId: CandidateRow['projectId'];
-  ownerId: string;
+  ownerId: CandidateRow['ownerId'];
   generation: number;
   copiedGeneration: number;
   copyPendingSince: Date | undefined;
@@ -474,7 +477,7 @@ export class FakeLedger implements MirrorLedger {
     );
   }
 
-  public async tombstone(ownerId: string): Promise<TombstonedOwner | undefined> {
+  public async tombstone(ownerId: UserId): Promise<TombstonedOwner | undefined> {
     return this.tombstones.get(ownerId);
   }
 
@@ -540,7 +543,7 @@ export class FakeLedger implements MirrorLedger {
     return [...this.tombstones.values()].filter((owner) => owner.copyMarkedAt === undefined).slice(0, limit);
   }
 
-  public async markTombstone(ownerId: string, at: Date): Promise<void> {
+  public async markTombstone(ownerId: StoredTombstoneOwner, at: Date): Promise<void> {
     const owner = this.tombstones.get(ownerId);
     if (owner !== undefined) {
       owner.copyMarkedAt ??= at;
@@ -611,10 +614,12 @@ export class FakeLedger implements MirrorLedger {
     const setAside: string[] = [];
     for (const row of rows) {
       const parsed = projectRepositoryIdSchema.safeParse(row.projectId);
-      if (parsed.success) {
+      const owner = userIdSchema.safeParse(row.ownerId);
+      if (parsed.success && owner.success) {
         candidates.push({
           ...row,
           projectId: parsed.data,
+          ownerId: owner.data,
           phase: row.copyPendingSince === undefined ? 'backfill' : 'steady',
         });
       } else {

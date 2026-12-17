@@ -9,6 +9,7 @@ import { repositoryLocator } from '#store/locator.js';
 import type { RepositoryStore } from '#store/port.js';
 import { createMemoryRepositoryStore, seedLease } from '#testing/publication-lease.fixture.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * DC3: `retire-lfs` (in tau-maintenance, DC4) builds its read-only lease
@@ -18,7 +19,7 @@ import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
  */
 describe('hydrateAdmittedLease (DC3, retire-lfs)', () => {
   const scratch = mkdtempSync(path.join(tmpdir(), 'tau-dc3-admitted-'));
-  const ownerId = 'user-dc3-retire';
+  const ownerId = testUserId('user-dc3-retire');
   const projectId = testRepositoryId('proj-dc3-retire');
   const locator = repositoryLocator({ ownerId, projectId });
   let store: RepositoryStore;

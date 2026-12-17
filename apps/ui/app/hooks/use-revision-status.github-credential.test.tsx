@@ -32,6 +32,7 @@ import type * as GithubConnectionsModule from '#lib/github-connections.js';
 import { githubProjectBinding } from '@taucad/ui-core/lib/github-project-binding';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import type { WorkerRevisionCommand } from '@taucad/revisions-ui/types/revision-worker-protocol';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const githubRepository42 = githubRepositoryIdSchema.parse('42');
 const githubRepository99 = githubRepositoryIdSchema.parse('99');
@@ -168,7 +169,7 @@ const githubRemote = {
 beforeEach(() => {
   revisionStatusHarness.reset();
   githubProjectBinding.set(projectId, { connectionId, repositoryId: 99, repositoryUrl, generation: 3 });
-  setRevisionSessionUser({ id: 'user-1', name: 'Ada' });
+  setRevisionSessionUser({ id: testUserId('user-1'), name: 'Ada' });
 });
 
 afterEach(() => {
@@ -493,7 +494,7 @@ describe('an identity change on the open client (audit R6)', () => {
     const taken = Promise.withResolvers<void>();
     scripted.client.sessionChanged.mockReturnValueOnce(taken.promise);
 
-    setRevisionSessionUser({ id: 'user-1', name: 'Ada' });
+    setRevisionSessionUser({ id: testUserId('user-1'), name: 'Ada' });
 
     await vi.waitFor(() => {
       expect(scripted.client.sessionChanged).toHaveBeenCalledOnce();
@@ -557,7 +558,7 @@ describe('an identity change on the open client (audit R6)', () => {
     expect(githubToken).toHaveBeenCalledTimes(2);
 
     /* A session refetch with a new display name is the same person. */
-    setRevisionSessionUser({ id: 'user-1', name: 'Ada Lovelace' });
+    setRevisionSessionUser({ id: testUserId('user-1'), name: 'Ada Lovelace' });
     scripted.show({ ...githubRemote, phase: 'reconnectRequired', error: 'Refused again.' });
     await new Promise<void>((resolve) => {
       globalThis.setTimeout(resolve, 20);
@@ -592,7 +593,7 @@ describe('an identity change on the open client (audit R6)', () => {
     scripted.show({ kind: 'tau', phase: 'connected' }, { state: 'failed', reason: 'unauthorized' });
     scripted.client.send.mockClear();
 
-    setRevisionSessionUser({ id: 'user-1', name: 'Ada' });
+    setRevisionSessionUser({ id: testUserId('user-1'), name: 'Ada' });
     await vi.waitFor(() => {
       expect(scripted.client.sessionChanged).toHaveBeenCalledOnce();
     });
@@ -613,7 +614,7 @@ describe('an identity change on the open client (audit R6)', () => {
       expect(scripted.client.open).toHaveBeenCalledOnce();
     });
 
-    setRevisionSessionUser({ id: 'user-2', name: 'Grace' });
+    setRevisionSessionUser({ id: testUserId('user-2'), name: 'Grace' });
     await Promise.resolve();
 
     /* While the next person's mint is out, the root holds no credential of the last one's. */
@@ -639,7 +640,7 @@ describe('an identity change on the open client (audit R6)', () => {
     const taken = Promise.withResolvers<void>();
     scripted.client.sessionChanged.mockReturnValueOnce(taken.promise);
 
-    setRevisionSessionUser({ id: 'user-2', name: 'Grace' });
+    setRevisionSessionUser({ id: testUserId('user-2'), name: 'Grace' });
     await vi.waitFor(() => {
       expect(scripted.client.sessionChanged).toHaveBeenCalledOnce();
     });

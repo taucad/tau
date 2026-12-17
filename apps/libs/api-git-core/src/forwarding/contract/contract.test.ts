@@ -16,6 +16,7 @@ import { receiptContractVersion, signReceipt, verifyReceipt } from '#forwarding/
 import type { StorageReceiptFacts } from '#forwarding/contract/receipt.js';
 import { ReplayGuard } from '#forwarding/contract/replay-guard.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * The tau-api <-> tau-storage contract (DC1; W9 Finding 2, "Grant and receipt
@@ -48,7 +49,7 @@ const fetchPath = '/v1/storage/proj-1/git-upload-pack';
 const facts: StorageGrantFacts = {
   method: 'POST',
   path: pushPath,
-  owner: 'user-owner',
+  owner: testUserId('user-owner'),
   project: testRepositoryId('proj-1'),
   callerId: 'user-owner',
   committedBy: 'user-owner',
@@ -202,7 +203,7 @@ describe('storage grant (DC1, W9 Finding 2)', () => {
 const receiptFacts: StorageReceiptFacts = {
   rid: 'b'.repeat(32),
   kind: 'commit',
-  owner: 'user-owner',
+  owner: testUserId('user-owner'),
   project: testRepositoryId('proj-1'),
   generation: 4,
   incarnation: 'c'.repeat(32),

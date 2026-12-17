@@ -15,6 +15,8 @@ import { DurableEventsController } from '#api/durable-events/durable-events.cont
 import { DurableEventsService } from '#api/durable-events/durable-events.service.js';
 import { revisionStreamId } from '#api/durable-events/durable-events.types.js';
 import { generateProjectId } from '@taucad/project-core/project-id';
+import type { UserId } from '@taucad/types/user-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import { durableStreamIdSchema } from '@taucad/jobs';
 import type { DurableStreamId } from '@taucad/jobs';
 
@@ -34,10 +36,10 @@ const databaseUrl = process.env.DATABASE_URL;
 
 describe.skipIf(!(await databaseReachable(databaseUrl)))('revision streams (D13)', () => {
   const suffix = randomBytes(5).toString('hex');
-  const ownerId = `user-w5-owner-${suffix}`;
-  const readerId = `user-w5-reader-${suffix}`;
-  const strangerId = `user-w5-stranger-${suffix}`;
-  const heirId = `user-w5-heir-${suffix}`;
+  const ownerId = testUserId(`user-w5-owner-${suffix}`);
+  const readerId = testUserId(`user-w5-reader-${suffix}`);
+  const strangerId = testUserId(`user-w5-stranger-${suffix}`);
+  const heirId = testUserId(`user-w5-heir-${suffix}`);
   const projectId = generateProjectId();
   let client: ReturnType<typeof postgres>;
   let service: DurableEventsService;
@@ -95,7 +97,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('revision streams (D13)
   }, 60_000);
 
   const poll = { afterSequence: 0, limit: 10, longPollDuration: 0 };
-  const read = async (streamId: DurableStreamId, userId: string, query: Partial<typeof poll> = {}) =>
+  const read = async (streamId: DurableStreamId, userId: UserId, query: Partial<typeof poll> = {}) =>
     controller.readEvents(streamId, { ...poll, ...query }, userId);
 
   it('should wake a read collaborator’s long poll with one entry per committed manifest', async () => {

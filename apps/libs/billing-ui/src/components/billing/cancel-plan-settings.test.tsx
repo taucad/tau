@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CancelPlanSettings } from '#components/billing/cancel-plan-settings.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const createPortalAction = vi.hoisted(() => vi.fn());
 const followPaymentRedirect = vi.hoisted(() => vi.fn());
@@ -13,7 +14,11 @@ vi.mock('#lib/billing-payment-client.js', () => ({
   followPaymentRedirect,
 }));
 
-const binding = { apiBaseUrl: 'https://api.tau.new', environment: 'development', ownerId: 'user-a' } as const;
+const binding = {
+  apiBaseUrl: 'https://api.tau.new',
+  environment: 'development',
+  ownerId: testUserId('user-a'),
+} as const;
 
 describe('CancelPlanSettings', () => {
   beforeEach(() => {
@@ -75,7 +80,7 @@ describe('CancelPlanSettings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel plan' }));
 
     if (change === 'switch') {
-      view.rerender(<CancelPlanSettings binding={{ ...binding, ownerId: 'user-b' }} />);
+      view.rerender(<CancelPlanSettings binding={{ ...binding, ownerId: testUserId('user-b') }} />);
     } else {
       view.unmount();
     }

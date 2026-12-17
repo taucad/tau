@@ -6,6 +6,7 @@ import type { QualifiedAdmissionInput } from '#credit-ledger.types.js';
 import type { BillingPolicyService } from '#billing-policy.service.js';
 import type { DatabaseService } from '@taucad/api-database';
 import type { MetricsService } from '@taucad/api-observability/metrics';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const attributes = {
   'gen_ai.request.model': 'model-a',
@@ -95,7 +96,7 @@ describe('CreditLedgerService.recordFundedWorkDenial', () => {
   };
   const denial = (requestDigest: string): Parameters<CreditLedgerService['recordFundedWorkDenial']>[0] => ({
     environment: 'development',
-    authUserId: 'user',
+    authUserId: testUserId('user'),
     attemptKey: 'attempt_0000000001',
     requestDigest,
   });
@@ -139,7 +140,7 @@ describe('CreditLedgerService.admitOperation', () => {
   const together = supplierIdentityForRoute('together-kimi-k3.1-pro');
   const admission = (overrides: Partial<QualifiedAdmissionInput> = {}): QualifiedAdmissionInput => ({
     environment: 'development',
-    authUserId: 'user',
+    authUserId: testUserId('user'),
     surface: 'gateway',
     attemptKey: 'attempt_0000000001',
     requestDigest: `hmac-sha256:${'a'.repeat(64)}`,

@@ -24,6 +24,7 @@ import { faultPoints } from '#store/fault-points.js';
 import type { FaultPoint } from '#store/fault-points.js';
 import { repositoryLocator } from '#store/locator.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 // === harness =============================================================
 
@@ -234,7 +235,7 @@ describe('repository store commit protocol', () => {
 
   const newRepository = (): RepositoryLocator => {
     const locator = repositoryLocator({
-      ownerId: `user-w2-${randomBytes(6).toString('hex')}`,
+      ownerId: testUserId(`user-w2-${randomBytes(6).toString('hex')}`),
       projectId: testRepositoryId(`proj-${randomBytes(6).toString('hex')}`),
     });
     prefixes.push(locator);

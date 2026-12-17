@@ -18,6 +18,7 @@ import type { CloudProject } from '#hooks/use-cloud-projects.js';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
 import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const oldProject = projectIdSchema.parse('proj_old000000000000000000');
 const malformedProject = projectIdSchema.parse('proj_malformed000000000000');
@@ -56,7 +57,7 @@ const createWrapper = () => {
 
 beforeEach(() => {
   localStorage.clear();
-  setRevisionSessionUser({ id: 'owner', name: 'Owner' });
+  setRevisionSessionUser({ id: testUserId('owner'), name: 'Owner' });
   serverState = 'active';
   hasLostResponse = false;
   isOffline = false;
@@ -266,7 +267,7 @@ describe('cloud project deletion', () => {
     });
     expect(invalidation).toHaveBeenCalledExactlyOnceWith({ queryKey: cloudProjectsQueryKeyFor('owner'), exact: true });
     act(() => {
-      setRevisionSessionUser({ id: 'other', name: 'Other' });
+      setRevisionSessionUser({ id: testUserId('other'), name: 'Other' });
     });
     expect(getCloudDeletionState(project.id)).toBeUndefined();
     expect(client.getQueryData(cloudProjectsQueryKeyFor('other'))).toEqual([
@@ -371,7 +372,7 @@ describe('cloud project deletion', () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledOnce();
     });
-    setRevisionSessionUser({ id: 'other', name: 'Other' });
+    setRevisionSessionUser({ id: testUserId('other'), name: 'Other' });
     listingResponse.resolve(Response.json([{ ...project, cloudState: 'deleting' }]));
     expect(await oldListing).toEqual([]);
     expect(getCloudDeletionState(project.id)).toBeUndefined();
@@ -396,7 +397,7 @@ describe('cloud project deletion', () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledOnce();
     });
-    setRevisionSessionUser({ id: 'other', name: 'Other' });
+    setRevisionSessionUser({ id: testUserId('other'), name: 'Other' });
     statusResponse.resolve(Response.json({ projectId: project.id, state: 'deleting' }));
     expect(await oldListing).toEqual([]);
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -415,7 +416,7 @@ describe('cloud project deletion', () => {
       expect(fetchMock).toHaveBeenCalledOnce();
     });
     act(() => {
-      setRevisionSessionUser({ id: 'other', name: 'Other' });
+      setRevisionSessionUser({ id: testUserId('other'), name: 'Other' });
     });
     await act(async () => {
       deletionResponse.resolve(Response.json({ projectId: project.id, state: 'deleted' }));

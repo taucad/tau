@@ -11,6 +11,7 @@ import {
   readSingleHeader,
   validateAttemptId,
 } from '#llm-gateway.headers.js';
+import type { UserId } from '@taucad/types/user-id';
 
 @Controller({ path: 'llm', version: '1' })
 @UseGuards(LlmGatewayAuthGuard)
@@ -21,7 +22,7 @@ export class LlmGatewayController {
   public async anthropic(
     @Req() request: FastifyRequest,
     @Res() reply: FastifyReply,
-    @LlmGatewayPrincipal() principalId: string,
+    @LlmGatewayPrincipal() principalId: UserId,
   ): Promise<void> {
     assertNoQuery(request);
     await this.gateway.relay({
@@ -43,7 +44,7 @@ export class LlmGatewayController {
   public async openai(
     @Req() request: FastifyRequest,
     @Res() reply: FastifyReply,
-    @LlmGatewayPrincipal() principalId: string,
+    @LlmGatewayPrincipal() principalId: UserId,
   ): Promise<void> {
     assertNoQuery(request);
     await this.gateway.relay({
@@ -63,7 +64,7 @@ export class LlmGatewayController {
   public async openaiResponses(
     @Req() request: FastifyRequest,
     @Res() reply: FastifyReply,
-    @LlmGatewayPrincipal() principalId: string,
+    @LlmGatewayPrincipal() principalId: UserId,
   ): Promise<void> {
     assertNoQuery(request);
     await this.gateway.relay({

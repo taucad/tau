@@ -30,6 +30,7 @@ import { createScratchDatabase } from '@taucad/api-database/testing/scratch-data
 import type { ScratchDatabase } from '@taucad/api-database/testing/scratch-database';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const key = Uint8Array.from(randomBytes(32));
 const environment = 'test';
@@ -57,7 +58,7 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('evidence 
 
   const account = async () => {
     const suffix = randomUUID();
-    const userId = `user_${suffix}`;
+    const userId = testUserId(`user_${suffix}`);
     await database.insert(schema.user).values({ id: userId, name: 'Erasure', email: `${suffix}@test.invalid` });
     return userId;
   };

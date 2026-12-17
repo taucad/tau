@@ -10,6 +10,7 @@ import {
   LlmGatewayAuthGuard,
   LlmGatewayPrincipal,
 } from '@taucad/api-llm-gateway';
+import type { UserId } from '@taucad/types/user-id';
 
 /** The attempt route's answer: a receipt (a `pending` one with its `settlesBy`, W2), or a key the lookup voided (GI-R3). */
 export type AttemptLookupAnswer = AttemptReceipt;
@@ -26,7 +27,7 @@ export class BillingAttemptController {
   @Get('attempts/:surface/:attemptKey')
   @Header('Cache-Control', 'private, no-store')
   public async getAttemptReceipt(
-    @LlmGatewayPrincipal() principalId: string,
+    @LlmGatewayPrincipal() principalId: UserId,
     @Param() params: { surface: string; attemptKey: string },
     @Query() rawQuery: unknown,
   ): Promise<AttemptLookupAnswer> {

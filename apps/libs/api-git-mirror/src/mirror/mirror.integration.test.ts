@@ -44,6 +44,7 @@ import { runRetentionSweep } from '#mirror/retention.js';
 import { R2MirrorSource } from '#mirror/source.js';
 import { PostgresMirrorLedger, copyPendingOnAdvance } from '#mirror/watermark.js';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * DM1 end to end on the CI services: the R2 repository store on MinIO's private
@@ -70,8 +71,8 @@ const retentionDays = 15 / (24 * 60);
 const extendBelowDays = 10 / (24 * 60);
 
 const run = randomUUID().slice(0, 8);
-const ownerId = `user_dm1_${run}`;
-const goneOwnerId = `user_dm1_gone_${run}`;
+const ownerId = testUserId(`user_dm1_${run}`);
+const goneOwnerId = testUserId(`user_dm1_gone_${run}`);
 const projectId = testRepositoryId(`proj_dm1_${run}`);
 const locator = repositoryLocator({ ownerId, projectId });
 

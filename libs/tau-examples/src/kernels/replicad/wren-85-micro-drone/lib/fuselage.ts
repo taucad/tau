@@ -56,13 +56,31 @@ const section = (x: number, inset: number): Sketch => {
     .sketchOnPlane('YZ', x) as Sketch;
 };
 
-/** Stations from `from` to `to`, packed toward the nose where the form closes. */
-const stations = (from: number, to: number, count: number): number[] =>
-  Array.from(
-    { length: count },
-    (_, index) =>
-      from + (to - from) * Math.sin((Math.PI / 2) * (index / (count - 1))),
-  );
+/** Where the parallel mid-body ends and the nose starts to close. */
+const shoulderX = 14;
+
+/**
+ * Stations from `from` to `to`: evenly spaced along the parallel mid-body, then packed toward the
+ * nose where the form closes. Sine-packing the whole length leaves the long, straight tail with
+ * too few sections, and the B-spline loft then bulges past its own sections there by more than
+ * the wall, which pushes the cavity through the keel.
+ */
+const stations = (from: number, to: number): number[] => {
+  const straight = 6;
+  const nose = 8;
+  return [
+    ...Array.from(
+      { length: straight },
+      (_, index) => from + ((shoulderX - from) * index) / straight,
+    ),
+    ...Array.from(
+      { length: nose },
+      (_, index) =>
+        shoulderX +
+        (to - shoulderX) * Math.sin((Math.PI / 2) * (index / (nose - 1))),
+    ),
+  ];
+};
 
 /**
  * The fuselage mould line lofted through its sections and closed to a point at the nose.
@@ -72,7 +90,7 @@ const stations = (from: number, to: number, count: number): number[] =>
 export const fuselageSolid = (inset = 0): Shape3D => {
   const tail = body.tailX + inset;
   const last = body.noseX - (inset === 0 ? 1.2 : 4);
-  const [first, ...rest] = stations(tail, last, 10).map((x) =>
+  const [first, ...rest] = stations(tail, last).map((x) =>
     section(x, inset),
   ) as [Sketch, ...Sketch[]];
   return first.loftWith(

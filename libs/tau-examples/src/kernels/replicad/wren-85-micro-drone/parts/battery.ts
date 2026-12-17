@@ -6,38 +6,42 @@ import {
   type Shape3D,
   type Sketch,
 } from 'replicad';
-import { battery, board, body } from '../lib/params.js';
+import {
+  battery,
+  batteryPlug,
+  board,
+  body,
+  connectors,
+} from '../lib/params.js';
 
 const floorZ = -(body.depth - body.wall);
 const boardTopZ = board.bottomZ + board.thickness;
 
-/** Where the cell sits: on the tunnel floor, between the guide rails. */
+/** Where the cell sits: between the guide rails, with the tunnel's clearance under it. */
 export const batteryPlacement = {
   x: battery.tailX,
-  z: floorZ + battery.height / 2,
+  z: floorZ + battery.clearance + battery.height / 2,
 } as const;
 
-/** PH 2.0 plug seated in the board's battery connector, and the two lead stations. */
-const plug = {
-  length: 6.2,
-  width: 5.6,
-  height: 4.4,
-  rearX: body.tailX - 2.4,
-} as const;
-const plugZ = boardTopZ + 0.5 + plug.height / 2;
+/** The plug seated in the board's battery connector: its nose is home in the connector's socket. */
+const plugRearX =
+  board.batteryConnector.x -
+  connectors.battery.length / 2 +
+  batteryPlug.noseLength -
+  batteryPlug.length;
+const plugZ = boardTopZ + batteryPlug.axisHeight;
 const leadOffset = 1;
 
 /** One silicone lead from the cell's tab end up and round into the plug, drawn in the XZ plane. */
 const lead = (y: number): Shape3D => {
-  const startX = battery.tailX + 1.2;
   const startZ = batteryPlacement.z + 0.6;
-  const endX = plug.rearX + 0.8;
-  // A straight run out of the tab end, one tangent half-turn, and a straight run into the plug.
+  // A straight run out of the tab cover's end face, one tangent half-turn, and a straight run
+  // to the back of the plug. Both ends butt against the faces they leave and enter.
   const path = new Sketcher('XZ', -y)
-    .movePointerTo([startX, startZ])
+    .movePointerTo([battery.tailX, startZ])
     .lineTo([battery.tailX - 1.2, startZ])
     .tangentArcTo([battery.tailX - 1.2, plugZ])
-    .lineTo([endX, plugZ])
+    .lineTo([plugRearX, plugZ])
     .done();
   return path.sweepSketch((plane, origin) =>
     sketchCircle(0.55, { plane, origin }),
@@ -75,10 +79,20 @@ export function buildBattery(): {
     .extrude(tabLength)
     .translateZ(batteryPlacement.z);
   const plugY = board.batteryConnector.y;
+  const { length, width, height, noseLength, noseWidth, noseHeight } =
+    batteryPlug;
+  const shoulderX = plugRearX + length - noseLength;
   const plugBody = makeBox(
-    [plug.rearX, plugY - plug.width / 2, plugZ - plug.height / 2],
-    [plug.rearX + plug.length, plugY + plug.width / 2, plugZ + plug.height / 2],
-  ).fillet(0.35);
+    [plugRearX, plugY - width / 2, plugZ - height / 2],
+    [shoulderX - 0.1, plugY + width / 2, plugZ + height / 2],
+  )
+    .fillet(0.35)
+    .fuse(
+      makeBox(
+        [shoulderX - 0.6, plugY - noseWidth / 2, plugZ - noseHeight / 2],
+        [plugRearX + length, plugY + noseWidth / 2, plugZ + noseHeight / 2],
+      ),
+    );
   return {
     cell,
     tabCover,

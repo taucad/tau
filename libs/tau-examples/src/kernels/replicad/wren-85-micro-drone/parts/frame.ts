@@ -199,14 +199,15 @@ const pylonWeb = (sx: number): Shape3D => {
   const aft = Math.max(cx - pylon.halfSpan, body.tailX + 3);
   const fore = Math.min(cx + pylon.halfSpan, body.noseStartX + 8);
   const inside: Point = [(aft + fore) / 2, body.halfWidth];
-  // Middle point of a concave blend: the chord's midpoint pushed toward the inside of the web.
-  const blendThrough = (from: Point, to: Point): Point => {
-    const middle: Point = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
-    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    let normal: Point = [
-      -(to[1] - from[1]) / length,
-      (to[0] - from[0]) / length,
-    ];
+  // Middle point of a concave blend from the wall at `wall` to the ring at `ring`: the chord's
+  // midpoint pushed toward the inside of the web. The push is capped so the arc leaves the wall
+  // inside the corner between the chord and the wall line; a deeper arc would cross the wall
+  // edge of this profile and the web's two flat faces would not be valid.
+  const blendThrough = (wall: Point, ring: Point, along: Point): Point => {
+    const chord: Point = [ring[0] - wall[0], ring[1] - wall[1]];
+    const length = Math.hypot(chord[0], chord[1]);
+    const middle: Point = [(wall[0] + ring[0]) / 2, (wall[1] + ring[1]) / 2];
+    let normal: Point = [-chord[1] / length, chord[0] / length];
     if (
       normal[0] * (inside[0] - middle[0]) +
         normal[1] * (inside[1] - middle[1]) <
@@ -214,24 +215,37 @@ const pylonWeb = (sx: number): Shape3D => {
     ) {
       normal = [-normal[0], -normal[1]];
     }
-    return [
-      middle[0] + normal[0] * pylon.blend,
-      middle[1] + normal[1] * pylon.blend,
-    ];
+    const wallLine: Point = [along[0] - wall[0], along[1] - wall[1]];
+    const corner = Math.acos(
+      (chord[0] * wallLine[0] + chord[1] * wallLine[1]) /
+        (length * Math.hypot(wallLine[0], wallLine[1])),
+    );
+    const sagitta = Math.min(
+      pylon.blend,
+      0.7 * (length / 2) * Math.tan(corner / 2),
+    );
+    return [middle[0] + normal[0] * sagitta, middle[1] + normal[1] * sagitta];
   };
 
   const samples = 8;
+  const step = (fore - aft) / samples;
   let pen = draw(wallPoint(aft));
   for (let index = 1; index <= samples; index += 1) {
-    pen = pen.lineTo(wallPoint(aft + ((fore - aft) * index) / samples));
+    pen = pen.lineTo(wallPoint(aft + step * index));
   }
   const foreRing = ringPoint(fore - pylon.setback);
   const aftRing = ringPoint(aft + pylon.setback);
   return (
     pen
-      .threePointsArcTo(foreRing, blendThrough(wallPoint(fore), foreRing))
+      .threePointsArcTo(
+        foreRing,
+        blendThrough(wallPoint(fore), foreRing, wallPoint(fore - step)),
+      )
       .threePointsArcTo(aftRing, ringPoint((aft + fore) / 2))
-      .threePointsArcTo(wallPoint(aft), blendThrough(aftRing, wallPoint(aft)))
+      .threePointsArcTo(
+        wallPoint(aft),
+        blendThrough(wallPoint(aft), aftRing, wallPoint(aft + step)),
+      )
       .close()
       .sketchOnPlane('XY', pylon.bottomZ) as Sketch
   ).extrude(pylon.topZ - pylon.bottomZ);
@@ -320,21 +334,23 @@ export function buildFrame(): Shape3D {
     ),
   );
 
-  // Guide rails keep the cell centred; they stop where the belly starts to rise.
+  // Guide rails keep the cell centred. They end at a stop the cell's nose slides up to, placed
+  // so the cell sits between it and the tail latch with the tunnel's clearance.
   const railY = battery.width / 2 + battery.clearance;
+  const stopX = battery.tailX + battery.length + battery.clearance;
   const rails = [1, -1].map((side) =>
     makeBox(
       [body.tailX + body.wall - 0.2, side * railY, floorZ - 0.2],
       [
-        tunnel.railNoseX,
+        stopX + tunnel.stopThickness,
         side * (railY + tunnel.railThickness),
         floorZ + tunnel.railHeight,
       ],
     ),
   );
   const noseStop = makeBox(
-    [tunnel.railNoseX - 0.8, -railY, floorZ - 0.2],
-    [tunnel.railNoseX, railY, floorZ + tunnel.railHeight],
+    [stopX, -railY, floorZ - 0.2],
+    [stopX + tunnel.stopThickness, railY, floorZ + tunnel.railHeight],
   );
 
   const bosses = board.holes.map(({ x, y }) =>

@@ -174,6 +174,28 @@ export const board = {
   ],
 } as const;
 
+/** Body envelopes of the two tail connectors, as their datasheets size them. */
+export const connectors = {
+  usb: { length: 7.35, width: 8.94, height: 3.26 },
+  battery: { length: 7.6, width: 5.9, height: 4.8 },
+} as const;
+
+/**
+ * PH 2.0 plug on the cell's leads: a grip body, and a nose that seats in the shroud of the
+ * board's battery connector with `socketClearance` all round.
+ */
+export const batteryPlug = {
+  length: 6.2,
+  width: 5.6,
+  height: 4.4,
+  noseLength: 2.2,
+  noseWidth: 4.6,
+  noseHeight: 3.4,
+  /** Height of the plug's axis above the board's top face. */
+  axisHeight: 2.7,
+  socketClearance: 0.05,
+} as const;
+
 /** Lead hole through the side wall and duct beside each motor's pads, between the deck and the board. */
 export const leadHole = { radius: 1.1, z: -6.5 } as const;
 
@@ -204,6 +226,8 @@ export const standoff = {
 /** M2 x 4 pan-head thread-forming screw. */
 export const screw = {
   diameter: 2,
+  /** Thread root. The shank is modelled at this diameter; the crests bite 0.2 mm into the pilot wall. */
+  rootDiameter: 1.5,
   length: 4,
   headRadius: 1.9,
   headHeight: 1.3,
@@ -222,7 +246,8 @@ export const clip = {
 export const tunnel = {
   railThickness: 0.8,
   railHeight: 3,
-  railNoseX: 25,
+  /** Thickness of the stop across the rails that the cell's nose slides up to. */
+  stopThickness: 0.8,
   latchWidth: 8,
   latchLength: 11,
   latchBarb: 1.1,

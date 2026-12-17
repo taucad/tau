@@ -1,5 +1,3 @@
-import { isIP } from 'node:net';
-import { rootCertificates } from 'node:tls';
 import type { ConnectionOptions } from 'node:tls';
 import postgres from 'postgres';
 import { applicationNameOf } from '#application-name.js';
@@ -59,7 +57,7 @@ export const isLoopbackHost = (host: string): boolean => {
   if (name === 'localhost' || name.endsWith('.localhost')) {
     return true;
   }
-  if (isIP(name) === 4) {
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/u.test(name)) {
     return name.startsWith('127.');
   }
   return name === '::1' || name === '0:0:0:0:0:0:0:1';
@@ -69,7 +67,8 @@ export const isLoopbackHost = (host: string): boolean => {
  * The transport policy for one database URL (incident 2026-12-17-database-connections-without-tls).
  *
  * A Unix socket or a loopback host may be plaintext: development, tests and CI. Every other host gets TLS with the
- * server's certificate and host name verified against the public roots plus Supabase's private root, and a URL that
+ * server's certificate and host name verified against Supabase's root alone, which signs both the direct host and the
+ * session pooler (Supabase documents `verify-full` with it for each), and a URL that
  * asks for a mode that could fall back to plaintext is refused, so neither a hand-set URL nor `PGSSLMODE` can
  * downgrade it.
  *
@@ -109,7 +108,7 @@ export const databaseTransportOf = (url: string): DatabaseTransport => {
     tls: true,
     host,
     options: {
-      ca: [...rootCertificates, supabaseRootCertificate],
+      ca: supabaseRootCertificate,
       rejectUnauthorized: true,
       minVersion: 'TLSv1.2',
     },

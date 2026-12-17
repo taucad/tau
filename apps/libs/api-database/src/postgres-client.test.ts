@@ -37,7 +37,7 @@ describe('databaseTransportOf', () => {
     }
     expect(transport.options.rejectUnauthorized).toBe(true);
     expect(transport.options.minVersion).toBe('TLSv1.2');
-    expect(transport.options.ca).toContain(supabaseRootCertificate);
+    expect(transport.options.ca).toBe(supabaseRootCertificate);
   });
 
   it.each(['disable', 'allow', 'prefer'])('refuses sslmode=%s for a remote host', (mode) => {

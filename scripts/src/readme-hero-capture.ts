@@ -38,7 +38,7 @@
  * Exit codes: 0 success, 1 bad arguments or an unexpected app state, 2 network failure, 3 missing dependency.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
@@ -46,6 +46,8 @@ import { parseArgs } from 'node:util';
 
 import { _electron as electron } from 'playwright';
 import type { ElectronApplication, Page } from 'playwright';
+
+import { heroEffort, latestOpus } from '#readme-hero-model.js';
 
 const repoRoot = resolve(import.meta.dirname, '../..');
 const desktopDirectory = join(repoRoot, 'apps/desktop');
@@ -159,6 +161,31 @@ const writeWorkbenchLayout = (projectDirectory: string): void => {
   );
   const viewer = { kind: 'group', tabs: [{ kind: 'view', view: heroView }] };
   writeFileSync(file, `${JSON.stringify({ ...layout, viewer, workbench: workbenchLayout }, undefined, 2)}\n`);
+};
+
+/**
+ * Refuse a showcase chat recorded with an older model: the hero always shows the newest Opus at medium effort.
+ *
+ * @param projectDirectory - The hero project inside the profile's home.
+ * @param catalog - The model catalog body.
+ */
+const assertLatestModel = (projectDirectory: string, catalog: string): void => {
+  const expected = latestOpus(JSON.parse(catalog));
+  const chatsDirectory = join(projectDirectory, '.tau/chats');
+  const records = existsSync(chatsDirectory)
+    ? readdirSync(chatsDirectory)
+        .map((entry) => join(chatsDirectory, entry, 'chat.json'))
+        .filter((file) => existsSync(file))
+        .map((file) => JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>)
+    : [];
+  const chat = records.find((record) => record['name'] === chatName);
+  const execution = chat?.['activeExecution'] as { model?: unknown; effort?: unknown } | undefined;
+  if (execution?.model !== expected.id || execution.effort !== heroEffort) {
+    throw new UsageError(
+      `The "${chatName}" chat was recorded with ${String(execution?.model)} at ${String(execution?.effort)}; ` +
+        `rerun scripts/src/readme-hero-chat.ts so it shows ${expected.id} at ${heroEffort}.`,
+    );
+  }
 };
 
 /**
@@ -393,6 +420,7 @@ const main = async (): Promise<void> => {
   const { origin } = parseUrlFlag('renderer-url', rendererUrl);
   parseUrlFlag('api-url', apiUrl);
   const catalog = await fetchCatalog(apiUrl);
+  assertLatestModel(projectDirectory, catalog);
   writeWorkbenchLayout(projectDirectory);
   resetWindowState(profile);
   mkdirSync(outputDirectory, { recursive: true });

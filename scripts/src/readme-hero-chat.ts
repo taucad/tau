@@ -10,6 +10,10 @@
  *   node --import @oxc-node/core/register scripts/src/readme-hero-chat.ts \
  *     --project <the project directory whose tau.json the chat belongs to> \
  *     [--chat-id chat_readme_hero] [--revision <revisionId>] [--checkout <checkoutId>] [--at <ISO time>]
+ *     [--api-url https://api.taucad.dev]
+ *
+ * The chat is recorded with the newest Opus in the API's public model catalog, at medium effort
+ * (`readme-hero-model.ts`), so a new Opus release needs no edit here.
  */
 
 import { readdir, mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -50,6 +54,8 @@ import { toolName } from '@taucad/chat/constants';
 import { toProviderToolJsonSchema } from '@taucad/chat/schemas';
 import type { ZodType } from 'zod';
 
+import { fetchLatestOpus, heroEffort } from '#readme-hero-model.js';
+
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../..');
 const exampleDirectory = join(repoRoot, 'libs/tau-examples/src/kernels/replicad/planetary-gear-system');
@@ -62,6 +68,7 @@ const { values } = parseArgs({
     revision: { type: 'string' },
     checkout: { type: 'string', default: 'checkout-live' },
     at: { type: 'string' },
+    'api-url': { type: 'string', default: 'https://api.taucad.dev' },
   },
 });
 
@@ -72,7 +79,15 @@ if (values.project === undefined) {
 const projectDirectory = resolve(values.project);
 const chatId = chatIdSchema.parse(values['chat-id']);
 const checkoutId = values.checkout;
-const modelId = 'anthropic-claude-fable-5.1';
+const heroModel = await fetchLatestOpus(values['api-url']);
+const modelId = heroModel.id;
+const heroModelConfig = {
+  id: modelId,
+  contextWindow: heroModel.contextWindow,
+  providerKind: 'anthropic',
+  reasoning: { effort: heroEffort },
+} as const;
+console.log(`Recording the chat with ${heroModel.name} (${modelId}) at ${heroEffort} effort.`);
 
 // ---------------------------------------------------------------------------
 // Sources: the example's own files, the skill the agent loads, the capture.
@@ -595,7 +610,7 @@ let messageSerial = 0;
 let epochSerial = 0;
 const host = createTauAgentHost({
   systemPrompt: '',
-  model: { id: modelId, contextWindow: 200_000, providerKind: 'anthropic', reasoning: { effort: 'xhigh' } },
+  model: heroModelConfig,
   modelTransport: new ScriptedTransport(),
   toolRegistry: registry,
   openEventLog: async () => createNodeEventLog({ filePath: logPath, access: 'write' }),
@@ -620,7 +635,7 @@ try {
     config: {
       systemPrompt: '',
       toolChoice: 'auto',
-      model: { id: modelId, contextWindow: 200_000, providerKind: 'anthropic', reasoning: { effort: 'xhigh' } },
+      model: heroModelConfig,
     },
   });
 } finally {
@@ -636,7 +651,7 @@ const record: ChatRecord = {
   createdAt: startedAtMs,
   updatedAt: endedAtMs,
   recencyAt: endedAtMs,
-  activeExecution: { kind: 'tau', model: modelId, effort: 'xhigh' },
+  activeExecution: { kind: 'tau', model: modelId, effort: heroEffort },
   activeKernel: 'replicad',
   ...(checkoutId === 'checkout-live' ? {} : { checkoutId }),
 };

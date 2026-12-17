@@ -49,8 +49,8 @@ All commands run from the Tau root.
   forwarding; Safari: Web Inspector over USB) and open `http://localhost:5199/` on the phone. The page has no Vitest
   around it, so it does not assert A1, A3 and A4: read them in the file.
 - **Run time.** A hardware row is 20 warm-up frames and 200 measured frames. Expect tens of minutes on HC1 and HC2 and
-  longer on HC3 and HC4. The dry run takes over an hour on four shared cores, because SwiftShader draws the
-  1024 x 768 correctness frames on the CPU.
+  longer on HC3 and HC4 (an estimate: no hardware run exists yet). The dry run took 12 minutes on four shared cores,
+  most of it in SwiftShader drawing H7's 1024 x 768 correctness frames on the CPU.
 
 ## Measurements
 

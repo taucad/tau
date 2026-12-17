@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useMemo, useSyncExternalStore } from 'react';
 import type { ClassValue } from 'clsx';
 import {
   Aperture,
@@ -18,6 +18,7 @@ import {
   ArrowUp,
   RotateCcw,
   Timer,
+  Gauge,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { Button } from '@taucad/ui/components/button';
@@ -51,6 +52,9 @@ import { useViewerViewFields, viewerViewFieldDefaults, viewerViewFieldPaths } fr
 import type { ViewerViewFieldPath, ViewerViewFields, ViewerViewFieldValues } from '#cad/viewer-view-fields.jsx';
 import { SettingsNumberRow, useIsSettingsSheet } from '#cad/settings-number-row.jsx';
 import { useViewerSettingsResetParts } from '#cad/viewer-settings-reset.jsx';
+import type { ViewerFrameRateLimit } from '#graphics/graphics-settings.js';
+import { displayRefresh } from '#graphics/three/display-refresh.js';
+import { pacedFrameRate } from '#graphics/three/frame-pacer.js';
 
 // Up direction options
 type UpDirection = 'x' | 'y' | 'z';
@@ -144,7 +148,21 @@ type ViewerSettingsProps = {
   readonly kernelSettings?: React.ReactNode;
   /** The CAD operation timeout row; absent when the embedder runs no CAD operations. */
   readonly operationTimeout?: ViewerOperationTimeout;
+  /** The Frame rate row; absent when the embedder keeps no device setting for it. */
+  readonly frameRate?: ViewerFrameRate;
 };
+
+/**
+ * How often kinematic playback draws, which the settings menu edits. Native is the default.
+ *
+ * @public
+ */
+export type ViewerFrameRate = Readonly<{
+  /** The current setting. */
+  value: ViewerFrameRateLimit;
+  /** Called with the chosen setting. */
+  onChange: (frameRate: ViewerFrameRateLimit) => void;
+}>;
 
 /**
  * The CAD operation timeout the settings menu edits. All values are milliseconds; 0 disables the timeout.
@@ -477,6 +495,63 @@ function TimeoutRow({ operationTimeout }: { readonly operationTimeout: ViewerOpe
   );
 }
 
+/** The display's refresh rate as the page sees it; measured when the row shows. Hertz. */
+const useDisplayRefreshRate = (): number | undefined => {
+  useEffect(() => {
+    void displayRefresh.measure();
+  }, []);
+  return useSyncExternalStore(displayRefresh.subscribe, displayRefresh.hz, () => undefined);
+};
+
+/**
+ * Frame rate: how often kinematic playback draws, on every display refresh or at about 60 a second. Native names the
+ * display's measured refresh rate; 60 fps names the rate it gives where the display's is not a multiple of 60.
+ *
+ * @param props - The embedder's setting.
+ * @returns The row and its sub-view.
+ */
+function FrameRateRow({ frameRate }: { readonly frameRate: ViewerFrameRate }): React.JSX.Element {
+  const [isOpen, setIsOpen] = useState(false);
+  const hz = useDisplayRefreshRate();
+  const { value, onChange } = frameRate;
+  const cappedRate = pacedFrameRate('60', hz);
+  const labels: Record<ViewerFrameRateLimit, string> = {
+    native: hz === undefined ? 'Native' : `Native (${hz} Hz)`,
+    '60': cappedRate === undefined || cappedRate === 60 ? '60 fps' : `60 fps (${cappedRate} on this display)`,
+  };
+  const handleChange = useCallback(
+    (next: string) => {
+      onChange(next === '60' ? '60' : 'native');
+      setIsOpen(false);
+    },
+    [onChange],
+  );
+  return (
+    <SettingsSubViewRow
+      icon={<Gauge />}
+      label='Frame rate'
+      value={value === 'native' ? labels.native : '60 fps'}
+      infoTooltip={
+        <InfoTooltip>
+          How often motion playback draws. Native draws on every display refresh;
+          <br /> 60 fps halves the GPU work on a 120 Hz display.
+        </InfoTooltip>
+      }
+      isOpen={isOpen}
+      onOpenChange={setIsOpen}
+    >
+      <DropdownMenuLabel>Frame rate</DropdownMenuLabel>
+      <DropdownMenuRadioGroup value={value} onValueChange={handleChange}>
+        {(['native', '60'] as const).map((option) => (
+          <DropdownMenuRadioItem key={option} value={option} onSelect={keepMenuOpen}>
+            {labels[option]}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </SettingsSubViewRow>
+  );
+}
+
 /** The graphics event that sets each display leaf on the live owner. */
 const displayEvents = {
   'display.surfaces': 'setSurfaceVisibility',
@@ -493,13 +568,13 @@ const displayEvents = {
  * it, a leaf differs from Tau's default, and the reset restores that, through the host's view commands when it gave
  * them. The grid size lock, the render timeout and the kernel settings (`parts`) reset with them.
  *
- * @param operationTimeout - The embedder's render timeout, if it has one.
+ * @param embedder - The embedder's render timeout and frame rate setting, where it has them.
  * @param isPartChanged - Whether a part outside the menu's own rows (a kernel's settings) differs.
  * @param resetParts - Resets those parts.
  * @returns Whether a reset would change anything, and the reset.
  */
 function useResetViewerSettings(
-  operationTimeout: ViewerOperationTimeout | undefined,
+  { operationTimeout, frameRate }: Readonly<{ operationTimeout?: ViewerOperationTimeout; frameRate?: ViewerFrameRate }>,
   isPartChanged: boolean,
   resetParts: () => void,
 ): Readonly<{ isChanged: boolean; reset: () => void }> {
@@ -526,8 +601,15 @@ function useResetViewerSettings(
       : viewFields.sourceOf(leaf) === 'view',
   );
   const isTimeoutChanged = operationTimeout !== undefined && operationTimeout.value !== operationTimeout.defaultValue;
+  const isFrameRateChanged = frameRate !== undefined && frameRate.value !== 'native';
   const isChanged =
-    changedLeaves.length > 0 || isGridSizeLocked || !enableShadows || isLightsOn || isTimeoutChanged || isPartChanged;
+    changedLeaves.length > 0 ||
+    isGridSizeLocked ||
+    !enableShadows ||
+    isLightsOn ||
+    isTimeoutChanged ||
+    isFrameRateChanged ||
+    isPartChanged;
   const reset = (): void => {
     for (const leaf of changedLeaves) {
       if (viewFields) {
@@ -566,6 +648,9 @@ function useResetViewerSettings(
     }
     if (isTimeoutChanged) {
       operationTimeout.onChange(operationTimeout.defaultValue);
+    }
+    if (isFrameRateChanged) {
+      frameRate.onChange('native');
     }
     resetParts();
   };
@@ -649,6 +734,7 @@ export function ViewerSettings({
   align = 'end',
   kernelSettings,
   operationTimeout,
+  frameRate,
 }: ViewerSettingsProps): React.ReactNode {
   const graphicsRef = useGraphics();
 
@@ -736,7 +822,11 @@ export function ViewerSettings({
   }, [graphicsRef, viewFields]);
 
   const resetParts = useViewerSettingsResetParts();
-  const viewerReset = useResetViewerSettings(operationTimeout, resetParts.isChanged, resetParts.parts.reset);
+  const viewerReset = useResetViewerSettings(
+    { operationTimeout, frameRate },
+    resetParts.isChanged,
+    resetParts.parts.reset,
+  );
   /* The responsive menu opens as a drawer on a phone (`DropdownMenu`'s own test), with cards and a header reset. */
   const isDrawer = useIsMobile();
 
@@ -852,6 +942,7 @@ export function ViewerSettings({
           label: 'Rendering',
           children: (
             <>
+              {frameRate ? <FrameRateRow frameRate={frameRate} /> : undefined}
               {operationTimeout ? <TimeoutRow operationTimeout={operationTimeout} /> : undefined}
               <resetParts.Provider value={resetParts.parts}>{kernelSettings}</resetParts.Provider>
             </>

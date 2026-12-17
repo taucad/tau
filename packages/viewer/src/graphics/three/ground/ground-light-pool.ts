@@ -114,7 +114,8 @@ export const findPoolLights = (root: Object3D): PoolLightSource[] => {
 export const readPoolLights = (sources: readonly PoolLightSource[], out: GroundPoolLight[] = []): GroundPoolLight[] => {
   out.length = Math.min(out.length, sources.length);
   for (const [index, light] of sources.entries()) {
-    const entry = (out[index] ??= { position: new Vector3(), radiantColor: new Vector3(), direction: new Vector3() });
+    out[index] ??= { position: new Vector3(), radiantColor: new Vector3(), direction: new Vector3() };
+    const entry = out[index];
     light.getWorldPosition(entry.position);
     if (light.target) {
       light.target.getWorldPosition(entry.direction).sub(entry.position).normalize();

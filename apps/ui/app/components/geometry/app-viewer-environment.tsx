@@ -13,6 +13,7 @@ import {
 import { parseRenderTierQueryOverride, renderTierOverrideAllowed } from '#components/geometry/render-tier-override.js';
 import { lazyCode } from '@taucad/ui-core/lib/lazy-code';
 import { setFieldViewBackendPreference } from '#lib/field-view-support.js';
+import { useViewerFrameRate } from '#components/geometry/use-viewer-frame-rate.js';
 
 const SectionViewTestBridge = lazyCode(
   async () => {
@@ -36,6 +37,7 @@ export function AppViewerEnvironment({ children }: { readonly children: ReactNod
   const { search } = useLocation();
   const backendOverride = parseGraphicsBackendQueryOverride(search);
   const renderTierFeatures = parseRenderTierQueryOverride(search, renderTierOverrideAllowed)?.features;
+  const [frameRateLimit] = useViewerFrameRate();
 
   const environment = useMemo(
     (): ViewerEnvironment => ({
@@ -48,6 +50,7 @@ export function AppViewerEnvironment({ children }: { readonly children: ReactNod
         webGpuInspector: flags.webGpuInspector,
         webGpuShaderStacks: flags.webGpuShaderStacks,
       },
+      frameRateLimit,
       debugStageBridge: SectionViewTestBridge,
       renderTierOverride: renderTierFeatures ? { features: renderTierFeatures } : undefined,
     }),
@@ -57,6 +60,7 @@ export function AppViewerEnvironment({ children }: { readonly children: ReactNod
       flags.webGpu,
       flags.webGpuInspector,
       flags.webGpuShaderStacks,
+      frameRateLimit,
       isHighContrast,
       renderTierFeatures,
       serialized.hex,

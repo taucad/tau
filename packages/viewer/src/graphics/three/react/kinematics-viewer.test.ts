@@ -1,4 +1,5 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
+import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createActor } from 'xstate';
 import type { Actor, EventFrom, SnapshotFrom } from 'xstate';
@@ -9,6 +10,9 @@ import { useKinematicsViewer } from '#graphics/three/react/kinematics-viewer.js'
 import { setModelComponentOwner } from '#graphics/three/utils/model-component-owner.js';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { getKinematicsUnitState, kinematicsMachine } from '#machines/kinematics.machine.js';
+import { defaultViewerEnvironment, ViewerEnvironmentProvider } from '#environment/viewer-environment.jsx';
+import type { ViewerFrameRateLimit } from '#graphics/graphics-settings.js';
+import { displayRefresh } from '#graphics/three/display-refresh.js';
 
 // Graphics, as far as the scene's ref callback reaches it: it runs the attached adapter with its kinematics child.
 const hooks = vi.hoisted(() => {
@@ -37,6 +41,7 @@ vi.mock('#hooks/use-graphics.jsx', async () => {
 });
 
 vi.mock('@react-three/fiber', () => ({
+  addEffect: () => () => undefined,
   useFrame(callback: () => void) {
     hooks.frame = callback;
   },
@@ -89,12 +94,21 @@ describe('useKinematicsViewer', () => {
   };
 
   /** Renders the viewer for a unit whose mechanism graphics loaded, and attaches its scene as React would. */
-  const renderViewer = (presented: Mechanism = mechanism) => {
+  const renderViewer = (presented: Mechanism = mechanism, frameRateLimit: ViewerFrameRateLimit = 'native') => {
     kinematics.send({ type: 'loadMechanism', unitId, mechanism: presented });
     const initialProps: ViewerProps = { scene };
+    const environment = { ...defaultViewerEnvironment, frameRateLimit };
     const view = renderHook(
       (props: ViewerProps) => useKinematicsViewer({ unitId, scene: props.scene, getPickableMeshes: () => [] }),
-      { initialProps, wrapper: KeyboardProvider },
+      {
+        initialProps,
+        wrapper: ({ children }) =>
+          createElement(
+            ViewerEnvironmentProvider,
+            { value: environment } as Parameters<typeof ViewerEnvironmentProvider>[0],
+            createElement(KeyboardProvider, undefined, children),
+          ),
+      },
     );
     act(() => {
       view.result.current.attachScene(scene);
@@ -139,7 +153,7 @@ describe('useKinematicsViewer', () => {
     );
     hooks.invalidate.mockClear();
     hooks.frame = undefined;
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
   });
 
   afterEach(() => {
@@ -261,59 +275,60 @@ describe('useKinematicsViewer', () => {
       expect(hooks.invalidate).not.toHaveBeenCalled();
     });
 
-    it('should advance playback by the wall-clock time between frames and request the next frame', () => {
+    it('should advance playback by the time between frames and request the next refresh at Native', () => {
       renderViewer();
       send({ type: 'play', unitId });
       hooks.invalidate.mockClear();
 
-      // The first frame only starts the clock.
+      // The first frame only starts the clock, and asks for the very next refresh.
       renderFrame(1000);
       expect(unit().playback.time).toBe(0);
-      act(() => {
-        vi.advanceTimersByTime(16);
-      });
-      expect(hooks.invalidate).toHaveBeenCalled();
+      expect(hooks.invalidate).toHaveBeenCalledOnce();
 
       renderFrame(1016);
       expect(unit().playback.time).toBeCloseTo(0.016);
     });
 
-    it('should pace playback frames at about 60 a second and leave the ticked pose to the frame that applies it', () => {
-      renderViewer();
+    it('should draw every second refresh at 60 fps on a 120 Hz display and leave the ticked pose to its frame', () => {
+      for (let sample = 0; sample < 20; sample++) {
+        displayRefresh.observe(1000 / 120);
+      }
+      expect(displayRefresh.hz()).toBe(120);
+      renderViewer(mechanism, '60');
       send({ type: 'play', unitId });
       renderFrame(1000);
-      act(() => {
-        vi.runOnlyPendingTimers();
-      });
       hooks.invalidate.mockClear();
 
-      // A 120 Hz display runs a frame every 8.3 ms; the tick moves the arm, and that frame draws it.
+      // A pointer-driven frame between them ticks the clip, and that frame draws the arm.
       const before = arm.matrix.clone();
       renderFrame(1008);
       expect(arm.matrix.equals(before)).toBe(false);
       expect(hooks.invalidate).not.toHaveBeenCalled();
 
-      // The next frame is requested once, about 16 ms later, however many frames ran meanwhile.
-      renderFrame(1016);
+      // One refresh later the pacer asks the render loop, which draws on the refresh after: every second one.
       act(() => {
-        vi.advanceTimersByTime(11);
+        vi.advanceTimersToNextFrame();
       });
-      expect(hooks.invalidate).not.toHaveBeenCalled();
+      expect(hooks.invalidate).toHaveBeenCalledOnce();
       act(() => {
-        vi.advanceTimersByTime(2);
+        vi.advanceTimersToNextFrame();
       });
-      expect(hooks.invalidate).toHaveBeenCalledTimes(1);
+      expect(hooks.invalidate).toHaveBeenCalledOnce();
     });
 
     it('should cancel the pending playback frame when the viewer unmounts', () => {
-      const view = renderViewer();
+      for (let sample = 0; sample < 20; sample++) {
+        displayRefresh.observe(1000 / 120);
+      }
+      const view = renderViewer(mechanism, '60');
       send({ type: 'play', unitId });
       renderFrame(1000);
       view.unmount();
       hooks.invalidate.mockClear();
 
       act(() => {
-        vi.runAllTimers();
+        vi.advanceTimersToNextFrame();
+        vi.advanceTimersToNextFrame();
       });
 
       expect(hooks.invalidate).not.toHaveBeenCalled();

@@ -385,8 +385,10 @@ export function createGltfSurfaceBatches(
           continue;
         }
         const mesh = new InstancedMesh(source.geometry, source.material, capacity);
-        // three's node renderer copies these ranges each frame and never clears them; clear once drawn.
-        mesh.onAfterRender = () => mesh.instanceMatrix.clearUpdateRanges();
+        // The node renderer copies these ranges each frame and never clears them, so the batch clears them once drawn.
+        mesh.onAfterRender = () => {
+          mesh.instanceMatrix.clearUpdateRanges();
+        };
         mesh.raycast = () => undefined;
         mesh.userData[gltfSurfacePresentationTag] = true;
         mesh.renderOrder = source.renderOrder;

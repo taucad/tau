@@ -8,6 +8,7 @@ import { useCad, useCadSelector } from '#hooks/use-cad.js';
 import { selectCadOperationTimeout } from '#machines/cad.machine.js';
 import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
 import { useFeatureState } from '#flags/use-feature.js';
+import { useViewerFrameRate } from '#components/geometry/use-viewer-frame-rate.js';
 
 type ChatViewerControlsProps = Readonly<{
   /** Capture writes to the active chat draft and is unavailable in read-only shared sessions. */
@@ -40,6 +41,7 @@ export function ChatViewerControls({
   const cadRef = useCad();
   const isViewerControlsEnabled = useFeatureState('viewerControls') === 'on';
   const operationTimeoutValue = useCadSelector(selectCadOperationTimeout, defaultOperationTimeout);
+  const [frameRateValue, setFrameRate] = useViewerFrameRate();
   const setOperationTimeout = useCallback(
     (operationTimeout: number) => {
       cadRef?.send({ type: 'setOperationTimeout', operationTimeout });
@@ -56,6 +58,7 @@ export function ChatViewerControls({
         defaultValue: defaultOperationTimeout,
         onChange: setOperationTimeout,
       }}
+      frameRate={{ value: frameRateValue, onChange: setFrameRate }}
       leading={leading}
       aboveControls={aboveControls}
       viewFields={viewFields}

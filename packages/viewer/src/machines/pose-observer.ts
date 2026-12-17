@@ -39,7 +39,7 @@ export type PoseObserverLogic = CallbackActorLogic<EventObject, PoseObserverInpu
 export const poseObserverLogic: PoseObserverLogic = createCallbackLogic<EventObject, PoseObserverInput>(
   ({ input: { kinematics }, sendBack }) => {
     const first = kinematics.getSnapshot().context;
-    let revision = first.revision;
+    let { revision } = first;
     let moving = selectKinematicsPoseMoving(first);
     /** The revision last reported rested; a new one opens an episode. */
     let rested = revision;

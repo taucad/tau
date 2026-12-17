@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import type { SnapshotFrom } from 'xstate';
 import { mock } from 'vitest-mock-extended';
 import { fromThreeRenderBounds } from '@taucad/three/spatial';
 import type { RenderFrame } from '@taucad/spatial';
@@ -334,7 +335,6 @@ describe('useGeometryBounds measurement seams (G11b)', () => {
   });
 
   afterEach(() => {
-    mocks.kinematics?.stop();
     vi.restoreAllMocks();
   });
 

@@ -93,8 +93,15 @@ export type PartGalleryPreviews = Readonly<{
  */
 export const chatPanelId = 'chat';
 
+/**
+ * A side panel's id: a host's chat, or the part's Properties, which the gallery adds itself.
+ *
+ * @public
+ */
+export type PartGallerySidePanelId = typeof chatPanelId | 'properties';
+
 /** The side panel id of the part's Properties, which every gallery shows last. */
-const propertiesPanelId = 'properties';
+const propertiesPanelId: PartGallerySidePanelId = 'properties';
 
 /**
  * A host panel in the gallery's side panel, such as its chat. The gallery adds the part's Properties after the host's.
@@ -103,7 +110,7 @@ const propertiesPanelId = 'properties';
  */
 export type PartGallerySidePanel = Readonly<{
   /** Stable id; a host's chat uses {@link chatPanelId}. */
-  id: string;
+  id: PartGallerySidePanelId;
   /** The panel's name in the side panel's picker and toggle. */
   label: string;
   /** The panel's body, which fills the side panel below its header and owns its own scrolling. */
@@ -380,7 +387,7 @@ const stageClassName =
 const sidePanelKey = 'i';
 
 /** The side panel a viewer last showed, so the next open lands where the person left it. */
-let lastSidePanel: { isOpen: boolean; id: string | undefined } = { isOpen: true, id: undefined };
+let lastSidePanel: { isOpen: boolean; id: PartGallerySidePanelId | undefined } = { isOpen: true, id: undefined };
 
 /** The source file's extension, the part's format badge; `part` when the source names none. */
 function sourceExtension(sourceFile: string | undefined): string {
@@ -765,7 +772,7 @@ function SidePanel({
 }: {
   readonly panels: readonly PartGallerySidePanel[];
   readonly panel: PartGallerySidePanel;
-  readonly onChoose: (id: string) => void;
+  readonly onChoose: (id: PartGallerySidePanelId) => void;
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   return (
@@ -783,7 +790,15 @@ function SidePanel({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align='start'>
-              <DropdownMenuRadioGroup value={panel.id} onValueChange={onChoose}>
+              <DropdownMenuRadioGroup
+                value={panel.id}
+                onValueChange={(value) => {
+                  const chosen = panels.find((candidate) => candidate.id === value);
+                  if (chosen) {
+                    onChoose(chosen.id);
+                  }
+                }}
+              >
                 {panels.map((candidate) => (
                   <DropdownMenuRadioItem key={candidate.id} value={candidate.id}>
                     {candidate.label}

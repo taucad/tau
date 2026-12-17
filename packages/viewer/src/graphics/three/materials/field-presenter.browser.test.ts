@@ -9,6 +9,7 @@ import {
   FloatType,
   Group,
   Mesh,
+  MeshBasicMaterial,
   NoColorSpace,
   NoToneMapping,
   OrthographicCamera,
@@ -49,6 +50,7 @@ import type { FieldPresenter } from '#graphics/three/materials/field-presenter.n
 import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
 import { checkFieldShader } from '#graphics/three/materials/field-shader-check.js';
 import { createModelGpuPicker } from '#graphics/three/utils/model-gpu-pick.js';
+import { getModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
 import type { ModelPickResult } from '#graphics/three/utils/model-gpu-pick.js';
 import { createFieldComponentManifest } from '#graphics/metadata/field-component-manifest.js';
 import { resolveSectionPieces } from '#graphics/section-cuts.js';
@@ -1270,6 +1272,20 @@ describe('the field presenter section', () => {
 // ---- WP-07: pick (T-07b) ----
 
 /** Picks one pixel through the viewer's GPU picker, drawing its pass when the answer is pending. */
+/** The 10 mm ball at the module origin along a world ray, in module millimetres. */
+const traceBall = (ray: Ray): number[] | undefined => {
+  const ro = ray.origin.map((value) => value * 1000);
+  const rd = ray.direction;
+  const b = ro[0]! * rd[0]! + ro[1]! * rd[1]! + ro[2]! * rd[2]!;
+  const c = ro[0]! ** 2 + ro[1]! ** 2 + ro[2]! ** 2 - 100;
+  const discriminant = b * b - c;
+  if (discriminant < 0) {
+    return undefined;
+  }
+  const t = -b - Math.sqrt(discriminant);
+  return ro.map((value, axis) => value + rd[axis]! * t);
+};
+
 const pickPixel = async (
   picker: ReturnType<typeof createModelGpuPicker>,
   { camera, meshes, ray }: Readonly<{ camera: Camera; meshes: readonly Mesh[]; ray: Ray }>,
@@ -1337,6 +1353,95 @@ describe.each([
     expect(misses).toBe(0);
     // S-08's tolerance, declared before it measured: the picked point within 0.05 mm of the visible surface.
     expect(Math.max(...errors)).toBeLessThanOrEqual(0.05);
+  });
+});
+
+describe('the field presenter pick and emphasis on the G-buffer (FP-2)', () => {
+  it('should pick and outline a hovered, selected field from the trace, with the module in the trace pipeline only', async () => {
+    const ball = createFieldPresenter(
+      createFieldProgram({
+        code: 'fn m_fp2_ball(p: vec3f) -> f32 { return length(p) - 10.0; }',
+        entries: { field: 'm_fp2_ball' },
+        uniforms: [],
+        bounds: { min: [-12, -12, -12], max: [12, 12, 12] },
+        distance: { quality: 'bound', stepScale: 1 },
+        part: { id: 'ball', name: 'Ball' },
+      }),
+    );
+    group.visible = false;
+    const ballGroup = place(stage, ball);
+    const camera = createPerspective();
+    const firstModule = stage.modules.length;
+    stage.render(camera);
+    const traces = ball.countTraces();
+    expect(traces).toBe(1);
+
+    // Hover and selection draw the emphasis coverage, visibility, wash and the wash's depth prepass on the box, each
+    // through the field's own variant of the pass material.
+    const own = getModelOwnMaterials(ball.mesh)!;
+    const overlayScene = new Scene();
+    const bases = ['coverage', 'visibility', 'wash', 'wash-depth'].map((name) => {
+      const base = new MeshBasicMaterial({ color: 0xff_ff_ff });
+      base.name = name;
+      const proxy = new Mesh(ball.mesh.geometry, own.basic(base));
+      proxy.matrixAutoUpdate = false;
+      proxy.matrix.copy(ball.mesh.matrixWorld);
+      proxy.matrixWorld.copy(ball.mesh.matrixWorld);
+      overlayScene.add(proxy);
+      return base;
+    });
+    const overlayTarget = new RenderTarget(width, height, { type: FloatType });
+    stage.renderer.setRenderTarget(overlayTarget);
+    stage.renderer.render(overlayScene, camera);
+    stage.renderer.setRenderTarget(null);
+    const overlay = (await stage.renderer.readRenderTargetPixelsAsync(
+      overlayTarget,
+      0,
+      0,
+      width,
+      height,
+    )) as Float32Array;
+    const picker = createModelGpuPicker({ renderer: stage.renderer, sectionClip: undefined });
+    const centre = pixelRay(camera, width / 2, height / 2);
+    const expected = traceBall(centre);
+    const result = await pickPixel(picker, { camera, meshes: [ball.mesh], ray: centre });
+    picker.dispose();
+
+    // Both read the scene's trace: no further trace pass.
+    expect(ball.countTraces()).toBe(traces);
+    expect(result.status).toBe('hit');
+    if (result.status === 'hit' && expected !== undefined) {
+      const point = result.intersection.point.toArray().map((value) => value * 1000);
+      expect(Math.hypot(...point.map((value, axis) => value - expected[axis]!))).toBeLessThanOrEqual(0.05);
+    }
+    // The overlay covers the ball and nothing else: the ball's silhouette is about 2 x 10 mm across.
+    const covered = Array.from({ length: width * height }, (_, index) => overlay[index * 4 + 3]!).filter(
+      (alpha) => alpha > 0.5,
+    ).length;
+    expect(covered).toBeGreaterThan(500);
+    expect(covered).toBeLessThan(width * height * 0.5);
+
+    const created = stage.modules.slice(firstModule);
+    const withModule = new Set(created.filter((module) => module.code.includes('m_fp2_ball')).map(({ code }) => code));
+    // The trace pass; the section caps pass adds the two cap probes when a cut meets the field: at most 4 in all.
+    expect(withModule.size).toBe(1);
+    for (const code of withModule) {
+      expect(code).toContain('tauHit = tau_trace(');
+    }
+    // No resolve shader (scene, pick, emphasis) holds the march.
+    for (const module of created.filter(({ code }) => code.includes('tauResolvedPoint'))) {
+      expect(module.code).not.toContain('tau_trace');
+      expect(module.code).not.toContain('m_fp2_ball');
+    }
+    expect(stage.errors).toEqual([]);
+
+    for (const base of bases) {
+      base.dispose();
+    }
+    overlayTarget.dispose();
+    stage.scene.remove(ballGroup);
+    ball.dispose();
+    group.visible = true;
   });
 });
 

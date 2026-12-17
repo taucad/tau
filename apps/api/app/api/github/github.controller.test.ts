@@ -21,6 +21,9 @@ import type { DatabaseService } from '@taucad/api-database';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import type { RedisService } from '@taucad/api-redis';
 
+/** A connection id as the API mints them: a UUID. */
+const connectionOne = '0b9c6f1e-2a4d-4f7b-9e8a-3c5d7e9f1a2b';
+
 const frontend = 'https://tau.test';
 const configured: Partial<Environment> = {
   GITHUB_REPOSITORY_APP_CLIENT_ID: 'client-id',
@@ -107,8 +110,8 @@ describe('GithubController over HTTP', () => {
       const cancel = vi.spyOn(github, 'cancel');
 
       const responses = await Promise.all([
-        app.inject({ method: 'POST', url: '/v1/github/connections/connection-1/token' }),
-        app.inject({ method: 'DELETE', url: '/v1/github/connections/connection-1' }),
+        app.inject({ method: 'POST', url: `/v1/github/connections/${connectionOne}/token` }),
+        app.inject({ method: 'DELETE', url: `/v1/github/connections/${connectionOne}` }),
         app.inject({ method: 'DELETE', url: '/v1/github/connection-attempts/00000000-0000-4000-8000-000000000001' }),
       ]);
 
@@ -130,7 +133,7 @@ describe('GithubController over HTTP', () => {
         .spyOn(github, 'token')
         .mockResolvedValue({ accessToken: 'app-token', expiresAt: instant.toISOString(), generation: 2 });
 
-      const response = await app.inject({ method: 'POST', url: '/v1/github/connections/connection-1/token' });
+      const response = await app.inject({ method: 'POST', url: `/v1/github/connections/${connectionOne}/token` });
 
       expect(response.statusCode).toBe(400);
       expect(token).not.toHaveBeenCalled();
@@ -145,7 +148,7 @@ describe('GithubController over HTTP', () => {
       const attemptId = '00000000-0000-4000-8000-000000000001';
 
       const [removed, cancelled] = await Promise.all([
-        app.inject({ method: 'DELETE', url: '/v1/github/connections/connection-1' }),
+        app.inject({ method: 'DELETE', url: `/v1/github/connections/${connectionOne}` }),
         app.inject({ method: 'DELETE', url: `/v1/github/connection-attempts/${attemptId}` }),
       ]);
 
@@ -155,7 +158,7 @@ describe('GithubController over HTTP', () => {
         204,
         '',
       ]);
-      expect(remove).toHaveBeenCalledWith('tau-user', 'connection-1');
+      expect(remove).toHaveBeenCalledWith('tau-user', connectionOne);
       expect(cancel).toHaveBeenCalledWith('tau-user', 'session-1', attemptId);
     });
   });
@@ -251,18 +254,18 @@ describe('GithubController over HTTP', () => {
       const branch = vi.spyOn(github, 'branch').mockResolvedValue({ name: 'feature/x', head: 'c'.repeat(40) });
 
       const [byId, byName, invalidId] = await Promise.all([
-        app.inject({ method: 'GET', url: '/v1/github/repositories/7?connectionId=connection-1' }),
+        app.inject({ method: 'GET', url: `/v1/github/repositories/7?connectionId=${connectionOne}` }),
         app.inject({
           method: 'GET',
-          url: '/v1/github/repositories/7/branch?connectionId=connection-1&name=feature%2Fx',
+          url: `/v1/github/repositories/7/branch?connectionId=${connectionOne}&name=feature%2Fx`,
         }),
-        app.inject({ method: 'GET', url: '/v1/github/repositories/seven?connectionId=connection-1' }),
+        app.inject({ method: 'GET', url: `/v1/github/repositories/seven?connectionId=${connectionOne}` }),
       ]);
 
       expect(byId.json()).toStrictEqual({ id: 7 });
       expect(byName.json()).toStrictEqual({ name: 'feature/x', head: 'c'.repeat(40) });
-      expect(repository).toHaveBeenCalledWith('tau-user', 'connection-1', 7);
-      expect(branch).toHaveBeenCalledWith('tau-user', 'connection-1', 7, 'feature/x');
+      expect(repository).toHaveBeenCalledWith('tau-user', connectionOne, 7);
+      expect(branch).toHaveBeenCalledWith('tau-user', connectionOne, 7, 'feature/x');
       expect(invalidId.statusCode).toBe(400);
       expect(invalidId.json()).toMatchObject({ code: 'GITHUB_ID_INVALID' });
     });
@@ -286,6 +289,58 @@ describe('GithubController over HTTP', () => {
     });
   });
 
+  /* Every stored connection is keyed by a UUID the API minted: any other value names none (ID9d). */
+  it.each([
+    ['GET', '/v1/github/installations?connectionId=connection-1'],
+    ['GET', '/v1/github/repositories/7?connectionId=connection-1'],
+    ['GET', '/v1/github/repositories/7/tree?connectionId=connection-1&head=' + 'a'.repeat(40)],
+    ['GET', '/v1/github/connections/connection-1/repositories/7/access'],
+  ] as const)(
+    'should answer %s %s with 401 GITHUB_CONNECTION_NOT_FOUND, as an unknown connection',
+    async (method, url) => {
+      await withApp(configured, async ({ app, getSession, github }) => {
+        getSession.mockResolvedValue(signedIn);
+        const token = vi.spyOn(github, 'token');
+
+        const response = await app.inject({ method, url });
+
+        expect(response.statusCode).toBe(401);
+        expect(response.json()).toMatchObject({ code: 'GITHUB_CONNECTION_NOT_FOUND' });
+        expect(token).not.toHaveBeenCalled();
+      });
+    },
+  );
+
+  /* The service refused a bad branch name or tree head before it looked the connection up; the controller keeps that
+   * order for a connection value that names none (ID9d). */
+  it.each([
+    ['/v1/github/repositories/7/branch?connectionId=connection-1&name=..', 'GITHUB_BRANCH_INVALID'],
+    ['/v1/github/repositories/7/tree?connectionId=connection-1&head=not-a-head', 'GITHUB_HEAD_INVALID'],
+  ])('should refuse %s with 400 %s before the unknown connection', async (url, code) => {
+    await withApp(configured, async ({ app, getSession, github }) => {
+      getSession.mockResolvedValue(signedIn);
+      const token = vi.spyOn(github, 'token');
+
+      const response = await app.inject({ method: 'GET', url });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ code });
+      expect(token).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should answer a disconnect of a value that names no connection with 204, removing nothing', async () => {
+    await withApp(configured, async ({ app, getSession, github }) => {
+      getSession.mockResolvedValue(signedIn);
+      const remove = vi.spyOn(github, 'remove').mockResolvedValue();
+
+      const response = await app.inject({ method: 'DELETE', url: '/v1/github/connections/connection-1' });
+
+      expect([response.statusCode, response.body]).toStrictEqual([204, '']);
+      expect(remove).not.toHaveBeenCalled();
+    });
+  });
+
   it('should expose the retry estimate of a rate-limited answer to the cross-origin client', async () => {
     await withApp(configured, async ({ app, getSession, github }) => {
       getSession.mockResolvedValue(signedIn);
@@ -298,7 +353,7 @@ describe('GithubController over HTTP', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/v1/github/installations?connectionId=connection-1',
+        url: `/v1/github/installations?connectionId=${connectionOne}`,
         headers: { origin: frontend },
       });
 

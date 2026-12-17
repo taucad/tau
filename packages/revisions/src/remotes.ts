@@ -14,6 +14,7 @@
  * kind's UI; the data model already holds it.
  */
 
+import type { GithubRepositoryId } from '#github-repository-id.js';
 import { cloudGitRemoteUrl, cloudProjectUrl } from '@taucad/project-core/cloud-path';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
@@ -131,7 +132,7 @@ export const tauRemoteProjectId = (apiBaseUrl: string | undefined, remoteUrl: st
 export const remoteOf = (
   name: string,
   url: string,
-  metadata?: Readonly<{ provider?: 'github'; repositoryId?: string; fetchOnly?: boolean }>,
+  metadata?: Readonly<{ provider?: 'github'; repositoryId?: GithubRepositoryId; fetchOnly?: boolean }>,
 ): Remote =>
   Object.freeze({
     name,

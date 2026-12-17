@@ -74,6 +74,7 @@ import {
   registerProjectOverHttp,
   registrationOrigin,
   RevisionPortError,
+  readGithubRepositoryId,
   revisionBranchNameSchema,
   revisionCommitAuthorSchema,
   revisionRequestIdSchema,
@@ -2073,6 +2074,9 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
             code: 'INVALID_REVISION_REQUEST',
           });
         }
+        /* A value that is not a GitHub repository id is left out, so the remote refuses a GitHub connect without a
+         * decimal id as it always did, and records nothing for any other provider. */
+        const repositoryId = readGithubRepositoryId(optionalText(request, 'repositoryId'));
         actor.send({
           type: 'remote',
           event: {
@@ -2080,7 +2084,7 @@ export const createProjectRevisions = (options: ProjectRevisionsOptions): Projec
             kind,
             ...(optionalText(request, 'url') ? { url: optionalText(request, 'url') } : {}),
             ...(request['provider'] === 'github' ? { provider: 'github' } : {}),
-            ...(optionalText(request, 'repositoryId') ? { repositoryId: optionalText(request, 'repositoryId') } : {}),
+            ...(repositoryId === undefined ? {} : { repositoryId }),
             ...(request['fetchOnly'] === true ? { fetchOnly: true } : {}),
           },
         });

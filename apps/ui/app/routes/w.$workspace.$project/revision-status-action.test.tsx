@@ -24,7 +24,7 @@ import { revisionStatusHarness } from '#hooks/use-revision-status.test-harness.j
 import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
 import { testChatId } from '#services/agent-ids.fixture.js';
-import { revisionBranchName } from '@taucad/revisions';
+import { githubRepositoryIdSchema, revisionBranchName } from '@taucad/revisions';
 
 let focusedChatId: string | undefined = 'chat-1';
 const editorRef = {
@@ -101,7 +101,7 @@ describe('selectRevisionFacts', () => {
     kind: 'git',
     url: 'https://github.com/o/r.git',
     provider: 'github',
-    repositoryId: '99',
+    repositoryId: githubRepositoryIdSchema.parse('99'),
   });
   const gitRemote = remoteOf({ kind: 'git', url: 'https://gitlab.example.com/o/r.git' });
   const conflict: RevisionStatusProjection['conflicts'][number] = {

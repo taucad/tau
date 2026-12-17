@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { GithubConnectionId } from '@taucad/types/github-connection-id';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Button } from '@taucad/ui/components/button';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
@@ -21,7 +22,7 @@ export function GithubRepositoryWriteSettings({
   onPush,
   pushUnavailable,
 }: {
-  readonly connectionId: string;
+  readonly connectionId: GithubConnectionId;
   readonly repositoryId: number;
   readonly onPush?: () => Promise<void>;
   readonly pushUnavailable?: string;

@@ -16,6 +16,7 @@
  * with `mergeRevisionTrees` and hands the terms to `writeRevision`.
  */
 
+import { readGithubRepositoryId } from '#github-repository-id.js';
 import {
   addRemote,
   deleteRef,
@@ -3137,14 +3138,15 @@ export const createIsomorphicGitRevisionPort = (options: IsomorphicGitRevisionPo
       };
       const records = await Promise.all(
         remotes.map(async (remote) => {
-          const [provider, repositoryId, fetchOnly] = await Promise.all([
+          const [provider, recordedRepositoryId, fetchOnly] = await Promise.all([
             readConfig(`remote.${remote.remote}.tauProvider`),
             readConfig(`remote.${remote.remote}.tauRepositoryId`),
             readConfig(`remote.${remote.remote}.tauFetchOnly`),
           ]);
+          const repositoryId = readGithubRepositoryId(recordedRepositoryId);
           return remoteOf(remote.remote, remote.url, {
             ...(provider === 'github' ? { provider } : {}),
-            ...(repositoryId !== undefined && /^\d+$/u.test(repositoryId) ? { repositoryId } : {}),
+            ...(repositoryId === undefined ? {} : { repositoryId }),
             ...(fetchOnly === 'true' ? { fetchOnly: true } : {}),
           });
         }),

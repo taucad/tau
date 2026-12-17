@@ -4649,6 +4649,9 @@ importers:
       '@taucad/revisions':
         specifier: workspace:*
         version: link:../../../packages/revisions
+      '@taucad/types':
+        specifier: workspace:*
+        version: link:../../../libs/types
       '@taucad/ui':
         specifier: workspace:*
         version: link:../../../packages/ui

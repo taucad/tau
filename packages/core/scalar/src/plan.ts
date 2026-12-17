@@ -48,7 +48,10 @@ export type ScalarPreviewPlan =
     }>
   | Readonly<{ lane: 'kernel'; causes: readonly ScalarKernelCause[] }>;
 
-const evaluators = new WeakMap<ScalarPreviewSubject, ScalarEvaluator>();
+/** A subject's evaluator, and for each output the slots its cone holds (output-major, one byte a slot). */
+type Prepared = Readonly<{ evaluator: ScalarEvaluator; outputSlots: Uint8Array<ArrayBuffer> }>;
+
+const prepared = new WeakMap<ScalarPreviewSubject, Prepared>();
 
 /**
  * The slot value for a parameter value, or `undefined` when the slot cannot hold it.
@@ -150,7 +153,7 @@ export function planPreview(
   const outputs = new Float64Array(subject.outputs?.length ?? 0);
   const moved: number[] = [];
   if (subject.program) {
-    const evaluator = evaluatorOf(subject);
+    const { evaluator, outputSlots } = prepare(subject);
     evaluator.evaluate(slots);
     const { registers } = evaluator;
     for (const [index, guard] of (subject.guards ?? []).entries()) {
@@ -163,6 +166,7 @@ export function planPreview(
         });
       }
     }
+    const slotCount = subject.slots.length;
     const movedSlots = subject.slots.flatMap((slot, index) => (Object.is(slot.base, slots[index]) ? [] : [index]));
     for (const [index, output] of (subject.outputs ?? []).entries()) {
       const value = registers[output.reg] ?? Number.NaN;
@@ -170,7 +174,7 @@ export function planPreview(
       if (!Number.isFinite(value)) {
         causes.push({ cause: 'non-finite', output: index });
       }
-      if (movedSlots.some((slot) => evaluator.dependsOn(output.reg, slot))) {
+      if (movedSlots.some((slot) => outputSlots[index * slotCount + slot] === 1)) {
         moved.push(index);
       }
     }
@@ -183,14 +187,23 @@ export function planPreview(
     : { lane: 'program', slots, outputs, moved };
 }
 
-function evaluatorOf(subject: ScalarPreviewSubject): ScalarEvaluator {
-  let evaluator = evaluators.get(subject);
-  if (!evaluator) {
-    evaluator = createScalarEvaluator({
+function prepare(subject: ScalarPreviewSubject): Prepared {
+  let entry = prepared.get(subject);
+  if (!entry) {
+    const evaluator = createScalarEvaluator({
       program: subject.program!,
       slots: Float64Array.from(subject.slots, (slot) => slot.base),
     });
-    evaluators.set(subject, evaluator);
+    const slotCount = subject.slots.length;
+    const outputs = subject.outputs ?? [];
+    const outputSlots = new Uint8Array(outputs.length * slotCount);
+    for (const [index, output] of outputs.entries()) {
+      for (let slot = 0; slot < slotCount; slot += 1) {
+        outputSlots[index * slotCount + slot] = evaluator.dependsOn(output.reg, slot) ? 1 : 0;
+      }
+    }
+    entry = { evaluator, outputSlots };
+    prepared.set(subject, entry);
   }
-  return evaluator;
+  return entry;
 }

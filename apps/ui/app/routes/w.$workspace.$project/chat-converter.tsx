@@ -59,6 +59,7 @@ import { reportFirstExport } from '#telemetry/onboarding-telemetry.js';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
 import { ProjectWorkbenchPanesHost } from '#routes/w.$workspace.$project/workbench-panes-host.js';
+import { usePaneSetting } from '#preferences/use-pane-setting.js';
 import { reportTourActionOnMount } from '#components/tour/tour-actions.js';
 
 const toggleConverterKeyCombination = projectWorkspaceKeyCombinations.export;
@@ -669,7 +670,9 @@ function ConverterPanelBodyContent({
   readonly isShown?: boolean;
 } = {}): ReactElement {
   const source = useProjectExportSource({ downloadOnly });
-  const sources = useMemo(() => ({ export: source }), [source]);
+  /* The person's pane settings (preferred and last used format) are wired here rather than on every project host, so
+     the person record stays off the project route's critical path until the Export pane opens. */
+  const sources = useMemo(() => ({ export: source, usePaneSetting }), [source]);
   return (
     <ProjectWorkbenchPanesHost sources={sources}>
       {/* Mounted while the pane is shown, so its ref reports the pane opening to the product tour. */}

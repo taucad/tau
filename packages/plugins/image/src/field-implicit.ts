@@ -195,8 +195,19 @@ export const resolveFieldTime = (program: FieldProgram, time: number | undefined
 };
 
 /**
+ * Whether a picture shades with the module's analytic gradient: the module has a `gradient` entry and leaves the name
+ * `gradient`, which NanoRaster reads, free at module scope for the shim's wrapper. The field contract does not reserve
+ * that name, so a module that declares `gradient` itself is still drawn, with the four-tap normal.
+ *
+ * @param program - The field program drawn.
+ * @returns Whether the shim wraps the gradient entry and the march reads it.
+ */
+const usesFieldGradient = (program: Pick<FieldProgram, 'module'>): boolean =>
+  program.module.entries.gradient !== undefined && !definesAtModuleScope(program.module.code, 'gradient');
+
+/**
  * NanoRaster's `march` for a program: the shared profile, never over-relaxed for a distance of unknown quality, and
- * shaded with the module's gradient entry when it has one.
+ * shaded with the module's gradient entry when {@link usesFieldGradient} allows it.
  *
  * @param program - A program that passed `parseFieldProgram`.
  * @returns The `march` member of a NanoRaster implicit surface.
@@ -206,7 +217,7 @@ const fieldMarch = (program: FieldProgram): Nanoraster.RenderImplicitMarch => ({
   unresolved: fieldMarchProfile.march.unresolved,
   relaxation: program.distance.quality === 'unknown' ? 1 : fieldMarchProfile.march.relaxation,
   normalOffset: fieldMarchProfile.march.normalOffset,
-  gradient: program.module.entries.gradient !== undefined,
+  gradient: usesFieldGradient(program),
 });
 
 /**
@@ -225,7 +236,7 @@ export const fieldToImplicitSurface = (
 ): Nanoraster.RenderImplicitSurface => {
   const { module, uniforms, distance } = program;
   const { entries } = module;
-  for (const reserved of entries.gradient === undefined ? ['sdf', 'material'] : ['sdf', 'material', 'gradient']) {
+  for (const reserved of ['sdf', 'material']) {
     if (definesAtModuleScope(module.code, reserved)) {
       throw new FieldImplicitNameError(reserved);
     }
@@ -277,7 +288,7 @@ export const fieldToImplicitSurface = (
           '  return tau_Surface(m.color, m.roughness, m.metallic);',
           '}',
         ]),
-    ...(entries.gradient === undefined
+    ...(entries.gradient === undefined || !usesFieldGradient(program)
       ? []
       : [
           'fn gradient(p: vec3f) -> vec4f {',

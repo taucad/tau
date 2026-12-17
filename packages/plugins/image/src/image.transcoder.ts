@@ -551,7 +551,9 @@ export const fieldTranscoder = defineTranscoder({
   id: 'field-render',
   name: 'FieldRenderTranscoder',
   // Bump whenever the adapter's shim, probe or framing changes the picture for identical input.
-  version: '1.0.0',
+  // 2.0.0 = nanoraster 0.13: the march follows `fieldMarchProfile` (bisected crossings, unresolved rays as surface,
+  //         relaxation, the viewer's hit distance and normal offset, the module's analytic gradient).
+  version: '2.0.0',
   edges: fieldEdges,
 
   async initialize() {

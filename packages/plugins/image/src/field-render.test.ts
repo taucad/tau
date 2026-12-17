@@ -285,7 +285,7 @@ describe('field pictures through NanoRaster', { timeout: 30_000 }, () => {
     expect(probe.box?.max[2]).toBeCloseTo(1.5, -0.5);
   });
 
-  it("should march with the viewer's profile and shade with the module's gradient entry", async () => {
+  it("should march with the viewer's profile, shade with the module's gradient entry, and use taps when it declares gradient", async () => {
     const render: FieldRender = {
       ...sphere,
       code: [sphere.code, 'fn m_gradient(p: vec3f) -> vec4f { return vec4f(normalize(p - m_centre), 1.0); }'].join(
@@ -318,7 +318,12 @@ describe('field pictures through NanoRaster', { timeout: 30_000 }, () => {
       ...render,
       code: `${render.code}\nfn gradient(p: vec3f) -> vec4f { return vec4f(0.0); }`,
     });
-    expect(() => fieldToImplicitSurface(shadowed)).toThrow(FieldImplicitNameError);
+    // The contract does not reserve `gradient`: a module that declares it is drawn with the four-tap normal.
+    const tapped = fieldToImplicitSurface(shadowed);
+    expect(tapped.march?.gradient).toBe(false);
+    expect(tapped.wgsl).not.toContain('return m_gradient(p);');
+    const tappedProbe = await probeField(nanoraster.renderImages, tapped, shadowed.bounds);
+    expect(tappedProbe.box?.max[2]).toBeGreaterThanOrEqual(20);
   });
 
   it('should refuse sdf and material only when the module declares them at module scope', () => {

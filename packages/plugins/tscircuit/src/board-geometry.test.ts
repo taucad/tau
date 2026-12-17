@@ -415,7 +415,7 @@ describe('buildPresentationBoard', () => {
     expect(Math.abs(finish[0] - finish[2])).toBeLessThan(0.1);
   });
 
-  it('should author every solder mask as a diffuse body under a satin coat at the resin interface', async () => {
+  it('should author every solder mask as a diffuse body under a glossy coat at the resin interface', async () => {
     const document = new Document();
     await buildPresentationBoard(document, [...circuitJson, { ...viaAt(0, 3) }]);
     const materials = document.getRoot().listMaterials();
@@ -437,9 +437,9 @@ describe('buildPresentationBoard', () => {
           getClearcoatRoughnessFactor: () => number;
         }
       >('KHR_materials_clearcoat');
-      // One air-to-resin interface at full strength, with a satin mask's blur.
+      // One air-to-resin interface at full strength, with a glossy mask's sharp highlight.
       expect(clearcoat?.getClearcoatFactor(), name).toBe(1);
-      expect(clearcoat?.getClearcoatRoughnessFactor(), name).toBe(0.45);
+      expect(clearcoat?.getClearcoatRoughnessFactor(), name).toBe(0.25);
       // The body under it has no second interface to reflect from.
       const specular = material.getExtension<ExtensionProperty & { getSpecularFactor: () => number }>(
         'KHR_materials_specular',
@@ -628,16 +628,28 @@ describe('buildPresentationBoard', () => {
       }
     });
 
-    it('should not lighten the scattering white mask over copper', async () => {
+    it('should hide copper under the titanium white mask without a pink tint', async () => {
       const document = await withMask('white');
+      const overLaminate = srgbOf(document, 'pcb-mask-top');
+      const overCopper = srgbOf(document, 'pcb-mask-copper-top');
 
-      // A white mask hides what is under it; copper reflects less than the laminate in green and blue.
-      expect(luminance(srgbOf(document, 'pcb-mask-copper-top'))).toBeLessThanOrEqual(
-        luminance(srgbOf(document, 'pcb-mask-top')),
-      );
+      // A rutile-loaded white scatters light back before it reaches the copper: a trace shows only by its relief.
+      const contrast = linearLuminance(overCopper) / linearLuminance(overLaminate);
+      expect(contrast).toBeGreaterThan(0.95);
+      expect(contrast).toBeLessThanOrEqual(1);
+      expect(Math.max(...overCopper) - Math.min(...overCopper)).toBeLessThan(0.04);
     });
 
-    it.each(['green', 'red', 'blue', 'purple', '#336699'])(
+    it('should show copper under the translucent yellow mask, lighter and toward orange', async () => {
+      const document = await withMask('yellow');
+      const overLaminate = srgbOf(document, 'pcb-mask-top');
+      const overCopper = srgbOf(document, 'pcb-mask-copper-top');
+
+      expect(linearLuminance(overCopper) / linearLuminance(overLaminate)).toBeGreaterThan(1.3);
+      expect(hueOf(overCopper)).toBeLessThan(hueOf(overLaminate) - 10);
+    });
+
+    it.each(['green', 'red', 'blue', 'purple', 'yellow', '#2a4a6a'])(
       'should show the dyed %s mask lighter over copper and darker over a tented drill',
       async (color) => {
         const document = await withMask(color);

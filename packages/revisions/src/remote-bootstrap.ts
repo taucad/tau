@@ -1,4 +1,5 @@
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
+import type { GithubRepositoryId } from '#github-repository-id.js';
 import type { FileMode } from '@taucad/filesystem';
 import type { RevisionId } from '#algorithms/index.js';
 import { revisionBranchName } from '#revision-authority.js';
@@ -19,7 +20,13 @@ const headRefPrefix = 'refs/heads/';
 /** Exact, nonsecret descriptor for adopting one remote Git branch as a Tau project. @public */
 export type RemoteBootstrapInput = Readonly<{
   port: RevisionPort;
-  remote: Readonly<{ name: string; url: string; provider?: 'github'; repositoryId?: string; fetchOnly?: boolean }>;
+  remote: Readonly<{
+    name: string;
+    url: string;
+    provider?: 'github';
+    repositoryId?: GithubRepositoryId;
+    fetchOnly?: boolean;
+  }>;
   /** Both absent for a verified empty repository. */
   sourceRef?: string;
   sourceHead?: RevisionId;

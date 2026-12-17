@@ -23,6 +23,7 @@
  * requests reach the remote only through the API's git proxy (S34, P17).
  */
 
+import type { GithubRepositoryId } from '#github-repository-id.js';
 import { createAsyncLogic, setup, types } from 'xstate';
 import type { AnyActorRef, EnqueueObject, SnapshotFrom } from 'xstate';
 
@@ -47,7 +48,7 @@ export type RemoteRecord = Readonly<{
   url: string;
   kind: RemoteKind;
   provider?: 'github';
-  repositoryId?: string;
+  repositoryId?: GithubRepositoryId;
   fetchOnly?: boolean;
 }>;
 
@@ -106,7 +107,7 @@ export type RemoteCandidate = Readonly<{
   kind: RemoteKind;
   url?: string;
   provider?: 'github';
-  repositoryId?: string;
+  repositoryId?: GithubRepositoryId;
   fetchOnly?: boolean;
 }>;
 
@@ -133,7 +134,7 @@ export type RemoteWriteActorInput = Readonly<{
   kind: RemoteKind;
   url: string | undefined;
   provider?: 'github';
-  repositoryId?: string;
+  repositoryId?: GithubRepositoryId;
   fetchOnly?: boolean;
 }>;
 

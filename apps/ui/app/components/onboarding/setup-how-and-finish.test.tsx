@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 
-const flags = vi.hoisted(() => ({ onboarding: true, viewerControls: true, partsWarehouse: false }));
+const flags = vi.hoisted(() => ({ onboarding: true, partsWarehouse: false }));
 vi.mock('#flags/use-feature.js', () => ({
   useFeature: (flag: keyof typeof flags) => flags[flag],
   useFeatureState: (flag: keyof typeof flags) => (flags[flag] ? 'on' : 'off'),
@@ -39,7 +39,6 @@ const renderSetup = (path = '/welcome?step=how'): ReturnType<typeof createMemory
 describe('setup step 4 and Finish', () => {
   beforeEach(() => {
     globalThis.localStorage.clear();
-    flags.viewerControls = true;
     flags.partsWarehouse = false;
     host.isDesktop = false;
     connectWorkspace.mockReset();
@@ -147,15 +146,6 @@ describe('setup step 4 and Finish', () => {
     expect(screen.queryByRole('button', { name: 'Open a folder' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Start building' }));
     expect(router.state.location.pathname).toBe('/');
-  });
-
-  it('has two summary lines and no Viewer settings link with viewerControls off', async () => {
-    flags.viewerControls = false;
-    const user = userEvent.setup();
-    renderSetup();
-    await user.click(screen.getByRole('button', { name: 'Finish' }));
-    expect(screen.getByTestId('setup-summary').querySelectorAll('li')).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: 'Open Viewer settings' })).not.toBeInTheDocument();
   });
 
   it('offers Open a folder on the desktop', async () => {

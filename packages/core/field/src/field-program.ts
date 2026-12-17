@@ -44,6 +44,44 @@ export const fieldLimits = {
   envelopeCharacters: 8_388_608,
 } as const;
 
+/**
+ * The ray-march parameters every renderer of a field uses: the live viewer's trace and a NanoRaster capture. One
+ * source, so the two draw the same surface. Lengths are module millimetres.
+ *
+ * The shape follows a generic sphere-tracing input: `maxSteps` and `hitDistance` at the top, the crossing,
+ * unresolved-ray, relaxation and normal settings under `march`. A host maps it member by member and adds what depends
+ * on the artifact: whether the module's `gradient` entry is used for the normal, and the field's `distance.stepScale`.
+ *
+ * @public
+ */
+export const fieldMarchProfile = {
+  /**
+   * Steps of one march along a ray: `fieldLimits.defaultSteps`. Fixed: a host never lowers it to save frame time
+   * (owner ruling, 2026-12-16).
+   */
+  maxSteps: fieldLimits.defaultSteps,
+  /** A sample whose distance is below this, in millimetres, is a hit. Fixed, not scaled by the field's bounds. */
+  hitDistance: 0.002,
+  march: {
+    /** Halvings of the bracket a step leaves behind when it lands past the surface, placing the hit on it. */
+    bisections: 12,
+    /**
+     * A ray that runs out of steps has proved only that nothing lies behind its last step. It searches the rest of
+     * its interval for a sign change, else takes its closest approach, and is drawn, picked and depth-written as
+     * surface, never as background (owner ruling, 2026-12-16).
+     */
+    unresolved: 'surface',
+    /**
+     * Over-relaxed step, in safe radii (Keinert et al. 2014), while the safe spheres at a step's two ends overlap.
+     * Where they do not, the march returns to the safe step and relaxes no more. A field whose `distance.quality` is
+     * `unknown` never relaxes: its host marches it at 1.
+     */
+    relaxation: 1.4,
+    /** Finite-difference offset of the four normal taps around a hit, in millimetres. */
+    normalOffset: 0.02,
+  },
+} as const;
+
 /** @public */
 export type FieldUniformType = 'f32' | 'i32' | 'u32' | 'bool' | 'vec2f' | 'vec3f' | 'vec4f';
 /** @public */

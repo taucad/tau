@@ -141,7 +141,7 @@ describe('WelcomeRoute behind the real web analytics boundary', () => {
     expect(container.querySelector('[role="status"]')).toHaveAttribute('aria-busy', 'true');
 
     act(() => {
-      answerFlags({ onboarding: true, 'viewer-controls': true });
+      answerFlags({ onboarding: true });
     });
 
     expect(isHome(container)).toBe(false);
@@ -166,7 +166,7 @@ describe('WelcomeRoute behind the real web analytics boundary', () => {
       });
     });
     act(() => {
-      answerFlags({ onboarding: true, 'viewer-controls': true });
+      answerFlags({ onboarding: true });
     });
     expect(container.querySelector('[data-testid="setup-flow"]')).toHaveTextContent('viewer');
 

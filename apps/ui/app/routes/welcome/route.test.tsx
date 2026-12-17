@@ -83,7 +83,7 @@ describe('WelcomeRoute on a direct load', () => {
     render(app);
 
     act(() => {
-      posthog.answer({ onboarding: true, 'viewer-controls': true });
+      posthog.answer({ onboarding: true });
     });
 
     expect(screen.queryByTestId('home')).toBeNull();
@@ -113,7 +113,7 @@ describe('WelcomeRoute on a direct load', () => {
   it('should not redirect while hydrating a server render, even with onboarding already on', async () => {
     const posthog = createPendingClient();
     connectRemoteFlags(posthog.client);
-    posthog.answer({ onboarding: true, 'viewer-controls': true });
+    posthog.answer({ onboarding: true });
     const container = document.createElement('div');
     container.innerHTML = renderToString(app);
     document.body.append(container);

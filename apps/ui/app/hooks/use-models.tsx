@@ -6,7 +6,6 @@ import { cadAgentExecutionSchema } from '@taucad/chat/schemas';
 import { ENV } from '#environment.config.js';
 import { useCookie } from '#hooks/use-cookie.js';
 import { usePlaceableExecution } from '#hooks/use-placeable-execution.js';
-import { useFeature } from '#flags/use-feature.js';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { unknownIconId } from '@taucad/ui-kit/icons/svg-icon';
 import { resolveNewChatExecution } from '@taucad/chat-ui/utils/new-chat-execution';
@@ -106,13 +105,6 @@ const parseStoredExecution = (value: unknown): CadAgentExecution | undefined => 
 /** No overrides: every model follows its `recommended` flag. */
 const noOverrides: Readonly<Record<string, boolean>> = {};
 
-/** Nothing pinned. */
-const noPinned: readonly string[] = [];
-
-/** A stored pin list is untrusted: anything but a list of ids reads as nothing pinned. */
-const parsePinned = (value: unknown): readonly string[] =>
-  Array.isArray(value) && value.every((id) => typeof id === 'string') ? value : noPinned;
-
 // oxlint-disable-next-line @typescript-eslint/explicit-module-boundary-types -- intentionally allowing inference
 export const useModels = () => {
   const queryClient = useQueryClient();
@@ -122,9 +114,6 @@ export const useModels = () => {
     cookieName.chatModelOverrides,
     noOverrides,
   );
-  const [storedPinned, setStoredPinned] = useCookie<unknown>(cookieName.chatModelPinned, noPinned);
-  /* Pinning is behind a hidden flag: while it is off, stored pins neither group nor keep a model in the picker. */
-  const isPinningEnabled = useFeature('modelPinning');
   const [storedEffort, setStoredEffort] = useCookie<string | undefined>(cookieName.chatEffort, undefined);
   // Stored preferences are untrusted: a level outside the vocabulary would fail the turn wire.
   const selectedEffort = reasoningLevels.find((level) => level === storedEffort);
@@ -231,18 +220,10 @@ export const useModels = () => {
    */
   const isOffered = useCallback((id: string): boolean => data?.some((model) => model.id === id) ?? true, [data]);
 
-  /** Pinned model ids in pin order, without ids the loaded catalog no longer offers. */
-  const pinnedIds = useMemo(
-    () => (isPinningEnabled ? parsePinned(storedPinned).filter((id) => isOffered(id)) : noPinned),
-    [isPinningEnabled, storedPinned, isOffered],
-  );
-
-  const isPinned = useCallback((model: Model): boolean => pinnedIds.includes(model.id), [pinnedIds]);
-
-  /* An explicit toggle wins; otherwise a pinned or recommended model is available, so a pin keeps a model in the picker. */
+  /* An explicit toggle wins; otherwise a recommended model is available. */
   const isAvailable = useCallback(
-    (model: Model): boolean => overrides[model.id] ?? (pinnedIds.includes(model.id) || (model.recommended ?? false)),
-    [overrides, pinnedIds],
+    (model: Model): boolean => overrides[model.id] ?? model.recommended ?? false,
+    [overrides],
   );
 
   /* Every explicit toggle is stored, even one that agrees with `recommended`, so a later catalog change cannot undo it (R2). */
@@ -260,27 +241,6 @@ export const useModels = () => {
   const resetAvailability = useCallback((): void => {
     resetOverrides();
   }, [resetOverrides]);
-
-  /**
-   * Pin a model at the end of the list, or unpin it. A pin keeps a model in the picker, so pinning one switched off
-   * switches it back on (Q11); an unpinned model follows its toggle or recommendation again.
-   */
-  const setPinned = useCallback(
-    (model: Model, isOn: boolean): void => {
-      setStoredPinned((previous: unknown) => {
-        const ids = parsePinned(previous).filter((id) => isOffered(id));
-        if (!isOn) {
-          return ids.filter((id) => id !== model.id);
-        }
-        /* An already-pinned model keeps its place. */
-        return ids.includes(model.id) ? ids : [...ids, model.id];
-      });
-      if (isOn && overrides[model.id] === false) {
-        setAvailable(model, true);
-      }
-    },
-    [setStoredPinned, isOffered, overrides, setAvailable],
-  );
 
   const availableModels = useMemo(() => (data ?? []).filter((model) => isAvailable(model)), [data, isAvailable]);
 
@@ -315,10 +275,6 @@ export const useModels = () => {
     isAvailable,
     setAvailable,
     resetAvailability,
-    isPinningEnabled,
-    pinnedIds,
-    isPinned,
-    setPinned,
     availableModels,
     recommendedModels,
   };

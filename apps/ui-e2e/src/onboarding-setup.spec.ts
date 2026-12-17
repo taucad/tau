@@ -154,7 +154,7 @@ const answerEveryStep = async (): Promise<void> => {
   await target.expectVisible(stepHeading('You’re set'), 30_000);
 };
 
-describe.runIf(runsInFlagStates(['all-off', 'viewer-controls']))('setup with onboarding off', () => {
+describe.runIf(runsInFlagStates(['all-off']))('setup with onboarding off', () => {
   flagTest('has no entry in Help and sends /welcome home', async () => {
     await openHome();
     await target.click(selectors.getByRole('button', { name: 'Help', exact: true }));
@@ -168,7 +168,7 @@ describe.runIf(runsInFlagStates(['all-off', 'viewer-controls']))('setup with onb
   });
 });
 
-describe.runIf(runsInFlagStates(['all-on', 'viewer-controls-onboarding']))('setup with onboarding on', () => {
+describe.runIf(runsInFlagStates(['all-on', 'onboarding-no-auto-open']))('setup with onboarding on', () => {
   flagTest('captures every setup event and person property with exactly its properties', async () => {
     await target.installPostHogFixture('phc_test_key');
     await openHome();
@@ -311,7 +311,7 @@ describe.runIf(runsInFlagStates(['all-on']))('setup auto-open with onboardingAut
   });
 });
 
-describe.runIf(runsInFlagStates(['viewer-controls-onboarding']))('setup with onboardingAutoOpen off', () => {
+describe.runIf(runsInFlagStates(['onboarding-no-auto-open']))('setup with onboardingAutoOpen off', () => {
   flagTest('does not open by itself; the invite on home opens it', async () => {
     await signInNewAccount('Onboarding Invite E2E');
     await openHome();

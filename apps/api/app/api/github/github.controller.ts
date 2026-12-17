@@ -14,13 +14,16 @@ import {
   Query,
   Req,
   Res,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { PublicAuth, UseAuth, User } from '@taucad/api-auth';
-import { GithubService } from '#api/github/github.service.js';
+import { GithubService, githubBranchNameOf, githubTreeHeadOf } from '#api/github/github.service.js';
 import type { Environment } from '@taucad/api-core';
+import { readGithubConnectionId } from '@taucad/types/github-connection-id';
+import type { GithubConnectionId } from '@taucad/types/github-connection-id';
 import type { UserId } from '@taucad/types/user-id';
 import type { AuthSessionId } from '@taucad/api-auth';
 
@@ -46,6 +49,17 @@ const connectionOf = (value: unknown): string => {
     throw new BadRequestException({ code: 'GITHUB_CONNECTION_REQUIRED' });
   }
   return value;
+};
+/*
+ * Every connection the API has stored is keyed by a UUID it minted, so a value that is not a connection id names no
+ * connection: it is answered as the lookup of an unknown connection always was, after the request's other checks.
+ */
+const ownedConnectionOf = (value: string): GithubConnectionId => {
+  const connectionId = readGithubConnectionId(value);
+  if (connectionId === undefined) {
+    throw new UnauthorizedException({ code: 'GITHUB_CONNECTION_NOT_FOUND' });
+  }
+  return connectionId;
 };
 
 @Controller({ path: 'github', version: '1' })
@@ -125,7 +139,7 @@ export class GithubController {
     if (!input.success) {
       throw new BadRequestException({ code: 'GITHUB_TOKEN_TARGET_REQUIRED' });
     }
-    return this.github.repositoryToken(userId, id, input.data);
+    return this.github.repositoryToken(userId, ownedConnectionOf(id), input.data);
   }
 
   @Get('connections/:id/repositories/:repositoryId/access')
@@ -135,7 +149,8 @@ export class GithubController {
     @Param('id') id: string,
     @Param('repositoryId') repositoryId: string,
   ): ReturnType<GithubService['repositoryAccess']> {
-    return this.github.repositoryAccess(userId, id, idOf(repositoryId));
+    const repository = idOf(repositoryId);
+    return this.github.repositoryAccess(userId, ownedConnectionOf(id), repository);
   }
 
   @Post('connections/:id/repositories/:repositoryId/write')
@@ -154,8 +169,9 @@ export class GithubController {
     if (!input.success) {
       throw new BadRequestException({ code: 'GITHUB_WRITE_SETTING_INVALID' });
     }
-    return this.github.setRepositoryWrite(userId, id, {
-      repositoryId: idOf(repositoryId),
+    const repository = idOf(repositoryId);
+    return this.github.setRepositoryWrite(userId, ownedConnectionOf(id), {
+      repositoryId: repository,
       enabled: input.data.enabled,
     });
   }
@@ -163,7 +179,12 @@ export class GithubController {
   @Delete('connections/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   public async remove(@User('id') userId: UserId, @Param('id') id: string): ReturnType<GithubService['remove']> {
-    return this.github.remove(userId, id);
+    const connectionId = readGithubConnectionId(id);
+    // Not a connection id: no stored connection is named by it, so there is nothing to remove, as before.
+    if (connectionId === undefined) {
+      return;
+    }
+    return this.github.remove(userId, connectionId);
   }
 
   @Delete('connection-attempts/:attemptId')
@@ -183,7 +204,9 @@ export class GithubController {
     @Query('connectionId') connectionId: unknown,
     @Query('page') page?: string,
   ): ReturnType<GithubService['installations']> {
-    return this.github.installations(userId, connectionOf(connectionId), pageOf(page));
+    const connection = connectionOf(connectionId);
+    const pageNumber = pageOf(page);
+    return this.github.installations(userId, ownedConnectionOf(connection), pageNumber);
   }
 
   @Get('repositories')
@@ -194,7 +217,10 @@ export class GithubController {
     @Query('installationId') installationId: string,
     @Query('page') page?: string,
   ): ReturnType<GithubService['repositories']> {
-    return this.github.repositories(userId, connectionOf(connectionId), idOf(installationId), pageOf(page));
+    const connection = connectionOf(connectionId);
+    const installation = idOf(installationId);
+    const pageNumber = pageOf(page);
+    return this.github.repositories(userId, ownedConnectionOf(connection), installation, pageNumber);
   }
 
   @Get('repositories/:id/branches')
@@ -205,7 +231,10 @@ export class GithubController {
     @Query('connectionId') connectionId: unknown,
     @Query('page') page?: string,
   ): ReturnType<GithubService['branches']> {
-    return this.github.branches(userId, connectionOf(connectionId), idOf(id), pageOf(page));
+    const connection = connectionOf(connectionId);
+    const repository = idOf(id);
+    const pageNumber = pageOf(page);
+    return this.github.branches(userId, ownedConnectionOf(connection), repository, pageNumber);
   }
 
   @Get('repositories/:id')
@@ -215,7 +244,9 @@ export class GithubController {
     @Param('id') id: string,
     @Query('connectionId') connectionId: unknown,
   ): ReturnType<GithubService['repository']> {
-    return this.github.repository(userId, connectionOf(connectionId), idOf(id));
+    const connection = connectionOf(connectionId);
+    const repository = idOf(id);
+    return this.github.repository(userId, ownedConnectionOf(connection), repository);
   }
 
   @Get('repositories/:id/branch')
@@ -226,7 +257,11 @@ export class GithubController {
     @Query('connectionId') connectionId: unknown,
     @Query('name') name: unknown,
   ): ReturnType<GithubService['branch']> {
-    return this.github.branch(userId, connectionOf(connectionId), idOf(id), name);
+    const connection = connectionOf(connectionId);
+    const repository = idOf(id);
+    // The name is refused (400) before an unknown connection (401), as when the service checked both in that order.
+    githubBranchNameOf(name);
+    return this.github.branch(userId, ownedConnectionOf(connection), repository, name);
   }
 
   @Get('repositories/:id/tree')
@@ -237,6 +272,10 @@ export class GithubController {
     @Query('connectionId') connectionId: unknown,
     @Query('head') head: string,
   ): ReturnType<GithubService['tree']> {
-    return this.github.tree(userId, connectionOf(connectionId), idOf(id), head);
+    const connection = connectionOf(connectionId);
+    const repository = idOf(id);
+    // The head is refused (400) before an unknown connection (401), as when the service checked both in that order.
+    githubTreeHeadOf(head);
+    return this.github.tree(userId, ownedConnectionOf(connection), repository, head);
   }
 }

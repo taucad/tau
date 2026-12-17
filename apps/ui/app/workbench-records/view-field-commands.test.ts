@@ -107,8 +107,7 @@ describe('view field commands', () => {
     expect(exceptions()).toEqual(['display.grid']);
   });
 
-  it('records the exception whatever the flag, because the command never reads it (V15)', async () => {
-    // `viewerControls` off: there is no control that sets a default, but one saved earlier is still on the device.
+  it('records the exception against a default saved earlier on the device (V15)', async () => {
     defaults = { 'display.grid': false };
     await commands.setViewField(view, 'display.grid', true);
     expect(exceptions()).toEqual(['display.grid']);

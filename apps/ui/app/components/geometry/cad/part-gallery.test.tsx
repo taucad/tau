@@ -14,7 +14,7 @@ import {
 import type { PartThumbnailState } from '@taucad/viewer/cad/part-thumbnail-state';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
-import { PartGalleryProvider, useOpenPartGallery } from '#components/geometry/cad/part-gallery.js';
+import { PartGalleryOutlet, PartGalleryProvider, useOpenPartGallery } from '#components/geometry/cad/part-gallery.js';
 import type { PartGalleryRequest } from '#components/geometry/cad/part-gallery.js';
 
 const service = vi.hoisted(() => {
@@ -213,6 +213,7 @@ beforeEach(() => {
   service.releaseOwner.mockClear();
   project.editorSend.mockClear();
   project.openPanel.mockClear();
+  project.addContextReferences.mockClear();
   // The jsdom environment does not lay out, so it has no scrollIntoView for the strip to call.
   Element.prototype.scrollIntoView = vi.fn();
   Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:part') });
@@ -258,33 +259,34 @@ describe('PartGallery', () => {
     });
   });
 
-  it('shows every previewable part in the strip and switches to the one chosen', async () => {
+  it('lists every previewable part in the part picker and switches to the one chosen', async () => {
     const graphicsRef = renderGallery();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Open gallery' }));
-    const strip = await screen.findByRole('list', { name: 'Parts in this model' });
-    const tiles = within(strip).getAllByRole('button');
-    expect(tiles.map((tile) => tile.getAttribute('aria-label'))).toEqual(['Housing', 'Sun', 'Planet', 'Cover']);
-    expect(within(strip).getByRole('button', { name: 'Housing' })).toHaveAttribute('aria-current', 'true');
+    await user.click(await screen.findByRole('button', { name: 'Housing, choose a part' }));
+    const picker = await screen.findByRole('menu');
+    const options = within(picker).getAllByRole('menuitemradio');
+    expect(options.map((option) => option.textContent)).toEqual(['Housing', 'Sun', 'Planet', 'Cover']);
+    expect(within(picker).getByRole('menuitemradio', { name: 'Housing' })).toHaveAttribute('aria-checked', 'true');
 
-    await user.click(within(strip).getByRole('button', { name: 'Planet' }));
+    await user.click(within(picker).getByRole('menuitemradio', { name: 'Planet' }));
     expect(shownPart()).toBe('Planet, Part 3 of 4');
-    expect(within(strip).getByRole('button', { name: 'Planet' })).toHaveAttribute('aria-current', 'true');
     expect(selections(graphicsRef)).toEqual(['housing', 'planet']);
   });
 
-  it('focuses the part in the viewer and makes way for it', async () => {
+  it('focuses the part in the viewer from More and makes way for it', async () => {
     const graphicsRef = renderGallery();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Open gallery' }));
-    await user.click(await screen.findByRole('button', { name: 'Focus on part' }));
+    await user.click(await screen.findByRole('button', { name: 'More actions for Housing' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Focus on part' }));
     expect(sent(graphicsRef, 'focusModelComponent')).toEqual(['housing']);
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
   });
 
-  it('keeps Isolate and Add to chat under More', async () => {
+  it("keeps every part verb under More, the chat's last", async () => {
     const graphicsRef = renderGallery();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Open gallery' }));
@@ -294,10 +296,72 @@ describe('PartGallery', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Isolate', 'Add to chat']);
+    ).toEqual(['Reveal in model tree', 'Focus on part', 'Isolate', 'Add to chat']);
 
     await user.click(within(menu).getByRole('menuitem', { name: 'Isolate' }));
     expect(sent(graphicsRef, 'isolateModelComponent')).toEqual(['housing']);
+  });
+
+  it('toggles the side panel from its button and the I key', async () => {
+    renderGallery();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Open gallery' }));
+    expect(await screen.findByRole('complementary', { name: 'Properties' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Hide Properties' }));
+    expect(screen.queryByRole('complementary', { name: 'Properties' })).toBeNull();
+    // With the panel closed, the sheet's close control moves to the main header's end.
+    expect(screen.getByRole('button', { name: 'Close preview' })).toBeVisible();
+
+    await user.keyboard('i');
+    expect(screen.getByRole('complementary', { name: 'Properties' })).toBeVisible();
+  });
+
+  it('closes from a click in the margin around the sheet', async () => {
+    renderGallery();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Open gallery' }));
+    await screen.findByRole('dialog');
+    const overlay = document.querySelector('[data-slot="dialog-overlay"]');
+    expect(overlay).not.toBeNull();
+    await user.click(overlay!);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it("opens on Properties, offers a layout's chat beside them, and takes the part there without closing", async () => {
+    const graphicsRef = createGraphicsRef();
+    render(
+      <KeyboardProvider>
+        <TooltipProvider>
+          <PartGalleryProvider>
+            <Opener request={{ graphicsRef, unitId, componentId: 'housing', source: 'explorer' }} />
+            <PartGalleryOutlet sidePanels={[{ id: 'chat', label: 'Chat', render: () => <p>The focused chat</p> }]} />
+          </PartGalleryProvider>
+        </TooltipProvider>
+      </KeyboardProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Open gallery' }));
+    expect(await screen.findByRole('complementary', { name: 'Properties' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Physical facts' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Properties' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Chat' }));
+    expect(screen.getByRole('complementary', { name: 'Chat' })).toHaveTextContent('The focused chat');
+
+    await user.click(screen.getByRole('button', { name: 'Chat' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Properties' }));
+    await user.click(screen.getByRole('button', { name: 'More actions for Housing' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Add to chat' }));
+    expect(await screen.findByRole('complementary', { name: 'Chat' })).toBeVisible();
+    await waitFor(() => {
+      expect(project.addContextReferences).toHaveBeenCalledWith([
+        expect.objectContaining({ chipType: 'geometry', id: expect.stringContaining('housing') as unknown }),
+      ]);
+    });
+    expect(screen.getByRole('dialog')).toBeVisible();
   });
 
   it('browses previewable parts in Explorer order with arrow keys and wraps at both ends', async () => {

@@ -3,9 +3,10 @@ title: 'UX Policy'
 description: 'Interaction design rules: inline editing, progressive disclosure, confirmation patterns, keyboard conventions and user-side copy for all Tau UI surfaces.'
 status: active
 created: '2026-04-08'
-updated: '2026-12-09'
+updated: '2026-12-17'
 related:
   - docs/policy/ui-policy.md
+  - docs/policy/preview-surface-policy.md
   - docs/policy/agent-prose-policy.md
   - docs/policy/accessibility-policy.md
   - docs/policy/react-policy.md
@@ -26,7 +27,7 @@ Tau is a spatial, dense application where users frequently switch between CAD vi
 
 ### 1. Inline Editing Over Dialogs
 
-Use inline editing for single-field mutations (rename, create, save-as). Never open a modal dialog for a task that edits one text value.
+Use inline editing for single-field mutations (rename, create, save-as). Never open a modal dialog for a task that edits one text value. A viewer that opens an item at full size to look at it is not an edit: it follows the [Preview Surface Policy](preview-surface-policy.md).
 
 **Why**: Dialogs force a context switch — the user loses sight of the element they are editing, must dismiss the dialog to return, and the animation/focus dance adds 300-500ms of dead time. Inline editing keeps the edit target visible and commits on blur/Enter.
 

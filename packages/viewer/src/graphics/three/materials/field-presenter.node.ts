@@ -32,6 +32,7 @@ import {
   OnBeforeMaterialUpdate,
   cameraProjectionMatrix,
   cameraViewMatrix,
+  float,
   mix,
   normalViewGeometry,
   positionViewDirection,
@@ -46,22 +47,35 @@ import {
   wgsl,
   wgslFn,
 } from 'three/tsl';
-import { decodeFieldTexels, fieldLimits } from '@taucad/field-core';
+import { decodeFieldTexels, fieldLimits, fieldMarchProfile } from '@taucad/field-core';
 import type { FieldProgram, FieldTexture, FieldUniformType, FieldUniformValue } from '@taucad/field-core';
 import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
 import { createFieldFrame, fieldConePrepass } from '#graphics/three/materials/field-frame.js';
 import type { FieldTraceFrame } from '#graphics/three/materials/field-frame.js';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
+import { setFieldGroundCaster } from '#graphics/three/ground/ground-caster.js';
+import type { FieldGroundCaster } from '#graphics/three/ground/ground-caster.js';
+import { createFieldGroundTrace } from '#graphics/three/materials/field-ground-trace.js';
 import { getModelPickId } from '#graphics/three/materials/model-pick.material.js';
 import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
 
+/**
+ * The presenter's march defaults, read from the shared `fieldMarchProfile` so the viewer and a headless capture march
+ * alike. @public
+ */
+export const fieldPresenterDefaults = {
+  maxSteps: fieldMarchProfile.maxSteps,
+  hitEpsilon: fieldMarchProfile.hitDistance,
+  normalEpsilon: fieldMarchProfile.march.normalOffset,
+} as const;
+
 /** Host march settings, fixed when the presenter is created. */
 export type FieldPresenterOptions = Readonly<{
-  /** Step cap, `fieldLimits.defaultSteps` by default and never above `fieldLimits.maximumSteps`. */
+  /** Step cap, `fieldMarchProfile.maxSteps` by default and never above `fieldLimits.maximumSteps`. */
   maxSteps?: number;
-  /** Hit distance in module millimetres. */
+  /** Hit distance in module millimetres, `fieldMarchProfile.hitDistance` by default. */
   hitEpsilon?: number;
-  /** Finite-difference offset of the tap normal, in module millimetres. */
+  /** Finite-difference offset of the tap normal, in module millimetres, `fieldMarchProfile.march.normalOffset` by default. */
   normalEpsilon?: number;
   /**
    * Whether the scene pass shows the section cap, shaded by `material(p)` (the default). The viewer passes `false`:
@@ -126,6 +140,13 @@ export type FieldPresenter = Readonly<{
    * bounds its distance, none otherwise. Diagnostics and tests.
    */
   countConePasses: () => number;
+  /**
+   * How the field casts the ground shadow (registered on {@link FieldPresenter.mesh} for the ground shadow to find):
+   * its solid traced top down and bottom up over its footprint, once per change of its shape, never per frame.
+   */
+  ground: FieldGroundCaster;
+  /** Ground trace passes drawn since the presenter was created. Diagnostics and tests. */
+  countGroundTraces: () => number;
   /** The compile identity this presenter was built for. */
   moduleHash: string;
   /** Write slot values by slot name (already scaled). Creates no shader, pipeline or material. */
@@ -431,10 +452,15 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   const boundsMin = uniform(new Vector3());
   const boundsMax = uniform(new Vector3());
   const march = uniform(
-    new Vector4(options.hitEpsilon ?? 0.002, program.distance.stepScale, options.normalEpsilon ?? 0.02, 0),
+    new Vector4(
+      options.hitEpsilon ?? fieldPresenterDefaults.hitEpsilon,
+      program.distance.stepScale,
+      options.normalEpsilon ?? fieldPresenterDefaults.normalEpsilon,
+      0,
+    ),
   );
   const flags = uniform(new Vector4(program.distance.quality === 'unknown' ? 1 : 0, 0, 0, 0));
-  const stepCap = Math.min(options.maxSteps ?? fieldLimits.defaultSteps, fieldLimits.maximumSteps);
+  const stepCap = Math.min(options.maxSteps ?? fieldPresenterDefaults.maxSteps, fieldLimits.maximumSteps);
   const maxSteps = new UniformNode(stepCap, 'uint');
   const section = uniform(new Vector2());
   const sectionArguments: Record<string, Node> = {};
@@ -696,6 +722,12 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   const changed = (): void => {
     revision += 1;
   };
+  /** Counts the writes among those that change the solid itself, which is all a ground caster reads. */
+  let shapeRevision = 0;
+  const reshaped = (): void => {
+    changed();
+    shapeRevision += 1;
+  };
   setModelOwnMaterials(mesh, {
     pick: (): Material => pickMaterial,
     basic: overlayVariant,
@@ -714,7 +746,7 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   };
 
   const writeValues = (values: Readonly<Record<string, FieldUniformValue>>): void => {
-    changed();
+    reshaped();
     for (const [name, value] of Object.entries(values)) {
       const slot = slots[name];
       if (!slot) {
@@ -736,7 +768,7 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     }
     writeValues(next.uniforms.values);
     writeBounds(next.bounds);
-    changed();
+    reshaped();
     march.value.y = next.distance.stepScale;
     flags.value.x = next.distance.quality === 'unknown' ? 1 : 0;
     // The cone's proof needs a distance bound: a field without one starts every ray at 0.
@@ -760,6 +792,43 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   };
   adopt(program);
 
+  // The ground trace: the same march, step cap and bounds clip as the picture, down and up vertical lines over the
+  // footprint, with no section (a mesh casts its whole shape through a cut too) and the full step cap whatever the
+  // frame governor allows. Its pipeline is built on the first ground trace and never again.
+  const groundSteps = new UniformNode(stepCap, 'uint');
+  const noSection = uniform(new Vector2());
+  const noHalfSpace = uniform(new Vector4());
+  const groundTrace = createFieldGroundTrace(
+    { moduleToWorld: () => moduleToWorld.value, boundsMin, boundsMax },
+    (ray) =>
+      trace({
+        ro: ray.ro,
+        rd: ray.rd,
+        tFar: ray.far,
+        tStart: float(0),
+        boundsMin,
+        boundsMax,
+        march,
+        flags,
+        maxSteps: groundSteps,
+        cone: ray.cone,
+        toWorld: moduleToWorld,
+        section: noSection,
+        ...Object.fromEntries(Object.keys(sectionArguments).map((name) => [name, noHalfSpace])),
+        ...(program.time ? { clock: time } : {}),
+        ...slotArguments,
+        ...textureArguments,
+      }) as unknown as Node<'vec4'>,
+  );
+  const ground: FieldGroundCaster = {
+    revision: () => shapeRevision,
+    trace: async (renderer, basis) =>
+      (renderer as Partial<{ backend: { isWebGPUBackend?: boolean } }> | undefined)?.backend?.isWebGPUBackend === true
+        ? groundTrace.trace(renderer as Parameters<typeof groundTrace.trace>[0], basis)
+        : undefined,
+  };
+  setFieldGroundCaster(mesh, ground);
+
   return {
     mesh,
     material,
@@ -780,7 +849,7 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
       const next = seconds ?? programTime?.default ?? 0;
       if (next !== time.value) {
         time.value = next;
-        changed();
+        reshaped();
       }
     },
     writeSection({ settings, first, second }) {
@@ -804,13 +873,17 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
       }
       moduleToWorld.value.copy(matrix);
       worldToModule.value.copy(matrix).invert();
-      changed();
+      reshaped();
     },
     countTraces: frame.traces,
     countConePasses: frame.conePasses,
+    ground,
+    countGroundTraces: groundTrace.traces,
     dispose() {
       setModelOwnMaterials(mesh, undefined);
+      setFieldGroundCaster(mesh, undefined);
       frame.dispose();
+      groundTrace.dispose();
       mesh.geometry.dispose();
       material.dispose();
       pickMaterial.dispose();

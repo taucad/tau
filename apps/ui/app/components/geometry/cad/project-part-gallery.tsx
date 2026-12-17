@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useSelector } from '@xstate/react';
 import type { PartThumbnailState } from '@taucad/viewer/cad/part-thumbnail-state';
 import { PartGallery } from '@taucad/workbench-panes/model/part-gallery';
-import type { PartGalleryPreviewRequest, PartGalleryPreviews } from '@taucad/workbench-panes/model/part-gallery';
+import type {
+  PartGalleryPreviewRequest,
+  PartGalleryPreviews,
+  PartGallerySidePanel,
+} from '@taucad/workbench-panes/model/part-gallery';
 import { useModelComponentProjectActions } from '#components/geometry/cad/model-component-actions.js';
 import { useOptionalPartThumbnailService } from '#providers/part-thumbnail-provider.js';
 import type { PartThumbnailRequest } from '#services/part-thumbnail.service.js';
@@ -19,13 +23,23 @@ const emptySnapshot: ReadonlyMap<string, PartThumbnailState> = new Map();
 /** The open gallery, with the project's part verbs. */
 export function ProjectPartGallery({
   request,
+  sidePanels,
   onClose,
 }: {
   readonly request: PartGalleryRequest;
+  readonly sidePanels?: readonly PartGallerySidePanel[];
   readonly onClose: () => void;
 }): React.JSX.Element | undefined {
   const actions = useModelComponentProjectActions();
-  return <PartGallery request={request} actions={actions} usePreviews={useGalleryPreviews} onClose={onClose} />;
+  return (
+    <PartGallery
+      request={request}
+      actions={actions}
+      usePreviews={useGalleryPreviews}
+      sidePanels={sidePanels}
+      onClose={onClose}
+    />
+  );
 }
 
 /**

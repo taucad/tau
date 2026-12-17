@@ -56,10 +56,17 @@ import { getModelOwnMaterials } from '#graphics/three/materials/model-own-materi
 export const modelEmphasisMaskPriority = 1.4;
 export const modelEmphasisOverlayPriority = 1.5;
 
-/** Translucent wash strength per state; the surface's own material is never touched. */
-export const modelEmphasisWashOpacity = { hover: 0.15, selected: 0.3 } as const;
-
 type ModelEmphasisState = 'hover' | 'selected';
+
+/**
+ * Translucent wash strength per state; the surface's own material is never touched. Hover draws no wash: the
+ * outline and the hover-tinted characteristic edges say what is under the pointer without recolouring the part,
+ * which a wash does heavily on dark or layered parts. Selection and focus keep theirs.
+ */
+export const modelEmphasisWashOpacity = { hover: 0, selected: 0.3 } as const;
+
+/** States that draw a surface wash; the others are outline and edges only. */
+const modelEmphasisWashStates: ReadonlySet<ModelEmphasisState> = new Set(['selected']);
 
 /** The two things the mask measures, each into its own channels, from one pass. */
 const modelEmphasisMaskLayers = ['coverage', 'visibility'] as const;
@@ -80,8 +87,9 @@ type Proxy = Readonly<{
   state: ModelEmphasisState;
   mask: Mesh;
   visibility: Mesh;
-  wash: Mesh;
-  depth: Mesh;
+  /** Absent for a state that draws no wash (hover). */
+  wash?: Mesh;
+  depth?: Mesh;
 }>;
 
 type CompositeMaterial =
@@ -399,10 +407,14 @@ export function syncModelEmphasisProxies(resources: ModelEmphasisResources, set:
   const add = (source: Mesh, state: ModelEmphasisState): void => {
     const mask = createProxy(source, resources.mask.coverage[state]);
     const visibility = createProxy(source, resources.mask.visibility[state]);
+    resources.maskScene.add(mask, visibility);
+    if (!modelEmphasisWashStates.has(state)) {
+      resources.proxies.push({ source, state, mask, visibility });
+      return;
+    }
     const wash = createProxy(source, resources.wash[state]);
     const depth = createProxy(source, resources.washDepth);
     depth.renderOrder = -1;
-    resources.maskScene.add(mask, visibility);
     washGroup.add(depth, wash);
     resources.proxies.push({ source, state, mask, visibility, wash, depth });
   };
@@ -428,6 +440,9 @@ export function syncModelEmphasisFrame(resources: ModelEmphasisResources): void 
   for (const { source, mask, visibility, wash, depth } of resources.proxies) {
     mask.matrixWorld.copy(source.matrixWorld);
     visibility.matrixWorld.copy(source.matrixWorld);
+    if (!wash || !depth) {
+      continue;
+    }
     wash.matrixWorld.copy(source.matrixWorld);
     depth.matrixWorld.copy(source.matrixWorld);
     depth.visible = Array.isArray(source.material)

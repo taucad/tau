@@ -53,7 +53,8 @@ type AppendEventInput = {
 };
 
 type ReadEventsInput = {
-  readonly streamId: DurableStreamId;
+  /** A stored id: a stream an earlier build wrote under a legacy id still replays. */
+  readonly streamId: StoredDurableStreamId;
   readonly ownerId: string;
   readonly afterSequence: number;
   readonly limit?: number;
@@ -457,7 +458,7 @@ export class DurableEventsService implements OnModuleInit, OnModuleDestroy {
       });
   }
 
-  private subscribe(streamId: DurableStreamId, onEvent: (event: DurableStreamEvent) => void): () => void {
+  private subscribe(streamId: StoredDurableStreamId, onEvent: (event: DurableStreamEvent) => void): () => void {
     let topic = this.#topics.get(streamId);
     if (!topic) {
       topic = new Topic<DurableStreamEvent>({ name: `durable-events[${streamId}]` });

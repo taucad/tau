@@ -1089,7 +1089,7 @@ const ViewerContent = memo(function ({
   // A phone draws no view cube: its stage is too small to spare the corner, and touch orbits directly.
   const isMobile = useIsMobile();
   const enableGizmo = isGizmoEnabled && !isMobile;
-  // The person's preset, toggles and gizmo style, with `viewerControls` on; none with it off.
+  // The person's preset, toggles and gizmo style.
   const { cameraInput, gizmoStyle } = useViewerCameraInput();
   const enableGrid = useOptionalGraphicsSelector(
     (state) => state.context.enableGrid,

@@ -7,6 +7,7 @@ import type {
 import type { ChatId as ProjectChatId } from '@taucad/project-core/chat-id';
 import type { ProjectId as CoreProjectId } from '@taucad/project-core/project-id';
 import type { RevisionId as ProjectRevisionId } from '@taucad/project-core/revision-id';
+import type { LeasedShellExecutionName as CoreLeasedShellExecutionName } from '@taucad/project-core/shell-execution-id';
 import type { RevisionBranchName as AuthorityBranchName } from '#revision-authority.js';
 
 /*
@@ -40,6 +41,12 @@ export type RunId = HistoryRunId;
  * build wrote (`@taucad/project-core/chat-history-id`). @public
  */
 export type LeasedRunName = HistoryLeasedRunName;
+
+/**
+ * A shell execution a turn lease holds: a shell execution id, or the legacy name a lease's earlier rule admitted
+ * (`@taucad/project-core/shell-execution-id`). @public
+ */
+export type LeasedShellExecutionName = CoreLeasedShellExecutionName;
 
 /** The project a revision root serves (`@taucad/project-core/project-id`). @public */
 export type ProjectId = CoreProjectId;

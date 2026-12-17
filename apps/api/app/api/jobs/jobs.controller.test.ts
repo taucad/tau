@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { HostsService } from '@taucad/api-hosts';
 import { jobAttemptIdSchema, jobIdSchema } from '@taucad/jobs';
-import { durableStreamIdPipe, jobArtifactIdPipe, jobIdPipe } from '#api/jobs/job-id-pipes.js';
+import { jobArtifactIdPipe, jobIdPipe, storedDurableStreamIdPipe } from '#api/jobs/job-id-pipes.js';
 import { JobsController } from '#api/jobs/jobs.controller.js';
 import type { JobsService } from '#api/jobs/jobs.service.js';
 import type { WorkerActionPublishDto } from '#api/jobs/jobs.dto.js';
@@ -332,12 +332,17 @@ describe('JobsController retired dispatch', () => {
 
 describe('JobsController path ids', () => {
   it('answers an id no job, artifact or stream could have as an unknown one', () => {
-    for (const pipe of [jobIdPipe, jobArtifactIdPipe, durableStreamIdPipe]) {
+    for (const pipe of [jobIdPipe, jobArtifactIdPipe, storedDurableStreamIdPipe]) {
       expect(() => pipe.transform('')).toThrow(NotFoundException);
     }
     expect(() => jobIdPipe.transform('job/../other')).toThrow(NotFoundException);
-    expect(() => durableStreamIdPipe.transform('revision/x')).toThrow(NotFoundException);
+    expect(() => storedDurableStreamIdPipe.transform('s'.repeat(8193))).toThrow(NotFoundException);
     expect(jobIdPipe.transform('job-1')).toBe('job-1');
+  });
+
+  it('passes a stream id an earlier build may have stored to the replay read', () => {
+    // No `DurableStreamId` (it holds a `/` and a space), but a stored stream may carry it and must still replay.
+    expect(storedDurableStreamIdPipe.transform('stream/legacy 1')).toBe('stream/legacy 1');
   });
 
   it('authenticates a runner before it reads an attempt route job id', async () => {

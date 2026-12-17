@@ -1,3 +1,4 @@
+import { fieldMarchProfile } from '@taucad/field-core';
 import type { FieldProgram, FieldUniformType } from '@taucad/field-core';
 import { maxSectionPieces } from '#graphics/section-cuts.js';
 
@@ -33,7 +34,7 @@ export type FieldTraceSource = Readonly<{
 export const fieldSettleSamples = 8;
 
 /** The over-relaxed step of a field that bounds its distance, in safe radii (Keinert et al. 2014). @public */
-export const fieldRelaxation = 1.4;
+export const fieldRelaxation = fieldMarchProfile.march.relaxation;
 
 /**
  * The uniform samples a ray that ran out of steps takes over the rest of its visible interval, looking for a sign
@@ -42,7 +43,7 @@ export const fieldRelaxation = 1.4;
 export const fieldSearchSamples = 24;
 
 /** The bisections that place a sign change found by the march or by the search of an unresolved ray. @public */
-export const fieldBisections = 12;
+export const fieldBisections = fieldMarchProfile.march.bisections;
 
 /** The most samples the cone prepass takes along one tile's centre ray. @public */
 export const fieldConeSamples = 48;

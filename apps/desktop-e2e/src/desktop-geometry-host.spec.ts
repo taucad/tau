@@ -28,6 +28,7 @@ import {
   sendPrompt,
   stopButtonOf,
   submitPrompt,
+  enableTestingTools,
 } from '#support/scenario.js';
 
 const solidSource = `import { drawCircle } from 'replicad';
@@ -272,6 +273,7 @@ test('[native-geospec] keeps services responsive and exits the actual geometry u
   const { page } = session;
   await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
   await authenticatePackagedDesktop(session, token);
+  await enableTestingTools(page);
   await selectKernel(page, 'Replicad');
   await connectPickedFolder(session);
   await selectChatModel(page, gatewayFixtureModelName);

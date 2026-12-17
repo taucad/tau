@@ -1,5 +1,78 @@
 # Changelog
 
+## 0.17.0 (2026-12-17)
+
+### Features
+
+- feat(field-core): Add fieldMarchProfile, the shared field ray-march parameters (#3820) (da0d772d0)
+- feat(tscircuit): physically based solder mask, tented vias and draped silkscreen on the 3D board (#3823) (9f36e67c5)
+- feat(ui): turn viewer controls on for everyone and remove the viewerControls flag (#3817) (b6e92051b)
+- feat(ids): Brand log, run, shell execution, request and GitHub ids (ID8, ID9) (#3813) (60668cb38)
+- feat(viewer): Cast the ground shadow from WGSL fields (#3811) (98b6baf55)
+- feat(ui): Pin the open disclosure lines over the chat's top edge (#3812) (ed8e2bd2e)
+- feat(ids): Brand user ids, storage owners and billing ids (ID7) (#3808) (2186fcf75)
+- feat(tscircuit): report silkscreen problems as positioned kernel warnings (#3799) (ac2bf4b37)
+- feat(ui): Turn comment pins on for everyone and remove the commentPins flag (#3802) (d6f2af1f7)
+- feat(desktop): Mesh WGSL fields on a window's GPU (openFieldSampler) (#3798) (a73fc5fe6)
+- feat(ui): Move Help into its own page of the phone account drawer (#3795) (3abe754d6)
+- feat(viewer): Time field frames, clear the exhausted governor, add a bench (#3794) (0a040c187)
+- feat(workbench-panes): Open the viewer's issues as a sheet on a phone and keep the list inside the bar (#3787) (abc01cf4e)
+- feat: Draw WGSL fields in thumbnails, agent screenshots and UI captures (WP-12) (#3783) (41dc1058c)
+- feat(image): Draw WGSL fields through NanoRaster's implicit-surface input (WP-12) (#3782) (f80f16daf)
+- feat(slicer): Slice, print and measure WGSL fields through their mesh (#3780) (b8e2c9497)
+- feat(wgsl): Mesh a field into a model view and GLB, glTF, STL and 3MF exports with colour (WP-11) (#3776) (72173e727)
+- feat(field-core): Sample a field for the mesher on WebGL2-only browsers (#3775) (89e28dfad)
+- feat(desktop): Validate WGSL with the window's Tint and offer the WGSL kernel on desktop (#3770) (c60046ead)
+- feat(viewer): Read a glTF surface's per-vertex roughness and metallic (#3766) (cb09cbe93)
+- feat(field-core): Add the field mesher's GPU half on WebGPU compute (WP-11) (#3765) (1e13c97de)
+- feat(assimp): keep per-vertex colour in 3MF and opaque PLY exports (#3767) (be997f0aa)
+- feat(viewer): Tint a cut field's cap with its module's material colour (#3764) (ccbcf06a2)
+- feat(geometry-core): write per-vertex colour and material into GLB and glTF (#3763) (a75b326a5)
+- feat(field-core): Add the field mesher's CPU half, manifold dual contouring (WP-11) (#3762) (71adde8ee)
+- feat: List the WGSL kernel and ship its agent skill (T-09) (#3752) (01bca1d46)
+- feat(tscircuit): mark IC and module bodies with their part number and pin-1 dot (#3722) (4ccb001fb)
+
+### Fixes
+
+- fix(viewer): Outline and edges only on hover, no surface wash (#3815) (0c695f905)
+- fix(viewer): let PCB view strokes scale with zoom (#3797) (c844898a3)
+- fix(viewer): Clip cone tiles to the target and refuse a non-acute cone (#3809) (4cb9099eb)
+- fix(desktop): Drag the window from the whole top row of every page (#3805) (024d805d1)
+- fix(ui): turn GeoSpec testing tools off by default (#3803) (73232949e)
+- fix(tscircuit): show the whole board in the PCB view (#3796) (38dace4c4)
+- fix(wgsl): Wire the WebGL2 mesh route only from naga's kernel (#3790) (442b22683)
+- fix(ui): Size phone model rows as sheet rows and keep Add models below (#3788) (5e6a07b16)
+- fix(ui): Refuse a field mesh fallback for a field from an older evaluation (#3789) (9cbfe69b1)
+- fix(ui): Slide the phone page and its drawers as one piece under a still sidebar (#3786) (e4577ad05)
+- fix(ui): Let a drawer reach full when a pushed view or nested drawer outgrows 50% (#3784) (ea6840c39)
+- fix(viewer): Keep a field's step cap fixed while the frame budget is missed (#3781) (f5c325d72)
+- fix(viewer): Keep an unresolved field ray's fallback out of removed section space (#3779) (03520eae6)
+- fix(viewer): Draw a field ray that runs out of steps as surface, never background (#3778) (ad633d6e8)
+- fix(wgsl): Bound PNG inflation and gate PRs on the field browser rows (#3777) (c3db5327e)
+- fix: Answer every WGSL validation request and keep application ports out of the compute slot (#3774) (bea5a1c69)
+- fix(billing): Derive the Billing page and plan access from one entitlement lifecycle (#3773) (c0ac9274b)
+- fix(tscircuit): draw silkscreen text from one stroke font at the Gerber exporter's size (#3768) (add3df49e)
+- fix(tscircuit): no marking over a model that prints its own text; skip undrawable characters (#3760) (4a4aed83c)
+- fix(tscircuit): conformal bevelled mask, mask tone, FR-4 edge and via tents on the 3D board (#3721) (5637d0d62)
+- fix(viewer): Draw a field's grazing surfaces when a ray runs short of steps (T-23) (#3750) (305c12bb7)
+- fix(taucad-ui): Fade a scroll edge only when there is something beyond it (#3754) (00c94fb3b)
+- fix(viewer): Give the softbox a dark sky and a floor bounce so metals read as metal and undersides are lit (#3724) (4106e41ed)
+
+### Performance
+
+- perf(viewer): Start bounded field rays past a proved-empty cone (FP-4) (#3804) (b8c93dd17)
+- perf(viewer): Pick and outline a field from its retained G-buffer (FP-2) (#3801) (579fcd1dc)
+- perf(viewer): Trace a field once per state into a retained G-buffer (FP-1) (#3793) (3d4b60a58)
+
+### Other changes
+
+- refactor: Name job, attempt, artifact, runner and durable stream ids by their kinds (ID6) (#3791) (2a7437d82)
+- refactor: Name workspaces, tabs, checkouts and editor panes by their id kinds (ID5) (#3769) (9a1d48204)
+- chore(picogk): Pin the PicoGK browser host to manifest 60c2d83f367a (#3771) (889ce7a78)
+- refactor: Give content, action and scene digests their kinds (ID4) (#3748) (c489b83bd)
+- test(host): Quarantine 1 flaky test (#3759) (7a22879b3)
+- test(host): Expire 1 quarantined test (#3758) (4578c537f)
+
 ## 0.16.0 (2026-12-15)
 
 ### Features

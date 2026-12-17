@@ -5,7 +5,7 @@ import {
   serializeProjectManifest,
 } from '@taucad/types';
 import type { ProjectManifest, ProjectManifestParseResult } from '@taucad/types';
-import { largeObjectThresholdBytes, startSummary, startTrigger } from '@taucad/revisions';
+import { githubRepositoryIdSchema, largeObjectThresholdBytes, startSummary, startTrigger } from '@taucad/revisions';
 import type { GithubRepositorySelection } from '#components/github/github-repository-picker.js';
 import { ENV } from '#environment.config.js';
 import { githubConnections } from '#lib/github-connections.js';
@@ -156,7 +156,7 @@ export async function prepareLinkedGithubImport({
       name: `github-${String(selection.repository.id)}`,
       url: selection.repository.cloneUrl,
       provider: 'github',
-      repositoryId: String(selection.repository.id),
+      repositoryId: githubRepositoryIdSchema.parse(String(selection.repository.id)),
       fetchOnly: selection.repository.access !== 'write',
     },
     ...(selection.branch.head === undefined

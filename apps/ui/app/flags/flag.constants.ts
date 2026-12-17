@@ -113,12 +113,6 @@ export const flagRegistry = {
     label: 'WebGPU inspector',
     description: 'Load the Three.js pipeline inspector for WebGPU diagnostics',
   },
-  modelPinning: {
-    showInExperimental: false,
-    schema: z.boolean().default(false),
-    label: 'Model pinning',
-    description: 'Pin models to the top of the model selector',
-  },
   pluginsStore: {
     showInExperimental: false,
     schema: z.boolean().default(false),
@@ -131,13 +125,6 @@ export const flagRegistry = {
     label: 'Zoo cloud dispatch',
     description:
       "Offer Zoo to automatic kernel routing. Off while Zoo's cloud dispatch is closed; the change that opens dispatch turns it on",
-  },
-  viewerControls: {
-    showInExperimental: false,
-    schema: z.boolean().default(false),
-    posthogKey: 'viewer-controls',
-    label: 'Viewer controls',
-    description: 'Control presets, gizmo styles and Settings → Viewer',
   },
   onboarding: {
     showInExperimental: false,

@@ -50,7 +50,6 @@
     "./components/chat-tool-text": "./src/components/chat-tool-text.tsx",
     "./components/chat-worked-fold": "./src/components/chat-worked-fold.tsx",
     "./components/context-chip": "./src/components/context-chip.tsx",
-    "./components/model-pin-button": "./src/components/model-pin-button.tsx",
     "./components/requirement-indicator": "./src/components/requirement-indicator.tsx",
     "./components/screenshot-actions.utils": "./src/components/screenshot-actions.utils.ts",
     "./components/tiptap/chat-editor": "./src/components/tiptap/chat-editor.tsx",

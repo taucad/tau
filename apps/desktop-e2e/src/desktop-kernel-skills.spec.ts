@@ -26,6 +26,7 @@ import {
   selectAgent,
   selectKernel,
   submitPrompt,
+  enableTestingTools,
 } from '#support/scenario.js';
 
 /**
@@ -288,6 +289,7 @@ test.skipIf(!enabled).each(selected)(
     try {
       await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
       await expectSignedIn(page);
+      await enableTestingTools(page);
       await selectKernel(page, control.kernel);
       await connectPickedFolder(session);
       const advertised = await chooseCodex(page);

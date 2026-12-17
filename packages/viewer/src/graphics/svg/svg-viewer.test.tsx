@@ -223,6 +223,22 @@ describe('SvgViewer', () => {
     expect(geometryPath?.hasAttribute('stroke-width')).toBe(false);
   });
 
+  it('should leave strokes scaling with zoom when the drawing declares physical stroke widths', async () => {
+    const board: typeof geometry = {
+      mimeType: 'image/svg+xml',
+      content: `<svg viewBox="0 0 20 10" data-real-to-screen-transform="matrix(10,0,0,-10,0,0)" data-stroke-scaling="physical"><path d="M0 5H20" fill="none" stroke="${testStrokeColor}" stroke-width="1"/><path d="M0 0H20" fill="none" stroke="${testStrokeColor}" vector-effect="none"/></svg>`,
+    };
+    render(<SvgViewer artifact={board} />);
+
+    await waitFor(() => {
+      expect(mocks.panzoom).toHaveBeenCalledOnce();
+    });
+
+    const [trace, text] = viewerRoot().querySelectorAll('[data-slot="geometry"] path');
+    expect(trace?.hasAttribute('vector-effect')).toBe(false);
+    expect(text?.getAttribute('vector-effect')).toBe('none');
+  });
+
   it('should zoom about the pointer with the mouse wheel', async () => {
     render(<SvgViewer artifact={geometry} />);
     await waitFor(() => {

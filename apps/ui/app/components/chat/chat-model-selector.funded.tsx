@@ -51,7 +51,7 @@ export const ChatModelSelector = memo(function ({
   const {
     model: { model: selectedModel, setActiveModel },
   } = useChatComposer();
-  const { data: allModels = [], availableModels, pinnedIds } = useModels();
+  const { data: allModels = [], availableModels } = useModels();
 
   const visibleModels = useMemo(() => {
     const currentInCatalog = allModels.find((entry) => entry.id === selectedModel.id);
@@ -67,8 +67,8 @@ export const ChatModelSelector = memo(function ({
     [visibleModels, selectedModel.id],
   );
 
-  // Grouped as the agent sheet's model list: pinned, by maker, this computer.
-  const groupedModels = useMemo(() => cloudGroupModels<Model>(visibleModels, pinnedIds), [visibleModels, pinnedIds]);
+  // Grouped as the agent sheet's model list: by maker, then this computer.
+  const groupedModels = useMemo(() => cloudGroupModels<Model>(visibleModels), [visibleModels]);
 
   const handleSelectModel = useCallback(
     (item: string) => {

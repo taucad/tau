@@ -1,6 +1,6 @@
 import type { RevisionId } from '#algorithms/index.js';
 import type { ChatName } from '#chat-name.js';
-import type { ChatId, CheckoutId, LeasedRunName, TurnId } from '#revision-ids.types.js';
+import type { ChatId, CheckoutId, LeasedRunName, LeasedShellExecutionName, TurnId } from '#revision-ids.types.js';
 /**
  * The attempt a turn event addresses, and the record its lease leaves on disk.
  *
@@ -76,6 +76,6 @@ export type TurnLease = Readonly<{
    * this root's liveness mark is free. Absent on a record written before W8, which any root may adopt (TS-Q5).
    */
   holder?: string;
-  /** Opaque native executions whose confirmed cleanup must precede retirement. Absent on legacy records. */
-  executionIds?: readonly string[];
+  /** Shell executions whose confirmed cleanup must precede retirement. Absent on legacy records. */
+  executionIds?: readonly LeasedShellExecutionName[];
 }>;

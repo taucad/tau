@@ -52,6 +52,16 @@ const circuitJson: Array<{ type: string } & Record<string, unknown>> = [
   },
 ];
 
+/** A through via at (x, y) with the 0.3 mm drill and 0.6 mm pad tscircuit routes with. */
+const viaAt = (x: number, y: number) => ({
+  type: 'pcb_via',
+  x,
+  y,
+  hole_diameter: 0.3,
+  outer_diameter: 0.6,
+  layers: ['top', 'bottom'],
+});
+
 type Bounds = { min: number[]; max: number[] };
 
 /** Each layer is one primitive of the board mesh; its position accessor is named after the layer. */
@@ -154,6 +164,29 @@ const surfaceHeightAt = (document: Document, name: string, { x, y }: { x: number
   return Number.isFinite(height) ? height : 0;
 };
 
+/**
+ * The mask's height over a board point: the highest of the mask over laminate, over copper and over tented drills.
+ * @param document - The built board.
+ * @param point - The board point.
+ * @returns The scene height (Y) of the mask's outer face there.
+ */
+const maskHeightAt = (document: Document, point: { x: number; y: number }): number =>
+  Math.max(
+    ...['top-mask', 'top-mask-copper', 'top-mask-tent']
+      .filter((name) => layerPositions(document, name))
+      .map((name) => surfaceHeightAt(document, name, point)),
+  );
+
+/** A layer's vertices in the board frame (x = -scene x, y = scene z) with their scene height. */
+const verticesOf = (document: Document, name: string): Array<{ x: number; y: number; h: number }> => {
+  const positions = layerPositions(document, name)?.getArray() ?? [];
+  return Array.from({ length: positions.length / 3 }, (_, vertex) => ({
+    x: -positions[vertex * 3]!,
+    y: positions[vertex * 3 + 2]!,
+    h: positions[vertex * 3 + 1]!,
+  }));
+};
+
 const materialNamed = (document: Document, name: string) =>
   document
     .getRoot()
@@ -168,6 +201,10 @@ const srgbOf = (document: Document, name: string): [number, number, number] => {
 };
 
 const luminance = ([r, g, b]: [number, number, number]): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+/** Relative luminance of an sRGB colour, from its linear channels. */
+const linearLuminance = (rgb: [number, number, number]): number =>
+  luminance(rgb.map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)) as typeof rgb);
 
 /** HSV hue in degrees. */
 const hueOf = ([r, g, b]: [number, number, number]): number => {
@@ -269,7 +306,7 @@ describe('buildPresentationBoard', () => {
 
     it('should print silkscreen over laminate one ink thickness above the mask on the laminate', async () => {
       const document = new Document();
-      await buildPresentationBoard(document, labels);
+      await buildPresentationBoard(document, labels.slice(0, 3));
 
       const maskTop = boundsOf(document, 'top-mask')!.max[1]!;
       const silk = boundsOf(document, 'top-silkscreen')!;
@@ -282,10 +319,10 @@ describe('buildPresentationBoard', () => {
 
     it('should print silkscreen over copper one ink thickness above the mask on the copper', async () => {
       const document = new Document();
-      await buildPresentationBoard(document, labels);
+      await buildPresentationBoard(document, [labels[0]!, labels[1]!, labels[3]!]);
 
       const maskTop = boundsOf(document, 'top-mask-copper')!.max[1]!;
-      const silk = boundsOf(document, 'top-silkscreen-copper')!;
+      const silk = boundsOf(document, 'top-silkscreen')!;
       expect(silk.min[1]).toBeCloseTo(maskTop, 6);
       expect(silk.max[1]).toBeCloseTo(maskTop + silkscreenThickness, 6);
       expect(silk.max[0]).toBeLessThan(0);
@@ -301,7 +338,7 @@ describe('buildPresentationBoard', () => {
       expect(silk.min[1]).toBeCloseTo(maskBottom - silkscreenThickness, 6);
     });
 
-    it('should split a line that crosses a copper edge at that edge', async () => {
+    it('should drape a line that crosses a copper edge over the mask relief, in one piece', async () => {
       const document = new Document();
       await buildPresentationBoard(document, [
         labels[0]!,
@@ -317,12 +354,20 @@ describe('buildPresentationBoard', () => {
         },
       ]);
 
-      const onLaminate = boundsOf(document, 'top-silkscreen')!;
-      const onCopper = boundsOf(document, 'top-silkscreen-copper')!;
-      const maskStep = boundsOf(document, 'top-mask-copper')!.max[1]! - boundsOf(document, 'top-mask')!.max[1]!;
-      expect(onLaminate.min[0]).toBeCloseTo(0, 6);
-      expect(onCopper.max[0]).toBeCloseTo(0, 6);
-      expect(onCopper.max[1]! - onLaminate.max[1]!).toBeCloseTo(maskStep, 6);
+      expect(layerNames(document)).not.toContain('top-silkscreen-copper');
+      const laminateTop = boundsOf(document, 'top-mask')!.max[1]!;
+      const ridgeTop = boundsOf(document, 'top-mask-copper')!.max[1]!;
+      const vertices = verticesOf(document, 'top-silkscreen');
+      // Every vertex is on the mask under it (a wall's foot) or one ink thickness above it (the ink's face).
+      const above = vertices.map((vertex) => vertex.h - maskHeightAt(document, vertex));
+      expect(above.every((gap) => Math.abs(gap) < 1e-6 || Math.abs(gap - silkscreenThickness) < 1e-6)).toBe(true);
+      // The ink climbs the bevel: some of its face lies between the laminate mask and the ridge top.
+      const face = vertices.filter((_, index) => Math.abs(above[index]! - silkscreenThickness) < 1e-6);
+      expect(
+        face.some(({ h }) => h > laminateTop + silkscreenThickness + 1e-4 && h < ridgeTop + silkscreenThickness - 1e-4),
+      ).toBe(true);
+      expect(Math.min(...face.map(({ h }) => h))).toBeCloseTo(laminateTop + silkscreenThickness, 6);
+      expect(Math.max(...face.map(({ h }) => h))).toBeCloseTo(ridgeTop + silkscreenThickness, 6);
     });
   });
 
@@ -370,26 +415,36 @@ describe('buildPresentationBoard', () => {
     expect(Math.abs(finish[0] - finish[2])).toBeLessThan(0.1);
   });
 
-  it('should author every solder mask as a matte base under a soft lacquer coat', async () => {
+  it('should author every solder mask as a diffuse body under a satin coat at the resin interface', async () => {
     const document = new Document();
-    await buildPresentationBoard(document, circuitJson);
+    await buildPresentationBoard(document, [...circuitJson, { ...viaAt(0, 3) }]);
     const materials = document.getRoot().listMaterials();
 
-    for (const name of ['pcb-mask-top', 'pcb-mask-bottom', 'pcb-mask-copper-top', 'pcb-mask-copper-bottom']) {
+    for (const name of [
+      'pcb-mask-top',
+      'pcb-mask-bottom',
+      'pcb-mask-copper-top',
+      'pcb-mask-copper-bottom',
+      'pcb-mask-hole-top',
+      'pcb-mask-hole-bottom',
+    ]) {
       const material = materials.find((candidate) => candidate.getName() === name)!;
-      expect(material.getRoughnessFactor(), name).toBe(0.6);
+      expect(material, name).toBeDefined();
+      expect(material.getMetallicFactor(), name).toBe(0);
       const clearcoat = material.getExtension<
         ExtensionProperty & {
           getClearcoatFactor: () => number;
           getClearcoatRoughnessFactor: () => number;
         }
       >('KHR_materials_clearcoat');
-      expect(clearcoat?.getClearcoatFactor(), name).toBe(0.15);
-      expect(clearcoat?.getClearcoatRoughnessFactor(), name).toBe(0.25);
+      // One air-to-resin interface at full strength, with a satin mask's soft highlight.
+      expect(clearcoat?.getClearcoatFactor(), name).toBe(1);
+      expect(clearcoat?.getClearcoatRoughnessFactor(), name).toBe(0.45);
+      // The body under it has no second interface to reflect from.
       const specular = material.getExtension<ExtensionProperty & { getSpecularFactor: () => number }>(
         'KHR_materials_specular',
       );
-      expect(specular?.getSpecularFactor(), name).toBe(0.5);
+      expect(specular?.getSpecularFactor(), name).toBe(0);
     }
   });
 
@@ -413,9 +468,11 @@ describe('buildPresentationBoard', () => {
       const overLaminate = boundsOf(document, 'top-mask')!;
       // The trace's walls are mask from the core face up, so no copper wall shows beside the thinner mask.
       expect(overCopper.min[1]).toBeCloseTo(coreTop, 6);
-      expect(overCopper.max[1]).toBeCloseTo(coreTop + 0.035 + 0.022, 6);
-      // The ridge over a trace is still the copper's 35 µm.
-      expect(overCopper.max[1]! - overLaminate.max[1]!).toBeCloseTo(0.035, 6);
+      // Over copper the mask is thinner than over laminate (10 µm against 22 µm), as the liquid drains off a trace.
+      expect(overCopper.max[1]).toBeCloseTo(coreTop + 0.035 + 0.01, 6);
+      expect(overLaminate.max[1]).toBeCloseTo(coreTop + 0.022, 6);
+      // So the ridge over a trace stands less than the copper's 35 µm above the laminate mask.
+      expect(overCopper.max[1]! - overLaminate.max[1]!).toBeCloseTo(0.023, 6);
       // The trace between the pad and the hole is under the raised mask.
       expect(covers(document, 'top-mask-copper', { x: -1, y: 0 })).toBe(true);
       expect(covers(document, 'top-mask', { x: -1, y: 0 })).toBe(false);
@@ -436,8 +493,117 @@ describe('buildPresentationBoard', () => {
 
       const coreBottom = boundsOf(document, 'core')!.min[1]!;
       const overCopper = boundsOf(document, 'bottom-mask-copper')!;
-      expect(overCopper.max[1]).toBeCloseTo(coreBottom, 6);
-      expect(overCopper.min[1]).toBeCloseTo(coreBottom - 0.057, 6);
+      // A trace with no mask opening rises from the laminate mask's surface: no wall drops to the core face.
+      expect(overCopper.max[1]).toBeCloseTo(coreBottom - 0.022, 6);
+      expect(overCopper.min[1]).toBeCloseTo(coreBottom - 0.045, 6);
+    });
+  });
+
+  describe('mask seam at a copper outline', () => {
+    const bottomTrace = [
+      circuitJson[0]!,
+      {
+        type: 'pcb_trace',
+        route: [
+          { route_type: 'wire', x: -5, y: 0, width: 0.3, layer: 'bottom' },
+          { route_type: 'wire', x: 3, y: 2, width: 0.3, layer: 'bottom' },
+        ],
+      },
+    ];
+    /** Vertical triangles of a layer: walls. */
+    const wallsOf = (document: Document, name: string): number => {
+      const corners = trianglesOf(document, name);
+      let walls = 0;
+      for (let index = 0; index + 8 < corners.length; index += 9) {
+        const [ax, ay, az, bx, by, bz, cx, cy, cz] = corners.subarray(index, index + 9) as unknown as number[];
+        const [ux, uy, uz, vx, vy, vz] = [bx! - ax!, by! - ay!, bz! - az!, cx! - ax!, cy! - ay!, cz! - az!];
+        const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+        if (Math.abs(ny) < 0.2 * Math.hypot(nx, ny, nz)) {
+          walls++;
+        }
+      }
+      return walls;
+    };
+
+    it('should join the mask over copper to the mask over laminate with no hidden wall between them', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, bottomTrace);
+
+      // A hidden wall at the seam stands right behind the visible mask, where the viewer's slope-scaled depth bias
+      // lets it show through as a jagged line along the trace.
+      expect(wallsOf(document, 'bottom-mask-copper')).toBe(0);
+      // The laminate mask keeps its wall at the board's outline only: four sides, two triangles each.
+      expect(wallsOf(document, 'bottom-mask')).toBe(8);
+    });
+
+    it('should share every outline position of the mask over copper with the mask over laminate, so no crack opens', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, bottomTrace);
+
+      const key = ({ x, y, h }: { x: number; y: number; h: number }): string => `${x},${y},${h}`;
+      const laminate = new Set(verticesOf(document, 'bottom-mask').map((vertex) => key(vertex)));
+      const foot = boundsOf(document, 'bottom-mask')!.min[1]!;
+      const outline = verticesOf(document, 'bottom-mask-copper').filter(({ h }) => Math.abs(h - foot) < 1e-6);
+      expect(outline.length).toBeGreaterThan(16);
+      expect(outline.every((vertex) => laminate.has(key(vertex)))).toBe(true);
+    });
+
+    it('should draw the mask underside inside the mask, under the trace too, in the laminate mask material', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, bottomTrace);
+
+      const coreBottom = boundsOf(document, 'core')!.min[1]!;
+      const underside = boundsOf(document, 'bottom-mask-underside')!;
+      // Behind a bevel face the viewer's depth bias pushes back, the mask shows rather than the bare laminate.
+      expect(underside.min[1]).toBeCloseTo(coreBottom - 0.011, 6);
+      expect(underside.max[1]).toBeCloseTo(coreBottom - 0.011, 6);
+      expect(covers(document, 'bottom-mask-underside', { x: -1, y: 0.5 })).toBe(true);
+      const primitive = document
+        .getRoot()
+        .listMeshes()
+        .flatMap((mesh) => mesh.listPrimitives())
+        .find((candidate) => candidate.getAttribute('POSITION')?.getName() === 'bottom-mask-underside-position');
+      expect(primitive?.getMaterial()?.getName()).toBe('pcb-mask-bottom');
+    });
+  });
+
+  describe('outer copper layers only', () => {
+    it('should draw no ridge for a trace on an inner layer', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [
+        circuitJson[0]!,
+        {
+          type: 'pcb_trace',
+          route: [
+            { route_type: 'wire', x: -5, y: 0, width: 0.3, layer: 'inner1' },
+            { route_type: 'wire', x: 3, y: 0, width: 0.3, layer: 'inner1' },
+          ],
+        },
+      ]);
+
+      expect(layerNames(document)).not.toContain('top-mask-copper');
+      expect(layerNames(document)).not.toContain('bottom-mask-copper');
+    });
+
+    it('should draw a route that dives through a via on its outer segment only', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [
+        circuitJson[0]!,
+        {
+          type: 'pcb_trace',
+          route: [
+            { route_type: 'wire', x: -5, y: 0, width: 0.3, layer: 'top' },
+            { route_type: 'wire', x: 0, y: 0, width: 0.3, layer: 'top' },
+            { route_type: 'via', x: 0, y: 0, from_layer: 'top', to_layer: 'inner2' },
+            { route_type: 'wire', x: 0, y: 0, width: 0.3, layer: 'inner2' },
+            { route_type: 'wire', x: 5, y: 0, width: 0.3, layer: 'inner2' },
+          ],
+        },
+      ]);
+
+      expect(covers(document, 'top-mask-copper', { x: -2.5, y: 0 })).toBe(true);
+      expect(covers(document, 'top-mask-copper', { x: 2.5, y: 0 })).toBe(false);
+      expect(covers(document, 'top-mask', { x: 2.5, y: 0 })).toBe(true);
     });
   });
 
@@ -451,35 +617,72 @@ describe('buildPresentationBoard', () => {
       return document;
     };
 
-    it.each(['black', 'white'])('should keep the opaque %s mask its base colour over copper', async (color) => {
-      const document = await withMask(color);
+    it('should keep the opaque black mask its colour over laminate where it covers copper', async () => {
+      const document = await withMask('black');
+      const overLaminate = srgbOf(document, 'pcb-mask-top');
+      const overCopper = srgbOf(document, 'pcb-mask-copper-top');
 
-      expect(srgbOf(document, 'pcb-mask-copper-top')).toEqual(srgbOf(document, 'pcb-mask-top'));
-      expect(srgbOf(document, 'pcb-mask-copper-bottom')).toEqual(srgbOf(document, 'pcb-mask-bottom'));
+      // Carbon black absorbs what copper would return: a trace shows only by its relief.
+      for (const channel of [0, 1, 2]) {
+        expect(Math.abs(overCopper[channel]! - overLaminate[channel]!)).toBeLessThan(0.01);
+      }
     });
 
-    it.each(['green', 'red', 'blue', 'purple', '#336699'])(
-      'should show the translucent %s mask lighter and warmer over copper',
+    it('should hide copper under the titanium white mask without a pink tint', async () => {
+      const document = await withMask('white');
+      const overLaminate = srgbOf(document, 'pcb-mask-top');
+      const overCopper = srgbOf(document, 'pcb-mask-copper-top');
+
+      // A rutile-loaded white scatters light back before it reaches the copper: a trace shows only by its relief.
+      const contrast = linearLuminance(overCopper) / linearLuminance(overLaminate);
+      expect(contrast).toBeGreaterThan(0.95);
+      expect(contrast).toBeLessThanOrEqual(1);
+      expect(Math.max(...overCopper) - Math.min(...overCopper)).toBeLessThan(0.04);
+    });
+
+    it('should show copper under the translucent yellow mask, lighter and toward orange', async () => {
+      const document = await withMask('yellow');
+      const overLaminate = srgbOf(document, 'pcb-mask-top');
+      const overCopper = srgbOf(document, 'pcb-mask-copper-top');
+
+      expect(linearLuminance(overCopper) / linearLuminance(overLaminate)).toBeGreaterThan(1.3);
+      expect(hueOf(overCopper)).toBeLessThan(hueOf(overLaminate) - 10);
+    });
+
+    it.each(['green', 'red', 'blue', 'purple', 'yellow', '#2a4a6a'])(
+      'should show the dyed %s mask lighter over copper and darker over a tented drill',
       async (color) => {
         const document = await withMask(color);
         const overLaminate = srgbOf(document, 'pcb-mask-top');
-        const overCopper = srgbOf(document, 'pcb-mask-copper-top');
 
-        expect(luminance(overCopper)).toBeGreaterThan(luminance(overLaminate));
-        // Warmer: copper light raises red against blue.
-        expect(overCopper[0] - overCopper[2]).toBeGreaterThan(overLaminate[0] - overLaminate[2]);
+        expect(linearLuminance(srgbOf(document, 'pcb-mask-copper-top'))).toBeGreaterThan(
+          1.5 * linearLuminance(overLaminate),
+        );
+        expect(linearLuminance(srgbOf(document, 'pcb-mask-copper-bottom'))).toBeGreaterThan(
+          1.5 * linearLuminance(srgbOf(document, 'pcb-mask-bottom')),
+        );
+        expect(linearLuminance(srgbOf(document, 'pcb-mask-hole-top'))).toBeLessThan(linearLuminance(overLaminate));
       },
     );
 
-    it('should tone green over copper by a visible but partial step', async () => {
+    it('should show green over copper at the contrast and toward the yellow of photographed boards', async () => {
       const document = await withMask('green');
       const overLaminate = srgbOf(document, 'pcb-mask-top');
       const overCopper = srgbOf(document, 'pcb-mask-copper-top');
 
-      expect(luminance(overCopper) - luminance(overLaminate)).toBeGreaterThan(0.02);
-      // Still green: the mask's own colour dominates.
-      expect(hueOf(overCopper)).toBeGreaterThan(90);
+      // Photographs of green boards: a trace is 2.1 to 2.7 times the mask's luminance, its hue 5° to 25° yellower.
+      const contrast = linearLuminance(overCopper) / linearLuminance(overLaminate);
+      expect(contrast).toBeGreaterThan(1.9);
+      expect(contrast).toBeLessThan(2.7);
+      const shift = hueOf(overLaminate) - hueOf(overCopper);
+      expect(shift).toBeGreaterThan(5);
+      expect(shift).toBeLessThan(30);
+      // Warmer: copper light raises red against blue, and the mask's own green still dominates.
+      expect(overCopper[0] - overCopper[2]).toBeGreaterThan(overLaminate[0] - overLaminate[2]);
+      expect(hueOf(overCopper)).toBeGreaterThan(75);
       expect(hueOf(overCopper)).toBeLessThan(180);
+      // The preset is the mask over laminate, (34, 82, 31).
+      expect(overLaminate.map((value) => Math.round(value * 255))).toEqual([34, 82, 31]);
     });
   });
 
@@ -540,11 +743,12 @@ describe('buildPresentationBoard', () => {
       expect(edge).toBeCloseTo(0.15, 3);
       expect(edge - lastTop).toBeGreaterThan(0.035);
       expect(edge - lastTop).toBeLessThan(0.045);
-      // The ridge stands the copper's 35 µm over the laminate mask at the outline, and nothing stands above it.
+      // The ridge stands at the copper plus its thinner mask, over the laminate mask at the outline, and nothing
+      // stands above it.
       const foot = profile.at(-1)!.h;
-      expect(ridgeTop).toBeCloseTo(0.057, 6);
+      expect(ridgeTop).toBeCloseTo(0.045, 6);
       expect(foot).toBeCloseTo(0.022, 3);
-      expect(Math.max(...ridgeVertices(document).map(({ h }) => h))).toBeLessThanOrEqual(0.057 + 1e-6);
+      expect(Math.max(...ridgeVertices(document).map(({ h }) => h))).toBeLessThanOrEqual(0.045 + 1e-6);
       // Rounded: steep at the foot, levelling off at the top.
       const at = (y: number): number => profile.find((sample) => sample.y >= y)!.h;
       expect(at(edge - 0.01) - foot).toBeGreaterThan(at(lastTop) - at(lastTop + 0.01));
@@ -554,11 +758,11 @@ describe('buildPresentationBoard', () => {
       const document = new Document();
       await buildPresentationBoard(document, [circuitJson[0]!, zigzag(0.08)]);
 
-      const top = ridgeVertices(document).filter(({ h }) => Math.abs(h - 0.057) < 1e-6);
+      const top = ridgeVertices(document).filter(({ h }) => Math.abs(h - 0.045) < 1e-6);
       expect(top.length).toBeGreaterThan(0);
     });
 
-    it('should close the bevel down to the core face at its outline, against the laminate mask', async () => {
+    it('should close the bevel down to the core face at the pad opening and meet the laminate mask elsewhere', async () => {
       const document = new Document();
       await buildPresentationBoard(document, circuitJson);
 
@@ -616,7 +820,7 @@ describe('buildPresentationBoard', () => {
     const ring = { x: 0.25, y: 0 };
     const centre = { x: 0, y: 0 };
 
-    it('should tent a via by default: the mask caps its pad and drill on both sides', async () => {
+    it('should tent a via by default: the mask covers its pad and sinks into its open drill on both sides', async () => {
       const document = new Document();
       await buildPresentationBoard(document, [circuitJson[0]!, via]);
 
@@ -624,12 +828,25 @@ describe('buildPresentationBoard', () => {
       expect(layerNames(document)).not.toContain('bottom-finish');
       for (const side of ['top', 'bottom']) {
         expect(covers(document, `${side}-mask-copper`, ring), side).toBe(true);
-        expect(covers(document, `${side}-mask-copper`, centre), side).toBe(true);
+        expect(covers(document, `${side}-mask-tent`, centre), side).toBe(true);
+        expect(covers(document, `${side}-mask-copper`, centre), side).toBe(false);
         expect(covers(document, `${side}-mask`, ring), side).toBe(false);
+        // The mask's underside stops at the drill, where the dimple sinks below the core face.
+        expect(covers(document, `${side}-mask-underside`, ring), side).toBe(true);
+        expect(covers(document, `${side}-mask-underside`, centre), side).toBe(false);
       }
-      // The barrel stays inside the board and its tent.
-      const tentTop = boundsOf(document, 'top-mask-copper')!.max[1]!;
-      expect(boundsOf(document, 'barrels')!.max[1]).toBeLessThan(tentTop);
+      // A dimple: the mask over the drill's middle lies 50 µm below the mask over the ring, as unplugged mask cures.
+      const ringTop = surfaceHeightAt(document, 'top-mask-copper', ring);
+      const tent = boundsOf(document, 'top-mask-tent')!;
+      expect(tent.max[1]).toBeCloseTo(ringTop, 6);
+      expect(surfaceHeightAt(document, 'top-mask-tent', centre)).toBeCloseTo(ringTop - 0.05, 6);
+      // The barrel's plating stays under the mask that covers its ring.
+      expect(boundsOf(document, 'barrels')!.max[1]).toBeLessThan(ringTop);
+      // Nothing is behind the mask over the hole, so it is the darkest mask on the board.
+      expect(materialNamed(document, 'pcb-mask-hole-top')).toBeDefined();
+      expect(linearLuminance(srgbOf(document, 'pcb-mask-hole-top'))).toBeLessThan(
+        linearLuminance(srgbOf(document, 'pcb-mask-top')),
+      );
     });
 
     it('should expose a via that asks for it, on that side only', async () => {
@@ -638,9 +855,17 @@ describe('buildPresentationBoard', () => {
 
       expect(covers(document, 'top-finish', ring)).toBe(true);
       expect(covers(document, 'top-mask-copper', ring)).toBe(false);
-      expect(covers(document, 'top-mask-copper', centre)).toBe(false);
-      expect(covers(document, 'bottom-mask-copper', centre)).toBe(true);
+      expect(layerNames(document)).not.toContain('top-mask-tent');
+      expect(covers(document, 'bottom-mask-tent', centre)).toBe(true);
       expect(layerNames(document)).not.toContain('bottom-finish');
+    });
+
+    it('should draw a via pad only on the outer layers the via reaches', async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, [circuitJson[0]!, { ...via, layers: ['top', 'inner1'] }]);
+
+      expect(covers(document, 'top-mask-copper', ring)).toBe(true);
+      expect(layerNames(document)).not.toContain('bottom-mask-copper');
     });
 
     it.each([

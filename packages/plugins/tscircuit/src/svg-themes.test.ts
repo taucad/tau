@@ -28,7 +28,7 @@ describe('PCB palettes', () => {
 
   it('defaults to a green mask with white silkscreen', () => {
     expect(pcbPaletteOptions({ palette: 'fabrication' }, []).colorOverrides).toMatchObject({
-      soldermask: { top: 'rgb(8, 69, 31)' },
+      soldermask: { top: 'rgb(34, 82, 31)' },
       silkscreen: { top: 'rgb(237, 237, 230)' },
     });
   });
@@ -82,6 +82,8 @@ describe('PCB scale', () => {
     const matrix = /^<svg data-real-to-screen-transform="matrix\(([^)]+)\)"/.exec(svg)?.[1]?.split(',').map(Number);
     // 800 px across 20 mm; the board's top-left corner (-7, 3) mm is the SVG's origin.
     expect(matrix).toEqual([40, 0, 0, -40, 280, 120]);
+    // Its strokes are board widths, so the viewer lets them scale with zoom.
+    expect(svg.slice(0, svg.indexOf('>'))).toContain(' data-stroke-scaling="physical" ');
 
     // The drawn pad proves the declared scale: 2 x 1 mm at the board centre is 80 x 40 px at the SVG centre.
     const pad = /<rect class="pcb-pad"[^>]*>/.exec(svg)?.[0] ?? '';

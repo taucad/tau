@@ -1236,8 +1236,6 @@
     },
     // Debt: branded-ids ID1
     { "files": ["apps/libs/api-object-storage/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
-    // Debt: branded-ids ID9
-    { "files": ["apps/libs/api-observability/**"], "rules": { "tau-lint/branded-id-signature": "warn" } },
     // Debt: branded-ids ID1
     {
       "files": ["apps/libs/api-projects/**"],
@@ -2718,7 +2716,6 @@
               "FloatingPanelTriggerButton",
               "HistoryButton",
               "InputGroupButton",
-              "ModelPinButton",
               "ModifiedIndicator",
               "OpenCloudProjectButton",
               "OpenRenderButton",
@@ -2771,7 +2768,6 @@
               "FloatingPanelTriggerButton",
               "HistoryButton",
               "InputGroupButton",
-              "ModelPinButton",
               "ModifiedIndicator",
               "OpenCloudProjectButton",
               "OpenRenderButton",
@@ -2844,14 +2840,12 @@
       "files": [
         "apps/libs/chat-ui/src/components/chat-message-queue-view.tsx",
         "apps/libs/chat-ui/src/components/chat-tool-card.tsx",
-        "apps/libs/chat-ui/src/components/model-pin-button.tsx",
         "apps/libs/editor-ui/src/components/external-link.tsx",
         "apps/libs/editor-ui/src/components/markdown/markdown-header-anchor.tsx",
         "apps/libs/files-ui/src/components/magicui/file-tree.tsx",
         "apps/ui/app/components/chat/chat-tool-file-operation.tsx",
         "apps/ui/app/components/magicui/interactive-hover-button.tsx",
         "apps/ui/app/components/nav/project-navigation.tsx",
-        "apps/ui/app/components/settings/model-settings.tsx",
         "apps/ui/app/components/ui/floating-panel.tsx",
         "apps/ui/app/routes/w.$workspace.$project/chat-editor-file-tree.tsx",
         "apps/ui/app/routes/w.$workspace.$project/revision-marker.tsx",

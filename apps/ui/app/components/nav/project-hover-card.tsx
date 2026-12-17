@@ -1,4 +1,4 @@
-import { Suspense, createContext, useCallback, useContext, useState } from 'react';
+import { Suspense, createContext, useCallback, useContext, useRef, useState } from 'react';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@taucad/ui/components/hover-card';
 import { Skeleton } from '@taucad/ui/components/skeleton';
@@ -25,8 +25,8 @@ const sideOffsetPixels = 16;
  * under a fine pointer, never while the row is renamed, and closes when the row is pressed, so it never sits over a
  * menu the press opens.
  *
- * The card's root goes around the row's context menu, and {@link ProjectHoverCardTrigger} around the row element
- * inside it, since the context menu's trigger takes that element too.
+ * The card's root goes around the row, and {@link ProjectHoverCardTrigger} around a wrapper element of the row's own,
+ * so the row's context-menu trigger keeps its element to itself.
  *
  * @param properties - The project, its sidebar row, whether the card is off, and the subtree holding the trigger.
  * @returns The subtree, and the card.
@@ -44,22 +44,27 @@ export function ProjectHoverCard({
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   const [isOpen, setIsOpen] = useState(false);
-  /* A press closes the card until the pointer leaves the row, so a menu the press opens is never under it. */
-  const [isPressed, setIsPressed] = useState(false);
-  /* A press (or a right-click) ends the card outright, so it does not come back when the pointer moves on to the
-   * menu it opened; it can open again only on a new hover. */
+  /* A press (or a right-click) ends the card outright and keeps it shut until the pointer leaves the row, so it never
+   * covers the menu the press opened, nor comes back when a hover timer started before the press fires; it opens
+   * again only on a new hover. */
+  const isPressed = useRef(false);
   const onPress = useCallback((pressed: boolean): void => {
-    setIsPressed(pressed);
+    isPressed.current = pressed;
     if (pressed) {
       setIsOpen(false);
     }
   }, []);
+  const onOpenChange = useCallback((open: boolean): void => {
+    if (!open || !isPressed.current) {
+      setIsOpen(open);
+    }
+  }, []);
   return (
     <HoverCard
-      open={isOpen && !isDisabled && !isPressed}
+      open={isOpen && !isDisabled}
       openDelay={openDelayMilliseconds}
       closeDelay={closeDelayMilliseconds}
-      onOpenChange={setIsOpen}
+      onOpenChange={onOpenChange}
     >
       <PressContext.Provider value={onPress}>{children}</PressContext.Provider>
       <HoverCardContent
@@ -82,14 +87,15 @@ const PressContext = createContext<(isPressed: boolean) => void>(() => undefined
 
 /**
  * The element the card is anchored to: the project row. A press closes the card until the pointer leaves the row.
- * It sits inside the row's context-menu trigger, so it passes on every prop and the ref that trigger gives it.
+ * It passes on any other prop and ref it is given, so it composes under another trigger too.
  *
- * @param properties - The row element, which takes both triggers' props and ref, and the context menu's props.
+ * @param properties - The anchor element, which takes the trigger's props and ref, and any outer trigger's props.
  * @returns The row as the card's trigger.
  */
 export function ProjectHoverCardTrigger({
   children,
   onPointerDown,
+  onPointerEnter,
   onPointerLeave,
   ...properties
 }: React.ComponentProps<typeof HoverCardTrigger> & { readonly children: React.ReactElement }): React.JSX.Element {
@@ -98,6 +104,11 @@ export function ProjectHoverCardTrigger({
     <HoverCardTrigger
       {...properties}
       asChild
+      onPointerEnter={(event) => {
+        onPointerEnter?.(event);
+        /* A new hover starts fresh: a leave the page never saw (a modal menu takes pointer events) cannot keep it shut. */
+        setIsPressed(false);
+      }}
       onPointerDown={(event) => {
         onPointerDown?.(event);
         setIsPressed(true);

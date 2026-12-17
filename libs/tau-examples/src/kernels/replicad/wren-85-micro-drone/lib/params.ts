@@ -3,14 +3,33 @@
  *
  * This module is plain data and arithmetic with no kernel import, so the
  * Replicad parts and the tscircuit board read the same numbers: the board
- * outline, its mounting holes and the fuselage standoffs cannot drift apart.
+ * outline, its mounting holes and the fuselage rails cannot drift apart.
  *
  * Frame: +X is the nose, +Y is the left side, +Z is up. Z = 0 is the seam
- * between the lower shell and the canopy.
+ * between the lower shell and the canopy. It is also the top face of the
+ * board, the inlet plane of the four ducts and the build plate for both
+ * printed shells.
  */
 
-/** Motor axes sit at (±x, ±y): a 51 × 68 mm wide-X layout with an 85.0 mm diagonal. */
-export const motorCentre = { x: 25.5, y: 34 } as const;
+/**
+ * Process the two shells are designed for: fused-filament printing with a 0.4 mm nozzle.
+ * Each shell prints with its seam face on the build plate, so the lower shell is printed
+ * upside down. Every dimension below that is a wall is a whole number of `lineWidth`.
+ */
+export const print = {
+  nozzle: 0.4,
+  lineWidth: 0.4,
+  layerHeight: 0.2,
+  /** Steepest unsupported surface, measured from the build plate. */
+  overhangLimitDegrees: 45,
+  /** Longest unsupported bridge in either shell: the electronics deck, wall to wall. */
+  bridgeLimit: 22,
+  /** Gap between a sacrificial post and the motor sleeve it carries: one layer. */
+  supportGap: 0.2,
+} as const;
+
+/** Motor axes sit at (±x, ±y): a 47.4 × 70.6 mm wide-X layout with an 85.0 mm diagonal. */
+export const motorCentre = { x: 23.7, y: 35.3 } as const;
 
 /** Betaflight motor order with props-in rotation, seen from above. */
 export const motors = [
@@ -20,69 +39,75 @@ export const motors = [
   { id: 4, name: 'front-left', sx: 1, sy: 1, rotation: 'CW' },
 ] as const;
 
-/** 40 mm three-blade propeller pressed on a 1.0 mm shaft. */
+/** 45 mm three-blade propeller pressed on a 1.0 mm shaft (Gemfan 45mm-3 class). */
 export const propeller = {
-  radius: 20,
+  radius: 22.5,
   blades: 3,
   hubRadius: 2.7,
-  hubBottomZ: -8,
-  hubTopZ: -2.4,
-  planeZ: -5.2,
+  hubBottomZ: -8.6,
+  hubTopZ: -3,
+  planeZ: -5.8,
   bore: 1,
-  /** Geometric pitch, mm per revolution: 1.0 in, the "1610" class of 40 mm whoop propellers. */
-  pitch: 25.4,
+  /** Geometric pitch, mm per revolution: 1.5 in. */
+  pitch: 38.1,
 } as const;
 
 /** 8.5 × 20 mm coreless brushed motor ("8520"). */
 export const motor = {
   canRadius: 4.25,
   canLength: 20,
-  canTopZ: -9,
+  canTopZ: -9.8,
   shaftRadius: 0.5,
-  shaftTipZ: -3.2,
+  shaftTipZ: -4,
 } as const;
 
 /**
- * Duct around each propeller, fused to the lower shell. Its wall is an aerofoil section revolved
- * about the motor axis: a bellmouth lip, a short parallel throat at the propeller plane and a
- * diffuser that opens to a thin trailing edge.
+ * Duct around each propeller, fused to the lower shell. Its wall is one constant-thickness
+ * skin revolved about the motor axis: a 45 degree inlet cone that leaves the build plate,
+ * an arc into a parallel throat across the blade tips, and a short diffuser.
  */
 export const duct = {
-  /** Throat radius at the propeller plane: 0.8 mm of tip clearance. */
-  innerRadius: 20.8,
-  /** Inner radius at the exit, a 3.5 degree half-angle diffuser. */
-  exitInnerRadius: 21.3,
-  /** Largest outer radius, at the back of the lip. */
-  lipRadius: 23.5,
-  /** Radius of the lip's crest, where the inlet turns over. */
-  crestRadius: 22.2,
-  /** Outer radius at the trailing edge, which is 0.6 mm thick. */
-  exitRadius: 21.9,
-  topZ: -0.4,
-  bottomZ: -15,
-  /** The parallel throat spans the blade tips. */
-  throatTopZ: -4,
-  throatBottomZ: -6.6,
-  cupWall: 1.05,
-  cupTopZ: -10.4,
-  cupBottomZ: -30.4,
+  /** Throat radius at the propeller plane: 0.6 mm of tip clearance. */
+  innerRadius: 23.1,
+  /** Inner radius at the exit, a 3 degree half-angle diffuser. */
+  exitInnerRadius: 23.4,
+  /** Two extrusion lines. */
+  wall: 0.8,
+  /** Radial depth of the inlet cone and blend above the throat. */
+  flare: 2,
+  /** Radius of the arc that turns the inlet cone into the throat. */
+  blendRadius: 3,
+  topZ: 0,
+  bottomZ: -13.4,
+  /** The parallel throat ends here, below the blade tips. */
+  throatBottomZ: -8,
+  /** Half-thickness of the web the fore and aft ducts of one side share. */
+  webHalfThickness: 0.5,
+  /** How far along the fuselage, either side of the motor axis, the duct is fused to it. */
+  rootHalfSpan: 8.5,
 } as const;
 
 /**
- * Stator vanes that hang the motor cup in the duct: three aerofoil sections lofted from a deep
- * root on the cup to the duct wall. Each row is one loft station: radius from the motor axis,
- * leading edge (top) and trailing edge (bottom) heights, thickness, and the tangential lean that
- * sweeps the vane back so a blade never passes the whole of its span at once.
+ * Motor sleeve and the three struts that hang it in the duct. The sleeve grips the top of the
+ * can; a lip over the can's shoulder takes the propeller's pull. The motor goes in from below.
  */
-export const vane = {
-  count: 3,
-  stations: [
-    { radius: 4.5, topZ: -10.8, bottomZ: -18.4, thickness: 2.5, lean: 0 },
-    { radius: 7.2, topZ: -11, bottomZ: -15.4, thickness: 1.5, lean: 0.2 },
-    { radius: 13, topZ: -11.1, bottomZ: -14.5, thickness: 1.3, lean: 1.1 },
-    { radius: 18.6, topZ: -10.8, bottomZ: -14.5, thickness: 1.5, lean: 2.5 },
-    { radius: 21.7, topZ: -10.1, bottomZ: -14.7, thickness: 2.4, lean: 3.5 },
-  ],
+export const sleeve = {
+  wall: 1.2,
+  /** The lip's top face, clear of the propeller hub. */
+  topZ: -9,
+  bottomZ: -18.8,
+  /** Inner radius of the lip, clear of the motor's bearing boss. */
+  lipInnerRadius: 2.8,
+  /** Slot down one side, so the sleeve clamps the can instead of needing an exact bore. */
+  slot: 0.8,
+  strut: {
+    count: 3,
+    /** Three extrusion lines. */
+    thickness: 1.2,
+    /** The flat the strut's first bridged layer is laid on. */
+    landWidth: 0.4,
+    bottomZ: -13,
+  },
 } as const;
 
 /** Fuselage mould line. */
@@ -97,168 +122,164 @@ export const body = {
   crownX: -2,
   /** Station where the boat-tail taper ends. */
   tailBlendX: -22,
-  halfWidth: 12.4,
-  tailHalfWidth: 11.5,
+  halfWidth: 12,
+  tailHalfWidth: 11.3,
   /** Depth of the lower shell below the seam. */
-  depth: 17.6,
+  depth: 13.6,
   /** Canopy crown height above the seam, at its highest station. */
-  crown: 8.6,
+  crown: 8,
   /** Canopy height above the seam at the tail. */
-  tailCrown: 5.2,
+  tailCrown: 6.4,
+  /** Lower shell wall: three extrusion lines. */
   wall: 1.2,
+  /** Canopy wall: two extrusion lines. */
+  canopyWall: 0.8,
   /** The two bilges of the cross-section are quarter-ellipses: `bilgeRun` wide and `bilgeRise` tall. */
-  bilgeRun: 5.2,
-  bilgeRise: 8,
-  /** Bezier handle length of the canopy arch, as a fraction of its half-width and height: 0.552 is an ellipse. */
-  canopyFullness: 0.66,
+  bilgeRun: 5,
+  bilgeRise: 6.5,
+  /** The canopy's two shoulders are quarter-ellipses too, under a flat roof. */
+  shoulderRun: 5,
+  shoulderRise: 5.2,
+  /** The cavity of each shell stops this far short of the nose, which leaves a solid bumper. */
+  noseBlock: 4,
 } as const;
 
-/**
- * Sheer line: the seam between the lower shell and the canopy. It is level from the tail to
- * `riseX`, then sweeps up over the nose, so the lower shell carries the whole bow and the canopy
- * lifts off behind it. The board's nose stops short of the closed part of the bow and drops straight in.
- */
-export const sheer = { riseX: 23, endX: 40, endZ: 9.6 } as const;
-
-/** Window through each side wall beside the cell, between the front and rear pylons. */
-export const cellWindow = { x: 0, length: 19, height: 4.2, z: -12.7 } as const;
-
 /** Electronics deck: battery tunnel below, board above. */
-export const deck = { topZ: -8, thickness: 1 } as const;
+export const deck = { topZ: -3.4, thickness: 1 } as const;
 
-/** 1S 450 mAh LiHV cell (BETAFPV BT2.0 450 mAh: 62 × 15.5 × 6.7 mm, 12.7 g). */
+/**
+ * 1S 450 mAh LiHV cell with a BT2.0 plug (BETAFPV: 62 × 15.5 × 6.7 mm, 12.7 g). Retailers list
+ * the same cell at up to 7.5 mm thick, so the tunnel is sized for that and pinches the cell's sides.
+ */
 export const battery = {
   length: 62,
   width: 15.5,
   height: 6.7,
-  /** Clearance all round inside the tunnel. */
+  /** Clearance under the cell and at its nose. */
   clearance: 0.3,
   /** The cell stands 1.5 mm proud of the tail so it can be gripped. */
   tailX: -37.5,
 } as const;
 
-/** Flight-controller board. */
+/** Flight-controller board. Its top face is the seam plane. */
 export const board = {
   thickness: 1,
-  /** Bottom face, resting on the standoffs. */
-  bottomZ: -5,
+  /** Bottom face, resting on the two rails. */
+  bottomZ: -1,
   tailX: -33.6,
   noseX: 34,
   /** Station where the board's elliptical nose begins. */
   noseStartX: 13,
   /** Gap between the board edge and the inner wall. */
-  edgeClearance: 0.5,
+  edgeClearance: 0.35,
   /** M2 clearance holes. */
   holeDiameter: 2.2,
-  /** A 40 x 16 mm pattern, clear of the tail connectors. */
+  /** A 35 x 14 mm pattern, clear of the tail connector and of the motor pads. */
   holes: [
-    { x: -22, y: 8 },
-    { x: -22, y: -8 },
-    { x: 18, y: 8 },
-    { x: 18, y: -8 },
+    { x: -17, y: 7 },
+    { x: -17, y: -7 },
+    { x: 18, y: 7 },
+    { x: 18, y: -7 },
   ],
-  /** Edge notches that the two snap clips drop through. */
-  clipNotch: { x: -4.5, length: 6, depth: 1.4 },
-  /** Tail-edge connectors, by the centre of their footprint. Both face aft through the tail window. */
+  /** USB-C receptacle on the tail edge, by the centre of its footprint. */
   usb: { x: -30.2, y: 4.4 },
-  batteryConnector: { x: -30.6, y: -5.4 },
+  /** The two solder pads for the cell pigtail, positive then negative, on the top face. */
+  batteryPads: [
+    { x: -24.4, y: -3.7 },
+    { x: -24.4, y: -7.5 },
+  ],
   /**
-   * Motor solder pads on the underside, by motor id. Each sits beside the lead hole the shell
-   * opens for that motor, so the two leads drop straight from the hole onto their pads.
+   * Motor solder pads on the underside, by motor id. Each pair sits beside the slot the deck
+   * opens for that motor's leads.
    */
   motorPads: [
-    { id: 1, x: -17.1, y: -8.6 },
-    { id: 2, x: 24.1, y: -6.4 },
-    { id: 3, x: -17.1, y: 8.6 },
-    { id: 4, x: 24.1, y: 6.4 },
+    { id: 1, x: -22.4, y: -8.2 },
+    { id: 2, x: 22.4, y: -6.6 },
+    { id: 3, x: -22.4, y: 8.2 },
+    { id: 4, x: 22.4, y: 6.6 },
   ],
 } as const;
 
-/** Body envelopes of the two tail connectors, as their datasheets size them. */
+/** Body envelope of the USB-C receptacle, as its datasheet sizes it. */
 export const connectors = {
   usb: { length: 7.35, width: 8.94, height: 3.26 },
-  battery: { length: 7.6, width: 5.9, height: 4.8 },
 } as const;
 
 /**
- * PH 2.0 plug on the cell's leads: a grip body, and a nose that seats in the shroud of the
- * board's battery connector with `socketClearance` all round.
+ * BT2.0 plug pair: the pigtail's plug lying on the tail of the board, mated with the cell's plug
+ * behind it. No drawing is published for the BT2.0 housing; this is an envelope taken from
+ * product photographs, used for clearance only.
  */
 export const batteryPlug = {
-  length: 6.2,
-  width: 5.6,
-  height: 4.4,
-  noseLength: 2.2,
-  noseWidth: 4.6,
-  noseHeight: 3.4,
-  /** Height of the plug's axis above the board's top face. */
-  axisHeight: 2.7,
-  socketClearance: 0.05,
+  length: 18,
+  width: 6.4,
+  height: 4.6,
+  /** Forward end of the pair, on the board. */
+  frontX: -26.5,
+  y: -5.6,
 } as const;
 
-/** Lead hole through the side wall and duct beside each motor's pads, between the deck and the board. */
-export const leadHole = { radius: 1.1, z: -6.5 } as const;
+/** Hole through the duct and side wall beside each motor's inboard strut, into the battery tunnel. */
+export const leadHole = { radius: 1, z: -11.6, offset: 2.2 } as const;
+
+/** Slot through the deck above each lead hole, so the leads reach the underside of the board. */
+export const leadSlot = { length: 3.2, width: 2 } as const;
 
 /**
- * Pylon web that ties each duct to the fuselage. In plan it spans `halfSpan` either side of the
- * motor axis; each end meets the ring `setback` short of that and blends in with an arc of
- * sagitta `blend`. `embed` is how far the web sinks into the wall so the fuse is never tangent.
+ * Rail across the electronics bay under each pair of board holes. The board rests on the rails,
+ * and a boss under each hole carries the pilot for an M2 thread-forming screw. The pilot is
+ * blind, so a screw can never reach the cell in the tunnel below.
  */
-export const pylon = {
-  halfSpan: 12.5,
-  setback: 2.4,
-  blend: 0.7,
-  embed: 0.45,
-  topZ: -1.6,
-  bottomZ: -13.2,
-} as const;
-
-/**
- * Standoff boss under each board hole. An M2 thread-forming screw cuts its own thread in the
- * pilot, which is blind so a screw can never reach the cell in the tunnel below.
- */
-export const standoff = {
-  radius: 2.1,
+export const rail = {
+  /** As wide as a boss, so no boss overhangs its rail. */
+  width: 4.2,
+  thickness: 1.2,
+  bossRadius: 2.1,
   pilotDiameter: 1.6,
-  pilotDepth: 3.5,
+  pilotDepth: 3,
 } as const;
 
-/** M2 x 4 pan-head thread-forming screw. */
+/**
+ * M2 x 8 pan-head thread-forming screw. Each one clamps a canopy post and the board to a rail.
+ */
 export const screw = {
   diameter: 2,
   /** Thread root. The shank is modelled at this diameter; the crests bite 0.2 mm into the pilot wall. */
   rootDiameter: 1.5,
-  length: 4,
+  length: 8,
   headRadius: 1.9,
   headHeight: 1.3,
 } as const;
 
-/** Snap clip that latches over the board at each edge notch. */
-export const clip = {
-  width: 4.4,
-  thickness: 0.8,
-  gap: 0.15,
-  hook: 0.6,
-  rise: 1.3,
+/** Post inside the canopy over each board hole. The screw head seats in a pocket on top of it. */
+export const canopyPost = {
+  radius: 2.6,
+  holeDiameter: 2.3,
+  /** Height of the screw seat above the seam. */
+  seatZ: 4.2,
+  pocketRadius: 2.2,
 } as const;
 
-/** Guide rails on the tunnel floor, and the tail latch that keeps the cell in. */
+/** Battery tunnel under the deck: 8.0 mm from the floor to the deck's underside. */
 export const tunnel = {
-  railThickness: 0.8,
-  railHeight: 3,
-  /** Thickness of the stop across the rails that the cell's nose slides up to. */
-  stopThickness: 0.8,
-  latchWidth: 8,
-  latchLength: 11,
-  latchBarb: 1.1,
-  fingerWindow: { x: -6, length: 26, width: 9 },
+  /** Fins under the deck that pinch the sides of the cell. Each is a short cantilever. */
+  fin: {
+    thickness: 0.8,
+    length: 5,
+    height: 4.6,
+    /** How far each fin presses into the cell's side seam. */
+    interference: 0.1,
+    stations: [-27, -7, 13],
+  },
+  /** Thickness of the bulkhead the cell's nose slides up to. */
+  stopThickness: 1.2,
+  fingerWindow: { x: -6, length: 30, width: 9 },
 } as const;
 
-/** Opening in the tail above the deck for the USB-C and battery connectors. */
+/** Notch in the canopy tail for the USB-C plug and the cell's leads. */
 export const tailWindow = {
-  halfWidth: 9.6,
-  bottomZ: -4.4,
-  topZ: 1.6,
+  halfWidth: 9.4,
+  topZ: 5,
   radius: 1,
 } as const;
 
@@ -327,22 +348,13 @@ export const boardOutline = (
   noseSegments = 28,
   tailSegments = 6,
 ): Array<{ x: number; y: number }> => {
-  const { tailX, noseX, noseStartX, clipNotch } = board;
+  const { tailX, noseX, noseStartX } = board;
   const round = (value: number): number => Math.round(value * 1000) / 1000;
   const right: Array<{ x: number; y: number }> = [];
   for (let index = 0; index <= tailSegments; index += 1) {
     const x = tailX + ((body.tailBlendX - tailX) * index) / tailSegments;
     right.push({ x, y: -boardHalfWidth(x) });
   }
-  const notchStart = clipNotch.x - clipNotch.length / 2;
-  const notchEnd = clipNotch.x + clipNotch.length / 2;
-  const edge = boardHalfWidth(clipNotch.x);
-  right.push(
-    { x: notchStart, y: -edge },
-    { x: notchStart, y: -(edge - clipNotch.depth) },
-    { x: notchEnd, y: -(edge - clipNotch.depth) },
-    { x: notchEnd, y: -edge },
-  );
   for (let index = 0; index < noseSegments; index += 1) {
     // Cosine spacing packs points where the nose curves hardest.
     const u = Math.sin((Math.PI / 2) * (index / noseSegments));

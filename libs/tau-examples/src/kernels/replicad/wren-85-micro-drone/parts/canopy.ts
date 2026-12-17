@@ -1,58 +1,54 @@
 import {
   drawRoundedRectangle,
-  makeBox,
+  makeCylinder,
   type Shape3D,
   type Sketch,
 } from 'replicad';
-import { aboveSheer, fuselageSolid } from '../lib/fuselage.js';
-import { body, sheer, tailWindow } from '../lib/params.js';
+import { aboveSeam, fuselageSolid } from '../lib/fuselage.js';
+import { board, body, canopyPost, tailWindow } from '../lib/params.js';
 
 const span = 200;
 
-/** Depth of the locating lip that drops inside the lower shell's rim. */
-const lipDepth = 1.4;
-const lipWall = 0.8;
-
 /**
- * Canopy: the mould line above the sheer as a shell, with a lip that registers inside the
- * lower shell along the level run of the seam, cooling slots over the electronics and a tail
- * notch for the connectors. Its nose edge is the same swept surface that parts the bow.
+ * Canopy: the mould line above the seam as a two-line shell, printed seam down. A post stands
+ * on the board over each mounting hole; one screw through it clamps the canopy and the board to
+ * the rail below, and its head sits in a pocket in the roof. The roof is flat between its two
+ * shoulders and the cavity meets it through a 45 degree chamfer, so it prints as a bridge.
  */
 export function buildCanopy(): Shape3D {
-  const cavity = fuselageSolid(body.wall);
-  const dome = fuselageSolid(0).cut(cavity.clone()).intersect(aboveSheer());
+  const mould = fuselageSolid(0);
+  const cavity = fuselageSolid(body.canopyWall, true);
+  const dome = mould.clone().cut(cavity).intersect(aboveSeam());
 
-  // The lip is the cavity's own skin, so it follows the inner wall at every station.
-  const lip = cavity
-    .cut(fuselageSolid(body.wall + lipWall))
-    .intersect(
-      makeBox(
-        [body.tailX + body.wall + 0.6, -span, -lipDepth],
-        [sheer.riseX - 1, span, 0.4],
-      ),
-    );
+  // Each post is the mould line's own material under the roof, so it meets the roof without a seam.
+  const posts = board.holes.map(({ x, y }) =>
+    makeCylinder(canopyPost.radius, span, [x, y, 0]).intersect(mould.clone()),
+  );
+  const holes = board.holes.flatMap(({ x, y }) => [
+    makeCylinder(canopyPost.holeDiameter / 2, span, [x, y, -1]),
+    makeCylinder(canopyPost.pocketRadius, span, [x, y, canopyPost.seatZ]),
+  ]);
 
+  // The USB-C plug and the cell's leads pass through one notch in the tail.
   const tailNotch = (
     drawRoundedRectangle(
       2 * tailWindow.halfWidth,
-      tailWindow.topZ - tailWindow.bottomZ,
+      2 * tailWindow.topZ,
       tailWindow.radius,
     ).sketchOnPlane('YZ', body.tailX - 1) as Sketch
-  )
-    .extrude(body.wall + 4)
-    .translateZ((tailWindow.topZ + tailWindow.bottomZ) / 2);
+  ).extrude(body.canopyWall + 3);
 
-  // Six cooling slots in two rows over the motor drivers and the regulator.
-  const slots = [-18, -12, -6].flatMap((x) =>
+  // Six cooling slots in two rows over the regulator and the flight MCU.
+  const slots = [-9, -3, 3].flatMap((x) =>
     [1, -1].map((side) =>
-      (drawRoundedRectangle(4.2, 1.3, 0.64).sketchOnPlane('XY', 2) as Sketch)
+      (drawRoundedRectangle(4.2, 1.2, 0.59).sketchOnPlane('XY', 2) as Sketch)
         .extrude(body.crown)
         .rotate(side * 28, [0, 0, 0], [0, 0, 1])
-        .translate([x, side * 4.4, 0]),
+        .translate([x, side * 3.6, 0]),
     ),
   );
 
-  return dome.fuse(lip).cutAll([tailNotch, ...slots]);
+  return dome.fuseAll(posts).cutAll([...holes, tailNotch, ...slots]);
 }
 
 export default function main() {

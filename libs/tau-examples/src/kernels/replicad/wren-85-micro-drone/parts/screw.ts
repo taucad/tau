@@ -2,9 +2,9 @@ import { draw, makeBox, type Shape3D } from 'replicad';
 import { screw } from '../lib/params.js';
 
 /**
- * M2 x 4 pan-head thread-forming screw about its own axis, underside of the head at Z = 0.
+ * M2 x 8 pan-head thread-forming screw about its own axis, underside of the head at Z = 0.
  * The thread is a callout, not geometry: the shank is the thread's root cylinder, which clears
- * the standoff pilot, so the nominal assembly has no shared material to excuse.
+ * the rail pilot, so the nominal assembly has no shared material to excuse.
  */
 export function buildScrew(): Shape3D {
   const { rootDiameter, length, headRadius, headHeight } = screw;
@@ -35,7 +35,7 @@ export default function main() {
   return [
     {
       shape: buildScrew(),
-      name: 'screw-M2x4',
+      name: 'screw-M2x8',
       color: '#2a2d31',
       metalness: 0.9,
       roughness: 0.4,

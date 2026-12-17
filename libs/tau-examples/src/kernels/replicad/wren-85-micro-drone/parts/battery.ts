@@ -6,41 +6,31 @@ import {
   type Shape3D,
   type Sketch,
 } from 'replicad';
-import {
-  battery,
-  batteryPlug,
-  board,
-  body,
-  connectors,
-} from '../lib/params.js';
+import { battery, batteryPlug, body } from '../lib/params.js';
 
 const floorZ = -(body.depth - body.wall);
-const boardTopZ = board.bottomZ + board.thickness;
 
-/** Where the cell sits: between the guide rails, with the tunnel's clearance under it. */
+/** Where the cell sits: on the tunnel floor's clearance, pinched between the fins. */
 export const batteryPlacement = {
   x: battery.tailX,
   z: floorZ + battery.clearance + battery.height / 2,
 } as const;
 
-/** The plug seated in the board's battery connector: its nose is home in the connector's socket. */
-const plugRearX =
-  board.batteryConnector.x -
-  connectors.battery.length / 2 +
-  batteryPlug.noseLength -
-  batteryPlug.length;
-const plugZ = boardTopZ + batteryPlug.axisHeight;
+/** The plug pair lies on the board, whose top face is the seam plane. */
+const plugRearX = batteryPlug.frontX - batteryPlug.length;
+const plugZ = batteryPlug.height / 2;
 const leadOffset = 1;
 
-/** One silicone lead from the cell's tab end up and round into the plug, drawn in the XZ plane. */
+/** One silicone lead from the cell's tab end, round a half-turn and into the back of its plug. */
 const lead = (y: number): Shape3D => {
   const startZ = batteryPlacement.z + 0.6;
+  const turnX = plugRearX - 1.5;
   // A straight run out of the tab cover's end face, one tangent half-turn, and a straight run
   // to the back of the plug. Both ends butt against the faces they leave and enter.
   const path = new Sketcher('XZ', -y)
     .movePointerTo([battery.tailX, startZ])
-    .lineTo([battery.tailX - 1.2, startZ])
-    .tangentArcTo([battery.tailX - 1.2, plugZ])
+    .lineTo([turnX, startZ])
+    .tangentArcTo([turnX, plugZ])
     .lineTo([plugRearX, plugZ])
     .done();
   return path.sweepSketch((plane, origin) =>
@@ -49,8 +39,8 @@ const lead = (y: number): Shape3D => {
 };
 
 /**
- * 1S 450 mAh LiHV cell with its wrap, tab cover, leads and PH 2.0 plug, in the frame it
- * flies in: slid into the tunnel from the tail, plug seated in the board connector.
+ * 1S 450 mAh LiHV cell with its wrap, tab cover, leads and BT2.0 plug, in the frame it flies
+ * in: slid into the tunnel from the tail, its plug mated with the pigtail's on the board.
  */
 export function buildBattery(): {
   cell: Shape3D;
@@ -78,26 +68,22 @@ export function buildBattery(): {
   )
     .extrude(tabLength)
     .translateZ(batteryPlacement.z);
-  const plugY = board.batteryConnector.y;
-  const { length, width, height, noseLength, noseWidth, noseHeight } =
-    batteryPlug;
-  const shoulderX = plugRearX + length - noseLength;
-  const plugBody = makeBox(
-    [plugRearX, plugY - width / 2, plugZ - height / 2],
-    [shoulderX - 0.1, plugY + width / 2, plugZ + height / 2],
-  )
-    .fillet(0.35)
-    .fuse(
-      makeBox(
-        [shoulderX - 0.6, plugY - noseWidth / 2, plugZ - noseHeight / 2],
-        [plugRearX + length, plugY + noseWidth / 2, plugZ + noseHeight / 2],
-      ),
-    );
+  const { length, width, height, frontX, y } = batteryPlug;
+  // The pair as one body with a waist where the two housings meet.
+  const half = length / 2;
+  const housing = (from: number, to: number, inset: number): Shape3D =>
+    makeBox(
+      [from, y - width / 2 + inset, inset],
+      [to, y + width / 2 - inset, height - inset],
+    ).fillet(0.5, (edge) => edge.inDirection('X'));
+  const plugBody = housing(frontX - half + 0.3, frontX, 0)
+    .fuse(housing(plugRearX, frontX - half - 0.3, 0))
+    .fuse(housing(frontX - half - 0.4, frontX - half + 0.4, 0.6));
   return {
     cell,
     tabCover,
-    positiveLead: lead(plugY + leadOffset),
-    negativeLead: lead(plugY - leadOffset),
+    positiveLead: lead(y + leadOffset),
+    negativeLead: lead(y - leadOffset),
     plug: plugBody,
   };
 }

@@ -1,5 +1,5 @@
-import { draw, type Shape3D, type Sketch } from 'replicad';
-import { body, bodyCrown, bodyDepth, bodyHalfWidth, sheer } from './params.js';
+import { draw, makeBox, type Shape3D, type Sketch } from 'replicad';
+import { body, bodyCrown, bodyDepth, bodyHalfWidth } from './params.js';
 
 const span = 200;
 
@@ -13,44 +13,123 @@ const limit = 0.46;
 /** Control-arm fraction that makes a cubic Bezier a quarter-ellipse. */
 const quarter = 0.5523;
 
+type Point = [number, number];
+
+/**
+ * One rounded corner of a section, in (Y, distance from the seam): from the wall at `turn`
+ * round to the flat `extent` from the seam. The mould line turns through a quarter-ellipse. A
+ * cavity does the same until its surface is 45 degrees from the flat, then runs straight to it:
+ * each shell is printed with its seam on the build plate, and that chamfer is the steepest
+ * ceiling its inside may have. The flat beyond it is printed as a bridge.
+ */
+const corner = ({
+  halfWidth,
+  extent,
+  run,
+  rise,
+  chamfered,
+}: {
+  halfWidth: number;
+  extent: number;
+  run: number;
+  rise: number;
+  chamfered: boolean;
+}): { turn: number; end: Point; handles: [Point, Point]; flat?: Point } => {
+  const turn = extent - rise;
+  const centre = halfWidth - run;
+  if (!chamfered) {
+    return {
+      turn,
+      end: [centre, extent],
+      handles: [
+        [halfWidth, turn + quarter * rise],
+        [centre + quarter * run, extent],
+      ],
+    };
+  }
+  // The arc from the wall to the point whose tangent is at 45 degrees, as one cubic Bezier.
+  const sweep = Math.atan2(rise, run);
+  const handle = (4 / 3) * Math.tan(sweep / 4);
+  const onArc = (u: number, v: number): Point => [
+    centre + run * u,
+    turn + rise * v,
+  ];
+  const end = onArc(Math.cos(sweep), Math.sin(sweep));
+  return {
+    turn,
+    end,
+    handles: [
+      onArc(1, handle),
+      onArc(
+        Math.cos(sweep) + handle * Math.sin(sweep),
+        Math.sin(sweep) - handle * Math.cos(sweep),
+      ),
+    ],
+    flat: [end[0] - (extent - end[1]), extent],
+  };
+};
+
 /**
  * One fuselage cross-section in the YZ plane, drawn from the right end of the seam: a wall
- * that drops vertically past the board, turns through a tall quarter-ellipse bilge into a flat
- * keel, and is closed by a two-span Bezier canopy arch. The arch leaves the seam vertically,
- * so the lower shell and the canopy meet tangent to each other. Every section has the same
- * seven edges, which lets the loft pair them station to station without twisting.
+ * that drops vertically past the board, turns through a quarter-ellipse bilge into a flat keel,
+ * and is closed over the top by the same form, two rounded shoulders and a flat roof. The walls
+ * cross the seam vertically, so the lower shell and the canopy meet tangent to each other. Every
+ * section of one loft has the same edges, which lets the loft pair them station to station
+ * without twisting.
  */
-const section = (x: number, inset: number): Sketch => {
+const section = (x: number, inset: number, chamfered: boolean): Sketch => {
   const halfWidth = bodyHalfWidth(x) - inset;
   const crown = bodyCrown(x) - inset;
   const depth = bodyDepth(x) - inset;
-  const run = Math.min(body.bilgeRun - inset, limit * halfWidth);
-  const rise = Math.min(body.bilgeRise - inset, limit * depth);
-  const turn = -(depth - rise);
-  const handle = body.canopyFullness;
-  return draw([halfWidth, 0])
-    .vLineTo(turn)
+  const below = corner({
+    halfWidth,
+    extent: depth,
+    run: Math.min(body.bilgeRun - inset, limit * halfWidth),
+    rise: Math.min(body.bilgeRise - inset, limit * depth),
+    chamfered,
+  });
+  const above = corner({
+    halfWidth,
+    extent: crown,
+    run: Math.min(body.shoulderRun - inset, limit * halfWidth),
+    rise: Math.min(body.shoulderRise - inset, limit * crown),
+    chamfered,
+  });
+  const down = ([y, d]: Point): Point => [y, -d];
+  const left = ([y, z]: Point): Point => [-y, z];
+  let pen = draw([halfWidth, 0])
+    .vLineTo(-below.turn)
     .cubicBezierCurveTo(
-      [halfWidth - run, -depth],
-      [halfWidth, turn - quarter * rise],
-      [halfWidth - run + quarter * run, -depth],
+      down(below.end),
+      down(below.handles[0]),
+      down(below.handles[1]),
+    );
+  pen = below.flat
+    ? pen
+        .lineTo(down(below.flat))
+        .lineTo(left(down(below.flat)))
+        .lineTo(left(down(below.end)))
+    : pen.lineTo(left(down(below.end)));
+  pen = pen
+    .cubicBezierCurveTo(
+      [-halfWidth, -below.turn],
+      left(down(below.handles[1])),
+      left(down(below.handles[0])),
     )
-    .hLineTo(-(halfWidth - run))
+    .vLineTo(above.turn)
     .cubicBezierCurveTo(
-      [-halfWidth, turn],
-      [-(halfWidth - run + quarter * run), -depth],
-      [-halfWidth, turn - quarter * rise],
-    )
-    .vLineTo(0)
+      left(above.end),
+      left(above.handles[0]),
+      left(above.handles[1]),
+    );
+  pen = above.flat
+    ? pen.lineTo(left(above.flat)).lineTo(above.flat).lineTo(above.end)
+    : pen.lineTo(above.end);
+  return pen
     .cubicBezierCurveTo(
-      [0, crown],
-      [-halfWidth, handle * crown],
-      [-handle * halfWidth, crown],
-    )
-    .cubicBezierCurveTo(
-      [halfWidth, 0],
-      [handle * halfWidth, crown],
-      [halfWidth, handle * crown],
+      [halfWidth, above.turn],
+      above.handles[1],
+      above.handles[0],
     )
     .close()
     .sketchOnPlane('YZ', x) as Sketch;
@@ -89,37 +168,22 @@ const stations = (from: number, to: number): number[] => {
  * The fuselage mould line lofted through its sections. It stops just short of the nose station
  * in a small flat pad: closing the loft to a point leaves a pole there that no tessellator
  * shades cleanly. `inset` shrinks every section by the same amount, which gives the cavity for a
- * shell of that wall. The cavity stops at a flat bulkhead short of the tip, so the nose is a
- * solid bumper.
+ * shell of that wall. A cavity stops at a flat bulkhead short of the tip, so the nose is a
+ * solid bumper, and `chamfered` gives it the 45 degree bilge the lower shell prints with.
  */
-export const fuselageSolid = (inset = 0): Shape3D => {
+export const fuselageSolid = (inset = 0, chamfered = false): Shape3D => {
   const tail = body.tailX + inset;
-  const last = body.noseX - (inset === 0 ? nosePad : 4);
+  const last = body.noseX - (inset === 0 ? nosePad : body.noseBlock);
   const [first, ...rest] = stations(tail, last).map((x) =>
-    section(x, inset),
+    section(x, inset, chamfered),
   ) as [Sketch, ...Sketch[]];
   return first.loftWith(rest, { ruled: false });
 };
 
 /**
- * Everything above the sheer line, lowered by `drop`: the tool that parts the mould line into
- * the lower shell (cut) and the canopy (intersect). One Bezier carries the seam from level to
- * its sweep over the bow, so the parting faces of the two shells are the same surface.
+ * Everything above the seam plane: the tool that parts the mould line into the lower shell
+ * (cut) and the canopy (intersect). The seam is level from tail to nose, so each shell has one
+ * flat face to print on.
  */
-export const aboveSheer = (drop = 0): Shape3D => {
-  const { riseX, endX, endZ } = sheer;
-  return (
-    draw([-span, -drop])
-      .hLineTo(riseX)
-      .cubicBezierCurveTo(
-        [endX, endZ - drop],
-        [riseX + 9.5, -drop],
-        [endX - 3.2, endZ - drop - 6.4],
-      )
-      .hLineTo(span)
-      .vLineTo(span)
-      .hLineTo(-span)
-      .close()
-      .sketchOnPlane('XZ', -span) as Sketch
-  ).extrude(2 * span);
-};
+export const aboveSeam = (): Shape3D =>
+  makeBox([-span, -span, 0], [span, span, span]);

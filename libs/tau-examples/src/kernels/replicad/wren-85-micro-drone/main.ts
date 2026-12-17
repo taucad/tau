@@ -1,5 +1,12 @@
 import type { Shape3D } from 'replicad';
-import { board, motor, motorCentre, motors, propeller } from './lib/params.js';
+import {
+  board,
+  canopyPost,
+  motor,
+  motorCentre,
+  motors,
+  propeller,
+} from './lib/params.js';
 import { buildBattery } from './parts/battery.js';
 import { buildBoardBlank } from './parts/board-blank.js';
 import { buildCanopy } from './parts/canopy.js';
@@ -22,13 +29,13 @@ type Occurrence = {
 /**
  * Wren 85 mechanical assembly. Every part is built in the vehicle frame (+X nose, +Y left,
  * +Z up, Z = 0 at the shell seam) or placed into it here from the shared motor table.
- * The board is the mechanical blank; `board.tsx` is the same board as a circuit.
+ * The board is the mechanical blank; `board.tsx` is the same board as a circuit. The four
+ * screws clamp the canopy's posts and the board to the frame, so they go with the canopy.
  */
 export default function main(
   p: Partial<typeof defaultParams> = defaultParams,
 ): Occurrence[] {
   const { canopy } = { ...defaultParams, ...p };
-  const boardTopZ = board.bottomZ + board.thickness;
   const occurrences: Occurrence[] = [
     { shape: buildFrame(), name: 'frame', color: '#eceef1', roughness: 0.55 },
   ];
@@ -57,18 +64,12 @@ export default function main(
       metalness: 0.9,
       roughness: 0.35,
     },
-    {
-      shape: blank.batteryConnector,
-      name: 'board/battery-connector-envelope',
-      color: '#f4f1e8',
-      roughness: 0.6,
-    },
   );
 
   const screwBlank = buildScrew();
-  for (const [index, hole] of board.holes.entries()) {
+  for (const [index, hole] of canopy ? board.holes.entries() : []) {
     occurrences.push({
-      shape: screwBlank.clone().translate([hole.x, hole.y, boardTopZ]),
+      shape: screwBlank.clone().translate([hole.x, hole.y, canopyPost.seatZ]),
       name: `screw-${index + 1}`,
       color: '#2a2d31',
       metalness: 0.9,

@@ -49,20 +49,6 @@ function MountingHole({ index }: { index: 0 | 1 | 2 | 3 }) {
   );
 }
 
-/** Copper keepout beside the clip notch on one edge: `side` is +1 for the left edge and -1 for the right. */
-function ClipKeepout({ side }: { side: 1 | -1 }) {
-  return (
-    <keepout
-      shape='rect'
-      width={fc.clipNotch.length + 0.8}
-      height={1.8}
-      layers={['top', 'bottom']}
-      pcbX={fc.clipNotch.x}
-      pcbY={side * 9.8}
-    />
-  );
-}
-
 export default function Wren85FlightController(
   parameters: Partial<typeof defaultParameters>,
 ) {
@@ -114,9 +100,6 @@ export default function Wren85FlightController(
       <MountingHole index={2} />
       <MountingHole index={3} />
 
-      {/* No copper beside the clip notches or in the slivers between the mounting lands and the board edge. */}
-      <ClipKeepout side={1} />
-      <ClipKeepout side={-1} />
       <Power />
       <FlightMcu />
       <Gyro />

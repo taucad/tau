@@ -3,7 +3,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { board, motor, motorCentre, motors, propeller } from '#kernels/replicad/wren-85-micro-drone/lib/params.js';
+import {
+  board,
+  canopyPost,
+  motor,
+  motorCentre,
+  motors,
+  propeller,
+} from '#kernels/replicad/wren-85-micro-drone/lib/params.js';
 
 const assemblyRoot = join(import.meta.dirname, 'kernels/replicad/wren-85-micro-drone/assembly');
 const assembly = readFileSync(join(assemblyRoot, 'wren-85.usda'), 'utf8');
@@ -56,9 +63,7 @@ describe('Wren 85 USD assembly', () => {
     }
   });
 
-  it('should seat the board on its standoffs, facing the nose, with a screw on each hole', () => {
-    const boardTopZ = board.bottomZ + board.thickness;
-
+  it('should seat the board on its rails, facing the nose, with a screw on each canopy post', () => {
     expectClose(
       placements['flight_controller']?.translate,
       toStage(0, 0, board.bottomZ + board.thickness / 2),
@@ -68,7 +73,7 @@ describe('Wren 85 USD assembly', () => {
     for (const [index, hole] of board.holes.entries()) {
       expectClose(
         placements[`screw_${index + 1}`]?.translate,
-        toStage(hole.x, hole.y, boardTopZ),
+        toStage(hole.x, hole.y, canopyPost.seatZ),
         `screw ${index + 1}`,
       );
     }
@@ -85,9 +90,11 @@ describe('Wren 85 USD assembly', () => {
     expect(referenced).toStrictEqual(exported);
   });
 
-  it('should take the canopy off in the open variant by a stronger opinion, not a copy', () => {
+  it('should take the canopy and its screws off in the open variant by stronger opinions, not a copy', () => {
     expect(openAssembly).toContain('@./wren-85.usda@');
-    expect(openAssembly).toMatch(/over "canopy" \(\n\s+active = false\n\s+\)/u);
+    for (const prim of ['canopy', 'screw_1', 'screw_2', 'screw_3', 'screw_4']) {
+      expect(openAssembly).toMatch(new RegExp(String.raw`over "${prim}" \(\n\s+active = false\n\s+\)`, 'u'));
+    }
     expect(openAssembly).not.toContain('.usdc@');
   });
 });

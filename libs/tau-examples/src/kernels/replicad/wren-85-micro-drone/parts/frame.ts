@@ -6,390 +6,361 @@ import {
   type Shape3D,
   type Sketch,
 } from 'replicad';
-import { aboveSheer, fuselageSolid } from '../lib/fuselage.js';
+import { aboveSeam, fuselageSolid } from '../lib/fuselage.js';
 import {
   battery,
   board,
   bodyHalfWidth,
-  boardHalfWidth,
   body,
-  cellWindow,
-  clip,
   deck,
   duct,
   leadHole,
+  leadSlot,
   motor,
   motorCentre,
   motors,
-  pylon,
-  standoff,
-  tailWindow,
+  print,
+  rail,
+  sleeve,
   tunnel,
-  vane,
 } from '../lib/params.js';
+
+/**
+ * `printAids` adds the four sacrificial posts the motor sleeves are printed on. They are part
+ * of the print file, not of the airframe: each twists off its sleeve after printing.
+ */
+export const defaultParams = { printAids: false };
+
+type Point = [number, number];
 
 const span = 200;
 const floorZ = -(body.depth - body.wall);
-const boardTopZ = board.bottomZ + board.thickness;
+const deckBottomZ = deck.topZ - deck.thickness;
+const sleeveRadius = motor.canRadius + sleeve.wall;
+
+/** How far the duct profiles run above the seam before the seam cut trims them flat. */
+const overrun = 1;
 
 /**
- * Duct wall: an aerofoil section revolved about the motor axis. Reading up the inside, a
- * diffuser, a parallel throat across the blade tips and a quarter-ellipse bellmouth; then over
- * the lip crest and down a convex outer skin to a 0.6 mm trailing edge.
+ * The duct's inner line in the (radius, Z) half-plane, from above the seam down to the throat:
+ * a 45 degree cone and the arc that turns it into the throat. `offset` moves the line outward,
+ * which gives the outer line of a wall of that thickness.
  */
-const ductRing = (): Shape3D => {
-  const {
-    innerRadius,
-    exitInnerRadius,
-    lipRadius,
-    crestRadius,
-    exitRadius,
-    topZ,
-    bottomZ,
-    throatTopZ,
-    throatBottomZ,
-  } = duct;
-  return draw([exitInnerRadius, bottomZ])
-    .cubicBezierCurveTo(
-      [innerRadius, throatBottomZ],
-      [exitInnerRadius - 0.1, bottomZ + 3.4],
-      [innerRadius, throatBottomZ - 3],
-    )
-    .vLineTo(throatTopZ)
-    .cubicBezierCurveTo(
-      [crestRadius, topZ],
-      [innerRadius, throatTopZ + 2],
-      [crestRadius - 0.8, topZ],
-    )
-    .cubicBezierCurveTo(
-      [lipRadius, topZ - 2.6],
-      [crestRadius + 0.75, topZ],
-      [lipRadius, topZ - 1.3],
-    )
-    .cubicBezierCurveTo(
-      [exitRadius, bottomZ],
-      [lipRadius, topZ - 7.6],
-      [exitRadius + 0.3, bottomZ + 4.6],
-    )
-    .close()
-    .sketchOnPlane('XZ')
-    .revolve();
-};
-
-/** The duct's outer skin as a solid of revolution: the envelope the vane tips are trimmed to. */
-const ductEnvelope = (): Shape3D => {
-  const { lipRadius, exitRadius, topZ, bottomZ } = duct;
-  const inset = 0.25;
-  return draw([0, bottomZ - 6])
-    .hLineTo(exitRadius - inset)
-    .vLineTo(bottomZ)
-    .cubicBezierCurveTo(
-      [lipRadius - inset, topZ - 2.6],
-      [exitRadius + 0.3 - inset, bottomZ + 4.6],
-      [lipRadius - inset, topZ - 7.6],
-    )
-    .vLineTo(topZ)
-    .hLineTo(0)
-    .close()
-    .sketchOnPlane('XZ')
-    .revolve();
-};
-
-/** Motor cup: a socket the can presses into, with a rounded rim and a rounded foot that carries a lead hole. */
-const motorCup = (): Shape3D => {
-  const outer = motor.canRadius + duct.cupWall;
-  const seatZ = motor.canTopZ - motor.canLength;
-  return draw([motor.canRadius, duct.cupTopZ - 0.3])
-    .lineTo([motor.canRadius + 0.3, duct.cupTopZ])
-    .hLineTo(outer - 0.55)
-    .cubicBezierCurveTo(
-      [outer, duct.cupTopZ - 0.55],
-      [outer - 0.25, duct.cupTopZ],
-      [outer, duct.cupTopZ - 0.25],
-    )
-    .vLineTo(duct.cupBottomZ + 3.4)
-    .cubicBezierCurveTo(
-      [2.4, duct.cupBottomZ],
-      [outer, duct.cupBottomZ + 1.2],
-      [4.1, duct.cupBottomZ],
-    )
-    .hLineTo(1.2)
-    .vLineTo(seatZ)
-    .hLineTo(motor.canRadius)
-    .close()
-    .sketchOnPlane('XZ')
-    .revolve();
-};
-
-/**
- * One vane section in the YZ plane at `radius` along +X: a symmetric aerofoil with its rounded
- * leading edge up, facing the propeller, its greatest thickness at 30 % of the chord and a
- * 0.4 mm trailing edge. Every station has the same five edges, so the loft pairs them directly.
- */
-const vaneSection = (
-  { radius, topZ, bottomZ, thickness, lean }: (typeof vane.stations)[number],
-  hand: number,
-): Sketch => {
-  const chord = topZ - bottomZ;
-  const half = thickness / 2;
-  const edge = 0.2;
-  const crest = topZ - 0.3 * chord;
-  return draw([edge, bottomZ])
-    .cubicBezierCurveTo(
-      [half, crest],
-      [edge + 0.1, bottomZ + 0.3 * chord],
-      [half, crest - 0.22 * chord],
-    )
-    .cubicBezierCurveTo(
-      [0, topZ],
-      [half, crest + 0.2 * chord],
-      [0.62 * half, topZ],
-    )
-    .cubicBezierCurveTo(
-      [-half, crest],
-      [-0.62 * half, topZ],
-      [-half, crest + 0.2 * chord],
-    )
-    .cubicBezierCurveTo(
-      [-edge, bottomZ],
-      [-half, crest - 0.22 * chord],
-      [-edge - 0.1, bottomZ + 0.3 * chord],
-    )
-    .close()
-    .translate(hand * lean, 0)
-    .sketchOnPlane('YZ', radius) as Sketch;
-};
-
-/**
- * One stator vane along +X, lofted through its stations: a deep root that runs down the cup like
- * a gusset, a slender mid-span and a tip that thickens into the duct wall, so both ends blend in
- * without a fillet pass. `hand` (+1 or -1) is the side the tip leans to.
- */
-const statorVane = (hand: number): Shape3D => {
-  const [first, ...rest] = vane.stations.map((station) =>
-    vaneSection(station, hand),
-  ) as [Sketch, ...Sketch[]];
-  return first.loftWith(rest, { ruled: false });
-};
-
-/** Where motor `id`'s leads cross the side wall: at the station of its solder pads on the board. */
-const leadStation = (id: number): number => {
-  const pads = board.motorPads.find((entry) => entry.id === id);
-  if (!pads) {
-    throw new Error(`No motor pads for motor ${id}.`);
-  }
-  return pads.x;
-};
-
-/**
- * Pylon web between a duct and the fuselage, drawn in plan for the +Y side: it follows the
- * fuselage mould line on one side and the duct ring on the other, and its two ends sweep in
- * with concave arcs so the duct grows out of the body instead of touching it along a line.
- */
-const pylonWeb = (sx: number): Shape3D => {
-  type Point = [number, number];
-  const cx = sx * motorCentre.x;
-  const cy = motorCentre.y;
-  const ringRadius = duct.exitInnerRadius + 0.3;
-  const wallPoint = (x: number): Point => [x, bodyHalfWidth(x) - pylon.embed];
-  const ringPoint = (x: number): Point => [
-    x,
-    cy - Math.sqrt(ringRadius ** 2 - (x - cx) ** 2),
+const inlet = (
+  offset: number,
+): { top: Point; cone: Point; arc: Point; throat: Point } => {
+  const half = Math.SQRT1_2;
+  const radius = duct.blendRadius - offset;
+  const centre: Point = [
+    duct.innerRadius + duct.blendRadius,
+    duct.blendRadius * (1 - Math.SQRT2) - duct.flare,
   ];
-  const aft = Math.max(cx - pylon.halfSpan, body.tailX + 3);
-  const fore = Math.min(cx + pylon.halfSpan, body.noseStartX + 8);
-  const inside: Point = [(aft + fore) / 2, body.halfWidth];
-  // Middle point of a concave blend from the wall at `wall` to the ring at `ring`: the chord's
-  // midpoint pushed toward the inside of the web. The push is capped so the arc leaves the wall
-  // inside the corner between the chord and the wall line; a deeper arc would cross the wall
-  // edge of this profile and the web's two flat faces would not be valid.
-  const blendThrough = (wall: Point, ring: Point, along: Point): Point => {
-    const chord: Point = [ring[0] - wall[0], ring[1] - wall[1]];
-    const length = Math.hypot(chord[0], chord[1]);
-    const middle: Point = [(wall[0] + ring[0]) / 2, (wall[1] + ring[1]) / 2];
-    let normal: Point = [-chord[1] / length, chord[0] / length];
-    if (
-      normal[0] * (inside[0] - middle[0]) +
-        normal[1] * (inside[1] - middle[1]) <
-      0
-    ) {
-      normal = [-normal[0], -normal[1]];
-    }
-    const wallLine: Point = [along[0] - wall[0], along[1] - wall[1]];
-    const corner = Math.acos(
-      (chord[0] * wallLine[0] + chord[1] * wallLine[1]) /
-        (length * Math.hypot(wallLine[0], wallLine[1])),
-    );
-    const sagitta = Math.min(
-      pylon.blend,
-      0.7 * (length / 2) * Math.tan(corner / 2),
-    );
-    return [middle[0] + normal[0] * sagitta, middle[1] + normal[1] * sagitta];
+  const cone: Point = [centre[0] - radius * half, centre[1] + radius * half];
+  const eighth = Math.PI / 8;
+  return {
+    top: [cone[0] + (overrun - cone[1]), overrun],
+    cone,
+    arc: [
+      centre[0] - radius * Math.cos(eighth),
+      centre[1] + radius * Math.sin(eighth),
+    ],
+    throat: [centre[0] - radius, centre[1]],
   };
-
-  const samples = 8;
-  const step = (fore - aft) / samples;
-  let pen = draw(wallPoint(aft));
-  for (let index = 1; index <= samples; index += 1) {
-    pen = pen.lineTo(wallPoint(aft + step * index));
-  }
-  const foreRing = ringPoint(fore - pylon.setback);
-  const aftRing = ringPoint(aft + pylon.setback);
-  return (
-    pen
-      .threePointsArcTo(
-        foreRing,
-        blendThrough(wallPoint(fore), foreRing, wallPoint(fore - step)),
-      )
-      .threePointsArcTo(aftRing, ringPoint((aft + fore) / 2))
-      .threePointsArcTo(
-        wallPoint(aft),
-        blendThrough(wallPoint(aft), aftRing, wallPoint(aft + step)),
-      )
-      .close()
-      .sketchOnPlane('XY', pylon.bottomZ) as Sketch
-  ).extrude(pylon.topZ - pylon.bottomZ);
 };
 
 /**
- * Ring, cup, vanes and pylon for rotor `id` at (sx, sy), built on the +Y side. One vane points
- * at the lead hole, so the motor leads run along it from the cup to the wall. The vanes lean
- * with the propeller's rotation; mirroring the mount to the -Y side reverses both together.
+ * The diffuser from the throat to the exit as one cubic Bezier: its end point and two handles,
+ * drawn down the duct. It leaves the throat tangent to it.
+ * A curve, not a cone, also keeps the tessellator honest: it meshes a cone from its boundary
+ * alone, and the struts that pierce this face would be joined by chords across the bore.
  */
-const rotorMount = (id: number, sx: number, sy: number): Shape3D => {
-  const cx = sx * motorCentre.x;
-  const toward =
-    (Math.atan2(-motorCentre.y + body.halfWidth, leadStation(id) - cx) * 180) /
-    Math.PI;
-  const envelope = ductEnvelope();
-  const vanes = Array.from({ length: vane.count }, (_, index) =>
-    statorVane(-sx)
-      .intersect(envelope.clone())
-      .rotate(toward + (360 / vane.count) * index, [0, 0, 0], [0, 0, 1]),
-  );
-  // The seam edge of each revolved body is turned to face the middle of the airframe.
-  const seam = (Math.atan2(-motorCentre.y, -cx) * 180) / Math.PI;
-  const inboard = (revolved: Shape3D): Shape3D =>
-    revolved.rotate(seam, [0, 0, 0], [0, 0, 1]);
-  const mount = inboard(ductRing())
-    .fuseAll([inboard(motorCup()), ...vanes])
-    .translate([cx, motorCentre.y, 0])
-    .fuse(pylonWeb(sx));
-  return sy > 0 ? mount : mount.mirror('XZ');
+const diffuser = (offset: number): [Point, Point, Point] => {
+  const throatRadius = duct.innerRadius + offset;
+  const exit: Point = [duct.exitInnerRadius + offset, duct.bottomZ];
+  const third = (duct.throatBottomZ - duct.bottomZ) / 3;
+  const leave: Point = [throatRadius, duct.throatBottomZ - third];
+  const arrive: Point = [exit[0] - 0.12, exit[1] + third];
+  return [exit, leave, arrive];
 };
 
-/** Standoff boss with a flared root, on the deck. */
-const standoffBoss = (): Shape3D =>
-  draw([0, deck.topZ - 0.2])
-    .hLineTo(standoff.radius + 0.9)
-    .vLineTo(deck.topZ)
-    .cubicBezierCurveTo(
-      [standoff.radius, deck.topZ + 0.9],
-      [standoff.radius + 0.4, deck.topZ],
-      [standoff.radius, deck.topZ + 0.4],
-    )
-    .vLineTo(board.bottomZ)
+/**
+ * One duct as a solid of revolution out to its outer skin, bore and all. The wall is one skin
+ * of constant thickness: printed from the seam, it leaves the plate as a 45 degree cone, turns
+ * into the throat across the blade tips and opens a little to the exit. `ductBore` then clears
+ * the inside, so the wall's inner face is cut once and never laid over a face already there.
+ */
+const ductBody = (): Shape3D => {
+  const outer = inlet(duct.wall);
+  return draw([0, overrun])
+    .lineTo(outer.top)
+    .lineTo(outer.cone)
+    .threePointsArcTo(outer.throat, outer.arc)
+    .vLineTo(duct.throatBottomZ)
+    .cubicBezierCurveTo(...diffuser(duct.wall))
     .hLineTo(0)
     .close()
     .sketchOnPlane('XZ')
     .revolve();
-
-/** Snap clip on the +Y side: a cantilever with a lead-in ramp and a flat catch over the board. */
-const snapClip = (): Shape3D => {
-  const edge = boardHalfWidth(board.clipNotch.x) - board.clipNotch.depth;
-  const inner = edge + clip.gap;
-  const outer = inner + clip.thickness;
-  const nose = edge - clip.hook;
-  const catchZ = boardTopZ + 0.05;
-  const topZ = catchZ + clip.rise;
-  return (
-    draw([inner, deck.topZ - 0.2])
-      .hLineTo(outer)
-      .vLineTo(topZ)
-      .hLineTo(inner + 0.2)
-      .lineTo([nose, catchZ + 0.45])
-      .vLineTo(catchZ)
-      .hLineTo(inner)
-      .close()
-      .sketchOnPlane('YZ', board.clipNotch.x - clip.width / 2) as Sketch
-  ).extrude(clip.width);
 };
 
-/** Lower shell: fuselage tub with deck, standoffs, clips, battery tunnel and the four rotor mounts. */
-export function buildFrame(): Shape3D {
-  const cavity = fuselageSolid(body.wall);
+/** The air inside one duct, as a solid of revolution: the tool that keeps its bore clear. */
+const ductBore = (): Shape3D => {
+  const inner = inlet(0);
+  return draw([0, overrun])
+    .lineTo(inner.top)
+    .lineTo(inner.cone)
+    .threePointsArcTo(inner.throat, inner.arc)
+    .vLineTo(duct.throatBottomZ)
+    .cubicBezierCurveTo(...diffuser(0))
+    .vLineTo(duct.bottomZ - overrun)
+    .hLineTo(0)
+    .close()
+    .sketchOnPlane('XZ')
+    .revolve();
+};
 
-  // Primary form: the mould line with the four rotor mounts grown out of it, opened along the
-  // sheer line and hollowed. Cutting the cavity last also trims the duct lips flush with the inner wall.
-  let tub = fuselageSolid(0)
-    .fuseAll(motors.map(({ id, sx, sy }) => rotorMount(id, sx, sy)))
-    .cut(aboveSheer())
-    .cut(cavity.clone());
+/**
+ * Motor sleeve about the motor axis: a tube that grips the top of the can under a lip that
+ * covers the can's shoulder. The propeller pulls the motor up against the lip. Both ends are
+ * chamfered, the top so it leaves its post cleanly and the bottom as a lead-in for the can.
+ */
+const motorSleeve = (): Shape3D => {
+  const edge = 0.3;
+  const tube = draw([sleeve.lipInnerRadius, sleeve.topZ])
+    .hLineTo(sleeveRadius - edge)
+    .lineTo([sleeveRadius, sleeve.topZ - edge])
+    .vLineTo(sleeve.bottomZ + edge)
+    .lineTo([sleeveRadius - edge, sleeve.bottomZ])
+    .hLineTo(motor.canRadius + edge)
+    .lineTo([motor.canRadius, sleeve.bottomZ + edge])
+    .vLineTo(motor.canTopZ)
+    .hLineTo(sleeve.lipInnerRadius)
+    .close()
+    .sketchOnPlane('XZ')
+    .revolve();
+  // The slot stops short of the lip, which stays a closed ring.
+  const slot = makeBox(
+    [0, -sleeve.slot / 2, sleeve.bottomZ - 1],
+    [sleeveRadius + 1, sleeve.slot / 2, motor.canTopZ - 1.2],
+  );
+  return tube.cut(slot);
+};
 
-  // Deck between the battery tunnel and the electronics bay, trimmed to the inner wall.
-  const deckSlab = cavity.intersect(
-    makeBox(
-      [-span, -span, deck.topZ - deck.thickness],
-      [span, span, deck.topZ],
+/**
+ * One strut along +X from the sleeve to the duct wall. It is printed as a bridge: its first
+ * layer is one extrusion line laid from the wall to the sleeve's lip, and the section widens
+ * at 45 degrees from that land to its full thickness, then tapers to the trailing edge.
+ */
+const strut = (): Shape3D => {
+  const { thickness, landWidth, bottomZ } = sleeve.strut;
+  const half = thickness / 2;
+  const land = landWidth / 2;
+  const topZ = motor.canTopZ;
+  const shoulder = topZ - (half - land);
+  const from = motor.canRadius + 0.4;
+  const to = duct.innerRadius + 0.6;
+  return (
+    draw([-land, topZ])
+      .hLineTo(land)
+      .lineTo([half, shoulder])
+      .vLineTo(bottomZ + 1.2)
+      .lineTo([land, bottomZ])
+      .hLineTo(-land)
+      .lineTo([-half, bottomZ + 1.2])
+      .vLineTo(shoulder)
+      .close()
+      .sketchOnPlane('YZ', from) as Sketch
+  ).extrude(to - from);
+};
+
+/**
+ * Sacrificial post under one sleeve. It stands on the build plate inside the duct and stops one
+ * layer short of the sleeve's lip, so the lip is laid on it and the post twists off afterwards.
+ */
+const sleevePost = (): Shape3D => {
+  const topZ = sleeve.topZ + print.supportGap;
+  const inner = sleeveRadius - 0.8;
+  return draw([sleeveRadius, 0])
+    .vLineTo(topZ)
+    .hLineTo(sleeve.lipInnerRadius)
+    .lineTo([inner, topZ + (inner - sleeve.lipInnerRadius)])
+    .vLineTo(0)
+    .close()
+    .sketchOnPlane('XZ')
+    .revolve();
+};
+
+/**
+ * Sleeve and struts for a rotor on the +Y side, about the motor axis. One strut points at the
+ * fuselage, so the motor's leads run along it to the lead hole; the sleeve's slot faces outboard.
+ */
+const rotorHub = (): Shape3D => {
+  const inboard = -90;
+  const struts = Array.from({ length: sleeve.strut.count }, (_, index) =>
+    strut().rotate(
+      inboard + (360 / sleeve.strut.count) * index,
+      [0, 0, 0],
+      [0, 0, 1],
     ),
   );
+  return motorSleeve()
+    .rotate(inboard + 180, [0, 0, 0], [0, 0, 1])
+    .fuseAll(struts);
+};
 
-  // Guide rails keep the cell centred. They end at a stop the cell's nose slides up to, placed
-  // so the cell sits between it and the tail latch with the tunnel's clearance.
-  const railY = battery.width / 2 + battery.clearance;
-  const stopX = battery.tailX + battery.length + battery.clearance;
-  const rails = [1, -1].map((side) =>
+/** A shape built for the +Y side, on the side `sy` names. */
+const onSide = (shape: Shape3D, sy: number): Shape3D =>
+  sy > 0 ? shape : (shape.mirror('XZ') as Shape3D);
+
+/**
+ * Root that fuses one duct to the fuselage, for the +Y side: the crevice between the duct wall
+ * and the side wall, filled for `rootHalfSpan` either side of the motor axis. It starts inside
+ * the side wall and ends inside the duct wall, so neither fuse is tangent.
+ */
+const ductRoot = (sx: number): Shape3D => {
+  const cx = sx * motorCentre.x;
+  const aft = cx - duct.rootHalfSpan;
+  const fore = cx + duct.rootHalfSpan;
+  const inner = Math.min(bodyHalfWidth(aft), bodyHalfWidth(fore)) - 0.6;
+  const outer =
+    motorCentre.y -
+    Math.sqrt((duct.innerRadius + duct.wall / 2) ** 2 - duct.rootHalfSpan ** 2);
+  return makeBox([aft, inner, duct.bottomZ], [fore, outer, overrun]);
+};
+
+/** Web the fore and aft ducts of the +Y side share, between their two bores. */
+const sharedWeb = (): Shape3D =>
+  makeBox(
+    [-2 * duct.webHalfThickness, motorCentre.y - 7, duct.bottomZ],
+    [2 * duct.webHalfThickness, motorCentre.y + 7, overrun],
+  );
+
+/** Lower shell: fuselage tub with deck, board rails, battery tunnel and the four ducted rotor mounts. */
+export function buildFrame(p: Partial<typeof defaultParams> = {}): Shape3D {
+  const { printAids } = { ...defaultParams, ...p };
+  const mould = fuselageSolid(0);
+  const cavity = fuselageSolid(body.wall, true);
+  const place = (shape: Shape3D, sx: number, sy: number): Shape3D =>
+    onSide(shape.translate([sx * motorCentre.x, motorCentre.y, 0]), sy);
+
+  // Primary form: the mould line with the four ducts grown out of it and parted at the seam.
+  let tub = mould
+    .clone()
+    .fuseAll([
+      ...motors.map(({ sx, sy }) => place(ductBody(), sx, sy)),
+      ...motors.map(({ sx, sy }) => onSide(ductRoot(sx), sy)),
+      sharedWeb(),
+      sharedWeb().mirror('XZ') as Shape3D,
+    ])
+    .cut(aboveSeam());
+
+  // Each bore is cleared of its neighbour's inlet and of the roots, but never of the fuselage
+  // or of the web it shares, so the inlet cone stops flat against both.
+  const bores = motors.map(({ sx, sy }) => {
+    const { webHalfThickness } = duct;
+    const ownSide = makeBox(
+      [sx > 0 ? webHalfThickness : -span, -span, -span],
+      [sx > 0 ? span : -webHalfThickness, span, span],
+    );
+    return place(ductBore(), sx, sy).intersect(ownSide).cut(mould.clone());
+  });
+  tub = tub.cutAll(bores).cut(cavity.clone());
+
+  // Deck between the battery tunnel and the electronics bay, trimmed to the inner wall and
+  // slotted beside each lead hole.
+  const leadX = (sx: number): number => sx * (motorCentre.x - leadHole.offset);
+  const leadSlots = motors.map(({ sx, sy }) =>
     makeBox(
-      [body.tailX + body.wall - 0.2, side * railY, floorZ - 0.2],
       [
-        stopX + tunnel.stopThickness,
-        side * (railY + tunnel.railThickness),
-        floorZ + tunnel.railHeight,
+        leadX(sx) - leadSlot.length / 2,
+        sy * (body.halfWidth - body.wall - leadSlot.width),
+        deckBottomZ - 1,
       ],
+      [leadX(sx) + leadSlot.length / 2, sy * body.halfWidth, deck.topZ + 1],
     ),
   );
-  const noseStop = makeBox(
-    [stopX, -railY, floorZ - 0.2],
-    [stopX + tunnel.stopThickness, railY, floorZ + tunnel.railHeight],
-  );
+  const deckSlab = cavity
+    .intersect(makeBox([-span, -span, deckBottomZ], [span, span, deck.topZ]))
+    .cutAll(leadSlots);
 
+  // The board rests on a rail under each pair of holes. Printed upside down, a rail is a
+  // bridge from wall to wall, and the bosses stand on it up to the deck.
+  const railStations = [...new Set(board.holes.map(({ x }) => x))];
+  const rails = railStations.map((x) =>
+    cavity.intersect(
+      makeBox(
+        [x - rail.width / 2, -span, board.bottomZ - rail.thickness],
+        [x + rail.width / 2, span, board.bottomZ],
+      ),
+    ),
+  );
   const bosses = board.holes.map(({ x, y }) =>
-    standoffBoss().translate([x, y, 0]),
+    makeCylinder(
+      rail.bossRadius,
+      board.bottomZ - rail.thickness - deck.topZ + 0.4,
+      [x, y, deck.topZ - 0.2],
+    ),
   );
-  const clips = [snapClip(), snapClip().mirror('XZ')];
 
-  tub = tub.fuseAll([deckSlab, ...rails, noseStop, ...bosses, ...clips]);
+  // Fins under the deck pinch the sides of the cell. Each has a lead-in on its tail end.
+  const { fin } = tunnel;
+  const finInner = battery.width / 2 - fin.interference;
+  const fins = fin.stations.flatMap((x) =>
+    [1, -1].map((side) =>
+      onSide(
+        (
+          draw([x, finInner + 0.5])
+            .lineTo([x + 1.2, finInner])
+            .lineTo([x + fin.length, finInner])
+            .lineTo([x + fin.length, finInner + fin.thickness])
+            .lineTo([x, finInner + fin.thickness])
+            .close()
+            .sketchOnPlane('XY', deckBottomZ + 0.2) as Sketch
+        ).extrude(-(fin.height + 0.2)),
+        side,
+      ),
+    ),
+  );
+
+  // The cell's nose slides up to a bulkhead under the deck.
+  const stopX = battery.tailX + battery.length + battery.clearance;
+  const noseStop = cavity.intersect(
+    makeBox(
+      [stopX, -span, -span],
+      [stopX + tunnel.stopThickness, span, deckBottomZ + 0.2],
+    ),
+  );
+
+  tub = tub.fuseAll([
+    deckSlab,
+    ...rails,
+    ...bosses,
+    ...fins,
+    noseStop,
+    ...motors.map(({ sx, sy }) => place(rotorHub(), sx, sy)),
+  ]);
 
   const pilots = board.holes.map(({ x, y }) =>
-    makeCylinder(standoff.pilotDiameter / 2, standoff.pilotDepth, [
+    makeCylinder(rail.pilotDiameter / 2, rail.pilotDepth + 1, [
       x,
       y,
-      board.bottomZ - standoff.pilotDepth,
+      board.bottomZ - rail.pilotDepth,
     ]),
   );
 
-  // Tail: the cell slides in under the deck; the connectors look out above it.
+  // Tail: the cell slides in under the deck.
   const tunnelMouth = (
     drawRoundedRectangle(
-      2 * railY,
-      deck.topZ - deck.thickness - floorZ,
-      1.2,
+      battery.width + 2 * battery.clearance,
+      deckBottomZ - floorZ,
+      2,
     ).sketchOnPlane('YZ', body.tailX - 1) as Sketch
   )
     .extrude(body.wall + 2)
-    .translateZ((deck.topZ - deck.thickness + floorZ) / 2);
-  const connectorWindow = (
-    drawRoundedRectangle(
-      2 * tailWindow.halfWidth,
-      tailWindow.topZ - tailWindow.bottomZ,
-      tailWindow.radius,
-    ).sketchOnPlane('YZ', body.tailX - 1) as Sketch
-  )
-    .extrude(body.wall + 2)
-    .translateZ((tailWindow.topZ + tailWindow.bottomZ) / 2);
+    .translateZ((deckBottomZ + floorZ) / 2);
 
-  // Belly: a finger window to push the cell out, and two slots that free the latch tongue.
-  const { fingerWindow, latchWidth, latchLength } = tunnel;
+  // Belly: a window to push the cell out by, which also lets it shed heat.
+  const { fingerWindow } = tunnel;
   const window = (
     drawRoundedRectangle(
       fingerWindow.length,
@@ -399,72 +370,33 @@ export function buildFrame(): Shape3D {
   )
     .extrude(body.wall + 2)
     .translateX(fingerWindow.x);
-  const latchSlots = [1, -1].map((side) =>
-    makeBox(
-      [body.tailX - 1, side * (latchWidth / 2), -body.depth - 1],
-      [body.tailX + latchLength, side * (latchWidth / 2 + 0.8), floorZ + 0.3],
-    ),
-  );
 
-  // Lead holes: each motor's wires leave its duct through the pylon and side wall, under the board beside their pads.
-  const leadHoles = motors.map(({ id, sx, sy }) => {
-    const x = leadStation(id);
-    const dx = x - sx * motorCentre.x;
-    const ductInner =
-      motorCentre.y - Math.sqrt(duct.innerRadius ** 2 - dx ** 2);
-    const inner = bodyHalfWidth(x) - body.wall - 0.6;
-    const outer = ductInner + 0.6;
-    return makeCylinder(
-      leadHole.radius,
-      outer - inner,
-      [x, sy * inner, leadHole.z],
-      [0, sy, 0],
+  // Lead holes: each motor's wires run along its inboard strut, through the duct and the side
+  // wall beside it, into the tunnel beside the cell, and up through the deck slot to their pads.
+  const leadHoles = motors.map(({ sx, sy }) => {
+    const reach = Math.sqrt(duct.innerRadius ** 2 - leadHole.offset ** 2);
+    const from = body.halfWidth - body.wall - 2.6;
+    const to = motorCentre.y - reach + 0.8;
+    return onSide(
+      makeCylinder(
+        leadHole.radius,
+        to - from,
+        [leadX(sx), from, leadHole.z],
+        [0, 1, 0],
+      ),
+      sy,
     );
   });
 
-  // Cell windows: a slot through each side wall between the pylons shows the cell and lets it shed heat.
-  const cellWindows = [1, -1].map((side) => {
-    const slot = (
-      drawRoundedRectangle(
-        cellWindow.length,
-        cellWindow.height,
-        cellWindow.height / 2 - 0.01,
-      ).sketchOnPlane('XZ', -(railY + tunnel.railThickness + 0.3)) as Sketch
-    )
-      .extrude(-(body.halfWidth - railY))
-      .translate([cellWindow.x, 0, cellWindow.z]);
-    return side > 0 ? slot : slot.mirror('XZ');
-  });
+  tub = tub.cutAll([...pilots, tunnelMouth, window, ...leadHoles]);
 
-  tub = tub.cutAll([
-    ...pilots,
-    tunnelMouth,
-    connectorWindow,
-    window,
-    ...latchSlots,
-    ...leadHoles,
-    ...cellWindows,
-  ]);
-
-  // Latch barb: stands proud of the tunnel floor just aft of the cell.
-  const barbX = battery.tailX;
-  const barb = (
-    draw([barbX - 1.4, floorZ - body.wall])
-      .lineTo([barbX - 1.4, floorZ + 0.4])
-      .lineTo([barbX - 0.9, floorZ + tunnel.latchBarb])
-      .lineTo([barbX - 0.05, floorZ + tunnel.latchBarb])
-      .lineTo([barbX - 0.05, floorZ])
-      .lineTo([body.tailX + 0.2, floorZ])
-      .lineTo([body.tailX + 0.2, floorZ - body.wall])
-      .close()
-      .sketchOnPlane('XZ', -(latchWidth / 2 - 0.4)) as Sketch
-  ).extrude(latchWidth - 0.8);
-
-  return tub.fuse(barb);
+  return printAids
+    ? tub.fuseAll(motors.map(({ sx, sy }) => place(sleevePost(), sx, sy)))
+    : tub;
 }
 
-export default function main() {
+export default function main(p: Partial<typeof defaultParams> = {}) {
   return [
-    { shape: buildFrame(), name: 'frame', color: '#eceef1', roughness: 0.55 },
+    { shape: buildFrame(p), name: 'frame', color: '#eceef1', roughness: 0.55 },
   ];
 }

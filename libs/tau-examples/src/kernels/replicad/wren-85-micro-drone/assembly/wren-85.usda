@@ -35,10 +35,10 @@ def Xform "Wren85" (
     }
 
     # The board's own frame has +X toward the tail and its mid-plane at the origin: a half
-    # turn about the vertical faces it forward, and the drop sets its underside on the standoffs.
+    # turn about the vertical faces it forward, and the drop sets its top face on the seam plane.
     def Xform "flight_controller"
     {
-        double3 xformOp:translate = (0, -0.0045, 0)
+        double3 xformOp:translate = (0, -0.0005, 0)
         float3 xformOp:rotateXYZ = (0, 180, 0)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
 
@@ -50,10 +50,10 @@ def Xform "Wren85" (
         }
     }
 
-    # One M2 screw through each board hole, the underside of its head on the board's top face.
+    # One M2 screw through each canopy post and board hole, the underside of its head on the post's seat.
     def Xform "screw_1"
     {
-        double3 xformOp:translate = (-0.022, -0.004, -0.008)
+        double3 xformOp:translate = (-0.017, 0.0042, -0.007)
         uniform token[] xformOpOrder = ["xformOp:translate"]
 
         def Xform "screw" (
@@ -66,7 +66,7 @@ def Xform "Wren85" (
 
     def Xform "screw_2"
     {
-        double3 xformOp:translate = (-0.022, -0.004, 0.008)
+        double3 xformOp:translate = (-0.017, 0.0042, 0.007)
         uniform token[] xformOpOrder = ["xformOp:translate"]
 
         def Xform "screw" (
@@ -79,7 +79,7 @@ def Xform "Wren85" (
 
     def Xform "screw_3"
     {
-        double3 xformOp:translate = (0.018, -0.004, -0.008)
+        double3 xformOp:translate = (0.018, 0.0042, -0.007)
         uniform token[] xformOpOrder = ["xformOp:translate"]
 
         def Xform "screw" (
@@ -92,7 +92,7 @@ def Xform "Wren85" (
 
     def Xform "screw_4"
     {
-        double3 xformOp:translate = (0.018, -0.004, 0.008)
+        double3 xformOp:translate = (0.018, 0.0042, 0.007)
         uniform token[] xformOpOrder = ["xformOp:translate"]
 
         def Xform "screw" (
@@ -106,7 +106,7 @@ def Xform "Wren85" (
     # Betaflight motor order, props in. Each propeller is clocked 37 degrees further than the last.
     def Xform "motor_1_rear_right"
     {
-        double3 xformOp:translate = (-0.0255, -0.009, 0.034)
+        double3 xformOp:translate = (-0.0237, -0.0098, 0.0353)
         uniform token[] xformOpOrder = ["xformOp:translate"]
 
         def Xform "motor" (
@@ -119,7 +119,7 @@ def Xform "Wren85" (
 
     def Xform "propeller_1_cw"
     {
-        double3 xformOp:translate = (-0.0255, -0.0052, 0.034)
+        double3 xformOp:translate = (-0.0237, -0.0058, 0.0353)
         float3 xformOp:rotateXYZ = (0, 37, 0)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
 
@@ -133,7 +133,7 @@ def Xform "Wren85" (
 
     def Xform "motor_2_front_right"
     {
-        double3 xformOp:translate = (0.0255, -0.009, 0.034)
+        double3 xformOp:translate = (0.0237, -0.0098, 0.0353)
         uniform token[] xformOpOrder = ["xformOp:translate"]
 
         def Xform "motor" (
@@ -146,7 +146,7 @@ def Xform "Wren85" (
 
     def Xform "propeller_2_ccw"
     {
-        double3 xformOp:translate = (0.0255, -0.0052, 0.034)
+        double3 xformOp:translate = (0.0237, -0.0058, 0.0353)
         float3 xformOp:rotateXYZ = (0, 74, 0)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
 
@@ -160,7 +160,7 @@ def Xform "Wren85" (
 
     def Xform "motor_3_rear_left"
     {
-        double3 xformOp:translate = (-0.0255, -0.009, -0.034)
+        double3 xformOp:translate = (-0.0237, -0.0098, -0.0353)
         uniform token[] xformOpOrder = ["xformOp:translate"]
 
         def Xform "motor" (
@@ -173,7 +173,7 @@ def Xform "Wren85" (
 
     def Xform "propeller_3_ccw"
     {
-        double3 xformOp:translate = (-0.0255, -0.0052, -0.034)
+        double3 xformOp:translate = (-0.0237, -0.0058, -0.0353)
         float3 xformOp:rotateXYZ = (0, 111, 0)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
 
@@ -187,7 +187,7 @@ def Xform "Wren85" (
 
     def Xform "motor_4_front_left"
     {
-        double3 xformOp:translate = (0.0255, -0.009, -0.034)
+        double3 xformOp:translate = (0.0237, -0.0098, -0.0353)
         uniform token[] xformOpOrder = ["xformOp:translate"]
 
         def Xform "motor" (
@@ -200,7 +200,7 @@ def Xform "Wren85" (
 
     def Xform "propeller_4_cw"
     {
-        double3 xformOp:translate = (0.0255, -0.0052, -0.034)
+        double3 xformOp:translate = (0.0237, -0.0058, -0.0353)
         float3 xformOp:rotateXYZ = (0, 148, 0)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
 

@@ -1647,7 +1647,8 @@ export const tscircuitKernel = defineKernel({
   // one copper layer, courtyards, fabrication notes and paste on request, and pin numbers that contrast with their pads.
   // 1.16: a board's silkscreen is checked, with a positioned warning for each label over an exposed pad, overlapping
   // labels, small or thin text, upside-down text, characters the stroke font lacks and parts without a designator.
-  version: `1.16.0+kicad.${kicadPackVersion}`,
+  // 1.16.1: the PCB view declares physical stroke widths, so traces, outlines and silkscreen scale with zoom.
+  version: `1.16.1+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {

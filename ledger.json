@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-17T06:16:27.203Z",
+  "updatedAt": "2026-12-17T06:17:55.051Z",
   "ingested": [
     {
       "run": 47040683508,
@@ -21086,6 +21086,19 @@
       "conclusion": "success",
       "artifacts": 22,
       "counted": 26416,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 49989653616,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "ed8e2bd2ecc428118e4115a60c87bb224df87d4f",
+      "at": "2026-12-17T06:16:46Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -211590,7 +211603,6 @@
     }
   },
   "shadowTimedRuns": [
-    48644848370,
     48645938194,
     48647638626,
     48649765442,
@@ -211989,7 +212001,8 @@
     49980827666,
     49984207160,
     49986422423,
-    49987906748
+    49987906748,
+    49989653616
   ],
   "quarantineTracks": {
     "apps/react-e2e/quarantine.json [\"specs/framework-development.spec.ts > should render non-empty geometry through the framework development server\",null,null,null] #347 2026-12-11": {

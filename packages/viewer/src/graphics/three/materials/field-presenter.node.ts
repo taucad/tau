@@ -47,7 +47,7 @@ import {
   wgsl,
   wgslFn,
 } from 'three/tsl';
-import { decodeFieldTexels, fieldLimits } from '@taucad/field-core';
+import { decodeFieldTexels, fieldLimits, fieldMarchProfile } from '@taucad/field-core';
 import type { FieldProgram, FieldTexture, FieldUniformType, FieldUniformValue } from '@taucad/field-core';
 import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
 import { createFieldFrame, fieldConePrepass } from '#graphics/three/materials/field-frame.js';
@@ -59,13 +59,23 @@ import { createFieldGroundTrace } from '#graphics/three/materials/field-ground-t
 import { getModelPickId } from '#graphics/three/materials/model-pick.material.js';
 import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
 
+/**
+ * The presenter's march defaults, read from the shared `fieldMarchProfile` so the viewer and a headless capture march
+ * alike. @public
+ */
+export const fieldPresenterDefaults = {
+  maxSteps: fieldMarchProfile.maxSteps,
+  hitEpsilon: fieldMarchProfile.hitDistance,
+  normalEpsilon: fieldMarchProfile.march.normalOffset,
+} as const;
+
 /** Host march settings, fixed when the presenter is created. */
 export type FieldPresenterOptions = Readonly<{
-  /** Step cap, `fieldLimits.defaultSteps` by default and never above `fieldLimits.maximumSteps`. */
+  /** Step cap, `fieldMarchProfile.maxSteps` by default and never above `fieldLimits.maximumSteps`. */
   maxSteps?: number;
-  /** Hit distance in module millimetres. */
+  /** Hit distance in module millimetres, `fieldMarchProfile.hitDistance` by default. */
   hitEpsilon?: number;
-  /** Finite-difference offset of the tap normal, in module millimetres. */
+  /** Finite-difference offset of the tap normal, in module millimetres, `fieldMarchProfile.march.normalOffset` by default. */
   normalEpsilon?: number;
   /**
    * Whether the scene pass shows the section cap, shaded by `material(p)` (the default). The viewer passes `false`:
@@ -442,10 +452,15 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   const boundsMin = uniform(new Vector3());
   const boundsMax = uniform(new Vector3());
   const march = uniform(
-    new Vector4(options.hitEpsilon ?? 0.002, program.distance.stepScale, options.normalEpsilon ?? 0.02, 0),
+    new Vector4(
+      options.hitEpsilon ?? fieldPresenterDefaults.hitEpsilon,
+      program.distance.stepScale,
+      options.normalEpsilon ?? fieldPresenterDefaults.normalEpsilon,
+      0,
+    ),
   );
   const flags = uniform(new Vector4(program.distance.quality === 'unknown' ? 1 : 0, 0, 0, 0));
-  const stepCap = Math.min(options.maxSteps ?? fieldLimits.defaultSteps, fieldLimits.maximumSteps);
+  const stepCap = Math.min(options.maxSteps ?? fieldPresenterDefaults.maxSteps, fieldLimits.maximumSteps);
   const maxSteps = new UniformNode(stepCap, 'uint');
   const section = uniform(new Vector2());
   const sectionArguments: Record<string, Node> = {};

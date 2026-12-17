@@ -1,11 +1,11 @@
 /* oxlint-disable new-cap -- NestJS decorators are factories */
 import { Controller, Get, NotFoundException, Param, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, UseAuth, User } from '@taucad/api-auth';
-import type { DurableStreamId } from '@taucad/jobs';
+import type { StoredDurableStreamId } from '@taucad/jobs';
 import { ReadDurableEventsDto } from '#api/durable-events/durable-events.dto.js';
 import { DurableEventsService } from '#api/durable-events/durable-events.service.js';
 import type { DurableStreamReadOutcome } from '#api/durable-events/durable-events.types.js';
-import { durableStreamIdPipe } from '#api/jobs/job-id-pipes.js';
+import { storedDurableStreamIdPipe } from '#api/jobs/job-id-pipes.js';
 
 @Controller({ path: 'streams', version: '1' })
 @UseGuards(AuthGuard)
@@ -15,7 +15,7 @@ export class DurableEventsController {
   @Get(':streamId/events')
   @UseAuth()
   public async readEvents(
-    @Param('streamId', durableStreamIdPipe) streamId: DurableStreamId,
+    @Param('streamId', storedDurableStreamIdPipe) streamId: StoredDurableStreamId,
     @Query() query: ReadDurableEventsDto,
     @User('id') userId: string,
   ): Promise<Exclude<DurableStreamReadOutcome, { readonly found: false }>> {

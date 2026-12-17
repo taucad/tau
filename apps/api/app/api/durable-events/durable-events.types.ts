@@ -67,7 +67,7 @@ export const revisionStreamId = (projectId: ProjectId): DurableStreamId =>
  * @param streamId - The id a caller asked for.
  * @returns The project id, or `undefined` for every other stream.
  */
-export const revisionStreamProjectId = (streamId: DurableStreamId): string | undefined =>
+export const revisionStreamProjectId = (streamId: StoredDurableStreamId): string | undefined =>
   streamId.startsWith(revisionStreamPrefix) && streamId.length > revisionStreamPrefix.length
     ? streamId.slice(revisionStreamPrefix.length)
     : undefined;

@@ -77,10 +77,11 @@ const attemptLeaseDuration = 15_000;
 const runnerHeartbeatLifetime = 15_000;
 const dispatchClaimDuration = 30_000;
 /**
- * Where a claim puts a row whose stored job id does not parse: out of every claim's reach, so it is warned of once and
- * never holds up the rows behind it, while the row itself is kept for an operator.
+ * How long a claim puts a row whose stored job id does not parse out of reach. The row never holds up the rows behind
+ * it, is warned of once per period (with `lastError` on its outbox row), and is kept as written: once the period ends a
+ * claim reads it again, so an earlier build after a rollback, or an operator who repairs the row, still dispatches it.
  */
-const setAsideUntil = new Date('9999-12-31T00:00:00.000Z');
+const setAsideRecheckDelay = 60 * 60_000;
 const unparsedJobIdError = 'Set aside: the stored job id does not parse as a job id.';
 
 const isTerminal = (state: string): boolean => terminalJobStates.has(state);
@@ -1011,8 +1012,8 @@ export class JobsService {
   }
 
   /**
-   * Claims the oldest ready dispatch. A row whose stored job id does not parse is set aside alone, and once: it is
-   * marked and put out of every claim's reach, and this claim takes the next row, so a queue behind it never looks
+   * Claims the oldest ready dispatch. A row whose stored job id does not parse is set aside alone: it is marked and put
+   * out of reach for {@link setAsideRecheckDelay}, and this claim takes the next row, so a queue behind it never looks
    * empty. The row itself stays as it was written.
    */
   private async claimDispatchLocked(
@@ -1042,7 +1043,11 @@ export class JobsService {
     if (!jobId.success) {
       await transaction
         .update(jobDispatchOutbox)
-        .set({ availableAt: setAsideUntil, claimedUntil: null, lastError: unparsedJobIdError })
+        .set({
+          availableAt: new Date(now.getTime() + setAsideRecheckDelay),
+          claimedUntil: null,
+          lastError: unparsedJobIdError,
+        })
         .where(eq(jobDispatchOutbox.jobId, row.job.id));
       this.#logger.warn({ jobId: row.job.id }, 'Set aside a queued job whose stored id does not parse');
       return this.claimDispatchLocked(transaction, now, claimedUntil);
@@ -1063,9 +1068,9 @@ export class JobsService {
   }
 
   /**
-   * Claims the oldest cancellation to dispatch. A row whose stored job id does not parse is set aside alone, and once:
-   * its dispatch mark is put out of every claim's reach, and this claim takes the next cancellation, so the ones behind
-   * it are never left waiting. The row itself stays as it was written.
+   * Claims the oldest cancellation to dispatch. A row whose stored job id does not parse is set aside alone: its
+   * dispatch mark is put out of reach for {@link setAsideRecheckDelay}, and this claim takes the next cancellation, so
+   * the ones behind it are never left waiting. The row itself stays as it was written.
    */
   private async claimCancellationLocked(
     transaction: DatabaseTransaction,
@@ -1089,7 +1094,11 @@ export class JobsService {
     }
     const jobId = jobIdSchema.safeParse(row.id);
     if (!jobId.success) {
-      await transaction.update(jobRun).set({ cancellationDispatchedAt: setAsideUntil }).where(eq(jobRun.id, row.id));
+      // Marked as dispatched one period from now: the claim takes it again a period (and its retry window) later.
+      await transaction
+        .update(jobRun)
+        .set({ cancellationDispatchedAt: new Date(Date.now() + setAsideRecheckDelay) })
+        .where(eq(jobRun.id, row.id));
       this.#logger.warn({ jobId: row.id }, 'Set aside a cancellation whose stored job id does not parse');
       return this.claimCancellationLocked(transaction, retryBefore);
     }

@@ -14,7 +14,7 @@ import {
   parseJobSnapshot,
 } from '#lib/jobs-projection.js';
 import type { JobArtifact, JobProjection, JobSnapshot } from '#lib/jobs-projection.js';
-import type { DurableStreamId, JobId } from '@taucad/jobs';
+import type { JobId, StoredDurableStreamId } from '@taucad/jobs';
 
 const durableLongPollDuration = 25_000;
 const listRefreshDuration = 10_000;
@@ -98,7 +98,7 @@ export const fetchDurableJobPage = async ({
   longPollDuration = durableLongPollDuration,
 }: {
   readonly apiBaseUrl: string;
-  readonly streamId: DurableStreamId;
+  readonly streamId: StoredDurableStreamId;
   readonly afterSequence: number;
   readonly signal: AbortSignal;
   readonly fetcher?: FetchLike;
@@ -337,8 +337,8 @@ export const useJobs = (): JobsView => {
 
   useEffect(() => {
     const controller = pollingController.signal.aborted ? new AbortController() : pollingController;
-    const streamControllers = new Map<DurableStreamId, AbortController>();
-    const streamTasks = new Map<DurableStreamId, Promise<void>>();
+    const streamControllers = new Map<StoredDurableStreamId, AbortController>();
+    const streamTasks = new Map<StoredDurableStreamId, Promise<void>>();
     let refreshing = false;
     const isStopped = (): boolean => controller.signal.aborted;
     if (projectionProjectIdRef.current !== projectId) {

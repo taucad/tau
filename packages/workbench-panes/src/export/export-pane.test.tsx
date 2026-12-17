@@ -12,6 +12,7 @@ import type {
   ExportPreferences,
   ExportPreferencesState,
   ExportRequest,
+  ExportSchema,
   ExportSource,
 } from '#export/export-source.js';
 import { defaultExportPreferences } from '#export/export-source.js';
@@ -175,6 +176,46 @@ describe('ExportPane', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Export format' }));
     expect(await screen.findByRole('option', { name: /ply/iu })).toBeDefined();
     expect(screen.queryByRole('option', { name: /More formats/u })).toBeNull();
+  });
+
+  it('should list each export of a shared extension by its title and export it by its ID', async () => {
+    const csvOptions: ExportSchema = {
+      schema: { type: 'object', properties: { delimiter: { type: 'string', default: ',' } } },
+      defaults: { delimiter: ',' },
+    };
+    const { source, exported } = createSource({
+      entry: {
+        hasGeometry: true,
+        formats: [
+          { format: 'glb', fidelity: 'mesh', direct: true, provider: 'tscircuit' },
+          { format: 'csv', exportId: 'bom', title: 'Bill of materials', fidelity: 'mesh', direct: true, provider: 'k' },
+          {
+            format: 'csv',
+            exportId: 'pnp',
+            title: 'Pick-and-place',
+            fidelity: 'mesh',
+            direct: true,
+            provider: 'k',
+            exportOptions: csvOptions,
+          },
+        ],
+      },
+    });
+    renderPane(source);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export format' }));
+    fireEvent.click(await screen.findByRole('option', { name: /More formats/u }));
+    expect(await screen.findByRole('option', { name: /csv\s*Bill of materials/iu })).toBeDefined();
+    fireEvent.click(await screen.findByRole('option', { name: /csv\s*Pick-and-place/iu }));
+    expect(screen.getByRole('button', { name: 'Export format' })).toMatchTextContent(/csv\s*Pick-and-place/iu);
+    // Only the selected export's options show: the bill of materials declares none.
+    expect(screen.getByText('Export options')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export Pick-and-place (.csv)' }));
+    await waitFor(() => {
+      expect(exported).toHaveBeenCalledWith(expect.objectContaining({ formats: ['pnp'] }));
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('Exported Pick-and-place (.csv)');
   });
 
   it('should replace the selection rather than add to it', async () => {

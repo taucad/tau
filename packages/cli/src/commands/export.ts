@@ -4,7 +4,7 @@ import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileExtensionSet } from '@taucad/runtime/types';
-import type { ExportResult } from '@taucad/runtime';
+import type { ExportResult, RuntimeDocument } from '@taucad/runtime';
 import type { FileExtension, TelemetryEntry } from '@taucad/runtime/types';
 import { createNodeClient, isSafeRelativePath } from '@taucad/runtime/node';
 import { loadCliRuntime } from '#runtime-options.js';
@@ -57,6 +57,24 @@ export const parseJsonObject = (flag: string, input: string | undefined): Record
 const capabilityMissingCodes = new Set(['KERNEL_CAPABILITY_MISSING', 'TRANSCODER_CAPABILITY_MISSING']);
 
 /**
+ * The `--export` choices for an extension several exports share, read from the document's evaluation.
+ *
+ * @param document - The open document whose export was ambiguous.
+ * @param extension - The extension `--ext` asked for.
+ * @returns One `--export=<id>  <title>` line per matching export, or an empty string when the evaluation lists none.
+ */
+const exportChoices = async (document: Pick<RuntimeDocument, 'evaluation'>, extension: string): Promise<string> => {
+  const outcome = await document.evaluation().catch(() => undefined);
+  if (outcome === undefined || outcome.superseded || !outcome.evaluation.success) {
+    return '';
+  }
+  return outcome.evaluation.exports
+    .filter((offer) => offer.extension === extension)
+    .map((offer) => `--export=${offer.id}  ${offer.title}`)
+    .join('\n    ');
+};
+
+/**
  * `tau export` command.
  *
  * Renders a CAD source file and exports geometry to the specified format.
@@ -64,6 +82,7 @@ const capabilityMissingCodes = new Set(['KERNEL_CAPABILITY_MISSING', 'TRANSCODER
  * @example <caption>Export a model to GLB</caption>
  * ```bash
  * tau export model.ts --ext=glb
+ * tau export board.tsx --export=bom
  * tau export bambu-plate.ts --ext=stl --output=plate.stl
  * tau export gear.ts --ext=step --params='{"teeth":24}'
  * tau export model.ts --ext=stl --export-options='{"binary":true}'
@@ -90,6 +109,12 @@ export const exportCommand = defineCommand({
     ext: {
       type: 'string',
       description: 'Target extension; route availability depends on the input source (e.g. glb, stl, step)',
+      required: false,
+    },
+    export: {
+      type: 'string',
+      description:
+        'Export ID the kernel declares (e.g. bom, pnp), instead of --ext; selects one of several exports that share an extension',
       required: false,
     },
     out: {
@@ -150,15 +175,24 @@ export const exportCommand = defineCommand({
     if (typeof args.file !== 'string' || args.file === '') {
       throw cliError('ARG_MISSING', 'Missing required positional argument: FILE', exitCodes.usage);
     }
-    if (typeof args.ext !== 'string' || args.ext === '') {
-      throw cliError('ARG_MISSING', 'Missing required argument: --ext', exitCodes.usage);
+    const hasExtension = typeof args.ext === 'string' && args.ext !== '';
+    const exportId = typeof args.export === 'string' && args.export !== '' ? args.export : undefined;
+    if (hasExtension && exportId !== undefined) {
+      throw cliError(
+        'ARG_CONFLICT',
+        '--ext and --export both select the export; pass one. An export ID writes its own extension.',
+        exitCodes.usage,
+      );
+    }
+    if (!hasExtension && exportId === undefined) {
+      throw cliError('ARG_MISSING', 'Missing required argument: --ext or --export', exitCodes.usage);
     }
     const output = await createOutput();
     const profileLedger = args.telemetry ? createPhaseLedger() : undefined;
     profileLedger?.checkpoint('process.startup');
-    const format = args.ext as FileExtension;
+    const requestedFormat = hasExtension ? (args.ext as FileExtension) : undefined;
 
-    if (!fileExtensionSet.has(format)) {
+    if (requestedFormat !== undefined && !fileExtensionSet.has(requestedFormat)) {
       throw cliError('EXT_UNRECOGNIZED', `Unrecognized target extension: "${args.ext}"`, exitCodes.usage);
     }
 
@@ -167,11 +201,15 @@ export const exportCommand = defineCommand({
     const inputBasename = basename(inputPath, extname(inputPath));
     const inputFilename = basename(inputPath);
     const streamToStdout = args.output === '-';
-    const outputPath = streamToStdout
-      ? '-'
-      : args.output
-        ? resolve(args.output)
-        : resolve(inputDirectory, `${inputBasename}.${format}`);
+    // An export ID's extension is the kernel's to declare, so its default path waits for the exported file's name.
+    const outputPathFor = (extension: string): string =>
+      streamToStdout
+        ? '-'
+        : args.output
+          ? resolve(args.output)
+          : resolve(inputDirectory, `${inputBasename}.${extension}`);
+    let outputPath = requestedFormat === undefined ? undefined : outputPathFor(requestedFormat);
+    let format: string | undefined = requestedFormat;
     const telemetryPath = args.telemetry ? resolve(args.telemetry) : undefined;
 
     if (streamToStdout && args.json) {
@@ -196,7 +234,9 @@ export const exportCommand = defineCommand({
       );
     }
 
-    output.start(`Exporting ${inputFilename} → ${streamToStdout ? 'stdout' : basename(outputPath)}`);
+    output.start(
+      `Exporting ${inputFilename} → ${streamToStdout ? 'stdout' : outputPath === undefined ? `export ${exportId}` : basename(outputPath)}`,
+    );
     profileLedger?.checkpoint('cli.prepare');
 
     // The project is rooted at the nearest `tau.json`, as `tau check` roots it, so a sibling import above the model's
@@ -268,7 +308,7 @@ export const exportCommand = defineCommand({
         readonly value: ExportResult;
       }> => ({
         type: 'result',
-        value: await opened.export(format, {
+        value: await opened.export(exportId ?? requestedFormat!, {
           ...(exportOptions === undefined ? {} : { options: exportOptions }),
           ...(content === undefined ? {} : { content }),
         }),
@@ -300,11 +340,17 @@ export const exportCommand = defineCommand({
         if (unprepared !== undefined) {
           throw unprepared;
         }
+        const choices =
+          requestedFormat !== undefined && result.issues.some((issue) => issue.code === 'EXPORT_AMBIGUOUS')
+            ? await exportChoices(opened, requestedFormat)
+            : '';
         const messages = result.issues
           .map((issue) =>
             issue.code === 'KERNEL_CAPABILITY_MISSING'
               ? `${issue.message} — or rerun with --plugin <package>`
-              : issue.message,
+              : issue.code === 'EXPORT_AMBIGUOUS' && choices !== ''
+                ? `${issue.message} Rerun with one of:\n    ${choices}`
+                : issue.message,
           )
           .join('\n  ');
         throw cliError(
@@ -324,6 +370,11 @@ export const exportCommand = defineCommand({
         }
       }
 
+      format ??= extname(result.files[0].name).slice(1) || exportId!;
+      outputPath ??= outputPathFor(format);
+      const resolvedOutputPath = outputPath;
+      const resolvedFormat = format;
+
       if (streamToStdout && result.files.length !== 1) {
         throw cliError(
           'OUTPUT_STREAM_AMBIGUOUS',
@@ -332,14 +383,14 @@ export const exportCommand = defineCommand({
         );
       }
 
-      const outputDirectory = dirname(outputPath);
+      const outputDirectory = dirname(resolvedOutputPath);
       const targetPaths = streamToStdout
         ? ['-']
         : result.files.map((file, index) => {
             if (!isSafeRelativePath(file.name)) {
               throw new Error(`Export returned an unsafe relative artifact path: ${file.name}`);
             }
-            return index === 0 ? outputPath : resolve(outputDirectory, file.name);
+            return index === 0 ? resolvedOutputPath : resolve(outputDirectory, file.name);
           });
       if (!streamToStdout) {
         if (new Set(targetPaths).size !== targetPaths.length) {
@@ -378,11 +429,12 @@ export const exportCommand = defineCommand({
           ok: true,
           input: inputPath,
           format,
+          ...(exportId === undefined ? {} : { exportId }),
           artifacts: result.files.map((file, index) => ({
             name: file.name,
             path: targetPaths[index]!,
             bytes: file.bytes.byteLength,
-            ext: extname(file.name).slice(1) || format,
+            ext: extname(file.name).slice(1) || resolvedFormat,
             sha256: createHash('sha256').update(file.bytes).digest('hex'),
           })),
         });

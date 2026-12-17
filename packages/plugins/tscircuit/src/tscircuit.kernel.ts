@@ -1716,7 +1716,7 @@ export const tscircuitKernel = defineKernel({
       optionsSchema: tscircuitExportSchemas.gerber,
     },
     pnp: {
-      title: 'Pick and place (CSV)',
+      title: 'Pick-and-place',
       mimeType: 'text/csv',
       extension: 'csv',
       optionsSchema: tscircuitExportSchemas.pnp,

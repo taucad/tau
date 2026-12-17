@@ -14,6 +14,7 @@ import type {
   ExportRequest,
   ExportSchema,
   ExportSource,
+  ExportTarget,
   ExportUnavailable,
 } from '@taucad/workbench-panes/export/export-source';
 // oxlint-disable-next-line no-restricted-imports -- relative import is the only portable way to load this package's own package.json (matches `packages/runtime/src/utils/package-info.ts`).
@@ -258,8 +259,8 @@ export function createExportSource(
 
   const exportEntry = async (request: ExportRequest): Promise<ExportOutcome> => {
     const offered = entries.peek(request.entryPath)?.formats ?? [];
-    const succeeded: FileExtension[] = [];
-    const failed: FileExtension[] = [];
+    const succeeded: ExportTarget[] = [];
+    const failed: ExportTarget[] = [];
     /* oxlint-disable no-await-in-loop -- one export at a time, as the Tau app runs them on its one kernel. */
     for (const format of request.formats) {
       try {

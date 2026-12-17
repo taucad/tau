@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { CapabilitiesManifest, ExportRoute, RuntimeClient } from '@taucad/runtime';
 import type { FileExtension } from '@taucad/types';
-import { deriveAvailableFormats } from '#utils/export-formats.utils.js';
+import { deriveAvailableFormats, exportTargetLabel, exportTargetOf } from '#utils/export-formats.utils.js';
 
 const fidelityRank = (fidelity: ExportRoute['fidelity']): number => (fidelity === 'brep' ? 0 : 1);
 
@@ -81,5 +81,35 @@ describe('deriveAvailableFormats', () => {
     const client = createClient([createRoute('stl'), createRoute('glb'), createRoute('step')]);
 
     expect(deriveAvailableFormats(client, 'replicad').map((entry) => entry.format)).toEqual(['glb', 'step', 'stl']);
+  });
+
+  it('should list each export of an extension several exports write, by ID and title, and keep unique extensions', () => {
+    const client = createClient([createRoute('csv'), createRoute('glb'), createRoute('zip')]);
+    const offer = (id: string, title: string, extension: string) => ({ id, title, extension, mimeType: 'text/csv' });
+
+    expect(
+      deriveAvailableFormats(client, 'replicad', [
+        offer('pnp', 'Pick-and-place', 'csv'),
+        offer('bom', 'Bill of materials', 'csv'),
+        offer('board', '3D board', 'glb'),
+        offer('gerber', 'Gerber', 'zip'),
+      ]),
+    ).toEqual([
+      { format: 'csv', fidelity: 'mesh', direct: true, exportId: 'bom', title: 'Bill of materials' },
+      { format: 'csv', fidelity: 'mesh', direct: true, exportId: 'pnp', title: 'Pick-and-place' },
+      { format: 'glb', fidelity: 'mesh', direct: true },
+      { format: 'zip', fidelity: 'mesh', direct: true },
+    ]);
+  });
+});
+
+describe('exportTargetLabel', () => {
+  it('should name an export by its title and extension, and an extension alone in capitals', () => {
+    expect(exportTargetLabel({ format: 'csv', exportId: 'bom', title: 'Bill of materials' })).toBe(
+      'Bill of materials (.csv)',
+    );
+    expect(exportTargetLabel({ format: 'csv' })).toBe('CSV');
+    expect(exportTargetOf({ format: 'csv', exportId: 'pnp' })).toBe('pnp');
+    expect(exportTargetOf({ format: 'csv' })).toBe('csv');
   });
 });

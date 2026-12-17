@@ -935,6 +935,41 @@ describe('ChatConverter', () => {
     expect(screen.queryByRole('option', { name: /^More formats/u })).toBeNull();
   });
 
+  it('should list each export of a shared extension and export the chosen one by its ID', async () => {
+    const csvRoute = {
+      targetFormat: 'csv',
+      kernelId: 'replicad',
+      sourceFormat: 'csv',
+      fidelity: 'mesh',
+      exportOptions: { schema: {}, defaults: {} },
+    } as const;
+    mockCapabilities = createCapabilities({ routes: [...createCapabilities().routes, csvRoute] });
+    const { evaluation } = mockDocumentFixture;
+    if (!evaluation.success) {
+      throw new Error('The document fixture must evaluate successfully');
+    }
+    mockEvaluation = {
+      ...evaluation,
+      exports: [
+        ...evaluation.exports,
+        { id: 'bom', title: 'Bill of materials', mimeType: 'text/csv', extension: 'csv' },
+        { id: 'pnp', title: 'Pick-and-place', mimeType: 'text/csv', extension: 'csv' },
+      ],
+    };
+    render(<ChatConverter isExpanded />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export format' }));
+    fireEvent.click(screen.getByRole('option', { name: /^More formats/u }));
+    expect(formatOption('csv')).toBeUndefined();
+    expect(formatOption('bom')?.textContent).toMatch(/csv\s*Bill of materials/iu);
+    fireEvent.click(formatOption('pnp')!);
+    fireEvent.click(screen.getByRole('button', { name: 'Export Pick-and-place (.csv)' }));
+
+    await waitFor(() => {
+      expect(mockDocumentFixture.document.export).toHaveBeenCalledWith('pnp', { options: {} });
+    });
+  });
+
   it('should list common formats by fidelity and the rest under More formats', () => {
     render(<ChatConverter isExpanded />);
     fireEvent.click(screen.getByRole('button', { name: 'Export format' }));

@@ -112,22 +112,54 @@ const css = ([r, g, b]: Rgb): string => `rgb(${Math.round(r * 255)}, ${Math.roun
 /** ENIG gold for exposed pads, as the 3D board's default finish. */
 const enigPad: Rgb = [0.86, 0.68, 0.32];
 
+/** The side of the board the PCB view looks at; `bottom` is seen from below, so it reads mirrored left to right. @public */
+export type PcbSide = 'top' | 'bottom';
+
+/** A copper layer the engineering palette can show alone, or `all` for every layer at once. @public */
+export type PcbCopperLayer = 'all' | 'top' | 'inner1' | 'inner2' | 'inner3' | 'inner4' | 'inner5' | 'inner6' | 'bottom';
+
+/** What the PCB view's palette draws: the palette, the side it looks at and, for `engineering`, one copper layer. */
+export type PcbPaletteView = { palette?: PcbPalette; side?: PcbSide; layer?: PcbCopperLayer };
+
 /**
- * The circuit-to-svg PCB options for a palette. `fabrication` draws the top side as fabricated: solder
- * mask over the traces, so only pads show copper. `engineering` keeps circuit-to-svg's defaults.
+ * The PCB view's surround: the page around the board, so silkscreen, connectors and labels that overhang the board's
+ * edge read against a neutral grey, never against the viewer's page, and a non-rectangular board shows its shape.
+ */
+export const pcbSurroundColor = 'rgb(92, 94, 98)';
+
+type PcbPaletteOptions = {
+  colorOverrides?: Record<string, unknown>;
+  showSolderMask?: boolean;
+  layer?: Exclude<PcbCopperLayer, 'all'>;
+  backgroundColor?: string;
+};
+
+/**
+ * The circuit-to-svg PCB options for a palette. `fabrication` draws one side as fabricated: solder mask over the
+ * traces, so only pads show copper, on the side's own mask and silkscreen colours. `engineering` keeps circuit-to-svg's
+ * layer colours, with every layer at once or the one copper layer asked for.
+ *
+ * circuit-to-svg fills the board's mask outline with the top mask colour whichever side it draws, so the bottom side
+ * passes its own mask colour in that slot.
+ *
+ * @param view - The palette, side and engineering copper layer.
+ * @param circuitJson - The circuit JSON, for the board's mask and silkscreen colours.
+ * @returns The palette's circuit-to-svg options.
  */
 export const pcbPaletteOptions = (
-  palette: PcbPalette = 'fabrication',
+  view: PcbPaletteView = {},
   circuitJson: ReadonlyArray<{ type: string }> = [],
-): { colorOverrides?: Record<string, unknown>; showSolderMask?: boolean; layer?: 'top'; backgroundColor?: string } => {
+): PcbPaletteOptions => {
+  const { palette = 'fabrication', side = 'top', layer = 'all' } = view;
   if (palette === 'engineering') {
-    return {};
+    return layer === 'all' ? {} : { layer };
   }
   const board = circuitJson.find((element) => element.type === 'pcb_board') as Record<string, unknown> | undefined;
   const { maskColor, bottomMaskColor, silkColor, bottomSilkColor } = boardColorsOf(board);
+  const sideMask = side === 'bottom' ? bottomMaskColor : maskColor;
   const colorOverrides = {
     copper: { top: css(enigPad), bottom: css(lighten(enigPad, 0.15)) },
-    soldermask: { top: css(maskColor), bottom: css(bottomMaskColor) },
+    soldermask: { top: css(sideMask), bottom: css(bottomMaskColor) },
     soldermaskOverCopper: { top: css(lighten(maskColor, 0.16)), bottom: css(lighten(bottomMaskColor, 0.16)) },
     soldermaskWithCopperUnderneath: { top: css(lighten(maskColor, 0.16)), bottom: css(lighten(bottomMaskColor, 0.16)) },
     silkscreen: { top: css(silkColor), bottom: css(bottomSilkColor) },
@@ -135,8 +167,7 @@ export const pcbPaletteOptions = (
     drill: 'rgb(28, 28, 30)',
     boardOutline: 'rgba(255, 255, 255, 0.35)',
   };
-  // The converter draws the mask at 80% opacity over the background, so the background is the mask too.
-  return { colorOverrides, showSolderMask: true, layer: 'top', backgroundColor: css(maskColor) };
+  return { colorOverrides, showSolderMask: true, layer: side, backgroundColor: pcbSurroundColor };
 };
 
 type BoardExtent = { width?: number; height?: number; center?: { x: number; y: number } };
@@ -144,9 +175,12 @@ type BoardOutline = { outline?: ReadonlyArray<{ x: number; y: number }> };
 
 /**
  * Declares the PCB SVG's scale as the schematic SVG declares its own: `data-real-to-screen-transform`, the matrix
- * from board millimetres to SVG pixels. The kernel draws the board edge to edge (`matchBoardAspectRatio`, no padding
- * outside the board), so the scale is the SVG width over the board width. The SVG viewer reads it to size its grid
- * in millimetres. An SVG without a sized board, or with the attribute already, is returned as is.
+ * from board millimetres to SVG pixels. The SVG viewer reads it to size its grid in millimetres.
+ *
+ * When the converter drew the board's edge (`drawPaddingOutsideBoard`), the matrix comes from that edge: the board's
+ * extent in millimetres against the drawn outline's extent in pixels, wherever overhanging content placed the board in
+ * the SVG. Without a drawn edge the board fills the SVG edge to edge (`matchBoardAspectRatio`, no padding), so the scale
+ * is the SVG width over the board width. An SVG without a sized board, or with the attribute already, is returned as is.
  *
  * @param svg - The PCB SVG from circuit-to-svg.
  * @param circuitJson - The circuit JSON it was drawn from.
@@ -172,7 +206,15 @@ export const withPcbScale = (svg: string, circuitJson: ReadonlyArray<{ type: str
   if (!(maxX > minX)) {
     return svg;
   }
-  const scale = svgWidth / (maxX - minX);
-  const matrix = [scale, 0, 0, -scale, -minX * scale, maxY * scale].join(',');
+  // The drawn edge: `M x y L x y … Z` in SVG pixels, y down.
+  const edge = /<path\b[^>]*\bclass="pcb-board"[^>]*\sd="([^"]+)"/u.exec(svg)?.[1];
+  const coordinates = edge?.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/giu)?.map(Number) ?? [];
+  const edgeXs = coordinates.filter((_, index) => index % 2 === 0);
+  const edgeYs = coordinates.filter((_, index) => index % 2 === 1);
+  const [scale, offsetX, offsetY] =
+    edgeXs.length >= 3
+      ? [(Math.max(...edgeXs) - Math.min(...edgeXs)) / (maxX - minX), Math.min(...edgeXs), Math.min(...edgeYs)]
+      : [svgWidth / (maxX - minX), 0, 0];
+  const matrix = [scale, 0, 0, -scale, offsetX - minX * scale, offsetY + maxY * scale].join(',');
   return svg.replace('<svg ', `<svg data-real-to-screen-transform="matrix(${matrix})" `);
 };

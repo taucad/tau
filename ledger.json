@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-17T07:03:47.507Z",
+  "updatedAt": "2026-12-17T07:05:42.441Z",
   "ingested": [
     {
       "run": 47070456958,
@@ -21270,6 +21270,19 @@
       "rejected": 0
     },
     {
+      "run": 49995690654,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3824",
+      "sha": "7f1f2ed8032685700d1cc39048424963dd5bb46d",
+      "at": "2026-12-17T07:05:25Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 4,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 49996083374,
       "attempt": 1,
       "event": "merge_group",
@@ -21953,14 +21966,14 @@
       }
     },
     "desktop-e2e:test:e2e:project-quit": {
-      "executions": 305,
-      "tests": 1220,
+      "executions": 306,
+      "tests": 1224,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-30T22:15:02Z",
-      "lastSeen": "2026-12-17T07:02:34Z",
+      "lastSeen": "2026-12-17T07:05:25Z",
       "targets": {
-        "test:e2e:project-quit linux-x64": 305
+        "test:e2e:project-quit linux-x64": 306
       }
     },
     "desktop-e2e:test:e2e:project-recovery": {
@@ -40571,18 +40584,18 @@
       "targetKey": "test:e2e:project-quit",
       "file": "src/desktop-quit-hold.spec.ts",
       "firstSeen": "2026-11-27T11:33:51Z",
-      "lastSeen": "2026-12-17T07:02:34Z",
+      "lastSeen": "2026-12-17T07:05:25Z",
       "lastFailure": "2026-12-14T04:38:47Z",
-      "executions": 469,
+      "executions": 470,
       "failures": 0,
       "retriedPasses": 5,
-      "passStreak": 70,
+      "passStreak": 71,
       "variants": {
         "linux-x64": {
-          "executions": 468,
+          "executions": 469,
           "failures": 0,
           "events": 5,
-          "lastSeen": "2026-12-17T07:02:34Z",
+          "lastSeen": "2026-12-17T07:05:25Z",
           "stableBefore": 48
         },
         "linux-x64 flags=all-off": {
@@ -40666,14 +40679,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 15653275260910618357",
         "linux-x64 9107363390047723396",
         "linux-x64 3422698811308971769",
         "linux-x64 17557711897356148026",
         "linux-x64 9528989828276277815",
         "linux-x64 11750873282699874015",
         "linux-x64 11512163415194248594",
-        "linux-x64 18367712114081204551"
+        "linux-x64 18367712114081204551",
+        "linux-x64 16870287101067001974"
       ],
       "failureShas": [],
       "aliases": [],
@@ -40685,18 +40698,18 @@
       "targetKey": "test:e2e:project-quit",
       "file": "src/desktop-quit-hold.spec.ts",
       "firstSeen": "2026-12-15T23:25:18Z",
-      "lastSeen": "2026-12-17T07:02:34Z",
+      "lastSeen": "2026-12-17T07:05:25Z",
       "lastFailure": "2026-12-15T23:25:18Z",
-      "executions": 34,
+      "executions": 35,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 33,
+      "passStreak": 34,
       "variants": {
         "linux-x64": {
-          "executions": 34,
+          "executions": 35,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-12-17T07:02:34Z",
+          "lastSeen": "2026-12-17T07:05:25Z",
           "stableBefore": 273
         }
       },
@@ -40717,14 +40730,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 15653275260910618357",
         "linux-x64 9107363390047723396",
         "linux-x64 3422698811308971769",
         "linux-x64 17557711897356148026",
         "linux-x64 9528989828276277815",
         "linux-x64 11750873282699874015",
         "linux-x64 11512163415194248594",
-        "linux-x64 18367712114081204551"
+        "linux-x64 18367712114081204551",
+        "linux-x64 16870287101067001974"
       ],
       "failureShas": [],
       "aliases": [],
@@ -40736,18 +40749,18 @@
       "targetKey": "test:e2e:project-quit",
       "file": "src/desktop-record-recovery.spec.ts",
       "firstSeen": "2026-12-07T06:40:02Z",
-      "lastSeen": "2026-12-17T07:02:34Z",
+      "lastSeen": "2026-12-17T07:05:25Z",
       "lastFailure": "2026-12-07T06:40:02Z",
-      "executions": 172,
+      "executions": 173,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 171,
+      "passStreak": 172,
       "variants": {
         "linux-x64": {
-          "executions": 171,
+          "executions": 172,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-17T07:02:34Z",
+          "lastSeen": "2026-12-17T07:05:25Z",
           "stableBefore": 140
         },
         "linux-x64 flags=all-off": {
@@ -40761,14 +40774,14 @@
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 15653275260910618357",
         "linux-x64 9107363390047723396",
         "linux-x64 3422698811308971769",
         "linux-x64 17557711897356148026",
         "linux-x64 9528989828276277815",
         "linux-x64 11750873282699874015",
         "linux-x64 11512163415194248594",
-        "linux-x64 18367712114081204551"
+        "linux-x64 18367712114081204551",
+        "linux-x64 16870287101067001974"
       ],
       "failureShas": [
         "334b56a212fb5f8bd5b54adb84a2dbcc96c0bd0a"
@@ -212107,7 +212120,6 @@
     }
   },
   "shadowTimedRuns": [
-    48660084822,
     48661288747,
     48661508007,
     48661781342,
@@ -212506,7 +212518,8 @@
     49992612053,
     49992849071,
     49994410612,
-    49995240864
+    49995240864,
+    49995690654
   ],
   "quarantineTracks": {
     "apps/react-e2e/quarantine.json [\"specs/framework-development.spec.ts > should render non-empty geometry through the framework development server\",null,null,null] #347 2026-12-11": {
@@ -227089,9 +227102,9 @@
     },
     "desktop-e2e › src/desktop-quit-hold.spec.ts > the desktop quit hold (S48(17), D31, P49) > asks the renderer before it quiesces the services utility": {
       "since": "2026-12-14T04:48:19Z",
-      "executions": 68,
+      "executions": 69,
       "failures": 0,
-      "streak": 68,
+      "streak": 69,
       "streakRuns": [
         {
           "run": 49214843996,
@@ -227500,14 +227513,20 @@
           "attempt": 1,
           "at": "2026-12-17T06:43:27Z",
           "passes": 1
+        },
+        {
+          "run": 49995690654,
+          "attempt": 1,
+          "at": "2026-12-17T06:52:27Z",
+          "passes": 1
         }
       ]
     },
     "desktop-e2e › src/desktop-quit-hold.spec.ts > the desktop quit hold (S48(17), D31, P49) > is answered by the renderer rather than waiting out the bound": {
       "since": "2026-12-16T00:34:44Z",
-      "executions": 31,
+      "executions": 32,
       "failures": 0,
-      "streak": 31,
+      "streak": 32,
       "streakRuns": [
         {
           "run": 49684706841,
@@ -227693,6 +227712,12 @@
           "run": 49994410612,
           "attempt": 1,
           "at": "2026-12-17T06:43:27Z",
+          "passes": 1
+        },
+        {
+          "run": 49995690654,
+          "attempt": 1,
+          "at": "2026-12-17T06:52:27Z",
           "passes": 1
         }
       ]

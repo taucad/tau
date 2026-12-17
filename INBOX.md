@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-17T21:40:35.315Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-17T22:16:22.658Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (18 of 20)
 
@@ -37,6 +37,7 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `host › src/acp/login.adapter-contract.integration.test.ts > the pinned codex adapter (@agentclientprotocol/codex-acp@1.7.0) > should offer a working sign-in command first for its local login shape` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `revisions › src/revision-effects.test.ts > opening before large objects arrive > resumes as the root starts, with no capture or pull to prompt it` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `revisions › src/revision-effects.working-copy.test.ts > a working copy beside its project > should keep a 'tau' remote saved under an earlier API address that names this project (W9 review H1)` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
+| `ui-e2e › src/homepage-first-turn-route-paused.spec.ts > shows the paused-route card on a first turn and recovers on another model (T-E1)` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 
 ## Broken, not flaky
 
@@ -44,14 +45,14 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
-| `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 266 | 2026-12-09 | 2026-12-16 (overdue) |
+| `cli-e2e › src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns` | 267 | 2026-12-09 | 2026-12-16 (overdue) |
 
 <details>
 <summary>38 more fail only in non-gating shadow rows: they block nothing, and keep their row from promotion</summary>
 
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
-| `ui-e2e › src/mobile-composer.spec.ts > rests as + / microphone / Send and unfolds to the model selector → microphone → Send` | 39 | 2026-12-05 | 2026-12-12 (overdue) |
+| `ui-e2e › src/mobile-composer.spec.ts > rests as + / microphone / Send and unfolds to the model selector → microphone → Send` | 38 | 2026-12-05 | 2026-12-12 (overdue) |
 | `ui-e2e › src/chat-todo-list.spec.ts > keeps the task list above the composer in step with update_todos` | 88 | 2026-12-07 | 2026-12-14 (overdue) |
 | `ui-e2e › src/chat-questions.spec.ts > adopts the recommendation when nobody answers and delivers a late answer as a message` | 222 | 2026-12-09 | 2026-12-16 (overdue) |
 | `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 166 | 2026-12-09 | 2026-12-16 (overdue) |

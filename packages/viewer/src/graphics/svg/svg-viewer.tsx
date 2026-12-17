@@ -155,7 +155,9 @@ const applySvgDrawingDefaults = (root: Element): void => {
  */
 const parseMetersPerUnit = (root: Element): number => {
   const transform = getAttributeValue(root, 'data-real-to-screen-transform') ?? '';
-  const pixelsPerMillimeter = Number.parseFloat(/matrix\(\s*([^\s),]+)/.exec(transform)?.[1] ?? '');
+  const [, a = '', b = ''] = /matrix\(\s*([^\s),]+)[\s,]+([^\s),]+)/.exec(transform) ?? [];
+  // A mirrored view (such as a PCB seen from below) declares a negative scale; its length is the scale.
+  const pixelsPerMillimeter = Math.hypot(Number.parseFloat(a), Number.parseFloat(b));
   return pixelsPerMillimeter > 0 ? metersPerMillimeter / pixelsPerMillimeter : metersPerMillimeter;
 };
 

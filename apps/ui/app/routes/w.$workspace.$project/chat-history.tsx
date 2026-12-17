@@ -12,6 +12,7 @@ import { useLocation } from 'react-router';
 import { projectChatIdFromSearch } from '@taucad/files-ui/utils/project-url.utils';
 import { ChatImageCarouselProvider } from '#routes/w.$workspace.$project/chat-image-carousel.js';
 import { ChatTurnGroup } from '#routes/w.$workspace.$project/chat-turn-group.js';
+import { ChatPinnedLines } from '#routes/w.$workspace.$project/chat-pinned-lines.js';
 import {
   FirstUnseenMessageContext,
   useFirstUnseenMessageId,
@@ -422,6 +423,16 @@ const ExpandedChatHistory = memo(function ({
   // Follow streaming output only while the user stays pinned to the bottom —
   // otherwise leave the scroll position alone so they can read earlier messages.
   const followLatestOutput = useFollowLatestOutput(virtuosoRef);
+  /* The scroller, for the lines pinned over its top edge as well as for following. */
+  const [scroller, setScroller] = useState<HTMLElement | undefined>();
+  const followScrollerRef = followLatestOutput.scrollerRef;
+  const scrollerRef = useCallback(
+    (element: Parameters<typeof followScrollerRef>[0]) => {
+      followScrollerRef(element);
+      setScroller(element instanceof HTMLElement ? element : undefined);
+    },
+    [followScrollerRef],
+  );
 
   /* The first measured rows draw the message: the stand-in leaves in the same commit. */
   const { totalListHeightChanged: followTotalListHeight } = followLatestOutput;
@@ -527,7 +538,7 @@ const ExpandedChatHistory = memo(function ({
                             initialTopMostItemIndex={initialChatTurn}
                             itemContent={renderItem}
                             computeItemKey={computeItemKey}
-                            scrollerRef={followLatestOutput.scrollerRef}
+                            scrollerRef={scrollerRef}
                             followOutput={followLatestOutput.followOutput}
                             /* A turn appended at the end starts at the viewport's foot, outside the rendered range: Virtuoso
                              * follows it only once it is measured, so render a little past the foot. Without this a turn sent
@@ -540,6 +551,7 @@ const ExpandedChatHistory = memo(function ({
                             components={virtuosoComponents}
                           />
                         </FirstUnseenMessageContext>
+                        <ChatPinnedLines scroller={scroller} />
                       </div>
                     </AtReferenceProvider>
                     {/*

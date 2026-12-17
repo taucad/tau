@@ -72,7 +72,7 @@ const floatingPanelContentHeaderVariants = cva(
  * grabber down and only the header's hairline parts header from body. On desktop the header is the sidebar's colour
  * over the lane's tint. A pane never names a background for its header or its body: it takes this.
  */
-const paneSurfaceClass = {
+export const paneSurfaceClass = {
   header:
     'bg-sidebar in-data-[placement=docked]:bg-(--drawer-surface) in-data-[placement=docked]:[--fade-scrim-into:var(--drawer-surface)]',
   content: 'bg-sidebar/50 in-data-[placement=docked]:bg-(--drawer-surface)',

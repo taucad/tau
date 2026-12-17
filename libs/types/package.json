@@ -20,6 +20,7 @@
     "./browser": "./src/browser.ts",
     "./desktop": "./src/desktop.ts",
     "./desktop-agent-sign-in": "./src/desktop-agent-sign-in.ts",
+    "./desktop-field-sampling": "./src/desktop-field-sampling.ts",
     "./desktop-native-kernels": "./src/desktop-native-kernels.ts",
     "./desktop-sandbox": "./src/desktop-sandbox.ts",
     "./desktop-terminal": "./src/desktop-terminal.ts",

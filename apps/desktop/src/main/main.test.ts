@@ -1102,9 +1102,12 @@ describe('desktop main compute owner', () => {
         computeMode: 'memory',
       });
       expect(home.env).toEqual(checkout.env);
-      // Each utility gets its own WGSL validation port, which main relays to a window's Tint (FLD-3).
-      expect(Object.keys(home.applicationPorts ?? {})).toEqual(['wgslValidation']);
+      // Each utility gets its own WGSL validation port, which main relays to a window's Tint (FLD-3), and its own
+      // field sampling control port, on which main brokers a direct channel to a window's GPU (FLD-5).
+      expect(Object.keys(home.applicationPorts ?? {})).toEqual(['wgslValidation', 'fieldSampling']);
       expect(home.applicationPorts?.['wgslValidation']).not.toBe(checkout.applicationPorts?.['wgslValidation']);
+      expect(home.applicationPorts?.['fieldSampling']).not.toBe(checkout.applicationPorts?.['fieldSampling']);
+      expect(home.applicationPorts?.['fieldSampling']).not.toBe(home.applicationPorts?.['wgslValidation']);
       expect(state.servicesConnect).toHaveBeenLastCalledWith('runtimeFileSystem', {
         workspaceRoot: join(projectRoot, '.tau/checkouts/run'),
       });

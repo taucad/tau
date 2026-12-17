@@ -1,7 +1,7 @@
 [
   {
-    "name": "total (ESM JS) — measured 15.73 kB brotlied on 2026-12-16 with the WebGL2 mesh route wired by naga's kernel alone (linker glue, contract check, PNG decoder, tau library, the host-compiler validator, and the lazily loaded mesher route: mesh.mjs, mesh-sampler.mjs and mesh-webgl2.mjs plus the model view and exports in the kernel; naga-wasm, wesl, field-core and geometry-core are dependencies)",
+    "name": "total (ESM JS) — measured 16.1 kB brotlied on 2026-12-17 with the host field sampler (`openFieldSampler`: replace-only precedence, its failures mapped to GPU_FAILED, guarded point passes) on top of the WebGL2 mesh route wired by naga's kernel alone (linker glue, contract check, PNG decoder, tau library, the host-compiler validator, and the lazily loaded mesher route: mesh.mjs, mesh-sampler.mjs and mesh-webgl2.mjs plus the model view and exports in the kernel; naga-wasm, wesl, field-core and geometry-core are dependencies)",
     "path": "dist/**/*.mjs",
-    "limit": "16 kB"
+    "limit": "17 kB"
   }
 ]

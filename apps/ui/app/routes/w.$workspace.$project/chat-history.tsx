@@ -266,6 +266,11 @@ type ChatHistoryProps = {
   readonly archiveClassName?: string;
   readonly isExpanded?: boolean;
   readonly setIsExpanded?: (value: boolean | ((current: boolean) => boolean)) => void;
+  /**
+   * Whether the chat draws its own header row (default `true`). A host whose own bar names the chat, the part gallery's
+   * side panel, leaves it out, and with it the header's lane toggle and new-chat key, which the lane already binds.
+   */
+  readonly hasTitleBar?: boolean;
 };
 
 export const ChatHistory = memo(function ({
@@ -302,6 +307,7 @@ const ExpandedChatHistory = memo(function ({
   headerClassName,
   isExpanded,
   setIsExpanded,
+  hasTitleBar = true,
   formattedKeyCombination,
 }: ChatHistoryProps & { readonly formattedKeyCombination: string }) {
   const messageIds = useChatSelector((state) => state.messageOrder);
@@ -493,7 +499,9 @@ const ExpandedChatHistory = memo(function ({
                   <div data-chat-drop-zone='' className='relative flex min-h-0 flex-1 flex-col'>
                     {/* Chat-restore time-travel: wire the store seams + surface a fork marker. */}
                     {/* The one header row: name, rename in place, chat menu, close. */}
-                    <ChatTitleBar className={cn('gap-1', headerClassName)} closeShortcut={formattedKeyCombination} />
+                    {hasTitleBar ? (
+                      <ChatTitleBar className={cn('gap-1', headerClassName)} closeShortcut={formattedKeyCombination} />
+                    ) : null}
 
                     {/* Main chat content area */}
                     <AtReferenceProvider treeService={treeService} chats={chats} knownTokens={knownTokens}>

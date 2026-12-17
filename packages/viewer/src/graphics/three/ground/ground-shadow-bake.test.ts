@@ -1,32 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mock } from 'vitest-mock-extended';
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
-import type { Color, Object3D } from 'three';
+import type { Object3D } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { GroundShadowBaker } from '#graphics/three/ground/ground-shadow-bake.js';
 import { groundBasis, resolveGroundFrame } from '#graphics/three/ground/ground-frame.js';
 import { collectGroundCasters, mergeGroundCasters } from '#graphics/three/ground/ground-caster.js';
 
-/** A renderer that records the meshes each render draws, enough of the node renderer for a bake. */
+/** A renderer that records the meshes each render draws; the bake's other renderer calls are inert mocks. */
 const createRecordingRenderer = () => {
   const drawn: Object3D[] = [];
-  const renderer = {
-    reversedDepthBuffer: false,
-    autoClear: true,
-    getRenderTarget: () => null,
-    setRenderTarget: vi.fn(),
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Three's renderer method names.
-    getMRT: () => null,
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Three's renderer method names.
-    setMRT: vi.fn(),
-    getClearColor: (target: Color) => target,
+  const renderer = mock<WebGPURenderer>({
+    getClearColor: <T>(target: T) => target,
     getClearAlpha: () => 1,
-    setClearColor: vi.fn(),
-    clear: vi.fn(),
     render: (scene: Object3D) => {
       drawn.push(...scene.children.filter((child) => child instanceof Mesh));
     },
-  };
-  return { renderer: renderer as unknown as WebGPURenderer, drawn };
+  });
+  return { renderer, drawn };
 };
 
 const createBake = () => {

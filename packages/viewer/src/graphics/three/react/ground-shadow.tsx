@@ -196,12 +196,14 @@ export function GroundShadow({
 
   // A pose change drops the stale caster at once; the frame loop bakes again once the pose has rested.
   useEffect(() => {
-    if (settledPoseRevision === undefined || settledPoseRevision === state.current.poseRevision) {
+    // The actor's revision, not this commit's: a frame may already have prepared a caster for a newer pose.
+    const latestPose = selectCurrentSettledPoseRevision(kinematicsRef);
+    if (latestPose === undefined || latestPose === state.current.poseRevision) {
       return;
     }
     state.current.pending = undefined;
     invalidate();
-  }, [settledPoseRevision, invalidate]);
+  }, [settledPoseRevision, kinematicsRef, invalidate]);
 
   useEffect(
     () => () => {

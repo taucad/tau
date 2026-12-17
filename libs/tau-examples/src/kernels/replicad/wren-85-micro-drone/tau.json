@@ -1,0 +1,7 @@
+{
+  "$schema": "https://tau.new/schemas/tau-v1.json",
+  "name": "Wren 85 Micro Drone",
+  "description": "wip",
+  "tags": ["assembly", "drone", "replicad"],
+  "assets": { "main": { "entryPath": "main.ts" } }
+}

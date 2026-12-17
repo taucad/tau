@@ -378,7 +378,7 @@ On product index pages, only the shell header (36 px at `md`+), the title row, o
 
 ### 15. Ship one page to both hosts
 
-Serve web and desktop from the same route module unless `apps/ui/desktop/app/routes.ts` swaps it, and do not fork page chrome by host. Keep web-only marketing, consent and legal routes off the desktop, keep controls out of window drag regions (`[app-region:no-drag]`), and give any capability a host cannot serve an explicit unavailable state rather than a broken one (a raw `ENOENT` in a preview is broken).
+Serve web and desktop from the same route module unless `apps/ui/desktop/app/routes.ts` swaps it, and do not fork page chrome by host. Keep web-only marketing, consent and legal routes off the desktop, keep controls out of window drag regions (`[app-region:no-drag]`), let the shell's desktop drag band span the whole top row of every route whose header it owns (a headerless page starts below that row, so no control sits under it) and declare its own bar's drag region on a route that sets `enablePageHeader: false`, and give any capability a host cannot serve an explicit unavailable state rather than a broken one (a raw `ENOENT` in a preview is broken).
 
 **Enforced by**: `apps/ui/desktop/app/routes.test.ts` and the packaged desktop e2e specs; otherwise default.
 

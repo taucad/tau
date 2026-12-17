@@ -270,6 +270,7 @@ type MeasureToolGraphicsContext = Pick<
   | 'measureCandidates'
   | 'measurePreviewDistance'
   | 'currentMeasurementAnchor'
+  | 'currentMeasurementPoseRevision'
   | 'measureChosenCandidateId'
   | 'measureLockedTargetId'
   | 'measureFilter'
@@ -291,6 +292,7 @@ const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsC
     measureCandidates,
     measurePreviewDistance,
     currentMeasurementAnchor,
+    currentMeasurementPoseRevision,
     measureChosenCandidateId,
     measureLockedTargetId,
     measureFilter,
@@ -306,6 +308,7 @@ const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsC
     measureCandidates,
     measurePreviewDistance,
     currentMeasurementAnchor,
+    currentMeasurementPoseRevision,
     measureChosenCandidateId,
     measureLockedTargetId,
     measureFilter,
@@ -316,8 +319,14 @@ const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsC
   };
 };
 
-/** The kinematic pose revision graphics folds from its kinematics child, read where the host functions run. */
-const selectPoseRevision = (graphics: GraphicsActorRef): number => graphics.getSnapshot().context.poseRevision;
+/**
+ * The pose revision graphics folds when a pose episode begins and rests; it keys work that a pose does not change
+ * within an episode, such as which meshes are visible.
+ */
+const selectEpisodePoseRevision = (graphics: GraphicsActorRef): number => graphics.getSnapshot().context.poseRevision;
+
+/** The kinematics actor's pose revision now: the pose a picked point stands at, which a measurement is stamped with. */
+const selectPoseRevision = (kinematics: KinematicsRef): number => kinematics.getSnapshot().context.revision;
 
 /** Whether a unit stands as built (every joint coordinate zero), read where a commit runs. */
 const selectUnitAsBuilt = (kinematics: KinematicsRef, unitId: string): boolean =>
@@ -572,7 +581,7 @@ export function MeasureTool(): React.JSX.Element {
   ]);
 
   const getCachedMeshes = useCallback((): THREE.Mesh[] => {
-    const poseRevision = selectPoseRevision(graphicsActorRef.current);
+    const poseRevision = selectEpisodePoseRevision(graphicsActorRef.current);
     const currentKey = `${geometryKeyRef.current}:${pickableMeshesVersionRef.current}:${modelDisplayRevisionRef.current}:${poseRevision}:${cameraRef.current.layers.mask}`;
     if (currentKey === cachedMeshKeyRef.current) {
       return cachedMeshesRef.current;
@@ -924,7 +933,7 @@ export function MeasureTool(): React.JSX.Element {
               : 'Calculated from the rendered mesh; source deviation bound unknown.',
         anchors: [first ?? anchor, second],
         geometryKey,
-        poseRevision: selectPoseRevision(graphicsActor),
+        poseRevision: selectPoseRevision(kinematicsRef),
         status: 'current',
       });
       if (!currentStartRef.current) {
@@ -996,11 +1005,18 @@ export function MeasureTool(): React.JSX.Element {
           }
         }
         selectedTargetRef.current = source;
-        graphicsActor.send({ type: 'startMeasurement', payload: pointMeters, anchor });
+        graphicsActor.send({
+          type: 'startMeasurement',
+          payload: pointMeters,
+          anchor,
+          poseRevision: selectPoseRevision(kinematicsRef),
+        });
         return {};
       }
-      const firstAnchor = selectGraphicsContext(graphicsActor).currentMeasurementAnchor;
-      if (firstAnchor?.geometryKey !== geometryKey) {
+      const { currentMeasurementAnchor: firstAnchor, currentMeasurementPoseRevision: firstPose } =
+        selectGraphicsContext(graphicsActor);
+      // Two points picked at different poses (parts moved between the clicks) measure nothing that ever stood.
+      if (firstAnchor?.geometryKey !== geometryKey || firstPose !== selectPoseRevision(kinematicsRef)) {
         graphicsActor.send({ type: 'cancelCurrentMeasurement' });
         return {};
       }
@@ -1010,7 +1026,7 @@ export function MeasureTool(): React.JSX.Element {
         first?.feature.kind === 'body' &&
         source?.target.feature.kind === 'body'
       ) {
-        const pose = selectPoseRevision(graphicsActor);
+        const pose = selectPoseRevision(kinematicsRef);
         const componentA = (
           selectedTargetRef.current?.mesh.userData['measurementFeatures'] as { componentId?: string } | undefined
         )?.componentId;

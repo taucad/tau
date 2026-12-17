@@ -13,16 +13,23 @@ import type { DisplayRefresh } from '#graphics/three/display-refresh.js';
 const cappedRate = 60;
 
 /**
- * How many display refreshes each paced frame spans: 1 at Native; at 60 fps, the whole divisor that comes closest to
- * 60 (120 Hz draws every second refresh; 144 Hz every second, at 72; 165 Hz every third, at 55).
+ * How many display refreshes each paced frame spans: 1 at Native; at 60 fps, the whole divisor whose rate comes
+ * closest to 60, the faster one on a tie (85 Hz draws every second refresh, at 42.5; 120 Hz every second; 144 Hz every
+ * second, at 72; 165 Hz every third, at 55).
  *
  * @param limit - The frame rate setting.
  * @param hz - The display's refresh rate, if known.
  * @returns The divisor, at least 1.
  * @public
  */
-export const frameDivisor = (limit: ViewerFrameRateLimit, hz: number | undefined): number =>
-  limit === 'native' || hz === undefined ? 1 : Math.max(1, Math.round(hz / cappedRate));
+export const frameDivisor = (limit: ViewerFrameRateLimit, hz: number | undefined): number => {
+  if (limit === 'native' || hz === undefined) {
+    return 1;
+  }
+  const below = Math.max(1, Math.floor(hz / cappedRate));
+  const above = below + 1;
+  return Math.abs(hz / above - cappedRate) < Math.abs(hz / below - cappedRate) ? above : below;
+};
 
 /**
  * The frame rate a setting gives on a display.

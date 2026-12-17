@@ -204,17 +204,19 @@ const markMeasurementsOutOfDate = (
 };
 
 /**
- * Fold a pose `revision` an episode began or rested at: drop the measurement in progress and mark every measurement
- * stamped with another pose out of date.
+ * Fold a pose `revision` an episode began or rested at: drop a measurement in progress started at another pose, and
+ * mark every measurement stamped with another pose out of date.
  */
 const observePose = (context: GraphicsContext, revision: number, enq: GraphicsEnqueue): GraphicsPatch => {
-  if (context.isMeasureActive) {
+  // A first point picked at this very pose (before it rested) still pairs with a second one.
+  const isStartStale =
+    context.currentMeasurementStart !== undefined && context.currentMeasurementPoseRevision !== revision;
+  if (context.isMeasureActive && isStartStale) {
     enq.raise({ type: 'cancelCurrentMeasurement' });
   }
   return {
     poseRevision: revision,
-    currentMeasurementStart: undefined,
-    currentMeasurementAnchor: undefined,
+    ...(isStartStale ? { currentMeasurementStart: undefined, currentMeasurementAnchor: undefined } : {}),
     measurements: markMeasurementsOutOfDate(
       context.measurements,
       (measurement) => measurement.poseRevision !== undefined && measurement.poseRevision !== revision,
@@ -312,7 +314,7 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  * - **session** -- survives an in-app revisit because this actor is retained, and is lost on reload
  *   by decision: `displayUnits.length` (the grid unit symbol, session-scoped by ruling E4),
  *   `isGridSizeLocked`, `isLightsOn`, `enableShadows` (the ground shadow, on by default), `isMeasureActive`, `isCommentActive`, the unpinned half of `measurements`,
- *   `currentMeasurementStart`, `modelInteractionUnitId` and `selectedSectionCutId`.
+ *   `currentMeasurementStart`, `currentMeasurementPoseRevision`, `modelInteractionUnitId` and `selectedSectionCutId`.
  * - **ephemeral** -- derived from geometry, the canvas or a pointer on every mount, never seeded:
  *   `gridSizes`, `gridSizesComputed`, `hasLightSources`, `cadUnits`, `cameraVisibleSpan`, `geometryRadius`,
  *   `geometryCenter`, `modelFrameAt`, `resolvedGraphicsBackend`, `canvas`, `webGpuAvailable`, `hoveredSectionCutId`,
@@ -427,6 +429,8 @@ export interface GraphicsContext {
   measurements: MeasurementRecord[];
   currentMeasurementStart: [number, number, number] | undefined;
   currentMeasurementAnchor?: MeasurementAnchor;
+  /** The kinematics revision the measurement in progress started at. */
+  currentMeasurementPoseRevision?: number;
   measureMode: 'auto' | 'point';
   measureFrame: 'tau:root' | 'selected-local';
   measureSnapEnabled: boolean;
@@ -670,11 +674,14 @@ export type GraphicsEvent =
   | { type: 'setMeasureActive'; payload: boolean }
   | { type: 'setMeasureInputReady'; ready: boolean }
   | { type: 'adoptPinnedMeasurements'; measurements: readonly PinnedMeasurement[] }
-  | { type: 'startMeasurement'; payload: [number, number, number]; anchor?: MeasurementAnchor }
+  /** `poseRevision` is the kinematics revision the point was picked at; graphics' own `poseRevision` when absent. */
+  | { type: 'startMeasurement'; payload: [number, number, number]; anchor?: MeasurementAnchor; poseRevision?: number }
   | {
       type: 'completeMeasurement';
       payload: [number, number, number];
       anchor?: MeasurementAnchor;
+      /** The kinematics revision the second point was picked at; one that differs from the first's drops both. */
+      poseRevision?: number;
       operation?: MeasurementOperation;
       distance?: number;
       quality?: MeasurementRecord['quality'];
@@ -3098,9 +3105,10 @@ const graphicsMachineDefinition = setup({
                     },
                     startMeasurement: {
                       target: 'selected',
-                      context: ({ event }) => ({
+                      context: ({ context, event }) => ({
                         currentMeasurementStart: event.payload,
                         currentMeasurementAnchor: event.anchor,
+                        currentMeasurementPoseRevision: event.poseRevision ?? context.poseRevision,
                       }),
                     },
                   },
@@ -3121,7 +3129,9 @@ const graphicsMachineDefinition = setup({
                     },
                     completeMeasurement: ({ context, event }) => {
                       const start = context.currentMeasurementStart;
-                      if (!start) {
+                      const pose = event.poseRevision ?? context.poseRevision;
+                      // Two points picked at different poses measure nothing that ever stood.
+                      if (!start || pose !== context.currentMeasurementPoseRevision) {
                         return {
                           target: 'selecting',
                           context: { currentMeasurementStart: undefined, currentMeasurementAnchor: undefined },
@@ -3148,7 +3158,7 @@ const graphicsMachineDefinition = setup({
                                 ? [context.currentMeasurementAnchor, event.anchor]
                                 : undefined,
                               geometryKey: sourceGeometryKey,
-                              poseRevision: context.poseRevision,
+                              poseRevision: pose,
                               status: 'current',
                               isPinned: false,
                             },

@@ -300,6 +300,58 @@ describe('graphics presentation seams the presentation actor keeps (G11b)', () =
     }
   });
 
+  it('should keep a first point picked at the pose that then rests, and stamp the pose it was picked at', () => {
+    const actor = createGraphicsActor();
+    actor.start();
+    try {
+      const kinematics = actor.getSnapshot().context.kinematicsRef;
+      kinematics.send({ type: 'loadMechanism', unitId: 'unit:a', mechanism });
+      vi.advanceTimersByTime(poseQuiet);
+      actor.send({ type: 'setMeasureActive', payload: true });
+      kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.5 });
+      kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.7 });
+      const { revision } = kinematics.getSnapshot().context;
+      actor.send({ type: 'startMeasurement', payload: [0, 0, 0], poseRevision: revision });
+
+      vi.advanceTimersByTime(poseQuiet);
+      actor.send({ type: 'completeMeasurement', payload: [1, 0, 0], poseRevision: revision });
+
+      expect(actor.getSnapshot().context.measurements.at(-1)).toMatchObject({
+        poseRevision: revision,
+        status: 'current',
+      });
+    } finally {
+      actor.stop();
+    }
+  });
+
+  it('should drop two points picked at different poses within one episode', () => {
+    const actor = createGraphicsActor();
+    actor.start();
+    try {
+      const kinematics = actor.getSnapshot().context.kinematicsRef;
+      kinematics.send({ type: 'loadMechanism', unitId: 'unit:a', mechanism });
+      vi.advanceTimersByTime(poseQuiet);
+      actor.send({ type: 'setMeasureActive', payload: true });
+      kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.5 });
+      actor.send({
+        type: 'startMeasurement',
+        payload: [0, 0, 0],
+        poseRevision: kinematics.getSnapshot().context.revision,
+      });
+      kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.7 });
+      actor.send({
+        type: 'completeMeasurement',
+        payload: [1, 0, 0],
+        poseRevision: kinematics.getSnapshot().context.revision,
+      });
+
+      expect(actor.getSnapshot().context.measurements).toEqual([]);
+    } finally {
+      actor.stop();
+    }
+  });
+
   it('should drop a half-placed measurement when the pose moves between its picks', () => {
     const actor = createGraphicsActor();
     actor.start();

@@ -697,17 +697,19 @@
       "branded-id-signature:terminalPanelId": 1,
       "branded-id-signature:turnId": 4,
       "branded-id-signature:userId": 2,
-      "branded-id-signature:viewId": 63,
       "branded-id-signature:viewerId": 1,
+      "branded-id-signature:viewId": 63,
       "branded-id-signature:withdrawnId": 1,
       "branded-id-signature:workerId": 1,
       "branded-id-signature:workspaceId": 2,
+      "id-declaration:{ _sentryDebugIds?: InjectedDebugIds }": 1,
+      "id-declaration:<{ route: string; panel: WorkbenchPanelId } | undefined>": 1,
       "id-declaration:<KeptJobId['current']>": 2,
       "id-declaration:<KernelId | typeof allKernels>": 1,
       "id-declaration:<MobilePanelId | undefined>": 1,
       "id-declaration:<PrinterPlateId | 'as-sliced'>": 1,
-      "id-declaration:<{ route: string; panel: WorkbenchPanelId } | undefined>": 1,
       "id-declaration:Array<[Exclude<LanguageId, 'none'>, readonly CodeLanguage[]]>": 1,
+      "id-declaration:as any": 1,
       "id-declaration:DefaultKernelId": 1,
       "id-declaration:Exclude<GoalId, 'exploring'>": 1,
       "id-declaration:Exclude<LanguageId, 'none'>": 1,
@@ -728,13 +730,11 @@
       "id-declaration:ToolId": 1,
       "id-declaration:TourAnchorId": 1,
       "id-declaration:WorkbenchPanelId": 2,
-      "id-declaration:WorkbenchPanelId[]": 1,
-      "id-declaration:as any": 1,
-      "id-declaration:{ _sentryDebugIds?: InjectedDebugIds }": 1
+      "id-declaration:WorkbenchPanelId[]": 1
     },
     "apps/ui-e2e": {
-      "id-declaration:SeededChatIds": 1,
-      "id-declaration:{\n    readonly digests: Readonly<Record<string, { readonly wasm: FileDigest; readonly gzip: FileDigest }>>;\n  }": 1
+      "id-declaration:{\n    readonly digests: Readonly<Record<string, { readonly wasm: FileDigest; readonly gzip: FileDigest }>>;\n  }": 1,
+      "id-declaration:SeededChatIds": 1
     },
     "apps/www": {
       "id-declaration:<{ host: PlatformId | undefined } | undefined>": 1
@@ -835,8 +835,8 @@
       "branded-id-signature:principalId": 1,
       "branded-id-signature:providerId": 1,
       "branded-id-signature:slowestId": 1,
-      "id-declaration:Record<PluginUsageId, PluginCapability>": 1,
-      "id-declaration:agentIdSchema": 1
+      "id-declaration:agentIdSchema": 1,
+      "id-declaration:Record<PluginUsageId, PluginCapability>": 1
     },
     "libs/types": {
       "branded-id-field:downloadId": 1,
@@ -859,13 +859,13 @@
       "branded-id-signature:rootId": 1,
       "branded-id-signature:runtimeKernelId": 1,
       "branded-id-signature:tabId": 1,
+      "id-declaration:[KernelId]": 1,
+      "id-declaration:agentSignInIdSchema": 1,
       "id-declaration:KernelId": 1,
       "id-declaration:MachineProfileId": 1,
       "id-declaration:MachineTypeId": 1,
       "id-declaration:PublicationKernelId": 1,
-      "id-declaration:Record<KernelId, CodeLanguage>": 1,
-      "id-declaration:[KernelId]": 1,
-      "id-declaration:agentSignInIdSchema": 1
+      "id-declaration:Record<KernelId, CodeLanguage>": 1
     },
     "libs/vite": {
       "branded-id-signature:facadeModuleId": 1,
@@ -1028,8 +1028,8 @@
       "branded-id-signature:runnerId": 4,
       "branded-id-signature:sessionId": 9,
       "branded-id-signature:transcoderId": 1,
-      "id-declaration:PinnedDigest": 2,
-      "id-declaration:modelIdSchema": 1
+      "id-declaration:modelIdSchema": 1,
+      "id-declaration:PinnedDigest": 2
     },
     "packages/jobs": {
       "branded-id-signature:id": 1,
@@ -1155,8 +1155,8 @@
       "branded-id-signature:publicationId": 4,
       "branded-id-signature:pushId": 8,
       "branded-id-signature:requestId": 64,
-      "id-declaration:RevisionId": 1,
-      "id-declaration:readonly RevisionId[]": 1
+      "id-declaration:readonly RevisionId[]": 1,
+      "id-declaration:RevisionId": 1
     },
     "packages/rpc": {
       "branded-id-signature:watchId": 2
@@ -1241,12 +1241,12 @@
       "branded-id-signature:transportId": 2,
       "branded-id-signature:vendorId": 2,
       "branded-id-signature:workspaceId": 6,
-      "id-declaration:KernelProviderId": 1,
-      "id-declaration:ResolvedExportId": 1,
-      "id-declaration:TransportId": 1,
       "id-declaration:as any": 2,
+      "id-declaration:KernelProviderId": 1,
       "id-declaration:machineTypeIdSchema": 1,
       "id-declaration:profileIdSchema": 1,
+      "id-declaration:ResolvedExportId": 1,
+      "id-declaration:TransportId": 1,
       "id-declaration:z.ZodType<MachineTypeId>": 2
     },
     "packages/runtime-testing": {
@@ -1320,8 +1320,8 @@
       "branded-id-signature:regionId": 1,
       "branded-id-signature:selectedComponentIds": 2,
       "branded-id-signature:visibleComponentIds": 1,
-      "id-declaration:<WorkbenchPaneId | undefined>": 1,
-      "id-declaration:<readonly WorkbenchPaneId[]>": 1
+      "id-declaration:<readonly WorkbenchPaneId[]>": 1,
+      "id-declaration:<WorkbenchPaneId | undefined>": 1
     }
   }
 }

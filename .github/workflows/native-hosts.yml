@@ -449,6 +449,9 @@ jobs:
       # At the desktop candidate gate every Nx task runs fresh, as the gate's other checks do; the caller passes
       # no cache token either, so there is no remote cache to read.
       NX_SKIP_NX_CACHE: ${{ inputs.hosts == 'intel' }}
+      # Building the CLI's closure fresh (`runtime:build`'s declaration bundling) exceeds Node's default 2 GiB heap on
+      # this runner (desktop candidate gate, 2026-12-16 onward), as it does on darwin-arm64 (`native-darwin.yml`).
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -502,7 +505,8 @@ jobs:
 
       - name: Build the CLI
         if: matrix.project != 'build123d'
-        run: pnpm nx build cli --outputStyle=static
+        # Two Nx tasks at a time keep two 4 GiB heaps inside the 14 GiB host.
+        run: pnpm nx build cli --outputStyle=static --parallel=2
 
       - name: Prepare Build123d with tau prepare
         if: matrix.project == 'cli'

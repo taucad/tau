@@ -38,7 +38,8 @@ const mocks = vi.hoisted(() => ({
       geometryKey: 'geometry',
       pickableMeshesVersion: 0,
       measurements: [] as MeasurementRecord[],
-      currentMeasurementStart: undefined,
+      currentMeasurementStart: undefined as [number, number, number] | undefined,
+      currentMeasurementPoseRevision: undefined as number | undefined,
       measureSnapDistance: 12,
       measureMode: 'auto',
       measureFilter: 'auto',
@@ -196,6 +197,8 @@ describe('MeasureTool', () => {
     mocks.graphicsSnapshot.context.gltfPresentation.presentedKey = 'geometry';
     mocks.graphicsSnapshot.context.pickableMeshesVersion = 0;
     mocks.graphicsSnapshot.context.measureMessage = undefined;
+    mocks.graphicsSnapshot.context.currentMeasurementStart = undefined;
+    mocks.graphicsSnapshot.context.currentMeasurementPoseRevision = undefined;
     mocks.graphicsSnapshot.context.measurements = [];
     canvas = document.createElement('canvas');
     canvas.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 800, height: 600 });
@@ -240,6 +243,17 @@ describe('MeasureTool', () => {
     // Graphics' pose observer drops the measurement in progress when the episode begins and when it rests.
     expect(mocks.send).not.toHaveBeenCalledWith({ type: 'cancelCurrentMeasurement' });
     expect(mocks.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'poseRevisionObserved' }));
+  });
+
+  it('should drop a first point picked at an earlier pose once the model moves, so no preview spans two poses', () => {
+    pressCentre();
+    mocks.graphicsSnapshot.context.currentMeasurementStart = [0, 0, 0];
+    mocks.graphicsSnapshot.context.currentMeasurementPoseRevision = mocks.kinematics!.getSnapshot().context.revision;
+    mocks.send.mockClear();
+    act(() => {
+      mocks.kinematics!.send({ type: 'loadMechanism', unitId: 'file:main.ts', mechanism });
+    });
+    expect(mocks.send).toHaveBeenCalledWith({ type: 'cancelCurrentMeasurement' });
   });
 
   it('should revise active measurement candidates only when camera values change', () => {

@@ -269,6 +269,7 @@ type MeasureToolGraphicsContext = Pick<
   | 'measureActiveCandidateId'
   | 'measureCandidates'
   | 'measurePreviewDistance'
+  | 'currentMeasurementStart'
   | 'currentMeasurementAnchor'
   | 'currentMeasurementPoseRevision'
   | 'measureChosenCandidateId'
@@ -291,6 +292,7 @@ const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsC
     measureActiveCandidateId,
     measureCandidates,
     measurePreviewDistance,
+    currentMeasurementStart,
     currentMeasurementAnchor,
     currentMeasurementPoseRevision,
     measureChosenCandidateId,
@@ -307,6 +309,7 @@ const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsC
     measureActiveCandidateId,
     measureCandidates,
     measurePreviewDistance,
+    currentMeasurementStart,
     currentMeasurementAnchor,
     currentMeasurementPoseRevision,
     measureChosenCandidateId,
@@ -1454,13 +1457,18 @@ export function MeasureTool(): React.JSX.Element {
     renderFrame: () => renderFrame,
     currentStart: () => currentStartRef.current,
     invalidateCandidates,
-    // Graphics hears when a pose episode begins and rests, and drops the measurement in progress then; each frame of
-    // the episode only refreshes what this tool offers under the pointer.
+    // Graphics hears only when a pose episode begins and rests. Each frame of the episode refreshes what this tool
+    // offers under the pointer, and drops a first point picked at an earlier pose, so its preview never spans two
+    // poses. That sends Graphics one event, and only while a first point is held.
     poseChanged: (isActive) => {
       if (!isActive) {
         return;
       }
       selectedTargetRef.current = undefined;
+      const { currentMeasurementStart, currentMeasurementPoseRevision } = selectGraphicsContext(graphicsActor);
+      if (currentMeasurementStart && currentMeasurementPoseRevision !== selectPoseRevision(kinematicsRef)) {
+        graphicsActor.send({ type: 'cancelCurrentMeasurement' });
+      }
       invalidateCandidates();
     },
     // A committed cut change (S adds a cut, Delete removes one): what was measured against the old cut is stale, and

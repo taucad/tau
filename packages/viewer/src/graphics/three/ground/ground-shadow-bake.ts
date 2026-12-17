@@ -148,6 +148,14 @@ export class GroundShadowBaker {
   readonly #seam: NodeMaterial;
   #casterGeometry: InstancedBufferGeometry | undefined;
   #seamGeometry: BufferGeometry | undefined;
+  /*
+   * One mesh per pass for the baker's life, so every bake reuses its render object. The node renderer keeps a render
+   * object, with its uniform buffers, per mesh and frees it only when the mesh's material is disposed: a mesh made per
+   * bake leaked two uniform buffers and about 140 KB of heap on every bake, and a pose settles (a pause, a seek, each
+   * step of a slider) bake once each.
+   */
+  #casterMesh: Mesh | undefined;
+  #seamMesh: Mesh | undefined;
 
   public constructor() {
     const sample = attribute('groundSample', 'vec3') as unknown as Node<'vec3'>;
@@ -235,8 +243,7 @@ export class GroundShadowBaker {
       const floorPoint = center.clone().addScaledVector(toVector3(basis.up), frame.floor);
 
       this.#placeCamera({ floorPoint, basis, side: frame.areaSide, diagonal: frame.diagonal, from: 'above' });
-      const mesh = new Mesh(this.#casterGeometry, this.#projection);
-      mesh.frustumCulled = false;
+      const mesh = this.#casterMesh!;
       this.#scene.add(mesh);
       try {
         renderer.setRenderTarget(this.#area.source);
@@ -259,8 +266,7 @@ export class GroundShadowBaker {
         this.#contactNear.value = frame.floor - nearOffset;
         this.#contactRange.value = ground.contact.range * frame.diagonal;
         this.#placeCamera({ floorPoint, basis, side: frame.contactSide, diagonal: frame.diagonal, from: 'below' });
-        const seamMesh = new Mesh(this.#seamGeometry, this.#seam);
-        seamMesh.frustumCulled = false;
+        const seamMesh = this.#seamMesh!;
         this.#scene.add(seamMesh);
         try {
           renderer.setRenderTarget(this.#contact.source);
@@ -314,6 +320,11 @@ export class GroundShadowBaker {
     plain.setAttribute('position', position);
     plain.setIndex(index);
     this.#seamGeometry = plain;
+    // A swapped geometry rebuilds the render object's attributes and keeps its bindings.
+    this.#casterMesh ??= Object.assign(new Mesh(instanced, this.#projection), { frustumCulled: false });
+    this.#casterMesh.geometry = instanced;
+    this.#seamMesh ??= Object.assign(new Mesh(plain, this.#seam), { frustumCulled: false });
+    this.#seamMesh.geometry = plain;
   }
 
   /** An orthographic camera over (or under) the floor quad, `u` along `across` and `v` along `along`. */

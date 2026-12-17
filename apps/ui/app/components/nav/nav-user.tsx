@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import {
+  ArrowUpRight,
   BookOpen,
   Bug,
   CircleHelp,
   Compass,
   Files,
   FileText,
+  Globe,
+  MessagesSquare,
   Scale,
   Settings,
   Shield,
@@ -20,6 +23,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@taucad/ui/components/dropdown-menu';
 import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
@@ -39,6 +45,34 @@ import { setupEntryCopy } from '#components/onboarding/setup-copy.js';
 import { setupHref } from '#components/onboarding/setup-entry.js';
 import { TourHelpMenuItem } from '#components/tour/tour-menu.js';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
+
+/** Marks a Help row that leaves Tau for another site, at the row's trailing edge where a sub-view's chevron sits. */
+function ExternalMark(): React.JSX.Element {
+  return (
+    <ArrowUpRight aria-hidden data-slot='external-mark' className='ml-auto size-3.5 shrink-0 text-muted-foreground' />
+  );
+}
+
+/** A Help row that opens another site in a new tab, marked as leaving Tau. */
+function ExternalHelpItem({
+  href,
+  icon,
+  label,
+}: {
+  readonly href: string;
+  readonly icon: React.ReactNode;
+  readonly label: string;
+}): React.JSX.Element {
+  return (
+    <DropdownMenuItem asChild>
+      <a href={href} target='_blank' rel='noopener noreferrer'>
+        {icon}
+        {label}
+        <ExternalMark />
+      </a>
+    </DropdownMenuItem>
+  );
+}
 
 /**
  * Nav user button: delegates avatar, sign-in/up/out chrome to the registry
@@ -60,30 +94,34 @@ export function NavUser(): React.JSX.Element {
      pointer opens it, long after hydration has given the browser's own origin. */
   const isWebsiteHere = !isDesktopTarget() && website === pageOrigin();
   const isOnboardingEnabled = useFeatureState('onboarding') === 'on';
-  const helpItems = [
-    /* Setup and its explainer, behind `onboarding`. */
-    ...(isOnboardingEnabled
-      ? [
-          <DropdownMenuItem key='set-up-tau' asChild>
-            <Link to={setupHref('help')}>
-              <Sparkles />
-              {setupEntryCopy.setUpTau}
-            </Link>
-          </DropdownMenuItem>,
-          <DropdownMenuItem key='how-tau-works' asChild>
-            <Link to={setupHref('help', 'how')}>
-              <Compass />
-              {setupEntryCopy.howTauWorks}
-            </Link>
-          </DropdownMenuItem>,
-          /* The product tour's one item, which changes with the tour's state. */
-          <TourHelpMenuItem key='tour' />,
-        ]
-      : []),
+  /* Help in three groups: getting started, learning and community, and the legal pages. A row that opens another
+     site ends in an arrow up and to the right; a row that stays in Tau does not. */
+  const startItems = isOnboardingEnabled
+    ? [
+        /* Setup and its explainer, behind `onboarding`. */
+        <DropdownMenuItem key='set-up-tau' asChild>
+          <Link to={setupHref('help')}>
+            <Sparkles />
+            {setupEntryCopy.setUpTau}
+          </Link>
+        </DropdownMenuItem>,
+        <DropdownMenuItem key='how-tau-works' asChild>
+          <Link to={setupHref('help', 'how')}>
+            <Compass />
+            {setupEntryCopy.howTauWorks}
+          </Link>
+        </DropdownMenuItem>,
+        /* The product tour's one item, which changes with the tour's state. */
+        <TourHelpMenuItem key='tour' />,
+      ]
+    : [];
+  const learnItems = [
+    /* Tau's homepage: the product, pricing and news. Named for where it goes, not "website", which the app is too.
+       Where the website runs on this host it opens here, so it carries no arrow; elsewhere it opens in a new tab. */
     ...(isDesktopTarget()
       ? []
       : [
-          <DropdownMenuItem key='website' asChild>
+          <DropdownMenuItem key='homepage' asChild>
             <a
               href={isWebsiteHere ? '/?website=1' : `${website}/`}
               target={isWebsiteHere ? undefined : '_blank'}
@@ -103,59 +141,32 @@ export function NavUser(): React.JSX.Element {
                 }
               }}
             >
-              <BookOpen />
-              Visit website
+              <Globe />
+              Tau homepage
+              {isWebsiteHere ? null : <ExternalMark />}
             </a>
           </DropdownMenuItem>,
         ]),
-    <DropdownMenuItem key='documentation' asChild>
-      <a href='https://docs.tau.new' target='_blank' rel='noopener noreferrer'>
-        <BookOpen />
-        Documentation
-      </a>
-    </DropdownMenuItem>,
-    <DropdownMenuItem key='privacy' asChild>
-      <a href={legalUrl('privacy')} target='_blank' rel='noopener noreferrer'>
-        <Shield />
-        Privacy
-      </a>
-    </DropdownMenuItem>,
-    <DropdownMenuItem key='terms' asChild>
-      <a href={legalUrl('terms')} target='_blank' rel='noopener noreferrer'>
-        <FileText />
-        Terms
-      </a>
-    </DropdownMenuItem>,
-    <DropdownMenuItem key='open-source' asChild>
-      <a href={legalUrl('open-source')} target='_blank' rel='noopener noreferrer'>
-        <Scale />
-        Open-source notices
-      </a>
-    </DropdownMenuItem>,
+    <ExternalHelpItem key='documentation' href='https://docs.tau.new' icon={<BookOpen />} label='Documentation' />,
+    <ExternalHelpItem key='discord' href={metaConfig.discordUrl} icon={<MessagesSquare />} label='Community Discord' />,
+    <ExternalHelpItem key='github' href={metaConfig.githubUrl} icon={<SvgIcon id='github' />} label='GitHub' />,
+    <ExternalHelpItem
+      key='bug'
+      href={`${metaConfig.githubUrl}/issues/new?labels=bug`}
+      icon={<Bug />}
+      label='Report a bug'
+    />,
+  ];
+  const legalItems = [
+    <ExternalHelpItem key='privacy' href={legalUrl('privacy')} icon={<Shield />} label='Privacy' />,
+    <ExternalHelpItem key='terms' href={legalUrl('terms')} icon={<FileText />} label='Terms' />,
+    <ExternalHelpItem key='open-source' href={legalUrl('open-source')} icon={<Scale />} label='Open-source notices' />,
     <CookiePreferencesMenuItem
       key='cookies'
       onSelect={() => {
         setIsCookiePreferencesOpen(true);
       }}
     />,
-    <DropdownMenuItem key='bug' asChild>
-      <a href={`${metaConfig.githubUrl}/issues/new?labels=bug`} target='_blank' rel='noopener noreferrer'>
-        <Bug />
-        Report a bug
-      </a>
-    </DropdownMenuItem>,
-    <DropdownMenuItem key='github' asChild>
-      <a href={metaConfig.githubUrl} target='_blank' rel='noopener noreferrer'>
-        <SvgIcon id='github' />
-        GitHub
-      </a>
-    </DropdownMenuItem>,
-    <DropdownMenuItem key='discord' asChild>
-      <a href={metaConfig.discordUrl} target='_blank' rel='noopener noreferrer'>
-        <CircleHelp />
-        Community Discord
-      </a>
-    </DropdownMenuItem>,
   ];
 
   const accountLinks = [
@@ -184,6 +195,14 @@ export function NavUser(): React.JSX.Element {
       Tau v{metaConfig.version}
     </DropdownMenuLabel>
   );
+  const helpItems = [
+    ...(startItems.length > 0 ? [...startItems, <DropdownMenuSeparator key='start-separator' />] : []),
+    ...learnItems,
+    <DropdownMenuSeparator key='legal-separator' />,
+    ...legalItems,
+    <DropdownMenuSeparator key='version-separator' />,
+    version,
+  ];
   const offlineMark = isOnline ? null : (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -197,7 +216,8 @@ export function NavUser(): React.JSX.Element {
     </Tooltip>
   );
 
-  /* Rule 7 (OP39): on a phone the account is the bottom bar's chrome circle, and Help moves into its drawer. */
+  /* Rule 7 (OP39): on a phone the account is the bottom bar's chrome circle, and Help is one row of its drawer that
+     pushes Help as a page, so the account page keeps to the account. */
   if (isMobile) {
     return (
       <div className='relative shrink-0'>
@@ -210,13 +230,13 @@ export function NavUser(): React.JSX.Element {
           header={<NavCreditsMeter />}
           links={[
             ...accountLinks,
-            <DropdownMenuSeparator key='help-separator' />,
-            <DropdownMenuLabel key='help-label' className='font-normal text-muted-foreground'>
-              Help
-            </DropdownMenuLabel>,
-            ...helpItems,
-            <DropdownMenuSeparator key='version-separator' />,
-            version,
+            <DropdownMenuSub key='help'>
+              <DropdownMenuSubTrigger>
+                <CircleHelp />
+                <span>Help</span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>{helpItems}</DropdownMenuSubContent>
+            </DropdownMenuSub>,
           ]}
         />
         {offlineMark}
@@ -261,8 +281,6 @@ export function NavUser(): React.JSX.Element {
         </DropdownMenuTrigger>
         <DropdownMenuContent drawerTitle='Help' side='top' align='end' sideOffset={8} className='min-w-52'>
           {helpItems}
-          <DropdownMenuSeparator />
-          {version}
         </DropdownMenuContent>
       </DropdownMenu>
       <CookiePreferencesDialog isOpen={isCookiePreferencesOpen} onOpenChange={setIsCookiePreferencesOpen} />

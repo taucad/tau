@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
+import type { JobId } from '@taucad/jobs';
 
 /** Private object-store key for one owner-scoped content-addressed job blob. */
 export const jobArtifactStorageKey = (ownerId: string, digest: `sha256:${string}`): string =>
   `jobs/${encodeURIComponent(ownerId)}/sha256/${digest.slice('sha256:'.length)}`;
 
 /** Private object-store key for one job-scoped immutable action record. */
-export const jobActionRecordStorageKey = (ownerId: string, jobId: string, digest: `sha256:${string}`): string =>
+export const jobActionRecordStorageKey = (ownerId: string, jobId: JobId, digest: `sha256:${string}`): string =>
   `jobs/${encodeURIComponent(ownerId)}/actions/${encodeURIComponent(jobId)}/sha256/${digest.slice('sha256:'.length)}.json`;
 
 /** S3 checksum header value for Tau's hexadecimal SHA-256 wire identity. */

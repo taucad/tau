@@ -29,18 +29,14 @@ import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, UniformNode } from 'th
 import type { Node } from 'three/webgpu';
 import {
   Fn,
-  cameraPosition,
+  OnBeforeMaterialUpdate,
   cameraProjectionMatrix,
   cameraViewMatrix,
-  cameraWorldMatrix,
-  float,
-  int,
   mix,
   normalViewGeometry,
   positionViewDirection,
   positionWorld,
   sampler,
-  screenSize,
   texture,
   texture3D,
   uniform,
@@ -53,6 +49,8 @@ import {
 import { decodeFieldTexels, fieldLimits } from '@taucad/field-core';
 import type { FieldProgram, FieldTexture, FieldUniformType, FieldUniformValue } from '@taucad/field-core';
 import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
+import { createFieldFrame } from '#graphics/three/materials/field-frame.js';
+import type { FieldTraceFrame } from '#graphics/three/materials/field-frame.js';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 import { getModelPickId } from '#graphics/three/materials/model-pick.material.js';
 import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
@@ -93,8 +91,10 @@ export type FieldSectionCap = Readonly<{
 }>;
 
 /**
- * The viewer's presenter of one field module (blueprint section 4.4): a back-faced proxy box whose material
- * sphere-traces the module inside the scene pass, with Tau's lights, depth and normals.
+ * The viewer's presenter of one field module (blueprint section 4.4): a back-faced proxy box in the scene pass, with
+ * Tau's lights, depth and normals. Its material resolves the field from a retained G-buffer that a trace pass marches
+ * once per trace key (field render performance blueprint, section 1), so a frame that changes nothing the trace reads
+ * marches nothing.
  * @public
  */
 export type FieldPresenter = Readonly<{
@@ -102,13 +102,18 @@ export type FieldPresenter = Readonly<{
   mesh: Mesh;
   material: MeshStandardNodeMaterial;
   /**
-   * The pick variant on the same box and module (blueprint section 4.4, Picking): the pick record `(id, world
-   * position)` of the marched hit, cap included, and the hit's depth. The viewer's GPU picker draws it through
-   * `ModelOwnMaterials`.
+   * The pick variant on the same box (blueprint section 4.4, Picking): the pick record `(id, world position)` of the
+   * hit the G-buffer holds for the pixel, cap included, and the hit's depth. It contains no module code: it reads the
+   * trace the scene pass drew. The viewer's GPU picker draws it through `ModelOwnMaterials`.
    */
   pickMaterial: MeshBasicNodeMaterial;
   /** The field at the fragment's world point, for the section caps pass; shares the presenter's uniforms. */
   sectionCap: FieldSectionCap;
+  /**
+   * Trace passes drawn since the presenter was created: one per distinct trace key (camera, target size and scale,
+   * revision, dirty rectangle), none for a frame whose key is unchanged. Diagnostics and tests.
+   */
+  countTraces: () => number;
   /** The compile identity this presenter was built for. */
   moduleHash: string;
   /** Write slot values by slot name (already scaled). Creates no shader, pipeline or material. */
@@ -486,36 +491,28 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   const orthographic = uniform(0).onRenderUpdate(({ camera }) =>
     (camera as Partial<{ isOrthographicCamera: boolean }> | undefined)?.isOrthographicCamera ? 1 : 0,
   );
-  const back = worldToModule.mul(vec4(positionWorld, 1)).xyz.toVar('tauBoxBack');
-  const eye = worldToModule.mul(vec4(cameraPosition, 1)).xyz.toVar('tauEye');
-  const forward = worldToModule
-    .mul(cameraWorldMatrix.mul(vec4(0, 0, -1, 0)))
-    .xyz.normalize()
-    .toVar('tauForward');
-  const span = boundsMax.sub(boundsMin).length().toVar('tauSpan');
-  const toBack = back.sub(eye).toVar('tauToBack');
-  const rd = mix(toBack.normalize(), forward, orthographic).toVar('tauRayDirection');
-  const ro = mix(eye, back.sub(forward.mul(span)), orthographic).toVar('tauRayOrigin');
-  const far = mix(toBack.length(), span.mul(2), orthographic).toVar('tauRayFar');
-  // The pixel's footprint along the ray, in module units: 2 / (P[1][1] * height) is the angle one pixel of the target
-  // spans for a perspective camera, and its size in world units for an orthographic one (both with the zoom and any
-  // view offset). The march takes a ray within half of it as the surface this pixel sees.
-  // Column 1 of the projection: its y is P[1][1].
-  const projectionColumn = cameraProjectionMatrix.element(int(1)) as unknown as Node<'vec4'>;
-  const pixelSpan = float(2).div(projectionColumn.y.mul(screenSize.y)).toVar('tauPixelSpan');
-  const moduleUnitsPerWorld = worldToModule.mul(vec4(1, 0, 0, 0)).xyz.length();
-  const cone = mix(vec2(0, pixelSpan), vec2(pixelSpan.mul(moduleUnitsPerWorld), 0), orthographic).toVar('tauCone');
-  const hit = (
+
+  // The trace pass (field render performance blueprint, section 1): the field is marched once per pixel of the bounds'
+  // screen rectangle into the retained G-buffer, and only when the trace key changed (P-1).
+  const frame = createFieldFrame({
+    worldToModule,
+    moduleToWorld: () => moduleToWorld.value,
+    boundsMin,
+    boundsMax,
+    revision: () => revision,
+  });
+  const traceRay = frame.fragmentRay();
+  const traced = (
     trace({
-      ro,
-      rd,
-      tFar: far,
+      ro: traceRay.ro,
+      rd: traceRay.rd,
+      tFar: traceRay.far,
       boundsMin,
       boundsMax,
       march,
       flags,
       maxSteps,
-      cone,
+      cone: traceRay.cone,
       toWorld: moduleToWorld,
       section,
       ...sectionArguments,
@@ -524,39 +521,68 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
       ...textureArguments,
     }) as unknown as Node<'vec4'>
   ).toVar('tauHit');
-  const point = ro.add(rd.mul(hit.x)).toVar('tauHitPoint');
-  const world = moduleToWorld.mul(vec4(point, 1)).xyz.toVar('tauHitWorld');
-  const view = cameraViewMatrix.mul(vec4(world, 1)).xyz.toVar('tauHitView');
+  frame.setTraceOutput({
+    t: traced.x,
+    kind: traced.y,
+    normal: hitNormalOf({ hit: traced }) as unknown as Node<'vec3'>,
+    color: hitColorOf({ hit: traced }) as unknown as Node<'vec3'>,
+    surface: hitSurfaceOf({ hit: traced }) as unknown as Node<'vec2'>,
+  });
+
+  // The resolve: the proxy box's fragment reads the G-buffer texel its point projects to through the trace camera (a
+  // texel copy at scale 1), rebuilds that texel's ray and hit, and hands depth, normal and colour to Tau's lighting.
+  const resolved = frame.sample(positionWorld);
+  const resolvedRay = frame.rayAt(vec2(resolved.texel).add(0.5) as unknown as Node<'vec2'>);
+  const resolvedPoint = resolvedRay.ro.add(resolvedRay.rd.mul(resolved.t)).toVar('tauResolvedPoint');
+  const resolvedWorld = moduleToWorld.mul(vec4(resolvedPoint, 1)).xyz.toVar('tauResolvedWorld');
+  const resolvedView = cameraViewMatrix.mul(vec4(resolvedWorld, 1)).xyz.toVar('tauResolvedView');
   // Normals transform by the inverse transpose; the module-to-world matrix is a similarity, so its rotation will do.
-  const normalWorld = moduleToWorld.mul(vec4(hitNormalOf({ hit }) as unknown as Node<'vec3'>, 0)).xyz;
-  const normal = cameraViewMatrix.mul(vec4(normalWorld, 0)).xyz.normalize().toVar('tauHitNormalView');
+  const resolvedNormal = cameraViewMatrix
+    .mul(vec4(moduleToWorld.mul(vec4(resolved.normal, 0)).xyz, 0))
+    .xyz.normalize()
+    .toVar('tauResolvedNormalView');
+  const resolvedKind = resolved.kind.toVar('tauResolvedKind');
 
   const material = new MeshStandardNodeMaterial({ side: BackSide });
   material.name = 'TauFieldPresenter';
   // Hit kind (`fieldTraceKind`) 0 is a proven miss, 1 the surface, 2 the cap, 3 an unresolved ray: one that ran out of
   // steps, drawn, picked and depth-written as surface, never as background.
-  const isHit = hit.y.greaterThan(0.5);
-  const isCap = hit.y.greaterThan(1.5).and(hit.y.lessThan(2.5));
-  material.maskNode = (options.sceneCap ?? true) ? isHit : isHit.and(isCap.not());
+  const isResolvedHit = resolvedKind.greaterThan(0.5);
+  const isResolvedCap = resolvedKind.greaterThan(1.5).and(resolvedKind.lessThan(2.5));
+  material.maskNode = (options.sceneCap ?? true) ? isResolvedHit : isResolvedHit.and(isResolvedCap.not());
   material.colorNode = Fn(() => {
+    // The scene pass owns the trace: before the box draws, the G-buffer is brought to this camera and state.
+    OnBeforeMaterialUpdate((update: FieldTraceFrame) => {
+      frame.ensure(update, true);
+    });
     // Lighting reads the view direction of the marched hit, not of the proxy box fragment.
-    positionViewDirection.assign(mix(view.negate().normalize(), vec3(0, 0, 1), orthographic));
+    positionViewDirection.assign(mix(resolvedView.negate().normalize(), vec3(0, 0, 1), orthographic));
     // Three derives extra specular roughness from screen-space derivatives of the geometry normal; the proxy box's
     // is constant, so the marched normal takes its place.
-    normalViewGeometry.assign(normal);
-    return hitColorOf({ hit }) as unknown as Node<'vec3'>;
+    normalViewGeometry.assign(resolvedNormal);
+    return resolved.color;
   })();
-  const surface = (): Node<'vec2'> => hitSurfaceOf({ hit }) as unknown as Node<'vec2'>;
-  material.roughnessNode = Fn(() => surface().x)();
-  material.metalnessNode = Fn(() => surface().y)();
-  material.normalNode = Fn(() => normal)();
+  material.roughnessNode = Fn(() => resolved.roughness)();
+  material.metalnessNode = Fn(() => resolved.metallic)();
+  material.normalNode = Fn(() => resolvedNormal)();
   // The camera's projection matrix already carries the renderer's convention (reversed-Z, WebGPU clip range).
-  const hitDepth = Fn(() => {
-    const clip = cameraProjectionMatrix.mul(vec4(view, 1));
+  material.depthNode = Fn(() => {
+    const clip = cameraProjectionMatrix.mul(vec4(resolvedView, 1));
     return clip.z.div(clip.w);
   })();
-  material.depthNode = hitDepth;
   mesh.material = material;
+
+  // The pick and overlay variants read the same G-buffer and contain no module code. Each pass that draws one first
+  // makes sure the G-buffer holds a trace of this state from this eye (the scene pass's, normally): a pick's cropped
+  // projection samples the same rays, so only a trace that does not exist yet is drawn, with the pass's own camera.
+  const resolvedMask = (): Node<'bool'> =>
+    Fn(() => {
+      OnBeforeMaterialUpdate((update: FieldTraceFrame) => {
+        frame.ensure(update, false);
+      });
+      return isResolvedHit;
+    })() as unknown as Node<'bool'>;
+  const resolvedDepth = material.depthNode;
 
   // The variants share every node above, so a uniform write reaches each of them; each is one more pipeline. The pick
   // and emphasis variants mask by the same hit as the scene: the surface, the cap and an unresolved ray.
@@ -572,9 +598,9 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     fog: false,
   });
   pickMaterial.lights = false;
-  pickMaterial.maskNode = isHit;
-  pickMaterial.depthNode = hitDepth;
-  pickMaterial.outputNode = vec4(pickId, world);
+  pickMaterial.maskNode = resolvedMask();
+  pickMaterial.depthNode = resolvedDepth;
+  pickMaterial.outputNode = vec4(pickId, resolvedWorld);
 
   const overlayVariants = new Map<MeshBasicMaterial, MeshBasicNodeMaterial>();
   const overlayVariant = (base: MeshBasicMaterial): MeshBasicNodeMaterial => {
@@ -603,8 +629,8 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
       // The base owns colour and opacity (the emphasis overlay repacks its mask channels in place).
       variant.colorNode = uniform(new Color()).onRenderUpdate(() => base.color);
       variant.opacityNode = uniform(1).onRenderUpdate(() => base.opacity);
-      variant.maskNode = isHit;
-      variant.depthNode = hitDepth;
+      variant.maskNode = resolvedMask();
+      variant.depthNode = resolvedDepth;
       overlayVariants.set(base, variant);
     }
     return variant;
@@ -747,8 +773,10 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
       worldToModule.value.copy(matrix).invert();
       changed();
     },
+    countTraces: frame.traces,
     dispose() {
       setModelOwnMaterials(mesh, undefined);
+      frame.dispose();
       mesh.geometry.dispose();
       material.dispose();
       pickMaterial.dispose();

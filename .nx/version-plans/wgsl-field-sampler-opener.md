@@ -1,0 +1,5 @@
+---
+wgsl: minor
+---
+
+`createWgslKernel` takes an optional `openFieldSampler(program, job)`: where the kernel's mesher samples the field for the `model` view and the `glb` and `gltf` exports. Given, it is the only route: the kernel neither asks `navigator.gpu` nor falls back to WebGL2. It resolves with `{ api, sampler }` once `sampler.values` holds every grid node; the kernel then calls `gradients` and `materials` and always calls `destroy` exactly once, after success, failure or cancellation. A refusal with `FieldGpuError` keeps its code (`GPU_UNAVAILABLE`, whose issue now names the host's sampler rather than a missing adapter, or `GPU_FAILED`); any other error from the opener or a point pass is reported as `GPU_FAILED` with its message, and once `job.signal` aborts the job rejects with `signal.reason`. The types `WgslFieldSamplerOpener`, `WgslMeshJob` and `WgslMeshSampler` are exported from the main entry. Omitted, nothing changes. Tau Desktop's kernel utility, which has no WebGPU, uses it to mesh fields on a window's GPU.

@@ -1,5 +1,18 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import {
+  durableEventIdSchema,
+  durableStreamIdSchema,
+  jobArtifactIdSchema,
+  jobAttemptIdSchema,
+  jobIdSchema,
+  jobOrchestratorRunIdSchema,
+  jobProviderIdSchema,
+  jobRunnerIdSchema,
+  legacyJobProjectIdSchema,
+} from '@taucad/jobs';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
@@ -10,8 +23,8 @@ import {
   requestJobCancellation,
   useJobs,
 } from '#hooks/use-jobs.js';
-import { createJobProjection } from '@taucad/ui-core/lib/jobs-projection';
-import type { DurableJobRead, JobArtifact, JobProjection, JobSnapshot } from '@taucad/ui-core/lib/jobs-projection';
+import { createJobProjection } from '#lib/jobs-projection.js';
+import type { DurableJobRead, JobArtifact, JobProjection, JobSnapshot } from '#lib/jobs-projection.js';
 
 const project1 = projectIdSchema.parse('proj_JobsOneJobsOneJobsOn0');
 const project2 = projectIdSchema.parse('proj_JobsTwoJobsTwoJobsTw0');
@@ -30,9 +43,9 @@ vi.mock('#hooks/use-project.js', () => ({
 const digest = `sha256:${'a'.repeat(64)}`;
 const timestamp = '2026-08-28T00:00:00.000Z';
 const snapshot = (overrides: Partial<JobSnapshot> = {}): JobSnapshot => ({
-  jobId: 'job-1',
-  projectId: 'project-1',
-  streamId: 'stream-1',
+  jobId: jobIdSchema.parse('job-1'),
+  projectId: legacyJobProjectIdSchema.parse('project-1'),
+  streamId: durableStreamIdSchema.parse('stream-1'),
   idempotencyKey: 'job-key-1',
   definitionDigest: digest,
   definition: {
@@ -47,8 +60,8 @@ const snapshot = (overrides: Partial<JobSnapshot> = {}): JobSnapshot => ({
   },
   state: 'running',
   currentAttempt: 1,
-  orchestratorRunId: 'run-1',
-  runnerId: 'runner-1',
+  orchestratorRunId: jobOrchestratorRunIdSchema.parse('run-1'),
+  runnerId: jobRunnerIdSchema.parse('runner-1'),
   leaseUntil: timestamp,
   createdAt: timestamp,
   updatedAt: timestamp,
@@ -61,17 +74,17 @@ const snapshot = (overrides: Partial<JobSnapshot> = {}): JobSnapshot => ({
 const terminalPage = (): DurableJobRead => ({
   found: true,
   snapshot: {
-    streamId: 'stream-1',
+    streamId: durableStreamIdSchema.parse('stream-1'),
     kind: 'job',
-    subjectId: 'job-1',
+    subjectId: jobIdSchema.parse('job-1'),
     sequence: 1,
     data: snapshot({ state: 'completed', finishedAt: timestamp }),
   },
   events: [
     {
-      streamId: 'stream-1',
+      streamId: durableStreamIdSchema.parse('stream-1'),
       sequence: 1,
-      eventId: 'event-1',
+      eventId: durableEventIdSchema.parse(examplePrefixedId(idPrefix.event, '1')),
       type: 'job.completed',
       occurredAt: timestamp,
       payload: {},
@@ -145,7 +158,13 @@ describe('jobs HTTP transport', () => {
       new Response(
         JSON.stringify({
           found: true,
-          snapshot: { streamId: 'stream-1', kind: 'job', subjectId: 'job-1', sequence: 4, data: {} },
+          snapshot: {
+            streamId: durableStreamIdSchema.parse('stream-1'),
+            kind: 'job',
+            subjectId: jobIdSchema.parse('job-1'),
+            sequence: 4,
+            data: {},
+          },
           events: [],
           nextSequence: 4,
         }),
@@ -155,7 +174,7 @@ describe('jobs HTTP transport', () => {
     const { signal } = new AbortController();
     await fetchDurableJobPage({
       apiBaseUrl: 'https://api.example/',
-      streamId: 'stream / 1',
+      streamId: durableStreamIdSchema.parse('revision:stream-1'),
       afterSequence: 4,
       longPollDuration: 25_000,
       signal,
@@ -165,7 +184,7 @@ describe('jobs HTTP transport', () => {
     const [request, options] = fetcher.mock.calls[0]!;
     expect(request).toBeInstanceOf(URL);
     const url = request as URL;
-    expect(url.pathname).toBe('/v1/streams/stream%20%2F%201/events');
+    expect(url.pathname).toBe('/v1/streams/revision%3Astream-1/events');
     expect(url.searchParams.get('afterSequence')).toBe('4');
     expect(url.searchParams.get('longPollDuration')).toBe('25000');
     expect(options).toMatchObject({ method: 'GET', credentials: 'include', signal });
@@ -180,7 +199,7 @@ describe('jobs HTTP transport', () => {
     );
     await requestJobCancellation({
       apiBaseUrl: 'https://api.example',
-      jobId: 'job-1',
+      jobId: jobIdSchema.parse('job-1'),
       reason: 'Stop the solve.',
       signal: new AbortController().signal,
       fetcher,
@@ -200,7 +219,7 @@ describe('jobs HTTP transport', () => {
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
     const artifactDigest: `sha256:${string}` = `sha256:${[...hash].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`;
     const artifact: JobArtifact = {
-      artifactId: 'artifact-1',
+      artifactId: jobArtifactIdSchema.parse('artifact-1'),
       digest: artifactDigest,
       size: bytes.byteLength,
       mediaType: 'text/plain',
@@ -208,11 +227,11 @@ describe('jobs HTTP transport', () => {
       logicalPath: 'reports/result.txt',
       storageKey: 'jobs/owner/sha256/result',
       provenance: {
-        jobId: 'job-1',
-        attemptId: 'attempt-1',
+        jobId: jobIdSchema.parse('job-1'),
+        attemptId: jobAttemptIdSchema.parse('attempt-1'),
         attempt: 1,
-        runnerId: 'runner-1',
-        providerId: 'provider-1',
+        runnerId: jobRunnerIdSchema.parse('runner-1'),
+        providerId: jobProviderIdSchema.parse('provider-1'),
         providerVersion: '1',
         inputDigest: digest,
       },
@@ -233,7 +252,7 @@ describe('jobs HTTP transport', () => {
     await expect(
       fetchJobArtifact({
         apiBaseUrl: 'https://api.example',
-        jobId: 'job-1',
+        jobId: jobIdSchema.parse('job-1'),
         artifact,
         signal: new AbortController().signal,
         fetcher,

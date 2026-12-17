@@ -15,6 +15,8 @@ import { DurableEventsController } from '#api/durable-events/durable-events.cont
 import { DurableEventsService } from '#api/durable-events/durable-events.service.js';
 import { revisionStreamId } from '#api/durable-events/durable-events.types.js';
 import { generateProjectId } from '@taucad/project-core/project-id';
+import { durableStreamIdSchema } from '@taucad/jobs';
+import type { DurableStreamId } from '@taucad/jobs';
 
 /**
  * Charter D13 against a real PostgreSQL: a project's `revision` stream is read
@@ -93,7 +95,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('revision streams (D13)
   }, 60_000);
 
   const poll = { afterSequence: 0, limit: 10, longPollDuration: 0 };
-  const read = async (streamId: string, userId: string, query: Partial<typeof poll> = {}) =>
+  const read = async (streamId: DurableStreamId, userId: string, query: Partial<typeof poll> = {}) =>
     controller.readEvents(streamId, { ...poll, ...query }, userId);
 
   it('should wake a read collaborator’s long poll with one entry per committed manifest', async () => {
@@ -148,7 +150,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('revision streams (D13)
   });
 
   it('should keep a project read collaborator out of the owner’s job stream', async () => {
-    const jobStreamId = `str_w5job${suffix}`;
+    const jobStreamId = durableStreamIdSchema.parse(`str_w5job${suffix}`);
     await service.createStream({
       streamId: jobStreamId,
       ownerId,

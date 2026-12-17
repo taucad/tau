@@ -17,6 +17,7 @@ import { installZooProxyCredential } from '@taucad/zoo/proxy';
 import { debugRuntime, runtime } from '#desktop-runtime.definition.js';
 import { receiveNativeKernels } from '#native-kernels.js';
 import { desktopWgslValidation } from '#wgsl-validation-port.js';
+import { desktopFieldSampler } from '#field-sampler-port.js';
 
 const ephemeral = process.env['TAU_RUNTIME_EPHEMERAL'] === '1';
 /* Attach `parentPort` synchronously: main posts the wire port immediately
@@ -26,10 +27,12 @@ serveElectronRuntime({
   runtime: process.env['TAU_RUNTIME_DEBUG'] === '1' ? debugRuntime : runtime,
 });
 /* Main posts the native kernels' sealed closures once it has read the dependency store; the runtime composes after.
- * The boot frame carries the WGSL validation port, which the runtime host leaves to this entry (FLD-3). */
+ * The boot frame carries the WGSL validation port (FLD-3) and the field sampling control port (FLD-5), which the
+ * runtime host leaves to this entry. */
 process.parentPort.on('message', ({ data, ports }) => {
   receiveNativeKernels(data);
   desktopWgslValidation.receive({ data, ports });
+  desktopFieldSampler.receive({ data, ports });
 });
 /* This process runs project code, so it never holds the session: main publishes
  * a Zoo-scoped token after the boot frame, and again whenever the session changes. */

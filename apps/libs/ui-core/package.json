@@ -63,7 +63,6 @@
     "./lib/geospec-candidate-git": "./src/lib/geospec-candidate-git.ts",
     "./lib/github-project-binding": "./src/lib/github-project-binding.ts",
     "./lib/global-privacy-control.lib": "./src/lib/global-privacy-control.lib.ts",
-    "./lib/jobs-projection": "./src/lib/jobs-projection.ts",
     "./lib/kernel-closure": "./src/lib/kernel-closure.ts",
     "./lib/lazy-code": "./src/lib/lazy-code.ts",
     "./lib/lsp-completion-apply": "./src/lib/lsp-completion-apply.ts",

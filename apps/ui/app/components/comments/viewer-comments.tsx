@@ -38,7 +38,6 @@ import type { PinPlacement } from '#components/comments/draft-comments.js';
 import { useShownComments } from '#components/comments/shown-comments.js';
 import { beginPinPicture } from '#components/comments/pin-pictures-in-flight.js';
 import { useRegisterViewerSurface } from '#hooks/viewer-surfaces.js';
-import { useFeatureState } from '#flags/use-feature.js';
 import { useOptionalChatComposer } from '#hooks/active-chat-provider.js';
 import { useCad } from '#hooks/use-cad.js';
 import { useProject } from '#hooks/use-project.js';
@@ -272,8 +271,8 @@ type ViewerCommentsProps = ViewerScope &
   }>;
 
 /**
- * Gives the viewer under it the draft's comment pins and the Comment tool, when the feature is on and a composer is
- * there to hold them. It stays mounted either way, so the viewer never remounts when the feature arrives.
+ * Gives the viewer under it the draft's comment pins and the Comment tool, when a composer is there to hold them. It
+ * stays mounted either way, so the viewer never remounts when a composer arrives.
  *
  * @param props - What the viewer shows, and the viewer.
  * @returns The viewer, with its comments.
@@ -287,7 +286,6 @@ export function ViewerComments({
   heldRendering,
   children,
 }: ViewerCommentsProps): React.JSX.Element {
-  const isFlagOn = useFeatureState('commentPins') === 'on';
   const composer = useOptionalChatComposer();
   const draftRef = composer?.draftActorRef;
   /*
@@ -311,7 +309,6 @@ export function ViewerComments({
   const model = composer ? attachmentModelForExecution(composer.execution.execution, composer.model.model) : undefined;
   const isEnabled =
     isOffered &&
-    isFlagOn &&
     draftRef !== undefined &&
     graphicsRef !== undefined &&
     cadRef !== undefined &&

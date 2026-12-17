@@ -53,10 +53,10 @@ describe('the nav user on the server', () => {
     expect(pageOrigin()).toBeUndefined();
   });
 
-  it('renders, and sends the website link to the public site', () => {
+  it('renders, and sends the homepage link to the public site', () => {
     const html = renderToString(<NavUser />);
 
     expect(html).toContain('https://tau.new/');
-    expect(html).toContain('Visit website');
+    expect(html).toContain('Tau homepage');
   });
 });

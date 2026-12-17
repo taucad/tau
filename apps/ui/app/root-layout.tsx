@@ -2,6 +2,7 @@ import { ObservabilityHarnessHydrationProbe } from '#lib/observability-harness-h
 import { onDesktopMachineNavigation } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { installLoopbackHandOff } from '#lib/agent-host-placement.js';
 import { serveDesktopWgslValidation } from '#lib/desktop-wgsl-validation.js';
+import { serveDesktopFieldSampling } from '#lib/desktop-field-sampling.js';
 import type { ComponentType, ReactNode } from 'react';
 import {
   Links,
@@ -285,6 +286,8 @@ function ProductShell(): React.JSX.Element {
   );
   /* Tau Desktop's kernel utilities validate WGSL with this window's Tint (FLD-3). */
   useEffect(() => serveDesktopWgslValidation(), []);
+  /* ...and sample WGSL fields for their mesher on this window's GPU, in a dedicated worker (FLD-5). */
+  useEffect(() => serveDesktopFieldSampling(), []);
   /* A daemon `tau open --desktop` (or `--ui-origin`) handed this page joins Runs on (X54). */
   useEffect(
     () =>

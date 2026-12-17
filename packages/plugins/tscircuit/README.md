@@ -103,8 +103,12 @@ the path as a string) places its SMD, plated and non-plated pads and its silkscr
 from KiCad's frame to tscircuit's.
 
 The `schematic` view takes a `theme` option (`light` by default, `dark`, or `engineering` for KiCad's
-colours) and the `pcb` view a `palette` option (`fabrication` by default, drawing the top side in the
-board's solder mask colour with gold pads, or `engineering`).
+colours) and the `pcb` view a `palette` option (`fabrication` by default, drawing one side as fabricated in the
+board's solder mask colour with gold pads, or `engineering`). The `pcb` view draws the board's edge on a neutral
+surround, so overhanging parts and non-rectangular outlines read correctly; `side` picks `top` (default) or `bottom`,
+seen from below and mirrored; `layer` shows one copper layer in the engineering palette (`all` by default);
+`courtyards`, `paste` and `fabricationNotes` add those layers (fabrication notes are on by default only in the
+engineering palette); `pinNumbers` labels pads in an ink that contrasts with the pad.
 Exports are named `board` (`glb`), `bom` (`csv`), `netlist` (`txt`), and `circuit` (`json`).
 An authored schematic sheet with a unique name keeps its selection across reorder; unnamed or
 ambiguous sheets receive evaluation-local IDs and titles marked “current evaluation”; their choices expire on the next evaluation. Parts outside

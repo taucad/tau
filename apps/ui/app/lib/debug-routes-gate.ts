@@ -13,8 +13,8 @@
  * Route configuration runs before the app aliases are installed, so this module imports nothing.
  */
 
-/** Route directories under `app/routes` that only a debug-routes build serves. */
-export const debugRouteDirectories: readonly string[] = ['loader', 'loader_.glass'];
+/** Route directories under `app/routes` that only a debug-routes build serves, including the field render bench. */
+export const debugRouteDirectories: readonly string[] = ['loader', 'loader_.glass', '[__debug].field-bench'];
 
 /**
  * Whether this build serves the debug routes.
@@ -37,4 +37,9 @@ export const debugRouteIgnores = (
   environment: Readonly<Record<string, string | undefined>>,
   routesDirectory: string,
 ): string[] =>
-  isDebugRoutesBuild(environment) ? [] : debugRouteDirectories.map((directory) => `${routesDirectory}/${directory}/**`);
+  isDebugRoutesBuild(environment)
+    ? []
+    : // A glob reads `[__debug]` as a character class: escape the brackets of a flat-route segment.
+      debugRouteDirectories.map(
+        (directory) => `${routesDirectory}/${directory.replaceAll(/[[\]]/gu, String.raw`\$&`)}/**`,
+      );

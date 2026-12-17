@@ -122,6 +122,41 @@ export const fieldStepRungs = [1, 0.5, 0.25] as const;
  */
 export const fieldFrameBudgetMilliseconds = 50;
 
+/**
+ * The share of the display interval the field's trace may take once the governor holds the display rate (blueprint
+ * section 2, "Budget"): the rest is the scene pass and post-processing. Work package FP-0 only reports it (the bench and
+ * the telemetry); the governor still exhausts at {@link fieldFrameBudgetMilliseconds} until FP-3 gives it the scale
+ * lever, because without a lever a tighter budget would only pause the clock sooner.
+ *
+ * @public
+ */
+export const fieldFrameBudgetShare = 0.6;
+
+/**
+ * The trace's resolution scale per side. FP-0 measures and reports it; the trace still runs at full resolution, so it
+ * is always 1 until FP-3 makes it the governor's lever.
+ *
+ * @public
+ */
+export const fieldTraceScale = 1;
+
+/**
+ * Consecutive frames within budget that clear an exhausted governor (acceptance review bug B3): the `RESOURCE_LIMIT`
+ * issue clears and frames are governed again. Within budget, not fast: a field that recovered only to the edge of the
+ * budget clears too, and two more frames over it exhaust it again.
+ *
+ * @public
+ */
+export const fieldFramesToClearExhausted = 30;
+
+/**
+ * Milliseconds after a presenter starts drawing or the canvas resizes during which the governor times nothing: those
+ * frames carry pipeline builds and target reallocations, not the field's steady cost (acceptance review bug B3).
+ *
+ * @public
+ */
+export const fieldGovernorQuietMilliseconds = 500;
+
 /** Consecutive frames over budget that step down a rung. */
 const slowFramesToStepDown = 2;
 /** Consecutive frames under a quarter of the budget that step back up. */
@@ -136,8 +171,12 @@ export type FieldGovernor = Readonly<{
   /** Index into {@link fieldStepRungs}. */
   rung: number;
   slowFrames: number;
+  /** Fast frames toward the next rung up; while exhausted, frames within budget toward clearing it. */
   fastFrames: number;
-  /** The lowest rung missed the budget: the clock pauses and the module reports `RESOURCE_LIMIT`. */
+  /**
+   * The lowest rung missed the budget: the clock pauses and the module reports `RESOURCE_LIMIT`, until
+   * {@link fieldFramesToClearExhausted} consecutive frames within budget clear it.
+   */
   isExhausted: boolean;
 }>;
 
@@ -149,16 +188,33 @@ export type FieldGovernor = Readonly<{
 export const initialFieldGovernor: FieldGovernor = { rung: 0, slowFrames: 0, fastFrames: 0, isExhausted: false };
 
 /**
+ * An exhausted governor after one measured frame: a run of frames within budget clears it, any slow frame restarts it.
+ *
+ * @param state - The exhausted governor.
+ * @param frameMilliseconds - The frame's trace time.
+ * @returns The governor after it.
+ */
+const governExhaustedFrame = (state: FieldGovernor, frameMilliseconds: number): FieldGovernor => {
+  if (frameMilliseconds > fieldFrameBudgetMilliseconds) {
+    return state.fastFrames === 0 && state.slowFrames === 0 ? state : { ...state, slowFrames: 0, fastFrames: 0 };
+  }
+  const fastFrames = state.fastFrames + 1;
+  return fastFrames < fieldFramesToClearExhausted
+    ? { ...state, slowFrames: 0, fastFrames }
+    : { ...state, slowFrames: 0, fastFrames: 0, isExhausted: false };
+};
+
+/**
  * The governor after one measured frame. Pure.
  *
  * @param state - The governor before the frame.
- * @param frameMilliseconds - The frame's GPU time.
+ * @param frameMilliseconds - The GPU time of the passes that marched the field in the frame.
  * @returns The governor after it.
  * @public
  */
 export function governFieldFrame(state: FieldGovernor, frameMilliseconds: number): FieldGovernor {
   if (state.isExhausted) {
-    return state;
+    return governExhaustedFrame(state, frameMilliseconds);
   }
   if (frameMilliseconds > fieldFrameBudgetMilliseconds) {
     const slowFrames = state.slowFrames + 1;
@@ -178,3 +234,15 @@ export function governFieldFrame(state: FieldGovernor, frameMilliseconds: number
   }
   return state.slowFrames === 0 && state.fastFrames === 0 ? state : { ...state, slowFrames: 0, fastFrames: 0 };
 }
+
+/**
+ * Whether the governor times a frame drawn at `now`: not within {@link fieldGovernorQuietMilliseconds} of the
+ * presenter's first frame or the canvas's last resize. Pure.
+ *
+ * @param now - When the frame was drawn (`performance.now()`).
+ * @param quietSince - When the presenter started drawing or the canvas last resized, whichever is later.
+ * @returns `true` when the frame's time feeds the governor.
+ * @public
+ */
+export const isFieldFrameGoverned = (now: number, quietSince: number): boolean =>
+  now - quietSince >= fieldGovernorQuietMilliseconds;

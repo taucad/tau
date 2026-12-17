@@ -13,6 +13,39 @@ export type {
   JobArtifactStore,
   JobComputeActionRecord,
 } from '#job-artifact-store.js';
+export {
+  durableEventIdSchema,
+  durableStreamIdSchema,
+  generateDurableEventId,
+  generateDurableStreamId,
+  generateJobId,
+  jobArtifactIdSchema,
+  jobAttemptIdSchema,
+  jobIdSchema,
+  jobOrchestratorRunIdSchema,
+  jobProviderIdSchema,
+  jobRunnerIdSchema,
+  legacyDurableEventIdSchema,
+  legacyDurableStreamIdSchema,
+  legacyJobProjectIdSchema,
+  storedDurableEventIdSchema,
+  storedDurableStreamIdSchema,
+} from '#job-ids.js';
+export type {
+  DurableEventId,
+  DurableStreamId,
+  JobArtifactId,
+  JobAttemptId,
+  JobId,
+  JobOrchestratorRunId,
+  JobProviderId,
+  JobRunnerId,
+  LegacyDurableEventId,
+  LegacyDurableStreamId,
+  LegacyJobProjectId,
+  StoredDurableEventId,
+  StoredDurableStreamId,
+} from '#job-ids.js';
 export { matchJobCapabilities } from '#job-capability-matching.js';
 export type { JobCapabilityMatchOutcome } from '#job-capability-matching.js';
 export { createJobClient } from '#job-client.js';

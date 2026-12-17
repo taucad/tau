@@ -3871,6 +3871,9 @@ importers:
       '@taucad/events':
         specifier: workspace:*
         version: link:../../../libs/events
+      '@taucad/field-core':
+        specifier: workspace:*
+        version: link:../../../packages/core/field
       '@taucad/filesystem':
         specifier: workspace:*
         version: link:../../../packages/filesystem
@@ -5340,6 +5343,9 @@ importers:
       '@taucad/image':
         specifier: workspace:*
         version: link:../../packages/plugins/image
+      '@taucad/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
       '@taucad/jscad':
         specifier: workspace:*
         version: link:../../packages/plugins/jscad
@@ -6027,7 +6033,7 @@ importers:
         version: 0.7.1
       webgpu:
         specifier: 'catalog:'
-        version: 0.6.2
+        version: 0.6.2(supports-color@11.0.0)
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
@@ -6804,7 +6810,7 @@ importers:
         version: 31.1.0
       webgpu:
         specifier: 'catalog:'
-        version: 0.6.2
+        version: 0.6.2(supports-color@11.0.0)
 
   packages/core/geometry:
     dependencies:
@@ -7127,13 +7133,22 @@ importers:
       '@taucad/cache-core':
         specifier: workspace:*
         version: link:../core/cache
+      nanoid:
+        specifier: 'catalog:'
+        version: 5.1.16
     devDependencies:
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../libs/ids
       '@taucad/revisions':
         specifier: workspace:*
         version: link:../revisions
       '@taucad/utils':
         specifier: workspace:*
         version: link:../../libs/utils
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
 
   packages/jobs-solvers:
     dependencies:
@@ -8228,7 +8243,7 @@ importers:
         version: 0.1.74
       webgpu:
         specifier: 'catalog:'
-        version: 0.6.2
+        version: 0.6.2(supports-color@11.0.0)
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
@@ -51046,7 +51061,7 @@ snapshots:
 
   webgl-sdf-generator@1.1.1: {}
 
-  webgpu@0.6.2:
+  webgpu@0.6.2(supports-color@11.0.0):
     dependencies:
       '@webgpu/types': 0.1.74
       debug: 4.4.3(supports-color@11.0.0)

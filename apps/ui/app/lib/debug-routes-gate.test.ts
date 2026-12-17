@@ -93,5 +93,6 @@ describe('debug routes build gate', () => {
     vi.stubEnv('TAU_DEBUG_ROUTES', '');
     const entries = await manifests.web();
     expect(debugRouteFiles(entries)).toHaveLength(debugRouteDirectories.length);
+    expect(flatten(entries).map((entry) => entry.path)).toEqual(expect.arrayContaining(['__debug/field-bench']));
   });
 });

@@ -51,10 +51,16 @@
     "#*": "./src/*"
   },
   "dependencies": {
+    "nanoid": "catalog:",
     "@taucad/cache-core": "workspace:*"
   },
+  "peerDependencies": {
+    "zod": "^4.1.0"
+  },
   "devDependencies": {
+    "@taucad/ids": "workspace:*",
     "@taucad/revisions": "workspace:*",
-    "@taucad/utils": "workspace:*"
+    "@taucad/utils": "workspace:*",
+    "zod": "catalog:"
   }
 }

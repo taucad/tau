@@ -8,6 +8,7 @@ import { matchJobCapabilities } from '#job-capability-matching.js';
 import { createJobClient } from '#job-client.js';
 import { createJobConformanceProvider, jobConformanceType } from '#job-conformance-provider.js';
 import { digestJobDefinition } from '#job-definition-digest.js';
+import { jobAttemptIdSchema, jobIdSchema, jobRunnerIdSchema } from '#job-ids.js';
 import { createInMemoryJobCoordinator } from '#job-coordinator.js';
 import { createMemoryJobEventStore } from '#job-event-store.js';
 import { createJobComputeStores } from '#job-compute-reuse.js';
@@ -77,10 +78,10 @@ describe('job provider author API', () => {
     const host = createJobProviderHost({ providers: [provider], artifactStore });
     const outcome = await host.execute({
       lease: {
-        jobId: 'job-1',
-        attemptId: 'attempt-1',
+        jobId: jobIdSchema.parse('job-1'),
+        attemptId: jobAttemptIdSchema.parse('attempt-1'),
         attempt: 1,
-        runnerId: 'runner-1',
+        runnerId: jobRunnerIdSchema.parse('runner-1'),
         definition: createDefinition(),
         leaseExpiresAt: 1000,
       },
@@ -100,8 +101,8 @@ describe('job provider author API', () => {
     const artifact = outcome.artifacts[0];
     expect(artifact?.artifactId).toBe('attempt-1:artifact:1');
     expect(artifact?.provenance).toMatchObject({
-      jobId: 'job-1',
-      attemptId: 'attempt-1',
+      jobId: jobIdSchema.parse('job-1'),
+      attemptId: jobAttemptIdSchema.parse('attempt-1'),
       providerId: 'deterministic',
       inputDigest,
     });
@@ -113,6 +114,44 @@ describe('job provider author API', () => {
     if (read.found) {
       expect(new TextDecoder().decode(read.bytes)).toBe('hello');
     }
+  });
+
+  it('should fail an attempt whose artifact id would not parse before storing any bytes', async () => {
+    const artifactStore = createMemoryJobArtifactStore();
+    const put = vi.spyOn(artifactStore, 'put');
+    const provider = defineJobProvider({
+      id: 'long-attempt',
+      name: 'Long attempt provider',
+      version: '1.0.0',
+      types: ['conformance.echo'],
+      async execute(_input, runtime) {
+        await runtime.writeArtifact({
+          role: 'result',
+          logicalPath: 'result.txt',
+          mediaType: 'text/plain',
+          bytes: new TextEncoder().encode('x'),
+        });
+        return { status: 'completed', artifacts: [], result: null };
+      },
+    });
+    const host = createJobProviderHost({ providers: [provider], artifactStore });
+
+    const outcome = await host.execute({
+      lease: {
+        jobId: jobIdSchema.parse('job-1'),
+        attemptId: jobAttemptIdSchema.parse('a'.repeat(256)),
+        attempt: 1,
+        runnerId: jobRunnerIdSchema.parse('runner-1'),
+        definition: createDefinition(),
+        leaseExpiresAt: 1000,
+      },
+      signal: new AbortController().signal,
+      onProgress: async () => undefined,
+    });
+
+    expect(outcome).toMatchObject({ status: 'failed', failure: { code: 'PROVIDER_EXECUTION_FAILED' } });
+    expect(outcome.status === 'failed' ? outcome.failure.message : '').toContain('job artifact id');
+    expect(put).not.toHaveBeenCalled();
   });
 
   it('should deduplicate content while returning defensive byte copies', async () => {
@@ -142,7 +181,12 @@ describe('job provider author API', () => {
     await expect(
       store.read({
         digest: stored.digest,
-        attempt: { jobId: 'job-1', attemptId: 'attempt-1', attempt: 1, runnerId: 'runner-1' },
+        attempt: {
+          jobId: jobIdSchema.parse('job-1'),
+          attemptId: jobAttemptIdSchema.parse('attempt-1'),
+          attempt: 1,
+          runnerId: jobRunnerIdSchema.parse('runner-1'),
+        },
       }),
     ).resolves.toEqual({ found: false, reason: 'not-found' });
   });
@@ -155,15 +199,30 @@ describe('job provider author API', () => {
         createStores: () => ({
           primary: createJobComputeStores({
             artifactStore,
-            attempt: { jobId: 'job-owner', attemptId: 'attempt-1', attempt: 1, runnerId: 'runner-1' },
+            attempt: {
+              jobId: jobIdSchema.parse('job-owner'),
+              attemptId: jobAttemptIdSchema.parse('attempt-1'),
+              attempt: 1,
+              runnerId: jobRunnerIdSchema.parse('runner-1'),
+            },
           }),
           sameOwner: createJobComputeStores({
             artifactStore,
-            attempt: { jobId: 'job-owner', attemptId: 'attempt-2', attempt: 2, runnerId: 'runner-2' },
+            attempt: {
+              jobId: jobIdSchema.parse('job-owner'),
+              attemptId: jobAttemptIdSchema.parse('attempt-2'),
+              attempt: 2,
+              runnerId: jobRunnerIdSchema.parse('runner-2'),
+            },
           }),
           otherOwner: createJobComputeStores({
             artifactStore,
-            attempt: { jobId: 'job-other', attemptId: 'attempt-1', attempt: 1, runnerId: 'runner-1' },
+            attempt: {
+              jobId: jobIdSchema.parse('job-other'),
+              attemptId: jobAttemptIdSchema.parse('attempt-1'),
+              attempt: 1,
+              runnerId: jobRunnerIdSchema.parse('runner-1'),
+            },
           }),
         }),
       }),
@@ -175,7 +234,12 @@ describe('job provider author API', () => {
     if (store.computeReuse.status !== 'supported') {
       expect.fail('The memory job artifact store should support deterministic action records.');
     }
-    const attempt = { jobId: 'job-1', attemptId: 'attempt-1', attempt: 1, runnerId: 'runner-1' };
+    const attempt = {
+      jobId: jobIdSchema.parse('job-1'),
+      attemptId: jobAttemptIdSchema.parse('attempt-1'),
+      attempt: 1,
+      runnerId: jobRunnerIdSchema.parse('runner-1'),
+    };
     const stored = await store.put({
       bytes: new Uint8Array([1]),
       mediaType: 'application/octet-stream',
@@ -209,22 +273,22 @@ describe('job provider author API', () => {
     }
     const actionStore = store.computeReuse;
     const firstAttempt = {
-      jobId: 'job-reuse',
-      attemptId: 'attempt-1',
+      jobId: jobIdSchema.parse('job-reuse'),
+      attemptId: jobAttemptIdSchema.parse('attempt-1'),
       attempt: 1,
-      runnerId: 'runner-1',
+      runnerId: jobRunnerIdSchema.parse('runner-1'),
     };
     const retryAttempt = {
-      jobId: 'job-reuse',
-      attemptId: 'attempt-2',
+      jobId: jobIdSchema.parse('job-reuse'),
+      attemptId: jobAttemptIdSchema.parse('attempt-2'),
       attempt: 2,
-      runnerId: 'runner-2',
+      runnerId: jobRunnerIdSchema.parse('runner-2'),
     };
     const otherJobAttempt = {
-      jobId: 'job-other',
-      attemptId: 'attempt-1',
+      jobId: jobIdSchema.parse('job-other'),
+      attemptId: jobAttemptIdSchema.parse('attempt-1'),
       attempt: 1,
-      runnerId: 'runner-1',
+      runnerId: jobRunnerIdSchema.parse('runner-1'),
     };
     const bytes = new TextEncoder().encode('successful stage');
     const stored = await store.put({ bytes, mediaType: 'application/octet-stream', attempt: firstAttempt });
@@ -257,7 +321,12 @@ describe('job provider author API', () => {
     if (store.computeReuse.status !== 'supported') {
       expect.fail('The memory job artifact store should support deterministic action records.');
     }
-    const attempt = { jobId: 'job-1', attemptId: 'attempt-1', attempt: 1, runnerId: 'runner-1' };
+    const attempt = {
+      jobId: jobIdSchema.parse('job-1'),
+      attemptId: jobAttemptIdSchema.parse('attempt-1'),
+      attempt: 1,
+      runnerId: jobRunnerIdSchema.parse('runner-1'),
+    };
     await expect(
       store.computeReuse.publishAction({
         attempt,
@@ -286,10 +355,10 @@ describe('job provider author API', () => {
     const execute = async (attempt: number) =>
       host.execute({
         lease: {
-          jobId: 'job-1',
-          attemptId: `attempt-${String(attempt)}`,
+          jobId: jobIdSchema.parse('job-1'),
+          attemptId: jobAttemptIdSchema.parse(`attempt-${String(attempt)}`),
           attempt,
-          runnerId: 'runner-1',
+          runnerId: jobRunnerIdSchema.parse('runner-1'),
           definition,
           leaseExpiresAt: 1000,
         },
@@ -318,7 +387,7 @@ describe('job provider author API', () => {
 describe('job capability matching', () => {
   it('should enforce scalar requirements and available slots', () => {
     const runner = {
-      runnerId: 'runner-1',
+      runnerId: jobRunnerIdSchema.parse('runner-1'),
       capabilities: { executor: 'deterministic', memory: 16, container: true },
       slots: 4,
     };
@@ -352,14 +421,14 @@ describe('durable job event store', () => {
     const unsubscribe = store.on('event', observed);
     const event: { type: 'job-cancelled'; reason: string } = { type: 'job-cancelled', reason: 'done' };
     const first = await store.append({
-      jobId: 'job-1',
+      jobId: jobIdSchema.parse('job-1'),
       expectedSequence: 0,
       recordedAt: 10,
       event,
     });
     event.reason = 'mutated after append';
     const stale = await store.append({
-      jobId: 'job-1',
+      jobId: jobIdSchema.parse('job-1'),
       expectedSequence: 0,
       recordedAt: 11,
       event: { type: 'job-cancelled', reason: 'stale' },
@@ -370,7 +439,7 @@ describe('durable job event store', () => {
     expect(first).toMatchObject({ appended: true, record: { sequence: 1 } });
     expect(stale).toEqual({ appended: false, reason: 'sequence-conflict', actualSequence: 1 });
     expect(observed).toHaveBeenCalledOnce();
-    expect(await store.read({ jobId: 'job-1', afterSequence: 0 })).toEqual([
+    expect(await store.read({ jobId: jobIdSchema.parse('job-1'), afterSequence: 0 })).toEqual([
       expect.objectContaining({ event: { type: 'job-cancelled', reason: 'done' } }),
     ]);
   });
@@ -390,7 +459,11 @@ describe('in-memory job coordinator conformance', () => {
 
     expect(
       await coordinator.registerRunner({
-        runner: { runnerId: 'runner-1', capabilities: { executor: 'deterministic' }, slots: 2 },
+        runner: {
+          runnerId: jobRunnerIdSchema.parse('runner-1'),
+          capabilities: { executor: 'deterministic' },
+          slots: 2,
+        },
         heartbeatExpiresAt: 10_000,
       }),
     ).toEqual({ accepted: true, replaced: false });
@@ -414,7 +487,7 @@ describe('in-memory job coordinator conformance', () => {
       accepted: false,
       reason: 'idempotency-conflict',
     });
-    const leased = await coordinator.leaseNext({ runnerId: 'runner-1', leaseDuration: 1000 });
+    const leased = await coordinator.leaseNext({ runnerId: jobRunnerIdSchema.parse('runner-1'), leaseDuration: 1000 });
     expect(leased.leased).toBe(true);
     if (!leased.leased) {
       expect.fail('job should have been leased');
@@ -456,12 +529,12 @@ describe('in-memory job coordinator conformance', () => {
       createId: (kind) => `${kind}-${String(++nextId)}`,
     });
     await coordinator.registerRunner({
-      runner: { runnerId: 'runner-1', capabilities: { executor: 'deterministic' }, slots: 1 },
+      runner: { runnerId: jobRunnerIdSchema.parse('runner-1'), capabilities: { executor: 'deterministic' }, slots: 1 },
       heartbeatExpiresAt: 10_000,
     });
     const submitted = await coordinator.submit(await createSubmission(createDefinition(), 'lost-attempt'));
     expect(submitted.accepted).toBe(true);
-    const first = await coordinator.leaseNext({ runnerId: 'runner-1', leaseDuration: 100 });
+    const first = await coordinator.leaseNext({ runnerId: jobRunnerIdSchema.parse('runner-1'), leaseDuration: 100 });
     expect(first.leased).toBe(true);
     if (!first.leased) {
       expect.fail('first attempt should have been leased');
@@ -473,7 +546,7 @@ describe('in-memory job coordinator conformance', () => {
       accepted: false,
       reason: 'attempt-not-active',
     });
-    const second = await coordinator.leaseNext({ runnerId: 'runner-1', leaseDuration: 100 });
+    const second = await coordinator.leaseNext({ runnerId: jobRunnerIdSchema.parse('runner-1'), leaseDuration: 100 });
     expect(second).toMatchObject({ leased: true, lease: { attempt: 2 } });
   });
 
@@ -484,12 +557,12 @@ describe('in-memory job coordinator conformance', () => {
       createId: (kind) => `${kind}-1`,
     });
     await coordinator.registerRunner({
-      runner: { runnerId: 'runner-1', capabilities: { executor: 'deterministic' }, slots: 1 },
+      runner: { runnerId: jobRunnerIdSchema.parse('runner-1'), capabilities: { executor: 'deterministic' }, slots: 1 },
       heartbeatExpiresAt: 100,
     });
     const submitted = await coordinator.submit(await createSubmission(createDefinition(), 'expired-attempt'));
     expect(submitted.accepted).toBe(true);
-    const leased = await coordinator.leaseNext({ runnerId: 'runner-1', leaseDuration: 20 });
+    const leased = await coordinator.leaseNext({ runnerId: jobRunnerIdSchema.parse('runner-1'), leaseDuration: 20 });
     expect(leased.leased).toBe(true);
     if (!leased.leased) {
       expect.fail('job should have been leased');
@@ -505,9 +578,45 @@ describe('in-memory job coordinator conformance', () => {
       reason: 'lease-expired',
     });
     currentTime = 101;
-    expect(await coordinator.heartbeatRunner({ runnerId: 'runner-1', heartbeatExpiresAt: 200 })).toEqual({
+    expect(
+      await coordinator.heartbeatRunner({ runnerId: jobRunnerIdSchema.parse('runner-1'), heartbeatExpiresAt: 200 }),
+    ).toEqual({
       accepted: false,
       reason: 'runner-expired',
+    });
+  });
+
+  it('should refuse a submission whose replaceable id source mints an id that does not parse', async () => {
+    const coordinator = createInMemoryJobCoordinator({ createId: (kind) => `${kind}/1` });
+    const submission = await createSubmission(createDefinition(), 'malformed-id');
+
+    await expect(coordinator.submit(submission)).rejects.toThrow('job id');
+  });
+
+  it('should fail a lease whose attempt id does not parse without counting an attempt', async () => {
+    let attemptIds = ['', 'attempt-1'];
+    const coordinator = createInMemoryJobCoordinator({
+      createId: (kind) => {
+        if (kind === 'job') {
+          return 'job-1';
+        }
+        const [next, ...rest] = attemptIds;
+        attemptIds = rest;
+        return next ?? 'attempt-unexpected';
+      },
+    });
+    await coordinator.registerRunner({
+      runner: { runnerId: jobRunnerIdSchema.parse('runner-1'), capabilities: { executor: 'deterministic' }, slots: 1 },
+      heartbeatExpiresAt: Number.MAX_SAFE_INTEGER,
+    });
+    const submitted = await coordinator.submit(await createSubmission(createDefinition(), 'malformed-attempt'));
+    expect(submitted.accepted).toBe(true);
+    const runnerId = jobRunnerIdSchema.parse('runner-1');
+
+    await expect(coordinator.leaseNext({ runnerId, leaseDuration: 100 })).rejects.toThrow('job attempt id');
+    expect(await coordinator.leaseNext({ runnerId, leaseDuration: 100 })).toMatchObject({
+      leased: true,
+      lease: { attemptId: 'attempt-1', attempt: 1 },
     });
   });
 });

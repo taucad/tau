@@ -3,10 +3,13 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fieldFrameBudgetMilliseconds,
+  fieldFramesToClearExhausted,
+  fieldGovernorQuietMilliseconds,
   fieldStepRungs,
   governFieldFrame,
   holdFieldOnScreen,
   initialFieldGovernor,
+  isFieldFrameGoverned,
   isFieldQuarantined,
   listenFieldQuarantine,
   quarantineFieldsOnScreen,
@@ -70,17 +73,51 @@ describe('field frame governor', () => {
     expect(fieldStepRungs[1]).toBe(0.5);
   });
 
-  it('should report the budget missed at the lowest rung, and stay there', () => {
+  it('should report the budget missed at the lowest rung', () => {
     const lowest = frames(initialFieldGovernor, [slow, slow, slow, slow]);
     expect(lowest).toMatchObject({ rung: fieldStepRungs.length - 1, isExhausted: false });
-    const exhausted = frames(lowest, [slow, slow]);
+    expect(frames(lowest, [slow, slow]).isExhausted).toBe(true);
+  });
+
+  // Acceptance review bug B3: the exhausted state was sticky. Rows: frames after exhaustion -> whether it still holds.
+  const exhausted = frames(initialFieldGovernor, [slow, slow, slow, slow, slow, slow]);
+  const run = (length: number, milliseconds: number): number[] => Array.from({ length }, () => milliseconds);
+  it.each([
+    { frames: [], isExhausted: true, label: 'no frames' },
+    { frames: run(fieldFramesToClearExhausted - 1, fast), isExhausted: true, label: 'one fast frame short of the run' },
+    { frames: run(fieldFramesToClearExhausted, fast), isExhausted: false, label: 'a run of fast frames' },
+    {
+      frames: run(fieldFramesToClearExhausted, fieldFrameBudgetMilliseconds),
+      isExhausted: false,
+      label: 'a run of frames exactly at the budget',
+    },
+    {
+      frames: [...run(fieldFramesToClearExhausted - 1, fast), slow, ...run(fieldFramesToClearExhausted - 1, fast)],
+      isExhausted: true,
+      label: 'a slow frame that restarts the run',
+    },
+    {
+      frames: [...run(fieldFramesToClearExhausted - 1, fast), slow, ...run(fieldFramesToClearExhausted, fast)],
+      isExhausted: false,
+      label: 'a full run after the slow frame',
+    },
+    { frames: run(100, slow), isExhausted: true, label: 'only slow frames' },
+  ])('should leave the exhausted state only after a run of in-budget frames: $label', (row) => {
     expect(exhausted.isExhausted).toBe(true);
-    expect(
-      frames(
-        exhausted,
-        Array.from({ length: 100 }, () => fast),
-      ),
-    ).toBe(exhausted);
+    expect(frames(exhausted, row.frames).isExhausted).toBe(row.isExhausted);
+  });
+
+  it('should exhaust again after clearing when two more frames miss the budget, at the lowest rung', () => {
+    const cleared = frames(exhausted, run(fieldFramesToClearExhausted, fast));
+    expect(cleared).toEqual({ rung: fieldStepRungs.length - 1, slowFrames: 0, fastFrames: 0, isExhausted: false });
+    expect(frames(cleared, [slow]).isExhausted).toBe(false);
+    expect(frames(cleared, [slow, slow]).isExhausted).toBe(true);
+  });
+
+  it('should time no frame within the quiet window after a start or a resize', () => {
+    expect(isFieldFrameGoverned(1000, 1000)).toBe(false);
+    expect(isFieldFrameGoverned(1000 + fieldGovernorQuietMilliseconds - 1, 1000)).toBe(false);
+    expect(isFieldFrameGoverned(1000 + fieldGovernorQuietMilliseconds, 1000)).toBe(true);
   });
 
   it('should step back up after a long run of fast frames', () => {

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { RefObject } from 'react';
 import { PerspectiveCamera, Vector3 } from 'three';
-import type { Camera, Group } from 'three';
+import type { Camera, Group, Object3D } from 'three';
 import type { SnapshotFrom } from 'xstate';
 import { useFrame, useThree } from '@react-three/fiber';
 import { toThreeRenderPoint } from '@taucad/three/spatial';
@@ -34,7 +34,8 @@ import { FieldGroundCasters } from '#graphics/three/ground/field-ground-casters.
 import { GroundShadowBaker } from '#graphics/three/ground/ground-shadow-bake.js';
 import { createGroundComposite } from '#graphics/three/ground/ground-shadow-composite.js';
 import { GroundOcclusionLight, registerGroundOcclusion } from '#graphics/three/ground/ground-occlusion.js';
-import { collectPoolLights, createGroundLightPool } from '#graphics/three/ground/ground-light-pool.js';
+import { createGroundLightPool, findPoolLights, readPoolLights } from '#graphics/three/ground/ground-light-pool.js';
+import type { GroundPoolLight, PoolLightSource } from '#graphics/three/ground/ground-light-pool.js';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
 
 /** After the frame's bounds measurement (priority 0), before the post owner draws the scene (priority 1). */
@@ -168,6 +169,9 @@ export function GroundShadow({
     // The meshes' merged caster, collected when the model changes; the fields trace theirs when their shape changes.
     meshes: undefined as GroundCaster | undefined,
     fields: new FieldGroundCasters(),
+    /** The model's emitter lights, found when the model or its display changes rather than every frame. */
+    poolLights: undefined as { root: Object3D; sources: PoolLightSource[] } | undefined,
+    poolPlacements: [] as GroundPoolLight[],
   });
   const basis = groundBasis(upDirection);
   const originLevel = useMemo(() => {
@@ -181,6 +185,7 @@ export function GroundShadow({
     state.current.pending = undefined;
     state.current.meshes = undefined;
     state.current.fields.reset([]);
+    state.current.poolLights = undefined;
     invalidate();
   }, [
     geometryKey,
@@ -278,6 +283,15 @@ export function GroundShadow({
   /**
    * Trace the fields whose shape held since the last frame, and queue a bake once every field's latest trace landed.
    */
+  const poolLightSources = (model: Object3D): PoolLightSource[] => {
+    const { current } = state;
+    // A render frame change attaches new lights and detaches the kept ones.
+    if (current.poolLights?.root !== model || current.poolLights.sources.some((light) => !light.parent)) {
+      current.poolLights = { root: model, sources: findPoolLights(model) };
+    }
+    return current.poolLights.sources;
+  };
+
   const castFields = (): void => {
     const { current } = state;
     // A field traces its solid only once its shape holds for a frame, never for a camera move; while a slider drags it,
@@ -344,7 +358,9 @@ export function GroundShadow({
     composite.setFade(fade);
     // Under "lights on", the model's own sources light the floor; the lights move with the model's pose.
     const model = modelRef.current;
-    pool.setLights(isLightsOn && fade > 0 && model ? collectPoolLights(model) : []);
+    pool.setLights(
+      isLightsOn && fade > 0 && model ? readPoolLights(poolLightSources(model), current.poolPlacements) : [],
+    );
     pool.setFade(isLightsOn ? fade : 0);
   }, bakePriority);
 

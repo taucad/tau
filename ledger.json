@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-17T19:58:53.361Z",
+  "updatedAt": "2026-12-17T20:24:13.824Z",
   "ingested": [
-    {
-      "run": 47191163072,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3274",
-      "sha": "e99851cbdda4ef68b55def75febb18e621f611fe",
-      "at": "2026-12-03T20:23:34Z",
-      "conclusion": "success",
-      "artifacts": 44,
-      "counted": 16583,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 47194980211,
       "attempt": 1,
@@ -21971,6 +21958,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 50148561137,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3814",
+      "sha": "25366af6d407763bc73ca577efc350e21ef21bed",
+      "at": "2026-12-17T20:23:58Z",
+      "conclusion": "cancelled",
+      "artifacts": 3,
+      "counted": 1971,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -22361,14 +22361,14 @@
       }
     },
     "billing-e2e:test": {
-      "executions": 963,
-      "tests": 49113,
+      "executions": 964,
+      "tests": 49164,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-17T18:15:22Z",
+      "lastSeen": "2026-12-17T20:23:58Z",
       "targets": {
-        "test linux-x64": 934
+        "test linux-x64": 935
       }
     },
     "billing-ui:test": {
@@ -23599,14 +23599,14 @@
       }
     },
     "scripts:test": {
-      "executions": 1086,
-      "tests": 1801852,
+      "executions": 1087,
+      "tests": 1803651,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-17T18:15:22Z",
+      "lastSeen": "2026-12-17T20:23:58Z",
       "targets": {
-        "test linux-x64": 1040
+        "test linux-x64": 1041
       }
     },
     "scripts:test:e2e": {
@@ -23798,14 +23798,14 @@
       }
     },
     "ui-e2e:test": {
-      "executions": 1113,
-      "tests": 121018,
+      "executions": 1114,
+      "tests": 121139,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-26T11:39:59Z",
-      "lastSeen": "2026-12-17T18:15:22Z",
+      "lastSeen": "2026-12-17T20:23:58Z",
       "targets": {
-        "test linux-x64": 1113
+        "test linux-x64": 1114
       }
     },
     "ui-e2e:test:e2e": {
@@ -69067,31 +69067,31 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-17T18:15:22Z",
+      "lastSeen": "2026-12-17T20:23:58Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 1046,
+      "executions": 1047,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 1041,
+      "passStreak": 1042,
       "variants": {
         "linux-x64": {
-          "executions": 1046,
+          "executions": 1047,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-17T18:15:22Z"
+          "lastSeen": "2026-12-17T20:23:58Z"
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 5233242978440730600",
         "linux-x64 17132544009206381010",
         "linux-x64 16021501934478740921",
         "linux-x64 16670619804116139576",
         "linux-x64 728021233460756913",
         "linux-x64 1376357216546887329",
         "linux-x64 6637390451427592416",
-        "linux-x64 610780959201342352"
+        "linux-x64 610780959201342352",
+        "linux-x64 13099416178698864691"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -90600,20 +90600,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 47191163072,
-          "attempt": 1,
-          "at": "2026-12-03T20:23:34Z",
-          "hash": "12708145537260730189",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "e99851cbdda4ef68b55def75febb18e621f611fe",
-          "lineage": "pr-3274",
-          "base": "c192af5388573645e178509c276936d40f6e464c",
-          "execution": 76,
-          "variantExecution": 76,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 47196346744,
           "attempt": 1,
           "at": "2026-12-03T20:50:22Z",
@@ -93639,20 +93625,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 47191163072,
-          "attempt": 1,
-          "at": "2026-12-03T20:23:34Z",
-          "hash": "12708145537260730189",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "e99851cbdda4ef68b55def75febb18e621f611fe",
-          "lineage": "pr-3274",
-          "base": "c192af5388573645e178509c276936d40f6e464c",
-          "execution": 24,
-          "variantExecution": 24,
-          "error": "TimeoutError: locator.click: Timeout 10000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 47196346744,
           "attempt": 1,
@@ -108549,20 +108521,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 47191163072,
-          "attempt": 1,
-          "at": "2026-12-03T20:23:34Z",
-          "hash": "5248929721772306410",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "e99851cbdda4ef68b55def75febb18e621f611fe",
-          "lineage": "pr-3274",
-          "base": "c192af5388573645e178509c276936d40f6e464c",
-          "execution": 113,
-          "variantExecution": 113,
-          "error": "AssertionError: expected [ 'Add at 13,580', …(7) ] to deeply equal []",
-          "shadow": true
-        },
         {
           "run": 47196346744,
           "attempt": 1,
@@ -155335,20 +155293,6 @@
         }
       ],
       "openFailures": [
-        {
-          "run": 47191163072,
-          "attempt": 1,
-          "at": "2026-12-03T20:23:34Z",
-          "hash": "9282059612816508545",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "e99851cbdda4ef68b55def75febb18e621f611fe",
-          "lineage": "pr-3274",
-          "base": "c192af5388573645e178509c276936d40f6e464c",
-          "execution": 152,
-          "variantExecution": 152,
-          "error": "AssertionError: expected false to be true // Object.is equality",
-          "shadow": true
-        },
         {
           "run": 47196346744,
           "attempt": 1,

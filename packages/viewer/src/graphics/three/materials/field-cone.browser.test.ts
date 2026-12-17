@@ -173,6 +173,8 @@ type View = Readonly<{
   up: Vector;
   forward: Vector;
   halfHeight: number;
+  /** The tangent of half the vertical field of view of a perspective view; 45 degrees when absent. */
+  tan?: number;
 }>;
 
 const subtract = (a: Vector, b: Vector): Vector => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -288,15 +290,19 @@ fn cone_main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= tw * th) { return; }
   m_evals = 0u;
   let origin = vec2f(f32(id.x % tw), f32(id.x / tw)) * tile;
-  let centre = ray_at(origin + vec2f(0.5 * tile));
+  let end = min(origin + vec2f(tile), u.dims.xy);
+  let centre = ray_at(0.5 * (origin + end));
   var sine = 0.0;
+  var cosine = 1.0;
   var lateral = 0.0;
   for (var k = 0u; k < 4u; k++) {
-    let corner = ray_at(origin + vec2f(f32(k & 1u), f32(k >> 1u)) * tile);
+    let corner = ray_at(mix(origin, end, vec2f(f32(k & 1u), f32(k >> 1u))));
     sine = max(sine, length(cross(centre.rd, corner.rd)));
+    cosine = min(cosine, dot(centre.rd, corner.rd));
     let offset = corner.ro - centre.ro;
     lateral = max(lateral, length(offset - centre.rd * dot(offset, centre.rd)));
   }
+  sine = select(2.0, sine, cosine > 0.05);
   let span = length(u.boundsMax.xyz - u.boundsMin.xyz);
   let spread = vec2f(lateral * 1.002 + span * 1.0e-6, sine * 1.002 + 1.0e-6);
   var t_from = 0.0;
@@ -427,7 +433,10 @@ const dispatch = async (
   const data = new Float32Array(uniformFloats);
   data.set([...view.eye, 0, ...view.right, 0, ...view.up, 0, ...view.forward, 0], 0);
   const orthographic = view.halfHeight > 0;
-  data.set([width, height, orthographic ? view.halfHeight : Math.tan(Math.PI / 8), orthographic ? 1 : 0], 16);
+  data.set(
+    [width, height, orthographic ? view.halfHeight : (view.tan ?? Math.tan(Math.PI / 8)), orthographic ? 1 : 0],
+    16,
+  );
   const { bounds } = subject.program;
   data.set([...bounds.min, 0, ...bounds.max, 0], 20);
   data.set([settings.tile ?? 1, settings.parentTile ?? 0, cuts.length, settings.mode ?? 0], 28);
@@ -628,6 +637,16 @@ const ratios: Array<
 > = [];
 
 describe('the cone prepass against the oracle walk (FP-4)', () => {
+  // The measured rows, for the pull request and the hardware plan's comparison; each case asserts its own.
+  afterAll(async () => {
+    if (ratios.length > 0) {
+      await commands.writeFile(
+        '../../out/test-results/vitest-browser/viewer-field/field-cone.json',
+        JSON.stringify(ratios, undefined, 2),
+      );
+    }
+  });
+
   const rows = subjects.flatMap((subject) =>
     (['perspective', 'orthographic'] as const).map((camera) => ({
       name: subject.name,
@@ -754,16 +773,99 @@ describe('the cone prepass against the oracle walk (FP-4)', () => {
     expect(different).toBe(0);
   });
 
-  it('should write the evaluation ratio of every row', async () => {
-    // The rows above, for the pull request and the hardware plan's comparison.
-    await commands.writeFile(
-      '../../out/test-results/vitest-browser/viewer-field/field-cone.json',
-      JSON.stringify(ratios, undefined, 2),
-    );
-    const worth = ratios.filter(
-      (row) => (row.subject === 'bracket' || row.subject === 'lampshade') && row.size === '320x240',
-    );
-    expect(worth.length).toBeGreaterThan(0);
-    expect(Math.max(...worth.map((row) => row.ratio))).toBeLessThanOrEqual(0.7);
+  it('should cap each ray where it leaves the removed span, at the plane, as the plain march does', async () => {
+    // The bracket cut at x = 0, x > 0 removed, seen from +x: a ray through the plate (6 < |y| < 15, clear of the
+    // bore's 5 mm radius, and |z| < 5) crosses the removed span and leaves it inside the solid, at the plane.
+    const [width, height] = sizes[0];
+    const cut = [1, 0, 0, 0] as const;
+    const failures: unknown[] = [];
+    let checked = 0;
+    for (const halfHeight of [0, 30]) {
+      const view = lookAt([200, 0, 0], [0, 0, 0], halfHeight);
+      // oxlint-disable-next-line no-await-in-loop -- one frame after another on one device.
+      const run = await runFrame(bracket, { width, height, view, cuts: [cut] });
+      const { bounds } = bracket.program;
+      const diagonal = Math.hypot(...bounds.max.map((value, axis) => value - bounds.min[axis]!));
+      for (let index = 0; index < run.pixels; index++) {
+        const ndcX = (((index % width) + 0.5) / width) * 2 - 1;
+        const ndcY = 1 - ((Math.floor(index / width) + 0.5) / height) * 2;
+        const aspect = width / height;
+        let y: number;
+        let z: number;
+        let t: number;
+        if (halfHeight > 0) {
+          // The orthographic ray starts a box diagonal before the box's centre (x = 0) and runs along -x.
+          y = ndcX * halfHeight * aspect;
+          z = ndcY * halfHeight;
+          t = diagonal;
+        } else {
+          const tan = Math.tan(Math.PI / 8);
+          const direction = unit([-1, ndcX * tan * aspect, ndcY * tan]);
+          t = 200 / -direction[0];
+          y = direction[1] * t;
+          z = direction[2] * t;
+        }
+        if (Math.abs(y) < 6 || Math.abs(y) > 15 || Math.abs(z) > 5) {
+          continue;
+        }
+        checked++;
+        for (const [name, results] of [
+          ['cone', run.cone],
+          ['plain', run.plain],
+        ] as const) {
+          const kind = results[index * 4 + 1]!;
+          const at = results[index * 4]!;
+          if (kind !== fieldTraceKind.cap || Math.abs(at - t) > 0.01) {
+            failures.push({ name, orthographic: halfHeight > 0, y, z, kind, at, expected: t });
+          }
+        }
+      }
+    }
+
+    expect(checked).toBeGreaterThan(200);
+    expect(failures).toEqual([]);
+  });
+
+  it('should hold on targets smaller than a tile, at wide fields of view', async () => {
+    // Tiles at a small target's edge reach far past it: the prepass clips them to the target, and a cone that is not
+    // clearly acute proves nothing (review of FP-4). The eye stands inside the box, 10 mm from a 2 mm ball.
+    const ballOf = (radius: number): Subject => ({
+      name: `a ${String(radius)} mm ball ahead of an eye inside the box`,
+      program: moduleProgram(
+        `fn m_field(p: vec3f) -> f32 { return length(p - vec3f(0.0, 0.0, -10.0)) - ${radius.toFixed(1)}; }`,
+        {},
+        { min: [-30, -30, -30], max: [30, 30, 30] },
+      ),
+      target: [0, 0, -10],
+      radius: 10,
+      isWorthChecked: false,
+    });
+    // A 0.1 mm ball on a one-pixel target: the reviewed case, whose unclipped 16-pixel tile proved past the ball.
+    const rows = [
+      { radius: 0.1, degrees: 60, width: 1, height: 1 },
+      ...[60, 120].flatMap((degrees) =>
+        [
+          [1, 1],
+          [3, 2],
+          [5, 3],
+          [17, 9],
+        ].map(([width, height]) => ({ radius: 4, degrees, width: width!, height: height! })),
+      ),
+    ];
+    const failures: unknown[] = [];
+    let seen = 0;
+    for (const { radius, degrees, width, height } of rows) {
+      const view = { ...lookAt([0, 0, 0], [0, 0, -10]), tan: Math.tan((degrees * Math.PI) / 360) };
+      // oxlint-disable-next-line no-await-in-loop -- one frame after another on one device.
+      const run = await runFrame(ballOf(radius), { width, height, view });
+      const scored = score(run, { width, height }, run.cone);
+      seen += scored.oracleHits;
+      if (scored.lost > 0 || scored.added > 0 || (radius < 1 && scored.oracleHits === 0)) {
+        failures.push({ radius, degrees, width, height, ...scored });
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
+
+    expect(failures).toEqual([]);
   });
 });

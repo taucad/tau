@@ -20,4 +20,9 @@ describe('field render bench route', () => {
     expect(matrix.variants).toEqual(['cone']);
     expect(matrix).toMatchObject({ dragFrames: 20, hoverToggles: 20, playbackMilliseconds: 2000 });
   });
+
+  it('should refuse an unknown or empty variant before the bench runs', () => {
+    expect(() => readFieldBenchMatrix(new URLSearchParams('variants=cone,bogus'))).toThrow(/"bogus"/);
+    expect(() => readFieldBenchMatrix(new URLSearchParams('variants='))).toThrow(/""/);
+  });
 });

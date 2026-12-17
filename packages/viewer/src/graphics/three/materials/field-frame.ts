@@ -29,6 +29,7 @@ import {
   ivec2,
   length,
   max,
+  min,
   mix,
   mrt,
   normalize,
@@ -478,8 +479,13 @@ export function createFieldFrame(source: FieldFrameSource): FieldFrame {
     parent: Texture,
   ): FieldConeTile => {
     const origin = floor(screenCoordinate.xy).mul(tile);
-    const centre = rayAt(origin.add(tile.mul(0.5)));
+    // A tile at the target's edge is clipped to it: its pixel centres lie inside the clipped extent, and corners far
+    // past the viewport would widen the cone for nothing (or past a right angle, where a cross product's length no
+    // longer bounds the angle).
+    const end = min(origin.add(tile), size);
+    const centre = rayAt(origin.add(end).mul(0.5));
     let sine: Node<'float'> = float(0);
+    let cosine: Node<'float'> = float(1);
     let lateral: Node<'float'> = float(0);
     // The tile's corner rays bound every pixel ray of the tile, whose centres lie inside it.
     for (const [x, y] of [
@@ -488,11 +494,14 @@ export function createFieldFrame(source: FieldFrameSource): FieldFrame {
       [0, 1],
       [1, 1],
     ] as const) {
-      const ray = rayAt(origin.add(vec2(x, y).mul(tile)));
+      const ray = rayAt(vec2(x === 0 ? origin.x : end.x, y === 0 ? origin.y : end.y));
       sine = max(sine, length(cross(centre.rd, ray.rd)));
+      cosine = min(cosine, dot(centre.rd, ray.rd));
       const offset = ray.ro.sub(centre.ro);
       lateral = max(lateral, length(offset.sub(centre.rd.mul(dot(offset, centre.rd)))));
     }
+    // A cone that is not clearly acute proves nothing: a sine of 2 makes the prepass return a start of 0.
+    sine = select(cosine.greaterThan(0.05), sine, float(2));
     const span = source.boundsMax.sub(source.boundsMin).length();
     const from = select(
       parentTile.greaterThan(0.5),

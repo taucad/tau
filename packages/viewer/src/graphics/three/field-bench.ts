@@ -76,6 +76,16 @@ export const fieldBenchVariants = ['presenter', 'cone'] as const;
  */
 export type FieldBenchVariant = (typeof fieldBenchVariants)[number];
 
+/**
+ * Whether a name is a bench variant, for a matrix read from outside (a page's query).
+ *
+ * @param name - The name.
+ * @returns `true` for `presenter` or `cone`.
+ * @public
+ */
+export const isFieldBenchVariant = (name: string): name is FieldBenchVariant =>
+  (fieldBenchVariants as readonly string[]).includes(name);
+
 /** Statistics of a sample; members other than the count are absent for an empty sample. */
 const statsSchema = z.object({
   count: z.number().int().nonnegative(),
@@ -889,7 +899,11 @@ export const runFieldBench = async (options: FieldBenchOptions): Promise<FieldBe
   const isStopped = (): boolean => options.signal?.aborted === true;
   try {
     const runs = options.fields.flatMap((field) => variants.map((variant) => ({ field, variant })));
-    for (const { field, variant } of runs.filter(() => !isStopped())) {
+    for (const { field, variant } of runs) {
+      // Stop takes effect before the next load, not only before the next row.
+      if (isStopped()) {
+        break;
+      }
       if (variant === 'cone' && field.program.distance.quality !== 'bound') {
         skipped.push({
           field: field.name,
@@ -902,7 +916,10 @@ export const runFieldBench = async (options: FieldBenchOptions): Promise<FieldBe
       const run = await loadField(stage, ledger, { field, variant });
       pipelines.push(run.pipeline);
       try {
-        for (const planned of plan.filter(() => !isStopped())) {
+        for (const planned of plan) {
+          if (isStopped()) {
+            break;
+          }
           const reason = skipReason(field, planned.scenario);
           const row =
             reason === undefined ? await runRow(run, ledger, { ...planned, counts, displayInterval }) : undefined;

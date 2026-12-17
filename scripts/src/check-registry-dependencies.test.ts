@@ -50,6 +50,12 @@ describe('findOverrideIssues', () => {
     expect(findOverrideIssues(workspace.overrides ?? {}, workspace.catalog ?? {})).toEqual([]);
   });
 
+  it('resolves a parent-selector catalog override through the overridden package', () => {
+    expect(findOverrideIssues({ 'parent>@scope/child': 'catalog:' }, { '@scope/child': '1.0.0' })).toEqual([]);
+    expect(findOverrideIssues({ 'parent@1.0.0>child@>=1 <2': 'catalog:' }, { child: '1.2.0' })).toEqual([]);
+    expect(findOverrideIssues({ 'child@>=1 <2': 'catalog:' }, { child: '1.2.0' })).toEqual([]);
+  });
+
   it('rejects a link override and a catalog override that routes to a non-registry range', () => {
     expect(
       findOverrideIssues(

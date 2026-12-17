@@ -1,11 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createInMemoryJobCoordinator, digestJobDefinition } from '@taucad/jobs';
+import {
+  createInMemoryJobCoordinator,
+  digestJobDefinition,
+  jobAttemptIdSchema,
+  jobIdSchema,
+  jobRunnerIdSchema,
+} from '@taucad/jobs';
 import type {
   DurableJobEvent,
   JobArtifactManifest,
   JobCoordinator,
+  JobAttemptIdentity,
   JobDefinition,
+  JobId,
   JobJsonValue,
   JobSubmission,
   JobSubmitOutcome,
@@ -16,6 +24,7 @@ import type { IngestReporter, JobSubmitOutcomeInput, RuntimeEntryContext } from 
 
 import { startHostJobAttemptHost } from '#job-attempt-host.js';
 import type {
+  HostJobAttemptIdentity,
   HostJobAttemptHostEvent,
   HostJobAttemptHostHandle,
   HostJobCoordinatorPort,
@@ -97,7 +106,7 @@ const observeJobs = (
 ): Readonly<{ settled: () => Promise<void> }> => {
   const observe = createJobSnapshotObserver({ record: reporter.record, context });
   const previous = new Map<string, Readonly<{ state: string }>>();
-  const project = async (jobId: string, earlier: Promise<void>): Promise<void> => {
+  const project = async (jobId: JobId, earlier: Promise<void>): Promise<void> => {
     await earlier;
     const found = await coordinator.get({ jobId });
     if (!found.found) {
@@ -113,6 +122,24 @@ const observeJobs = (
   });
   return { settled: async () => chain };
 };
+
+/** The job an accepted submission admitted. */
+const admittedJobId = (outcome: JobSubmitOutcome): JobId => {
+  if (!outcome.accepted) {
+    throw new Error(`submission was refused: ${outcome.reason}`);
+  }
+  return outcome.job.jobId;
+};
+
+/** The host port carries plain text; the adapter that binds it to the coordinator parses each id. */
+const coordinatorIdentity = <Input extends HostJobAttemptIdentity>(
+  input: Input,
+): Omit<Input, keyof JobAttemptIdentity> & JobAttemptIdentity => ({
+  ...input,
+  jobId: jobIdSchema.parse(input.jobId),
+  attemptId: jobAttemptIdSchema.parse(input.attemptId),
+  runnerId: jobRunnerIdSchema.parse(input.runnerId),
+});
 
 const toTelemetryOutcome = (outcome: JobSubmitOutcome): JobSubmitOutcomeInput =>
   outcome.accepted
@@ -171,7 +198,7 @@ const startHost = (
   return host;
 };
 
-const waitForState = async (coordinator: JobCoordinator, jobId: string, states: readonly string[]): Promise<void> => {
+const waitForState = async (coordinator: JobCoordinator, jobId: JobId, states: readonly string[]): Promise<void> => {
   await vi.waitFor(
     async () => {
       const found = await coordinator.get({ jobId });
@@ -213,7 +240,7 @@ describe('T20: job submission recovery joined to telemetry', () => {
 
     const outcome = await submit(await submission('submission-1'));
     expect(outcome).toMatchObject({ accepted: true, deduplicated: true });
-    const jobId = outcome.accepted ? outcome.job.jobId : '';
+    const jobId = admittedJobId(outcome);
     startHost(coordinator, executor);
     await waitForState(coordinator, jobId, ['completed']);
     await jobs.settled();
@@ -235,7 +262,7 @@ describe('T20: job submission recovery joined to telemetry', () => {
     const submit = createSubmittingClient(async (input) => coordinator.submit(input), reporter);
     const executor = createCountingExecutor();
     const first = await submit(await submission('submission-restart'));
-    const jobId = first.accepted ? first.job.jobId : '';
+    const jobId = admittedJobId(first);
 
     const before = startHost(coordinator, executor);
     await waitForState(coordinator, jobId, ['completed']);
@@ -266,19 +293,19 @@ describe('T20: job submission recovery joined to telemetry', () => {
       const { reporter, operations } = createTelemetryExporter();
       const jobs = observeJobs(coordinator, reporter);
       const submitted = await coordinator.submit(await submission(`submission-${order}`));
-      const jobId = submitted.accepted ? submitted.job.jobId : '';
+      const jobId = admittedJobId(submitted);
       let cancellation: ReturnType<JobCoordinator['requestCancellation']> | undefined;
       // The coordinator serializes calls in invocation order, so each ordering is exact rather than timed.
       const racingPort: Port = {
         ...coordinator,
         async completeAttempt(input) {
           if (order === 'complete-first') {
-            const completed = coordinator.completeAttempt(input);
+            const completed = coordinator.completeAttempt(coordinatorIdentity(input));
             cancellation = coordinator.requestCancellation({ jobId, reason: 'user' });
             return completed;
           }
           cancellation = coordinator.requestCancellation({ jobId, reason: 'user' });
-          return coordinator.completeAttempt(input);
+          return coordinator.completeAttempt(coordinatorIdentity(input));
         },
       };
       const warnings: string[] = [];

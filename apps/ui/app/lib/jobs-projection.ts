@@ -1,4 +1,18 @@
 import { z } from 'zod';
+import { sha256DigestFormat } from '@taucad/ids';
+import {
+  durableStreamIdSchema,
+  jobArtifactIdSchema,
+  jobAttemptIdSchema,
+  jobIdSchema,
+  jobOrchestratorRunIdSchema,
+  jobProviderIdSchema,
+  jobRunnerIdSchema,
+  legacyJobProjectIdSchema,
+  storedDurableEventIdSchema,
+} from '@taucad/jobs';
+import type { StoredDurableEventId } from '@taucad/jobs';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 export const jobStates = [
   'queued',
@@ -13,7 +27,13 @@ export const jobStates = [
 
 export type JobState = (typeof jobStates)[number];
 
-const sha256Schema = z.string().regex(/^sha256:[\da-f]{64}$/u);
+/**
+ * Parses the project id a stored job carries: a `ProjectId`, or a `LegacyJobProjectId` an earlier build stored before
+ * project ids had a kind, so such a job is still listed.
+ */
+const storedJobProjectIdSchema = z.union([projectIdSchema, legacyJobProjectIdSchema]);
+
+const sha256Schema = sha256DigestFormat({ noun: 'content digest' });
 const timestampSchema = z.iso.datetime();
 const nullableTimestampSchema = timestampSchema.nullable();
 const logicalPathSchema = z
@@ -66,7 +86,7 @@ const jobProgressSchema = z
 
 const jobArtifactSchema = z
   .object({
-    artifactId: z.string().min(1),
+    artifactId: jobArtifactIdSchema,
     digest: sha256Schema,
     size: z.number().int().nonnegative(),
     mediaType: z.string().min(1),
@@ -75,11 +95,11 @@ const jobArtifactSchema = z
     storageKey: z.string().min(1),
     provenance: z
       .object({
-        jobId: z.string().min(1),
-        attemptId: z.string().min(1),
+        jobId: jobIdSchema,
+        attemptId: jobAttemptIdSchema,
         attempt: z.number().int().positive(),
-        runnerId: z.string().min(1),
-        providerId: z.string().min(1),
+        runnerId: jobRunnerIdSchema,
+        providerId: jobProviderIdSchema,
         providerVersion: z.string().min(1),
         inputDigest: sha256Schema,
       })
@@ -97,16 +117,16 @@ const jobFailureSchema = z
 
 export const jobSnapshotSchema = z
   .object({
-    jobId: z.string().min(1),
-    projectId: z.string().min(1),
-    streamId: z.string().min(1),
+    jobId: jobIdSchema,
+    projectId: storedJobProjectIdSchema,
+    streamId: durableStreamIdSchema,
     idempotencyKey: z.string().min(1),
     definitionDigest: sha256Schema,
     definition: jobDefinitionSchema,
     state: z.enum(jobStates),
     currentAttempt: z.number().int().nonnegative(),
-    orchestratorRunId: z.string().min(1).nullable(),
-    runnerId: z.string().min(1).nullable(),
+    orchestratorRunId: jobOrchestratorRunIdSchema.nullable(),
+    runnerId: jobRunnerIdSchema.nullable(),
     leaseUntil: nullableTimestampSchema,
     createdAt: timestampSchema,
     updatedAt: timestampSchema,
@@ -136,9 +156,10 @@ export const jobArtifactDownloadSchema = z
 
 const durableEventSchema = z
   .object({
-    streamId: z.string().min(1),
+    streamId: durableStreamIdSchema,
     sequence: z.number().int().positive(),
-    eventId: z.string().min(1),
+    // A stored event is delivered with the id it was written with, a legacy one too, so a page has no gap.
+    eventId: storedDurableEventIdSchema,
     attempt: z.number().int().positive().optional(),
     type: z.string().min(1),
     occurredAt: timestampSchema,
@@ -151,9 +172,10 @@ const durableReadSchema = z
     found: z.literal(true),
     snapshot: z
       .object({
-        streamId: z.string().min(1),
+        streamId: durableStreamIdSchema,
         kind: z.literal('job'),
-        subjectId: z.string().min(1),
+        // A job stream's subject is its job.
+        subjectId: jobIdSchema,
         sequence: z.number().int().nonnegative(),
         data: jobSnapshotSchema,
       })
@@ -166,7 +188,7 @@ const durableReadSchema = z
 
 export type DurableJobRead = z.infer<typeof durableReadSchema>;
 export type JobActivity = {
-  readonly eventId: string;
+  readonly eventId: StoredDurableEventId;
   readonly sequence: number;
   readonly type: string;
   readonly occurredAt: string;
@@ -204,8 +226,23 @@ const parseOrThrow = <Output>(schema: z.ZodType<Output>, value: unknown, label: 
   return result.data;
 };
 
+/**
+ * Parses the API's job listing one job at a time: a stored job that does not parse is set aside alone, with a warning,
+ * and never hides the others.
+ *
+ * @param value - The listing as the API sent it.
+ * @returns Every job that parsed, in listing order.
+ * @throws {JobProjectionProtocolError} When the listing is not an array.
+ */
 export const parseJobList = (value: unknown): readonly JobSnapshot[] =>
-  parseOrThrow(z.array(jobSnapshotSchema), value, 'job list');
+  parseOrThrow(z.array(z.unknown()), value, 'job list').flatMap((entry, index) => {
+    const parsed = jobSnapshotSchema.safeParse(entry);
+    if (parsed.success) {
+      return [parsed.data];
+    }
+    console.warn(`Set aside job ${String(index)} of the job list: it does not parse.`, parsed.error);
+    return [];
+  });
 
 export const parseJobSnapshot = (value: unknown): JobSnapshot => parseOrThrow(jobSnapshotSchema, value, 'job snapshot');
 

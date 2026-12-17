@@ -34,13 +34,13 @@ const satisfiesRequirement = (
  *
  * @example <caption>Require a container-capable runner</caption>
  * ```typescript
- * import { matchJobCapabilities } from '@taucad/jobs';
+ * import { jobRunnerIdSchema, matchJobCapabilities } from '@taucad/jobs';
  *
  * const outcome = matchJobCapabilities({
  *   requirements: [{ key: 'container', condition: 'equals', value: true }],
  *   slotCost: 2,
  *   occupiedSlots: 0,
- *   runner: { runnerId: 'local', capabilities: { container: true }, slots: 4 },
+ *   runner: { runnerId: jobRunnerIdSchema.parse('local'), capabilities: { container: true }, slots: 4 },
  * });
  * ```
  */

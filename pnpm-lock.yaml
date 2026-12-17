@@ -5340,6 +5340,9 @@ importers:
       '@taucad/image':
         specifier: workspace:*
         version: link:../../packages/plugins/image
+      '@taucad/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
       '@taucad/jscad':
         specifier: workspace:*
         version: link:../../packages/plugins/jscad
@@ -7127,13 +7130,22 @@ importers:
       '@taucad/cache-core':
         specifier: workspace:*
         version: link:../core/cache
+      nanoid:
+        specifier: 'catalog:'
+        version: 5.1.16
     devDependencies:
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../libs/ids
       '@taucad/revisions':
         specifier: workspace:*
         version: link:../revisions
       '@taucad/utils':
         specifier: workspace:*
         version: link:../../libs/utils
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
 
   packages/jobs-solvers:
     dependencies:

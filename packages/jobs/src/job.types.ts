@@ -1,3 +1,5 @@
+import type { JobArtifactId, JobAttemptId, JobId, JobRunnerId } from '#job-ids.js';
+
 /** JSON scalar accepted by durable job contracts. @public */
 // oxlint-disable-next-line typescript/no-restricted-types -- JSON null is a wire value; undefined is not valid JSON.
 export type JobJsonScalar = boolean | number | string | null;
@@ -31,7 +33,7 @@ export type JobCapabilityRequirement =
 
 /** Immutable capabilities and execution slots advertised by a job runner. @public */
 export type JobRunnerRegistration = {
-  readonly runnerId: string;
+  readonly runnerId: JobRunnerId;
   readonly capabilities: Readonly<Record<string, JobCapabilityValue>>;
   readonly slots: number;
 };
@@ -70,10 +72,10 @@ export type JobDefinition<Options extends JobJsonObject = JobJsonObject> = {
 
 /** Identity of one leased execution attempt. @public */
 export type JobAttemptIdentity = {
-  readonly jobId: string;
-  readonly attemptId: string;
+  readonly jobId: JobId;
+  readonly attemptId: JobAttemptId;
   readonly attempt: number;
-  readonly runnerId: string;
+  readonly runnerId: JobRunnerId;
 };
 
 /** A job definition leased to a compatible runner. @public */
@@ -91,7 +93,7 @@ export type JobArtifactProvenance = JobAttemptIdentity & {
 
 /** Durable manifest for one content-addressed job artifact. @public */
 export type JobArtifactManifest = {
-  readonly artifactId: string;
+  readonly artifactId: JobArtifactId;
   readonly digest: `sha256:${string}`;
   readonly size: number;
   readonly mediaType: string;
@@ -145,7 +147,7 @@ export type JobAttemptSnapshot = JobAttemptIdentity & {
 
 /** Queryable projection of one durable job. @public */
 export type JobSnapshot = {
-  readonly jobId: string;
+  readonly jobId: JobId;
   readonly idempotencyKey: string;
   readonly definitionDigest: `sha256:${string}`;
   readonly definition: JobDefinition;

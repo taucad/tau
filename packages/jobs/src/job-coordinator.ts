@@ -3,6 +3,8 @@ import { matchJobCapabilities } from '#job-capability-matching.js';
 import { digestJobDefinition } from '#job-definition-digest.js';
 import { createMemoryJobEventStore } from '#job-event-store.js';
 import type { DurableJobEvent, JobEvent, JobEventStore } from '#job-event-store.js';
+import { jobAttemptIdSchema, jobIdSchema } from '#job-ids.js';
+import type { JobAttemptId, JobId, JobRunnerId } from '#job-ids.js';
 import type {
   JobArtifactManifest,
   JobAttemptIdentity,
@@ -98,7 +100,7 @@ export type JobAttemptHeartbeatOutcome =
 /** Result of expiring stale runner and attempt leases. @public */
 export type JobLeaseExpiryOutcome = {
   readonly lostAttempts: number;
-  readonly expiredRunners: readonly string[];
+  readonly expiredRunners: readonly JobRunnerId[];
 };
 
 /**
@@ -109,18 +111,18 @@ export type JobLeaseExpiryOutcome = {
  */
 export type JobCoordinator = {
   submit(input: JobSubmission): Promise<JobSubmitOutcome>;
-  get(input: { readonly jobId: string }): Promise<JobQueryOutcome>;
-  readEvents(input: { readonly jobId: string; readonly afterSequence: number }): Promise<readonly DurableJobEvent[]>;
-  requestCancellation(input: { readonly jobId: string; readonly reason: string }): Promise<JobCancellationOutcome>;
+  get(input: { readonly jobId: JobId }): Promise<JobQueryOutcome>;
+  readEvents(input: { readonly jobId: JobId; readonly afterSequence: number }): Promise<readonly DurableJobEvent[]>;
+  requestCancellation(input: { readonly jobId: JobId; readonly reason: string }): Promise<JobCancellationOutcome>;
   registerRunner(input: {
     readonly runner: JobRunnerRegistration;
     readonly heartbeatExpiresAt: number;
   }): Promise<JobRunnerRegistrationOutcome>;
   heartbeatRunner(input: {
-    readonly runnerId: string;
+    readonly runnerId: JobRunnerId;
     readonly heartbeatExpiresAt: number;
   }): Promise<JobRunnerHeartbeatOutcome>;
-  leaseNext(input: { readonly runnerId: string; readonly leaseDuration: number }): Promise<JobLeaseOutcome>;
+  leaseNext(input: { readonly runnerId: JobRunnerId; readonly leaseDuration: number }): Promise<JobLeaseOutcome>;
   startAttempt(input: JobAttemptIdentity): Promise<JobAttemptMutationOutcome>;
   heartbeatAttempt(
     input: JobAttemptIdentity & {
@@ -141,7 +143,7 @@ export type JobCoordinator = {
 };
 
 type MutableJob = {
-  jobId: string;
+  jobId: JobId;
   idempotencyKey: string;
   definitionDigest: `sha256:${string}`;
   definition: JobDefinition;
@@ -258,7 +260,7 @@ const attemptIdentity = (job: MutableJob): JobAttemptIdentity | undefined => {
  * Create a deterministic in-memory reference coordinator.
  * It serializes operations in one process solely to define conformance semantics; it is not a production scheduler.
  *
- * @param options - Optional clock, ID source, and durable-event implementation.
+ * @param options - Optional clock, ID source (its ids are parsed as job and attempt ids), and durable-event implementation.
  * @returns A complete client/runner coordinator for conformance tests and local spikes.
  * @public
  *
@@ -278,12 +280,14 @@ export const createInMemoryJobCoordinator = (
 ): JobCoordinator => {
   const now = options.now ?? Date.now;
   let generatedId = 0;
-  const createId =
-    options.createId ?? ((kind: 'job' | 'attempt') => `${kind}-${String(now())}-${String(++generatedId)}`);
+  const mintId = options.createId ?? ((kind: 'job' | 'attempt') => `${kind}-${String(now())}-${String(++generatedId)}`);
+  // A replaceable id source is another coordinator's mint: its ids are parsed, so a malformed one refuses the call.
+  const createJobId = (): JobId => jobIdSchema.parse(mintId('job'));
+  const createAttemptId = (): JobAttemptId => jobAttemptIdSchema.parse(mintId('attempt'));
   const eventStore = options.eventStore ?? createMemoryJobEventStore();
-  const jobs = new Map<string, MutableJob>();
-  const submissions = new Map<string, { readonly jobId: string; readonly definitionDigest: `sha256:${string}` }>();
-  const runners = new Map<string, MutableRunner>();
+  const jobs = new Map<JobId, MutableJob>();
+  const submissions = new Map<string, { readonly jobId: JobId; readonly definitionDigest: `sha256:${string}` }>();
+  const runners = new Map<JobRunnerId, MutableRunner>();
   let operationTail: Promise<void> = Promise.resolve();
 
   const exclusive = async <Result>(operation: () => Promise<Result> | Result): Promise<Result> => {
@@ -339,7 +343,7 @@ export const createInMemoryJobCoordinator = (
     return { accepted: true, job };
   };
 
-  const occupiedSlots = (runnerId: string): number => {
+  const occupiedSlots = (runnerId: JobRunnerId): number => {
     let occupied = 0;
     for (const job of jobs.values()) {
       if (job.activeAttempt?.runnerId === runnerId) {
@@ -396,7 +400,7 @@ export const createInMemoryJobCoordinator = (
             message: 'idempotencyKey is already bound to a different job definition',
           };
         }
-        const jobId = createId('job');
+        const jobId = createJobId();
         const submittedAt = now();
         const job: MutableJob = {
           jobId,
@@ -518,10 +522,12 @@ export const createInMemoryJobCoordinator = (
         if (!selected) {
           return { leased: false, reason: 'none-available' };
         }
+        // Mint and parse the attempt id first: an id that does not parse fails the lease before the job counts it.
+        const attemptId = createAttemptId();
         selected.attemptCount += 1;
         const identity: JobAttemptIdentity = {
           jobId: selected.jobId,
-          attemptId: createId('attempt'),
+          attemptId,
           attempt: selected.attemptCount,
           runnerId,
         };
@@ -653,7 +659,7 @@ export const createInMemoryJobCoordinator = (
     async expireLeases() {
       return exclusive(async () => {
         const currentTime = now();
-        const expiredRunners: string[] = [];
+        const expiredRunners: JobRunnerId[] = [];
         for (const [runnerId, runner] of runners) {
           if (runner.heartbeatExpiresAt <= currentTime) {
             expiredRunners.push(runnerId);

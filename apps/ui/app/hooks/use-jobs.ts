@@ -12,8 +12,9 @@ import {
   markJobProjectionSync,
   parseJobList,
   parseJobSnapshot,
-} from '@taucad/ui-core/lib/jobs-projection';
-import type { JobArtifact, JobProjection, JobSnapshot } from '@taucad/ui-core/lib/jobs-projection';
+} from '#lib/jobs-projection.js';
+import type { JobArtifact, JobProjection, JobSnapshot } from '#lib/jobs-projection.js';
+import type { DurableStreamId, JobId } from '@taucad/jobs';
 
 const durableLongPollDuration = 25_000;
 const listRefreshDuration = 10_000;
@@ -75,7 +76,7 @@ export const fetchJobSnapshot = async ({
   fetcher = fetch,
 }: {
   readonly apiBaseUrl: string;
-  readonly jobId: string;
+  readonly jobId: JobId;
   readonly signal: AbortSignal;
   readonly fetcher?: FetchLike;
 }): Promise<JobSnapshot> => {
@@ -97,7 +98,7 @@ export const fetchDurableJobPage = async ({
   longPollDuration = durableLongPollDuration,
 }: {
   readonly apiBaseUrl: string;
-  readonly streamId: string;
+  readonly streamId: DurableStreamId;
   readonly afterSequence: number;
   readonly signal: AbortSignal;
   readonly fetcher?: FetchLike;
@@ -123,7 +124,7 @@ export const requestJobCancellation = async ({
   fetcher = fetch,
 }: {
   readonly apiBaseUrl: string;
-  readonly jobId: string;
+  readonly jobId: JobId;
   readonly reason: string;
   readonly signal: AbortSignal;
   readonly fetcher?: FetchLike;
@@ -155,7 +156,7 @@ export const fetchJobArtifact = async ({
   fetcher = fetch,
 }: {
   readonly apiBaseUrl: string;
-  readonly jobId: string;
+  readonly jobId: JobId;
   readonly artifact: JobArtifact;
   readonly signal: AbortSignal;
   readonly fetcher?: FetchLike;
@@ -266,8 +267,8 @@ export type JobsView = {
   readonly isLoading: boolean;
   readonly error?: string;
   readonly retry: () => void;
-  readonly cancel: (jobId: string) => Promise<void>;
-  readonly cancellingJobIds: ReadonlySet<string>;
+  readonly cancel: (jobId: JobId) => Promise<void>;
+  readonly cancellingJobIds: ReadonlySet<JobId>;
   readonly cancellationErrors: Readonly<Record<string, string>>;
 };
 
@@ -276,6 +277,9 @@ const sortJobs = (jobs: Iterable<JobProjection>): readonly JobProjection[] =>
     const byUpdatedAt = Date.parse(right.snapshot.updatedAt) - Date.parse(left.snapshot.updatedAt);
     return byUpdatedAt === 0 ? left.snapshot.jobId.localeCompare(right.snapshot.jobId) : byUpdatedAt;
   });
+
+/** No job is being cancelled. */
+const noJobIds: ReadonlySet<JobId> = new Set();
 
 const canConnect = (): boolean => {
   return navigator.onLine && document.visibilityState !== 'hidden';
@@ -288,14 +292,14 @@ export const useJobs = (): JobsView => {
   /* Tau Cloud lists jobs by the project the open copy holds; until that is known, nothing is polled. */
   const { cloudProjectId: projectId } = useProject();
   const apiBaseUrl = ENV.TAU_API_URL;
-  const projectionsRef = useRef(new Map<string, JobProjection>());
+  const projectionsRef = useRef(new Map<JobId, JobProjection>());
   const projectionProjectIdRef = useRef(projectId);
   const cancellationControllersRef = useRef(new Set<AbortController>());
   const [jobs, setJobs] = useState<readonly JobProjection[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [pollingController, setPollingController] = useState(() => new AbortController());
-  const [cancellingJobIds, setCancellingJobIds] = useState<ReadonlySet<string>>(new Set());
+  const [cancellingJobIds, setCancellingJobIds] = useState(noJobIds);
   const [cancellationErrors, setCancellationErrors] = useState<Readonly<Record<string, string>>>({});
 
   const publish = useCallback((projection: JobProjection): void => {
@@ -333,8 +337,8 @@ export const useJobs = (): JobsView => {
 
   useEffect(() => {
     const controller = pollingController.signal.aborted ? new AbortController() : pollingController;
-    const streamControllers = new Map<string, AbortController>();
-    const streamTasks = new Map<string, Promise<void>>();
+    const streamControllers = new Map<DurableStreamId, AbortController>();
+    const streamTasks = new Map<DurableStreamId, Promise<void>>();
     let refreshing = false;
     const isStopped = (): boolean => controller.signal.aborted;
     if (projectionProjectIdRef.current !== projectId) {
@@ -453,7 +457,7 @@ export const useJobs = (): JobsView => {
   }, [apiBaseUrl, pollingController, projectId, publish]);
 
   const cancel = useCallback(
-    async (jobId: string): Promise<void> => {
+    async (jobId: JobId): Promise<void> => {
       const current = projectionsRef.current.get(jobId);
       if (!current || isTerminalJobState(current.snapshot.state) || current.snapshot.state === 'cancel_requested') {
         return;

@@ -1,15 +1,27 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import { and, asc, desc, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import type {
+  JobArtifactId,
   JobArtifactManifest,
+  JobAttemptId,
   JobCapabilityValue,
   JobDefinition,
+  JobId,
   JobProgress,
   JobProviderExecutionOutcome,
+  JobRunnerId,
+  StoredDurableStreamId,
 } from '@taucad/jobs';
-import { digestJobDefinition, matchJobCapabilities } from '@taucad/jobs';
-import { idPrefix } from '@taucad/types/constants';
-import { generatePrefixedId } from '@taucad/utils/id';
+import {
+  digestJobDefinition,
+  generateDurableEventId,
+  generateDurableStreamId,
+  generateJobId,
+  jobIdSchema,
+  matchJobCapabilities,
+  storedDurableStreamIdSchema,
+} from '@taucad/jobs';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import type { DatabaseType } from '@taucad/api-database';
 import { DatabaseService } from '@taucad/api-database';
 import { ObjectStorageService } from '@taucad/api-object-storage';
@@ -43,7 +55,7 @@ type AttemptTransactionOutcome = {
 export type JobDispatchClaim = {
   readonly dispatchAttempt: number;
   readonly ownerId: string;
-  readonly jobId: string;
+  readonly jobId: JobId;
   readonly idempotencyKey: string;
   readonly definitionDigest: `sha256:${string}`;
   readonly definition: JobDefinition;
@@ -54,16 +66,22 @@ export type JobAttemptMutationOutcome =
   | { readonly accepted: false; readonly reason: string };
 
 type AttemptIdentity = {
-  readonly jobId: string;
-  readonly attemptId: string;
+  readonly jobId: JobId;
+  readonly attemptId: JobAttemptId;
   readonly attempt: number;
-  readonly runnerId: string;
+  readonly runnerId: JobRunnerId;
 };
 
 const terminalJobStates = new Set(['completed', 'failed', 'cancelled']);
 const attemptLeaseDuration = 15_000;
 const runnerHeartbeatLifetime = 15_000;
 const dispatchClaimDuration = 30_000;
+/**
+ * Where a claim puts a row whose stored job id does not parse: out of every claim's reach, so it is warned of once and
+ * never holds up the rows behind it, while the row itself is kept for an operator.
+ */
+const setAsideUntil = new Date('9999-12-31T00:00:00.000Z');
+const unparsedJobIdError = 'Set aside: the stored job id does not parse as a job id.';
 
 const isTerminal = (state: string): boolean => terminalJobStates.has(state);
 
@@ -88,6 +106,8 @@ const jobSnapshot = (row: JobRow, current: Record<string, unknown> = {}): Record
 
 @Injectable()
 export class JobsService {
+  readonly #logger = new Logger(JobsService.name);
+
   public constructor(
     private readonly databaseService: DatabaseService,
     private readonly durableEvents: DurableEventsService,
@@ -96,7 +116,7 @@ export class JobsService {
 
   public async submit(input: {
     readonly ownerId: string;
-    readonly projectId: string;
+    readonly projectId: ProjectId;
     readonly idempotencyKey: string;
     readonly definitionDigest: `sha256:${string}`;
     readonly definition: JobDefinition;
@@ -106,9 +126,9 @@ export class JobsService {
       throw new BadRequestException({ code: 'JOB_DEFINITION_DIGEST_MISMATCH', expectedDigest: actualDigest });
     }
 
-    const jobId = generatePrefixedId(idPrefix.job);
-    const streamId = generatePrefixedId(idPrefix.stream);
-    const eventId = generatePrefixedId(idPrefix.event);
+    const jobId = generateJobId();
+    const streamId = generateDurableStreamId();
+    const eventId = generateDurableEventId();
     const occurredAt = new Date();
     const transactionOutcome: AdmissionTransactionOutcome = await this.databaseService.database.transaction(
       async (transaction) => {
@@ -224,7 +244,7 @@ export class JobsService {
 
   public async get(input: {
     readonly ownerId: string;
-    readonly jobId: string;
+    readonly jobId: JobId;
   }): Promise<Record<string, unknown> | undefined> {
     const rows = await this.databaseService.database
       .select({ snapshot: durableStream.snapshot })
@@ -238,8 +258,8 @@ export class JobsService {
 
   public async getArtifact(input: {
     readonly ownerId: string;
-    readonly jobId: string;
-    readonly artifactId: string;
+    readonly jobId: JobId;
+    readonly artifactId: JobArtifactId;
   }): Promise<
     | {
         readonly digest: string;
@@ -272,7 +292,7 @@ export class JobsService {
 
   public async registerRunner(input: {
     readonly ownerId: string;
-    readonly runnerId: string;
+    readonly runnerId: JobRunnerId;
     readonly capabilities: Readonly<Record<string, JobCapabilityValue>>;
     readonly slots: number;
   }): Promise<{ readonly accepted: true } | { readonly accepted: false; readonly reason: string }> {
@@ -321,7 +341,7 @@ export class JobsService {
 
   public async heartbeatRunner(input: {
     readonly ownerId: string;
-    readonly runnerId: string;
+    readonly runnerId: JobRunnerId;
   }): Promise<{ readonly accepted: true } | { readonly accepted: false; readonly reason: string }> {
     const rows = await this.databaseService.database
       .update(jobRunner)
@@ -338,14 +358,17 @@ export class JobsService {
     return rows.length === 1 ? { accepted: true } : { accepted: false, reason: 'runner-not-active' };
   }
 
-  public async drainRunner(input: { readonly ownerId: string; readonly runnerId: string }): Promise<void> {
+  public async drainRunner(input: { readonly ownerId: string; readonly runnerId: JobRunnerId }): Promise<void> {
     await this.databaseService.database
       .update(jobRunner)
       .set({ drainingAt: new Date() })
       .where(and(eq(jobRunner.id, input.runnerId), eq(jobRunner.ownerId, input.ownerId)));
   }
 
-  public async isRunnerAuthorized(input: { readonly ownerId: string; readonly runnerId: string }): Promise<boolean> {
+  public async isRunnerAuthorized(input: {
+    readonly ownerId: string;
+    readonly runnerId: JobRunnerId;
+  }): Promise<boolean> {
     const heartbeatAfter = new Date(Date.now() - runnerHeartbeatLifetime);
     const rows = await this.databaseService.database
       .select({ id: jobRunner.id })
@@ -372,7 +395,7 @@ export class JobsService {
 
   public async requestCancellation(input: {
     readonly ownerId: string;
-    readonly jobId: string;
+    readonly jobId: JobId;
     readonly reason: string;
   }): Promise<'accepted' | 'not-found' | 'terminal'> {
     const result: CancellationTransactionOutcome = await this.databaseService.database.transaction(
@@ -420,39 +443,9 @@ export class JobsService {
   public async claimDispatch(): Promise<JobDispatchClaim | undefined> {
     const now = new Date();
     const claimedUntil = new Date(now.getTime() + dispatchClaimDuration);
-    return this.databaseService.database.transaction(async (transaction) => {
-      const rows = await transaction
-        .select({ outbox: jobDispatchOutbox, job: jobRun })
-        .from(jobDispatchOutbox)
-        .innerJoin(jobRun, eq(jobDispatchOutbox.jobId, jobRun.id))
-        .where(
-          and(
-            lte(jobDispatchOutbox.availableAt, now),
-            or(isNull(jobDispatchOutbox.claimedUntil), lte(jobDispatchOutbox.claimedUntil, now)),
-            eq(jobRun.state, 'queued'),
-          ),
-        )
-        .orderBy(asc(jobDispatchOutbox.createdAt))
-        .for('update', { skipLocked: true })
-        .limit(1);
-      const row = rows[0];
-      if (!row) {
-        return undefined;
-      }
-      const dispatchAttempt = row.outbox.attempts + 1;
-      await transaction
-        .update(jobDispatchOutbox)
-        .set({ attempts: dispatchAttempt, claimedUntil })
-        .where(eq(jobDispatchOutbox.jobId, row.job.id));
-      return {
-        dispatchAttempt,
-        ownerId: row.job.ownerId,
-        jobId: row.job.id,
-        idempotencyKey: row.job.idempotencyKey,
-        definitionDigest: row.job.definitionHash as `sha256:${string}`,
-        definition: row.job.definition as JobDefinition,
-      };
-    });
+    return this.databaseService.database.transaction(async (transaction) =>
+      this.claimDispatchLocked(transaction, now, claimedUntil),
+    );
   }
 
   public async reportDispatch(input: {
@@ -529,33 +522,14 @@ export class JobsService {
     }
   }
 
-  public async claimCancellation(): Promise<
-    { readonly jobId: string; readonly orchestratorRunId: string } | undefined
-  > {
+  public async claimCancellation(): Promise<{ readonly jobId: JobId; readonly orchestratorRunId: string } | undefined> {
     const retryBefore = new Date(Date.now() - 30_000);
-    return this.databaseService.database.transaction(async (transaction) => {
-      const rows = await transaction
-        .select()
-        .from(jobRun)
-        .where(
-          and(
-            eq(jobRun.state, 'cancel_requested'),
-            or(isNull(jobRun.cancellationDispatchedAt), lte(jobRun.cancellationDispatchedAt, retryBefore)),
-          ),
-        )
-        .orderBy(asc(jobRun.cancelRequestedAt))
-        .for('update', { skipLocked: true })
-        .limit(1);
-      const row = rows[0];
-      if (!row?.orchestratorRunId) {
-        return undefined;
-      }
-      await transaction.update(jobRun).set({ cancellationDispatchedAt: new Date() }).where(eq(jobRun.id, row.id));
-      return { jobId: row.id, orchestratorRunId: row.orchestratorRunId };
-    });
+    return this.databaseService.database.transaction(async (transaction) =>
+      this.claimCancellationLocked(transaction, retryBefore),
+    );
   }
 
-  public async releaseCancellation(jobId: string): Promise<void> {
+  public async releaseCancellation(jobId: JobId): Promise<void> {
     await this.databaseService.database
       .update(jobRun)
       .set({ cancellationDispatchedAt: null })
@@ -768,7 +742,8 @@ export class JobsService {
         slotCost: definition.slotCost,
         occupiedSlots: runner.usedSlots,
         runner: {
-          runnerId: runner.id,
+          // The row was selected by this runner's id.
+          runnerId: input.runnerId,
           capabilities: runner.capabilities as Readonly<Record<string, JobCapabilityValue>>,
           slots: runner.totalSlots,
         },
@@ -1035,9 +1010,96 @@ export class JobsService {
     );
   }
 
+  /**
+   * Claims the oldest ready dispatch. A row whose stored job id does not parse is set aside alone, and once: it is
+   * marked and put out of every claim's reach, and this claim takes the next row, so a queue behind it never looks
+   * empty. The row itself stays as it was written.
+   */
+  private async claimDispatchLocked(
+    transaction: DatabaseTransaction,
+    now: Date,
+    claimedUntil: Date,
+  ): Promise<JobDispatchClaim | undefined> {
+    const rows = await transaction
+      .select({ outbox: jobDispatchOutbox, job: jobRun })
+      .from(jobDispatchOutbox)
+      .innerJoin(jobRun, eq(jobDispatchOutbox.jobId, jobRun.id))
+      .where(
+        and(
+          lte(jobDispatchOutbox.availableAt, now),
+          or(isNull(jobDispatchOutbox.claimedUntil), lte(jobDispatchOutbox.claimedUntil, now)),
+          eq(jobRun.state, 'queued'),
+        ),
+      )
+      .orderBy(asc(jobDispatchOutbox.createdAt))
+      .for('update', { skipLocked: true })
+      .limit(1);
+    const row = rows[0];
+    if (!row) {
+      return undefined;
+    }
+    const jobId = jobIdSchema.safeParse(row.job.id);
+    if (!jobId.success) {
+      await transaction
+        .update(jobDispatchOutbox)
+        .set({ availableAt: setAsideUntil, claimedUntil: null, lastError: unparsedJobIdError })
+        .where(eq(jobDispatchOutbox.jobId, row.job.id));
+      this.#logger.warn({ jobId: row.job.id }, 'Set aside a queued job whose stored id does not parse');
+      return this.claimDispatchLocked(transaction, now, claimedUntil);
+    }
+    const dispatchAttempt = row.outbox.attempts + 1;
+    await transaction
+      .update(jobDispatchOutbox)
+      .set({ attempts: dispatchAttempt, claimedUntil })
+      .where(eq(jobDispatchOutbox.jobId, row.job.id));
+    return {
+      dispatchAttempt,
+      ownerId: row.job.ownerId,
+      jobId: jobId.data,
+      idempotencyKey: row.job.idempotencyKey,
+      definitionDigest: row.job.definitionHash as `sha256:${string}`,
+      definition: row.job.definition as JobDefinition,
+    };
+  }
+
+  /**
+   * Claims the oldest cancellation to dispatch. A row whose stored job id does not parse is set aside alone, and once:
+   * its dispatch mark is put out of every claim's reach, and this claim takes the next cancellation, so the ones behind
+   * it are never left waiting. The row itself stays as it was written.
+   */
+  private async claimCancellationLocked(
+    transaction: DatabaseTransaction,
+    retryBefore: Date,
+  ): ReturnType<JobsService['claimCancellation']> {
+    const rows = await transaction
+      .select()
+      .from(jobRun)
+      .where(
+        and(
+          eq(jobRun.state, 'cancel_requested'),
+          or(isNull(jobRun.cancellationDispatchedAt), lte(jobRun.cancellationDispatchedAt, retryBefore)),
+        ),
+      )
+      .orderBy(asc(jobRun.cancelRequestedAt))
+      .for('update', { skipLocked: true })
+      .limit(1);
+    const row = rows[0];
+    if (!row?.orchestratorRunId) {
+      return undefined;
+    }
+    const jobId = jobIdSchema.safeParse(row.id);
+    if (!jobId.success) {
+      await transaction.update(jobRun).set({ cancellationDispatchedAt: setAsideUntil }).where(eq(jobRun.id, row.id));
+      this.#logger.warn({ jobId: row.id }, 'Set aside a cancellation whose stored job id does not parse');
+      return this.claimCancellationLocked(transaction, retryBefore);
+    }
+    await transaction.update(jobRun).set({ cancellationDispatchedAt: new Date() }).where(eq(jobRun.id, row.id));
+    return { jobId: jobId.data, orchestratorRunId: row.orchestratorRunId };
+  }
+
   private async loadLockedJob(
     transaction: DatabaseTransaction,
-    jobId: string,
+    jobId: JobRow['id'],
     ownerId?: string,
   ): Promise<{ readonly job: JobRow; readonly stream: StreamRow } | undefined> {
     const predicate = ownerId ? and(eq(jobRun.id, jobId), eq(jobRun.ownerId, ownerId)) : eq(jobRun.id, jobId);
@@ -1049,7 +1111,7 @@ export class JobsService {
     return { job, stream: await this.loadStream(transaction, job.streamId) };
   }
 
-  private async loadStream(transaction: DatabaseTransaction, streamId: string): Promise<StreamRow> {
+  private async loadStream(transaction: DatabaseTransaction, streamId: StreamRow['id']): Promise<StreamRow> {
     const streams = await transaction
       .select()
       .from(durableStream)
@@ -1063,6 +1125,19 @@ export class JobsService {
     return stream;
   }
 
+  /**
+   * The id of a job's stream as its row stores it, read as it was written: a stream id, or a legacy one an earlier
+   * build stored. Only an empty or oversized id, which the primary key could hold but no build wrote, refuses this one
+   * job's mutation, as a missing stream does, and nothing else.
+   */
+  private storedStreamId(stream: StreamRow): StoredDurableStreamId {
+    const parsed = storedDurableStreamIdSchema.safeParse(stream.id);
+    if (!parsed.success) {
+      throw new Error('A durable stream has an empty or oversized stored id.');
+    }
+    return parsed.data;
+  }
+
   private async appendLocked(
     transaction: DatabaseTransaction,
     input: {
@@ -1074,8 +1149,9 @@ export class JobsService {
       readonly snapshot: Record<string, unknown>;
     },
   ): Promise<DurableStreamEvent> {
+    const streamId = this.storedStreamId(input.stream);
     const sequence = input.stream.nextSequence + 1;
-    const eventId = generatePrefixedId(idPrefix.event);
+    const eventId = generateDurableEventId();
     const occurredAt = new Date();
     await transaction.insert(durableStreamEvent).values({
       streamId: input.stream.id,
@@ -1091,7 +1167,7 @@ export class JobsService {
       .set({ nextSequence: sequence, snapshotSequence: sequence, snapshot: input.snapshot, updatedAt: occurredAt })
       .where(eq(durableStream.id, input.stream.id));
     return {
-      streamId: input.stream.id,
+      streamId,
       sequence,
       eventId,
       ...(input.attempt === undefined ? {} : { attempt: input.attempt }),

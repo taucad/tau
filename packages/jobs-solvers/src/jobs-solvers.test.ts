@@ -2,7 +2,13 @@ import { mkdtemp, mkdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createJobProviderHost, createMemoryJobArtifactStore } from '@taucad/jobs';
+import {
+  createJobProviderHost,
+  createMemoryJobArtifactStore,
+  jobAttemptIdSchema,
+  jobIdSchema,
+  jobRunnerIdSchema,
+} from '@taucad/jobs';
 import type { JobAttemptLease, JobDefinition, JobInputSnapshot } from '@taucad/jobs';
 import { describe, expect, it } from 'vitest';
 
@@ -26,10 +32,10 @@ const snapshot: JobInputSnapshot = {
 };
 
 const leaseFor = (definition: JobDefinition): JobAttemptLease => ({
-  jobId: 'job-1',
-  attemptId: 'attempt-1',
+  jobId: jobIdSchema.parse('job-1'),
+  attemptId: jobAttemptIdSchema.parse('attempt-1'),
   attempt: 1,
-  runnerId: 'runner-1',
+  runnerId: jobRunnerIdSchema.parse('runner-1'),
   definition,
   leaseExpiresAt: Date.now() + 60_000,
 });

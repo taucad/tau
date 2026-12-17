@@ -18,6 +18,8 @@ import {
 } from '@nestjs/common';
 import { AuthGuard, AuthoritativeSession, PublicAuth, UseAuth, User } from '@taucad/api-auth';
 import { HostsService } from '@taucad/api-hosts';
+import { jobIdSchema, jobRunnerIdSchema } from '@taucad/jobs';
+import type { JobArtifactId, JobId, JobRunnerId } from '@taucad/jobs';
 import {
   CancelJobDto,
   FinishJobAttemptDto,
@@ -36,6 +38,7 @@ import {
   WorkerActionReadDto,
   workerActionRecordSchema,
 } from '#api/jobs/jobs.dto.js';
+import { jobArtifactIdPipe, jobIdPipe } from '#api/jobs/job-id-pipes.js';
 import { JobsService } from '#api/jobs/jobs.service.js';
 import { jobActionRecordStorageKey, jobArtifactChecksum, jobArtifactStorageKey } from '#api/jobs/job-artifacts.js';
 import { ObjectStorageService } from '@taucad/api-object-storage';
@@ -106,7 +109,10 @@ export class JobsController {
 
   @Get(':jobId')
   @UseAuth()
-  public async get(@Param('jobId') jobId: string, @User('id') ownerId: string): Promise<Record<string, unknown>> {
+  public async get(
+    @Param('jobId', jobIdPipe) jobId: JobId,
+    @User('id') ownerId: string,
+  ): Promise<Record<string, unknown>> {
     const job = await this.jobs.get({ ownerId, jobId });
     if (!job) {
       throw new NotFoundException('Job not found.');
@@ -118,7 +124,7 @@ export class JobsController {
   @UseAuth()
   @HttpCode(HttpStatus.ACCEPTED)
   public async cancel(
-    @Param('jobId') jobId: string,
+    @Param('jobId', jobIdPipe) jobId: JobId,
     @Body() body: CancelJobDto,
     @User('id') ownerId: string,
   ): Promise<{ readonly accepted: true }> {
@@ -346,8 +352,8 @@ export class JobsController {
   // Returns a presigned download URL valid 900 s: never from a session snapshot.
   @AuthoritativeSession()
   public async getArtifact(
-    @Param('jobId') jobId: string,
-    @Param('artifactId') artifactId: string,
+    @Param('jobId', jobIdPipe) jobId: JobId,
+    @Param('artifactId', jobArtifactIdPipe) artifactId: JobArtifactId,
     @User('id') ownerId: string,
   ): Promise<{
     readonly digest: string;
@@ -369,59 +375,89 @@ export class JobsController {
     return { ...artifact, downloadUrl };
   }
 
+  /*
+   * The runner attempt routes authenticate the runner before they read the job id, so an unauthenticated caller is
+   * answered `401` whatever the id; an id no job could have is then refused as an unknown job is, with the `200` the
+   * runner protocol reads (`job-not-found` to start, `attempt-not-active` after), never a `404`.
+   */
   @Post(':jobId/attempts/start')
   @PublicAuth()
   public async startAttempt(
-    @Param('jobId') jobId: string,
+    @Param('jobId') requestedJob: string,
     @Body() body: StartJobAttemptDto,
     @Headers('authorization') authorization?: string,
   ): Promise<Awaited<ReturnType<JobsService['startAttempt']>>> {
     const device = await this.authenticateRunner(authorization);
-    return this.jobs.startAttempt({ ownerId: device.ownerId, jobId, ...body, runnerId: device.id });
+    const jobId = jobIdSchema.safeParse(requestedJob);
+    if (!jobId.success) {
+      return { accepted: false, reason: 'job-not-found' };
+    }
+    return this.jobs.startAttempt({ ownerId: device.ownerId, jobId: jobId.data, ...body, runnerId: device.runnerId });
   }
 
   @Post(':jobId/attempts/heartbeat')
   @PublicAuth()
   public async heartbeatAttempt(
-    @Param('jobId') jobId: string,
+    @Param('jobId') requestedJob: string,
     @Body() body: HeartbeatJobAttemptDto,
     @Headers('authorization') authorization?: string,
   ): Promise<Awaited<ReturnType<JobsService['heartbeatAttempt']>>> {
     const device = await this.authenticateRunner(authorization);
-    return this.jobs.heartbeatAttempt({ ownerId: device.ownerId, jobId, ...body, runnerId: device.id });
+    const jobId = jobIdSchema.safeParse(requestedJob);
+    if (!jobId.success) {
+      return { accepted: false, reason: 'attempt-not-active' };
+    }
+    return this.jobs.heartbeatAttempt({
+      ownerId: device.ownerId,
+      jobId: jobId.data,
+      ...body,
+      runnerId: device.runnerId,
+    });
   }
 
   @Post(':jobId/attempts/progress')
   @PublicAuth()
   public async reportProgress(
-    @Param('jobId') jobId: string,
+    @Param('jobId') requestedJob: string,
     @Body() body: ReportJobProgressDto,
     @Headers('authorization') authorization?: string,
   ): Promise<Awaited<ReturnType<JobsService['reportProgress']>>> {
     const device = await this.authenticateRunner(authorization);
-    return this.jobs.reportProgress({ ownerId: device.ownerId, jobId, ...body, runnerId: device.id });
+    const jobId = jobIdSchema.safeParse(requestedJob);
+    if (!jobId.success) {
+      return { accepted: false, reason: 'attempt-not-active' };
+    }
+    return this.jobs.reportProgress({ ownerId: device.ownerId, jobId: jobId.data, ...body, runnerId: device.runnerId });
   }
 
   @Post(':jobId/attempts/retrying')
   @PublicAuth()
   public async retryAttempt(
-    @Param('jobId') jobId: string,
+    @Param('jobId') requestedJob: string,
     @Body() body: RetryJobAttemptDto,
     @Headers('authorization') authorization?: string,
   ): Promise<Awaited<ReturnType<JobsService['retryAttempt']>>> {
     const device = await this.authenticateRunner(authorization);
-    return this.jobs.retryAttempt({ ownerId: device.ownerId, jobId, ...body, runnerId: device.id });
+    const jobId = jobIdSchema.safeParse(requestedJob);
+    if (!jobId.success) {
+      return { accepted: false, reason: 'attempt-not-active' };
+    }
+    return this.jobs.retryAttempt({ ownerId: device.ownerId, jobId: jobId.data, ...body, runnerId: device.runnerId });
   }
 
   @Post(':jobId/attempts/finish')
   @PublicAuth()
   public async finishAttempt(
-    @Param('jobId') jobId: string,
+    @Param('jobId') requestedJob: string,
     @Body() body: FinishJobAttemptDto,
     @Headers('authorization') authorization?: string,
   ): Promise<Awaited<ReturnType<JobsService['finishAttempt']>>> {
     const device = await this.authenticateRunner(authorization);
-    return this.jobs.finishAttempt({ ownerId: device.ownerId, jobId, ...body, runnerId: device.id });
+    const jobId = jobIdSchema.safeParse(requestedJob);
+    if (!jobId.success) {
+      return { accepted: false, reason: 'attempt-not-active' };
+    }
+    return this.jobs.finishAttempt({ ownerId: device.ownerId, jobId: jobId.data, ...body, runnerId: device.runnerId });
   }
 
   @Post('runners/register')
@@ -433,7 +469,7 @@ export class JobsController {
     const device = await this.authenticateAgent(authorization);
     return this.jobs.registerRunner({
       ownerId: device.ownerId,
-      runnerId: device.id,
+      runnerId: device.runnerId,
       capabilities: body.capabilities,
       slots: body.slots,
     });
@@ -445,7 +481,7 @@ export class JobsController {
     @Headers('authorization') authorization?: string,
   ): Promise<Awaited<ReturnType<JobsService['heartbeatRunner']>>> {
     const device = await this.authenticateAgent(authorization);
-    return this.jobs.heartbeatRunner({ ownerId: device.ownerId, runnerId: device.id });
+    return this.jobs.heartbeatRunner({ ownerId: device.ownerId, runnerId: device.runnerId });
   }
 
   @Post('runners/drain')
@@ -453,7 +489,7 @@ export class JobsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   public async drainRunner(@Headers('authorization') authorization?: string): Promise<void> {
     const device = await this.authenticateAgent(authorization);
-    await this.jobs.drainRunner({ ownerId: device.ownerId, runnerId: device.id });
+    await this.jobs.drainRunner({ ownerId: device.ownerId, runnerId: device.runnerId });
   }
 
   private async authenticateAgent(authorization: string | undefined) {
@@ -461,24 +497,29 @@ export class JobsController {
     if (!device) {
       throw new UnauthorizedException({ code: 'AGENT_CREDENTIAL_REJECTED' });
     }
-    return device;
+    // A paired host's device id is its runner id; a stored device whose id is no runner id cannot run jobs.
+    const runnerId = jobRunnerIdSchema.safeParse(device.id);
+    if (!runnerId.success) {
+      throw new ForbiddenException({ code: 'JOB_RUNNER_NOT_ACTIVE' });
+    }
+    return { ownerId: device.ownerId, runnerId: runnerId.data };
   }
 
   private async authenticateRunner(authorization: string | undefined) {
     const device = await this.authenticateAgent(authorization);
-    if (!(await this.jobs.isRunnerAuthorized({ ownerId: device.ownerId, runnerId: device.id }))) {
+    if (!(await this.jobs.isRunnerAuthorized({ ownerId: device.ownerId, runnerId: device.runnerId }))) {
       throw new ForbiddenException({ code: 'JOB_RUNNER_NOT_ACTIVE' });
     }
     return device;
   }
 
   private async authorizeArtifactAttempt(
-    device: { readonly id: string; readonly ownerId: string },
-    attempt: { readonly jobId: string; readonly attemptId: string; readonly attempt: number },
+    device: { readonly runnerId: JobRunnerId; readonly ownerId: string },
+    attempt: Pick<WorkerArtifactUploadDto, 'jobId' | 'attemptId' | 'attempt'>,
   ): Promise<void> {
     const authorized = await this.jobs.isArtifactAttemptAuthorized({
       ownerId: device.ownerId,
-      runnerId: device.id,
+      runnerId: device.runnerId,
       jobId: attempt.jobId,
       attemptId: attempt.attemptId,
       attempt: attempt.attempt,
@@ -490,7 +531,7 @@ export class JobsController {
 
   private async assertActionReferences(
     ownerId: string,
-    jobId: string,
+    jobId: JobId,
     record: WorkerActionPublishDto['record'],
   ): Promise<void> {
     const output = await this.objectStorage.headBlob({

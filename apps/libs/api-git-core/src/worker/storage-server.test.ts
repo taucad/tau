@@ -14,6 +14,7 @@ import type { StorageGitService } from '#worker/storage-git.service.js';
 import { createStorageRequestHandler } from '#worker/storage-server.js';
 import type { StorageServerOptions } from '#worker/storage-server.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * DC1 acceptance, over HTTP: tau-storage refuses a bad grant **before it reads
@@ -44,7 +45,7 @@ const otherProject = testRepositoryId('proj-dc1-other');
 const factsFor = (operation: StorageOperation, target = project): StorageGrantFacts => ({
   method: 'POST',
   path: storagePath(target, operation),
-  owner: 'user-dc1-owner',
+  owner: testUserId('user-dc1-owner'),
   project: target,
   callerId: 'user-dc1-owner',
   committedBy: 'user-dc1-owner',

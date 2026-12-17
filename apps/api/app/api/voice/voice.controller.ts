@@ -19,6 +19,7 @@ import type { DictationStatus } from '@taucad/chat/schemas';
 import { AuthGuard, OptionalAuth, OptionalUser, User } from '@taucad/api-auth';
 import { invocationSignal } from '@taucad/api-llm-gateway';
 import { VoiceService } from '#api/voice/voice.service.js';
+import type { UserId } from '@taucad/types/user-id';
 
 const audioContentType = 'audio/wav';
 
@@ -40,13 +41,13 @@ export class VoiceController implements OnModuleInit {
    */
   @Get('status')
   @OptionalAuth()
-  public status(@OptionalUser('id') userId: string | undefined): DictationStatus {
+  public status(@OptionalUser('id') userId: UserId | undefined): DictationStatus {
     return userId === undefined ? { available: false } : this.voice.status();
   }
 
   @Post('transcriptions')
   public async transcribe(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @Res() reply: FastifyReply,
   ): Promise<void> {

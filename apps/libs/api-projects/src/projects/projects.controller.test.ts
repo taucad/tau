@@ -24,6 +24,7 @@ import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { projectIdPipe } from '#id-pipes.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -36,8 +37,8 @@ type ListedRow = Pick<typeof project.$inferSelect, 'id' | 'ownerId' | 'name' | '
 // Real lifecycle/access helpers run against typed dependency mocks. PostgreSQL
 // lock serialization and SQL result semantics belong to the integration suite.
 describe('ProjectsController', () => {
-  const ownerId = 'user-owner';
-  const strangerId = 'user-someone-else';
+  const ownerId = testUserId('user-owner');
+  const strangerId = testUserId('user-someone-else');
   const projectId = projectIdOf('w18connect');
   const dialect = new PgDialect();
   let rows: Array<{ ownerId: string; role?: 'read' | 'write' }>;

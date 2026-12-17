@@ -6,6 +6,8 @@ import {
   prepareTopup,
 } from '#lib/billing-payment-client.js';
 import type { WirePaymentAction } from '@taucad/billing';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { testBillingSubjectId } from '@taucad/billing/testing/billing-ids.fixture';
 
 const recordBillingRevisionMinimum = vi.hoisted(() => vi.fn(async () => undefined));
 
@@ -24,8 +26,8 @@ const action = {
   version: 'payment-action-v1',
   actionId: 'topup_1',
   environment: 'development',
-  ownerId: 'user-a',
-  subjectId: 'account-a',
+  ownerId: testUserId('user-a'),
+  subjectId: testBillingSubjectId('account-a'),
   purpose: 'manual_topup',
   state: 'prepared',
   frozen: {
@@ -56,7 +58,7 @@ describe('billing payment client', () => {
       {
         apiBaseUrl: 'https://api.tau.new',
         environment: 'development',
-        ownerId: 'user-a',
+        ownerId: testUserId('user-a'),
       },
       'manual_topup',
     );
@@ -71,7 +73,7 @@ describe('billing payment client', () => {
       {
         apiBaseUrl: 'https://api.tau.new',
         environment: 'development',
-        ownerId: 'user-a',
+        ownerId: testUserId('user-a'),
       },
       {
         requestId: 'request_1',
@@ -100,14 +102,14 @@ describe('billing payment client', () => {
     vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify(fulfilled), { status: 200 }));
 
     await prepareTopup(
-      { apiBaseUrl: 'https://api.tau.new', environment: 'development', ownerId: 'user-a' },
+      { apiBaseUrl: 'https://api.tau.new', environment: 'development', ownerId: testUserId('user-a') },
       { requestId: 'request_1', amountMinor: '2500', method: 'saved_card', returnPath: '/' },
     );
 
     expect(recordBillingRevisionMinimum).toHaveBeenCalledWith({
       environment: 'development',
-      ownerId: 'user-a',
-      subjectId: 'account-a',
+      ownerId: testUserId('user-a'),
+      subjectId: testBillingSubjectId('account-a'),
       revision: '9',
     });
   });
@@ -123,7 +125,7 @@ describe('billing payment client', () => {
         {
           apiBaseUrl: 'https://api.tau.new',
           environment: 'development',
-          ownerId: 'user-a',
+          ownerId: testUserId('user-a'),
         },
         {
           requestId: 'request_1',
@@ -145,7 +147,7 @@ describe('billing payment client', () => {
       {
         apiBaseUrl: 'https://api.tau.new',
         environment: 'development',
-        ownerId: 'user-a',
+        ownerId: testUserId('user-a'),
       },
       {
         requestId: 'request_1',
@@ -170,7 +172,7 @@ describe('billing payment client', () => {
         {
           apiBaseUrl: 'https://api.tau.new',
           environment: 'development',
-          ownerId: 'user-a',
+          ownerId: testUserId('user-a'),
         },
         {
           requestId: 'request_1',
@@ -197,7 +199,7 @@ describe('billing payment client', () => {
       {
         apiBaseUrl: 'https://api.tau.new',
         environment: 'development',
-        ownerId: 'user-a',
+        ownerId: testUserId('user-a'),
         financialSession: { generation: 1, signal: new AbortController().signal, isCurrent: () => current },
       },
       { requestId: 'request_1', amountMinor: '2500', method: 'saved_card', returnPath: '/' },
@@ -209,7 +211,7 @@ describe('billing payment client', () => {
 
   it('rejects an action owned by another authenticated owner', async () => {
     vi.mocked(fetch).mockResolvedValue(
-      new Response(JSON.stringify([{ ...action, ownerId: 'user-b' }]), {
+      new Response(JSON.stringify([{ ...action, ownerId: testUserId('user-b') }]), {
         status: 200,
       }),
     );
@@ -218,7 +220,7 @@ describe('billing payment client', () => {
         {
           apiBaseUrl: 'https://api.tau.new',
           environment: 'development',
-          ownerId: 'user-a',
+          ownerId: testUserId('user-a'),
         },
         'manual_topup',
       ),
@@ -232,7 +234,7 @@ describe('billing payment client', () => {
         {
           apiBaseUrl: 'https://api.tau.new',
           environment: 'development',
-          ownerId: 'user-a',
+          ownerId: testUserId('user-a'),
         },
         {
           requestId: 'request_1',
@@ -241,12 +243,12 @@ describe('billing payment client', () => {
           returnPath: '/',
         },
       ),
-    ).resolves.toMatchObject({ ownerId: 'user-a', subjectId: 'account-a' });
+    ).resolves.toMatchObject({ ownerId: testUserId('user-a'), subjectId: testBillingSubjectId('account-a') });
   });
 
   it('enforces a financial subject once C03 established it', async () => {
     vi.mocked(fetch).mockResolvedValue(
-      new Response(JSON.stringify({ ...action, subjectId: 'account-b' }), {
+      new Response(JSON.stringify({ ...action, subjectId: testBillingSubjectId('account-b') }), {
         status: 200,
       }),
     );
@@ -255,8 +257,8 @@ describe('billing payment client', () => {
         {
           apiBaseUrl: 'https://api.tau.new',
           environment: 'development',
-          ownerId: 'user-a',
-          subjectId: 'account-a',
+          ownerId: testUserId('user-a'),
+          subjectId: testBillingSubjectId('account-a'),
         },
         {
           requestId: 'request_1',
@@ -279,7 +281,7 @@ describe('billing payment client', () => {
       {
         apiBaseUrl: 'https://api.tau.new',
         environment: 'development',
-        ownerId: 'user-a',
+        ownerId: testUserId('user-a'),
         financialSession: { generation: 1, signal: new AbortController().signal, isCurrent: () => isCurrent },
       },
       { requestId: 'request_1', amountMinor: '2500', method: 'saved_card', returnPath: '/' },

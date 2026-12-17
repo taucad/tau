@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutoReloadSettings } from '#components/billing/auto-reload-settings.js';
 import type { PaymentActionBinding } from '#lib/billing-payment-client.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { testBillingSubjectId } from '@taucad/billing/testing/billing-ids.fixture';
 
 const getReloadConsent = vi.hoisted(() => vi.fn());
 const prepareReloadConsent = vi.hoisted(() => vi.fn());
@@ -43,10 +45,14 @@ const financial = vi.hoisted(() => {
   return session;
 });
 vi.mock('#providers/financial-session-provider.js', () => ({ useFinancialSession: () => financial }));
-const binding = { apiBaseUrl: 'https://api.tau.new', environment: 'development', ownerId: 'user-a' } as const;
+const binding = {
+  apiBaseUrl: 'https://api.tau.new',
+  environment: 'development',
+  ownerId: testUserId('user-a'),
+} as const;
 const consentIn = (state: string, minimumCadenceSeconds = 3600) => ({
   consentId: 'consent-a',
-  subjectId: 'account-a',
+  subjectId: testBillingSubjectId('account-a'),
   state,
   setupAction: null,
   paymentMethod: null,
@@ -63,7 +69,7 @@ const consentIn = (state: string, minimumCadenceSeconds = 3600) => ({
 /** A card setup Checkout the customer opened, which billing has yet to confirm. */
 const setupInCheckout = {
   actionId: 'consent-a',
-  subjectId: 'account-a',
+  subjectId: testBillingSubjectId('account-a'),
   purpose: 'reload_setup',
   state: 'redirect_required',
   redirectUrl: 'https://checkout.stripe.com/c/pay/cs_test_setup',
@@ -142,7 +148,7 @@ describe('AutoReloadSettings', () => {
     expect(screen.queryByRole('button', { name: 'Turn off' }) !== null).toBe(state === 'paused_terms');
     await userEvent.click(screen.getByRole('button', { name: review }));
     expect(prepareReloadConsent).toHaveBeenCalledWith(
-      expect.objectContaining({ ownerId: 'user-a' }),
+      expect.objectContaining({ ownerId: testUserId('user-a') }),
       expect.objectContaining({ requestId: 'request-a' }),
     );
   });
@@ -242,7 +248,7 @@ describe('AutoReloadSettings', () => {
   it('should share the consent with useAutoReloadEnabled and refresh when billing is invalidated', async () => {
     const queryClient = new QueryClient();
     getReloadConsent.mockResolvedValue({ ...consentIn('pending_setup'), setupAction: setupInCheckout });
-    renderSettings(queryClient, { ...binding, subjectId: 'account-a' });
+    renderSettings(queryClient, { ...binding, subjectId: testBillingSubjectId('account-a') });
     expect(await screen.findByText('Finish setting up auto-reload')).toBeInTheDocument();
     expect(queryClient.getQueryData(sharedConsentKey)).toMatchObject({ state: 'pending_setup' });
 
@@ -317,13 +323,16 @@ describe('AutoReloadSettings', () => {
     const queryClient = new QueryClient();
     getReloadConsent.mockResolvedValue(consentIn('enabled'));
     revokeReloadConsent.mockResolvedValue(consentIn('revoked'));
-    renderSettings(queryClient, { ...binding, subjectId: 'account-a' });
+    renderSettings(queryClient, { ...binding, subjectId: testBillingSubjectId('account-a') });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Turn off' }));
 
     expect(await screen.findByText('Auto-reload is off')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Turn on' })).toBeEnabled();
-    expect(revokeReloadConsent).toHaveBeenCalledWith(expect.objectContaining({ subjectId: 'account-a' }), 'consent-a');
+    expect(revokeReloadConsent).toHaveBeenCalledWith(
+      expect.objectContaining({ subjectId: testBillingSubjectId('account-a') }),
+      'consent-a',
+    );
     expect(screen.queryByRole('button', { name: 'Turn off' })).toBeNull();
     expect(queryClient.getQueryData(sharedConsentKey)).toMatchObject({ state: 'revoked' });
   });
@@ -371,7 +380,7 @@ describe('AutoReloadSettings', () => {
     expect(prepareReloadConsent).not.toHaveBeenCalled();
     await userEvent.click(await screen.findByRole('button', { name: 'Set up' }));
     expect(prepareReloadConsent).toHaveBeenCalledWith(
-      expect.objectContaining({ ownerId: 'user-a' }),
+      expect.objectContaining({ ownerId: testUserId('user-a') }),
       expect.objectContaining({ requestId: 'request-a' }),
     );
   });

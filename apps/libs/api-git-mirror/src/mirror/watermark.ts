@@ -10,6 +10,8 @@ import {
 } from '@taucad/api-database/schema';
 import { parseStoredRepositoryId } from '@taucad/api-git-core/project-repository-id';
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
+import { readStoredOwnerId } from '@taucad/api-git-core/store/locator';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * The copy's work signal and watermark in Postgres (W13 B4), behind a port so the
@@ -35,7 +37,7 @@ export const copyPendingOnAdvance = (generation: number): SQL =>
 /** One repository the copier may copy. */
 export type CopyCandidate = {
   readonly projectId: ProjectRepositoryId;
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   readonly generation: number;
   readonly copiedGeneration: number;
   readonly copyPendingSince: Date | undefined;
@@ -64,9 +66,15 @@ export type CandidatePage = CandidateRows & {
   readonly after: string | undefined;
 };
 
+/**
+ * The owner of a `storage_tombstone` row as the row holds it. The account it names is gone, so the text is checked only
+ * where it names a key (`ownerMarkerKey` through `storableOwnerId`), one row at a time, as it always was.
+ */
+export type StoredTombstoneOwner = typeof storageTombstone.$inferSelect.ownerId;
+
 /** An owner whose account was deleted, as `storage_tombstone` records it. */
 export type TombstonedOwner = {
-  readonly ownerId: string;
+  readonly ownerId: StoredTombstoneOwner;
   readonly deletedAt: Date;
   readonly purgeAfter: Date;
   readonly erasure: boolean;
@@ -103,7 +111,7 @@ export type MirrorLedger = {
   /** One repository's row, or `undefined` when it has none (the project was deleted). */
   candidate(projectId: ProjectRepositoryId): Promise<CopyCandidate | undefined>;
   /** The owner's `storage_tombstone` row, if any: its locks are never extended again (W13 B6). */
-  tombstone(ownerId: string): Promise<TombstonedOwner | undefined>;
+  tombstone(ownerId: UserId): Promise<TombstonedOwner | undefined>;
   /**
    * Repositories the copy has caught up with that still have finalized, uncopied
    * LFS objects finalized at or before `finalizedBefore`, project order. A round
@@ -128,7 +136,7 @@ export type MirrorLedger = {
   /** Clears a pending time the store does not justify (the store is not ahead of the copy). */
   settle(projectId: ProjectRepositoryId, storeGeneration: number): Promise<void>;
   unmarkedTombstones(limit: number): Promise<TombstonedOwner[]>;
-  markTombstone(ownerId: string, at: Date): Promise<void>;
+  markTombstone(ownerId: StoredTombstoneOwner, at: Date): Promise<void>;
   /** Live repositories whose newest snapshot's earliest lock is before `floor`, project order, after `after`. */
   sweepCandidates(floor: Date, limit: number, after?: string): Promise<CandidatePage>;
   /** Moves `copy_locked_until` forward for the snapshot of `generation`, if that is still the newest. */
@@ -164,19 +172,25 @@ export type CandidateRow = {
 };
 
 /**
- * One row as a candidate, its project parsed on its own (silently: the caller reports a row set aside in its own
- * pass's words).
+ * One row as a candidate, its project and owner each parsed on its own. A project that does not parse is set aside
+ * silently: the caller reports the row in its own pass's words, naming that project. An owner that does not parse
+ * warns here (`readStoredOwnerId`), because the caller's report names only the project, and a single-project lookup
+ * (`tau-mirror copy`) would otherwise read as a missing row.
  *
  * @param row - The row as the database returned it.
- * @returns The candidate, or `undefined` for a row whose project is not a project repository id.
+ * @returns The candidate, or `undefined` for a row whose project is not a project repository id or whose owner is not
+ *   a user id.
  */
 export const toCandidate = (row: CandidateRow): CopyCandidate | undefined => {
   const projectId = parseStoredRepositoryId(row.projectId);
-  return projectId === undefined
+  /* The owner is `project.owner_id`, a reference to `user.id`, and every user id Better Auth or Tau ever minted is a
+     `UserId`, so this never sets a row aside in practice. */
+  const ownerId = projectId === undefined ? undefined : readStoredOwnerId(row.ownerId, `mirror ledger (${projectId})`);
+  return projectId === undefined || ownerId === undefined
     ? undefined
     : {
         projectId,
-        ownerId: row.ownerId,
+        ownerId,
         generation: row.generation,
         copiedGeneration: row.copiedGeneration,
         copyPendingSince: row.copyPendingSince ?? undefined,
@@ -309,7 +323,7 @@ export class PostgresMirrorLedger implements MirrorLedger {
     return toCandidateRows(rows);
   }
 
-  public async tombstone(ownerId: string): Promise<TombstonedOwner | undefined> {
+  public async tombstone(ownerId: UserId): Promise<TombstonedOwner | undefined> {
     const [row] = await this.database
       .select({
         ownerId: storageTombstone.ownerId,
@@ -411,7 +425,7 @@ export class PostgresMirrorLedger implements MirrorLedger {
     return rows;
   }
 
-  public async markTombstone(ownerId: string, at: Date): Promise<void> {
+  public async markTombstone(ownerId: StoredTombstoneOwner, at: Date): Promise<void> {
     await this.database
       .update(storageTombstone)
       .set({ copyMarkedAt: at })

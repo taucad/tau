@@ -43,6 +43,7 @@ import { PostgresMirrorLedger, copyPendingOnAdvance } from '#mirror/watermark.js
 import { listCopySnapshots, restoreFromCopy } from '#maintenance/restore-copy.js';
 import type { CopyRestoreArguments } from '#maintenance/restore-copy.js';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * DR1, restore v2, against the B2 stand-in: the copier writes a repository into
@@ -81,7 +82,7 @@ describe('restore v2 from the second copy (DR1)', () => {
   /** A fresh owner, project and `project_git` row. */
   const newRepository = async (): Promise<RepositoryLocator> => {
     sequence += 1;
-    const ownerId = `user_dr1_${run}_${String(sequence)}`;
+    const ownerId = testUserId(`user_dr1_${run}_${String(sequence)}`);
     const projectId = testRepositoryId(`proj_dr1_${run}_${String(sequence)}`);
     owners.push(ownerId);
     await database()

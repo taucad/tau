@@ -32,6 +32,7 @@ import {
   OnBeforeMaterialUpdate,
   cameraProjectionMatrix,
   cameraViewMatrix,
+  float,
   mix,
   normalViewGeometry,
   positionViewDirection,
@@ -49,9 +50,12 @@ import {
 import { decodeFieldTexels, fieldLimits } from '@taucad/field-core';
 import type { FieldProgram, FieldTexture, FieldUniformType, FieldUniformValue } from '@taucad/field-core';
 import { createFieldTraceSource } from '#graphics/three/materials/field-trace.js';
-import { createFieldFrame } from '#graphics/three/materials/field-frame.js';
+import { createFieldFrame, fieldConePrepass } from '#graphics/three/materials/field-frame.js';
 import type { FieldTraceFrame } from '#graphics/three/materials/field-frame.js';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
+import { setFieldGroundCaster } from '#graphics/three/ground/ground-caster.js';
+import type { FieldGroundCaster } from '#graphics/three/ground/ground-caster.js';
+import { createFieldGroundTrace } from '#graphics/three/materials/field-ground-trace.js';
 import { getModelPickId } from '#graphics/three/materials/model-pick.material.js';
 import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
 
@@ -69,6 +73,13 @@ export type FieldPresenterOptions = Readonly<{
    * mesh caps' tint, hatch and outline. The pick variant keeps the cap either way.
    */
   sceneCap?: boolean;
+  /**
+   * Whether traces of a field that bounds its distance (`distance.quality: 'bound'`) start their rays where the cone
+   * prepass proved them empty (field render performance blueprint, section 3); `fieldConePrepass` by default. It moves
+   * only where rays start, never what they find (P-2): the off switch for a device tier where it does not pay. A field
+   * with no distance bound never runs it.
+   */
+  conePrepass?: boolean;
 }>;
 
 /**
@@ -114,6 +125,18 @@ export type FieldPresenter = Readonly<{
    * revision, dirty rectangle), none for a frame whose key is unchanged. Diagnostics and tests.
    */
   countTraces: () => number;
+  /**
+   * Cone prepass passes drawn since the presenter was created: one per prepass level per trace pass of a field that
+   * bounds its distance, none otherwise. Diagnostics and tests.
+   */
+  countConePasses: () => number;
+  /**
+   * How the field casts the ground shadow (registered on {@link FieldPresenter.mesh} for the ground shadow to find):
+   * its solid traced top down and bottom up over its footprint, once per change of its shape, never per frame.
+   */
+  ground: FieldGroundCaster;
+  /** Ground trace passes drawn since the presenter was created. Diagnostics and tests. */
+  countGroundTraces: () => number;
   /** The compile identity this presenter was built for. */
   moduleHash: string;
   /** Write slot values by slot name (already scaled). Creates no shader, pipeline or material. */
@@ -409,6 +432,8 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     glueNode,
   ]);
   const probe = wgslFn(source.probe, [glueNode]);
+  const cone = wgslFn(source.cone, [glueNode]);
+  const isConeAllowed = options.conePrepass ?? fieldConePrepass;
 
   // Module space (mm, +z up) to the scene's world. The host replaces it from the box's parent every frame.
   const moduleToWorldMatrix = new Matrix4().makeScale(0.001, 0.001, 0.001);
@@ -501,12 +526,29 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     boundsMax,
     revision: () => revision,
   });
+  // The cone prepass: per tile, where no ray of the tile meets the surface, from the same slots, clock and textures.
+  frame.setConeOutput(
+    (tile) =>
+      cone({
+        ro: tile.ray.ro,
+        rd: tile.ray.rd,
+        spread: tile.spread,
+        tFrom: tile.from,
+        boundsMin,
+        boundsMax,
+        march,
+        ...(program.time ? { clock: time } : {}),
+        ...slotArguments,
+        ...textureArguments,
+      }) as unknown as Node<'float'>,
+  );
   const traceRay = frame.fragmentRay();
   const traced = (
     trace({
       ro: traceRay.ro,
       rd: traceRay.rd,
       tFar: traceRay.far,
+      tStart: frame.traceStart,
       boundsMin,
       boundsMax,
       march,
@@ -665,6 +707,12 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   const changed = (): void => {
     revision += 1;
   };
+  /** Counts the writes among those that change the solid itself, which is all a ground caster reads. */
+  let shapeRevision = 0;
+  const reshaped = (): void => {
+    changed();
+    shapeRevision += 1;
+  };
   setModelOwnMaterials(mesh, {
     pick: (): Material => pickMaterial,
     basic: overlayVariant,
@@ -683,7 +731,7 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
   };
 
   const writeValues = (values: Readonly<Record<string, FieldUniformValue>>): void => {
-    changed();
+    reshaped();
     for (const [name, value] of Object.entries(values)) {
       const slot = slots[name];
       if (!slot) {
@@ -705,9 +753,11 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     }
     writeValues(next.uniforms.values);
     writeBounds(next.bounds);
-    changed();
+    reshaped();
     march.value.y = next.distance.stepScale;
     flags.value.x = next.distance.quality === 'unknown' ? 1 : 0;
+    // The cone's proof needs a distance bound: a field without one starts every ray at 0.
+    frame.setConeEnabled(isConeAllowed && next.distance.quality === 'bound');
     programTime = next.time;
     if (!clockHeld) {
       time.value = next.time?.default ?? 0;
@@ -726,6 +776,43 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     }
   };
   adopt(program);
+
+  // The ground trace: the same march, step cap and bounds clip as the picture, down and up vertical lines over the
+  // footprint, with no section (a mesh casts its whole shape through a cut too) and the full step cap whatever the
+  // frame governor allows. Its pipeline is built on the first ground trace and never again.
+  const groundSteps = new UniformNode(stepCap, 'uint');
+  const noSection = uniform(new Vector2());
+  const noHalfSpace = uniform(new Vector4());
+  const groundTrace = createFieldGroundTrace(
+    { moduleToWorld: () => moduleToWorld.value, boundsMin, boundsMax },
+    (ray) =>
+      trace({
+        ro: ray.ro,
+        rd: ray.rd,
+        tFar: ray.far,
+        tStart: float(0),
+        boundsMin,
+        boundsMax,
+        march,
+        flags,
+        maxSteps: groundSteps,
+        cone: ray.cone,
+        toWorld: moduleToWorld,
+        section: noSection,
+        ...Object.fromEntries(Object.keys(sectionArguments).map((name) => [name, noHalfSpace])),
+        ...(program.time ? { clock: time } : {}),
+        ...slotArguments,
+        ...textureArguments,
+      }) as unknown as Node<'vec4'>,
+  );
+  const ground: FieldGroundCaster = {
+    revision: () => shapeRevision,
+    trace: async (renderer, basis) =>
+      (renderer as Partial<{ backend: { isWebGPUBackend?: boolean } }> | undefined)?.backend?.isWebGPUBackend === true
+        ? groundTrace.trace(renderer as Parameters<typeof groundTrace.trace>[0], basis)
+        : undefined,
+  };
+  setFieldGroundCaster(mesh, ground);
 
   return {
     mesh,
@@ -747,7 +834,7 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
       const next = seconds ?? programTime?.default ?? 0;
       if (next !== time.value) {
         time.value = next;
-        changed();
+        reshaped();
       }
     },
     writeSection({ settings, first, second }) {
@@ -771,12 +858,17 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
       }
       moduleToWorld.value.copy(matrix);
       worldToModule.value.copy(matrix).invert();
-      changed();
+      reshaped();
     },
     countTraces: frame.traces,
+    countConePasses: frame.conePasses,
+    ground,
+    countGroundTraces: groundTrace.traces,
     dispose() {
       setModelOwnMaterials(mesh, undefined);
+      setFieldGroundCaster(mesh, undefined);
       frame.dispose();
+      groundTrace.dispose();
       mesh.geometry.dispose();
       material.dispose();
       pickMaterial.dispose();

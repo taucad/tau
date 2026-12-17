@@ -7,6 +7,7 @@ import type { hydrateLease as HydrateLease } from '#store/lease.js';
 import { repositoryLocator } from '#store/locator.js';
 import type { RepositoryStore } from '#store/port.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * Every request to the Hosted Remote hydrates a lease, and a push is two
@@ -44,7 +45,7 @@ describe('hydrateLease', () => {
   it('writes its configuration without a process per key', async () => {
     const lease = await hydrateLease({
       store,
-      locator: repositoryLocator({ ownerId: 'owner-e10', projectId: testRepositoryId('proj-e10') }),
+      locator: repositoryLocator({ ownerId: testUserId('owner-e10'), projectId: testRepositoryId('proj-e10') }),
       parentDirectory: scratch,
       config: { 'transfer.unpackLimit': '100', 'gc.autoPackLimit': '2' },
     });

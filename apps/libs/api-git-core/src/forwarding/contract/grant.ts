@@ -7,6 +7,7 @@ import { acceptedVersions, openToken, signToken } from '#forwarding/contract/sig
 import type { EnvelopeRejection } from '#forwarding/contract/signed-token.js';
 import { projectRepositoryIdSchema } from '#project-repository-id.js';
 import type { ProjectRepositoryId } from '#project-repository-id.js';
+import { userIdSchema } from '@taucad/types/user-id';
 
 /**
  * The storage grant: what tau-api tells tau-storage about one forwarded
@@ -77,7 +78,8 @@ const bytes = z.number().int().nonnegative();
 const factsSchema = z.object({
   method: z.literal('POST'),
   path: z.string().min(1).max(512),
-  owner: identifier,
+  /** The account whose storage the request touches: a user id, as every key under its tenant prefix names it. */
+  owner: userIdSchema,
   /** The project's repository: what every key the request touches names it by (`project-repository-id.ts`). */
   project: projectRepositoryIdSchema,
   /** The project's storage account when it is not Tau's default (D26). */

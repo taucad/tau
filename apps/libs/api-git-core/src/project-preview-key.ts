@@ -5,6 +5,7 @@
  */
 
 import type { ProjectRepositoryId } from '#project-repository-id.js';
+import type { UserId } from '@taucad/types/user-id';
 
 /** A catalog image is bounded separately from optional generated exports. */
 export const projectPreviewMaximumBytes = 256 * 1024;
@@ -14,7 +15,7 @@ export const projectPreviewMaximumBytes = 256 * 1024;
  * @returns The preview's key in the private `tenants` namespace.
  */
 export const projectPreviewKey = (input: {
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   readonly projectId: ProjectRepositoryId;
 }): string => `${input.ownerId}/repos/${input.projectId}/catalog-preview.webp`;
 

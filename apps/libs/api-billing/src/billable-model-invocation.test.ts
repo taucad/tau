@@ -22,6 +22,7 @@ import type { DatabaseService } from '@taucad/api-database';
 import type { QualifiedAdmissionInput, TerminalEvidence, TerminalReceipt } from '#credit-ledger.types.js';
 import type { MetricsService } from '@taucad/api-observability/metrics';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const apiServerLibraries = [
   'api-core',
@@ -87,7 +88,7 @@ const genAiMetrics = () => ({
 
 const intent = (signal = new AbortController().signal): BillableInvocationIntent => ({
   environment: 'development',
-  authUserId: 'user',
+  authUserId: testUserId('user'),
   surface: 'gateway',
   attempt: { version: 1, key: 'attempt_0000000001' },
   providerWire: 'openai-responses',
@@ -1376,7 +1377,7 @@ describe('BillableModelInvocationService', () => {
       });
       expect(ledger.recordFundedWorkDenial).toHaveBeenCalledExactlyOnceWith({
         environment: 'development',
-        authUserId: 'user',
+        authUserId: testUserId('user'),
         attemptKey: 'attempt_0000000001',
         requestDigest: expect.stringMatching(/^hmac-sha256:[a-f0-9]{64}$/u) as unknown,
       });

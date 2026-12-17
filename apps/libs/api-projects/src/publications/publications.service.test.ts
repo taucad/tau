@@ -23,7 +23,7 @@ import type { RepositoryStore } from '@taucad/api-git-core/store/port';
 import { hydrateLease } from '@taucad/api-git-core/store/lease';
 import { decodeManifest, encodeManifest } from '@taucad/api-git-core/store/manifest';
 import type { RepositoryLease } from '@taucad/api-git-core/store/lease';
-import { repositoryLocator } from '@taucad/api-git-core/store/locator';
+import { repositoryLocator, storableOwnerId } from '@taucad/api-git-core/store/locator';
 import {
   isPublishableTreePath,
   materializePublishedTags,
@@ -50,6 +50,7 @@ import {
 import { shareIdPipe } from '#id-pipes.js';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 const publicationIdOf = (seed: string) => publicationIdSchema.parse(examplePrefixedId(idPrefix.publication, seed));
@@ -134,7 +135,7 @@ function seededRevision(repositoryPath: string, tag = 'v1'): string {
  */
 function createStoreStub(repositoryPath: string): PublicationsServiceDeps[8] {
   const store = createMemoryRepositoryStore();
-  const only = { ownerId: 'seeded', projectId: testRepositoryId('seeded') };
+  const only = { ownerId: testUserId('seeded'), projectId: testRepositoryId('seeded') };
   let seeding: Promise<void> | undefined;
   const ready = async (): Promise<void> => {
     seeding ??= (async () => {
@@ -189,7 +190,10 @@ function leaseDependencies(repositoryPath: string): readonly [PublicationsServic
     ): Promise<T> => {
       const lease = await hydrateLease({
         store,
-        locator: repositoryLocator({ ownerId: access.ownerId, projectId: testRepositoryId(access.projectId) }),
+        locator: repositoryLocator({
+          ownerId: storableOwnerId(access.ownerId),
+          projectId: testRepositoryId(access.projectId),
+        }),
       });
       try {
         return await work(lease);
@@ -645,6 +649,7 @@ function lfsResolver(storage: PublicationsServiceDeps[1]): MaterializerDependenc
   return async (object) => {
     const held = await resolveLfsObjectLocation(storage, {
       ...object,
+      ownerId: storableOwnerId(object.ownerId),
       projectId: repositoryIdOfProject(object.projectId),
     });
     return held?.location;
@@ -803,7 +808,7 @@ describe('publication tree rules', () => {
        where the shared resolver looks first. */
     const held = {
       namespace: 'tenants',
-      key: tenantLfsObjectKey('user_1', repositoryIdOfProject(projectIdOf('1')), oid),
+      key: tenantLfsObjectKey(testUserId('user_1'), repositoryIdOfProject(projectIdOf('1')), oid),
       tier: 'private',
     };
     vi.mocked(storage.headBlob).mockImplementation(async (args) =>
@@ -830,7 +835,7 @@ describe('publication tree rules', () => {
     expect(files.get('part.step')).toStrictEqual(stepBytes);
     expect(vi.mocked(storage.getBlob).mock.calls[0]?.[0]).toMatchObject({
       namespace: 'tenants',
-      key: tenantLfsObjectKey('user_1', repositoryIdOfProject(projectIdOf('1')), oid),
+      key: tenantLfsObjectKey(testUserId('user_1'), repositoryIdOfProject(projectIdOf('1')), oid),
       tier: 'private',
     });
   });
@@ -872,7 +877,7 @@ describe('PublicationsService.publishFromRevision', () => {
       ...leaseDependencies(repositoryPath),
     );
 
-    await service.publishFromRevision({ ownerId: 'user_1', request: publishRequest(repositoryPath) });
+    await service.publishFromRevision({ ownerId: testUserId('user_1'), request: publishRequest(repositoryPath) });
 
     expect(capturedManifest).toBeDefined();
     const filesField = capturedManifest?.['files'] as Record<string, string> | undefined;
@@ -887,7 +892,7 @@ describe('PublicationsService.publishFromRevision', () => {
     const service = createLinkService(database, { repositoryPath, email });
 
     const { visibility: _visibility, ...withoutVisibility } = publishRequest(repositoryPath);
-    const result = await service.publishFromRevision({ ownerId: 'user_1', request: withoutVisibility });
+    const result = await service.publishFromRevision({ ownerId: testUserId('user_1'), request: withoutVisibility });
 
     const [link] = database.rows(schema.projectShare);
     expect(link).toMatchObject({
@@ -939,7 +944,7 @@ describe('PublicationsService.publishFromRevision', () => {
     const service = createLinkService(database, { repositoryPath, email });
 
     const { visibility: _visibility, ...withoutVisibility } = publishRequest(repositoryPath);
-    const result = await service.publishFromRevision({ ownerId: 'user_1', request: withoutVisibility });
+    const result = await service.publishFromRevision({ ownerId: testUserId('user_1'), request: withoutVisibility });
 
     expect(result.share).toEqual({
       id: shareIdOf('keep'),
@@ -972,7 +977,7 @@ describe('PublicationsService.publishFromRevision', () => {
     const service = createLinkService(database, { repositoryPath });
 
     const result = await service.publishFromRevision({
-      ownerId: 'user_1',
+      ownerId: testUserId('user_1'),
       request: publishRequest(repositoryPath, { visibility: 'public' }),
     });
 
@@ -1005,7 +1010,7 @@ describe('PublicationsService.publishFromRevision', () => {
 
     await expect(
       service.publishFromRevision({
-        ownerId: 'user_1',
+        ownerId: testUserId('user_1'),
         request: publishRequest(repositoryPath, { visibility: 'public' }),
       }),
     ).rejects.toSatisfy((error: unknown) => isBadRequestWithCode(error, publicationApiCode.PAYLOAD_TOO_LARGE));
@@ -1937,7 +1942,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
   it('R6: records the revision the server resolved, not the one the client claimed', async () => {
     const { txInserts, service, repositoryPath } = createPublishHarness();
 
-    await service.publishFromRevision({ ownerId: 'user_1', request: publishRequest(repositoryPath) });
+    await service.publishFromRevision({ ownerId: testUserId('user_1'), request: publishRequest(repositoryPath) });
 
     const publicationInsert = txInserts.find((insert) => 'tag' in insert.payload);
     expect(publicationInsert?.payload['revisionId']).toBe(seededRevision(repositoryPath));
@@ -1948,7 +1953,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
 
     await expect(
       service.publishFromRevision({
-        ownerId: 'user_1',
+        ownerId: testUserId('user_1'),
         request: publishRequest(repositoryPath, { revisionId: 'c'.repeat(40) }),
       }),
     ).rejects.toMatchObject({ response: { code: publicationApiCode.REVISION_MOVED } });
@@ -1988,7 +1993,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     );
 
     await expect(
-      service.publishFromRevision({ ownerId: 'user_1', request: publishRequest(repositoryPath) }),
+      service.publishFromRevision({ ownerId: testUserId('user_1'), request: publishRequest(repositoryPath) }),
     ).rejects.toMatchObject({ response: { code: publicationApiCode.REVISION_MOVED } });
   });
 
@@ -1996,7 +2001,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     const { storage, service, repositoryPath } = createPublishHarness();
 
     await service.publishFromRevision({
-      ownerId: 'user_1',
+      ownerId: testUserId('user_1'),
       request: publishRequest(repositoryPath, { visibility: 'private' }),
     });
 
@@ -2013,7 +2018,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     const { storage, service, repositoryPath } = createPublishHarness();
 
     await service.publishFromRevision({
-      ownerId: 'user_1',
+      ownerId: testUserId('user_1'),
       request: publishRequest(repositoryPath, { visibility: 'public' }),
     });
 
@@ -2039,7 +2044,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     files.set('thumbnail.webp', thumbnail);
     const { storage, service, repositoryPath } = createPublishHarness({ files });
 
-    await service.publishFromRevision({ ownerId: 'user_1', request: publishRequest(repositoryPath) });
+    await service.publishFromRevision({ ownerId: testUserId('user_1'), request: publishRequest(repositoryPath) });
 
     const blobCalls = vi
       .mocked(storage.putBlob)
@@ -2076,7 +2081,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
       ]),
     });
 
-    await service.publishFromRevision({ ownerId: 'user_1', request: publishRequest(repositoryPath) });
+    await service.publishFromRevision({ ownerId: testUserId('user_1'), request: publishRequest(repositoryPath) });
 
     const blobWrites = vi
       .mocked(storage.putBlob)
@@ -2103,7 +2108,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     });
 
     await service.publishFromRevision({
-      ownerId: 'user_1',
+      ownerId: testUserId('user_1'),
       request: publishRequest(repositoryPath, { visibility: 'public' }),
     });
 
@@ -2129,7 +2134,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
 
     await expect(
       service.publishFromRevision({
-        ownerId: 'user_1',
+        ownerId: testUserId('user_1'),
         request: publishRequest(repositoryPath, { visibility: 'public' }),
       }),
     ).rejects.toThrow('transaction failed');
@@ -2164,7 +2169,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
       ...leaseDependencies(repositoryPath),
     );
     await service.publishFromRevision({
-      ownerId: 'user_1',
+      ownerId: testUserId('user_1'),
       request: publishRequest(repositoryPath, { visibility: 'public' }),
     });
     expect(txInserts.filter((entry) => entry.table === schema.blobRef)).toEqual([]);
@@ -2196,7 +2201,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     );
 
     const result = await service.publishFromRevision({
-      ownerId: 'user_1',
+      ownerId: testUserId('user_1'),
       request: publishRequest(repositoryPath, { visibility: 'public' }),
     });
 
@@ -2799,7 +2804,7 @@ describe('PublicationsService invite-only entitlement gate on publish (T4/T16)',
     const { service, repositoryPath } = createGateService({ entitled: false });
 
     const publishAttempt = service.publishFromRevision({
-      ownerId: 'user_free',
+      ownerId: testUserId('user_free'),
       request: withoutVisibility(repositoryPath),
     });
 
@@ -2812,7 +2817,7 @@ describe('PublicationsService invite-only entitlement gate on publish (T4/T16)',
 
     await expect(
       service.publishFromRevision({
-        ownerId: 'user_free',
+        ownerId: testUserId('user_free'),
         request: publishRequest(repositoryPath, { visibility: 'public' }),
       }),
     ).resolves.toMatchObject({ share: { visibility: 'public' } });
@@ -2822,7 +2827,7 @@ describe('PublicationsService invite-only entitlement gate on publish (T4/T16)',
     const { service, repositoryPath } = createGateService({ entitled: false, link: { visibility: 'private' } });
 
     await expect(
-      service.publishFromRevision({ ownerId: 'user_free', request: withoutVisibility(repositoryPath) }),
+      service.publishFromRevision({ ownerId: testUserId('user_free'), request: withoutVisibility(repositoryPath) }),
     ).resolves.toMatchObject({ share: { visibility: 'private' } });
   });
 
@@ -2831,7 +2836,7 @@ describe('PublicationsService invite-only entitlement gate on publish (T4/T16)',
 
     await expect(
       service.publishFromRevision({
-        ownerId: 'user_free',
+        ownerId: testUserId('user_free'),
         request: { ...withoutVisibility(repositoryPath), defaultVisibility: 'public' },
       }),
     ).resolves.toMatchObject({ share: { visibility: 'public' } });
@@ -2842,7 +2847,7 @@ describe('PublicationsService invite-only entitlement gate on publish (T4/T16)',
 
     await expect(
       service.publishFromRevision({
-        ownerId: 'user_free',
+        ownerId: testUserId('user_free'),
         request: { ...withoutVisibility(repositoryPath), defaultVisibility: 'public' },
       }),
     ).resolves.toMatchObject({ share: { visibility: 'private' } });
@@ -2852,7 +2857,7 @@ describe('PublicationsService invite-only entitlement gate on publish (T4/T16)',
     const { service, repositoryPath, database } = createGateService({ entitled: true, link: { visibility: 'public' } });
     Object.assign(database.rows(schema.project)[0] ?? {}, { description: 'An old description' });
 
-    await service.publishFromRevision({ ownerId: 'user_free', request: withoutVisibility(repositoryPath) });
+    await service.publishFromRevision({ ownerId: testUserId('user_free'), request: withoutVisibility(repositoryPath) });
 
     expect(database.rows(schema.project)[0]?.['description']).toBeNull();
     expect(database.rows(schema.publication).at(-1)?.['description']).toBeNull();
@@ -2863,7 +2868,7 @@ describe('PublicationsService invite-only entitlement gate on publish (T4/T16)',
 
     await expect(
       service.publishFromRevision({
-        ownerId: 'user_free',
+        ownerId: testUserId('user_free'),
         request: publishRequest(repositoryPath, { visibility: 'private' }),
       }),
     ).rejects.toMatchObject({ response: { code: publicationApiCode.ENTITLEMENT_REQUIRED } });

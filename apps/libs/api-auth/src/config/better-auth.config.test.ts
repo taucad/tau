@@ -13,6 +13,7 @@ import type { DatabaseService } from '@taucad/api-database';
 import type { EmailService } from '@taucad/api-email';
 import type { AccountDeletionHook, AuthRateLimitStore } from '#auth-extensions.js';
 import { tokenLifetimeSeconds } from '@taucad/api-email';
+import { ZodError } from 'zod';
 
 /** Every row `beforeDelete` wrote, and when, so ordering against the closure is observable. */
 type RecordedWrite = {
@@ -185,6 +186,31 @@ describe('getBetterAuthConfig abuse gates', () => {
     expect(closure.prepareForAuthDeletion).toHaveBeenCalledWith({ authUserId: user.id, request });
     closure.prepareForAuthDeletion.mockRejectedValueOnce(new Error('closure not durable'));
     await expect(beforeDelete(user, request)).rejects.toThrow('closure not durable');
+  });
+
+  it('should refuse the deletion of an account id no mint made before closing or writing anything', async () => {
+    const { config, closure, cloudHosts, writes } = createConfig();
+    const beforeDelete = config.user?.deleteUser?.beforeDelete;
+    if (!beforeDelete) {
+      throw new Error('Deletion hook is missing');
+    }
+
+    await expect(
+      beforeDelete(
+        {
+          id: 'not a user id',
+          email: 'unparsed@example.test',
+          name: 'Unparsed',
+          emailVerified: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        new Request('http://localhost:4000/v1/auth/delete-user'),
+      ),
+    ).rejects.toThrow(ZodError);
+    expect(closure.prepareForAuthDeletion).not.toHaveBeenCalled();
+    expect(cloudHosts.retireCloudHosts).not.toHaveBeenCalled();
+    expect(writes).toStrictEqual([]);
   });
 
   it('should write no tombstone when the financial closure refuses the deletion', async () => {
@@ -998,6 +1024,24 @@ describe('getBetterAuthConfig sign-up readiness', () => {
 
     await onPasswordReset(
       { user: { id: 'user_1', email: 'reset@example.test' } } as unknown as Parameters<typeof onPasswordReset>[0],
+      undefined,
+    );
+
+    expect(desktopRevocations.map(({ kind }) => kind)).toEqual(['update', 'delete']);
+  });
+
+  it('signs every Tau Desktop out on a reset even for an account id no mint made', async () => {
+    const { config, desktopRevocations } = createConfig();
+    const onPasswordReset = config.emailAndPassword?.onPasswordReset;
+    if (!onPasswordReset) {
+      throw new Error('onPasswordReset is not configured');
+    }
+
+    // The password has already changed: no parse may stand between it and the revocation.
+    await onPasswordReset(
+      { user: { id: 'not a user id', email: 'reset@example.test' } } as unknown as Parameters<
+        typeof onPasswordReset
+      >[0],
       undefined,
     );
 

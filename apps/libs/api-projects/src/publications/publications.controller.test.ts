@@ -28,6 +28,7 @@ import {
   projectShareIdSchema,
   publicationIdSchema,
 } from '@taucad/project-core/publication-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 const publicationIdOf = (seed: string) => publicationIdSchema.parse(examplePrefixedId(idPrefix.publication, seed));
@@ -121,7 +122,7 @@ describe('PublicationsController', () => {
       version: { tag: 'v1' },
     });
 
-    const payload = await controller.publish('owner-1', validatePublishRequest(request));
+    const payload = await controller.publish(testUserId('owner-1'), validatePublishRequest(request));
 
     expect(service.publishFromRevision).toHaveBeenCalledWith({ ownerId: 'owner-1', request });
     expect(payload.id).toBe(publicationIdOf('test'));
@@ -203,7 +204,7 @@ describe('PublicationsController', () => {
       files: { [entryPath]: 'https://cdn.example/blobs/abc' },
     });
 
-    const response = await sharesController.getShare(shareIdOf('x'), 'owner-1');
+    const response = await sharesController.getShare(shareIdOf('x'), testUserId('owner-1'));
 
     expect(service.getShareForViewer).toHaveBeenCalledWith({
       shareId: shareIdOf('x'),
@@ -284,7 +285,7 @@ describe('PublicationsController', () => {
       email: { status: 'skipped', reason: 'daily_cap' },
     });
 
-    const response = await projectShareController.inviteAccess(projectIdOf('x'), 'owner-1', {
+    const response = await projectShareController.inviteAccess(projectIdOf('x'), testUserId('owner-1'), {
       email: 'friend@example.com',
       notifyRecipient: true,
     });
@@ -307,7 +308,11 @@ describe('PublicationsController', () => {
       revokedAt: new Date().toISOString(),
     });
 
-    const response = await projectShareController.revokeAccess(projectIdOf('x'), shareAccessIdOf('1'), 'owner-1');
+    const response = await projectShareController.revokeAccess(
+      projectIdOf('x'),
+      shareAccessIdOf('1'),
+      testUserId('owner-1'),
+    );
 
     expect(service.revokeProjectShareAccess).toHaveBeenCalledWith({
       projectId: projectIdOf('x'),
@@ -330,7 +335,7 @@ describe('PublicationsController', () => {
     };
     vi.mocked(service.updateProjectShare).mockResolvedValue(share);
 
-    const response = await projectShareController.updateProjectShare(projectIdOf('x'), 'owner-1', {
+    const response = await projectShareController.updateProjectShare(projectIdOf('x'), testUserId('owner-1'), {
       visibility: 'public',
     });
 
@@ -345,7 +350,7 @@ describe('PublicationsController', () => {
   it('should delegate stop sharing to PublicationsService', async () => {
     vi.mocked(service.stopProjectShare).mockResolvedValue(undefined);
 
-    await projectShareController.stopProjectShare(projectIdOf('x'), 'owner-1');
+    await projectShareController.stopProjectShare(projectIdOf('x'), testUserId('owner-1'));
 
     expect(service.stopProjectShare).toHaveBeenCalledWith({ projectId: projectIdOf('x'), ownerId: 'owner-1' });
   });
@@ -356,7 +361,7 @@ describe('PublicationsController', () => {
       share: null,
     });
 
-    const response = await projectShareController.getProjectShare(projectIdOf('x'), 'owner-1');
+    const response = await projectShareController.getProjectShare(projectIdOf('x'), testUserId('owner-1'));
 
     expect(service.getProjectShareEnvelope).toHaveBeenCalledWith({ projectId: projectIdOf('x'), ownerId: 'owner-1' });
     expect(response.project.id).toBe(projectIdOf('x'));
@@ -379,7 +384,13 @@ describe('PublicationsController', () => {
       });
       const reply = mockDeep<FastifyReply>();
 
-      const result = await controller.getPublicationFile(publicationIdOf('x'), 'main.ts', 'viewer-1', undefined, reply);
+      const result = await controller.getPublicationFile(
+        publicationIdOf('x'),
+        'main.ts',
+        testUserId('viewer-1'),
+        undefined,
+        reply,
+      );
 
       expect(service.resolvePublicationFile).toHaveBeenCalledWith({
         publicationId: publicationIdOf('x'),
@@ -407,7 +418,7 @@ describe('PublicationsController', () => {
       const result = await controller.getPublicationFile(
         publicationIdOf('x'),
         'main.ts',
-        'viewer-1',
+        testUserId('viewer-1'),
         `"${sha}"`,
         reply,
       );
@@ -425,7 +436,7 @@ describe('PublicationsController', () => {
       const reply = mockDeep<FastifyReply>();
 
       await expect(
-        controller.getPublicationFile(publicationIdOf('x'), 'main.ts', 'revoked-1', `"${sha}"`, reply),
+        controller.getPublicationFile(publicationIdOf('x'), 'main.ts', testUserId('revoked-1'), `"${sha}"`, reply),
       ).rejects.toThrow('Publication is private');
       expect(service.openPublicationFile).not.toHaveBeenCalled();
       expect(fileRequestMetricAdd).toHaveBeenCalledWith(1, { outcome: 'denied' });
@@ -438,7 +449,7 @@ describe('PublicationsController', () => {
       const reply = mockDeep<FastifyReply>();
 
       await expect(
-        controller.getPublicationFile(publicationIdOf('x'), 'nope.ts', 'viewer-1', undefined, reply),
+        controller.getPublicationFile(publicationIdOf('x'), 'nope.ts', testUserId('viewer-1'), undefined, reply),
       ).rejects.toThrow('File not found in publication');
       expect(fileRequestMetricAdd).toHaveBeenCalledWith(1, { outcome: 'not_found' });
     });

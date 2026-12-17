@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import type { JSX, RefCallback } from 'react';
 import type { MetaFunction } from 'react-router';
 import { Button } from '@taucad/ui/components/button';
-import { runFieldBench } from '@taucad/viewer/graphics/three/field-bench';
+import { isFieldBenchVariant, runFieldBench } from '@taucad/viewer/graphics/three/field-bench';
 import { createFieldBenchFields } from '@taucad/viewer/graphics/three/field-bench-fixtures';
 import type { FieldBenchOptions, FieldBenchReport } from '@taucad/viewer/graphics/three/field-bench';
 import { PageContent } from '#components/layout/page-content.js';
@@ -14,7 +14,7 @@ import { PageHeader } from '#components/layout/page-header.js';
  * (`lib/debug-routes-gate.ts`): the dev server, or a build with `TAU_DEBUG_ROUTES=1`.
  *
  * Query parameters: `fields` (comma-separated: bracket, lampshade, textured-clock), `scenarios` (orbit, scrub-global,
- * scrub-local, playback, hover, soak), `quick=1` (20-frame drags, 20 toggles, 2 s playback, 10 s soak) and `auto=1`
+ * scrub-local, playback, hover, soak), `variants` (presenter, cone: the plain march and the cone prepass), `quick=1` (20-frame drags, 20 toggles, 2 s playback, 10 s soak) and `auto=1`
  * (start on load, for a scripted browser).
  */
 
@@ -53,11 +53,21 @@ export const readFieldBenchMatrix = (
     texturedClock: readFixture('textured-clock'),
   }).filter((field) => names === undefined || names.includes(field.name));
   const scenarios = search.get('scenarios')?.split(',') as FieldBenchOptions['scenarios'];
+  const variants = search.get('variants')?.split(',');
+  const unknown = variants?.filter((name) => !isFieldBenchVariant(name));
+  if (unknown !== undefined && unknown.length > 0) {
+    throw new Error(`Unknown field bench variants: ${unknown.map((name) => JSON.stringify(name)).join(', ')}.`);
+  }
   const quick =
     search.get('quick') === '1'
       ? { dragFrames: 20, hoverToggles: 20, playbackMilliseconds: 2000, soakMilliseconds: 10_000 }
       : {};
-  return { fields, ...(scenarios === undefined ? {} : { scenarios }), ...quick };
+  return {
+    fields,
+    ...(scenarios === undefined ? {} : { scenarios }),
+    ...(variants === undefined ? {} : { variants: variants.filter((name) => isFieldBenchVariant(name)) }),
+    ...quick,
+  };
 };
 
 const download = (report: FieldBenchReport): void => {

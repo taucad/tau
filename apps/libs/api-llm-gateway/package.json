@@ -44,6 +44,7 @@
     "@taucad/billing": "workspace:*",
     "@taucad/chat": "workspace:*",
     "@taucad/telemetry": "workspace:*",
+    "@taucad/types": "workspace:*",
     "@taucad/utils": "workspace:*",
     "ai": "catalog:",
     "better-auth": "catalog:",

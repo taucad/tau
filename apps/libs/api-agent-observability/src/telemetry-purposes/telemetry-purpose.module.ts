@@ -8,13 +8,18 @@ import { TelemetryPurposeController } from '#telemetry-purposes/telemetry-purpos
 import { TelemetryPurposeService } from '#telemetry-purposes/telemetry-purpose.service.js';
 import { tierAssuranceKey } from '#telemetry-purposes/tier-assurance.js';
 import type { TierAssuranceSource } from '#telemetry-purposes/tier-assurance.js';
+import { userIdSchema } from '@taucad/types/user-id';
 
 @Injectable()
 class CloudTierAssurance implements TierAssuranceSource {
   public constructor(private readonly billing: BillingService) {}
 
   public async getTierAssurance(userId: string): Promise<TierAssurance> {
-    return this.billing.getTierAssurance(userId);
+    /* Purpose authority also asks for principals read from stored evidence rows. One that is not a user id has no
+     * established tier, so it answers `free` unassured, as a self-hosted API does: reuse and training stay refused,
+     * and an unestablished tier is never reported as assured. */
+    const owner = userIdSchema.safeParse(userId);
+    return owner.success ? this.billing.getTierAssurance(owner.data) : { tier: 'free', assured: false };
   }
 }
 

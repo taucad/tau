@@ -13,6 +13,7 @@ import {
 } from '#collaboration/collaboration.dto.js';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { projectIdPipe } from '#id-pipes.js';
+import type { UserId } from '@taucad/types/user-id';
 
 /** Daily invite cap per owner, matching the publication invite budget it shares a limiter with. */
 const collaboratorInvitesPerOwnerPerDay = 200;
@@ -44,7 +45,7 @@ export class CollaboratorsController {
   @Get()
   public async list(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
   ): Promise<readonly ProjectCollaboratorEntry[]> {
     await this.access.authorize(projectId, userId, 'owner');
     return this.access.list(projectId);
@@ -77,7 +78,7 @@ export class CollaboratorsController {
   public async invite(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
     @Body() body: InviteCollaboratorDto,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
   ): Promise<{
     email: string;
     role: 'read' | 'write';
@@ -123,7 +124,7 @@ export class CollaboratorsController {
   public async setRole(
     @Param() target: { projectId: string; email: string },
     @Body() body: SetCollaboratorRoleDto,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
   ): Promise<{ email: string; role: 'read' | 'write' }> {
     const projectId = projectIdPipe.transform(target.projectId);
     await this.access.authorize(projectId, userId, 'owner');
@@ -144,7 +145,7 @@ export class CollaboratorsController {
   public async revoke(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
     @Param('email') email: string,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
   ): Promise<void> {
     await this.access.authorize(projectId, userId, 'owner');
     await this.access.revoke({ projectId, email });
@@ -174,7 +175,7 @@ export class InvitationsController {
   @Post('accept')
   public async accept(
     @Body() body: AcceptInvitationDto,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
   ): Promise<{ projectId: ProjectId; role: 'read' | 'write' }> {
     return this.access.accept(body.token, userId);
   }

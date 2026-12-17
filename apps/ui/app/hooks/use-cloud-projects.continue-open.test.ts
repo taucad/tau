@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /* eslint-disable-next-line @typescript-eslint/naming-convention -- `window.ENV`'s keys are the deployment's own environment variable names. */
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
@@ -59,7 +60,7 @@ const adoptClient = (on: Worker = worker) => {
 };
 
 beforeEach(() => {
-  setRevisionSessionUser({ id: 'usr_ada', name: 'Ada' });
+  setRevisionSessionUser({ id: testUserId('usr_ada'), name: 'Ada' });
   tauCloudIntent.set(routeKey, 'open');
 });
 

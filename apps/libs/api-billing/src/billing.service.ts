@@ -20,6 +20,7 @@ import { resolveDefaultCard } from '#resolve-default-card.js';
 import type { Lifecycle, LifecycleResult } from '#entitlement-lifecycle.js';
 import { assuranceOf, clientLifecycleOf, lifecycleOf, tierOf } from '#entitlement-lifecycle.js';
 import type { TierAssurance } from '#subscription-tier.js';
+import type { UserId } from '@taucad/types/user-id';
 
 type SubscriptionRow = typeof subscription.$inferSelect;
 
@@ -65,7 +66,7 @@ export class BillingService {
 
   /** Reads PostgreSQL; a stale cached active label cannot extend paid access. */
   @Span()
-  public async getEntitlements(userId: string): Promise<Entitlements> {
+  public async getEntitlements(userId: UserId): Promise<Entitlements> {
     return this.projectEntitlements(userId);
   }
 
@@ -80,7 +81,7 @@ export class BillingService {
    * @returns The tier and its assurance.
    */
   @Span()
-  public async getTierAssurance(userId: string): Promise<TierAssurance> {
+  public async getTierAssurance(userId: UserId): Promise<TierAssurance> {
     const read = await this.readLifecycle(userId);
     if (read === undefined) {
       /* A build with no financial environment establishes nothing. */
@@ -102,7 +103,7 @@ export class BillingService {
     return typeof secretKey === 'string' && secretKey.length > 0;
   }
 
-  private async projectEntitlements(userId: string): Promise<Entitlements> {
+  private async projectEntitlements(userId: UserId): Promise<Entitlements> {
     const userRow = await this.databaseService.database.query.user.findFirst({
       where: eq(user.id, userId),
       columns: { allowsAiTraining: true, aiTrainingDecidedAt: true },
@@ -186,7 +187,7 @@ export class BillingService {
    * @param userId - The account to read.
    * @returns The lifecycle read, or `undefined`.
    */
-  private async readLifecycle(userId: string): Promise<LifecycleRead | undefined> {
+  private async readLifecycle(userId: UserId): Promise<LifecycleRead | undefined> {
     const environment = financialEnvironmentSchema.safeParse(
       this.configService.get('BILLING_ENVIRONMENT', { infer: true }),
     );

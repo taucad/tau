@@ -2,6 +2,7 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedAuth } from '#hooks/use-resolved-auth.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 type SessionState = {
   readonly data: unknown;
@@ -17,7 +18,7 @@ vi.mock('#lib/auth-client.js', () => ({ authClient: {} }));
 const { useResolvedAuth } = await import('#hooks/use-resolved-auth.js');
 const { writeIdentityRecord } = await import('#hooks/use-identity.js');
 
-const session = { user: { id: 'user-1' } };
+const session = { user: { id: testUserId('user-1') } };
 
 describe('useResolvedAuth', () => {
   beforeEach(() => {
@@ -64,7 +65,7 @@ describe('useResolvedAuth', () => {
     ],
   ])('stays indeterminate, never anonymous, for a recorded identity whose check is %s', (_label, sessionState) => {
     writeIdentityRecord({
-      id: 'user-1',
+      id: testUserId('user-1'),
       name: 'One',
       email: 'one@example.test',
     });

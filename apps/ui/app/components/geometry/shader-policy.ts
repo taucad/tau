@@ -193,10 +193,13 @@ export const shaderSites = [
     // The module text is the project's content; the generated glue and the node graph around it are this site.
     id: 'field-presenter',
     helpers: ['packages/viewer/src/graphics/three/materials/field-trace.ts'],
-    // The trace pass and the retained G-buffer the scene resolve reads (field render performance blueprint, FP-1).
+    // The trace pass and the retained G-buffer the scene resolve reads (field render performance blueprint, FP-1), and
+    // the cone prepass before the trace (FP-4).
     modules: [
       'packages/viewer/src/graphics/three/materials/field-presenter.node.ts',
       'packages/viewer/src/graphics/three/materials/field-frame.ts',
+      // The ground trace the field's ground shadow is built from: the same march, top down and bottom up.
+      'packages/viewer/src/graphics/three/materials/field-ground-trace.ts',
     ],
     authoring: ['tsl', 'field-module'],
     backends: ['webgpu'],
@@ -274,8 +277,16 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should pick and outline a hovered, selected field from the trace, with the module in the trace pipeline only',
       // The pick variant reports the point the scene drew for an unresolved ray (O7).
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should pick the point the scene drew for a ray that ran out of steps, and draw it as surface',
+      // The cone prepass against an oracle walk: no pixel lost, none added, on the fixtures and O4's adversarial ones,
+      // in both projections and at two footprints, through a cut and from inside the box (FP-4).
+      'packages/viewer/src/graphics/three/materials/field-cone.browser.test.ts::should lose no pixel and add none in the clear on $name, $camera, in every view and at both footprints',
+      'packages/viewer/src/graphics/three/materials/field-cone.browser.test.ts::should hold with a section cut, starting no ray past a kept surface or a cap',
+      'packages/viewer/src/graphics/three/materials/field-cone.browser.test.ts::should hold with the eye inside the box, and draw what the plain march draws from inside the solid',
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw what the plain march draws, %s',
     ],
     'generated-source': [
+      // The start of tau_trace and the field call of tau_cone on the march rule inside the bounds (FP-4).
+      'packages/viewer/src/graphics/three/materials/field-trace.test.ts::should start the march at the proved start, and run the cone prepass on the march rule inside the bounds',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should call tau_trace once and the field from two call sites, with hits assigned at function scope',
       // No pick or overlay shader holds tau_trace; the module builds into the trace pipeline only (FP-2).
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should pick and outline a hovered, selected field from the trace, with the module in the trace pipeline only',
@@ -292,6 +303,8 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/field-grazing.browser.test.ts::should draw every surface the CPU trace sees $name, at $resolution and a step share of $share',
       // The section cap's per-pixel tint: the module's material(p), Tau's default without one, emphasis mixed in.
       "packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should tint the cap with the module's material(p), Tau's default without one, and mix in the emphasis",
+      // The ground trace's caster bakes the shadow of the same sphere as a fine mesh, texel for texel.
+      'packages/viewer/src/graphics/three/materials/field-ground.browser.test.ts::should trace a floating sphere into a caster that casts a round shadow under it, and none beyond',
     ],
     // WebGPU only: the two projections are the differential the one shader must hold (it picks the ray at run time).
     'backend-differential': [
@@ -305,10 +318,15 @@ export const shaderEvidence = {
       // One trace per trace key (P-1), and nothing created by a slot write (P-6).
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should trace once per camera or slot change and not for 100 frames that change nothing it reads',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should create no module, pipeline, texture or target across 600 slot writes (P-6)',
+      // The prepass runs for a field that bounds its distance only, and an adopt turns it off and on with no shader.
+      'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should run only for a field that bounds its distance, and stop when an adopted program has no bound',
       // The governor's lower step cap is not the picture at rest.
       'packages/viewer/src/machines/field-rest.machine.test.ts::should ask for one frame at the full cap once lowered frames stop, and none while they come',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw a textured, clocked module and share each texture until its last user goes',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should follow a parameter that changes the colour with a uniform write and no shader module or pipeline',
+      // The ground trace runs once per shape, never for a camera move or mid-drag, and creates nothing per slot write.
+      'packages/viewer/src/graphics/three/materials/field-ground.browser.test.ts::should trace nothing more across camera-only frames, and nothing during a drag until it stops',
+      'packages/viewer/src/graphics/three/materials/field-ground.browser.test.ts::should create no module, pipeline or texture across slot writes and the ground traces they settle on (P-6)',
     ],
   },
   'gltf-vertex-roughness-metallic': {
@@ -482,6 +500,8 @@ export const shaderEvidence = {
       `${sectionStencilCapsBrowser}::should antialias the line, as model edges are, rather than cut it off at whole pixels`,
       // A field's cap: the overlay pass with the field's own colour per pixel as the striped material's tint.
       "packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should tint the cap with the module's material(p), Tau's default without one, and mix in the emphasis",
+      // The ground trace's caster bakes the shadow of the same sphere as a fine mesh, texel for texel.
+      'packages/viewer/src/graphics/three/materials/field-ground.browser.test.ts::should trace a floating sphere into a caster that casts a round shadow under it, and none beyond',
     ],
     'backend-differential': [
       `${sectionStencilCapsBrowser}::should show overlap on exactly the pixels where two owners overlap`,

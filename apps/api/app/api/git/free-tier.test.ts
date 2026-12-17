@@ -19,6 +19,7 @@ import type { PublicationRateLimiterService } from '@taucad/api-redis';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -31,7 +32,7 @@ const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(id
 
 const gib = 1024 ** 3;
 const projectId = projectIdOf('w8');
-const ownerId = 'user_owner';
+const ownerId = testUserId('user_owner');
 
 /**
  * One Hosted Remote whose owner is on `tier` with `usedBytes` stored, seen by

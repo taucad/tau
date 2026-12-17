@@ -19,6 +19,8 @@ export default mergeConfig(
         'src/graphics/three/materials/field-harness.browser.test.ts',
         'src/graphics/three/materials/field-grazing.browser.test.ts',
         'src/graphics/three/materials/field-trace.browser.test.ts',
+        'src/graphics/three/materials/field-cone.browser.test.ts',
+        'src/graphics/three/materials/field-ground.browser.test.ts',
         'src/graphics/three/field-bench.browser.test.ts',
       ],
       browser: {

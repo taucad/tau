@@ -12,6 +12,7 @@ import { BillingPolicyService } from '#billing-policy.service.js';
 import { CreditLedgerService } from '#credit-ledger.service.js';
 import { fulfillPaidFixture, seedPaidPurchase } from '#testing/billing-payment.fixture.js';
 import { ensureWorktreeDatabase } from '@taucad/utils/worktree-database';
+import { userIdSchema } from '@taucad/types/user-id';
 
 /**
  * Fund or close one developer billing account on the local development ledger.
@@ -73,16 +74,17 @@ const main = async (): Promise<void> => {
   const client = postgres(databaseUrl, { max: 1, prepare: false });
   try {
     const database = drizzle(client, { schema });
-    const authUserId =
+    const foundUserId =
       values['user-id'] ??
       (await database
         .select({ id: user.id })
         .from(user)
         .where(eq(user.email, values.email!))
         .then(([row]) => row?.id));
-    if (authUserId === undefined) {
+    if (foundUserId === undefined) {
       throw new Error(`No auth user for ${values.email ?? 'the requested id'}`);
     }
+    const authUserId = userIdSchema.parse(foundUserId);
     if (action === 'close') {
       const [retained] = await database
         .select({ id: billingOwnerBinding.id })

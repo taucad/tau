@@ -14,6 +14,7 @@ import type { PropsWithChildren } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import { useCloudProjects } from '#hooks/use-cloud-projects.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Deployment environment keys.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'https://api.test' } }));
@@ -73,7 +74,7 @@ describe('N2: the cloud listing on a load', () => {
     await settle();
     expect(listings(), 'N2: no listing while the session is unanswered').toBe(0);
 
-    answer.resolve({ user: { id: 'owner' } });
+    answer.resolve({ user: { id: testUserId('owner') } });
     await act(async () => {
       await loaded;
     });
@@ -82,7 +83,7 @@ describe('N2: the cloud listing on a load', () => {
 
     /* `RevisionActorIdentity` publishes the account in its effect. */
     act(() => {
-      setRevisionSessionUser({ id: 'owner' });
+      setRevisionSessionUser({ id: testUserId('owner') });
     });
     await settle();
     expect(listings(), 'N2: requests per load of Home').toBe(1);
@@ -104,11 +105,11 @@ describe('N2: the cloud listing on a load', () => {
     expect(listings(), 'N2: no listing before the session answers').toBe(0);
 
     await act(async () => {
-      answer.resolve({ user: { id: 'owner' } });
+      answer.resolve({ user: { id: testUserId('owner') } });
       await client.getQueryCache().find({ queryKey: authQueryKeys.session })?.promise;
     });
     act(() => {
-      setRevisionSessionUser({ id: 'owner' });
+      setRevisionSessionUser({ id: testUserId('owner') });
     });
     await settle();
     expect(listings(), 'N2: requests per load of Home').toBe(1);
@@ -153,7 +154,7 @@ describe('N2: the cloud listing on a load', () => {
 
   it('should list at once in a tree with no session query', async () => {
     const { wrapper } = createWrapper();
-    setRevisionSessionUser({ id: 'owner' });
+    setRevisionSessionUser({ id: testUserId('owner') });
     renderHook(() => useCloudProjects(), { wrapper });
     await settle();
     expect(listings()).toBe(1);

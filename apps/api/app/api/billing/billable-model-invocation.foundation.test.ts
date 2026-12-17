@@ -55,13 +55,15 @@ import {
 import { ChatController } from '@taucad/api-chat/chat.controller';
 import { ChatService } from '@taucad/api-chat/chat.service';
 import { AuthGuard, SessionResolver } from '@taucad/api-auth';
-import { fakeSessionResolver } from '@taucad/api-auth/testing';
+import { fakeSessionResolver, testAuthSession, testAuthUser } from '@taucad/api-auth/testing';
 import type { FakeSessionLookup } from '@taucad/api-auth/testing';
 import { HostsService } from '@taucad/api-hosts';
 import { DatabaseService } from '@taucad/api-database';
 import type { MetricsService } from '@taucad/api-observability/metrics';
 import { seedBillingFixturePolicy } from '@taucad/api-billing/testing/billing-policy.fixture';
 import { generateProjectId } from '@taucad/project-core/project-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 /* The project a name-generator turn belongs to: the chat envelope parses it as a project id. */
 const fixtureProjectId = generateProjectId();
@@ -123,7 +125,7 @@ const nextMessage = async (child: ReturnType<typeof fork>, state: string): Promi
 
 const startChild = async (input: {
   providerUrl: string;
-  authUserId: string;
+  authUserId: UserId;
   attemptKey: string;
   digestSecret: string;
   exactCount?: boolean;
@@ -168,7 +170,7 @@ const createFixture = async (options: { promotion?: boolean; longContextPremium?
   registerBillableModelMeterContracts();
   const suffix = randomUUID();
   const environment = 'development';
-  const authUserId = `invocation-${suffix}`;
+  const authUserId = testUserId(`invocation-${suffix}`);
   /* The gateway routes and the name generator bill the same model, so the fixture funds it once. A tiered
    * route funds one meter contract per pinned tariff, so a body whose proved input bound reaches the
    * premium threshold resolves the `:long-context` sibling instead of the base sku. */
@@ -373,7 +375,7 @@ const resumeRoute = async (id: string): Promise<void> => {
 
 const invoke = async (input: {
   owner: BillableModelInvocationService;
-  authUserId: string;
+  authUserId: UserId;
   attemptKey: string;
   body?: string;
   signal?: AbortSignal;
@@ -922,7 +924,7 @@ describe('funded invocation HTTP boundary', () => {
         const sessionFor = (id: string) => {
           const now = new Date('2026-09-05T00:00:00.000Z');
           return {
-            user: {
+            user: testAuthUser({
               id,
               name: 'HTTP fixture owner',
               email: `${id}@test.invalid`,
@@ -930,8 +932,8 @@ describe('funded invocation HTTP boundary', () => {
               createdAt: now,
               updatedAt: now,
               image: null,
-            },
-            session: {
+            }),
+            session: testAuthSession({
               id: `session-${id}`,
               userId: id,
               token: `token-${id}`,
@@ -940,7 +942,7 @@ describe('funded invocation HTTP boundary', () => {
               updatedAt: now,
               ipAddress: null,
               userAgent: null,
-            },
+            }),
           };
         };
         getSession.mockResolvedValue(sessionFor(firstOwner.authUserId));
@@ -2020,7 +2022,7 @@ const settlingProvider = async () => {
   };
 };
 
-const settle = async (owner: BillableModelInvocationService, authUserId: string, attemptKey = randomUUID()) => {
+const settle = async (owner: BillableModelInvocationService, authUserId: UserId, attemptKey = randomUUID()) => {
   const result = await invoke({ owner, authUserId, attemptKey });
   if (result.state !== 'streaming') {
     throw new Error('Expected stream');

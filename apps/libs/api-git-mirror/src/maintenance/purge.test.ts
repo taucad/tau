@@ -23,6 +23,7 @@ import {
 
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const purgeTombstonedTenants = async (...args: Parameters<typeof streamTombstonedTenants>) =>
   Array.fromAsync(streamTombstonedTenants(...args));
@@ -54,7 +55,7 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('tenant purge', () => {
   /** A tenant holding one repository (manifest + two packs) and one LFS object. */
   const seedTenant = async (): Promise<{ locator: RepositoryLocator; objects: number; bytes: number }> => {
     const locator = repositoryLocator({
-      ownerId: `user-w6p-${randomBytes(6).toString('hex')}`,
+      ownerId: testUserId(`user-w6p-${randomBytes(6).toString('hex')}`),
       projectId: testRepositoryId(`proj-${randomBytes(6).toString('hex')}`),
     });
     owners.push(locator.ownerId);

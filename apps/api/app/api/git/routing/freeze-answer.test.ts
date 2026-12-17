@@ -46,10 +46,11 @@ import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
-const ownerId = 'user_dw2';
+const ownerId = testUserId('user_dw2');
 const projectId = projectIdOf('dw2');
 
 /* eslint-disable @typescript-eslint/naming-convention -- process environment names */

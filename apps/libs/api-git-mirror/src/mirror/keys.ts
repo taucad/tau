@@ -1,5 +1,6 @@
 import { storableOwnerId } from '@taucad/api-git-core/store/locator';
 import type { RepositoryLocator } from '@taucad/api-git-core/store/port';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * The B2 second copy's key layout (W13 B2), as bucket keys.
@@ -52,13 +53,13 @@ export const lfsKey = (locator: RepositoryLocator, oid: string): string => `${lf
  * marker. The time is the `storage_tombstone` row's creation, so re-marking the
  * same deletion names the same key.
  */
-export const ownerMarkerKey = (ownerId: string, deletedAt: Date): string => {
+export const ownerMarkerKey = (ownerId: UserId, deletedAt: Date): string => {
   const checked = storableOwnerId(ownerId);
   return `tenants/${checked}/tombstone-${String(deletedAt.getTime())}.json`;
 };
 
 /** The prefix every marker of an owner shares. */
-export const ownerMarkerPrefix = (ownerId: string): string => {
+export const ownerMarkerPrefix = (ownerId: UserId): string => {
   const checked = storableOwnerId(ownerId);
   return `tenants/${checked}/tombstone-`;
 };

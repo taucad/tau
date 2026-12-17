@@ -6,6 +6,7 @@ import { effectiveTrainingConsent } from '@taucad/billing/training-consent';
 import type { TierAssurance } from '@taucad/api-billing';
 import type { DatabaseService } from '@taucad/api-database';
 import type { user } from '@taucad/api-database/schema';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const decided = new Date('2026-10-29T00:00:00Z');
 
@@ -30,7 +31,7 @@ describe('PrivacyService', () => {
       mock<typeof user.$inferSelect>({ allowsAiTraining: false, aiTrainingDecidedAt: null, allowsUsageMetrics: false }),
     );
 
-    await expect(service.getPrivacyPreferences('user-a')).resolves.toEqual({
+    await expect(service.getPrivacyPreferences(testUserId('user-a'))).resolves.toEqual({
       allowsAiTraining: false,
       allowsUsageMetrics: false,
     });
@@ -40,7 +41,7 @@ describe('PrivacyService', () => {
     const { service, database } = createService();
     database.database.query.user.findFirst.mockResolvedValue(undefined);
 
-    await expect(service.getPrivacyPreferences('user-a')).resolves.toEqual({
+    await expect(service.getPrivacyPreferences(testUserId('user-a'))).resolves.toEqual({
       allowsAiTraining: true,
       allowsUsageMetrics: true,
     });
@@ -52,14 +53,16 @@ describe('PrivacyService', () => {
       mock<typeof user.$inferSelect>({ allowsAiTraining: true, aiTrainingDecidedAt: null, allowsUsageMetrics: true }),
     );
 
-    await expect(service.getPrivacyPreferences('user-a')).resolves.toMatchObject({ allowsAiTraining: false });
+    await expect(service.getPrivacyPreferences(testUserId('user-a'))).resolves.toMatchObject({
+      allowsAiTraining: false,
+    });
   });
 
   it('should record when training is chosen, so a paid plan can opt in', async () => {
     const { service, set, returning } = createService({ tier: 'pro', assured: true });
     returning.mockResolvedValue([{ allowsAiTraining: true, aiTrainingDecidedAt: decided, allowsUsageMetrics: true }]);
 
-    await expect(service.updatePrivacyPreferences('user-a', { allowsAiTraining: true })).resolves.toEqual({
+    await expect(service.updatePrivacyPreferences(testUserId('user-a'), { allowsAiTraining: true })).resolves.toEqual({
       allowsAiTraining: true,
       allowsUsageMetrics: true,
     });
@@ -71,7 +74,9 @@ describe('PrivacyService', () => {
   it('should persist allowsUsageMetrics without touching the training decision', async () => {
     const { service, set } = createService();
 
-    await expect(service.updatePrivacyPreferences('user-a', { allowsUsageMetrics: false })).resolves.toEqual({
+    await expect(
+      service.updatePrivacyPreferences(testUserId('user-a'), { allowsUsageMetrics: false }),
+    ).resolves.toEqual({
       allowsAiTraining: true,
       allowsUsageMetrics: false,
     });

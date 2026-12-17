@@ -8,6 +8,8 @@ import { wireUsageSnapshotSchema } from '#financial-wire.js';
 // oxlint-disable-next-line no-restricted-imports -- test wrapper targets the adjacent TSX provider.
 import { BillingSessionProvider } from './billing-session.js';
 import { useUsageSnapshot } from '#hooks/use-usage-snapshot.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { testBillingSubjectId } from '@taucad/billing/testing/billing-ids.fixture';
 
 const timestamp = '2026-09-12T00:00:00.000Z';
 const groupTotals = { accountDeltaCreditAtoms: '-12345', netUsedCreditAtoms: '12345', eventCount: '1' };
@@ -15,7 +17,7 @@ const receipt = {
   schemaVersion: 1,
   environment: 'development',
   ownerId: 'user',
-  subjectId: 'account',
+  subjectId: testBillingSubjectId('account'),
   operationId: 'op_1',
   baseTransactionId: 'txn_1',
   terminalRevision: '7',
@@ -54,7 +56,7 @@ const snapshot = wireUsageSnapshotSchema.parse({
   schemaVersion: 1,
   environment: 'development',
   ownerId: 'user',
-  subjectId: 'account',
+  subjectId: testBillingSubjectId('account'),
   snapshotRevision: '7',
   asOf: timestamp,
   query: {
@@ -90,7 +92,12 @@ function setup(userId = 'user', isOwnerVerified?: boolean) {
   const wrapper = ({ children }: { readonly children: ReactNode }) => (
     <QueryClientProvider client={client}>
       <BillingSessionProvider
-        value={{ apiBaseUrl: 'https://api.example', userId, environment: 'development', isOwnerVerified }}
+        value={{
+          apiBaseUrl: 'https://api.example',
+          userId: testUserId(userId),
+          environment: 'development',
+          isOwnerVerified,
+        }}
       >
         {children}
       </BillingSessionProvider>
@@ -123,7 +130,7 @@ describe('useUsageSnapshot', () => {
             collection: 'rows',
             cursor: 'v1_cursor',
           },
-          { minimum: { environment: 'development', subjectId: 'account', revision: '7' } },
+          { minimum: { environment: 'development', subjectId: testBillingSubjectId('account'), revision: '7' } },
         ),
       { wrapper },
     );
@@ -141,7 +148,7 @@ describe('useUsageSnapshot', () => {
     { label: 'malformed envelope', wire: { ...snapshot, totals: { netUsedCreditAtoms: '12345' } } },
     { label: 'another owner', wire: { ...snapshot, ownerId: 'other' } },
     { label: 'another environment', wire: { ...snapshot, environment: 'staging' } },
-    { label: 'another subject', wire: { ...snapshot, subjectId: 'other' } },
+    { label: 'another subject', wire: { ...snapshot, subjectId: testBillingSubjectId('other') } },
     { label: 'a revision before the owned receipt', wire: { ...snapshot, snapshotRevision: '6' } },
   ])('rejects $label without rendering usage', async ({ wire }) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => wire }));
@@ -150,7 +157,7 @@ describe('useUsageSnapshot', () => {
       () =>
         useUsageSnapshot(
           { range: 'last_30_days' },
-          { minimum: { environment: 'development', subjectId: 'account', revision: '7' } },
+          { minimum: { environment: 'development', subjectId: testBillingSubjectId('account'), revision: '7' } },
         ),
       { wrapper },
     );
@@ -248,7 +255,7 @@ describe('useUsageSnapshot', () => {
   });
 
   it.each([
-    { label: 'another owner', saved: { ...snapshot, ownerId: 'other' } },
+    { label: 'another owner', saved: { ...snapshot, ownerId: testUserId('other') } },
     { label: 'another environment', saved: wireUsageSnapshotSchema.parse({ ...snapshot, environment: 'staging' }) },
   ])('refuses a $label saved snapshot against the live session', async ({ saved }) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503 }));
@@ -269,7 +276,7 @@ describe('useUsageSnapshot', () => {
           { range: 'last_30_days' },
           {
             saved: { ...snapshot, snapshotRevision: '6' },
-            minimum: { environment: 'development', subjectId: 'account', revision: '7' },
+            minimum: { environment: 'development', subjectId: testBillingSubjectId('account'), revision: '7' },
           },
         ),
       { wrapper },

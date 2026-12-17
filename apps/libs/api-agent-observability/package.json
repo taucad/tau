@@ -67,6 +67,7 @@
     "@taucad/billing": "workspace:*",
     "@taucad/project-core": "workspace:*",
     "@taucad/telemetry": "workspace:*",
+    "@taucad/types": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "fastify": "catalog:",
     "nestjs-zod": "^5.4.0"

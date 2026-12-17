@@ -27,6 +27,7 @@ import { ViewerIdentityInterceptor } from '#publications/viewer-identity.interce
 import type { ResolvedViewerIdentity } from '#publications/viewer-identity.types.js';
 import type { PublicationId } from '@taucad/project-core/publication-id';
 import { publicationIdPipe } from '#id-pipes.js';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * Matches an `If-None-Match` request header against a strong ETag. Handles
@@ -69,7 +70,7 @@ export class PublicationsController {
   @HttpCode(HttpStatus.CREATED)
   @UseAuth()
   @ZodSerializerDto(PublishResponseDto)
-  public async publish(@User('id') ownerId: string, @Body() body: PublishRequestDto): Promise<PublishResponseDto> {
+  public async publish(@User('id') ownerId: UserId, @Body() body: PublishRequestDto): Promise<PublishResponseDto> {
     return this.publicationsService.publishFromRevision({ ownerId, request: body });
   }
 
@@ -86,7 +87,7 @@ export class PublicationsController {
   public async getPublicationFile(
     @Param('id', publicationIdPipe) publicationId: PublicationId,
     @Query('path') path: string | undefined,
-    @OptionalUser('id') viewerUserId: string | undefined,
+    @OptionalUser('id') viewerUserId: UserId | undefined,
     @Headers('if-none-match') ifNoneMatch: string | undefined,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<StreamableFile | undefined> {

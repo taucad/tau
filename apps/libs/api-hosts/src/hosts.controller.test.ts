@@ -10,6 +10,7 @@ import type { RedisService } from '@taucad/api-redis';
 import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -69,7 +70,7 @@ describe('HostsController device list', () => {
     const listDevices = vi.fn(async () => []);
     const controller = new HostsController(mock<HostsService>({ listDevices }), createRateLimiter());
 
-    await controller.listDevices('owner-1');
+    await controller.listDevices(testUserId('owner-1'));
 
     expect(listDevices).toHaveBeenCalledWith('owner-1');
   });
@@ -86,7 +87,7 @@ describe('HostsController cloud placement', () => {
     );
     const controller = new HostsController({ provisionCloudHost } as unknown as HostsService, createRateLimiter());
 
-    const response = await controller.provisionCloudHost({ projectId: projectIdOf('a') }, 'owner-1');
+    const response = await controller.provisionCloudHost({ projectId: projectIdOf('a') }, testUserId('owner-1'));
 
     expect(provisionCloudHost).toHaveBeenCalledWith({ userId: 'owner-1', projectId: projectIdOf('a') });
     expect(response).toEqual({ deviceId: 'agent_cloud', label: 'Cloud', state: 'provisioned' });
@@ -99,7 +100,9 @@ describe('HostsController cloud placement', () => {
     ]);
     const controller = new HostsController({ listRuns } as unknown as HostsService, createRateLimiter());
 
-    await expect(controller.listRuns('agent_cloud', 'owner-1')).resolves.toMatchObject([{ runId: 'run-1' }]);
+    await expect(controller.listRuns('agent_cloud', testUserId('owner-1'))).resolves.toMatchObject([
+      { runId: 'run-1' },
+    ]);
     expect(listRuns).toHaveBeenCalledWith('agent_cloud', 'owner-1');
   });
 });

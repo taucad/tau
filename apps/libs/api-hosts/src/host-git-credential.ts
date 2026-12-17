@@ -7,6 +7,8 @@ import type { DatabaseService } from '@taucad/api-database';
 import { hostDevice } from '@taucad/api-database/schema';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { userIdSchema } from '@taucad/types/user-id';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * A cloud host's repository-scoped push credential (D21, I10): the third
@@ -41,7 +43,7 @@ export const mintHostGitCredential = (): string => `${hostGitCredentialPrefix}${
 
 /** What a live push credential resolves to: the owner it acts for, via which device, on which project. */
 export type HostGitPrincipal = {
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   readonly deviceId: string;
   readonly projectId: ProjectId;
 };
@@ -84,5 +86,11 @@ export const resolveHostGitCredential = async (
     );
     return undefined;
   }
-  return { ownerId: row.ownerId, deviceId: row.id, projectId: projectId.data };
+  /* The owner column references `user.id`, so every stored owner is a user id; one that does not parse is refused alike. */
+  const ownerId = userIdSchema.safeParse(row.ownerId);
+  if (!ownerId.success) {
+    logger.warn({ deviceId: row.id }, 'A cloud host’s stored owner id does not parse; its push credential is refused');
+    return undefined;
+  }
+  return { ownerId: ownerId.data, deviceId: row.id, projectId: projectId.data };
 };

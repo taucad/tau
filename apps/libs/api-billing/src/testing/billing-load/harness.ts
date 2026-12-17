@@ -20,6 +20,8 @@ import type { CreditLedgerService } from '#credit-ledger.service.js';
 import type { QualifiedAdmissionInput } from '#credit-ledger.types.js';
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 import { fulfillPaidFixture, seedPaidPurchase } from '#testing/billing-payment.fixture.js';
+import { userIdSchema } from '@taucad/types/user-id';
+import type { UserId } from '@taucad/types/user-id';
 
 export const loadEnvironment = 'development';
 /** One dimension, retail 1 credit atom per unit, so authorized and charged atoms are readable by hand. */
@@ -96,7 +98,7 @@ export type WorkloadManifest = {
   meterContractId: string;
   activationId: string;
   /** Admission authenticates the auth user; terminalization addresses the financial account. */
-  accounts: Array<{ authUserId: string; accountId: string }>;
+  accounts: Array<{ authUserId: UserId; accountId: string }>;
 };
 
 /**
@@ -174,7 +176,7 @@ export async function seedWorkload(input: {
   await input.database
     .insert(user)
     .values(pending.map((id) => ({ id, name: 'Billing load', email: `${id}@test.invalid`, emailVerified: true })));
-  const queue = [...pending];
+  const queue = pending.map((id) => userIdSchema.parse(id));
   await Promise.all(
     Array.from({ length: input.concurrency }, async () => {
       for (let authUserId = queue.pop(); authUserId !== undefined; authUserId = queue.pop()) {
@@ -205,7 +207,7 @@ export async function seedWorkload(input: {
 /** The exact admission a funded gateway invocation makes, with the supplier stubbed out. */
 export const loadAdmission = (input: {
   manifest: WorkloadManifest;
-  authUserId: string;
+  authUserId: UserId;
   attemptKey: string;
   executionTimeout: number;
 }): QualifiedAdmissionInput => ({

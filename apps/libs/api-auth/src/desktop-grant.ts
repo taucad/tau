@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { Auth } from 'better-auth';
 import { desktopClientId } from '#config/desktop-oauth.js';
-import type { AuthSession, AuthUser } from '#auth.type.js';
+import { signedInOf } from '#auth-identity.js';
+import type { AuthSession, AuthUser, BetterAuthSession, BetterAuthUser } from '#auth.type.js';
 
 /**
  * Which kind of client a request authenticated as: a browser (or CLI) Better Auth session, or Tau Desktop's OAuth
@@ -86,7 +87,7 @@ export class DesktopGrantVerifier {
     }
     const familyId =
       typeof row.authorizationCodeId === 'string' && row.authorizationCodeId !== '' ? row.authorizationCodeId : row.id;
-    const session = {
+    const session: BetterAuthSession = {
       // One desktop sign-in keeps this id across refreshes: what a GitHub connect attempt binds to.
       id: familyId,
       userId: user.id,
@@ -97,8 +98,8 @@ export class DesktopGrantVerifier {
       expiresAt: new Date(row.expiresAt),
       ipAddress: undefined,
       userAgent: undefined,
-    } satisfies AuthSession;
-    return { session, user: user as AuthUser };
+    };
+    return signedInOf(session, user as BetterAuthUser);
   }
 
   private async isClientDisabled(): Promise<boolean> {

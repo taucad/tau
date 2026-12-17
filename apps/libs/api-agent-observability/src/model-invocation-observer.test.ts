@@ -13,6 +13,7 @@ import type {
   ModelInvocationEvidenceRecorder,
 } from '#model-invocation-recorder.service.js';
 import { ObservedModelInvocationService } from '#model-invocation-observer.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const secret = 'PRIVATE_PROMPT_AND_OUTPUT_4be1';
 const body = new TextEncoder().encode(
@@ -26,7 +27,7 @@ const body = new TextEncoder().encode(
 );
 
 const intent = (change: Partial<ModelInvocationIntent> = {}): ModelInvocationIntent => ({
-  authUserId: 'user-a',
+  authUserId: testUserId('user-a'),
   surface: 'gateway',
   attempt: { version: 1, key: 'attempt-1' },
   providerWire: 'anthropic',

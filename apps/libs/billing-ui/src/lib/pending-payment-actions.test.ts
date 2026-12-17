@@ -6,11 +6,12 @@ import {
   pendingPaymentActions,
   rememberPendingPaymentAction,
 } from '#lib/pending-payment-actions.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /* Adaptive app deployment mode D14: a desktop's opened payments, per identity, for a day, cleared by the purge. */
 describe('pending payment actions', () => {
-  const alice = { environment: 'staging', ownerId: 'alice' };
-  const bob = { environment: 'staging', ownerId: 'bob' };
+  const alice = { environment: 'staging', ownerId: testUserId('alice') };
+  const bob = { environment: 'staging', ownerId: testUserId('bob') };
 
   beforeEach(() => {
     localStorage.clear();

@@ -43,7 +43,9 @@ const createGateway = (options: {
       ? vi.fn().mockRejectedValue(new Error('session backend down'))
       : vi.fn().mockResolvedValue({
           response:
-            options.userId === undefined ? null : { session: { id: 'session-1' }, user: { id: options.userId } },
+            options.userId === undefined
+              ? null
+              : { session: { id: 'session-1', userId: options.userId }, user: { id: options.userId } },
           headers: new Headers(),
         });
   // The real resolver over a stub instance, so the upgrade's lookup is the one production makes.

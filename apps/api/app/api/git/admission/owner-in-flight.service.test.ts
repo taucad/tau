@@ -49,6 +49,8 @@ import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -60,8 +62,8 @@ const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(id
  * comes back when its request ends: completed, aborted by the client, or failed.
  */
 
-const ownerId = 'user_da6';
-const otherOwnerId = 'user_da6_other';
+const ownerId = testUserId('user_da6');
+const otherOwnerId = testUserId('user_da6_other');
 const projectId = projectIdOf('da6');
 
 /* eslint-disable @typescript-eslint/naming-convention -- process environment names */
@@ -75,7 +77,7 @@ const gitEnvironment = {
 } as unknown as NodeJS.ProcessEnv;
 /* eslint-enable @typescript-eslint/naming-convention -- end of the process environment map */
 
-const accessOf = (owner: string): GitAccess => ({
+const accessOf = (owner: UserId): GitAccess => ({
   projectId,
   ownerId: owner,
   role: 'owner',

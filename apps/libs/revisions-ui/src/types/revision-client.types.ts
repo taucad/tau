@@ -23,6 +23,7 @@ import type {
   BranchCreated,
 } from '#types/revision-worker-protocol.js';
 import type { RevisionId } from '@taucad/project-core/revision-id';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * What a page asks one branch's history for. The branch is the text the page holds (a projection's line name); the
@@ -56,7 +57,7 @@ export type RevisionClientGraphRequest = Readonly<{
  *
  * @public
  */
-export type RevisionSessionUser = Readonly<{ id: string; name?: string }>;
+export type RevisionSessionUser = Readonly<{ id: UserId; name?: string }>;
 
 /**
  * Where a project's GitHub credential comes from (audit R6).

@@ -9,6 +9,7 @@ import { CloudHost, CloudHostEvidenceGuard } from '@taucad/api-hosts';
 import type { CloudHostReporter } from '@taucad/api-hosts';
 import type { EvidenceReceipt } from '#evidence-admission.js';
 import { EvidenceIngressService } from '#evidence-ingress.service.js';
+import type { UserId } from '@taucad/types/user-id';
 
 /** The only media type this route reads; any other body is refused before parsing. */
 export const evidenceContentType = 'application/vnd.tau.agent-evidence+json';
@@ -31,7 +32,7 @@ export class EvidenceIngressController implements OnModuleInit {
   @Post('evidence')
   @HttpCode(HttpStatus.OK)
   public async admit(
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @CloudHost() host: CloudHostReporter | undefined,
   ): Promise<EvidenceReceipt> {

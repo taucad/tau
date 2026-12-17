@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RevisionStatusProjection } from '@taucad/revisions';
 import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 vi.mock('#environment.config.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -27,7 +28,7 @@ const projectId = migratedWorkingCopyId(projectIdSchema.parse('proj_aheadport000
 const worker = { name: 'shared-worker' } as unknown as Worker;
 
 beforeEach(() => {
-  setRevisionSessionUser({ id: 'usr_ada', name: 'Ada' });
+  setRevisionSessionUser({ id: testUserId('usr_ada'), name: 'Ada' });
   tauCloudIntent.set(projectId, 'open');
 });
 

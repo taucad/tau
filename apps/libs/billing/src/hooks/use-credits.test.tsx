@@ -7,11 +7,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // oxlint-disable-next-line no-restricted-imports -- test wrapper targets the adjacent TSX provider.
 import { BillingSessionProvider } from './billing-session.js';
 import { useCredits } from '#hooks/use-credits.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import type { UserId } from '@taucad/types/user-id';
+import { testBillingSubjectId } from '@taucad/billing/testing/billing-ids.fixture';
 
 const balance = {
   schemaVersion: 1,
   environment: 'development',
-  subjectId: 'account',
+  subjectId: testBillingSubjectId('account'),
   revision: '4',
   asOf: '2026-09-05T00:00:00.000Z',
   promoGrantCreditAtoms: '0',
@@ -29,7 +32,7 @@ const explanation = {
   schemaVersion: 1,
   environment: 'development',
   ownerId: 'user',
-  subjectId: 'account',
+  subjectId: testBillingSubjectId('account'),
   snapshotRevision: '4',
   asOf: balance.asOf,
   availability: { state: 'available', reason: null },
@@ -38,11 +41,17 @@ const explanation = {
   history: { items: [], nextCursor: null, complete: true },
 };
 
-function setup(userId: string | undefined = 'user') {
+function setup(userId: UserId | undefined = testUserId('user')) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { readonly children: ReactNode }) => (
     <QueryClientProvider client={client}>
-      <BillingSessionProvider value={{ apiBaseUrl: 'https://api.example', userId, environment: 'development' }}>
+      <BillingSessionProvider
+        value={{
+          apiBaseUrl: 'https://api.example',
+          userId,
+          environment: 'development',
+        }}
+      >
         {children}
       </BillingSessionProvider>
     </QueryClientProvider>
@@ -60,7 +69,7 @@ describe('useCredits', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => explanation }));
     const { wrapper } = setup();
     const { result } = renderHook(
-      () => useCredits({ environment: 'development', subjectId: 'account', revision: '4' }),
+      () => useCredits({ environment: 'development', subjectId: testBillingSubjectId('account'), revision: '4' }),
       { wrapper },
     );
     await waitFor(() => {
@@ -75,13 +84,17 @@ describe('useCredits', () => {
   it.each([
     { ...explanation, ownerId: 'other' },
     { ...explanation, environment: 'staging', balance: { ...balance, environment: 'staging' } },
-    { ...explanation, subjectId: 'other', balance: { ...balance, subjectId: 'other' } },
+    {
+      ...explanation,
+      subjectId: testBillingSubjectId('other'),
+      balance: { ...balance, subjectId: testBillingSubjectId('other') },
+    },
     { ...explanation, snapshotRevision: '3', balance: { ...balance, revision: '3' } },
   ])('rejects a foreign or stale receipt balance', async (wire) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => wire }));
     const { client, wrapper } = setup();
     const { result } = renderHook(
-      () => useCredits({ environment: 'development', subjectId: 'account', revision: '4' }),
+      () => useCredits({ environment: 'development', subjectId: testBillingSubjectId('account'), revision: '4' }),
       { wrapper },
     );
     await waitFor(() => {

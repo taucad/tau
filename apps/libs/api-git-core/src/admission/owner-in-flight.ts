@@ -5,6 +5,7 @@ import process from 'node:process';
 import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import type { GitOperation, MetricsService } from '@taucad/api-observability/metrics';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * The per-owner in-flight cap at the API's git admission (Hosted Remote
@@ -89,7 +90,7 @@ export type OwnerInFlightCap = {
    * @param kind - A request, or a push (which takes a request slot too).
    * @returns The slot with its idempotent release, or the cap that refused it.
    */
-  acquire(ownerId: string, kind: OwnerInFlightKind): Promise<OwnerSlot>;
+  acquire(ownerId: UserId, kind: OwnerInFlightKind): Promise<OwnerSlot>;
 };
 
 /** One process's count: the unit suites', and a single-process deployment's. */
@@ -108,12 +109,12 @@ export class MemoryOwnerInFlightCap implements OwnerInFlightCap {
    * @param ownerId - The repository owner.
    * @returns What that owner holds now.
    */
-  public inFlight(ownerId: string): { requests: number; pushes: number } {
+  public inFlight(ownerId: UserId): { requests: number; pushes: number } {
     const held = this.#owners.get(ownerId);
     return { requests: held?.requests ?? 0, pushes: held?.pushes ?? 0 };
   }
 
-  public async acquire(ownerId: string, kind: OwnerInFlightKind): Promise<OwnerSlot> {
+  public async acquire(ownerId: UserId, kind: OwnerInFlightKind): Promise<OwnerSlot> {
     const held = this.#owners.get(ownerId) ?? { requests: 0, pushes: 0 };
     if (held.requests >= this.#requestCap) {
       return { admitted: false, limit: 'requests' };
@@ -226,7 +227,7 @@ export class RedisOwnerInFlightCap implements OwnerInFlightCap {
     this.#pushCap = options.pushes ?? ownerInFlightPushCap;
   }
 
-  public async acquire(ownerId: string, kind: OwnerInFlightKind): Promise<OwnerSlot> {
+  public async acquire(ownerId: UserId, kind: OwnerInFlightKind): Promise<OwnerSlot> {
     this.#sequence += 1;
     const member = `${this.#instanceId}:${String(this.#sequence)}`;
     const push = kind === 'push';
@@ -377,7 +378,7 @@ export class OwnerInFlightGate {
    * @returns The release, which every path must call; idempotent.
    * @throws HttpException `429 GIT_OWNER_IN_FLIGHT_LIMIT` with a jittered `retryAfterSeconds` over the cap.
    */
-  public async admit(request: { ownerId: string; operation: GitOperation }): Promise<() => void> {
+  public async admit(request: { ownerId: UserId; operation: GitOperation }): Promise<() => void> {
     if (!cappedOperations.has(request.operation)) {
       return () => undefined;
     }

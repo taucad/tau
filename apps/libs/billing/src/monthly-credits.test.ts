@@ -3,13 +3,14 @@ import type { WireCreditBalance } from '#financial-wire.js';
 import { creditAtomsPerCredit } from '#credit-atoms.js';
 import { monthlyCreditsFromBalance, monthlyPlanCreditAtomsByTier } from '#monthly-credits.js';
 import { tauPlanCatalog } from '#tau-plan-catalog.js';
+import { testBillingSubjectId } from '#testing/billing-ids.fixture.js';
 
 const credits = (value: number): string => (BigInt(value) * creditAtomsPerCredit).toString();
 
 const balanceOf = (overrides: Partial<WireCreditBalance>): WireCreditBalance => ({
   schemaVersion: 1,
   environment: 'development',
-  subjectId: 'subject-1',
+  subjectId: testBillingSubjectId('subject-1'),
   revision: '1',
   asOf: '2026-10-11T00:00:00.000Z',
   promoGrantCreditAtoms: '0',

@@ -24,6 +24,7 @@ import { DatabaseService } from '@taucad/api-database';
 import { assertActiveProjectLocked } from '@taucad/api-database/project-lifecycle';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { projectIdPipe } from '#id-pipes.js';
+import type { UserId } from '@taucad/types/user-id';
 
 @Controller({ path: 'projects', version: '1' })
 @UseAuth()
@@ -40,7 +41,7 @@ export class ProjectPreviewController {
   @Header('X-Content-Type-Options', 'nosniff')
   public async get(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<StreamableFile | undefined> {
     const { ownerId } = await this.access.authorize(projectId, userId, 'read');
@@ -59,7 +60,7 @@ export class ProjectPreviewController {
   @Header('Cache-Control', 'private, no-store')
   public async put(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Body() body: ProjectPreviewDto,
     @Headers('if-none-match') ifNoneMatch?: string,
   ): Promise<{ version: string }> {

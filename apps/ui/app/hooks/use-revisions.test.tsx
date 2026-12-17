@@ -32,6 +32,7 @@ import { revisionId } from '@taucad/revisions/algorithms';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
 import { testChatId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
 import { revisionBranchName } from '@taucad/revisions';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /* The route key 'p', and the cloud project its copy holds: push records are read by the latter. */
 vi.mock('#hooks/use-project.js', () => ({
@@ -579,7 +580,7 @@ describe('useRevisions', () => {
 
   /* A5, fixture B4: a turn's base cut reads as the person's autosave; the result is titled by the request (Q9). */
   it('titles a turn base cut Autosave, by the person, and carries turnCut to its card', async () => {
-    setRevisionSessionUser({ id: 'user-1', name: 'Ada' });
+    setRevisionSessionUser({ id: testUserId('user-1'), name: 'Ada' });
     const turn = { turnId: testTurnId('u1'), capture: 'turn' } as const;
     revisionStatusHarness.rows = [
       row({
@@ -1260,7 +1261,7 @@ describe('useRevisionChanges', () => {
    * no id is matched against a known fallback).
    */
   it('reads the fallback ids an older host recorded as no name, never as the id', async () => {
-    setRevisionSessionUser({ id: 'user-1', name: 'Ada' });
+    setRevisionSessionUser({ id: testUserId('user-1'), name: 'Ada' });
     const fallback = (id: string): RevisionRow['who'] => ({ kind: 'recorded', identity: { kind: 'user', id } });
     revisionStatusHarness.rows = [
       row({ revisionId: revisionId('rev-5'), revisionNumber: 5, source: 'import', who: { kind: 'unrecorded' } }),
@@ -1300,7 +1301,7 @@ describe('useRevisionChanges', () => {
 
   /* Q2: a single-person project shows no who line on any row, the person's own or not. */
   it('gives no row of a single-person project a who line except the agent and an anonymous entry', async () => {
-    setRevisionSessionUser({ id: 'user-1', name: 'Ada' });
+    setRevisionSessionUser({ id: testUserId('user-1'), name: 'Ada' });
     revisionStatusHarness.rows = [
       row({
         revisionId: revisionId('rev-3'),
@@ -1346,7 +1347,7 @@ describe('useRevisionChanges', () => {
     expect(result.current.revisions[0]?.isYours).toBeUndefined();
 
     act(() => {
-      setRevisionSessionUser({ id: 'user-1', name: 'Ada' });
+      setRevisionSessionUser({ id: testUserId('user-1'), name: 'Ada' });
     });
 
     /* Q2: yours, and on a single-person project said by no who line at all. */
@@ -1417,14 +1418,14 @@ describe('useRevisions with Tau Cloud push records (A3)', () => {
       {
         generation: 1,
         pushedAt: '2026-11-10T00:00:00.000Z',
-        pusher: { kind: 'account', accountId: 'user-bea', name: 'Bea' },
+        pusher: { kind: 'account', accountId: testUserId('user-bea'), name: 'Bea' },
         viaDevice: false,
         tips: [{ ref: 'refs/heads/main', tip: 'rev-2' }],
       },
       {
         generation: 2,
         pushedAt: '2026-11-10T00:01:00.000Z',
-        pusher: { kind: 'account', accountId: 'user-bea', name: 'Bea' },
+        pusher: { kind: 'account', accountId: testUserId('user-bea'), name: 'Bea' },
         viaDevice: false,
         tips: [
           { ref: 'refs/heads/main', tip: 'rev-3' },
@@ -1433,9 +1434,9 @@ describe('useRevisions with Tau Cloud push records (A3)', () => {
       },
     ],
     members: [
-      { accountId: 'user-1', name: 'Ada', role: 'owner' },
-      { accountId: 'user-bea', name: 'Bea', role: 'editor' },
-      { accountId: 'user-maya', name: 'Maya', role: 'editor' },
+      { accountId: testUserId('user-1'), name: 'Ada', role: 'owner' },
+      { accountId: testUserId('user-bea'), name: 'Bea', role: 'editor' },
+      { accountId: testUserId('user-maya'), name: 'Maya', role: 'editor' },
     ],
   };
 
@@ -1448,7 +1449,7 @@ describe('useRevisions with Tau Cloud push records (A3)', () => {
     onTestFinished(() => {
       vi.unstubAllGlobals();
     });
-    setRevisionSessionUser({ id: 'user-1', name: 'Ada' });
+    setRevisionSessionUser({ id: testUserId('user-1'), name: 'Ada' });
     revisionStatusHarness.rows = [
       row({
         revisionId: revisionId('rev-3'),

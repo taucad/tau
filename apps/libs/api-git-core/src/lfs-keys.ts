@@ -3,6 +3,7 @@ import type { StorageNamespace } from '@taucad/api-object-storage/constants';
 import { gitLfsObjectKey } from '#git.constants.js';
 import { repositoryLocator } from '#store/locator.js';
 import type { ProjectRepositoryId } from '#project-repository-id.js';
+import type { UserId } from '@taucad/types/user-id';
 
 /**
  * Where an LFS object's bytes live, and how they get there — the whole of the
@@ -33,7 +34,7 @@ import type { ProjectRepositoryId } from '#project-repository-id.js';
  * @returns The key, relative to the `tenants` namespace.
  * @throws RangeError - When the owner id is not a storable identifier.
  */
-export const tenantLfsObjectKey = (ownerId: string, projectId: ProjectRepositoryId, oid: string): string => {
+export const tenantLfsObjectKey = (ownerId: UserId, projectId: ProjectRepositoryId, oid: string): string => {
   const locator = repositoryLocator({ ownerId, projectId });
   return `${locator.ownerId}/lfs/${locator.projectId}/${oid}`;
 };
@@ -57,7 +58,7 @@ export type LfsObjectLocation = {
  * @returns The tenant location first, the legacy location second.
  */
 export const lfsObjectLocations = (
-  ownerId: string,
+  ownerId: UserId,
   projectId: ProjectRepositoryId,
   oid: string,
 ): readonly [LfsObjectLocation, LfsObjectLocation] => [
@@ -82,7 +83,7 @@ export const lfsObjectLocations = (
 export const resolveLfsObjectLocation = async (
   storage: ObjectStorageService,
   args: {
-    readonly ownerId: string;
+    readonly ownerId: UserId;
     readonly projectId: ProjectRepositoryId;
     readonly oid: string;
     readonly signal?: AbortSignal;

@@ -14,6 +14,7 @@ import {
 import type { ModelInvocationIntent, ModelService } from '@taucad/api-llm-gateway';
 import type { Model } from '@taucad/chat/model-catalog';
 import type { Environment } from '@taucad/api-core';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const providerMessage =
   'You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.';
@@ -40,7 +41,7 @@ const vertexSchemaRefusal = {
 const keyedConfig = { get: vi.fn(() => 'provider-key') } as unknown as ConfigService<Environment, true>;
 
 const gatewayIntent = (): ModelInvocationIntent => ({
-  authUserId: 'user',
+  authUserId: testUserId('user'),
   surface: 'gateway',
   attempt: { version: 1, key: 'attempt_0000000001' },
   providerWire: 'openai-responses',
@@ -162,7 +163,7 @@ describe('DirectModelInvocationService', () => {
 
     const result = await chat.getBuildNameGenerator(
       [{ role: 'user', content: 'Name this part' }],
-      'owner',
+      testUserId('owner'),
       'attempt',
       { projectHint: 'project' },
       new AbortController().signal,

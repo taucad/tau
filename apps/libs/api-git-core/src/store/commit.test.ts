@@ -20,6 +20,7 @@ import type { Manifest } from '#store/manifest.js';
 import type { ObjectBody, RepositoryLocator, RepositoryStore } from '#store/port.js';
 import { createMemoryRepositoryStore } from '#testing/publication-lease.fixture.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * The commit's object uploads and its phase timings, against the in-memory
@@ -182,7 +183,7 @@ const journaledStore = (
 
 const newLocator = (): RepositoryLocator =>
   repositoryLocator({
-    ownerId: `owner-${randomBytes(4).toString('hex')}`,
+    ownerId: testUserId(`owner-${randomBytes(4).toString('hex')}`),
     projectId: testRepositoryId(`proj-${randomBytes(4).toString('hex')}`),
   });
 

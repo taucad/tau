@@ -14,6 +14,7 @@ import postgres from 'postgres';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { installBillingProtections } from '@taucad/api-database/billing-protections';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl || !process.env['BILLING_TEST_OWNED']) {
@@ -526,7 +527,7 @@ describe('billing database protections and real command', () => {
     await expect(
       client`UPDATE billing.billing_policy SET canonical_content='changed' WHERE id=${policy}`,
     ).rejects.toMatchObject({ code: '23514' });
-    const authUser = randomUUID();
+    const authUser = testUserId(randomUUID());
     const newAuthUser = randomUUID();
     const binding = randomUUID();
     const email = `${authUser}@test.invalid`;

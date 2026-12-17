@@ -3,6 +3,7 @@ import { lfsObjectLocations } from '@taucad/api-git-core/lfs-keys';
 import type { LfsReservation } from '#maintenance/lfs-reservation-scope.js';
 import { parseConcurrency } from '#maintenance/lfs-reservation-scope.js';
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
+import type { UserId } from '@taucad/types/user-id';
 
 /*
  * The `relocate-lfs` operator run around `relocateLegacyLfsObjects`: which
@@ -12,7 +13,7 @@ import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repositor
  */
 
 /** One project that holds LFS reservations in this account. */
-export type LfsRelocationProject = { readonly ownerId: string; readonly projectId: ProjectRepositoryId };
+export type LfsRelocationProject = { readonly ownerId: UserId; readonly projectId: ProjectRepositoryId };
 
 /** One LFS reservation of a project, as the survey reads it. */
 export type LfsRelocationRow = { readonly oid: string; readonly size: number };
@@ -41,7 +42,7 @@ export type LfsRelocationSurvey = {
 /** One project's line in a relocation run. */
 export type LfsRelocationOutcome = LfsRelocationSurvey & {
   readonly event: 'revisions_maintenance.lfs_relocation';
-  readonly ownerId: string;
+  readonly ownerId: UserId;
   readonly projectId: ProjectRepositoryId;
   /** `planned`: a dry run found legacy keys; `relocated`: a confirmed run moved them; `clean`: nothing to move. */
   readonly outcome: 'planned' | 'relocated' | 'clean' | 'failed';
@@ -104,7 +105,7 @@ export const parseLfsRelocationConcurrency = (value: string | undefined, confirm
 export async function* lfsRelocationProjects(
   pages: AsyncIterable<readonly LfsReservation[]>,
 ): AsyncGenerator<LfsRelocationTarget> {
-  let current: { ownerId: string; projectId: ProjectRepositoryId; rows: LfsRelocationRow[] } | undefined;
+  let current: { ownerId: UserId; projectId: ProjectRepositoryId; rows: LfsRelocationRow[] } | undefined;
   for await (const page of pages) {
     for (const row of page) {
       if (current?.projectId !== row.projectId) {

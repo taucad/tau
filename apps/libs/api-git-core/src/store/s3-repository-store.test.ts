@@ -16,6 +16,7 @@ import { commitLease } from '#store/commit.js';
 import { hydrateLease } from '#store/lease.js';
 import type { RepositoryLease } from '#store/lease.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /**
  * The adapter against a loopback S3 endpoint, for what MinIO cannot be made to
@@ -24,7 +25,7 @@ import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
  * AWS SDK's own retries, which never surface to a caller (review FR21).
  */
 
-const locator = { ownerId: 'loopback-owner', projectId: testRepositoryId('loopback-project') };
+const locator = { ownerId: testUserId('loopback-owner'), projectId: testRepositoryId('loopback-project') };
 
 type Received = { method: string; path: string; headers: IncomingMessage['headers']; body: Uint8Array<ArrayBuffer> };
 

@@ -34,6 +34,7 @@ import { repositoryObjectKey } from '@taucad/api-git-core/store/repository-key';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { projectIdPipe } from '@taucad/api-projects/id-pipes';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import type { UserId } from '@taucad/types/user-id';
 
 const catalogueWindowSeconds = 60;
 
@@ -73,7 +74,7 @@ export class GitCatalogueController {
   public async catalogue(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
     @Query('refs') familiesQuery: unknown,
-    @User('id') userId: string,
+    @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<Catalogue> {

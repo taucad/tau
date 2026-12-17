@@ -21,6 +21,7 @@ import type { LangfuseObservationRow } from '@taucad/api-agent-observability/lan
 import { reconcileLedger } from '@taucad/api-agent-observability/ledger-reconciliation';
 import { ledgerSettlements } from '@taucad/api-agent-observability/ledger-settlements';
 import { settlementEvidence } from '@taucad/api-agent-observability/settlement-evidence';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
@@ -35,7 +36,7 @@ const environment = 'development';
 
 const createFixture = async () => {
   const suffix = randomUUID();
-  const userId = `settlements-user-${suffix}`;
+  const userId = testUserId(`settlements-user-${suffix}`);
   const sku = `settlements-sku-${suffix}`;
   const meterContractId = `settlements-meter-${suffix}`;
   const rateId = `settlements-rate-${suffix}`;

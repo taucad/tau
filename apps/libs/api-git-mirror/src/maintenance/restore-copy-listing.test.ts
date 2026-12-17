@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CopyReader } from '#mirror/destination.js';
 import { copiedProjects } from '#maintenance/restore-copy.js';
+import { testUserId } from '@taucad/types/testing/user-id.fixture';
 
 /** A copy whose version listing holds `keys`, under whatever prefix it is asked for. */
 const copyListing = (keys: readonly string[]): CopyReader =>
@@ -23,6 +24,6 @@ describe('copiedProjects and key segments that are not project repository ids', 
       'tenants/user_alice/repos/proj_one/packs/a.pack',
     ]);
 
-    expect(await copiedProjects(copy, 'user_alice')).toStrictEqual(['proj_one', 'proj_two']);
+    expect(await copiedProjects(copy, testUserId('user_alice'))).toStrictEqual(['proj_one', 'proj_two']);
   });
 });

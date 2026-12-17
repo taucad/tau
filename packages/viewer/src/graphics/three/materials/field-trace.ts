@@ -497,6 +497,8 @@ fn tau_hit_surface_of(hit: vec4f) -> vec2f { return tau_hit_surface; }
 ) -> f32 {
   ${assignments.join('\n  ')}
   let sin_a = spread.y;
+  // A tile whose rays are not all within a right angle of its centre ray: no ball proof, every ray starts at 0.
+  if (!(sin_a < 1.0)) { return 0.0; }
   let cos_a = sqrt(max(1.0 - sin_a * sin_a, 0.0));
   let far = length(max(abs(boundsMin - ro), abs(boundsMax - ro)));
   let grow = vec3f(spread.x + 2.0 * far * sin_a);

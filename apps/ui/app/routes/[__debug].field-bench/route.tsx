@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import type { JSX, RefCallback } from 'react';
 import type { MetaFunction } from 'react-router';
 import { Button } from '@taucad/ui/components/button';
-import { runFieldBench } from '@taucad/viewer/graphics/three/field-bench';
+import { isFieldBenchVariant, runFieldBench } from '@taucad/viewer/graphics/three/field-bench';
 import { createFieldBenchFields } from '@taucad/viewer/graphics/three/field-bench-fixtures';
 import type { FieldBenchOptions, FieldBenchReport } from '@taucad/viewer/graphics/three/field-bench';
 import { PageContent } from '#components/layout/page-content.js';
@@ -53,7 +53,11 @@ export const readFieldBenchMatrix = (
     texturedClock: readFixture('textured-clock'),
   }).filter((field) => names === undefined || names.includes(field.name));
   const scenarios = search.get('scenarios')?.split(',') as FieldBenchOptions['scenarios'];
-  const variants = search.get('variants')?.split(',') as FieldBenchOptions['variants'];
+  const variants = search.get('variants')?.split(',');
+  const unknown = variants?.filter((name) => !isFieldBenchVariant(name));
+  if (unknown !== undefined && unknown.length > 0) {
+    throw new Error(`Unknown field bench variants: ${unknown.map((name) => JSON.stringify(name)).join(', ')}.`);
+  }
   const quick =
     search.get('quick') === '1'
       ? { dragFrames: 20, hoverToggles: 20, playbackMilliseconds: 2000, soakMilliseconds: 10_000 }
@@ -61,7 +65,7 @@ export const readFieldBenchMatrix = (
   return {
     fields,
     ...(scenarios === undefined ? {} : { scenarios }),
-    ...(variants === undefined ? {} : { variants }),
+    ...(variants === undefined ? {} : { variants: variants.filter((name) => isFieldBenchVariant(name)) }),
     ...quick,
   };
 };

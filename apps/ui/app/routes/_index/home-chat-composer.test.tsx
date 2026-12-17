@@ -188,10 +188,16 @@ describe('Home chat composer', () => {
   /* The marketing homepage's composer leaves its idea in session storage; Home shows it once and does not send it. */
   it('should prefill the idea handed over by the marketing homepage, clear it and leave sending to the visitor', async () => {
     sessionStorage.setItem(marketingIdeaStorageKey, 'A wall bracket for a 20 mm tube');
+    /* A fresh module graph, so resolving its rich composer leaves the other tests' held import pending. */
+    vi.resetModules();
+    vi.doMock('#components/chat/new-project-chat-composer.js', richComposerMock);
+    const held = composerModule.resolvers.length;
+    const { HomeChatComposer: FreshComposer } = await import('#routes/_index/home-chat-composer.js');
+    const { TooltipProvider: FreshTooltipProvider } = await import('@taucad/ui/components/tooltip');
     const content = (
-      <TooltipProvider>
-        <HomeChatComposer />
-      </TooltipProvider>
+      <FreshTooltipProvider>
+        <FreshComposer />
+      </FreshTooltipProvider>
     );
     const container = document.createElement('div');
     container.innerHTML = renderToString(content);
@@ -201,9 +207,10 @@ describe('Home chat composer', () => {
     const onRecoverableError = vi.fn();
     const root = hydrateRoot(container, content, { onRecoverableError });
     try {
-      /* The rich composer's module may already be here from an earlier test; either way the idea is adopted once. */
       await act(async () => {
-        composerModule.resolve();
+        for (const resolve of composerModule.resolvers.splice(held)) {
+          resolve();
+        }
         await Promise.resolve();
       });
       await within(container).findByText('Rich composer');

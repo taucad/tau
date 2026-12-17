@@ -9,7 +9,10 @@ import {
   jobArtifactIdSchema,
   jobAttemptIdSchema,
   jobIdSchema,
+  jobOrchestratorRunIdSchema,
+  jobProviderIdSchema,
   jobRunnerIdSchema,
+  legacyJobProjectIdSchema,
   storedDurableEventIdSchema,
   storedDurableStreamIdSchema,
 } from '#job-ids.js';
@@ -65,5 +68,19 @@ describe('job ids', () => {
       expect(schema.safeParse('').success).toBe(false);
       expect(schema.safeParse('x'.repeat(8193)).success).toBe(false);
     }
+  });
+
+  it('should read a stored project id, provider id and orchestrator run id as it was written', () => {
+    for (const value of ['p', 'my project', 'proj/legacy:1 é', 'x'.repeat(8192)]) {
+      expect(legacyJobProjectIdSchema.parse(value)).toBe(value);
+      expect(jobOrchestratorRunIdSchema.parse(value)).toBe(value);
+      expect(jobProviderIdSchema.parse(value)).toBe(value);
+    }
+    expect(jobProviderIdSchema.parse('x'.repeat(50 * 1024 * 1024))).toHaveLength(50 * 1024 * 1024);
+    for (const schema of [legacyJobProjectIdSchema, jobOrchestratorRunIdSchema, jobProviderIdSchema]) {
+      expect(schema.safeParse('').success).toBe(false);
+    }
+    expect(legacyJobProjectIdSchema.safeParse('x'.repeat(8193)).success).toBe(false);
+    expect(jobOrchestratorRunIdSchema.safeParse('x'.repeat(8193)).success).toBe(false);
   });
 });

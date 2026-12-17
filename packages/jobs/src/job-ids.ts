@@ -210,3 +210,63 @@ export const legacyDurableEventIdSchema: IdSchema<LegacyDurableEventId> = idSche
  * @public
  */
 export const storedDurableEventIdSchema = z.union([durableEventIdSchema, legacyDurableEventIdSchema]);
+
+/**
+ * A project id a stored job carries that is not a project's `proj_…` id: 1 to 8192 characters of any kind. Before
+ * project ids had a kind, Tau's API stored any project id of 1 to 256 characters; a job is read as it was written, so
+ * a job an earlier build stored is still listed and never refused for its project id.
+ *
+ * A stored job's project id is read as a project id when it parses as one, otherwise as this kind.
+ *
+ * @public
+ */
+export type LegacyJobProjectId = Id<'LegacyJobProjectId'>;
+
+/**
+ * Parses a {@link LegacyJobProjectId}.
+ *
+ * @public
+ */
+export const legacyJobProjectIdSchema: IdSchema<LegacyJobProjectId> = idSchema(
+  opaqueIdFormat({ noun: 'stored job project id', maxLength: storedIdMaxLength, alphabet: 'any' }),
+);
+
+/**
+ * The most characters a provider id may have: as many as one request body Tau's API takes (50 MiB) can carry, so every
+ * provider id the API has stored is read.
+ */
+const providerIdMaxLength = 50 * 1024 * 1024;
+
+/**
+ * The job provider that produced an artifact, as the artifact's provenance names it. A provider's author names it, so
+ * only its length is bounded: 1 character up to what one request body of Tau's API can carry.
+ *
+ * @public
+ */
+export type JobProviderId = Id<'JobProviderId'>;
+
+/**
+ * Parses a {@link JobProviderId}.
+ *
+ * @public
+ */
+export const jobProviderIdSchema: IdSchema<JobProviderId> = idSchema(
+  opaqueIdFormat({ noun: 'job provider id', maxLength: providerIdMaxLength, alphabet: 'any' }),
+);
+
+/**
+ * The run of an external orchestrator (a workflow engine) that a dispatched job became. The orchestrator mints it in
+ * whatever shape it chooses, so only its length is bounded: 1 to 8192 characters.
+ *
+ * @public
+ */
+export type JobOrchestratorRunId = Id<'JobOrchestratorRunId'>;
+
+/**
+ * Parses a {@link JobOrchestratorRunId}.
+ *
+ * @public
+ */
+export const jobOrchestratorRunIdSchema: IdSchema<JobOrchestratorRunId> = idSchema(
+  opaqueIdFormat({ noun: 'job orchestrator run id', maxLength: storedIdMaxLength, alphabet: 'any' }),
+);

@@ -61,6 +61,21 @@ export type FieldBenchScenario = (typeof fieldBenchScenarios)[number];
  */
 export const fieldBenchScales = [1, 0.71, 0.5, 0.35, 0.25, 'free'] as const;
 
+/**
+ * The presenter variants the bench compares: `presenter` traces with every ray starting at 0 (the plain march), `cone`
+ * runs the cone prepass first (FP-4), for a field that bounds its distance only.
+ *
+ * @public
+ */
+export const fieldBenchVariants = ['presenter', 'cone'] as const;
+
+/**
+ * A presenter variant of the bench.
+ *
+ * @public
+ */
+export type FieldBenchVariant = (typeof fieldBenchVariants)[number];
+
 /** Statistics of a sample; members other than the count are absent for an empty sample. */
 const statsSchema = z.object({
   count: z.number().int().nonnegative(),
@@ -80,8 +95,8 @@ const viewportSchema = z.object({
 const rowSchema = z.object({
   field: z.string(),
   scenario: z.enum(fieldBenchScenarios),
-  /** The presenter on `main` today; later work packages add the G-buffer, cone and grid variants. */
-  variant: z.literal('presenter'),
+  /** The plain march (`presenter`) or the cone prepass before it (`cone`); FP-5 adds the grid. */
+  variant: z.enum(fieldBenchVariants),
   viewport: viewportSchema,
   scale: z.union([z.number().positive(), z.literal('free')]),
   drawingBuffer: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }),
@@ -116,6 +131,7 @@ const rowSchema = z.object({
 
 const pipelineSchema = z.object({
   field: z.string(),
+  variant: z.enum(fieldBenchVariants),
   containingModule: z.number().int().nonnegative(),
   firstLoadMilliseconds: z.number(),
   warmMilliseconds: z.number(),
@@ -143,7 +159,15 @@ export const fieldBenchReportSchema = z.object({
   stepCap: z.number().int().positive(),
   pipelines: z.array(pipelineSchema),
   rows: z.array(rowSchema),
-  skipped: z.array(z.object({ field: z.string(), scenario: z.enum(fieldBenchScenarios), reason: z.string() })),
+  /** A scenario a field cannot run, or a variant it cannot run (then `scenario` is absent). */
+  skipped: z.array(
+    z.object({
+      field: z.string(),
+      variant: z.enum(fieldBenchVariants),
+      scenario: z.enum(fieldBenchScenarios).optional(),
+      reason: z.string(),
+    }),
+  ),
 });
 
 /**
@@ -185,6 +209,8 @@ export type FieldBenchOptions = Readonly<{
   viewports?: readonly FieldBenchViewport[];
   scales?: ReadonlyArray<(typeof fieldBenchScales)[number]>;
   scenarios?: readonly FieldBenchScenario[];
+  /** The presenter variants, each run over the whole matrix (both by default). */
+  variants?: readonly FieldBenchVariant[];
   /** Frames of an orbit and of each scrub (120). */
   dragFrames?: number;
   /** Hover toggles (100). */
@@ -436,6 +462,7 @@ type DrawnFrame = Readonly<{ at: number; timing: FieldFrameTiming | undefined }>
 type RunContext = Readonly<{
   stage: Stage;
   presenter: FieldPresenter;
+  variant: FieldBenchVariant;
   field: FieldBenchField;
   clock: FieldFrameClock;
   overlay: Material | undefined;
@@ -713,22 +740,28 @@ type FieldRun = Readonly<{ context: RunContext; pipeline: z.infer<typeof pipelin
  *
  * @param stage - The stage.
  * @param ledger - The device ledger.
- * @param field - The field to load.
+ * @param run - The field to load and the presenter variant to load it in.
  * @returns The field on the stage, its pipeline row and its disposal.
  */
-const loadField = async (stage: Stage, ledger: Ledger, field: FieldBenchField): Promise<FieldRun> => {
+const loadField = async (
+  stage: Stage,
+  ledger: Ledger,
+  run: Readonly<{ field: FieldBenchField; variant: FieldBenchVariant }>,
+): Promise<FieldRun> => {
+  const { field, variant } = run;
+  const options = { sceneCap: false, conePrepass: variant === 'cone' } as const;
   aim(stage, field, 0);
   ledger.mark(field.program.module.entries.field);
   const pipelinesBefore = ledger.counts.pipelines;
   const loadStarted = performance.now();
-  const presenter = createFieldPresenter(field.program, { sceneCap: false });
+  const presenter = createFieldPresenter(field.program, options);
   stage.group.add(presenter.mesh);
   stage.group.updateMatrixWorld(true);
   presenter.setModuleToWorld(stage.group.matrixWorld);
   await stage.renderer.compileAsync(presenter.mesh, stage.camera, stage.scene);
   const firstLoadMilliseconds = performance.now() - loadStarted;
   const warmStarted = performance.now();
-  const warm = createFieldPresenter(field.program, { sceneCap: false });
+  const warm = createFieldPresenter(field.program, options);
   stage.group.add(warm.mesh);
   warm.setModuleToWorld(stage.group.matrixWorld);
   await stage.renderer.compileAsync(warm.mesh, stage.camera, stage.scene);
@@ -738,7 +771,7 @@ const loadField = async (stage: Stage, ledger: Ledger, field: FieldBenchField): 
   const overlayBase = new MeshBasicMaterial({ color: 0x33_99_ff, transparent: true, opacity: 0.35 });
   const overlay = getModelOwnMaterials(presenter.mesh)?.basic(overlayBase);
   const clock = createFieldFrameClock(stage.renderer, presenter.mesh);
-  const context: RunContext = { stage, presenter, field, clock, overlay };
+  const context: RunContext = { stage, presenter, variant, field, clock, overlay };
   // The first frames build the remaining pipelines (the emphasis variant among them); they are not measured.
   await drawFrame(context, true);
   await drawFrame(context, false);
@@ -746,6 +779,7 @@ const loadField = async (stage: Stage, ledger: Ledger, field: FieldBenchField): 
     context,
     pipeline: {
       field: field.name,
+      variant,
       containingModule: ledger.counts.pipelines - pipelinesBefore,
       firstLoadMilliseconds,
       warmMilliseconds,
@@ -790,7 +824,7 @@ const runRow = async (
   return {
     field: field.name,
     scenario: row.scenario,
-    variant: 'presenter',
+    variant: run.context.variant,
     viewport: row.viewport,
     scale: row.scale,
     drawingBuffer: { width: buffer.x, height: buffer.y },
@@ -826,7 +860,7 @@ const planRows = (
   );
 
 /**
- * Run the matrix and return the report. Each field is compiled once; every row draws that field's presenter.
+ * Run the matrix and return the report. Each field is compiled once per variant; every row draws that presenter.
  *
  * @param options - The canvas, the fields and the matrix.
  * @returns The report, which {@link fieldBenchReportSchema} accepts.
@@ -850,12 +884,22 @@ export const runFieldBench = async (options: FieldBenchOptions): Promise<FieldBe
   const rows: FieldBenchRow[] = [];
   const skipped: FieldBenchReport['skipped'] = [];
   const pipelines: FieldBenchReport['pipelines'] = [];
-  const total = options.fields.length * plan.length;
+  const variants = options.variants ?? fieldBenchVariants;
+  const total = options.fields.length * variants.length * plan.length;
   const isStopped = (): boolean => options.signal?.aborted === true;
   try {
-    for (const field of options.fields.filter(() => !isStopped())) {
+    const runs = options.fields.flatMap((field) => variants.map((variant) => ({ field, variant })));
+    for (const { field, variant } of runs.filter(() => !isStopped())) {
+      if (variant === 'cone' && field.program.distance.quality !== 'bound') {
+        skipped.push({
+          field: field.name,
+          variant,
+          reason: 'The field has no distance bound: the cone prepass runs for bounded fields only.',
+        });
+        continue;
+      }
       fit(stage, viewports[0]!, 1);
-      const run = await loadField(stage, ledger, field);
+      const run = await loadField(stage, ledger, { field, variant });
       pipelines.push(run.pipeline);
       try {
         for (const planned of plan.filter(() => !isStopped())) {
@@ -865,8 +909,12 @@ export const runFieldBench = async (options: FieldBenchOptions): Promise<FieldBe
           if (row !== undefined) {
             rows.push(row);
             options.onRow?.(row, rows.length, total);
-          } else if (!skipped.some((each) => each.field === field.name && each.scenario === planned.scenario)) {
-            skipped.push({ field: field.name, scenario: planned.scenario, reason: reason ?? '' });
+          } else if (
+            !skipped.some(
+              (each) => each.field === field.name && each.variant === variant && each.scenario === planned.scenario,
+            )
+          ) {
+            skipped.push({ field: field.name, variant, scenario: planned.scenario, reason: reason ?? '' });
           }
         }
       } finally {

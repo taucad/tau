@@ -1,7 +1,18 @@
 {
   "$schema": "https://tau.new/schemas/tau-v1.json",
   "name": "Wren 85 Micro Drone",
-  "description": "wip",
-  "tags": ["assembly", "drone", "replicad"],
-  "assets": { "main": { "entryPath": "main.ts" } }
+  "description": "A ducted 85 mm brushed quadcopter designed as one project in four forms: a spline-lofted Replicad airframe with aerofoil ducts and stator vanes, a tscircuit flight controller that drops onto its standoffs, a bare-metal STM32 firmware that takes its pins from the same schematic, and a USD assembly that places every exported part. The board outline and mounting holes come from one table shared by the airframe and the circuit, and GeoSpec checks closure, tip clearance and collisions.",
+  "tags": [
+    "assembly",
+    "drone",
+    "electronics",
+    "pcb",
+    "firmware",
+    "usd",
+    "tscircuit",
+    "replicad"
+  ],
+  "assets": {
+    "main": { "entryPath": "main.ts", "thumbnail": "thumbnail.webp" }
+  }
 }

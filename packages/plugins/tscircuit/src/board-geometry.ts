@@ -741,12 +741,13 @@ type LayerMaterials = {
  * The finish of a liquid photoimageable solder mask: the perceptual roughness of its one optical interface, air to
  * resin. Fabricators sell mask colours glossy by default and matte as an option; a glossy mask (about 70 to 82 gloss
  * units at 60°) shows a light source's mirror image, a satin one (Taiyo describes PSR-4000 green so) blurs it with a
- * matting agent, and a matte one spreads it out. The roughness for each is an estimate. A glossy finish makes a trace's
- * relief catch highlights, which is how a trace shows under an opaque black or white mask.
+ * matting agent, and a matte one spreads it out. The roughness for each is an estimate. Every mask is satin: its
+ * highlight is broad enough to read a trace's relief under an opaque black or white mask without the mirror glare of a
+ * glossy coat.
  */
 const maskFinishRoughness = { glossy: 0.25, satin: 0.45, matte: 0.8 } as const;
 /** The finish every mask has. */
-const maskFinish: keyof typeof maskFinishRoughness = 'glossy';
+const maskFinish: keyof typeof maskFinishRoughness = 'satin';
 
 /**
  * A liquid photoimageable solder mask. Cured LPI has one optical interface, air to resin, and a pigmented body under

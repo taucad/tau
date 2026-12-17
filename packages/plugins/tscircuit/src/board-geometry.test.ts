@@ -415,7 +415,7 @@ describe('buildPresentationBoard', () => {
     expect(Math.abs(finish[0] - finish[2])).toBeLessThan(0.1);
   });
 
-  it('should author every solder mask as a diffuse body under a glossy coat at the resin interface', async () => {
+  it('should author every solder mask as a diffuse body under a satin coat at the resin interface', async () => {
     const document = new Document();
     await buildPresentationBoard(document, [...circuitJson, { ...viaAt(0, 3) }]);
     const materials = document.getRoot().listMaterials();
@@ -437,9 +437,9 @@ describe('buildPresentationBoard', () => {
           getClearcoatRoughnessFactor: () => number;
         }
       >('KHR_materials_clearcoat');
-      // One air-to-resin interface at full strength, with a glossy mask's sharp highlight.
+      // One air-to-resin interface at full strength, with a satin mask's soft highlight.
       expect(clearcoat?.getClearcoatFactor(), name).toBe(1);
-      expect(clearcoat?.getClearcoatRoughnessFactor(), name).toBe(0.25);
+      expect(clearcoat?.getClearcoatRoughnessFactor(), name).toBe(0.45);
       // The body under it has no second interface to reflect from.
       const specular = material.getExtension<ExtensionProperty & { getSpecularFactor: () => number }>(
         'KHR_materials_specular',

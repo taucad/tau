@@ -1655,7 +1655,7 @@ export const tscircuitKernel = defineKernel({
   // wall there, and the mask's underside lies inside the mask, so the viewer's depth bias no longer shows a jagged line
   // along each trace's foot.
   // 1.19: a mask's scattering is inferred from its colour, so the titanium white mask hides copper and the translucent
-  // `yellow` preset (#a08307) shows it; every mask has a glossy coat.
+  // `yellow` preset (#a08307) shows it; every mask has a satin coat.
   version: `1.19.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {

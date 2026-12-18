@@ -10,7 +10,11 @@ const componentIds = boardFixture.components.map(({ id }) => id);
 describe('validateTauElectrical', () => {
   it('accepts the fixture against a matching carrier', () => {
     expect(
-      validateTauElectrical(boardFixture, { componentIds, nodeCount: 3, boards: { [board]: { node: 2, matrix: identity } } }),
+      validateTauElectrical(boardFixture, {
+        componentIds,
+        nodeCount: 3,
+        boards: { [board]: { node: 2, matrix: identity } },
+      }),
     ).toEqual([]);
     expect(validateTauElectrical(boardFixture)).toEqual([]);
   });
@@ -19,11 +23,16 @@ describe('validateTauElectrical', () => {
     const dangling = { ...boardFixture, traces: boardFixture.traces.map((trace) => ({ ...trace, width: Number.NaN })) };
     const droppedRef = {
       ...boardFixture,
-      markers: boardFixture.markers.map((marker) => ({ ...marker, refs: [electricalComponentIdSchema.parse('component:u9')] })),
+      markers: boardFixture.markers.map((marker) => ({
+        ...marker,
+        refs: [electricalComponentIdSchema.parse('component:u9')],
+      })),
     };
 
     expect(validateTauElectrical(dangling)).toMatchObject([{ code: 'INVALID_NUMBER', path: '$.traces[0].width' }]);
-    expect(validateTauElectrical(droppedRef)).toMatchObject([{ code: 'DROPPED_REFERENCE', path: '$.markers[0].refs[0]' }]);
+    expect(validateTauElectrical(droppedRef)).toMatchObject([
+      { code: 'DROPPED_REFERENCE', path: '$.markers[0].refs[0]' },
+    ]);
   });
 
   it('reports a component missing from the topology (I2)', () => {

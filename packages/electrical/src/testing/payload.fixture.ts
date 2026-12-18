@@ -37,7 +37,12 @@ export const boardFixture = {
       ],
       thickness: 1.6,
       layers: [
-        { id: electricalLayerIdSchema.parse('layer:top-silkscreen'), name: 'Top silkscreen', kind: 'silkscreen', side: 'top' },
+        {
+          id: electricalLayerIdSchema.parse('layer:top-silkscreen'),
+          name: 'Top silkscreen',
+          kind: 'silkscreen',
+          side: 'top',
+        },
         { id: top, name: 'Top copper', kind: 'copper', side: 'top' },
         { id: bottom, name: 'Bottom copper', kind: 'copper', side: 'bottom' },
         { id: electricalLayerIdSchema.parse('layer:edge'), name: 'Board edge', kind: 'edge' },
@@ -91,7 +96,15 @@ export const boardFixture = {
       hole: { size: [0.6, 0.6], plated: true },
     },
   ],
-  traces: [{ id: electricalTraceIdSchema.parse('trace:0'), net: gnd, layer: top, width: 0.15, points: [1, 2, 1, 3.5, 2.2, 4.7] }],
+  traces: [
+    {
+      id: electricalTraceIdSchema.parse('trace:0'),
+      net: gnd,
+      layer: top,
+      width: 0.15,
+      points: [1, 2, 1, 3.5, 2.2, 4.7],
+    },
+  ],
   vias: [{ id: via, net: gnd, at: [2.2, 4.7], diameter: 0.55, drill: 0.3, layers: [top, bottom] }],
   pours: [
     {

@@ -79,10 +79,7 @@ export class TauElectricalRoot extends ExtensionProperty<TauElectricalRootState>
     for (const { board, node } of bindings) {
       this.setRefMap('boardNodes', board, node);
     }
-    return this.set(
-      'matrices',
-      Object.fromEntries(bindings.map(({ board, matrix }) => [board, [...matrix] as mat4])),
-    );
+    return this.set('matrices', Object.fromEntries(bindings.map(({ board, matrix }) => [board, [...matrix] as mat4])));
   }
 
   /**
@@ -111,7 +108,9 @@ export class TauElectricalRoot extends ExtensionProperty<TauElectricalRootState>
 }
 
 const isMatrix = (value: unknown): value is mat4 =>
-  Array.isArray(value) && value.length === 16 && value.every((item) => typeof item === 'number' && Number.isFinite(item));
+  Array.isArray(value) &&
+  value.length === 16 &&
+  value.every((item) => typeof item === 'number' && Number.isFinite(item));
 
 /**
  * The glTF-Transform extension preserving Tau's `TAU_electrical`: a root extension whose payload sits in a bufferView

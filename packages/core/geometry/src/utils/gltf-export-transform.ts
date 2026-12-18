@@ -190,7 +190,10 @@ export async function transformGltfExportBytes(
     // Electrical metadata travels with exports by default (charter Q4): re-expressed, or stripped when it cannot be.
     reexpressElectricalBindings(
       document,
-      multiplyMatrices(shouldScale ? millimeterScaleMatrix : identityMatrix, shouldRotate ? gltfCoordinateTransformMatrix : identityMatrix),
+      multiplyMatrices(
+        shouldScale ? millimeterScaleMatrix : identityMatrix,
+        shouldRotate ? gltfCoordinateTransformMatrix : identityMatrix,
+      ),
     );
   }
 

@@ -118,17 +118,29 @@ const field = (record: Readonly<Record<string, unknown>>, key: string, path: str
 const readRecord = (inspection: Inspection, { value, path }: At): Readonly<Record<string, unknown>> | undefined =>
   isRecord(value)
     ? value
-    : fail(inspection, { code: 'INVALID_SHAPE', path, message: `Expected an object at ${path}, found ${describe(value)}.` });
+    : fail(inspection, {
+        code: 'INVALID_SHAPE',
+        path,
+        message: `Expected an object at ${path}, found ${describe(value)}.`,
+      });
 
 const readArray = (inspection: Inspection, { value, path }: At): readonly unknown[] | undefined =>
   Array.isArray(value)
     ? value
-    : fail(inspection, { code: 'INVALID_SHAPE', path, message: `Expected an array at ${path}, found ${describe(value)}.` });
+    : fail(inspection, {
+        code: 'INVALID_SHAPE',
+        path,
+        message: `Expected an array at ${path}, found ${describe(value)}.`,
+      });
 
 const readString = (inspection: Inspection, { value, path }: At): string | undefined =>
   typeof value === 'string'
     ? value
-    : fail(inspection, { code: 'INVALID_SHAPE', path, message: `Expected a string at ${path}, found ${describe(value)}.` });
+    : fail(inspection, {
+        code: 'INVALID_SHAPE',
+        path,
+        message: `Expected a string at ${path}, found ${describe(value)}.`,
+      });
 
 /**
  * Read an optional string: absent is fine, present must be a string. `null` reads as absent.
@@ -142,11 +154,19 @@ const readOptionalString = (inspection: Inspection, at: At): string | undefined 
 
 const readNumber = (inspection: Inspection, { value, path }: At): number | undefined => {
   if (typeof value !== 'number') {
-    return fail(inspection, { code: 'INVALID_SHAPE', path, message: `Expected a number at ${path}, found ${describe(value)}.` });
+    return fail(inspection, {
+      code: 'INVALID_SHAPE',
+      path,
+      message: `Expected a number at ${path}, found ${describe(value)}.`,
+    });
   }
   return Number.isFinite(value)
     ? value
-    : fail(inspection, { code: 'INVALID_NUMBER', path, message: `Expected a finite number at ${path}, found ${String(value)}.` });
+    : fail(inspection, {
+        code: 'INVALID_NUMBER',
+        path,
+        message: `Expected a finite number at ${path}, found ${String(value)}.`,
+      });
 };
 
 /**
@@ -160,7 +180,11 @@ const readSize = (inspection: Inspection, at: At): number | undefined => {
   const value = readNumber(inspection, at);
   return value === undefined || value >= 0
     ? value
-    : fail(inspection, { code: 'INVALID_NUMBER', path: at.path, message: `Expected a size of zero or more at ${at.path}, found ${String(value)}.` });
+    : fail(inspection, {
+        code: 'INVALID_NUMBER',
+        path: at.path,
+        message: `Expected a size of zero or more at ${at.path}, found ${String(value)}.`,
+      });
 };
 
 const readNumbers = (inspection: Inspection, at: At): number[] | undefined => {
@@ -187,7 +211,11 @@ const readNonNegativePoint = (inspection: Inspection, at: At): ElectricalPoint |
   const point = readPoint(inspection, at);
   return point === undefined || (point[0] >= 0 && point[1] >= 0)
     ? point
-    : fail(inspection, { code: 'INVALID_NUMBER', path: at.path, message: `Expected a size of zero or more at ${at.path}.` });
+    : fail(inspection, {
+        code: 'INVALID_NUMBER',
+        path: at.path,
+        message: `Expected a size of zero or more at ${at.path}.`,
+      });
 };
 
 const readPolyline = (inspection: Inspection, at: At): ElectricalPolyline | undefined => {
@@ -300,7 +328,11 @@ const readLabel = <T extends string>(
   if (allowed.values.has(value)) {
     return value as T;
   }
-  warn(inspection, { code: 'UNKNOWN_VALUE', path: at.path, message: `"${value}" at ${at.path} is not known to this reader.` });
+  warn(inspection, {
+    code: 'UNKNOWN_VALUE',
+    path: at.path,
+    message: `"${value}" at ${at.path} is not known to this reader.`,
+  });
   return allowed.fallback;
 };
 
@@ -357,11 +389,24 @@ const readLayer = (inspection: Inspection, record: Readonly<Record<string, unkno
   const before = inspection.issues.length;
   const id = readId(inspection, layerIds, field(record, 'id', path));
   const name = readString(inspection, field(record, 'name', path));
-  const kind = readLabel<ElectricalLayerKind>(inspection, { values: layerKinds, fallback: 'unknown' }, field(record, 'kind', path));
+  const kind = readLabel<ElectricalLayerKind>(
+    inspection,
+    { values: layerKinds, fallback: 'unknown' },
+    field(record, 'kind', path),
+  );
   const sideAt = field(record, 'side', path);
   const side =
-    sideAt.value === undefined ? undefined : readLabel<ElectricalSide>(inspection, { values: sides, fallback: undefined }, sideAt);
-  if (!allRead(inspection, before) || id === undefined || name === undefined || kind === undefined || kind === false || side === false) {
+    sideAt.value === undefined
+      ? undefined
+      : readLabel<ElectricalSide>(inspection, { values: sides, fallback: undefined }, sideAt);
+  if (
+    !allRead(inspection, before) ||
+    id === undefined ||
+    name === undefined ||
+    kind === undefined ||
+    kind === false ||
+    side === false
+  ) {
     return undefined;
   }
   return { id, name, kind, ...optional('side', side) } satisfies ElectricalLayer;
@@ -375,7 +420,13 @@ const readBoard = (inspection: Inspection, record: Readonly<Record<string, unkno
   const layers = readCollection(inspection, field(record, 'layers', path), (layer, layerPath) =>
     readLayer(inspection, layer, layerPath),
   );
-  if (!allRead(inspection, before) || id === undefined || outline === undefined || thickness === undefined || layers === undefined) {
+  if (
+    !allRead(inspection, before) ||
+    id === undefined ||
+    outline === undefined ||
+    thickness === undefined ||
+    layers === undefined
+  ) {
     return undefined;
   }
   return { id, outline, thickness, layers } satisfies ElectricalBoard;
@@ -395,8 +446,12 @@ const readSource = (inspection: Inspection, at: At): Readonly<Record<string, str
   if (record === undefined) {
     return false;
   }
-  const entries = Object.entries(record).map(([key, value]) => [key, readString(inspection, { value, path: `${at.path}.${key}` })] as const);
-  return entries.every((entry): entry is readonly [string, string] => entry[1] !== undefined) ? Object.fromEntries(entries) : false;
+  const entries = Object.entries(record).map(
+    ([key, value]) => [key, readString(inspection, { value, path: `${at.path}.${key}` })] as const,
+  );
+  return entries.every((entry): entry is readonly [string, string] => entry[1] !== undefined)
+    ? Object.fromEntries(entries)
+    : false;
 };
 
 const readComponent = (inspection: Inspection, record: Readonly<Record<string, unknown>>, path: string) => {
@@ -411,7 +466,11 @@ const readComponent = (inspection: Inspection, record: Readonly<Record<string, u
   const sideAt = field(record, 'side', path);
   const side = sideAt.value === 'top' || sideAt.value === 'bottom' ? sideAt.value : undefined;
   if (side === undefined) {
-    fail(inspection, { code: 'INVALID_SHAPE', path: sideAt.path, message: `Expected "top" or "bottom" at ${sideAt.path}.` });
+    fail(inspection, {
+      code: 'INVALID_SHAPE',
+      path: sideAt.path,
+      message: `Expected "top" or "bottom" at ${sideAt.path}.`,
+    });
   }
   const at = readPoint(inspection, field(record, 'at', path));
   const rotation = readNumber(inspection, field(record, 'rotation', path));
@@ -491,7 +550,11 @@ const readHole = (inspection: Inspection, at: At): ElectricalPad['hole'] | false
   const size = readNonNegativePoint(inspection, field(record, 'size', at.path));
   const platedAt = field(record, 'plated', at.path);
   if (typeof platedAt.value !== 'boolean') {
-    fail(inspection, { code: 'INVALID_SHAPE', path: platedAt.path, message: `Expected true or false at ${platedAt.path}.` });
+    fail(inspection, {
+      code: 'INVALID_SHAPE',
+      path: platedAt.path,
+      message: `Expected true or false at ${platedAt.path}.`,
+    });
     return false;
   }
   return size === undefined ? false : { size, plated: platedAt.value };
@@ -532,13 +595,23 @@ const readPad = (inspection: Inspection, record: Readonly<Record<string, unknown
 
 const readTrace = (inspection: Inspection, record: Readonly<Record<string, unknown>>, path: string) => {
   const before = inspection.issues.length;
-  const id = readId(inspection, { schema: electricalTraceIdSchema, noun: 'trace id (trace:…)' }, field(record, 'id', path));
+  const id = readId(
+    inspection,
+    { schema: electricalTraceIdSchema, noun: 'trace id (trace:…)' },
+    field(record, 'id', path),
+  );
   const board = readOptionalId(inspection, boardIds, field(record, 'board', path));
   const net = readOptionalId(inspection, netIds, field(record, 'net', path));
   const layer = readId(inspection, layerIds, field(record, 'layer', path));
   const width = readSize(inspection, field(record, 'width', path));
   const points = readPolyline(inspection, field(record, 'points', path));
-  if (!allRead(inspection, before) || id === undefined || layer === undefined || width === undefined || points === undefined) {
+  if (
+    !allRead(inspection, before) ||
+    id === undefined ||
+    layer === undefined ||
+    width === undefined ||
+    points === undefined
+  ) {
     return undefined;
   }
   return { id, ...optional('board', board), ...optional('net', net), layer, width, points } satisfies ElectricalTrace;
@@ -563,12 +636,24 @@ const readVia = (inspection: Inspection, record: Readonly<Record<string, unknown
   ) {
     return undefined;
   }
-  return { id, ...optional('board', board), ...optional('net', net), at, diameter, drill, layers } satisfies ElectricalVia;
+  return {
+    id,
+    ...optional('board', board),
+    ...optional('net', net),
+    at,
+    diameter,
+    drill,
+    layers,
+  } satisfies ElectricalVia;
 };
 
 const readPour = (inspection: Inspection, record: Readonly<Record<string, unknown>>, path: string) => {
   const before = inspection.issues.length;
-  const id = readId(inspection, { schema: electricalPourIdSchema, noun: 'pour id (pour:…)' }, field(record, 'id', path));
+  const id = readId(
+    inspection,
+    { schema: electricalPourIdSchema, noun: 'pour id (pour:…)' },
+    field(record, 'id', path),
+  );
   const board = readOptionalId(inspection, boardIds, field(record, 'board', path));
   const net = readOptionalId(inspection, netIds, field(record, 'net', path));
   const layer = readId(inspection, layerIds, field(record, 'layer', path));
@@ -581,16 +666,26 @@ const readPour = (inspection: Inspection, record: Readonly<Record<string, unknow
 
 const readMarker = (inspection: Inspection, record: Readonly<Record<string, unknown>>, path: string) => {
   const before = inspection.issues.length;
-  const id = readId(inspection, { schema: electricalMarkerIdSchema, noun: 'marker id (marker:…)' }, field(record, 'id', path));
+  const id = readId(
+    inspection,
+    { schema: electricalMarkerIdSchema, noun: 'marker id (marker:…)' },
+    field(record, 'id', path),
+  );
   const board = readOptionalId(inspection, boardIds, field(record, 'board', path));
-  const severity = readLabel<ElectricalMarkerSeverity>(inspection, { values: severities, fallback: 'info' }, field(record, 'severity', path));
+  const severity = readLabel<ElectricalMarkerSeverity>(
+    inspection,
+    { values: severities, fallback: 'info' },
+    field(record, 'severity', path),
+  );
   const code = readOptionalString(inspection, field(record, 'code', path));
   const message = readString(inspection, field(record, 'message', path));
   const at = readPoint(inspection, field(record, 'at', path));
   const layer = readOptionalId(inspection, layerIds, field(record, 'layer', path));
   const referencesAt = field(record, 'refs', path);
   const referencesArray = readArray(inspection, referencesAt);
-  const references = referencesArray?.map((value, index) => readObjectId(inspection, { value, path: `${referencesAt.path}[${String(index)}]` }));
+  const references = referencesArray?.map((value, index) =>
+    readObjectId(inspection, { value, path: `${referencesAt.path}[${String(index)}]` }),
+  );
   if (
     !allRead(inspection, before) ||
     id === undefined ||
@@ -647,7 +742,13 @@ const countObjects = (record: Readonly<Record<string, unknown>>): number => {
     }
     count += value.length;
     for (const item of value) {
-      const nested = isRecord(item) ? (key === 'boards' ? item['layers'] : key === 'markers' ? item['refs'] : undefined) : undefined;
+      const nested = isRecord(item)
+        ? key === 'boards'
+          ? item['layers']
+          : key === 'markers'
+            ? item['refs']
+            : undefined
+        : undefined;
       count += Array.isArray(nested) ? nested.length : 0;
     }
   }
@@ -683,7 +784,9 @@ const resolveReferences = (inspection: Inspection, payload: TauElectricalPayload
   const boardsById = new Map(payload.boards.map((board) => [board.id as string, board]));
   const firstBoard = payload.boards[0];
   const netIdSet = new Set<string>(payload.nets.map(({ id }) => id));
-  const componentsById = new Map<string, ElectricalComponent>(payload.components.map((component) => [component.id, component]));
+  const componentsById = new Map<string, ElectricalComponent>(
+    payload.components.map((component) => [component.id, component]),
+  );
 
   const unknown = (path: string, message: string): void => {
     fail(inspection, { code: 'UNKNOWN_REFERENCE', path, message });
@@ -700,7 +803,10 @@ const resolveReferences = (inspection: Inspection, payload: TauElectricalPayload
       unknown(`${path}.net`, `${net} is not a net of this document.`);
     }
   };
-  const checkLayer = (board: ElectricalBoard | undefined, layer: { readonly id: ElectricalLayerId; readonly path: string }): void => {
+  const checkLayer = (
+    board: ElectricalBoard | undefined,
+    layer: { readonly id: ElectricalLayerId; readonly path: string },
+  ): void => {
     if (board !== undefined && !board.layers.some(({ id }) => id === layer.id)) {
       unknown(layer.path, `${layer.id} is not a layer of ${board.id}.`);
     }
@@ -743,7 +849,9 @@ const resolveReferences = (inspection: Inspection, payload: TauElectricalPayload
   const referable = new Set<string>([
     ...netIdSet,
     ...componentsById.keys(),
-    ...[payload.pads, payload.traces, payload.vias, payload.pours].flatMap((items) => items.map(({ id }) => id as string)),
+    ...[payload.pads, payload.traces, payload.vias, payload.pours].flatMap((items) =>
+      items.map(({ id }) => id as string),
+    ),
   ]);
   const markers = payload.markers.map((marker, index) => {
     const path = `$.markers[${String(index)}]`;
@@ -793,7 +901,11 @@ export const inspectElectrical = (value: unknown, maxObjects: number = defaultMa
   }
   const { units } = record;
   if (!isRecord(units) || units['length'] !== 'mm' || units['angle'] !== 'deg') {
-    fail(inspection, { code: 'INVALID_UNIT', path: '$.units', message: 'Electrical units must be { length: "mm", angle: "deg" }.' });
+    fail(inspection, {
+      code: 'INVALID_UNIT',
+      path: '$.units',
+      message: 'Electrical units must be { length: "mm", angle: "deg" }.',
+    });
     return inspection;
   }
   const count = countObjects(record);
@@ -807,16 +919,24 @@ export const inspectElectrical = (value: unknown, maxObjects: number = defaultMa
   }
 
   const producer = readProducer(inspection, field(record, 'producer', '$'));
-  const boards = readCollection(inspection, field(record, 'boards', '$'), (item, path) => readBoard(inspection, item, path));
+  const boards = readCollection(inspection, field(record, 'boards', '$'), (item, path) =>
+    readBoard(inspection, item, path),
+  );
   const nets = readCollection(inspection, field(record, 'nets', '$'), (item, path) => readNet(inspection, item, path));
   const components = readCollection(inspection, field(record, 'components', '$'), (item, path) =>
     readComponent(inspection, item, path),
   );
   const pads = readCollection(inspection, field(record, 'pads', '$'), (item, path) => readPad(inspection, item, path));
-  const traces = readCollection(inspection, field(record, 'traces', '$'), (item, path) => readTrace(inspection, item, path));
+  const traces = readCollection(inspection, field(record, 'traces', '$'), (item, path) =>
+    readTrace(inspection, item, path),
+  );
   const vias = readCollection(inspection, field(record, 'vias', '$'), (item, path) => readVia(inspection, item, path));
-  const pours = readCollection(inspection, field(record, 'pours', '$'), (item, path) => readPour(inspection, item, path));
-  const markers = readCollection(inspection, field(record, 'markers', '$'), (item, path) => readMarker(inspection, item, path));
+  const pours = readCollection(inspection, field(record, 'pours', '$'), (item, path) =>
+    readPour(inspection, item, path),
+  );
+  const markers = readCollection(inspection, field(record, 'markers', '$'), (item, path) =>
+    readMarker(inspection, item, path),
+  );
   if (
     inspection.issues.length > 0 ||
     producer === false ||

@@ -64,7 +64,9 @@ describe('TauElectrical', () => {
     });
     expect(electrical.getPayload()).toEqual(payload());
     expect(new TextDecoder().decode(electrical.getPayload())).toBe(payloadText);
-    expect(electrical.listBindings()).toEqual([{ board: 'board:0', node: read.getRoot().listNodes()[1], matrix: boardFrame }]);
+    expect(electrical.listBindings()).toEqual([
+      { board: 'board:0', node: read.getRoot().listNodes()[1], matrix: boardFrame },
+    ]);
   });
 
   it('keeps a byte-identical payload through normalizeGltfGeometryNames, GLB and glTF', async () => {
@@ -86,16 +88,14 @@ describe('TauElectrical', () => {
     const document = new Document();
     const board = document.createNode('pcb');
     document.createScene().addChild(board);
-    document
-      .getRoot()
-      .setExtension(
-        tauElectricalExtension,
-        document
-          .createExtension(TauElectrical)
-          .createRoot()
-          .setPayload(payload())
-          .setBindings([{ board: 'board:0', node: board, matrix: boardFrame }]),
-      );
+    document.getRoot().setExtension(
+      tauElectricalExtension,
+      document
+        .createExtension(TauElectrical)
+        .createRoot()
+        .setPayload(payload())
+        .setBindings([{ board: 'board:0', node: board, matrix: boardFrame }]),
+    );
 
     expect(electricalOf(await io().readBinary(await io().writeBinary(document)))?.getPayload()).toEqual(payload());
   });
@@ -132,7 +132,10 @@ describe('TauElectrical', () => {
     ) as JSONDocument['json'];
     const definition = json.extensions!['TAU_electrical'] as Record<string, unknown>;
     const read = async (extension: unknown): Promise<Document> =>
-      io().readJSON({ json: { ...json, extensions: { ...json.extensions, [tauElectricalExtension]: extension } }, resources: {} });
+      io().readJSON({
+        json: { ...json, extensions: { ...json.extensions, [tauElectricalExtension]: extension } },
+        resources: {},
+      });
 
     const partial = electricalOf(
       await read({
@@ -212,7 +215,10 @@ describe('transformGltfExportBytes with TAU_electrical', () => {
     const exported =
       options.format === 'glb'
         ? await io().readBinary(bytes)
-        : await io().readJSON({ json: JSON.parse(new TextDecoder().decode(bytes)) as JSONDocument['json'], resources: {} });
+        : await io().readJSON({
+            json: JSON.parse(new TextDecoder().decode(bytes)) as JSONDocument['json'],
+            resources: {},
+          });
     const scale = 'unit' in options ? 1000 : 1;
     const [x, y, z] = sourceWorld.map((value) => value * scale);
     const expected = 'coordinateSystem' in options ? [x, -z!, y] : [x, y, z];

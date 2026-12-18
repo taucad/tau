@@ -22,7 +22,10 @@ const bindingIssues = (payload: TauElectricalPayload, carrier: TauElectricalCarr
     const { node, matrix } = binding;
     if (!Number.isInteger(node) || node < 0 || (carrier.nodeCount !== undefined && node >= carrier.nodeCount)) {
       issues.push(
-        issue(`${path}.node`, `${board} is bound to node ${String(node)} of ${String(carrier.nodeCount ?? 'the document')}.`),
+        issue(
+          `${path}.node`,
+          `${board} is bound to node ${String(node)} of ${String(carrier.nodeCount ?? 'the document')}.`,
+        ),
       );
     }
     if (matrix.length !== 16 || !matrix.every((value) => Number.isFinite(value))) {

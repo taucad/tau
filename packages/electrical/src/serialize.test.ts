@@ -42,7 +42,10 @@ describe('serializeElectrical', () => {
 
   it('omits undefined properties and writes undefined array items as null', () => {
     const payload = { ...boardFixture, producer: { name: 'p', version: undefined } };
-    const sparse = { ...boardFixture, traces: boardFixture.traces.map((trace) => ({ ...trace, points: [1, undefined, 2, 3] })) };
+    const sparse = {
+      ...boardFixture,
+      traces: boardFixture.traces.map((trace) => ({ ...trace, points: [1, undefined, 2, 3] })),
+    };
 
     expect(serializeElectrical(payload)).toContain('"producer":{"name":"p"}');
     expect(serializeElectrical(sparse as unknown as TauElectricalPayload)).toContain('"points":[1,null,2,3]');
@@ -55,7 +58,10 @@ describe('serializeElectrical', () => {
   });
 
   it('refuses a non-finite number and a non-JSON value with their path', () => {
-    const infinite = { ...boardFixture, traces: boardFixture.traces.map((trace) => ({ ...trace, width: Number.POSITIVE_INFINITY })) };
+    const infinite = {
+      ...boardFixture,
+      traces: boardFixture.traces.map((trace) => ({ ...trace, width: Number.POSITIVE_INFINITY })),
+    };
     const withFunction = { ...boardFixture, extra: () => 1 } as unknown as TauElectricalPayload;
 
     expect(() => serializeElectrical(infinite)).toThrow('Cannot serialize Infinity at $.traces[0].width');

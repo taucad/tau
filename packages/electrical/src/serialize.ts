@@ -34,7 +34,9 @@ const serializeValue = (value: unknown, path: string): string | undefined => {
   }
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) {
-      throw new TypeError(`Cannot serialize ${String(value)} at ${path}: electrical documents hold finite numbers only.`);
+      throw new TypeError(
+        `Cannot serialize ${String(value)} at ${path}: electrical documents hold finite numbers only.`,
+      );
     }
     return JSON.stringify(value);
   }

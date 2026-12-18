@@ -92,8 +92,20 @@ describe('admitElectrical', () => {
     ['units are not millimetres', ['units', 'length'], 'mil', 'INVALID_UNIT', '$.units'],
     ['units are missing', ['units'], undefined, 'INVALID_UNIT', '$.units'],
     ['a duplicate pad id', ['pads', 1, 'id'], 'pad:u1.1', 'DUPLICATE_ID', '$.pads[1].id'],
-    ['a duplicate layer id', ['boards', 0, 'layers', 1, 'id'], 'layer:top-silkscreen', 'DUPLICATE_ID', '$.boards[0].layers[1].id'],
-    ['a duplicate board id', ['boards', 1], { id: 'board:0', outline: [], thickness: 1, layers: [] }, 'DUPLICATE_ID', '$.boards[1].id'],
+    [
+      'a duplicate layer id',
+      ['boards', 0, 'layers', 1, 'id'],
+      'layer:top-silkscreen',
+      'DUPLICATE_ID',
+      '$.boards[0].layers[1].id',
+    ],
+    [
+      'a duplicate board id',
+      ['boards', 1],
+      { id: 'board:0', outline: [], thickness: 1, layers: [] },
+      'DUPLICATE_ID',
+      '$.boards[1].id',
+    ],
     ['a dangling pad net', ['pads', 0, 'net'], 'net:VCC', 'UNKNOWN_REFERENCE', '$.pads[0].net'],
     ['a dangling trace net', ['traces', 0, 'net'], 'net:VCC', 'UNKNOWN_REFERENCE', '$.traces[0].net'],
     ['a dangling pad component', ['pads', 0, 'component'], 'component:u9', 'UNKNOWN_REFERENCE', '$.pads[0].component'],
@@ -126,28 +138,70 @@ describe('admitElectrical', () => {
     ['an invalid id in a layer list', ['vias', 0, 'layers', 0], 'top', 'INVALID_ID', '$.vias[0].layers[0]'],
     ['a number where a name belongs', ['nets', 0, 'name'], 7, 'INVALID_SHAPE', '$.nets[0].name'],
     ['a number where an optional string belongs', ['components', 0, 'mpn'], 7, 'INVALID_SHAPE', '$.components[0].mpn'],
-    ['a non-string source entry', ['components', 0, 'source', 'circuitJsonId'], 3, 'INVALID_SHAPE', '$.components[0].source.circuitJsonId'],
-    ['a source that is not an object', ['components', 0, 'source'], 'pcb_component_3', 'INVALID_SHAPE', '$.components[0].source'],
+    [
+      'a non-string source entry',
+      ['components', 0, 'source', 'circuitJsonId'],
+      3,
+      'INVALID_SHAPE',
+      '$.components[0].source.circuitJsonId',
+    ],
+    [
+      'a source that is not an object',
+      ['components', 0, 'source'],
+      'pcb_component_3',
+      'INVALID_SHAPE',
+      '$.components[0].source',
+    ],
     ['a hole that is not an object', ['pads', 2, 'hole'], true, 'INVALID_SHAPE', '$.pads[2].hole'],
     ['a hole without plating', ['pads', 2, 'hole', 'plated'], 'yes', 'INVALID_SHAPE', '$.pads[2].hole.plated'],
     ['a hole with a bad size', ['pads', 2, 'hole', 'size'], [1], 'INVALID_SHAPE', '$.pads[2].hole.size'],
     ['a shape that is not an object', ['pads', 1, 'shape'], 'circle', 'INVALID_SHAPE', '$.pads[1].shape'],
-    ['a circle without a diameter', ['pads', 1, 'shape', 'diameter'], undefined, 'INVALID_SHAPE', '$.pads[1].shape.diameter'],
-    ['a rect with a string rotation', ['pads', 0, 'shape', 'rotation'], '0', 'INVALID_SHAPE', '$.pads[0].shape.rotation'],
+    [
+      'a circle without a diameter',
+      ['pads', 1, 'shape', 'diameter'],
+      undefined,
+      'INVALID_SHAPE',
+      '$.pads[1].shape.diameter',
+    ],
+    [
+      'a rect with a string rotation',
+      ['pads', 0, 'shape', 'rotation'],
+      '0',
+      'INVALID_SHAPE',
+      '$.pads[0].shape.rotation',
+    ],
     ['a rect without a centre', ['pads', 0, 'shape', 'at'], undefined, 'INVALID_SHAPE', '$.pads[0].shape.at'],
     ['a polygon without rings', ['pads', 2, 'shape', 'rings'], undefined, 'INVALID_SHAPE', '$.pads[2].shape.rings'],
     ['a producer that is not an object', ['producer'], 'fixture', 'INVALID_SHAPE', '$.producer'],
     ['a producer without a name', ['producer', 'name'], undefined, 'INVALID_SHAPE', '$.producer.name'],
     ['a producer with a numeric version', ['producer', 'version'], 1, 'INVALID_SHAPE', '$.producer.version'],
-    ['a layer kind that is not a string', ['boards', 0, 'layers', 0, 'kind'], 3, 'INVALID_SHAPE', '$.boards[0].layers[0].kind'],
-    ['a layer side that is not a string', ['boards', 0, 'layers', 0, 'side'], 3, 'INVALID_SHAPE', '$.boards[0].layers[0].side'],
+    [
+      'a layer kind that is not a string',
+      ['boards', 0, 'layers', 0, 'kind'],
+      3,
+      'INVALID_SHAPE',
+      '$.boards[0].layers[0].kind',
+    ],
+    [
+      'a layer side that is not a string',
+      ['boards', 0, 'layers', 0, 'side'],
+      3,
+      'INVALID_SHAPE',
+      '$.boards[0].layers[0].side',
+    ],
     ['a marker severity that is not a string', ['markers', 0, 'severity'], 3, 'INVALID_SHAPE', '$.markers[0].severity'],
     ['marker refs that are not an array', ['markers', 0, 'refs'], 'pad:u1.1', 'INVALID_SHAPE', '$.markers[0].refs'],
     ['a marker without a message', ['markers', 0, 'message'], undefined, 'INVALID_SHAPE', '$.markers[0].message'],
     ['a board without a thickness', ['boards', 0, 'thickness'], undefined, 'INVALID_SHAPE', '$.boards[0].thickness'],
     ['a via without a drill', ['vias', 0, 'drill'], undefined, 'INVALID_SHAPE', '$.vias[0].drill'],
     ['a pour without an id', ['pours', 0, 'id'], undefined, 'INVALID_ID', '$.pours[0].id'],
-    ['a component without a rotation', ['components', 0, 'rotation'], undefined, 'INVALID_SHAPE', '$.components[0].rotation'],
+    [
+      'a component without a rotation',
+      ['components', 0, 'rotation'],
+      undefined,
+      'INVALID_SHAPE',
+      '$.components[0].rotation',
+    ],
   ] as const)('rejects %s', (...[, path, value, code, issuePath]) => {
     const outcome = admitElectrical(fixtureWith(path, value));
 
@@ -210,7 +264,11 @@ describe('admitElectrical', () => {
     const rect = admitElectrical(fixtureWith(['pads', 0, 'shape'], { type: 'rect', at: [0, 0], size: [1, 1] }));
     const marker = admitElectrical(fixtureWith(['markers', 0, 'layer'], undefined));
 
-    expect(rect.status === 'admitted' && rect.payload.pads[0]?.shape).toEqual({ type: 'rect', at: [0, 0], size: [1, 1] });
+    expect(rect.status === 'admitted' && rect.payload.pads[0]?.shape).toEqual({
+      type: 'rect',
+      at: [0, 0],
+      size: [1, 1],
+    });
     expect(marker.status === 'admitted' && marker.payload.markers[0]?.layer).toBeUndefined();
   });
 

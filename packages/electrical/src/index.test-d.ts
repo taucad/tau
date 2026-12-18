@@ -24,7 +24,12 @@ const trace = electricalTraceIdSchema.parse('trace:0');
 describe('TauElectricalPayload types', () => {
   it('rejects a pad without a component', () => {
     // @ts-expect-error -- `component` is required.
-    const orphan: ElectricalPad = { id: pad, pin: '1', layers: [top], shape: { type: 'circle', at: [0, 0], diameter: 1 } };
+    const orphan: ElectricalPad = {
+      id: pad,
+      pin: '1',
+      layers: [top],
+      shape: { type: 'circle', at: [0, 0], diameter: 1 },
+    };
     const placed: ElectricalPad = {
       id: pad,
       component: u1,

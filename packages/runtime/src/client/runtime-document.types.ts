@@ -39,9 +39,9 @@ export type ExportOffer<Id extends string = string> = Readonly<{
    */
   content?: Readonly<{ schema: JSONSchema7; defaults: RuntimeContentInput }>;
   /**
-   * The transcoded routes this export feeds, in manifest order: `document.export(route.targetFormat)` writes this
-   * export and converts it. Absent when no registered transcoder converts its extension. A route's option and content
-   * forms stay on `CapabilitiesManifest.routes`.
+   * The transcoded routes `document.export(route.targetFormat)` takes from this export, in manifest order. A format
+   * that an offered export writes directly, or whose source extension two offered exports share, is listed under none.
+   * Absent when the export serves none. A route's option and content forms stay on `CapabilitiesManifest.routes`.
    */
   routes?: readonly DeclaredExportRoute[];
 }>;

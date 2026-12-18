@@ -599,9 +599,15 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
     if (!kernel) {
       return [];
     }
-    return (offers?.exports ?? Object.keys(kernel.definition.exports)).map((id) => {
+    const declared = Object.values(kernel.definition.exports);
+    const ids = offers?.exports ?? Object.keys(kernel.definition.exports);
+    const routesById = this.exportRoutes(
+      declared,
+      ids.map((id) => ({ id, extension: kernel.definition.exports[id]!.extension })),
+    );
+    return ids.map((id) => {
       const declaration = kernel.definition.exports[id]!;
-      const routes = this.transcodedRoutesFrom(declaration.extension);
+      const routes = routesById.get(id) ?? [];
       const content = this.buildContentCapability(
         'export',
         this.getExportContentKeys(owner, declaration.extension, id),

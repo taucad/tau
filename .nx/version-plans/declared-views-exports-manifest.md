@@ -3,7 +3,7 @@ runtime: minor
 cli: minor
 ---
 
-The capabilities manifest lists each kernel's views and exports before the kernel loads. A kernel registration in `CapabilitiesManifest.registrations` carries `views` (`id`, `title`, `mimeType`, in declaration order, the first being the default view) and `exports` (`id`, `title`, `mimeType`, `extension`), so a host knows that `bom` writes `text/csv` as `.csv` without a warm-up evaluation. Each declared export, and each `ExportOffer` of an evaluation, carries `routes`: the formats a registered transcoder also writes from it (`targetFormat`, `transcoderId`, `fidelity`), so a glTF export lists 3MF and USDZ. New public types: `DeclaredView`, `DeclaredExport` and `DeclaredExportRoute`. The fields are optional on the wire; a worker that predates them omits them.
+The capabilities manifest lists each kernel's views and exports before the kernel loads. A kernel registration in `CapabilitiesManifest.registrations` carries `views` (`id`, `title`, `mimeType`, in declaration order, the first being the default view) and `exports` (`id`, `title`, `mimeType`, `extension`), so a host knows that `bom` writes `text/csv` as `.csv` without a warm-up evaluation. Each declared export, and each `ExportOffer` of an evaluation, carries `routes`: the formats `document.export` makes from it through a transcoder (`targetFormat`, `transcoderId`, `fidelity`), so a glTF export lists 3MF and USDZ and a format another export writes directly is not repeated. New public types: `DeclaredView`, `DeclaredExport` and `DeclaredExportRoute`. The fields are optional on the wire; a worker that predates them omits them.
 
 Breaking:
 

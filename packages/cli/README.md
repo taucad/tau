@@ -43,7 +43,7 @@ tau check main.py --json          # {"v":1,"kind":"evaluation","status":"refused
 tau check main.ts --params='{"width":20}'
 ```
 
-With `--json`, the record's `views` and `exports` list what the model offers. Each export carries its file shape (`id`, `title`, `mimeType`, `extension`) and, in `routes`, the formats a registered transcoder also writes from it (`targetFormat`, `transcoderId`, `fidelity`). Every format `tau export --ext` accepts for the model is an export's `extension` or one of its routes' `targetFormat`:
+With `--json`, the record's `views` and `exports` list what the model offers. Each export carries its file shape (`id`, `title`, `mimeType`, `extension`) and, in `routes`, the formats `tau export --ext` makes from it through a transcoder (`targetFormat`, `transcoderId`, `fidelity`). Every format `tau export --ext` accepts for the model is an export's `extension` or one of its routes' `targetFormat`:
 
 ```json
 {

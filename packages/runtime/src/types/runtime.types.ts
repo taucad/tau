@@ -398,7 +398,8 @@ export type DeclaredView<Id extends string = string, Mime extends string = strin
 
 /**
  * An export a kernel declares, with its file shape (media type and extension) and the transcoded routes it feeds.
- * `routes` is absent when no registered transcoder converts the export's extension.
+ * `routes` lists the formats `document.export(targetFormat)` makes from this export through a transcoder; it is absent
+ * when the export serves none, such as when another export writes that format directly.
  * @public
  */
 export type DeclaredExport<
@@ -418,21 +419,29 @@ type ExtensionOf<Declaration> = Declaration extends { readonly extension: infer 
   ? Extension
   : string;
 
+// oxlint-disable @typescript-eslint/no-explicit-any -- infer requires existential plugin slots, as `KernelViews` does.
 /** The declared views of one kernel plugin, narrowed to its view IDs when its type carries them. */
-type DeclaredViewsOf<Kernel> = Kernel extends { readonly views: infer Views extends Record<string, unknown> }
-  ? string extends keyof Views
-    ? DeclaredView
-    : { [Id in keyof Views & string]: DeclaredView<Id, MimeOf<Views[Id]>> }[keyof Views & string]
-  : DeclaredView;
+type DeclaredViewsOf<Kernel> =
+  Kernel extends KernelPlugin<any, any, any, any, any, any, any, infer Views>
+    ? unknown extends Views
+      ? DeclaredView
+      : string extends keyof Views
+        ? DeclaredView
+        : { [Id in keyof Views & string]: DeclaredView<Id, MimeOf<Views[Id]>> }[keyof Views & string]
+    : DeclaredView;
 
 /** The declared exports of one kernel plugin, narrowed to its export IDs when its type carries them. */
-type DeclaredExportsOf<Kernel> = Kernel extends { readonly exports: infer Exports extends Record<string, unknown> }
-  ? string extends keyof Exports
-    ? DeclaredExport
-    : {
-        [Id in keyof Exports & string]: DeclaredExport<Id, MimeOf<Exports[Id]>, ExtensionOf<Exports[Id]>>;
-      }[keyof Exports & string]
-  : DeclaredExport;
+type DeclaredExportsOf<Kernel> =
+  Kernel extends KernelPlugin<any, any, any, any, any, any, any, any, infer Exports>
+    ? unknown extends Exports
+      ? DeclaredExport
+      : string extends keyof Exports
+        ? DeclaredExport
+        : {
+            [Id in keyof Exports & string]: DeclaredExport<Id, MimeOf<Exports[Id]>, ExtensionOf<Exports[Id]>>;
+          }[keyof Exports & string]
+    : DeclaredExport;
+// oxlint-enable @typescript-eslint/no-explicit-any
 
 type RuntimeKernelRegistration<Kernel> = Kernel extends {
   readonly id: infer Id extends string;

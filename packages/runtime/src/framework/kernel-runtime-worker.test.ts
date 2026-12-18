@@ -453,7 +453,7 @@ describe('KernelRuntimeWorker initialization', () => {
 });
 
 describe('KernelRuntimeWorker declared views and exports', () => {
-  it('lists every declared view and export, with its file shape and transcoded routes, before the kernel loads', async () => {
+  it('lists every declared view and export, with its file shape and the routes each export serves, before the kernel loads', async () => {
     const initialize = vi.fn(async () => ({}));
     const kernel = defineKernel({
       id: 'shapes-kernel',
@@ -493,6 +493,11 @@ describe('KernelRuntimeWorker declared views and exports', () => {
       edges: [
         { from: 'glb', to: 'png' },
         { from: 'glb', to: '3mf' },
+        // Served directly by the `bom` and `pnp` exports, so no export lists it as a route.
+        { from: 'glb', to: 'csv' },
+        // Two declared exports write CSV, so a registration lists this nowhere; an evaluation offering one lists it.
+        { from: 'csv', to: 'xlsx' },
+        // The kernel writes no STEP.
         { from: 'step', to: 'stl' },
       ] as const,
       async initialize() {
@@ -544,7 +549,11 @@ describe('KernelRuntimeWorker declared views and exports', () => {
       }
       expect(evaluated.exports.map(({ id, extension, routes }) => ({ id, extension, routes }))).toEqual([
         { id: 'board', extension: 'glb', routes: boardRoutes },
-        { id: 'bom', extension: 'csv', routes: undefined },
+        {
+          id: 'bom',
+          extension: 'csv',
+          routes: [{ targetFormat: 'xlsx', transcoderId: 'shapes-transcoder', fidelity: 'mesh' }],
+        },
       ]);
     } finally {
       await worker.cleanup();

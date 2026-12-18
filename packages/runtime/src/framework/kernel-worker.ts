@@ -7119,24 +7119,42 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
   }
 
   /**
-   * The transcoded routes that a kernel export of one extension feeds, in manifest order: one per loaded transcoder
-   * edge from that extension. The option and content forms stay on the manifest's `routes`.
+   * The transcoded routes `document.export(targetFormat)` takes from each export, keyed by export ID, in manifest
+   * order. It resolves a target as the worker does: an offered export of that extension serves it directly, else the
+   * first transcoder edge to it from one of the kernel's export extensions, when exactly one offered export has that
+   * edge's source extension. A target no export serves this way is listed under none.
    *
-   * @param extension - The export's own file extension.
-   * @returns One entry per reachable target format; empty when no edge starts at the extension.
+   * @param declared - Every export the kernel declares, whose extensions order the manifest's transcoded routes.
+   * @param offered - The exports a target can resolve to: all declared ones for a registration, an evaluation's offers.
+   * @returns Each offered export's routes; an export that feeds none is absent.
    */
-  protected transcodedRoutesFrom(extension: string): DeclaredExportRoute[] {
-    const routes: DeclaredExportRoute[] = [];
+  protected exportRoutes(
+    declared: ReadonlyArray<Readonly<{ extension: string }>>,
+    offered: ReadonlyArray<Readonly<{ id: string; extension: string }>>,
+  ): Map<string, DeclaredExportRoute[]> {
+    const extensions = new Set(declared.map(({ extension }) => extension));
+    const direct = new Set(offered.map(({ extension }) => extension));
+    const seen = new Set<string>();
+    const routes = new Map<string, DeclaredExportRoute[]>();
     for (const transcoder of this.loadedTranscoders.values()) {
-      for (const edge of transcoder.edges) {
-        if (edge.from === extension) {
-          routes.push({
-            targetFormat: edge.to,
-            transcoderId: transcoder.id,
-            fidelity:
-              lookupExportFidelity(edge.from) === 'brep' && lookupExportFidelity(edge.to) === 'brep' ? 'brep' : 'mesh',
-          });
+      for (const { from, to } of transcoder.edges) {
+        if (!extensions.has(from) || seen.has(to)) {
+          continue;
         }
+        seen.add(to);
+        const sources = offered.filter(({ extension }) => extension === from);
+        if (direct.has(to) || sources.length !== 1) {
+          continue;
+        }
+        const { id } = sources[0]!;
+        routes.set(id, [
+          ...(routes.get(id) ?? []),
+          {
+            targetFormat: to,
+            transcoderId: transcoder.id,
+            fidelity: lookupExportFidelity(from) === 'brep' && lookupExportFidelity(to) === 'brep' ? 'brep' : 'mesh',
+          },
+        ]);
       }
     }
     return routes;
@@ -7163,12 +7181,14 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       }));
     }
     if (isRecordObject(exports)) {
-      offers.exports = Object.entries(exports as Record<string, DeclaredExport>).map(
-        ([id, { title, mimeType, extension }]) => {
-          const routes = this.transcodedRoutesFrom(extension);
-          return { id, title, mimeType, extension, ...(routes.length > 0 ? { routes } : {}) };
-        },
+      const declarations = Object.entries(exports as Record<string, DeclaredExport>).map(
+        ([id, { title, mimeType, extension }]) => ({ id, title, mimeType, extension }),
       );
+      const routes = this.exportRoutes(declarations, declarations);
+      offers.exports = declarations.map((output) => {
+        const fed = routes.get(output.id);
+        return fed ? { ...output, routes: fed } : output;
+      });
     }
     return offers;
   }

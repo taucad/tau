@@ -411,7 +411,6 @@ describe('v2 kernel boundary with the current client', () => {
     ['model/vnd.tau.field+json', sphereField.content, undefined],
     ['model/vnd.tau.brep-table', 'TFT1', 'BREP_TABLE_INVALID'],
     ['model/vnd.tau.brep-table', new Uint8Array(), 'BREP_TABLE_INVALID'],
-    ['model/vnd.tau.brep-table', new Uint8Array([0x54, 0x46, 0x54, 0x30]), 'BREP_TABLE_INVALID'],
     ['model/vnd.tau.brep-table', new Uint8Array([0x54, 0x46, 0x54, 0x31]), undefined],
     ['application/x-cad', 'opaque', undefined],
   ] as const)('admits a %s view with its media-specific content rule', async (mimeType, content, expectedCode) => {

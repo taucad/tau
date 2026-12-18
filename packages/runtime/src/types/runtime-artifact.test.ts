@@ -58,23 +58,20 @@ describe('known artifact admission', () => {
     expect(() => asKnownArtifact({ mimeType: fieldMimeType, content: reserved })).toThrow(/reserved/u);
   });
 
-  it('narrows a BRep table by its magic, keeping its bytes, without reading the rest of the container', () => {
+  it('narrows a BRep table by media type, keeping its bytes, without reading the container', () => {
     const bytes = new Uint8Array([0x54, 0x46, 0x54, 0x31, 0, 0, 0, 0]);
     const known = asKnownArtifact({ mimeType: brepTableMediaType, content: bytes });
     expect(known).toEqual({ mimeType: brepTableMediaType, content: bytes });
     expect(known?.content).toBe(bytes);
-    // The magic is the only check: the table's rules belong to `@taucad/brep-table-core`, not the runtime.
-    const artifact = new Uint8Array([0x54, 0x50, 0x41, 0x30, 0xff]);
-    expect(asKnownArtifact({ mimeType: brepTableMediaType, content: artifact })?.mimeType).toBe(brepTableMediaType);
+    // Any nonempty bytes are admitted: the table's rules belong to `@taucad/brep-table-core`, not the runtime.
+    expect(asKnownArtifact({ mimeType: brepTableMediaType, content: new Uint8Array([0xff]) })?.mimeType).toBe(
+      brepTableMediaType,
+    );
   });
 
-  it('refuses a BRep table whose content is not bytes with its magic, under its own issue code', () => {
+  it('refuses a BRep table whose content is not nonempty bytes, under its own issue code', () => {
     expect(() => asKnownArtifact({ mimeType: brepTableMediaType, content: 'TFT1' })).toThrow(TypeError);
     expect(() => asKnownArtifact({ mimeType: brepTableMediaType, content: new Uint8Array() })).toThrow(TypeError);
-    for (const magic of ['TFT0', 'TFT', 'GLTF', 'tft1']) {
-      const content = new TextEncoder().encode(magic);
-      expect(() => asKnownArtifact({ mimeType: brepTableMediaType, content })).toThrow(TypeError);
-    }
     expect(artifactContentIssueCode(brepTableMediaType)).toBe('BREP_TABLE_INVALID');
     expect(artifactContentIssueCode(fieldMimeType)).toBe('FIELD_PROGRAM_INVALID');
     expect(artifactContentIssueCode('model/gltf-binary')).toBe('GLTF_BYTES_INVALID');
@@ -97,7 +94,7 @@ describe('GPU-presented kinds', () => {
 
   it('answers the same for a narrowed artifact and for the view offer that carries its media type', () => {
     const field_ = asKnownArtifact({ mimeType: fieldMimeType, content: field.content })!;
-    const table = asKnownArtifact({ mimeType: brepTableMediaType, content: new Uint8Array([0x54, 0x46, 0x54, 0x31]) })!;
+    const table = asKnownArtifact({ mimeType: brepTableMediaType, content: new Uint8Array([1]) })!;
     const glb = asKnownArtifact({ mimeType: 'model/gltf-binary', content: new Uint8Array([1]) })!;
     expect([field_, table, glb].map((artifact) => isGpuPresentedArtifact(artifact))).toEqual([true, true, false]);
     expect(

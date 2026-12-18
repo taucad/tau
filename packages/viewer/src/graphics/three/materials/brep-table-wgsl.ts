@@ -1,0 +1,429 @@
+/**
+ * The BRep table presenter's static WGSL (BRep WGSL blueprint, "Presenter programs", analytic proxy; work package W40).
+ * Tau-authored text, the same for every table: the model is data these functions read from the word block (policy
+ * `webgpu-shader-and-pipeline-policy.md` rule 10). They compute no parameter arithmetic and every loop is bounded by a
+ * table size the reader validated (`faceTableLimits`) or a constant here.
+ *
+ * Rewritten from the spikes' text (S3 `B2.wgsl`, S6 `s6-render.wgsl`, kept in Tau Brain lane evidence) for the frozen
+ * `tau.face-table/1` layout (face-table-v1.md §§ 4 to 7) and the conventions of `@taucad/brep-table-core`'s CPU
+ * reference intersector (`intersectRay`): the same parameters per kind, the same periodic wrap, the same even-odd test
+ * along `+u`. Kinds 0 to 4 are drawn here; kinds 7 to 9 belong to later programs (W41, W37) and never reach a draw.
+ *
+ * Two storage blocks are bound by name (`brep-table-presenter.node.ts`):
+ *
+ * - `tau_brep_words`: the table's `surface` block, uploaded unchanged; word 0 is the directory's `TWD1`.
+ * - `tau_brep_host`: the host block the packer writes (`brep-table-pack.ts`): a 16-word header, then one 4-word draw a
+ *   drawn face (instance, part, face, global face), then 24 floats an instance (the transform and its inverse).
+ */
+
+/** Words of the host block's header. Word 0 the draw count, 1 the instance count, 2 the draws' offset, 3 the transforms'. */
+export const brepHostHeaderWords = 16;
+
+/** Words of one draw in the host block: instance, part, face ordinal, global face index. */
+export const brepHostDrawWords = 4;
+
+/** Floats of one instance in the host block: the transform (12, face-table-v1.md § 7.1's order), then its inverse (12). */
+export const brepHostTransformWords = 24;
+
+/**
+ * Segments a trim Bézier is flattened into for the even-odd test. The CPU reference uses 256; a degree 3 piece is
+ * within 1e-4 of its parameter span at 32 for the trims the writer emits, under a pixel at any view.
+ */
+export const brepTrimBezierSegments = 32;
+
+/** Sphere-tracing steps of a torus face. A ray that runs out of steps misses that face. */
+export const brepTorusSteps = 160;
+
+/**
+ * The library: storage accessors, the face reader, trims, the analytic intersectors and the entry points the node
+ * material calls. It is one `wgsl()` code node; the two blocks are its includes.
+ */
+export const brepTableLibrary = /* wgsl */ `
+const TB_PI: f32 = 3.14159265358979;
+const TB_TAU: f32 = 6.28318530717959;
+const TB_INF: f32 = 3.0e38;
+const TB_NONE: u32 = 0xffffffffu;
+const TB_MAX_LOOPS: u32 = 4096u;
+const TB_MAX_CURVES: u32 = 65536u;
+const TB_BEZIER_SEGMENTS: u32 = ${brepTrimBezierSegments}u;
+const TB_TORUS_STEPS: u32 = ${brepTorusSteps}u;
+
+fn tb_w(i: u32) -> u32 { return tau_brep_words.value[i]; }
+fn tb_f(i: u32) -> f32 { return bitcast<f32>(tau_brep_words.value[i]); }
+fn tb_v3(i: u32) -> vec3f { return vec3f(tb_f(i), tb_f(i + 1u), tb_f(i + 2u)); }
+fn tb_h(i: u32) -> u32 { return tau_brep_host.value[i]; }
+fn tb_hf(i: u32) -> f32 { return bitcast<f32>(tau_brep_host.value[i]); }
+fn tb_hv3(i: u32) -> vec3f { return vec3f(tb_hf(i), tb_hf(i + 1u), tb_hf(i + 2u)); }
+
+// SwiftShader returned 0 for atan2(0, x) with x < 0 (X4): the programs carry their own.
+fn tb_atan2(y: f32, x: f32) -> f32 {
+  if (x == 0.0) {
+    if (y > 0.0) { return 0.5 * TB_PI; }
+    if (y < 0.0) { return -0.5 * TB_PI; }
+    return 0.0;
+  }
+  let a = atan(y / x);
+  if (x > 0.0) { return a; }
+  if (y >= 0.0) { return a + TB_PI; }
+  return a - TB_PI;
+}
+
+// The periodic parameter in [low, low + 2π), or one period down at the seam when it lands just past high (the CPU
+// reference's wrap).
+fn tb_wrap(value: f32, low: f32, high: f32) -> f32 {
+  let r = value - low;
+  var w = low + r - TB_TAU * floor(r / TB_TAU);
+  if (w > high + 1.0e-5 && w - TB_TAU >= low - 1.0e-5) { w = w - TB_TAU; }
+  return w;
+}
+
+// A drawn face: its draw, the part's section offsets and its record.
+struct TbFace {
+  instance: u32,
+  part: u32,
+  face: u32,
+  global: u32,
+  kind: u32,
+  flags: u32,
+  material: u32,
+  surface: u32,
+  firstLoop: u32,
+  loopCount: u32,
+  loops: u32,
+  loopBoxes: u32,
+  curves: u32,
+  poles: u32,
+  box: vec4f,
+  boxMin: vec3f,
+  boxMax: vec3f,
+}
+
+fn tb_face(draw: u32) -> TbFace {
+  let d = tb_h(2u) + draw * ${brepHostDrawWords}u;
+  var f: TbFace;
+  f.instance = tb_h(d);
+  f.part = tb_h(d + 1u);
+  f.face = tb_h(d + 2u);
+  f.global = tb_h(d + 3u);
+  let p = 16u + 16u * f.part;
+  let record = tb_w(p + 1u) + f.face * 16u;
+  f.kind = tb_w(record);
+  f.surface = tb_w(p + 4u) + tb_w(record + 1u);
+  f.firstLoop = tb_w(record + 2u);
+  f.loopCount = min(tb_w(record + 3u), TB_MAX_LOOPS);
+  f.flags = tb_w(record + 4u);
+  f.material = tb_w(record + 6u);
+  f.box = vec4f(tb_f(record + 7u), tb_f(record + 8u), tb_f(record + 9u), tb_f(record + 10u));
+  f.loops = tb_w(p + 5u);
+  f.loopBoxes = tb_w(p + 3u);
+  f.curves = tb_w(p + 6u);
+  f.poles = tb_w(p + 7u);
+  let b = tb_w(p + 2u) + f.face * 6u;
+  f.boxMin = tb_v3(b);
+  f.boxMax = tb_v3(b + 3u);
+  return f;
+}
+
+// The instance transform (x axis, y axis, z axis, translation) applied to a point or a direction.
+fn tb_xf_point(base: u32, p: vec3f) -> vec3f {
+  return tb_hv3(base) * p.x + tb_hv3(base + 3u) * p.y + tb_hv3(base + 6u) * p.z + tb_hv3(base + 9u);
+}
+fn tb_xf_vector(base: u32, v: vec3f) -> vec3f {
+  return tb_hv3(base) * v.x + tb_hv3(base + 3u) * v.y + tb_hv3(base + 6u) * v.z;
+}
+fn tb_transform(instance: u32) -> u32 { return tb_h(3u) + instance * ${brepHostTransformWords}u; }
+
+// ----------------------------------------------------------------------------------------------------------- trims
+// Crossings of the ray +u from uv with the segment a-b, half-open in v as the CPU reference counts them.
+fn tb_cross_segment(a: vec2f, b: vec2f, uv: vec2f) -> u32 {
+  if ((a.y > uv.y) != (b.y > uv.y)) {
+    let x = a.x + (uv.y - a.y) * (b.x - a.x) / (b.y - a.y);
+    if (x > uv.x) { return 1u; }
+  }
+  return 0u;
+}
+
+fn tb_cross_arc(at: u32, uv: vec2f) -> u32 {
+  let c = vec2f(tb_f(at + 1u), tb_f(at + 2u));
+  let r = tb_f(at + 3u);
+  let a0 = tb_f(at + 4u);
+  let sweep = tb_f(at + 5u);
+  let dv = uv.y - c.y;
+  if (abs(dv) >= r) { return 0u; }
+  let dx = sqrt(r * r - dv * dv);
+  var n = 0u;
+  for (var k = 0u; k < 2u; k++) {
+    let sx = select(-dx, dx, k == 0u);
+    if (c.x + sx > uv.x) {
+      let th = tb_atan2(dv, sx);
+      // Angle from the start along the sweep, in [0, 2π).
+      var rel = th - a0;
+      if (sweep < 0.0) { rel = a0 - th; }
+      rel = rel - TB_TAU * floor(rel / TB_TAU);
+      if (rel < abs(sweep)) { n += 1u; }
+    }
+  }
+  return n;
+}
+
+// A rational Bézier trim of degree 1 to 3 at t, from homogeneous poles (u·w, v·w, w).
+fn tb_trim_point(pole: u32, degree: u32, t: f32) -> vec2f {
+  let s = 1.0 - t;
+  // Bernstein weights by multiplication: pow() is undefined at 0.
+  var h = vec3f(0.0);
+  var binomial = 1.0;
+  for (var i = 0u; i <= degree; i++) {
+    var basis = binomial;
+    for (var k = 0u; k < i; k++) { basis = basis * t; }
+    for (var k = i; k < degree; k++) { basis = basis * s; }
+    h += basis * tb_v3(pole + i * 3u);
+    binomial = binomial * f32(degree - i) / f32(i + 1u);
+  }
+  return h.xy / h.z;
+}
+
+fn tb_cross_bezier(at: u32, header: u32, poles: u32, uv: vec2f) -> u32 {
+  let degree = clamp((header >> 8u) & 15u, 1u, 3u);
+  let first = poles + tb_w(at + 1u) * 3u;
+  // The convex hull of the poles (weights are positive): a curve wholly above, below or left of the point adds nothing.
+  var lo = vec2f(TB_INF);
+  var hi = vec2f(-TB_INF);
+  for (var i = 0u; i <= degree; i++) {
+    let q = tb_v3(first + i * 3u);
+    let p = q.xy / q.z;
+    lo = min(lo, p);
+    hi = max(hi, p);
+  }
+  if (uv.y < lo.y || uv.y > hi.y || uv.x > hi.x) { return 0u; }
+  var n = 0u;
+  var a = tb_trim_point(first, degree, 0.0);
+  for (var k = 1u; k <= TB_BEZIER_SEGMENTS; k++) {
+    let b = tb_trim_point(first, degree, f32(k) / f32(TB_BEZIER_SEGMENTS));
+    n += tb_cross_segment(a, b, uv);
+    a = b;
+  }
+  return n;
+}
+
+// Even-odd over the face's loops. A loop whose parameter box does not hold the point adds an even count: skipped.
+fn tb_inside_loops(f: TbFace, uv: vec2f) -> bool {
+  var crossings = 0u;
+  for (var l = 0u; l < f.loopCount; l++) {
+    let li = f.firstLoop + l;
+    let lb = f.loopBoxes + li * 4u;
+    if (uv.x < tb_f(lb) || uv.x > tb_f(lb + 1u) || uv.y < tb_f(lb + 2u) || uv.y > tb_f(lb + 3u)) { continue; }
+    let lr = f.loops + li * 4u;
+    let first = tb_w(lr);
+    let count = min(tb_w(lr + 1u), TB_MAX_CURVES);
+    for (var c = 0u; c < count; c++) {
+      let at = f.curves + (first + c) * 8u;
+      let header = tb_w(at);
+      let kind = header & 255u;
+      if (kind == 0u) {
+        crossings += tb_cross_segment(vec2f(tb_f(at + 1u), tb_f(at + 2u)), vec2f(tb_f(at + 3u), tb_f(at + 4u)), uv);
+      } else if (kind == 1u) {
+        crossings += tb_cross_arc(at, uv);
+      } else if (kind == 2u) {
+        crossings += tb_cross_bezier(at, header, f.poles, uv);
+      }
+    }
+  }
+  return (crossings & 1u) == 1u;
+}
+
+// The parameter box first (with a float slack), then the loops unless the face is untrimmed.
+fn tb_trim(f: TbFace, uv: vec2f) -> bool {
+  let su = 1.0e-5 * max(1.0, abs(f.box.y - f.box.x));
+  let sv = 1.0e-5 * max(1.0, abs(f.box.w - f.box.z));
+  if (uv.x < f.box.x - su || uv.x > f.box.y + su || uv.y < f.box.z - sv || uv.y > f.box.w + sv) { return false; }
+  if ((f.flags & 8u) != 0u) { return true; }
+  return tb_inside_loops(f, uv);
+}
+
+// ------------------------------------------------------------------------------------------------- analytic faces
+// The face's frame: origin and three orthonormal axes (face-table-v1.md § 5.7).
+struct TbFrame { o: vec3f, x: vec3f, y: vec3f, z: vec3f }
+fn tb_frame(f: TbFace) -> TbFrame {
+  return TbFrame(tb_v3(f.surface), tb_v3(f.surface + 3u), tb_v3(f.surface + 6u), tb_v3(f.surface + 9u));
+}
+fn tb_local(fr: TbFrame, p: vec3f) -> vec3f { let q = p - fr.o; return vec3f(dot(q, fr.x), dot(q, fr.y), dot(q, fr.z)); }
+fn tb_local_vector(fr: TbFrame, d: vec3f) -> vec3f { return vec3f(dot(d, fr.x), dot(d, fr.y), dot(d, fr.z)); }
+
+// The face parameters of a point in the frame, as the CPU reference reads them per kind.
+fn tb_uv(f: TbFace, l: vec3f) -> vec2f {
+  let u = tb_wrap(tb_atan2(l.y, l.x), f.box.x, f.box.y);
+  switch f.kind {
+    case 0u: { return l.xy; }
+    case 1u: { return vec2f(u, l.z); }
+    case 2u: { return vec2f(u, l.z / cos(tb_f(f.surface + 13u))); }
+    case 3u: { return vec2f(u, asin(clamp(l.z / tb_f(f.surface + 12u), -1.0, 1.0))); }
+    default: {
+      return vec2f(u, tb_wrap(tb_atan2(l.z, length(l.xy) - tb_f(f.surface + 12u)), f.box.z, f.box.w));
+    }
+  }
+}
+
+// The surface normal in the frame, unoriented (the face's reversed flag is applied by the caller).
+fn tb_normal(f: TbFace, l: vec3f) -> vec3f {
+  switch f.kind {
+    case 0u: { return vec3f(0.0, 0.0, 1.0); }
+    case 1u: { return vec3f(l.xy, 0.0); }
+    case 2u: {
+      let alpha = tb_f(f.surface + 13u);
+      return vec3f(normalize(l.xy) * cos(alpha), -sin(alpha));
+    }
+    case 3u: { return l; }
+    default: { return vec3f(l.xy - normalize(l.xy) * tb_f(f.surface + 12u), l.z); }
+  }
+}
+
+// Roots of a·t² + 2·b·t + c, ascending; TB_INF where there is none (S3).
+fn tb_quadratic(a: f32, b: f32, c: f32) -> vec2f {
+  let disc = b * b - a * c;
+  if (disc < 0.0 || a == 0.0) { return vec2f(TB_INF); }
+  let s = sqrt(disc);
+  let q = -(b + select(-s, s, b >= 0.0));
+  let r1 = q / a;
+  let r2 = select(c / q, r1, q == 0.0);
+  return vec2f(min(r1, r2), max(r1, r2));
+}
+
+// The torus: sphere tracing of its exact distance between the bounding sphere's roots; a hit outside the trims steps
+// on through the tube.
+fn tb_hit_torus(f: TbFace, o: vec3f, d: vec3f, tFrom: f32) -> f32 {
+  let major = tb_f(f.surface + 12u);
+  let minor = tb_f(f.surface + 13u);
+  let span = tb_quadratic(1.0, dot(o, d), dot(o, o) - (major + minor) * (major + minor));
+  if (span.x >= TB_INF) { return TB_INF; }
+  let eps = 2.0e-5 * (major + minor);
+  var t = max(span.x, tFrom);
+  for (var i = 0u; i < TB_TORUS_STEPS; i++) {
+    if (t > span.y + eps) { break; }
+    let l = o + d * t;
+    let s = length(vec2f(length(l.xy) - major, l.z)) - minor;
+    if (abs(s) < eps) {
+      if (tb_trim(f, tb_uv(f, l))) { return t; }
+      t += 16.0 * eps;
+      continue;
+    }
+    t += abs(s);
+  }
+  return TB_INF;
+}
+
+// The nearest trimmed hit of one analytic face for a ray in the frame with a unit direction, beyond tMin; TB_INF if
+// none. Quadrics are solved from the point of closest approach to the frame origin (S6), which keeps the roots in f32.
+fn tb_hit_local(f: TbFace, o0: vec3f, d: vec3f, tMin: f32) -> f32 {
+  if (f.kind == 0u) {
+    if (d.z == 0.0) { return TB_INF; }
+    let t = -o0.z / d.z;
+    if (t > tMin && tb_trim(f, (o0 + d * t).xy)) { return t; }
+    return TB_INF;
+  }
+  let shift = -dot(o0, d);
+  let o = o0 + d * shift;
+  if (f.kind == 4u) {
+    let t = tb_hit_torus(f, o, d, tMin - shift);
+    if (t < TB_INF && t + shift > tMin) { return t + shift; }
+    return TB_INF;
+  }
+  var roots: vec2f;
+  let radius = tb_f(f.surface + 12u);
+  switch f.kind {
+    case 1u: { roots = tb_quadratic(dot(d.xy, d.xy), dot(o.xy, d.xy), dot(o.xy, o.xy) - radius * radius); }
+    case 2u: {
+      let k = tan(tb_f(f.surface + 13u));
+      let r = radius + k * o.z;
+      roots = tb_quadratic(dot(d.xy, d.xy) - k * k * d.z * d.z, dot(o.xy, d.xy) - k * d.z * r, dot(o.xy, o.xy) - r * r);
+    }
+    default: { roots = tb_quadratic(1.0, dot(o, d), dot(o, o) - radius * radius); }
+  }
+  for (var k = 0u; k < 2u; k++) {
+    let t = roots[k];
+    if (t >= TB_INF || t + shift <= tMin) { continue; }
+    let l = o + d * t;
+    // The cone's other nappe is not the face.
+    if (f.kind == 2u && radius + tan(tb_f(f.surface + 13u)) * l.z < -1.0e-4 * max(1.0, abs(radius))) { continue; }
+    if (tb_trim(f, tb_uv(f, l))) { return t + shift; }
+  }
+  return TB_INF;
+}
+
+// ---------------------------------------------------------------------------------------------------- entry points
+// The corner of a draw's proxy box, in table space: the face box (outward-rounded by the writer, grown by a hair here
+// for f32 arithmetic) through the instance transform. 'fraction' is the box geometry's corner in [0, 1]³.
+fn tau_brep_corner(draw: u32, fraction: vec3f) -> vec3f {
+  let f = tb_face(draw);
+  let pad = 1.0e-4 * length(f.boxMax - f.boxMin) + 1.0e-3;
+  let p = mix(f.boxMin - vec3f(pad), f.boxMax + vec3f(pad), fraction);
+  return tb_xf_point(tb_transform(f.instance), p);
+}
+
+// The nearest trimmed hit of a draw's face for a table-space ray o + t·d (any length): (t, normal in table space,
+// oriented toward the eye). t is -1 for a miss.
+fn tau_brep_hit(draw: u32, ro: vec3f, rd: vec3f) -> vec4f {
+  let f = tb_face(draw);
+  let xf = tb_transform(f.instance);
+  // Table space to part space through the inverse transform (words 12 to 23 of the instance).
+  let op = tb_xf_point(xf + 12u, ro);
+  let dp = tb_xf_vector(xf + 12u, rd);
+  let fr = tb_frame(f);
+  let o = tb_local(fr, op);
+  let dl = tb_local_vector(fr, dp);
+  let scale = length(dl);
+  if (scale == 0.0) { return vec4f(-1.0, 0.0, 0.0, 0.0); }
+  let d = dl / scale;
+  let t = tb_hit_local(f, o, d, 0.0);
+  if (t >= TB_INF) { return vec4f(-1.0, 0.0, 0.0, 0.0); }
+  let nl = tb_normal(f, o + d * t);
+  var n = normalize(tb_xf_vector(xf, fr.x * nl.x + fr.y * nl.y + fr.z * nl.z));
+  if ((f.flags & 1u) != 0u) { n = -n; }
+  // A visible face of a closed part faces the eye; an open part's back is shaded as its front.
+  if (dot(n, rd) > 0.0) { n = -n; }
+  return vec4f(t / scale, n);
+}
+
+// The global face index of a draw (the pick and id targets' face).
+fn tau_brep_face(draw: u32) -> u32 { return tb_face(draw).global; }
+
+// The draw's material (face-table-v1.md § 7.2): linear RGB and opacity, or Tau's grey 0.7 when not authored.
+fn tau_brep_color(draw: u32) -> vec4f {
+  let f = tb_face(draw);
+  let instanceRecord = tb_w(5u) + f.instance * 16u;
+  var index = tb_w(instanceRecord + 2u);
+  if (index == TB_NONE) { index = f.material; }
+  if (index >= tb_w(4u)) { return vec4f(0.7, 0.7, 0.7, 1.0); }
+  let m = tb_w(6u) + index * 8u;
+  if ((tb_w(m + 6u) & 1u) == 0u) { return vec4f(0.7, 0.7, 0.7, 1.0); }
+  return vec4f(tb_v3(m), tb_f(m + 3u));
+}
+
+// Roughness and metallic of the draw's material, Tau's defaults when not authored.
+fn tau_brep_surface(draw: u32) -> vec2f {
+  let f = tb_face(draw);
+  let instanceRecord = tb_w(5u) + f.instance * 16u;
+  var index = tb_w(instanceRecord + 2u);
+  if (index == TB_NONE) { index = f.material; }
+  if (index >= tb_w(4u)) { return vec2f(0.5, 0.0); }
+  let m = tb_w(6u) + index * 8u;
+  if ((tb_w(m + 6u) & 1u) == 0u) { return vec2f(0.5, 0.0); }
+  return vec2f(tb_f(m + 4u), tb_f(m + 5u));
+}
+`;
+
+/** The vertex entry: `tau_brep_corner(draw, fraction)`. */
+export const brepTableCornerEntry =
+  'fn tau_brep_corner_entry(draw: u32, fraction: vec3f) -> vec3f { return tau_brep_corner(draw, fraction); }';
+
+/** The fragment entry: `tau_brep_hit(draw, ro, rd)`. */
+export const brepTableHitEntry =
+  'fn tau_brep_hit_entry(draw: u32, ro: vec3f, rd: vec3f) -> vec4f { return tau_brep_hit(draw, ro, rd); }';
+
+/** The face entry: the global face index of a draw, as a float the id targets hold exactly below 2²⁴. */
+export const brepTableFaceEntry = 'fn tau_brep_face_entry(draw: u32) -> f32 { return f32(tau_brep_face(draw)); }';
+
+/** The colour entry. */
+export const brepTableColorEntry = 'fn tau_brep_color_entry(draw: u32) -> vec4f { return tau_brep_color(draw); }';
+
+/** The roughness and metallic entry. */
+export const brepTableSurfaceEntry = 'fn tau_brep_surface_entry(draw: u32) -> vec2f { return tau_brep_surface(draw); }';

@@ -28,5 +28,6 @@ describe('formatConfigurations', () => {
     expect(formatConfigurations.csv.name).toBe('Comma-Separated Values (CSV)');
     expect(formatConfigurations.txt.name).toBe('Plain Text (TXT)');
     expect(formatConfigurations.json.name).toBe('JavaScript Object Notation (JSON)');
+    expect(formatConfigurations.zip.name).toBe('ZIP Archive (ZIP)');
   });
 });

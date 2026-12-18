@@ -16,7 +16,11 @@ export default defineConfig({
   test: {
     reporters: testReporters('default'),
     retry: testRetry(),
-    include: ['src/graphics/svg/svg-viewer.browser.test.tsx', 'src/graphics/svg/svg-viewer-pan-zoom.browser.test.tsx'],
+    include: [
+      'src/graphics/svg/svg-viewer.browser.test.tsx',
+      'src/graphics/svg/svg-viewer-pan-zoom.browser.test.tsx',
+      'src/graphics/svg/svg-viewer-board.browser.test.tsx',
+    ],
     fileParallelism: false,
     browser: {
       locators: { exact: false },

@@ -1,18 +1,23 @@
 import { legalDocuments } from '#www/legal.js';
 
 /** Public route metadata, shared by SSR loaders and the sitemap. */
-export const pages: Array<{ path: string; title: string; description: string; error?: boolean }> = [
+export const pages: Array<{
+  path: string;
+  title: string;
+  description: string;
+  error?: boolean;
+}> = [
   {
     path: '/',
     title: 'Tau — Open-source, AI-native CAD',
     description:
-      'Describe a part and get editable parametric CAD, checked against your requirements and ready to export for machining or 3D printing. Open source and free to start.',
+      'Describe the hardware you need and get editable CAD code: mechanical parts and circuit boards in one project, ready to export. Open source and free to start.',
   },
   {
     path: '/product/',
     title: 'Product — Code-based CAD with an AI agent · Tau',
     description:
-      'Design editable parametric parts, verify geometric requirements with GeoSpec and export STEP, STL or 3MF for your machining and fabrication workflow.',
+      'Design editable parametric parts and circuit boards with an AI agent or in code, then export STEP, STL or 3MF for your machining and fabrication workflow.',
   },
   {
     path: '/use-cases/',
@@ -24,13 +29,13 @@ export const pages: Array<{ path: string; title: string; description: string; er
     path: '/use-cases/prototyping/',
     title: 'Prototyping · Tau',
     description:
-      'Design enclosures, mounts and replacement parts around measurements you already have. Check the fit in CAD, then print or machine a prototype.',
+      'Design enclosures, mounts and replacement parts around measurements you already have. Measure the fit in CAD, then print or machine a prototype.',
   },
   {
     path: '/use-cases/engineering/',
     title: 'Engineering · Tau',
     description:
-      'Design parts around their interfaces, clearances and envelope. Keep the requirements next to the CAD source and export STEP for your manufacturing workflow.',
+      'Design parts around their interfaces, clearances and envelope. Keep every dimension as a named parameter in the CAD source and export STEP for your manufacturing workflow.',
   },
   {
     path: '/use-cases/learning/',
@@ -42,7 +47,7 @@ export const pages: Array<{ path: string; title: string; description: string; er
     path: '/vision/',
     title: 'Vision · Tau',
     description:
-      'We’re building open-source tools that take a design from an idea to a physical part: editable CAD, geometry checks and exports for manufacturing.',
+      'We’re building open-source tools that take a design from an idea to a physical part: editable CAD for parts and electronics, and exports for manufacturing.',
   },
   {
     path: '/pricing/',

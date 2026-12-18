@@ -214,8 +214,6 @@ describe('Vitest Browser test-runner ownership', () => {
       // The shared primitives' browser suite emulates a coarse pointer, forced colours and more contrast.
       'packages/ui/vitest.browser.config.ts',
       // Production SSR audits own isolated no-JavaScript contexts and graphics failure injection.
-      // The story harness imports only the Page type; tooling owns the runtime driver import.
-      'apps/www/scripts/check-story.ts',
       'apps/www/scripts/tooling.ts',
       // The agent plugin's host suite serves the viewer page in a sandboxed host frame and drives `tau mcp` over
       // stdio beside it, which Browser Mode cannot host.

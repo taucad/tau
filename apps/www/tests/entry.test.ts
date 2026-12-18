@@ -2,6 +2,7 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { bootEntry } from '#www/entry.js';
+import { heroIdeaStorageKey, heroIdeaTextLimit } from '#www/environment.js';
 
 const harness = ({
   cookie = '',
@@ -27,6 +28,10 @@ const harness = ({
   let expire: (() => void) | undefined;
 
   let click: ((event: TestMouseEvent) => void) | undefined;
+
+  const listeners = new Map<string, (event: unknown) => void>();
+
+  const stored = new Map<string, string>();
   class TestElement {
     public closest() {
       return this;
@@ -58,6 +63,7 @@ const harness = ({
       if (name === 'click') {
         click = listener;
       }
+      listeners.set(name, listener as (event: unknown) => void);
     },
     get cookie() {
       return cookie;
@@ -87,6 +93,16 @@ const harness = ({
     URLSearchParams,
     // eslint-disable-next-line @typescript-eslint/naming-convention -- Preserve the external environment, browser or wire-contract field name.
     AbortController,
+    sessionStorage: {
+      setItem(key: string, value: string) {
+        if (!persist) {
+          throw new Error('Storage is blocked');
+        }
+        stored.set(key, value);
+      },
+      removeItem: (key: string) => stored.delete(key),
+    },
+    matchMedia: () => ({ matches: false }),
     setTimeout: (callback: () => void) => {
       expire = callback;
       return 1;
@@ -101,7 +117,40 @@ const harness = ({
       });
     },
   });
+  /** A stand-in hero form: `closest` finds the form from the field, and the form finds its field and button. */
+  const heroForm = (value: string) => {
+    const submitted: unknown[] = [];
+    const button = { type: 'submit' };
+    const form = {
+      querySelector: (selector: string): unknown => (selector === 'textarea' ? field : button),
+      requestSubmit: (submitter: unknown) => submitted.push(submitter),
+    };
+    const field = Object.assign(new TestElement(), {
+      value,
+      closest: () => form,
+    });
+    return { field, button, submitted };
+  };
   return {
+    stored,
+    heroForm,
+    submit(value: string) {
+      const { field } = heroForm(value);
+      listeners.get('submit')?.({ target: field });
+    },
+    keydown(value: string, key: Record<string, unknown>) {
+      const form = heroForm(value);
+      let prevented = false;
+      listeners.get('keydown')?.({
+        target: form.field,
+        key: 'Enter',
+        preventDefault() {
+          prevented = true;
+        },
+        ...key,
+      });
+      return { prevented, submitted: form.submitted, button: form.button };
+    },
     classes,
     requests,
     replacements,
@@ -201,4 +250,41 @@ test('should open the bare app while retaining direct fallback for stale edges, 
   const modified = harness();
   assert.equal(modified.click(true), false);
   assert.equal(modified.replacements.length, 0);
+});
+
+test('should leave the hero idea in session storage under the documented key and never in an address', () => {
+  // The bootstrap is serialized without imports, so it repeats the two literals the app side reads.
+  const source = bootEntry.toString();
+  assert.equal(source.match(/["']tau-hero-idea["']/gu)?.length, 2);
+  assert.equal(heroIdeaStorageKey, 'tau-hero-idea');
+  assert.equal(Number(/idea\.length > (?<limit>[\de]+)/u.exec(source)?.groups?.['limit']), heroIdeaTextLimit);
+  const view = harness({ cookie: 'tau-entry=website' });
+  view.submit('  A wall bracket for a 20 mm tube  ');
+  assert.deepEqual([...view.stored], [[heroIdeaStorageKey, 'A wall bracket for a 20 mm tube']]);
+  assert.equal(view.replacements.length, 0, 'the form navigates itself');
+  assert.equal(view.requests.length, 0);
+  // A blank or over-long idea clears an earlier one, so the app never prefills stale text.
+  view.submit('   ');
+  assert.equal(view.stored.size, 0);
+  view.submit('Bracket');
+  view.submit('x'.repeat(heroIdeaTextLimit + 1));
+  assert.equal(view.stored.size, 0);
+  // Blocked storage does not stop the form.
+  const blocked = harness({ cookie: 'tau-entry=website', persist: false });
+  assert.doesNotThrow(() => {
+    blocked.submit('Bracket');
+  });
+  assert.equal(blocked.stored.size, 0);
+});
+
+test('should submit the hero composer on Return and break lines on Shift+Return and during composition', () => {
+  const view = harness({ cookie: 'tau-entry=website' });
+  const sent = view.keydown('Bracket', {});
+  assert.equal(sent.prevented, true);
+  assert.deepEqual(sent.submitted, [sent.button]);
+  for (const key of [{ shiftKey: true }, { isComposing: true }, { key: 'a' }]) {
+    const kept = view.keydown('Bracket', key);
+    assert.equal(kept.prevented, false);
+    assert.equal(kept.submitted.length, 0);
+  }
 });

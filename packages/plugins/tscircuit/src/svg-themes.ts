@@ -182,7 +182,9 @@ type BoardOutline = { outline?: ReadonlyArray<{ x: number; y: number }> };
  * the SVG. Without a drawn edge the board fills the SVG edge to edge (`matchBoardAspectRatio`, no padding), so the scale
  * is the SVG width over the board width. Its strokes are board widths too (traces, outlines, silkscreen), so it also
  * declares `data-stroke-scaling="physical"`: the viewer then lets them scale with zoom instead of holding them at a
- * constant width on screen. An SVG without a sized board, or with the attribute already, is returned as is.
+ * constant width on screen. It declares the board's own extent, `minX minY maxX maxY` in millimetres, as
+ * `data-tau-board-extent`, so the viewer's bar shows the board's size rather than the padded drawing's. An SVG without
+ * a sized board, or with the attribute already, is returned as is.
  *
  * @param svg - The PCB SVG from circuit-to-svg.
  * @param circuitJson - The circuit JSON it was drawn from.
@@ -197,12 +199,13 @@ export const withPcbScale = (svg: string, circuitJson: ReadonlyArray<{ type: str
   }
   const xs = board.outline?.map((point) => point.x) ?? [];
   const ys = board.outline?.map((point) => point.y) ?? [];
-  const [minX, maxX, maxY] =
+  const [minX, maxX, minY, maxY] =
     xs.length > 0
-      ? [Math.min(...xs), Math.max(...xs), Math.max(...ys)]
+      ? [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
       : [
           (board.center?.x ?? 0) - (board.width ?? 0) / 2,
           (board.center?.x ?? 0) + (board.width ?? 0) / 2,
+          (board.center?.y ?? 0) - (board.height ?? 0) / 2,
           (board.center?.y ?? 0) + (board.height ?? 0) / 2,
         ];
   if (!(maxX > minX)) {
@@ -218,5 +221,9 @@ export const withPcbScale = (svg: string, circuitJson: ReadonlyArray<{ type: str
       ? [(Math.max(...edgeXs) - Math.min(...edgeXs)) / (maxX - minX), Math.min(...edgeXs), Math.min(...edgeYs)]
       : [svgWidth / (maxX - minX), 0, 0];
   const matrix = [scale, 0, 0, -scale, offsetX - minX * scale, offsetY + maxY * scale].join(',');
-  return svg.replace('<svg ', `<svg data-real-to-screen-transform="matrix(${matrix})" data-stroke-scaling="physical" `);
+  const extent = [minX, minY, maxX, maxY].join(' ');
+  return svg.replace(
+    '<svg ',
+    `<svg data-real-to-screen-transform="matrix(${matrix})" data-stroke-scaling="physical" data-tau-board-extent="${extent}" `,
+  );
 };

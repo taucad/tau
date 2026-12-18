@@ -1,7 +1,7 @@
 [
   {
-    "name": "measure before release — placeholder budget; measured 100,310 B on 2026-12-16 with `ComboBoxSheetList` and `ComboBoxActionGroups` exported for the agent sheet's phone list (brotli on Linux CI; limit raised from 100.3 kB to 100.5 kB, within the agent band of npm-policy § 7)",
+    "name": "measure before release — placeholder budget; measured 100,623 B on 2026-12-18 with SearchInput's opt-in Cmd+F find shortcut (`hasFindShortcut`, `useHasKeyboardProvider`) (brotli on Linux CI; limit raised from 100.5 kB to 100.8 kB, within the agent band of npm-policy § 7)",
     "path": "dist/**/*.mjs",
-    "limit": "100.5 kB"
+    "limit": "100.8 kB"
   }
 ]

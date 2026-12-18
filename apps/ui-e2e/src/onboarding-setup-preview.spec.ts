@@ -308,7 +308,7 @@ describe.runIf(runsInFlagStates(['all-on', 'onboarding-no-auto-open']))('setup s
     await openStepThree();
     await expectPreviewRendered();
     await target.click(continueButton());
-    await target.expectVisible(stepHeading('Design, verify, build'));
+    await target.expectVisible(stepHeading('Describe, adjust, export'));
     await expect.poll(async () => target.evaluate(() => document.querySelectorAll('canvas').length)).toBe(0);
     expect(await target.evaluate(() => globalThis.__TAU_SECTION_VIEW_TEST__ === undefined)).toBe(true);
   });
@@ -330,7 +330,7 @@ describe.runIf(runsInFlagStates(['all-on', 'onboarding-no-auto-open']))('setup s
     await target.expectVisible(selectors.getByTestId('setup-binding-legend'));
     await target.click(selectors.getByRole('radio', { name: 'Axes', exact: true }));
     await target.click(continueButton());
-    await target.expectVisible(stepHeading('Design, verify, build'));
+    await target.expectVisible(stepHeading('Describe, adjust, export'));
   });
 
   flagTest('shows a still diagram without WebGL under reduced motion, and setup carries on (f)', async () => {
@@ -360,6 +360,6 @@ describe.runIf(runsInFlagStates(['all-on', 'onboarding-no-auto-open']))('setup s
       selectors.getByRole('group', { name: 'Mouse controls' }).getByRole('radio', { name: /Alt-drag/u }),
     );
     await target.click(continueButton());
-    await target.expectVisible(stepHeading('Design, verify, build'));
+    await target.expectVisible(stepHeading('Describe, adjust, export'));
   });
 });

@@ -1,25 +1,39 @@
 import { Link } from 'react-router';
 import type { PublishedArticle } from '#www/editorial.js';
 import { Button } from '@taucad/ui/components/button';
+import { Label } from '@taucad/ui/components/label';
+import { Textarea } from '@taucad/ui/components/textarea';
 import { SiteLink } from '#www/site-link.js';
+import { AgentPrompt } from '#www/agent-prompt.js';
 import { PlanCards } from '@taucad/ui-kit/components/plan-cards';
 import type { PlanCatalogEntry } from '@taucad/billing/plan-catalog';
 import { tauPlanCatalog } from '@taucad/billing/plan-catalog';
 import type { ReactNode } from 'react';
-import { appHref, docsOrigin } from '#www/environment.js';
-import { ecosystem, exampleUrl, principles, salesEmail, sourceUrl, storyChapters, useCases } from '#www/content.js';
-import { heroDrafting } from '#www/hero-view.js';
-import { diagrams } from '#www/principle-diagrams.js';
-import { geospecRun as evidence } from '@taucad/planetary-gearbox';
+import { appHomeMarker, appHref, docsOrigin, heroIdeaTextLimit } from '#www/environment.js';
+import type { DroneImage } from '#www/content.js';
+import {
+  droneImages,
+  droneProjectHref,
+  droneViews,
+  ecosystem,
+  salesEmail,
+  sourceUrl,
+  starters,
+  useCases,
+  waysToWork,
+} from '#www/content.js';
 export const out = (
   <span className='out' aria-hidden='true'>
     ↗
   </span>
 );
 export const down = <span aria-hidden='true'>↓</span>;
+const forward = <span aria-hidden='true'>→</span>;
+/** The page's one primary action: into the browser app, under one label wherever it appears. */
+export const primaryActionLabel = 'Start designing';
 export const cta: (label?: string, path?: string, placement?: string) => ReactNode = (
-  label = 'Download Tau',
-  path = '/download/',
+  label = primaryActionLabel,
+  path = '/',
   placement = 'primary',
 ) => (
   <SiteLink
@@ -50,292 +64,283 @@ export const intro: (options: { eyebrow: string; title: ReactNode; body: string;
     {aside}
   </header>
 );
-const verifiedDate = new Date(evidence.startedAt).toLocaleDateString('en-NZ', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-const drafting = () => {
-  const { axes, ring, ticks, longTicks, extensions, dimension, zero, line } = heroDrafting();
-  const at = (value: number) => `${(value / 10).toFixed(2)}%`;
+
+type Theme = 'light' | 'dark';
+const darkScheme = '(prefers-color-scheme: dark)';
+const phoneWidth = '(max-width: 760px)';
+
+/** The `srcset` of one generated image family (`scripts/optimize-assets.ts` writes the files it names). */
+const imageSet = (image: DroneImage, theme: Theme, format: 'avif' | 'webp'): string =>
+  image.widths
+    .map((width) => `/_www/assets/${image.name}${image.themed ? `-${theme}` : ''}-${width}.${format} ${width}w`)
+    .join(', ');
+
+/** The AVIF and WebP sources of one image family for one theme, under an optional media condition. */
+const imageSources = ({
+  image,
+  theme,
+  sizes,
+  media,
+}: {
+  readonly image: DroneImage;
+  readonly theme: Theme;
+  readonly sizes: string;
+  readonly media?: string;
+}): React.JSX.Element => (
+  <>
+    {(['avif', 'webp'] as const).map((format) => (
+      <source
+        key={`${image.name}-${theme}-${format}`}
+        media={media}
+        type={`image/${format}`}
+        srcSet={imageSet(image, theme, format)}
+        sizes={sizes}
+        width={image.width}
+        height={image.height}
+      />
+    ))}
+  </>
+);
+
+/**
+ * A drone render in the visitor's colour scheme: dark sources first, then light AVIF, then the light WebP `img`.
+ * `phone` swaps in a crop made for a phone column below 760 px.
+ */
+function DronePicture({
+  image,
+  phone,
+  sizes,
+  alt,
+  isFirstScreen = false,
+}: {
+  readonly image: DroneImage;
+  readonly phone?: DroneImage;
+  readonly sizes: string;
+  readonly alt: string;
+  readonly isFirstScreen?: boolean;
+}): React.JSX.Element {
   return (
-    <svg className='drafting' aria-hidden='true'>
-      <svg viewBox='0 0 1000 1000' overflow='visible'>
-        <path className='d-axes' d={axes} pathLength='1' />
-        <path className='d-ring' d={ring} pathLength='1' />
-        <g className='d-ticks'>
-          <path d={ticks} />
-          <path className='long' d={longTicks} />
-        </g>
-        <path className='d-input' d='' data-dial-input />
-        <g className='d-dim'>
-          <path d={extensions} pathLength='1' />
-          <path d={dimension} pathLength='1' />
-        </g>
-      </svg>
-      <text className='d-label' x={at(zero[0])} y={at(zero[1])} textAnchor='middle'>
-        0°
-      </text>
-      <text className='d-label d-size' x='50%' y={at(line)} dy='1.6em' textAnchor='middle'>
-        Ø 174 mm rim
-      </text>
-    </svg>
+    <picture>
+      {phone?.themed
+        ? imageSources({
+            image: phone,
+            theme: 'dark',
+            sizes,
+            media: `${phoneWidth} and ${darkScheme}`,
+          })
+        : null}
+      {phone
+        ? imageSources({
+            image: phone,
+            theme: 'light',
+            sizes,
+            media: phoneWidth,
+          })
+        : null}
+      {image.themed ? imageSources({ image, theme: 'dark', sizes, media: darkScheme }) : null}
+      <source
+        type='image/avif'
+        srcSet={imageSet(image, 'light', 'avif')}
+        sizes={sizes}
+        width={image.width}
+        height={image.height}
+      />
+      <img
+        src={`/_www/assets/${image.name}${image.themed ? '-light' : ''}-${image.widths.at(-1)}.webp`}
+        srcSet={imageSet(image, 'light', 'webp')}
+        sizes={sizes}
+        width={image.width}
+        height={image.height}
+        alt={alt}
+        loading={isFirstScreen ? 'eager' : 'lazy'}
+        decoding={isFirstScreen ? 'sync' : 'async'}
+        fetchPriority={isFirstScreen ? 'high' : undefined}
+      />
+    </picture>
   );
-};
-export const heroStage = (): React.JSX.Element => (
-  <figure className='hero-stage' data-hero-stage>
-    <div className='stage-labels top'>
-      <span>Object 001 — Planetary gearbox</span>
-      <span>34 parts · Replicad</span>
+}
+
+const heroIdeaId = 'hero-idea';
+
+/**
+ * The hero's composer: a native form around a native textarea. Submitting it opens the app's Home; the head
+ * bootstrap (`src/entry.ts`) leaves the typed idea in same-origin `sessionStorage` for the app's composer to pick up.
+ * The textarea has no `name`, so the idea never enters the address; the submit button's `app` name is the marker the
+ * UI's marketing edge reads, so without JavaScript the form still lands on the app's composer.
+ * @returns The composer and its example starters.
+ */
+export function HeroComposer(): React.JSX.Element {
+  return (
+    <div className='hero-composer'>
+      <form className='composer' action='/' method='get' data-hero-composer=''>
+        <Label htmlFor={heroIdeaId}>What do you want to build?</Label>
+        <Textarea
+          id={heroIdeaId}
+          rows={2}
+          maxLength={heroIdeaTextLimit}
+          placeholder='A wall bracket for a 20 mm tube, with two M4 screw holes'
+          autoComplete='off'
+          enterKeyHint='go'
+        />
+        <div className='composer-bar'>
+          {/* The button's own name is the form's only field, so the address is exactly the app's Home marker. */}
+          <Button type='submit' size='lg' name={appHomeMarker} value='' data-event='cta' data-placement='hero'>
+            {primaryActionLabel} {out}
+          </Button>
+        </div>
+      </form>
+      <p className='starters'>
+        <span className='fine'>Or open an example:</span>
+        {starters.map(({ label, href }) => (
+          <Button key={href} asChild variant='outline' size='sm'>
+            <a href={href} rel='noreferrer' data-event='cta' data-placement='hero-starter'>
+              {label}
+            </a>
+          </Button>
+        ))}
+      </p>
     </div>
-    <div className='hero-model'>
-      {drafting()}
-      <picture>
-        <source
-          type='image/avif'
-          srcSet='/_www/assets/hero-gearbox-480.avif 480w, /_www/assets/hero-gearbox-720.avif 720w, /_www/assets/hero-gearbox-1200.avif 1200w'
-          sizes='(max-width: 760px) 84vw, 42vw'
-        />
-        <img
-          className='poster'
-          src='/_www/assets/hero-gearbox.webp'
-          srcSet='/_www/assets/hero-gearbox-720.webp 720w, /_www/assets/hero-gearbox.webp 1200w'
-          sizes='(max-width: 760px) 92vw, 46vw'
-          width='1200'
-          height='1200'
-          fetchPriority='high'
-          alt='A planetary gearbox rendered from Tau’s authored CAD example: a fixed ring gear, three planet gears around a sun gear, and a blue output carrier held by three socket screws'
-        />
-      </picture>
-      <div className='sweep' aria-hidden='true' />
-      <div className='stage-canvas' data-canvas-host />
+  );
+}
+
+/** The hero's secondary and tertiary doors: the visitor's own coding agent, then the desktop app. */
+export const heroDoors = (): React.JSX.Element => (
+  <div className='hero-doors'>
+    <div className='agent-prompt'>
+      <p className='fine'>Use Tau from Claude Code or Codex:</p>
+      <AgentPrompt />
     </div>
-    <figcaption className='stage-labels bottom'>
-      <span className='readout' data-readout aria-live='off'>
-        Input <b data-in>0°</b> → Output <b data-out>0.0°</b> · 4:1
-      </span>
-      <span className='stage-control' data-turn hidden>
-        <label htmlFor='turn-input'>Turn the input</label>
-        <input
-          id='turn-input'
-          type='range'
-          min='0'
-          max='1440'
-          step='5'
-          defaultValue='0'
-          aria-valuetext='Input 0 degrees, output 0 degrees'
-        />
-      </span>
-      <Button variant='outline' size='sm' data-activate-hero hidden>
-        Explore in 3D
-      </Button>
-      <span className='stage-note' data-note>
-        Rendered from the authored CAD source
-      </span>
+    <SiteLink
+      className='text-link desktop-door'
+      href='/download/'
+      data-event='cta'
+      data-placement='hero-download'
+      data-host-download='page'
+    >
+      Download the desktop app
+    </SiteLink>
+  </div>
+);
+
+/** The hero visual: the drone with its canopy off, the flight controller seated in the fuselage. */
+export const heroFigure = (): React.JSX.Element => (
+  <figure className='hero-figure'>
+    <DronePicture
+      image={droneImages.hero}
+      phone={droneImages.heroPhone}
+      sizes='(max-width: 760px) calc(100vw - 2rem), min(74rem, 92vw)'
+      alt='The Wren 85 micro drone with its canopy off: a white airframe with four ducted propellers and a black flight controller board seated in the fuselage'
+      isFirstScreen
+    />
+    <figcaption>
+      <span>Wren 85 micro drone · canopy off</span>
+      <span>Rendered from the project in Tau</span>
     </figcaption>
   </figure>
 );
-const storyOverlays = () => {
-  const passed = evidence.tests.filter((test) => test.status === 'passed');
-  return (
-    <>
-      <div className='overlay o-idea' data-for='0' aria-hidden='true'>
-        <svg viewBox='0 0 400 400'>
-          <circle className='rim' cx='200' cy='200' r='174' pathLength='1' />
-          <circle cx='200' cy='200' r='144' pathLength='1' />
-          <circle cx='200' cy='200' r='48' pathLength='1' />
-          <circle cx='200' cy='104' r='48' pathLength='1' />
-          <circle cx='283.1' cy='248' r='48' pathLength='1' />
-          <circle cx='116.9' cy='248' r='48' pathLength='1' />
-          <circle className='rim' cx='200' cy='200' r='96' pathLength='1' />
-          <path d='M26 392 H374 M26 386 V398 M374 386 V398' pathLength='1' />
-        </svg>
-        <span className='tag t1'>Ring · 72 teeth · fixed</span>
-        <span className='tag t2'>Sun · 24 · input</span>
-        <span className='tag t3'>3 planets · 24 teeth</span>
-        <span className='tag t4'>Ø 174 mm rim</span>
-      </div>
-      <div className='overlay o-prompt' data-for='1' aria-hidden='true'>
-        <div className='composer'>
-          <span className='kicker'>New project</span>
-          <p>Create a planetary gearbox with a 4:1 reduction, three planets and socket screws on top.</p>
-          <span className='send'>Send</span>
-        </div>
-      </div>
-      <div className='overlay o-agents' data-for='2 3' aria-hidden='true'>
-        <span className='lane l1'>
-          <b>Ring</b>Internal ring gear · 72 teeth
-        </span>
-        <span className='lane l2'>
-          <b>Gear train</b>Sun · 3 planets · bushings
-        </span>
-        <span className='lane l3'>
-          <b>Carrier & hardware</b>2 carriers · pins · spacers · screws
-        </span>
-      </div>
-      <div className='overlay o-turn' data-for='4' aria-hidden='true'>
-        <span className='tag'>Sun 360° → Carrier 90°</span>
-      </div>
-      <div className='overlay o-param' data-for='5' aria-hidden='true'>
-        <pre>
-          <code>
-            <span className='c'>main.ts parameters</span>
-            module: 2,
-            <del>faceWidth: 14,</del>
-            <ins>faceWidth: 18,</ins>
-            <del>inputAngle: 0,</del>
-            <ins>inputAngle: 30,</ins>
-          </code>
-        </pre>
-        <span className='tag'>Axial envelope 68 → 72 mm</span>
-      </div>
-      <div className='overlay o-evidence' data-for='6' aria-hidden='true'>
-        <div className='evidence-card'>
-          <span className='kicker'>GeoSpec · recorded run</span>
-          <p className='tally'>
-            <b>{evidence.summary.passed}</b> passed <b>{evidence.summary.failed}</b> failed{' '}
-            <b>{evidence.summary.inconclusive}</b> inconclusive
-          </p>
-          <ul>
-            {passed.map((test) => (
-              <li key={test.name}>
-                <span className='mark ok'>✓</span>
-                {test.name}
-              </li>
-            ))}
-            <li>
-              <span className='mark unknown'>?</span>
-              {evidence.summary.inconclusive} need evidence GeoSpec cannot measure yet
-            </li>
-          </ul>
-        </div>
-      </div>
-      <div className='overlay o-print' data-for='7' aria-hidden='true'>
-        <span className='tag'>Build volume 256 × 256 × 256 mm</span>
-        <span className='tag subtle'>Illustration · not slicer output</span>
-      </div>
-      <div className='overlay o-devices' data-for='8' aria-hidden='true'>
-        <svg viewBox='0 0 400 300'>
-          <rect x='80' y='62' width='240' height='160' rx='8' pathLength='1' />
-          <path d='M58 234 H342 L330 246 H70 Z' pathLength='1' />
-        </svg>
-        <div className='phone'>
-          <img src='/_www/assets/hero-thumbnail.webp' width='720' height='720' alt='' loading='lazy' decoding='async' />
-        </div>
-        <span className='tag'>Same project · synced through the cloud</span>
-      </div>
-    </>
-  );
-};
-const evidenceList = () => (
-  <>
-    <ul className='evidence-list'>
-      {evidence.tests.map((test) => (
-        <li key={test.name} data-status={test.status}>
-          <span
-            className={`mark ${test.status === 'passed' ? 'ok' : test.status === 'failed' ? 'bad' : 'unknown'}`}
-            aria-hidden='true'
-          >
-            {test.status === 'passed' ? '✓' : test.status === 'failed' ? '✕' : '?'}
-          </span>
-          <span>{test.name}</span>
-          <span className='status'>
-            {test.status === 'passed' ? 'Passed' : test.status === 'failed' ? 'Failed' : 'Inconclusive'}
-          </span>
-        </li>
-      ))}
-    </ul>
-    <p className='fine'>
-      Recorded {verifiedDate} with the GeoSpec engine CLI on the authored example (model SHA-256 464caa7c…),{' '}
-      {Math.round(evidence.durationMs / 100) / 10} s. Inconclusive means the check needs evidence GeoSpec does not
-      measure yet; it is not a pass. Geometric checks do not certify strength or manufacturing readiness.
-    </p>
-  </>
-);
-export const storyMarkup = (): React.JSX.Element => (
-  <section className='band story' id='story' aria-labelledby='story-title'>
+
+/** One project, three kernels: the drone project's assembly, board and schematic, and the way into it. */
+export const projectViews = (): React.JSX.Element => (
+  <section className='band project' id='project' aria-labelledby='project-title'>
     <header className='cell section-head'>
-      {kicker('Example')}
-      <h2 id='story-title'>
-        Designing a
-        <br />
-        planetary gearbox.
-      </h2>
-      <p>
-        A 4:1 planetary gearbox from Tau’s example library: 34 named parts, three planets, a sun gear and socket-head
-        screws. Scroll through the design, assembly, geometry checks and export.
-      </p>
+      {kicker('Wren 85 micro drone')}
+      <h2 id='project-title'>One project, three kernels.</h2>
     </header>
-    <div className='story-layout'>
-      <div className='story-visual'>
-        <figure className='story-stage' data-story-stage data-chapter='0'>
-          <div className='stage-labels top'>
-            <span data-story-count>01 / 09 · Idea</span>
-            <span>Planetary gearbox · 4:1</span>
-          </div>
-          <div className='story-canvas'>
-            <img
-              className='poster'
-              data-story-poster
-              src='/_www/assets/story-4.webp'
-              width='1000'
-              height='1000'
-              loading='lazy'
-              decoding='async'
-              alt='The assembled planetary gearbox from Tau’s authored example'
-            />
-            <div className='stage-canvas' data-canvas-host />
-            {storyOverlays()}
-          </div>
-          <figcaption className='stage-labels bottom'>
-            <span data-story-caption>Authored Tau example · rendered from source</span>
-            <button className='stage-button' type='button' data-story-toggle hidden aria-pressed='false'>
-              Show still frames
-            </button>
+    <div className='project-views'>
+      {droneViews.map((view) => (
+        <figure key={view.id} className={`project-view view-${view.id}`}>
+          <DronePicture
+            image={droneImages[view.id]}
+            sizes={
+              view.id === 'assembly'
+                ? '(max-width: 760px) calc(100vw - 2rem), min(43rem, 55vw)'
+                : '(max-width: 760px) calc(100vw - 2rem), min(29rem, 36vw)'
+            }
+            alt={view.alt}
+          />
+          <figcaption>
+            <p className='kicker'>
+              <span className='step'>{view.label}</span> {view.kernel}
+            </p>
+            <p>{view.body}</p>
           </figcaption>
         </figure>
-      </div>
-      <ol className='story-chapters'>
-        {storyChapters.map((chapter, index) => (
-          <li key={chapter.id} className='story-chapter' id={`story-${chapter.id}`} data-story-chapter={index}>
-            <p className='kicker'>
-              <span className='step'>{String(index + 1).padStart(2, '0')}</span> {chapter.label}
-            </p>
-            <h3>{chapter.title}</h3>
-            <p>{chapter.body}</p>
-            {chapter.id === 'verification' ? evidenceList() : ''}
-            <p className='detail'>{chapter.detail}</p>
-            {chapter.note ? <p className='fine'>{chapter.note}</p> : ''}
-          </li>
-        ))}
-      </ol>
+      ))}
     </div>
-    <p className='cell story-foot'>
-      Kinematics follow the source: fixed ring, sun input, carrier output at one quarter of the sun’s rotation. Motion
-      is prescribed, not a physical simulation. <SiteLink href={exampleUrl}>Open the model source {out}</SiteLink>
-    </p>
+    <div className='cell band-foot'>
+      <SiteLink className='button' href={droneProjectHref} isAppLink data-event='cta' data-placement='project'>
+        Open the drone project {forward}
+      </SiteLink>
+    </div>
   </section>
 );
-export const principleStrip = (): React.JSX.Element => (
-  <section className='band principles' aria-label='Design, verify, build'>
-    {principles.map((item, index) => (
-      <article key={item.id} className='cell principle'>
-        <p className='kicker'>
-          <span className='step'>0{index + 1}</span> {item.id}
-        </p>
-        <span
-          className='principle-illustration'
-          // oxlint-disable-next-line react/no-danger -- Only the locally generated, fixed SVG diagram markup enters this element.
-          dangerouslySetInnerHTML={{ __html: diagrams[item.id] }}
-        />
-        <h2>{item.title}</h2>
-        <p>{item.body}</p>
-        <p className='detail'>{item.detail}</p>
-      </article>
-    ))}
+
+const wayAction = (id: (typeof waysToWork)[number]['id']): React.JSX.Element => {
+  switch (id) {
+    case 'browser': {
+      return (
+        <SiteLink
+          className='text-link'
+          href={appHref('/')}
+          isAppLink
+          data-open-app=''
+          data-event='cta'
+          data-placement='ways-browser'
+        >
+          {primaryActionLabel} {forward}
+        </SiteLink>
+      );
+    }
+    case 'agent': {
+      return (
+        <SiteLink
+          className='text-link'
+          href={`${docsOrigin}/editor/agent-plugin`}
+          data-event='cta'
+          data-placement='ways-agent'
+        >
+          Set up the plugin {out}
+        </SiteLink>
+      );
+    }
+    case 'desktop': {
+      return (
+        <SiteLink
+          className='text-link desktop-door'
+          href='/download/'
+          data-event='cta'
+          data-placement='ways-desktop'
+          data-host-download='page'
+        >
+          Download the desktop app
+        </SiteLink>
+      );
+    }
+  }
+};
+
+/** Three ways to work, in order of commitment: the browser, the visitor's own agent, the desktop app. */
+export const waysBand = (): React.JSX.Element => (
+  <section className='band ways' aria-labelledby='ways-title'>
+    <header className='cell section-head'>
+      {kicker('Three ways to work')}
+      <h2 id='ways-title'>Start where you already work.</h2>
+    </header>
+    <div className='ways-grid'>
+      {waysToWork.map((way, index) => (
+        <article key={way.id} className='cell way'>
+          <p className='kicker'>
+            <span className='step'>0{index + 1}</span>
+          </p>
+          <h3>{way.title}</h3>
+          <p>{way.body}</p>
+          {wayAction(way.id)}
+        </article>
+      ))}
+    </div>
   </section>
 );
+
 export const workspaceFigure = (loading: 'lazy' | 'eager' = 'lazy'): React.JSX.Element => (
   <figure className='workspace'>
     <picture>
@@ -356,7 +361,7 @@ export const workspaceFigure = (loading: 'lazy' | 'eager' = 'lazy'): React.JSX.E
     </picture>
     <figcaption>
       <span>Actual Tau workspace</span>
-      <span>Design it → check it → make it</span>
+      <span>Describe it → edit it → export it</span>
     </figcaption>
   </figure>
 );
@@ -364,22 +369,11 @@ export const ecosystemGrid = (): React.JSX.Element => (
   <section className='band ecosystem' aria-labelledby='ecosystem-title'>
     <header className='cell section-head'>
       {kicker('Open source')}
-      <h2 id='ecosystem-title'>
-        Works with the
-        <br />
-        tools you use.
-      </h2>
-      <p>
-        Pick a CAD kernel for the part and an AI model for the task, or bring your own coding agent. All of Tau’s source
-        is on GitHub.
-      </p>
+      <h2 id='ecosystem-title'>Works with the tools you use.</h2>
     </header>
     {ecosystem.map((group) => (
       <div key={group.title} className='eco-row'>
-        <div className='cell eco-label'>
-          <h3>{group.title}</h3>
-          <p>{group.body}</p>
-        </div>
+        <h3 className='cell eco-label'>{group.title}</h3>
         <ul className='eco-items'>
           {group.items.map(([name, where]) => (
             <li key={name}>
@@ -391,7 +385,7 @@ export const ecosystemGrid = (): React.JSX.Element => (
       </div>
     ))}
     <div className='cell eco-foot'>
-      <p>Tau is open source under the Apache-2.0 license.</p>
+      <p>Tau is open source under the Apache‑2.0 license.</p>
       <SiteLink className='text-link' href={sourceUrl}>
         View on GitHub {out}
       </SiteLink>
@@ -473,32 +467,32 @@ export const planCards = (compact = false): React.JSX.Element => (
     <PlanCards entries={tauPlanCatalog} isCompact={compact} renderCta={planCta} />
   </div>
 );
-export const closing = (): React.JSX.Element => (
+const proPrice = tauPlanCatalog.find((entry) => entry.id === 'pro')?.priceLabel;
+
+/**
+ * The closing band: the price in one line, the way to the plans, and the page's primary action again.
+ * @param isPlansLinked - False on the pricing page itself, which is where the link leads.
+ */
+export const closing = (isPlansLinked = true): React.JSX.Element => (
   <section className='band closing' aria-labelledby='closing-title'>
     <div className='cell closing-copy'>
-      {kicker('Design. Verify. Build.')}
-      <h2 id='closing-title'>
-        Get started
-        <br />
-        with Tau.
-      </h2>
-      <div className='actions'>
-        {cta('Download Tau', '/download/', 'closing')}
-        <SiteLink className='text-link' href={`${docsOrigin}/`}>
-          Read the docs {out}
-        </SiteLink>
-      </div>
+      {kicker('Get started')}
+      <h2 id='closing-title'>Start your first design.</h2>
+      <p className='lead'>
+        Free to start. Pro is {proPrice} a month.
+        {isPlansLinked ? (
+          <>
+            {' '}
+            <SiteLink className='text-link' href='/pricing/'>
+              Compare plans {forward}
+            </SiteLink>
+          </>
+        ) : null}
+      </p>
+      <div className='actions'>{cta(primaryActionLabel, '/', 'closing')}</div>
     </div>
-    <div className='closing-art' aria-hidden='true'>
-      <img
-        src='/_www/assets/metal-hero-640.webp'
-        srcSet='/_www/assets/metal-hero-640.webp 640w, /_www/assets/metal-hero.webp 1100w'
-        sizes='(max-width: 760px) 70vw, 36vw'
-        width='1100'
-        height='1100'
-        loading='lazy'
-        alt=''
-      />
+    <div className='closing-art'>
+      <DronePicture image={droneImages.closed} sizes='(max-width: 760px) calc(100vw - 2rem), min(32rem, 40vw)' alt='' />
     </div>
   </section>
 );

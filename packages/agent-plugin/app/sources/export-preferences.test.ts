@@ -66,7 +66,8 @@ describe('createExportPreferences', () => {
       'tau-viewer:export:p1',
       JSON.stringify({
         'export/preferences': {
-          selectedFormats: ['step', 'no-such-format', 3],
+          // `pnp` is an export ID (one of a board's two CSV exports); a number and an empty string are nothing.
+          selectedFormats: ['step', 'pnp', 3, ''],
           shouldDownload: 'yes',
         },
         'export/step/options': 'not an object',
@@ -75,7 +76,7 @@ describe('createExportPreferences', () => {
     const [read] = readHook(createExportPreferences(createExportOptionStorage('p1', storage)));
     expect(read).toEqual({
       ...defaultExportPreferences,
-      selectedFormats: ['step'],
+      selectedFormats: ['step', 'pnp'],
     });
   });
 

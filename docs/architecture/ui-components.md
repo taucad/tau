@@ -297,7 +297,7 @@ A box a divider resizes is never a query container (`@container`, `container-typ
 - `@taucad/ui/components/inline-code`: Render a short code span inside running text, such as a key, a path or a parameter name.
   - Exports: `InlineCode`
 - `@taucad/ui/components/keyboard`: Global keyboard service provider.
-  - Exports: `KeyboardProvider`, `useModifiers`, `useKeybinding`
+  - Exports: `KeyboardProvider`, `useHasKeyboardProvider`, `useModifiers`, `useKeybinding`
   - Types: `ModifierState`
 - `@taucad/ui/components/key-shortcut`: Renders a key combination with proper styling
   - Exports: `keyHintRowClassName`, `KeyShortcut`

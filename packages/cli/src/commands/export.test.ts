@@ -24,7 +24,8 @@ vi.mock('@taucad/runtime/preparation/node', async (importOriginal) => ({
 
 const exportFunction = vi.fn<(format: string, input: unknown) => Promise<ExportResult>>();
 const closeDocument = vi.fn<() => void>();
-const openFunction = vi.fn(() => ({ export: exportFunction, close: closeDocument }));
+const evaluationFunction = vi.fn<() => Promise<unknown>>();
+const openFunction = vi.fn(() => ({ export: exportFunction, evaluation: evaluationFunction, close: closeDocument }));
 const terminate = vi.fn<() => void>();
 const shutdown = vi.fn<() => Promise<void>>(async () => undefined);
 const onFunction = vi.fn<(event: string, listener: (entry: unknown) => void) => void>();
@@ -101,6 +102,7 @@ describe('exportCommand', () => {
     expect(Object.keys(command.args ?? {})).toEqual([
       'file',
       'ext',
+      'export',
       'out',
       'output',
       'params',
@@ -788,6 +790,108 @@ describe('exportCommand', () => {
 
     const written = await readFile(join(workspace, 'model.glb'));
     expect(written.byteLength).toBe(3);
+  });
+
+  describe('--export', () => {
+    const csvResult = (name: string): ExportResult => ({
+      success: true,
+      exportId: name,
+      evaluationId: 'fixture-evaluation',
+      files: [{ name: `${name}.csv`, bytes: new Uint8Array([0x61, 0x0a]), mimeType: 'text/csv' }],
+      issues: [],
+    });
+
+    it('should export by ID and name the default output with the extension the export wrote', async () => {
+      exportFunction.mockResolvedValueOnce(csvResult('bom'));
+      const command = await importExportCommand();
+
+      await runCommand(command, { rawArgs: [inputPath, '--export=bom'] });
+
+      expect(exportFunction).toHaveBeenCalledWith('bom', {});
+      expect(new TextDecoder().decode(await readFile(join(workspace, 'model.csv')))).toBe('a\n');
+    });
+
+    it('should name the export ID and its extension in the JSON record', async () => {
+      exportFunction.mockResolvedValueOnce(csvResult('pnp'));
+      const command = await importExportCommand();
+      const outputPath = join(workspace, 'centroids.csv');
+      const lines: string[] = [];
+      const write = vi.spyOn(process.stdout, 'write').mockImplementation(((
+        chunk: string | Uint8Array<ArrayBuffer>,
+        ...rest: readonly unknown[]
+      ): boolean => {
+        lines.push(String(chunk));
+        const callback = rest.at(-1);
+        if (typeof callback === 'function') {
+          (callback as () => void)();
+        }
+        return true;
+      }) as typeof process.stdout.write);
+
+      try {
+        await runCommand(command, { rawArgs: [inputPath, '--export=pnp', `--output=${outputPath}`, '--json'] });
+      } finally {
+        write.mockRestore();
+      }
+
+      expect(JSON.parse(lines[0]!)).toMatchObject({
+        format: 'csv',
+        exportId: 'pnp',
+        artifacts: [{ name: 'pnp.csv', path: outputPath, ext: 'csv' }],
+      });
+    });
+
+    it('should refuse --ext with --export, and neither, as usage errors before starting the runtime', async () => {
+      const command = await importExportCommand();
+
+      await expect(runCommand(command, { rawArgs: [inputPath, '--ext=csv', '--export=bom'] })).rejects.toMatchObject({
+        code: 'ARG_CONFLICT',
+        exit: exitCodes.usage,
+      });
+      await expect(runCommand(command, { rawArgs: [inputPath] })).rejects.toMatchObject({
+        code: 'ARG_MISSING',
+        exit: exitCodes.usage,
+      });
+      const runtime = await importedRuntime();
+      expect(runtime.createNodeClient).not.toHaveBeenCalled();
+    });
+
+    it('should list the export IDs to choose from when an extension is ambiguous', async () => {
+      exportFunction.mockResolvedValueOnce({
+        success: false,
+        issues: [
+          {
+            message: 'Export extension csv matches bom, pnp; select an export ID.',
+            code: 'EXPORT_AMBIGUOUS',
+            severity: 'error',
+          },
+        ],
+      });
+      evaluationFunction.mockResolvedValueOnce({
+        superseded: false,
+        evaluation: {
+          success: true,
+          id: 'fixture-evaluation',
+          transient: false,
+          issues: [],
+          views: [],
+          exports: [
+            { id: 'board', title: '3D board (glTF)', mimeType: 'model/gltf-binary', extension: 'glb' },
+            { id: 'bom', title: 'Bill of materials', mimeType: 'text/csv', extension: 'csv' },
+            { id: 'pnp', title: 'Pick-and-place', mimeType: 'text/csv', extension: 'csv' },
+          ],
+        },
+      });
+      const command = await importExportCommand();
+
+      const failure = runCommand(command, { rawArgs: [inputPath, '--ext=csv'] });
+
+      await expect(failure).rejects.toMatchObject({ code: 'EXPORT_AMBIGUOUS', exit: exitCodes.error });
+      await expect(failure).rejects.toThrow(
+        'select an export ID. Rerun with one of:\n    --export=bom  Bill of materials\n    --export=pnp  Pick-and-place',
+      );
+      expect(closeDocument).toHaveBeenCalledOnce();
+    });
   });
 
   it('should warn through consola for every warning issue in a successful export', async () => {

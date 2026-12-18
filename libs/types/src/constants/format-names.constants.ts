@@ -53,7 +53,7 @@ export const formatConfigurations = {
   csv: {
     name: 'Comma-Separated Values (CSV)',
     description:
-      'Plain-text tabular format with one record per line; produced by EDA kernels for bill-of-materials exports.',
+      'Plain-text tabular format with one record per line; produced by EDA kernels for bill-of-materials and pick-and-place exports.',
   },
   dae: {
     name: 'COLLADA (DAE)',
@@ -220,6 +220,11 @@ export const formatConfigurations = {
     name: 'STEP (STP)',
     description:
       'Developed by ISO for use in representing product manufacturing information, facilitating interoperability between different CAD systems.',
+  },
+  zip: {
+    name: 'ZIP Archive (ZIP)',
+    description:
+      'Compressed archive of several files; produced by EDA kernels for Gerber and Excellon drill fabrication packages.',
   },
   txt: {
     name: 'Plain Text (TXT)',

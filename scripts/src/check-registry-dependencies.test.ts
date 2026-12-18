@@ -29,8 +29,8 @@ describe('Replicad registry aliases', () => {
       await readFile(join(repositoryRoot, 'packages/plugins/replicad/package.json'), 'utf8'),
     ) as { dependencies?: Record<string, string> };
 
-    expect(workspace.catalog?.['replicad']).toBe('npm:@taulabs/replicad@1.2.1-taulabs.0');
-    expect(workspace.catalog?.['replicad-opencascadejs']).toBe('npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.0');
+    expect(workspace.catalog?.['replicad']).toBe('npm:@taulabs/replicad@1.2.1-taulabs.1');
+    expect(workspace.catalog?.['replicad-opencascadejs']).toBe('npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.2');
     expect(workspace.overrides?.['replicad']).toBe('catalog:');
     expect(workspace.overrides?.['replicad-opencascadejs']).toBe('catalog:');
     expect(rootManifest.dependencies?.['replicad']).toBe('catalog:');
@@ -48,6 +48,12 @@ describe('findOverrideIssues', () => {
     };
 
     expect(findOverrideIssues(workspace.overrides ?? {}, workspace.catalog ?? {})).toEqual([]);
+  });
+
+  it('resolves a parent-selector catalog override through the overridden package', () => {
+    expect(findOverrideIssues({ 'parent>@scope/child': 'catalog:' }, { '@scope/child': '1.0.0' })).toEqual([]);
+    expect(findOverrideIssues({ 'parent@1.0.0>child@>=1 <2': 'catalog:' }, { child: '1.2.0' })).toEqual([]);
+    expect(findOverrideIssues({ 'child@>=1 <2': 'catalog:' }, { child: '1.2.0' })).toEqual([]);
   });
 
   it('rejects a link override and a catalog override that routes to a non-registry range', () => {

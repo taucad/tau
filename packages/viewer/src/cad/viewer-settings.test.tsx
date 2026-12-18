@@ -476,7 +476,7 @@ describe('ViewerSettings', () => {
         within(units)
           .getAllByRole('menuitemradio')
           .map((row) => row.textContent),
-      ).toEqual(['Millimetermm', 'Centimetercm', 'Meterm', 'Inchin', 'Footft', 'Yardyd']);
+      ).toEqual(['Millimetermm', 'Centimetercm', 'Meterm', 'Milmil', 'Inchin', 'Footft', 'Yardyd']);
       expect(within(units).getByRole('menuitemradio', { name: /Millimeter/u })).toHaveAttribute('aria-checked', 'true');
 
       await user.click(within(units).getByRole('menuitemradio', { name: /Inch/u }));

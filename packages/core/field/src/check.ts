@@ -1,7 +1,9 @@
 import { base64DecodedLength } from '#base64.js';
 import type { FieldProgram, FieldTextureFormat, FieldUniformType } from '#field-program.js';
 import { fieldFeatures, fieldLimits, fieldTexelBytes, reservedFieldFeatures } from '#field-program.js';
+import { computeFieldModuleHash, computeFieldTextureHash, computeFieldValuesHash } from '#hash.js';
 import { fieldUniformComponents, layoutFieldUniforms } from '#layout.js';
+import { decodeFieldTexels } from '#texels.js';
 
 /** One reason an envelope is refused, at a JSON pointer into it. @public */
 export type FieldProgramIssue = Readonly<{ path: string; message: string }>;
@@ -327,7 +329,8 @@ const checkSources = (check: Checker, sources: unknown): void => {
 
 /**
  * Every structural issue of a parsed envelope: version, features, limits, layout consistency, value types and
- * texture sizes. It never parses WGSL and never decodes texels; hashes are checked for shape only.
+ * texture sizes. It never parses WGSL and never decodes texels; hashes are checked for shape only here, and
+ * `parseFieldProgram` recomputes them with `checkFieldProgramHashes`.
  * @public
  */
 export function checkFieldProgram(value: unknown): readonly FieldProgramIssue[] {
@@ -360,7 +363,42 @@ export function checkFieldProgram(value: unknown): readonly FieldProgramIssue[] 
 }
 
 /**
- * Parse `Artifact.content` of a field artifact and check its structure. Throws `FieldProgramError` (a `TypeError`)
+ * Recompute the three identities of a structurally valid program and name each that differs from the envelope's:
+ * `module.hash`, `uniforms.hash` and each texture's `hash`. A host adopts by `module.hash` and caches textures by
+ * hash, so a stale one would keep an old pipeline or old texels with nothing reported (stage-1 review, bug B6).
+ * Costs one SHA-256 over the module text and one over each texture's texels.
+ * @public
+ */
+export function checkFieldProgramHashes(program: FieldProgram): readonly FieldProgramIssue[] {
+  const issues: FieldProgramIssue[] = [];
+  const stale = (path: string, expected: string): void => {
+    issues.push({ path, message: `does not match the program; its content hashes to ${expected}` });
+  };
+  const moduleHash = computeFieldModuleHash({
+    code: program.module.code,
+    entries: program.module.entries,
+    members: program.uniforms.members,
+    textures: program.textures,
+    time: program.time,
+  });
+  if (moduleHash !== program.module.hash) {
+    stale('/module/hash', moduleHash);
+  }
+  const valuesHash = computeFieldValuesHash(program.uniforms.values);
+  if (valuesHash !== program.uniforms.hash) {
+    stale('/uniforms/hash', valuesHash);
+  }
+  for (const [index, texture] of (program.textures ?? []).entries()) {
+    const textureHash = computeFieldTextureHash(texture, decodeFieldTexels(texture));
+    if (textureHash !== texture.hash) {
+      stale(`/textures/${String(index)}/hash`, textureHash);
+    }
+  }
+  return issues;
+}
+
+/**
+ * Parse `Artifact.content` of a field artifact and check its structure and its hashes. Throws `FieldProgramError` (a `TypeError`)
  * listing every issue, so a host reports the envelope as `FIELD_PROGRAM_INVALID` and draws nothing from it.
  * @public
  */
@@ -384,5 +422,10 @@ export function parseFieldProgram(content: string): FieldProgram {
   if (issues.length > 0) {
     throw new FieldProgramError(issues);
   }
-  return value as FieldProgram;
+  const program = value as FieldProgram;
+  const stale = checkFieldProgramHashes(program);
+  if (stale.length > 0) {
+    throw new FieldProgramError(stale);
+  }
+  return program;
 }

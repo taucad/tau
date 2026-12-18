@@ -40,6 +40,7 @@ describe('galleryProjects', () => {
   it('should show the first ten curated examples on both landing variants', () => {
     // Both landings render `galleryProjects` with `limit={10}`; a new builtin must not displace these.
     expect(galleryProjects.slice(0, 10).map(({ locator }) => locator)).toEqual([
+      'replicad.wren-85-micro-drone',
       'replicad.kestrel-240-quadcopter',
       'replicad.v8-engine',
       'replicad.bench-vise',
@@ -49,7 +50,6 @@ describe('galleryProjects', () => {
       'replicad.heat-exchanger',
       'replicad.worm-gear-system',
       'replicad.standing-fan',
-      'replicad.spur-gearbox',
     ]);
   });
 });

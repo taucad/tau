@@ -461,6 +461,26 @@ function useKeyboardContext(): KeyboardContextValue {
 }
 
 /**
+ * Whether a {@link KeyboardProvider} is above the caller, so a component that offers an optional shortcut can stay
+ * inert, rather than throw, where no keyboard service is mounted (an embedded host, an isolated test).
+ *
+ * @returns Whether `useKeybinding` and `useModifiers` can be called here.
+ *
+ * @public
+ *
+ * @example <caption>Register a shortcut only where the keyboard service exists</caption>
+ * ```tsx
+ * import { useHasKeyboardProvider } from '@taucad/ui/components/keyboard';
+ *
+ * export const ShortcutSlot = ({ children }: { readonly children: React.ReactNode }): React.ReactNode =>
+ *   useHasKeyboardProvider() ? children : null;
+ * ```
+ */
+export function useHasKeyboardProvider(): boolean {
+  return useContext(KeyboardContext) !== undefined;
+}
+
+/**
  * Returns the current modifier key state (shift, ctrl, alt, meta).
  *
  * State is globally tracked by a single set of window-level listeners,

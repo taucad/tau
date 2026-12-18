@@ -15,7 +15,7 @@ import { dirname, isAbsolute, relative, resolve as resolvePath, sep } from 'node
 import { z } from 'zod';
 
 import type { TauMcpViewerFailure } from '@taucad/mcp';
-import type { RuntimeContentInput } from '@taucad/runtime';
+import type { ExportOffer, RuntimeContentInput } from '@taucad/runtime';
 import type { JSONSchema7 } from '@taucad/runtime/types';
 import { tauViewerReadEncodings, tauViewerReadLimit } from '@taucad/mcp/viewer-protocol';
 import type { TauViewerReadResult } from '@taucad/mcp/viewer-protocol';
@@ -91,9 +91,17 @@ export type ViewerExportSchema = Readonly<{
   defaults: Record<string, unknown>;
 }>;
 
-/** One format the entry's kernel offers, reduced to its best route. */
+/**
+ * One format the entry's kernel offers, reduced to its best route, or one export of an extension that several of the
+ * entry's exports write (a board's bill of materials and pick-and-place file are both CSV), which carries its
+ * `exportId` and `title` and is exported by that ID.
+ */
 export type ViewerExportFormat = Readonly<{
   format: string;
+  /** The export's ID, set when the extension alone is ambiguous or names another export; `export_model` takes it as `to`. */
+  exportId?: string;
+  /** That export's title, set with `exportId`. */
+  title?: string;
   fidelity: 'brep' | 'mesh';
   /** Whether the kernel writes the format itself rather than through a transcoder. */
   direct: boolean;
@@ -125,7 +133,12 @@ export type ViewerExportRoute = Readonly<{
   exportOptions: Readonly<{ schema: JSONSchema7; defaults: unknown }>;
   /** The framework content the route can carry, such as `includeTopology`; absent when it carries none. */
   content?: Readonly<{ schema: JSONSchema7 }> | undefined;
+  /** The format the transcoder reads, for a transcoded route. */
+  sourceFormat?: string | undefined;
 }>;
+
+/** One export the entry's evaluation offers, as far as listing needs it; the runtime's `ExportOffer` satisfies it. */
+export type ViewerExportOffer = Pick<ExportOffer, 'id' | 'title' | 'extension' | 'options'>;
 
 /** The part of the project runtime listing needs; the project's `RuntimeClient` satisfies it. */
 export type ViewerExportRuntime = Readonly<{
@@ -140,6 +153,19 @@ export type ViewerExportRuntime = Readonly<{
     source: { path: string };
     signal?: AbortSignal;
   }): Promise<Readonly<{ kernelId?: string | undefined }>>;
+  /** Opens the entry once, for the exports its evaluation offers. */
+  open(input: { source: { path: string }; watch: false; signal?: AbortSignal }): Readonly<{
+    evaluation(options?: { signal?: AbortSignal }): Promise<
+      Readonly<
+        | {
+            superseded: false;
+            evaluation: Readonly<{ success: true; exports: readonly ViewerExportOffer[] } | { success: false }>;
+          }
+        | { superseded: true }
+      >
+    >;
+    close(): void;
+  }>;
 }>;
 
 /** What {@link createMcpViewerExport} needs from the server. */
@@ -206,21 +232,30 @@ const schemaOf = (capability: Readonly<{ schema: JSONSchema7; defaults?: unknown
 
 /**
  * The formats one kernel offers, each on the route the runtime takes for it (`bestRouteFor`), sorted by format: the
- * list the Tau app derives from the same manifest in the browser.
+ * list the Tau app derives from the same manifest in the browser (`deriveAvailableFormats` in files-ui).
+ *
+ * With the evaluation's `exports`, a format no offered export writes, directly or as its route's transcoder source, is
+ * left out; an extension that several exports write is listed once per export, by its export ID and title, with that
+ * export's own options; and an extension that is also another export's ID is listed by its export's ID, because the
+ * runtime resolves a target as an export ID before an extension. Every entry's target (`exportId`, else `format`) is
+ * then distinct.
  *
  * @param runtime - The project's runtime.
  * @param kernelId - The entry's kernel.
- * @returns One entry per format the kernel reaches, sorted by format name.
+ * @param exports - The entry's evaluated exports; without them every route is listed by extension.
+ * @returns One entry per format the kernel reaches, or per export of a shared extension, sorted by format name.
  */
 export const listKernelExportFormats = (
   runtime: Pick<ViewerExportRuntime, 'capabilities' | 'bestRouteFor'>,
   kernelId: string,
+  exports?: readonly ViewerExportOffer[],
 ): ViewerExportFormat[] => {
   const formats = new Set(
     (runtime.capabilities?.routes ?? [])
       .filter((route) => route.kernelId === kernelId)
       .map(({ targetFormat }) => targetFormat),
   );
+  const exportIds = new Set(exports?.map(({ id }) => id));
   return [...formats]
     .toSorted((left, right) => left.localeCompare(right))
     .flatMap((format): ViewerExportFormat[] => {
@@ -229,6 +264,34 @@ export const listKernelExportFormats = (
         return [];
       }
       const { transcoderId, exportOptions, content } = route;
+      const offers = exports?.filter(({ extension }) => extension === format) ?? [];
+      const byId = offers.length > 1 || (offers.length === 1 && exportIds.has(format) && offers[0]?.id !== format);
+      if (byId) {
+        return offers
+          .toSorted((left, right) => left.id.localeCompare(right.id))
+          .map(({ id, title, options }) => ({
+            format,
+            exportId: id,
+            title,
+            fidelity: route.fidelity,
+            direct: true,
+            provider: route.kernelId,
+            ...(content === undefined ? {} : { content: schemaOf(content) }),
+            ...(options !== undefined && Object.keys(options.schema).length > 0
+              ? { exportOptions: schemaOf(options) }
+              : {}),
+          }));
+      }
+      if (exports !== undefined) {
+        const sourceFormat = route.sourceFormat ?? format;
+        const offered =
+          offers.length > 0 ||
+          (transcoderId !== undefined && exports.some(({ extension }) => extension === sourceFormat));
+        // A transcoded extension that is also an export's ID names that export at the runtime.
+        if (!offered || (offers.length === 0 && exportIds.has(format))) {
+          return [];
+        }
+      }
       return [
         {
           format,
@@ -240,6 +303,33 @@ export const listKernelExportFormats = (
         },
       ];
     });
+};
+
+/**
+ * The exports the entry's evaluation offers, or `undefined` when it does not evaluate: the listing then falls back to
+ * every route, and `export_model` reports the failure.
+ *
+ * @param runtime - The project's runtime.
+ * @param targetFile - Project-relative CAD source file.
+ * @param signal - Cancels the evaluation.
+ * @returns The offered exports.
+ */
+const offeredExports = async (
+  runtime: ViewerExportRuntime,
+  targetFile: string,
+  signal: AbortSignal | undefined,
+): Promise<readonly ViewerExportOffer[] | undefined> => {
+  const document = runtime.open({
+    source: { path: targetFile },
+    watch: false,
+    ...(signal ? { signal } : {}),
+  });
+  try {
+    const outcome = await document.evaluation(signal ? { signal } : undefined);
+    return !outcome.superseded && outcome.evaluation.success ? outcome.evaluation.exports : undefined;
+  } finally {
+    document.close();
+  }
 };
 
 /**
@@ -282,7 +372,7 @@ export const createMcpViewerExport = (options: McpViewerExportOptions): McpViewe
       }
       return {
         kernelId,
-        formats: listKernelExportFormats(runtime, kernelId),
+        formats: listKernelExportFormats(runtime, kernelId, await offeredExports(runtime, targetFile, signal)),
       };
     } catch (error) {
       return failure('FORMATS_UNAVAILABLE', error instanceof Error ? error.message : String(error));

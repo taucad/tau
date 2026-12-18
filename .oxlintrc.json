@@ -1151,7 +1151,6 @@
         "apps/ui/app/components/onboarding/setup-viewer-step.tsx",
         "apps/ui/app/components/printer/printer-plates.ts",
         "apps/ui/app/components/printer/printer-viewer.tsx",
-        "apps/ui/app/components/tour/tour-anchors.tsx",
         "apps/ui/app/constants/kernel-worker.constants.ts",
         "apps/ui/app/lib/sentry-event.lib.ts",
         "apps/ui/app/routes/community/route.tsx",

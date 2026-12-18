@@ -94,15 +94,10 @@ vi.mock('#hooks/active-chat-provider.js', () => ({
 const models: {
   defaultExecution: ChatComposerContextValue['execution']['execution'];
   catalog: { status: 'loading' } | { status: 'unavailable' } | { status: 'loaded'; models: Model[] };
-  isPinningEnabled: boolean;
-  pinnedIds: string[];
 } = {
   defaultExecution: { kind: 'tau', model: fable.id, effort: 'low' },
   catalog: { status: 'loaded', models: catalog },
-  isPinningEnabled: true,
-  pinnedIds: [],
 };
-const setPinned = vi.fn();
 vi.mock('#hooks/use-models.js', () => ({
   useModels: () => ({
     data: catalog,
@@ -110,9 +105,6 @@ vi.mock('#hooks/use-models.js', () => ({
     defaultExecution: models.defaultExecution,
     lastTauExecution: { kind: 'tau', model: fable.id, effort: 'low' },
     catalog: models.catalog,
-    isPinningEnabled: models.isPinningEnabled,
-    pinnedIds: models.pinnedIds,
-    setPinned,
   }),
 }));
 
@@ -216,8 +208,6 @@ describe('ChatAgentSheet', () => {
     state.isNamePending = false;
     models.defaultExecution = { kind: 'tau', model: fable.id, effort: 'low' };
     models.catalog = { status: 'loaded', models: catalog };
-    models.isPinningEnabled = true;
-    models.pinnedIds = [];
   });
 
   it('names the trigger with the model and its level, and shows the model’s own glyph', () => {
@@ -1224,65 +1214,5 @@ describe('ChatAgentSheet', () => {
     } finally {
       viewport.isMobile = false;
     }
-  });
-
-  describe('pinned models', () => {
-    it('lists pinned models first, and pins from the row without choosing the model', async () => {
-      models.pinnedIds = [fable.id];
-      renderSheet();
-      await openSheet();
-      await userEvent.click(screen.getByRole('button', { name: 'Model: Fable 5.1. Change' }));
-
-      expect(within(screen.getByRole('group', { name: 'Pinned' })).getByRole('option')).toMatchTextContent(
-        /^Fable 5\.1/u,
-      );
-      expect(within(screen.getByRole('group', { name: 'Anthropic' })).getByRole('option')).toMatchTextContent(
-        /^Haiku 5\.5/u,
-      );
-      expect(screen.getByRole('button', { name: 'Pin Fable 5.1' })).toHaveAttribute('aria-pressed', 'true');
-
-      const pin = screen.getByRole('button', { name: 'Pin Haiku 5.5' });
-      expect(pin).toHaveAttribute('aria-pressed', 'false');
-      expect(pin).toHaveAttribute('tabindex', '-1');
-      await userEvent.click(pin);
-      expect(setPinned).toHaveBeenCalledWith(haiku, true);
-      expect(setActiveModel).not.toHaveBeenCalled();
-    });
-
-    it('toggles the highlighted model’s pin on Shift+Enter, while Enter still chooses', async () => {
-      renderSheet();
-      await openSheet();
-      await userEvent.click(screen.getByRole('button', { name: 'Model: Fable 5.1. Change' }));
-
-      await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
-      expect(setPinned).toHaveBeenCalledWith(fable, true);
-      expect(setActiveModel).not.toHaveBeenCalled();
-
-      await userEvent.keyboard('{ArrowUp}{Enter}');
-      expect(setActiveModel).toHaveBeenCalledWith(haiku.id);
-    });
-
-    it('offers no pin, and Shift+Enter pins nothing, while the pinning flag is off', async () => {
-      models.isPinningEnabled = false;
-      renderSheet();
-      await openSheet();
-      await userEvent.click(screen.getByRole('button', { name: 'Model: Fable 5.1. Change' }));
-
-      expect(screen.queryByRole('button', { name: /^Pin / })).toBeNull();
-      expect(screen.queryByRole('group', { name: 'Pinned' })).toBeNull();
-      await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
-      expect(setPinned).not.toHaveBeenCalled();
-    });
-
-    it('offers no pin on an external agent’s models', async () => {
-      state.placements = [codex()];
-      renderSheet();
-      await openSheet();
-      await userEvent.click(screen.getByRole('button', { name: 'Agent: Tau. Change' }));
-      await userEvent.click(screen.getByRole('option', { name: 'Codex' }));
-
-      expect(screen.getByRole('option', { name: 'GPT-5.6-Sol' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /^Pin /u })).toBeNull();
-    });
   });
 });

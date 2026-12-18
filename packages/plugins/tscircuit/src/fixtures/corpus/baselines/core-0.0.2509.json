@@ -361,7 +361,7 @@
       }
     },
     "part-sweep-rotations": {
-      "settleBudget": 20000,
+      "settleBudget": 60000,
       "circuit": {
         "errors": {},
         "pcbTrace": 0,

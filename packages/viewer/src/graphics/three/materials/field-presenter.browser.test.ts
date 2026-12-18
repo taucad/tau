@@ -84,11 +84,11 @@ const bracketProgram = (overrides: Partial<Values> = {}): FieldProgram => {
   });
 };
 
-const texturedProgram = (seed: number): FieldProgram =>
+const texturedProgram = (seed: number, { side = 8, width: slabWidth = 60 } = {}): FieldProgram =>
   createFieldProgram({
     code: texturedCode,
     entries: { field: 'm_field', material: 'm_material' },
-    uniforms: [{ name: 'm_width', type: 'f32', pointer: '/width', value: 60 }],
+    uniforms: [{ name: 'm_width', type: 'f32', pointer: '/width', value: slabWidth }],
     bounds: { min: [-34, -24, -12], max: [34, 24, 12] },
     distance: { quality: 'unknown', stepScale: 0.7 },
     part: { id: 'slab', name: 'Slab' },
@@ -106,10 +106,10 @@ const texturedProgram = (seed: number): FieldProgram =>
         name: 'height',
         dimension: '2d',
         format: 'r8unorm',
-        size: [8, 8, 1],
+        size: [side, side, 1],
         filter: 'linear',
         address: 'mirror',
-        texels: Uint8Array.from({ length: 64 }, (_, index) => index * 4),
+        texels: Uint8Array.from({ length: side * side }, (_, index) => (index * 4) % 256),
       },
     ],
     time: { name: 'm_time', default: 0, loop: 8 },
@@ -1192,6 +1192,61 @@ describe('the field presenter guards', () => {
       setFieldTextureBudget(undefined);
     }
     expect(measureFieldTextures()).toEqual({ count: 0, bytes: 0 });
+  });
+
+  it('should allow an adopt that swaps textures of equal size at the budget (stage-1 review, bug B5)', () => {
+    setFieldTextureBudget(0);
+    setFieldTextureBudget(320);
+    try {
+      const presenter = createFieldPresenter(texturedProgram(1));
+      // A new noise tile of 256 bytes in place of the old: the outgoing tile's bytes are counted as given back.
+      expect(() => {
+        presenter.adopt(texturedProgram(2));
+      }).not.toThrow();
+      expect(countFieldTextures()).toBe(2);
+      presenter.dispose();
+    } finally {
+      setFieldTextureBudget(0);
+      setFieldTextureBudget(undefined);
+    }
+  });
+
+  it('should charge a private copy to the budget (stage-1 review, bug B5)', () => {
+    // Two slots with the same 4-byte texture: one shared entry and one private copy, 8 bytes in all.
+    setFieldTextureBudget(0);
+    setFieldTextureBudget(7);
+    try {
+      expect(() => createFieldPresenter(twoSlotProgram([0, 0, 0, 0], [0, 0, 0, 0]))).toThrow(FieldTextureBudgetError);
+      setFieldTextureBudget(8);
+      const presenter = createFieldPresenter(twoSlotProgram([0, 0, 0, 0], [0, 0, 0, 0]));
+      presenter.dispose();
+    } finally {
+      setFieldTextureBudget(0);
+      setFieldTextureBudget(undefined);
+    }
+  });
+
+  it('should leave the previous program whole when an adopt is refused over the budget (stage-1 review, bug B4)', async () => {
+    setFieldTextureBudget(0);
+    setFieldTextureBudget(400);
+    const presenter = createFieldPresenter(texturedProgram(1));
+    const before = await depthAlone(presenter);
+    try {
+      // The noise swap fits; the 16 x 16 height map does not (256 + 256 bytes), and the wider slab must not stay.
+      expect(() => {
+        presenter.adopt(texturedProgram(2, { side: 16, width: 30 }));
+      }).toThrow(FieldTextureBudgetError);
+      expect(countFieldTextures()).toBe(2);
+      expect(measureFieldTextures().bytes).toBeLessThanOrEqual(400);
+      const after = await depthAlone(presenter);
+
+      expect(stage.errors).toEqual([]);
+      expect(countDifferent(before, after)).toBe(0);
+    } finally {
+      presenter.dispose();
+      setFieldTextureBudget(0);
+      setFieldTextureBudget(undefined);
+    }
   });
 
   it('should lower the step cap with a uniform write, and draw the full march again after', async () => {

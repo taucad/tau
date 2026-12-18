@@ -18,9 +18,6 @@
     "overrides": 1,
     "glyphs": 1
   },
-  "app/components/chat/chat-agent-models.tsx": {
-    "overrides": 1
-  },
   "app/components/chat/chat-agent-sheet.tsx": {
     "overrides": 2,
     "glyphs": 2,

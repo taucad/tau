@@ -27,7 +27,7 @@ const shape = (groups: ReturnType<typeof groupModels>) =>
 
 describe('groupModels', () => {
   it('groups by maker in catalog order and puts local models last', () => {
-    expect(shape(groupModels(catalog, []))).toEqual([
+    expect(shape(groupModels(catalog))).toEqual([
       ['Anthropic', ['opus', 'sonnet']],
       ['OpenAI', ['sol']],
       ['Google', ['flash']],
@@ -36,20 +36,7 @@ describe('groupModels', () => {
     ]);
   });
 
-  it('puts pinned models first in pin order, out of their own groups', () => {
-    expect(shape(groupModels(catalog, ['sol', 'qwen-local', 'opus']))).toEqual([
-      ['Pinned', ['sol', 'qwen-local', 'opus']],
-      ['Anthropic', ['sonnet']],
-      ['Google', ['flash']],
-      ['Moonshot AI', ['kimi']],
-    ]);
-  });
-
-  it('ignores pinned ids the list does not offer', () => {
-    expect(shape(groupModels([model('opus', 'claude')], ['gone']))).toEqual([['Anthropic', ['opus']]]);
-  });
-
   it('gives no groups for an empty list', () => {
-    expect(groupModels([], ['opus'])).toEqual([]);
+    expect(groupModels([])).toEqual([]);
   });
 });

@@ -75,7 +75,26 @@ describe('parameterFacts', () => {
           defaultValue: 7,
         }),
       ),
-    ).toBe('Default 7 · Maximum 12 · Whole number · count');
+    ).toBe('Default 7 · Below 12 · Whole number · count');
+  });
+
+  it('should say when a limit itself is not admitted, and use the tighter of two stated limits', () => {
+    const range = (constraints: Record<string, number>) =>
+      text(parameterFacts({ projection: projectionOf({ instancePointer: '', constraints }), defaultValue: undefined }));
+
+    expect(range({ exclusiveMinimum: 0, maximum: 60 })).toBe('Above 0 to 60');
+    expect(range({ minimum: 0, exclusiveMaximum: 12 })).toBe('0 to below 12');
+    expect(range({ exclusiveMinimum: 3 })).toBe('Above 3');
+    expect(range({ minimum: 0, exclusiveMinimum: 0, maximum: 10, exclusiveMaximum: 20 })).toBe('Above 0 to 10');
+  });
+
+  it('should keep every digit of a declared number and round only an inexact conversion', () => {
+    const projection = projectionOf({ instancePointer: '', constraints: { multipleOf: 0.000125 }, adornment: 'in' });
+
+    expect(text(parameterFacts({ projection, defaultValue: 1_234_567 }))).toBe('Default 1234567 in · Step 0.000125 in');
+    expect(text(parameterFacts({ projection, defaultValue: 11, toDisplay: (value) => value / 25.4 }))).toBe(
+      'Default 0.4331 in · Step 0.000004921 in',
+    );
   });
 
   it('should name a quantity kind by its last name, whatever vocabulary address carries it', () => {

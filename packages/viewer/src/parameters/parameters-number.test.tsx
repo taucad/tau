@@ -1249,6 +1249,107 @@ describe('ParametersNumber', () => {
       expect(scrub).toHaveBeenLastCalledWith({ pointer: '/width', value: 16 });
     });
 
+    it('should announce the dragged value in the row’s own words and end it on release', () => {
+      const announce = vi.fn();
+      const parameterCommit = { ...createParameterCommit(), scrub: vi.fn(), announce };
+      const { container } = render(
+        <TestWrapper>
+          <ParametersNumber
+            value={10}
+            defaultValue={10}
+            descriptor='length'
+            name='Width'
+            fieldProjection={{ ...testProjection('length', defaultUnits), instancePointer: '/width' }}
+            parameterCommit={parameterCommit}
+            onChange={vi.fn()}
+          />
+        </TestWrapper>,
+      );
+      const sliderInput = container.querySelector<HTMLElement>('[data-slot="slider-input"]')!;
+      Object.defineProperty(sliderInput, 'offsetWidth', { configurable: true, value: 100 });
+
+      fireSliderPointerEvent(sliderInput, 'pointerdown', { clientX: 0 });
+      fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 30 });
+      expect(announce).toHaveBeenLastCalledWith({
+        pointer: '/width',
+        label: 'Width',
+        valueText: '16 mm',
+        isLive: true,
+      });
+
+      fireSliderPointerEvent(sliderInput, 'pointerup', { clientX: 30 });
+      expect(announce).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it('should say the model is not following a sample its lane drops, or a drag with no lane', () => {
+      const announce = vi.fn();
+      const dropped = { ...createParameterCommit(), scrub: vi.fn(), followsScrub: () => false, announce };
+      const { container, rerender } = render(
+        <TestWrapper>
+          <ParametersNumber
+            value={10}
+            defaultValue={10}
+            descriptor='length'
+            parameterCommit={dropped}
+            onChange={vi.fn()}
+          />
+        </TestWrapper>,
+      );
+      const sliderInput = container.querySelector<HTMLElement>('[data-slot="slider-input"]')!;
+      Object.defineProperty(sliderInput, 'offsetWidth', { configurable: true, value: 100 });
+
+      fireSliderPointerEvent(sliderInput, 'pointerdown', { clientX: 0 });
+      fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 30 });
+      expect(announce).toHaveBeenLastCalledWith(expect.objectContaining({ isLive: false }));
+      fireSliderPointerEvent(sliderInput, 'pointerup', { clientX: 30 });
+
+      rerender(
+        <TestWrapper>
+          <ParametersNumber
+            value={10}
+            defaultValue={10}
+            descriptor='length'
+            parameterCommit={{ ...createParameterCommit(), announce }}
+            onChange={vi.fn()}
+          />
+        </TestWrapper>,
+      );
+      fireSliderPointerEvent(sliderInput, 'pointerdown', { clientX: 0 });
+      fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 30 });
+      expect(announce).toHaveBeenLastCalledWith(expect.objectContaining({ isLive: false }));
+    });
+
+    it('should end its own drag when the row leaves mid-gesture, and do nothing when it leaves at rest', () => {
+      const announce = vi.fn();
+      const endScrub = vi.fn(async () => undefined);
+      const parameterCommit = { ...createParameterCommit(), scrub: vi.fn(), endScrub, announce };
+      const row = (
+        <TestWrapper>
+          <ParametersNumber
+            value={10}
+            defaultValue={10}
+            descriptor='length'
+            parameterCommit={parameterCommit}
+            onChange={vi.fn()}
+          />
+        </TestWrapper>
+      );
+
+      render(row).unmount();
+      expect(endScrub).not.toHaveBeenCalled();
+      expect(announce).not.toHaveBeenCalled();
+
+      const { container, unmount } = render(row);
+      const sliderInput = container.querySelector<HTMLElement>('[data-slot="slider-input"]')!;
+      Object.defineProperty(sliderInput, 'offsetWidth', { configurable: true, value: 100 });
+      fireSliderPointerEvent(sliderInput, 'pointerdown', { clientX: 0 });
+      fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 30 });
+      unmount();
+
+      expect(announce).toHaveBeenLastCalledWith(undefined);
+      expect(endScrub).toHaveBeenCalledExactlyOnceWith();
+    });
+
     it('sends source-unit scrub text for only the dragged field', () => {
       const scrub = vi.fn();
       const parameterCommit = { ...createParameterCommit(), scrub };

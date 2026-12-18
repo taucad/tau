@@ -59,7 +59,42 @@ const originLabels = {
   derived: 'Derived unit',
 } as const;
 
-const formatNumber = (value: number): string => String(Number(value.toPrecision(6)));
+/**
+ * A fact's number as its row writes it: every digit of a declared value, four significant digits for one that a unit
+ * conversion made inexact.
+ *
+ * @param native - The number as the manifest states it.
+ * @param toDisplay - How to show a native number in the row's unit.
+ * @returns The number's text.
+ */
+const formatNumber = (native: number, toDisplay: (value: number) => number): string => {
+  const shown = toDisplay(native);
+  const rounded = Number(shown.toPrecision(4));
+  const isInexact = shown !== native && Math.abs(rounded - shown) > Number.EPSILON * Math.max(1, Math.abs(shown)) * 8;
+  return String(isInexact ? rounded : Number(shown.toPrecision(12)));
+};
+
+/** One end of the admitted range, and whether the end itself is admitted. */
+type Limit = Readonly<{ value: number; isExclusive: boolean }>;
+
+/**
+ * The limit that binds when a field states an inclusive and an exclusive one: the tighter, exclusive on a tie.
+ *
+ * @param inclusive - The inclusive limit, if stated.
+ * @param exclusive - The exclusive limit, if stated.
+ * @param tighter - Which of two values restricts more at this end.
+ * @returns The effective limit, or nothing when neither is stated.
+ */
+const effectiveLimit = (
+  inclusive: number | undefined,
+  exclusive: number | undefined,
+  tighter: (a: number, b: number) => boolean,
+): Limit | undefined => {
+  if (exclusive !== undefined && (inclusive === undefined || !tighter(inclusive, exclusive))) {
+    return { value: exclusive, isExclusive: true };
+  }
+  return inclusive === undefined ? undefined : { value: inclusive, isExclusive: false };
+};
 
 const numberOf = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined;
@@ -110,28 +145,40 @@ const defaultFacts = (defaultValue: unknown, shown: (value: number) => string): 
 };
 
 /**
- * The limits the manifest admits: both as a range, one alone by its name.
+ * The limits the manifest admits: both as a range, one alone by its name. A limit the field itself may not take reads
+ * "above" or "below", so the line never offers a value the row refuses.
  *
  * @param projection - The field's projection.
- * @param toDisplay - How to show a native number in the row's unit.
+ * @param plain - How a number reads in the row's unit, without the unit.
  * @param shown - How a number reads in the row's unit, with the unit.
  * @returns The range, the single limit, or nothing.
  */
 const rangeFacts = (
   projection: ParameterFieldProjection,
-  toDisplay: (value: number) => number,
+  plain: (value: number) => string,
   shown: (value: number) => string,
 ): readonly ParameterFact[] => {
   const constraints = projection.constraints ?? {};
-  const minimum = numberOf(constraints['minimum']) ?? numberOf(constraints['exclusiveMinimum']);
-  const maximum = numberOf(constraints['maximum']) ?? numberOf(constraints['exclusiveMaximum']);
+  const minimum = effectiveLimit(
+    numberOf(constraints['minimum']),
+    numberOf(constraints['exclusiveMinimum']),
+    (a, b) => a > b,
+  );
+  const maximum = effectiveLimit(
+    numberOf(constraints['maximum']),
+    numberOf(constraints['exclusiveMaximum']),
+    (a, b) => a < b,
+  );
   if (minimum !== undefined && maximum !== undefined) {
-    return [{ value: `${formatNumber(toDisplay(minimum))} to ${shown(maximum)}` }];
+    const from = `${minimum.isExclusive ? 'Above ' : ''}${plain(minimum.value)}`;
+    return [{ value: `${from} to ${maximum.isExclusive ? 'below ' : ''}${shown(maximum.value)}` }];
   }
   if (minimum !== undefined) {
-    return [{ label: 'Minimum', value: shown(minimum) }];
+    return [{ label: minimum.isExclusive ? 'Above' : 'Minimum', value: shown(minimum.value) }];
   }
-  return maximum === undefined ? [] : [{ label: 'Maximum', value: shown(maximum) }];
+  return maximum === undefined
+    ? []
+    : [{ label: maximum.isExclusive ? 'Below' : 'Maximum', value: shown(maximum.value) }];
 };
 
 /**
@@ -170,9 +217,10 @@ export const parameterFacts = ({
   toDisplay?: (value: number) => number;
 }>): readonly ParameterFact[] => {
   const unit = projection.adornment === undefined ? '' : ` ${projection.adornment}`;
-  const shown = (value: number): string => `${formatNumber(toDisplay(value))}${unit}`;
+  const plain = (value: number): string => formatNumber(value, toDisplay);
+  const shown = (value: number): string => `${plain(value)}${unit}`;
   const step = numberOf(projection.constraints?.['multipleOf']);
-  const facts: ParameterFact[] = [...defaultFacts(defaultValue, shown), ...rangeFacts(projection, toDisplay, shown)];
+  const facts: ParameterFact[] = [...defaultFacts(defaultValue, shown), ...rangeFacts(projection, plain, shown)];
   if (step !== undefined) {
     facts.push({ label: 'Step', value: shown(step) });
   } else if (projection.representation === 'safe-integer') {

@@ -50,6 +50,12 @@ export type ParameterCommit = Readonly<{
    * and the model re-renders on release.
    */
   scrub?(field: Readonly<{ pointer: string; value: JSONValue }>): void;
+  /**
+   * Whether the model follows a drag of this sample. Absent means it does whenever `scrub` is present; a lane that
+   * drops some samples (a field with no slot for the parameter) answers per sample, so the viewer can say the model
+   * updates on release.
+   */
+  followsScrub?(field: Readonly<{ pointer: string; value: JSONValue }>): boolean;
   /** End a drag. Its final resolves `true` only when the authoritative value no longer needs restoring. */
   endScrub?(final?: Promise<boolean>): Promise<void>;
   /**

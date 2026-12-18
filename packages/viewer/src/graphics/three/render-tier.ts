@@ -44,6 +44,11 @@ export type RenderTierFeatures = Readonly<{
    * 70 to 140 ms. Orbiting never re-bakes on either.
    */
   groundShadow: 'full' | 'coarse';
+  /**
+   * The overhead self-shadow on the model: `full` (640² tiles) on a hardware GPU with a fine pointer, `coarse` (320²)
+   * on a phone or tablet, `off` on a software rasterizer, where sixteen atlas taps per lit fragment cost every frame.
+   */
+  selfShadow: 'full' | 'coarse' | 'off';
 }>;
 
 /**
@@ -113,6 +118,7 @@ export const renderTierFeatures = (
         ? coarsePointerEnvironmentResolution
         : defaultEnvironmentResolution,
     groundShadow: reduced || isCoarsePointerDevice() ? 'coarse' : 'full',
+    selfShadow: reduced ? 'off' : isCoarsePointerDevice() ? 'coarse' : 'full',
   };
 };
 

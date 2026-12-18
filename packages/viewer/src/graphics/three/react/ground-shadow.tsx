@@ -33,6 +33,11 @@ import { GroundShadowBaker } from '#graphics/three/ground/ground-shadow-bake.js'
 import { createGroundComposite } from '#graphics/three/ground/ground-shadow-composite.js';
 import { GroundOcclusionLight, registerGroundOcclusion } from '#graphics/three/ground/ground-occlusion.js';
 import { collectPoolLights, createGroundLightPool } from '#graphics/three/ground/ground-light-pool.js';
+import {
+  GroundSelfShadowBaker,
+  GroundSelfShadowLight,
+  registerGroundSelfShadow,
+} from '#graphics/three/ground/ground-self-shadow.js';
 import { viewerRenderProfile } from '@taucad/types/constants/viewer-render-profile';
 
 /** After the frame's bounds measurement (priority 0), before the post owner draws the scene (priority 1). */
@@ -46,7 +51,19 @@ const selectSettledPoseRevision = ({ context }: SnapshotFrom<typeof kinematicsMa
     ? undefined
     : context.revision;
 
-type PendingBake = { caster: GroundCaster; frame: GroundFrame; basis: GroundBasis };
+/**
+ * Triangles above which the self-shadow bakes the floor's simplified caster rather than the model's own surfaces: its
+ * sixteen draws of the full surfaces stay a one-off cost well under a frame up to here.
+ */
+const selfShadowTriangleBudget = 2_000_000;
+
+type PendingBake = {
+  caster: GroundCaster;
+  /** The surfaces the self-shadow bakes: the model's own, unsimplified, within its budget. */
+  surfaces: GroundCaster;
+  frame: GroundFrame;
+  basis: GroundBasis;
+};
 
 const scratchDirection = new Vector3();
 const scratchCenter = new Vector3();
@@ -84,6 +101,8 @@ export function GroundShadow({
   const webGpu = isViewportWebGpu(gl);
   const { features } = useRenderTier();
   const tier = features.groundShadow;
+  const selfShadowTier = features.selfShadow;
+  const isSectionViewActive = useGraphicsSelector((state) => state.context.isSectionViewActive);
   const { colorScheme } = useViewerEnvironment();
   const upDirection = useGraphicsSelector((state) => state.context.upDirection);
   const isLightsOn = useGraphicsSelector((state) => state.context.isLightsOn);
@@ -99,6 +118,19 @@ export function GroundShadow({
   const composite = useMemo(() => createGroundComposite(scene), [scene]);
   const occlusion = useMemo(() => new GroundOcclusionLight(), []);
   const pool = useMemo(() => createGroundLightPool(), []);
+  const selfShadow = useMemo(
+    () =>
+      webGpu && selfShadowTier !== 'off'
+        ? new GroundSelfShadowLight(new GroundSelfShadowBaker(selfShadowTier))
+        : undefined,
+    [webGpu, selfShadowTier],
+  );
+  useLayoutEffect(
+    () => () => {
+      selfShadow?.baker.dispose();
+    },
+    [selfShadow],
+  );
   useLayoutEffect(
     () => () => {
       baker?.dispose();
@@ -125,10 +157,17 @@ export function GroundShadow({
     }
     registerGroundOcclusion(gl);
     scene.add(occlusion);
+    if (selfShadow) {
+      registerGroundSelfShadow(gl);
+      scene.add(selfShadow);
+    }
     return () => {
       scene.remove(occlusion);
+      if (selfShadow) {
+        scene.remove(selfShadow);
+      }
     };
-  }, [gl, occlusion, scene, webGpu]);
+  }, [gl, occlusion, scene, selfShadow, webGpu]);
 
   useLayoutEffect(() => {
     composite.setScheme(colorScheme);
@@ -170,6 +209,7 @@ export function GroundShadow({
     metersPerRenderUnit,
     upDirection,
     tier,
+    selfShadow,
     isEnabled,
     invalidate,
   ]);
@@ -184,6 +224,7 @@ export function GroundShadow({
       return;
     }
     const textures = baker.bake(gl, pending);
+    selfShadow?.baker.bake(gl, { caster: pending.surfaces, frame: pending.frame, basis: pending.basis });
     composite.update(pending.frame, pending.basis, textures);
     pool.update(pending.frame, pending.basis);
     occlusion.up_.value.set(...pending.basis.up);
@@ -191,6 +232,22 @@ export function GroundShadow({
     occlusion.falloff.value = viewerRenderProfile.ground.occlusion.falloff * pending.frame.diagonal;
     occlusion.strength.value = isEnabled ? viewerRenderProfile.ground.occlusion.strength : 0;
     state.current.baked = true;
+  };
+
+  /**
+   * The self-shadow is baked for the settled pose and the whole part: while a drag or a clip moves the pose, or a section
+   * exposes the inside, the bake no longer matches what is drawn, so the model shows no self-shadow at all. While it
+   * shows, it measures the sky an upward face sees, so the ground occlusion leaves upward faces alone.
+   */
+  const applySelfShadow = (): void => {
+    const isActive =
+      selfShadow !== undefined &&
+      isEnabled &&
+      state.current.baked &&
+      settledPoseRevision !== undefined &&
+      !isSectionViewActive;
+    selfShadow?.setActive(isActive, colorScheme);
+    occlusion.upward.value = isActive ? 0 : viewerRenderProfile.ground.occlusion.upward;
   };
 
   const dropBake = (): void => {
@@ -210,8 +267,10 @@ export function GroundShadow({
     }
     const lockBand = 4 * viewerRenderProfile.ground.cutBelowFloor * frame.diagonal;
     // The next frame bakes it, so a dense part's clustering and its bake land in separate frames.
+    const caster = simplifyGroundCaster(merged, { up: basis.up, floor: frame.floor, lockBand });
     state.current.pending = {
-      caster: simplifyGroundCaster(merged, { up: basis.up, floor: frame.floor, lockBand }),
+      caster,
+      surfaces: merged.triangles <= selfShadowTriangleBudget ? merged : caster,
       frame,
       basis,
     };
@@ -279,6 +338,7 @@ export function GroundShadow({
     const model = modelRef.current;
     pool.setLights(isLightsOn && fade > 0 && model ? collectPoolLights(model) : []);
     pool.setFade(isLightsOn ? fade : 0);
+    applySelfShadow();
   }, bakePriority);
 
   if (!webGpu) {

@@ -34,6 +34,12 @@ export class GroundOcclusionLight extends Light {
   public readonly falloff = uniform(1);
   /** The occlusion at the floor for a downward face; 0 turns it off. */
   public readonly strength = uniform(0);
+  /**
+   * The share of the occlusion an upward face takes. The profile's share stands in for the sky the part hides from the
+   * floor around it; where the overhead self-shadow measures that sky, an upward face takes none, so a thin part (a
+   * board) is not dimmed evenly all over.
+   */
+  public readonly upward = uniform(occlusion.upward as number);
 
   public constructor() {
     super(0xff_ff_ff, 0);
@@ -56,7 +62,7 @@ class GroundOcclusionNode extends LightingNode {
     const near = exp(height.div(light.falloff).negate());
     const facing = normalWorld.mul(faceDirection as Node<'float'>);
     const downward = float(0.5).sub(dot(facing, light.up_).mul(0.5)).clamp();
-    const factor = float(1).sub(light.strength.mul(near).mul(mix(float(occlusion.upward), float(1), downward)));
+    const factor = float(1).sub(light.strength.mul(near).mul(mix(light.upward, float(1), downward)));
     const { context } = builder as unknown as {
       context: {
         ambientOcclusion?: { mulAssign: (value: unknown) => void };

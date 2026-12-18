@@ -29,9 +29,12 @@ A parameter surface shows the parameters of one model: the one in the active vie
 CORRECT:
 
 ```tsx
-const { unit, units, pick } = useHostedUnit(source.units);
-// pick(entryPath) also calls host.openInViewer(entryPath)
-<ParametersContextRow unit={unit} units={units} onPick={pick} />
+const { unit, choose } = useHostedUnit(units, undefined);
+const pick = (entryPath: string) => {
+  choose(entryPath);
+  source.openInViewer?.(entryPath);
+};
+<ParametersContextRow units={units} entryPath={unit.entryPath} onSelectUnit={pick} />
 <EntryParameters entryPath={unit.entryPath} />
 ```
 

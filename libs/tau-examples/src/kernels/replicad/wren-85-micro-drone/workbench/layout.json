@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "lanes": { "chat": true, "workbench": true },
+  "viewer": {
+    "kind": "split",
+    "direction": "row",
+    "children": [
+      {
+        "kind": "group",
+        "size": 2,
+        "tabs": [{ "kind": "view", "view": "assembly" }]
+      },
+      {
+        "kind": "split",
+        "size": 1,
+        "direction": "column",
+        "children": [
+          { "kind": "group", "tabs": [{ "kind": "view", "view": "board" }] },
+          {
+            "kind": "group",
+            "tabs": [{ "kind": "view", "view": "schematic" }]
+          },
+          { "kind": "group", "tabs": [{ "kind": "view", "view": "pcb" }] }
+        ]
+      }
+    ]
+  },
+  "workbench": {
+    "kind": "group",
+    "tabs": [{ "kind": "pane", "pane": "parameters" }],
+    "active": 0
+  }
+}

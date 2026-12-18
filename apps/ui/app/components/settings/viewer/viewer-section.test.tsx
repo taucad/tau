@@ -17,7 +17,7 @@ vi.mock('#flags/use-feature.js', () => ({
 vi.mock('#components/settings/settings-content.js', () => ({
   SettingsContent: ({ section }: { readonly section: string }) => <div>Mounted {section} section</div>,
 }));
-vi.mock('@taucad/ui/components/keyboard', () => ({ useKeybinding: vi.fn() }));
+vi.mock('@taucad/ui/components/keyboard', () => ({ useKeybinding: vi.fn(), useHasKeyboardProvider: () => false }));
 
 const { scrollTo, scrollIntoView } = HTMLElement.prototype;
 

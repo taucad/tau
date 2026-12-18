@@ -130,8 +130,38 @@ export type ControlsAdapterLogic = CallbackActorLogic<
 export type SvgViewAdapterLogic = CallbackActorLogic<
   { type: 'fit' },
   unknown,
-  { type: 'cameraViewChanged'; verticalSpan: number }
+  | { type: 'cameraViewChanged'; verticalSpan: number }
+  | Extract<GraphicsEvent, { type: 'svgBoardChanged' | 'svgPointerMoved' }>
 >;
+
+/**
+ * The board frame an SVG view reports while its drawing declares one (`data-real-to-screen-transform`): what the bar
+ * shows beside the pointer readout.
+ *
+ * @public
+ */
+export type SvgBoardReadout = Readonly<{
+  /**
+   * The board's width and height in metres: its declared extent, or the drawing's own extent in board units when it
+   * declares none.
+   */
+  size: readonly [number, number];
+  /** Whether `size` is the board's declared extent rather than the drawing's. */
+  isBoardExtent: boolean;
+  /** The view's zoom, 1 when fitted. */
+  zoom: number;
+}>;
+
+/**
+ * The pointer's last position over a drawing with a board frame, in board metres (x right and y up on the board).
+ *
+ * @public
+ */
+export type SvgPointerReadout = Readonly<{
+  point: readonly [number, number];
+  /** Whether the pointer is still over the drawing; the last position stays after it leaves. */
+  isOver: boolean;
+}>;
 
 /**
  * A presented glTF scene's kinematics adapter, which the scene's ref callback hands graphics in
@@ -291,12 +321,13 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  * - **session** -- survives an in-app revisit because this actor is retained, and is lost on reload
  *   by decision: `displayUnits.length` (the grid unit symbol, session-scoped by ruling E4),
  *   `isGridSizeLocked`, `isLightsOn`, `enableShadows` (the ground shadow, on by default), `isMeasureActive`, `isCommentActive`, the unpinned half of `measurements`,
- *   `currentMeasurementStart`, `modelInteractionUnitId` and `selectedSectionCutId`.
+ *   `currentMeasurementStart`, `modelInteractionUnitId`, `selectedSectionCutId` and `svgOrigin` (the pane's own
+ *   coordinate origin on a board).
  * - **ephemeral** -- derived from geometry, the canvas or a pointer on every mount, never seeded:
  *   `gridSizes`, `gridSizesComputed`, `hasLightSources`, `cadUnits`, `cameraVisibleSpan`, `geometryRadius`,
  *   `geometryCenter`, `modelFrameAt`, `resolvedGraphicsBackend`, `canvas`, `webGpuAvailable`, `hoveredSectionCutId`,
  *   `committedSectionCuts` (what the caps last committed),
- *   `hoveredMeasurementId`, `measureSnapDistance`, every
+ *   `hoveredMeasurementId`, `measureSnapDistance`, `svgBoard` and `svgPointer` (the SVG view's board readouts), every
  *   suppression and interaction flag, `pickableMeshesVersion`, `geometry`, `geometryKey` and
  *   `gltfPresentation`; `presentationRef`, `framedFocusComponentId` and `presentedManifest`, the manifest of the
  *   scene this view last committed; `poseRevision`, folded from the kinematics
@@ -447,6 +478,15 @@ export interface GraphicsContext {
   controlsAdapter: Readonly<{ canvasId: string; ref: AnyActor }> | undefined;
   /** The mounted SVG view's adapter, while a 2D drawing is shown. */
   svgView: Readonly<{ viewId: string; ref: AnyActor }> | undefined;
+  /** The mounted SVG view's board frame, while its drawing declares one; cleared when the view changes. */
+  svgBoard: SvgBoardReadout | undefined;
+  /** The pointer over the mounted SVG view's board, in board metres; cleared when the view changes. */
+  svgPointer: SvgPointerReadout | undefined;
+  /**
+   * The pane's own coordinate origin on the board, in board metres ("Set origin here"); `undefined` is the board's
+   * origin. It is the pane's, so it outlives a redrawn view of the same pane (a flip to the other side).
+   */
+  svgOrigin: readonly [number, number] | undefined;
   /** The presented glTF scene's kinematics adapter, while the scene is attached. */
   kinematicsScene: Readonly<{ sceneId: string; ref: AnyActor }> | undefined;
   /**
@@ -590,6 +630,12 @@ export type GraphicsEvent =
   | { type: 'svgViewAttached'; viewId: string; adapter: SvgViewAdapterLogic }
   /** The SVG view left, or its drawing changed. A stale id is ignored. */
   | { type: 'svgViewDetached'; viewId: string }
+  /** The SVG view's board frame changed: a new drawing, or a new zoom. Sent by the view's adapter. */
+  | { type: 'svgBoardChanged'; board: SvgBoardReadout }
+  /** The pointer moved over, or left, the SVG view's board. Sent by the view's adapter. */
+  | { type: 'svgPointerMoved'; pointer: SvgPointerReadout }
+  /** Moves the pane's coordinate origin to a board point in metres; `undefined` restores the board's origin. */
+  | { type: 'setSvgOrigin'; point: readonly [number, number] | undefined }
   /** A presented glTF scene hands graphics its kinematics adapter; it replaces any other. */
   | { type: 'kinematicsSceneAttached'; sceneId: string; adapter: KinematicsSceneAdapterLogic }
   /** The scene left, or another presentation replaced it. A stale id is ignored. */
@@ -896,6 +942,9 @@ export const graphicsEventTypes = [
   'sectionInputDetached',
   'svgViewAttached',
   'svgViewDetached',
+  'svgBoardChanged',
+  'svgPointerMoved',
+  'setSvgOrigin',
   'kinematicsSceneAttached',
   'kinematicsSceneDetached',
   'viewportGizmoAttached',
@@ -1789,6 +1838,9 @@ const graphicsMachineDefinition = setup({
       viewerEnvironment: undefined,
       controlsAdapter: undefined,
       svgView: undefined,
+      svgBoard: undefined,
+      svgPointer: undefined,
+      svgOrigin: undefined,
       kinematicsScene: undefined,
       kinematicsUnitId: undefined,
       cameraPresented: false,
@@ -2101,7 +2153,7 @@ const graphicsMachineDefinition = setup({
             enq.stop(context.svgView.ref);
           }
           const ref = enq.spawn(event.adapter, { id: `svgView:${event.viewId}` });
-          return { context: { svgView: { viewId: event.viewId, ref } } };
+          return { context: { svgView: { viewId: event.viewId, ref }, svgBoard: undefined, svgPointer: undefined } };
         },
         svgViewDetached: ({ context, event }, enq) => {
           if (context.svgView?.viewId !== event.viewId) {
@@ -2109,8 +2161,12 @@ const graphicsMachineDefinition = setup({
             return {};
           }
           enq.stop(context.svgView.ref);
-          return { context: { svgView: undefined } };
+          return { context: { svgView: undefined, svgBoard: undefined, svgPointer: undefined } };
         },
+        svgBoardChanged: ({ event }) => ({ context: { svgBoard: event.board } }),
+        svgPointerMoved: ({ event }) => ({ context: { svgPointer: event.pointer } }),
+        setSvgOrigin: ({ context, event }) =>
+          context.svgOrigin === event.point ? {} : { context: { svgOrigin: event.point } },
         kinematicsSceneAttached: ({ context, event }, enq) => {
           if (context.kinematicsScene?.sceneId === event.sceneId) {
             return {};

@@ -137,6 +137,12 @@ describe('geospec example suites (regression backbone)', () => {
     expectOnlyLedgeredRows('logo-keychain', report);
   });
 
+  it('wren-85-micro-drone geospec suite passes', { timeout: 600_000 }, async () => {
+    const report = await runGeoSpecSuite('libs/tau-examples/src/kernels/replicad/wren-85-micro-drone');
+    expectOnlyLedgeredRows('wren-85-micro-drone', report);
+    expect(report.passed, JSON.stringify(report.files)).toBe(5);
+  });
+
   // A modular OpenSCAD part is one closed solid in its GLB, so it passes watertight and single-component checks.
   it('chamfered-cutout-cube geospec suite passes', { timeout: 180_000 }, async () => {
     const report = await runGeoSpecSuite('libs/tau-examples/src/kernels/openscad/chamfered-cutout-cube');

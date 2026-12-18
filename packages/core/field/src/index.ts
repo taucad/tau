@@ -1,5 +1,5 @@
 export type { FieldProgramIssue } from '#check.js';
-export { FieldProgramError, checkFieldProgram, parseFieldProgram } from '#check.js';
+export { FieldProgramError, checkFieldProgram, checkFieldProgramHashes, parseFieldProgram } from '#check.js';
 export type {
   FieldBounds,
   FieldBox,

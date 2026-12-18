@@ -11,7 +11,7 @@
   "variants": {
     "adaptive": {
       "project": {
-        "brotliBytes": 2112906,
+        "brotliBytes": 2135274,
         "requests": 317,
         "largestChunkBrotliBytes": 167750,
         "knownHeavy": {}
@@ -25,9 +25,9 @@
     }
   },
   "catalogue": {
-    "files": 2398,
+    "files": 2489,
     "bytes": 208969183,
-    "brotliBytes": 59403622
+    "brotliBytes": 61540609
   },
   "catalogueLimits": {
     "tolerance": 0.03,

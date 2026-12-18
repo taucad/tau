@@ -1,3 +1,5 @@
+import { relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { describeBundlerConformance } from '@taucad/runtime-testing';
 
@@ -47,6 +49,28 @@ describe('core-backed esbuild VM', () => {
     expect(bundled.code).toContain('main');
 
     await expect(vm.detectImports('missing.ts')).rejects.toThrow();
+    vm.dispose();
+  });
+
+  it('bundles a nested entry whose path also exists under the working directory', async () => {
+    // Native esbuild prefixes such an entry with `./`; this test file is one, wherever Vitest runs from.
+    const entryPath = relative(process.cwd(), fileURLToPath(import.meta.url))
+      .split(sep)
+      .join('/');
+    expect(entryPath).toContain('/');
+    const siblingPath = `${entryPath.slice(0, entryPath.lastIndexOf('/'))}/value.ts`;
+    const vm = await createEsbuildModuleVm({
+      filesystem: createFileSystem({
+        [entryPath]: "import { value } from './value.js'; export default () => value;",
+        [siblingPath]: 'export const value = 42;',
+      }),
+    });
+
+    await expect(vm.detectImports(entryPath)).resolves.toMatchObject({ dependencies: [entryPath, siblingPath] });
+    await expect(vm.bundle(entryPath)).resolves.toMatchObject({
+      success: true,
+      dependencies: [entryPath, siblingPath],
+    });
     vm.dispose();
   });
 

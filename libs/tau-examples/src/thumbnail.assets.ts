@@ -113,10 +113,11 @@ import thumbnail106 from './kernels/replicad/wedge-door-stopper/thumbnail.webp?u
 import thumbnail107 from './kernels/replicad/wheelbarrow/thumbnail.webp?url';
 import thumbnail108 from './kernels/replicad/worm-gear-system/thumbnail.webp?url';
 import thumbnail109 from './kernels/replicad/worm-mechanism-fixture/thumbnail.webp?url';
-import thumbnail110 from './kernels/smlib/hinged-box/thumbnail.webp?url';
-import thumbnail111 from './kernels/smlib/parametric-plate/thumbnail.webp?url';
-import thumbnail112 from './kernels/smlib/pbr-materials/thumbnail.webp?url';
-import thumbnail113 from './kernels/tscircuit/led-board/thumbnail.webp?url';
+import thumbnail110 from './kernels/replicad/wren-85-micro-drone/thumbnail.webp?url';
+import thumbnail111 from './kernels/smlib/hinged-box/thumbnail.webp?url';
+import thumbnail112 from './kernels/smlib/parametric-plate/thumbnail.webp?url';
+import thumbnail113 from './kernels/smlib/pbr-materials/thumbnail.webp?url';
+import thumbnail114 from './kernels/tscircuit/led-board/thumbnail.webp?url';
 
 /** Static thumbnail URLs keyed by `<kernel>/<example>`. @public */
 export const thumbnailAssets = {
@@ -230,10 +231,11 @@ export const thumbnailAssets = {
   'replicad/wheelbarrow': thumbnail107,
   'replicad/worm-gear-system': thumbnail108,
   'replicad/worm-mechanism-fixture': thumbnail109,
-  'smlib/hinged-box': thumbnail110,
-  'smlib/parametric-plate': thumbnail111,
-  'smlib/pbr-materials': thumbnail112,
-  'tscircuit/led-board': thumbnail113,
+  'replicad/wren-85-micro-drone': thumbnail110,
+  'smlib/hinged-box': thumbnail111,
+  'smlib/parametric-plate': thumbnail112,
+  'smlib/pbr-materials': thumbnail113,
+  'tscircuit/led-board': thumbnail114,
 } as const;
 
 /** Key of a generated example thumbnail asset. @public */

@@ -342,6 +342,8 @@ describe('Vitest Browser test-runner ownership', () => {
     // gate's WASM pass runs headed only in the real-GPU check on macOS, beside the headed viewer capture.
     const headedConfigs = new Set([
       'libs/tau-examples/vitest.viewer-parity.config.ts',
+      // Operator-only: BREP_GH_HEADED=1 opens a window where a driver gives headless Chromium no GPU.
+      'packages/viewer/src/bench/brep-gh/brep-gh.vitest.browser.config.ts',
       'packages/viewer/src/graphics/three/viewer-parity-capture.vitest.browser.config.ts',
     ]);
     const configs = vitestPlaywrightConfigs();
@@ -388,6 +390,7 @@ describe('Vitest Browser test-runner ownership', () => {
         'packages/plugins/rolldown/vitest.browser.config.ts',
         'packages/plugins/rolldown/vitest.browser.nonisolated.config.ts',
         'packages/ui/vitest.browser.config.ts',
+        'packages/viewer/src/bench/brep-gh/brep-gh.vitest.browser.config.ts',
         'packages/viewer/src/graphics/svg/svg-viewer.vitest.browser.config.ts',
         'packages/viewer/src/graphics/three/utils/gltf-batches.vitest.browser.config.ts',
         'packages/viewer/src/graphics/three/viewer-parity-capture.vitest.browser.config.ts',

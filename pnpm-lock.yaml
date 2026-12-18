@@ -8825,6 +8825,9 @@ importers:
       '@taucad/assimp':
         specifier: workspace:*
         version: link:../plugins/assimp
+      '@taucad/brep-table-core':
+        specifier: workspace:*
+        version: link:../core/brep-table
       '@taucad/events':
         specifier: workspace:*
         version: link:../../libs/events

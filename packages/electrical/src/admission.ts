@@ -970,8 +970,35 @@ export const inspectElectrical = (value: unknown, maxObjects: number = defaultMa
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
 /**
+ * The UTF-8 length of text, so a text source meets the same byte limit as its encoded bytes. A UTF-16 unit encodes to
+ * one to three bytes and a surrogate pair (two units) to four, so text longer than the limit, or short enough to fit at
+ * three bytes a unit, is not counted; otherwise counting stops once the limit is passed.
+ *
+ * @param text - The text to measure.
+ * @param limit - The byte limit, past which counting stops.
+ * @returns Its UTF-8 length in bytes when that matters to the limit: at most `limit` exactly when the text fits.
+ */
+const utf8Length = (text: string, limit: number): number => {
+  if (text.length > limit || text.length * 3 <= limit) {
+    return text.length;
+  }
+  let bytes = 0;
+  for (let index = 0; index < text.length && bytes <= limit; index++) {
+    const point = text.codePointAt(index) ?? 0;
+    if (point > 0xff_ff) {
+      // A surrogate pair: one code point over two units.
+      bytes += 4;
+      index++;
+    } else {
+      bytes += point < 0x80 ? 1 : point < 0x8_00 ? 2 : 3;
+    }
+  }
+  return bytes;
+};
+
+/**
  * Admit an untrusted serialized document, as a GLB bufferView or an SVG metadata block carries it. Admission checks
- * the length before parsing, then the version, units, object count, structure, ids and references. Unknown fields are
+ * the length in UTF-8 bytes (text is measured as it would encode) before parsing, then the version, units, object count, structure, ids and references. Unknown fields are
  * ignored and left out of the admitted document. An enum value this reader does not know degrades with an
  * `UNKNOWN_VALUE` warning: a layer kind, component side, marker severity or pad shape type reads as `unknown` (a pad
  * of unknown shape is kept, and hit tests skip it), and an unknown layer side is left out. A marker ref that resolves
@@ -998,7 +1025,7 @@ export const admitElectrical = (
   limits: ElectricalLimits = {},
 ): AdmitElectricalOutcome => {
   const maxBytes = limits.maxBytes ?? defaultMaxBytes;
-  const size = typeof source === 'string' ? source.length : source.byteLength;
+  const size = typeof source === 'string' ? utf8Length(source, maxBytes) : source.byteLength;
   if (size > maxBytes) {
     return {
       status: 'invalid',

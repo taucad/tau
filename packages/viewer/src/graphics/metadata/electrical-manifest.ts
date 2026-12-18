@@ -70,11 +70,16 @@ export const readGltfElectrical = (gltf: {
   readonly json: GltfElectricalJson;
   readonly bin: Uint8Array<ArrayBuffer>;
 }): TauElectricalPayload | undefined => {
-  const definition = gltf.json.extensions?.[tauElectricalExtension];
+  const definition: unknown = gltf.json.extensions?.[tauElectricalExtension];
   if (definition === undefined) {
     return undefined;
   }
-  const viewIndex = definition['payloadBufferView'];
+  // The JSON chunk is untrusted: an extension that is not an object is unreadable, not a failed model.
+  if (typeof definition !== 'object' || definition === null || Array.isArray(definition)) {
+    console.warn(`Ignoring the GLB's electrical document: ${tauElectricalExtension} is not an object.`);
+    return undefined;
+  }
+  const viewIndex = (definition as Readonly<Record<string, unknown>>)['payloadBufferView'];
   const view = typeof viewIndex === 'number' ? gltf.json.bufferViews?.[viewIndex] : undefined;
   const start = view?.byteOffset ?? 0;
   if (view === undefined || start < 0 || start + view.byteLength > gltf.bin.byteLength) {
@@ -89,27 +94,34 @@ const metadataOpenTag = /<metadata\b[^>]*\bdata-tau-electrical\s*=\s*["']applica
 const metadataCloseTag = '</metadata>';
 
 /**
- * A raw drawing with its electrical metadata block taken out when the block holds markup. The canonical text escapes
- * `<`, so a tag inside the block is not the producer's document; left in, it could reshape the drawing as the
- * sanitizer parses it (an `<img>` leaves SVG content in an HTML parser), so it is cut before anything parses the text.
+ * A raw drawing with every electrical metadata block that holds markup taken out. The canonical text escapes `<`, so a
+ * tag inside a block is not the producer's document; left in, it could reshape the drawing as the sanitizer parses it
+ * (an `<img>` leaves SVG content in an HTML parser), so it is cut before anything parses the text. Every block is
+ * screened, not only the first: a safe block does not vouch for a later one.
  *
  * @param content - The raw SVG text.
- * @returns The text to sanitize, and whether a block was cut for holding markup.
+ * @returns The text to sanitize, and whether any block was cut for holding markup.
  * @public
  */
 export const screenSvgElectrical = (content: string): { readonly content: string; readonly heldMarkup: boolean } => {
-  const open = metadataOpenTag.exec(content);
-  if (open === null) {
-    return { content, heldMarkup: false };
+  const openTags = new RegExp(metadataOpenTag.source, 'gu');
+  let screened = '';
+  let kept = 0;
+  let heldMarkup = false;
+  for (let open = openTags.exec(content); open !== null; open = openTags.exec(content)) {
+    const textStart = open.index + open[0].length;
+    const next = content.indexOf('<', textStart);
+    if (next === -1 || content.startsWith(metadataCloseTag, next)) {
+      continue;
+    }
+    const close = content.indexOf(metadataCloseTag, textStart);
+    const end = close === -1 ? content.length : close + metadataCloseTag.length;
+    screened += content.slice(kept, open.index);
+    kept = end;
+    heldMarkup = true;
+    openTags.lastIndex = end;
   }
-  const textStart = open.index + open[0].length;
-  const next = content.indexOf('<', textStart);
-  if (next === -1 || content.startsWith(metadataCloseTag, next)) {
-    return { content, heldMarkup: false };
-  }
-  const close = content.indexOf(metadataCloseTag, textStart);
-  const end = close === -1 ? content.length : close + metadataCloseTag.length;
-  return { content: content.slice(0, open.index) + content.slice(end), heldMarkup: true };
+  return heldMarkup ? { content: screened + content.slice(kept), heldMarkup } : { content, heldMarkup };
 };
 
 /**
@@ -174,6 +186,9 @@ export const electricalDocument = (
 const isAdmitted = (document: GeometryComponentElectrical): document is TauElectricalPayload =>
   admittedDocuments.has(document);
 
+/** Whether two distinct admitted documents carry the same canonical bytes, by document pair. */
+const evaluationComparisons = new WeakMap<TauElectricalPayload, WeakMap<TauElectricalPayload, boolean>>();
+
 /**
  * Whether two manifests carry the document of one evaluation: the same object, or the same canonical bytes (a GLB
  * and an SVG of one evaluation carry identical bytes, I5).
@@ -188,11 +203,24 @@ export const sameElectricalEvaluation = (
   next: GeometryComponentManifest | undefined,
 ): boolean => {
   const [left, right] = [electricalDocument(previous), electricalDocument(next)];
-  return (
-    left !== undefined &&
-    right !== undefined &&
-    (left === right || serializeElectrical(left) === serializeElectrical(right))
-  );
+  if (left === undefined || right === undefined) {
+    return false;
+  }
+  if (left === right) {
+    return true;
+  }
+  // A manifest swap asks this once for every held net; the documents are immutable, so one comparison answers all.
+  let compared = evaluationComparisons.get(left);
+  if (compared === undefined) {
+    compared = new WeakMap();
+    evaluationComparisons.set(left, compared);
+  }
+  let same = compared.get(right);
+  if (same === undefined) {
+    same = serializeElectrical(left) === serializeElectrical(right);
+    compared.set(right, same);
+  }
+  return same;
 };
 
 /**

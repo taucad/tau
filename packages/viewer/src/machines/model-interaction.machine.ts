@@ -38,6 +38,11 @@ export type ModelInteractionUnitState = {
   readonly modelManifest?: GeometryComponentManifest;
   /** Manifests PCB drawings built from their electrical document, by the offering view; the latest is the fallback. */
   readonly drawingManifests?: Readonly<Record<string, GeometryComponentManifest>>;
+  /**
+   * The keys of `drawingManifests` in the order they were offered, oldest first. Kept apart because an object lists
+   * integer-like keys (`"1"`, `"2"`) numerically, whatever order they arrived in.
+   */
+  readonly drawingOfferOrder?: readonly string[];
   /** The selected pad, trace, via or pour, beside the component selection; transient, never persisted. */
   readonly selectedFeatureId?: ElectricalFeatureId;
   /** Nets drawn highlighted (emphasis, not selection); transient, never persisted. */
@@ -141,6 +146,7 @@ const createEmptyUnitState = (): ModelInteractionUnitState => ({
   manifest: undefined,
   modelManifest: undefined,
   drawingManifests: {},
+  drawingOfferOrder: [],
   selectedFeatureId: undefined,
   highlightedNetIds: [],
   hoveredComponentId: undefined,
@@ -158,6 +164,7 @@ const createEmptyUnitState = (): ModelInteractionUnitState => ({
 const emptyUnitState: ModelInteractionUnitState = Object.freeze({
   ...createEmptyUnitState(),
   drawingManifests: Object.freeze({}),
+  drawingOfferOrder: Object.freeze([]),
   highlightedNetIds: Object.freeze([]),
   selectedComponentIds: Object.freeze([]),
   hiddenComponentIds: Object.freeze([]),
@@ -334,8 +341,14 @@ const reconcileUnitForManifest = (
  * @returns The manifest to use, or `undefined` when the unit has none.
  */
 const manifestInUse = (
-  unit: Pick<ModelInteractionUnitState, 'modelManifest' | 'drawingManifests'>,
-): GeometryComponentManifest | undefined => unit.modelManifest ?? Object.values(unit.drawingManifests ?? {}).at(-1);
+  unit: Pick<ModelInteractionUnitState, 'modelManifest' | 'drawingManifests' | 'drawingOfferOrder'>,
+): GeometryComponentManifest | undefined => {
+  if (unit.modelManifest !== undefined) {
+    return unit.modelManifest;
+  }
+  const latest = unit.drawingOfferOrder?.findLast((key) => unit.drawingManifests?.[key] !== undefined);
+  return latest === undefined ? undefined : unit.drawingManifests?.[latest];
+};
 
 /**
  * Applies a change of the unit's model or drawing manifests: the unit moves to the manifest now in use, reconciling
@@ -476,6 +489,11 @@ function mergeUnitStates(
     manifest: moved.manifest ?? existing.manifest,
     modelManifest: moved.modelManifest ?? existing.modelManifest,
     drawingManifests: { ...existing.drawingManifests, ...moved.drawingManifests },
+    // The moved unit's offers are the later ones; an offer both hold keeps its moved place.
+    drawingOfferOrder: [
+      ...(existing.drawingOfferOrder ?? []).filter((key) => !moved.drawingOfferOrder?.includes(key)),
+      ...(moved.drawingOfferOrder ?? []),
+    ],
     selectedFeatureId: moved.selectedFeatureId ?? existing.selectedFeatureId,
     highlightedNetIds: [...new Set([...(existing.highlightedNetIds ?? []), ...(moved.highlightedNetIds ?? [])])],
     hoveredComponentId: moved.hoveredComponentId ?? existing.hoveredComponentId,
@@ -602,7 +620,6 @@ export const modelInteractionMachine = setup({
             event.releasesSelection,
           ),
           source: event.source,
-          displayChanged: false,
         }),
       };
     },
@@ -611,15 +628,16 @@ export const modelInteractionMachine = setup({
       if (unit.drawingManifests?.[event.offerKey] === event.manifest) {
         return {};
       }
-      const drawingManifests = {
-        ...omitRecordKey(unit.drawingManifests ?? {}, event.offerKey),
-        [event.offerKey]: event.manifest,
-      };
+      const drawingManifests = { ...unit.drawingManifests, [event.offerKey]: event.manifest };
+      const drawingOfferOrder = [
+        ...(unit.drawingOfferOrder ?? []).filter((key) => key !== event.offerKey),
+        event.offerKey,
+      ];
       return {
         context: assignUnit({
           context,
           unitId: event.unitId,
-          unit: resolveUnitManifest({ ...unit, drawingManifests }),
+          unit: resolveUnitManifest({ ...unit, drawingManifests, drawingOfferOrder }),
           source: event.source,
         }),
       };
@@ -636,9 +654,9 @@ export const modelInteractionMachine = setup({
           unit: resolveUnitManifest({
             ...unit,
             drawingManifests: omitRecordKey(unit.drawingManifests, event.offerKey),
+            drawingOfferOrder: (unit.drawingOfferOrder ?? []).filter((key) => key !== event.offerKey),
           }),
           source: event.source,
-          displayChanged: false,
         }),
       };
     },

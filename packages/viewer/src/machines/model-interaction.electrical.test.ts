@@ -17,11 +17,11 @@ import { getModelInteractionUnitState, modelInteractionMachine } from '#machines
 const unitId = 'file:board.tsx';
 const glbOffer = (text = electricalDocumentText()) =>
   buildGltfComponentManifest(glbWithElectrical(text), { sourceFile: 'board.tsx', geometryHash: `glb:${text.length}` });
-const drawingManifest = (text = electricalDocumentText()) => {
+const drawingManifest = (text = electricalDocumentText(), geometryHash = 'svg') => {
   const root = new DOMParser().parseFromString(pcbSvgWithElectrical(text), 'image/svg+xml').documentElement;
   return createElectricalComponentManifest(extractSvgElectrical(root, { heldMarkup: false })!, {
     sourceFile: 'board.tsx',
-    geometryHash: 'svg',
+    geometryHash,
   });
 };
 
@@ -73,6 +73,70 @@ describe('manifest precedence (charter D11)', () => {
 
     expect(unitOf(actor).manifest).toBeUndefined();
     expect(unitOf(actor).selectedComponentIds).toEqual([]);
+    actor.stop();
+  });
+});
+
+describe('drawing offers', () => {
+  /** A drawing of the board's first part alone: J1 and its pad are gone. */
+  const partialText = () => {
+    const { components, pads } = JSON.parse(electricalDocumentText()) as {
+      components: ReadonlyArray<{ id: string }>;
+      pads: ReadonlyArray<{ component: string }>;
+    };
+    return electricalDocumentText({
+      components: components.filter(({ id }) => id === 'component:u1'),
+      pads: pads.filter(({ component }) => component === 'component:u1'),
+    });
+  };
+
+  it('falls back to the drawing offered last, whatever its key, numeric-looking ones included', () => {
+    const actor = start();
+    const [second, first] = [drawingManifest(), drawingManifest(partialText(), 'svg-partial')];
+    actor.send({ type: 'loadDrawingManifest', unitId, offerKey: '2', manifest: second });
+    actor.send({ type: 'loadDrawingManifest', unitId, offerKey: '1', manifest: first });
+    expect(unitOf(actor).manifest).toBe(first);
+
+    actor.send({ type: 'loadDrawingManifest', unitId, offerKey: '2', manifest: drawingManifest() });
+    expect(unitOf(actor).manifest).toBe(unitOf(actor).drawingManifests?.['2']);
+
+    actor.send({ type: 'clearDrawingManifest', unitId, offerKey: '2' });
+    expect(unitOf(actor).manifest).toBe(first);
+    expect(unitOf(actor).drawingOfferOrder).toEqual(['1']);
+    actor.stop();
+  });
+
+  it('counts a display change when the fallback prunes hidden parts, and none when the withdrawal prunes nothing', () => {
+    const actor = start();
+    actor.send({ type: 'loadManifest', unitId, manifest: glbOffer() });
+    actor.send({
+      type: 'loadDrawingManifest',
+      unitId,
+      offerKey: 'partial',
+      manifest: drawingManifest(partialText(), 'svg-partial'),
+    });
+    actor.send({ type: 'loadDrawingManifest', unitId, offerKey: 'full', manifest: drawingManifest() });
+    actor.send({ type: 'hideComponent', unitId, componentId: 'component:j1' });
+    const revision = () => actor.getSnapshot().context.displayRevision;
+    const hidden = revision();
+
+    // The full drawing still has J1: nothing to prune.
+    actor.send({ type: 'clearManifest', unitId, releasesSelection: true });
+    expect(unitOf(actor).hiddenComponentIds).toEqual(['component:j1']);
+    expect(revision()).toBe(hidden);
+
+    // The partial drawing lacks J1: its hidden state goes, and that is a display change.
+    actor.send({ type: 'clearDrawingManifest', unitId, offerKey: 'full' });
+    expect(unitOf(actor).hiddenComponentIds).toEqual([]);
+    expect(revision()).toBe(hidden + 1);
+
+    actor.send({ type: 'loadManifest', unitId, manifest: glbOffer() });
+    actor.send({ type: 'hideComponent', unitId, componentId: 'component:j1' });
+    const hiddenAgain = revision();
+    // The GLB leaves for the partial drawing, which prunes J1.
+    actor.send({ type: 'clearManifest', unitId, releasesSelection: true });
+    expect(unitOf(actor).hiddenComponentIds).toEqual([]);
+    expect(revision()).toBe(hiddenAgain + 1);
     actor.stop();
   });
 });

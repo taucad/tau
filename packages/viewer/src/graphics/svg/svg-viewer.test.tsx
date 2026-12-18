@@ -20,6 +20,7 @@ type GraphicsEvent = {
   readonly board?: { size: readonly [number, number]; isBoardExtent: boolean; zoom: number };
   readonly pointer?: { point: readonly [number, number]; isOver: boolean };
   readonly viewId?: string;
+  readonly content?: string;
   readonly adapter?: SvgViewAdapterLogic;
   readonly electrical?: { readonly nets: ReadonlyArray<{ readonly name: string }> };
 };
@@ -525,6 +526,13 @@ describe('SvgViewer electrical document (I4)', () => {
       ),
     ],
     ['a wrong version', pcbSvgWithElectrical(electricalDocumentText({ schemaVersion: 2 }))],
+    [
+      'markup in a second block after a safe one',
+      pcbSvgWithElectrical(electricalDocumentText()).replace(
+        '</metadata>',
+        '</metadata><metadata data-tau-electrical="application/json">{"name":"<img src=x onerror=alert(1)>"}</metadata>',
+      ),
+    ],
   ])('renders the picture and leaves the document absent for %s, with one warning', async (_name, content) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     render(<SvgViewer artifact={pcb(content)} />);
@@ -537,5 +545,16 @@ describe('SvgViewer electrical document (I4)', () => {
     expect(viewerRoot().querySelector('metadata, img, style')).toBeNull();
     expect(viewerRoot().querySelector('[role="alert"]')).toBeNull();
     expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it('reads a drawing that does not parse as having no electrical document', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const content = '<div>not a drawing</div>';
+    const { getByRole } = render(<SvgViewer artifact={pcb(content)} />);
+
+    expect(getByRole('alert', { name: 'Invalid SVG' })).toBeDefined();
+    await waitFor(() => {
+      expect(lastSent('svgElectricalRead')).toMatchObject({ content, electrical: undefined });
+    });
   });
 });

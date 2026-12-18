@@ -35,9 +35,9 @@ describe('workbench-preferences', () => {
     expect(readPaneSetting(readSection(workbenchPreferencesSection, raw).value, preferredFormat)).toBe('stl');
   });
 
-  it('resets a pane setting when written undefined', () => {
+  it('resets a pane setting when written undefined, dropping the pane record it leaves empty', () => {
     const raw = write(write(undefined, 'stl'), undefined);
-    expect(readSection(workbenchPreferencesSection, raw).value).toEqual({ version: 1, panes: { export: {} } });
+    expect(readSection(workbenchPreferencesSection, raw).value).toEqual({ version: 1, panes: {} });
   });
 
   it('keeps settings of panes and keys this build does not know', () => {
@@ -54,6 +54,39 @@ describe('workbench-preferences', () => {
   it('reads a stored value the setting does not understand as unset', () => {
     const raw = JSON.stringify({ value: { version: 1, panes: { export: { preferredFormat: 42 } } } });
     expect(readPaneSetting(readSection(workbenchPreferencesSection, raw).value, preferredFormat)).toBeUndefined();
+  });
+
+  it('keeps a stored pane id or key this build would not accept through an unrelated write', () => {
+    const stored = JSON.stringify({
+      value: {
+        version: 1,
+        panes: { 'plugin.slicer_v2': { layer: 0.2 }, export: { 'last-format': 'stl', lastFormat: 'step' } },
+      },
+    });
+    expect(readSection(workbenchPreferencesSection, stored).status).toBe('current');
+    const raw = write(stored, '3mf');
+    expect(readSection(workbenchPreferencesSection, raw).value).toEqual({
+      version: 1,
+      panes: {
+        'plugin.slicer_v2': { layer: 0.2 },
+        export: { 'last-format': 'stl', lastFormat: 'step', preferredFormat: '3mf' },
+      },
+    });
+  });
+
+  it('refuses to write or read through an address that breaks the id rules', () => {
+    const badPane: PaneSettingAddress<string> = { ...preferredFormat, pane: 'Export' };
+    const badKey: PaneSettingAddress<string> = { ...preferredFormat, key: 'preferred-format' };
+    expect(() => paneSettingPatch(badPane, 'stl')).toThrow(TypeError);
+    expect(() => paneSettingPatch(badKey, 'stl')).toThrow(/camel case/u);
+    expect(() => readPaneSetting(emptyWorkbenchPreferences, badPane)).toThrow(/lowercase words/u);
+  });
+
+  it('reads only stored settings, never inherited properties', () => {
+    const inherited: PaneSettingAddress<unknown> = { pane: 'export', key: 'constructor', parse: (value) => value };
+    const raw = write(undefined, 'stl');
+    expect(readPaneSetting(readSection(workbenchPreferencesSection, raw).value, inherited)).toBeUndefined();
+    expect(readPaneSetting(emptyWorkbenchPreferences, { ...inherited, pane: 'constructor' })).toBeUndefined();
   });
 
   it('leaves a section a later build wrote alone', () => {

@@ -61,8 +61,10 @@ export type {
 export {
   emptyWorkbenchPreferences,
   mergeWorkbenchPreferences,
+  paneIdPattern,
   paneSettingPatch,
   readPaneSetting,
+  settingKeyPattern,
   workbenchPreferencesSchema,
 } from '#workbench-preferences.js';
 export type {

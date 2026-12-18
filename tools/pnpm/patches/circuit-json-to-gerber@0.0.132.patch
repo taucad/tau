@@ -1,0 +1,13 @@
+diff --git a/dist/chunk-RKH7BH7N.js b/dist/chunk-RKH7BH7N.js
+index 6ee31a7dbc511833453e3bee1b72889c03c767c8..fb60229d0422efdced104be1df4c928564392230 100644
+--- a/dist/chunk-RKH7BH7N.js
++++ b/dist/chunk-RKH7BH7N.js
+@@ -320,7 +320,7 @@ var getLayerCount = (circuitJson) => {
+ var getLayerNumber = (layer, layerCount) => {
+   if (layer === "top") return 1;
+   if (layer === "bottom") return layerCount;
+-  const innerLayerMatch = layer.match(/^inner([1-6])$/);
++  const innerLayerMatch = layer.match(/^inner(\d+)$/);
+   if (innerLayerMatch) {
+     const innerLayerNumber = Number(innerLayerMatch[1]);
+     if (innerLayerNumber >= 1 && innerLayerNumber <= layerCount - 2) {

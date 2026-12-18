@@ -65,6 +65,34 @@ describe('ExportFormatGrid', () => {
     }
   });
 
+  it('should label each export of a shared extension by its title and select its export ID', async () => {
+    const user = userEvent.setup();
+    const onSelectFormat = vi.fn();
+    const csvExports: FormatEntry[] = [
+      { format: 'csv', fidelity: 'mesh', direct: true, exportId: 'bom', title: 'Bill of materials' },
+      { format: 'csv', fidelity: 'mesh', direct: true, exportId: 'pnp', title: 'Pick-and-place' },
+    ];
+    try {
+      render(
+        <ExportFormatGrid
+          formats={[...meshFormats, ...csvExports]}
+          isExporting={false}
+          layout='list'
+          selectedFormat='csv'
+          selectedExport='pnp'
+          onSelectFormat={onSelectFormat}
+        />,
+      );
+      expect(screen.getByRole('button', { name: 'Bill of materials (.csv)' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Pick-and-place \(\.csv\)/u }));
+      expect(onSelectFormat).toHaveBeenCalledWith('csv', 'pnp');
+      await user.click(screen.getByRole('button', { name: /stl/i }));
+      expect(onSelectFormat).toHaveBeenLastCalledWith('stl');
+    } finally {
+      cleanup();
+    }
+  });
+
   it('should disable all pills while isExporting is true', () => {
     try {
       render(<ExportFormatGrid formats={[...meshFormats, ...brepFormats]} isExporting onSelectFormat={vi.fn()} />);

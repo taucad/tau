@@ -60,7 +60,22 @@ export const contrastRatio = ([first, second]: readonly [Rgb, Rgb]): number => {
   return (lighter + 0.05) / (darker + 0.05);
 };
 
-const cssRgb = ([r, g, b]: Rgb): string =>
+/**
+ * The darker or lighter ink, whichever contrasts most with a background.
+ *
+ * @param background - The background, sRGB 0–1 per channel.
+ * @returns The ink.
+ */
+export const contrastingInk = (background: Rgb): Rgb =>
+  contrastRatio([darkInk, background]) >= contrastRatio([lightInk, background]) ? darkInk : lightInk;
+
+/**
+ * Writes an sRGB colour as CSS.
+ *
+ * @param rgb - sRGB, 0–1 per channel.
+ * @returns The CSS `rgb()` colour.
+ */
+export const cssRgb = ([r, g, b]: Rgb): string =>
   `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)})`;
 
 /**
@@ -97,7 +112,7 @@ const pinNumberCss = (svg: string): string => {
       if (pad === undefined) {
         return [];
       }
-      const ink = contrastRatio([darkInk, pad]) >= contrastRatio([lightInk, pad]) ? darkInk : lightInk;
+      const ink = contrastingInk(pad);
       return [
         `.pcb-pad-pin-number[data-pcb-layer="${layer}"] { fill: ${cssRgb(ink)}; stroke: ${fill}; stroke-width: 0.18em; paint-order: stroke; }`,
       ];
@@ -139,12 +154,13 @@ const withStyle = (svg: string, css: string): string => {
 
 /**
  * Mirrors the drawing left to right, as the bottom side is seen from below, and declares the mirrored matrix: x
- * becomes `width - x`, so the matrix's `a`, `c` and `e` become `-a`, `-c` and `width - e`.
+ * becomes `width - x`, so the matrix's `a`, `c` and `e` become `-a`, `-c` and `width - e`. The assembly view mirrors
+ * its bottom side the same way.
  *
- * @param svg - The PCB SVG with its scale declared.
+ * @param svg - The SVG with its scale declared.
  * @returns The mirrored SVG.
  */
-const mirrored = (svg: string): string => {
+export const mirrored = (svg: string): string => {
   const open = svg.indexOf('>') + 1;
   const close = svg.lastIndexOf('</svg>');
   const rootTag = svg.slice(0, open);

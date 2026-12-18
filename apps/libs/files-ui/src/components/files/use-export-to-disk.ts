@@ -1,10 +1,14 @@
 import { useCallback, useState } from 'react';
 import type { AnyActorRef } from 'xstate';
-import type { RuntimeClient, RuntimeDocument } from '@taucad/runtime';
+import type { ExportOffer, ExportResult, RuntimeClient, RuntimeDocument } from '@taucad/runtime';
 import type { FileExtension } from '@taucad/types';
 import { isRecord } from '@taucad/utils/schema';
 import { toast } from '@taucad/ui/components/sonner';
-import { bestRouteForActiveKernel, exportDocumentWithValidatedInput } from '#utils/export-formats.utils.js';
+import {
+  bestRouteForActiveKernel,
+  exportDocumentByIdWithValidatedInput,
+  exportDocumentWithValidatedInput,
+} from '#utils/export-formats.utils.js';
 import { downloadExportArtifactSet } from '@taucad/ui-core/utils/export-artifact-set.utils';
 
 /**
@@ -20,6 +24,8 @@ export type CadExportActor = Pick<AnyActorRef, 'subscribe'> & {
       activeKernelId?: string;
       document?: RuntimeDocument;
       capabilities?: RuntimeClient['capabilities'];
+      /** The current evaluation; its `exports` split an extension several exports share into one entry each. */
+      evaluation?: Readonly<{ success: true; exports: readonly ExportOffer[] } | { success: false }>;
     }>;
   };
 };
@@ -28,9 +34,10 @@ export type UseExportToDiskResult = {
   /**
    * Trigger an export of the given format on the supplied actor and download
    * the resulting blob to disk. Resolves once the toast/download have fired.
-   * Failures are surfaced via toast; the promise still resolves.
+   * Failures are surfaced via toast; the promise still resolves. `exportId`
+   * selects one of several exports that write `format`.
    */
-  readonly exportToDisk: (cadActor: CadExportActor, format: FileExtension) => Promise<void>;
+  readonly exportToDisk: (cadActor: CadExportActor, format: FileExtension, exportId?: string) => Promise<void>;
   readonly isExporting: boolean;
 };
 
@@ -47,7 +54,7 @@ export function useExportToDisk(filenameBase: string): UseExportToDiskResult {
   const [isExporting, setIsExporting] = useState(false);
 
   const exportToDisk = useCallback(
-    async (cadActor: CadExportActor, format: FileExtension): Promise<void> => {
+    async (cadActor: CadExportActor, format: FileExtension, exportId?: string): Promise<void> => {
       const { kernelClient, activeKernelId, document } = cadActor.getSnapshot().context;
 
       const formatName = format.toUpperCase();
@@ -65,11 +72,17 @@ export function useExportToDisk(filenameBase: string): UseExportToDiskResult {
           return;
         }
         const exportFormat = route.targetFormat;
-        // The runtime types route defaults as `any`; narrow them at the app boundary.
-        const options: Record<string, unknown> = isRecord(route.exportOptions.defaults)
-          ? route.exportOptions.defaults
-          : {};
-        const result = await exportDocumentWithValidatedInput(document, route, { options });
+        let result: ExportResult;
+        if (exportId === undefined) {
+          // The runtime types route defaults as `any`; narrow them at the app boundary.
+          const options: Record<string, unknown> = isRecord(route.exportOptions.defaults)
+            ? route.exportOptions.defaults
+            : {};
+          result = await exportDocumentWithValidatedInput(document, route, { options });
+        } else {
+          // The extension's route defaults are not this export's; the runtime applies the export's own.
+          result = await exportDocumentByIdWithValidatedInput(document, exportId);
+        }
 
         if (!result.success) {
           const message = result.issues[0]?.message ?? failed;
@@ -79,9 +92,9 @@ export function useExportToDisk(filenameBase: string): UseExportToDiskResult {
 
         await downloadExportArtifactSet(result.files, {
           singleFileName: `${filenameBase}.${exportFormat}`,
-          archiveName: `${filenameBase}-${exportFormat}.zip`,
+          archiveName: `${filenameBase}-${exportId ?? exportFormat}.zip`,
         });
-        toast.success(`Exported ${exportFormat.toUpperCase()}`);
+        toast.success(`Exported ${exportId ?? exportFormat.toUpperCase()}`);
       } catch (error) {
         const message = error instanceof Error ? error.message : failed;
         toast.error(message);

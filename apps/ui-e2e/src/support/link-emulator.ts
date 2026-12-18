@@ -63,26 +63,30 @@ class Direction {
    */
   private readonly fifo: Array<{ slice?: Uint8Array<ArrayBuffer>; to: Socket; at: number }> = [];
   private timer: NodeJS.Timeout | undefined;
+  /** The direction's rate, bits per second, read at each slice. */
+  private readonly readRate: () => number;
+  /** Half the round trip, read at each slice. Milliseconds. */
+  private readonly readOneWayDelay: () => number;
 
   /**
    * @param rate - The direction's rate, bits per second.
    * @param oneWayDelay - Half the round trip. Milliseconds.
    */
-  public constructor(
-    private readonly rate: () => number,
-    private readonly oneWayDelay: () => number,
-  ) {}
+  public constructor(rate: () => number, oneWayDelay: () => number) {
+    this.readRate = rate;
+    this.readOneWayDelay = oneWayDelay;
+  }
 
   /** Carry `chunk` from `from` to `to`, in order, at the link's rate and delay. */
   public send(chunk: Uint8Array<ArrayBuffer>, from: Socket, to: Socket): void {
     for (let offset = 0; offset < chunk.length; offset += sliceBytes) {
       const slice = chunk.subarray(offset, offset + sliceBytes);
       const now = performance.now();
-      const rate = this.rate();
+      const rate = this.readRate();
       const start = Math.max(now, this.nextFree);
       this.nextFree = start + (Number.isFinite(rate) ? (slice.length * 8 * 1000) / rate : 0);
       this.queued += slice.length;
-      this.fifo.push({ slice, to, at: this.nextFree + this.oneWayDelay() });
+      this.fifo.push({ slice, to, at: this.nextFree + this.readOneWayDelay() });
     }
     if (this.queued > pauseAboveBytes) {
       from.pause();
@@ -93,7 +97,7 @@ class Direction {
 
   /** End `to` once every slice queued before now has reached it, half a round trip after the link carried the last. */
   public end(to: Socket): void {
-    this.fifo.push({ to, at: Math.max(performance.now(), this.nextFree) + this.oneWayDelay() });
+    this.fifo.push({ to, at: Math.max(performance.now(), this.nextFree) + this.readOneWayDelay() });
     this.pump();
   }
 

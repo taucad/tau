@@ -75,7 +75,7 @@ describe('the slow-link row’s TCP link emulator', () => {
   };
 
   it('should carry the bytes in order and no faster than the downlink rate plus half the round trip', async () => {
-    const payload = randomBytes(96 * 1024);
+    const payload = new Uint8Array(randomBytes(96 * 1024));
     const link = await open(payload);
     const profile = { name: 'test', downBps: 2e6, upBps: 2e6, roundTrip: 200 };
     link.setProfile(profile);
@@ -90,7 +90,7 @@ describe('the slow-link row’s TCP link emulator', () => {
   });
 
   it('should share one downlink between connections, so two transfers together take twice as long as one', async () => {
-    const payload = randomBytes(64 * 1024);
+    const payload = new Uint8Array(randomBytes(64 * 1024));
     const link = await open(payload);
     const profile = { name: 'test', downBps: 2e6, upBps: 2e6, roundTrip: 0 };
     link.setProfile(profile);
@@ -104,7 +104,7 @@ describe('the slow-link row’s TCP link emulator', () => {
   });
 
   it('should refuse connections while down and carry them again once up', async () => {
-    const payload = randomBytes(1024);
+    const payload = new Uint8Array(randomBytes(1024));
     const link = await open(payload);
 
     link.setDown(true);

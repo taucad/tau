@@ -47,6 +47,7 @@ export const tfn2IssueCodes = [
   'TFN2_SHADOW_LENGTH',
   'TFN2_FACE_INFO_INVALID',
   'TFN2_DIAGNOSTICS_INVALID',
+  'TFN2_RANGE_INVALID',
 ] as const;
 
 /**
@@ -377,11 +378,50 @@ const readFaceInfo = (
 };
 
 /**
+ * Checks that each face's loop range lies inside the loop records and each loop's curve range inside the curve
+ * records, so that no later pass (`normalizeFrames`, the writer) walks a range the buffer does not hold. A range is
+ * compared, never iterated.
+ *
+ * @param faces - The face records, 16 words each.
+ * @param loops - The loop records, 4 words each.
+ * @param curveCount - The curve records (header word 38).
+ * @returns Issues, empty when every range is inside its records.
+ */
+const checkRanges = (faces: Uint32Array, loops: Uint32Array, curveCount: number): Tfn2Issue[] => {
+  const issues: Tfn2Issue[] = [];
+  const loopCount = loops.length / 4;
+  for (let face = 0; face < faces.length / 16; face++) {
+    const first = faces[face * 16 + 2]!;
+    const count = faces[face * 16 + 3]!;
+    if (first > loopCount || count > loopCount - first) {
+      issues.push(
+        issue('TFN2_RANGE_INVALID', `Face ${face} loops ${first}+${count} exceed ${loopCount}.`, {
+          section: 'faces',
+          face,
+        }),
+      );
+    }
+  }
+  for (let loop = 0; loop < loopCount; loop++) {
+    const first = loops[loop * 4]!;
+    const count = loops[loop * 4 + 1]!;
+    if (first > curveCount || count > curveCount - first) {
+      issues.push(
+        issue('TFN2_RANGE_INVALID', `Loop ${loop} curves ${first}+${count} exceed ${curveCount}.`, {
+          section: 'loops',
+        }),
+      );
+    }
+  }
+  return issues;
+};
+
+/**
  * Decodes one `TFN2` part buffer (buffer version 3) into the face-table writer's neutral input.
  *
  * The decoder refuses a buffer whose magic, version (header word 1) or header size (word 2) it does not know, whose
- * section lengths disagree with the header's counts, whose shadows are not twice their section, or whose `faceInfo`
- * disagrees with the fatal-face count (word 52). It never refuses a buffer for its faces' content: that is
+ * section lengths disagree with the header's counts, whose shadows are not twice their section, whose faces or loops
+ * name loop or curve ranges outside their records, or whose `faceInfo` disagrees with the fatal-face count (word 52). It never refuses a buffer for its faces' content: that is
  * `writeFaceTable`'s check. The part is returned with its frames normalised (`normalizeFrames`) and with
  * `parameterMaps` from `faceInfo`; the host supplies the name, component id and selector. A part with a fatal face
  * decodes, and the host refuses the `brep` view for it.
@@ -411,6 +451,20 @@ export function decodeTfn2Part(bytes: Uint8Array<ArrayBuffer>, host: Tfn2Host): 
     return bytes.buffer.slice(bytes.byteOffset + offset, bytes.byteOffset + offset + length);
   };
 
+  const sections = {
+    faces: new Uint32Array(copy('faces')),
+    surfaces: new Uint32Array(copy('surfaces')),
+    loops: new Uint32Array(copy('loops')),
+    curves: new Uint32Array(copy('curves')),
+    trimPoles: new Float32Array(copy('trimPoles')),
+    edges: new Uint32Array(copy('edges')),
+    edgePoints: new Float32Array(copy('edgePoints')),
+  };
+  const rangeRefusal = refusal(checkRanges(sections.faces, sections.loops, word(38)));
+  if (rangeRefusal) {
+    return rangeRefusal;
+  }
+
   const faceInfo = new Uint32Array(copy('faceInfo'));
   const { fatalFaces, issues: faceInfoIssues } = readFaceInfo(faceInfo, word(52));
   let diagnostics: string[] = [];
@@ -433,15 +487,7 @@ export function decodeTfn2Part(bytes: Uint8Array<ArrayBuffer>, host: Tfn2Host): 
     selector: host.selector,
     closed: (word(43) & closedFlag) !== 0,
     material: word(51),
-    sections: {
-      faces: new Uint32Array(copy('faces')),
-      surfaces: new Uint32Array(copy('surfaces')),
-      loops: new Uint32Array(copy('loops')),
-      curves: new Uint32Array(copy('curves')),
-      trimPoles: new Float32Array(copy('trimPoles')),
-      edges: new Uint32Array(copy('edges')),
-      edgePoints: new Float32Array(copy('edgePoints')),
-    },
+    sections,
     shadows: {
       faces: new Float64Array(copy('faces64')),
       surfaces: new Float64Array(copy('surfaces64')),

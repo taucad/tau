@@ -241,6 +241,46 @@ describe('decodeTfn2Part: diagnostics', () => {
   });
 });
 
+describe('decodeTfn2Part: loop and curve ranges', () => {
+  /** The golden buffer with face 0 a left-handed cylinder, so `normalizeFrames` would walk its loops. */
+  const leftHandedCylinder = (): Uint8Array<ArrayBuffer> => {
+    const bytes = golden();
+    const faces = getWord(bytes, 4);
+    const surfaces = getWord(bytes, 6);
+    const shadows = getWord(bytes, 26);
+    view(bytes).setUint32(faces, 1, true);
+    for (const word of [9, 10, 11]) {
+      const float = view(bytes).getFloat32(surfaces + word * 4, true);
+      view(bytes).setFloat32(surfaces + word * 4, -float, true);
+      view(bytes).setFloat64(shadows + word * 8, -float, true);
+    }
+    return bytes;
+  };
+
+  it('refuses a loop count of 0xffffffff without walking it', () => {
+    const bytes = leftHandedCylinder();
+    view(bytes).setUint32(getWord(bytes, 4) + 3 * 4, 0xff_ff_ff_ff, true);
+    const started = performance.now();
+    const result = decodeTfn2Part(bytes, host);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(result.ok ? [] : result.issues.map(({ code, section, face }) => ({ code, section, face }))).toEqual([
+      { code: 'TFN2_RANGE_INVALID', section: 'faces', face: 0 },
+    ]);
+  });
+
+  it('refuses a first loop past the loop records', () => {
+    const bytes = golden();
+    view(bytes).setUint32(getWord(bytes, 4) + 5 * 16 * 4 + 2 * 4, 0xff_ff_ff_f0, true);
+    expect(codes(bytes)).toEqual(['TFN2_RANGE_INVALID']);
+  });
+
+  it('refuses a curve count past the curve records', () => {
+    const bytes = leftHandedCylinder();
+    view(bytes).setUint32(getWord(bytes, 8) + 4, 0xff_ff_ff_ff, true);
+    expect(codes(bytes)).toEqual(['TFN2_RANGE_INVALID']);
+  });
+});
+
 describe('decodeTfn2Part: refusals (rev2-fork S5)', () => {
   it('lists its codes in report order', () => {
     expect(tfn2IssueCodes[0]).toBe('TFN2_TRUNCATED');

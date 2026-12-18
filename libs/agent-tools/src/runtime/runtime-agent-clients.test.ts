@@ -623,6 +623,21 @@ describe('createRuntimeAgentClients', () => {
     );
   });
 
+  it('takes the runtime default, never a BRep table, for options and lists it first', async () => {
+    const brepView = { id: 'brep', title: 'BRep', mimeType: 'model/vnd.tau.brep-table' };
+    const drawingView = { id: 'drawing', title: 'Drawing', mimeType: 'image/svg+xml' };
+    const clients = clientsFor(
+      runtimeFixture({
+        evaluate: () => evaluation([brepView, drawingView]),
+        render: (_path, view) => rendering({ mimeType: 'image/svg+xml', content: '<svg></svg>' }, view),
+      }),
+    );
+    const options = { scale: 2 };
+    const result = await clients.kernelClient.evaluateModel({ targetFile: 'part.ts', options });
+    expect(result).toMatchObject({ success: true, views: ['drawing', 'brep'] });
+    expect(clients.viewRequests.at(-1)).toMatchObject({ id: 'drawing', request: { options } });
+  });
+
   it('draws a field through the field edges, and its mesh when the field is too costly or a pose is asked', async () => {
     const fieldView = { id: 'field', title: 'Field', mimeType: 'model/vnd.tau.field+json' };
     const modelView = { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' };

@@ -552,7 +552,7 @@ const isDefaultViewCandidate = (view: Pick<ViewOffer, 'mimeType'>): boolean =>
   !isGpuPresentedArtifact(view) || view.mimeType === 'model/vnd.tau.field+json';
 
 /** The offered view ids with the runtime's default first, as `evaluate_model` publishes them ("default first"). */
-const defaultFirstViewIds = (views: readonly Pick<ViewOffer, 'id' | 'mimeType'>[]): string[] => {
+const defaultFirstViewIds = (views: ReadonlyArray<Pick<ViewOffer, 'id' | 'mimeType'>>): string[] => {
   const defaultView = views.find((view) => isDefaultViewCandidate(view));
   return defaultView === undefined
     ? views.map(({ id }) => id)

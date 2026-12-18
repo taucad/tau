@@ -2205,6 +2205,31 @@ describe('rpc-handlers', () => {
           expect(document.view).toHaveBeenCalledExactlyOnceWith('model', { options: { tessellation: 'low' } });
         });
 
+        it('lists the default view first when the kernel lists its BRep table first', async () => {
+          const { deps } = optionedUnit(gltfRendering, [
+            { id: 'brep', title: 'BRep', mimeType: 'model/vnd.tau.brep-table' },
+            { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' },
+          ]);
+
+          const result = await deps.kernelClient.evaluateModel({
+            targetFile: 'main.scad',
+            options: { tessellation: 'low' },
+          });
+
+          expect(result).toMatchObject({ success: true, views: ['model', 'brep'] });
+        });
+
+        it("renders a field kernel's field, its default view, with the caller's options", async () => {
+          const { deps, document } = optionedUnit(gltfRendering, [
+            { id: 'field', title: 'Field', mimeType: 'model/vnd.tau.field+json' },
+            { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' },
+          ]);
+
+          await deps.kernelClient.evaluateModel({ targetFile: 'main.scad', options: { tessellation: 'low' } });
+
+          expect(document.view).toHaveBeenCalledExactlyOnceWith('field', { options: { tessellation: 'low' } });
+        });
+
         it('reads the settled viewer projection without rendering again when options are omitted', async () => {
           const { deps, document } = optionedUnit(gltfRendering);
 

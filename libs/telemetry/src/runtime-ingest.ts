@@ -260,6 +260,7 @@ export type ErrorType = (typeof errorTypes)[number];
 
 const kernelIssueClass: Readonly<Record<(typeof kernelIssueCodes)[number], CodeClass>> = {
   AUTHENTICATION_ERROR: 'environment',
+  BREP_TABLE_INVALID: 'implementation',
   BUNDLER_FAILED: 'input',
   DISPLAY_SIMPLIFIED: 'policy',
   EVALUATE_OPTIONS_INVALID: 'input',

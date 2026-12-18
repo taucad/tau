@@ -165,9 +165,11 @@ Node hosts persist batches through `openTelemetryFileSink()`, a non-blocking `Te
 
 <auto-type-table path='./props/types.ts' name='KnownArtifact' />
 
-`Artifact` accepts open MIME types with text or bytes. `asKnownArtifact` narrows GLB, SVG and field programs; others remain valid. `ExportOutput` carries a nonempty ordered `ExportFile` tuple; `RenderOutput` carries one artifact whose MIME type matches the selected declaration.
+`Artifact` accepts open MIME types with text or bytes. `asKnownArtifact` narrows GLB, SVG, field programs and BRep tables; others remain valid. `isGpuPresentedArtifact` tells a kind a GPU presenter draws (a field or a BRep table) from a mesh or a drawing, for an artifact or a view offer. `ExportOutput` carries a nonempty ordered `ExportFile` tuple; `RenderOutput` carries one artifact whose MIME type matches the selected declaration.
 
 A field program (`fieldMimeType`, from `@taucad/field-core`) pairs a WGSL module with a JSON manifest. A kernel passes a `FieldRender` to `createFieldRender` and returns its `FieldRenderOutput` for the view `fieldViewId`. `readFieldProgram` reads a `FieldArtifact` as a checked `FieldProgram`; `planFieldPreview` gives its `FieldPreviewPlan`. A broken envelope fails with `FIELD_PROGRAM_INVALID`.
+
+A BRep table (`model/vnd.tau.brep-table`, a `BrepTableArtifact`) is admitted by media type when its content is nonempty bytes; its format and validation belong to `@taucad/brep-table-core`. Other content fails with `BREP_TABLE_INVALID`.
 
 ## Conversion Types
 

@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => {
     send,
     // One actor for the hook's whole life, as the provider gives it.
     graphicsActor: { send },
+    /** Fit view arrived within an open pose episode and waits on the pose on screen. */
+    isFitAwaitingBounds: false,
     invalidate: vi.fn(),
     /** Graphics' pose fold: an open episode has `poseRevision` ahead of `restedPoseRevision`. */
     poseRevision: 0,
@@ -70,6 +72,7 @@ vi.mock('#hooks/use-graphics.jsx', () => {
             gltfPresentation: { presentedKey: mocks.geometryKey, presentedRevision: mocks.presentedRevision },
             poseRevision: mocks.poseRevision,
             restedPoseRevision: mocks.restedPoseRevision,
+            isFitAwaitingBounds: mocks.isFitAwaitingBounds,
           },
         }),
       ),
@@ -110,6 +113,7 @@ describe('useGeometryBounds', () => {
     mocks.renderFrame = { anchorFrameId: 'tau:root', originMeters: [0, 0, 0], metersPerRenderUnit: 1 };
     mocks.poseRevision = 0;
     mocks.restedPoseRevision = 0;
+    mocks.isFitAwaitingBounds = false;
   });
 
   it('should measure a settled scene once rather than poll for convergence', () => {
@@ -270,6 +274,26 @@ describe('useGeometryBounds', () => {
     mocks.invalidate.mockClear();
     mocks.poseRevision = 3;
     mocks.restedPoseRevision = 3;
+    hook.rerender();
+    expect(mocks.invalidate).toHaveBeenCalled();
+    act(() => mocks.frame?.());
+    expect(hook.result.current.geometryCenter.toArray()).toEqual([20, 0, 0]);
+  });
+
+  it('measures the pose on screen when Fit view asks within an open episode', () => {
+    const { innerRef, outerRef } = createSceneReferences(10);
+    const hook = renderHook(() => useGeometryBounds(innerRef, outerRef));
+    act(() => mocks.frame?.());
+    expect(hook.result.current.geometryCenter.toArray()).toEqual([10, 0, 0]);
+
+    innerRef.current!.children[0]!.position.x = 20;
+    mocks.poseRevision = 1;
+    hook.rerender();
+    act(() => mocks.frame?.());
+    expect(hook.result.current.geometryCenter.toArray()).toEqual([10, 0, 0]);
+
+    mocks.invalidate.mockClear();
+    mocks.isFitAwaitingBounds = true;
     hook.rerender();
     expect(mocks.invalidate).toHaveBeenCalled();
     act(() => mocks.frame?.());

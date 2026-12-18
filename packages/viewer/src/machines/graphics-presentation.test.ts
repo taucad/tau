@@ -352,6 +352,35 @@ describe('graphics presentation seams the presentation actor keeps (G11b)', () =
     }
   });
 
+  it('should have Fit view within a pose episode wait for the bounds of the pose on screen', () => {
+    const actor = createGraphicsActor();
+    actor.start();
+    try {
+      const kinematics = actor.getSnapshot().context.kinematicsRef;
+      kinematics.send({ type: 'loadMechanism', unitId: 'unit:a', mechanism });
+      vi.advanceTimersByTime(poseQuiet);
+
+      // At rest, Fit view frames the latest measurement at once.
+      actor.send({ type: 'fitView' });
+      expect(actor.getSnapshot().context.isFitAwaitingBounds).toBe(false);
+
+      // Within an episode the latest measurement is a pose already left: Fit view asks for the pose on screen.
+      kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.5 });
+      actor.send({ type: 'fitView' });
+      expect(actor.getSnapshot().context.isFitAwaitingBounds).toBe(true);
+
+      actor.send({
+        type: 'geometryBoundsMeasured',
+        key: 'a',
+        bounds: { min: [9, -2, -3], max: [11, 2, 3] },
+        radius: 3,
+      });
+      expect(actor.getSnapshot().context.isFitAwaitingBounds).toBe(false);
+    } finally {
+      actor.stop();
+    }
+  });
+
   it('should drop a half-placed measurement when the pose moves between its picks', () => {
     const actor = createGraphicsActor();
     actor.start();

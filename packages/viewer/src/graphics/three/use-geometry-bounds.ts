@@ -7,7 +7,11 @@ import type { CameraView } from '@taucad/camera';
 import type { ThreeCameraRig } from '@taucad/three/camera';
 import { fromThreeRenderBounds } from '@taucad/three/spatial';
 import { useCameraRig, useGraphics, useGraphicsSelector, useRenderFrame } from '#hooks/use-graphics.jsx';
-import { selectPresentedGeometryKey, selectRestedPoseRevision } from '#machines/graphics.machine.js';
+import {
+  selectFitAwaitingBounds,
+  selectPresentedGeometryKey,
+  selectRestedPoseRevision,
+} from '#machines/graphics.machine.js';
 import type { graphicsMachine } from '#machines/graphics.machine.js';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
 import { resolveFramingStage } from '#graphics/three/framing-stage.js';
@@ -99,6 +103,10 @@ export function useGeometryBounds(
   const presentedRevision = useGraphicsSelector(selectPresentedRevision);
   const lastPresentedRevisionRef = useRef(presentedRevision);
 
+  // Fit view within a pose episode waits on the pose on screen, not the last rested one: it is measured once, now.
+  const isFitAwaitingBounds = useGraphicsSelector(selectFitAwaitingBounds);
+  const lastFitAwaitingBoundsRef = useRef(isFitAwaitingBounds);
+
   // Framing keeps the stage of the last measurement for Fit view, so a new fit margin is measured again.
   const fitMargin = stageOptions?.fitMargin;
   const lastFitMarginRef = useRef(fitMargin);
@@ -120,6 +128,12 @@ export function useGeometryBounds(
     if (restedPoseRevision !== undefined && restedPoseRevision !== lastPoseRevisionRef.current) {
       lastPoseRevisionRef.current = restedPoseRevision;
       boundsStableRef.current = false;
+    }
+    if (isFitAwaitingBounds !== lastFitAwaitingBoundsRef.current) {
+      lastFitAwaitingBoundsRef.current = isFitAwaitingBounds;
+      if (isFitAwaitingBounds) {
+        boundsStableRef.current = false;
+      }
     }
     if (fitMargin !== lastFitMarginRef.current) {
       lastFitMarginRef.current = fitMargin;
@@ -212,6 +226,7 @@ export function useGeometryBounds(
     get,
     graphicsActor,
     innerRef,
+    isFitAwaitingBounds,
     outerRef,
     renderFrame,
     restedPoseRevision,
@@ -222,7 +237,7 @@ export function useGeometryBounds(
   // framed, before the frame that first shows them. The canvas draws on demand, so each one asks for that frame.
   useLayoutEffect(() => {
     invalidate();
-  }, [fitMargin, geometryKey, invalidate, presentedRevision, restedPoseRevision]);
+  }, [fitMargin, geometryKey, invalidate, isFitAwaitingBounds, presentedRevision, restedPoseRevision]);
   useFrame(measureBounds);
 
   return { geometryRadius, geometryCenter, geometryBounds };

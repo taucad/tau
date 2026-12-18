@@ -468,6 +468,11 @@ export interface GraphicsContext {
   /** The pose revision that last rested (held for `poseQuiet` with nothing driving it): the ground shadow and bounds follow it. */
   restedPoseRevision: number;
   /**
+   * Fit view arrived while a pose episode was open, so the last bounds are a pose already left: the bounds host
+   * measures the pose on screen, and Fit view frames that measurement.
+   */
+  isFitAwaitingBounds: boolean;
+  /**
    * The view's camera. Its pose and render frame outlive every canvas and provider mount; its clip policy is held by
    * the canvas that draws the grid, and cleared when that canvas stops.
    */
@@ -1805,6 +1810,7 @@ const graphicsMachineDefinition = setup({
       fieldClockRef: spawn(actors.fieldClock, { id: 'field-clock' }),
       poseRevision: 0,
       restedPoseRevision: 0,
+      isFitAwaitingBounds: false,
       cameraRef,
       framingRef: spawn(actors.framing, {
         id: 'framing',
@@ -1960,12 +1966,17 @@ const graphicsMachineDefinition = setup({
 
         // Camera events
         fitView: ({ context }, enq) => {
-          // Fit view zooms and recentres the camera on the latest measurement; it never turns it (framing).
-          enq.sendTo(context.framingRef, { type: 'fitRequested' });
           if (context.svgView) {
             enq.sendTo(context.svgView.ref, { type: 'fit' });
           }
           enq.emit({ type: 'viewFitRequested' });
+          // Bounds follow the rested pose, so within a pose episode the latest measurement is a pose already left:
+          // Fit view asks for the pose on screen and frames it when it is measured.
+          if (context.poseRevision !== context.restedPoseRevision) {
+            return { context: { isFitAwaitingBounds: true } };
+          }
+          // Fit view zooms and recentres the camera on the latest measurement; it never turns it (framing).
+          enq.sendTo(context.framingRef, { type: 'fitRequested' });
           return {};
         },
         navigateCamera: ({ context, event }, enq) => {
@@ -1993,6 +2004,9 @@ const graphicsMachineDefinition = setup({
             });
           }
           enq.sendTo(context.framingRef, event);
+          if (context.isFitAwaitingBounds) {
+            enq.sendTo(context.framingRef, { type: 'fitRequested' });
+          }
           // The measured sphere is the scene's, for the section defaults and the observers of its radius.
           const center = boundsCenter(event.bounds);
           const sphereChanged =
@@ -2003,6 +2017,7 @@ const graphicsMachineDefinition = setup({
             enq.emit({ type: 'geometryRadiusCalculated', radius: event.radius });
           }
           const patch: GraphicsPatch = {
+            ...(context.isFitAwaitingBounds ? { isFitAwaitingBounds: false } : {}),
             ...(anchored ? {} : { renderFrameKey: event.key }),
             ...(sphereChanged ? { geometryRadius: event.radius, geometryCenter: center } : {}),
           };
@@ -3436,3 +3451,14 @@ export const selectRestedPoseRevision = ({
   context,
 }: Readonly<{ context: Pick<GraphicsContext, 'poseRevision' | 'restedPoseRevision'> }>): number | undefined =>
   context.poseRevision === context.restedPoseRevision ? context.restedPoseRevision : undefined;
+
+/**
+ * Whether Fit view waits on bounds of the pose on screen, because it arrived while a pose episode was open.
+ *
+ * @param snapshot - The graphics snapshot.
+ * @returns Whether the bounds host should measure the current pose now.
+ * @public
+ */
+export const selectFitAwaitingBounds = ({
+  context,
+}: Readonly<{ context: Pick<GraphicsContext, 'isFitAwaitingBounds'> }>): boolean => context.isFitAwaitingBounds;

@@ -35,6 +35,11 @@ export const initReplicad = async (): Promise<void> => {
   replicad.setOC(wrapOcForExceptions(raw));
   scalarRuntimeKernelModules.add('replicad');
   (globalThis as Record<string, unknown>)[libraryGlobal] = replicad;
+  // The kernel's default font, so text models build as they do in the kernel.
+  if (Object.is(replicad.getFont('default'), undefined)) {
+    const font = readFileSync(fileURLToPath(new URL('../fonts/Geist-Regular.ttf', import.meta.url)));
+    await replicad.loadFont(font.buffer.slice(font.byteOffset, font.byteOffset + font.byteLength), 'default');
+  }
 };
 
 class MemoryFileSystem implements VmFileSystem {
@@ -79,6 +84,9 @@ export const createProjectVm = async (
   const names = Object.keys(replicad).filter((name) => identifier.test(name) && name !== 'default');
   vm.registerModule('replicad', {
     version: '0.0.0-test',
+    // As the kernel registers it: a script global for remote modules that expect `replicad`.
+    globalName: 'replicad',
+    registryExpression: `globalThis.${libraryGlobal}`,
     code: [`const m = globalThis.${libraryGlobal};`, ...names.map((name) => `export const ${name} = m.${name};`)].join(
       '\n',
     ),

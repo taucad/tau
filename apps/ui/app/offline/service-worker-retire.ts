@@ -10,11 +10,12 @@
  * browser or the CDN: `netlify.toml`, `server.ts`) and installs it. It skips waiting ({@link activateRetirement} runs
  * on `install`), so the browser activates it as soon as the worker it replaces has no event in flight, without waiting
  * for that worker's pages to close; a project page's requests and the copies they start keep one in flight, so there
- * it activates once they end, with the page open or at its unload (Chrome, `service-worker-deploy.test.ts`). On `activate` it ({@link retireServiceWorker}) takes control of every open
- * page, so none is left on the worker it replaces, deletes every cache and the expiration database the web app's worker
- * owns, and unregisters. It has no `fetch` handler, so from the moment it activates every request reaches the network:
- * at the latest the second page load after the deploy is the live deploy's with no worker at all. One deploy of a
- * build without the switch restores the web app's worker.
+ * it activates once they end, with the page open or at its unload (Chrome, `service-worker-deploy.test.ts`). On
+ * `activate` it ({@link retireServiceWorker}) takes control of every open page, so none is left on the worker it
+ * replaces, deletes every cache and the expiration database the web app's worker owns, and unregisters. It has no
+ * `fetch` handler, so from the moment it activates every request reaches the network: at the latest the second page
+ * load after the deploy is the live deploy's with no worker at all. One deploy of a build without the switch restores
+ * the web app's worker.
  */
 import { isWorkerCache } from '#offline/pwa-caches.js';
 

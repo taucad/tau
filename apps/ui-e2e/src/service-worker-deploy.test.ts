@@ -8,9 +8,10 @@
  * - The kill switch (`TAU_SERVICE_WORKER_KILL_SWITCH=true`, `apps/ui/build-environment.ts`): one deploy whose
  *   `/service-worker.js` is the retiring worker, built here by the build's own `buildServiceWorker`, retires an
  *   installed worker. The first open after the deploy is the last one the old worker answers and fetches the retiring
- *   worker, which activates once the old worker is idle (here, once that open's requests and their copies end, with the
- *   page still open); from the next page load the browser holds no worker cache and no registration, and documents are the network's, cross-origin isolated. The
- *   next deploy's pages here are the ordinary build's, made to register nothing as a kill switch build's do
+ *   worker, which skips waiting and so activates, with the page still open, once the old worker is idle (here the row
+ *   stops the old worker through DevTools once the retiring worker waits); from the next page load the browser holds
+ *   no worker cache and no registration, and documents are the network's, cross-origin isolated. The next deploy's
+ *   pages here are the ordinary build's, made to register nothing as a kill switch build's do
  *   (`killSwitchPageScript`, `offline-shell.test.tsx`).
  * - The retired `/usage` worker (`/offline-shell-worker.js`, scope `/`, ui@0.3.0 and earlier): every PL7 build ships
  *   the retiring worker at its URL. After one deploy of an ordinary build the registration holds the web app's worker
@@ -326,16 +327,30 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
      * The row navigates only once the registration is retired. A navigation in flight when the old worker's last event
      * ends, so that it stops and the retiring worker activates, never commits while DevTools holds the service workers
      * (Playwright attaches to each with `waitForDebuggerOnStart`), in Chromium 158 and 161 alike; without that
-     * attachment it commits (the row's flake, 2026-12-18). Each poll also asks through the DevTools protocol
-     * (`ServiceWorker.skipWaiting`), as `activateNextWorker` does: Chromium before 161 stops an idle old worker at once,
-     * and a page request in that stop (the build check's `/health/build`) restarts it without its "terminate as soon as
-     * idle" mark, so with DevTools attached it never idles out; the protocol's call marks it again.
+     * attachment it commits (the row's flake, 2026-12-18). Chromium before 161 stops an idle old worker at once, and a
+     * page request in that stop (the build check's `/health/build`) restarts it without its "terminate as soon as idle"
+     * mark, so with DevTools attached it never idles out. So once the retiring worker waits, each poll stops the old
+     * worker through the DevTools protocol (`ServiceWorker.stopWorker`), as idling out would. It never sets the skip
+     * waiting flag: the open page is the old worker's, so the retiring worker activates only because it skips waiting
+     * by itself (`activateRetirement`).
      */
     const cdp = await (context ?? expect.fail('no context')).newCDPSession(page);
+    /** Every worker version's latest status and running status. */
+    const versions = new Map<string, { readonly status: string; readonly runningStatus: string }>();
+    cdp.on('ServiceWorker.workerVersionUpdated', ({ versions: updated }) => {
+      for (const version of updated) {
+        versions.set(version.versionId, { status: version.status, runningStatus: version.runningStatus });
+      }
+    });
     await cdp.send('ServiceWorker.enable');
     const retired = async (): Promise<boolean> => {
-      // Refused once the registration is gone.
-      await cdp.send('ServiceWorker.skipWaiting', { scopeURL: `${live.origin}/` }).catch(() => undefined);
+      const all = [...versions];
+      const waiting = all.some(([, version]) => version.status === 'installed');
+      const active = all.find(([, version]) => version.status === 'activated' && version.runningStatus !== 'stopped');
+      if (waiting && active !== undefined) {
+        // Refused once the version is gone.
+        await cdp.send('ServiceWorker.stopWorker', { versionId: active[0] }).catch(() => undefined);
+      }
       const state = await readWorkerState(page);
       return state?.registered === false && state.caches.length === 0;
     };

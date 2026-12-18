@@ -2,6 +2,7 @@ import { useModelAvailability } from '#hooks/use-project-availability.js';
 import { ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { recordMemoryBreadcrumb } from '#lib/memory-kill-signal.js';
 import { z } from 'zod';
+import { fileExtensions } from '@taucad/types/constants';
 import { runtimeContentSchema } from '@taucad/runtime';
 import { fileContentBytes } from '@taucad/fs-client/file-content-service';
 import { ObservationService } from '@taucad/fs-client/observation-service';
@@ -236,13 +237,14 @@ function routeSchema(capability: { schema: ExportSchema['schema']; defaults: unk
  *
  * @param client - The entry's runtime client.
  * @param activeKernelId - The kernel the entry runs on.
- * @param exports - The current evaluation's exports; an extension several of them write is listed once per export.
+ * @param exports - The current evaluation's exports, absent before an evaluation succeeds: a format none of them
+ *   writes is left out, and an extension several of them write is listed once per export.
  * @returns One entry per format, each reduced to its best route, or per export of a shared extension.
  */
 export function deriveExportFormatEntries(
   client: AppRuntimeClient,
   activeKernelId: string,
-  exports: readonly ExportOffer[] = [],
+  exports?: readonly ExportOffer[],
 ): ExportFormatEntry[] {
   return deriveAvailableFormats(client, activeKernelId, exports).flatMap((available): ExportFormatEntry[] => {
     const { format, fidelity, direct, exportId, title, options } = available;
@@ -336,15 +338,82 @@ async function downloadExports(
 // Preference persistence
 // =============================================================================
 
+/**
+ * `.tau/export/preferences.json` stays readable by a client from before export IDs, which validates `selectedFormats`,
+ * `formatContent` and `formatOptions` as catalogue extensions and rejects the whole file on any other key: those fields
+ * hold extensions only, and the choices keyed by an export ID (one of several exports of an extension, such as a
+ * board's `bom` and `pnp` CSVs) go in `selectedExports`, `exportContent` and `exportOptions`, which such a client
+ * strips. In memory both are one map keyed by {@link ExportTarget}.
+ */
 const exportPreferencesSchema = z.object({
-  // Keyed by export target: an extension, or an export ID for one of several exports of an extension.
   formatContent: z.record(z.string(), runtimeContentSchema).optional(),
   formatOptions: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
   selectedFormats: z.array(z.string()).optional(),
+  exportContent: z.record(z.string(), runtimeContentSchema).optional(),
+  exportOptions: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
+  selectedExports: z.array(z.string()).optional(),
   shouldDownload: z.boolean().optional(),
   shouldSaveToProject: z.boolean().optional(),
   zipMultiple: z.boolean().optional(),
 });
+
+type StoredExportPreferences = z.output<typeof exportPreferencesSchema>;
+
+const isCatalogTarget = (target: ExportTarget): boolean => fileExtensions.some((format) => format === target);
+
+/** A target-keyed record split into its catalogue-extension keys and its export-ID keys. */
+const splitByTarget = <Value,>(
+  record: Readonly<Partial<Record<ExportTarget, Value>>>,
+): readonly [formats: Record<string, Value>, exports: Record<string, Value>] => {
+  const formats: Record<string, Value> = {};
+  const exports: Record<string, Value> = {};
+  for (const [target, value] of Object.entries(record)) {
+    if (value !== undefined) {
+      (isCatalogTarget(target) ? formats : exports)[target] = value;
+    }
+  }
+  return [formats, exports];
+};
+
+/**
+ * The preferences as the file stores them: extensions in the fields an older client reads, export IDs beside them.
+ *
+ * @param preferences - The pane's preferences.
+ * @returns The stored record.
+ */
+export const storedExportPreferences = (preferences: ExportPreferences): StoredExportPreferences => {
+  const { formatContent, formatOptions, selectedFormats, ...flags } = preferences;
+  const [extensionContent, exportContent] = splitByTarget(formatContent);
+  const [extensionOptions, exportOptions] = splitByTarget(formatOptions);
+  const selectedExports = selectedFormats.filter((target) => !isCatalogTarget(target));
+  return {
+    ...flags,
+    formatContent: extensionContent,
+    formatOptions: extensionOptions,
+    selectedFormats: selectedFormats.filter((target) => isCatalogTarget(target)),
+    ...(Object.keys(exportContent).length === 0 ? {} : { exportContent }),
+    ...(Object.keys(exportOptions).length === 0 ? {} : { exportOptions }),
+    ...(selectedExports.length === 0 ? {} : { selectedExports }),
+  };
+};
+
+/**
+ * The pane's preferences from the stored record, written by this client or an older one.
+ *
+ * @param stored - The file's JSON.
+ * @returns The preferences, with defaults for what the file does not hold.
+ */
+export const readStoredExportPreferences = (stored: unknown): ExportPreferences => {
+  const { formatContent, formatOptions, selectedFormats, exportContent, exportOptions, selectedExports, ...flags } =
+    exportPreferencesSchema.parse(stored);
+  return {
+    ...defaultPreferences,
+    ...flags,
+    formatContent: { ...formatContent, ...exportContent },
+    formatOptions: { ...formatOptions, ...exportOptions },
+    selectedFormats: [...(selectedFormats ?? []), ...(selectedExports ?? [])],
+  };
+};
 
 export function useExportPreferences(
   fileManager: ReturnType<typeof useFileManager>,
@@ -359,12 +428,9 @@ export function useExportPreferences(
               const result = await read.observe(contentService.observeContent(preferencesPath));
               return result.kind === 'orphaned'
                 ? defaultPreferences
-                : {
-                    ...defaultPreferences,
-                    ...exportPreferencesSchema.parse(
-                      JSON.parse(new TextDecoder().decode(fileContentBytes({ path: preferencesPath, result }))),
-                    ),
-                  };
+                : readStoredExportPreferences(
+                    JSON.parse(new TextDecoder().decode(fileContentBytes({ path: preferencesPath, result }))),
+                  );
             },
             equal: (previous, next) => JSON.stringify(previous) === JSON.stringify(next),
           })
@@ -431,7 +497,7 @@ export function useExportPreferences(
         try {
           await writeFiles({
             [preferencesPath]: {
-              content: new TextEncoder().encode(JSON.stringify(preferences, null, 2)),
+              content: new TextEncoder().encode(JSON.stringify(storedExportPreferences(preferences), null, 2)),
             },
           });
           if (activeSource.current !== service) {

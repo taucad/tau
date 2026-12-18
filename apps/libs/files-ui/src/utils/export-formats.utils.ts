@@ -99,6 +99,22 @@ export async function exportDocumentByIdWithValidatedInput(
 const isCatalogFormat = (value: string): value is FileExtension => fileExtensions.some((format) => format === value);
 
 /**
+ * One entry per export that writes `format`, each carrying its export ID and title, so it is exported by ID.
+ *
+ * @param base - The format and its best route's fidelity.
+ * @param offers - The exports that write the format.
+ * @returns The entries.
+ */
+const entriesById = (base: Pick<FormatEntry, 'format' | 'fidelity'>, offers: readonly ExportOffer[]): FormatEntry[] =>
+  offers.map((offer) => ({
+    ...base,
+    direct: true,
+    exportId: offer.id,
+    title: offer.title,
+    ...(offer.options === undefined ? {} : { options: offer.options }),
+  }));
+
+/**
  * Derive the list of available export formats for a given kernel from the
  * runtime client's capabilities manifest.
  *
@@ -106,14 +122,19 @@ const isCatalogFormat = (value: string): value is FileExtension => fileExtension
  * via `bestRouteFor`. Formats whose best route is on a different kernel are
  * excluded so the list reflects only routes the active kernel can serve.
  *
- * An extension that several of the evaluation's `exports` write (a board's bill of materials and its pick-and-place
- * file are both CSV) becomes one entry per export, each carrying its export ID and title, because exporting the bare
- * extension is ambiguous.
+ * `exports` is the current evaluation's export list. When it is given, a format no offered export writes, directly or
+ * as its best route's transcoder source, is left out (a circuit without a board offers no Gerber zip). An extension
+ * that several exports write (a board's bill of materials and its pick-and-place file are both CSV) becomes one entry
+ * per export, each carrying its export ID and title, because exporting the bare extension is ambiguous. An extension
+ * that is also another export's ID is listed by its export's own ID, since the runtime resolves a target as an export
+ * ID before an extension: every entry's {@link exportTargetOf} is then distinct, and a transcoded extension that an
+ * export ID shadows is left out, as the runtime could not reach it. When `exports` is `undefined`, every route is
+ * listed by extension.
  */
 export function deriveAvailableFormats(
   client: RuntimeClient | undefined,
   activeKernelId: string | undefined,
-  exports: readonly ExportOffer[] = [],
+  exports?: readonly ExportOffer[],
 ): FormatEntry[] {
   const manifest = client?.capabilities;
   if (!client || !manifest || !activeKernelId) {
@@ -126,6 +147,7 @@ export function deriveAvailableFormats(
       targetFormats.add(route.targetFormat);
     }
   }
+  const exportIds = new Set(exports?.map((offer) => offer.id));
 
   const formats: FormatEntry[] = [];
   for (const format of targetFormats) {
@@ -133,25 +155,22 @@ export function deriveAvailableFormats(
     if (!route || route.kernelId !== activeKernelId) {
       continue;
     }
-    const offers = exports.filter((offer) => offer.extension === format);
-    if (offers.length > 1) {
-      for (const offer of offers) {
-        formats.push({
-          format,
-          fidelity: route.fidelity,
-          direct: true,
-          exportId: offer.id,
-          title: offer.title,
-          ...(offer.options === undefined ? {} : { options: offer.options }),
-        });
-      }
+    const offers = exports?.filter((offer) => offer.extension === format) ?? [];
+    const base = { format, fidelity: route.fidelity };
+    if (offers.length > 1 || (offers.length === 1 && exportIds.has(format) && offers[0]?.id !== format)) {
+      formats.push(...entriesById(base, offers));
       continue;
     }
-    formats.push({
-      format,
-      fidelity: route.fidelity,
-      direct: route.transcoderId === undefined,
-    });
+    if (exports !== undefined) {
+      const offered =
+        offers.length > 0 ||
+        (route.transcoderId !== undefined && exports.some((offer) => offer.extension === route.sourceFormat));
+      // A transcoded extension that is also an export's ID names that export at the runtime.
+      if (!offered || (offers.length === 0 && exportIds.has(format))) {
+        continue;
+      }
+    }
+    formats.push({ ...base, direct: route.transcoderId === undefined });
   }
 
   return formats.sort((a, b) => a.format.localeCompare(b.format) || exportTargetOf(a).localeCompare(exportTargetOf(b)));

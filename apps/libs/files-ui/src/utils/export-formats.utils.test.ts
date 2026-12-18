@@ -101,6 +101,92 @@ describe('deriveAvailableFormats', () => {
       { format: 'zip', fidelity: 'mesh', direct: true },
     ]);
   });
+
+  it('should leave out a format no offered export writes, directly or as its transcoder source', () => {
+    const client = createClient([
+      createRoute('csv'),
+      createRoute('zip'),
+      createRoute('glb'),
+      createRoute('stl', {
+        sourceFormat: 'glb',
+        transcoderId: 'stl-transcoder',
+      }),
+      createRoute('3mf', {
+        sourceFormat: 'step',
+        transcoderId: '3mf-transcoder',
+      }),
+    ]);
+    const offers = [
+      {
+        id: 'bom',
+        title: 'Bill of materials',
+        extension: 'csv',
+        mimeType: 'text/csv',
+      },
+      {
+        id: 'board',
+        title: '3D board',
+        extension: 'glb',
+        mimeType: 'model/gltf-binary',
+      },
+    ];
+
+    expect(deriveAvailableFormats(client, 'replicad', offers)).toEqual([
+      { format: 'csv', fidelity: 'mesh', direct: true },
+      { format: 'glb', fidelity: 'mesh', direct: true },
+      { format: 'stl', fidelity: 'mesh', direct: false },
+    ]);
+    // Before an evaluation offers its exports, every route is listed.
+    expect(deriveAvailableFormats(client, 'replicad').map((entry) => entry.format)).toEqual([
+      '3mf',
+      'csv',
+      'glb',
+      'stl',
+      'zip',
+    ]);
+  });
+
+  it('should give every entry a distinct target when an export ID is another export’s extension or a transcoded one', () => {
+    const client = createClient([
+      createRoute('csv'),
+      createRoute('json'),
+      createRoute('glb'),
+      createRoute('stl', {
+        sourceFormat: 'glb',
+        transcoderId: 'stl-transcoder',
+      }),
+    ]);
+    const offers = [
+      { id: 'json', title: 'Table', extension: 'csv', mimeType: 'text/csv' },
+      {
+        id: 'circuit',
+        title: 'Circuit JSON',
+        extension: 'json',
+        mimeType: 'application/json',
+      },
+      {
+        id: 'stl',
+        title: 'Board',
+        extension: 'glb',
+        mimeType: 'model/gltf-binary',
+      },
+    ];
+
+    const formats = deriveAvailableFormats(client, 'replicad', offers);
+
+    expect(formats).toEqual([
+      { format: 'csv', fidelity: 'mesh', direct: true },
+      { format: 'glb', fidelity: 'mesh', direct: true },
+      {
+        format: 'json',
+        fidelity: 'mesh',
+        direct: true,
+        exportId: 'circuit',
+        title: 'Circuit JSON',
+      },
+    ]);
+    expect(new Set(formats.map((entry) => exportTargetOf(entry))).size).toBe(formats.length);
+  });
 });
 
 describe('exportTargetLabel', () => {

@@ -5,13 +5,16 @@ import { effectiveGuardMargin, passesScalarGuard } from '#guard.js';
 
 /**
  * Why a preview step needs the kernel.
- * - `structural`: the pointer has no live slot; `reason` says why.
+ * - `no-slot`: the pointer has no slot and is not listed in `structural`: a parameter outside the artifact's manifest
+ *   or a producer defect, never a level the kernel reported.
+ * - `structural`: the pointer's slot is `structural`, or the pointer is listed in `structural`; `reason` says why.
  * - `value`: the value cannot be written to the slot (unit-bearing text, a non-finite number, anything but a number).
  * - `guard`: guard `guard` failed after evaluation; `name` is the guard's when it has one.
  * - `non-finite`: output `output` evaluated to `NaN` or an infinity.
  * @public
  */
 export type ScalarKernelCause =
+  | Readonly<{ cause: 'no-slot'; pointer: string }>
   | Readonly<{ cause: 'structural'; pointer: string; reason: ScalarReason }>
   | Readonly<{ cause: 'value'; pointer: string }>
   | Readonly<{
@@ -99,11 +102,7 @@ export function planPreview(
     const bound = subject.slots.flatMap((slot, index) => (slot.pointer === pointer ? [{ slot, index }] : []));
     if (bound.length === 0) {
       const known = subject.structural?.find((entry) => entry.pointer === pointer);
-      causes.push({
-        cause: 'structural',
-        pointer,
-        reason: known?.reason ?? 'no-trace',
-      });
+      causes.push(known ? { cause: 'structural', pointer, reason: known.reason } : { cause: 'no-slot', pointer });
       continue;
     }
     const structural = bound.find(({ slot }) => slot.level === 'structural');

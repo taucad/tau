@@ -12,7 +12,8 @@ in 64-bit floats at every step of a drag, behind guards, without running the ker
 
 - **Exact arithmetic, checked every step.** The evaluator computes every instruction exactly as the JavaScript
   operator or `Math` function it names, in 64-bit floats. Guards are tested at every step with the margins of their
-  source; a failed guard, a non-finite value or a structural parameter sends the step to the kernel.
+  source; a failed guard, a non-finite value, a structural parameter or a parameter with no slot sends the step to
+  the kernel.
 - **Only what moved.** `createScalarEvaluator` runs only the instructions that depend on a slot that changed, and
   the program builder shares identical instructions and folds constants, so large programs stay cheap.
 - **One planner for every preview.** `planPreview` answers program, anchors or kernel lane for a parametric

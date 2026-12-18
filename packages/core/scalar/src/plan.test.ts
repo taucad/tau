@@ -257,7 +257,11 @@ describe('planPreview', () => {
       { '/label': 'A' },
       [{ cause: 'structural', pointer: '/label', reason: 'text' }],
     ],
-    ['an unknown pointer', { '/holes': 3 }, [{ cause: 'structural', pointer: '/holes', reason: 'no-trace' }]],
+    [
+      'a pointer with no slot that is not listed as structural',
+      { '/holes': 3 },
+      [{ cause: 'no-slot', pointer: '/holes' }],
+    ],
     ['unit-bearing text', { '/width': '20 in' }, [{ cause: 'value', pointer: '/width' }]],
     ['a non-finite number', { '/width': Number.NaN }, [{ cause: 'value', pointer: '/width' }]],
   ])('should take the kernel lane for %s', (_name, changed, causes) => {
@@ -313,7 +317,7 @@ describe('scalarSlotValue', () => {
     });
     expect(planPreview(subject, { '/size/0': 5 })).toEqual({
       lane: 'kernel',
-      causes: [{ cause: 'structural', pointer: '/size/0', reason: 'no-trace' }],
+      causes: [{ cause: 'no-slot', pointer: '/size/0' }],
     });
   });
 });

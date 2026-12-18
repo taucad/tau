@@ -37,7 +37,7 @@ ${brepTableSurfaceEntry}
   return vec4f(tau_brep_corner_entry(draw, vec3f(0.5)), 1.0);
 }
 @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
-  let hit = tau_brep_hit_entry(0u, p.xyz, vec3f(0.0, 0.0, 1.0));
+  let hit = tau_brep_hit_entry(0u, p.xyz, vec3f(0.0, 0.0, 1.0), 0.1);
   return hit + tau_brep_color_entry(0u) + vec4f(tau_brep_surface_entry(0u), tau_brep_face_entry(0u), 0.0);
 }
 `;

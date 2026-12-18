@@ -31,7 +31,11 @@ export const brepHostTransformWords = 24;
  */
 export const brepTrimBezierSegments = 32;
 
-/** Sphere-tracing steps of a torus face. A ray that runs out of steps misses that face. */
+/**
+ * Sphere-tracing steps of a torus face. A ray that runs out of steps misses that face. Only a ray grazing the tube runs
+ * out (by estimate within about 0.01 mm of a 51 mm torus's silhouette), so a miss is a boundary pixel; A1 is measured
+ * on interior pixels and found 0 mismatches on every torus fixture (drinking-glass, bottle).
+ */
 export const brepTorusSteps = 160;
 
 /**
@@ -144,8 +148,9 @@ fn tb_cross_segment(a: vec2f, b: vec2f, uv: vec2f) -> u32 {
 }
 
 // An arc split at its extremes in v into pieces monotone in v; each piece counts by the segment rule on its two ends
-// (half-open in v), so the ends an arc shares with its neighbours count once, as the CPU reference's polylines do.
-fn tb_cross_arc(at: u32, uv: vec2f) -> u32 {
+// (half-open in v), so the ends an arc shares with its neighbours count once, as the CPU reference's polylines do. The
+// arc's two ends are the loop's canonical joints (tb_inside_loops), not its own evaluation.
+fn tb_cross_arc(at: u32, uv: vec2f, start: vec2f, end: vec2f) -> u32 {
   let c = vec2f(tb_f(at + 1u), tb_f(at + 2u));
   let r = tb_f(at + 3u);
   let a0 = tb_f(at + 4u);
@@ -160,12 +165,12 @@ fn tb_cross_arc(at: u32, uv: vec2f) -> u32 {
   var next = phase - TB_PI * floor(phase / TB_PI);
   if (next < 1e-5) { next += TB_PI; }
   var s0 = 0.0;
-  var ps = c + r * vec2f(cos(a0), sin(a0));
+  var ps = start;
   var n = 0u;
   for (var piece = 0u; piece < 4u; piece++) {
     let isLast = next >= span - 1e-5;
     let s1 = select(next, span, isLast);
-    let pe = c + r * vec2f(cos(a0 + d * s1), sin(a0 + d * s1));
+    let pe = select(c + r * vec2f(cos(a0 + d * s1), sin(a0 + d * s1)), end, isLast);
     if ((ps.y > uv.y) != (pe.y > uv.y)) {
       // A piece keeps one side of the centre: the crossing is there.
       let x = c.x + select(-dx, dx, cos(a0 + d * 0.5 * (s0 + s1)) >= 0.0);
@@ -195,7 +200,7 @@ fn tb_trim_point(pole: u32, degree: u32, t: f32) -> vec2f {
   return h.xy / h.z;
 }
 
-fn tb_cross_bezier(at: u32, header: u32, poles: u32, uv: vec2f) -> u32 {
+fn tb_cross_bezier(at: u32, header: u32, poles: u32, uv: vec2f, start: vec2f, end: vec2f) -> u32 {
   let degree = clamp((header >> 8u) & 15u, 1u, 3u);
   let first = poles + tb_w(at + 1u) * 3u;
   // The convex hull of the poles (weights are positive): a curve wholly above, below or left of the point adds nothing.
@@ -209,16 +214,33 @@ fn tb_cross_bezier(at: u32, header: u32, poles: u32, uv: vec2f) -> u32 {
   }
   if (uv.y < lo.y || uv.y > hi.y || uv.x > hi.x) { return 0u; }
   var n = 0u;
-  var a = tb_trim_point(first, degree, 0.0);
+  var a = start;
   for (var k = 1u; k <= TB_BEZIER_SEGMENTS; k++) {
-    let b = tb_trim_point(first, degree, f32(k) / f32(TB_BEZIER_SEGMENTS));
+    let b = select(tb_trim_point(first, degree, f32(k) / f32(TB_BEZIER_SEGMENTS)), end, k == TB_BEZIER_SEGMENTS);
     n += tb_cross_segment(a, b, uv);
     a = b;
   }
   return n;
 }
 
+// A curve's end point in the face's parameters (its start for the next curve: the loop's canonical joint).
+fn tb_curve_end(at: u32, poles: u32) -> vec2f {
+  let header = tb_w(at);
+  let kind = header & 255u;
+  if (kind == 0u) { return vec2f(tb_f(at + 3u), tb_f(at + 4u)); }
+  if (kind == 1u) {
+    let angle = tb_f(at + 4u) + tb_f(at + 5u);
+    return vec2f(tb_f(at + 1u), tb_f(at + 2u)) + tb_f(at + 3u) * vec2f(cos(angle), sin(angle));
+  }
+  let degree = clamp((header >> 8u) & 15u, 1u, 3u);
+  let q = tb_v3(poles + (tb_w(at + 1u) + degree) * 3u);
+  return q.xy / q.z;
+}
+
 // Even-odd over the face's loops. A loop whose parameter box does not hold the point adds an even count: skipped.
+// Each joint is counted from one value, the previous curve's end (the last curve's for the first): two curves' own f32
+// ends can miss each other by a few steps (an arc's evaluated end against a line's stored end), and a ray whose v falls
+// between them would otherwise cross both or neither (PA-2, question 7).
 fn tb_inside_loops(f: TbFace, uv: vec2f) -> bool {
   var crossings = 0u;
   for (var l = 0u; l < f.loopCount; l++) {
@@ -228,17 +250,21 @@ fn tb_inside_loops(f: TbFace, uv: vec2f) -> bool {
     let lr = f.loops + li * 4u;
     let first = tb_w(lr);
     let count = min(tb_w(lr + 1u), TB_MAX_CURVES);
+    if (count == 0u) { continue; }
+    var start = tb_curve_end(f.curves + (first + count - 1u) * 8u, f.poles);
     for (var c = 0u; c < count; c++) {
       let at = f.curves + (first + c) * 8u;
       let header = tb_w(at);
       let kind = header & 255u;
+      let end = tb_curve_end(at, f.poles);
       if (kind == 0u) {
-        crossings += tb_cross_segment(vec2f(tb_f(at + 1u), tb_f(at + 2u)), vec2f(tb_f(at + 3u), tb_f(at + 4u)), uv);
+        crossings += tb_cross_segment(start, end, uv);
       } else if (kind == 1u) {
-        crossings += tb_cross_arc(at, uv);
+        crossings += tb_cross_arc(at, uv, start, end);
       } else if (kind == 2u) {
-        crossings += tb_cross_bezier(at, header, f.poles, uv);
+        crossings += tb_cross_bezier(at, header, f.poles, uv, start, end);
       }
+      start = end;
     }
   }
   return (crossings & 1u) == 1u;
@@ -372,9 +398,9 @@ fn tau_brep_corner(draw: u32, fraction: vec3f) -> vec3f {
   return tb_xf_point(tb_transform(f.instance), p);
 }
 
-// The nearest trimmed hit of a draw's face for a table-space ray o + t·d (any length): (t, normal in table space,
-// oriented toward the eye). t is -1 for a miss.
-fn tau_brep_hit(draw: u32, ro: vec3f, rd: vec3f) -> vec4f {
+// The nearest trimmed hit of a draw's face for a table-space ray o + t·d (any length) with t beyond 'near' (the near
+// plane, so nothing in front of it is drawn): (t, normal in table space, oriented toward the eye). t is -1 for a miss.
+fn tau_brep_hit(draw: u32, ro: vec3f, rd: vec3f, near: f32) -> vec4f {
   let f = tb_face(draw);
   let xf = tb_transform(f.instance);
   // Table space to part space through the inverse transform (words 12 to 23 of the instance).
@@ -386,7 +412,7 @@ fn tau_brep_hit(draw: u32, ro: vec3f, rd: vec3f) -> vec4f {
   let scale = length(dl);
   if (scale == 0.0) { return vec4f(-1.0, 0.0, 0.0, 0.0); }
   let d = dl / scale;
-  let t = tb_hit_local(f, o, d, 0.0);
+  let t = tb_hit_local(f, o, d, near * scale);
   if (t >= TB_INF) { return vec4f(-1.0, 0.0, 0.0, 0.0); }
   let nl = tb_normal(f, o + d * t);
   var n = normalize(tb_xf_vector(xf, fr.x * nl.x + fr.y * nl.y + fr.z * nl.z));
@@ -428,9 +454,9 @@ fn tau_brep_surface(draw: u32) -> vec2f {
 export const brepTableCornerEntry =
   'fn tau_brep_corner_entry(draw: u32, fraction: vec3f) -> vec3f { return tau_brep_corner(draw, fraction); }';
 
-/** The fragment entry: `tau_brep_hit(draw, ro, rd)`. */
+/** The fragment entry: `tau_brep_hit(draw, ro, rd, near)`. */
 export const brepTableHitEntry =
-  'fn tau_brep_hit_entry(draw: u32, ro: vec3f, rd: vec3f) -> vec4f { return tau_brep_hit(draw, ro, rd); }';
+  'fn tau_brep_hit_entry(draw: u32, ro: vec3f, rd: vec3f, near: f32) -> vec4f { return tau_brep_hit(draw, ro, rd, near); }';
 
 /** The face entry: the global face index of a draw, as a float the id targets hold exactly below 2²⁴. */
 export const brepTableFaceEntry = 'fn tau_brep_face_entry(draw: u32) -> f32 { return f32(tau_brep_face(draw)); }';

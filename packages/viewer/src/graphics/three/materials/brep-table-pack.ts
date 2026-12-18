@@ -7,11 +7,15 @@
  * - the table's `surface` block, copied unchanged into a word array with room to grow;
  * - the host block: a header, one draw for each face a program draws, and each instance's transform and inverse.
  *
- * A refusal names `BREP_TABLE_INVALID` and the first issue's code; the mesh view stays (PA-1 § 6).
+ * A table that fails validation is refused with `BREP_TABLE_INVALID` and the first issue's code (PA-1 § 6). A valid
+ * table the host cannot present whole is refused with a host code, reported as itself (PA-2, question 4): a drawn face
+ * of a kind no program here draws (`TABLE_FACE_KIND_UNSUPPORTED`, invariant I7), a type 3 curve
+ * (`TABLE_CURVE_TYPE_UNSUPPORTED`), or a table or device over budget (`TABLE_OVER_BUDGET`). Either way the mesh view
+ * stays.
  */
 
-import { curveType, faceKind, faceTableMagic, readFaceTable } from '@taucad/brep-table-core';
-import type { ContractIssue, FaceTable, TableIssueCode, hostTableIssueCodes } from '@taucad/brep-table-core';
+import { curveType, faceKind, faceTableMagic, hostTableIssueCodes, readFaceTable } from '@taucad/brep-table-core';
+import type { ContractIssue, FaceTable, TableIssueCode } from '@taucad/brep-table-core';
 
 import {
   brepHostDrawWords,
@@ -24,7 +28,14 @@ import {
  *
  * @public
  */
-export type BrepTableIssue = ContractIssue<TableIssueCode | (typeof hostTableIssueCodes)[number]>;
+export type BrepTableIssue = ContractIssue<TableIssueCode | BrepTableHostCode>;
+
+/**
+ * A host-level code of `hostTableIssueCodes`: a valid table this host does not present.
+ *
+ * @public
+ */
+export type BrepTableHostCode = (typeof hostTableIssueCodes)[number];
 
 /** Face kinds the analytic proxy program draws: plane, cylinder, cone, sphere, torus. */
 const analyticKinds: ReadonlySet<number> = new Set([
@@ -35,6 +46,21 @@ const analyticKinds: ReadonlySet<number> = new Set([
   faceKind.torus,
 ]);
 
+/** Names of the face kinds this program set does not draw, and the work package whose program will. */
+const deferredKindNames: ReadonlyMap<number, string> = new Map([
+  [faceKind.bezierSet, 'kind 7 (Bézier set, W41)'],
+  [faceKind.revgen, 'kind 8 (revgen, W41)'],
+  [faceKind.offsetOf, 'kind 9 (offsetOf, W37)'],
+]);
+
+/** Storage blocks the programs bind in each of the vertex and fragment stages: the word block and the host block. */
+export const brepTableStorageBlocks = 2;
+
+/**
+ * Largest global face index plus one the programs report exactly: `BrepTableHit.face` travels as an `f32`.
+ */
+export const brepTableMaxFaces = 2 ** 24;
+
 /** Record sizes in words (face-table-v1.md §§ 5.1, 5.5, 7.1). */
 const recordWords = { face: 16, curve: 8, instance: 16 } as const;
 
@@ -43,13 +69,13 @@ const hiddenInstance = 1;
 const operandInstance = 2;
 
 /**
- * Why a table is not presented. `detail` is the first issue's code (a `TABLE_` code, or a host code of
- * `hostTableIssueCodes`), as PA-1 § 6 rules.
+ * Why a table is not presented. `code` is `BREP_TABLE_INVALID` for a table that fails validation, or the host code
+ * itself for a valid table the host does not present (PA-2, question 4). `detail` is the first issue's code either way.
  *
  * @public
  */
 export type BrepTableRefusal = Readonly<{
-  code: 'BREP_TABLE_INVALID';
+  code: 'BREP_TABLE_INVALID' | BrepTableHostCode;
   detail: string;
   message: string;
   issues: readonly BrepTableIssue[];
@@ -65,7 +91,10 @@ export type BrepTablePackCounts = Readonly<{
   faces: number;
   /** Draws: one for each analytic face of each drawn instance. */
   draws: number;
-  /** Faces of kinds this program set does not draw yet (7 to 9: W41, W37), on drawn instances. */
+  /**
+   * Faces of kinds this program set does not draw yet (7 to 9: W41, W37), on drawn instances. `loadBrepTable` refuses
+   * a table where this is not 0 (I7); only {@link packBrepTable}, which tests call directly, returns such a pack.
+   */
   deferredFaces: number;
   instances: number;
   /** Instances that are neither hidden nor operands. */
@@ -79,13 +108,31 @@ export type BrepTablePackCounts = Readonly<{
  */
 export type BrepTablePack = Readonly<{
   table: FaceTable;
-  /** The `surface` block's words, then zero words up to the capacity. */
+  /**
+   * The `surface` block's words, then zero words up to the capacity: a power of two, at least 1,024 words. This is the
+   * size the presenter binds; its own GPU-side copy has the same length.
+   */
   words: Uint32Array<ArrayBuffer>;
   /** Words of the `surface` block in use. */
   wordCount: number;
-  /** The host block. */
+  /** The host block (the presenter binds it padded to {@link brepHostCapacity}). */
   host: Uint32Array<ArrayBuffer>;
   counts: BrepTablePackCounts;
+}>;
+
+/**
+ * The limits of a WebGPU device the loader checks: a `GPUSupportedLimits` passes as is. A limit left out is not checked.
+ *
+ * @public
+ */
+export type BrepTableDeviceLimits = Readonly<{
+  maxStorageBufferBindingSize?: number;
+  maxBufferSize?: number;
+  maxStorageBuffersPerShaderStage?: number;
+  /** Where the device reports it, it replaces `maxStorageBuffersPerShaderStage` for the vertex stage. */
+  maxStorageBuffersInVertexStage?: number;
+  /** Where the device reports it, it replaces `maxStorageBuffersPerShaderStage` for the fragment stage. */
+  maxStorageBuffersInFragmentStage?: number;
 }>;
 
 /**
@@ -94,8 +141,10 @@ export type BrepTablePack = Readonly<{
  * @public
  */
 export type LoadBrepTableOptions = Readonly<{
-  /** Largest `surface` block in bytes the host binds (the adapter's `maxStorageBufferBindingSize`). */
+  /** The host's own budget in bytes for each bound block (word block and host block, at their bound sizes). */
   budgetBytes?: number;
+  /** The device's limits: binding and buffer sizes, and storage buffers in the vertex and fragment stages. */
+  limits?: BrepTableDeviceLimits;
 }>;
 
 /**
@@ -111,10 +160,14 @@ export type BrepTableLoad =
       loadMilliseconds: number;
     }>;
 
+const isHostCode = (code: string | undefined): code is BrepTableHostCode =>
+  (hostTableIssueCodes as readonly string[]).includes(code ?? '');
+
 const refuse = (issues: readonly BrepTableIssue[]): BrepTableRefusal => {
   const first = issues[0];
+  const firstCode = first?.code;
   return {
-    code: 'BREP_TABLE_INVALID',
+    code: isHostCode(firstCode) ? firstCode : 'BREP_TABLE_INVALID',
     detail: first?.code ?? 'TABLE_HEADER_INVALID',
     message: first?.message ?? 'the table could not be read',
     issues,
@@ -152,6 +205,80 @@ const unsupportedCurve = (table: FaceTable): BrepTableIssue | undefined => {
  * @returns The capacity in words.
  */
 const capacityFor = (words: number): number => 2 ** Math.max(10, Math.ceil(Math.log2(Math.max(1, words))));
+
+/**
+ * The words the presenter binds for a host block: a power of two, at least 64, so a table with a few more draws reuses
+ * the buffer.
+ *
+ * @param words - Words of the host block.
+ * @returns The capacity in words.
+ * @public
+ */
+export const brepHostCapacity = (words: number): number => 2 ** Math.max(6, Math.ceil(Math.log2(Math.max(1, words))));
+
+/**
+ * I7: every face of a drawn instance is drawn by a program here, or the table is refused. Hidden and operand instances
+ * draw nothing, so their parts' faces do not count.
+ *
+ * @param table - A validated table.
+ * @returns The first issue, or undefined.
+ */
+const unsupportedFace = (table: FaceTable): BrepTableIssue | undefined => {
+  const instanceWords = table.words(-1, 'instances');
+  const seen = new Set<number>();
+  for (let instance = 0; instance < table.header.instances.length; instance++) {
+    const part = instanceWords[instance * recordWords.instance]!;
+    const flags = instanceWords[instance * recordWords.instance + 1]!;
+    if ((flags & (hiddenInstance | operandInstance)) !== 0 || seen.has(part)) {
+      continue;
+    }
+    seen.add(part);
+    const faces = table.words(part, 'faces');
+    for (let face = 0; face * recordWords.face < faces.length; face++) {
+      const kind = faces[face * recordWords.face]!;
+      if (!analyticKinds.has(kind)) {
+        return {
+          code: 'TABLE_FACE_KIND_UNSUPPORTED',
+          rule: 0,
+          message: `face ${face} of part ${part} is of ${deferredKindNames.get(kind) ?? `kind ${kind}`}, which this presenter does not draw; the view is refused rather than drawn with faces missing`,
+          part,
+          face,
+        };
+      }
+    }
+  }
+  return undefined;
+};
+
+/**
+ * A refusal of a valid table the host cannot bind: too few storage buffers in a stage, a block over a size limit, or
+ * more faces than the hit's face index carries.
+ *
+ * @param message - What is over.
+ * @returns The issue.
+ */
+const overBudget = (message: string): BrepTableIssue => ({ code: 'TABLE_OVER_BUDGET', rule: 0, message });
+
+/**
+ * The storage-slot check: both blocks are bound in the vertex and the fragment stage.
+ *
+ * @param limits - The device's limits; a limit left out is not checked.
+ * @returns The first issue, or undefined.
+ */
+const unsupportedDevice = (limits: BrepTableDeviceLimits): BrepTableIssue | undefined => {
+  const perStage = limits.maxStorageBuffersPerShaderStage ?? Number.POSITIVE_INFINITY;
+  for (const [stage, slots] of [
+    ['vertex', limits.maxStorageBuffersInVertexStage ?? perStage],
+    ['fragment', limits.maxStorageBuffersInFragmentStage ?? perStage],
+  ] as const) {
+    if (slots < brepTableStorageBlocks) {
+      return overBudget(
+        `the device binds ${slots} storage buffers in the ${stage} stage; the presenter binds ${brepTableStorageBlocks}`,
+      );
+    }
+  }
+  return undefined;
+};
 
 /**
  * The inverse of the affine map `p ↦ c0·x + c1·y + c2·z + c3`, in the same 12-component order.
@@ -277,7 +404,8 @@ export function loadBrepTable(bytes: Uint8Array<ArrayBuffer>, options: LoadBrepT
         {
           code: 'TABLE_VERSION_UNSUPPORTED',
           rule: 1,
-          message: 'a parametric artifact is read by the artifact reader',
+          message:
+            'a valid tau.parametric/0 (TPA0) artifact is not presented yet: it is read by the artifact reader, which lands with W43',
         },
       ]),
     });
@@ -286,21 +414,42 @@ export function loadBrepTable(bytes: Uint8Array<ArrayBuffer>, options: LoadBrepT
   if (!read.ok) {
     return done({ refusal: refuse(read.issues) });
   }
-  const unsupported = unsupportedCurve(read.value);
+  const table = read.value;
+  const unsupported = unsupportedFace(table) ?? unsupportedCurve(table) ?? unsupportedDevice(options.limits ?? {});
   if (unsupported) {
     return done({ refusal: refuse([unsupported]) });
   }
-  const budget = options.budgetBytes ?? Number.POSITIVE_INFINITY;
-  if (read.value.surfaceBlock.byteLength > budget) {
+  const faces = table.header.parts.reduce((sum, part) => sum + part.counts.faces, 0);
+  if (faces > brepTableMaxFaces) {
     return done({
       refusal: refuse([
-        {
-          code: 'TABLE_OVER_BUDGET',
-          rule: 0,
-          message: `the surface block is ${read.value.surfaceBlock.byteLength} bytes; the host binds ${budget}`,
-        },
+        overBudget(`the table has ${faces} faces; the hit's face index is exact below ${brepTableMaxFaces}`),
       ]),
     });
   }
-  return done({ pack: packBrepTable(read.value) });
+  const { limits = {} } = options;
+  const budget = Math.min(
+    options.budgetBytes ?? Number.POSITIVE_INFINITY,
+    limits.maxStorageBufferBindingSize ?? Number.POSITIVE_INFINITY,
+    limits.maxBufferSize ?? Number.POSITIVE_INFINITY,
+  );
+  // The bound sizes, not the bytes in use: the word block binds a power of two of up to twice the block.
+  const wordsBytes = capacityFor(table.surfaceBlock.length) * 4;
+  if (wordsBytes > budget) {
+    return done({
+      refusal: refuse([
+        overBudget(
+          `the surface block of ${table.surfaceBlock.byteLength} bytes binds ${wordsBytes}; the host binds at most ${budget}`,
+        ),
+      ]),
+    });
+  }
+  const pack = packBrepTable(table);
+  const hostBytes = brepHostCapacity(pack.host.length) * 4;
+  if (hostBytes > budget) {
+    return done({
+      refusal: refuse([overBudget(`the host block binds ${hostBytes} bytes; the host binds at most ${budget}`)]),
+    });
+  }
+  return done({ pack });
 }

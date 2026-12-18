@@ -3,12 +3,17 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { readFaceTable } from '@taucad/brep-table-core';
 import { loadBrepTable, packBrepTable } from '#graphics/three/materials/brep-table-pack.js';
 import { brepHostDrawWords, brepHostTransformWords } from '#graphics/three/materials/brep-table-wgsl.js';
 
 const fixtures = fileURLToPath(new URL('../../../../../core/brep-table/src/fixtures/', import.meta.url));
 
+const bench = fileURLToPath(new URL('../../../bench/brep-gh/fixtures/', import.meta.url));
+
 const read = (path: string): Uint8Array<ArrayBuffer> => new Uint8Array(gunzipSync(readFileSync(`${fixtures}${path}`)));
+const readBench = (name: string): Uint8Array<ArrayBuffer> =>
+  new Uint8Array(gunzipSync(readFileSync(`${bench}${name}.table.bin.gz`)));
 
 const loaded = (path: string) => {
   const load = loadBrepTable(read(path));
@@ -78,8 +83,72 @@ describe('loadBrepTable', () => {
       budgetBytes: 1024,
     });
 
+    expect(load.ok ? undefined : load.refusal).toMatchObject({
+      code: 'TABLE_OVER_BUDGET',
+      detail: 'TABLE_OVER_BUDGET',
+    });
+  });
+
+  it('should budget the bound size of the word block, a power of two, not the bytes in use', () => {
+    const bytes = read('tables/hollow-box.tft1.gz');
+    const { words, table } = loaded('tables/hollow-box.tft1.gz');
+
+    expect(words.byteLength).toBeGreaterThan(table.surfaceBlock.byteLength);
+    expect(loadBrepTable(bytes, { budgetBytes: table.surfaceBlock.byteLength }).ok).toBe(false);
+    expect(loadBrepTable(bytes, { limits: { maxStorageBufferBindingSize: table.surfaceBlock.byteLength } }).ok).toBe(
+      false,
+    );
+    expect(loadBrepTable(bytes, { limits: { maxBufferSize: words.byteLength - 4 } }).ok).toBe(false);
+    expect(loadBrepTable(bytes, { budgetBytes: words.byteLength }).ok).toBe(true);
+  });
+
+  it.each([
+    [
+      'no storage buffer in the fragment stage',
+      { maxStorageBuffersPerShaderStage: 8, maxStorageBuffersInFragmentStage: 0 },
+    ],
+    ['one in the vertex stage', { maxStorageBuffersPerShaderStage: 8, maxStorageBuffersInVertexStage: 1 }],
+    ['one a stage', { maxStorageBuffersPerShaderStage: 1 }],
+  ])('should refuse a device with %s with TABLE_OVER_BUDGET, so the mesh view stays', (_, limits) => {
+    const load = loadBrepTable(read('tables/hollow-box.tft1.gz'), { limits });
+
     expect(load.ok ? undefined : load.refusal.detail).toBe('TABLE_OVER_BUDGET');
   });
+
+  it('should accept a device with two storage buffers in each stage', () => {
+    const load = loadBrepTable(read('tables/hollow-box.tft1.gz'), {
+      limits: {
+        maxStorageBuffersPerShaderStage: 8,
+        maxStorageBuffersInVertexStage: 2,
+        maxStorageBuffersInFragmentStage: 2,
+        maxStorageBufferBindingSize: 128 * 2 ** 20,
+      },
+    });
+
+    expect(load.ok).toBe(true);
+  });
+
+  it.each([
+    ['gridfinity-box', 4],
+    ['bottle', 2],
+  ])(
+    'should refuse %s, whose drawn faces include kinds no program here draws, with TABLE_FACE_KIND_UNSUPPORTED (I7)',
+    (name, deferred) => {
+      const bytes = readBench(name);
+      const load = loadBrepTable(bytes);
+      const table = readFaceTable(bytes);
+
+      expect(load.ok).toBe(false);
+      // A host-level code, reported as itself (PA-2, question 4).
+      expect(load.ok ? undefined : load.refusal).toMatchObject({
+        code: 'TABLE_FACE_KIND_UNSUPPORTED',
+        detail: 'TABLE_FACE_KIND_UNSUPPORTED',
+        issues: [{ code: 'TABLE_FACE_KIND_UNSUPPORTED', part: 0 }],
+      });
+      // The packer alone still packs the analytic faces, for the rows that judge them against the kernel mesh.
+      expect(table.ok ? packBrepTable(table.value).counts.deferredFaces : undefined).toBe(deferred);
+    },
+  );
 
   it('should refuse a parametric artifact until the artifact reader reads it', () => {
     const bytes = new Uint8Array(32);

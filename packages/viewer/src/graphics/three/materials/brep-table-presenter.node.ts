@@ -9,13 +9,21 @@
  * The word block and the host block are read-only storage buffers (the binding test, tau #3857: a sub-range write
  * uploads only the changed words). No edit creates a shader module or pipeline (invariant I2): a parameter step is a
  * sub-range write, a pose is a host-block write, and a new table rewrites or grows the buffers and the instance count.
+ *
+ * The presenter owns the arrays its buffers upload from: it copies a pack's blocks in, so a cached pack stays as it
+ * was across `replace()`. It frees the buffers it drops on a grow and on `dispose()` on every renderer that drew it.
+ *
+ * Not here yet (W42): authored opacity (`color.w`) is not applied by the scene material, and there is no section clip.
+ * Normals use the forward instance transform, which is right for the rigid and similarity transforms the contract
+ * allows (face-table-v1.md § 7.1); the validator checks only a positive determinant (V7).
  */
 import { BackSide, BoxGeometry, Color, InstancedBufferGeometry, Mesh, NoBlending } from 'three';
 import type { Material, MeshBasicMaterial } from 'three';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, StorageBufferAttribute } from 'three/webgpu';
-import type { Node } from 'three/webgpu';
+import type { Node, Renderer } from 'three/webgpu';
 import {
   Fn,
+  cameraNear,
   cameraPosition,
   cameraProjectionMatrix,
   cameraViewMatrix,
@@ -35,6 +43,7 @@ import {
   wgsl,
   wgslFn,
 } from 'three/tsl';
+import { brepHostCapacity } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
 import {
   brepTableColorEntry,
@@ -56,7 +65,11 @@ import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materi
 export type BrepTableHit = Readonly<{
   /** Whether the draw's face is hit in this fragment. */
   mask: Node<'bool'>;
-  /** The global face index of the hit (face base of the part plus the ordinal), exact below 2²⁴. */
+  /**
+   * The global face index of the hit (face base of the part plus the ordinal), exact below 2²⁴ (`loadBrepTable` refuses
+   * a larger table). It names the face, not the instance: two instances of one part report the same index, so a pick
+   * of `(instance, face)` reads the draw's instance from the host block.
+   */
   face: Node<'float'>;
   /** The draw index (instance of the proxy set). */
   draw: Node<'uint'>;
@@ -85,7 +98,8 @@ export type BrepTablePresenter = Readonly<{
   pickMaterial: MeshBasicNodeMaterial;
   hit: BrepTableHit;
   /**
-   * A material on the same proxies that writes `output` where a face is hit, with the hit's depth.
+   * A material on the same proxies that writes `output` where a face is hit, with the hit's depth. It is a new material,
+   * so a new pipeline: a host calls it at setup, never per edit (I2), and disposes what it returns.
    *
    * @param output - The colour to write, built from {@link BrepTablePresenter.hit}.
    * @param name - The material's name.
@@ -119,25 +133,21 @@ export type BrepTablePresenter = Readonly<{
 }>;
 
 /**
- * Rounds up to a power of two, at least 64 words.
+ * The presenter's own copy of a block, padded to a capacity: the buffer uploads from it, and nothing outside the
+ * presenter holds it.
  *
- * @param words - Words in use.
- * @returns The capacity in words.
- */
-const capacityFor = (words: number): number => 2 ** Math.max(6, Math.ceil(Math.log2(Math.max(1, words))));
-
-/**
- * A host block padded to a capacity, so a table with a few more draws reuses the buffer.
- *
- * @param host - The packed host block.
+ * @param block - The packed block.
  * @param capacity - Words of the buffer.
  * @returns The padded copy.
  */
-const padded = (host: Uint32Array, capacity: number): Uint32Array<ArrayBuffer> => {
-  const out = new Uint32Array(capacity);
-  out.set(host);
+const owned = (block: Uint32Array, capacity: number): Uint32Array<ArrayBuffer> => {
+  const out = new Uint32Array(Math.max(capacity, block.length));
+  out.set(block);
   return out;
 };
+
+/** What the presenter reaches of a renderer to free a storage buffer: its attribute store (Three r184). */
+type AttributeStore = Readonly<{ delete: (attribute: StorageBufferAttribute) => unknown }>;
 
 /**
  * Creates the presenter of a packed table.
@@ -149,8 +159,16 @@ const padded = (host: Uint32Array, capacity: number): Uint32Array<ArrayBuffer> =
 // oxlint-disable-next-line max-lines-per-function -- One node graph: blocks, proxies, hit, materials and writes.
 export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePresenter {
   let current = initial;
-  let wordsAttribute = new StorageBufferAttribute(current.words, 1);
-  let hostAttribute = new StorageBufferAttribute(padded(current.host, capacityFor(current.host.length)), 1);
+  let wordsAttribute = new StorageBufferAttribute(owned(current.words, current.words.length), 1);
+  let hostAttribute = new StorageBufferAttribute(owned(current.host, brepHostCapacity(current.host.length)), 1);
+  // Renderers that drew the presenter: a dropped buffer is freed on each (Three frees storage attributes bound through
+  // `storage()` nodes only when the renderer is disposed).
+  const renderers = new Set<Renderer>();
+  const release = (attribute: StorageBufferAttribute): void => {
+    for (const renderer of renderers) {
+      (renderer as unknown as Partial<Record<'_attributes', AttributeStore>>)._attributes?.delete(attribute);
+    }
+  };
   const wordsNode = storage(wordsAttribute, 'uint', wordsAttribute.count).toReadOnly().setName('tau_brep_words');
   const hostNode = storage(hostAttribute, 'uint', hostAttribute.count).toReadOnly().setName('tau_brep_host');
   const library = wgsl(brepTableLibrary, [wordsNode, hostNode]);
@@ -182,9 +200,12 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
 
   // The eye ray through the fragment in world space: from the eye (perspective) or from the eye's plane along the
   // view direction (orthographic), chosen at run time so one shader serves both projections.
-  const orthographic = uniform(0).onRenderUpdate(({ camera }) =>
-    (camera as Partial<{ isOrthographicCamera: boolean }> | undefined)?.isOrthographicCamera ? 1 : 0,
-  );
+  const orthographic = uniform(0).onRenderUpdate(({ camera, renderer }) => {
+    if (renderer) {
+      renderers.add(renderer);
+    }
+    return (camera as Partial<{ isOrthographicCamera: boolean }> | undefined)?.isOrthographicCamera ? 1 : 0;
+  });
   const forward = cameraWorldMatrix.mul(vec4(0, 0, -1, 0)).xyz.normalize() as unknown as Node<'vec3'>;
   const towardFragment = positionWorld.sub(cameraPosition).normalize() as unknown as Node<'vec3'>;
   const isOrthographic = orthographic.greaterThan(0.5);
@@ -196,11 +217,16 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
   ).toVar('tauBrepRayOrigin');
   const localOrigin = modelWorldMatrixInverse.mul(vec4(rayOrigin, 1)).xyz;
   const localDirection = modelWorldMatrixInverse.mul(vec4(rayDirection, 0)).xyz;
+  // The ray starts at the near plane, as a mesh is clipped there: a hit between the eye and the near plane would
+  // otherwise be drawn at the nearest depth (WebGPU clamps fragment depth). Along the unit world ray, the near plane is
+  // at near / cos(angle to the view direction); an orthographic ray starts on the eye's plane along the view direction.
+  const near = (cameraNear as unknown as Node<'float'>).div(rayDirection.dot(forward)) as unknown as Node<'float'>;
   const traced = (
     trace({
       draw,
       ro: localOrigin,
       rd: localDirection,
+      near,
     }) as unknown as Node<'vec4'>
   ).toVar('tauBrepHit');
   const mask = traced.x.greaterThanEqual(0) as unknown as Node<'bool'>;
@@ -315,14 +341,10 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
     createHitMaterial,
     pack: () => current,
     writeWords: (start, values) => {
+      // The pack is the host copy an edit keeps (so a later `replace` with it shows the edit); the buffer uploads from
+      // the presenter's own array.
       current.words.set(values, start);
-      // The pack's words are the attribute's array while they fit; a grown table has its own.
-      if (wordsAttribute.array !== current.words) {
-        (wordsAttribute.array as Uint32Array).set(values, start);
-      }
-      wordsAttribute.addUpdateRange(start, values.length);
-      wordsAttribute.needsUpdate = true;
-      revision += 1;
+      writeRange(wordsAttribute, start, values);
     },
     writeHost: (start, values) => {
       current.host.set(values, start);
@@ -333,19 +355,26 @@ export function createBrepTablePresenter(initial: BrepTablePack): BrepTablePrese
       if (next.wordCount <= wordsAttribute.count) {
         writeRange(wordsAttribute, 0, next.words.subarray(0, next.wordCount));
       } else {
-        wordsAttribute = new StorageBufferAttribute(next.words, 1);
+        const dropped = wordsAttribute;
+        wordsAttribute = new StorageBufferAttribute(owned(next.words, next.words.length), 1);
         wordsNode.value = wordsAttribute;
+        release(dropped);
       }
       if (next.host.length <= hostAttribute.count) {
         writeRange(hostAttribute, 0, next.host);
       } else {
-        hostAttribute = new StorageBufferAttribute(padded(next.host, capacityFor(next.host.length)), 1);
+        const dropped = hostAttribute;
+        hostAttribute = new StorageBufferAttribute(owned(next.host, brepHostCapacity(next.host.length)), 1);
         hostNode.value = hostAttribute;
+        release(dropped);
       }
       geometry.instanceCount = next.counts.draws;
       revision += 1;
     },
     dispose: () => {
+      release(wordsAttribute);
+      release(hostAttribute);
+      renderers.clear();
       setModelOwnMaterials(mesh, undefined);
       for (const variant of overlayVariants.values()) {
         variant.dispose();

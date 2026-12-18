@@ -279,6 +279,8 @@ export const shaderEvidence = {
       // A1 against the kernel's own mesh on the bench rungs: the mesh's face in every interior analytic pixel.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the mesh face in every interior pixel the mesh shows an analytic face, $name',
       'packages/viewer/src/graphics/three/materials/brep-table-wgsl.test.ts::should be accepted by naga with both stages calling every entry',
+      // The bench's two known f32 joint rays (PA-2, question 7): the reference's face, with each trim joint counted once.
+      "packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should find the reference face on the bench's known joint ray of $fixture $view",
       // Validated once on load; refused with BREP_TABLE_INVALID and the first code (PA-1 § 6).
       'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should refuse %s with BREP_TABLE_INVALID and the first code of the validator',
     ],
@@ -300,11 +302,15 @@ export const shaderEvidence = {
     ],
     'depth-clipping': [
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel, at the reference depth, $name',
+      // The ray starts at the near plane, as a mesh is clipped there.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw nothing in front of the near plane, as a mesh is clipped there, $name',
     ],
     lifecycle: [
       // A3 and invariant I2: no module or pipeline across a drag, a pose, a swap and topology changes.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should create no shader module or pipeline across a drag, a pose, a table swap and topology changes (A3, I2)',
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should grow the blocks for a larger table with new buffers and bind groups, and no shader module or pipeline',
+      // A 16 MiB block binds and reads exactly; a sub-range write is one write of exactly its words (tau #3857's rows).
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should bind a 16 MiB word block, read its tail exactly, and upload a sub-range write as exactly its words in one write',
     ],
   },
   'field-presenter': {

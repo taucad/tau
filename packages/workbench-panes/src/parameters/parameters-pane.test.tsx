@@ -369,6 +369,30 @@ describe('ParametersPane', () => {
     expect(container.querySelector('[data-slot="parameters-filter"]')?.className).not.toContain('border-b');
   });
 
+  it('keeps the filter field a person is typing in when the first model arrives', () => {
+    let units: readonly WorkbenchUnit[] = [];
+    const source: ParametersSource = {
+      useEntry: (entryPath) => entries.get(entryPath) ?? { manifest: undefined, entry: undefined, failure: undefined },
+      commitValue: vi.fn(async () => committed),
+      editValues: vi.fn(),
+      replaceValues: vi.fn(),
+    };
+    const pane = () => (
+      <WorkbenchPanesHostProvider value={{ useUnits: () => units, parameters: source }}>
+        <ParametersPane />
+      </WorkbenchPanesHostProvider>
+    );
+    const { rerender } = render(pane());
+    const filter = screen.getByRole('searchbox', { name: 'Filter parameters' });
+    fireEvent.change(filter, { target: { value: 'wid' } });
+
+    units = [{ entryPath: 'main.ts', graphicsRef: undefined }];
+    rerender(pane());
+
+    expect(screen.getByRole('searchbox', { name: 'Filter parameters' })).toBe(filter);
+    expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-filter-term', 'wid');
+  });
+
   it('offers only the models the source has parameters for', () => {
     renderPane({ useEntryPaths: () => ['helper.ts'] }, twoUnits);
 
@@ -718,10 +742,30 @@ describe('ParametersPane under a host header', () => {
     renderHostedPane({ openInViewer, groups: groupOperations() });
 
     const items = screen.getAllByTestId('dropdown-menu-item').map((node) => node.textContent);
-    expect(items).toEqual(['Reset parameters', 'Collapse all', 'Group: default', 'Open in viewer']);
-    fireEvent.click(screen.getAllByTestId('dropdown-menu-item')[1]!);
+    expect(items).toEqual(['Reset parameters', 'Show details', 'Collapse all', 'Group: default', 'Open in viewer']);
+    fireEvent.click(screen.getAllByTestId('dropdown-menu-item')[2]!);
     expect(screen.getByTestId('parameters-component')).toBeInTheDocument();
-    expect(screen.getAllByTestId('dropdown-menu-item')[1]).toHaveTextContent('Expand all');
+    expect(screen.getAllByTestId('dropdown-menu-item')[2]).toHaveTextContent('Expand all');
+  });
+
+  it('should switch the Details line from More, as the desktop pane does (rule 6)', () => {
+    renderHostedPane();
+    const details = () => screen.getAllByTestId('dropdown-menu-item')[1]!;
+    expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-details', 'false');
+
+    fireEvent.click(details());
+
+    expect(details()).toHaveTextContent('Hide details');
+    expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-details', 'true');
+  });
+
+  it('should open a picked model in the viewer too (rule 1)', () => {
+    const openInViewer = vi.fn();
+    renderHostedPane({ openInViewer }, twoUnits);
+
+    fireEvent.click(screen.getByRole('button', { name: 'helper.ts' }));
+
+    expect(openInViewer).toHaveBeenCalledWith('helper.ts');
   });
 
   it('should keep the host title when the pane has one unit', () => {

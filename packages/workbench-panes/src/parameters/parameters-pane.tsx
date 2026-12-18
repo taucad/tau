@@ -471,11 +471,15 @@ const useEntryHeader = (entryPath: string) => {
 function HostedEntryActions({
   entryPath,
   isAllExpanded,
+  isShowingDetails,
   onToggleAllExpanded,
+  onToggleDetails,
 }: {
   readonly entryPath: string;
   readonly isAllExpanded: boolean;
+  readonly isShowingDetails: boolean;
   readonly onToggleAllExpanded: () => void;
+  readonly onToggleDetails: () => void;
 }): React.JSX.Element {
   const {
     parameterManifest,
@@ -510,6 +514,10 @@ function HostedEntryActions({
           <DropdownMenuItem disabled={!hasModifiedParameters} onSelect={handleReset}>
             <RotateCcw />
             <span>Reset parameters</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onToggleDetails}>
+            <ListCollapse />
+            <span>{isShowingDetails ? 'Hide details' : 'Show details'}</span>
           </DropdownMenuItem>
           {showCollapseToggle && !canPushPages ? (
             <DropdownMenuItem onSelect={onToggleAllExpanded}>
@@ -571,17 +579,28 @@ function HostedParameters({
   readonly units: readonly WorkbenchUnit[];
   readonly filterTerm: string;
 }): React.JSX.Element {
+  const { source } = useParametersPane();
   const [isAllExpanded, setIsAllExpanded] = useState(true);
+  const [isShowingDetails, setIsShowingDetails] = useState(false);
   return (
-    <HostedUnitPane units={units} description='Choose the model whose parameters to show.'>
+    <HostedUnitPane
+      units={units}
+      description='Choose the model whose parameters to show.'
+      /* The picked model goes on screen too (Parameter Presentation Policy, rule 1). */
+      onSelect={source.openInViewer}
+    >
       {({ entryPath }) => (
         <>
           <PaneHeaderFill name='end'>
             <HostedEntryActions
               entryPath={entryPath}
               isAllExpanded={isAllExpanded}
+              isShowingDetails={isShowingDetails}
               onToggleAllExpanded={() => {
                 setIsAllExpanded((current) => !current);
+              }}
+              onToggleDetails={() => {
+                setIsShowingDetails((current) => !current);
               }}
             />
           </PaneHeaderFill>
@@ -595,6 +614,7 @@ function HostedParameters({
               entryPath={entryPath}
               filterTerm={filterTerm}
               isAllExpanded={isAllExpanded}
+              isShowingDetails={isShowingDetails}
             />
           </div>
         </>
@@ -713,30 +733,40 @@ function ParametersContextRow({
   );
 }
 
+/** Explains why the pane is empty and what to do about it (PN-PAR-4). */
+function NoParameters(): React.JSX.Element {
+  return (
+    <PanelEmptyState
+      icon={SlidersHorizontal}
+      title='No parameters yet'
+      description='Parameters appear when an open model file exports them. Ask the agent to expose a value as a parameter.'
+    />
+  );
+}
+
 /**
- * The pane outside a hosted header: one model, the one on screen, under its context row and the filter. Picking
- * another model asks the host to show it in the viewer, so the pane and the viewer name the same model.
+ * The model on screen as the two parts the surface draws around its filter: the context row, and the model's rows.
+ * Picking another model asks the host to show it in the viewer, so the pane and the viewer name the same model.
  *
- * @param props - The models, the filter term and the filter field.
- * @returns The context row, the filter and the shown model's rows.
+ * @param units - The models; none while the project has no parameters.
+ * @param filterTerm - The filter's text.
+ * @returns The two parts, or nothing without a model.
  */
-function ParametersSurface({
-  units,
-  filterTerm,
-  filter,
-}: {
-  readonly units: readonly WorkbenchUnit[];
-  readonly filterTerm: string;
-  readonly filter: ReactNode;
-}): React.JSX.Element {
+const useShownModel = (
+  units: readonly WorkbenchUnit[],
+  filterTerm: string,
+): Readonly<{ contextRow: React.JSX.Element; rows: React.JSX.Element }> | undefined => {
   const { source } = useParametersPane();
   const { unit, choose } = useHostedUnit(units, undefined);
   const [isAllExpanded, setIsAllExpanded] = useState(true);
   const [isShowingDetails, setIsShowingDetails] = useState(false);
+  if (units.length === 0) {
+    return undefined;
+  }
   const { openInViewer } = source;
   const { entryPath } = unit;
-  return (
-    <div data-slot='parameters-surface' className='flex size-full min-h-0 flex-col'>
+  return {
+    contextRow: (
       <ParametersContextRow
         units={units}
         entryPath={entryPath}
@@ -753,7 +783,8 @@ function ParametersSurface({
           setIsShowingDetails((current) => !current);
         }}
       />
-      {filter}
+    ),
+    rows: (
       <div data-slot='parameters-entry' className='flex min-h-0 flex-1 flex-col overflow-y-auto p-2'>
         <EntryParameters
           key={entryPath}
@@ -763,9 +794,9 @@ function ParametersSurface({
           isShowingDetails={isShowingDetails}
         />
       </div>
-    </div>
-  );
-}
+    ),
+  };
+};
 
 function ParametersContent({
   filterTerm,
@@ -776,33 +807,32 @@ function ParametersContent({
 }): React.JSX.Element {
   const { units } = useParameterUnits();
   const isHosted = useIsPaneHeaderHosted();
-
-  if (units.length === 0) {
-    /* Explains why the pane is empty and what to do about it (PN-PAR-4). */
-    return (
-      <>
-        {filter}
-        <PanelEmptyState
-          icon={SlidersHorizontal}
-          title='No parameters yet'
-          description='Parameters appear when an open model file exports them. Ask the agent to expose a value as a parameter.'
-        />
-      </>
-    );
-  }
+  const shown = useShownModel(units, filterTerm);
 
   if (isHosted) {
     return (
       <>
         {filter}
-        <div className='min-h-0 flex-1 overflow-hidden'>
-          <HostedParameters units={units} filterTerm={filterTerm} />
-        </div>
+        {units.length === 0 ? (
+          <NoParameters />
+        ) : (
+          <div className='min-h-0 flex-1 overflow-hidden'>
+            <HostedParameters units={units} filterTerm={filterTerm} />
+          </div>
+        )}
       </>
     );
   }
 
-  return <ParametersSurface units={units} filterTerm={filterTerm} filter={filter} />;
+  /* Outside a hosted header: one model, the one on screen, under its context row and the filter. The filter keeps its
+     place among its siblings in every state, so the field a person is typing in survives the first model arriving. */
+  return (
+    <div data-slot='parameters-surface' className='flex size-full min-h-0 flex-col'>
+      {shown?.contextRow ?? null}
+      {filter}
+      {shown?.rows ?? <NoParameters />}
+    </div>
+  );
 }
 
 /**

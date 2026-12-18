@@ -223,12 +223,15 @@ export function HostedUnitPane({
   units,
   description,
   request,
+  onSelect,
   children,
 }: {
   readonly units: readonly WorkbenchUnit[];
   /** What the Models page chooses, such as "Choose the model whose parameters to show." */
   readonly description: string;
   readonly request?: HostedUnitRequest;
+  /** Told the model a person picked, after the pane turns to it: a pane whose model must be on screen opens it. */
+  readonly onSelect?: (entryPath: string) => void;
   readonly children: (unit: WorkbenchUnit) => ReactNode;
 }): React.JSX.Element {
   const { unit, choose } = useHostedUnit(units, request);
@@ -236,7 +239,15 @@ export function HostedUnitPane({
     <>
       {units.length > 1 ? (
         <PaneHeaderFill name='title'>
-          <HostedUnitPicker units={units} entryPath={unit.entryPath} description={description} onSelect={choose} />
+          <HostedUnitPicker
+            units={units}
+            entryPath={unit.entryPath}
+            description={description}
+            onSelect={(entryPath) => {
+              choose(entryPath);
+              onSelect?.(entryPath);
+            }}
+          />
         </PaneHeaderFill>
       ) : null}
       {children(unit)}

@@ -1,4 +1,5 @@
 /* oxlint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-explicit-any -- the WebGPU backend's device is untyped. */
+/* eslint-disable @typescript-eslint/naming-convention -- WGSL slot names are snake_case. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Group, NoColorSpace, NoToneMapping, PerspectiveCamera, RenderTarget, Scene, UnsignedByteType } from 'three';
 import { WebGPURenderer } from 'three/webgpu';

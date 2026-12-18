@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-18T07:55:21.268Z",
+  "updatedAt": "2026-12-18T08:03:48.067Z",
   "ingested": [
     {
       "run": 47291938778,
@@ -21949,6 +21949,32 @@
       "counted": 61603,
       "replayed": 203,
       "rejected": 0
+    },
+    {
+      "run": 50251240823,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "630c75e1a037c5eeee787b524eae5cd48778ca71",
+      "at": "2026-12-18T08:03:33Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 50252455659,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3842",
+      "sha": "9a7d78fc06f073f658139310dd92e63cd62c5676",
+      "at": "2026-12-18T08:03:27Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1858,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -23599,25 +23625,25 @@
       }
     },
     "scripts:test": {
-      "executions": 1111,
-      "tests": 1846834,
+      "executions": 1112,
+      "tests": 1848633,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-18T07:55:03Z",
+      "lastSeen": "2026-12-18T08:03:27Z",
       "targets": {
-        "test linux-x64": 1065
+        "test linux-x64": 1066
       }
     },
     "scripts:test:e2e": {
-      "executions": 1161,
-      "tests": 67832,
+      "executions": 1162,
+      "tests": 67891,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-18T07:55:03Z",
+      "lastSeen": "2026-12-18T08:03:27Z",
       "targets": {
-        "test:e2e linux-x64": 1116
+        "test:e2e linux-x64": 1117
       }
     },
     "settings-ui:test": {
@@ -69250,31 +69276,31 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-18T07:55:03Z",
+      "lastSeen": "2026-12-18T08:03:27Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 1071,
+      "executions": 1072,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 1066,
+      "passStreak": 1067,
       "variants": {
         "linux-x64": {
-          "executions": 1071,
+          "executions": 1072,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-18T07:55:03Z"
+          "lastSeen": "2026-12-18T08:03:27Z"
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 2273131803215939116",
         "linux-x64 17521853622147271774",
         "linux-x64 4003608485982107938",
         "linux-x64 10166619268759115394",
         "linux-x64 18003950573160145150",
         "linux-x64 3770619786083919007",
         "linux-x64 16682537618069218721",
-        "linux-x64 16911636061171022691"
+        "linux-x64 16911636061171022691",
+        "linux-x64 6618325927021130483"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -215073,8 +215099,6 @@
     }
   },
   "shadowTimedRuns": [
-    48714596755,
-    48715285897,
     48715985693,
     48716727700,
     48717046403,
@@ -215472,7 +215496,9 @@
     50245653680,
     50246504888,
     50246509505,
-    50248347733
+    50248347733,
+    50251240823,
+    50252455659
   ],
   "quarantineTracks": {
     "apps/ui-e2e/quarantine.json [\"src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept\",null,null,null] #351 2026-12-09": {

@@ -67,3 +67,43 @@ export const brepTableFixtureKernel = defineKernel({
     };
   },
 });
+
+/**
+ * The same kernel listing its table first: the default view must still be the mesh (D24), so the rule never rests on
+ * the order a kernel lists its views in.
+ */
+export const brepTableFirstFixtureKernel = defineKernel({
+  id: 'brep-table-first-fixture',
+  extensions: ['table'],
+  name: 'BrepTableFirstFixtureKernel',
+  version: '1.0.0',
+  views: {
+    brep: { title: 'BRep', mimeType: 'model/vnd.tau.brep-table' },
+    model: { title: 'Model', mimeType: 'model/gltf-binary' },
+  },
+  exports: {},
+  async initialize() {
+    return {};
+  },
+  async resolve({ entryPath }) {
+    return { resolved: [entryPath], unresolved: [] };
+  },
+  async describe() {
+    const schema = {
+      $schema: 'https://json-structure.org/meta/extended/v0/#',
+      $id: 'urn:taucad:test:brep-table-fixture-parameters',
+      $uses: ['JSONSchemaUnits'],
+      name: 'BrepTableFixtureParameters',
+      type: 'object',
+    } as const;
+    return { success: true, data: { parameters: { schema, defaults: {} } }, issues: [] };
+  },
+  async evaluate({ entryPath }) {
+    return { handle: { length: tableLength(entryPath) }, views: ['brep', 'model'] as const };
+  },
+  async render({ handle, view }) {
+    return {
+      content: view === 'brep' ? brepTableFixtureBytes(handle.length) : new Uint8Array([0x67, 0x6c, 0x54, 0x46]),
+    };
+  },
+});

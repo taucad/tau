@@ -54,7 +54,7 @@ const getSnapshot = vi.fn(() => ({
           : geometryFormat === 'field'
             ? { mimeType: 'model/vnd.tau.field+json', content: fieldEnvelope }
             : geometryFormat === 'brep-table'
-              ? { mimeType: 'model/vnd.tau.brep-table', content: geometryContent }
+              ? { mimeType: 'model/vnd.tau.brep-table', content: new Uint8Array([0x54, 0x46, 0x54, 0x31]) }
               : { mimeType: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg"/>' },
       hash: 'geometry-hash',
       issues: [],

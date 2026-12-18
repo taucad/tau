@@ -10,7 +10,11 @@ import { Worker as NodeWorker } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import { createRuntimeClient } from '#client/runtime-document-client-core.js';
 import { fromMemoryFs } from '#filesystem/runtime-filesystem.js';
-import { brepTableFixtureBytes, brepTableFixtureKernel } from '#transport/brep-table-round-trip.kernel.js';
+import {
+  brepTableFirstFixtureKernel,
+  brepTableFixtureBytes,
+  brepTableFixtureKernel,
+} from '#transport/brep-table-round-trip.kernel.js';
 import { inProcessTransport } from '#transport/in-process-transport.js';
 import { nodeWorkerTransport } from '#transport/node-worker-transport.js';
 import { asKnownArtifact, isGpuPresentedArtifact } from '#types/runtime-artifact.js';
@@ -87,4 +91,34 @@ describe.each(Object.entries(transports))('a brep-table artifact through %s (A17
     },
     30_000,
   );
+});
+
+describe('the default view of a kernel that lists its table first (D24)', () => {
+  it('is the mesh view, not the table', async () => {
+    const client = createRuntimeClient({
+      transport: inProcessTransport({
+        runtime: defineRuntime({ kernels: [brepTableFirstFixtureKernel()] }),
+        fileSystem: fromMemoryFs(files),
+      }),
+    });
+    const document = client.open({ source: { path: 'table-4096.table' }, watch: false });
+    const view = document.view();
+    try {
+      const evaluated = await document.evaluation();
+      if (evaluated.superseded || !evaluated.evaluation.success) {
+        throw new Error(`Expected one successful evaluation: ${JSON.stringify(evaluated)}`);
+      }
+      expect(evaluated.evaluation.views.map(({ id }) => id)).toEqual(['brep', 'model']);
+      const projected = await view.rendering();
+      if (projected.superseded || !projected.rendering.success) {
+        throw new Error(`Expected a successful rendering: ${JSON.stringify(projected)}`);
+      }
+      expect(projected.rendering.view).toBe('model');
+      expect(projected.rendering.artifact.mimeType).toBe('model/gltf-binary');
+    } finally {
+      view.close();
+      document.close();
+      await client.shutdown();
+    }
+  }, 30_000);
 });

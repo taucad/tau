@@ -69,6 +69,8 @@ describe('defaultWorkbenchView', () => {
         { id: 'report', mimeType: 'application/json' },
       ])?.id,
     ).toBe('report');
+    // A table-only offer opens no view by default, so the pane draws nothing until a view is chosen. No kernel offers
+    // one: a BRep kernel keeps its mesh `model` view until gate GH (D24), and the runtime's default skips a table too.
     expect(defaultWorkbenchView([{ id: 'brep', mimeType: 'model/vnd.tau.brep-table' }], true)).toBeUndefined();
   });
 

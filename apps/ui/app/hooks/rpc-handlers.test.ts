@@ -261,6 +261,7 @@ function createMockCadUnit(options?: {
   parameters?: Record<string, unknown>;
   latestRenderingOutcome?: 'success' | 'failure';
   document?: { export: ReturnType<typeof vi.fn>; view?: ReturnType<typeof vi.fn> } | false;
+  views?: ReadonlyArray<Readonly<{ id: string; title: string; mimeType: string }>>;
 }) {
   const rendering = options?.rendering ?? gltfRendering;
   const evaluation = {
@@ -268,7 +269,7 @@ function createMockCadUnit(options?: {
     id: 'evaluation-1',
     transient: false,
     issues: [],
-    views: [
+    views: options?.views ?? [
       {
         id: rendering.view ?? 'model',
         title: 'Model',
@@ -2153,13 +2154,16 @@ describe('rpc-handlers', () => {
       });
 
       describe('default view options', () => {
-        const optionedUnit = (rendering: Rendering) => {
+        const optionedUnit = (
+          rendering: Rendering,
+          views?: NonNullable<Parameters<typeof createMockCadUnit>[0]>['views'],
+        ) => {
           const view = {
             rendering: vi.fn(async () => ({ superseded: false, rendering })),
             close: vi.fn(),
           };
           const document = { export: vi.fn(), view: vi.fn(() => view) };
-          const cadUnit = createMockCadUnit({ value: 'idle', document });
+          const cadUnit = createMockCadUnit({ value: 'idle', document, ...(views ? { views } : {}) });
           const projectRef = createMockProjectRef({ geometryUnits: new Map([['main.scad', cadUnit]]) });
           mockWaitFor.mockResolvedValue(cadUnit.getSnapshot());
           return { deps: buildDeps({ projectRef }), document, view };
@@ -2188,6 +2192,17 @@ describe('rpc-handlers', () => {
           });
           expect(document.view).toHaveBeenCalledExactlyOnceWith('model', { options: { tessellation: 'low' } });
           expect(view.close).toHaveBeenCalledOnce();
+        });
+
+        it('renders the mesh view, never a BRep table, when the kernel lists its table first (D24)', async () => {
+          const { deps, document } = optionedUnit(gltfRendering, [
+            { id: 'brep', title: 'BRep', mimeType: 'model/vnd.tau.brep-table' },
+            { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' },
+          ]);
+
+          await deps.kernelClient.evaluateModel({ targetFile: 'main.scad', options: { tessellation: 'low' } });
+
+          expect(document.view).toHaveBeenCalledExactlyOnceWith('model', { options: { tessellation: 'low' } });
         });
 
         it('reads the settled viewer projection without rendering again when options are omitted', async () => {

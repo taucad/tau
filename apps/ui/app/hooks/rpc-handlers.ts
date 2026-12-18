@@ -48,7 +48,7 @@ import type {
   StatContentMetadata,
 } from '@taucad/types';
 import { assertRootedPath, foldedPathKey, resolveAuthorityPath } from '@taucad/utils/path';
-import { asKnownArtifact } from '@taucad/runtime';
+import { asKnownArtifact, isGpuPresentedArtifact } from '@taucad/runtime';
 import type { KernelIssue, Rendering, ViewOffer } from '@taucad/runtime';
 import { DirectoryListingFailedError, DirectoryListingErrorCode } from '@taucad/fs-client/directory-listing';
 import { FileNotFoundError } from '@taucad/fs-client/file-content-errors';
@@ -558,7 +558,11 @@ async function renderDefaultViewWith(
   if (!evaluation?.success) {
     return undefined;
   }
-  const [defaultView] = evaluation.views;
+  // The default view as a mesh consumer takes it: a GPU-presented kind (a field) yields to the build's mesh view, and a
+  // BRep table is never the default (D24), even when its kernel lists it first.
+  const defaultView =
+    evaluation.views.find((view) => !isGpuPresentedArtifact(view)) ??
+    evaluation.views.find((view) => view.mimeType !== 'model/vnd.tau.brep-table');
   if (defaultView === undefined) {
     return {
       success: false,

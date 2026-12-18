@@ -65,8 +65,9 @@ describe('workspace()', () => {
 
 describe('projects()', () => {
   it('resolves an Nx tag selector the same way `nx show projects --projects tag:…` does', () => {
+    // Every type:package project, a private one held from npm (`@taucad/electrical`, #3863) included.
     expect(projects(live, 'tag:type:package').map((entry) => entry.name)).toEqual(
-      publishable(live).map((entry) => entry.name),
+      projects(live, { tags: ['type:package'] }).map((entry) => entry.name),
     );
     expect(projects(live, 'type:tool')).toEqual(projects(live, 'tag:type:tool'));
   });

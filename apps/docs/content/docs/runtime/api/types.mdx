@@ -191,6 +191,14 @@ Framework content requirements stay separate from plugin option schemas. A route
 
 <auto-type-table path='./props/types.ts' name='CapabilitiesManifest' />
 
+Each kernel registration in `CapabilitiesManifest` also lists the views and exports it declares, before the kernel loads. A `DeclaredView` gives a view's `id`, `title` and `mimeType`. A `DeclaredExport` gives an export's `id`, `title`, `mimeType` and file `extension`, plus `routes`: each `DeclaredExportRoute` is a further `targetFormat` that `document.export` reaches through a loaded transcoder, with its `transcoderId` and `fidelity`. An evaluation's `ExportOffer` carries the same `routes` for the exports it offered.
+
+<auto-type-table path='./props/types.ts' name='DeclaredView' />
+
+<auto-type-table path='./props/types.ts' name='DeclaredExport' />
+
+<auto-type-table path='./props/types.ts' name='DeclaredExportRoute' />
+
 ## Related
 
 - [Handle Errors](../guides/error-handling)

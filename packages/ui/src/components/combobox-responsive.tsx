@@ -1649,7 +1649,7 @@ export function ComboBoxPinnedRows({
   readonly isPinned?: boolean;
 }): React.JSX.Element {
   const [element, setElement] = React.useState<HTMLDivElement | undefined>(undefined);
-  const ref = React.useCallback((node: HTMLDivElement | null) => {
+  const ref = React.useCallback<React.RefCallback<HTMLDivElement>>((node) => {
     setElement(node ?? undefined);
   }, []);
   React.useEffect(() => {

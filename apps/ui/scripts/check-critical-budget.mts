@@ -446,18 +446,18 @@ const modulesOfFile = (
 
 /**
  * The heavy module that keeps a file out of the boot tier ({@link modulesOfFile}): none for a chunk or stylesheet an
- * `offline` page's document reaches, unless it is the editor's (progressive loading rule 12, SSR bundle policy rule 7).
+ * `offline` page's document reaches, unless it holds an editor module, whatever else it holds (progressive loading
+ * rule 12, SSR bundle policy rule 7).
  */
 const refusedHeavyModule = (
   url: string,
   context: PrecacheEntryContext,
 ): ModuleIdManifestChunk['modules'][number] | undefined => {
-  const heavy = modulesOfFile(url, context.manifest, context.chunks).find(
+  const heavy = modulesOfFile(url, context.manifest, context.chunks).filter(
     (module) => heavyFamilyOfModuleId(module.id) !== undefined,
   );
-  const admitted =
-    heavy !== undefined && context.offlinePageFiles.has(url) && heavyFamilyOfModuleId(heavy.id)?.name !== editorFamily;
-  return admitted ? undefined : heavy;
+  const editor = heavy.find((module) => heavyFamilyOfModuleId(module.id)?.name === editorFamily);
+  return editor ?? (context.offlinePageFiles.has(url) ? undefined : heavy[0]);
 };
 
 /**

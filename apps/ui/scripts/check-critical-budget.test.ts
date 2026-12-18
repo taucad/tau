@@ -385,11 +385,12 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
    * `offline` page, so a heavy chunk or stylesheet its document reaches is admitted; the editor's never is (SSR bundle
    * policy rule 7), and a wasm file or worker stays refused.
    */
-  it('should admit a heavy chunk and its stylesheet an offline page reaches, but never the editor, a wasm file or a worker', () => {
+  it('should admit a heavy chunk and its stylesheet an offline page reaches, but never the editor (alone or beside another family), a wasm file or a worker', () => {
     const offlinePage = [
       '/assets/three-e.js',
       '/assets/three-e.css',
       '/assets/editor-m.js',
+      '/assets/mixed-n.js',
       '/assets/kernel.worker-h.js',
     ];
     const listed = [...expected, ...offlinePage];
@@ -407,12 +408,17 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
             chunk('assets/editor-m.js', [
               'node_modules/.pnpm/@codemirror+view@6.38.0/node_modules/@codemirror/view/dist/index.js',
             ]),
+            chunk('assets/mixed-n.js', [
+              'node_modules/.pnpm/three@0.180.0/node_modules/three/build/three.module.js',
+              'node_modules/.pnpm/@codemirror+view@6.38.0/node_modules/@codemirror/view/dist/index.js',
+            ]),
           ],
         },
         offlinePageFiles: new Set(offlinePage),
       }),
     ).toEqual([
       'precache: /assets/editor-m.js belongs with the editor module node_modules/.pnpm/@codemirror+view@6.38.0/node_modules/@codemirror/view/dist/index.js, which stays out of the boot tier',
+      'precache: /assets/mixed-n.js belongs with the editor module node_modules/.pnpm/@codemirror+view@6.38.0/node_modules/@codemirror/view/dist/index.js, which stays out of the boot tier',
       'precache: /assets/kernel.worker-h.js is a wasm, worker or runtime asset outside the boot workers',
     ]);
   });

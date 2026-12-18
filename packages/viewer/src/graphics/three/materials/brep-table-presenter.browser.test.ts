@@ -16,7 +16,11 @@
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { commands } from 'vitest/browser';
 import {
+  BufferAttribute,
+  BufferGeometry,
+  DoubleSide,
   FloatType,
+  Mesh,
   NoColorSpace,
   NoToneMapping,
   OrthographicCamera,
@@ -27,9 +31,9 @@ import {
   Vector3,
 } from 'three';
 import type { Camera } from 'three';
-import { WebGPURenderer } from 'three/webgpu';
+import { MeshBasicNodeMaterial, WebGPURenderer } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
-import { vec4 } from 'three/tsl';
+import { attribute, positionWorld, vec4 } from 'three/tsl';
 import { intersectRay, readFaceTable, recomputeDerived } from '@taucad/brep-table-core';
 import type { FaceTable } from '@taucad/brep-table-core';
 import { loadBrepTable } from '#graphics/three/materials/brep-table-pack.js';
@@ -67,6 +71,14 @@ const corpusTables: readonly Fixture[] = ['cube', 'untrimmed-sphere', 'posed-ins
   }),
 );
 
+/**
+ * The analytic rungs of the hardware bench fixtures (#3841): each table with the GLB of the same kernel build, as Tau's
+ * mesh path wrote it at the high preset with `TAU_cad_topology` face groups (face ids equal the table's ordinals). L5
+ * has four Bézier faces, which this program set does not draw: their pixels are left out of A1.
+ */
+const benchRungs = ['hollow-box', 't-slot-rail', 'ibeam', 'lego', 'gridfinity-box', 'drinking-glass'] as const;
+const benchRoot = 'src/bench/brep-gh/fixtures';
+
 /** Reads a gzipped fixture through the browser server. */
 const readTable = async (path: string): Promise<Uint8Array<ArrayBuffer>> => {
   const hex = await commands.readFile(path, 'hex');
@@ -83,6 +95,72 @@ const loadPack = async (fixture: Fixture): Promise<BrepTablePack> => {
     throw new Error(`${fixture.name}: ${load.refusal.detail} ${load.refusal.message}`);
   }
   return load.pack;
+};
+
+/**
+ * The kernel's mesh of a GLB as one geometry in table millimetres (glTF's y-up metres to z-up millimetres), with each
+ * vertex carrying its face's ordinal plus one (`TAU_cad_topology` face groups of the one part).
+ */
+const meshGeometryOf = (glb: Uint8Array<ArrayBuffer>): BufferGeometry => {
+  const view = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+  const jsonLength = view.getUint32(12, true);
+  const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + jsonLength))) as {
+    accessors: Array<{ bufferView: number; byteOffset?: number; componentType: number; count: number; type: string }>;
+    bufferViews: Array<{ byteOffset?: number; byteLength: number }>;
+    meshes: Array<{
+      primitives: Array<{
+        attributes: Record<string, number>;
+        indices?: number;
+        mode?: number;
+        extras?: { faceGroups?: Array<{ faceId: number; start: number; count: number }> };
+      }>;
+    }>;
+  };
+  const binaryStart = 20 + jsonLength + 8;
+  const read = (index: number): Float32Array | Uint32Array | Uint16Array => {
+    const accessor = json.accessors[index]!;
+    const bufferView = json.bufferViews[accessor.bufferView]!;
+    const offset = glb.byteOffset + binaryStart + (bufferView.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+    const components =
+      new Map([
+        ['SCALAR', 1],
+        ['VEC2', 2],
+        ['VEC3', 3],
+        ['VEC4', 4],
+      ]).get(accessor.type) ?? 1;
+    const length = accessor.count * components;
+    const buffer = glb.buffer.slice(offset, offset + length * (accessor.componentType === 5123 ? 2 : 4));
+    if (accessor.componentType === 5126) {
+      return new Float32Array(buffer);
+    }
+    return accessor.componentType === 5123 ? new Uint16Array(buffer) : new Uint32Array(buffer);
+  };
+  const positions: number[] = [];
+  const faces: number[] = [];
+  for (const mesh of json.meshes) {
+    for (const primitive of mesh.primitives) {
+      if ((primitive.mode ?? 4) !== 4 || primitive.indices === undefined) {
+        continue;
+      }
+      const position = read(primitive.attributes['POSITION']!);
+      const indices = read(primitive.indices);
+      for (const group of primitive.extras?.faceGroups ?? []) {
+        for (let index = group.start; index < group.start + group.count; index++) {
+          const vertex = indices[index]!;
+          positions.push(
+            position[vertex * 3]! * 1000,
+            -position[vertex * 3 + 2]! * 1000,
+            position[vertex * 3 + 1]! * 1000,
+          );
+          faces.push(group.faceId + 1);
+        }
+      }
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(Float32Array.from(positions), 3));
+  geometry.setAttribute('tauFace', new BufferAttribute(Float32Array.from(faces), 1));
+  return geometry;
 };
 
 /** What the wrapped device counted, as running totals. */
@@ -508,6 +586,62 @@ describe('BRep table presenter in the scene pass', () => {
     );
   });
 
+  describe.each(benchRungs)('A1 against the kernel mesh on %s', (name) => {
+    it.each(views)(
+      'should draw the mesh face in every interior pixel the mesh shows an analytic face, $name',
+      async (view) => {
+        const pack = await loadPack({ name, path: `${benchRoot}/${name}.table.bin.gz` });
+        const presenter = createBrepTablePresenter(pack);
+        showIds(rig, presenter);
+        const camera = cameraFor(pack.table, view);
+        const drawn = await gpuPicture(rig, presenter, camera);
+        // The mesh alone in the same pass and target: its face ordinal plus one and its point.
+        const geometry = meshGeometryOf(await readTable(`${benchRoot}/${name}.glb.gz`));
+        const meshMaterial = new MeshBasicNodeMaterial({ side: DoubleSide, toneMapped: false, fog: false });
+        meshMaterial.lights = false;
+        meshMaterial.outputNode = vec4(attribute<'float'>('tauFace', 'float'), positionWorld);
+        const mesh = new Mesh(geometry, meshMaterial);
+        rig.scene.clear();
+        rig.scene.add(mesh);
+        rig.renderer.setRenderTarget(rig.target);
+        rig.renderer.render(rig.scene, camera);
+        rig.renderer.setRenderTarget(null);
+        const pixels = (await rig.renderer.readRenderTargetPixelsAsync(rig.target, 0, 0, size, size)) as Float32Array;
+        const meshIds = Int32Array.from({ length: size * size }, (_, index) => Math.round(pixels[index * 4]!) - 1);
+        const faces = pack.table.words(0, 'faces');
+        let interior = 0;
+        let mismatches = 0;
+        let deferred = 0;
+        for (let y = 1; y < size - 1; y++) {
+          for (let x = 1; x < size - 1; x++) {
+            const index = y * size + x;
+            const id = meshIds[index]!;
+            if (!neighbours.every(([dx, dy]) => meshIds[(y + dy) * size + x + dx] === id)) {
+              continue;
+            }
+            if (id >= 0 && faces[id * 16]! > 4) {
+              deferred += 1;
+              continue;
+            }
+            interior += 1;
+            if (drawn.ids[index] !== id) {
+              mismatches += 1;
+            }
+          }
+        }
+        evidence[`mesh/${name}/${view.name}`] = { interior, mismatches, deferred, counts: pack.counts };
+        mesh.removeFromParent();
+        geometry.dispose();
+        meshMaterial.dispose();
+        presenter.dispose();
+
+        expect(rig.instrumented.errors).toEqual([]);
+        expect(interior).toBeGreaterThan(size * size * 0.5);
+        expect(mismatches).toBe(0);
+      },
+    );
+  });
+
   it('should grow the blocks for a larger table with new buffers and bind groups, and no shader module or pipeline', async () => {
     const small = await loadPack(corpusTables[1]!);
     const presenter = createBrepTablePresenter(small);
@@ -597,7 +731,7 @@ describe('BRep table presenter in the scene pass', () => {
     const floats = new Float32Array(directory.buffer, directory.byteOffset, directory.length);
     for (let index = 0; index < 12; index++) {
       for (let axis = 0; axis < 3; axis++) {
-        floats[origin + axis] -= 0.25 * floats[origin + 9 + axis]!;
+        floats[origin + axis]! -= 0.25 * floats[origin + 9 + axis]!;
       }
       recomputeDerived(table, [[0, plane]]);
       const before = { ...rig.instrumented.counts };

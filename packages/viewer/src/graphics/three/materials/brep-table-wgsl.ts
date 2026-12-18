@@ -143,25 +143,38 @@ fn tb_cross_segment(a: vec2f, b: vec2f, uv: vec2f) -> u32 {
   return 0u;
 }
 
+// An arc split at its extremes in v into pieces monotone in v; each piece counts by the segment rule on its two ends
+// (half-open in v), so the ends an arc shares with its neighbours count once, as the CPU reference's polylines do.
 fn tb_cross_arc(at: u32, uv: vec2f) -> u32 {
   let c = vec2f(tb_f(at + 1u), tb_f(at + 2u));
   let r = tb_f(at + 3u);
   let a0 = tb_f(at + 4u);
   let sweep = tb_f(at + 5u);
   let dv = uv.y - c.y;
-  if (abs(dv) >= r) { return 0u; }
-  let dx = sqrt(r * r - dv * dv);
+  if (abs(dv) > r || uv.x > c.x + r) { return 0u; }
+  let dx = sqrt(max(r * r - dv * dv, 0.0));
+  let d = select(-1.0, 1.0, sweep >= 0.0);
+  let span = abs(sweep);
+  // Arc length in angle from the start to the first extreme (an odd multiple of π/2) along the sweep, in (0, π].
+  let phase = d * (0.5 * TB_PI - a0);
+  var next = phase - TB_PI * floor(phase / TB_PI);
+  if (next < 1e-5) { next += TB_PI; }
+  var s0 = 0.0;
+  var ps = c + r * vec2f(cos(a0), sin(a0));
   var n = 0u;
-  for (var k = 0u; k < 2u; k++) {
-    let sx = select(-dx, dx, k == 0u);
-    if (c.x + sx > uv.x) {
-      let th = tb_atan2(dv, sx);
-      // Angle from the start along the sweep, in [0, 2π).
-      var rel = th - a0;
-      if (sweep < 0.0) { rel = a0 - th; }
-      rel = rel - TB_TAU * floor(rel / TB_TAU);
-      if (rel < abs(sweep)) { n += 1u; }
+  for (var piece = 0u; piece < 4u; piece++) {
+    let isLast = next >= span - 1e-5;
+    let s1 = select(next, span, isLast);
+    let pe = c + r * vec2f(cos(a0 + d * s1), sin(a0 + d * s1));
+    if ((ps.y > uv.y) != (pe.y > uv.y)) {
+      // A piece keeps one side of the centre: the crossing is there.
+      let x = c.x + select(-dx, dx, cos(a0 + d * 0.5 * (s0 + s1)) >= 0.0);
+      if (x > uv.x) { n += 1u; }
     }
+    if (isLast) { break; }
+    s0 = s1;
+    ps = pe;
+    next += TB_PI;
   }
   return n;
 }

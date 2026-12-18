@@ -276,6 +276,8 @@ export const shaderEvidence = {
       // A1 and A2: the face and the hit of the CPU reference intersector (64-bit) at every interior pixel, in both
       // projections, on the analytic tables of @taucad/brep-table-core.
       'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the reference face in every interior pixel, at the reference depth, $name',
+      // A1 against the kernel's own mesh on the bench rungs: the mesh's face in every interior analytic pixel.
+      'packages/viewer/src/graphics/three/materials/brep-table-presenter.browser.test.ts::should draw the mesh face in every interior pixel the mesh shows an analytic face, $name',
       'packages/viewer/src/graphics/three/materials/brep-table-wgsl.test.ts::should be accepted by naga with both stages calling every entry',
       // Validated once on load; refused with BREP_TABLE_INVALID and the first code (PA-1 § 6).
       'packages/viewer/src/graphics/three/materials/brep-table-pack.test.ts::should refuse %s with BREP_TABLE_INVALID and the first code of the validator',

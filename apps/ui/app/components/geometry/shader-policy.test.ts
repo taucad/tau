@@ -118,7 +118,10 @@ describe('shader policy inventory', () => {
   });
 
   it('should discover a module whose only shader control is a mask node', () => {
-    expect(discover('mask.ts', 'material.maskNode = clip.mask;')).toEqual({ control: true, raw: false });
+    expect(discover('mask.ts', 'material.maskNode = clip.mask;')).toEqual({
+      control: true,
+      raw: false,
+    });
   });
 
   it('resolves every registered module', () => {
@@ -151,10 +154,14 @@ describe('shader policy inventory', () => {
   });
 
   it('has no unreviewed raw WGSL/GLSL escape site', () => {
-    // A field module site compiles project WGSL by design; its raw text is reviewed as the site, not as an escape.
+    // A field module site compiles project WGSL by design, and the BRep table presenter's static Tau WGSL enters
+    // through code nodes by policy (rule 10); their raw text is reviewed as the site, not as an escape.
+    const reviewedWgslAuthoring = new Set(['field-module', 'brep-table-static']);
     const fieldModuleSites = new Set<string>(
       shaderSites.flatMap((site) =>
-        'authoring' in site && (site.authoring as readonly string[]).includes('field-module') ? [...site.modules] : [],
+        'authoring' in site && (site.authoring as readonly string[]).some((kind) => reviewedWgslAuthoring.has(kind))
+          ? [...site.modules]
+          : [],
       ),
     );
     expect([...rawShaderModules].filter((module) => !fieldModuleSites.has(module))).toEqual([]);

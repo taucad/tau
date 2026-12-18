@@ -24,7 +24,12 @@ export default mergeConfig(
         'src/graphics/three/materials/field-unfilterable.browser.test.ts',
         'src/graphics/three/materials/field-small-target.browser.test.ts',
         'src/graphics/three/field-bench.browser.test.ts',
+        // The BRep table presenter's acceptance rows (BRep WGSL blueprint, W40: A1, A2, A3 on the analytic tables).
+        'src/graphics/three/materials/brep-table-presenter.browser.test.ts',
       ],
+      provide: {
+        brepPresenterEvidence: process.env['BREP_PRESENTER_EVIDENCE'] === '1',
+      },
       browser: {
         screenshotDirectory: '../../out/test-results/vitest-browser/viewer-field',
       },

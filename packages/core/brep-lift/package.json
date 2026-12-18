@@ -1,0 +1,70 @@
+{
+  "name": "@taucad/brep-lift-core",
+  "version": "0.1.0-beta.0",
+  "description": "Lift rules that turn a traced build and its kernel face table into a word program with outputs, guards and slot levels",
+  "type": "module",
+  "sideEffects": false,
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/taucad/tau.git",
+    "directory": "packages/core/brep-lift"
+  },
+  "homepage": "https://github.com/taucad/tau/tree/main/packages/core/brep-lift#readme",
+  "bugs": {
+    "url": "https://github.com/taucad/tau/issues"
+  },
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "keywords": [
+    "cad",
+    "brep",
+    "parametric",
+    "lift",
+    "word-program"
+  ],
+  "author": "Richard Fontein",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./check": "./src/check/index.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs",
+        "default": "./dist/index.mjs"
+      },
+      "./check": {
+        "types": "./dist/check/index.d.mts",
+        "import": "./dist/check/index.mjs",
+        "default": "./dist/check/index.mjs"
+      },
+      "./package.json": "./package.json"
+    },
+    "imports": {}
+  },
+  "imports": {
+    "#*.js": "./src/*.ts",
+    "#*": "./src/*"
+  },
+  "dependencies": {
+    "@taucad/brep-table-core": "workspace:*",
+    "@taucad/scalar-core": "workspace:*"
+  },
+  "taucad": {
+    "hostTarget": "browser"
+  }
+}

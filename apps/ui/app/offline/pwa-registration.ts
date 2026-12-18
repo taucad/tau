@@ -71,6 +71,7 @@ import {
   retiredServiceWorkerUrl,
   serviceWorkerMessageType,
   skipWaitingMessageType,
+  usefulMarkName,
   versionStateCacheName,
 } from '#offline/pwa-messages.js';
 import { deleteOrphanWorkerCaches } from '#offline/pwa-caches.js';
@@ -543,9 +544,6 @@ export const createOpenHold = (deps: OpenHoldDeps): OpenHold => {
     },
   };
 };
-
-/** The useful mark of a project open: its main viewer's canvas's first presented frame (`use-project-open-mark.ts`). */
-export const usefulMarkName = 'tau.load.canvas.presented';
 
 /** Watch the page's timeline for the useful mark measured from now on. */
 const watchPageUsefulMark = (callback: () => void): (() => void) => {

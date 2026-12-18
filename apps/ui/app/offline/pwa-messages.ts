@@ -154,6 +154,9 @@ export const fillHoldMessageType = 'tau-fill-hold';
 /** The longest a hold lasts: until the open's useful mark, or this long, whichever is first. Milliseconds. */
 export const fillHoldLease = 60_000;
 
+/** The useful mark of a project open, which ends its hold: its main viewer's canvas's first presented frame (`use-project-open-mark.ts`). */
+export const usefulMarkName = 'tau.load.canvas.presented';
+
 /** Where the version records keep the newest "install started" record (H3): a path no deploy serves. */
 export const installStartedPath = '/__tau/install-started';
 

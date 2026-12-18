@@ -2,9 +2,18 @@
  * Safe mode's departure from the web app's service worker (FP5): the controlling worker is told to stop writing caches
  * and confirms first, then every registration is unregistered and the worker caches are swept once.
  */
+import { act, render } from '@testing-library/react';
+import { createElement } from 'react';
+import { Outlet, RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkForRetiringWorker, leaveServiceWorker, startKernelPacks, stopWorkerCaching } from '#offline/use-pwa.js';
-import { stopCachingMessageType } from '#offline/pwa-messages.js';
+import {
+  checkForRetiringWorker,
+  leaveServiceWorker,
+  startKernelPacks,
+  stopWorkerCaching,
+  useServiceWorker,
+} from '#offline/use-pwa.js';
+import { fillHoldMessageType, fillMessageType, stopCachingMessageType, usefulMarkName } from '#offline/pwa-messages.js';
 
 const install = (
   controller: Pick<ServiceWorker, 'postMessage'> | undefined,
@@ -137,5 +146,138 @@ describe('checkForRetiringWorker (kill switch)', () => {
     await checkForRetiringWorker();
 
     expect([...names]).toStrictEqual(['another-app']);
+  });
+});
+
+describe('useServiceWorker’s hold (OW3, H1; F6)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * The page's measures (`vitest.setup.ts` stubs User Timing out of jsdom): `present` measures the open's useful mark,
+   * which stays in the timeline for the rest of the document, as the platform's does.
+   */
+  const installTimeline = () => {
+    const entries: Array<Pick<PerformanceEntry, 'name' | 'entryType' | 'startTime'>> = [];
+    const observers = new Set<PerformanceObserverCallback>();
+    const byName = (name: string): PerformanceEntryList =>
+      entries.filter((entry) => entry.name === name) as PerformanceEntryList;
+    vi.spyOn(performance, 'getEntriesByName').mockImplementation(byName);
+    vi.stubGlobal(
+      'PerformanceObserver',
+      class {
+        readonly #callback: PerformanceObserverCallback;
+        public constructor(callback: PerformanceObserverCallback) {
+          this.#callback = callback;
+        }
+        public observe(): void {
+          observers.add(this.#callback);
+        }
+        public disconnect(): void {
+          observers.delete(this.#callback);
+        }
+      },
+    );
+    return {
+      present: (): void => {
+        const entry: Pick<PerformanceEntry, 'name' | 'entryType' | 'startTime'> = {
+          name: usefulMarkName,
+          entryType: 'measure',
+          startTime: performance.now(),
+        };
+        entries.push(entry);
+        for (const callback of observers) {
+          callback(
+            {
+              getEntriesByName: (name: string) => [entry].filter((each) => each.name === name),
+            } as PerformanceObserverEntryList,
+            {} as PerformanceObserver,
+          );
+        }
+      },
+    };
+  };
+
+  /** The page's controlling worker: records each message's type and answers a fill request `whole`. */
+  const installWorker = () => {
+    const messages: string[] = [];
+    const controller = {
+      postMessage: (message: { type: string }, transfer?: readonly MessagePort[]) => {
+        messages.push(message.type);
+        if (message.type === fillMessageType) {
+          transfer?.[0]?.postMessage({ type: fillMessageType, result: 'whole' });
+        }
+      },
+    };
+    // oxlint-disable-next-line unicorn/no-null -- the platform's value for an empty place.
+    const registration = { installing: null, waiting: null, active: null, addEventListener: () => undefined };
+    Object.defineProperty(globalThis.navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        controller,
+        register: async () => registration,
+        getRegistration: async () => registration,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      },
+    });
+    return messages;
+  };
+
+  it('should hold the fill for a second project open in the same document until its canvas is presented', async () => {
+    vi.stubEnv('PROD', true);
+    vi.stubEnv('TAU_SERVICE_WORKER', 'enabled');
+    const messages = installWorker();
+    const { present } = installTimeline();
+    const chrome = () => {
+      useServiceWorker();
+      return createElement(Outlet);
+    };
+    const router = createMemoryRouter(
+      [
+        {
+          id: 'root',
+          element: createElement(chrome),
+          children: [
+            { id: 'routes/w.$workspace.$project', path: '/w/:workspace/:project', element: null },
+            { id: 'routes/projects_', path: '/projects', element: null },
+          ],
+        },
+      ],
+      { initialEntries: ['/w/acme/a'] },
+    );
+    render(createElement(RouterProvider, { router }));
+
+    // Project A, the document's own open: held until its canvas is presented, then filled.
+    await vi.waitFor(() => {
+      expect(messages).toContain(fillHoldMessageType);
+    });
+    present();
+    await vi.waitFor(() => {
+      expect(messages).toContain(fillMessageType);
+    });
+
+    await act(async () => router.navigate('/projects'));
+    await vi.waitFor(() => {
+      expect(messages.filter((type) => type === fillMessageType)).toHaveLength(2);
+    });
+
+    // Project B, opened by a client navigation: held again, and no fill batch is asked for during its open.
+    messages.length = 0;
+    await act(async () => router.navigate('/w/acme/b'));
+    await vi.waitFor(() => {
+      expect(messages).toContain(fillHoldMessageType);
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(messages).not.toContain(fillMessageType);
+
+    present();
+    await vi.waitFor(() => {
+      expect(messages).toContain(fillMessageType);
+    });
   });
 });

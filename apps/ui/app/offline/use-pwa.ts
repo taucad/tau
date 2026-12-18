@@ -25,7 +25,7 @@ import { isDesktopTarget } from '#lib/build-target.js';
 import { readReportedBuildFloor, subscribeReportedBuildFloor } from '#lib/build-identity.js';
 import { isSafeModeRequested } from '#lib/boot-signals.js';
 import { routeClassOfRouteId, startsFill } from '#lib/route-classes.js';
-import { kernelPacksOnWeb, stopCachingMessageType } from '#offline/pwa-messages.js';
+import { kernelPacksOnWeb, stopCachingMessageType, usefulMarkName } from '#offline/pwa-messages.js';
 import type { startPageKernelPacks } from '#offline/kernel-pack-page.js';
 
 /**
@@ -208,14 +208,29 @@ export function useServiceWorker(): void {
   const inWorkspace = isWorkspacePath(pathname);
   const routeId = useMatches().at(-1)?.id;
   /* The fill reads the route at the time it asks (card C1 option A), so a client navigation needs no new registration. */
-  const route = useRef<{ id: string | undefined; listeners: Set<(openStarted: boolean) => void> }>({
+  const route = useRef<{
+    id: string | undefined;
+    pathname: string;
+    /** The useful marks the document held when the current project open started: the open's own is the next. */
+    presentedBefore: number;
+    listeners: Set<(openStarted: boolean) => void>;
+  }>({
     id: routeId,
+    pathname,
+    presentedBefore: 0,
     listeners: new Set(),
   });
   useEffect(() => {
     const previous = route.current.id;
+    const entered = previous !== routeId || route.current.pathname !== pathname;
     route.current.id = routeId;
+    route.current.pathname = pathname;
     const openStarted = routeClassOfRouteId(routeId ?? '')?.id === 'project';
+    if (openStarted && entered) {
+      // A project opened by a client navigation: an earlier open's marks stay in the timeline, so this open is under
+      // way until one more is measured (H1). The document's own open counts from none.
+      route.current.presentedBefore = performance.getEntriesByName(usefulMarkName).length;
+    }
     if (previous === routeId && !openStarted) {
       return;
     }
@@ -273,7 +288,7 @@ export function useServiceWorker(): void {
                 },
                 openUnderWay: () =>
                   routeClassOfRouteId(route.current.id ?? '')?.id === 'project' &&
-                  performance.getEntriesByName('tau.load.canvas.presented').length === 0,
+                  performance.getEntriesByName(usefulMarkName).length <= route.current.presentedBefore,
               },
               ...(kernelPacks === undefined ? {} : { onWorkerInstalled: kernelPacks.onWorkerInstalled }),
             });

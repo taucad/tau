@@ -82,6 +82,8 @@ vi.mock('#hooks/use-graphics.jsx', () => ({
   useGraphicsSelector: <T,>(
     selector: (state: { context: { gridSizes: { largeSize: number; smallSize: number } } }) => T,
   ) => selector({ context: { gridSizes: { largeSize: 10, smallSize: 1 } } }),
+  // No unit has a selection, hover or highlight to draw.
+  useModelInteractionSelector: () => undefined,
 }));
 
 const createMockPanzoomInstance = (): PanzoomObject => ({

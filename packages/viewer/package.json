@@ -57,6 +57,7 @@
     "./graphics/graphics-backend": "./src/graphics/graphics-backend.ts",
     "./graphics/graphics-camera": "./src/graphics/graphics-camera.ts",
     "./graphics/graphics-settings": "./src/graphics/graphics-settings.ts",
+    "./graphics/metadata/electrical-inspect": "./src/graphics/metadata/electrical-inspect.ts",
     "./graphics/metadata/geometry-component-reference": "./src/graphics/metadata/geometry-component-reference.ts",
     "./graphics/metadata/gltf-component-manifest": "./src/graphics/metadata/gltf-component-manifest.ts",
     "./graphics/metadata/gltf-component-visibility": "./src/graphics/metadata/gltf-component-visibility.ts",
@@ -246,6 +247,11 @@
         "types": "./dist/graphics/graphics-settings.d.mts",
         "import": "./dist/graphics/graphics-settings.mjs",
         "default": "./dist/graphics/graphics-settings.mjs"
+      },
+      "./graphics/metadata/electrical-inspect": {
+        "types": "./dist/graphics/metadata/electrical-inspect.d.mts",
+        "import": "./dist/graphics/metadata/electrical-inspect.mjs",
+        "default": "./dist/graphics/metadata/electrical-inspect.mjs"
       },
       "./graphics/metadata/geometry-component-reference": {
         "types": "./dist/graphics/metadata/geometry-component-reference.d.mts",

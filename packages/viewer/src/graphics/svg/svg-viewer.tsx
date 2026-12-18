@@ -19,6 +19,9 @@ import { electricalSvgAttributes } from '@taucad/electrical';
 import type { TauElectricalPayload } from '@taucad/electrical';
 import { extractSvgElectrical, screenSvgElectrical } from '#graphics/metadata/electrical-manifest.js';
 import { useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
+import { SvgInspectLayer, SvgInspectStatus, useSvgInspectPointer } from '#graphics/svg/svg-inspect-layer.jsx';
+import type { SvgInspectFrame } from '#graphics/svg/svg-inspect-layer.jsx';
+import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
 
 type Viewbox = {
   xMin: number;
@@ -433,7 +436,38 @@ type SvgWindowProps = {
   readonly enableGrid: boolean;
   readonly enableAxes: boolean;
   readonly defaultColor?: string;
+  readonly onComponentSecondaryPointerCandidate?: (target: ModelComponentSecondaryPointerTarget | undefined) => void;
 };
+
+type SvgInspectProps = Readonly<{
+  document: TauElectricalPayload;
+  frame: SvgInspectFrame;
+  unitId: string | undefined;
+  onComponentSecondaryPointerCandidate?: (target: ModelComponentSecondaryPointerTarget | undefined) => void;
+  children: (overlay: (viewBox: Viewbox) => ReactNode) => ReactNode;
+}>;
+
+/**
+ * The inspect aids of a board drawing: the pointer handlers on the drawing's box, the overlay its child draws after the
+ * kernel's drawing, and the live region. Only a drawing with a board frame and an admitted document mounts it.
+ */
+function SvgInspect({
+  document,
+  frame,
+  unitId,
+  onComponentSecondaryPointerCandidate,
+  children,
+}: SvgInspectProps): ReactNode {
+  const handlers = useSvgInspectPointer({ document, frame, unitId, onComponentSecondaryPointerCandidate });
+  return (
+    <div data-slot='inspect-surface' style={{ position: 'absolute', inset: 0 }} {...handlers}>
+      {children((viewBox) => (
+        <SvgInspectLayer document={document} frame={frame} unitId={unitId} viewBox={viewBox} />
+      ))}
+      <SvgInspectStatus document={document} unitId={unitId} />
+    </div>
+  );
+}
 
 function SvgWindow({
   content,
@@ -445,8 +479,10 @@ function SvgWindow({
   enableGrid,
   enableAxes,
   defaultColor,
+  onComponentSecondaryPointerCandidate,
 }: SvgWindowProps): ReactNode {
   const graphicsActor = useGraphics();
+  const unitId = useGraphicsSelector((state) => state.context.modelInteractionUnitId);
   const gridSizes = useGraphicsSelector((state) => state.context.gridSizes);
   const userOrigin = useGraphicsSelector((state) => state.context.svgOrigin);
   const board = useMemo(() => (frame ? createViewBoard(viewBox, frame) : undefined), [frame, viewBox]);
@@ -517,8 +553,8 @@ function SvgWindow({
       ? applyAffine(frame.realToScreen, [userOrigin[0] / metersPerMillimeter, userOrigin[1] / metersPerMillimeter])
       : axesFrame.origin;
 
-  return (
-    <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', touchAction: 'none' }}>
+  const drawing = (overlay?: (viewBox: Viewbox) => ReactNode): ReactNode => (
+    <>
       {frame ? null : grid}
       <svg
         ref={attachView}
@@ -539,6 +575,8 @@ function SvgWindow({
           {frame ? null : axes}
           {/* oxlint-disable-next-line react/no-danger -- DOMPurify sanitizes the SVG document before injection. */}
           <g data-slot='geometry' dangerouslySetInnerHTML={{ __html: innerHtml }} />
+          {/* The inspect aids draw after the kernel's drawing and never inside it (I10). */}
+          {overlay?.(visibleViewBox)}
           {frame ? axes : null}
           {/* The marker goes with the axes setting: both say where the board's coordinates start. */}
           {frame && enableAxes ? (
@@ -551,6 +589,23 @@ function SvgWindow({
         </g>
       </svg>
       {frame ? grid : null}
+    </>
+  );
+
+  return (
+    <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', touchAction: 'none' }}>
+      {frame && electrical ? (
+        <SvgInspect
+          document={electrical}
+          frame={frame}
+          unitId={unitId}
+          onComponentSecondaryPointerCandidate={onComponentSecondaryPointerCandidate}
+        >
+          {drawing}
+        </SvgInspect>
+      ) : (
+        drawing()
+      )}
     </div>
   );
 }
@@ -560,19 +615,31 @@ type SvgViewerProps = {
   readonly enableGrid?: boolean;
   readonly enableAxes?: boolean;
   readonly defaultColor?: string;
+  /**
+   * Called on a right press over a board drawing with the part under it, or `undefined` when it missed every part, for
+   * the host's part menu (the same contract as the 3D canvas's).
+   */
+  readonly onComponentSecondaryPointerCandidate?: (target: ModelComponentSecondaryPointerTarget | undefined) => void;
 };
 
 /**
  * Views an SVG artifact: drag to pan, wheel or pinch to zoom about the pointer, and the viewer's fit control to
  * return to the fitted view. The grid matches the 3D viewer's grid: behind a line drawing, and over a drawing that
  * declares a board frame (`data-real-to-screen-transform`), whose grid and axes start at the board's origin and whose
- * pointer the bar reads out in board units.
+ * pointer the bar reads out in board units. A board drawing that carries an electrical document also gets the inspect
+ * aids: hover and click its parts, pads, traces, vias and pours, and see the highlighted net with the rest dimmed.
  *
  * @param props - The SVG artifact, the grid and axes switches and an optional default stroke colour.
  * @returns The SVG viewer.
  * @public
  */
-export function SvgViewer({ artifact, enableGrid = true, enableAxes = true, defaultColor }: SvgViewerProps): ReactNode {
+export function SvgViewer({
+  artifact,
+  enableGrid = true,
+  enableAxes = true,
+  defaultColor,
+  onComponentSecondaryPointerCandidate,
+}: SvgViewerProps): ReactNode {
   const [shadowRoot, setShadowRoot] = useState<ShadowRoot>();
   const attachHost = useCallback<RefCallback<HTMLDivElement>>((host) => {
     if (host) {
@@ -609,6 +676,7 @@ export function SvgViewer({ artifact, enableGrid = true, enableAxes = true, defa
               enableGrid={enableGrid}
               enableAxes={enableAxes}
               defaultColor={defaultColor}
+              onComponentSecondaryPointerCandidate={onComponentSecondaryPointerCandidate}
             />,
             shadowRoot,
           )

@@ -24,6 +24,9 @@ import type { GraphicsRef } from '#host/workbench-host.jsx';
 import { useWorkbenchPanesHost } from '#host/workbench-host.jsx';
 import type { ModelComponentTarget, ModelThumbnailRequest, ModelThumbnails } from '#model/model-source.js';
 import { ComponentRow } from '#model/component-row.jsx';
+import { ModelNetsSection } from '#model/model-nets.jsx';
+import { inspectedElectricalDocument } from '@taucad/viewer/graphics/metadata/electrical-inspect';
+import type { BoardNetId as ElectricalNetId } from '@taucad/viewer/graphics/metadata/electrical-inspect';
 import { ModelComponentPropertiesPageContext } from '#component-menu/component-action-menu.jsx';
 import { getVisibleModelComponents, isPreviewablePart } from '#model/visible-components.js';
 import {
@@ -67,6 +70,12 @@ export type ModelPaneviewPanelParams = {
    */
   isHosted?: boolean;
   onSelectionChange?: (unitId: string, node: GeometryComponentNode | undefined, entryPath: string) => void;
+  /** Whether the unit's board holds a selected pad, trace, via or pour or a highlighted net, for the Properties card. */
+  onBoardSelectionChange?: (selection: {
+    readonly unitId: string;
+    readonly entryPath: string;
+    readonly isSelected: boolean;
+  }) => void;
   onPreviewChange?: (change: {
     readonly unitId: string;
     readonly componentId: string;
@@ -84,6 +93,8 @@ export type ModelPaneviewPanelParams = {
  */
 export type ModelPropertiesPanelParams = {
   selected?: { readonly node: GeometryComponentNode; readonly entryPath: string };
+  /** The unit whose board the section describes, when its manifest carries an electrical document. */
+  board?: { readonly graphicsRef: GraphicsRef; readonly unitId: string };
   preview?: PartThumbnailState;
   onOpenPreview?: (origin: HTMLElement) => void;
   onRetryPreview?: () => void;
@@ -179,7 +190,10 @@ function LiveComponentTree({
     isolatedComponentIds,
     focusedComponentId,
     opacityByComponentId,
+    selectedFeatureId,
+    highlightedNetIds,
   } = unitState;
+  const electrical = inspectedElectricalDocument(manifest);
   const root = manifest ? manifest.nodesById[manifest.rootId] : undefined;
   const childCount = root?.childIds.length ?? 0;
   const normalizedQuery = params.query.trim().toLowerCase();
@@ -310,6 +324,14 @@ function LiveComponentTree({
     params.onSelectionChange?.(unitId, selectedId ? manifest?.nodesById[selectedId] : undefined, params.entryPath);
   }, [manifest, params.entryPath, params.onSelectionChange, selectedComponentIds, unitId]);
 
+  const isBoardSelected =
+    electrical !== undefined &&
+    (selectedFeatureId !== undefined || (highlightedNetIds?.length ?? 0) > 0 || selectedComponentIds.length > 0);
+  const { onBoardSelectionChange } = params;
+  useEffect(() => {
+    onBoardSelectionChange?.({ unitId, entryPath: params.entryPath, isSelected: isBoardSelected });
+  }, [isBoardSelected, onBoardSelectionChange, params.entryPath, unitId]);
+
   const onSelect = source?.onSelect;
   const reportedSelection = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -431,12 +453,27 @@ function LiveComponentTree({
     </Collapsible>
   );
 
+  const footer =
+    electrical === undefined ? (
+      missingParts
+    ) : (
+      <>
+        <ModelNetsSection
+          document={electrical}
+          graphicsRef={graphicsRef}
+          unitId={unitId}
+          highlightedNetIds={highlightedNetIds ?? []}
+          query={params.query}
+        />
+        {missingParts}
+      </>
+    );
   const tree = (
     <ModelPaneviewPanelSurface
       entryPath={params.entryPath}
       isHosted={params.isHosted}
       contentRef={attachScroller}
-      footer={missingParts}
+      footer={footer}
     >
       {normalizedQuery && visibleNodes.length === 0 ? (
         <ExplorerNoMatchesState />
@@ -680,16 +717,84 @@ export function ModelPropertiesPaneviewPanel({
         paneviewAttachedBodyClassName,
       )}
     >
-      <PartPropertiesPanel
-        node={params.selected?.node}
-        entryPath={params.selected?.entryPath}
-        preview={params.preview}
-        onOpenPreview={params.onOpenPreview}
-        onRetryPreview={params.onRetryPreview}
-        onPreviewDecodeError={params.onPreviewDecodeError}
-        onPreviewDecoded={params.onPreviewDecoded}
-      />
+      {params.board === undefined ? (
+        <PartPropertiesPanel
+          node={params.selected?.node}
+          entryPath={params.selected?.entryPath}
+          preview={params.preview}
+          onOpenPreview={params.onOpenPreview}
+          onRetryPreview={params.onRetryPreview}
+          onPreviewDecodeError={params.onPreviewDecodeError}
+          onPreviewDecoded={params.onPreviewDecoded}
+        />
+      ) : (
+        <BoardPropertiesPanel params={params} board={params.board} />
+      )}
     </div>
+  );
+}
+
+/**
+ * The Properties section on a board: the selected part with its Electrical and Pins sections, or the card of the
+ * selected pad, trace, via or pour, or of the one highlighted net. A net in it toggles that net's highlight.
+ *
+ * @param props - The section's params and the board's unit.
+ * @returns The panel.
+ */
+function BoardPropertiesPanel({
+  params,
+  board,
+}: {
+  readonly params: ModelPropertiesPanelParams;
+  readonly board: NonNullable<ModelPropertiesPanelParams['board']>;
+}): React.JSX.Element {
+  const { graphicsRef, unitId } = board;
+  const modelRef = useSelector(
+    graphicsRef,
+    (state) => state.context.modelInteractionRef as ModelInteractionRef | undefined,
+  );
+  const unit = useSelector(modelRef, (state) =>
+    state === undefined ? undefined : getModelInteractionUnitState(state.context, unitId),
+  );
+  const lengthUnit = useSelector(graphicsRef, (state) => state.context.displayUnits.length);
+  const document = inspectedElectricalDocument(unit?.manifest);
+  const highlightedNetIds = unit?.highlightedNetIds;
+  const onToggleNetHighlight = useCallback(
+    (netId: ElectricalNetId) => {
+      graphicsRef.send({
+        type: 'setHighlightedModelNets',
+        unitId,
+        netIds: highlightedNetIds?.includes(netId) ? [] : [netId],
+        source: 'explorer',
+      });
+    },
+    [graphicsRef, highlightedNetIds, unitId],
+  );
+  const selectedId = unit?.selectedComponentIds.at(-1);
+  // The section's part is the board's own selection, so a pad of a part reads with that part.
+  const node = selectedId === undefined ? undefined : unit?.manifest?.nodesById[selectedId];
+  const isSameSelection = params.selected?.node.id === node?.id && node !== undefined;
+  return (
+    <PartPropertiesPanel
+      node={node}
+      entryPath={params.selected?.entryPath ?? unit?.manifest?.sourceFile}
+      preview={isSameSelection ? params.preview : undefined}
+      onOpenPreview={isSameSelection ? params.onOpenPreview : undefined}
+      onRetryPreview={isSameSelection ? params.onRetryPreview : undefined}
+      onPreviewDecodeError={isSameSelection ? params.onPreviewDecodeError : undefined}
+      onPreviewDecoded={isSameSelection ? params.onPreviewDecoded : undefined}
+      electrical={
+        document === undefined
+          ? undefined
+          : {
+              document,
+              ...(unit?.selectedFeatureId === undefined ? {} : { featureId: unit.selectedFeatureId }),
+              highlightedNetIds: highlightedNetIds ?? [],
+              onToggleNetHighlight,
+              unit: lengthUnit,
+            }
+      }
+    />
   );
 }
 

@@ -164,7 +164,14 @@ export const CadViewer = memo(
       [onFieldGpuIssues],
     );
     if (known?.mimeType === 'image/svg+xml') {
-      return <SvgViewer enableGrid={properties.enableGrid} enableAxes={properties.enableAxes} artifact={known} />;
+      return (
+        <SvgViewer
+          enableGrid={properties.enableGrid}
+          enableAxes={properties.enableAxes}
+          artifact={known}
+          onComponentSecondaryPointerCandidate={onModelComponentSecondaryPointerCandidate}
+        />
+      );
     }
 
     let scene: React.ReactNode;

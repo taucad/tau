@@ -168,8 +168,9 @@ export function Receiver() {
         manufacturerPartNumber={parts.radioCrystal.mpn}
         supplierPartNumbers={jlc(parts.radioCrystal)}
         footprint='kicad:Crystal/Crystal_SMD_2520-4Pin_2.5x2.0mm'
-        pcbX={10.4}
-        pcbY={4.6}
+        pcbX={9.6}
+        pcbY={4.4}
+        pcbRotation={-90}
         schSectionName={section}
         connections={{
           pin1: 'net.RX_XTB',

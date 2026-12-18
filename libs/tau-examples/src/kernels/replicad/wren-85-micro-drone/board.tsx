@@ -12,7 +12,7 @@
  * The outline, the four mounting holes and the tail connector positions come from
  * `lib/params.ts`, the module the Replicad shell builds its standoffs and tail window from.
  */
-import { hsePaths, type TracePath } from './electronics/trace-path.js';
+import { crystalPaths, type TracePath } from './electronics/trace-path.js';
 import { Gyro } from './electronics/gyro.js';
 import { FlightMcu } from './electronics/mcu.js';
 import { MotorDriver } from './electronics/motor-driver.js';
@@ -59,7 +59,7 @@ export default function Wren85FlightController(
       layers={4}
       routeRemaining
       minTraceToPadEdgeClearance={0.1}
-      minBoardEdgeClearance={0.3}
+      minBoardEdgeClearance={0.35}
       autorouterEffortLevel='2x'
       solderMaskColor='black'
       silkscreenColor='white'
@@ -67,10 +67,10 @@ export default function Wren85FlightController(
       <net name='GND' isGroundNet />
       {/* Motor current, up to about 3 A a motor at full throttle, runs on VBAT and the four switched returns. */}
       <net name='VBAT' isPowerNet nominalTraceWidth={0.6} />
-      <net name='M1_NEG' nominalTraceWidth={0.6} />
-      <net name='M2_NEG' nominalTraceWidth={0.6} />
-      <net name='M3_NEG' nominalTraceWidth={0.6} />
-      <net name='M4_NEG' nominalTraceWidth={0.6} />
+      <net name='M1_NEG' nominalTraceWidth={0.5} />
+      <net name='M2_NEG' nominalTraceWidth={0.5} />
+      <net name='M3_NEG' nominalTraceWidth={0.5} />
+      <net name='M4_NEG' nominalTraceWidth={0.5} />
       <net name='VBUS' isPowerNet />
       <net name='VSYS' isPowerNet />
       <net name='V3V3' isPowerNet />
@@ -82,7 +82,11 @@ export default function Wren85FlightController(
           pcbTracePaths={savedRoutes as unknown as TracePath[]}
         />
       ) : (
-        <autoroutingphase name='hse' phaseIndex={1} pcbTracePaths={hsePaths} />
+        <autoroutingphase
+          name='crystals'
+          phaseIndex={1}
+          pcbTracePaths={crystalPaths}
+        />
       )}
       <schematicsection name='power' displayName='Power path and connectors' />
       <schematicsection name='mcu' displayName='Flight MCU' />
@@ -146,19 +150,19 @@ export default function Wren85FlightController(
         name='GND_INNER1'
         layer='inner1'
         connectsTo='net.GND'
-        boardEdgeMargin={0.3}
+        boardEdgeMargin={0.35}
       />
       <copperpour
         name='GND_INNER2'
         layer='inner2'
         connectsTo='net.GND'
-        boardEdgeMargin={0.3}
+        boardEdgeMargin={0.35}
       />
       <copperpour
         name='GND_BOTTOM'
         layer='bottom'
         connectsTo='net.GND'
-        boardEdgeMargin={0.3}
+        boardEdgeMargin={0.35}
       />
     </board>
   );

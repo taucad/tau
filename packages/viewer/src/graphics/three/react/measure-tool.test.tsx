@@ -257,10 +257,17 @@ describe('MeasureTool', () => {
   });
 
   it('should mark a result taken mid-episode out of date on the next step, before the pose rests', () => {
-    const revision = mocks.kinematics!.getSnapshot().context.revision;
-    mocks.graphicsSnapshot.context.measurements = [
-      { id: 'mid-episode', status: 'current', poseRevision: revision } as MeasurementRecord,
-    ];
+    const { revision } = mocks.kinematics!.getSnapshot().context;
+    const midEpisode: MeasurementRecord = {
+      id: 'mid-episode',
+      frameId: 'tau:root',
+      startPoint: [0, 0, 0],
+      endPoint: [1, 0, 0],
+      distance: 1,
+      status: 'current',
+      poseRevision: revision,
+    };
+    mocks.graphicsSnapshot.context.measurements = [midEpisode];
     mocks.send.mockClear();
     act(() => {
       mocks.kinematics!.send({ type: 'loadMechanism', unitId: 'file:main.ts', mechanism });

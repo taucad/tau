@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { parseCssColor, solderMaskPresets, silkscreenPresets } from '#board-colors.js';
-import { minimumLabelContrast, renderAssemblyView } from '#engine/assembly-view.js';
+import { minimumLabelContrast, renderAssemblyView, smallestLabel } from '#engine/assembly-view.js';
 import { contrastRatio } from '#engine/pcb-view.js';
 import { pcbSurroundColor } from '#svg-themes.js';
 
@@ -107,12 +107,18 @@ describe('assembly view parts', () => {
     expect(bottom.match(/class="assembly-pad"/gu)).toHaveLength(pads.length);
   });
 
-  it('labels each part with its schematic value, else its manufacturer part number', () => {
-    const values = texts(renderAssemblyView(jst), 'tau-assembly-value');
-    expect(values).toHaveLength(63);
-    expect(values).toContain('100kΩ');
-    expect(values).toContain('12MHz / 12pF');
-    expect(values).toContain('RP2040');
+  it('labels each part with its schematic value, else its manufacturer part number, drawn or carried as data', () => {
+    const svg = renderAssemblyView(jst);
+    const drawn = texts(svg, 'tau-assembly-value');
+    const carried = [...svg.matchAll(/<text class="tau-assembly-designator"[^>]*\sdata-tau-value="([^"]*)"/gu)].map(
+      ([, value]) => value ?? '',
+    );
+    expect(drawn.length + carried.length).toBe(63);
+    // A value is dropped only where it cannot reach the smallest label beside the designator and dropping it lets the
+    // designator grow larger.
+    expect(drawn).toHaveLength(40);
+    expect(drawn).toEqual(expect.arrayContaining(['RP2040', 'JS102011SAQN', '12MHz / 12pF']));
+    expect(carried).toContain('100kΩ');
   });
 
   it("marks pin 1 in the outline's corner on its pin-1 side, turned or not", () => {
@@ -163,6 +169,183 @@ describe('assembly view parts', () => {
     expect(marks).toHaveLength(marked.length);
     expect(marked).toHaveLength(16);
     expect(checked).toBe(15);
+  });
+});
+
+type Box = { left: number; right: number; top: number; bottom: number };
+
+type Part = { width: number; height: number; designator: string; value: string; x?: number; y?: number };
+
+/** A board with the given parts, each centred at its `x` and `y` (the origin by default). */
+const boardOf = (...parts: Part[]): Element[] => [
+  { type: 'pcb_board', pcb_board_id: 'board', center: { x: 0, y: 0 }, width: 20, height: 20, thickness: 1.6 },
+  ...parts.flatMap((part, index): Element[] => [
+    {
+      type: 'source_component',
+      source_component_id: `source${index}`,
+      name: part.designator,
+      ftype: 'simple_resistor',
+    },
+    { type: 'schematic_component', source_component_id: `source${index}`, symbol_display_value: part.value },
+    {
+      type: 'pcb_component',
+      pcb_component_id: `part${index}`,
+      source_component_id: `source${index}`,
+      layer: 'top',
+      center: { x: part.x ?? 0, y: part.y ?? 0 },
+      width: part.width,
+      height: part.height,
+      rotation: 0,
+    },
+  ]),
+];
+
+type Label = {
+  className: string;
+  part: string;
+  text: string;
+  x: number;
+  y: number;
+  size: number;
+  turned: boolean;
+  centre?: { x: number; y: number };
+  value?: string;
+};
+
+/** The centre a label text turns about, if it turns. */
+const turnCentre = (attributes: string): { x: number; y: number } | undefined => {
+  const turn = /rotate\(-90 ([-\d.e]+) ([-\d.e]+)\)/u.exec(attributes);
+  return turn ? { x: Number(turn[1]), y: Number(turn[2]) } : undefined;
+};
+
+/** Each label text's class, part, text, anchor in pixels, font size in millimetres, turn and carried value. */
+const labelsOf = (svg: string): Label[] => {
+  const { a } = matrixOf(svg);
+  return [...svg.matchAll(/<text class="(tau-assembly-[a-z]+)"([^>]*)>([^<]*)<\/text>/gu)].map(
+    ([, className, rest = '', content]) => ({
+      className: className ?? '',
+      part: /data-pcb-component-id="([^"]*)"/u.exec(rest)?.[1] ?? '',
+      text: content ?? '',
+      x: Number(/\sx="([-\d.e]+)"/u.exec(rest)?.[1]),
+      y: Number(/\sy="([-\d.e]+)"/u.exec(rest)?.[1]),
+      size: Number(/font-size="([\d.e-]+)"/u.exec(rest)?.[1]) / Math.abs(a),
+      turned: rest.includes('transform="rotate(-90 '),
+      centre: turnCentre(rest),
+      value: /data-tau-value="([^"]*)"/u.exec(rest)?.[1],
+    }),
+  );
+};
+
+/**
+ * A label text's glyph box in pixels: 0.7 em a character (Chromium draws these labels at 0.66 em a character on average,
+ * 0.75 at most) by 1.15 em, turned with the label.
+ *
+ * @param label - The label text.
+ * @param pixelsPerMillimetre - The drawing's scale.
+ * @returns The box.
+ */
+const glyphBox = ({ x, y, size, text, centre }: Label, pixelsPerMillimetre: number): Box => {
+  const em = size * pixelsPerMillimetre;
+  const [halfLength, halfHeight] = [(0.7 * em * text.length) / 2, (1.15 * em) / 2];
+  // A turn rotate(-90 cx cy) takes (x + u, y + v) to (cx + (y + v - cy), cy - (x + u - cx)).
+  return centre === undefined
+    ? { left: x - halfLength, right: x + halfLength, top: y - halfHeight, bottom: y + halfHeight }
+    : {
+        left: centre.x + (y - centre.y) - halfHeight,
+        right: centre.x + (y - centre.y) + halfHeight,
+        top: centre.y - (x - centre.x) - halfLength,
+        bottom: centre.y - (x - centre.x) + halfLength,
+      };
+};
+
+/** Pairs of label texts of different parts whose glyph boxes meet. */
+const overlappingLabels = (svg: string): Array<[string, string]> => {
+  const pixelsPerMillimetre = Math.abs(matrixOf(svg).a);
+  const labels = labelsOf(svg).map((label) => ({ label, box: glyphBox(label, pixelsPerMillimetre) }));
+  return labels.flatMap(({ label, box }, index) =>
+    labels
+      .slice(index + 1)
+      .filter(
+        ({ label: other, box: otherBox }) =>
+          other.part !== label.part &&
+          box.left < otherBox.right &&
+          otherBox.left < box.right &&
+          box.top < otherBox.bottom &&
+          otherBox.top < box.bottom,
+      )
+      .map(({ label: other }): [string, string] => [label.text, other.text]),
+  );
+};
+
+describe('assembly view label size', () => {
+  it('keeps designator and value inside a part that holds them at the smallest label or larger', () => {
+    const svg = renderAssemblyView(boardOf({ width: 8, height: 4, designator: 'R1', value: '10kΩ' }));
+    const [designator, value, ...rest] = labelsOf(svg);
+    expect(rest).toEqual([]);
+    expect(designator).toMatchObject({ className: 'tau-assembly-designator', turned: false, value: undefined });
+    expect(designator!.size).toBeGreaterThanOrEqual(smallestLabel);
+    expect(designator!.size).toBeLessThanOrEqual(1.5);
+    expect(value).toMatchObject({ className: 'tau-assembly-value', text: '10kΩ' });
+    expect(value!.size).toBeCloseTo(designator!.size * 0.75, 6);
+  });
+
+  it("grows a lone small part's designator and value to the smallest label, past its outline", () => {
+    const svg = renderAssemblyView(boardOf({ width: 1, height: 0.5, designator: 'R_PULL', value: '100kΩ' }));
+    const [designator, value, ...rest] = labelsOf(svg);
+    expect(rest).toEqual([]);
+    expect(designator).toMatchObject({ className: 'tau-assembly-designator', text: 'R_PULL', turned: false });
+    expect(designator!.size).toBeCloseTo(smallestLabel, 9);
+    expect(value).toMatchObject({ className: 'tau-assembly-value', text: '100kΩ' });
+  });
+
+  it("turns a tall small part's label along its longer side, about the part's centre", () => {
+    const svg = renderAssemblyView(boardOf({ width: 0.5, height: 1, designator: 'C_BULK', value: '10uF' }));
+    const [designator, value] = labelsOf(svg);
+    expect(designator).toMatchObject({ turned: true, text: 'C_BULK' });
+    expect(value).toMatchObject({ turned: true, text: '10uF' });
+    expect(designator!.size).toBeCloseTo(smallestLabel, 9);
+    const { translateX, translateY } = matrixOf(svg);
+    const turns = [...svg.matchAll(/rotate\(-90 ([-\d.e]+) ([-\d.e]+)\)/gu)];
+    expect(turns).toHaveLength(2);
+    for (const [, x, y] of turns) {
+      expect(Number(x)).toBeCloseTo(translateX, 6);
+      expect(Number(y)).toBeCloseTo(translateY, 6);
+    }
+  });
+
+  it('grows two neighbouring small parts only until their labels would meet, the same in either circuit order', () => {
+    const left = { width: 1, height: 0.5, designator: 'R_LEFT', value: '10kΩ', x: -0.8 };
+    const right = { width: 1, height: 0.5, designator: 'R_RIGHT', value: '22kΩ', x: 0.8 };
+    const svg = renderAssemblyView(boardOf(left, right));
+    const labels = labelsOf(svg);
+    expect(overlappingLabels(svg)).toEqual([]);
+    const designators = labels.filter(({ className }) => className === 'tau-assembly-designator');
+    expect(designators.map(({ text }) => text)).toEqual(['R_LEFT', 'R_RIGHT']);
+    // Each grew from its fitted size (about 0.18 mm) but stops short of the smallest label, which would collide.
+    for (const { size } of designators) {
+      expect(size).toBeGreaterThan(0.25);
+      expect(size).toBeLessThan(smallestLabel);
+    }
+    // The same labels whichever part the circuit lists first.
+    const reversed = labelsOf(renderAssemblyView(boardOf(right, left)));
+    const byText = (list: Label[]) =>
+      list
+        .map(({ className, text, size, x, y, value }) => ({ className, text, size, x, y, value }))
+        .sort((p, q) => (p.text < q.text ? -1 : 1));
+    expect(byText(reversed)).toEqual(byText(labels));
+  });
+
+  it('lays the JST labels out with no two parts meeting, 27 of 63 parts at the smallest label', () => {
+    const svg = renderAssemblyView(jst);
+    expect(overlappingLabels(svg)).toEqual([]);
+    const sizes = labelsOf(svg)
+      .filter(({ className }) => className === 'tau-assembly-designator')
+      .map(({ size }) => size);
+    expect(sizes).toHaveLength(63);
+    expect(sizes.filter((size) => size >= smallestLabel - 1e-9)).toHaveLength(27);
+    // The rest stop where they would meet a neighbour or a pin-1 mark; none shrinks below its fitted size (D_RGB's
+    // 0.1 mm on main), and the smallest, U_RGB, is boxed in by its own pin-1 mark and its neighbours.
+    expect(Math.min(...sizes)).toBeCloseTo(0.356, 3);
   });
 });
 

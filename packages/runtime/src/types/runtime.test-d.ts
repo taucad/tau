@@ -232,3 +232,40 @@ describe('removed capability types', () => {
     type _Removed = RuntimeTypes.RenderOptionCapability;
   });
 });
+
+describe('Kernel registration declared views and exports', () => {
+  type CircuitLike = KernelPlugin<
+    {},
+    {},
+    'circuit',
+    never,
+    {},
+    readonly ['tsx'],
+    unknown,
+    { readonly board: { readonly title: string; readonly mimeType: 'model/gltf-binary' } },
+    { readonly bom: { readonly title: string; readonly mimeType: 'text/csv'; readonly extension: 'csv' } }
+  >;
+  type Registration = Extract<
+    CapabilitiesManifest<readonly [CircuitLike]>['registrations'][number],
+    { kind: 'kernel' }
+  >;
+
+  it('should narrow declared view IDs and media types to the kernel declaration', () => {
+    type View = NonNullable<Registration['views']>[number];
+    expectTypeOf<View['id']>().toEqualTypeOf<'board'>();
+    expectTypeOf<View['mimeType']>().toEqualTypeOf<'model/gltf-binary'>();
+  });
+
+  it('should narrow declared export IDs and file shapes, with routes from the runtime', () => {
+    type Export = NonNullable<Registration['exports']>[number];
+    expectTypeOf<Export['id']>().toEqualTypeOf<'bom'>();
+    expectTypeOf<Export['extension']>().toEqualTypeOf<'csv'>();
+    expectTypeOf<Export['routes']>().toEqualTypeOf<readonly RuntimeTypes.DeclaredExportRoute[] | undefined>();
+  });
+
+  it('should keep wide IDs for an untyped kernel', () => {
+    type Wide = Extract<CapabilitiesManifest['registrations'][number], { kind: 'kernel' }>;
+    expectTypeOf<NonNullable<Wide['views']>[number]['id']>().toEqualTypeOf<string>();
+    expectTypeOf<NonNullable<Wide['exports']>[number]['extension']>().toEqualTypeOf<string>();
+  });
+});

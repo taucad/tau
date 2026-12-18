@@ -106,3 +106,37 @@ export const saveDataBlocksFill = async (navigatorLike: unknown, factory: IDBFac
  */
 // oxlint-disable-next-line tau-lint/no-direct-indexeddb -- Dedicated request database the service worker also reads; see the note above.
 export const pageOfflineRequestStore = (): IDBFactory | undefined => globalThis.indexedDB;
+
+/**
+ * The channel on which a page announces that the person's request changed (Settings' switch, OW4), so every page of
+ * the origin, the one that changed it included, asks for the fill at once instead of at its next page load.
+ */
+export const offlineRequestChannelName = 'tau-offline-request';
+
+/** Tell every page of the origin that the request changed. Where the realm has no `BroadcastChannel`, nothing is sent. */
+export const announceOfflineRequest = (): void => {
+  if (typeof BroadcastChannel === 'undefined') {
+    return;
+  }
+  const channel = new BroadcastChannel(offlineRequestChannelName);
+  channel.postMessage({ type: offlineRequestChannelName });
+  channel.close();
+};
+
+/**
+ * Run the listener each time a page announces that the request changed ({@link announceOfflineRequest}).
+ *
+ * @param listener - Called on each announcement, from any page of the origin.
+ * @returns The unsubscribe.
+ */
+export const subscribeOfflineRequest = (listener: () => void): (() => void) => {
+  if (typeof BroadcastChannel === 'undefined') {
+    return () => undefined;
+  }
+  const channel = new BroadcastChannel(offlineRequestChannelName);
+  channel.addEventListener('message', listener);
+  return () => {
+    channel.removeEventListener('message', listener);
+    channel.close();
+  };
+};

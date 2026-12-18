@@ -1032,6 +1032,17 @@ export const saveDataPageScript = `(() => {
 })();`;
 
 /**
+ * The same `Save-Data` for the service worker's realm, which page scripts never reach: prefixed to a deploy's
+ * `/service-worker.js` as the test server serves it, so an installing worker reads `navigator.connection.saveData` as
+ * the pages do and runs no diff batch without the person's stored request (OW3, OW4).
+ *
+ * @param script - The worker script.
+ * @returns The script, with `Save-Data` turned on before it runs.
+ */
+export const withSaveDataWorker = (script: string): string =>
+  `Object.defineProperty(WorkerNavigator.prototype, 'connection', { configurable: true, get: () => ({ saveData: true, effectiveType: '4g', addEventListener: () => undefined }) });\n${script}`;
+
+/**
  * A page script that records what the page sends its workers for the fill (OW3) in `globalThis.__tauFillLog`: each
  * fill request and hold, with the worker's state, and each fill answer, in order, with the page's clock.
  */

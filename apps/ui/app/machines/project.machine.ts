@@ -491,6 +491,7 @@ const createViewGraphics = ({ context, event }: ProjectArgs<'createViewGraphics'
       // The view's camera is the graphics actor's child: it is seeded here, once, and lives as long as the view.
       camera: { cameraFovAngle: settings.cameraFovAngle, cameraView: settings.cameraView },
       modelInteractionRef: context.modelInteractionRef,
+      drawingOfferKey: event.viewId,
     },
   });
 
@@ -527,7 +528,11 @@ const createViewGraphics = ({ context, event }: ProjectArgs<'createViewGraphics'
 
 const glbMediaType = 'model/gltf-binary';
 
-/** The project owns the shared manifest until its last presented GLB pane leaves. */
+/**
+ * The project owns the shared manifest until its last presented GLB pane leaves. The unit then falls back to a PCB
+ * drawing's manifest when a drawing pane offers one, keeping the file's selection and focus (charter D11); otherwise
+ * the selection and focus go with the manifest.
+ */
 const reconcileViewManifest = (
   context: ProjectContext,
   enq: ProjectEnqueue,
@@ -538,9 +543,12 @@ const reconcileViewManifest = (
       return;
     }
   }
-  enq.sendTo(context.modelInteractionRef, { type: 'clearManifest', unitId, source: 'viewer' });
-  enq.sendTo(context.modelInteractionRef, { type: 'clearSelection', unitId, source: 'viewer' });
-  enq.sendTo(context.modelInteractionRef, { type: 'clearFocus', unitId, source: 'viewer' });
+  enq.sendTo(context.modelInteractionRef, {
+    type: 'clearManifest',
+    unitId,
+    releasesSelection: true,
+    source: 'viewer',
+  });
 };
 
 /** A view that stops presenting a unit as a GLB, by a new unit or other media, may have been its last. */
@@ -584,6 +592,13 @@ const destroyViewGraphics = ({ context, event }: ProjectArgs<'destroyViewGraphic
   const unitId = viewPresentations.get(event.viewId)?.unitId;
   viewPresentations.delete(event.viewId);
   if (unitId) {
+    // A stopping actor sends nothing, so the project withdraws the manifest a PCB drawing view offered under its view id.
+    enq.sendTo(context.modelInteractionRef, {
+      type: 'clearDrawingManifest',
+      unitId,
+      offerKey: event.viewId,
+      source: 'viewer',
+    });
     reconcileViewManifest(context, enq, { unitId, viewPresentations });
   }
   const viewGraphics = new Map(context.viewGraphics);

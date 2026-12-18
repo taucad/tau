@@ -75,15 +75,12 @@ import {
   fillOrder,
   installPrecache,
   pruneInstallRecords,
-  readBootTierStored,
   readHolds,
   readStoredBuildFloor,
   createBuildFloorWriter,
   readStoredUrls,
   readVersionList,
-  readVersionPointers,
   readVersionState,
-  readVersionWhole,
   revisionOfCacheKey,
   runBatch,
   runsDiffBatch,
@@ -92,6 +89,7 @@ import {
   versionRecordKeys,
   whenActivated,
 } from '#offline/service-worker-store.js';
+import { readBootTierStored, readVersionPointers, readVersionWhole } from '#offline/version-records.js';
 import type {
   CatalogueGroup,
   FillClock,
@@ -225,8 +223,12 @@ const catalogue: readonly FillEntry[] = catalogueMeta.flatMap(([url, group, byte
   const revision = cacheKey === new URL(url, scope.location.origin).href ? undefined : revisionOfCacheKey(cacheKey);
   return [{ url, cacheKey, group, bytes, ...(revision === undefined ? {} : { revision }) }];
 });
-/** Every catalogue entry's URL and cache key, for the version-state answer (R7). */
-const catalogueKeys: ReadonlyArray<readonly [string, string]> = catalogue.map((entry) => [entry.url, entry.cacheKey]);
+/** Every catalogue entry's URL, cache key and size, for the version-state answer (R7; OW4's bytes). */
+const catalogueKeys: ReadonlyArray<readonly [string, string, number]> = catalogue.map((entry) => [
+  entry.url,
+  entry.cacheKey,
+  entry.bytes,
+]);
 
 /** The fill's clock: wall time, and a timer, so a hold's lease (epoch milliseconds) and the bounds share one clock. */
 const fillClock: FillClock = {

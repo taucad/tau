@@ -71,6 +71,7 @@ import {
   fillHoldLease,
   fillHoldMessageType,
   fillMessageType,
+  isUpdateWaiting,
   retiredServiceWorkerUrl,
   serviceWorkerMessageType,
   skipWaitingMessageType,
@@ -827,7 +828,7 @@ export const startServiceWorker = (
           mayAsk: async () =>
             fill.startsFill() && !(await saveDataBlocksFill(globalThis.navigator, pageOfflineRequestStore())),
           isHolding: hold.isHolding,
-          isUpdateWaiting: () => (registration?.waiting ?? null) !== null,
+          isUpdateWaiting: () => isUpdateWaiting(registration),
           ask: async () => askWorkerForFill(container.controller),
         });
   const onControllerChange = (): void => {

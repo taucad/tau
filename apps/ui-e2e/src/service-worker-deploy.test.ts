@@ -383,14 +383,22 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
    * re-arms nothing (Chromium keeps the first `skipWaiting()` pending); the protocol's call re-runs
    * `ActivateWaitingVersionWhenReady`, which marks the restarted worker again. Without DevTools the restarted worker
    * idles out after 30 s or a navigation activates the new one, so the app is unchanged; Chromium 161 keeps the mark.
+   *
+   * With `recorded`, the controller to replace is the one {@link recordController} kept before the deploy, so an update
+   * the app's own rule already activated counts as taken over.
    */
-  const activateNextWorker = async (page: Page): Promise<void> => {
-    const scopeURL = await page.evaluate(async () => {
-      (globalThis as { __previousController?: unknown }).__previousController = navigator.serviceWorker.controller;
+  const activateNextWorker = async (
+    page: Page,
+    { recorded = false }: Readonly<{ recorded?: boolean }> = {},
+  ): Promise<void> => {
+    const scopeURL = await page.evaluate(async (keep) => {
+      if (!keep) {
+        (globalThis as { __previousController?: unknown }).__previousController = navigator.serviceWorker.controller;
+      }
       const registration = await navigator.serviceWorker.getRegistration();
       await registration?.update();
       return registration?.scope;
-    });
+    }, recorded);
     if (scopeURL === undefined) {
       expect.fail('the page has no worker registration');
     }
@@ -416,6 +424,13 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     } finally {
       await cdp.detach();
     }
+  };
+
+  /** Keep the page's controller now, the one {@link activateNextWorker} with `recorded` waits to see replaced. */
+  const recordController = async (page: Page): Promise<void> => {
+    await page.evaluate(() => {
+      (globalThis as { __previousController?: unknown }).__previousController = navigator.serviceWorker.controller;
+    });
   };
 
   /* Offline PWA blueprint OW2, row K1 (H2): activation keeps the previous activated version's files, so an open page of
@@ -909,6 +924,55 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
       row: { on: false, status: 'not-whole' },
     });
   }, 900_000);
+
+  /** Counts the version-state questions the page posts while its registration has a waiting worker. */
+  const versionStateWhileWaitingPageScript = `(() => {
+  const log = [];
+  globalThis.__tauVersionStateWhileWaiting = log;
+  let registration;
+  navigator.serviceWorker.ready.then((ready) => { registration = ready; });
+  const post = ServiceWorker.prototype.postMessage;
+  ServiceWorker.prototype.postMessage = function (message, ...rest) {
+    if (registration && registration.waiting !== null && message && message.type === 'tau-version-state') {
+      log.push({ at: performance.now(), to: this.state });
+    }
+    return post.call(this, message, ...rest);
+  };
+})();`;
+
+  /* OW4, review round 1 (K1 on Settings): Settings → Filesystem's offline row reads its state every 2 s. Its bytes came
+   * from a version-state question to the active worker, and K1 found that any message to it after a waiting worker's
+   * `skipWaiting()` can keep the update waiting past 200 s. With the row open and no `Save-Data`, deploy 2's worker
+   * takes control within `activateNextWorker`'s bound, and the row asked no version-state question while it waited. */
+  it('OW4: should let an update activate while Settings → Filesystem’s offline row stays open (K1)', async () => {
+    const { page, live } = await openFilled('service-worker-ow4-k1', viewerChunk, {
+      scripts: [versionStateWhileWaitingPageScript],
+    });
+    await openOfflineRow(page, live.origin);
+    await recordController(page);
+    live.deploy();
+    await checkForUpdate(page);
+    // Deploy 2's worker installs and waits (or the update rule already let it take control); the row reads twice more
+    // (`offlineAvailabilityRefresh`, 2 s), and the new worker must then control the page within the bound.
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(async () => {
+            const registration = await navigator.serviceWorker.getRegistration();
+            const before = (globalThis as { __previousController?: unknown }).__previousController;
+            return (registration?.waiting ?? null) !== null || navigator.serviceWorker.controller !== before;
+          }),
+        { timeout: 60_000 },
+      )
+      .toBe(true);
+    await page.waitForTimeout(5000);
+    await activateNextWorker(page, { recorded: true });
+    expect(
+      await page.evaluate(
+        () => (globalThis as { __tauVersionStateWhileWaiting?: unknown }).__tauVersionStateWhileWaiting,
+      ),
+    ).toStrictEqual([]);
+  }, 600_000);
 
   /* OW3, row F8 (H3): an update's install stopped during its diff batch, after its boot tier, is no failed install.
    * Deploy 2's install stores its boot tier, then its diff batch asks for a renamed S1 chunk the server holds; the test

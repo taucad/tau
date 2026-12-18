@@ -6,11 +6,12 @@
  * records' `active` pointer names (`tau-versions-v3`). Nothing is remembered between readings, so a version an update
  * replaced reads not whole as soon as the new worker is active, whatever an earlier reading said. **Bytes** come from
  * the controlling worker's version-state answer, the sum of its catalogue entries' sizes not yet stored; they give the
- * row its progress and never decide whole.
+ * row its progress and never decide whole. While the registration has a waiting worker the reading asks the active worker
+ * nothing and shows no bytes ({@link isUpdateWaiting}, K1): the row's 2 s poll would otherwise keep an update waiting.
  *
  * Loaded by Settings, which the boot tier holds, so it imports only the store's record readers and message names.
  */
-import { versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
+import { isUpdateWaiting, versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
 import type { VersionStateAnswer } from '#offline/pwa-messages.js';
 import { readVersionPointers, readVersionWhole } from '#offline/service-worker-store.js';
 import type { StoreCache } from '#offline/service-worker-store.js';
@@ -36,6 +37,8 @@ export type OfflineAvailabilitySources = Readonly<{
   /** The worker that controls the page, or `null` with none. */
   // oxlint-disable-next-line typescript/no-restricted-types -- The DOM answers an uncontrolled page with `null`.
   controller: Pick<ServiceWorker, 'postMessage'> | null;
+  /** The page's registration, or `undefined` with none: with a waiting worker, nothing is asked of the controller. */
+  registration: Pick<ServiceWorkerRegistration, 'waiting'> | undefined;
   /** Runs the callback after a delay; returns its cancel. */
   setTimer?: (callback: () => void, milliseconds: number) => () => void;
 }>;
@@ -100,13 +103,14 @@ const askBytes = async (
 /**
  * Read what the row shows, now.
  *
- * @param sources - The origin's caches, its origin and the controlling worker.
- * @returns Whether the active version is whole, from its whole record, and the catalogue's bytes left and total.
+ * @param sources - The origin's caches, its origin, the controlling worker and the page's registration.
+ * @returns Whether the active version is whole, from its whole record, and the catalogue's bytes left and total (none
+ *   while a worker waits).
  */
 export const readOfflineAvailability = async (sources: OfflineAvailabilitySources): Promise<OfflineAvailability> => {
   const [whole, bytes] = await Promise.all([
     readActiveWhole(sources.caches, sources.origin),
-    askBytes(sources.controller, sources.setTimer ?? defaultTimer),
+    askBytes(isUpdateWaiting(sources.registration) ? null : sources.controller, sources.setTimer ?? defaultTimer),
   ]);
   return { whole, ...bytes };
 };

@@ -54,6 +54,7 @@ describe('readOfflineAvailability (OW4)', () => {
     const reading = await readOfflineAvailability({
       caches: storage,
       origin,
+      registration: undefined,
       controller: createController({ whole: true, buildId: 1000, bytesLeft: 0, bytesTotal: 2048 }),
     });
     expect(reading).toStrictEqual({ whole: true, bytesLeft: 0, bytesTotal: 2048 });
@@ -64,19 +65,21 @@ describe('readOfflineAvailability (OW4)', () => {
     const controller = createController({ whole: false, buildId: 2000, bytesLeft: 512, bytesTotal: 2048 });
     activate(records, 1000);
     recordWhole(records, 1000);
-    const before = await readOfflineAvailability({ caches: storage, origin, controller });
+    const before = await readOfflineAvailability({ caches: storage, origin, controller, registration: undefined });
     expect(before.whole).toBe(true);
 
     // An update activated: its version has no whole record yet, though the previous one's is still kept.
     activate(records, 2000);
-    expect(await readOfflineAvailability({ caches: storage, origin, controller })).toStrictEqual({
+    expect(
+      await readOfflineAvailability({ caches: storage, origin, controller, registration: undefined }),
+    ).toStrictEqual({
       whole: false,
       bytesLeft: 512,
       bytesTotal: 2048,
     });
 
     recordWhole(records, 2000);
-    const after = await readOfflineAvailability({ caches: storage, origin, controller });
+    const after = await readOfflineAvailability({ caches: storage, origin, controller, registration: undefined });
     expect(after.whole).toBe(true);
   });
 
@@ -86,6 +89,7 @@ describe('readOfflineAvailability (OW4)', () => {
     const reading = await readOfflineAvailability({
       caches: storage,
       origin,
+      registration: undefined,
       controller: createController({ whole: true, buildId: 1000, bytesLeft: 0, bytesTotal: 2048 }),
     });
     expect(reading.whole).toBe(false);
@@ -94,13 +98,25 @@ describe('readOfflineAvailability (OW4)', () => {
   it('should read not whole with no version records, no active pointer or no Cache Storage', async () => {
     const { storage, records, exists } = createStorage();
     recordWhole(records, 1000);
-    const noPointer = await readOfflineAvailability({ caches: storage, origin, controller: null });
+    const noPointer = await readOfflineAvailability({
+      caches: storage,
+      origin,
+      controller: null,
+      registration: undefined,
+    });
     expect(noPointer.whole).toBe(false);
     activate(records, 1000);
     exists.value = false;
-    const noRecords = await readOfflineAvailability({ caches: storage, origin, controller: null });
+    const noRecords = await readOfflineAvailability({
+      caches: storage,
+      origin,
+      controller: null,
+      registration: undefined,
+    });
     expect(noRecords.whole).toBe(false);
-    expect(await readOfflineAvailability({ caches: undefined, origin, controller: null })).toStrictEqual({
+    expect(
+      await readOfflineAvailability({ caches: undefined, origin, controller: null, registration: undefined }),
+    ).toStrictEqual({
       whole: false,
       bytesLeft: undefined,
       bytesTotal: undefined,
@@ -109,17 +125,22 @@ describe('readOfflineAvailability (OW4)', () => {
 
   it('should show no bytes with no controller, an older worker’s answer, or no answer within the wait', async () => {
     const { storage } = createStorage();
-    expect(await readOfflineAvailability({ caches: storage, origin, controller: null })).toMatchObject({
+    expect(
+      await readOfflineAvailability({ caches: storage, origin, controller: null, registration: undefined }),
+    ).toMatchObject({
       bytesLeft: undefined,
     });
     const older = createController({ whole: false, buildId: 1000 });
-    expect(await readOfflineAvailability({ caches: storage, origin, controller: older })).toMatchObject({
+    expect(
+      await readOfflineAvailability({ caches: storage, origin, controller: older, registration: undefined }),
+    ).toMatchObject({
       bytesLeft: undefined,
     });
     const waits: number[] = [];
     const silent = await readOfflineAvailability({
       caches: storage,
       origin,
+      registration: undefined,
       controller: createController(undefined),
       setTimer: (callback, milliseconds) => {
         waits.push(milliseconds);
@@ -129,5 +150,27 @@ describe('readOfflineAvailability (OW4)', () => {
     });
     expect(silent).toStrictEqual({ whole: false, bytesLeft: undefined, bytesTotal: undefined });
     expect(waits).toStrictEqual([offlineAvailabilityWait]);
+  });
+
+  it('should post no version-state message while a worker waits, and still read whole from the record (K1)', async () => {
+    const { storage, records } = createStorage();
+    activate(records, 1000);
+    recordWhole(records, 1000);
+    const posted: unknown[] = [];
+    const controller: Pick<ServiceWorker, 'postMessage'> = {
+      postMessage: ((message: unknown) => {
+        posted.push(message);
+      }) as ServiceWorker['postMessage'],
+    };
+    const next: Partial<ServiceWorker> = { state: 'installed' };
+    const waiting = { waiting: next as ServiceWorker };
+    expect(await readOfflineAvailability({ caches: storage, origin, controller, registration: waiting })).toStrictEqual(
+      {
+        whole: true,
+        bytesLeft: undefined,
+        bytesTotal: undefined,
+      },
+    );
+    expect(posted).toStrictEqual([]);
   });
 });

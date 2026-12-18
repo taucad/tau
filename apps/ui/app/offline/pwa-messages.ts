@@ -100,6 +100,18 @@ export type VersionStateAnswer = Readonly<{
   bytesTotal?: number;
 }>;
 
+/**
+ * Whether the registration has a waiting worker. A page then sends the active worker nothing: Chrome activated a waiting
+ * worker whose `skipWaiting()` came while the active one had an event in flight only if no event followed (OW3, K1 and
+ * D6: a message sent after it, even one answered at once, left the update waiting past 200 s). The fill driver
+ * (`pwa-registration.ts`) and Settings' offline row (`offline-availability.ts`) both ask this before they post.
+ *
+ * @param registration - The page's registration, or none.
+ * @returns Whether a worker waits.
+ */
+export const isUpdateWaiting = (registration: Pick<ServiceWorkerRegistration, 'waiting'> | undefined): boolean =>
+  (registration?.waiting ?? null) !== null;
+
 /** `type` of every message the worker posts to its pages. */
 export const serviceWorkerMessageType = 'tau-service-worker';
 

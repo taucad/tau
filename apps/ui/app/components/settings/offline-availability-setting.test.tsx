@@ -66,7 +66,7 @@ beforeEach(() => {
   vi.stubEnv('TAU_SERVICE_WORKER', 'enabled');
   Object.defineProperty(globalThis.navigator, 'serviceWorker', {
     configurable: true,
-    value: { controller: null },
+    value: { controller: null, getRegistration: async () => undefined },
   });
   Object.defineProperty(globalThis, 'caches', { configurable: true, value: {} });
 });

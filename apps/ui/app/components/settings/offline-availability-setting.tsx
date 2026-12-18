@@ -49,20 +49,28 @@ const isSupported = (): boolean =>
   'serviceWorker' in globalThis.navigator &&
   'caches' in globalThis;
 
-/** Read the row's state now: the request, `Save-Data`, and the worker's whole record and bytes. */
+/** Read the row's state now: the request, `Save-Data`, and the worker's whole record and bytes (none while one waits). */
 const readRowState = async (): Promise<RowState> => {
   const supported = isSupported();
   const saveData = saveDataOn(globalThis.navigator);
   if (!supported) {
     return { supported, saveData, requested: false, availability: undefined };
   }
+  const { serviceWorker } = globalThis.navigator;
   const [requested, availability] = await Promise.all([
     readOfflineRequest(pageOfflineRequestStore()),
-    readOfflineAvailability({
-      caches: globalThis.caches,
-      origin: globalThis.location.origin,
-      controller: globalThis.navigator.serviceWorker.controller,
-    }),
+    serviceWorker
+      .getRegistration()
+      .catch(() => undefined)
+      .then(async (registration) =>
+        readOfflineAvailability({
+          caches: globalThis.caches,
+          origin: globalThis.location.origin,
+          controller: serviceWorker.controller,
+          // With a waiting worker the reading asks the active one nothing (K1).
+          registration,
+        }),
+      ),
   ]);
   return { supported, saveData, requested, availability };
 };

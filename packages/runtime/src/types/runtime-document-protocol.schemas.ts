@@ -5,8 +5,9 @@ import type { JSONSchema7 } from '@taucad/json-schema';
 import { isJsonSchema, isWireJson } from '#types/runtime-metadata-validation.js';
 import type { ParameterManifest } from '@taucad/parameters';
 import { isParameterManifestShape } from '@taucad/parameters';
-import { cadLengthUnits, exportFidelityValues } from '@taucad/types/constants';
+import { cadLengthUnits } from '@taucad/types/constants';
 import { runtimeContentSchema } from '#types/runtime-content.types.js';
+import { declaredExportRouteSchema } from '#types/runtime-capabilities.schemas.js';
 import { assertRootedPath } from '@taucad/utils/path';
 import { validateArtifactPaths } from '#types/export-artifact-validation.js';
 import {
@@ -85,10 +86,7 @@ const exportOffer = z
     options: options.optional(),
     // Content defaults are booleans, which the options shape admits.
     content: options.optional(),
-    routes: z
-      .array(z.object({ targetFormat: id, transcoderId: id, fidelity: z.enum(exportFidelityValues) }).strip())
-      .readonly()
-      .optional(),
+    routes: z.array(declaredExportRouteSchema).readonly().optional(),
   })
   .strip();
 const count = z.number().int().nonnegative();

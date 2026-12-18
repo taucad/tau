@@ -11,6 +11,7 @@
 import type { ContentDigest } from '@taucad/cache-core';
 import type { backendProviders, kernelProviders } from '@taucad/types/constants';
 import type { ExportFidelity, ExportFile } from '@taucad/types';
+import type { ExportOffer, ViewOffer } from '#client/runtime-document.types.js';
 import type { JSONSchema7 } from '@taucad/json-schema';
 import type { ParameterDeclaration, ParameterManifest } from '@taucad/parameters';
 import type {
@@ -385,16 +386,14 @@ type RuntimeCapabilityRegistrationCommon = {
  */
 export type DeclaredExportRoute = Readonly<{
   targetFormat: string;
-  transcoderId: string;
+  transcoderId: NonNullable<ExportRoute['transcoderId']>;
   fidelity: ExportFidelity;
 }>;
 
 /** A view a kernel declares: its ID, title and media type, known before the kernel loads. @public */
-export type DeclaredView<Id extends string = string, Mime extends string = string> = Readonly<{
-  id: Id;
-  title: string;
-  mimeType: Mime;
-}>;
+export type DeclaredView<Id extends string = string, Mime extends string = string> = Readonly<
+  Pick<ViewOffer<Id>, 'id' | 'title'> & { mimeType: Mime }
+>;
 
 /**
  * An export a kernel declares, with its file shape (media type and extension) and the transcoded routes it feeds.
@@ -406,13 +405,13 @@ export type DeclaredExport<
   Id extends string = string,
   Mime extends string = string,
   Extension extends string = string,
-> = Readonly<{
-  id: Id;
-  title: string;
-  mimeType: Mime;
-  extension: Extension;
-  routes?: readonly DeclaredExportRoute[];
-}>;
+> = Readonly<
+  Pick<ExportOffer<Id>, 'id' | 'title'> & {
+    mimeType: Mime;
+    extension: Extension;
+    routes?: readonly DeclaredExportRoute[];
+  }
+>;
 
 type MimeOf<Declaration> = Declaration extends { readonly mimeType: infer Mime extends string } ? Mime : string;
 type ExtensionOf<Declaration> = Declaration extends { readonly extension: infer Extension extends string }

@@ -18,6 +18,7 @@ import { relative, resolve, sep } from 'node:path';
 
 import { createNodeClient } from '@taucad/runtime/node';
 import type { KernelIssue } from '@taucad/runtime/kernel';
+import type { DeclaredExport, DeclaredView } from '@taucad/runtime';
 import { defineCommand } from 'citty';
 
 import { parseJsonObject } from '#commands/export.js';
@@ -44,19 +45,13 @@ type DescribedModel = Readonly<{
 export type CheckIssue = Readonly<{ code: string; severity: string; message: string }>;
 
 /** One view as the `check` record carries it: what the evaluation offers, without its option form. */
-export type CheckView = Readonly<{ id: string; title: string; mimeType: string }>;
+export type CheckView = Pick<DeclaredView, 'id' | 'title' | 'mimeType'>;
 
 /**
  * One export as the `check` record carries it: its file shape, and the formats it also writes through a transcoder
  * (`tau export <file> --ext=<targetFormat>`). Every format the model exports is an `extension` or a `targetFormat`.
  */
-export type CheckExport = Readonly<{
-  id: string;
-  title: string;
-  mimeType: string;
-  extension: string;
-  routes?: ReadonlyArray<Readonly<{ targetFormat: string; transcoderId: string; fidelity: string }>>;
-}>;
+export type CheckExport = DeclaredExport;
 
 /** What `tau check --json` prints: the evaluation's status, issues, parameters, views and exports. */
 export type CheckRecord = Readonly<{

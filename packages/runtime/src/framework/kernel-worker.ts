@@ -7124,7 +7124,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
    */
   protected exportRoutes(
     declared: ReadonlyArray<Readonly<{ extension: string }>>,
-    offered: ReadonlyArray<Readonly<{ id: string; extension: string }>>,
+    offered: ReadonlyArray<Pick<DeclaredExport, 'id' | 'extension'>>,
   ): Map<string, DeclaredExportRoute[]> {
     const extensions = new Set(declared.map(({ extension }) => extension));
     const direct = new Set(offered.map(({ extension }) => extension));

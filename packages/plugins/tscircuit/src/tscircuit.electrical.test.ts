@@ -7,6 +7,8 @@
  * a reordered source, and a reader that knows neither extension loads the same geometry (I3).
  */
 
+import { createHash } from 'node:crypto';
+
 import { WebIO } from '@gltf-transform/core';
 import { esbuildBundler } from '@taucad/esbuild';
 import { middleware } from '@taucad/middleware';
@@ -191,4 +193,46 @@ describe('board GLB metadata', () => {
     expect(warning?.severity).toBe('warning');
     expect(warning?.details).toMatchObject({ producer: 'tscircuit' });
   }, 60_000);
+});
+
+describe('PCB view metadata (electronics viewer charter W3)', () => {
+  const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+  it('should carry the same document as the board GLB from the same evaluation, on both sides (I5)', async () => {
+    const client = createTestRuntimeClient({ runtime: createRuntime(), files: { 'main.tsx': boardOf(parts) } });
+    clients.add(client);
+    const document = client.open({ source: { path: 'main.tsx' }, watch: false });
+    const contentOf = async (view: ReturnType<typeof document.view>) => {
+      const outcome = await view.rendering();
+      view.close();
+      if (outcome.superseded || !outcome.rendering.success) {
+        throw new Error('The view did not render.');
+      }
+      return { artifact: asKnownArtifact(outcome.rendering.artifact), issues: outcome.rendering.issues };
+    };
+    const board = await contentOf(document.view('board'));
+    const top = await contentOf(document.view('pcb'));
+    const bottom = await contentOf(document.view('pcb', { options: { side: 'bottom' } }));
+    document.close();
+    if (board.artifact?.mimeType !== 'model/gltf-binary') {
+      throw new TypeError('Expected a GLB.');
+    }
+    const { text } = await readElectricalGlb(board.artifact.content);
+    expect(text).toBeDefined();
+
+    for (const [side, { artifact, issues }] of [
+      ['top', top],
+      ['bottom', bottom],
+    ] as const) {
+      if (artifact?.mimeType !== 'image/svg+xml') {
+        throw new TypeError('Expected an SVG.');
+      }
+      const block = /<metadata data-tau-electrical="application\/json">([^<]*)<\/metadata>/u.exec(
+        artifact.content,
+      )?.[1];
+      expect(sha256(block ?? ''), side).toBe(sha256(text!));
+      expect(artifact.content.slice(0, artifact.content.indexOf('>'))).toContain(` data-tau-side="${side}" `);
+      expect(issues.filter(({ message }) => message.includes('metadata'))).toEqual([]);
+    }
+  }, 90_000);
 });

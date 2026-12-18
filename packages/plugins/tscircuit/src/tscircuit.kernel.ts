@@ -167,8 +167,7 @@ const pcbViewOptionsSchema = z.object({
    */
   layer: z.enum(['all', 'top', 'inner1', 'inner2', 'inner3', 'inner4', 'inner5', 'inner6', 'bottom']).optional().meta({
     title: 'Copper layer',
-    description:
-      'Deprecated: choose layers in the Layers section of the Model pane. Engineering palette: every layer at once (all, the default) or one copper layer alone.',
+    description: 'Deprecated: choose layers in the Model pane.',
     deprecated: true,
   }),
   pinNumbers: z.boolean().optional().meta({ title: 'Pin numbers' }),

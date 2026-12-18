@@ -211,6 +211,11 @@ const desktopSourceOverrides = new Map([
   ['#hooks/use-privacy-choices.js', '#hooks/use-privacy-choices.desktop.js'],
   // `app/offline/` is web-only (`check-desktop-payload.mts`), so its desktop stand-in lives in `app/lib/`.
   ['#offline/code-load-tags.js', '#lib/code-load-tags.desktop.js'],
+  // Settings' offline row reads `app/offline/`; desktop shows no such row.
+  [
+    '#components/settings/offline-availability-setting.js',
+    '#components/settings/offline-availability-setting.desktop.js',
+  ],
 ]);
 
 /** The modules of the `cloud-core` chunk: the display-mode owner and its utilities (gate G1). */

@@ -54,6 +54,8 @@ catalog:
   '@sentry/node': 10.75.0
   '@sentry/react': 10.75.0
   ajv: ^8.20.0
+  # The esbuild plugin's parser for a kernel's source transform (esbuild has no AST API).
+  acorn: 8.19.0
   '@rolldown/browser': 1.2.3
   # ACP client + the two vendor-co-authored registry adapters, exact pins by
   # ruling (charter PH5 / OQ-X1 pin-and-review, quarterly with the X9 review).

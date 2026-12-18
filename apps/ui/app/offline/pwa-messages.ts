@@ -87,9 +87,30 @@ export const versionStateMessageType = 'tau-version-state';
 
 /**
  * The worker's answer to {@link versionStateMessageType}: `whole` when every entry of its catalogue is stored or
- * superseded, and `buildId`, the build it belongs to (the worker's own, which the page compares with its own).
+ * superseded, `buildId`, the build it belongs to (the worker's own, which the page compares with its own), and the
+ * catalogue's bytes left and total, which give Settings' offline row its progress (OW4).
  */
-export type VersionStateAnswer = Readonly<{ type: typeof versionStateMessageType; whole: boolean; buildId: number }>;
+export type VersionStateAnswer = Readonly<{
+  type: typeof versionStateMessageType;
+  whole: boolean;
+  buildId: number;
+  /** The bytes of the catalogue's entries neither stored nor superseded (OW4: the offline row's progress). */
+  bytesLeft?: number;
+  /** The bytes of the whole catalogue. */
+  bytesTotal?: number;
+}>;
+
+/**
+ * Whether the registration has a waiting worker. A page then sends the active worker nothing: Chrome activated a waiting
+ * worker whose `skipWaiting()` came while the active one had an event in flight only if no event followed (OW3, K1 and
+ * D6: a message sent after it, even one answered at once, left the update waiting past 200 s). The fill driver
+ * (`pwa-registration.ts`) and Settings' offline row (`offline-availability.ts`) both ask this before they post.
+ *
+ * @param registration - The page's registration, or none.
+ * @returns Whether a worker waits.
+ */
+export const isUpdateWaiting = (registration: Pick<ServiceWorkerRegistration, 'waiting'> | undefined): boolean =>
+  (registration?.waiting ?? null) !== null;
 
 /** `type` of every message the worker posts to its pages. */
 export const serviceWorkerMessageType = 'tau-service-worker';

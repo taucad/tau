@@ -495,6 +495,9 @@ catalogs:
     '@xyflow/react':
       specifier: ^12.11.0
       version: 12.12.0
+    acorn:
+      specifier: 8.19.0
+      version: 8.19.0
     ai:
       specifier: 6.0.304
       version: 6.0.304
@@ -7483,6 +7486,9 @@ importers:
       '@taucad/bundler-core':
         specifier: workspace:*
         version: link:../../core/bundler
+      acorn:
+        specifier: 'catalog:'
+        version: 8.19.0
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -7920,6 +7926,9 @@ importers:
       '@taucad/parameters':
         specifier: workspace:*
         version: link:../../parameters
+      '@taucad/scalar-core':
+        specifier: workspace:*
+        version: link:../../core/scalar
       culori:
         specifier: 'catalog:'
         version: 4.0.2
@@ -8799,6 +8808,9 @@ importers:
       '@taucad/camera':
         specifier: workspace:*
         version: link:../camera
+      '@taucad/electrical':
+        specifier: workspace:*
+        version: link:../electrical
       '@taucad/field-core':
         specifier: workspace:*
         version: link:../core/field
@@ -8866,6 +8878,9 @@ importers:
       '@taucad/events':
         specifier: workspace:*
         version: link:../../libs/events
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../libs/ids
       '@taucad/image':
         specifier: workspace:*
         version: link:../plugins/image

@@ -1,6 +1,19 @@
 /**
  * Shared types for the Tau module VM substrate.
  */
+import type { KernelSourceTransform } from '@taucad/runtime/bundler';
+
+/**
+ * What one bundle binds and rewrites.
+ *
+ * @public
+ */
+export type VmBundleOptions = {
+  /** Built-in module names whose script globals the bundle binds; every registered one when omitted. */
+  readonly globals?: readonly string[];
+  /** A kernel's transform of every project script. */
+  readonly transform?: KernelSourceTransform;
+};
 
 /**
  * A diagnostic emitted while bundling or executing a VM module.

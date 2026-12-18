@@ -11,14 +11,28 @@ import type {
   BundlerSourceSession,
   PackageIssue,
 } from '@taucad/bundler-core';
-import type { BuiltinModule, BundleResult as RuntimeBundleResult } from '@taucad/runtime/bundler';
+import type {
+  BuiltinModule,
+  BundleResult as RuntimeBundleResult,
+  KernelSourceTransform,
+} from '@taucad/runtime/bundler';
 import type { KernelIssue } from '@taucad/runtime/types';
 import { uint8ArrayToBase64 } from 'uint8array-extras';
 
 import { executeCodeInNode } from '#node-module-execution.js';
 
 /** Narrow engine surface shared by native and browser Rolldown. @internal */
-export type RolldownApi = Pick<typeof BrowserRolldown, 'rolldown'>;
+export type RolldownApi = Pick<typeof BrowserRolldown, 'rolldown'> & {
+  /**
+   * The engine's own parser (`rolldown/utils` `parseSync`), loaded on first use by a kernel's source transform.
+   * Absent in a test double that never transforms.
+   */
+  readonly parseSync?: (
+    filename: string,
+    code: string,
+    options: Readonly<{ lang: 'js' | 'jsx' | 'ts' | 'tsx'; sourceType: 'module' }>,
+  ) => Readonly<{ program: Readonly<{ type: string; start: number; end: number }>; errors: readonly unknown[] }>;
+};
 
 type VmOptions = {
   readonly filesystem: BundlerFileSystem;
@@ -100,6 +114,28 @@ const importRolldown = async (): Promise<RolldownApi> => {
 };
 
 let apiPromise: Promise<RolldownApi> | undefined;
+let parserPromise: Promise<NonNullable<RolldownApi['parseSync']>> | undefined;
+
+/**
+ * The engine's parser for a kernel's source transform, loaded once per realm from the same engine package.
+ * @returns `parseSync` of `rolldown/utils` (Node) or `@rolldown/browser/utils`.
+ */
+const loadRolldownParser = async (): Promise<NonNullable<RolldownApi['parseSync']>> => {
+  parserPromise ??= (async () => {
+    const utils = (
+      isNode()
+        ? await import(/* @vite-ignore */ ['rolldown', 'utils'].join('/'))
+        : await import('@rolldown/browser/utils')
+    ) as { parseSync: NonNullable<RolldownApi['parseSync']> };
+    return utils.parseSync;
+  })();
+  try {
+    return await parserPromise;
+  } catch (error) {
+    parserPromise = undefined;
+    throw error;
+  }
+};
 
 /**
  * Load the host-appropriate engine once per realm and permit retry after failure.
@@ -226,10 +262,44 @@ const importerId = (
   return resolutions.get(importer)?.id ?? importer;
 };
 
+/** The language of a project script, by extension. */
+const langOf = (id: string): 'js' | 'jsx' | 'ts' | 'tsx' => {
+  const clean = id.split(/[?#]/u, 1)[0] ?? id;
+  if (clean.endsWith('.tsx')) {
+    return 'tsx';
+  }
+  if (clean.endsWith('.ts') || clean.endsWith('.mts') || clean.endsWith('.cts')) {
+    return 'ts';
+  }
+  return clean.endsWith('.jsx') ? 'jsx' : 'js';
+};
+
+/** A kernel's transform of project scripts, with the engine parser it hands each module. */
+type ProjectTransform = Readonly<{
+  transform: KernelSourceTransform;
+  parseSync: NonNullable<RolldownApi['parseSync']>;
+}>;
+
+const applyTransform = (project: ProjectTransform, path: string, code: string): string => {
+  const lang = langOf(path);
+  return project.transform.transform({
+    path,
+    code,
+    lang,
+    parse(text) {
+      const result = project.parseSync(path, text, { lang, sourceType: 'module' });
+      if (result.errors.length > 0) {
+        throw new SyntaxError(`Cannot parse '${path}' for the kernel's source transform.`);
+      }
+      return result.program;
+    },
+  });
+};
+
 const createSourcePlugin = (
   session: BundlerSourceSession,
-  detect: boolean,
   resolutions: Map<string, BundlerSourceResolution>,
+  { detect, project }: Readonly<{ detect: boolean; project?: ProjectTransform }>,
 ): Plugin => ({
   name: detect ? 'tau-rolldown-detection' : 'tau-rolldown-source-host',
   async resolveId(specifier, importer) {
@@ -256,6 +326,9 @@ const createSourcePlugin = (
     }
     const code = source.text ?? '';
     const normalized = source.intent === 'script' ? await normalizeAssetImportAttributes(code) : { code };
+    if (project !== undefined && resolution.kind === 'project' && source.intent === 'script') {
+      return { code: applyTransform(project, resolution.path, normalized.code), moduleType: moduleType(source.id) };
+    }
     return { code: normalized.code, moduleType: moduleType(source.id) };
   },
 });
@@ -348,7 +421,7 @@ export class RolldownModuleVm {
       build = await this.#api.rolldown({
         cwd: '/',
         input: entryPath,
-        plugins: [createSourcePlugin(session, true, resolutions)],
+        plugins: [createSourcePlugin(session, resolutions, { detect: true })],
       });
       await build.generate({ format: 'esm', codeSplitting: false });
       const observation = session.complete();
@@ -362,13 +435,21 @@ export class RolldownModuleVm {
    * Bundle one rooted project entry.
    * @param entryPath - Rooted entry path.
    * @param signal - Operation cancellation signal.
+   * @param options - What the bundle binds and rewrites.
+   * @param options.globals - Built-in module names whose script globals the bundle binds; every registered one when
+   *   omitted.
+   * @param options.transform - A kernel's transform of every project script.
    * @returns Bundle output or structured issues.
    */
   public async bundle(
     entryPath: string,
     signal = new AbortController().signal,
-    globals?: readonly string[],
+    { globals, transform }: Readonly<{ globals?: readonly string[]; transform?: KernelSourceTransform }> = {},
   ): Promise<RuntimeBundleResult> {
+    const project =
+      transform === undefined
+        ? undefined
+        : { transform, parseSync: this.#api.parseSync ?? (await loadRolldownParser()) };
     const session = this.#host.beginSession({ mode: 'bundle', signal, entryPath });
     const resolutions = new Map<string, BundlerSourceResolution>();
     const issues: KernelIssue[] = [];
@@ -377,7 +458,7 @@ export class RolldownModuleVm {
       build = await this.#api.rolldown({
         cwd: '/',
         input: entryPath,
-        plugins: [createSourcePlugin(session, false, resolutions)],
+        plugins: [createSourcePlugin(session, resolutions, { detect: false, project })],
         onLog(level: string, log: RolldownLog) {
           if (level === 'warn') {
             issues.push(toIssue(log, 'warning'));

@@ -7,6 +7,7 @@ import { usePersistentStorageStatus } from '@taucad/files-ui/filesystem/use-pers
 import { isDesktopTarget } from '#lib/build-target.js';
 import { useHasFolderAccess } from '#components/settings/settings-registry.js';
 import { formatBytes } from '@taucad/ui-core/lib/format-bytes';
+import { OfflineAvailabilitySetting } from '#components/settings/offline-availability-setting.js';
 
 export function FileSystemSettings(): React.JSX.Element {
   const persistenceStatus = usePersistentStorageStatus();
@@ -71,6 +72,13 @@ export function FileSystemSettings(): React.JSX.Element {
             <BrowserStorageStatus status={persistenceStatus} />
           </SettingsGroup>
         </SettingsItem>
+      )}
+
+      {/* The web app's service worker keeps Tau offline; the desktop app boots from its packaged files. */}
+      {isDesktopTarget() ? undefined : (
+        <SettingsGroup title='Offline'>
+          <OfflineAvailabilitySetting />
+        </SettingsGroup>
       )}
     </div>
   );

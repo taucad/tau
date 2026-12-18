@@ -34,6 +34,7 @@ import {
   deriveAvailableFormats,
   exportDocumentByIdWithValidatedInput,
   exportDocumentWithValidatedInput,
+  routeForEvaluation,
 } from '@taucad/files-ui/utils/export-formats.utils';
 import type { AppRuntimeExportRoute } from '@taucad/files-ui/utils/export-formats.utils';
 import { ExportPane, ExportSchemaForm as SharedExportSchemaForm } from '@taucad/workbench-panes/export/export-pane';
@@ -248,7 +249,8 @@ export function deriveExportFormatEntries(
 ): ExportFormatEntry[] {
   return deriveAvailableFormats(client, activeKernelId, exports).flatMap((available): ExportFormatEntry[] => {
     const { format, fidelity, direct, exportId, title, options } = available;
-    const route = bestRouteForActiveKernel(client, format, activeKernelId);
+    // The route this evaluation can serve, the one `deriveAvailableFormats` listed, so its options and provider match.
+    const route = routeForEvaluation(client, bestRouteForActiveKernel(client, format, activeKernelId), exports);
     if (!route || route.kernelId !== activeKernelId) {
       return [];
     }
@@ -726,19 +728,20 @@ function useProjectExportSource({ downloadOnly }: { readonly downloadOnly: boole
           throw new Error('The selected CAD runtime is unavailable');
         }
         const freshEvaluation = settled.context.evaluation;
+        const freshExports = freshEvaluation?.success ? freshEvaluation.exports : undefined;
         const freshEntries =
-          freshKernelId === undefined
-            ? []
-            : deriveExportFormatEntries(
-                freshKernelClient,
-                freshKernelId,
-                freshEvaluation?.success ? freshEvaluation.exports : undefined,
-              );
+          freshKernelId === undefined ? [] : deriveExportFormatEntries(freshKernelClient, freshKernelId, freshExports);
         /* oxlint-disable no-await-in-loop -- Sequential: each export depends on shared kernel state */
         for (const format of formats) {
           try {
             const entry = freshEntries.find((candidate) => exportTargetOf(candidate) === format);
-            const route = entry && bestRouteForActiveKernel(freshKernelClient, entry.format, freshKernelId);
+            const route =
+              entry &&
+              routeForEvaluation(
+                freshKernelClient,
+                bestRouteForActiveKernel(freshKernelClient, entry.format, freshKernelId),
+                freshExports,
+              );
             if (!entry || !route || route.kernelId !== freshKernelId) {
               failed.push(format);
               continue;

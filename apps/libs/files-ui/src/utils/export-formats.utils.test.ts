@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { CapabilitiesManifest, ExportRoute, RuntimeClient } from '@taucad/runtime';
 import type { FileExtension } from '@taucad/types';
-import { deriveAvailableFormats, exportTargetLabel, exportTargetOf } from '#utils/export-formats.utils.js';
+import {
+  bestRouteForActiveKernel,
+  deriveAvailableFormats,
+  exportTargetLabel,
+  exportTargetOf,
+  routeForEvaluation,
+} from '#utils/export-formats.utils.js';
 
 const fidelityRank = (fidelity: ExportRoute['fidelity']): number => (fidelity === 'brep' ? 0 : 1);
 
@@ -144,6 +150,31 @@ describe('deriveAvailableFormats', () => {
       'stl',
       'zip',
     ]);
+  });
+
+  it('should reach a declared format through a transcoder when the evaluation writes only its source', () => {
+    // The kernel declares STL natively, and the best route is that direct one, but this build wrote only a GLB.
+    const client = createClient([
+      createRoute('glb'),
+      createRoute('stl', { exportOptions: { schema: { properties: { binary: { type: 'boolean' } } }, defaults: {} } }),
+      createRoute('stl', { sourceFormat: 'glb', transcoderId: 'stl-transcoder' }),
+    ]);
+    const offers = [{ id: 'model', title: 'Model', extension: 'glb', mimeType: 'model/gltf-binary' }];
+
+    expect(deriveAvailableFormats(client, 'replicad', offers)).toEqual([
+      { format: 'glb', fidelity: 'mesh', direct: true },
+      { format: 'stl', fidelity: 'mesh', direct: false },
+    ]);
+    const best = bestRouteForActiveKernel(client, 'stl', 'replicad');
+    expect(routeForEvaluation(client, best, offers)).toMatchObject({
+      transcoderId: 'stl-transcoder',
+      exportOptions: { schema: {} },
+    });
+    expect(routeForEvaluation(client, best, undefined)?.transcoderId).toBeUndefined();
+    // A format no offered export reaches, directly or through a transcoder, is still left out.
+    const step = [{ id: 'part', title: 'Part', extension: 'step', mimeType: 'model/step' }];
+    expect(deriveAvailableFormats(client, 'replicad', step)).toEqual([]);
+    expect(routeForEvaluation(client, best, step)).toBeUndefined();
   });
 
   it('should give every entry a distinct target when an export ID is another export’s extension or a transcoded one', () => {

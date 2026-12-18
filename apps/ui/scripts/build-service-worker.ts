@@ -9,8 +9,11 @@
  * the Vite build manifest's static import graph and the stylesheets' `url()` references (fonts), and the file
  * service's two worker bundles with their static imports (`bootWorkers`, offline PWA blueprint revision 6, OW1). That
  * list is the boot tier the install holds. The catalogue (every file of the client output less maps, `.data`,
- * metadata, the worker scripts and packs, in fill order) is written beside it (`build/service-worker-catalogue.json`);
- * the worker does not fetch it yet. `check-critical-budget.mts` holds both on the output (shell invariant 8).
+ * metadata, the worker scripts, twins and packs, in fill order, each with its size in bytes; packs read from the kernel
+ * asset index through the mapping) is the worker's list (OW3): Workbox's manifest carries every catalogue entry with
+ * its revision, and `__TAU_CATALOGUE` each entry's group and size, so the worker installs the boot tier and fills the
+ * rest. Both are written beside the output (`build/service-worker-precache.json`, the boot tier;
+ * `build/service-worker-catalogue.json`). `check-critical-budget.mts` holds both on the output (shell invariant 8).
  *
  * The worker source is bundled with Workbox's runtime modules (esbuild), and Google Workbox's `injectManifest`
  * (`workbox-build`) writes the list into it, and each answered class's closure beside it
@@ -33,11 +36,11 @@ import { injectManifest } from 'workbox-build';
 import {
   catalogueListFile,
   collectCatalogueFiles,
-  readWasmSources,
   collectPrecacheFiles,
   listClientFiles,
   precacheEntries,
   precacheListFile,
+  readPackSet,
 } from './precache-list.ts';
 import type {
   CatalogueEntry,
@@ -57,6 +60,13 @@ export const serviceWorkerInjectionPoint = 'globalThis.__WB_MANIFEST';
  * worker serves a class's document from its cache only while every file of that closure is stored (FP1).
  */
 export const precacheClassesInjectionPoint = 'globalThis.__TAU_PRECACHE_CLASSES';
+
+/**
+ * The expression the worker reads the catalogue's groups and sizes from, replaced by `[[url, group, bytes], …]` in fill
+ * order (offline PWA blueprint revision 6, OW3): the worker installs the `boot` group and fills the rest, and its
+ * headroom rule sums the sizes.
+ */
+export const catalogueInjectionPoint = 'globalThis.__TAU_CATALOGUE';
 
 /**
  * The expression the worker reads its deploy's build id from, replaced by the number its prerendered documents publish
@@ -131,6 +141,8 @@ export const serviceWorkerLists = (input: {
   readonly build: ClientBuildView;
   readonly heldRoots?: readonly string[];
   readonly bootWorkers?: readonly string[];
+  /** A file's size in bytes, by client-relative path. */
+  readonly sizeOf?: (relativePath: string) => number;
 }): ServiceWorkerLists => {
   const files = collectPrecacheFiles(input.documents, input.build, {
     heldRoots: input.heldRoots,
@@ -145,7 +157,10 @@ export const serviceWorkerLists = (input: {
   return {
     files,
     closures,
-    catalogue: collectCatalogueFiles(input.build.files ?? [], files, readWasmSources(input.build)),
+    catalogue: collectCatalogueFiles(input.build.files ?? [], files, {
+      packs: readPackSet(input.build),
+      sizeOf: input.sizeOf,
+    }),
   };
 };
 
@@ -209,8 +224,16 @@ export const buildServiceWorker = async (options: {
     build,
     heldRoots: options.heldRoots,
     bootWorkers: options.bootWorkers,
+    sizeOf: (relativePath) => statSync(resolvePath(relativePath)).size,
   });
-  const entries = precacheEntries(files, (relativePath) => Uint8Array.from(readFileSync(resolvePath(relativePath))));
+  const readBytes = (relativePath: string): Uint8Array<ArrayBuffer> =>
+    Uint8Array.from(readFileSync(resolvePath(relativePath)));
+  // The install list (the boot tier) is written beside the output for the checks; the worker's list is the catalogue.
+  const entries = precacheEntries(files, readBytes);
+  const catalogueEntries = precacheEntries(
+    catalogue.map((entry) => entry.url),
+    readBytes,
+  );
 
   const staging = mkdtempSync(join(tmpdir(), 'tau-service-worker-'));
   try {
@@ -222,15 +245,15 @@ export const buildServiceWorker = async (options: {
       globDirectory: clientDirectory,
       globPatterns: [],
       injectionPoint: serviceWorkerInjectionPoint,
-      additionalManifestEntries: entries.map((entry) => ({ ...entry })),
+      additionalManifestEntries: catalogueEntries.map((entry) => ({ ...entry })),
     });
     // `workbox-build` warns about an entry with no revision, which is the point for a hashed file.
     const unexpected = warnings.filter((warning) => !/revision/iu.test(warning));
-    if (unexpected.length > 0 || count !== entries.length) {
+    if (unexpected.length > 0 || count !== catalogueEntries.length) {
       throw new Error(`Service worker manifest injection: ${unexpected.join('; ') || `${String(count)} entries`}`);
     }
     const injected = readFileSync(resolvePath(serviceWorkerFile), 'utf8');
-    for (const point of [precacheClassesInjectionPoint, buildIdInjectionPoint]) {
+    for (const point of [precacheClassesInjectionPoint, buildIdInjectionPoint, catalogueInjectionPoint]) {
       if (injected.split(point).length !== 2) {
         throw new Error(`The service worker reads ${point} other than once`);
       }
@@ -241,7 +264,10 @@ export const buildServiceWorker = async (options: {
       resolvePath(serviceWorkerFile),
       injected
         .replace(precacheClassesInjectionPoint, () => JSON.stringify(closures))
-        .replace(buildIdInjectionPoint, () => String(buildId)),
+        .replace(buildIdInjectionPoint, () => String(buildId))
+        .replace(catalogueInjectionPoint, () =>
+          JSON.stringify(catalogue.map((entry) => [entry.url, entry.group, entry.bytes])),
+        ),
     );
   } finally {
     rmSync(staging, { recursive: true, force: true });

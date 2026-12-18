@@ -475,6 +475,11 @@
     "reason": "imports tau-examples source by relative path instead of its package"
   },
   {
+    "file": "apps/ui-e2e/src/service-worker-deploy.test.ts",
+    "target": "apps/ui/app/lib/offline-copy.ts",
+    "reason": "imports another project's source by relative path instead of its package"
+  },
+  {
     "file": "apps/ui-e2e/src/service-worker.test.ts",
     "target": "apps/ui/build/**",
     "reason": "reads another project's build output"
@@ -487,6 +492,11 @@
   {
     "file": "apps/ui-e2e/src/service-worker.test.ts",
     "target": "apps/ui/app/lib/route-classes.ts",
+    "reason": "imports another project's source by relative path instead of its package"
+  },
+  {
+    "file": "apps/ui-e2e/src/service-worker.test.ts",
+    "target": "apps/ui/scripts/precache-list.ts",
     "reason": "imports another project's source by relative path instead of its package"
   },
   {

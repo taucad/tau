@@ -79,16 +79,15 @@ export const stopCachingMessageType = 'tau-stop-caching';
 
 /**
  * `type` of the question a page asks the worker that controls it, on a message port, when it reports a failed code load
- * (offline-first course review R7), and of the worker's answer on that port: whether the worker's precache list is
- * fully stored, and which build that list belongs to. The list is the precached tier (today the T1 closure), not every
- * file of the version, and the worker may be another build than the page's. Instrumentation only: nothing acts on the
- * answer.
+ * (offline-first course review R7), and of the worker's answer on that port: whether the worker's catalogue is stored
+ * (every entry stored or superseded; offline PWA blueprint revision 6, OW3), and which build it belongs to. The worker
+ * may be another build than the page's. Instrumentation only: nothing acts on the answer.
  */
 export const versionStateMessageType = 'tau-version-state';
 
 /**
- * The worker's answer to {@link versionStateMessageType}: `whole` when every entry of its precache list is stored, and
- * `buildId`, the build that list belongs to (the worker's own, which the page compares with its own).
+ * The worker's answer to {@link versionStateMessageType}: `whole` when every entry of its catalogue is stored or
+ * superseded, and `buildId`, the build it belongs to (the worker's own, which the page compares with its own).
  */
 export type VersionStateAnswer = Readonly<{ type: typeof versionStateMessageType; whole: boolean; buildId: number }>;
 
@@ -98,9 +97,75 @@ export const serviceWorkerMessageType = 'tau-service-worker';
 /** How an install ended, as the worker reports it to its pages. */
 export type ServiceWorkerInstallStatus = 'ready' | 'failed' | 'quota-exceeded';
 
-/** What the worker posts to its pages after an install. */
+/**
+ * An install that stored its boot tier (offline PWA blueprint revision 6, Two phases; H3): its build and the nonce its
+ * "install started" record carries, so a page's fleet rule never counts it as a failed install.
+ */
+export type BootTierStored = Readonly<{ nonce: string; buildId: number }>;
+
+/** What the worker posts to its pages after an install, and as soon as an install has stored its boot tier. */
 export type ServiceWorkerMessage = Readonly<{
   type: typeof serviceWorkerMessageType;
   status: ServiceWorkerInstallStatus;
   detail?: string;
+  /** Set on the message an install posts once its boot tier is stored, before any diff batch. */
+  bootTierStored?: BootTierStored;
 }>;
+
+/**
+ * `type` of a page's request for the next fill batch, sent on a message port to the active worker, and of the worker's
+ * answer on that port (offline PWA blueprint revision 6, Fill; Q3 B). The request carries no list and no build: the
+ * worker fills its own list. The worker also posts `{ type, result: 'whole' }` to its pages once its version is whole.
+ */
+export const fillMessageType = 'tau-fill';
+
+/**
+ * Why the worker answered a fill request as it did, and what the page does next (Triggered):
+ *
+ * - `stored`: the batch stored `stored` entries (0 or more); ask again at idle.
+ * - `held`: another page's open holds the fill; ask again at `until`.
+ * - `network`: the batch stored nothing and its failures were network errors; ask on `online` or after a backoff.
+ * - `no-headroom`: storing the next batch would leave too little free; ask on the next page load or a new worker.
+ * - `stopped`: safe mode, a kill switch or a quota error; ask again only for a new worker or the next page load.
+ * - `nothing-storable`: every remaining entry is skipped for this worker start; as `stopped`.
+ * - `whole`: every entry is stored or superseded; as `stopped`.
+ */
+export type FillResult = 'stored' | 'held' | 'network' | 'no-headroom' | 'stopped' | 'nothing-storable' | 'whole';
+
+/** The worker's answer to a fill request. */
+export type FillAnswer = Readonly<{
+  type: typeof fillMessageType;
+  result: FillResult;
+  /** With `stored`: how many entries the batch stored. */
+  stored?: number;
+  /** With `held`: when the lease that holds the fill ends (epoch milliseconds). */
+  until?: number;
+  /** The answering worker's build. */
+  buildId?: number;
+}>;
+
+/**
+ * `type` of a page's hold on the fill while its project open runs (H1): `{ type, nonce, until }`, with `nonce` the
+ * page's own draw, which lets it renew or release only its own hold, and `until` the lease's end in epoch milliseconds
+ * (at most {@link fillHoldLease} ahead), or `0` to release it. Kept in the version records, so an installing worker's
+ * diff batch sees it too.
+ */
+export const fillHoldMessageType = 'tau-fill-hold';
+
+/** The longest a hold lasts: until the open's useful mark, or this long, whichever is first. Milliseconds. */
+export const fillHoldLease = 60_000;
+
+/** The useful mark of a project open, which ends its hold: its main viewer's canvas's first presented frame (`use-project-open-mark.ts`). */
+export const usefulMarkName = 'tau.load.canvas.presented';
+
+/** Where the version records keep the newest "install started" record (H3): a path no deploy serves. */
+export const installStartedPath = '/__tau/install-started';
+
+/** Where the version records keep each build's "boot tier stored" record, by build id (H3). */
+export const bootTierStoredPath = '/__tau/boot-tier-stored/';
+
+/** Where the version records keep each build's whole record, by build id (Fill, Whole). */
+export const versionWholePath = '/__tau/whole/';
+
+/** Where the version records keep live holds, by hold id (H1). */
+export const fillHoldPath = '/__tau/holds/';

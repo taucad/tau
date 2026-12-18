@@ -748,11 +748,11 @@ catalogs:
       specifier: ^5.1.16
       version: 5.1.16
     nanoraster:
-      specifier: ^0.13.0
-      version: 0.13.0
+      specifier: ^0.13.1
+      version: 0.13.1
     nanoraster-darwin-arm64:
-      specifier: 0.13.0
-      version: 0.13.0
+      specifier: 0.13.1
+      version: 0.13.1
     netlify-cli:
       specifier: ^27.12.0
       version: 27.12.0
@@ -1051,8 +1051,8 @@ overrides:
   nx@24.1.0>smol-toml: 1.9.1
   oxfmt@0.39.0>tinypool: 2.1.2
   rehype-katex>katex: 0.18.2
-  replicad: npm:@taulabs/replicad@1.2.1-taulabs.0
-  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.0
+  replicad: npm:@taulabs/replicad@1.2.1-taulabs.1
+  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.2
   sockjs@0.3.24>uuid: 11.1.1
   vitest: 5.1.2
 
@@ -1445,11 +1445,11 @@ importers:
         specifier: 'catalog:'
         version: 11.1.2
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.0
-        version: '@taulabs/replicad@1.2.1-taulabs.0'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.1
+        version: '@taulabs/replicad@1.2.1-taulabs.1'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.0
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.0'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.2
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.2'
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
@@ -2225,7 +2225,7 @@ importers:
         version: 0.5.0
       nanoraster:
         specifier: 'catalog:'
-        version: 0.13.0
+        version: 0.13.1
       pino-pretty:
         specifier: 'catalog:'
         version: 13.2.0
@@ -4906,8 +4906,8 @@ importers:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.0
-        version: '@taulabs/replicad@1.2.1-taulabs.0'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.1
+        version: '@taulabs/replicad@1.2.1-taulabs.1'
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.1)(jsdom@26.0.0(canvas@3.2.3))(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -6375,11 +6375,11 @@ importers:
         specifier: 'catalog:'
         version: 0.4.0(three@0.184.0(patch_hash=af087b72c23b826620361e1c3c3306a1d300d1beb27cf44f99232c55c907f358))
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.0
-        version: '@taulabs/replicad@1.2.1-taulabs.0'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.1
+        version: '@taulabs/replicad@1.2.1-taulabs.1'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.0
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.0'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.2
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.2'
       sharp:
         specifier: 'catalog:'
         version: 0.35.5(@types/node@24.0.15)
@@ -7567,7 +7567,7 @@ importers:
         version: 3.4.1(@gltf-transform/core@4.5.1)(@gltf-transform/extensions@4.5.1)(@gltf-transform/functions@4.5.1(@types/node@24.0.15))(esbuild-wasm@0.28.2)
       nanoraster:
         specifier: 'catalog:'
-        version: 0.13.0
+        version: 0.13.1
       omggif:
         specifier: 'catalog:'
         version: 1.0.10
@@ -7595,7 +7595,7 @@ importers:
         version: 1.7.2(next@16.4.0(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.105.1))
       nanoraster-darwin-arm64:
         specifier: 'catalog:'
-        version: 0.13.0
+        version: 0.13.1
       vite:
         specifier: 'catalog:'
         version: 8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)
@@ -7889,11 +7889,11 @@ importers:
         specifier: 'catalog:'
         version: 4.0.2
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.0
-        version: '@taulabs/replicad@1.2.1-taulabs.0'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.1
+        version: '@taulabs/replicad@1.2.1-taulabs.1'
       replicad-opencascadejs:
-        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.0
-        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.0'
+        specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.2
+        version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.2'
       source-map-js:
         specifier: 'catalog:'
         version: 1.2.2
@@ -7951,8 +7951,8 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(playwright@1.64.0)(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.2)
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.0
-        version: '@taulabs/replicad@1.2.1-taulabs.0'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.1
+        version: '@taulabs/replicad@1.2.1-taulabs.1'
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.1)(jsdom@26.0.0(canvas@3.2.3))(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -8923,8 +8923,8 @@ importers:
         specifier: 'catalog:'
         version: 0.7.1(vitest@5.1.2)
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.0
-        version: '@taulabs/replicad@1.2.1-taulabs.0'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.1
+        version: '@taulabs/replicad@1.2.1-taulabs.1'
 
   packages/workbench:
     devDependencies:
@@ -16634,11 +16634,11 @@ packages:
     resolution: {integrity: sha512-jXQwh6NYfgpKh+eQMR/8hVYUuvbaH5zISD02T8o0atRQoV9w+4F8D7enfAYgejEJtbGJVr5J+/zzTzf7QJqgWw==}
     engines: {node: '>=20'}
 
-  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.0':
-    resolution: {integrity: sha512-HyAih0YX9Hz97StnBtkH3YzWncIgV8cE9qXPovgfxx0pX7zn5SZvh0teL5Pd20cXBLaxbrqlRNDM9admeVa0NA==}
+  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.2':
+    resolution: {integrity: sha512-EVQ3o+KoOwq9wPr8UOBfIylFWOiO1fy71gf3TP50sTeearP2XF+MtYL47eRBsh+j0nQgCabZvn/B7xq7ZDtl5Q==}
 
-  '@taulabs/replicad@1.2.1-taulabs.0':
-    resolution: {integrity: sha512-A1Mz/zwUkwuryv+auVPd3IWiPITcACsME7pVICNkZHUBJclFR6D9QAV/kUm0rA2AX32d7MRte5mS12mhxd7uzg==}
+  '@taulabs/replicad@1.2.1-taulabs.1':
+    resolution: {integrity: sha512-m4fCTXJQNfacwlAwe0Uu7OtoG9hQK92PuVq5VrVXvA3Q6FMuzrGh7kTonmbc/GSVj9oqsuHVDnyNTU6eyZpfPw==}
 
   '@taulabs/three-viewport-gizmo@3.0.1':
     resolution: {integrity: sha512-BKCFB/aNxhdcQ6N0YsIJvAHVd7P8uT8iobKKgEP5+27LWkDHi0WtRssQR3Ut/QEPSsOOgRVMr18LinASdLCnAA==}
@@ -24323,110 +24323,110 @@ packages:
     engines: {node: ^18 || >=20}
     hasBin: true
 
-  nanoraster-android-arm-eabi@0.13.0:
-    resolution: {integrity: sha512-DxnBFCci37w+Ys3qCH5yZ0p3U7UMIaxW0l41LFpmh/PIXtnfYJyLp4491xo5Udha/L4wKtgn0CD2coxLXiBzgw==}
+  nanoraster-android-arm-eabi@0.13.1:
+    resolution: {integrity: sha512-GFFloR2A1GUH6MpTA9LfrgwzglKnU3gsso4gl35v/xtvVI4U2LjP6y9HAN12TdIWdod70yCHJNKsHVbdfcyVxg==}
     engines: {node: '>=22.13.0'}
     cpu: [arm]
     os: [android]
 
-  nanoraster-android-arm64@0.13.0:
-    resolution: {integrity: sha512-f0wf1XDAPlnCCPTk6RvtCheUDR/v773HrukYHjMIP7j7TSL21ZrR3HbtdBAW7eqYgYV01MbapcXB2M8/7i8afg==}
+  nanoraster-android-arm64@0.13.1:
+    resolution: {integrity: sha512-X9Ci9Nphz5e92dsbzWxerfJ2Nh5Zm42TsyeYw7meLSe6uzgR6dsQCe3WZo5AGsaxNYuD4a7G1lSEeX3icy3l3Q==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [android]
 
-  nanoraster-darwin-arm64@0.13.0:
-    resolution: {integrity: sha512-KnLvyz2YCbVlXlav65m+27yh7rSMLH1LhpEXEyVcb/5zyXnK2EpnvY39eK3/eIaqpgKP6/12/BnEEm3Wjc2Ikg==}
+  nanoraster-darwin-arm64@0.13.1:
+    resolution: {integrity: sha512-hreUaP9cFaxcD7R1RqO9XJ/an+tKZUWwVFEclDl//F2uV7gMvHyKxD+Td+gmwYil9qMofb1cChe1fguea0NRJQ==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [darwin]
 
-  nanoraster-darwin-x64@0.13.0:
-    resolution: {integrity: sha512-VIzaXavpJ9OGlkb931cmr12U7m/xem+fKBQwxYcFk43yVsW/WWSoMqgaB6aqOwHq24FQ+JduQ3+KaKHZJkEJbA==}
+  nanoraster-darwin-x64@0.13.1:
+    resolution: {integrity: sha512-uTuAlK7/jZ6gNcMOakMpWE5RxOh8i+2IS9IOt+BpJOlxzKha/vs4AkNgs4CgIVGhrqNjKI5o5qmVuV8capEOKg==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [darwin]
 
-  nanoraster-freebsd-x64@0.13.0:
-    resolution: {integrity: sha512-IqpzLT2LOFyY2eamHdQbN6gczIFrjrlGYq4mLTL8vHSfgY3L73MTL9vUscraat9p0sXqUwzJc5YNwrsBukb6KA==}
+  nanoraster-freebsd-x64@0.13.1:
+    resolution: {integrity: sha512-kjODy6zNXIhsOQFMMMoZyPo1+xmVt2KNO0P0Qu2dGqmOtrwKLV5yoJ44HJNFcNxGrQpkgl9NVBhLhOCCj0fWfA==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [freebsd]
 
-  nanoraster-linux-arm-gnueabihf@0.13.0:
-    resolution: {integrity: sha512-5w3xkNBH6cqFGGj5shutZ0zMN2yP1PiZqqSe1X25ZTkL8nYJN5pdNhfqE9/ddiL3eCclQvzAYfa2hj/tnFVw9g==}
+  nanoraster-linux-arm-gnueabihf@0.13.1:
+    resolution: {integrity: sha512-3V4iME7GfoQIRJ6Q+r62YyGeI06NyAd9K4lLce60JDf2fXW5rNXSrklXi0Ahl2M1g2UuCKkIMnkWBpDWNm/llA==}
     engines: {node: '>=22.13.0'}
     cpu: [arm]
     os: [linux]
 
-  nanoraster-linux-arm-musleabihf@0.13.0:
-    resolution: {integrity: sha512-HXCaRBdBqa2Yu9fAUvoUB2UAjuIeoDB+B/Nibysei43Ft8OWUJ1gANsCKIeEcKgRlt2iIV2hlnt55HIaQBhasA==}
+  nanoraster-linux-arm-musleabihf@0.13.1:
+    resolution: {integrity: sha512-32ybESCtB0whDOB5VWCuSFCqku2nq69tEI8a1gZ0/rt2X9AKuGxolHyyLtjRdk4ZkqxxEt5R6bT3dMbJ4UmF0A==}
     engines: {node: '>=22.13.0'}
     cpu: [arm]
     os: [linux]
 
-  nanoraster-linux-arm64-gnu@0.13.0:
-    resolution: {integrity: sha512-rrKWHj8hlLZoInixWXR4FSnOcbvcVa6apRVmdmmtjzfnIBaUxXFmAmVmMBezRssuZ40PRu2uebSL7+V6lPmnOg==}
+  nanoraster-linux-arm64-gnu@0.13.1:
+    resolution: {integrity: sha512-81OxgYaEv7USDcO2mu7oBD1/lBQ3DxBFXQTtalRlXKt0BAQI7UnxP3fE1LK4ig6qv8CL3Bi75ZESGbSjDpU6Dg==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  nanoraster-linux-arm64-musl@0.13.0:
-    resolution: {integrity: sha512-rgpCOSO1quTOPNBU9sthiMSK9AzT4TR613zDSQtFCExHhlTJy2uLjvGn7hGuWtQeNR8BYmxt9GifLYT19V2ujA==}
+  nanoraster-linux-arm64-musl@0.13.1:
+    resolution: {integrity: sha512-khFSZQKA8rxzzngpAh/KQ5LY2FQzIBcysPAl2N/rhJJIt85rd912LNMV7zqhplons4E1lI2JFdv3/Hyj3cu44w==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  nanoraster-linux-ppc64-gnu@0.13.0:
-    resolution: {integrity: sha512-hdPZIfUenxIGFvXbqz/StQMeF9hP831QI1p63zPaFPOieJc2pi2ja4Rt7tGm914FItPV4xliH1iA9m/NuscCcQ==}
+  nanoraster-linux-ppc64-gnu@0.13.1:
+    resolution: {integrity: sha512-RiClPi/4E8mU4RSdb0bsIE1j6QWa1jBevDYYEoiXtrLBylpGDVPuqrnqipFppprvb8RLhTZctYJhzi7C5Nt5xg==}
     engines: {node: '>=22.13.0'}
     cpu: [ppc64]
     os: [linux]
     libc: [glibc]
 
-  nanoraster-linux-s390x-gnu@0.13.0:
-    resolution: {integrity: sha512-9melr6XedBCtJiVuYxek1JJkYSBf152Y3Dh8fvucPsqMH0SVC6rhzB+ZfBIn5LfcmI4C+t1oqdmdZ9eQKgCB2g==}
+  nanoraster-linux-s390x-gnu@0.13.1:
+    resolution: {integrity: sha512-2kuaCpjEQYv1wHZosGyDfoKT0aovWU/Qk8Z9uQDQ9E8DHWyMB9PGRMlG6Eytzx0gaC+DAzvMdB1z6cPAmc1kng==}
     engines: {node: '>=22.13.0'}
     cpu: [s390x]
     os: [linux]
     libc: [glibc]
 
-  nanoraster-linux-x64-gnu@0.13.0:
-    resolution: {integrity: sha512-cIjSSBuGFamSIl8DSCRGDKU2xuCTy/M73nENbrxdKinFMKKxnVjUCvBMOzV+8zgA44k8QzzvWW7x8smxAAmiBw==}
+  nanoraster-linux-x64-gnu@0.13.1:
+    resolution: {integrity: sha512-ApQbHLQ+7YdHnBS1bCcsB6VbjRngQsNEI2MfcrnSlUimnYeLSVCUWNwQzG6/zUWUxzxmnRRI0al3BZOMlRRiXw==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  nanoraster-linux-x64-musl@0.13.0:
-    resolution: {integrity: sha512-7PTtRzkTKS57GbKr34g7G1X1KR/2ZOvW6nn/fi22PQR3S5eKDKrpA6G2HV9U+dyS12stuz8eCQ6PhvzAbZ+Obg==}
+  nanoraster-linux-x64-musl@0.13.1:
+    resolution: {integrity: sha512-6+SLnAenmINzzEHVmyTJNHHF1Ae7av9OfDjbV74rteHMgdRkkPJ7+y4rfL2Z07oBc9wE9/ScHCR3gqMK1JQAow==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  nanoraster-win32-arm64-msvc@0.13.0:
-    resolution: {integrity: sha512-1YRxQliKt3NuIqNWSDsXeilmjjmN0AWRGbPtPikmTEGhCM7/jzCYI3KaN8/a8QDEMPHoxIfYrdEN1uwOWmoxtQ==}
+  nanoraster-win32-arm64-msvc@0.13.1:
+    resolution: {integrity: sha512-mzWKU3sMz26I5CXmO9fyHWXrjwhr9G4AQwjU0v+rdF2zMzFKgRVJe+HCxXAvvUPXXRoJnWnIrYzBwBDVCKQSiQ==}
     engines: {node: '>=22.13.0'}
     cpu: [arm64]
     os: [win32]
 
-  nanoraster-win32-ia32-msvc@0.13.0:
-    resolution: {integrity: sha512-y+q6W+S5rdCoc90mo/aqK8O+sriHEluHYHplCOjGycwR0E+ipmxeNnxbP3ixsDoj8EV0P/ChG3K3SL/Fg0ZP8g==}
+  nanoraster-win32-ia32-msvc@0.13.1:
+    resolution: {integrity: sha512-/FJa1AO/sv1PqJUN8/iSVv1sDvmU9OhDh+fS8vHcGS2/iMYR/Hu9BNWG46P9QTFGP1xvhnWZzG/sisF21chgiQ==}
     engines: {node: '>=22.13.0'}
     cpu: [ia32]
     os: [win32]
 
-  nanoraster-win32-x64-msvc@0.13.0:
-    resolution: {integrity: sha512-EHo8T5cZF6jGD6AdKMSibwnBVNljZUgp3WXESfSMa/+mlaCLxQzjHVTi/8AnPdaLCR2IbZ5W9PceJN648pVU5A==}
+  nanoraster-win32-x64-msvc@0.13.1:
+    resolution: {integrity: sha512-7hyrrwul+nxZlwFCedjoU5AhfZzLkEmWWgQCSlvPe0icDvXlMQga8PfibckaPUEQ1rNk8LQDbtG+P29xnwElQg==}
     engines: {node: '>=22.13.0'}
     cpu: [x64]
     os: [win32]
 
-  nanoraster@0.13.0:
-    resolution: {integrity: sha512-ggQRgOFaNJWDaO4CD3iLom1BIzcDpTml2eU/WOTsbWwf9/7ekC0L4P8Ut9wDlDuxlp4b4+Fne7EaSujUi8BATQ==}
+  nanoraster@0.13.1:
+    resolution: {integrity: sha512-FfC3zH9JMU++hbBiPX+571bTpHdchvxQVODakas4/F1k/2v6OSuHIB8sgbIYdo+lRItlPgQGZJ3J7lk93TVayg==}
     engines: {node: '>=22.13.0'}
 
   nanospinner@1.2.2:
@@ -37268,9 +37268,9 @@ snapshots:
       '@taulabs/openrscad-engine-linux-x64-gnu': 0.11.0-beta.5
       '@taulabs/openrscad-engine-win32-x64-msvc': 0.11.0-beta.5
 
-  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.0': {}
+  '@taulabs/replicad-opencascadejs@1.2.1-taulabs.2': {}
 
-  '@taulabs/replicad@1.2.1-taulabs.0':
+  '@taulabs/replicad@1.2.1-taulabs.1':
     dependencies:
       '@types/opentype.js': 1.3.10
       flatbush: 4.6.2
@@ -46092,71 +46092,71 @@ snapshots:
 
   nanoid@5.1.16: {}
 
-  nanoraster-android-arm-eabi@0.13.0:
+  nanoraster-android-arm-eabi@0.13.1:
     optional: true
 
-  nanoraster-android-arm64@0.13.0:
+  nanoraster-android-arm64@0.13.1:
     optional: true
 
-  nanoraster-darwin-arm64@0.13.0: {}
+  nanoraster-darwin-arm64@0.13.1: {}
 
-  nanoraster-darwin-x64@0.13.0:
+  nanoraster-darwin-x64@0.13.1:
     optional: true
 
-  nanoraster-freebsd-x64@0.13.0:
+  nanoraster-freebsd-x64@0.13.1:
     optional: true
 
-  nanoraster-linux-arm-gnueabihf@0.13.0:
+  nanoraster-linux-arm-gnueabihf@0.13.1:
     optional: true
 
-  nanoraster-linux-arm-musleabihf@0.13.0:
+  nanoraster-linux-arm-musleabihf@0.13.1:
     optional: true
 
-  nanoraster-linux-arm64-gnu@0.13.0:
+  nanoraster-linux-arm64-gnu@0.13.1:
     optional: true
 
-  nanoraster-linux-arm64-musl@0.13.0:
+  nanoraster-linux-arm64-musl@0.13.1:
     optional: true
 
-  nanoraster-linux-ppc64-gnu@0.13.0:
+  nanoraster-linux-ppc64-gnu@0.13.1:
     optional: true
 
-  nanoraster-linux-s390x-gnu@0.13.0:
+  nanoraster-linux-s390x-gnu@0.13.1:
     optional: true
 
-  nanoraster-linux-x64-gnu@0.13.0:
+  nanoraster-linux-x64-gnu@0.13.1:
     optional: true
 
-  nanoraster-linux-x64-musl@0.13.0:
+  nanoraster-linux-x64-musl@0.13.1:
     optional: true
 
-  nanoraster-win32-arm64-msvc@0.13.0:
+  nanoraster-win32-arm64-msvc@0.13.1:
     optional: true
 
-  nanoraster-win32-ia32-msvc@0.13.0:
+  nanoraster-win32-ia32-msvc@0.13.1:
     optional: true
 
-  nanoraster-win32-x64-msvc@0.13.0:
+  nanoraster-win32-x64-msvc@0.13.1:
     optional: true
 
-  nanoraster@0.13.0:
+  nanoraster@0.13.1:
     optionalDependencies:
-      nanoraster-android-arm-eabi: 0.13.0
-      nanoraster-android-arm64: 0.13.0
-      nanoraster-darwin-arm64: 0.13.0
-      nanoraster-darwin-x64: 0.13.0
-      nanoraster-freebsd-x64: 0.13.0
-      nanoraster-linux-arm-gnueabihf: 0.13.0
-      nanoraster-linux-arm-musleabihf: 0.13.0
-      nanoraster-linux-arm64-gnu: 0.13.0
-      nanoraster-linux-arm64-musl: 0.13.0
-      nanoraster-linux-ppc64-gnu: 0.13.0
-      nanoraster-linux-s390x-gnu: 0.13.0
-      nanoraster-linux-x64-gnu: 0.13.0
-      nanoraster-linux-x64-musl: 0.13.0
-      nanoraster-win32-arm64-msvc: 0.13.0
-      nanoraster-win32-ia32-msvc: 0.13.0
-      nanoraster-win32-x64-msvc: 0.13.0
+      nanoraster-android-arm-eabi: 0.13.1
+      nanoraster-android-arm64: 0.13.1
+      nanoraster-darwin-arm64: 0.13.1
+      nanoraster-darwin-x64: 0.13.1
+      nanoraster-freebsd-x64: 0.13.1
+      nanoraster-linux-arm-gnueabihf: 0.13.1
+      nanoraster-linux-arm-musleabihf: 0.13.1
+      nanoraster-linux-arm64-gnu: 0.13.1
+      nanoraster-linux-arm64-musl: 0.13.1
+      nanoraster-linux-ppc64-gnu: 0.13.1
+      nanoraster-linux-s390x-gnu: 0.13.1
+      nanoraster-linux-x64-gnu: 0.13.1
+      nanoraster-linux-x64-musl: 0.13.1
+      nanoraster-win32-arm64-msvc: 0.13.1
+      nanoraster-win32-ia32-msvc: 0.13.1
+      nanoraster-win32-x64-msvc: 0.13.1
 
   nanospinner@1.2.2:
     dependencies:

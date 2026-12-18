@@ -8,7 +8,7 @@ export type FieldArtifact = Omit<Artifact, 'mimeType' | 'content'> &
 
 /**
  * The media type of the `brep-table` kind (owner ruling Q4, gate G2). `@taucad/brep-table-core` owns the format; the
- * runtime admits the kind by this name alone and imports no table code.
+ * runtime admits the kind by this name and its container prefix (`asKnownArtifact`), and imports no table code.
  */
 const brepTableMediaType = 'model/vnd.tau.brep-table';
 

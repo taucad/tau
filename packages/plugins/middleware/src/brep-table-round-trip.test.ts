@@ -100,7 +100,11 @@ const renderTable = async (kernel: ReturnType<typeof createKernel>['kernel'], co
     if (outcome.superseded || !outcome.rendering.success) {
       throw new Error(`Expected a table rendering: ${JSON.stringify(outcome)}`);
     }
+    // On success the caller owns the client (the memory test reads through it again) and shuts it down.
     return { rendering: outcome.rendering, client };
+  } catch (error) {
+    await client.shutdown();
+    throw error;
   } finally {
     view.close();
     document.close();
@@ -153,16 +157,19 @@ describe('a brep-table artifact through the geometry cache (A17)', () => {
       const { kernel, counts } = createKernel();
       for (const pass of [1, 2]) {
         const store = createSqliteComputeEngine({ directory });
-        // oxlint-disable-next-line eslint/no-await-in-loop -- the second client must open the store the first closed.
-        const { rendering, client } = await renderTable(kernel, {
-          mode: 'durable',
-          store: fromSqlite({ store, workspace: '/brep-table' }),
-        });
         try {
-          expectTable(rendering.artifact);
+          // oxlint-disable-next-line eslint/no-await-in-loop -- the second client must open the store the first closed.
+          const { rendering, client } = await renderTable(kernel, {
+            mode: 'durable',
+            store: fromSqlite({ store, workspace: '/brep-table' }),
+          });
+          try {
+            expectTable(rendering.artifact);
+          } finally {
+            // oxlint-disable-next-line eslint/no-await-in-loop -- as above.
+            await client.shutdown();
+          }
         } finally {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- as above.
-          await client.shutdown();
           // oxlint-disable-next-line eslint/no-await-in-loop -- as above.
           await store.dispose();
         }

@@ -14,11 +14,7 @@ import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { ParametersPane } from '@taucad/workbench-panes/parameters/parameters-pane';
 import { PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
 import { renderPaneTitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
-import type {
-  ParametersEntryState,
-  ParametersPaneviewPersistence,
-  ParametersSource,
-} from '@taucad/workbench-panes/parameters/parameters-source';
+import type { ParametersEntryState, ParametersSource } from '@taucad/workbench-panes/parameters/parameters-source';
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
 import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
@@ -27,7 +23,7 @@ import type { ParameterManifest } from '@taucad/parameters';
 import type { FileParameterEntry, JSONValue } from '@taucad/types';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
 import { withPointerValue } from '@taucad/ui-core/services/parameter-set-service';
-import { usePaneviewPersistence } from '#routes/w.$workspace.$project/use-chat-interface-state.js';
+import { parameterActivityOf } from '#routes/w.$workspace.$project/parameter-activity.js';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { ProjectWorkbenchPanesHost } from '#routes/w.$workspace.$project/workbench-panes-host.js';
 import type { parameterSetMachine } from '@taucad/parameters/set-machine';
@@ -185,7 +181,12 @@ function useScrubDispatch(
   const isKernelLive = isCooperative || isLastRenderWithinBudget;
 
   const pending = useRef<
-    Readonly<{ generation: number; parameters: Record<string, unknown>; isUniformOnly: boolean }> | undefined
+    | Readonly<{
+        generation: number;
+        parameters: Record<string, unknown>;
+        isUniformOnly: boolean;
+      }>
+    | undefined
   >(undefined);
   const frame = useRef<number | undefined>(undefined);
   const latestGeneration = useRef(0);
@@ -317,10 +318,6 @@ function useProjectParameterScrub(entryPath: string): Pick<ParameterCommit, 'scr
   return useScrubDispatch(geometryUnits.get(entryPath));
 }
 
-function useParametersPaneviewPersistence(): ParametersPaneviewPersistence {
-  return usePaneviewPersistence('parametersPaneview');
-}
-
 /**
  * The Parameters pane source over the project: its geometry units, their parameter-set actors and the project's
  * parameter, viewer and editor actions.
@@ -332,6 +329,7 @@ function useProjectParametersSource(): ParametersSource {
     parameterService,
     projectRef,
     editorRef,
+    geometryUnits,
     setGeometryUnitParameters,
     editGeometryUnitParameters,
     switchParameterGroup,
@@ -396,10 +394,16 @@ function useProjectParametersSource(): ParametersSource {
       closeEntry: (entryPath) => {
         projectRef.send({ type: 'destroyGeometryUnit', entryPath });
       },
+      reportActivity: (entryPath, activity) => {
+        const unit = geometryUnits.get(entryPath);
+        if (unit !== undefined) {
+          parameterActivityOf(unit).set(activity);
+        }
+      },
       ManifestWait: ParametersManifestWait,
-      usePaneviewPersistence: useParametersPaneviewPersistence,
     }),
     [
+      geometryUnits,
       createParameterGroup,
       deleteParameterGroup,
       editorRef,

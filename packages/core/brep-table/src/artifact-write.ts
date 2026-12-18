@@ -1,0 +1,180 @@
+/**
+ * `writeParametricArtifact`: lays out a `TPA0` container (parametric-v0.md § 2) around a `TFT1` table the writer of
+ * this package wrote, appends the program sections after the table's sections, outside both blocks, and validates the
+ * result strict before it returns it (PA-1 Q6: a producer never emits an artifact the validator refuses).
+ */
+
+import { guardSources, outputBits, outputSections } from '#artifact.js';
+import type { ArtifactOutput, ParametricInput, ParametricIssueCode } from '#artifact.js';
+import { readParametricArtifact } from '#artifact-read.js';
+import { faceTableMagic, parametricFormat, prefixBytes, prefixVersion, sectionInfo } from '#constants.js';
+import type { ProgramSection } from '#constants.js';
+import type { SectionEntry } from '#header.js';
+import type { Read } from '#issues.js';
+import { readFaceTable } from '#validate.js';
+
+const align8 = (value: number): number => Math.ceil(value / 8) * 8;
+
+const bytesOf = (view: ArrayBufferView): Uint8Array<ArrayBuffer> =>
+  new Uint8Array(view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength) as ArrayBuffer);
+
+/** A traced input's fields, read loosely so the unchecked encoder can lay out what a negative fixture needs. */
+type LooseInput = Readonly<Record<string, unknown>> & Readonly<{ table: Uint8Array<ArrayBuffer> }>;
+
+/**
+ * Encodes outputs as 4 `u32` words each (parametric-v0.md § 5).
+ *
+ * @param outputs - The outputs.
+ * @returns The `outputs` section.
+ */
+export function encodeOutputs(outputs: readonly ArtifactOutput[]): Uint32Array {
+  const words = new Uint32Array(outputs.length * 4);
+  for (const [index, output] of outputs.entries()) {
+    const at = index * 4;
+    words[at] = output.reg;
+    if (output.instance === undefined) {
+      const section = outputSections.indexOf(output.section);
+      // oxlint-disable-next-line no-bitwise -- Word 1 packs the target, the angle flag and the section code.
+      words[at + 1] = (output.angle ? outputBits.angle : 0) | (section << outputBits.sectionShift);
+      words[at + 2] = output.part;
+      words[at + 3] = output.word;
+    } else {
+      // An instance target carries no angle; a loose input that sets one is encoded as given, for the validator to refuse.
+      // oxlint-disable-next-line no-bitwise -- Target 1 and the angle flag.
+      words[at + 1] = 1 | ((output.angle as boolean | undefined) ? outputBits.angle : 0);
+      words[at + 2] = output.instance;
+      words[at + 3] = output.component;
+    }
+  }
+  return words;
+}
+
+/**
+ * Encodes guards as 24-byte records with their slot lists (parametric-v0.md § 6).
+ *
+ * @param guards - The guards.
+ * @returns The `guards` and `guardSlots` sections.
+ */
+export function encodeGuards(
+  guards: ReadonlyArray<Readonly<{ reg: number; source: string; margin: number; slots: readonly number[] }>>,
+): { guards: Uint8Array<ArrayBuffer>; guardSlots: Uint32Array } {
+  const records = new Uint8Array(guards.length * 24);
+  const view = new DataView(records.buffer);
+  const slots: number[] = [];
+  for (const [index, guard] of guards.entries()) {
+    const at = index * 24;
+    view.setUint32(at, guard.reg, true);
+    const source = (guardSources as readonly string[]).indexOf(guard.source);
+    // An unknown source is encoded as 2^32 − 1, for the validator to refuse.
+    view.setUint32(at + 4, source === -1 ? 0xff_ff_ff_ff : source, true);
+    view.setUint32(at + 8, slots.length, true);
+    view.setUint32(at + 12, guard.slots.length, true);
+    view.setFloat64(at + 16, guard.margin, true);
+    slots.push(...guard.slots);
+  }
+  return { guards: records, guardSlots: Uint32Array.from(slots) };
+}
+
+/**
+ * Lays out a `TPA0` container without validating it: what `writeParametricArtifact` writes before its check. For
+ * tests that need an artifact the validator refuses. The table must read as a `TFT1` table.
+ *
+ * @param input - The artifact; fields are written as given.
+ * @returns The container bytes.
+ */
+// oxlint-disable-next-line max-lines-per-function -- The container is laid out in § 2 order.
+export function encodeParametricArtifact(input: ParametricInput | LooseInput): Uint8Array<ArrayBuffer> {
+  const loose = input as LooseInput;
+  const read = readFaceTable(loose.table);
+  if (!read.ok) {
+    throw new TypeError(`The artifact's table does not read: ${read.issues[0].code} ${read.issues[0].message}`);
+  }
+  const table = read.value;
+  const tableBody = loose.table.subarray(table.bodyOffset);
+  const program = loose['program'] as
+    | Readonly<{ ops: Uint8Array<ArrayBuffer>; args: Uint32Array; constants: Float64Array }>
+    | undefined;
+  const sectionBytes: Array<[ProgramSection, Uint8Array<ArrayBuffer>]> = [];
+  if (program) {
+    const guards = encodeGuards((loose['guards'] ?? []) as Parameters<typeof encodeGuards>[0]);
+    sectionBytes.push(
+      ['programOps', bytesOf(program.ops)],
+      ['programArgs', bytesOf(program.args)],
+      ['programConstants', bytesOf(program.constants)],
+      ['outputs', bytesOf(encodeOutputs((loose['outputs'] ?? []) as readonly ArtifactOutput[]))],
+      ['guards', guards.guards],
+      ['guardSlots', bytesOf(guards.guardSlots)],
+    );
+  }
+  let cursor = tableBody.byteLength;
+  const placed: Array<{ entry: SectionEntry; bytes: Uint8Array<ArrayBuffer> }> = sectionBytes.map(([name, bytes]) => {
+    cursor = align8(cursor);
+    const entry: SectionEntry = {
+      name,
+      part: -1,
+      offset: cursor,
+      length: bytes.byteLength,
+      element: sectionInfo[name].element,
+    };
+    cursor += bytes.byteLength;
+    return { entry, bytes };
+  });
+  const guardList = (loose['guards'] ?? []) as ReadonlyArray<Readonly<{ name?: string }>>;
+  const named = guardList.some((guard) => guard.name !== undefined);
+  const header = {
+    format: loose['format'] ?? parametricFormat,
+    producer: loose['producer'],
+    capability: loose['capability'],
+    structure: loose['structure'] ?? table.header.structure,
+    table: { ...table.header, sections: [...table.header.sections, ...placed.map(({ entry }) => entry)] },
+    slots: loose['slots'],
+    structural: loose['structural'],
+    ...(program
+      ? {
+          program: {
+            instructions: program.ops.length,
+            constants: program.constants.length,
+            registers: program.ops.length,
+          },
+        }
+      : {}),
+    ...(named ? { guardNames: guardList.map((guard) => guard.name ?? '') } : {}),
+    ...(loose['solves'] === undefined ? {} : { solves: loose['solves'] }),
+    ...(loose['checked'] === undefined ? {} : { checked: loose['checked'] }),
+    ...(loose['notLifted'] === undefined ? {} : { notLifted: loose['notLifted'] }),
+  };
+  const json = new TextEncoder().encode(JSON.stringify(header));
+  const bodyOffset = align8(prefixBytes + json.byteLength);
+  const out = new Uint8Array(bodyOffset + cursor);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, faceTableMagic.artifact, true);
+  view.setUint32(4, prefixVersion, true);
+  view.setUint32(8, bodyOffset - prefixBytes, true);
+  view.setUint32(12, bodyOffset, true);
+  out.fill(0x20, prefixBytes, bodyOffset);
+  out.set(json, prefixBytes);
+  out.set(tableBody, bodyOffset);
+  for (const { entry, bytes } of placed) {
+    out.set(bytes, bodyOffset + entry.offset);
+  }
+  return out;
+}
+
+/**
+ * Writes a `TPA0` parametric artifact around a `TFT1` table from `writeFaceTable`, then validates it (strict). The
+ * artifact's `structure` is the table's. A traced artifact's program, outputs and guards become the program sections;
+ * guard names become the header's `guardNames`.
+ *
+ * @param input - The artifact, its table as bytes.
+ * @returns The container bytes, or the issues the written artifact fails with.
+ * @public
+ */
+export function writeParametricArtifact(input: ParametricInput): Read<Uint8Array<ArrayBuffer>, ParametricIssueCode> {
+  const table = readFaceTable(input.table, { strict: true });
+  if (!table.ok) {
+    return table;
+  }
+  const bytes = encodeParametricArtifact(input);
+  const read = readParametricArtifact(bytes, { strict: true });
+  return read.ok ? { ok: true, value: bytes, issues: [] } : read;
+}

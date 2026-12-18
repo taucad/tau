@@ -15,6 +15,7 @@ import {
   partIdSections,
   partLineSections,
   partSurfaceSections,
+  programSections,
   recordWords,
   sectionInfo,
 } from '#constants.js';
@@ -25,7 +26,7 @@ import { curveHeader, surfaceRecordLength } from '#records.js';
 import { partWordsOf } from '#table.js';
 import type { FaceTable } from '#table.js';
 
-type Block = 'surface' | 'lines';
+type Block = 'surface' | 'lines' | 'host';
 
 const keyOf = (name: string, part: number): string => `${name}@${part}`;
 
@@ -40,10 +41,12 @@ const v2 = (code: TableIssue['code'], message: string, extra: Partial<TableIssue
  * The sections a header requires, by block, in the order § 2 lists them.
  *
  * @param header - The header.
+ * @param program - Whether the program sections of a `TPA0` artifact are expected (host-only, outside both blocks).
  * @returns Section keys with their block.
  */
 export function expectedSections(
   header: FaceTableHeader,
+  program = false,
 ): Map<string, { name: SectionName; part: number; block: Block }> {
   const expected = new Map<string, { name: SectionName; part: number; block: Block }>();
   const add = (name: SectionName, part: number, block: Block): void => {
@@ -67,6 +70,11 @@ export function expectedSections(
       }
     }
   }
+  if (program) {
+    for (const name of programSections) {
+      add(name, -1, 'host');
+    }
+  }
   return expected;
 }
 
@@ -78,12 +86,17 @@ const isIdSection = (name: string): boolean => (partIdSections as readonly strin
  *
  * @param header - The header.
  * @param body - The body bytes.
+ * @param program - Whether the program sections of a `TPA0` artifact are expected.
  * @returns The issues found.
  */
 // oxlint-disable-next-line max-lines-per-function, complexity -- One pass over the section directory in § 2 order.
-export function checkSectionDirectory(header: FaceTableHeader, body: Uint8Array<ArrayBuffer>): TableIssue[] {
+export function checkSectionDirectory(
+  header: FaceTableHeader,
+  body: Uint8Array<ArrayBuffer>,
+  program = false,
+): TableIssue[] {
   const issues: TableIssue[] = [];
-  const expected = expectedSections(header);
+  const expected = expectedSections(header, program);
   const seen = new Set<string>();
   let previousEnd = 0;
   for (const [index, entry] of header.sections.entries()) {
@@ -249,7 +262,7 @@ export function directoryWordsOf(header: FaceTableHeader, untrimmedOnly: boolean
   const partCount = header.parts.length;
   const directory = new Uint32Array(recordWords.directoryHead + recordWords.directoryPart * partCount);
   const entries = new Map(header.sections.map((entry) => [keyOf(entry.name, entry.part), entry]));
-  const wordOf = (name: SectionName, part: number, block: Block): number => {
+  const wordOf = (name: SectionName, part: number, block: 'surface' | 'lines'): number => {
     const entry = entries.get(keyOf(name, part));
     const range = header.blocks[block];
     return entry && range ? (entry.offset - range.offset) / 4 : none;

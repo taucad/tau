@@ -54,6 +54,9 @@
     "#*.js": "./src/*.ts",
     "#*": "./src/*"
   },
+  "dependencies": {
+    "@taucad/scalar-core": "workspace:*"
+  },
   "taucad": {
     "hostTarget": "browser"
   }

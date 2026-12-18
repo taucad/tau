@@ -4,7 +4,16 @@
  * no kernel (T8, V12): this module imports only the package's own modules.
  */
 
-import { booleanOperator, faceTableLimits, instanceFlag, materialAuthoredFlag, none, recordWords } from '#constants.js';
+import {
+  booleanOperator,
+  faceTableLimits,
+  faceTableMagic,
+  instanceFlag,
+  materialAuthoredFlag,
+  none,
+  programSections,
+  recordWords,
+} from '#constants.js';
 import { faceTableHeaderOf, readContainer } from '#container.js';
 import { headerShapeProblems, isObject } from '#header.js';
 import type { FaceTableHeader } from '#header.js';
@@ -56,9 +65,16 @@ export function readFaceTable(bytes: Uint8Array<ArrayBuffer>, options: ValidateO
  * @public
  */
 export function validateFaceTable(table: FaceTable, options: ValidateOptions = {}): readonly TableIssue[] {
-  const read = readFaceTable(table.bytes, options);
+  const artifact =
+    new DataView(table.bytes.buffer, table.bytes.byteOffset, 4).getUint32(0, true) === faceTableMagic.artifact;
+  const read = artifact
+    ? readTableBody(table.bytes, table.header, table.bodyOffset, options, table.header.sections.some(isProgramEntry))
+    : readFaceTable(table.bytes, options);
   return read.ok ? [] : read.issues;
 }
+
+const isProgramEntry = (entry: Readonly<{ name: string }>): boolean =>
+  (programSections as readonly string[]).includes(entry.name);
 
 /**
  * Rules V2 to V15 on a table header and the body it describes. The artifact reader calls this on the table nested in
@@ -78,6 +94,28 @@ export function readFaceTableBody(
   bodyOffset: number,
   options: ValidateOptions = {},
 ): Read<FaceTable> {
+  return readTableBody(bytes, header, bodyOffset, options, false);
+}
+
+/**
+ * {@link readFaceTableBody}, also admitting the program sections of a `TPA0` artifact when `program` is set: then all
+ * six are required, top-level and outside both blocks (parametric-v0.md § 2).
+ *
+ * @param bytes - The container bytes.
+ * @param header - The table header.
+ * @param bodyOffset - The body's byte offset in `bytes`.
+ * @param options - Validation options.
+ * @param program - Whether the body holds the program sections.
+ * @returns The table, or the issues in report order.
+ */
+// oxlint-disable-next-line max-params -- readFaceTableBody's four, and whether program sections follow.
+export function readTableBody(
+  bytes: Uint8Array<ArrayBuffer>,
+  header: unknown,
+  bodyOffset: number,
+  options: ValidateOptions,
+  program: boolean,
+): Read<FaceTable> {
   if (!isObject(header)) {
     return toRead(undefined as unknown as FaceTable, [
       { code: 'TABLE_HEADER_INVALID', rule: 1, message: 'the table header is not an object' },
@@ -91,7 +129,7 @@ export function readFaceTableBody(
   }
   const typed = header as FaceTableHeader;
   const issues: TableIssue[] = [...checkHeaderRules(typed)];
-  const directory = checkSectionDirectory(typed, bytes.subarray(bodyOffset));
+  const directory = checkSectionDirectory(typed, bytes.subarray(bodyOffset), program);
   if (directory.length > 0) {
     return toRead(undefined as unknown as FaceTable, [...issues, ...directory]);
   }

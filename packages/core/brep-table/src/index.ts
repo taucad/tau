@@ -1,3 +1,20 @@
+export { artifactIssueCodes } from '#artifact.js';
+export type {
+  AnchorsArtifact,
+  ArtifactChecked,
+  ArtifactIssueCode,
+  ArtifactOutput,
+  ArtifactProducer,
+  ArtifactSolve,
+  ParametricArtifact,
+  ParametricInput,
+  ParametricIssueCode,
+  TableArtifact,
+  TracedArtifact,
+  WritableSection,
+} from '#artifact.js';
+export { readParametricArtifact } from '#artifact-read.js';
+export { writeParametricArtifact } from '#artifact-write.js';
 export {
   brepTableKind,
   brepTableMediaType,
@@ -9,8 +26,10 @@ export {
   faceTableMagic,
   none,
   parametricFormat,
+  parametricLimits,
+  programSections,
 } from '#constants.js';
-export type { CurveType, FaceKind, PartSection, SectionElement, SectionName } from '#constants.js';
+export type { CurveType, FaceKind, PartSection, ProgramSection, SectionElement, SectionName } from '#constants.js';
 export { readContainer } from '#container.js';
 export type { Container } from '#container.js';
 export { recomputeDerived } from '#derived.js';

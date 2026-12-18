@@ -52,6 +52,25 @@ export type ParameterCommit = Readonly<{
   scrub?(field: Readonly<{ pointer: string; value: JSONValue }>): void;
   /** End a drag. Its final resolves `true` only when the authoritative value no longer needs restoring. */
   endScrub?(final?: Promise<boolean>): Promise<void>;
+  /**
+   * Say which field is being dragged and the value it shows, so the viewer can show it over the model; `undefined`
+   * ends it. The value is the row's own text with its unit, never a second formatting of the number.
+   */
+  announce?(activity: ParameterActivity | undefined): void;
+}>;
+
+/**
+ * The field a person is dragging, as the viewer shows it over the model.
+ * @public
+ */
+export type ParameterActivity = Readonly<{
+  pointer: string;
+  /** The field's shown name. */
+  label: string;
+  /** The value as the row shows it, with its unit. */
+  valueText: string;
+  /** Whether the model follows the drag; when `false` it changes on release. */
+  isLive: boolean;
 }>;
 
 /**
@@ -77,6 +96,8 @@ export type RJSFContext = {
   resetSingleParameter: (input: RjsfFieldResetInput) => void;
   shouldShowField: (prettyLabel: string) => boolean;
   defaultParameters?: Record<string, unknown>;
+  /** Whether each row prints its manifest facts under it (Parameter Presentation Policy, rule 6). */
+  isShowingDetails?: boolean;
   units: Units;
   parameterManifest: ParameterManifest;
   /** The stored group, whose authored units refine each field's admitted binding. */

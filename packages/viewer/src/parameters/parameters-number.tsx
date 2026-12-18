@@ -83,6 +83,8 @@ type ParametersNumberProps = {
   readonly disabled?: boolean;
   readonly enableContinualOnChange?: boolean;
   readonly className?: string;
+  /** The field's shown name, which the viewer prints beside a dragged value. */
+  readonly name?: string;
   readonly 'aria-label'?: string;
   readonly onFocus?: () => void;
   readonly onBlur?: () => void;
@@ -167,6 +169,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
   disabled,
   enableContinualOnChange = false,
   className,
+  name,
   'aria-label': ariaLabel,
   onFocus,
   onBlur,
@@ -465,6 +468,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       hasMinimum={min !== undefined}
       hasMaximum={max !== undefined}
       step={currentStep}
+      marker={displayDefault}
       id={id}
       shouldAutoFocus={autoFocus}
       isReadOnly={readOnly}
@@ -473,10 +477,19 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       aria-label={ariaLabel}
       onSliderChange={(next) => {
         const native = toNative(next);
-        setLocalValue({ value: displayValue(native, binding, displayUnit), authorityValue });
+        const shownValue = displayValue(native, binding, displayUnit);
+        setLocalValue({ value: shownValue, authorityValue });
         if (validateParameterInputValue(binding, native) !== undefined) {
           return;
         }
+        /* The viewer shows the dragged value over the model, in the row's own words. */
+        const shownText = formatDisplayValue(Number(shownValue.toPrecision(12)), binding, displayUnit);
+        commit?.announce?.({
+          pointer: instancePointer,
+          label: name ?? ariaLabel ?? instancePointer,
+          valueText: fieldProjection.adornment === undefined ? shownText : `${shownText} ${fieldProjection.adornment}`,
+          isLive: commit.scrub !== undefined,
+        });
         /* The scrub lane owns coalescing. A source-unit claim travels as the row's unit-bearing
          * display text; every other drag value remains a native number. */
         if (commit?.scrub !== undefined) {
@@ -491,6 +504,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
         }
       }}
       onSliderRelease={(next) => {
+        commit?.announce?.(undefined);
         continualChange.flush();
         const final = commitValue(next);
         if (final === undefined) {
@@ -500,6 +514,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
         }
       }}
       onSliderCancel={() => {
+        commit?.announce?.(undefined);
         continualChange.cancel();
         void commit?.endScrub?.();
         revert();

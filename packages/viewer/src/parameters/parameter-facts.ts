@@ -1,0 +1,182 @@
+// What a parameter row says beyond its name and value: whether its description adds anything to the
+// name, and the manifest's facts the Details line prints (Parameter Presentation Policy, rules 4 and 6).
+import type { ParameterFieldProjection } from '@taucad/parameters';
+
+/** Words that carry no fact of their own in a parameter's description. */
+const fillerWords = new Set(['a', 'an', 'the', 'of', 'for', 'in', 'to', 'this', 'that', 'its', 'is', 'value']);
+
+/**
+ * The words of a text that carry meaning, lower-cased and singular.
+ *
+ * @param text - A name or a description.
+ * @returns The words, without filler.
+ */
+const contentWords = (text: string): readonly string[] =>
+  text
+    .replaceAll(/([a-z\d])([A-Z])/gu, '$1 $2')
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word !== '' && !fillerWords.has(word))
+    .map((word) => (word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word));
+
+/**
+ * Whether a description only repeats its field's name, such as "Blade thickness." under "Blade Thickness".
+ *
+ * @param description - The field's description.
+ * @param name - The field's shown name.
+ * @returns `true` when every meaningful word of the description is already in the name.
+ * @public
+ * @example <caption>A description that adds nothing, and one that does.</caption>
+ * ```typescript
+ * import { descriptionRestatesName } from '@taucad/viewer/parameters/parameter-facts';
+ *
+ * descriptionRestatesName('Blade thickness.', 'Blade Thickness'); // true
+ * descriptionRestatesName('Shaft bore diameter.', 'Bore'); // false
+ * ```
+ */
+export const descriptionRestatesName = (description: string, name: string): boolean => {
+  const named = new Set(contentWords(name));
+  return contentWords(description).every((word) => named.has(word));
+};
+
+/**
+ * One fact of a parameter's Details line.
+ * @public
+ */
+export type ParameterFact = Readonly<{
+  /** What the fact is, such as "Default"; absent when the value speaks for itself. */
+  label?: string;
+  value: string;
+  /** The value is an identifier to copy into code or a chat, drawn in code type. */
+  isCode?: boolean;
+}>;
+
+/** How a unit's origin reads in the Details line. */
+const originLabels = {
+  declared: 'Declared unit',
+  project: 'Project unit',
+  inferred: 'Inferred unit',
+  derived: 'Derived unit',
+} as const;
+
+const formatNumber = (value: number): string => String(Number(value.toPrecision(6)));
+
+const numberOf = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+const sentenceCase = (text: string): string => {
+  const words = text.replaceAll(/[-_]+/gu, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/**
+ * The key a pointer names, as it is written in the model's code: `/blade/count` is `blade.count`.
+ *
+ * @param pointer - The field's JSON instance pointer.
+ * @returns The dotted key.
+ */
+const pointerKey = (pointer: string): string =>
+  pointer
+    .split('/')
+    .slice(1)
+    .map((segment) => segment.replaceAll('~1', '/').replaceAll('~0', '~'))
+    .join('.');
+
+/**
+ * The default as the row would show it.
+ *
+ * @param defaultValue - The field's default.
+ * @param shown - How a number reads in the row's unit.
+ * @returns One fact for a number, a text or a switch; none for a value with no one-line form.
+ */
+const defaultFacts = (defaultValue: unknown, shown: (value: number) => string): readonly ParameterFact[] => {
+  if (typeof defaultValue === 'number') {
+    return [{ label: 'Default', value: shown(defaultValue) }];
+  }
+  if (typeof defaultValue === 'boolean') {
+    return [{ label: 'Default', value: defaultValue ? 'On' : 'Off' }];
+  }
+  return typeof defaultValue === 'string' ? [{ label: 'Default', value: defaultValue }] : [];
+};
+
+/**
+ * The limits the manifest admits: both as a range, one alone by its name.
+ *
+ * @param projection - The field's projection.
+ * @param toDisplay - How to show a native number in the row's unit.
+ * @param shown - How a number reads in the row's unit, with the unit.
+ * @returns The range, the single limit, or nothing.
+ */
+const rangeFacts = (
+  projection: ParameterFieldProjection,
+  toDisplay: (value: number) => number,
+  shown: (value: number) => string,
+): readonly ParameterFact[] => {
+  const constraints = projection.constraints ?? {};
+  const minimum = numberOf(constraints['minimum']) ?? numberOf(constraints['exclusiveMinimum']);
+  const maximum = numberOf(constraints['maximum']) ?? numberOf(constraints['exclusiveMaximum']);
+  if (minimum !== undefined && maximum !== undefined) {
+    return [{ value: `${formatNumber(toDisplay(minimum))} to ${shown(maximum)}` }];
+  }
+  if (minimum !== undefined) {
+    return [{ label: 'Minimum', value: shown(minimum) }];
+  }
+  return maximum === undefined ? [] : [{ label: 'Maximum', value: shown(maximum) }];
+};
+
+/**
+ * The manifest's facts about one field, in reading order: default, admitted range, step, what it measures, where its
+ * unit came from, and its key.
+ *
+ * @param input - The field's projection, its default, and how to show a native number in the row's unit.
+ * @returns The facts the field has; a bare field has its default and its key.
+ * @public
+ * @example <caption>A declared length with both limits.</caption>
+ * ```typescript
+ * import { parameterFacts } from '@taucad/viewer/parameters/parameter-facts';
+ *
+ * parameterFacts({
+ *   projection: {
+ *     status: 'unit-bearing',
+ *     instancePointer: '/diameter',
+ *     constraints: { minimum: 40, maximum: 120 },
+ *     quantityKind: 'length',
+ *     adornment: 'mm',
+ *     unitOrigin: 'declared',
+ *     guessed: false,
+ *   },
+ *   defaultValue: 80,
+ * });
+ * // Default 80 mm · 40 to 120 mm · Length · Declared unit · diameter
+ * ```
+ */
+export const parameterFacts = ({
+  projection,
+  defaultValue,
+  toDisplay = (value) => value,
+}: Readonly<{
+  projection: ParameterFieldProjection;
+  defaultValue: unknown;
+  toDisplay?: (value: number) => number;
+}>): readonly ParameterFact[] => {
+  const unit = projection.adornment === undefined ? '' : ` ${projection.adornment}`;
+  const shown = (value: number): string => `${formatNumber(toDisplay(value))}${unit}`;
+  const step = numberOf(projection.constraints?.['multipleOf']);
+  const facts: ParameterFact[] = [...defaultFacts(defaultValue, shown), ...rangeFacts(projection, toDisplay, shown)];
+  if (step !== undefined) {
+    facts.push({ label: 'Step', value: shown(step) });
+  } else if (projection.representation === 'safe-integer') {
+    facts.push({ value: 'Whole number' });
+  }
+  if (projection.quantityKind !== undefined) {
+    facts.push({ value: sentenceCase(projection.quantityKind) });
+  }
+  if (projection.unitOrigin !== undefined && projection.adornment !== undefined) {
+    facts.push({ value: originLabels[projection.unitOrigin] });
+  }
+  const key = pointerKey(projection.instancePointer);
+  if (key !== '') {
+    facts.push({ value: key, isCode: true });
+  }
+  return facts;
+};

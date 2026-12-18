@@ -459,14 +459,34 @@ describe('ParametersNumber', () => {
       expect((fillBar as HTMLElement).style.width).toBe('50%');
     });
 
-    it('should place an unbounded positive default at the middle of its automatic range', () => {
+    it('should draw no fill for an unbounded value: its automatic range is a scrub window, not a limit', () => {
       const { container } = render(
         <TestWrapper>
           <ParametersNumber value={14} defaultValue={14} descriptor='length' units={defaultUnits} onChange={vi.fn()} />
         </TestWrapper>,
       );
 
-      expect(container.querySelector<HTMLElement>('[data-slot="slider-input-fill"]')?.style.width).toBe('50%');
+      expect(container.querySelector('[data-slot="slider-input-fill"]')).not.toBeInTheDocument();
+      expect(container.querySelector('[data-slot="slider-input-marker"]')).not.toBeInTheDocument();
+    });
+
+    it('should mark the default on the track of a field with both limits', () => {
+      const { container } = render(
+        <TestWrapper>
+          <ParametersNumber
+            value={75}
+            defaultValue={25}
+            descriptor='count'
+            min={0}
+            max={100}
+            units={defaultUnits}
+            onChange={vi.fn()}
+          />
+        </TestWrapper>,
+      );
+
+      expect(container.querySelector<HTMLElement>('[data-slot="slider-input-fill"]')?.style.width).toBe('75%');
+      expect(container.querySelector<HTMLElement>('[data-slot="slider-input-marker"]')?.style.left).toBe('25%');
     });
 
     it('should clamp fill bar to 0-100%', () => {

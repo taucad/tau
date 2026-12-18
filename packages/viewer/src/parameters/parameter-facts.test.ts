@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import type { ParameterFieldProjection } from '@taucad/parameters';
+import { descriptionRestatesName, parameterFacts } from '#parameters/parameter-facts.js';
+
+const text = (facts: ReturnType<typeof parameterFacts>): string =>
+  facts.map((fact) => (fact.label === undefined ? fact.value : `${fact.label} ${fact.value}`)).join(' · ');
+
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a test names only the projection fields the facts read
+const projectionOf = (fields: Record<string, unknown>): ParameterFieldProjection => fields as ParameterFieldProjection;
+
+describe('descriptionRestatesName', () => {
+  it.each([
+    ['Blade thickness.', 'Blades Thickness'],
+    ['The width of the jaw', 'Jaw Width'],
+    ['hubDiameter', 'Hub Diameter'],
+    ['', 'Anything'],
+  ])('should call %j a restatement of %j', (description, name) => {
+    expect(descriptionRestatesName(description, name)).toBe(true);
+  });
+
+  it.each([
+    ['Shaft bore diameter.', 'Bore'],
+    ['Angle between the blade tip and the radial direction.', 'Backsweep'],
+    ['Measured across the flats', 'Jaw Width'],
+  ])('should keep %j under %j', (description, name) => {
+    expect(descriptionRestatesName(description, name)).toBe(false);
+  });
+});
+
+describe('parameterFacts', () => {
+  it('should list default, range, step, kind, unit origin and key in reading order', () => {
+    const facts = parameterFacts({
+      projection: projectionOf({
+        status: 'unit-bearing',
+        instancePointer: '/blades/backsweep',
+        constraints: { minimum: 0, maximum: 60, multipleOf: 1 },
+        quantityKind: 'plane-angle',
+        adornment: '°',
+        unitOrigin: 'declared',
+      }),
+      defaultValue: 35,
+    });
+
+    expect(text(facts)).toBe('Default 35 ° · 0 to 60 ° · Step 1 ° · Plane angle · Declared unit · blades.backsweep');
+    expect(facts.at(-1)).toEqual({ value: 'blades.backsweep', isCode: true });
+  });
+
+  it('should show numbers in the row’s display unit', () => {
+    const facts = parameterFacts({
+      projection: projectionOf({
+        instancePointer: '/width',
+        constraints: { minimum: 25.4, maximum: 254 },
+        adornment: 'in',
+        unitOrigin: 'project',
+      }),
+      defaultValue: 50.8,
+      toDisplay: (value) => value / 25.4,
+    });
+
+    expect(text(facts)).toBe('Default 2 in · 1 to 10 in · Project unit · width');
+  });
+
+  it('should name a single limit, and a whole number without a step', () => {
+    const projection = { instancePointer: '/count', representation: 'safe-integer' };
+
+    expect(
+      text(
+        parameterFacts({ projection: projectionOf({ ...projection, constraints: { minimum: 3 } }), defaultValue: 7 }),
+      ),
+    ).toBe('Default 7 · Minimum 3 · Whole number · count');
+    expect(
+      text(
+        parameterFacts({
+          projection: projectionOf({ ...projection, constraints: { exclusiveMaximum: 12 } }),
+          defaultValue: 7,
+        }),
+      ),
+    ).toBe('Default 7 · Maximum 12 · Whole number · count');
+  });
+
+  it('should give a bare field its default and its key, and invent nothing (rule 8)', () => {
+    expect(
+      text(parameterFacts({ projection: projectionOf({ instancePointer: '/jawWidth' }), defaultValue: 140 })),
+    ).toBe('Default 140 · jawWidth');
+    expect(
+      text(parameterFacts({ projection: projectionOf({ instancePointer: '/is~1open' }), defaultValue: true })),
+    ).toBe('Default On · is/open');
+    expect(text(parameterFacts({ projection: projectionOf({ instancePointer: '/label' }), defaultValue: 'M8' }))).toBe(
+      'Default M8 · label',
+    );
+    expect(text(parameterFacts({ projection: projectionOf({ instancePointer: '/list' }), defaultValue: [1] }))).toBe(
+      'list',
+    );
+  });
+});

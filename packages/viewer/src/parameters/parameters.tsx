@@ -42,6 +42,8 @@ type ParametersProperties = {
   readonly units: Units;
   readonly isInitialExpanded?: boolean;
   readonly isAllExpanded?: boolean;
+  /** Print each field's manifest facts under it: default, admitted range, step, kind, unit origin and key. */
+  readonly shouldShowDetails?: boolean;
   readonly parameterManifest: ParameterManifest;
   readonly parameterGroup?: ParameterGroup;
   readonly parameterEdit: ParameterEdit;
@@ -71,6 +73,7 @@ export function Parameters({
   units,
   isInitialExpanded = true,
   isAllExpanded,
+  shouldShowDetails = false,
   parameterManifest,
   parameterGroup,
   parameterEdit,
@@ -156,6 +159,7 @@ export function Parameters({
       searchTerm: deferredFilterTerm,
       resetSingleParameter,
       defaultParameters,
+      isShowingDetails: shouldShowDetails,
       shouldShowField(text) {
         if (!deferredFilterTerm) {
           return true;
@@ -175,6 +179,7 @@ export function Parameters({
       deferredFilterTerm,
       resetSingleParameter,
       defaultParameters,
+      shouldShowDetails,
       units,
       parameterManifest,
       parameterGroup,

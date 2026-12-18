@@ -43,7 +43,9 @@ import {
   useCanPushParameterPages,
 } from '#parameters/parameter-group-card.jsx';
 import { drawerGroupCardClass } from '@taucad/ui/components/drawer';
-import { FieldLabelContext, ParametersWidget, useFieldLabel } from '#parameters/parameters-widget.jsx';
+import { FieldLabelContext, ParametersWidget, projectRowField, useFieldLabel } from '#parameters/parameters-widget.jsx';
+import { toDisplayValue } from '#parameters/parameters-number.jsx';
+import { descriptionRestatesName, parameterFacts } from '#parameters/parameter-facts.js';
 import {
   isSchemaMatchingSearch,
   getFieldDefaultValue,
@@ -340,7 +342,7 @@ const pushGroupRowClassName = cn('flex flex-col', phoneFieldRowClassName);
 // Custom Field Template with Reset Button and Search Filtering
 // oxlint-disable-next-line complexity -- consider refactoring.
 function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSchema, RJSFContext>): React.ReactNode {
-  const { label, help, required, description, errors, children, schema, formData, id, registry } = props;
+  const { label, help, description, errors, children, schema, formData, id, registry } = props;
   const { formContext } = registry;
   const layoutContext = useRjsfLayoutContext();
   const renderedField = useRenderedFieldPath();
@@ -447,13 +449,20 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
 
   // Always call hooks at the very top level
   const prettyLabel = formatFieldLabel(label, schema.title);
-  const descriptionText = typeof schema.description === 'string' ? schema.description : '';
+  const authoredDescription = typeof schema.description === 'string' ? schema.description : '';
+  /* A description that only repeats the name does no work as a second line (Parameter Presentation Policy, rule 4);
+   * the filter still matches the authored text. The groups above the field name it too: "Blade thickness." says
+   * nothing under Blades, Thickness. */
+  const namedBy = [...(fieldPath?.slice(0, -1).map((segment) => formatDisplayLabel(segment)) ?? []), prettyLabel].join(
+    ' ',
+  );
+  const descriptionText = descriptionRestatesName(authoredDescription, namedBy) ? '' : authoredDescription;
 
   // Check if we need to filter this field
   if (formContext.searchTerm) {
     // Check if this field matches the search
     const labelMatches = formContext.shouldShowField(prettyLabel);
-    const descriptionMatches = descriptionText && formContext.shouldShowField(descriptionText);
+    const descriptionMatches = authoredDescription && formContext.shouldShowField(authoredDescription);
 
     const shouldShow = labelMatches || descriptionMatches || ancestorMatches;
 
@@ -548,7 +557,6 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
       aria-label={`Parameter: ${prettyLabel}`}
     >
       <HighlightText text={prettyLabel} searchTerm={formContext.searchTerm} />
-      {required ? <span className='text-feature/50'>*</span> : null}
     </span>
   );
 
@@ -587,6 +595,10 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   const fieldDescription = descriptionText ? (
     <HighlightText text={descriptionText} searchTerm={formContext.searchTerm} />
   ) : undefined;
+  const facts =
+    formContext.isShowingDetails === true && instancePointer !== undefined && fieldProjection !== undefined
+      ? rowFacts({ formContext, instancePointer, defaultValue })
+      : undefined;
 
   return (
     <div
@@ -630,14 +642,62 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
         </div>
       </div>
       {fieldDescription === undefined ? (
-        description
+        authoredDescription ? null : (
+          description
+        )
       ) : isPhoneRow ? null : (
         <div className='text-xs text-muted-foreground'>{fieldDescription}</div>
+      )}
+      {facts === undefined || facts.length === 0 ? null : (
+        <ul
+          data-slot='parameter-facts'
+          aria-label={`Details for ${prettyLabel}`}
+          className='flex flex-wrap gap-x-1.5 text-xs text-muted-foreground tabular-nums'
+        >
+          {facts.map((fact, index) => (
+            <li key={`${fact.label ?? ''}:${fact.value}`} className='flex min-w-0 items-baseline gap-x-1.5'>
+              <span className='min-w-0 break-words'>
+                {fact.label === undefined ? null : `${fact.label} `}
+                {fact.isCode === true ? <code className='font-mono'>{fact.value}</code> : fact.value}
+              </span>
+              {/* The separator trails its fact, so a wrapped line never starts with one. */}
+              {index < facts.length - 1 ? <span aria-hidden>·</span> : null}
+            </li>
+          ))}
+        </ul>
       )}
       {help}
       {errors}
     </div>
   );
+}
+
+/**
+ * The facts a row's Details line prints, in the unit the row shows.
+ *
+ * @param input - The form context, the field's pointer and its default.
+ * @returns The facts.
+ */
+function rowFacts({
+  formContext,
+  instancePointer,
+  defaultValue,
+}: {
+  readonly formContext: RJSFContext;
+  readonly instancePointer: string;
+  readonly defaultValue: unknown;
+}): ReturnType<typeof parameterFacts> {
+  const projection = projectRowField({
+    parameterManifest: formContext.parameterManifest,
+    instancePointer,
+    lengthSymbol: formContext.units.length.displaySymbol,
+    parameterGroup: formContext.parameterGroup,
+  });
+  return parameterFacts({
+    projection,
+    defaultValue,
+    toDisplay: (value) => toDisplayValue(projection, value),
+  });
 }
 
 // Custom Object Field Template with Collapsible and Search Filtering

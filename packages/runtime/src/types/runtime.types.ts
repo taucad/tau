@@ -378,6 +378,62 @@ type RuntimeCapabilityRegistrationCommon = {
   readonly permissions?: RuntimePluginPermissions;
 };
 
+/**
+ * One transcoded route a kernel export feeds: `document.export(targetFormat)` writes the export, then the transcoder
+ * converts it. The route's option and content forms stay on {@link CapabilitiesManifest.routes}.
+ * @public
+ */
+export type DeclaredExportRoute = Readonly<{
+  targetFormat: string;
+  transcoderId: string;
+  fidelity: ExportFidelity;
+}>;
+
+/** A view a kernel declares: its ID, title and media type, known before the kernel loads. @public */
+export type DeclaredView<Id extends string = string, Mime extends string = string> = Readonly<{
+  id: Id;
+  title: string;
+  mimeType: Mime;
+}>;
+
+/**
+ * An export a kernel declares, with its file shape (media type and extension) and the transcoded routes it feeds.
+ * `routes` is absent when no registered transcoder converts the export's extension.
+ * @public
+ */
+export type DeclaredExport<
+  Id extends string = string,
+  Mime extends string = string,
+  Extension extends string = string,
+> = Readonly<{
+  id: Id;
+  title: string;
+  mimeType: Mime;
+  extension: Extension;
+  routes?: readonly DeclaredExportRoute[];
+}>;
+
+type MimeOf<Declaration> = Declaration extends { readonly mimeType: infer Mime extends string } ? Mime : string;
+type ExtensionOf<Declaration> = Declaration extends { readonly extension: infer Extension extends string }
+  ? Extension
+  : string;
+
+/** The declared views of one kernel plugin, narrowed to its view IDs when its type carries them. */
+type DeclaredViewsOf<Kernel> = Kernel extends { readonly views: infer Views extends Record<string, unknown> }
+  ? string extends keyof Views
+    ? DeclaredView
+    : { [Id in keyof Views & string]: DeclaredView<Id, MimeOf<Views[Id]>> }[keyof Views & string]
+  : DeclaredView;
+
+/** The declared exports of one kernel plugin, narrowed to its export IDs when its type carries them. */
+type DeclaredExportsOf<Kernel> = Kernel extends { readonly exports: infer Exports extends Record<string, unknown> }
+  ? string extends keyof Exports
+    ? DeclaredExport
+    : {
+        [Id in keyof Exports & string]: DeclaredExport<Id, MimeOf<Exports[Id]>, ExtensionOf<Exports[Id]>>;
+      }[keyof Exports & string]
+  : DeclaredExport;
+
 type RuntimeKernelRegistration<Kernel> = Kernel extends {
   readonly id: infer Id extends string;
   readonly extensions: infer Extensions extends readonly string[];
@@ -388,6 +444,16 @@ type RuntimeKernelRegistration<Kernel> = Kernel extends {
       readonly extensions: Extensions;
       /** The kernel's {@link KernelPlugin.builtinDependencies}. */
       readonly builtinDependencies?: Readonly<Record<string, string>>;
+      /**
+       * Every view the kernel declares, in declaration order (the first is its default view). An evaluation can offer
+       * fewer: `evaluation.views` is the list for one model. Absent from a worker that predates the field.
+       */
+      readonly views?: ReadonlyArray<DeclaredViewsOf<Kernel>>;
+      /**
+       * Every export the kernel declares, with its file shape and the transcoded routes it feeds. An evaluation can
+       * offer fewer: `evaluation.exports` is the list for one model. Absent from a worker that predates the field.
+       */
+      readonly exports?: ReadonlyArray<DeclaredExportsOf<Kernel>>;
     }
   : never;
 

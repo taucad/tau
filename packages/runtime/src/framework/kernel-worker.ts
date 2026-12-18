@@ -19,6 +19,9 @@ import type {
   GetParametersResult,
   KernelIssue,
   CapabilitiesManifest,
+  DeclaredExport,
+  DeclaredExportRoute,
+  DeclaredView,
   ExportRoute,
   RuntimeCapabilityRegistration,
   SourceRevision,
@@ -182,7 +185,7 @@ import { finalizeExportArtifactSet } from '#framework/export-artifact-finalizer.
 import { isNotFoundError } from '#filesystem/filesystem-errors.js';
 import { loadWasmBinary } from '#framework/wasm-loader.js';
 import { realmResources } from '#framework/realm-resources.js';
-import { portableKernelModuleCode, releaseKernelModuleScope } from '#kernels/kernel-module-helpers.js';
+import { isRecordObject, portableKernelModuleCode, releaseKernelModuleScope } from '#kernels/kernel-module-helpers.js';
 
 type FileSystemProxy = WorkerFileSystemProxy;
 
@@ -7086,12 +7089,13 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
 
     const registrations: CapabilitiesManifest['registrations'] = [
       ...this.manifestKernelPlugins.map<RuntimeCapabilityRegistration>(
-        ({ id, extensions, permissions, builtinDependencies }) => ({
+        ({ id, extensions, permissions, builtinDependencies, ...declared }) => ({
           kind: 'kernel',
           id,
           extensions,
           ...(permissions === undefined ? {} : { permissions }),
           ...(builtinDependencies === undefined ? {} : { builtinDependencies }),
+          ...this.declaredKernelOffers(declared),
         }),
       ),
       ...this.middlewarePlugins.map<RuntimeCapabilityRegistration>(({ id, permissions }) => ({
@@ -7112,6 +7116,61 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     ];
 
     return { registrations, routes, renderCapabilities };
+  }
+
+  /**
+   * The transcoded routes that a kernel export of one extension feeds, in manifest order: one per loaded transcoder
+   * edge from that extension. The option and content forms stay on the manifest's `routes`.
+   *
+   * @param extension - The export's own file extension.
+   * @returns One entry per reachable target format; empty when no edge starts at the extension.
+   */
+  protected transcodedRoutesFrom(extension: string): DeclaredExportRoute[] {
+    const routes: DeclaredExportRoute[] = [];
+    for (const transcoder of this.loadedTranscoders.values()) {
+      for (const edge of transcoder.edges) {
+        if (edge.from === extension) {
+          routes.push({
+            targetFormat: edge.to,
+            transcoderId: transcoder.id,
+            fidelity:
+              lookupExportFidelity(edge.from) === 'brep' && lookupExportFidelity(edge.to) === 'brep' ? 'brep' : 'mesh',
+          });
+        }
+      }
+    }
+    return routes;
+  }
+
+  /**
+   * The views and exports a kernel plugin declares, with each export's file shape and the transcoded routes it
+   * feeds, read from the plugin's serializable metadata so the manifest lists them before the kernel loads. The wire
+   * schema's kernel branch admits both fields through its catch-all.
+   *
+   * @param declared - The kernel plugin's remaining registration fields.
+   * @returns The `views` and `exports` registration fields; each is absent when the plugin carries no declaration.
+   */
+  private declaredKernelOffers({ views, exports }: Readonly<Record<string, unknown>>): {
+    views?: DeclaredView[];
+    exports?: DeclaredExport[];
+  } {
+    const offers: { views?: DeclaredView[]; exports?: DeclaredExport[] } = {};
+    if (isRecordObject(views)) {
+      offers.views = Object.entries(views as Record<string, DeclaredView>).map(([id, { title, mimeType }]) => ({
+        id,
+        title,
+        mimeType,
+      }));
+    }
+    if (isRecordObject(exports)) {
+      offers.exports = Object.entries(exports as Record<string, DeclaredExport>).map(
+        ([id, { title, mimeType, extension }]) => {
+          const routes = this.transcodedRoutesFrom(extension);
+          return { id, title, mimeType, extension, ...(routes.length > 0 ? { routes } : {}) };
+        },
+      );
+    }
+    return offers;
   }
 
   protected buildContentCapability(

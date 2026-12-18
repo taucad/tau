@@ -95,6 +95,7 @@ describe('parameterFacts', () => {
     expect(text(parameterFacts({ projection, defaultValue: 1_234_567_890_123 }))).toBe(
       'Default 1234567890123 in · Step 0.000125 in',
     );
+    expect(text(parameterFacts({ projection, defaultValue: 0.1 + 0.2 }))).toBe('Default 0.3 in · Step 0.000125 in');
     expect(text(parameterFacts({ projection, defaultValue: 11, toDisplay: (value) => value / 25.4 }))).toBe(
       'Default 0.4331 in · Step 0.000004921 in',
     );

@@ -60,8 +60,8 @@ const originLabels = {
 } as const;
 
 /**
- * A fact's number as its row writes it: every digit of a declared value, four significant digits for one that a unit
- * conversion made inexact.
+ * A fact's number as its row writes it: every digit of an integer, twelve significant digits of any other declared
+ * value (which hides floating-point noise), four for one that a unit conversion made inexact.
  *
  * @param native - The number as the manifest states it.
  * @param toDisplay - How to show a native number in the row's unit.
@@ -69,11 +69,11 @@ const originLabels = {
  */
 const formatNumber = (native: number, toDisplay: (value: number) => number): string => {
   const shown = toDisplay(native);
-  if (shown === native || Number.isInteger(shown)) {
+  if (Number.isInteger(shown)) {
     return String(shown);
   }
   const rounded = Number(shown.toPrecision(4));
-  const isInexact = Math.abs(rounded - shown) > Number.EPSILON * Math.max(1, Math.abs(shown)) * 8;
+  const isInexact = shown !== native && Math.abs(rounded - shown) > Number.EPSILON * Math.max(1, Math.abs(shown)) * 8;
   return String(isInexact ? rounded : Number(shown.toPrecision(12)));
 };
 

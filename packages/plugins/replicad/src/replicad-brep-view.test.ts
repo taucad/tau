@@ -96,7 +96,10 @@ const sources = {
 const clientFor = (files: Record<string, string>, compute?: 'memory') =>
   createRuntimeClient({
     transport: inProcessTransport({
-      runtime: defineRuntime({ kernels: [replicadKernel({ wasm: 'single' })], bundlers: [esbuildBundler()] }),
+      runtime: defineRuntime({
+        kernels: [replicadKernel({ wasm: 'single' })],
+        bundlers: [esbuildBundler()],
+      }),
       fileSystem: fromMemoryFs(files),
       ...(compute ? { compute: { mode: compute } } : {}),
     }),
@@ -123,7 +126,11 @@ const withDocument = async <T>(
   operation: (document: Document) => Promise<T>,
   parameters?: Record<string, unknown>,
 ): Promise<T> => {
-  const document = client.open({ source: { path }, watch: false, ...(parameters ? { parameters } : {}) });
+  const document = client.open({
+    source: { path },
+    watch: false,
+    ...(parameters ? { parameters } : {}),
+  });
   try {
     return await operation(document);
   } finally {
@@ -189,7 +196,9 @@ const glbOf = async (document: Document): Promise<Uint8Array<ArrayBuffer>> => {
 const meshComponents = (glb: Uint8Array<ArrayBuffer>): Array<{ id: string; selector: string }> => {
   const view = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
   const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + view.getUint32(12, true)))) as {
-    nodes: Array<{ extras?: { tauComponentId?: string; tauComponentSelector?: string } }>;
+    nodes: Array<{
+      extras?: { tauComponentId?: string; tauComponentSelector?: string };
+    }>;
   };
   return json.nodes.map(({ extras }) => ({
     id: extras?.tauComponentId ?? '',
@@ -247,14 +256,15 @@ describe('Replicad brep view extraction', () => {
 
   it('writes a strict table with one part per shape, the mesh view ids and one extractor call a part (A13)', async () => {
     type Bindings = Record<string, Record<string, (...arguments_: unknown[]) => unknown>>;
-    const oc = getOC() as unknown as Record<string, Record<string, unknown> & { prototype: Bindings[string] }>;
-    const extract: MockInstance = vi.spyOn(oc['ReplicadFaceTableExtractor']! as Bindings[string], 'extract');
-    const data = oc['ReplicadFaceTableData']!.prototype;
-    const members = ['getBytesPtr', 'getBytesSize', 'delete'].map((name) => vi.spyOn(data, name));
     await withDocument(
       'solid.ts',
       async (document) => {
+        // The mesh render loads OpenCascade, so the bindings exist whichever test runs first.
         const glb = await glbOf(document);
+        const oc = getOC() as unknown as Record<string, Record<string, unknown> & { prototype: Bindings[string] }>;
+        const extract: MockInstance = vi.spyOn(oc['ReplicadFaceTableExtractor']! as Bindings[string], 'extract');
+        const data = oc['ReplicadFaceTableData']!.prototype;
+        const members = ['getBytesPtr', 'getBytesSize', 'delete'].map((name) => vi.spyOn(data, name));
         extractor.calls = 0;
         const table = await tableOf(document);
         expect(extractor.calls).toBe(2);
@@ -272,8 +282,16 @@ describe('Replicad brep view extraction', () => {
         expect(header.parts.map(({ name }) => name)).toEqual(['Body', 'Pin']);
         expect(header.ids.complete).toBe(true);
         // Picks name the same component on the table and on the mesh.
-        expect(header.parts.map(({ componentId, selector }) => ({ componentId, selector }))).toEqual(
-          meshComponents(glb).map(({ id, selector }) => ({ componentId: id, selector })),
+        expect(
+          header.parts.map(({ componentId, selector }) => ({
+            componentId,
+            selector,
+          })),
+        ).toEqual(
+          meshComponents(glb).map(({ id, selector }) => ({
+            componentId: id,
+            selector,
+          })),
         );
         // The filleted box has 26 faces, the cylinder 3.
         expect(read.value.words(0, 'faces').length / 16).toBe(26);
@@ -292,7 +310,11 @@ describe('Replicad brep view extraction', () => {
       );
     });
     const open = async <T>(height: number, operation: (document: Document) => Promise<T>): Promise<T> => {
-      const document = reuse.open({ source: { path: 'memo.ts' }, parameters: { height }, watch: false });
+      const document = reuse.open({
+        source: { path: 'memo.ts' },
+        parameters: { height },
+        watch: false,
+      });
       try {
         return await operation(document);
       } finally {
@@ -305,14 +327,18 @@ describe('Replicad brep view extraction', () => {
         const first = await tableOf(document);
         expect(extractor.calls).toBe(2);
         // Another tolerance is another table: every part is extracted again.
-        const coarse = await tableOf(document, { tessellation: { linearTolerance: 0.5, angularTolerance: 20 } });
+        const coarse = await tableOf(document, {
+          tessellation: { linearTolerance: 0.5, angularTolerance: 20 },
+        });
         expect(extractor.calls).toBe(4);
         expect(Buffer.from(coarse).equals(Buffer.from(first))).toBe(false);
       });
       // Another build: its shapes are new, so both parts are extracted (the mesh memo meshes both too).
       await open(25, async (document) => {
         extractor.calls = 0;
-        const read = readFaceTable(new Uint8Array(await tableOf(document)), { strict: true });
+        const read = readFaceTable(new Uint8Array(await tableOf(document)), {
+          strict: true,
+        });
         expect(read.ok ? read.value.header.parts.length : 0).toBe(2);
         expect(extractor.calls).toBe(2);
       });
@@ -352,7 +378,12 @@ describe('Replicad brep view extraction', () => {
         expect.objectContaining({
           code: 'BREP_FACE_UNSUPPORTED',
           message: expect.stringMatching(/^Face 1 \(plane\) of 'Body' has no face table record \(no-record\)/),
-          details: expect.objectContaining({ producer: 'replicad', part: 0, face: 1, cause: 'no-record' }),
+          details: expect.objectContaining({
+            producer: 'replicad',
+            part: 0,
+            face: 1,
+            cause: 'no-record',
+          }),
         }),
       ]);
       extractor.patch = undefined;
@@ -376,7 +407,10 @@ describe('Replicad brep view extraction', () => {
         expect(rendering.issues).toEqual([
           expect.objectContaining({
             code: 'BREP_TABLE_INVALID',
-            details: expect.objectContaining({ producer: 'replicad', detail: expect.stringMatching(/^TFN2_/) }),
+            details: expect.objectContaining({
+              producer: 'replicad',
+              detail: expect.stringMatching(/^TFN2_/),
+            }),
           }),
         ]);
       },

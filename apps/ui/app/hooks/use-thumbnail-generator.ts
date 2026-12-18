@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { awaitGeometryPresentation } from '@taucad/viewer/graphics/three/utils/geometry-presentation-admission';
 import { useActorRef } from '@xstate/react';
-import { asKnownArtifact } from '@taucad/runtime/types';
+import { asKnownArtifact, isGpuPresentedArtifact } from '@taucad/runtime/types';
 import { buildViewerCaptureImageOptions, createIsometricCaptureCamera } from '@taucad/agent-tools/capture';
 import { useMainGraphics, useProject } from '#hooks/use-project.js';
 import { awaitViewportPresented } from '#lib/await-viewport-presented.js';
@@ -116,6 +116,8 @@ export function useThumbnailGenerator(options?: { onStored?: (bytes: Uint8Array<
           !rendering?.success ||
           rendering.transient ||
           !artifact ||
+          // A GPU-presented kind other than a field (a BRep table) has no thumbnail route of its own (D25).
+          (isGpuPresentedArtifact(artifact) && artifact.mimeType !== 'model/vnd.tau.field+json') ||
           (snapshot.context.evaluation?.success === true && snapshot.context.evaluation.views.length === 0) ||
           (artifact.mimeType === 'model/gltf-binary' && isEmptyGlb(artifact.content))
         ) {

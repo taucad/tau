@@ -105,7 +105,7 @@ export function readContainer(
  * @param text - The header bytes including padding.
  * @returns The object, or a message.
  */
-const parseHeader = (text: Uint8Array): Record<string, unknown> | string => {
+const parseHeader = (text: Uint8Array<ArrayBuffer>): Record<string, unknown> | string => {
   let end = text.byteLength;
   while (end > 0 && text[end - 1] === 0x20) {
     end--;
@@ -139,7 +139,7 @@ export function faceTableHeaderOf(container: Container): FaceTableHeader | Table
   if (container.magic !== faceTableMagic.table) {
     return v1('TABLE_MAGIC_INVALID', 'magic TPA0: a parametric artifact; its reader validates the table inside it');
   }
-  const format = container.header['format'];
+  const { format } = container.header;
   if (format !== faceTableFormat) {
     return typeof format === 'string' && format.startsWith('tau.face-table/')
       ? v1('TABLE_VERSION_UNSUPPORTED', `format ${format}`)

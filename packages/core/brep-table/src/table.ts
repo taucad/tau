@@ -4,7 +4,8 @@
 
 import type { PartSection, SectionName } from '#constants.js';
 import type { FaceTableHeader, SectionEntry } from '#header.js';
-import { partWords, type PartWords } from '#records.js';
+import { partWords } from '#records.js';
+import type { PartWords } from '#records.js';
 
 /**
  * A decoded face table. Views share the table's bytes, so a host's program write through `words` or `floats` is a
@@ -54,7 +55,7 @@ export function createFaceTable(
   header: FaceTableHeader,
   bodyOffset: number,
 ): FaceTable {
-  const aligned = bytes.byteOffset % 4 === 0 ? bytes : bytes.slice();
+  const aligned = bytes.byteOffset % 4 === 0 ? bytes : new Uint8Array(bytes);
   const entries = new Map<string, SectionEntry>();
   for (const entry of header.sections) {
     entries.set(keyOf(entry.name, entry.part), entry);
@@ -89,6 +90,7 @@ export function createFaceTable(
  * @param table - The table.
  * @param part - The part index.
  * @returns The views the record helpers read.
+ * @public
  */
 export function partWordsOf(table: FaceTable, part: number): PartWords {
   const section = (name: PartSection): Uint32Array => table.words(part, name);

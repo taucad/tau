@@ -5,9 +5,12 @@
  */
 
 import { faceKind, recordWords } from '#constants.js';
-import { faceParameterBox, loopBox, type ParameterBox, type PartWords } from '#records.js';
-import { fromFrame, readSurface, type Surface } from '#surface.js';
-import { partWordsOf, type FaceTable } from '#table.js';
+import { faceParameterBox, loopBox } from '#records.js';
+import type { ParameterBox, PartWords } from '#records.js';
+import { fromFrame, readSurface } from '#surface.js';
+import type { Surface } from '#surface.js';
+import { partWordsOf } from '#table.js';
+import type { FaceTable } from '#table.js';
 import { roundDown, roundUp } from '#words.js';
 
 /** A box in part space, `[min x, y, z, max x, y, z]`. */
@@ -44,6 +47,7 @@ const trigRange = (low: number, high: number): [number, number, number, number] 
   return [Math.min(...cosines), Math.max(...cosines), Math.min(...sines), Math.max(...sines)];
 };
 
+// oxlint-disable-next-line max-params -- Two ranges, as four bounds.
 const productRange = (a0: number, a1: number, b0: number, b1: number): [number, number] => {
   const products = [a0 * b0, a0 * b1, a1 * b0, a1 * b1];
   return [Math.min(...products), Math.max(...products)];
@@ -54,6 +58,7 @@ const productRange = (a0: number, a1: number, b0: number, b1: number): [number, 
  * and height `ζ ∈ [z0, z1]`. The local box's eight corners are mapped through the frame, so the result is
  * conservative for any frame.
  */
+// oxlint-disable-next-line max-params -- A frame, a meridian box and the angular range.
 const revolvedBox = (
   surface: Readonly<{ frame: Parameters<typeof fromFrame>[0] }>,
   theta: readonly [number, number],
@@ -263,7 +268,7 @@ export function loopBoxesOf(words: PartWords): Float32Array {
   const boxes = new Float32Array(count * recordWords.loopBox);
   for (let loop = 0; loop < count; loop++) {
     const box = loopBox(words, loop);
-    writeOutward(boxes, loop * recordWords.loopBox, box.every(Number.isFinite) ? box : [0, 0, 0, 0]);
+    writeOutward(boxes, loop * recordWords.loopBox, box.every((value) => Number.isFinite(value)) ? box : [0, 0, 0, 0]);
   }
   return boxes;
 }

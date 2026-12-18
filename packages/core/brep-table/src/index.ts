@@ -34,8 +34,10 @@ export { hostTableIssueCodes, sortIssues, tableIssueCodes, toRead } from '#issue
 export type { ContractIssue, Read, TableIssue, TableIssueCode } from '#issues.js';
 export { normalizeFrames } from '#normalize.js';
 export { structurePreimage, structureSignature } from '#signature.js';
+export type { Frame, PartWords } from '#records.js';
 export { evaluateSurface, readSurface } from '#surface.js';
-export type { Surface, Vector3 } from '#surface.js';
+export type { BezierPatch, Surface, Vector3 } from '#surface.js';
+export { partWordsOf } from '#table.js';
 export type { FaceTable } from '#table.js';
 export { readFaceTable, readFaceTableBody, validateFaceTable } from '#validate.js';
 export type { ValidateOptions } from '#validate.js';

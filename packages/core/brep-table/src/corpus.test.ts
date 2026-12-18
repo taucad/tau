@@ -110,8 +110,8 @@ describe('frozen-tier fixtures (G2 ruling 4)', () => {
     const read = readFaceTable(entry.bytes());
     expect(read.ok).toBe(true);
     if (read.ok) {
-      expect([...new Int32Array(read.value.words(0, 'faceIds').slice().buffer)]).toEqual([0, 1, -1, 2, 3, 4]);
-      expect([...new Int32Array(read.value.words(0, 'edgeIds').slice().buffer)]).toEqual([
+      expect([...new Int32Array(new Uint32Array(read.value.words(0, 'faceIds')).buffer)]).toEqual([0, 1, -1, 2, 3, 4]);
+      expect([...new Int32Array(new Uint32Array(read.value.words(0, 'edgeIds')).buffer)]).toEqual([
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
       ]);
     }

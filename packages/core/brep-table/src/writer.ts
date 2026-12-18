@@ -17,8 +17,8 @@ import {
   prefixVersion,
   recordWords,
   sectionInfo,
-  type SectionName,
 } from '#constants.js';
+import type { SectionName } from '#constants.js';
 import { faceBoxesOf, loopBoxesOf } from '#derived.js';
 import type { Box3, FaceTableHeader, PartCounts, SectionEntry } from '#header.js';
 import type { FaceTableInput, FaceTablePartInput, OrdinalIds, Transform } from '#input.js';
@@ -31,12 +31,13 @@ import { bitsOfFloat } from '#words.js';
 
 const align8 = (value: number): number => Math.ceil(value / 8) * 8;
 
-const copyWords = (array: ArrayLike<number>): Uint32Array => Uint32Array.from(array);
+const copyWords = (array: ArrayLike<number>): Uint32Array<ArrayBuffer> => Uint32Array.from(array);
 
-type PlannedSection = { name: SectionName; part: number; bytes: Uint8Array; offset: number };
+type PlannedSection = { name: SectionName; part: number; bytes: Uint8Array<ArrayBuffer>; offset: number };
 
-const bytesOf = (array: Uint32Array | Int32Array | Float32Array): Uint8Array =>
-  new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
+/** A byte view of a section's words; later writes through either view are shared. Sections are never shared memory. */
+const bytesOf = (array: Uint32Array | Int32Array | Float32Array): Uint8Array<ArrayBuffer> =>
+  new Uint8Array(array.buffer as ArrayBuffer, array.byteOffset, array.byteLength);
 
 /** One part prepared for writing: section words (aligned copies), derived boxes and ids. */
 type PreparedPart = {
@@ -90,7 +91,7 @@ const unionBox = (boxes: Float32Array, count: number): Box3 => {
       box[axis + 3] = Math.max(box[axis + 3]!, boxes[record * 6 + axis + 3]!);
     }
   }
-  return box.every(Number.isFinite) ? (box as unknown as Box3) : [0, 0, 0, 0, 0, 0];
+  return box.every((value) => Number.isFinite(value)) ? (box as unknown as Box3) : [0, 0, 0, 0, 0, 0];
 };
 
 const prepare = (input: FaceTablePartInput): PreparedPart => {
@@ -205,6 +206,7 @@ const booleanWords = (input: FaceTableInput): Uint32Array | undefined => {
  * @param box - The part-space box.
  * @param transform - The instance transform.
  * @returns The world box.
+ * @public
  */
 export function transformBox(box: Box3, transform: Transform): Box3 {
   const out = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -227,7 +229,7 @@ const worldBounds = (input: FaceTableInput, parts: readonly PreparedPart[]): Box
   const out = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (const instance of input.instances) {
     const part = parts[instance.part];
-    if (instance.hidden || instance.operand || !part) {
+    if (instance.hidden === true || instance.operand === true || !part) {
       continue;
     }
     const box = transformBox(part.bounds, instance.transform);
@@ -236,7 +238,7 @@ const worldBounds = (input: FaceTableInput, parts: readonly PreparedPart[]): Box
       out[axis + 3] = Math.max(out[axis + 3]!, box[axis + 3]!);
     }
   }
-  return out.every(Number.isFinite) ? (out as unknown as Box3) : [0, 0, 0, 0, 0, 0];
+  return out.every((value) => Number.isFinite(value)) ? (out as unknown as Box3) : [0, 0, 0, 0, 0, 0];
 };
 
 /**
@@ -272,7 +274,7 @@ export function encodeFaceTable(input: FaceTableInput): Uint8Array<ArrayBuffer> 
 
   const planned: PlannedSection[] = [];
   let cursor = 0;
-  const place = (name: SectionName, part: number, bytes: Uint8Array): void => {
+  const place = (name: SectionName, part: number, bytes: Uint8Array<ArrayBuffer>): void => {
     cursor = align8(cursor);
     planned.push({ name, part, bytes, offset: cursor });
     cursor += bytes.byteLength;
@@ -352,7 +354,7 @@ export function encodeFaceTable(input: FaceTableInput): Uint8Array<ArrayBuffer> 
     tolerance: {
       surfaceFit: Math.max(0, ...input.parts.map((part) => part.tolerance.surfaceFit)),
       trimApproximation: Math.max(0, ...input.parts.map((part) => part.tolerance.trimApproximation)),
-      edge: hasLines ? input.edgeTolerance : null,
+      edge: hasLines ? (input.edgeTolerance ?? null) : null,
     },
     ids: { scheme: 'tau-cad-topology', complete },
     bounds: worldBounds(input, parts),

@@ -136,6 +136,7 @@ export function readKernelRays(path: string): { structure: string; rays: KernelR
     origin: Vector3;
     direction: Vector3;
     tMax: number;
+    // oxlint-disable-next-line typescript/no-restricted-types -- The kernel lane's JSON writes `null` for a miss.
     hit: { t: number; point: Vector3; part: number; face: { ordinal: number } } | null;
   };
   const data = JSON.parse(readFileSync(path, 'utf8')) as { structure: string; rays: Row[] };
@@ -178,7 +179,7 @@ export function compareRays(table: FaceTable, rays: readonly KernelRay[], tolera
   for (const ray of rays) {
     const hit = intersectRay(table, ray.origin, ray.direction, { tMax: ray.tMax });
     if (!hit || !ray.hit) {
-      disagreements += hit || ray.hit ? 1 : 0;
+      disagreements += hit === undefined && ray.hit === undefined ? 0 : 1;
       continue;
     }
     hits++;

@@ -9,7 +9,7 @@ import { curveType, faceKind, recordWords } from '#constants.js';
 /**
  * Typed views of one part's sections. `u32` and `f32` views of a section share its bytes.
  *
- * @internal
+ * @public
  */
 export type PartWords = Readonly<{
   faces: Uint32Array;
@@ -96,7 +96,11 @@ export function surfaceU32Words(kind: number): readonly number[] {
   }
 }
 
-/** A right-handed frame read from a record: origin and three axes. */
+/**
+ * A right-handed frame read from a record: origin and three axes.
+ *
+ * @public
+ */
 export type Frame = Readonly<{
   origin: readonly [number, number, number];
   x: readonly [number, number, number];

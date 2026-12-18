@@ -17,12 +17,13 @@ import {
   partSurfaceSections,
   recordWords,
   sectionInfo,
-  type SectionName,
 } from '#constants.js';
+import type { SectionName } from '#constants.js';
 import type { FaceTableHeader, SectionEntry } from '#header.js';
 import type { TableIssue } from '#issues.js';
 import { curveHeader, surfaceRecordLength } from '#records.js';
-import { partWordsOf, type FaceTable } from '#table.js';
+import { partWordsOf } from '#table.js';
+import type { FaceTable } from '#table.js';
 
 type Block = 'surface' | 'lines';
 
@@ -80,7 +81,7 @@ const isIdSection = (name: string): boolean => (partIdSections as readonly strin
  * @returns The issues found.
  */
 // oxlint-disable-next-line max-lines-per-function, complexity -- One pass over the section directory in § 2 order.
-export function checkSectionDirectory(header: FaceTableHeader, body: Uint8Array): TableIssue[] {
+export function checkSectionDirectory(header: FaceTableHeader, body: Uint8Array<ArrayBuffer>): TableIssue[] {
   const issues: TableIssue[] = [];
   const expected = expectedSections(header);
   const seen = new Set<string>();

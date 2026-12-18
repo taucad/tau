@@ -6,10 +6,14 @@
  */
 
 import { curveType, faceFlag, instanceFlag, recordWords } from '#constants.js';
-import { buildFaceHierarchy, instanceTransform, type Hierarchy } from '#hierarchy.js';
-import { bezierPoles, curveHeader, faceParameterBox, type PartWords } from '#records.js';
-import { evaluatePatch, evaluateSurface, readSurface, type Surface, type Vector3 } from '#surface.js';
-import { partWordsOf, type FaceTable } from '#table.js';
+import { buildFaceHierarchy, instanceTransform } from '#hierarchy.js';
+import type { Hierarchy } from '#hierarchy.js';
+import { bezierPoles, curveHeader, faceParameterBox } from '#records.js';
+import type { PartWords } from '#records.js';
+import { evaluatePatch, evaluateSurface, readSurface } from '#surface.js';
+import type { Surface, Vector3 } from '#surface.js';
+import { partWordsOf } from '#table.js';
+import type { FaceTable } from '#table.js';
 
 /**
  * The first hit of a ray.
@@ -48,7 +52,7 @@ type PartCache = {
   hierarchy: Hierarchy;
   surfaces: Map<number, Surface | undefined>;
   trims: Map<number, Float64Array>;
-  grids: WeakMap<object, Float64Array>;
+  grids: WeakMap<Record<string, unknown>, Float64Array>;
 };
 
 const caches = new WeakMap<FaceTable, Map<number, PartCache>>();
@@ -120,35 +124,50 @@ const flattenTrims = (words: PartWords, face: number): Float64Array => {
       const at = curve * recordWords.curve;
       const { type, degree } = curveHeader(words.curves[at]!);
       const float = (word: number): number => words.curveFloats[at + word]!;
-      if (type === curveType.line) {
-        polyline([
-          [float(1), float(2)],
-          [float(3), float(4)],
-        ]);
-      } else if (type === curveType.arc) {
-        const steps = Math.max(8, Math.ceil((Math.abs(float(5)) / tau) * 2048));
-        polyline(
-          Array.from({ length: steps + 1 }, (_, step) => {
-            const angle = float(4) + (float(5) * step) / steps;
-            return [float(1) + float(3) * Math.cos(angle), float(2) + float(3) * Math.sin(angle)] as [number, number];
-          }),
-        );
-      } else if (type === curveType.bezier) {
-        const poles = bezierPoles(words, curve);
-        if (poles) {
-          polyline(Array.from({ length: 257 }, (_, step) => evaluateTrim(poles.homogeneous, degree, step / 256)));
+      switch (type) {
+        case curveType.line: {
+          polyline([
+            [float(1), float(2)],
+            [float(3), float(4)],
+          ]);
+
+          break;
         }
-      } else if (type === curveType.intersection) {
-        polyline([
-          [float(2), float(3)],
-          [float(4), float(5)],
-        ]);
+        case curveType.arc: {
+          const steps = Math.max(8, Math.ceil((Math.abs(float(5)) / tau) * 2048));
+          polyline(
+            Array.from({ length: steps + 1 }, (_, step) => {
+              const angle = float(4) + (float(5) * step) / steps;
+              return [float(1) + float(3) * Math.cos(angle), float(2) + float(3) * Math.sin(angle)] as [number, number];
+            }),
+          );
+
+          break;
+        }
+        case curveType.bezier: {
+          const poles = bezierPoles(words, curve);
+          if (poles) {
+            polyline(Array.from({ length: 257 }, (_, step) => evaluateTrim(poles.homogeneous, degree, step / 256)));
+          }
+
+          break;
+        }
+        case curveType.intersection: {
+          polyline([
+            [float(2), float(3)],
+            [float(4), float(5)],
+          ]);
+
+          break;
+        }
+        // No default
       }
     }
   }
   return Float64Array.from(out);
 };
 
+// oxlint-disable-next-line max-params -- A face and a parameter pair.
 const insideTrim = (cache: PartCache, face: number, u: number, v: number): boolean => {
   const { words } = cache;
   const [u0, u1, v0, v1] = faceParameterBox(words, face);
@@ -250,9 +269,9 @@ const intersectFace = (cache: PartCache, face: number, ray: Ray): Hit[] => {
       } else if (surface.kind === 'sphere') {
         roots = quadratic(dot(d, d), 2 * dot(o, d), dot(o, o) - surface.radius ** 2);
       } else {
-        // x² + y² = (R + z·tan α)² on the cone's nappe.
+        // On the cone's nappe, x² + y² = (R + z·tan α)².
         const slope = Math.tan(surface.semiAngle);
-        const radius = surface.radius;
+        const { radius } = surface;
         roots = quadratic(
           d[0] ** 2 + d[1] ** 2 - (d[2] * slope) ** 2,
           2 * (o[0] * d[0] + o[1] * d[1]) - 2 * (radius + o[2] * slope) * d[2] * slope,
@@ -360,9 +379,10 @@ const grid = 12;
  * method on `S(s, r) − (o + t·d)`.
  */
 // oxlint-disable-next-line max-lines-per-function -- Seed, then refine.
+// oxlint-disable-next-line max-params -- One Newton domain: the surface, its seed box and the ray.
 const intersectDomain = (
   cache: PartCache,
-  key: object,
+  key: Record<string, unknown>,
   box: readonly [number, number, number, number],
   evaluate: (s: number, r: number) => Vector3,
   ray: Ray,
@@ -479,6 +499,7 @@ const newton = (
   return undefined;
 };
 
+// oxlint-disable-next-line max-params -- The slab test over one stored box, inlined in the walk.
 const slab = (ray: Ray, inverse: Vector3, box: Float32Array, at: number, tMax: number): boolean => {
   const pad = 1e-3;
   let near = 0;
@@ -530,6 +551,7 @@ const rayToPart = (
   origin: Vector3,
   direction: Vector3,
 ): [Vector3, Vector3] | undefined => {
+  // oxlint-disable-next-line unicorn-js/prevent-abbreviations -- Matrix entries a to k, as in the determinant formula.
   const [a, b, c, d, e, f, g, h, k, tx, ty, tz] = transform as [
     number,
     number,
@@ -578,6 +600,7 @@ const rayToPart = (
  * @returns The nearest hit, or undefined.
  * @public
  */
+// oxlint-disable-next-line max-params -- A ray is an origin and a direction; options come last.
 export function intersectRay(
   table: FaceTable,
   origin: Vector3,

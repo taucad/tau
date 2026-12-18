@@ -65,7 +65,7 @@ describe.each(names)('%s', (name) => {
     const boxes = copy.floats(0, 'faceBoxes');
     const before = [...boxes.subarray(face * 6, face * 6 + 6)];
     // Move the face's frame origin 5 mm along x: a program output, then the host's derived recompute (T5).
-    surfaces[offset] = surfaces[offset]! + 5;
+    surfaces[offset]! += 5;
     expect(validateFaceTable(copy, { strict: true }).map((issue) => issue.code)).toContain('TABLE_DERIVED_INVALID');
     recomputeDerived(copy, [[0, face]]);
     expect(boxes[face * 6]).toBeCloseTo(before[0]! + 5, 3);

@@ -29,9 +29,10 @@ import {
   loopBox,
   surfaceRecordLength,
   surfaceU32Words,
-  type PartWords,
 } from '#records.js';
-import { partWordsOf, type FaceTable } from '#table.js';
+import type { PartWords } from '#records.js';
+import { partWordsOf } from '#table.js';
+import type { FaceTable } from '#table.js';
 
 /** Options of the rules that read records. */
 export type RecordRuleOptions = Readonly<{ strict: boolean; materialCount: number }>;
@@ -43,6 +44,7 @@ type Context = Readonly<{
   issues: TableIssue[];
 }>;
 
+// oxlint-disable-next-line max-params -- Context, rule, code, message and locator.
 const issue = (
   context: Context,
   rule: number,
@@ -183,8 +185,12 @@ const checkCurves = (context: Context, owner: Int32Array): void => {
     const { type, degree, reserved } = curveHeader(header);
     const typeFlags = header & 0xff_ff_00_00;
     const at = { curve, section: 'curves', word: base };
-    const invalid = (message: string): void => issue(context, 10, 'TABLE_CURVE_INVALID', message, at);
-    const nonzero = (message: string): void => issue(context, 9, 'TABLE_RESERVED_NONZERO', message, at);
+    const invalid = (message: string): void => {
+      issue(context, 10, 'TABLE_CURVE_INVALID', message, at);
+    };
+    const nonzero = (message: string): void => {
+      issue(context, 9, 'TABLE_RESERVED_NONZERO', message, at);
+    };
     if (type > curveType.intersection) {
       issue(context, 10, 'TABLE_CURVE_TYPE_UNKNOWN', `curve type ${type}`, at);
       continue;
@@ -248,7 +254,7 @@ const checkCurves = (context: Context, owner: Int32Array): void => {
     }
     for (let pole = first; pole <= first + degree; pole++) {
       const values = words.trimPoles.subarray(pole * 3, pole * 3 + 3);
-      if (!values.every(Number.isFinite)) {
+      if (!values.every((value) => Number.isFinite(value))) {
         issue(context, 9, 'TABLE_NONFINITE', `trim pole ${pole}`, { curve, section: 'trimPoles', word: pole * 3 });
       } else if (!(values[2]! > 0)) {
         invalid(`pole ${pole} weight ${values[2]}`);
@@ -303,8 +309,10 @@ const checkFaces = (context: Context, intersectionFaces: ReadonlySet<number>, ma
     const loopCount = words.faces[base + 3]!;
     const flags = words.faces[base + 4]!;
     const at = { face, section: 'faces' };
-    const fail = (code: TableIssue['code'], message: string, rule = 9, word = base): void =>
+    // oxlint-disable-next-line max-params -- Defaults cover the common rule and word.
+    const fail = (code: TableIssue['code'], message: string, rule = 9, word = base): void => {
       issue(context, rule, code, message, { ...at, word });
+    };
     if (words.faces[base + 5] !== face) {
       fail('TABLE_FACE_RECORD_INVALID', `ordinal word is ${words.faces[base + 5]}`, 9, base + 5);
     }
@@ -327,7 +335,7 @@ const checkFaces = (context: Context, intersectionFaces: ReadonlySet<number>, ma
       );
     }
     const box = words.faceFloats.subarray(base + 7, base + 11);
-    if (!box.every(Number.isFinite)) {
+    if (!box.every((value) => Number.isFinite(value))) {
       fail('TABLE_NONFINITE', 'parameter box', 9, base + 7);
     } else if (!(box[0]! <= box[1]! && box[2]! <= box[3]!)) {
       fail('TABLE_FACE_RECORD_INVALID', 'parameter box with a minimum above its maximum', 9, base + 7);
@@ -364,11 +372,14 @@ const checkFaces = (context: Context, intersectionFaces: ReadonlySet<number>, ma
 };
 
 // oxlint-disable-next-line max-lines-per-function, complexity -- One case a surface kind.
+// oxlint-disable-next-line max-params -- A face's kind, record offset and length.
 const checkSurfaceRecord = (context: Context, face: number, kind: number, offset: number, length: number): void => {
   const { words, counts } = context;
   const floats = words.surfaceFloats;
   const at = { face, section: 'surfaces', word: offset };
-  const fail = (code: TableIssue['code'], message: string, rule = 9): void => issue(context, rule, code, message, at);
+  const fail = (code: TableIssue['code'], message: string, rule = 9): void => {
+    issue(context, rule, code, message, at);
+  };
   const u32Words = new Set(surfaceU32Words(kind));
   for (let word = 0; word < length; word++) {
     if (!u32Words.has(word) && !Number.isFinite(floats[offset + word]!)) {
@@ -468,6 +479,7 @@ const checkSurfaceRecord = (context: Context, face: number, kind: number, offset
   }
 };
 
+// oxlint-disable-next-line max-params -- Weights of a pole grid and its two degrees.
 const weightsProblem = (
   floats: Float32Array,
   first: number,
@@ -508,7 +520,7 @@ const checkEdges = (context: Context, edges: Uint32Array, points: Float32Array):
     }
   }
   const nonFinite = points.findIndex((value) => !Number.isFinite(value));
-  if (nonFinite >= 0) {
+  if (nonFinite !== -1) {
     issue(context, 9, 'TABLE_NONFINITE', `edge point word ${nonFinite}`, { section: 'edgePoints', word: nonFinite });
   }
 };
@@ -517,7 +529,7 @@ const checkEdges = (context: Context, edges: Uint32Array, points: Float32Array):
 const checkDerived = (context: Context, strict: boolean): void => {
   const { words, counts } = context;
   const ordered = (box: Float32Array, stride: number): boolean =>
-    box.every(Number.isFinite) &&
+    box.every((value) => Number.isFinite(value)) &&
     (stride === 6
       ? box[0]! <= box[3]! && box[1]! <= box[4]! && box[2]! <= box[5]!
       : box[0]! <= box[1]! && box[2]! <= box[3]!);

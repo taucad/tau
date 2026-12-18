@@ -55,7 +55,7 @@ export function buildHierarchy(boxes: readonly Box3[], options: HierarchyOptions
   const leafSize = Math.min(255, Math.max(1, Math.floor(options.leafSize ?? 4)));
   const items: Item[] = boxes.map((box, index) => ({ index, box, centre: centreOf(box) }));
   const nodes: number[] = [];
-  const refs: number[] = [];
+  const references: number[] = [];
   const build = (list: Item[]): void => {
     const at = nodes.length / 8;
     const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -76,8 +76,8 @@ export function buildHierarchy(boxes: readonly Box3[], options: HierarchyOptions
       0,
     );
     if (list.length <= leafSize) {
-      nodes[at * 8 + 7] = ((list.length << 24) | refs.length) >>> 0;
-      refs.push(...list.map((item) => item.index));
+      nodes[at * 8 + 7] = ((list.length << 24) | references.length) >>> 0;
+      references.push(...list.map((item) => item.index));
     } else {
       const spans = [0, 1, 2].map((axis) => {
         const values = list.map((item) => item.centre[axis]!);
@@ -94,7 +94,7 @@ export function buildHierarchy(boxes: readonly Box3[], options: HierarchyOptions
   if (items.length > 0) {
     build(items);
   }
-  return { nodes: Uint32Array.from(nodes), refs: Uint32Array.from(refs) };
+  return { nodes: Uint32Array.from(nodes), refs: Uint32Array.from(references) };
 }
 
 /**

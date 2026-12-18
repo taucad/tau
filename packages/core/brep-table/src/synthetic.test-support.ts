@@ -5,7 +5,7 @@
  * § 5.11) from a readable face description.
  */
 
-import { curveType, faceFlag, faceKind, loopOuterFlag, none, prefixBytes, recordWords } from '#constants.js';
+import { curveType, faceFlag, faceKind, loopOuterFlag, prefixBytes, recordWords } from '#constants.js';
 import type { FaceTableHeader, SectionEntry } from '#header.js';
 import type {
   FaceTableInput,
@@ -48,10 +48,15 @@ export type EdgeSpec = Readonly<{ faces: readonly [number, number]; points: Read
 const curveWords = (curve: CurveSpec): number[] => {
   switch (curve.type) {
     case 'line': {
-      return [curveType.line, ...[...curve.from, ...curve.to].map(bitsOfFloat), 0, 0, 0];
+      return [curveType.line, ...[...curve.from, ...curve.to].map((value) => bitsOfFloat(value)), 0, 0, 0];
     }
     case 'arc': {
-      return [curveType.arc, ...[...curve.centre, curve.radius, curve.start, curve.sweep].map(bitsOfFloat), 0, 0];
+      return [
+        curveType.arc,
+        ...[...curve.centre, curve.radius, curve.start, curve.sweep].map((value) => bitsOfFloat(value)),
+        0,
+        0,
+      ];
     }
     case 'raw': {
       return [...curve.words];
@@ -75,7 +80,8 @@ export function sectionsOf(
   const loops: number[] = [];
   const curves: number[] = [];
   for (const [ordinal, face] of faces.entries()) {
-    const record = face.surface instanceof Uint32Array ? [...face.surface] : face.surface.map(bitsOfFloat);
+    const record =
+      face.surface instanceof Uint32Array ? [...face.surface] : face.surface.map((value) => bitsOfFloat(value));
     const words = [
       face.kind,
       surfaces.length,
@@ -84,7 +90,7 @@ export function sectionsOf(
       face.flags,
       ordinal,
       face.material ?? 0,
-      ...face.box.map(bitsOfFloat),
+      ...face.box.map((value) => bitsOfFloat(value)),
       ...(face.reserved ?? [0, 0, 0, 0, 0]),
     ];
     for (const [word, value] of Object.entries(face.words ?? {})) {
@@ -201,7 +207,10 @@ export const partOf = (
  * @param edges - The edges; default {@link cubeEdges}.
  * @returns The part.
  */
-export function cubePart(faces: readonly FaceSpec[] = cubeFaces(), edges: readonly EdgeSpec[] = cubeEdges()) {
+export function cubePart(
+  faces: readonly FaceSpec[] = cubeFaces(),
+  edges: readonly EdgeSpec[] = cubeEdges(),
+): FaceTablePartInput {
   return partOf('cube', sectionsOf(faces, edges));
 }
 
@@ -281,7 +290,9 @@ export const rotateZ = (angle: number, translation: readonly [number, number, nu
  * @param postfix - The tree's postfix; default `[1, 2, cut]`.
  * @returns The input.
  */
-export function booleansInput(postfix: ReadonlyArray<number | 'fuse' | 'cut' | 'intersect'> = [1, 2, 'cut']) {
+export function booleansInput(
+  postfix: ReadonlyArray<number | 'fuse' | 'cut' | 'intersect'> = [1, 2, 'cut'],
+): FaceTableInput {
   return tableInput([cubePart(), spherePart()], {
     instances: [
       { part: 0, transform: identityTransform },
@@ -318,7 +329,7 @@ export function cubeIdsSkippingFace2(): Readonly<{ kernel: OrdinalIds; mesh: Ord
 export const encode = (input: FaceTableInput): Uint8Array<ArrayBuffer> => encodeFaceTable(input);
 
 /** The header and body offset of written bytes. */
-export function headerOf(bytes: Uint8Array): { header: FaceTableHeader; bodyOffset: number } {
+export function headerOf(bytes: Uint8Array<ArrayBuffer>): { header: FaceTableHeader; bodyOffset: number } {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const headerBytes = view.getUint32(8, true);
   const text = new TextDecoder().decode(bytes.subarray(prefixBytes, prefixBytes + headerBytes)).trimEnd();
@@ -338,7 +349,10 @@ export type MutableHeader = { -readonly [Key in keyof FaceTableHeader]: FaceTabl
  * @param change - Mutates the parsed header in place.
  * @returns New bytes.
  */
-export function withHeader(bytes: Uint8Array, change: (header: MutableHeader) => void): Uint8Array<ArrayBuffer> {
+export function withHeader(
+  bytes: Uint8Array<ArrayBuffer>,
+  change: (header: MutableHeader) => void,
+): Uint8Array<ArrayBuffer> {
   const { header, bodyOffset } = headerOf(bytes);
   const mutable = structuredClone(header) as MutableHeader;
   change(mutable);
@@ -357,7 +371,7 @@ export function withHeader(bytes: Uint8Array, change: (header: MutableHeader) =>
 }
 
 /** The directory entry of a section. */
-export function entryOf(bytes: Uint8Array, name: string, part: number): SectionEntry {
+export function entryOf(bytes: Uint8Array<ArrayBuffer>, name: string, part: number): SectionEntry {
   const entry = headerOf(bytes).header.sections.find((item) => item.name === name && item.part === part);
   if (!entry) {
     throw new Error(`no section ${name} of part ${part}`);
@@ -375,8 +389,9 @@ export function entryOf(bytes: Uint8Array, name: string, part: number): SectionE
  * @param value - A `u32` value, or `{ f32 }` for a float word.
  * @returns New bytes.
  */
+// oxlint-disable-next-line max-params -- Bytes, a section, a word and its new value.
 export function withWord(
-  bytes: Uint8Array,
+  bytes: Uint8Array<ArrayBuffer>,
   name: string,
   part: number,
   word: number,
@@ -403,6 +418,3 @@ export function resign(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> 
     mutable.structure = structure;
   });
 }
-
-/** Face flags of {@link faceFlag}, for readable specs. */
-export { faceFlag, faceKind, none };

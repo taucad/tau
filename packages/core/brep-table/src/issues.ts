@@ -96,6 +96,7 @@ export type TableIssue = ContractIssue;
  * @public
  */
 export type Read<T, Code extends string = TableIssueCode> =
+  // oxlint-disable-next-line typescript/no-restricted-types -- An accepted read carries no issue, by type.
   | Readonly<{ ok: true; value: T; issues: readonly [] }>
   | Readonly<{ ok: false; issues: readonly [ContractIssue<Code>, ...Array<ContractIssue<Code>>] }>;
 

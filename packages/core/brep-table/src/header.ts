@@ -4,7 +4,8 @@
  * unreadable: a wrong type of a container, an unknown key, a malformed section directory or counts.
  */
 
-import { sectionInfo, type SectionElement, type SectionName } from '#constants.js';
+import { sectionInfo } from '#constants.js';
+import type { SectionElement, SectionName } from '#constants.js';
 
 /**
  * A box `[min x, y, z, max x, y, z]`.
@@ -49,11 +50,13 @@ export type SectionEntry = Readonly<{
 export type FaceTableHeader = Readonly<{
   format: 'tau.face-table/1';
   frame: Readonly<{ length: 'mm'; up: '+z'; handedness: 'right' }>;
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- A build id is the producer's wire string, not a Tau entity id.
   build: Readonly<{ kernel: string; kernelVersion: string; extractor: string; extractorVersion: string; id?: string }>;
   structure: string;
   tolerance: Readonly<{
     surfaceFit: number;
     trimApproximation: number;
+    // oxlint-disable-next-line typescript/no-restricted-types -- The JSON header writes `null` here (face-table-v1.md § 3).
     edge: Readonly<{ linear: number; angular: number }> | null;
   }>;
   ids: Readonly<{ scheme: 'tau-cad-topology'; complete: boolean }>;

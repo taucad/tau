@@ -97,9 +97,7 @@ export function structurePreimageOf(input: SignatureInput): Uint8Array<ArrayBuff
     words.push(input.booleans.trees.length);
     for (const tree of input.booleans.trees) {
       words.push(tree.postfix.length);
-      for (let index = 0; index < tree.postfix.length; index++) {
-        words.push(tree.postfix[index]! >>> 0);
-      }
+      words.push(...Array.from(tree.postfix, (entry) => entry >>> 0));
       words.push(tree.replaces.length, ...tree.replaces);
     }
     const leaves = input.booleans.leaves.toSorted((a, b) => a.instance - b.instance);
@@ -156,7 +154,7 @@ export function booleanTreesOf(words: Uint32Array): Int32Array[] {
  */
 export function signatureInputOf(table: FaceTable): SignatureInput {
   const { header } = table;
-  const booleans = header.booleans;
+  const { booleans } = header;
   const trees = booleans ? booleanTreesOf(table.words(-1, 'booleans')) : [];
   return {
     parts: header.parts.map((part, index) => ({

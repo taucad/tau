@@ -6,18 +6,27 @@
  */
 
 import { faceKind, none, recordWords } from '#constants.js';
-import { readFrame, surfaceRecordLength, type Frame, type PartWords } from '#records.js';
+import { readFrame, surfaceRecordLength } from '#records.js';
+import type { Frame, PartWords } from '#records.js';
 
-/** A point or vector in part space. */
+/**
+ * A point or vector in part space.
+ *
+ * @public
+ */
 export type Vector3 = readonly [number, number, number];
 
-/** One Bézier patch: its box in the face's `(u, v)` and its homogeneous poles, u fastest. */
+/**
+ * One Bézier patch: its box in the face's `(u, v)` and its homogeneous poles, u fastest.
+ *
+ * @public
+ */
 export type BezierPatch = Readonly<{ box: readonly [number, number, number, number]; poles: Float64Array }>;
 
 /**
  * A surface record in 64-bit form. `offsetOf` never appears: it is resolved into its base's kind.
  *
- * @internal
+ * @public
  */
 export type Surface =
   | Readonly<{ kind: 'plane'; frame: Frame }>
@@ -42,6 +51,7 @@ export type Surface =
  * @param words - The part's views.
  * @param face - The face ordinal.
  * @returns The surface in 64-bit form.
+ * @public
  */
 export function readSurface(words: PartWords, face: number): Surface | undefined {
   return readSurfaceAt(words, face, 0);
@@ -163,6 +173,7 @@ export function offsetSurface(base: Surface, distance: number): Surface | undefi
  * @param z - Along the frame's `z`.
  * @returns The point in part space.
  */
+// oxlint-disable-next-line max-params -- A frame and the three local coordinates.
 export function fromFrame(frame: Frame, x: number, y: number, z: number): Vector3 {
   const { origin, x: ax, y: ay, z: az } = frame;
   return [
@@ -199,6 +210,7 @@ export function bernstein(degree: number, t: number): number[] {
  * @param r - Local `v`.
  * @returns The point.
  */
+// oxlint-disable-next-line max-params -- Two degrees, the poles and a parameter pair.
 export function evaluatePatch(degreeU: number, degreeV: number, poles: Float64Array, s: number, r: number): Vector3 {
   const basisU = bernstein(degreeU, s);
   const basisV = bernstein(degreeV, r);
@@ -276,6 +288,7 @@ export function revgenMeridian(surface: Extract<Surface, { kind: 'revgen' }>, s:
  * @param u - The face's `u`.
  * @param v - The face's `v`.
  * @returns The point, or undefined when no patch holds `(u, v)`.
+ * @public
  */
 export function evaluateSurface(surface: Surface, u: number, v: number): Vector3 | undefined {
   switch (surface.kind) {

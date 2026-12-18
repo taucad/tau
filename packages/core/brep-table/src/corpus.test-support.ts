@@ -6,20 +6,17 @@
  */
 
 import { faceFlag, faceKind, none } from '#constants.js';
+import type { SectionEntry } from '#header.js';
 import type { TableIssueCode } from '#issues.js';
 import {
   booleansInput,
-  cubeEdges,
   cubeFaces,
   cubeIdsSkippingFace2,
   cubePart,
   encode,
-  entryOf,
   headerOf,
-  partOf,
   resign,
   rotateZ,
-  sectionsOf,
   sphereFaces,
   spherePart,
   squareLoop,
@@ -98,7 +95,7 @@ export const positiveCorpus: readonly CorpusEntry[] = [
   },
 ];
 
-const lastEntry = (bytes: Uint8Array): ReturnType<typeof entryOf> => {
+const lastEntry = (bytes: Uint8Array<ArrayBuffer>): SectionEntry => {
   const { sections } = headerOf(bytes).header;
   return sections.at(-1)!;
 };
@@ -199,7 +196,10 @@ export const negativeCorpus: readonly CorpusEntry[] = [
     name: 'face-record-invalid',
     description: 'Face 1 carries ordinal 5',
     code: 'TABLE_FACE_RECORD_INVALID',
-    bytes: () => cube((faces) => withFace(faces, 1, { words: { 5: 5 } })),
+    bytes: () =>
+      cube((faces) => {
+        withFace(faces, 1, { words: { 5: 5 } });
+      }),
   },
   {
     name: 'reference-out-of-range',
@@ -223,20 +223,28 @@ export const negativeCorpus: readonly CorpusEntry[] = [
     name: 'loop-empty',
     description: 'Face 0 has a second loop with no curves',
     code: 'TABLE_LOOP_EMPTY',
-    bytes: () => cube((faces) => withFace(faces, 0, { loops: [squareLoop(10), []] })),
+    bytes: () =>
+      cube((faces) => {
+        withFace(faces, 0, { loops: [squareLoop(10), []] });
+      }),
   },
   {
     name: 'loop-open',
     description: "Face 0's outer loop lacks its closing line",
     code: 'TABLE_LOOP_OPEN',
-    bytes: () => cube((faces) => withFace(faces, 0, { loops: [squareLoop(10).slice(0, 3)] })),
+    bytes: () =>
+      cube((faces) => {
+        withFace(faces, 0, { loops: [squareLoop(10).slice(0, 3)] });
+      }),
   },
   {
     name: 'internal-edge-loop',
     description: 'An internal edge of face 0 stored as a loop of one line: refused, never repaired by a host',
     code: 'TABLE_LOOP_OPEN',
     bytes: () =>
-      cube((faces) => withFace(faces, 0, { loops: [squareLoop(10), [{ type: 'line', from: [2, 2], to: [8, 8] }]] })),
+      cube((faces) => {
+        withFace(faces, 0, { loops: [squareLoop(10), [{ type: 'line', from: [2, 2], to: [8, 8] }]] });
+      }),
   },
   {
     name: 'curve-degenerate',
@@ -293,19 +301,28 @@ export const negativeCorpus: readonly CorpusEntry[] = [
     name: 'face-kind-unknown',
     description: 'Face 5 is kind 11',
     code: 'TABLE_FACE_KIND_UNKNOWN',
-    bytes: () => cube((faces) => withFace(faces, 5, { kind: 11 })),
+    bytes: () =>
+      cube((faces) => {
+        withFace(faces, 5, { kind: 11 });
+      }),
   },
   {
     name: 'face-kind-retired',
     description: 'Face 5 is kind 5 (extrusion, retired)',
     code: 'TABLE_FACE_KIND_RETIRED',
-    bytes: () => cube((faces) => withFace(faces, 5, { kind: 5 })),
+    bytes: () =>
+      cube((faces) => {
+        withFace(faces, 5, { kind: 5 });
+      }),
   },
   {
     name: 'face-kind-reserved',
     description: 'Face 5 is kind 10 (helix, reserved)',
     code: 'TABLE_FACE_KIND_RESERVED',
-    bytes: () => cube((faces) => withFace(faces, 5, { kind: 10 })),
+    bytes: () =>
+      cube((faces) => {
+        withFace(faces, 5, { kind: 10 });
+      }),
   },
   {
     name: 'surface-record-invalid',
@@ -320,7 +337,10 @@ export const negativeCorpus: readonly CorpusEntry[] = [
     name: 'reserved-nonzero',
     description: 'Face 0 word 13 is 1',
     code: 'TABLE_RESERVED_NONZERO',
-    bytes: () => cube((faces) => withFace(faces, 0, { reserved: [0, 0, 1, 0, 0] })),
+    bytes: () =>
+      cube((faces) => {
+        withFace(faces, 0, { reserved: [0, 0, 1, 0, 0] });
+      }),
   },
   {
     name: 'offset-base-invalid',
@@ -329,7 +349,7 @@ export const negativeCorpus: readonly CorpusEntry[] = [
     bytes: () => {
       const [sphere] = sphereFaces();
       const record = Uint32Array.from([
-        ...[0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1].map(bitsOfFloat),
+        ...[0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1].map((value) => bitsOfFloat(value)),
         1,
         bitsOfFloat(1),
         0,
@@ -369,7 +389,10 @@ export const negativeCorpus: readonly CorpusEntry[] = [
     name: 'curve-invalid',
     description: 'Face 0 sets vray without a type 3 curve',
     code: 'TABLE_CURVE_INVALID',
-    bytes: () => cube((faces) => withFace(faces, 0, { flags: faceFlag.vray })),
+    bytes: () =>
+      cube((faces) => {
+        withFace(faces, 0, { flags: faceFlag.vray });
+      }),
   },
   {
     name: 'build-missing',
@@ -430,7 +453,7 @@ export const negativeCorpus: readonly CorpusEntry[] = [
           instances,
           booleans: {
             trees: [{ postfix, eps: 1e-4, replaces: [] }],
-            leaves: instances.map((_, instance) => ({ instance, provenance: 'source' as const })),
+            leaves: instances.map((_, instance) => ({ instance, provenance: 'source' }) as const),
           },
         }),
       );
@@ -440,15 +463,18 @@ export const negativeCorpus: readonly CorpusEntry[] = [
     name: 'trim-outside-face',
     description: "Face 0's parameter box is [0, 5]² around a [0, 10]² loop",
     code: 'TABLE_TRIM_OUTSIDE_FACE',
-    bytes: () => cube((faces) => withFace(faces, 0, { box: [0, 5, 0, 5] })),
+    bytes: () =>
+      cube((faces) => {
+        withFace(faces, 0, { box: [0, 5, 0, 5] });
+      }),
   },
   {
     name: 'untrimmed-with-loops',
     description: 'Face 0 sets untrimmed and keeps its loop',
     code: 'TABLE_FACE_RECORD_INVALID',
-    bytes: () => cube((faces) => withFace(faces, 0, { flags: faceFlag.untrimmed })),
+    bytes: () =>
+      cube((faces) => {
+        withFace(faces, 0, { flags: faceFlag.untrimmed });
+      }),
   },
 ];
-
-/** Exposed for tests that build their own variants. */
-export { cubeEdges, partOf, sectionsOf };

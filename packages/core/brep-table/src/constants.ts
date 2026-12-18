@@ -144,9 +144,11 @@ export const curveType = { line: 0, arc: 1, bezier: 2, intersection: 3 } as cons
 export type CurveType = (typeof curveType)[keyof typeof curveType];
 
 /** Curve header flag bit 16 of a type 2 curve: rational (all weights 1 when clear). */
+// oxlint-disable-next-line no-bitwise -- A flag bit of the curve header word.
 export const curveRationalFlag = 1 << 16;
 
 /** Type flag bits a type 3 curve may set: form, branch, two roots, start fold, end fold (bits 16 to 20). */
+// oxlint-disable-next-line no-bitwise -- The flag bits of an intersection curve's header word.
 export const intersectionFlagMask = 0x1f << 16;
 
 /** Loop flag bit 0: the face's outer wire. */

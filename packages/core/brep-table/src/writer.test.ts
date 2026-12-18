@@ -108,10 +108,10 @@ describe('normalizeFrames (face-table-v1.md § 6)', () => {
   const normal = normalizeFrames(part);
 
   it('negates z, toggles reversed and maps the v box and every trim in v', () => {
-    const faces = normal.sections.faces;
+    const { faces } = normal.sections;
     const float = (words: Uint32Array, word: number): number => floatOfBits(words[word]!);
     expect([9, 10, 11].map((word) => float(normal.sections.surfaces, word))).toEqual([-0, -0, 1]);
-    expect(faces[4]! & faceFlag.reversed).toBe(faceFlag.reversed);
+    expect(Math.floor(faces[4]! / faceFlag.reversed) % 2).toBe(1);
     expect([float(faces, 9), float(faces, 10)]).toEqual([-5, -0]);
     const curve = (index: number, word: number): number =>
       float(normal.sections.curves, index * recordWords.curve + word);
@@ -148,7 +148,9 @@ describe('normalizeFrames (face-table-v1.md § 6)', () => {
     ] as const) {
       const before = [1 + 4 * Math.cos(u), 2 + 4 * Math.sin(u), 3 - v];
       const after = evaluateSurface(surface, u, -v)!;
-      after.forEach((value, axis) => expect(value).toBeCloseTo(before[axis]!, 5));
+      for (const [axis, value] of after.entries()) {
+        expect(value).toBeCloseTo(before[axis]!, 5);
+      }
     }
   });
 
@@ -168,7 +170,7 @@ describe('normalizeFrames (face-table-v1.md § 6)', () => {
     };
     const plane = normalizeFrames(partOf('plane', sectionsOf([mirrored], [])));
     expect(floatOfBits(plane.sections.surfaces[11]!)).toBe(1);
-    expect(plane.sections.faces[4]! & faceFlag.reversed).toBe(faceFlag.reversed);
+    expect(Math.floor(plane.sections.faces[4]! / faceFlag.reversed) % 2).toBe(1);
     expect([...plane.sections.curves]).toEqual([...sectionsOf([mirrored], []).curves]);
     const cube = cubePart();
     expect(normalizeFrames(cube).sections).toEqual(cube.sections);

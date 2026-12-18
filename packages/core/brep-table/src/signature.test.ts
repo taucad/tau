@@ -24,7 +24,7 @@ const sources = {
 } as const;
 
 const tableOf = (name: keyof typeof sources): FaceTable => readGzippedTable(join(fixtures, sources[name]));
-const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex');
+const hex = (bytes: Uint8Array<ArrayBuffer>): string => Buffer.from(bytes).toString('hex');
 
 if (write) {
   mkdirSync(join(fixtures, 'signature'), { recursive: true });
@@ -75,7 +75,7 @@ describe('sha256', () => {
     ['', 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'],
     ['abc', 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'],
   ])('hashes %j', (text, expected) => {
-    expect(sha256Hex(new TextEncoder().encode(text) as Uint8Array<ArrayBuffer>)).toBe(expected);
+    expect(sha256Hex(new TextEncoder().encode(text))).toBe(expected);
   });
 
   it('agrees with node:crypto across block boundaries', () => {
@@ -90,7 +90,7 @@ describe('what the signature covers', () => {
   const signatureOf = (bytes: Uint8Array<ArrayBuffer>): string => {
     const read = readFaceTable(bytes);
     if (!read.ok) {
-      throw new Error(read.issues[0]?.message);
+      throw new Error(read.issues.map((issue) => issue.message).join('; '));
     }
     return read.value.header.structure;
   };

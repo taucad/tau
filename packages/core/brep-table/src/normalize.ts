@@ -39,7 +39,7 @@ const negate = (pair: FloatPair, word: number): void => {
  */
 const isLeftHanded = (surfaces: FloatPair, offset: number): boolean => {
   const value = (word: number): number => surfaces.read(offset + word);
-  const [x0, x1, x2, y0, y1, y2, z0, z1, z2] = [3, 4, 5, 6, 7, 8, 9, 10, 11].map(value) as [
+  const [x0, x1, x2, y0, y1, y2, z0, z1, z2] = [3, 4, 5, 6, 7, 8, 9, 10, 11].map((word) => value(word)) as [
     number,
     number,
     number,
@@ -95,7 +95,7 @@ export function normalizeFrames(part: FaceTablePartInput): FaceTablePartInput {
     for (const word of [9, 10, 11]) {
       negate(surfacePair, offset + word);
     }
-    faces[base + 4] = faces[base + 4]! ^ faceFlag.reversed;
+    faces[base + 4]! ^= faceFlag.reversed;
     if (kind === faceKind.plane) {
       continue;
     }
@@ -131,20 +131,32 @@ export function normalizeFrames(part: FaceTablePartInput): FaceTablePartInput {
  * @param polePair - The trim poles through their shadow.
  * @param curve - The curve index.
  */
+// oxlint-disable-next-line max-params -- The curve's words, both float views and its index.
 const reflectCurve = (curves: Uint32Array, curvePair: FloatPair, polePair: FloatPair, curve: number): void => {
   const base = curve * recordWords.curve;
   const { type, degree } = curveHeader(curves[base]!);
-  if (type === curveType.line) {
-    negate(curvePair, base + 2);
-    negate(curvePair, base + 4);
-  } else if (type === curveType.arc) {
-    negate(curvePair, base + 2);
-    negate(curvePair, base + 4);
-    negate(curvePair, base + 5);
-  } else if (type === curveType.bezier) {
-    const first = curves[base + 1]!;
-    for (let pole = first; pole <= first + degree; pole++) {
-      negate(polePair, pole * recordWords.trimPole + 1);
+  switch (type) {
+    case curveType.line: {
+      negate(curvePair, base + 2);
+      negate(curvePair, base + 4);
+
+      break;
     }
+    case curveType.arc: {
+      negate(curvePair, base + 2);
+      negate(curvePair, base + 4);
+      negate(curvePair, base + 5);
+
+      break;
+    }
+    case curveType.bezier: {
+      const first = curves[base + 1]!;
+      for (let pole = first; pole <= first + degree; pole++) {
+        negate(polePair, pole * recordWords.trimPole + 1);
+      }
+
+      break;
+    }
+    // No default
   }
 };

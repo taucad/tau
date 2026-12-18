@@ -25,8 +25,8 @@ const nodesOf = (hierarchy: Hierarchy): Node[] => {
   return Array.from({ length: hierarchy.nodes.length / 8 }, (_, index) => ({
     box: [0, 1, 2, 4, 5, 6].map((word) => floats[index * 8 + word]!),
     skip: hierarchy.nodes[index * 8 + 3]!,
-    count: hierarchy.nodes[index * 8 + 7]! >>> 24,
-    first: hierarchy.nodes[index * 8 + 7]! & 0xff_ffff,
+    count: Math.floor(hierarchy.nodes[index * 8 + 7]! / 2 ** 24),
+    first: hierarchy.nodes[index * 8 + 7]! % 2 ** 24,
   }));
 };
 
@@ -109,6 +109,8 @@ describe('face and instance hierarchies', () => {
     const posed = transformBox(table.header.parts[0]!.bounds, posedTransform);
     expect(posed.map((value) => Math.round(value * 1e4) / 1e4)).toEqual([20, 0, 0, 30, 10, 10]);
     const leaf = chains.get(1)!.at(-1)!;
-    leaf.forEach((value, index) => expect(value).toBeCloseTo(posed[index]!, 4));
+    for (const [index, value] of leaf.entries()) {
+      expect(value).toBeCloseTo(posed[index]!, 4);
+    }
   });
 });

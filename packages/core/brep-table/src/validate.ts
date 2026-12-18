@@ -6,10 +6,13 @@
 
 import { booleanOperator, faceTableLimits, instanceFlag, materialAuthoredFlag, none, recordWords } from '#constants.js';
 import { faceTableHeaderOf, readContainer } from '#container.js';
-import { headerShapeProblems, isObject, type FaceTableHeader } from '#header.js';
-import { toRead, type Read, type TableIssue } from '#issues.js';
+import { headerShapeProblems, isObject } from '#header.js';
+import type { FaceTableHeader } from '#header.js';
+import { toRead } from '#issues.js';
+import type { Read, TableIssue } from '#issues.js';
 import { booleanTreesOf, structureSignature } from '#signature.js';
-import { createFaceTable, type FaceTable } from '#table.js';
+import { createFaceTable } from '#table.js';
+import type { FaceTable } from '#table.js';
 import { checkLimits, checkSectionDirectory, checkWordDirectory } from '#validate-directory.js';
 import { checkPartRecords } from '#validate-records.js';
 
@@ -34,14 +37,14 @@ export type ValidateOptions = Readonly<{
 export function readFaceTable(bytes: Uint8Array<ArrayBuffer>, options: ValidateOptions = {}): Read<FaceTable> {
   const { container, issues } = readContainer(bytes);
   if (!container) {
-    return toRead(undefined as never, issues);
+    return toRead(undefined as unknown as FaceTable, issues);
   }
   const header = faceTableHeaderOf(container);
   if ('code' in header) {
-    return toRead(undefined as never, [...issues, header]);
+    return toRead(undefined as unknown as FaceTable, [...issues, header]);
   }
   const body = readFaceTableBody(bytes, header, container.bodyOffset, options);
-  return body.ok ? toRead(body.value, issues) : toRead(undefined as never, [...issues, ...body.issues]);
+  return body.ok ? toRead(body.value, issues) : toRead(undefined as unknown as FaceTable, [...issues, ...body.issues]);
 }
 
 /**
@@ -68,6 +71,7 @@ export function validateFaceTable(table: FaceTable, options: ValidateOptions = {
  * @returns The table, or the issues in report order.
  * @public
  */
+// oxlint-disable-next-line max-params -- Bytes, header, body offset and options mirror readFaceTable's split.
 export function readFaceTableBody(
   bytes: Uint8Array<ArrayBuffer>,
   header: unknown,
@@ -75,24 +79,26 @@ export function readFaceTableBody(
   options: ValidateOptions = {},
 ): Read<FaceTable> {
   if (!isObject(header)) {
-    return toRead(undefined as never, [
+    return toRead(undefined as unknown as FaceTable, [
       { code: 'TABLE_HEADER_INVALID', rule: 1, message: 'the table header is not an object' },
     ]);
   }
   const problems = headerShapeProblems(header);
   if (problems.length > 0) {
-    return toRead(undefined as never, [{ code: 'TABLE_HEADER_INVALID', rule: 1, message: problems.join('; ') }]);
+    return toRead(undefined as unknown as FaceTable, [
+      { code: 'TABLE_HEADER_INVALID', rule: 1, message: problems.join('; ') },
+    ]);
   }
   const typed = header as FaceTableHeader;
   const issues: TableIssue[] = [...checkHeaderRules(typed)];
   const directory = checkSectionDirectory(typed, bytes.subarray(bodyOffset));
   if (directory.length > 0) {
-    return toRead(undefined as never, [...issues, ...directory]);
+    return toRead(undefined as unknown as FaceTable, [...issues, ...directory]);
   }
   const table = createFaceTable(bytes, typed, bodyOffset);
   const sections = [...checkWordDirectory(table), ...checkLimits(table)];
   if (sections.length > 0) {
-    return toRead(undefined as never, [...issues, ...sections]);
+    return toRead(undefined as unknown as FaceTable, [...issues, ...sections]);
   }
   issues.push(...checkTableRules(table, options));
   return toRead(table, issues);
@@ -106,11 +112,13 @@ const finiteNonNegative = (value: unknown): boolean =>
 // oxlint-disable-next-line complexity -- One check a header field.
 const checkHeaderRules = (header: FaceTableHeader): TableIssue[] => {
   const issues: TableIssue[] = [];
-  if (header.ids.scheme !== 'tau-cad-topology' || typeof header.ids.complete !== 'boolean') {
+  // The header is parsed JSON typed as trusted; read its literal fields as unknown values.
+  const ids: Readonly<Record<string, unknown>> = header.ids;
+  if (ids['scheme'] !== 'tau-cad-topology' || typeof ids['complete'] !== 'boolean') {
     issues.push({ code: 'TABLE_IDS_INVALID', rule: 6, message: `ids ${JSON.stringify(header.ids)}` });
   }
-  const { frame } = header;
-  if (frame.length !== 'mm' || frame.up !== '+z' || frame.handedness !== 'right') {
+  const frame: Readonly<Record<string, unknown>> = header.frame;
+  if (frame['length'] !== 'mm' || frame['up'] !== '+z' || frame['handedness'] !== 'right') {
     issues.push({ code: 'TABLE_FRAME_INVALID', rule: 7, message: `frame ${JSON.stringify(frame)}` });
   }
   for (const key of ['kernel', 'kernelVersion', 'extractor', 'extractorVersion'] as const) {
@@ -170,7 +178,7 @@ const checkTableRules = (table: FaceTable, options: ValidateOptions): TableIssue
   for (let part = 0; part < table.header.parts.length; part++) {
     issues.push(...checkPartRecords(table, part, { strict: options.strict === true, materialCount }));
   }
-  if (table.header.booleans || operands.length > 0) {
+  if (table.header.booleans !== undefined || operands.length > 0) {
     issues.push(...checkBooleans(table, operands));
   }
   const structure = structureSignature(table);
@@ -245,7 +253,7 @@ const checkMaterials = (table: FaceTable, materialCount: number): TableIssue[] =
   for (let material = 0; material < materialCount; material++) {
     const base = material * recordWords.material;
     const at = { section: 'materials', word: base };
-    if (!floats.subarray(base, base + 6).every(Number.isFinite)) {
+    if (!floats.subarray(base, base + 6).every((value) => Number.isFinite(value))) {
       issues.push({ code: 'TABLE_NONFINITE', rule: 9, message: `material ${material}`, ...at });
       continue;
     }
@@ -320,10 +328,11 @@ const checkInstances = (table: FaceTable, materialCount: number, issues: TableIs
       });
     }
     const transform = floats.subarray(base + 4, base + 16);
-    if (!transform.every(Number.isFinite)) {
+    if (!transform.every((value) => Number.isFinite(value))) {
       issues.push({ code: 'TABLE_NONFINITE', rule: 9, message: `instance ${instance} transform`, ...at });
       continue;
     }
+    // oxlint-disable-next-line unicorn-js/prevent-abbreviations -- Matrix entries a to k, as in the determinant formula.
     const [a, b, c, d, e, f, g, h, k] = transform;
     const determinant = a! * (e! * k! - f! * h!) - d! * (b! * k! - c! * h!) + g! * (b! * f! - c! * e!);
     if (!(determinant > 0)) {

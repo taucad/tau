@@ -18,6 +18,18 @@
  * issues) can show the board wires exactly the circuit's nets.
  */
 
+import {
+  createRouteGrid,
+  findRoute,
+  layRoute,
+  markBoards,
+  markBox,
+  markFreeHole,
+  markHole,
+  markSegment,
+} from '#engine/breadboard-route.js';
+import type { Route, RouteGrid, RoutePoint } from '#engine/breadboard-route.js';
+
 /** The breadboard grid's pitch, in millimetres (0.1 in). */
 export const pitch = 2.54;
 
@@ -70,8 +82,11 @@ const stripRowOffset = [4, 5, 6, 7, 8, 11, 12, 13, 14, 15] as const;
 /** The polarity each rail carries: top outer +, top inner −, bottom inner +, bottom outer −. */
 export const railPolarity = ['+', '-', '+', '-'] as const;
 
-/** The vertical distance between stacked boards, in millimetres. */
-const boardGap = 12;
+/**
+ * The vertical distance between stacked boards, in millimetres: about 12, so that the boards' stride (54.6 + 12.71 =
+ * 53 half pitches) keeps every hole of a lower board on the same half-pitch grid as the first board's, for the wire router.
+ */
+export const boardGap = 12.71;
 
 /** The margin from a board's top edge to its first rail row: the rows' span centred on the body. */
 const topMargin = (spec: BreadboardSpec): number => (spec.height - 19 * pitch) / 2;
@@ -152,6 +167,11 @@ export type PlacedPart = {
   readonly color?: string | undefined;
   /** For a DIP or breakout, the pin count drawn (an odd count is padded with a dummy pin). */
   readonly pinCount?: number | undefined;
+  /**
+   * For a radial part (LED, disc or electrolytic capacitor, crystal), the side its body is bent over to, so both legs
+   * show in their holes: 1 is the left of the line from the first leg to the second, -1 the right.
+   */
+  readonly lean?: 1 | -1 | undefined;
 };
 
 /** A jumper wire between two holes. */
@@ -160,6 +180,8 @@ export type Wire = {
   readonly to: Hole;
   readonly net: string;
   readonly color: WireColor;
+  /** The wire's run as corner points, from `from` to `to`, in millimetres in the drawing's frame. */
+  readonly path: readonly RoutePoint[];
 };
 
 export type WireColor = 'red' | 'black' | 'yellow' | 'green' | 'orange' | 'blue' | 'white' | 'purple';
@@ -791,7 +813,7 @@ const plan = (
     const kind = twoTerminalKind(component);
     const span = twoTerminalSpan[kind] ?? twoTerminalSpan['two-terminal']!;
     const [portA, portB] = component.ports as [Port, Port];
-    const legs = placeTwoTerminal(
+    const placed = placeTwoTerminal(
       planner,
       [portA, portB],
       [
@@ -803,7 +825,7 @@ const plan = (
         isRail,
       ],
     );
-    if (legs === undefined) {
+    if (placed === undefined) {
       skipped.push({
         componentId: component.id,
         name: component.name,
@@ -811,6 +833,7 @@ const plan = (
       });
       continue;
     }
+    const { holes: legs, lean } = placed;
     for (const [index, hole] of legs.entries()) {
       const port = index === 0 ? portA : portB;
       claim(planner, hole, [port.net, true]);
@@ -818,15 +841,16 @@ const plan = (
         planner.railLegStrips.add(`${hole.board}:${hole.column}:${hole.row < 5 ? 't' : 'b'}`);
       }
     }
-    addBody(planner, twoLegBody(planner.spec, kind, [legs, numberField(component.element, 'capacitance')]));
-    parts.push(
-      base(component, kind, [
+    addBody(planner, twoLegBody(planner.spec, kind, [legs, numberField(component.element, 'capacitance'), lean]));
+    parts.push({
+      ...base(component, kind, [
         legs.map((hole, index) => {
           const port = index === 0 ? portA : portB;
           return { hole, sourcePort: port.id, label: port.name };
         }),
       ]),
-    );
+      ...(lean === undefined ? {} : { lean }),
+    });
   }
 
   for (const component of others) {
@@ -882,14 +906,54 @@ const squareBox = (center: { x: number; y: number }, half: number): Box => ({
 export const electrolyticDiameter = (capacitance = 10e-6): number =>
   capacitance <= 10e-6 ? 5 : capacitance <= 100e-6 ? 6.3 : capacitance <= 470e-6 ? 8 : 10;
 
+/** Radial parts stand on their legs; bent over to one side, their legs show in the holes. */
+const radialKinds: ReadonlySet<PartKind> = new Set(['led', 'capacitor', 'electrolytic', 'crystal']);
+
+/** Whether a part's body is bent over beside its legs. */
+export const isRadial = (kind: PartKind): boolean => radialKinds.has(kind);
+
+/** Half a radial body's depth across its legs, in millimetres: the LED flange, the disc, the can. */
+export const radialHalfDepth = (kind: PartKind, capacitance: number | undefined): number =>
+  kind === 'led'
+    ? 2.9
+    : kind === 'electrolytic'
+      ? electrolyticDiameter(capacitance) / 2
+      : kind === 'crystal'
+        ? 2.05
+        : 2.6;
+
+/** The gap between a bent-over body's edge and its legs' holes, so each leg shows in its hole. */
+const leanGap = 1.15;
+
+/**
+ * The centre of a two-legged part's body: between its legs, or for a radial part bent over to its side.
+ *
+ * @param points - The two legs' holes.
+ * @param body - The part's kind, capacitance and lean.
+ * @returns The body's centre, in millimetres.
+ */
+export const bodyCentre = (
+  [a, b]: readonly [{ x: number; y: number }, { x: number; y: number }],
+  [kind, capacitance, lean]: readonly [PartKind, number | undefined, 1 | -1 | undefined],
+): { x: number; y: number } => {
+  const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  if (lean === undefined || !isRadial(kind)) {
+    return middle;
+  }
+  const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const offset = (radialHalfDepth(kind, capacitance) + leanGap) * lean;
+  // The left normal of a→b in a y-down frame.
+  return { x: middle.x + ((b.y - a.y) / length) * offset, y: middle.y - ((b.x - a.x) / length) * offset };
+};
+
 /** The body of a two-legged part between its two holes, as the drawing draws it. */
 const twoLegBody = (
   spec: BreadboardSpec,
   kind: PartKind,
-  [[holeA, holeB], capacitance]: readonly [readonly [Hole, Hole], number | undefined],
+  [[holeA, holeB], capacitance, lean]: readonly [readonly [Hole, Hole], number | undefined, (1 | -1)?],
 ): Box => {
   const [a, b] = [holePosition(spec, holeA), holePosition(spec, holeB)];
-  const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const middle = bodyCentre([a, b], [kind, capacitance, lean]);
   switch (kind) {
     case 'led': {
       return squareBox(middle, 2.9);
@@ -901,7 +965,8 @@ const twoLegBody = (
       return squareBox(middle, electrolyticDiameter(capacitance) / 2);
     }
     case 'crystal': {
-      return alongBox([a, b], 10.5, 4.1);
+      const box = alongBox([a, b], 10.5, 4.1);
+      return { ...box, x: middle.x - box.width / 2, y: middle.y - box.height / 2 };
     }
     case 'diode': {
       return alongBox([a, b], 5.2, 2.7);
@@ -1028,12 +1093,47 @@ const placeTwoTerminal = (
     },
     (net: string) => boolean,
   ],
+): { holes: [Hole, Hole]; lean: 1 | -1 | undefined } | undefined => {
+  const { spec } = planner;
+  const nets = [portA.net, portB.net] as const;
+  let lean: 1 | -1 | undefined;
+  // A radial part bends over to whichever side is clear, the channel side first.
+  const attempt = (holes: [Hole, Hole]): [Hole, Hole] | undefined => {
+    const sides: ReadonlyArray<1 | -1 | undefined> = isRadial(kind) ? leanOrder(spec, holes) : [undefined];
+    for (const side of sides) {
+      if (fits(planner, holes, [nets, twoLegBody(spec, kind, [holes, capacitance, side])])) {
+        lean = side;
+        return holes;
+      }
+    }
+    return undefined;
+  };
+  const holes = searchTwoTerminal(planner, [portA, portB], [{ span, attempt }, isRail]);
+  return holes === undefined ? undefined : { holes, lean };
+};
+
+/** The sides a radial part may bend to, toward the board's middle first. */
+const leanOrder = (spec: BreadboardSpec, [holeA, holeB]: readonly [Hole, Hole]): Array<1 | -1> => {
+  const [a, b] = [holePosition(spec, holeA), holePosition(spec, holeB)];
+  const left = bodyCentre([a, b], ['capacitor', undefined, 1]);
+  const middleY = holeA.board * (spec.height + boardGap) + spec.height / 2;
+  return Math.abs(left.y - middleY) <= Math.abs(a.y + b.y - left.y - middleY) ? [1, -1] : [-1, 1];
+};
+
+/** The holes of the first candidate placement `attempt` accepts, in a builder's order (see {@link placeTwoTerminal}). */
+const searchTwoTerminal = (
+  planner: Planner,
+  [portA, portB]: readonly [Port, Port],
+  [{ span, attempt }, isRail]: readonly [
+    {
+      span: { min: number; best: number; max: number };
+      attempt: (holes: [Hole, Hole]) => [Hole, Hole] | undefined;
+    },
+    (net: string) => boolean,
+  ],
 ): [Hole, Hole] | undefined => {
   const { spec } = planner;
   const { columns } = spec;
-  const nets = [portA.net, portB.net] as const;
-  const attempt = (holes: [Hole, Hole]): [Hole, Hole] | undefined =>
-    fits(planner, holes, [nets, twoLegBody(spec, kind, [holes, capacitance])]) ? holes : undefined;
   const boards = Array.from({ length: planner.maxBoard + 2 }, (_, board) => board).filter(
     (board) => spec.name === 'BB830' || board === 0,
   );
@@ -1257,9 +1357,9 @@ const railNetsOf = (
 const wireNets = (
   planner: Planner,
   portNets: ReadonlyMap<string, string>,
-  colorOf: (net: string) => WireColor,
+  { colorOf, grid }: { colorOf: (net: string) => WireColor; grid: RouteGrid },
 ): Wire[] => {
-  const wires: Wire[] = [];
+  const laid: Array<{ from: Hole; to: Hole; net: string; route: Route }> = [];
   const nodesByNet = new Map<string, Set<string>>();
   for (const [node, net] of planner.nodeNet) {
     if (!nodesByNet.has(net)) {
@@ -1314,6 +1414,7 @@ const wireNets = (
       const [pa, pb] = [anchor(a), anchor(b)];
       return Math.abs(pa.column - pb.column) + Math.abs(pa.y + pa.board * 25 - (pb.y + pb.board * 25));
     };
+    const position = (hole: Hole): RoutePoint => holePosition(planner.spec, hole);
     const inTree = new Set<string>();
     const enter = (node: string): void => {
       inTree.add(node);
@@ -1336,26 +1437,74 @@ const wireNets = (
         }
       }
       edges.sort((x, y) => x[2] - y[2]);
-      let joined = false;
+      // Of the nearest few edges with free holes at both ends, the one whose route is cheapest.
+      let chosen: { to: string; ends: [Hole[], Hole[]]; route: Route } | undefined;
+      let tried = 0;
       for (const [from, to] of edges) {
-        const holes = wireEnds(planner, from, to);
-        if (holes === undefined) {
+        if (tried >= 4) {
+          break;
+        }
+        const ends = wireEnds(planner, from, to);
+        if (ends === undefined) {
           failed.add(`${from}|${to}`);
           continue;
         }
-        claim(planner, holes[0], [net, false]);
-        claim(planner, holes[1], [net, false]);
-        wires.push({ from: holes[0], to: holes[1], net, color: colorOf(net) });
-        enter(to);
-        joined = true;
+        tried++;
+        const route = findRoute(grid, [ends[0].map(position), ends[1].map(position)]);
+        if (route !== undefined && (chosen === undefined || route.cost < chosen.route.cost)) {
+          chosen = { to, ends, route };
+        }
+      }
+      if (chosen === undefined) {
         break;
       }
-      if (!joined) {
-        break;
+      const { route } = chosen;
+      const holes = [chosen.ends[0][route.from]!, chosen.ends[1][route.to]!] as const;
+      for (const hole of holes) {
+        claim(planner, hole, [net, false]);
+        markHole(grid, position(hole));
       }
+      layRoute(grid, route, 1);
+      laid.push({ from: holes[0], to: holes[1], net, route });
+      enter(chosen.to);
     }
   }
-  return wires;
+  return rerouted(planner, [grid, laid]).map(({ from, to, net, route }) => ({
+    from,
+    to,
+    net,
+    color: colorOf(net),
+    path: route.points,
+  }));
+};
+
+/**
+ * Rip-up and reroute: each wire that covers something (a body, a hole in use, another wire) is lifted and routed again
+ * between its holes around every other wire, worst first, for a few passes. A wire laid early no longer blocks one
+ * laid after it.
+ */
+const rerouted = <T extends { from: Hole; to: Hole; route: Route }>(
+  planner: Planner,
+  [grid, laid]: readonly [RouteGrid, T[]],
+): T[] => {
+  const position = (hole: Hole): RoutePoint => holePosition(planner.spec, hole);
+  for (let pass = 0; pass < 4; pass++) {
+    const order = laid
+      .map((wire, index) => ({ index, penalty: wire.route.penalty }))
+      .filter(({ penalty }) => penalty > 0.5)
+      .toSorted((x, y) => y.penalty - x.penalty);
+    if (order.length === 0) {
+      break;
+    }
+    for (const { index } of order) {
+      const wire = laid[index]!;
+      layRoute(grid, wire.route, -1);
+      const route = findRoute(grid, [[position(wire.from)], [position(wire.to)]]) ?? wire.route;
+      layRoute(grid, route, 1);
+      laid[index] = { ...wire, route };
+    }
+  }
+  return laid;
 };
 
 /** The holes of a node a wire may take: a strip's free holes, or a rail's free holes nearest a column. */
@@ -1388,47 +1537,77 @@ const wireCandidates = (planner: Planner, node: string, nearColumn: number): Hol
     .filter((hole) => !planner.used.has(holeKey(hole)) && !underBody(planner, hole));
 };
 
-/** How many bodies the straight run between two points passes over. */
-const bodiesCrossed = (planner: Planner, a: { x: number; y: number }, b: { x: number; y: number }): number => {
-  let count = 0;
-  for (const body of planner.bodies) {
-    for (let step = 1; step < 24; step++) {
-      const t = step / 24;
-      const [x, y] = [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t];
-      if (x > body.x && x < body.x + body.width && y > body.y && y < body.y + body.height) {
-        count++;
-        break;
-      }
-    }
-  }
-  return count;
-};
-
-/**
- * The free holes a wire between two nodes plugs into: of every pair of candidate holes, the one whose run passes over
- * the fewest bodies, then the shortest, preferring runs along a row or column.
- */
-const wireEnds = (planner: Planner, from: string, to: string): [Hole, Hole] | undefined => {
+/** The free holes at each end a wire between two nodes may take, or `undefined` when one end has none. */
+const wireEnds = (planner: Planner, from: string, to: string): [Hole[], Hole[]] | undefined => {
   const columnOf = (node: string): number => {
     const second = node.split(':')[1]!;
     return second.startsWith('rail') ? planner.spec.railColumns[0]! : Number(second);
   };
   const candidatesA = wireCandidates(planner, from, to.includes('rail') ? columnOf(from) : columnOf(to));
   const candidatesB = wireCandidates(planner, to, from.includes('rail') ? columnOf(to) : columnOf(from));
-  let best: { holes: [Hole, Hole]; score: number } | undefined;
-  for (const holeA of candidatesA) {
-    const a = holePosition(planner.spec, holeA);
-    for (const holeB of candidatesB) {
-      const b = holePosition(planner.spec, holeB);
-      const length = Math.hypot(b.x - a.x, b.y - a.y);
-      const straight = Math.abs(a.x - b.x) < 0.01 || Math.abs(a.y - b.y) < 0.01;
-      const score = bodiesCrossed(planner, a, b) * 60 + length + (straight ? 0 : 3);
-      if (best === undefined || score < best.score) {
-        best = { holes: [holeA, holeB], score };
+  return candidatesA.length === 0 || candidatesB.length === 0 ? undefined : [candidatesA, candidatesB];
+};
+
+/**
+ * The routing grid over the boards in use, at half pitch, with every body, lead, supply lead and hole in use marked.
+ *
+ * @param spec - The board.
+ * @param placed - The planner, the parts and the supplies.
+ * @returns The grid, ready for wires.
+ */
+const routeGrid = (
+  spec: BreadboardSpec,
+  [planner, parts, supplies]: readonly [Planner, readonly PlacedPart[], readonly Supply[]],
+): RouteGrid => {
+  const first = holePosition(spec, { board: 0, kind: 'strip', column: 1, row: 0 });
+  const height = (planner.maxBoard + 1) * (spec.height + boardGap) - boardGap;
+  const grid = createRouteGrid([spec.width, height, first.x, first.y], pitch / 2);
+  markBoards(
+    grid,
+    Array.from({ length: planner.maxBoard + 1 }, (_, board) => ({
+      ...boardOrigin(spec, board),
+      width: spec.width,
+      height: spec.height,
+    })),
+  );
+  for (let board = 0; board <= planner.maxBoard; board++) {
+    for (let column = 1; column <= spec.columns; column++) {
+      for (let row = 0; row < 10; row++) {
+        markFreeHole(grid, holePosition(spec, { board, kind: 'strip', column, row }));
+      }
+    }
+    for (let rail = 0; rail < 4; rail++) {
+      for (const column of spec.railColumns) {
+        markFreeHole(grid, holePosition(spec, { board, kind: 'rail', rail, column }));
       }
     }
   }
-  return best?.holes;
+  for (const body of planner.bodies) {
+    markBox(grid, body);
+  }
+  for (const part of parts) {
+    const points = part.legs.map((leg) => holePosition(spec, leg.hole));
+    const centre =
+      points.length === 2
+        ? bodyCentre([points[0]!, points[1]!], [part.kind, part.capacitance, part.lean])
+        : {
+            x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
+            y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
+          };
+    for (const point of points) {
+      markSegment(grid, [point, centre]);
+    }
+  }
+  for (const supply of supplies) {
+    for (const leg of [supply.positive, supply.negative]) {
+      const point = holePosition(spec, leg.hole);
+      markSegment(grid, [point, { x: 0, y: point.y }]);
+    }
+  }
+  for (const point of planner.usedPositions.values()) {
+    markHole(grid, point);
+  }
+  return grid;
 };
 
 /**
@@ -1468,6 +1647,7 @@ const centre = (
       ...wire,
       from: move(wire.from),
       to: move(wire.to),
+      path: wire.path.map((point) => ({ x: point.x + shift * pitch, y: point.y })),
     })),
   };
 };
@@ -1558,7 +1738,7 @@ export const layoutBreadboard = (circuitJson: ReadonlyArray<{ type: string }>): 
     }
     return signalColor.get(net)!;
   };
-  const wires = wireNets(planner, portNets, colorOf);
+  const wires = wireNets(planner, portNets, { colorOf, grid: routeGrid(spec, [planner, parts, supplies]) });
 
   const centred = centre(spec, planner.maxBoard + 1, [parts, wires]);
 

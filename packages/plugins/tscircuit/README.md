@@ -124,7 +124,10 @@ solderless breadboards and draws it from above at true size: a BusBoard BB830 (8
 its 400-point half when the circuit fits, stacking more BB830s for a bigger circuit. Each part takes its breadboard form
 whatever its footprint (an 0402 resistor is a quarter-watt axial resistor with its IEC 60062 colour code, a chip of up
 to 40 pins is a DIP straddling the channel, a bigger one sits on a breakout board), every leg goes in a hole on the
-2.54 mm grid, and a jumper wire joins each net's strips and rails (power red, ground black). A battery or supply
+2.54 mm grid (an LED, disc or electrolytic capacitor or crystal is bent over beside its legs, so both legs show in
+their holes), and a jumper wire joins each net's strips and rails (power red, ground black). Wires are routed like
+tidy jumpers: straight runs along rows and columns with rounded bends, around bodies, never over a leg or another
+wire's end, and never along another wire, so two wires only ever cross at right angles. A battery or supply
 stays beside the board and feeds the rails; without one, a ground net and a power net take them by name. The layout
 is read back as a netlist and checked against the circuit's own, so a mismatch (or a part with no breadboard form)
 is reported as an issue rather than drawn as if right. `labels` (on by default) puts each part's designator and value

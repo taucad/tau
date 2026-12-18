@@ -16,7 +16,9 @@
 import { resistorBandColors } from '#resistor-bands.js';
 import type { BandColor } from '#resistor-bands.js';
 import {
+  boardGap,
   boardOrigin,
+  bodyCentre,
   breadboardConnectivity,
   electrolyticDiameter,
   expectedConnectivity,
@@ -313,17 +315,30 @@ const drawAxial = (part: PlacedPart, a: Point, b: Point): Drawn => {
   };
 };
 
+/**
+ * A radial part's two legs, bent from their holes to the body bent over beside them, so both legs show in their holes.
+ * The body is drawn over the legs' far ends.
+ */
+const radialLeads = ([a, b]: readonly [Point, Point], centre: Point, spread: number): string => {
+  const length = distanceOf(a, b) || 1;
+  const along = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
+  return (
+    lead(a, { x: centre.x - along.x * spread, y: centre.y - along.y * spread }) +
+    lead(b, { x: centre.x + along.x * spread, y: centre.y + along.y * spread })
+  );
+};
+
+const radialCentre = (part: PlacedPart, [a, b]: readonly [Point, Point]): Point =>
+  bodyCentre([a, b], [part.kind, part.capacitance, part.lean]);
+
 /** A 5 mm LED seen from above: the dome, its flange flattened on the cathode side, the die frame through the epoxy. */
 const drawLed = (part: PlacedPart, anode: Point, cathode: Point): Drawn => {
-  const center = midpoint(anode, cathode);
+  const center = radialCentre(part, [anode, cathode]);
   const angle = angleOf(anode, cathode);
   const { epoxy, glow } = ledColor(part.color);
   const id = `bb-led-${part.componentId.replaceAll(/[^\w-]/gu, '')}`;
-  const length = distanceOf(anode, cathode);
   const inner = [
     `<radialGradient id="${id}" cx="0.38" cy="0.35" r="0.72"><stop offset="0" stop-color="${glow}" stop-opacity="0.95"/><stop offset="0.45" stop-color="${epoxy}" stop-opacity="0.9"/><stop offset="1" stop-color="${epoxy}" stop-opacity="1"/></radialGradient>`,
-    lead({ x: -length / 2, y: 0 }, { x: -0.9, y: 0 }),
-    lead({ x: length / 2, y: 0 }, { x: 0.9, y: 0 }),
     // Flange (5.8 mm) with the flat at the cathode.
     `<path d="M2.6 -1.29A2.9 2.9 0 1 0 2.6 1.29Z" fill="${epoxy}" stroke="#000" stroke-opacity="0.35" stroke-width="0.12"/>`,
     `<circle r="2.5" fill="url(#${id})"/>`,
@@ -334,35 +349,28 @@ const drawLed = (part: PlacedPart, anode: Point, cathode: Point): Drawn => {
     `<circle r="2.5" fill="none" stroke="#000" stroke-opacity="0.25" stroke-width="0.15"/>`,
   ];
   return {
-    svg: group(center, angle, inner.join('')),
+    svg: radialLeads([anode, cathode], center, 1.27) + group(center, angle, inner.join('')),
     body: { center, halfWidth: 2.9, halfHeight: 2.9 },
   };
 };
 
 /** A ceramic disc capacitor leaning back: its face with the three-digit picofarad code. */
 const drawCeramic = (part: PlacedPart, a: Point, b: Point): Drawn => {
-  const center = midpoint(a, b);
+  const center = radialCentre(part, [a, b]);
   const angle = angleOf(a, b);
-  const length = distanceOf(a, b);
   const code = capacitorCode(part.capacitance);
   const radius = 2.5;
   const inner = [
-    lead({ x: -length / 2, y: 0 }, { x: -0.9, y: 0.6 }),
-    lead({ x: length / 2, y: 0 }, { x: 0.9, y: 0.6 }),
-    `<ellipse cx="0" cy="-1.2" rx="${radius}" ry="${radius * 0.92}" fill="#d98a2e"/>`,
-    `<ellipse cx="0" cy="-1.2" rx="${radius}" ry="${radius * 0.92}" fill="url(#bb-cyl)" opacity="0.6"/>`,
-    `<ellipse cx="-0.7" cy="-2.2" rx="1.1" ry="0.55" fill="#fff" fill-opacity="0.35"/>`,
+    `<ellipse cx="0" cy="0" rx="${radius}" ry="${radius * 0.92}" fill="#d98a2e"/>`,
+    `<ellipse cx="0" cy="0" rx="${radius}" ry="${radius * 0.92}" fill="url(#bb-cyl)" opacity="0.6"/>`,
+    `<ellipse cx="-0.7" cy="-1" rx="1.1" ry="0.55" fill="#fff" fill-opacity="0.35"/>`,
     code === undefined
       ? ''
-      : `<text x="0" y="-0.75" font-size="1.45" font-weight="700" text-anchor="middle" fill="#5a3208" font-family="Helvetica, Arial, sans-serif" transform="rotate(${fmt(-angle)} 0 -1.2)">${code}</text>`,
+      : `<text x="0" y="0.5" font-size="1.45" font-weight="700" text-anchor="middle" fill="#5a3208" font-family="Helvetica, Arial, sans-serif" transform="rotate(${fmt(-angle)})">${code}</text>`,
   ];
   return {
-    svg: group(center, angle, inner.join('')),
-    body: {
-      center: { x: center.x, y: center.y - 1.2 },
-      halfWidth: 2.6,
-      halfHeight: 2.6,
-    },
+    svg: radialLeads([a, b], center, 1.1) + group(center, angle, inner.join('')),
+    body: { center, halfWidth: 2.6, halfHeight: 2.6 },
   };
 };
 
@@ -381,7 +389,7 @@ const capacitorCode = (farads: number | undefined): string | undefined => {
 
 /** A radial electrolytic seen from above: the scored aluminium top inside the sleeve, the stripe at the − leg. */
 const drawElectrolytic = (part: PlacedPart, positive: Point, negative: Point): Drawn => {
-  const center = midpoint(positive, negative);
+  const center = radialCentre(part, [positive, negative]);
   const angle = angleOf(positive, negative);
   const radius = electrolyticDiameter(part.capacitance) / 2;
   const inner = [
@@ -393,14 +401,14 @@ const drawElectrolytic = (part: PlacedPart, positive: Point, negative: Point): D
     `<circle r="${fmt(radius)}" fill="none" stroke="#000" stroke-opacity="0.4" stroke-width="0.15"/>`,
   ];
   return {
-    svg: group(center, angle, inner.join('')),
+    svg: radialLeads([positive, negative], center, 1.27) + group(center, angle, inner.join('')),
     body: { center, halfWidth: radius, halfHeight: radius },
   };
 };
 
 /** An HC-49/US crystal: the welded can, along its legs. */
 const drawCrystal = (part: PlacedPart, a: Point, b: Point): Drawn => {
-  const center = midpoint(a, b);
+  const center = radialCentre(part, [a, b]);
   const angle = angleOf(a, b);
   const inner = [
     `<rect x="-5.25" y="-2.05" width="10.5" height="4.1" rx="2" fill="url(#bb-metal)"/>`,
@@ -411,7 +419,7 @@ const drawCrystal = (part: PlacedPart, a: Point, b: Point): Drawn => {
   ];
   const horizontal = Math.abs(Math.cos((angle * Math.PI) / 180)) > 0.7;
   return {
-    svg: group(center, angle, inner.join('')),
+    svg: radialLeads([a, b], center, 2.44) + group(center, angle, inner.join('')),
     body: {
       center,
       halfWidth: horizontal ? 5.3 : 2.1,
@@ -644,25 +652,37 @@ const drawPart = (part: PlacedPart, layout: BreadboardLayout): Drawn => {
   }
 };
 
-/** Points along a wire: straight along a row or column, else a flexible jumper's gentle arc. */
-const wirePath = (a: Point, b: Point, bow: number): Point[] => {
-  if (Math.abs(a.x - b.x) < 0.01 || Math.abs(a.y - b.y) < 0.01) {
-    return [a, b];
+/**
+ * Points along a routed wire: its corner points with each corner rounded, as a flexible jumper bends, by up to
+ * `radius` millimetres (less where a run is short).
+ */
+const wirePath = (corners: readonly Point[], radius = 1.6): Point[] => {
+  if (corners.length < 3) {
+    return [...corners];
   }
-  const length = distanceOf(a, b);
-  const normal = { x: -(b.y - a.y) / length, y: (b.x - a.x) / length };
-  const control = {
-    x: (a.x + b.x) / 2 + normal.x * bow * Math.min(length * 0.18, 6),
-    y: (a.y + b.y) / 2 + normal.y * bow * Math.min(length * 0.18, 6),
-  };
-  const points: Point[] = [];
-  for (let step = 0; step <= 24; step++) {
-    const t = step / 24;
-    points.push({
-      x: (1 - t) ** 2 * a.x + 2 * (1 - t) * t * control.x + t ** 2 * b.x,
-      y: (1 - t) ** 2 * a.y + 2 * (1 - t) * t * control.y + t ** 2 * b.y,
-    });
+  const points: Point[] = [corners[0]!];
+  for (let index = 1; index < corners.length - 1; index++) {
+    const [before, corner, after] = [corners[index - 1]!, corners[index]!, corners[index + 1]!];
+    const inLength = distanceOf(before, corner);
+    const outLength = distanceOf(corner, after);
+    const cut = Math.min(radius, inLength / 2, outLength / 2);
+    const start = {
+      x: corner.x + ((before.x - corner.x) / inLength) * cut,
+      y: corner.y + ((before.y - corner.y) / inLength) * cut,
+    };
+    const end = {
+      x: corner.x + ((after.x - corner.x) / outLength) * cut,
+      y: corner.y + ((after.y - corner.y) / outLength) * cut,
+    };
+    for (let step = 0; step <= 6; step++) {
+      const t = step / 6;
+      points.push({
+        x: (1 - t) ** 2 * start.x + 2 * (1 - t) * t * corner.x + t ** 2 * end.x,
+        y: (1 - t) ** 2 * start.y + 2 * (1 - t) * t * corner.y + t ** 2 * end.y,
+      });
+    }
   }
+  points.push(corners.at(-1)!);
   return points;
 };
 
@@ -691,8 +711,9 @@ const polyline = (points: readonly Point[]): string =>
   points.map((point, index) => `${index === 0 ? 'M' : 'L'}${fmt(point.x)} ${fmt(point.y)}`).join('');
 
 /** A 22 AWG jumper: stripped tinned ends in the holes, insulation with its edge and a highlight. */
-const drawWire = ([from, to]: readonly [Point, Point], color: WireColor, bow: number): string => {
-  const points = wirePath(from, to, bow);
+const drawWire = (corners: readonly Point[], color: WireColor): string => {
+  const points = wirePath(corners);
+  const [from, to] = [corners[0]!, corners.at(-1)!];
   const insulation = polyline(trimmed(points, 1.1));
   const { base, edge } = wireColor[color];
   return (
@@ -756,7 +777,13 @@ const drawSupply = (supply: Supply, layout: BreadboardLayout, index: number): st
       minus: { x: -14, y: top + 18 },
     };
   }
-  out.push(drawWire([terminals.plus, plus], 'red', -0.6), drawWire([terminals.minus, minus], 'black', 0.6));
+  // Each lead runs level into its rail hole from the left, bending once on its way from the terminal.
+  const leadPath = (from: Point, to: Point): Point[] => [
+    from,
+    { x: Math.min(to.x - 4, (from.x + to.x) / 2), y: to.y },
+    to,
+  ];
+  out.push(drawWire(leadPath(terminals.plus, plus), 'red'), drawWire(leadPath(terminals.minus, minus), 'black'));
   return `<g class="bb-supply" data-component="${escapeXml(supply.name)}" filter="url(#bb-shadow)">${out.join('')}</g>`;
 };
 
@@ -775,6 +802,21 @@ const drawLabels = (layout: BreadboardLayout, drawn: ReadonlyArray<{ part: Place
   }));
   const placed: Box[] = [];
   const out: string[] = [];
+  // Where labels should not go: over a leg or wire end, or along a wire.
+  const ends: Point[] = [
+    ...layout.parts.flatMap((part) => part.legs.map((leg) => holeAt(layout, leg.hole))),
+    ...layout.wires.flatMap((wire) => [holeAt(layout, wire.from), holeAt(layout, wire.to)]),
+  ];
+  const runs: Point[] = layout.wires.flatMap((wire) =>
+    wire.path.slice(1).flatMap((point, at) => {
+      const start = wire.path[at]!;
+      const count = Math.max(1, Math.round(distanceOf(start, point) / 0.8));
+      return Array.from({ length: count }, (_, step) => ({
+        x: start.x + ((point.x - start.x) * step) / count,
+        y: start.y + ((point.y - start.y) * step) / count,
+      }));
+    }),
+  );
   for (const [index, { part, body }] of drawn.entries()) {
     const text = part.value === undefined || part.value === part.name ? part.name : `${part.name}  ${part.value}`;
     const fontSize = 1.35;
@@ -806,15 +848,35 @@ const drawLabels = (layout: BreadboardLayout, drawn: ReadonlyArray<{ part: Place
         y: body.center.y + body.halfHeight + height + 1.2,
       },
     ];
-    const boxes = candidates.map((point) => ({ ...point, width, height }));
-    const box =
-      boxes.find(
-        (candidate) =>
-          !placed.some((other) => overlaps(candidate, other)) &&
-          !bodies.some((other, bodyIndex) => bodyIndex !== index && overlaps(candidate, other)),
-      ) ??
-      boxes.find((candidate) => !placed.some((other) => overlaps(candidate, other))) ??
-      boxes[0]!;
+    candidates.push(
+      { x: body.center.x + body.halfWidth + 0.6, y: body.center.y - body.halfHeight - height - 0.6 },
+      { x: body.center.x - body.halfWidth - width - 0.6, y: body.center.y - body.halfHeight - height - 0.6 },
+      { x: body.center.x + body.halfWidth + 0.6, y: body.center.y + body.halfHeight + 0.6 },
+      { x: body.center.x - body.halfWidth - width - 0.6, y: body.center.y + body.halfHeight + 0.6 },
+    );
+    // The clearest spot: never over another label, then over the fewest bodies, leg and wire ends, and wire runs; a
+    // nearer spot wins a tie.
+    const inside = (candidate: Box, point: Point): boolean =>
+      point.x > candidate.x - 0.3 &&
+      point.x < candidate.x + candidate.width + 0.3 &&
+      point.y > candidate.y - 0.3 &&
+      point.y < candidate.y + candidate.height + 0.3;
+    const score = (candidate: Box, order: number): number =>
+      (placed.some((other) => overlaps(candidate, other)) ? 1000 : 0) +
+      (candidate.x < 0.5 || candidate.x + candidate.width > layout.spec.width - 0.5 ? 500 : 0) +
+      bodies.filter((other, bodyIndex) => bodyIndex !== index && overlaps(candidate, other)).length * 40 +
+      ends.filter((point) => inside(candidate, point)).length * 12 +
+      runs.filter((point) => inside(candidate, point)).length * 0.25 +
+      order * 2;
+    let box: Box = { ...candidates[0]!, width, height };
+    let bestScore = Number.POSITIVE_INFINITY;
+    for (const [order, point] of candidates.entries()) {
+      const candidate = { ...point, width, height };
+      const candidateScore = score(candidate, order);
+      if (candidateScore < bestScore) {
+        [box, bestScore] = [candidate, candidateScore];
+      }
+    }
     placed.push(box);
     out.push(
       `<g class="bb-label" data-component="${escapeXml(part.name)}">` +
@@ -822,7 +884,6 @@ const drawLabels = (layout: BreadboardLayout, drawn: ReadonlyArray<{ part: Place
         `<text x="${fmt(box.x + box.width / 2)}" y="${fmt(box.y + box.height / 2 + fontSize * 0.36)}" font-size="${fontSize}" text-anchor="middle" fill="#1f2328" font-family="Helvetica, Arial, sans-serif"><tspan font-weight="700">${escapeXml(part.name)}</tspan>${text === part.name ? '' : `<tspan dx="0.8" fill="#4b5058">${escapeXml(part.value ?? '')}</tspan>`}</text></g>`,
     );
   }
-  void layout;
   return out.join('');
 };
 
@@ -871,14 +932,14 @@ export const renderBreadboardView = (
     bottom: 6,
   };
   const contentWidth = spec.width;
-  const contentHeight = layout.boards * spec.height + (layout.boards - 1) * 12;
+  const contentHeight = layout.boards * spec.height + (layout.boards - 1) * boardGap;
   const width = (margin.left + contentWidth + margin.right) * scale;
   const height = (margin.top + contentHeight + margin.bottom) * scale;
   const drawn = layout.parts.map((part) => ({
     part,
     ...drawPart(part, layout),
   }));
-  // Wires lie flat under the parts; parts with more legs stand lower, so two-legged parts lie over chips.
+  // Parts with more legs stand lower, so two-legged parts lie over chips.
   const order = drawn.toSorted((a, b) => b.part.legs.length - a.part.legs.length);
   const parts = order
     .map(
@@ -886,21 +947,8 @@ export const renderBreadboardView = (
         `<g class="bb-part" data-component="${escapeXml(part.name)}" data-kind="${part.kind}" filter="url(#bb-shadow)">${svg}</g>`,
     )
     .join('');
-  // A wire that runs over a body arcs over it, so it is drawn above the parts; the rest lie flat under them.
-  const crosses = (from: Point, to: Point): boolean =>
-    drawn.some(({ body }) =>
-      Array.from({ length: 23 }, (_, step) => (step + 1) / 24).some((t) => {
-        const [x, y] = [from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t];
-        return Math.abs(x - body.center.x) < body.halfWidth && Math.abs(y - body.center.y) < body.halfHeight;
-      }),
-    );
-  const under: string[] = [];
-  const over: string[] = [];
-  for (const [index, wire] of layout.wires.entries()) {
-    const [from, to] = [holeAt(layout, wire.from), holeAt(layout, wire.to)];
-    (crosses(from, to) ? over : under).push(drawWire([from, to], wire.color, index % 2 === 0 ? 1 : -1));
-  }
-  const wires = under.join('');
+  // Wires are routed around bodies and clear of every leg, so they lie over the parts without hiding one.
+  const wires = layout.wires.map((wire) => drawWire(wire.path, wire.color)).join('');
   const boards = Array.from({ length: layout.boards }, (_, board) => drawBoard(layout, board)).join('');
   const supplies = layout.supplies.map((supply, index) => drawSupply(supply, layout, index)).join('');
   const labels = options.labels === false ? '' : drawLabels(layout, drawn) + drawRailLabels(layout);
@@ -910,7 +958,7 @@ export const renderBreadboardView = (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(width)}" height="${fmt(height)}" viewBox="0 0 ${fmt(width)} ${fmt(height)}" ` +
     `data-real-to-screen-transform="matrix(${matrix})" data-stroke-scaling="physical" data-tau-board-extent="${extent}" data-tau-breadboard="${spec.name}">` +
     `<rect width="100%" height="100%" fill="#eef0f3"/>` +
-    `<g transform="scale(${scale}) translate(${fmt(margin.left)} ${fmt(margin.top)})">${defs()}${boards}${wires}${supplies}${parts}${over.join('')}${labels}</g></svg>`;
+    `<g transform="scale(${scale}) translate(${fmt(margin.left)} ${fmt(margin.top)})">${defs()}${boards}${supplies}${parts}${wires}${labels}</g></svg>`;
   const connected = JSON.stringify(breadboardConnectivity(layout)) === JSON.stringify(expectedConnectivity(layout));
   return { svg, skipped: layout.skipped, connected };
 };

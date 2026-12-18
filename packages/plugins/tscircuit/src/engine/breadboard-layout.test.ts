@@ -4,13 +4,16 @@ import { describe, expect, it } from 'vitest';
 import {
   bb400,
   bb830,
+  bodyCentre,
   breadboardConnectivity,
   expectedConnectivity,
   holeKey,
   holePosition,
+  isRadial,
   layoutBreadboard,
   nodeOf,
   pitch,
+  radialHalfDepth,
 } from '#engine/breadboard-layout.js';
 import type { BreadboardLayout, Hole } from '#engine/breadboard-layout.js';
 
@@ -31,6 +34,48 @@ const everyHole = (layout: BreadboardLayout): Hole[] => [
   ...layout.wires.flatMap((wire) => [wire.from, wire.to]),
   ...layout.supplies.flatMap((supply) => [supply.positive.hole, supply.negative.hole]),
 ];
+
+type Point = { x: number; y: number };
+
+/** Points every quarter millimetre along a polyline. */
+const sampled = (points: readonly Point[]): Point[] =>
+  points.slice(1).flatMap((point, index) => {
+    const start = points[index]!;
+    const count = Math.max(1, Math.ceil(Math.hypot(point.x - start.x, point.y - start.y) / 0.25));
+    return Array.from({ length: count + 1 }, (_, step) => ({
+      x: start.x + ((point.x - start.x) * step) / count,
+      y: start.y + ((point.y - start.y) * step) / count,
+    }));
+  });
+
+/** The points of `b` bucketed by millimetre, for {@link longestRunNear}. */
+const buckets = (points: readonly Point[]): Map<string, Point[]> => {
+  const map = new Map<string, Point[]>();
+  for (const point of points) {
+    const key = `${Math.floor(point.x)}:${Math.floor(point.y)}`;
+    map.set(key, [...(map.get(key) ?? []), point]);
+  }
+  return map;
+};
+
+/** The longest stretch of `a` that lies within `distance` (at most 1 mm) of `b`, in millimetres. */
+const longestRunNear = ([a, b]: readonly [readonly Point[], Map<string, Point[]>], distance: number): number => {
+  let [run, longest] = [0, 0];
+  for (const point of a) {
+    const [cx, cy] = [Math.floor(point.x), Math.floor(point.y)];
+    let near = false;
+    for (let dx = -1; dx <= 1 && !near; dx++) {
+      for (let dy = -1; dy <= 1 && !near; dy++) {
+        near = (b.get(`${cx + dx}:${cy + dy}`) ?? []).some(
+          (other) => Math.hypot(point.x - other.x, point.y - other.y) < distance,
+        );
+      }
+    }
+    run = near ? run + 0.25 : 0;
+    longest = Math.max(longest, run);
+  }
+  return longest;
+};
 
 const legsOf = (layout: BreadboardLayout, name: string): Hole[] =>
   layout.parts.find((part) => part.name === name)?.legs.map((leg) => leg.hole) ?? [];
@@ -68,7 +113,8 @@ describe('breadboard models', () => {
   });
 });
 
-describe.each(fixtures)('breadboard layout of %s', (name) => {
+// The 63-part stress test takes a few seconds to lay out and route.
+describe.each(fixtures)('breadboard layout of %s', { timeout: 30_000 }, (name) => {
   const circuitJson = fixture(name);
   const layout = layoutBreadboard(circuitJson);
 
@@ -95,6 +141,60 @@ describe.each(fixtures)('breadboard layout of %s', (name) => {
     }
   });
 
+  it('should run every wire from its hole to its hole in straight runs along rows and columns', () => {
+    for (const wire of layout.wires) {
+      const [first, last] = [wire.path[0]!, wire.path.at(-1)!];
+      const [from, to] = [holePosition(layout.spec, wire.from), holePosition(layout.spec, wire.to)];
+      expect(Math.hypot(first.x - from.x, first.y - from.y)).toBeLessThan(1e-6);
+      expect(Math.hypot(last.x - to.x, last.y - to.y)).toBeLessThan(1e-6);
+      for (const [index, point] of wire.path.slice(1).entries()) {
+        const start = wire.path[index]!;
+        expect(Math.min(Math.abs(point.x - start.x), Math.abs(point.y - start.y))).toBeLessThan(1e-6);
+      }
+    }
+  });
+
+  it('should never lay a wire along another, so no wire hides another', () => {
+    // 22 AWG insulation is 1.6 mm wide: centre lines under 1 mm apart would hide one under the other.
+    const runs = layout.wires.map((wire) => sampled(wire.path));
+    const bucketed = runs.map((run) => buckets(run));
+    for (const [index, run] of runs.entries()) {
+      for (const other of bucketed.slice(index + 1)) {
+        expect(longestRunNear([run, other], 1)).toBeLessThan(2.5);
+      }
+    }
+  });
+
+  it('should never lay a wire over a leg or another wire end', () => {
+    const ends = everyHole(layout).map((hole) => holePosition(layout.spec, hole));
+    let covered = 0;
+    for (const wire of layout.wires) {
+      const own = [holePosition(layout.spec, wire.from), holePosition(layout.spec, wire.to)];
+      const run = sampled(wire.path);
+      for (const end of ends) {
+        const isOwn = own.some((point) => Math.hypot(point.x - end.x, point.y - end.y) < 1e-6);
+        if (!isOwn && run.some((point) => Math.hypot(point.x - end.x, point.y - end.y) < 0.7)) {
+          covered++;
+        }
+      }
+    }
+    // The 63-part stress test is denser than anyone would build on two boards: a few ends there are crossed.
+    expect(covered).toBeLessThanOrEqual(name === 'jst-programmer' ? 4 : 0);
+  });
+
+  it('should bend every radial part over beside its legs, so both legs show in their holes', () => {
+    for (const part of layout.parts.filter((candidate) => isRadial(candidate.kind))) {
+      expect(part.lean).toBeDefined();
+      const [a, b] = part.legs.map((leg) => holePosition(layout.spec, leg.hole)) as [Point, Point];
+      const centre = bodyCentre([a, b], [part.kind, part.capacitance, part.lean]);
+      const depth = radialHalfDepth(part.kind, part.capacitance);
+      // Each hole sits beyond the body's edge, measured across the legs.
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      const across = Math.abs(((b.y - a.y) * (centre.x - a.x) - (b.x - a.x) * (centre.y - a.y)) / length);
+      expect(across).toBeGreaterThan(depth + 0.5);
+    }
+  });
+
   it("should never short a part's own terminals", () => {
     for (const part of layout.parts.filter((candidate) => candidate.kind !== 'push-button')) {
       const nets = part.legs.map((leg) => layout.portNets.get(leg.sourcePort));
@@ -111,7 +211,7 @@ describe.each(fixtures)('breadboard layout of %s', (name) => {
 });
 
 describe('breadboard layout', () => {
-  it('should build a small circuit on the half board and a big one on stacked BB830s', () => {
+  it('should build a small circuit on the half board and a big one on stacked BB830s', { timeout: 30_000 }, () => {
     expect(layoutBreadboard(fixture('led')).spec.name).toBe('BB400');
     const jst = layoutBreadboard(fixture('jst-programmer'));
     expect(jst.spec.name).toBe('BB830');

@@ -1,11 +1,16 @@
 import { z } from 'zod';
 
 /**
- * The five tips of the product tour, in the order they are shown: ask, look, adjust, verify, build.
+ * The four tips of the product tour, in the order they are shown: ask, look, adjust, build.
  *
  * @public
  */
-export const tourStepIds = ['ask', 'look', 'adjust', 'verify', 'build'] as const;
+export const tourStepIds = ['ask', 'look', 'adjust', 'build'] as const;
+
+/**
+ * Tips the tour no longer shows. A stored `seen` list may still hold them; they are accepted and dropped on read.
+ */
+const retiredTourStepIds = ['verify'] as const;
 
 /**
  * One of {@link tourStepIds}.
@@ -52,7 +57,10 @@ export const onboardingStateSchema = z.strictObject({
   setup: z.strictObject({ status: z.enum(setupStatuses) }).optional(),
   tour: z.strictObject({
     wanted: z.boolean().optional(),
-    seen: z.array(z.enum(tourStepIds)).max(tourStepIds.length),
+    seen: z
+      .array(z.enum([...tourStepIds, ...retiredTourStepIds]))
+      .max(tourStepIds.length + retiredTourStepIds.length)
+      .transform((ids) => tourStepIds.filter((id) => ids.includes(id))),
     ended: z.enum(tourEndings).optional(),
   }),
 });

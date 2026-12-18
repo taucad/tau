@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@react-router/node": "catalog:",
-    "@taucad/planetary-gearbox": "workspace:*",
     "@taucad/utils": "workspace:*",
     "three": "catalog:",
     "@taucad/ui": "workspace:*",

@@ -23,8 +23,6 @@ import { ChatAcpActivity } from '#components/chat/chat-acp-activity.js';
 import { externalAgentDisplayName } from '#lib/agent-host-placement.js';
 import { ChatActivityGroup, ChatActivityRow } from '@taucad/chat-ui/components/chat-activity-group';
 import { ChatWorkedFold } from '@taucad/chat-ui/components/chat-worked-fold';
-import { useTourAnchor } from '#components/tour/tour-anchors.js';
-import { reportTourAction } from '#components/tour/tour-actions.js';
 import { agentApprovalToolName, parseAgentHostApproval } from '@taucad/chat-ui/services/agent-host-event-projection';
 import { ChatMessageReasoning } from '#routes/w.$workspace.$project/chat-message-reasoning.js';
 import { ChatMessageDataUsage } from '#routes/w.$workspace.$project/chat-message-data-usage.js';
@@ -417,12 +415,11 @@ function renderActivityGroup(
     );
   }
 
-  const ActivityGroup = group.families.includes('test') ? TestActivityGroup : ChatActivityGroup;
   const isLive = context.isLive === true;
   /* The same element live and settled, so the line keeps its open state, and its rows theirs, as the turn ends; only
    * the live slots, which read the turn's activity themselves, come and go. */
   return (
-    <ActivityGroup
+    <ChatActivityGroup
       key={`${context.messageId}-group-${groupIndex}`}
       summary={group.summary}
       isSettled={!context.isMessageActive}
@@ -437,7 +434,7 @@ function renderActivityGroup(
       trailing={<ChatMessageMediaThumbnails media={activityGroupMedia(group.parts)} />}
     >
       {renderActivityRows(group, context)}
-    </ActivityGroup>
+    </ChatActivityGroup>
   );
 }
 
@@ -449,22 +446,6 @@ function renderActivityGroup(
  */
 const narrativeMedia = (groups: readonly ActivityGroup[]): readonly ChatMedia[] =>
   groups.flatMap((group) => activityGroupMedia(group.kind === 'singleton' ? [group.part] : group.parts));
-
-const reportTestRowOpened = (): void => {
-  reportTourAction('verify');
-};
-
-/**
- * An activity row that holds a test run. The product tour's Verify tip points at the first such row, and opening it,
- * which shows each check, is what that tip is about.
- *
- * @param properties - The row, as {@link ChatActivityGroup} takes it.
- * @returns The row, registered as the tour's test-run anchor.
- */
-function TestActivityGroup(properties: React.ComponentProps<typeof ChatActivityGroup>): React.JSX.Element {
-  const testRowAnchor = useTourAnchor('activity-test');
-  return <ChatActivityGroup {...properties} anchorRef={testRowAnchor} onOpen={reportTestRowOpened} />;
-}
 
 type ReasoningPart = Extract<MyMessagePart, { type: 'reasoning' }>;
 

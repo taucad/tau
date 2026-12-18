@@ -104,7 +104,7 @@ WWW_DRONE_MASTERS=/path/to/masters CHROME_PATH=/path/to/chrome node apps/www/scr
 
 It writes every width as AVIF and WebP into `public/` (light and dark where the family is themed) and redraws `public/social.png` from the committed closed-canopy render. Without `WWW_DRONE_MASTERS` the committed drone files are left as they are. Update `asset-provenance.json` when a derived file changes. The board and schematic SVGs come from running the tscircuit kernel (`@taucad/tscircuit`, local parts) on the project's `board.tsx` and asking for its `pcb` and `schematic` views; they are never drawn by hand.
 
-`capture-metal-hero.ts` reproduces the metal star on `/vision/`. `export-story-assets.ts` and `export-variant-assets.ts` regenerate the frozen geometry of `apps/libs/planetary-gearbox`, which this site no longer renders.
+`capture-metal-hero.ts` reproduces the metal star on `/vision/`.
 
 The default build copies committed assets to `/_www/assets/`; it never runs CAD or an image tool.
 

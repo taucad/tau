@@ -110,7 +110,6 @@ export const tauPlanCatalog: readonly PlanCatalogEntry[] = [
       included('No training on your designs'),
       backupFeature('pro'),
       included('Early access to new features'),
-      comingSoon('Hosted design verification'),
       comingSoon('CAD Gateway API, 30k exports a month'),
       comingSoon('3D Conversion API, 50k conversions a month'),
     ],

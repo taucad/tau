@@ -131,7 +131,7 @@ describe('the tour driver', () => {
     expect(host.telemetry.tourStarted).toHaveBeenCalledWith({ mode: 'guided' });
     expect(host.telemetry.tourStepShown).toHaveBeenCalledWith({ mode: 'guided', step: 'ask' });
     expect(tourSession.read().announcement).toBe(
-      'Tip 1 of 5: Describe what you want. To go to it, open the command palette and choose Go to tour tip.',
+      'Tip 1 of 4: Describe what you want. To go to it, open the command palette and choose Go to tour tip.',
     );
 
     editor.setChat({ status: 'streaming', messages: [userMessage] });
@@ -149,9 +149,8 @@ describe('the tour driver', () => {
     editor.setChat({ status: 'ready', messages: [userMessage] });
     expect(host.writeOnboarding).toHaveBeenCalledWith({ seenAdd: ['adjust'] });
     expect(host.telemetry.tourStepSeen).not.toHaveBeenCalledWith(expect.objectContaining({ step: 'adjust' }));
-    expect(tip()).toBe('verify');
+    expect(tip()).toBe('build');
 
-    editor.act('verify');
     tour.send({ type: 'next' });
     expect(host.writeOnboarding).toHaveBeenCalledWith({ ended: 'completed' });
     expect(host.telemetry.tourCompleted).toHaveBeenCalledWith({ mode: 'guided' });
@@ -168,7 +167,7 @@ describe('the tour driver', () => {
     tour.start();
     const stop = startTourDriver({ tour, sources: editor.sources, ports: ports() });
 
-    expect(tourSession.read().announcement).toMatch(/^Tip 1 of 5: Tau is building your part\./u);
+    expect(tourSession.read().announcement).toMatch(/^Tip 1 of 4: Tau is building your part\./u);
     stop();
   });
 
@@ -233,7 +232,7 @@ describe('the tour driver', () => {
 
   it('ends the session’s replay when the replay steps past its last tip', () => {
     const { tour, host, stop } = drive({
-      stored: { seen: ['ask', 'look', 'adjust', 'verify', 'build'], ended: 'completed' },
+      stored: { seen: ['ask', 'look', 'adjust', 'build'], ended: 'completed' },
       wanted: true,
       paused: false,
       replay: true,

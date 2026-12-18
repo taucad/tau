@@ -22,7 +22,7 @@ const entries: PlanCardEntry[] = [
     priceSubLabel: '/month plus tax',
     features: [
       { label: '2,000 credits every month', isComingSoon: false },
-      { label: 'Hosted design verification', isComingSoon: true },
+      { label: 'CAD Gateway API', isComingSoon: true },
     ],
     popular: true,
   },
@@ -63,7 +63,7 @@ describe('PlanCards', () => {
     expect(includedItem?.querySelector('[data-slot=coming-soon-icon]')).toBeNull();
     expect(comingSoonItem).toHaveAttribute('data-coming-soon');
     expect(comingSoonItem?.querySelector('[data-slot=coming-soon-icon]')).not.toBeNull();
-    expect(comingSoonItem).toHaveTextContent('Coming soon: Hosted design verification');
+    expect(comingSoonItem).toHaveTextContent('Coming soon: CAD Gateway API');
   });
 
   it('should explain the icon once, in a legend under the cards that shows the same icon', () => {

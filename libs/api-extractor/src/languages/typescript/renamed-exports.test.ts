@@ -46,6 +46,21 @@ describe('unwrapRenamedExports', () => {
     ]);
   });
 
+  it('keeps a renamed name inside a string literal type and renames it in a comment', () => {
+    const source = [
+      'export declare const Foo: typeof Foo_2;',
+      'declare class Foo_2 {}',
+      'export declare function kind(): "Foo_2" | \'Foo_2\' | Foo_2;',
+      "/** The shape's Foo_2, as `Foo_2` // Foo_2 */",
+    ].join('\n');
+    expect(unwrapRenamedExports(source).split('\n')).toStrictEqual([
+      '',
+      'export declare class Foo {}',
+      'export declare function kind(): "Foo_2" | \'Foo_2\' | Foo;',
+      "/** The shape's Foo, as `Foo` // Foo */",
+    ]);
+  });
+
   it('leaves declarations with no renamed re-export unchanged', () => {
     const source =
       'export declare const makeVertex: typeof shapeHelpers.makeVertex;\ndeclare const makeVertex_2: number;';

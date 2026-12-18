@@ -10,6 +10,15 @@
  * blanked rather than removed, so every other declaration keeps its source line.
  */
 
+/** `Name_2`: a name the bundler may have renamed. */
+const renamedPattern = /\b[\w$]+_\d+\b/gu;
+
+/**
+ * A comment, a string literal or other text. A comment follows the rename, so JSDoc names the declaration by its
+ * exported name; a string literal (`"Foo_2"` as a literal type) keeps its text.
+ */
+const tokenPattern = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|[^/"']+|\//gu;
+
 /** `export declare const Name: typeof <target>;`: a value re-export. */
 const constPattern = /^export declare const (?<name>[\w$]+): typeof (?<target>[\w$.]+);$/u;
 
@@ -55,13 +64,16 @@ export function unwrapRenamedExports(source: string): string {
   }
 
   const exported = new Set(renames.values());
+  const rename = (identifier: string): string => renames.get(identifier) ?? identifier;
   return lines
     .map((line) => {
       const name = (constPattern.exec(line) ?? aliasPattern.exec(line))?.groups?.['name'];
       return name !== undefined && exported.has(name) ? '' : line;
     })
     .join('\n')
-    .replaceAll(/\b[\w$]+_\d+\b/gu, (identifier) => renames.get(identifier) ?? identifier)
+    .replaceAll(tokenPattern, (token) =>
+      token.startsWith('"') || token.startsWith("'") ? token : token.replaceAll(renamedPattern, rename),
+    )
     .replaceAll(
       /^declare (?<keyword>abstract class|class|function|const|interface|enum) (?<name>[\w$]+)\b/gmu,
       (declaration, _keyword: string, name: string) => (exported.has(name) ? `export ${declaration}` : declaration),

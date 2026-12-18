@@ -107,6 +107,31 @@ describe('derived face boxes of surfaces of revolution (PA-2 question 2, W20-3)'
       expect(boxes[4]).toBeCloseTo(30 * Math.sin(Math.PI / 4 + 0.5), 5);
     }
   });
+
+  it('keeps an end on a zero of an axis exact: an identity-frame cylinder over u ∈ [−½, 0] has y max 0', () => {
+    const face: FaceSpec = {
+      kind: faceKind.cylinder,
+      surface: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 30],
+      flags: faceFlag.untrimmed,
+      box: [-0.5, 0, 0, 10],
+      loops: [],
+    };
+    const written = writeFaceTable(tableInput([partOf('strip', sectionsOf([face], []), { closed: false })]));
+    expect(written.ok).toBe(true);
+    if (!written.ok) {
+      return;
+    }
+    const read = readFaceTable(written.value, { strict: true });
+    expect(read.issues).toEqual([]);
+    if (!read.ok) {
+      return;
+    }
+    const words = partWordsOf(read.value, 0);
+    expect(computeFaceBox(words, 0)![4]).toBe(0);
+    expect(words.faceBoxes[4]).toBe(0);
+    // A table written with the earlier sampling-free bound `0` stays valid under strict V8.
+    expect(readFaceTable(withWord(written.value, 'faceBoxes', 0, 4, { f32: 0 }), { strict: true }).issues).toEqual([]);
+  });
 });
 
 describe('strict V8 allows one f32 rounding step (PA-2)', () => {

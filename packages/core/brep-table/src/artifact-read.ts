@@ -133,7 +133,8 @@ export function readParametricArtifact(
   }
   const table = tableRead.value;
   const decoded = decodeArtifact(header, table);
-  return decoded.issues.length > 0 ? failed([...containerIssues, ...decoded.issues]) : toRead(decoded.value, []);
+  const issues = [...containerIssues, ...decoded.issues];
+  return issues.length > 0 ? failed(issues) : toRead(decoded.value, []);
 }
 
 /** The shape of the parametric header: what must hold before the nested table and the sections can be read. */
@@ -276,8 +277,8 @@ const decodeArtifact = (header: Record<string, unknown>, table: FaceTable): Deco
   if (header['program'] === undefined) {
     return { value: { ...base, capability: capability as 'table' }, issues };
   }
-  const sections = programSectionBytes(table);
-  const total = Object.values(sections).reduce((sum, section) => sum + section.byteLength, 0);
+  const entries = new Map<string, SectionEntry>(table.header.sections.map((entry) => [entry.name, entry]));
+  const total = programSections.reduce((sum, name) => sum + entries.get(name)!.length, 0);
   if (total > parametricLimits.programSectionBytes) {
     issues.push(
       issueOf(
@@ -288,6 +289,7 @@ const decodeArtifact = (header: Record<string, unknown>, table: FaceTable): Deco
     );
     return { value: undefined as unknown as ParametricArtifact, issues };
   }
+  const sections = programSectionBytes(table, entries);
   const program = programOf(sections);
   checkProgram(header['program'] as Record<string, number>, program, slots.length, issues);
   const outputs = checkOutputs(sections.outputs, program.ops.length, table, issues);
@@ -414,9 +416,14 @@ const checkSlots = (
   return slots as ScalarSlot[];
 };
 
-/** Copies of the program sections' bytes, each in its own buffer so every typed view is aligned. */
-const programSectionBytes = (table: FaceTable): Record<ProgramSection, Uint8Array<ArrayBuffer>> => {
-  const entries = new Map<string, SectionEntry>(table.header.sections.map((entry) => [entry.name, entry]));
+/**
+ * Copies of the program sections' bytes, each in its own buffer so every typed view is aligned. Called only once the
+ * directory's lengths are within the section-byte cap.
+ */
+const programSectionBytes = (
+  table: FaceTable,
+  entries: ReadonlyMap<string, SectionEntry>,
+): Record<ProgramSection, Uint8Array<ArrayBuffer>> => {
   const start = table.bytes.byteOffset + table.bodyOffset;
   const copy = (name: ProgramSection): Uint8Array<ArrayBuffer> => {
     const entry = entries.get(name)!;
@@ -644,6 +651,23 @@ const checkGuards = (
         section: 'guards',
       }),
     );
+  }
+  // The slot lists may overlap, but together they expand to no more entries than `guardSlots` holds: a few bytes of
+  // records must not decode into an unbounded number of slot references.
+  let listed = 0;
+  for (let guard = 0; guard < count; guard++) {
+    listed += view.getUint32(guard * 24 + 12, true);
+  }
+  if (listed > slotWords.length) {
+    issues.push(
+      issueOf(
+        'GUARD_INVALID',
+        artifactRule.guards,
+        `guard slot lists of ${listed} entries; guardSlots holds ${slotWords.length}`,
+        { section: 'guardSlots' },
+      ),
+    );
+    return [];
   }
   for (let guard = 0; guard < count; guard++) {
     const at = guard * 24;

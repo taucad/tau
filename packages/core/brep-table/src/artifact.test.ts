@@ -251,6 +251,48 @@ describe('writeParametricArtifact and readParametricArtifact', () => {
     ]);
   });
 
+  it.each([
+    ['a later face-table version with TABLE_VERSION_UNSUPPORTED', 'tau.face-table/2', 'TABLE_VERSION_UNSUPPORTED'],
+    ['another format with TABLE_HEADER_INVALID', 'tau.mesh/1', 'TABLE_HEADER_INVALID'],
+  ] as const)('refuses a nested table format that is not tau.face-table/1: %s', (_name, format, code) => {
+    const bytes = withHeader(encodeParametricArtifact(tracedCubeInput()), (mutable) => {
+      ((mutable as Record<string, unknown>)['table'] as Record<string, unknown>)['format'] = format;
+    });
+    expect(codes(readParametricArtifact(bytes))).toEqual([code]);
+  });
+
+  it('refuses guard slot lists that together reference more entries than guardSlots holds', () => {
+    const input = tracedCubeInput();
+    const [guard] = input.guards;
+    const bytes = encodeParametricArtifact({ ...input, guards: [guard!, { ...guard!, slots: [] }] });
+    expect(codes(readParametricArtifact(bytes))).toEqual([]);
+    const header = JSON.parse(
+      new TextDecoder().decode(bytes.subarray(16, new DataView(bytes.buffer).getUint32(12, true))),
+    ) as { table: { sections: Array<{ name: string; offset: number }> } };
+    const records = header.table.sections.find((entry) => entry.name === 'guards')!;
+    const at = new DataView(bytes.buffer).getUint32(12, true) + records.offset + 24;
+    // The second guard now also lists slot entry 0: each list is in range, together they list 2 of 1.
+    new DataView(bytes.buffer).setUint32(at + 8, 0, true);
+    new DataView(bytes.buffer).setUint32(at + 12, 1, true);
+    const read = readParametricArtifact(bytes);
+    expect(codes(read)).toEqual(['GUARD_INVALID']);
+    expect(read.issues[0]?.message).toMatch(/guard slot lists of 2 entries/v);
+  });
+
+  it.each([
+    ['a negative part', { outputs: [{ reg: 0, part: -1, section: 'faces', word: 8 }] }, 'OUTPUT_TARGET_INVALID'],
+    ['a fractional word', { outputs: [{ reg: 0, part: 0, section: 'faces', word: 7.5 }] }, 'OUTPUT_TARGET_INVALID'],
+    ['an instance past u32', { outputs: [{ reg: 0, instance: 2 ** 32, component: 9 }] }, 'OUTPUT_TARGET_INVALID'],
+    [
+      'a guard slot past u32',
+      { guards: [{ reg: 4, margin: 1e-4, source: 'rule', slots: [2 ** 32] }] },
+      'GUARD_INVALID',
+    ],
+  ] as const)('refuses to write %s before encoding it', (_name, change, code) => {
+    const written = writeParametricArtifact({ ...tracedCubeInput(), ...change } as unknown as ParametricInput);
+    expect(codes(written)).toEqual([code]);
+  });
+
   it('refuses program sections over 8 MiB with PROGRAM_TOO_LARGE before reading them', () => {
     const count = parametricLimits.programSectionBytes / 8 + 1;
     const program: ScalarProgram = {

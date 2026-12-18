@@ -4,13 +4,14 @@
  * result strict before it returns it (PA-1 Q6: a producer never emits an artifact the validator refuses).
  */
 
-import { guardSources, outputBits, outputSections } from '#artifact.js';
+import { artifactRule, guardSources, outputBits, outputSections } from '#artifact.js';
 import type { ArtifactOutput, ParametricInput, ParametricIssueCode } from '#artifact.js';
 import { readParametricArtifact } from '#artifact-read.js';
 import { faceTableMagic, parametricFormat, prefixBytes, prefixVersion, sectionInfo } from '#constants.js';
 import type { ProgramSection } from '#constants.js';
 import type { SectionEntry } from '#header.js';
-import type { Read } from '#issues.js';
+import { toRead } from '#issues.js';
+import type { ContractIssue, Read } from '#issues.js';
 import { readFaceTable } from '#validate.js';
 
 const align8 = (value: number): number => Math.ceil(value / 8) * 8;
@@ -70,7 +71,9 @@ export function encodeGuards(
     view.setUint32(at + 8, slots.length, true);
     view.setUint32(at + 12, guard.slots.length, true);
     view.setFloat64(at + 16, guard.margin, true);
-    slots.push(...guard.slots);
+    for (const slot of guard.slots) {
+      slots.push(slot);
+    }
   }
   return { guards: records, guardSlots: Uint32Array.from(slots) };
 }
@@ -160,6 +163,45 @@ export function encodeParametricArtifact(input: ParametricInput | LooseInput): U
   return out;
 }
 
+const isWord = (value: unknown): boolean =>
+  Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 0xff_ff_ff_ff;
+
+/** Output and guard fields the binary records hold as `u32`, checked before they are encoded (a `u32` store wraps). */
+const fieldIssues = (input: ParametricInput): Array<ContractIssue<ParametricIssueCode>> => {
+  if (input.capability !== 'traced') {
+    return [];
+  }
+  const issues: Array<ContractIssue<ParametricIssueCode>> = [];
+  for (const [index, output] of input.outputs.entries()) {
+    const fields =
+      output.instance === undefined
+        ? { reg: output.reg, part: output.part, word: output.word }
+        : { reg: output.reg, instance: output.instance, component: output.component };
+    const bad = Object.entries(fields).filter(([, value]) => !isWord(value));
+    if (bad.length > 0) {
+      issues.push({
+        code: 'OUTPUT_TARGET_INVALID',
+        rule: artifactRule.outputs,
+        message: `output ${index}: ${bad.map(([key, value]) => `${key} ${String(value)}`).join(', ')} is not a u32`,
+        section: 'outputs',
+        word: index * 4,
+      });
+    }
+  }
+  for (const [index, guard] of input.guards.entries()) {
+    if (!isWord(guard.reg) || !guard.slots.every((slot) => isWord(slot))) {
+      issues.push({
+        code: 'GUARD_INVALID',
+        rule: artifactRule.guards,
+        message: `guard ${index}: register or slot is not a u32`,
+        section: 'guards',
+        word: index * 6,
+      });
+    }
+  }
+  return issues;
+};
+
 /**
  * Writes a `TPA0` parametric artifact around a `TFT1` table from `writeFaceTable`, then validates it (strict). The
  * artifact's `structure` is the table's. A traced artifact's program, outputs and guards become the program sections;
@@ -173,6 +215,10 @@ export function writeParametricArtifact(input: ParametricInput): Read<Uint8Array
   const table = readFaceTable(input.table, { strict: true });
   if (!table.ok) {
     return table;
+  }
+  const fields = fieldIssues(input);
+  if (fields.length > 0) {
+    return toRead(undefined as unknown as Uint8Array<ArrayBuffer>, fields);
   }
   const bytes = encodeParametricArtifact(input);
   const read = readParametricArtifact(bytes, { strict: true });

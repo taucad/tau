@@ -6,6 +6,7 @@
 
 import {
   booleanOperator,
+  faceTableFormat,
   faceTableLimits,
   faceTableMagic,
   instanceFlag,
@@ -119,6 +120,17 @@ export function readTableBody(
   if (!isObject(header)) {
     return toRead(undefined as unknown as FaceTable, [
       { code: 'TABLE_HEADER_INVALID', rule: 1, message: 'the table header is not an object' },
+    ]);
+  }
+  const { format } = header;
+  if (format !== faceTableFormat) {
+    const version = typeof format === 'string' && format.startsWith('tau.face-table/');
+    return toRead(undefined as unknown as FaceTable, [
+      {
+        code: version ? 'TABLE_VERSION_UNSUPPORTED' : 'TABLE_HEADER_INVALID',
+        rule: 1,
+        message: `table format ${JSON.stringify(format)}`,
+      },
     ]);
   }
   const problems = headerShapeProblems(header);

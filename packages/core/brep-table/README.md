@@ -65,6 +65,9 @@ A producer wraps a written table in a parametric artifact; a host reads it back 
 ```typescript
 import { readParametricArtifact, writeParametricArtifact } from '@taucad/brep-table-core';
 
+if (!written.ok) {
+  throw new Error(written.issues[0].message);
+}
 const artifact = writeParametricArtifact({
   format: 'tau.parametric/0',
   producer,
@@ -77,8 +80,11 @@ const artifact = writeParametricArtifact({
   guards,
   checked,
 });
-const read = readParametricArtifact(artifact.ok ? artifact.value : new Uint8Array(), { strict: true });
-// read.value.program, .outputs and .guards are ready for @taucad/scalar-core's planPreview
+if (!artifact.ok) {
+  throw new Error(artifact.issues[0].message);
+}
+const read = readParametricArtifact(artifact.value, { strict: true });
+// when read.ok, read.value.program, .outputs and .guards are ready for @taucad/scalar-core's planPreview
 ```
 
 After a host writes new surface words into a face, it recomputes that face's derived boxes:

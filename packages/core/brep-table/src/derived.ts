@@ -26,50 +26,45 @@ const addPoint = (box: SpaceBox, point: readonly [number, number, number]): void
   }
 };
 
-/**
- * The range of `cos` and `sin` over an angle interval.
- *
- * @param low - Interval start in radians.
- * @param high - Interval end in radians, at least `low`.
- * @returns `[cosMin, cosMax, sinMin, sinMax]`.
- */
-const trigRange = (low: number, high: number): [number, number, number, number] => {
-  if (!(high - low < 2 * Math.PI)) {
-    return [-1, 1, -1, 1];
-  }
-  const cosines = [Math.cos(low), Math.cos(high)];
-  const sines = [Math.sin(low), Math.sin(high)];
-  const quarter = Math.PI / 2;
-  for (let step = Math.ceil(low / quarter); step * quarter <= high; step++) {
-    const phase = ((step % 4) + 4) % 4;
-    cosines.push([1, 0, -1, 0][phase]!);
-    sines.push([0, 1, 0, -1][phase]!);
-  }
-  return [Math.min(...cosines), Math.max(...cosines), Math.min(...sines), Math.max(...sines)];
-};
-
 // oxlint-disable-next-line max-params -- Two ranges, as four bounds.
 const productRange = (a0: number, a1: number, b0: number, b1: number): [number, number] => {
   const products = [a0 * b0, a0 * b1, a1 * b0, a1 * b1];
   return [Math.min(...products), Math.max(...products)];
 };
 
-/** The range of `amplitude · cos(θ − phase)` over `θ ∈ [low, high]`. */
-// oxlint-disable-next-line max-params -- An amplitude, a phase and an interval.
-const shiftedCosineRange = (amplitude: number, phase: number, low: number, high: number): [number, number] => {
-  if (amplitude === 0) {
+/**
+ * The range of `f(θ) = p cos θ + q sin θ` over `θ ∈ [low, high]`. The ends are evaluated as written, so an end on a
+ * zero of `f` gives exactly `0`; the interior extrema `±hypot(p, q)` sit at `θ = atan2(q, p) + kπ`, `+` for even `k`.
+ *
+ * @param p - The `cos θ` coefficient.
+ * @param q - The `sin θ` coefficient.
+ * @param low - Interval start in radians.
+ * @param high - Interval end in radians, at least `low`.
+ * @returns `[min, max]`.
+ */
+// oxlint-disable-next-line max-params -- Two coefficients and an interval.
+const axisRange = (p: number, q: number, low: number, high: number): [number, number] => {
+  if (p === 0 && q === 0) {
     return [0, 0];
   }
-  const [cosMin, cosMax] = trigRange(low - phase, high - phase);
-  return productRange(amplitude, amplitude, cosMin, cosMax);
+  const amplitude = Math.hypot(p, q);
+  if (!(high - low < 2 * Math.PI)) {
+    return [-amplitude, amplitude];
+  }
+  const values = [p * Math.cos(low) + q * Math.sin(low), p * Math.cos(high) + q * Math.sin(high)];
+  const phase = Math.atan2(q, p);
+  for (let step = Math.ceil((low - phase) / Math.PI); phase + step * Math.PI <= high; step++) {
+    values.push(step % 2 === 0 ? amplitude : -amplitude);
+  }
+  return [Math.min(...values), Math.max(...values)];
 };
 
 /**
  * A point of a surface of revolution about the frame's `z`, `origin + ρ (x cos θ + y sin θ) + ζ z`, along one part
- * axis is `origin + ρ A cos(θ − φ) + ζ Z` with `A = hypot(x, y)` and `φ = atan2(y, x)` of that axis' components. The
- * meridian is given as points `(ρ, ζ)` such that, for every `θ`, the axis value over the meridian is extreme at one of
- * them (the two ends of a straight meridian, every control point of a hull), and `θ` spans `theta`. Exact per axis for a
- * straight meridian; widened by `widen` in the meridian plane.
+ * axis is `origin + ρ g(θ) + ζ Z` with `g(θ) = X cos θ + Y sin θ` of that axis' components. The meridian is given as
+ * points `(ρ, ζ)` such that, for every `θ`, the axis value over the meridian is extreme at one of them (the two ends of
+ * a straight meridian, every control point of a hull), and `θ` spans `theta`. Exact per axis for a straight meridian;
+ * widened by `widen` in the meridian plane.
  */
 // oxlint-disable-next-line max-params -- A frame, the angular range, the meridian points and a widening.
 const revolvedBox = (
@@ -81,16 +76,15 @@ const revolvedBox = (
   const { origin, x, y, z } = surface.frame;
   const box = emptySpaceBox();
   for (let axis = 0; axis < 3; axis++) {
-    const amplitude = Math.hypot(x[axis]!, y[axis]!);
-    const [c0, c1] = shiftedCosineRange(1, Math.atan2(y[axis]!, x[axis]!), theta[0], theta[1]);
+    const [g0, g1] = axisRange(x[axis]!, y[axis]!, theta[0], theta[1]);
     let low = Infinity;
     let high = -Infinity;
     for (const [rho, zeta] of meridian) {
-      const [r0, r1] = productRange(rho * amplitude, rho * amplitude, c0, c1);
+      const [r0, r1] = productRange(rho, rho, g0, g1);
       low = Math.min(low, r0 + zeta * z[axis]!);
       high = Math.max(high, r1 + zeta * z[axis]!);
     }
-    const slack = widen * Math.hypot(amplitude * Math.max(Math.abs(c0), Math.abs(c1)), z[axis]!);
+    const slack = widen * Math.hypot(Math.max(Math.abs(g0), Math.abs(g1)), z[axis]!);
     box[axis] = origin[axis]! + low - slack;
     box[axis + 3] = origin[axis]! + high + slack;
   }
@@ -99,8 +93,8 @@ const revolvedBox = (
 
 /**
  * The box of a circular meridian `(a + b cos v, b sin v)` revolved over `θ ∈ theta`, `v ∈ [v0, v1]` (sphere: `a = 0`,
- * torus: `a = major`). Along one axis the point is `origin + A c (a + b cos v) + Z b sin v` with `c = cos(θ − φ)`; it is
- * linear in `c`, so extreme at an end of `c`'s range, and there it is `A c a + b hypot(A c, Z) cos(v − ψ)`. Exact.
+ * torus: `a = major`). Along one axis the point is `origin + h (a + b cos v) + Z b sin v` with `h = g(θ)`; it is linear
+ * in `h`, so extreme at an end of `h`'s range, and there it is `h a + b (h cos v + Z sin v)`. Exact.
  */
 // oxlint-disable-next-line max-params -- A frame, the angular range and the meridian circle.
 const circularRevolvedBox = (
@@ -111,18 +105,12 @@ const circularRevolvedBox = (
   const { origin, x, y, z } = surface.frame;
   const box = emptySpaceBox();
   for (let axis = 0; axis < 3; axis++) {
-    const amplitude = Math.hypot(x[axis]!, y[axis]!);
-    const [c0, c1] = shiftedCosineRange(1, Math.atan2(y[axis]!, x[axis]!), theta[0], theta[1]);
+    const [g0, g1] = axisRange(x[axis]!, y[axis]!, theta[0], theta[1]);
     let low = Infinity;
     let high = -Infinity;
-    for (const c of [c0, c1]) {
-      const horizontal = amplitude * c;
-      const [w0, w1] = shiftedCosineRange(
-        circle.b * Math.hypot(horizontal, z[axis]!),
-        Math.atan2(z[axis]!, horizontal),
-        circle.v0,
-        circle.v1,
-      );
+    for (const horizontal of [g0, g1]) {
+      const [s0, s1] = axisRange(horizontal, z[axis]!, circle.v0, circle.v1);
+      const [w0, w1] = productRange(circle.b, circle.b, s0, s1);
       low = Math.min(low, horizontal * circle.a + w0);
       high = Math.max(high, horizontal * circle.a + w1);
     }

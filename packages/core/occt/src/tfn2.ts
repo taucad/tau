@@ -378,59 +378,35 @@ const readFaceInfo = (
 };
 
 /**
- * Checks that each face's loop range lies inside the loop records and each loop's curve range inside the curve
+ * Checks that each record's range (`first`, `count` at word `at` of a `stride`-word record) lies inside `total`
  * records, and that the non-empty ranges follow each other without overlapping (the writer's running sums allow no
  * less). No later pass (`normalizeFrames`, the writer) then walks a range the buffer does not hold, or a loop or curve
  * twice. A range is compared, never iterated.
  *
- * @param faces - The face records, 16 words each.
- * @param loops - The loop records, 4 words each.
- * @param curveCount - The curve records (header word 38).
- * @returns Issues, empty when every range is inside its records.
+ * @param words - The face records (a loop range at word 2) or the loop records (a curve range at word 0).
+ * @param layout - The record's stride, the range's word and the number of records the ranges index.
+ * @param section - The records' section.
+ * @returns Issues, empty when every range is inside its records and after the one before it.
  */
-const checkRanges = (faces: Uint32Array, loops: Uint32Array, curveCount: number): Tfn2Issue[] => {
+const checkRanges = (
+  words: Uint32Array,
+  [stride, at, total]: readonly [number, number, number],
+  section: 'faces' | 'loops',
+): Tfn2Issue[] => {
   const issues: Tfn2Issue[] = [];
-  const loopCount = loops.length / 4;
-  let loopEnd = 0;
-  for (let face = 0; face < faces.length / 16; face++) {
-    const first = faces[face * 16 + 2]!;
-    const count = faces[face * 16 + 3]!;
-    if (first > loopCount || count > loopCount - first) {
+  let end = 0;
+  for (let index = 0; index < words.length / stride; index++) {
+    const first = words[index * stride + at]!;
+    const count = words[index * stride + at + 1]!;
+    if (first > total || count > total - first || (count && first < end)) {
       issues.push(
-        issue('TFN2_RANGE_INVALID', `Face ${face} loops ${first}+${count} exceed ${loopCount}.`, {
-          section: 'faces',
-          face,
+        issue('TFN2_RANGE_INVALID', `Record ${index} range ${first}+${count} is outside ${total} or before ${end}.`, {
+          section,
+          ...(section === 'faces' && { face: index }),
         }),
       );
-    } else if (count > 0 && first < loopEnd) {
-      issues.push(
-        issue('TFN2_RANGE_INVALID', `Face ${face} loops ${first}+${count} overlap loops before ${loopEnd}.`, {
-          section: 'faces',
-          face,
-        }),
-      );
-    } else if (count > 0) {
-      loopEnd = first + count;
-    }
-  }
-  let curveEnd = 0;
-  for (let loop = 0; loop < loopCount; loop++) {
-    const first = loops[loop * 4]!;
-    const count = loops[loop * 4 + 1]!;
-    if (first > curveCount || count > curveCount - first) {
-      issues.push(
-        issue('TFN2_RANGE_INVALID', `Loop ${loop} curves ${first}+${count} exceed ${curveCount}.`, {
-          section: 'loops',
-        }),
-      );
-    } else if (count > 0 && first < curveEnd) {
-      issues.push(
-        issue('TFN2_RANGE_INVALID', `Loop ${loop} curves ${first}+${count} overlap curves before ${curveEnd}.`, {
-          section: 'loops',
-        }),
-      );
-    } else if (count > 0) {
-      curveEnd = first + count;
+    } else if (count) {
+      end = first + count;
     }
   }
   return issues;
@@ -480,7 +456,10 @@ export function decodeTfn2Part(bytes: Uint8Array<ArrayBuffer>, host: Tfn2Host): 
     edges: new Uint32Array(copy('edges')),
     edgePoints: new Float32Array(copy('edgePoints')),
   };
-  const rangeRefusal = refusal(checkRanges(sections.faces, sections.loops, word(38)));
+  const rangeRefusal = refusal([
+    ...checkRanges(sections.faces, [16, 2, sections.loops.length / 4], 'faces'),
+    ...checkRanges(sections.loops, [4, 0, word(38)], 'loops'),
+  ]);
   if (rangeRefusal) {
     return rangeRefusal;
   }

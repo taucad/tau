@@ -124,8 +124,10 @@ describe('admitElectrical', () => {
     ['a net id where a component id belongs', ['pads', 0, 'component'], 'net:GND', 'INVALID_ID', '$.pads[0].component'],
     ['a bare prefix', ['nets', 0, 'id'], 'net:', 'INVALID_ID', '$.nets[0].id'],
     ['a marker ref of no known kind', ['markers', 0, 'refs', 0], 'marker:0', 'INVALID_ID', '$.markers[0].refs[0]'],
-    ['an unknown shape type', ['pads', 0, 'shape', 'type'], 'oval', 'INVALID_SHAPE', '$.pads[0].shape.type'],
-    ['an unknown component side', ['components', 0, 'side'], 'inner', 'INVALID_SHAPE', '$.components[0].side'],
+    ['a shape type that is not a string', ['pads', 0, 'shape', 'type'], 1, 'INVALID_SHAPE', '$.pads[0].shape.type'],
+    ['a shape without a type', ['pads', 0, 'shape', 'type'], undefined, 'INVALID_SHAPE', '$.pads[0].shape.type'],
+    ['a component without a side', ['components', 0, 'side'], undefined, 'INVALID_SHAPE', '$.components[0].side'],
+    ['a component kind that is not a string', ['components', 0, 'kind'], 3, 'INVALID_SHAPE', '$.components[0].kind'],
     ['a pad without a component', ['pads', 0, 'component'], undefined, 'INVALID_ID', '$.pads[0].component'],
     ['a trace without a layer', ['traces', 0, 'layer'], undefined, 'INVALID_ID', '$.traces[0].layer'],
     ['a missing collection', ['markers'], undefined, 'INVALID_SHAPE', '$.markers'],
@@ -229,6 +231,7 @@ describe('admitElectrical', () => {
     const kind = admitElectrical(fixtureWith(['boards', 0, 'layers', 1, 'kind'], 'plating'));
     const side = admitElectrical(fixtureWith(['boards', 0, 'layers', 1, 'side'], 'middle'));
     const severity = admitElectrical(fixtureWith(['markers', 0, 'severity'], 'fatal'));
+    const componentSide = admitElectrical(fixtureWith(['components', 0, 'side'], 'inner'));
 
     expect(kind.status === 'admitted' && kind.payload.boards[0]?.layers[1]?.kind).toBe('unknown');
     expect(kind).toMatchObject({ warnings: [{ code: 'UNKNOWN_VALUE', path: '$.boards[0].layers[1].kind' }] });
@@ -237,7 +240,37 @@ describe('admitElectrical', () => {
       name: 'Top copper',
       kind: 'copper',
     });
-    expect(severity).toMatchObject({ status: 'admitted', payload: { markers: [{ severity: 'info' }] } });
+    expect(severity).toMatchObject({
+      status: 'admitted',
+      payload: { markers: [{ severity: 'unknown' }] },
+      warnings: [{ code: 'UNKNOWN_VALUE', path: '$.markers[0].severity' }],
+    });
+    expect(componentSide).toMatchObject({
+      status: 'admitted',
+      payload: { components: [{ side: 'unknown' }, { side: 'bottom' }] },
+      warnings: [{ code: 'UNKNOWN_VALUE', path: '$.components[0].side' }],
+    });
+  });
+
+  it('keeps a pad of unknown shape type, without copper, and warns', () => {
+    const outcome = admitElectrical(fixtureWith(['pads', 0, 'shape'], { type: 'oval', at: [0, 0], size: [1, 2] }));
+
+    expect(outcome).toMatchObject({
+      status: 'admitted',
+      warnings: [{ code: 'UNKNOWN_VALUE', path: '$.pads[0].shape.type' }],
+    });
+    expect(outcome.status === 'admitted' && outcome.payload.pads[0]).toEqual({
+      ...boardFixture.pads[0],
+      shape: { type: 'unknown' },
+    });
+  });
+
+  it('reads the unknown values a reader may itself have written without a warning', () => {
+    const shape = admitElectrical(fixtureWith(['pads', 0, 'shape'], { type: 'unknown' }));
+    const severity = admitElectrical(fixtureWith(['markers', 0, 'severity'], 'unknown'));
+
+    expect(shape).toMatchObject({ status: 'admitted', warnings: [] });
+    expect(severity).toMatchObject({ status: 'admitted', warnings: [] });
   });
 
   it('drops a dangling marker ref with a warning', () => {

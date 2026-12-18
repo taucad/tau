@@ -64,10 +64,32 @@ const preserveTransformedMeshTopology = (document: Document, options: GltfExport
   return true;
 };
 
+/**
+ * Remove `TAU_electrical` and undeclare it.
+ *
+ * @param document - The document to strip.
+ */
+const stripElectrical = (document: Document): void => {
+  const root = document.getRoot();
+  root.setExtension(tauElectricalExtension, null);
+  for (const extension of root.listExtensionsUsed()) {
+    if (extension.extensionName === tauElectricalExtension) {
+      extension.dispose();
+    }
+  }
+};
+
+/**
+ * Strip the component metadata a transformed export cannot keep. `TAU_electrical` goes with `TAU_cad_topology`: its
+ * components are topology components (I2), so it never survives the topology it refers to.
+ *
+ * @param document - The transformed document.
+ */
 const stripTopologyMetadataForTransformedExport = (document: Document): void => {
   const root = document.getRoot();
   root.setExtension(kittyCadBoundaryRepresentationExtension, null);
   root.setExtension(tauCadTopologyExtension, null);
+  stripElectrical(document);
 
   for (const node of root.listNodes()) {
     node.setExtension(kittyCadBoundaryRepresentationExtension, null);
@@ -142,12 +164,7 @@ const reexpressElectricalBindings = (document: Document, sceneMatrix: mat4): voi
     );
     return;
   }
-  root.setExtension(tauElectricalExtension, null);
-  for (const extension of root.listExtensionsUsed()) {
-    if (extension.extensionName === tauElectricalExtension) {
-      extension.dispose();
-    }
-  }
+  stripElectrical(document);
 };
 
 /**
@@ -184,17 +201,19 @@ export async function transformGltfExportBytes(
 
   if (shouldRotate || shouldScale) {
     await document.transform(createCoordinateTransform(shouldRotate), createScalingTransform(shouldScale));
-    if (!options.preserveMeshTopology || !preserveTransformedMeshTopology(document, options)) {
+    if (options.preserveMeshTopology && preserveTransformedMeshTopology(document, options)) {
+      // Electrical metadata travels with the topology it refers to (charter Q4, I2): re-expressed, or stripped when it
+      // cannot be (I6).
+      reexpressElectricalBindings(
+        document,
+        multiplyMatrices(
+          shouldScale ? millimeterScaleMatrix : identityMatrix,
+          shouldRotate ? gltfCoordinateTransformMatrix : identityMatrix,
+        ),
+      );
+    } else {
       stripTopologyMetadataForTransformedExport(document);
     }
-    // Electrical metadata travels with exports by default (charter Q4): re-expressed, or stripped when it cannot be.
-    reexpressElectricalBindings(
-      document,
-      multiplyMatrices(
-        shouldScale ? millimeterScaleMatrix : identityMatrix,
-        shouldRotate ? gltfCoordinateTransformMatrix : identityMatrix,
-      ),
-    );
   }
 
   if (options.format === 'glb') {

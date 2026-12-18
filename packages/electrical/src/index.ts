@@ -1,7 +1,7 @@
 /* oxlint-disable no-barrel-files/no-barrel-files -- the package root is the one public entry point. */
 export { admitElectrical } from '#admission.js';
 export { serializeElectrical } from '#serialize.js';
-export { electricalSvgAttributes, electricalSvgMetadataType } from '#svg.js';
+export { electricalSvgAttributes, electricalSvgMajorVersion, electricalSvgMetadataType } from '#svg.js';
 export { validateTauElectrical } from '#validation.js';
 export {
   electricalBoardIdSchema,
@@ -21,6 +21,7 @@ export type {
   ElectricalBoardId,
   ElectricalComponent,
   ElectricalComponentId,
+  ElectricalComponentSide,
   ElectricalIssue,
   ElectricalIssueCode,
   ElectricalLayer,

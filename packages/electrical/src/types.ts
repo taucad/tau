@@ -145,6 +145,9 @@ export type ElectricalBoard = {
 /** One net. @public */
 export type ElectricalNet = { readonly id: ElectricalNetId; readonly name: string };
 
+/** Which side of the board a part is mounted on. A reader that meets another value sees `unknown`. @public */
+export type ElectricalComponentSide = 'top' | 'bottom' | 'unknown';
+
 /** One placed part. @public */
 export type ElectricalComponent = {
   /** Equals the `TAU_cad_topology` component id and the manifest node id. */
@@ -152,11 +155,17 @@ export type ElectricalComponent = {
   /** Omitted for the first board. */
   readonly board?: ElectricalBoardId;
   readonly refdes: string;
+  /**
+   * The part's class as the producer names it, lower case: `ic`, `resistor`, `capacitor`, `connector`. Display only;
+   * readers never branch on it, so it is an open label rather than an enum.
+   */
+  readonly kind?: string;
   readonly value?: string;
   readonly mpn?: string;
   readonly manufacturer?: string;
   readonly footprint?: string;
-  readonly side: 'top' | 'bottom';
+  /** `unknown` when the producer wrote a side this reader does not know; such a part is drawn unmirrored. */
+  readonly side: ElectricalComponentSide;
   readonly at: ElectricalPoint;
   /** Degrees, counter-clockwise seen from the top. */
   readonly rotation: number;
@@ -166,8 +175,15 @@ export type ElectricalComponent = {
   readonly source?: Readonly<Record<string, string>>;
 };
 
-/** A pad's copper: a circle, a rotated rounded rectangle, or polygon rings. @public */
+/**
+ * A pad's copper: a circle, a rotated rounded rectangle, or polygon rings. A reader that meets another shape type sees
+ * `{ type: 'unknown' }`: the pad keeps its id, pin, net and layers, but has no copper to draw or hit, so hit tests
+ * skip it.
+ *
+ * @public
+ */
 export type ElectricalShape =
+  | { readonly type: 'unknown' }
   | { readonly type: 'circle'; readonly at: ElectricalPoint; readonly diameter: number }
   | {
       readonly type: 'rect';
@@ -224,8 +240,8 @@ export type ElectricalPour = {
   readonly rings: readonly ElectricalPolyline[];
 };
 
-/** How serious a marker is. A reader that meets another value sees `info`. @public */
-export type ElectricalMarkerSeverity = 'error' | 'warning' | 'info';
+/** How serious a marker is. A reader that meets another value sees `unknown`. @public */
+export type ElectricalMarkerSeverity = 'error' | 'warning' | 'info' | 'unknown';
 
 /** One check result the kernel reported, placed on the board. @public */
 export type ElectricalMarker = {
@@ -315,12 +331,20 @@ export type AdmitElectricalOutcome =
 /** A GLB board binding: board millimetres to the local space of one node, as a column-major 4×4 matrix. @public */
 export type ElectricalBoardBinding = { readonly node: number; readonly matrix: readonly number[] };
 
-/** What a carrier adds to the document: the topology it must agree with and its board bindings. @public */
+/**
+ * What a carrier adds to the document: the topology it must agree with and its board bindings. Every field is
+ * required, so no check is skipped by leaving one out.
+ *
+ * @public
+ */
 export type TauElectricalCarrier = {
-  /** Component ids of the carrier's `TAU_cad_topology` payload; every electrical component must be among them. */
-  readonly componentIds?: readonly ElectricalComponentId[];
+  /**
+   * Component ids of the carrier's `TAU_cad_topology` payload, as written; every electrical component must be among
+   * them (I2). Plain strings, since the topology payload's ids are not electrical ids.
+   */
+  readonly componentIds: readonly string[];
   /** Node count of the final glTF document. */
-  readonly nodeCount?: number;
-  /** One binding per board; when given, every board needs one. */
-  readonly boards?: Readonly<Partial<Record<ElectricalBoardId, ElectricalBoardBinding>>>;
+  readonly nodeCount: number;
+  /** One binding per board of the document, and none for a board it does not have. */
+  readonly boards: Readonly<Partial<Record<ElectricalBoardId, ElectricalBoardBinding>>>;
 };

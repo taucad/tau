@@ -8,6 +8,7 @@ import {
   findPrecacheProblems,
   findSplitRouteModules,
   findWarmManifestProblems,
+  heavyFamiliesOfFiles,
   measureClass,
   preloadHrefs,
 } from '#scripts/check-critical-budget.mts';
@@ -379,6 +380,43 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
     ]);
   });
 
+  /*
+   * Progressive loading rule 12, offline PWA blueprint OW5: a heavy family enters the boot tier only through an
+   * `offline` page, so a heavy chunk or stylesheet its document reaches is admitted; the editor's never is (SSR bundle
+   * policy rule 7), and a wasm file or worker stays refused.
+   */
+  it('should admit a heavy chunk and its stylesheet an offline page reaches, but never the editor, a wasm file or a worker', () => {
+    const offlinePage = [
+      '/assets/three-e.js',
+      '/assets/three-e.css',
+      '/assets/editor-m.js',
+      '/assets/kernel.worker-h.js',
+    ];
+    const listed = [...expected, ...offlinePage];
+    expect(
+      findPrecacheProblems({
+        entries: listed.map((url) => entry(url)),
+        expected: listed,
+        closures,
+        workerClassIds: ['home'],
+        manifest,
+        moduleIds: {
+          ...moduleIds,
+          chunks: [
+            ...moduleIds.chunks,
+            chunk('assets/editor-m.js', [
+              'node_modules/.pnpm/@codemirror+view@6.38.0/node_modules/@codemirror/view/dist/index.js',
+            ]),
+          ],
+        },
+        offlinePageFiles: new Set(offlinePage),
+      }),
+    ).toEqual([
+      'precache: /assets/editor-m.js belongs with the editor module node_modules/.pnpm/@codemirror+view@6.38.0/node_modules/@codemirror/view/dist/index.js, which stays out of the boot tier',
+      'precache: /assets/kernel.worker-h.js is a wasm, worker or runtime asset outside the boot workers',
+    ]);
+  });
+
   it('should refuse a revision on a hashed file, none on a document, and any integrity', () => {
     expect(
       check([
@@ -442,6 +480,17 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
       }),
     ).toEqual([
       'precache: /__shell/home/index.html names /assets/manifest-db2a97cf.js, which the worker does not precache',
+    ]);
+  });
+});
+
+describe('heavyFamiliesOfFiles (progressive loading rule 12, offline PWA blueprint OW5)', () => {
+  it('should name the heavy families a closure holds, a stylesheet by the chunks that import it', () => {
+    expect(heavyFamiliesOfFiles(['/assets/entry.client-a.js', '/assets/react-b.js'], manifest, moduleIds)).toEqual([]);
+    expect(heavyFamiliesOfFiles(['/assets/three-e.css'], manifest, moduleIds)).toEqual(['three']);
+    expect(heavyFamiliesOfFiles(['/assets/kernel-g.js', '/assets/three-e.js'], manifest, moduleIds)).toEqual([
+      'kernels',
+      'three',
     ]);
   });
 });

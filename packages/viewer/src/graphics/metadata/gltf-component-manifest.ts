@@ -11,6 +11,7 @@ import type {
   JSONObject,
 } from '@taucad/types';
 import { admitMechanism } from '@taucad/kinematics';
+import { readGltfElectrical, withElectrical } from '#graphics/metadata/electrical-manifest.js';
 import type { TauCadTopologyComponent } from '@taucad/geometry-core';
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 
@@ -977,7 +978,10 @@ export function prepareGltfMetadata(
   const payload = readTopologyPayload(parsed.json, parsed.bin);
   const componentManifest = buildComponentManifest(parsed.json, payload.components ?? [], options);
   const mechanism = readMechanism(payload);
-  const manifest = mechanism ? { ...componentManifest, mechanism } : componentManifest;
+  const manifest = withElectrical(
+    mechanism ? { ...componentManifest, mechanism } : componentManifest,
+    readGltfElectrical(parsed),
+  );
   let measurementFeatures: ReadonlyMap<string, GltfMeasurementFeatures> | undefined;
   return {
     parsed,
@@ -990,7 +994,8 @@ export function prepareGltfMetadata(
 }
 
 /**
- * Reads the component manifest of a binary glTF, with its mechanism when the asset carries one.
+ * Reads the component manifest of a binary glTF, with its mechanism and electrical document when the asset carries
+ * them.
  *
  * @param content - The GLB bytes.
  * @param options - The source file and geometry hash to record in the manifest.
@@ -1005,7 +1010,7 @@ export function buildGltfComponentManifest(
   const payload = readTopologyPayload(json, bin);
   const manifest = buildComponentManifest(json, payload.components ?? [], options);
   const mechanism = readMechanism(payload);
-  return mechanism ? { ...manifest, mechanism } : manifest;
+  return withElectrical(mechanism ? { ...manifest, mechanism } : manifest, readGltfElectrical({ json, bin }));
 }
 
 function buildComponentManifest(

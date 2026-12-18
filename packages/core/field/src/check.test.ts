@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FieldProgramError, checkFieldProgram, parseFieldProgram } from '#check.js';
+import { FieldProgramError, checkFieldProgram, checkFieldProgramHashes, parseFieldProgram } from '#check.js';
 import { bracketRender, texturedClockRender } from '#fixtures.test-support.js';
 import { fieldLimits } from '#field-program.js';
 import type { FieldProgram } from '#field-program.js';
@@ -177,6 +177,36 @@ describe('parseFieldProgram', () => {
     }
     // At the cap itself the text is parsed, and refused only for what it says.
     expect(() => parseFieldProgram(' '.repeat(fieldLimits.envelopeCharacters - 2) + '{}')).toThrow(FieldProgramError);
+  });
+
+  it('should take a program whose hashes match its content', () => {
+    expect(parseFieldProgram(JSON.stringify(bracket))).toEqual(bracket);
+    expect(parseFieldProgram(JSON.stringify(textured))).toEqual(textured);
+    expect(checkFieldProgramHashes(textured)).toEqual([]);
+  });
+
+  it('should refuse a stale module, values or texture hash (stage-1 review, bug B6)', () => {
+    // An emitter that changed the code, the values or the texels and kept the old hashes.
+    const code = { ...textured, module: { ...textured.module, code: `${textured.module.code}\n` } };
+    const values = {
+      ...textured,
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- a WGSL slot name.
+      uniforms: { ...textured.uniforms, values: { ...textured.uniforms.values, m_width: 1 } },
+    };
+    const [first, ...rest] = textured.textures!;
+    const texels = { ...textured, textures: [{ ...first!, hash: bracket.module.hash }, ...rest] };
+    const paths = (program: FieldProgram): string[] => {
+      try {
+        parseFieldProgram(JSON.stringify(program));
+        return [];
+      } catch (error) {
+        return (error as FieldProgramError).issues.map(({ path }) => path);
+      }
+    };
+
+    expect(paths(code)).toEqual(['/module/hash']);
+    expect(paths(values)).toEqual(['/uniforms/hash']);
+    expect(paths(texels)).toEqual(['/textures/0/hash']);
   });
 
   it('should list every issue on the error', () => {

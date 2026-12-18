@@ -592,76 +592,184 @@ const wordsAgree = (program: number, loaded: number, angle: boolean): boolean =>
   return Math.abs(difference - Math.round(difference / (2 * Math.PI)) * 2 * Math.PI) <= tolerance;
 };
 
+/** An artifact output pointed at the loaded block: the word it writes and the sign it writes with. */
+export type BlockOutput = ParametricArtifact['outputs'][number] & {
+  sign: 1 | -1;
+};
+
+/**
+ * Face words (of 32) a right-handed re-frame changes: `z` negates; on kinds 1 to 4 `v0` and `v1` also exchange and
+ * negate (a plane keeps its `u` and `v`).
+ */
+const mirroredFaceWord = (local: number, kind: number): { local: number; sign: 1 | -1 } => {
+  if ((local === 10 || local === 11) && kind !== 0) {
+    return { local: 21 - local, sign: -1 };
+  }
+  // The frame's z axis (21 to 23) and a cone's semi-angle (25).
+  if ((local >= 21 && local <= 23) || (local === 25 && kind === 2)) {
+    return { local, sign: -1 };
+  }
+  return { local, sign: 1 };
+};
+
+/** Segment words (of 20) a reflection in `v` changes, by segment type: the box's `v` exchanges, `v` values negate. */
+const mirroredSegmentWord = (local: number, type: number): { local: number; sign: 1 | -1 } => {
+  if (local === 6 || local === 7) {
+    return { local: 13 - local, sign: -1 };
+  }
+  const negated = type === 0 ? [9, 11] : type === 1 ? [9, 11, 12] : [9, 12, 15, 18];
+  return { local, sign: negated.includes(local) ? -1 : 1 };
+};
+
+/** A word that keeps its place and sign. */
+const unmirrored = (local: number): { local: number; sign: 1 | -1 } => ({ local, sign: 1 });
+
 /**
  * Point an artifact's outputs at the loaded block's words. X4 wrote its artifacts against S6's word block, built
- * from tables of S6's extractor; the bench's tables come from the fork's native extractor, which can start a face's
- * loop at another edge. Faces keep their words, so only segments move: each segment the program writes is matched,
- * inside its own face, to the one loaded segment whose words equal the program's at the base point.
+ * from version 0 tables of S6's extractor. The bench's tables are version 1 from the fork's native extractor, which
+ * differ in two ways the program cannot know: the extractor can start a face's loop at another edge, so segments
+ * move inside their face; and the version 1 writer makes a left-handed kernel frame right-handed (contract § 6), which
+ * reflects that face's `v` (its box, its frame's `z`, a cone's angle and its trims' `v`). Each face is matched first
+ * as it is and then reflected; its segments are matched, inside the face, to loaded segments whose words equal the
+ * program's at the base point, by a complete one-to-one assignment.
  *
  * @param artifact - The X4 artifact.
  * @param words - The loaded word block.
  * @param baseValues - The program's outputs at the base point, in output order.
- * @returns The relocated outputs and how many segments moved, or undefined when a segment has no unique match.
+ * @returns The outputs with their target word and sign, how many segments moved and how many faces were reflected,
+ *   or undefined when some face has no assignment.
  */
+// oxlint-disable-next-line max-lines-per-function -- One assignment a face, as it is and reflected.
 export const relocateOutputs = (
   artifact: ParametricArtifact,
   words: Uint32Array,
   baseValues: Float64Array,
-): { outputs: ParametricArtifact['outputs']; movedSegments: number } | undefined => {
+): { outputs: BlockOutput[]; movedSegments: number; reflectedFaces: number } | undefined => {
   const floats = new Float32Array(words.buffer, words.byteOffset, words.length);
   const [, faceCount = 0, faceOffset = 0, segmentOffset = 0] = words;
   const segmentEnd = segmentOffset + (words[10] ?? 0) * 20;
-  // Output index lists by artifact segment.
+  const faceEnd = faceOffset + faceCount * 32;
+  // Output index lists by artifact segment and by face.
   const bySegment = new Map<number, number[]>();
+  const byFace = new Map<number, number[]>();
   for (const [index, output] of artifact.outputs.entries()) {
     if (output.word >= segmentOffset && output.word < segmentEnd) {
       const segment = Math.floor((output.word - segmentOffset) / 20);
       bySegment.set(segment, [...(bySegment.get(segment) ?? []), index]);
+    } else if (output.word >= faceOffset && output.word < faceEnd) {
+      const face = Math.floor((output.word - faceOffset) / 32);
+      byFace.set(face, [...(byFace.get(face) ?? []), index]);
     }
   }
-  const agrees = (indices: readonly number[], segment: number): boolean =>
-    indices.every((index) => {
-      const output = artifact.outputs[index]!;
-      const word = segmentOffset + segment * 20 + ((output.word - segmentOffset) % 20);
-      return wordsAgree(baseValues[index]!, floats[word]!, output.angle === true);
-    });
-  const target = new Map<number, number>();
+  const outputs: BlockOutput[] = artifact.outputs.map((output) => ({ ...output, sign: 1 }));
+  const agrees = (index: number, word: number, sign: 1 | -1): boolean =>
+    wordsAgree(sign * baseValues[index]!, floats[word]!, artifact.outputs[index]!.angle === true);
+  /** The face record holding a loaded segment. */
+  const faceOf = (segment: number): number => {
+    for (let face = 0; face < faceCount; face += 1) {
+      const record = faceOffset + face * 32;
+      const first = (words[record + 1]! - segmentOffset) / 20;
+      if (segment >= first && segment < first + words[record + 2]!) {
+        return record;
+      }
+    }
+    return faceOffset;
+  };
+  const segmentTarget = (index: number, segment: number, mirrored: boolean): { word: number; sign: 1 | -1 } => {
+    const local = (artifact.outputs[index]!.word - segmentOffset) % 20;
+    const base = segmentOffset + segment * 20;
+    // A re-framed plane keeps its trims; kinds 1 to 4 reflect theirs in v.
+    const mapped =
+      mirrored && words[faceOf(segment)]! !== 0 ? mirroredSegmentWord(local, words[base]!) : unmirrored(local);
+    return { word: base + mapped.local, sign: mapped.sign };
+  };
+  let movedSegments = 0;
+  let reflectedFaces = 0;
+  const handled = new Set<number>();
   for (let face = 0; face < faceCount; face += 1) {
-    const first = (words[faceOffset + face * 32 + 1]! - segmentOffset) / 20;
-    const count = words[faceOffset + face * 32 + 2]!;
-    const taken = new Set<number>();
-    for (let segment = first; segment < first + count; segment += 1) {
-      const indices = bySegment.get(segment);
-      if (!indices) {
+    const record = faceOffset + face * 32;
+    const first = (words[record + 1]! - segmentOffset) / 20;
+    const count = words[record + 2]!;
+    const segments = Array.from({ length: count }, (_, offset) => first + offset).filter((segment) =>
+      bySegment.has(segment),
+    );
+    const faceOutputs = byFace.get(face) ?? [];
+    if (segments.length === 0 && faceOutputs.length === 0) {
+      continue;
+    }
+    let assigned: Map<number, number> | undefined;
+    let mirrored = false;
+    for (const mirror of [false, true]) {
+      const faceAgrees = faceOutputs.every((index) => {
+        const local = artifact.outputs[index]!.word - record;
+        if (local >= 26) {
+          // The part-space box: the program pads it, so it is compared by containment (layoutAgreement).
+          return true;
+        }
+        const mapped = mirror ? mirroredFaceWord(local, words[record]!) : unmirrored(local);
+        return agrees(index, record + mapped.local, mapped.sign);
+      });
+      if (!faceAgrees) {
         continue;
       }
-      const matches = Array.from({ length: count }, (_, offset) => first + offset).filter(
-        (candidate) => !taken.has(candidate) && agrees(indices, candidate),
+      // Candidates nearest first; augmenting paths give a complete assignment whenever one exists.
+      const candidates = new Map(
+        segments.map((segment) => [
+          segment,
+          Array.from({ length: count }, (_, offset) => first + offset)
+            .filter((candidate) =>
+              bySegment.get(segment)!.every((index) => {
+                const target = segmentTarget(index, candidate, mirror);
+                return agrees(index, target.word, target.sign);
+              }),
+            )
+            .toSorted((a, b) => Math.abs(a - segment) - Math.abs(b - segment)),
+        ]),
       );
-      // The segment itself first, then the nearest match: equal segments in one face are interchangeable.
-      const [chosen] = matches.toSorted((a, b) => Math.abs(a - segment) - Math.abs(b - segment));
-      if (chosen === undefined) {
-        return undefined;
+      const owner = new Map<number, number>();
+      const place = (segment: number, seen: Set<number>): boolean => {
+        for (const candidate of candidates.get(segment)!) {
+          if (seen.has(candidate)) {
+            continue;
+          }
+          seen.add(candidate);
+          const holder = owner.get(candidate);
+          if (holder === undefined || place(holder, seen)) {
+            owner.set(candidate, segment);
+            return true;
+          }
+        }
+        return false;
+      };
+      if (segments.every((segment) => place(segment, new Set()))) {
+        assigned = new Map([...owner.entries()].map(([candidate, segment]) => [segment, candidate]));
+        mirrored = mirror;
+        break;
       }
-      taken.add(chosen);
-      target.set(segment, chosen);
+    }
+    if (!assigned) {
+      return undefined;
+    }
+    reflectedFaces += mirrored ? 1 : 0;
+    for (const index of faceOutputs) {
+      const local = artifact.outputs[index]!.word - record;
+      const mapped = mirrored ? mirroredFaceWord(local, words[record]!) : unmirrored(local);
+      outputs[index] = { ...outputs[index]!, word: record + mapped.local, sign: mapped.sign };
+    }
+    for (const [segment, candidate] of assigned) {
+      handled.add(segment);
+      movedSegments += segment === candidate ? 0 : 1;
+      for (const index of bySegment.get(segment)!) {
+        const target = segmentTarget(index, candidate, mirrored);
+        outputs[index] = { ...outputs[index]!, word: target.word, sign: target.sign };
+      }
     }
   }
-  if ([...bySegment.keys()].some((segment) => !target.has(segment))) {
+  // A segment the program writes outside every face's range has no place in this block.
+  if (handled.size !== bySegment.size) {
     return undefined;
   }
-  const outputs = artifact.outputs.map((output) => {
-    if (output.word < segmentOffset || output.word >= segmentEnd) {
-      return output;
-    }
-    const segment = Math.floor((output.word - segmentOffset) / 20);
-    return {
-      ...output,
-      word: segmentOffset + target.get(segment)! * 20 + ((output.word - segmentOffset) % 20),
-    };
-  });
-  const movedSegments = [...target.entries()].filter(([from, to]) => from !== to).length;
-  return { outputs, movedSegments };
+  return { outputs, movedSegments, reflectedFaces };
 };
 
 /**
@@ -674,7 +782,7 @@ export const relocateOutputs = (
  * @returns The largest relative word error and whether every program box contains the loaded one.
  */
 export const layoutAgreement = (
-  outputs: ParametricArtifact['outputs'],
+  outputs: readonly BlockOutput[],
   words: Uint32Array,
   baseValues: Float64Array,
 ): { maxError: number; boundsContain: boolean } => {
@@ -683,7 +791,7 @@ export const layoutAgreement = (
   let maxError = 0;
   let boundsContain = true;
   for (const [index, output] of outputs.entries()) {
-    const program = baseValues[index]!;
+    const program = output.sign * baseValues[index]!;
     const loaded = floats[output.word]!;
     const local = (output.word - faceOffset) % 32;
     if (output.word >= faceOffset && output.word < faceOffset + faceCount * 32 && local >= 26) {

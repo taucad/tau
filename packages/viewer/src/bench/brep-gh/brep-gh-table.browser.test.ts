@@ -1,11 +1,12 @@
 /**
  * Hardware bench kit (BRep WGSL field rendering blueprint, work package W20): reads a stored face table and packs it
  * into the one GPU word block the bench programs read. Bench code only, never the presenter: it promotes the S6 and S7
- * spikes' reader and packer (`face-table.ts`, `pack.ts`) unchanged in behaviour, and adds the face hierarchy (route B1,
- * H2) and a patch list for evaluated grids (H3).
+ * spikes' packer (`pack.ts`) unchanged in behaviour, and adds the face hierarchy (route B1, H2) and a patch list for
+ * evaluated grids (H3).
  *
- * The table format is the spike layout `TFT0` version 0 (Appendix A as amended by S2 and S6, with the `faceBoxes`
- * section), as the Replicad fork's `encodeFaceTable` writes it. Any other magic or version is refused.
+ * The table format is face table version 1 (`tau.face-table/1`), read through `@taucad/brep-table-core` by
+ * `brep-gh-tft1.browser.test.ts`, which also builds H2's hierarchy with the core's builder (version 1 ships none).
+ * A table the core refuses is refused here.
  *
  * Word block (u32 words; f32 stored as bits):
  * - directory, 16 words: 0 magic 'S6G0', 1 face count, 2 faces offset, 3 segments offset, 4 patch count, 5 patch
@@ -18,7 +19,7 @@
  * - patches, 16 words each: 0 degree u, 1 degree v, 2 global face, 3 first control point word, 4..7 face-parameter
  *   domain. Control points are homogeneous vec4, u fastest.
  * - proxies, 16 words each: 0 patch, 1 part, 4..7 patch-local sub-box, 8..10 min, 12..14 max.
- * - nodes, 8 words each (the table's own skip-list hierarchy, per part, re-based): 0..2 min, 3 skip (global node),
+ * - nodes, 8 words each (the built skip-list hierarchy, per part, re-based): 0..2 min, 3 skip (global node),
  *   4..6 max, 7 leaf (count in the top 8 bits, first global reference in the low 24 bits).
  * - references: global face index per hierarchy leaf slot.
  * - part directory, 4 words a part: 0 first node, 1 node count, 2..3 reserved.
@@ -26,6 +27,8 @@
  */
 
 // oxlint-disable no-bitwise -- Word layouts, flags and node leaves are bit fields read the same way by the WGSL.
+
+import { decodeTable } from '#bench/brep-gh/brep-gh-tft1.browser.test.js';
 
 /** A 3-vector. */
 export type Vector3 = [number, number, number];
@@ -112,42 +115,15 @@ export type DecodedPart = {
   faceBoxes: number[][] | undefined;
 };
 
-/** The header fields the bench reads. */
-export type TableHeader = {
-  bounds: number[];
-  sections: Array<{ name: string; offset: number; length: number }>;
-  parts: Array<{
-    id: number;
-    name: string;
-    sections: Record<string, { offset: number; length: number }>;
-  }>;
-};
-
-/** A decoded table. */
+/** A decoded table: the header fields the bench reads, the parts, and the materials' linear RGB in material order. */
 export type DecodedTable = {
-  header: TableHeader;
+  header: { bounds: number[] };
   parts: DecodedPart[];
-  body: Uint8Array<ArrayBuffer>;
+  palette: number[];
 };
 
 /** Face flag: a Bézier face with its natural boundary, drawn without a trim test (S4 defect 4). */
 export const untrimmedFlag = 8;
-const tableMagic = 0x30_54_46_54; // 'TFT0'
-const faceRecordWords = 16;
-const nodeRecordWords = 8;
-const noFace = 0xff_ff_ff_ff;
-
-const kindCodes = {
-  plane: 0,
-  cylinder: 1,
-  cone: 2,
-  sphere: 3,
-  torus: 4,
-  extrusion: 5,
-  revolution: 6,
-  bezierSet: 7,
-} as const;
-
 /** Words of one face in the block. */
 export const faceWords = 32;
 /** Words of one trim segment in the block. */
@@ -199,282 +175,6 @@ class WordStream {
     }
   }
 }
-
-type SectionReader = {
-  uint: (index: number) => number;
-  float: (index: number) => number;
-  count: number;
-};
-
-/** `count` floats of a section from word `start`. */
-const floatsOf = (section: SectionReader, start: number, count: number): number[] =>
-  Array.from({ length: count }, (_, offset) => section.float(start + offset));
-
-/**
- * Decode a `TFT0` version 0 table, reading f32 values exactly as the GPU sees them.
- *
- * @param bytes - The table bytes.
- * @returns The table and the structural problems found (empty when valid).
- */
-// oxlint-disable-next-line max-lines-per-function, complexity -- One pass over the record layout, kept in format order.
-export const decodeTable = (bytes: Uint8Array<ArrayBuffer>): { table: DecodedTable; problems: string[] } => {
-  const problems: string[] = [];
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint32(0, true) !== tableMagic) {
-    problems.push('not a TFT0 face table');
-  }
-  if (view.getUint32(4, true) !== 0) {
-    problems.push(`table version ${view.getUint32(4, true)} is not the bench's version 0`);
-  }
-  const headerLength = view.getUint32(8, true);
-  const bodyOffset = view.getUint32(12, true);
-  const header = JSON.parse(new TextDecoder().decode(bytes.subarray(16, 16 + headerLength))) as TableHeader;
-  const body = bytes.slice(bodyOffset);
-  const word = (byteOffset: number): number => view.getUint32(bodyOffset + byteOffset, true);
-  const reader = (section: { offset: number; length: number } | undefined): SectionReader => {
-    if (!section) {
-      return { uint: () => 0, float: () => 0, count: 0 };
-    }
-    if (bodyOffset + section.offset + section.length > bytes.byteLength) {
-      problems.push('section past end');
-    }
-    return {
-      uint: (index) => word(section.offset + index * 4),
-      float: (index) => floatOfBits(word(section.offset + index * 4)),
-      count: section.length / 4,
-    };
-  };
-  const parts: DecodedPart[] = [];
-  for (const part of header.parts) {
-    const faceSection = reader(part.sections['faces']);
-    const surfaceSection = reader(part.sections['surfaces']);
-    const loopSection = reader(part.sections['loops']);
-    const edgeSection = reader(part.sections['edges']);
-    const nodeSection = reader(part.sections['nodes']);
-    const referenceSection = reader(part.sections['faceRefs']);
-    const faces: DecodedFace[] = [];
-    for (let faceIndex = 0; faceIndex < faceSection.count / faceRecordWords; faceIndex += 1) {
-      const base = faceIndex * faceRecordWords;
-      const kind = faceSection.uint(base);
-      const surfaceOffset = faceSection.uint(base + 1);
-      const loopOffset = faceSection.uint(base + 2);
-      const loopCount = faceSection.uint(base + 3);
-      const read3 = (at: number): Vector3 => [
-        surfaceSection.float(at),
-        surfaceSection.float(at + 1),
-        surfaceSection.float(at + 2),
-      ];
-      const frame: Frame = {
-        origin: read3(surfaceOffset),
-        x: read3(surfaceOffset + 3),
-        y: read3(surfaceOffset + 6),
-        z: read3(surfaceOffset + 9),
-      };
-      let cursor = surfaceOffset + 12;
-      let surface: SurfaceRecord;
-      switch (kind) {
-        case kindCodes.plane: {
-          surface = { kind: 'plane', frame };
-          break;
-        }
-        case kindCodes.cylinder: {
-          surface = {
-            kind: 'cylinder',
-            frame,
-            radius: surfaceSection.float(cursor),
-          };
-          break;
-        }
-        case kindCodes.cone: {
-          surface = {
-            kind: 'cone',
-            frame,
-            radius: surfaceSection.float(cursor),
-            semiAngle: surfaceSection.float(cursor + 1),
-          };
-          break;
-        }
-        case kindCodes.sphere: {
-          surface = {
-            kind: 'sphere',
-            frame,
-            radius: surfaceSection.float(cursor),
-          };
-          break;
-        }
-        case kindCodes.torus: {
-          surface = {
-            kind: 'torus',
-            frame,
-            major: surfaceSection.float(cursor),
-            minor: surfaceSection.float(cursor + 1),
-          };
-          break;
-        }
-        case kindCodes.bezierSet: {
-          const degreeU = surfaceSection.float(cursor);
-          const degreeV = surfaceSection.float(cursor + 1);
-          const rational = surfaceSection.float(cursor + 2) === 1;
-          const count = surfaceSection.float(cursor + 3);
-          cursor += 4;
-          const patches: BezierPatch[] = [];
-          const controlWords = (degreeU + 1) * (degreeV + 1) * 4;
-          for (let patch = 0; patch < count; patch += 1) {
-            const [u0 = 0, u1 = 0, v0 = 0, v1 = 0] = floatsOf(surfaceSection, cursor, 4);
-            const box: [number, number, number, number] = [u0, u1, v0, v1];
-            cursor += 4;
-            const controlPoints = floatsOf(surfaceSection, cursor, controlWords);
-            cursor += controlWords;
-            patches.push({ box, controlPoints });
-          }
-          surface = {
-            kind: 'bezierSet',
-            frame,
-            degreeU,
-            degreeV,
-            rational,
-            patches,
-          };
-          break;
-        }
-        case kindCodes.extrusion:
-        case kindCodes.revolution: {
-          const count = surfaceSection.float(cursor);
-          const degree = surfaceSection.float(cursor + 1);
-          const rational = surfaceSection.float(cursor + 2) === 1;
-          cursor += 3;
-          const segments: CurveChain['segments'] = [];
-          for (let segment = 0; segment < count; segment += 1) {
-            const t0 = surfaceSection.float(cursor);
-            const t1 = surfaceSection.float(cursor + 1);
-            cursor += 2;
-            const controlPoints = floatsOf(surfaceSection, cursor, (degree + 1) * 4);
-            cursor += (degree + 1) * 4;
-            segments.push({ t0, t1, controlPoints });
-          }
-          surface = {
-            kind: kind === kindCodes.extrusion ? 'extrusion' : 'revolution',
-            frame,
-            curve: { degree, rational, segments },
-          };
-          break;
-        }
-        default: {
-          problems.push(`face ${faceIndex}: unknown kind ${kind}`);
-          surface = { kind: 'plane', frame };
-        }
-      }
-      const loops: TrimLoop[] = [];
-      let loopCursor = loopOffset;
-      for (let loopIndex = 0; loopIndex < loopCount; loopIndex += 1) {
-        const curveCount = loopSection.uint(loopCursor);
-        const outer = loopSection.uint(loopCursor + 1) === 1;
-        loopCursor += 2;
-        const curves: TrimCurve[] = [];
-        let known = true;
-        for (let curveIndex = 0; curveIndex < curveCount && known; curveIndex += 1) {
-          const type = loopSection.uint(loopCursor);
-          loopCursor += 1;
-          switch (type) {
-            case 0: {
-              const [ax = 0, ay = 0, bx = 0, by = 0] = floatsOf(loopSection, loopCursor, 4);
-              curves.push({ type: 'line', a: [ax, ay], b: [bx, by] });
-              loopCursor += 4;
-              break;
-            }
-            case 1: {
-              const [cx = 0, cy = 0, radius = 0, start = 0, sweep = 0] = floatsOf(loopSection, loopCursor, 5);
-              curves.push({
-                type: 'arc',
-                centre: [cx, cy],
-                radius,
-                start,
-                sweep,
-              });
-              loopCursor += 5;
-              break;
-            }
-            case 2: {
-              const degree = loopSection.uint(loopCursor);
-              loopCursor += 1;
-              const controlPoints = floatsOf(loopSection, loopCursor, (degree + 1) * 3);
-              loopCursor += (degree + 1) * 3;
-              curves.push({ type: 'bezier', degree, controlPoints });
-              break;
-            }
-            default: {
-              problems.push(`face ${faceIndex}: unknown curve type ${type}`);
-              known = false;
-            }
-          }
-        }
-        loops.push({ outer, curves });
-      }
-      faces.push({
-        kind,
-        flags: faceSection.uint(base + 4),
-        ordinal: faceSection.uint(base + 5),
-        colour: faceSection.uint(base + 6),
-        box: [
-          faceSection.float(base + 7),
-          faceSection.float(base + 8),
-          faceSection.float(base + 9),
-          faceSection.float(base + 10),
-        ],
-        surface,
-        loops,
-      });
-    }
-    const edges: EdgeRecord[] = [];
-    for (let cursor = 0; cursor < edgeSection.count; ) {
-      const ordinal = edgeSection.uint(cursor);
-      const faceA = edgeSection.uint(cursor + 1);
-      const count = edgeSection.uint(cursor + 3);
-      const points: number[] = [];
-      for (let point = 0; point < count * 3; point += 1) {
-        points.push(edgeSection.float(cursor + 4 + point));
-      }
-      cursor += 4 + count * 3;
-      if (faceA !== noFace || count > 0) {
-        edges.push({ ordinal, points });
-      }
-    }
-    const nodes: HierarchyNode[] = [];
-    for (let node = 0; node < nodeSection.count / nodeRecordWords; node += 1) {
-      const base = node * nodeRecordWords;
-      const leaf = nodeSection.uint(base + 7);
-      nodes.push({
-        min: [nodeSection.float(base), nodeSection.float(base + 1), nodeSection.float(base + 2)],
-        skip: nodeSection.uint(base + 3),
-        max: [nodeSection.float(base + 4), nodeSection.float(base + 5), nodeSection.float(base + 6)],
-        count: leaf >>> 24,
-        first: leaf & 0xff_ff_ff,
-      });
-    }
-    const references: number[] = [];
-    for (let reference = 0; reference < referenceSection.count; reference += 1) {
-      references.push(referenceSection.uint(reference));
-    }
-    const boxSection = reader(part.sections['faceBoxes']);
-    const faceBoxes =
-      boxSection.count === faces.length * 6
-        ? faces.map((_, face) => [0, 1, 2, 3, 4, 5].map((axis) => boxSection.float(face * 6 + axis)))
-        : undefined;
-    if (!faceBoxes) {
-      problems.push(`part ${part.id}: no faceBoxes section (the bench needs the S6 layout)`);
-    }
-    for (const [index, face] of faces.entries()) {
-      if (face.ordinal !== index) {
-        problems.push(`face ${index}: ordinal ${face.ordinal} out of order`);
-      }
-    }
-    parts.push({ name: part.name, faces, edges, nodes, references, faceBoxes });
-  }
-  if (parts.reduce((sum, part) => sum + part.faces.length, 0) > 65_536) {
-    problems.push('over 65,536 faces');
-  }
-  return { table: { header, parts, body }, problems };
-};
 
 // ----------------------------------------------------------------------------------------------- Bézier helpers (f64)
 
@@ -984,7 +684,7 @@ const surfaceParameters = (surface: SurfaceRecord): [number, number] => {
 /**
  * Decode a table and pack it into the bench's word block.
  *
- * @param bytes - The table bytes (`TFT0` version 0).
+ * @param bytes - The table bytes (`TFT1`, face table version 1).
  * @returns The packed block.
  */
 // oxlint-disable-next-line max-lines-per-function -- One layout pass, in block order, as the WGSL reads it.
@@ -1201,19 +901,10 @@ export const tableSceneData = (
   edges: number;
 } => {
   const { table } = packed;
-  const paletteSection = table.header.sections.find((section) => section.name === 'palette');
-  const paletteWords = paletteSection
-    ? new Float32Array(table.body.slice(paletteSection.offset, paletteSection.offset + paletteSection.length).buffer)
-    : undefined;
-  const paletteCount = paletteWords ? paletteWords.length / 5 : table.parts.length;
+  const paletteCount = table.palette.length / 3;
   const palette = new Float32Array(Math.max(paletteCount, 1) * 4);
   for (let index = 0; index < paletteCount; index += 1) {
-    palette.set(
-      paletteWords
-        ? [paletteWords[index * 5]!, paletteWords[index * 5 + 1]!, paletteWords[index * 5 + 2]!, 1]
-        : [0.5, 0.5, 0.5, 1],
-      index * 4,
-    );
+    palette.set([...table.palette.slice(index * 3, index * 3 + 3), 1], index * 4);
   }
   const facePalette: number[] = Array.from({ length: table.parts.length }, () => 0);
   for (const [partIndex, part] of table.parts.entries()) {

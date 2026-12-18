@@ -1,17 +1,18 @@
 {
   "schema": "tau.brep-gh-fixtures",
-  "version": 1,
+  "version": 2,
   "table": {
-    "magic": "TFT0",
-    "version": 0,
-    "layout": "Appendix A as amended by S2 and S6 (faceBoxes section); written by the Replicad fork encodeFaceTable"
+    "format": "tau.face-table/1",
+    "magic": "TFT1",
+    "layout": "face-table-v1.md (frozen at G2, 2026-12-17); a fixture re-encode of the released extractor's TFT0 (§ 15): records mapped by ../brep-gh-tft0-reencode.browser.test.ts, frames normalised and the table written by @taucad/brep-table-core (normalizeFrames, writeFaceTable)",
+    "validated": "Written by @taucad/brep-table-core 0.1.0-beta.0 (tau main, #3851), whose writer validates strictly (V1 to V15, derived boxes recomputed) before returning; the generator reads each table back with readFaceTable strict"
   },
   "generator": {
-    "kernel": "Replicad fork replicad-opencascadejs replicad_single.wasm at fork commit 7e6ab83 (native ReplicadFaceTableExtractor)",
-    "mesh": "Tau mesh path at tau commit 4bf67541: renderTessellated (tessellation high) then convertReplicadGeometriesToGltf with TAU_cad_topology",
-    "oneBuild": "Each table and GLB come from the same kernel build of the example at its default parameters",
-    "script": "../brep-gh-fixtures-generate.browser.test.ts (pnpm nx run viewer:bench:brep-gh:fixtures with BREP_GH_REPLICAD set to a fork checkout at 7e6ab83 or later until the fork release, W22); it reproduces these files byte for byte. X4's three artifacts are copied from X4, not generated.",
-    "next": "Regenerated in table format version 1 after W24 (the version 1 table core), from the fork's release"
+    "kernel": "@taulabs/replicad 1.2.1-taulabs.1 with @taulabs/replicad-opencascadejs 1.2.1-taulabs.2 (fork release 1: the native ReplicadFaceTableExtractor), as the Replicad plugin resolves them",
+    "mesh": "Tau mesh path: renderTessellated (tessellation high) then convertReplicadGeometriesToGltf with TAU_cad_topology; the GLBs are byte-identical to the version 0 set",
+    "oneBuild": "Each table and GLB come from the same kernel build of the example at its default parameters; closed from the kernel (BRep_Tool::IsClosed), component ids from the GLB part nodes, tolerance.edge from the mesh tolerance, ids.complete decided by the core from the kernel's and the mesh's face and edge ids",
+    "script": "../brep-gh-fixtures-generate.browser.test.ts (pnpm nx run viewer:bench:brep-gh:fixtures). Two runs give the same SHA-256 for every file. X4's three artifacts are copied from X4, not generated.",
+    "next": "Generated natively, without the re-encode, once the fork's extractor writes version 1 (release 2, W27)"
   },
   "omitted": [
     {
@@ -34,16 +35,21 @@
       },
       "table": {
         "file": "hollow-box.table.bin.gz",
-        "bytes": 10652,
-        "gzipBytes": 2853,
-        "sha256": "1c40ba36a6286a0e2f66122ab8c15ec86092a6c190b6ac13aafba32e1c8fbb7c"
+        "format": "tau.face-table/1",
+        "bytes": 11720,
+        "gzipBytes": 2806,
+        "sha256": "10699216f3d977ca4e405f605cca5fa7c6a0b7fbbec023a3921cd80a23424f4b",
+        "framesMadeRightHanded": 8,
+        "extrusionsToBezier": 0,
+        "validated": "strict"
       },
       "glb": {
         "file": "hollow-box.glb.gz",
         "bytes": 33080,
         "gzipBytes": 6262,
         "sha256": "9105679ae7c7261bdf50e52110d9de44aa660596d0cb13ced15e539101f63e1b",
-        "triangles": 508
+        "triangles": 508,
+        "tessellatedTriangles": 508
       },
       "faceIdsEqualMesh": true,
       "edgeIdsEqualMesh": true
@@ -61,16 +67,21 @@
       },
       "table": {
         "file": "t-slot-rail.table.bin.gz",
-        "bytes": 63124,
-        "gzipBytes": 15079,
-        "sha256": "87f4b11cf45bb08c53fd359f045ddc2ae7e725deb671eb2a9f77ef5366584172"
+        "format": "tau.face-table/1",
+        "bytes": 69536,
+        "gzipBytes": 13782,
+        "sha256": "d4703e262b069f62f0dfb8d306a139a53672201e6e318b848551a86cc5d89cf9",
+        "framesMadeRightHanded": 24,
+        "extrusionsToBezier": 0,
+        "validated": "strict"
       },
       "glb": {
         "file": "t-slot-rail.glb.gz",
         "bytes": 270396,
         "gzipBytes": 54615,
         "sha256": "38598400aa0a0c100a60e96d358f43044d213e264d65fb5d04bc0725feeafe74",
-        "triangles": 4688
+        "triangles": 4688,
+        "tessellatedTriangles": 4688
       },
       "faceIdsEqualMesh": true,
       "edgeIdsEqualMesh": true
@@ -88,16 +99,21 @@
       },
       "table": {
         "file": "ibeam.table.bin.gz",
-        "bytes": 11432,
-        "gzipBytes": 2806,
-        "sha256": "211972683d5547d1245aa83a920cb726dd9b2aa55105e6c1eef3b24ccc6c7ed8"
+        "format": "tau.face-table/1",
+        "bytes": 12664,
+        "gzipBytes": 2652,
+        "sha256": "a218d1222a039d58d7aa07ceb0b803b77ffca73ca2afc8cf53b3d724ed06bd44",
+        "framesMadeRightHanded": 0,
+        "extrusionsToBezier": 0,
+        "validated": "strict"
       },
       "glb": {
         "file": "ibeam.glb.gz",
         "bytes": 24368,
         "gzipBytes": 4584,
         "sha256": "98b587bb9447aa069124cb6d1703339ff1fcf278d688d1966d9c4a9d7780a542",
-        "triangles": 300
+        "triangles": 300,
+        "tessellatedTriangles": 300
       },
       "faceIdsEqualMesh": true,
       "edgeIdsEqualMesh": true
@@ -115,16 +131,21 @@
       },
       "table": {
         "file": "lego.table.bin.gz",
-        "bytes": 31948,
-        "gzipBytes": 9123,
-        "sha256": "77f583319851f64e310f335869aeec7dd6bcc98846cb859fb8cd4e504797057c"
+        "format": "tau.face-table/1",
+        "bytes": 33400,
+        "gzipBytes": 8868,
+        "sha256": "c87dfb6ab5bb19c76d1d554d44ddf8e76f3d50cb9f65ad33a4b4ac344cb47d0d",
+        "framesMadeRightHanded": 0,
+        "extrusionsToBezier": 0,
+        "validated": "strict"
       },
       "glb": {
         "file": "lego.glb.gz",
         "bytes": 213992,
         "gzipBytes": 40002,
         "sha256": "085ac654e2a640ac7372b0c891bc2a11be16bd842542012220a089d68e4258a4",
-        "triangles": 4204
+        "triangles": 4204,
+        "tessellatedTriangles": 4204
       },
       "faceIdsEqualMesh": true,
       "edgeIdsEqualMesh": true
@@ -142,16 +163,21 @@
       },
       "table": {
         "file": "gridfinity-box.table.bin.gz",
-        "bytes": 56256,
-        "gzipBytes": 15295,
-        "sha256": "6ed7370f01ca1b3238c4b000669edf1fb125cc02a5826531b5c878325fed85dc"
+        "format": "tau.face-table/1",
+        "bytes": 61240,
+        "gzipBytes": 14113,
+        "sha256": "36c1b560493dca1e559fa06f449d6e2116aa5b175d3b552705c7ebdf6a63fbce",
+        "framesMadeRightHanded": 36,
+        "extrusionsToBezier": 0,
+        "validated": "strict"
       },
       "glb": {
         "file": "gridfinity-box.glb.gz",
         "bytes": 245280,
         "gzipBytes": 75198,
         "sha256": "29fdf40b13a884dd956c7202fa94aefc04a8d0c44ebde56e40e360f19d9776ae",
-        "triangles": 6016
+        "triangles": 6016,
+        "tessellatedTriangles": 6016
       },
       "faceIdsEqualMesh": true,
       "edgeIdsEqualMesh": true
@@ -169,16 +195,21 @@
       },
       "table": {
         "file": "drinking-glass.table.bin.gz",
-        "bytes": 13588,
-        "gzipBytes": 5930,
-        "sha256": "50dfdeacd221f1990c2df9e6f65cd212ded5305f3d818bb74f74162f7807ec65"
+        "format": "tau.face-table/1",
+        "bytes": 14180,
+        "gzipBytes": 6019,
+        "sha256": "573f60d8c3ff0f21f222d4c0c2c49a3644e5f3e32a9d2af76b41687392b1814e",
+        "framesMadeRightHanded": 4,
+        "extrusionsToBezier": 0,
+        "validated": "strict"
       },
       "glb": {
         "file": "drinking-glass.glb.gz",
         "bytes": 936508,
         "gzipBytes": 368995,
         "sha256": "09ce2f4ff02e4782b8ea911e62c23eacf9d71e72c1f41a8c988055539396421c",
-        "triangles": 36626
+        "triangles": 36626,
+        "tessellatedTriangles": 36626
       },
       "faceIdsEqualMesh": true,
       "edgeIdsEqualMesh": true
@@ -196,16 +227,21 @@
       },
       "table": {
         "file": "bottle.table.bin.gz",
-        "bytes": 49496,
-        "gzipBytes": 20052,
-        "sha256": "7f9d39370edf82eb2d4430929acb95a17c8a01a0c468b9f819271f13f638f167"
+        "format": "tau.face-table/1",
+        "bytes": 54980,
+        "gzipBytes": 19783,
+        "sha256": "0ac06cbb996de7b2cc515db78f190b5f570bc59edcd55b3bb62747de9e3583b3",
+        "framesMadeRightHanded": 21,
+        "extrusionsToBezier": 0,
+        "validated": "strict"
       },
       "glb": {
         "file": "bottle.glb.gz",
         "bytes": 637336,
         "gzipBytes": 220609,
         "sha256": "0aec2c29d1c94b6b987db3360791fd531cd4804ff51c1378acd83915884721c7",
-        "triangles": 21156
+        "triangles": 21140,
+        "tessellatedTriangles": 21156
       },
       "faceIdsEqualMesh": true,
       "edgeIdsEqualMesh": true
@@ -223,16 +259,21 @@
       },
       "table": {
         "file": "wavy-vase.table.bin.gz",
-        "bytes": 103416,
-        "gzipBytes": 39922,
-        "sha256": "92b7040439d9249f85abb7ddab591a1d03b23401d64e7f466fd791fed88e1095"
+        "format": "tau.face-table/1",
+        "bytes": 121936,
+        "gzipBytes": 41314,
+        "sha256": "dea0fea4bb1291dc454ede1d5eb1e492b5e7f79d63c4fe61c0eaf6023ccc6199",
+        "framesMadeRightHanded": 0,
+        "extrusionsToBezier": 0,
+        "validated": "strict"
       },
       "glb": {
         "file": "wavy-vase.glb.gz",
         "bytes": 1972004,
         "gzipBytes": 1085804,
         "sha256": "5e95dfdf9ee8fb123c1d16d2fda61cab106fffa3edd7b634bcb1f4896dcecbf1",
-        "triangles": 77686
+        "triangles": 77686,
+        "tessellatedTriangles": 77686
       },
       "faceIdsEqualMesh": true,
       "edgeIdsEqualMesh": true
@@ -250,16 +291,21 @@
       },
       "table": {
         "file": "helical-gear.table.bin.gz",
-        "bytes": 210604,
-        "gzipBytes": 72856,
-        "sha256": "d0bdc77e695e93a284666f4ce42efcfd22cbac23d0af5605460dfaee76166f73"
+        "format": "tau.face-table/1",
+        "bytes": 227560,
+        "gzipBytes": 70046,
+        "sha256": "7293597812bcb7d77b4134a39ba23430b2dc93fd0a125377b28b4872dd2e5a6d",
+        "framesMadeRightHanded": 1,
+        "extrusionsToBezier": 0,
+        "validated": "strict"
       },
       "glb": {
         "file": "helical-gear.glb.gz",
         "bytes": 3580832,
         "gzipBytes": 1947016,
         "sha256": "b3d4f987defd6ac1ae477b16b0be300347dd32b7ec481e6e49dad075e7a279ad",
-        "triangles": 137084
+        "triangles": 137084,
+        "tessellatedTriangles": 137084
       },
       "faceIdsEqualMesh": true,
       "edgeIdsEqualMesh": true
@@ -277,16 +323,21 @@
       },
       "table": {
         "file": "spur-gearbox.table.bin.gz",
-        "bytes": 462208,
-        "gzipBytes": 121607,
-        "sha256": "464ab6de5917cf1f6dd47603c250e9d3ea5f3b012c621b2725dc418d70f6d396"
+        "format": "tau.face-table/1",
+        "bytes": 576200,
+        "gzipBytes": 120227,
+        "sha256": "9f1b0ec3031cb58e719798fcd0e5e538af83dd2698b18183b9151f0aa4de81cb",
+        "framesMadeRightHanded": 176,
+        "extrusionsToBezier": 144,
+        "validated": "strict"
       },
       "glb": {
         "file": "spur-gearbox.glb.gz",
         "bytes": 1366632,
         "gzipBytes": 276563,
         "sha256": "f9e3ed2150f785dbb2de00a47528d868fe779d824c5e66abd648107820cc5920",
-        "triangles": 24740
+        "triangles": 24740,
+        "tessellatedTriangles": 24740
       },
       "faceIdsEqualMesh": true,
       "edgeIdsEqualMesh": true
@@ -304,16 +355,21 @@
       },
       "table": {
         "file": "six-axis-arm.table.bin.gz",
-        "bytes": 103408,
-        "gzipBytes": 33884,
-        "sha256": "e63094bb955d93800370cc211245323368f7186e756dda6a9d2a5afae75f9ebb"
+        "format": "tau.face-table/1",
+        "bytes": 115640,
+        "gzipBytes": 32760,
+        "sha256": "308a443515c249c6bc433198e0513864ab20c7b2bdb15eea93778c06051fb988",
+        "framesMadeRightHanded": 20,
+        "extrusionsToBezier": 0,
+        "validated": "strict"
       },
       "glb": {
         "file": "six-axis-arm.glb.gz",
         "bytes": 473580,
         "gzipBytes": 107641,
         "sha256": "789e0af5e9c898aa837f9c85ef5bee734fb01cebaa39178e997b74317c963d26",
-        "triangles": 8750
+        "triangles": 8750,
+        "tessellatedTriangles": 8750
       },
       "faceIdsEqualMesh": true,
       "edgeIdsEqualMesh": true
@@ -331,16 +387,21 @@
       },
       "table": {
         "file": "heat-exchanger.table.bin.gz",
-        "bytes": 852916,
-        "gzipBytes": 229311,
-        "sha256": "1a1f7962173fedcca04afc6553a0203974a337588c01484b71107f68147618a3"
+        "format": "tau.face-table/1",
+        "bytes": 949616,
+        "gzipBytes": 216198,
+        "sha256": "f4fb880b4f26156d75783a40ff86cc78e488ff682e3b22e4e62a9dc3699d8ef1",
+        "framesMadeRightHanded": 2,
+        "extrusionsToBezier": 0,
+        "validated": "strict"
       },
       "glb": {
         "file": "heat-exchanger.glb.gz",
         "bytes": 5553896,
         "gzipBytes": 1264320,
         "sha256": "2b8ad65fe42699bbd01eadc46a9ac311db409b971f4651960d3dacaf98a721e3",
-        "triangles": 122188
+        "triangles": 122184,
+        "tessellatedTriangles": 122188
       },
       "faceIdsEqualMesh": true,
       "edgeIdsEqualMesh": true
@@ -358,16 +419,21 @@
       },
       "table": {
         "file": "v8-engine.table.bin.gz",
-        "bytes": 1712408,
-        "gzipBytes": 496965,
-        "sha256": "c342c23b9cfd6981d15d9a53da5501287f1f754bed6e69cc54e467caac15a459"
+        "format": "tau.face-table/1",
+        "bytes": 2011720,
+        "gzipBytes": 462178,
+        "sha256": "e6dfa9a0afbce7f471f518980d5200d3a941ddd4e42b834f4664bca4bd93cff3",
+        "framesMadeRightHanded": 195,
+        "extrusionsToBezier": 0,
+        "validated": "strict"
       },
       "glb": {
         "file": "v8-engine.glb.gz",
         "bytes": 7201348,
         "gzipBytes": 1601010,
         "sha256": "b102b838c4366eea2f242d6e55025ccf8fa440699b8543c72443cceb01685087",
-        "triangles": 136016
+        "triangles": 136016,
+        "tessellatedTriangles": 136016
       },
       "faceIdsEqualMesh": true,
       "edgeIdsEqualMesh": true
@@ -385,16 +451,21 @@
       },
       "table": {
         "file": "step-planetary-gearbox.table.bin.gz",
-        "bytes": 3240020,
-        "gzipBytes": 855228,
-        "sha256": "1a1a30fc0bcbbf2b8dda7a5ffb99399cf2710cdb43c812eb45afb87cd886c8c1"
+        "format": "tau.face-table/1",
+        "bytes": 3675672,
+        "gzipBytes": 659203,
+        "sha256": "08c8f59f494081d83cbe80d4419cde60726f67e728f309b764e3ea566c851b55",
+        "framesMadeRightHanded": 0,
+        "extrusionsToBezier": 0,
+        "validated": "strict"
       },
       "glb": {
         "file": "step-planetary-gearbox.glb.gz",
         "bytes": 4921664,
         "gzipBytes": 864761,
         "sha256": "60d848c3d8271a3b5f3e7bf6e0d2d429a21bc3f2f0fccdba3d6bf7b2f3bf867c",
-        "triangles": 40318
+        "triangles": 40312,
+        "tessellatedTriangles": 40318
       },
       "faceIdsEqualMesh": true,
       "edgeIdsEqualMesh": true

@@ -1,24 +1,33 @@
 /**
  * Hardware bench kit (W20): the fixture generator. One kernel build of each ladder rung at its default parameters
- * (and S10's 7,597-face STEP file), then from that one build the face table (the Replicad fork's native extractor and
- * `encodeFaceTable`, table format `TFT0` version 0) and Tau's mesh-path GLB (`renderTessellated` at `high`, then
- * `convertReplicadGeometriesToGltf` with `TAU_cad_topology`), so that face and edge ids agree between the two.
+ * (and S10's 7,597-face STEP file), then from that one build the face table and Tau's mesh-path GLB
+ * (`renderTessellated` at `high`, then `convertReplicadGeometriesToGltf` with `TAU_cad_topology`), so that face and
+ * edge ids agree between the two.
  *
- * Gated and operator-run only: `pnpm nx run viewer:bench:brep-gh:fixtures` with `BREP_GH_REPLICAD` set to a Replicad
- * fork checkout whose `replicad-opencascadejs` build carries `ReplicadFaceTableExtractor` (fork commit 7e6ab83 or
- * later). It writes gzipped files and `manifest.fixtures.json` to `out/artifacts/brep-gh-fixtures/` (or
- * `BREP_GH_FIXTURES_OUT`); copying them over `fixtures/` is a reviewed change. `BREP_GH_GENERATE_ONLY` narrows the
- * rungs. The `.browser.test.ts` suffix keeps this Node test, like every bench module, out of the viewer's unit run,
- * its build and the shader inventory; no CI lane runs it. L10 (`bench-vise`) stays out of the committed set (size).
+ * The table comes from the released extractor of Tau's own `replicad` (`@taulabs/replicad`, fork release 1:
+ * `extractFaceTablePart` and `encodeFaceTable` write `TFT0`), mapped to version 1 records by
+ * `brep-gh-tft0-reencode.browser.test.ts` (the contract's § 15 fixture re-encode) and written by
+ * `@taucad/brep-table-core`'s `writeFaceTable`, which derives the boxes, decides `ids.complete` from the ids and
+ * validates the table strictly (V1 to V15) before it is returned. What `TFT0` does not carry comes from the same
+ * build: `closed` from the kernel (`BRep_Tool::IsClosed`), the component ids from the GLB's part nodes, the edge
+ * deflection from the mesh's tolerance and the mesh's face and edge ids.
  *
- * After W24 the fixtures are regenerated in table format version 1 from the fork's release, and this generator takes
- * the extractor from the released `replicad` package instead of a checkout.
+ * Gated and operator-run only: `pnpm nx run viewer:bench:brep-gh:fixtures` writes gzipped files and
+ * `manifest.fixtures.json` to `out/artifacts/brep-gh-fixtures/` (or `BREP_GH_FIXTURES_OUT`); copying them over
+ * `fixtures/` is a reviewed change. `BREP_GH_GENERATE_ONLY` narrows the rungs. The `.browser.test.ts` suffix keeps this
+ * Node test, like every bench module, out of the viewer's unit run, its build and the shader inventory; no CI lane
+ * runs it. L10 (`bench-vise`) stays out of the committed set (size). Once the fork's extractor writes version 1 itself
+ * (release 2, W27), the re-encode step is dropped.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { faceTableFormat, readFaceTable } from '@taucad/brep-table-core';
+import { writeFromTft0 } from '#bench/brep-gh/brep-gh-tft0-reencode.browser.test.js';
 
 /** The ladder rungs the bench reads (charter: the ladder), without L10. */
 const ladder = [
@@ -72,7 +81,7 @@ type RenderPath = {
   }) => Uint8Array<ArrayBuffer>;
 };
 
-/** The fork's face-table module (`packages/replicad/src/shapeFunctions/faceTable.ts`). */
+/** The released face-table functions (`replicad/shape-functions`). */
 type FaceTableModule = {
   hasFaceTableExtractor: () => boolean;
   extractFaceTablePart: (
@@ -80,15 +89,29 @@ type FaceTableModule = {
     options: { tolerance: number; angularTolerance: number; partIndex: number },
   ) => { faceCount: number; faceIds: Int32Array; edgeIds: Int32Array };
   encodeFaceTable: (input: {
-    build: { source: string };
+    build: Record<string, unknown>;
     parts: Array<{ name?: string; colour: [number, number, number]; table: unknown }>;
   }) => Uint8Array<ArrayBuffer>;
+};
+
+/** The GLB's JSON chunk: the part nodes' component ids and the triangle index accessors. */
+type GltfJson = {
+  nodes?: Array<{ extras?: Record<string, unknown> }>;
+  meshes?: Array<{ primitives: Array<{ mode?: number; indices?: number }> }>;
+  accessors?: Array<{ count: number }>;
+};
+
+const gltfJsonOf = (glb: Uint8Array<ArrayBuffer>): GltfJson => {
+  const view = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+  const length = view.getUint32(12, true);
+  return JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + length))) as GltfJson;
 };
 
 /** The parts of `replicad` the generator calls. */
 /* eslint-disable @typescript-eslint/naming-convention -- replicad's own export names. */
 type Replicad = {
   setOC: (oc: unknown) => void;
+  getOC: () => { BRep_Tool: { IsClosed: (shape: unknown) => boolean } };
   importSTEP: (blob: Blob) => Promise<unknown>;
 };
 /* eslint-enable @typescript-eslint/naming-convention -- back to the default rule. */
@@ -117,22 +140,26 @@ const load = async <T>(path: string): Promise<T> => (await import(/* @vite-ignor
 
 describe.runIf(process.env['BREP_GH_GENERATE'] === '1')('BRep hardware bench fixtures', () => {
   it('should rebuild the tables and GLBs from one kernel build each', { timeout: 60 * 60 * 1000 }, async () => {
-    const fork = process.env['BREP_GH_REPLICAD'];
-    if (!fork || !existsSync(join(fork, 'packages/replicad/src/shapeFunctions/faceTable.ts'))) {
-      throw new Error('Set BREP_GH_REPLICAD to a Replicad fork checkout with the native face-table extractor');
-    }
     const outDirectory = resolve(
       process.env['BREP_GH_FIXTURES_OUT'] ?? join(repoRoot, 'out/artifacts/brep-gh-fixtures'),
     );
     const only = process.env['BREP_GH_GENERATE_ONLY']?.split(',');
     mkdirSync(outDirectory, { recursive: true });
 
-    // `replicad` is Tau's (the alias in brep-gh-fixtures.vitest.config.ts); the fork supplies the WASM build with the
-    // extractor and the face-table module, which reads OpenCascade from the fork's own `oclib`.
+    // `replicad` and its OpenCascade build are the Replicad plugin's (the alias in brep-gh-fixtures.vitest.config.ts):
+    // the released fork carries the native extractor in `replicad-opencascadejs` and its functions in
+    // `replicad/shape-functions`.
+    const fromPlugin = createRequire(join(repoRoot, 'packages/plugins/replicad/package.json'));
     const replicad = await load<Replicad>('replicad');
-    const occt = await load<{ occtExplicitTessellationDefaults: { preview: unknown } }>(
-      join(repoRoot, 'packages/core/occt/src/index.ts'),
-    );
+    // The ES module next to the one the alias names (a `require` resolution would load the CommonJS copy, whose
+    // OpenCascade instance is not the one `setOC` sets).
+    const replicadRoot = dirname(fromPlugin.resolve('replicad')).replace(/\/dist$/u, '');
+    const faceTable = await load<FaceTableModule>(join(replicadRoot, 'dist/shape-functions.js'));
+    const occt = await load<{
+      occtExplicitTessellationDefaults: { preview: unknown };
+      initOcct: (wasm: string, factory: unknown) => Promise<unknown>;
+      wrapOcForExceptions: (oc: unknown) => unknown;
+    }>(join(repoRoot, 'packages/core/occt/src/index.ts'));
     const render = {
       ...(await load<Pick<RenderPath, 'normalizeRenderShapes' | 'renderTessellated'>>(
         join(repoRoot, 'packages/plugins/replicad/src/utils/render-output.ts'),
@@ -141,16 +168,17 @@ describe.runIf(process.env['BREP_GH_GENERATE'] === '1')('BRep hardware bench fix
         join(repoRoot, 'packages/plugins/replicad/src/utils/replicad-to-gltf.ts'),
       )),
     };
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- the fork's own export name.
-    const forkOc = await load<{ setOC: (oc: unknown) => void }>(join(fork, 'packages/replicad/src/oclib.ts'));
-    const faceTable = await load<FaceTableModule>(join(fork, 'packages/replicad/src/shapeFunctions/faceTable.ts'));
-    const factory = await load<{ default: (options: Record<string, unknown>) => Promise<unknown> }>(
-      join(fork, 'packages/replicad-opencascadejs/dist/replicad_single.js'),
+    const init = await load<{ default: unknown }>(fromPlugin.resolve('replicad-opencascadejs/single/init'));
+    const raw = await occt.initOcct(
+      pathToFileURL(fromPlugin.resolve('replicad-opencascadejs/wasm')).href,
+      init.default,
     );
-    const oc = await factory.default({});
+    const oc = occt.wrapOcForExceptions(raw);
     replicad.setOC(oc);
-    forkOc.setOC(oc);
     expect(faceTable.hasFaceTableExtractor()).toBe(true);
+    const replicadVersion = (
+      JSON.parse(readFileSync(join(replicadRoot, 'package.json'), 'utf8')) as { version: string }
+    ).version;
 
     const rows: Array<Record<string, unknown>> = [];
     const emit = (
@@ -174,7 +202,7 @@ describe.runIf(process.env['BREP_GH_GENERATE'] === '1')('BRep hardware bench fix
           partIndex,
         }),
       }));
-      const table = faceTable.encodeFaceTable({ build: { source: meta.id }, parts });
+      const tft0 = faceTable.encodeFaceTable({ build: { source: meta.id }, parts });
       // One build: the table's face and edge ids are the mesh's, part by part and in order.
       const idsEqual = (kind: 'faces' | 'edges'): boolean =>
         parts.every((part, index) => {
@@ -185,6 +213,51 @@ describe.runIf(process.env['BREP_GH_GENERATE'] === '1')('BRep hardware bench fix
               : (geometries[index]?.edges.edgeGroups.map((group) => group.edgeId) ?? []);
           return tableIds.length === meshIds.length && tableIds.every((id, ordinal) => id === meshIds[ordinal]);
         });
+      const faceIdsEqualMesh = idsEqual('faces');
+      const edgeIdsEqualMesh = idsEqual('edges');
+      const gltf = gltfJsonOf(glb);
+      const components = (gltf.nodes ?? [])
+        .map((node) => node.extras)
+        .filter((extras) => extras?.['tauComponentKind'] === 'part')
+        .map((extras) => ({
+          componentId: String(extras!['tauComponentId']),
+          selector: String(extras!['tauComponentSelector']),
+        }));
+      expect(components, `${meta.id}: one GLB part node a shape`).toHaveLength(shapes.length);
+      const meshIds = (index: number): { faces: Int32Array; edges: Int32Array } => ({
+        faces: Int32Array.from(geometries[index]?.faces.faceGroups ?? [], (group) => group.faceId),
+        edges: Int32Array.from(geometries[index]?.edges.edgeGroups ?? [], (group) => group.edgeId),
+      });
+      const { table, stats } = writeFromTft0(tft0, {
+        build: {
+          kernel: 'replicad',
+          kernelVersion: replicadVersion,
+          extractor: 'replicad-face-table+tft1-reencode',
+          extractorVersion: replicadVersion,
+        },
+        edgeTolerance: { linear: linearTolerance, angular: (angularTolerance * Math.PI) / 180 },
+        parts: shapes.map((shape, index) => ({
+          ...components[index]!,
+          // oxlint-disable-next-line new-cap -- OpenCascade's own method name.
+          closed: replicad.getOC().BRep_Tool.IsClosed(shape.shape.wrapped),
+          ids: {
+            kernel: {
+              faces: parts[index]!.table.faceIds,
+              edges: parts[index]!.table.edgeIds,
+            },
+            mesh: meshIds(index),
+          },
+        })),
+      });
+      const reread = readFaceTable(table, { strict: true });
+      expect(reread.issues, `${meta.id}: brep-table-core strict read`).toEqual([]);
+      const idsComplete = reread.ok && reread.value.header.ids.complete;
+      expect(idsComplete, `${meta.id}: ids.complete`).toBe(faceIdsEqualMesh && edgeIdsEqualMesh);
+      // The triangles the GLB draws: its triangle-list index accessors.
+      const glbTriangles = (gltf.meshes ?? [])
+        .flatMap((mesh) => mesh.primitives)
+        .filter((primitive) => (primitive.mode ?? 4) === 4 && primitive.indices !== undefined)
+        .reduce((sum, primitive) => sum + gltf.accessors![primitive.indices!]!.count / 3, 0);
       const tableGzip = gzipSync(table, { level: 9 });
       const glbGzip = gzipSync(glb, { level: 9 });
       writeFileSync(join(outDirectory, `${meta.id}.table.bin.gz`), tableGzip);
@@ -192,23 +265,31 @@ describe.runIf(process.env['BREP_GH_GENERATE'] === '1')('BRep hardware bench fix
       const row = {
         ...meta,
         parts: shapes.length,
-        faces: parts.reduce((sum, part) => sum + part.table.faceCount, 0),
-        tolerance: { linear: linearTolerance, angularDegrees: angularTolerance },
+        faces: stats.faces,
+        tolerance: {
+          linear: linearTolerance,
+          angularDegrees: angularTolerance,
+        },
         table: {
           file: `${meta.id}.table.bin.gz`,
+          format: faceTableFormat,
           bytes: table.byteLength,
           gzipBytes: tableGzip.byteLength,
           sha256: sha256(table),
+          framesMadeRightHanded: stats.framesMadeRightHanded,
+          extrusionsToBezier: stats.extrusionsToBezier,
+          validated: 'strict',
         },
         glb: {
           file: `${meta.id}.glb.gz`,
           bytes: glb.byteLength,
           gzipBytes: glbGzip.byteLength,
           sha256: sha256(glb),
-          triangles,
+          triangles: glbTriangles,
+          tessellatedTriangles: triangles,
         },
-        faceIdsEqualMesh: idsEqual('faces'),
-        edgeIdsEqualMesh: idsEqual('edges'),
+        faceIdsEqualMesh,
+        edgeIdsEqualMesh,
       };
       expect(row.faceIdsEqualMesh, `${meta.id}: face ids`).toBe(true);
       rows.push(row);

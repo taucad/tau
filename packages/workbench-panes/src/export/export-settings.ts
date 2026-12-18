@@ -20,8 +20,8 @@ export const exportPaneSettings: Readonly<{
   preferredFormat: PaneSetting<FileExtension>;
   lastFormat: PaneSetting<FileExtension>;
 }> = Object.freeze({
-  preferredFormat: definePaneSetting('export', 'preferredFormat', parseFormat),
-  lastFormat: definePaneSetting('export', 'lastFormat', parseFormat),
+  preferredFormat: definePaneSetting({ pane: 'export', key: 'preferredFormat', parse: parseFormat }),
+  lastFormat: definePaneSetting({ pane: 'export', key: 'lastFormat', parse: parseFormat }),
 });
 
 /**

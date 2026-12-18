@@ -362,6 +362,7 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
         },
         bootWorkerFiles: new Set([bootWorker, bootWorkerImport]),
         catalogue: new Set([...expected, bootWorker, bootWorkerImport, ...refused.slice(0, 5)]),
+        packs: new Set(['/assets/opencascade_single-i.wasm']),
       }),
     ).toEqual([
       'precache: /assets/three-e.js belongs with the three module node_modules/.pnpm/three@0.184.0/node_modules/three/build/three.module.js, which stays out of the boot tier',
@@ -447,10 +448,11 @@ describe('findPrecacheProblems (PL7, shell invariant 8)', () => {
 
 describe('findCatalogueProblems (offline PWA blueprint revision 6, OW1)', () => {
   const written = [
-    { url: '/__shell/home/index.html', group: 'boot' },
-    { url: '/assets/viewer-f.js', group: 'S1' },
-    { url: '/assets/esbuild-a.wasm', group: 'S4' },
+    { url: '/__shell/home/index.html', group: 'boot', bytes: 1000 },
+    { url: '/assets/viewer-f.js', group: 'S1', bytes: 2000 },
+    { url: '/assets/esbuild-a.wasm', group: 'S4', bytes: 3000 },
   ] as const;
+  const packs = new Set(['/assets/replicad_single-b.wasm']);
   const recorded = { files: 3, bytes: 1_000_000, brotliBytes: 300_000 };
   const check = (overrides: Partial<Parameters<typeof findCatalogueProblems>[0]> = {}): string[] =>
     findCatalogueProblems({
@@ -459,6 +461,7 @@ describe('findCatalogueProblems (offline PWA blueprint revision 6, OW1)', () => 
       measure: recorded,
       budget: recorded,
       limits: catalogueLimits,
+      packs,
       ...overrides,
     });
 
@@ -467,7 +470,7 @@ describe('findCatalogueProblems (offline PWA blueprint revision 6, OW1)', () => 
   });
 
   it('should refuse a pack in the catalogue, and a list that is not the generated one', () => {
-    const withPack = [...written, { url: '/assets/replicad_single-b.wasm', group: 'S4' } as const];
+    const withPack = [...written, { url: '/assets/replicad_single-b.wasm', group: 'S4', bytes: 4000 } as const];
     expect(check({ written: withPack })).toEqual([
       'catalogue: /assets/replicad_single-b.wasm is in the written catalogue but not generated from the build output',
       'catalogue: /assets/replicad_single-b.wasm is a pack, which the kernel pack store keeps, never the catalogue',
@@ -476,6 +479,16 @@ describe('findCatalogueProblems (offline PWA blueprint revision 6, OW1)', () => 
       'catalogue: /__shell/home/index.html is generated from the build output but not in the written catalogue',
     ]);
     expect(check({ written: undefined })).toEqual(['catalogue: build/service-worker-catalogue.json is missing']);
+  });
+
+  it("should refuse a catalogue entry without its size, or with a size other than its file's (OW3)", () => {
+    const [first, ...rest] = written;
+    expect(
+      check({ written: [{ url: first.url, group: first.group, bytes: undefined as unknown as number }, ...rest] }),
+    ).toEqual(["catalogue: /__shell/home/index.html records no size in bytes, which the worker's headroom rule sums"]);
+    expect(check({ written: [{ ...first, bytes: 999 }, ...rest] })).toEqual([
+      'catalogue: /__shell/home/index.html records 999 bytes, but the file has 1000',
+    ]);
   });
 
   it('should fail a catalogue over its recorded budget, one far under it, and one with no budget', () => {
@@ -509,7 +522,7 @@ describe('findCatalogueProblems (offline PWA blueprint revision 6, OW1)', () => 
 
   /* `--write` rebaselines the sizes only: the list checks still run, so a pack or a stale list cannot be rebaselined. */
   it('should still fail a pack, a stale list and a missing list under --write, skipping only the size comparison', () => {
-    const withPack = [...written, { url: '/assets/replicad_single-b.wasm', group: 'S4' } as const];
+    const withPack = [...written, { url: '/assets/replicad_single-b.wasm', group: 'S4', bytes: 4000 } as const];
     const grown = { files: 9, bytes: 1_200_000, brotliBytes: 300_000 };
     expect(check({ write: true, written: withPack, measure: grown })).toEqual([
       'catalogue: /assets/replicad_single-b.wasm is in the written catalogue but not generated from the build output',

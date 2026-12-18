@@ -20,6 +20,7 @@ import {
   classesOwningRoute,
   homeAppEntry,
   edgeShellClasses,
+  fillClassIds,
   routeClassOfRouteId,
   isStaticShellPath,
   netlifyShellRedirects,
@@ -31,6 +32,7 @@ import {
   shellDocumentFile,
   shellSentinel,
   shellSkewCookie,
+  startsFill,
   staticShellClasses,
   staticShellEdgePaths,
   staticShellFor,
@@ -444,6 +446,30 @@ describe('routeClassOfRouteId (RR7)', () => {
     { routeId: 'routes/not-a-route', classId: undefined },
   ])('should name $routeId as $classId, a file route by its name without the extension', ({ routeId, classId }) => {
     expect(routeClassOfRouteId(routeId)?.id).toBe(classId);
+  });
+});
+
+describe('startsFill (offline PWA blueprint revision 6, card C1 option A)', () => {
+  it.each([
+    { routeId: 'routes/w.$workspace.$project', fills: true },
+    { routeId: 'routes/_index', fills: true },
+    { routeId: 'routes/projects_', fills: true },
+    { routeId: 'routes/w.$workspace.$project_.preview', fills: true },
+    { routeId: 'routes/$', fills: true },
+    { routeId: 'routes/s.$slug', fills: false },
+    { routeId: 'routes/robots[.]txt', fills: false },
+    { routeId: 'routes/manifest[.webmanifest]', fills: false },
+    { routeId: 'routes/health.live', fills: false },
+    { routeId: 'routes/[__e2e].geospec-runner', fills: false },
+    { routeId: 'root', fills: false },
+    { routeId: undefined, fills: false },
+  ])('should let $routeId ask for the fill: $fills', ({ routeId, fills }) => {
+    expect(startsFill(routeId)).toBe(fills);
+  });
+
+  it('should hold the publication viewer and the public files off the allowlist', () => {
+    const fillClasses = routeClasses.filter((routeClass) => fillClassIds.includes(routeClass.id));
+    expect(fillClasses.map((routeClass) => routeClass.id)).toEqual(['project', 'home', 'app-page']);
   });
 });
 

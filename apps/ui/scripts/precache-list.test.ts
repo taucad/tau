@@ -12,6 +12,7 @@ import {
   precacheEntries,
   readInlineModuleSpecifiers,
   readNamedFiles,
+  readPackSet,
   readWasmSources,
   workerBootClosure,
 } from '#scripts/precache-list.js';
@@ -334,7 +335,27 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
     '_root.data': 'data',
     '.vite/manifest.json': '{}',
     'tau-asset-receipt.json': '{}',
-    'tau-kernel-assets.json': '{}',
+    // The kernel asset index (KA1): a kernel pack's wasm is a pack; its JavaScript and every core file stay code.
+    'tau-kernel-assets.json': JSON.stringify({
+      packs: {
+        core: {
+          variants: [
+            {
+              files: [
+                { url: '/assets/kcl_wasm_lib_bg-nnn.wasm' },
+                { url: '/assets/manifold-yyy.wasm' },
+                { url: '/assets/esbuild-ooo.wasm' },
+                { url: '/assets/runtime.worker-vvv.js' },
+              ],
+            },
+          ],
+        },
+        opencascade: {
+          variants: [{ files: [{ url: '/assets/opencascade_multi-mmm.wasm' }, { url: '/assets/kernel-eee.js' }] }],
+        },
+        tscircuit: { variants: [{ files: [{ url: '/assets/manifold-xxx.wasm' }] }] },
+      },
+    }),
     'service-worker.js': 'worker',
     'offline-shell-worker.js': 'retiring worker',
   };
@@ -351,9 +372,10 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
   const fileService = ['file-manager.worker', 'object-store.worker'];
 
   const wasmSources = readWasmSources(outputBuild);
+  const packs = readPackSet(outputBuild);
 
   it('should hold every file of the output less maps, .data, metadata, the worker scripts, packs and twins', () => {
-    const catalogue = collectCatalogueFiles(outputBuild.files ?? [], [], wasmSources);
+    const catalogue = collectCatalogueFiles(outputBuild.files ?? [], [], { packs });
 
     expect(catalogue.map((entry) => entry.url).toSorted()).toStrictEqual(
       [
@@ -386,7 +408,7 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
     );
     expect(
       Object.keys(output)
-        .map((file) => [file, catalogueExclusion(`/${file}`, wasmSources)])
+        .map((file) => [file, catalogueExclusion(`/${file}`, packs)])
         .filter(([, reason]) => reason !== undefined),
     ).toStrictEqual([
       ['assets/entry-aaa.js.map', 'source-map'],
@@ -419,13 +441,13 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
       '/assets/manifold-xxx.wasm.br',
       '/csharp-language/_framework/dotnet.native.wasm',
     ]) {
-      expect(isPackUrl(pack, wasmSources), pack).toBe(true);
+      expect(isPackUrl(pack, packs), pack).toBe(true);
     }
     // The kernels' JavaScript is code, in the catalogue; only the wasm is a pack.
-    expect(isPackUrl('/assets/runtime.worker-vvv.js')).toBe(false);
-    expect(isPackUrl('/assets/kernel-eee.js')).toBe(false);
+    expect(isPackUrl('/assets/runtime.worker-vvv.js', packs)).toBe(false);
+    expect(isPackUrl('/assets/kernel-eee.js', packs)).toBe(false);
     const groups = new Map(
-      collectCatalogueFiles(outputBuild.files ?? [], [], wasmSources).map((entry) => [entry.url, entry.group]),
+      collectCatalogueFiles(outputBuild.files ?? [], [], { packs }).map((entry) => [entry.url, entry.group]),
     );
     expect(groups.get('/assets/esbuild-ooo.wasm')).toBe('S4');
     expect(groups.get('/assets/ghostty-vt-ppp.wasm')).toBe('S4');
@@ -440,9 +462,9 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
       'assets/manifold-yyy.wasm',
     ];
     for (const file of toolWasm) {
-      expect(isPackUrl(`/${file}`, wasmSources), file).toBe(false);
+      expect(isPackUrl(`/${file}`, packs), file).toBe(false);
     }
-    expect(collectCatalogueFiles(toolWasm, [], wasmSources).map((entry) => entry.group)).toStrictEqual([
+    expect(collectCatalogueFiles(toolWasm, [], { packs }).map((entry) => entry.group)).toStrictEqual([
       'S4',
       'S4',
       'S4',
@@ -464,11 +486,11 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
       '/assets/kcl_wasm_lib_bg-nnn.wasm.br',
       '/usage/index.html.gz',
     ];
-    expect(twins.map((url) => catalogueExclusion(url, wasmSources))).toStrictEqual(twins.map(() => 'precompressed'));
-    expect(catalogueExclusion('/assets/opencascade_multi-mmm.wasm.gz')).toBe('pack');
+    expect(twins.map((url) => catalogueExclusion(url, packs))).toStrictEqual(twins.map(() => 'precompressed'));
+    expect(catalogueExclusion('/assets/opencascade_multi-mmm.wasm.gz', packs)).toBe('pack');
     const compressed = [...(outputBuild.files ?? []), ...twins.map((url) => url.slice(1))];
-    expect(collectCatalogueFiles(compressed, [], wasmSources)).toStrictEqual(
-      collectCatalogueFiles(outputBuild.files?.filter((file) => !/\.(?:br|gz)$/u.test(file)) ?? [], [], wasmSources),
+    expect(collectCatalogueFiles(compressed, [], { packs })).toStrictEqual(
+      collectCatalogueFiles(outputBuild.files?.filter((file) => !/\.(?:br|gz)$/u.test(file)) ?? [], [], { packs }),
     );
   });
 
@@ -486,7 +508,7 @@ describe('the catalogue and the boot tier (offline PWA blueprint revision 6, OW1
 
   it('should list the groups in fill order: the boot tier, code, tool wasm, static files, example models', () => {
     const bootTier = collectPrecacheFiles([projectShell], outputBuild, { bootWorkers: fileService });
-    const catalogue = collectCatalogueFiles(outputBuild.files ?? [], bootTier, wasmSources);
+    const catalogue = collectCatalogueFiles(outputBuild.files ?? [], bootTier, { packs });
 
     expect(catalogueGroups).toStrictEqual(['boot', 'S1', 'S4', 'S2', 'S3']);
     const order = catalogue.map((entry) => entry.group);

@@ -390,6 +390,27 @@ export const routeClassOfRouteId = (routeId: string): RouteClass | undefined => 
   );
 };
 
+/**
+ * The classes whose pages ask the service worker for fill batches (offline PWA blueprint revision 6, card C1, option
+ * A): the project and Home shells and the app pages, the pages of someone using Tau. Marketing `/` (another deploy,
+ * `apps/www`), the publication viewer and the public files start no fill: a visitor who only reads them gets the boot
+ * tier the install stores, not the catalogue.
+ */
+export const fillClassIds: readonly string[] = ['project', 'home', 'app-page'];
+
+/**
+ * Whether the page that shows a route asks for fill batches: the predicate `pwa-registration.ts` reads before each
+ * request (card C1, option A).
+ *
+ * @param leafRoute - The deepest matched route, named as `useMatches()` names it (`routes/<entry>`, the file entry an
+ *   author chose, not an id Tau mints).
+ * @returns `true` when the route's class is in {@link fillClassIds}.
+ */
+export const startsFill = (leafRoute: string | undefined): boolean => {
+  const routeClass = leafRoute === undefined ? undefined : routeClassOfRouteId(leafRoute);
+  return routeClass !== undefined && fillClassIds.includes(routeClass.id);
+};
+
 const escapeRegExp = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
 
 /**

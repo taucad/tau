@@ -37,6 +37,7 @@ import {
   versionStateMessageType,
 } from '#offline/pwa-messages.js';
 import type { ServiceWorkerMessage, VersionStateAnswer } from '#offline/pwa-messages.js';
+import { isQuotaError } from '#offline/quota-error.js';
 
 /** Milliseconds a network-first document waits for the network before the precached one answers (B5's bound). */
 export const navigationNetworkTimeout = 3000;
@@ -198,18 +199,6 @@ export const isCachedOnFirstUse = (request: Pick<RequestFacts, 'url' | 'method'>
   }
   const url = new URL(request.url);
   return url.origin === origin && (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/csharp-language/'));
-};
-
-/**
- * Whether a precache install failure was the origin's storage quota.
- *
- * @param error - The install's rejection.
- * @returns `true` for a quota error in any engine.
- */
-export const isQuotaError = (error: unknown): boolean => {
-  // A `DOMException` is not an `Error` instance in every engine.
-  const name = typeof error === 'object' && error !== null ? (error as { name?: unknown }).name : undefined;
-  return name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED';
 };
 
 const describeError = (error: unknown): string => {

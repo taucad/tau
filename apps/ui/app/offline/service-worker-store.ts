@@ -28,7 +28,7 @@ import {
   versionStateMessageType,
   versionWholePath,
 } from '#offline/pwa-messages.js';
-import { isQuotaError } from '#offline/service-worker-routing.js';
+import { isQuotaError } from '#offline/quota-error.js';
 import type { VersionStateAnswer } from '#offline/pwa-messages.js';
 
 /** A cache as the store uses it. */

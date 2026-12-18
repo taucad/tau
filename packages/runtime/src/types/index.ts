@@ -119,6 +119,9 @@ export type {
   ExecuteResult,
   BuiltinModule,
   KernelBundler,
+  KernelBundleOptions,
+  KernelSourceModule,
+  KernelSourceTransform,
 } from '#types/runtime-bundler-service.types.js';
 export type {
   BundlerInitRuntime as BundlerInitServices,

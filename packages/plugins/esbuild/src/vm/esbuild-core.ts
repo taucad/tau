@@ -2,6 +2,7 @@
 
 import type { BuildOptions, BuildResult, Loader, Message, OnLoadArgs, OnLoadResult, Plugin } from 'esbuild-wasm';
 import type * as NativeEsbuild from 'esbuild';
+import type * as Acorn from 'acorn';
 import * as wasmEsbuild from 'esbuild-wasm';
 import type * as NodeFsPromises from 'node:fs/promises';
 import type * as NodeUrl from 'node:url';
@@ -15,13 +16,13 @@ import type {
   BundlerSourceSession,
   PackageIssue,
 } from '@taucad/bundler-core';
-import type { BuiltinModule } from '@taucad/runtime/bundler';
+import type { BuiltinModule, KernelSourceTransform } from '@taucad/runtime/bundler';
 
 import { importBrowserModule } from '#vm/browser-module-import.js';
 import { esbuildNamespace } from '#vm/esbuild.constants.js';
 import { getEnvironment, isNode } from '#vm/environment.js';
 import { executeCodeInNode, importNodeModule } from '#vm/node-module-execution.js';
-import type { VmExecuteResult, VmFileSystem, VmIssue } from '#vm/types.js';
+import type { VmBundleOptions, VmExecuteResult, VmFileSystem, VmIssue } from '#vm/types.js';
 
 /** Outcome of bundling a CAD script entry point. @public */
 export type BundleResult = {
@@ -219,10 +220,45 @@ const issuesFromError = (error: unknown): VmIssue[] => {
   ];
 };
 
+let acornModule: Promise<typeof Acorn> | undefined;
+
+/**
+ * Apply a kernel's source transform to one project script. esbuild has no AST API, so TypeScript and JSX are removed
+ * by esbuild's own `transform` first (its source map goes with the module) and the JavaScript is parsed by acorn.
+ *
+ * @param transform - The kernel's transform.
+ * @param input - The module's project path, its source and its esbuild loader.
+ * @returns The rewritten JavaScript.
+ */
+const transformProjectScript = async (
+  transform: KernelSourceTransform,
+  input: Readonly<{ path: string; code: string; loader: Loader }>,
+): Promise<string> => {
+  const { path, code, loader } = input;
+  acornModule ??= import('acorn');
+  const acorn = await acornModule;
+  const parse = (text: string): Readonly<{ type: string; start: number; end: number }> =>
+    acorn.parse(text, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
+  if (loader === 'js') {
+    return transform.transform({ path, code, lang: 'js', parse });
+  }
+  const stripped = await getEsbuild().transform(code, {
+    loader,
+    format: 'esm',
+    target: 'esnext',
+    sourcemap: 'external',
+    sourcefile: path,
+  });
+  return transform.transform({ path, code: stripped.code, lang: 'js', parse, sourceMap: stripped.map });
+};
+
+/** How a source plugin loads: detecting imports only, or bundling with a kernel's transform of project scripts. */
+type SourceLoad = Readonly<{ detect: boolean; transform?: KernelSourceTransform }>;
+
 const loadFromSession = async (
   session: BundlerSourceSession,
   args: OnLoadArgs,
-  detect: boolean,
+  { detect, transform }: SourceLoad,
 ): Promise<OnLoadResult> => {
   const resolution = args.pluginData as BundlerSourceResolution | undefined;
   if (resolution === undefined) {
@@ -234,6 +270,19 @@ const loadFromSession = async (
   try {
     const source = await session.load(resolution);
     const loader = source.intent === 'script' ? scriptLoader(source.id) : loaders[source.intent];
+    if (
+      transform !== undefined &&
+      resolution.kind === 'project' &&
+      source.intent === 'script' &&
+      loader !== 'json' &&
+      source.text !== undefined
+    ) {
+      return {
+        contents: await transformProjectScript(transform, { path: resolution.path, code: source.text, loader }),
+        loader: 'js',
+        resolveDir: source.resolveDirectory,
+      };
+    }
     return {
       contents: source.bytes ?? source.text ?? '',
       loader,
@@ -246,8 +295,8 @@ const loadFromSession = async (
   }
 };
 
-const createSourcePlugin = (session: BundlerSourceSession, detect: boolean, entryPath: string): Plugin => ({
-  name: detect ? `${esbuildNamespace.vfs}-detection` : esbuildNamespace.vfs,
+const createSourcePlugin = (session: BundlerSourceSession, entryPath: string, load: SourceLoad): Plugin => ({
+  name: load.detect ? `${esbuildNamespace.vfs}-detection` : esbuildNamespace.vfs,
   setup(build) {
     build.onResolve({ filter: /.*/ }, async (args) => {
       try {
@@ -280,7 +329,7 @@ const createSourcePlugin = (session: BundlerSourceSession, detect: boolean, entr
     });
 
     for (const namespace of Object.values(esbuildNamespace)) {
-      build.onLoad({ filter: /.*/, namespace }, async (args) => loadFromSession(session, args, detect));
+      build.onLoad({ filter: /.*/, namespace }, async (args) => loadFromSession(session, args, load));
     }
   },
 });
@@ -357,7 +406,7 @@ export class EsbuildBundler {
       format: 'esm',
       target: 'es2022',
       platform: 'browser',
-      plugins: [createSourcePlugin(session, true, entryPath)],
+      plugins: [createSourcePlugin(session, entryPath, { detect: true })],
       logLevel: 'silent',
     });
     releaseBuildOutput(result);
@@ -368,7 +417,7 @@ export class EsbuildBundler {
   public async bundle(
     entryPath: string,
     signal = new AbortController().signal,
-    globals?: readonly string[],
+    { globals, transform }: VmBundleOptions = {},
   ): Promise<BundleResult> {
     const session = this.#host.beginSession({ mode: 'bundle', signal, entryPath });
     try {
@@ -381,7 +430,7 @@ export class EsbuildBundler {
         platform: 'browser',
         sourcemap: this.#sourceMaps ? 'external' : false,
         outdir: 'out',
-        plugins: [createSourcePlugin(session, false, entryPath)],
+        plugins: [createSourcePlugin(session, entryPath, { detect: false, transform })],
         logLevel: 'silent',
         banner: { js: commonJsBanner(this.#builtins, globals) },
       };

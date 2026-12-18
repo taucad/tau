@@ -38,7 +38,12 @@ type Entry = {
   generation: number;
   readonly parents: ReadonlySet<string>;
 };
-type Frame = { partial: string; pending: boolean; stepKey?: string; parents: Set<string> };
+type Frame = {
+  partial: string;
+  pending: boolean;
+  stepKey?: string;
+  parents: Set<string>;
+};
 type ElementGroup = {
   readonly ownerId: string;
   readonly kind: string;
@@ -103,6 +108,38 @@ export type OperationTierStats = {
   opaqueReasons: Record<string, number>;
 };
 
+/** Why a trace replay stopped without an answer for every operation (charter D33, G2 ruling 10). @internal */
+export type ReplayRefusalReason = 'trace-diverged' | 'parity-unavailable';
+
+/**
+ * Thrown inside user code when a replay asks for what the tier cannot answer without running a cacheable operation.
+ * The tier keeps the first refusal, so a model that catches it still ends refused.
+ * @internal
+ */
+export class ReplayRefusal extends Error {
+  public readonly reason: ReplayRefusalReason;
+  public constructor(reason: ReplayRefusalReason, detail: string) {
+    super(`Trace replay refused (${reason}): ${detail}`);
+    this.name = 'ReplayRefusal';
+    this.reason = reason;
+  }
+}
+
+/** What a replay found. @internal */
+export type ReplayOutcome = {
+  /** The first refusal, if any. */
+  readonly refusal?: {
+    readonly reason: ReplayRefusalReason;
+    readonly detail: string;
+  };
+  /** Keyed operations and steps the replay asked for. */
+  readonly keyed: number;
+  /** Answered from a kept entry (value or failure). */
+  readonly hits: number;
+  /** Run because the tier never keeps their result (builders, aliases, mutations, results that are not shapes). */
+  readonly computed: number;
+};
+
 /** One document's live operation tier. @internal */
 export type OperationTier = {
   /** The cache to install with `setOperationCache` while this document's user code runs. */
@@ -119,6 +156,24 @@ export type OperationTier = {
   relieve(): void;
   /** Deletes everything the tier owns. */
   dispose(): void;
+  /**
+   * Whether the last build was delivered with this tier and its operation stream is kept for a replay. A replay
+   * needs the stream of the build it replays, so a later build or a failed one ends it.
+   */
+  canReplay(): boolean;
+  /**
+   * Starts a replay of the last delivered build (charter D33): occurrences restart, and until `endReplay` an
+   * operation the tier would have to compute and could keep is refused with `ReplayRefusal` instead of run. Nothing
+   * is admitted, evicted or aged.
+   */
+  beginReplay(): void;
+  /** Ends a replay; the operation stream must equal the build's, in order. */
+  endReplay(): ReplayOutcome;
+  /**
+   * The seam resolver of a traced replay: a recorded finder clause's values are keyed as the clause would resolve
+   * them. Undefined outside a replay.
+   */
+  setTraceResolver(resolve: ((value: unknown, site: { op: string; index: number }) => unknown) | undefined): void;
 };
 
 const freshStats = (): OperationTierStats => ({
@@ -177,10 +232,11 @@ const replayFailure = (error: unknown): unknown => {
   const prototype: unknown = Object.getPrototypeOf(error);
   const fresh = Object.create(prototype as Error) as Error;
   Object.defineProperties(fresh, Object.getOwnPropertyDescriptors(error));
-  (Error as { captureStackTrace?: (target: Error, constructor?: unknown) => void }).captureStackTrace?.(
-    fresh,
-    replayFailure,
-  );
+  (
+    Error as {
+      captureStackTrace?: (target: Error, constructor?: unknown) => void;
+    }
+  ).captureStackTrace?.(fresh, replayFailure);
   return fresh;
 };
 
@@ -194,7 +250,10 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   const { library } = options;
   const decayGenerations = options.decayGenerations ?? 3;
   const entryCap = options.entryCap ?? 16_384;
-  const byteBudget = options.byteBudget ?? { limit: Number.POSITIVE_INFINITY, used: 0 };
+  const byteBudget = options.byteBudget ?? {
+    limit: Number.POSITIVE_INFINITY,
+    used: 0,
+  };
   const estimateBytes = options.estimateBytes ?? createEntryCost(library);
   const lineageCap = options.lineageCap ?? 65_536;
   const { finderClauses } = library;
@@ -219,6 +278,30 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   let active = false;
   let stats = freshStats();
   let reason = '';
+  /** A replay's seam resolver, for finder clause values the recorder sees before the library does. */
+  let traceResolver: ((value: unknown, site: { op: string; index: number }) => unknown) | undefined;
+  /** The build being recorded: its key stream, and the keys it computed whose results the tier does not keep. */
+  type BuildRecord = {
+    readonly keys: string[];
+    readonly known: Set<string>;
+    readonly unkept: Set<string>;
+  };
+  let recording: BuildRecord | undefined;
+  let lastBuild: BuildRecord | undefined;
+  type Replay = {
+    readonly keys: string[];
+    refusal?: { readonly reason: ReplayRefusalReason; readonly detail: string };
+    keyed: number;
+    hits: number;
+    computed: number;
+  };
+  let replay: Replay | undefined;
+  const refuse = (refusalReason: ReplayRefusalReason, detail: string): never => {
+    if (replay) {
+      replay.refusal ??= { reason: refusalReason, detail };
+    }
+    throw new ReplayRefusal(refusalReason, detail);
+  };
 
   const internal = <T>(run: () => T): T => library.bypassOperationCache(run);
 
@@ -418,7 +501,14 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     // Any use of the shape argument makes the callback impure for recording.
     const shape = new Proxy(
       {},
-      { get: reads, has: reads, ownKeys: reads, getPrototypeOf: reads, apply: reads, set: reads },
+      {
+        get: reads,
+        has: reads,
+        ownKeys: reads,
+        getPrototypeOf: reads,
+        apply: reads,
+        set: reads,
+      },
     );
     const record = (run: FinderCallback): unknown[] | undefined => {
       const log: unknown[] = [];
@@ -431,7 +521,17 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
             }
             if (valueClauses.has(property)) {
               return (...values: unknown[]) => {
-                const parts = values.map((entry) => canonical(entry));
+                // A traced replay's clause values are scalars: key what the clause would run with.
+                const parts = values.map((entry, index) =>
+                  canonical(
+                    traceResolver
+                      ? traceResolver(entry, {
+                          op: `Finder.${property}`,
+                          index,
+                        })
+                      : entry,
+                  ),
+                );
                 if (parts.some((part) => typeof part !== 'string')) {
                   declarative = false;
                 }
@@ -539,10 +639,13 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       return `[${parts.join(',')}]`;
     }
     if (value instanceof library.Vector) {
-      return `V(${String(canonical(value.x))},${String(canonical(value.y))},${String(canonical(value.z))})`;
+      // Read as the library: a tracing cache reports user reads of a vector's components.
+      const [x, y, z] = internal(() => [value.x, value.y, value.z]);
+      return `V(${String(canonical(x))},${String(canonical(y))},${String(canonical(z))})`;
     }
     if (value instanceof library.Plane) {
-      return `P(${String(canonical(value.origin))};${String(canonical(value.xDir))};${String(canonical(value.zDir))})`;
+      const [origin, xDirection, zDirection] = internal(() => [value.origin, value.xDir, value.zDir]);
+      return `P(${String(canonical(origin))};${String(canonical(xDirection))};${String(canonical(zDirection))})`;
     }
     const prototype: unknown = Object.getPrototypeOf(value);
     if (prototype === Object.prototype || prototype === null) {
@@ -572,7 +675,14 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     }
     const seen = occurrences.get(token) ?? 0;
     occurrences.set(token, seen + 1);
-    return seen === 0 ? token : `${token}@${seen}`;
+    const key = seen === 0 ? token : `${token}@${seen}`;
+    if (replay) {
+      replay.keys.push(key);
+    } else if (recording) {
+      recording.keys.push(key);
+      recording.known.add(key);
+    }
+    return key;
   };
 
   const noteOpaque = (label: string): void => {
@@ -583,12 +693,32 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   // ---------------------------------------------------------------- hits and misses
 
   const keyed = <T>(
-    lineage: { readonly key: string; readonly parents: ReadonlySet<string>; readonly deterministicErrors?: boolean },
+    lineage: {
+      readonly key: string;
+      readonly parents: ReadonlySet<string>;
+      readonly deterministicErrors?: boolean;
+    },
     request: { compute(): T; consume?(): void },
   ): T => {
     const { key, parents, deterministicErrors } = lineage;
     stats.keyed += 1;
     const entry = entries.get(key);
+    if (replay) {
+      replay.keyed += 1;
+      if (entry) {
+        replay.hits += 1;
+      } else if (lastBuild?.unkept.has(key) === true) {
+        // The build ran it and the tier could not keep its result (not a shape): it is not a cacheable operation.
+        replay.computed += 1;
+        const computed = request.compute();
+        assign(computed, key);
+        return computed;
+      } else if (lastBuild?.known.has(key) === true) {
+        refuse('parity-unavailable', `${key} is no longer kept (evicted)`);
+      } else {
+        refuse('trace-diverged', `the build ran no operation ${key}`);
+      }
+    }
     if (entry) {
       entries.delete(key);
       entries.set(key, entry);
@@ -625,6 +755,8 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     if (cacheable(result)) {
       admit(key, { kind: 'value', value: internal(() => cloneValue(result)) }, parents);
       stats.stored += 1;
+    } else {
+      recording?.unkept.add(key);
     }
     return result;
   };
@@ -704,6 +836,15 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     }
     if (opaque !== undefined) {
       noteOpaque(`${request.op}: ${opaque}`);
+      if (replay) {
+        replay.keys.push(`?${request.op}`);
+        if (request.effect !== 'mutates' && request.effect !== 'alias') {
+          refuse('parity-unavailable', `${request.op} cannot be keyed (${opaque})`);
+        }
+        replay.computed += 1;
+      } else {
+        recording?.keys.push(`?${request.op}`);
+      }
       try {
         return request.compute();
       } finally {
@@ -719,6 +860,10 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       frame.partial = recipe;
       frame.pending = true;
       const result = request.compute();
+      if (replay && frame.stepKey === undefined) {
+        // The library never keyed the step, so the whole operation ran: the replay cannot vouch for it.
+        refuse('parity-unavailable', `${request.op} ran without a keyed step`);
+      }
       if (frame.stepKey === undefined) {
         if (request.effect !== 'pure') {
           forget(receiver);
@@ -729,6 +874,10 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       return result;
     }
     const key = intern(recipe);
+    if (replay && (request.effect === 'alias' || request.effect === 'mutates')) {
+      replay.keyed += 1;
+      replay.computed += 1;
+    }
     if (request.effect === 'alias') {
       const result = request.compute();
       assign(result, receiverId);
@@ -745,7 +894,14 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       }
       return result;
     }
-    return keyed({ key, parents: frame.parents, deterministicErrors: request.deterministicErrors }, request);
+    return keyed(
+      {
+        key,
+        parents: frame.parents,
+        deterministicErrors: request.deterministicErrors,
+      },
+      request,
+    );
   };
 
   const cache: OperationCache = {
@@ -781,11 +937,21 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       }
       if (opaque !== undefined) {
         noteOpaque(`${request.op} step: ${opaque}`);
+        if (replay) {
+          refuse('parity-unavailable', `the step of ${request.op} cannot be keyed (${opaque})`);
+        }
         return request.compute();
       }
       const key = intern(`${frame.partial}>${request.op}|${parts.join(',')}`);
       frame.stepKey = key;
-      return keyed({ key, parents: frame.parents, deterministicErrors: request.deterministicErrors }, request);
+      return keyed(
+        {
+          key,
+          parents: frame.parents,
+          deterministicErrors: request.deterministicErrors,
+        },
+        request,
+      );
     },
     // oxlint-disable-next-line eslint/max-params -- the seam's `OperationCache.elements` contract
     elements(owner, kind, elements, ordinals): void {
@@ -811,6 +977,9 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       frames.length = 0;
       occurrences.clear();
       stats = freshStats();
+      replay = undefined;
+      lastBuild = undefined;
+      recording = { keys: [], known: new Set(), unkept: new Set() };
       if (lineages.size > lineageCap) {
         // Old lineages can no longer be named; their entries decay like any unused entry.
         lineages.clear();
@@ -819,6 +988,8 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     endBuild(outcome) {
       active = false;
       frames.length = 0;
+      lastBuild = outcome === 'delivered' ? recording : undefined;
+      recording = undefined;
       if (outcome === 'delivered') {
         generation += 1;
         const oldest = generation - decayGenerations;
@@ -847,7 +1018,12 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       stats.bytes = bytes;
     },
     stats() {
-      return { ...stats, entries: entries.size, bytes, opaqueReasons: { ...stats.opaqueReasons } };
+      return {
+        ...stats,
+        entries: entries.size,
+        bytes,
+        opaqueReasons: { ...stats.opaqueReasons },
+      };
     },
     idOf(value) {
       return value !== null && typeof value === 'object' ? idOf(value) : undefined;
@@ -855,8 +1031,51 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     relieve() {
       evictToCap();
     },
+    setTraceResolver(resolve) {
+      traceResolver = resolve;
+    },
+    canReplay() {
+      return lastBuild !== undefined && !active;
+    },
+    beginReplay() {
+      if (lastBuild === undefined || active) {
+        throw new Error('The tier has no delivered build to replay.');
+      }
+      active = true;
+      frames.length = 0;
+      occurrences.clear();
+      replay = { keys: [], keyed: 0, hits: 0, computed: 0 };
+    },
+    endReplay() {
+      const ended = replay;
+      active = false;
+      frames.length = 0;
+      replay = undefined;
+      if (ended === undefined) {
+        throw new Error('No replay is running.');
+      }
+      let { refusal } = ended;
+      const expected = lastBuild?.keys ?? [];
+      if (refusal === undefined) {
+        const index = expected.findIndex((key, position) => ended.keys[position] !== key);
+        if (index !== -1 || ended.keys.length !== expected.length) {
+          const at = index === -1 ? Math.min(expected.length, ended.keys.length) : index;
+          refusal = {
+            reason: 'trace-diverged',
+            detail: `the operation stream differs from the build's at operation ${String(at)} (${String(ended.keys.length)} against ${String(expected.length)})`,
+          };
+        }
+      }
+      return {
+        ...(refusal === undefined ? {} : { refusal }),
+        keyed: ended.keyed,
+        hits: ended.hits,
+        computed: ended.computed,
+      };
+    },
     dispose() {
       active = false;
+      lastBuild = undefined;
       for (const [key, entry] of entries) {
         evict(key, entry);
       }

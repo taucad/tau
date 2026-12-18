@@ -9,5 +9,7 @@ export type { BuiltinModule } from '@taucad/runtime/bundler';
 export type { BundleResult } from '#vm/esbuild-core.js';
 /** Minimal filesystem contract required by the VM bundler. @public */
 export type { VmFileSystem } from '#vm/types.js';
+/** What one bundle binds and rewrites. @public */
+export type { VmBundleOptions } from '#vm/types.js';
 /** A diagnostic emitted while bundling or executing a VM module. @public */
 export type { VmIssue } from '#vm/types.js';

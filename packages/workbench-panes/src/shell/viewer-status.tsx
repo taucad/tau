@@ -50,3 +50,51 @@ export function ViewerStatusPill({ label, progress, className }: ViewerStatusPil
     </div>
   );
 }
+
+/**
+ * Props for {@link ViewerValuePill}.
+ *
+ * @public
+ */
+export type ViewerValuePillProps = Readonly<{
+  /** What the value belongs to, such as a parameter's name. */
+  label: string;
+  /** The value as its own control shows it, with its unit. */
+  value: string;
+  /** A short qualifier after the value, such as "Updates on release". */
+  note?: string;
+  className?: string;
+}>;
+
+/**
+ * A value being changed elsewhere, over the viewer in the viewer bar's skin: the name, muted, then the value in
+ * tabular figures. `ViewerStage` places it in its status slot, where the person dragging a control is already looking.
+ * It is not a live region: the control that owns the value announces it.
+ *
+ * @param props - The label, the value, the optional note and extra classes.
+ * @returns The pill.
+ * @public
+ *
+ * @example <caption>A parameter being dragged</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { ViewerValuePill } from '@taucad/workbench-panes/shell/viewer-status';
+ *
+ * export const dragging = createElement(ViewerValuePill, { label: 'Jaw Width', value: '140 mm' });
+ * ```
+ */
+export function ViewerValuePill({ label, value, note, className }: ViewerValuePillProps): React.JSX.Element {
+  return (
+    <div
+      data-slot='viewer-value-pill'
+      className={cn(
+        'pointer-events-none m-auto flex h-7 max-w-full items-center gap-2 rounded-lg border bg-sidebar px-2 text-xs shadow-xs',
+        className,
+      )}
+    >
+      <span className='min-w-0 truncate text-muted-foreground'>{label}</span>
+      <span className='shrink-0 font-medium text-foreground tabular-nums'>{value}</span>
+      {note === undefined ? null : <span className='shrink-0 text-muted-foreground'>{note}</span>}
+    </div>
+  );
+}

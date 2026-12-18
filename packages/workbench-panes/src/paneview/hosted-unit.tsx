@@ -53,8 +53,13 @@ export const unitFolder = (entryPath: string): string => {
  *
  * @param props - Names the entry whose file type picks the glyph.
  * @returns The host's glyph for that file type, or a generic file glyph.
+ * @public
+ * @example <caption>Draw a model's file icon beside its name.</caption>
+ * ```tsx
+ * <UnitIcon entryPath='parts/lid.ts' />
+ * ```
  */
-function UnitIcon({ entryPath }: { readonly entryPath: string }): ReactNode {
+export function UnitIcon({ entryPath }: { readonly entryPath: string }): ReactNode {
   const { renderUnitIcon } = useWorkbenchPanesHost();
   return renderUnitIcon?.(entryPath) ?? <FileGlyph aria-hidden className='size-4 shrink-0 text-muted-foreground' />;
 }
@@ -73,11 +78,19 @@ export type HostedUnitRequest = { readonly entryPath: string };
  * @param units - The models, main first; at least one.
  * @param request - The latest request to show a model (a reveal), which counts as a pick.
  * @returns The shown model and how to pick another.
+ * @public
+ * @example <caption>Show the model on screen, or the one the person picked.</caption>
+ * ```tsx
+ * const { unit, choose } = useHostedUnit(units, undefined);
+ * ```
  */
-function useHostedUnit(
+export function useHostedUnit(
   units: readonly WorkbenchUnit[],
   request: HostedUnitRequest | undefined,
-): { readonly unit: WorkbenchUnit; readonly choose: (entryPath: string) => void } {
+): {
+  readonly unit: WorkbenchUnit;
+  readonly choose: (entryPath: string) => void;
+} {
   const useStageEntryPath = useWorkbenchPanesHost().useStageEntryPath ?? noStageEntry;
   const stageEntryPath = useStageEntryPath();
   /* A request the pane mounts with (a reveal stored while it was away) is a pick too. */
@@ -105,22 +118,31 @@ function useHostedUnit(
 }
 
 /**
- * The title pill of a pane with several models: the shown model's file icon and name. It pushes the "Models" page, a
- * row per model (icon, name, folder below) with a check on the shown one.
+ * The "Models" list a one-model pane picks its model from: a row per model (icon, name, folder below) with a check on
+ * the shown one, opened from the trigger given as `children`.
  *
- * @param props - The models, the shown one, what they are shown for and how to pick another.
- * @returns The pill and its page.
+ * @param props - The models, the shown one, what they are shown for, how to pick another and the trigger.
+ * @returns The trigger and its list.
+ * @public
+ * @example <caption>Pick the model a pane shows from a button.</caption>
+ * ```tsx
+ * <UnitPicker units={units} entryPath={entryPath} description='Choose the model to show.' onSelect={choose}>
+ *   <button type='button'>{unitName(entryPath)}</button>
+ * </UnitPicker>
+ * ```
  */
-function HostedUnitPicker({
+export function UnitPicker({
   units,
   entryPath,
   description,
   onSelect,
+  children,
 }: {
   readonly units: readonly WorkbenchUnit[];
   readonly entryPath: string;
   readonly description: string;
   readonly onSelect: (entryPath: string) => void;
+  readonly children: ReactNode;
 }): React.JSX.Element {
   const groups = useMemo(
     (): ComboBoxGroup[] => [
@@ -147,13 +169,37 @@ function HostedUnitPicker({
       emptyListMessage='No models found.'
       onSelect={onSelect}
     >
+      {children}
+    </ComboBoxResponsive>
+  );
+}
+
+/**
+ * The title pill of a pane with several models: the shown model's file icon and name. It pushes the "Models" page.
+ *
+ * @param props - The models, the shown one, what they are shown for and how to pick another.
+ * @returns The pill and its page.
+ */
+function HostedUnitPicker({
+  units,
+  entryPath,
+  description,
+  onSelect,
+}: {
+  readonly units: readonly WorkbenchUnit[];
+  readonly entryPath: string;
+  readonly description: string;
+  readonly onSelect: (entryPath: string) => void;
+}): React.JSX.Element {
+  return (
+    <UnitPicker units={units} entryPath={entryPath} description={description} onSelect={onSelect}>
       <PaneHeaderTitle
         title={unitName(entryPath)}
         leading={<UnitIcon entryPath={entryPath} />}
         aria-label={`Model: ${entryPath}`}
         aria-description='Switch model'
       />
-    </ComboBoxResponsive>
+    </UnitPicker>
   );
 }
 

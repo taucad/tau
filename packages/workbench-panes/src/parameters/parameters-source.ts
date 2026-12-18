@@ -1,9 +1,8 @@
 import type { ComponentType } from 'react';
-import type { PaneviewApi } from 'dockview-react';
 import type { ParameterManifest, ParameterSetOutcome, ParameterSetTarget } from '@taucad/parameters';
 import type { FileParameterEntry } from '@taucad/types';
 import type { ParameterDraft, ParameterValueEdit } from '@taucad/viewer/parameters/parameter-edit';
-import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
+import type { ParameterActivity, ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
 
 /**
  * Why an entry's parameters could not be read, or why the last write could not be confirmed.
@@ -75,20 +74,8 @@ export type ParameterGroupOperations = Readonly<{
 }>;
 
 /**
- * Saved expansion and size of the pane's sections.
- *
- * @public
- */
-export type ParametersPaneviewPersistence = Readonly<{
-  /** Per section id (the entry path): whether it was expanded, and its height. */
-  savedState: Readonly<Record<string, Readonly<{ isExpanded: boolean; size?: number }>>>;
-  /** Called once the sections exist, so the host can follow their layout. */
-  connectApi: (api: PaneviewApi) => void;
-}>;
-
-/**
  * What the Parameters pane needs from its host beyond the shared units. Each host (the Tau app, the agent plugin viewer)
- * implements it over its own state. The filter, the sections, the group selector, reset and expand/collapse all are the
+ * implements it over its own state. The filter, the context row, the group selector, reset and expand/collapse all are the
  * pane's own; the entry menu shows only the actions the source offers.
  *
  * @public
@@ -149,6 +136,9 @@ export type ParametersSource = Readonly<{
    * belong here: the body is already busy and named. Absent, the body is drawn empty while it waits.
    */
   ManifestWait?: ComponentType<Readonly<{ entryPath: string }>>;
-  /** Keeps section expansion and size. A hook: it is called during render. Absent, nothing is kept. */
-  usePaneviewPersistence?: () => ParametersPaneviewPersistence;
+  /**
+   * The field a person is dragging in an entry, and the value its row shows, for the host to show over that entry's
+   * model; `undefined` when the drag ends. Absent, the viewer shows nothing.
+   */
+  reportActivity?: (entryPath: string, activity: ParameterActivity | undefined) => void;
 }>;

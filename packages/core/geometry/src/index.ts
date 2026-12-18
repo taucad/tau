@@ -7,7 +7,10 @@ export {
   registerTauGltfExtensions,
   TauCadTopology,
   TauCadTopologyRoot,
+  TauElectrical,
+  TauElectricalRoot,
 } from '#extensions/index.js';
+export type { TauElectricalBinding } from '#extensions/index.js';
 export type {
   TauCadTopologyComponent,
   TauCadTopologyEdgeGroup,

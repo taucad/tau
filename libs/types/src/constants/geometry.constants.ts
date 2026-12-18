@@ -10,6 +10,16 @@
 export const tauCadTopologyExtension = 'TAU_cad_topology';
 
 /**
+ * Tau glTF extension carrying a board's electrical document (`TAU_electrical` version 1): nets, pads, copper, layers
+ * and check markers, joined to `TAU_cad_topology` components by id. The payload sits in a bufferView with the bytes the
+ * PCB SVG's metadata block carries; each board's frame is bound to a node. Never required: any glTF reader loads the
+ * model without it.
+ *
+ * @public
+ */
+export const tauElectricalExtension = 'TAU_electrical';
+
+/**
  * Zoo/KittyCAD glTF extension carrying source BREP topology.
  *
  * Tau preserves this provider-authored extension and translates it into

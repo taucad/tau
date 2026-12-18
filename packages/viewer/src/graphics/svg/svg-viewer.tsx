@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DOMPurify from 'dompurify';
 import type { ReactNode, RefCallback } from 'react';
@@ -587,18 +587,25 @@ export function SvgViewer({ artifact, enableGrid = true, enableAxes = true, defa
     }
   }, [artifact.content]);
   const graphicsActor = useGraphics();
-  const failed = parsed.error !== undefined;
-  // A drawing that does not parse has no electrical document: the read is terminal, so graphics withdraws the offer
-  // a previous drawing of this file left (the error surface never mounts a view to deliver it).
-  useEffect(() => {
-    if (failed) {
-      graphicsActor.send({ type: 'svgElectricalRead', content: artifact.content, electrical: undefined });
-    }
-  }, [artifact.content, failed, graphicsActor]);
+  // A drawing that does not parse has no electrical document: its read is terminal, so graphics withdraws the offer a
+  // previous drawing of this file left. The error surface delivers it as it mounts, as a drawing's view does.
+  const reportUnreadable = useCallback<RefCallback<HTMLDivElement>>(
+    (surface) => {
+      if (surface) {
+        graphicsActor.send({ type: 'svgElectricalRead', content: artifact.content, electrical: undefined });
+      }
+    },
+    [artifact.content, graphicsActor],
+  );
 
   if (parsed.error !== undefined) {
     return (
-      <div role='alert' aria-label='Invalid SVG' className='flex size-full items-center justify-center bg-background'>
+      <div
+        ref={reportUnreadable}
+        role='alert'
+        aria-label='Invalid SVG'
+        className='flex size-full items-center justify-center bg-background'
+      >
         <p className='max-w-sm text-center text-sm text-feature'>{parsed.error.message}</p>
       </div>
     );

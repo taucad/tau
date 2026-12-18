@@ -16,7 +16,7 @@ import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { load as loadYaml } from 'js-yaml';
-import { publishable, workspace } from '@taucad/nx';
+import { projects, publishable, workspace } from '@taucad/nx';
 
 export type Selector = {
   readonly value: string;
@@ -280,8 +280,11 @@ const collectReleaseScope = async (): Promise<ReleaseScope> => {
     publishable: publishable(resolvedWorkspace).map((project) => project.name),
     // `nx release version --dry-run` proved the private libraries do not belong:
     // versioning them adds telemetry and chat to the train and changes nothing
-    // else, so the upper bound on versioning is the publishable set itself.
-    releaseTrain: publishable(resolvedWorkspace).map((project) => project.name),
+    // else, so the upper bound on versioning is the packages themselves: the
+    // publishable set, plus a `private` package held from npm until its name is
+    // reserved (bootstrap-package), which `nx release publish` skips and which
+    // keeps the group's version so it publishes at it once `private` is dropped.
+    releaseTrain: projects(resolvedWorkspace, { tags: ['type:package'] }).map((project) => project.name),
     versions: Object.fromEntries(
       publishable(resolvedWorkspace).map((project) => [project.name, project.manifest?.version]),
     ),

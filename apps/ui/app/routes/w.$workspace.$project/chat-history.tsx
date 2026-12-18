@@ -33,7 +33,7 @@ import { selectVisibleChatErrorEntry } from '#utils/run-auto-resume-plan.js';
 import { useProjectComposerHandOff } from '#components/chat/project-composer-hand-off.js';
 import { DepartingFirstMessage } from '#components/chat/departing-first-message.js';
 import { arriveFirstMessage, useDepartingFirstMessage } from '#lib/departing-first-message.js';
-import { useTourAnchors } from '#components/tour/tour-anchors.js';
+import { useTourAnchor } from '#components/tour/tour-anchors.js';
 import type { ChatTranscriptState } from '#services/chat-session-store.js';
 import { ChatQuestionQueue } from '#components/chat/chat-question-queue.js';
 import { ChatQuestionsProvider } from '#components/chat/chat-questions-context.js';
@@ -327,9 +327,8 @@ const ExpandedChatHistory = memo(function ({
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const chatTextareaRef = useRef<ChatTextareaHandle>(null);
   const composerHandOff = useProjectComposerHandOff();
-  /* The product tour points at the composer; the region is also the foot of the chat lane, where a tip about a
-   * transcript row that has scrolled away is placed. */
-  const composerAnchor = useTourAnchors('composer', 'chat-lane');
+  /* The product tour points at the composer. */
+  const composerAnchor = useTourAnchor('composer');
   const focusComposer = useCallback(() => {
     chatTextareaRef.current?.focus();
   }, []);

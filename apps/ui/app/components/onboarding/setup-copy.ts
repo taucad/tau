@@ -357,7 +357,7 @@ export const howTauWorksCopy = {
 /** Step 4's tour switch, and its replacement once the tour has ended. */
 export const tourSwitchCopy = {
   title: 'Show me around the next project I open',
-  hint: 'Five short tips that appear as you work. Stop them any time',
+  hint: 'Four short tips that appear as you work. Stop them any time',
   taken: 'You have taken the tour',
   again: 'Take it again',
 } as const;

@@ -1,0 +1,339 @@
+{
+  "example": "ibeam",
+  "params": {
+    "beamHeight": {
+      "kind": "number",
+      "value": 200
+    },
+    "beamWidth": {
+      "kind": "number",
+      "value": 100
+    },
+    "webThickness": {
+      "kind": "number",
+      "value": 6
+    },
+    "flangeThickness": {
+      "kind": "number",
+      "value": 10
+    },
+    "length": {
+      "kind": "number",
+      "value": 1000
+    },
+    "rootFilletRadius": {
+      "kind": "number",
+      "value": 10
+    }
+  },
+  "calls": [
+    {
+      "seq": 1,
+      "name": "draw",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0][0]",
+          "value": 0
+        },
+        {
+          "path": "[0][1]",
+          "value": -100,
+          "expr": 21
+        }
+      ]
+    },
+    {
+      "seq": 2,
+      "name": "BaseSketcher2d.hLine",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0]",
+          "value": 50,
+          "expr": 12
+        }
+      ]
+    },
+    {
+      "seq": 3,
+      "name": "BaseSketcher2d.vLine",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0]",
+          "value": 10,
+          "expr": 9
+        }
+      ]
+    },
+    {
+      "seq": 4,
+      "name": "BaseSketcher2d.hLine",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0]",
+          "value": -37,
+          "expr": 22
+        }
+      ]
+    },
+    {
+      "seq": 5,
+      "name": "BaseSketcher2d.tangentArc",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0]",
+          "value": -10,
+          "expr": 23
+        },
+        {
+          "path": "[1]",
+          "value": 10,
+          "expr": 11
+        }
+      ]
+    },
+    {
+      "seq": 6,
+      "name": "BaseSketcher2d.vLine",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0]",
+          "value": 80,
+          "expr": 24
+        }
+      ]
+    },
+    {
+      "seq": 7,
+      "name": "BaseSketcher2d.hLine",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0]",
+          "value": -3,
+          "expr": 26
+        }
+      ]
+    },
+    {
+      "seq": 8,
+      "name": "DrawingPen.closeWithMirror",
+      "kind": "call",
+      "leaves": []
+    },
+    {
+      "seq": 9,
+      "name": "Drawing.mirror",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0][0]",
+          "value": 0
+        },
+        {
+          "path": "[0][1]",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "seq": 10,
+      "name": "Drawing.fuse",
+      "kind": "call",
+      "leaves": []
+    },
+    {
+      "seq": 11,
+      "name": "Drawing.sketchOnPlane",
+      "kind": "call",
+      "leaves": []
+    },
+    {
+      "seq": 12,
+      "name": "Sketch.extrude",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0]",
+          "value": 1000,
+          "expr": 10
+        }
+      ]
+    }
+  ],
+  "nodes": {
+    "6": {
+      "id": 6,
+      "op": "param",
+      "v": 200,
+      "a": [],
+      "name": "beamHeight"
+    },
+    "7": {
+      "id": 7,
+      "op": "param",
+      "v": 100,
+      "a": [],
+      "name": "beamWidth"
+    },
+    "8": {
+      "id": 8,
+      "op": "param",
+      "v": 6,
+      "a": [],
+      "name": "webThickness"
+    },
+    "9": {
+      "id": 9,
+      "op": "param",
+      "v": 10,
+      "a": [],
+      "name": "flangeThickness"
+    },
+    "10": {
+      "id": 10,
+      "op": "param",
+      "v": 1000,
+      "a": [],
+      "name": "length"
+    },
+    "11": {
+      "id": 11,
+      "op": "param",
+      "v": 10,
+      "a": [],
+      "name": "rootFilletRadius"
+    },
+    "12": {
+      "id": 12,
+      "op": "/",
+      "v": 50,
+      "a": [
+        7,
+        {
+          "c": 2
+        }
+      ]
+    },
+    "13": {
+      "id": 13,
+      "op": "/",
+      "v": 100,
+      "a": [
+        6,
+        {
+          "c": 2
+        }
+      ]
+    },
+    "14": {
+      "id": 14,
+      "op": "-",
+      "v": 94,
+      "a": [7, 8]
+    },
+    "15": {
+      "id": 15,
+      "op": "/",
+      "v": 47,
+      "a": [
+        14,
+        {
+          "c": 2
+        }
+      ]
+    },
+    "16": {
+      "id": 16,
+      "op": "-",
+      "v": 37,
+      "a": [15, 11]
+    },
+    "17": {
+      "id": 17,
+      "op": "*",
+      "v": 20,
+      "a": [
+        {
+          "c": 2
+        },
+        9
+      ]
+    },
+    "18": {
+      "id": 18,
+      "op": "-",
+      "v": 180,
+      "a": [6, 17]
+    },
+    "19": {
+      "id": 19,
+      "op": "*",
+      "v": 20,
+      "a": [
+        {
+          "c": 2
+        },
+        11
+      ]
+    },
+    "20": {
+      "id": 20,
+      "op": "-",
+      "v": 160,
+      "a": [18, 19]
+    },
+    "21": {
+      "id": 21,
+      "op": "neg",
+      "v": -100,
+      "a": [13]
+    },
+    "22": {
+      "id": 22,
+      "op": "neg",
+      "v": -37,
+      "a": [16]
+    },
+    "23": {
+      "id": 23,
+      "op": "neg",
+      "v": -10,
+      "a": [11]
+    },
+    "24": {
+      "id": 24,
+      "op": "/",
+      "v": 80,
+      "a": [
+        20,
+        {
+          "c": 2
+        }
+      ]
+    },
+    "25": {
+      "id": 25,
+      "op": "neg",
+      "v": -6,
+      "a": [8]
+    },
+    "26": {
+      "id": 26,
+      "op": "/",
+      "v": -3,
+      "a": [
+        25,
+        {
+          "c": 2
+        }
+      ]
+    }
+  },
+  "guards": []
+}

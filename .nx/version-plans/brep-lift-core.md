@@ -1,0 +1,5 @@
+---
+brep-lift-core: minor
+---
+
+New package `@taucad/brep-lift-core`: the lift of a parametric BRep artifact (charter W32). `lift` matches the rule surfaces of a traced build against the kernel's face table at the base point, fixes each frame convention from the kernel's record, reads vertices, seams and tangent edges from the table, solves every vertex (linear, line against quadric with the root fixed by its index at the base, or unrolled Gauss-Newton with a residual guard), rebuilds line and arc trims and face parameter boxes, and compiles it all into a `@taucad/scalar-core` program whose outputs are table words. Each rule family declares its complete guard set; finder clauses (`inPlane`, `inDirection`, `parallelTo`, `inBox`, `ofLength`) are guarded or mark their parameters `no-guard`, and an equality that holds only at the base marks them `structural`. Faces with a parameter map and kept Bézier trims stay unlifted (`no-rule`). `compareLiftedWords`, `checkAllParametersMoved` and `demoteSlots` are the base-point and all-parameters-moved checks.

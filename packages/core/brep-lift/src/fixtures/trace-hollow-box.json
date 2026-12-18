@@ -1,0 +1,130 @@
+{
+  "example": "hollow-box",
+  "params": {
+    "width": {
+      "kind": "number",
+      "value": 100
+    },
+    "length": {
+      "kind": "number",
+      "value": 150
+    },
+    "height": {
+      "kind": "number",
+      "value": 50
+    },
+    "thickness": {
+      "kind": "number",
+      "value": 2
+    },
+    "cornerRadius": {
+      "kind": "number",
+      "value": 5
+    }
+  },
+  "calls": [
+    {
+      "seq": 1,
+      "name": "drawRoundedRectangle",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0]",
+          "value": 100,
+          "expr": 1
+        },
+        {
+          "path": "[1]",
+          "value": 150,
+          "expr": 2
+        },
+        {
+          "path": "[2]",
+          "value": 5,
+          "expr": 5
+        }
+      ]
+    },
+    {
+      "seq": 2,
+      "name": "Drawing.sketchOnPlane",
+      "kind": "call",
+      "leaves": []
+    },
+    {
+      "seq": 3,
+      "name": "Sketch.extrude",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0]",
+          "value": 50,
+          "expr": 3
+        }
+      ]
+    },
+    {
+      "seq": 4,
+      "name": "_3DShape.shell",
+      "kind": "call",
+      "leaves": [
+        {
+          "path": "[0]",
+          "value": 2,
+          "expr": 4
+        }
+      ]
+    },
+    {
+      "seq": 5,
+      "name": "FaceFinder.inPlane",
+      "kind": "call",
+      "strings": ["[0]=XY"],
+      "leaves": [
+        {
+          "path": "[1]",
+          "value": 50,
+          "expr": 3
+        }
+      ]
+    }
+  ],
+  "nodes": {
+    "1": {
+      "id": 1,
+      "op": "param",
+      "v": 100,
+      "a": [],
+      "name": "width"
+    },
+    "2": {
+      "id": 2,
+      "op": "param",
+      "v": 150,
+      "a": [],
+      "name": "length"
+    },
+    "3": {
+      "id": 3,
+      "op": "param",
+      "v": 50,
+      "a": [],
+      "name": "height"
+    },
+    "4": {
+      "id": 4,
+      "op": "param",
+      "v": 2,
+      "a": [],
+      "name": "thickness"
+    },
+    "5": {
+      "id": 5,
+      "op": "param",
+      "v": 5,
+      "a": [],
+      "name": "cornerRadius"
+    }
+  },
+  "guards": []
+}

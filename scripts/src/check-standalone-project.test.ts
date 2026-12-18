@@ -67,8 +67,8 @@ describe('standalone-project oracle', () => {
     try {
       const expected = {
         replicad: {
-          replicad: 'npm:@taulabs/replicad@1.2.1-taulabs.1',
-          'replicad-opencascadejs': 'npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.2',
+          replicad: 'npm:@taulabs/replicad@1.2.1-taulabs.2',
+          'replicad-opencascadejs': 'npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.3',
         },
         opencascadejs: { libcascade: '3.1.0' },
         tscircuit: {

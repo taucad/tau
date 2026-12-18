@@ -226,6 +226,7 @@ describe('live operation tier', () => {
       effect: 'pure',
       receiver: undefined,
       args: [1],
+      resolved: [1],
       deterministicErrors,
       compute,
     });
@@ -411,7 +412,14 @@ describe('live operation tier', () => {
       const tier = tierWith();
       const compute = vi.fn(() => replicad.makeBaseBox(1, 1, 1));
       const importing = (bytes: Uint8Array<ArrayBuffer>) => () =>
-        tier.cache.operation({ op: 'importSTEP', effect: 'pure', receiver: undefined, args: [bytes], compute });
+        tier.cache.operation({
+          op: 'importSTEP',
+          effect: 'pure',
+          receiver: undefined,
+          args: [bytes],
+          resolved: [bytes],
+          compute,
+        });
 
       await build(tier, importing(new Uint8Array([1, 2, 3])));
       await build(tier, importing(new Uint8Array([1, 2, 3])));
@@ -429,8 +437,17 @@ describe('live operation tier', () => {
         }
       }
       const compute = vi.fn(() => replicad.makeBaseBox(1, 1, 1));
-      const opaque = () =>
-        tier.cache.operation({ op: 'makeOpaque', effect: 'pure', receiver: undefined, args: [new Opaque()], compute });
+      const opaque = () => {
+        const args = [new Opaque()];
+        return tier.cache.operation({
+          op: 'makeOpaque',
+          effect: 'pure',
+          receiver: undefined,
+          args,
+          resolved: args,
+          compute,
+        });
+      };
 
       await build(tier, opaque);
       await build(tier, opaque);
@@ -562,7 +579,14 @@ describe('live operation tier', () => {
       const tier = tierWith();
       const compute = vi.fn(() => replicad.makeBaseBox(1, 1, 1));
       const call = (options: Record<string, unknown>) => () =>
-        tier.cache.operation({ op: 'makeOptions', effect: 'pure', receiver: undefined, args: [options], compute });
+        tier.cache.operation({
+          op: 'makeOptions',
+          effect: 'pure',
+          receiver: undefined,
+          args: [options],
+          resolved: [options],
+          compute,
+        });
 
       await build(tier, call({ 'a:1,b': 2 }));
       await build(tier, call({ a: 1, b: 2 }));

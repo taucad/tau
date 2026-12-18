@@ -36,10 +36,24 @@ const copperUnderMask: Rgb = [0.902, 0.532, 0.419];
 /**
  * The scattering optical thickness (Kubelka–Munk `S·X`) of a mask's mineral filler over laminate. LPI masks carry
  * 10 to 30% filler by weight (mostly barium sulfate, with talc and silica) whose index is close to the resin's, so a
- * mask scatters weakly and a dyed one is translucent. One value serves every mask colour; it is an estimate, bounded
- * below by a black mask hiding its copper (about 0.05) and above by a green one showing it (about 0.3).
+ * mask scatters weakly and a dyed one is translucent. It is an estimate, bounded below by a black mask hiding its
+ * copper (about 0.05) and above by a green one showing it (about 0.3). Every mask has it; a light one adds a hiding
+ * pigment's scattering ({@link hidingPigmentScatter}).
  */
 const fillerScatter = 0.1;
+
+/**
+ * The scattering optical thickness over laminate of a mask loaded as fully as a photoimageable mask is with a hiding
+ * pigment, rutile titanium dioxide. Mie theory gives rutile of pigment size in a binder of index 1.5 an angle-weighted
+ * scattering coefficient of about 12 µm⁻¹ per unit volume fraction at 550 nm, and a film's Kubelka–Munk `S` is half
+ * that times the volume fraction (Levinson, Berdahl and Akbari, LBNL pigment database). White LPI resists carry rutile
+ * at up to 180% of the resin's mass (Goo Chemical, US 9,835,944), about 0.2 by volume once the other solids are
+ * counted, and cannot carry more because the film must still cure through under UV (PCB007, "Solder Mask for LED
+ * Applications: Formulation 101", 2016). So `S` is 1.2 µm⁻¹, and 26.4 over the 22 µm a mask has over laminate. Paint
+ * films measure 0.2 to 0.35 µm⁻¹ (5 to 9 per mil) at 20% pigment volume, where crowding and flocculation cost them
+ * scattering; this is the dispersed upper bound.
+ */
+const hidingPigmentScatter = 12 * 0.2 * 0.5 * (maskThicknessOverLaminate * 1000);
 
 /**
  * The share of the light leaving the mask's body that its surface reflects back into it (the Saunderson
@@ -103,28 +117,61 @@ const crossing = (falling: (value: number) => number, target: number): number =>
   return Math.sqrt(low * high);
 };
 
+const perChannel = (value: (index: 0 | 1 | 2) => number): Rgb => [value(0), value(1), value(2)];
+
+const luminanceWeights: Rgb = [0.2126, 0.7152, 0.0722];
+const luminanceOf = (rgb: Rgb): number =>
+  luminanceWeights[0] * rgb[0] + luminanceWeights[1] * rgb[1] + luminanceWeights[2] * rgb[2];
+
+/**
+ * A mask's scattering optical thickness over laminate, inferred from its colour. A mask can be no lighter than a clear
+ * layer of resin and filler lets the laminate show through ({@link fillerScatter}) unless a hiding pigment scatters
+ * light back before it reaches the laminate, so the share of the way from that clear layer's luminance to a perfect
+ * white that the mask's body reflectance covers is taken as its share of a full hiding-pigment load
+ * ({@link hidingPigmentScatter}): scattering grows in proportion to a pigment's volume fraction. A dark or dyed mask
+ * (green, red, blue, purple, black) is translucent, with only the filler's scattering; white is loaded with pigment
+ * and hides what is under it. The inference rises with lightness and, at a given brightest channel, falls with
+ * saturation, since a saturated colour carries its light in fewer channels. Where a channel is lighter than even that
+ * scattering could show over laminate, the layer scatters at least enough to reach it. No mask is named here.
+ * @param mask - The mask's colour over laminate.
+ * @returns The mask's `S·X` at {@link maskThicknessOverLaminate}.
+ */
+export const maskScattering = (mask: Rgb): number => {
+  const body = perChannel((index) => underSurface(toLinear(mask[index])));
+  const laminate = perChannel((index) => toLinear(laminateColor[index]));
+  const clear = perChannel((index) => layerReflectance(0, fillerScatter, laminate[index]));
+  const share = Math.max(0, (luminanceOf(body) - luminanceOf(clear)) / (1 - luminanceOf(clear)));
+  let scatter = fillerScatter + share * hidingPigmentScatter;
+  for (const index of [0, 1, 2] as const) {
+    if (layerReflectance(0, scatter, laminate[index]) < body[index]) {
+      scatter = crossing((value) => -layerReflectance(0, value, laminate[index]), -body[index]);
+    }
+  }
+  return Math.min(scatter, fillerScatter + hidingPigmentScatter);
+};
+
 /**
  * A mask's colour on some backing, derived from its colour over laminate. A mask colour is what the mask looks like
  * at {@link maskThicknessOverLaminate} on {@link laminateColor}, through its own surface
- * ({@link internalReflection}); per channel, that fixes the absorption of its dye beside the filler's scattering (or,
- * for a mask brighter than the laminate could show through it, such as white, the scattering of its pigment). The
- * same layer at another thickness on another backing is the colour there. No colour is chosen per mask.
+ * ({@link internalReflection}). Its scattering, the same in every channel as a filler's and a white pigment's broadly
+ * is, comes from its colour ({@link maskScattering}); per channel, that fixes the absorption of its dye or pigment.
+ * The same layer at another thickness on another backing is the colour there. No colour is chosen per mask.
  * @param mask - The mask's colour over laminate.
  * @param thickness - The layer's thickness as a multiple of {@link maskThicknessOverLaminate}.
  * @param backing - The reflectance under the layer, linear RGB.
  * @returns The colour of the mask there.
  */
 const maskOn = (mask: Rgb, thickness: number, backing: Rgb): Rgb => {
+  const scatter = maskScattering(mask);
   const channel = (index: 0 | 1 | 2): number => {
     const target = underSurface(toLinear(mask[index]));
     const laminate = toLinear(laminateColor[index]);
-    if (layerReflectance(0, fillerScatter, laminate) < target) {
-      // Brighter than a clear mask on laminate: the pigment scatters and does not absorb.
-      const scatter = crossing((value) => -layerReflectance(0, value, laminate), -target);
-      return toSrgb(throughSurface(layerReflectance(0, scatter * thickness, backing[index])));
-    }
-    const absorption = crossing((value) => layerReflectance(value, fillerScatter, laminate), target);
-    return toSrgb(throughSurface(layerReflectance(absorption * thickness, fillerScatter * thickness, backing[index])));
+    // Past the most a full pigment load can show, the layer absorbs nothing.
+    const absorption =
+      layerReflectance(0, scatter, laminate) <= target
+        ? 0
+        : crossing((value) => layerReflectance(value, scatter, laminate), target);
+    return toSrgb(throughSurface(layerReflectance(absorption * thickness, scatter * thickness, backing[index])));
   };
   return [channel(0), channel(1), channel(2)];
 };
@@ -132,7 +179,7 @@ const maskOn = (mask: Rgb, thickness: number, backing: Rgb): Rgb => {
 /**
  * A mask's colour where it covers copper: the layer thinned to {@link maskThicknessOverCopper} on
  * {@link copperUnderMask}. A dyed mask is lighter over copper because the layer is thinner and copper reflects more
- * than laminate; a heavily pigmented one hides both alike.
+ * than laminate; a pigmented white hides both nearly alike.
  * @param mask - The mask's colour over laminate.
  * @returns The colour of the mask over copper.
  */
@@ -141,8 +188,8 @@ export const maskOverCopper = (mask: Rgb): Rgb =>
 
 /**
  * A mask's colour where it covers a drilled hole and nothing else: the layer at its laminate thickness with no
- * reflectance behind it. Only the filler's scattering returns light, so a dyed mask is darker over a tented via's
- * drill than anywhere else on the board.
+ * reflectance behind it. Only the layer's own scattering returns light, so a dyed mask is darker over a tented via's
+ * drill than anywhere else on the board, while a pigmented white barely changes.
  * @param mask - The mask's colour over laminate.
  * @returns The colour of the mask over a hole.
  */

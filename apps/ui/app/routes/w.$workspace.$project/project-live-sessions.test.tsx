@@ -702,7 +702,6 @@ const sessionWiring = (): SessionWiring => ({
     computeReuseRevision: 0,
     defaultExecution: { kind: 'tau', model: choiceStore.get().model },
     modelCatalog: { status: 'loading' },
-    modelPinning: true,
     defaultKernel: choiceStore.get().kernel as ProjectChoices['defaultKernel'],
     testingEnabled: true,
   }),

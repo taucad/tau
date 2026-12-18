@@ -80,8 +80,6 @@ import type {
 } from '#services/sessions-store.js';
 import { store as preferenceStore } from '#hooks/use-cookie.js';
 import { metaConfig } from '#constants/meta.constants.js';
-import { getAllFlags } from '#flags/feature-flags.js';
-import { subscribeFeatureFlags } from '#flags/use-feature.js';
 import { modelsQueryKey } from '#lib/model-catalog.js';
 import type { Model } from '#lib/model-catalog.js';
 import { createDeploymentOwner, initialDeploymentMode } from '#cloud/deployment-mode.js';
@@ -266,11 +264,10 @@ const readCachedCatalog = (queryClient: QueryClient): ChoicesModelCatalog => {
 };
 
 /**
- * The four real ports of `choices` (plan § 4 A6b, D15), each a module store outside React:
+ * The three real ports of `choices` (plan § 4 A6b, D15), each a module store outside React:
  * - `cookies`: the preference store `useCookie` reads, by its storage name;
  * - `catalog`: the model catalog in the runtime's query cache, followed through the cache. It never fetches: the
  *   chat's `useModels` owns the fetch and its five-minute refetch, so attaching `choices` adds no request;
- * - `flags`: the flag store `useFeature` reads;
  * - `reachability`: this tab's loopback admissions, as `usePlaceableExecution` reads them.
  *
  * @param queryClient - The runtime's query client.
@@ -293,10 +290,6 @@ const createChoicesPorts = (queryClient: QueryClient): ChoicesPorts => ({
           listener();
         }
       }),
-  },
-  flags: {
-    read: (flag) => getAllFlags()[flag],
-    subscribe: (_flag, listener) => subscribeFeatureFlags(listener),
   },
   reachability: {
     isPlaceable: (execution) => !namesUnhandedLoopbackHost(execution),

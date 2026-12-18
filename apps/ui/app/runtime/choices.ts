@@ -3,10 +3,10 @@
  * charter D4, D8; plan § 4 A6a; inventory rows S32, S35).
  *
  * It emits compute placement and its selection revision, compute reuse and its revision, the default execution, the
- * model catalog that model resolution reads, the model-pinning flag, the default kernel and the testing cookie. Compute
- * placement and reuse are module stores in `@taucad/ui-core`. Everything else arrives through four ports, because the
- * default execution and model resolution are not stores: today `useModels` derives them from cookies, a flag, the
- * catalog query and `usePlaceableExecution` (`hooks/use-models.tsx`). The derivations are the ones `useModels` calls:
+ * model catalog that model resolution reads, the default kernel and the testing cookie. Compute placement and reuse
+ * are module stores in `@taucad/ui-core`. Everything else arrives through three ports, because the default execution
+ * and model resolution are not stores: today `useModels` derives them from cookies, the catalog query and
+ * `usePlaceableExecution` (`hooks/use-models.tsx`). The derivations are the ones `useModels` calls:
  * `resolveNewChatExecution`, `catalogDefaultModelId` and the placeable fallback (`withoutHostId`).
  *
  * The actor holds every subscription in its closure and sends its parent one `choicesChanged` with the new values when
@@ -72,15 +72,6 @@ export type ChoicesCatalogPort = Readonly<{
   subscribe: (listener: () => void) => () => void;
 }>;
 
-/** The flags `choices` reads. */
-export type ChoicesFlag = 'modelPinning';
-
-/** Feature flags: whether one is on, and its changes. */
-export type ChoicesFlagsPort = Readonly<{
-  read: (flag: ChoicesFlag) => boolean;
-  subscribe: (flag: ChoicesFlag, listener: () => void) => () => void;
-}>;
-
 /**
  * Which hosts this tab can place an execution on. `isPlaceable` is false for an execution that names a host this tab
  * was never handed (today `namesUnhandedLoopbackHost`); `subscribe` reports each change of what the tab reaches.
@@ -90,11 +81,10 @@ export type ChoicesReachabilityPort = Readonly<{
   subscribe: (listener: () => void) => () => void;
 }>;
 
-/** The four ports `choices` reads. A6b supplies the real ones; tests pass fakes. */
+/** The three ports `choices` reads. A6b supplies the real ones; tests pass fakes. */
 export type ChoicesPorts = Readonly<{
   cookies: ChoicesCookiesPort;
   catalog: ChoicesCatalogPort;
-  flags: ChoicesFlagsPort;
   reachability: ChoicesReachabilityPort;
 }>;
 
@@ -108,8 +98,6 @@ export type ProjectChoices = Readonly<{
   defaultExecution: CadAgentExecution;
   /** The catalog model resolution reads: a model id resolves against its rows. */
   modelCatalog: ChoicesModelCatalog;
-  /** Whether model pinning is on. */
-  modelPinning: boolean;
   /** The concrete kernel a project falls back to when it has none of its own. */
   defaultKernel: KernelId;
   /** The testing cookie, on unless the person turned it off. */
@@ -153,7 +141,7 @@ const readDefaultExecution = (ports: ChoicesPorts, catalog: ChoicesModelCatalog)
 /**
  * Read every choice now.
  *
- * @param ports - The four ports.
+ * @param ports - The three ports.
  * @returns The current values.
  */
 export const readChoices = (ports: ChoicesPorts): ProjectChoices => {
@@ -166,7 +154,6 @@ export const readChoices = (ports: ChoicesPorts): ProjectChoices => {
     computeReuseRevision: getComputeReuseRevision(),
     defaultExecution: readDefaultExecution(ports, modelCatalog),
     modelCatalog,
-    modelPinning: ports.flags.read('modelPinning'),
     defaultKernel: resolveRememberedKernel({ raw: ports.cookies.read(cookieName.cadKernel) }).kernel,
     testingEnabled: typeof testingEnabled === 'boolean' ? testingEnabled : chatTestingEnabledDefault,
   };
@@ -180,7 +167,7 @@ export type ChoicesLogic = CallbackActorLogic<ChoicesActorEvent, undefined>;
 /**
  * Build the `choices` actor logic over its ports. The ports live in this closure, never in a machine's context (D4).
  *
- * @param ports - The four ports.
+ * @param ports - The three ports.
  * @returns Callback logic that sends its parent a {@link ChoicesChangedEvent} at start and once per change.
  */
 export const createChoicesLogic = (ports: ChoicesPorts): ChoicesLogic =>
@@ -194,7 +181,6 @@ export const createChoicesLogic = (ports: ChoicesPorts): ChoicesLogic =>
       subscribeComputeReusePreference(changed),
       ...choicesCookieNames.map((name) => ports.cookies.subscribe(name, changed)),
       ports.catalog.subscribe(changed),
-      ports.flags.subscribe('modelPinning', changed),
       ports.reachability.subscribe(changed),
     ];
     changed();

@@ -1654,7 +1654,9 @@ export const tscircuitKernel = defineKernel({
   // 1.18: the mask over laminate is one surface with the mask over copper, joined at the copper's outline with no hidden
   // wall there, and the mask's underside lies inside the mask, so the viewer's depth bias no longer shows a jagged line
   // along each trace's foot.
-  version: `1.18.0+kicad.${kicadPackVersion}`,
+  // 1.19: a mask's scattering is inferred from its colour, so the titanium white mask hides copper and the translucent
+  // `yellow` preset (#a08307) shows it; every mask has a satin coat.
+  version: `1.19.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {

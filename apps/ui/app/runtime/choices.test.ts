@@ -61,7 +61,6 @@ type FakePorts = ChoicesPorts &
   Readonly<{
     setCookie: (name: ChoicesCookieName, value: unknown) => void;
     setCatalog: (catalog: ChoicesModelCatalog) => void;
-    setPinning: (on: boolean) => void;
     setPlaceable: (placeable: boolean) => void;
     listeners: () => number;
   }>;
@@ -80,8 +79,6 @@ const createFakePorts = (
   };
   let catalog: ChoicesModelCatalog = { status: 'loading' };
   const catalogSignal = createSignal();
-  let pinning = true;
-  const flagSignal = createSignal();
   let placeable = true;
   const reachSignal = createSignal();
   return {
@@ -90,7 +87,6 @@ const createFakePorts = (
       subscribe: (name, listener) => cookieSignal(name).subscribe(listener),
     },
     catalog: { read: () => catalog, subscribe: catalogSignal.subscribe },
-    flags: { read: () => pinning, subscribe: (_flag, listener) => flagSignal.subscribe(listener) },
     reachability: { isPlaceable: () => placeable, subscribe: reachSignal.subscribe },
     setCookie: (name, value) => {
       cookies.set(name, value);
@@ -100,10 +96,6 @@ const createFakePorts = (
       catalog = next;
       catalogSignal.emit();
     },
-    setPinning: (on) => {
-      pinning = on;
-      flagSignal.emit();
-    },
     setPlaceable: (next) => {
       placeable = next;
       reachSignal.emit();
@@ -111,7 +103,6 @@ const createFakePorts = (
     listeners: () =>
       [...cookieSignals.values()].reduce((total, signal) => total + signal.size, 0) +
       catalogSignal.size +
-      flagSignal.size +
       reachSignal.size,
   };
 };
@@ -184,14 +175,6 @@ describe('choices', () => {
         },
         (c) => c.defaultExecution,
         { kind: 'tau', model: 'model-a' },
-      ],
-      [
-        'flag',
-        () => {
-          ports.setPinning(false);
-        },
-        (c) => c.modelPinning,
-        false,
       ],
       [
         'reachability',
@@ -306,17 +289,6 @@ describe('choices', () => {
       ports.setCatalog({ status: 'loaded', models: [catalogRow('model-a', { recommended: true })] });
       // A stored model the loaded catalog no longer offers moves to the recommended one.
       expect(readChoices(ports).defaultExecution).toEqual({ kind: 'tau', model: 'model-a', effort: 'high' });
-    });
-
-    it('should not depend on pinning, which only shapes the picker', () => {
-      const ports = createFakePorts({ cookies: { [cookieName.chatModel]: 'model-b' } });
-      ports.setCatalog({ status: 'loaded', models: [catalogRow('model-a'), catalogRow('model-b')] });
-      const pinned = readChoices(ports);
-      ports.setPinning(false);
-      const unpinned = readChoices(ports);
-      expect(unpinned.modelPinning).toBe(false);
-      expect(unpinned.defaultExecution).toEqual({ kind: 'tau', model: 'model-b' });
-      expect(unpinned.defaultExecution).toEqual(pinned.defaultExecution);
     });
 
     it('should ignore a stored execution that fails the wire schema', () => {

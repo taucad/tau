@@ -96,7 +96,6 @@ import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
 import type { AgentHostPlacementTarget } from '#lib/agent-host-placement.js';
 import { daemonPlacementOf, localAgentHostId } from '#lib/agent-host-placement.js';
 import { isDesktopTarget } from '#lib/build-target.js';
-import { modelPinRowClass } from '@taucad/chat-ui/components/model-pin-button';
 import { externalAgentRefusalReasons } from '@taucad/chat-ui/utils/external-agent';
 import { ariaKeyShortcuts, formatKeyCombination } from '@taucad/ui/utils/keys';
 import type { KeyCombination } from '@taucad/ui/utils/keys';
@@ -944,11 +943,11 @@ function Unavailable({ agent }: { readonly agent: AcpSheetAgent & { readonly ref
 // ---------------------------------------------------------------------------
 
 /**
- * Tau's catalog grouped as approach A — pinned, by maker, this computer — including the chat's model when the user
- * hid it, with older versions behind More models. Pinned and local models, and the model in use, stay on top.
+ * Tau's catalog grouped by maker, then this computer, including the chat's model when the user hid it, with older
+ * versions behind More models. Local models and the model in use stay on top.
  */
 const useTauModelLineup = (selectedId: string): ModelLineup<Model> => {
-  const { data: allModels = [], availableModels, pinnedIds } = useModels();
+  const { data: allModels = [], availableModels } = useModels();
   return useMemo(() => {
     const current = allModels.find((entry) => entry.id === selectedId);
     const visible =
@@ -956,11 +955,11 @@ const useTauModelLineup = (selectedId: string): ModelLineup<Model> => {
         ? [...availableModels, current]
         : availableModels;
     return lineupOf(
-      groupModels(visible, pinnedIds),
+      groupModels(visible),
       (entry) => entry.name,
-      (entry) => entry.id === selectedId || pinnedIds.includes(entry.id) || entry.providerKind !== 'tau-hosted',
+      (entry) => entry.id === selectedId || entry.providerKind !== 'tau-hosted',
     );
-  }, [allModels, availableModels, selectedId, pinnedIds]);
+  }, [allModels, availableModels, selectedId]);
 };
 
 /**
@@ -1018,29 +1017,6 @@ function ModelList({
     setQuery(next);
   };
   const tauLineup = useTauModelLineup(modelId);
-  /* F1: pinned models, read and written where the model overrides live (F2). */
-  const { isPinningEnabled, pinnedIds, setPinned } = useModels();
-  const pinOf = (entry: Model): { readonly isOn: boolean; readonly toggle: () => void } => ({
-    isOn: pinnedIds.includes(entry.id),
-    toggle: () => {
-      setPinned(entry, !pinnedIds.includes(entry.id));
-    },
-  });
-  /* F1: Shift+Enter toggles the highlighted model's pin; Enter alone still chooses it (cmdk defers to a prevented key). */
-  const onKeyDown = (event: React.KeyboardEvent): void => {
-    if (isPinningEnabled && event.key === 'Enter' && event.shiftKey && agent.kind === 'tau') {
-      const highlighted = event.currentTarget.querySelector<HTMLElement>('[cmdk-item][data-selected=true]');
-      const entry = tauLineup.all
-        .flatMap((group) => group.items)
-        .find((model) => model.id === highlighted?.dataset['value']);
-      if (entry) {
-        event.preventDefault();
-        setPinned(entry, !pinnedIds.includes(entry.id));
-      }
-      return;
-    }
-    stepBackOnEmptySearch(query, onBack)(event);
-  };
   const { acpLineup, acpInUse, inUseValue } = useAcpModelLineup(agent, current, modelId);
   /* A search covers every model, as the kernel picker's does; otherwise this page's cut. */
   const cut = query === '' ? (isMore ? 'more' : 'top') : 'all';
@@ -1053,7 +1029,7 @@ function ModelList({
     search('');
     setIsSearchOpen(false);
   };
-  /* Without a field to take focus, the list itself does, so arrows, Enter and Shift+Enter reach its rows. */
+  /* Without a field to take focus, the list itself does, so arrows and Enter reach its rows. */
   const isListFocused = autoFocusSearch && !isSearchEnabled;
   useEffect(() => {
     if (isListFocused) {
@@ -1081,7 +1057,7 @@ function ModelList({
       className='min-h-0 flex-1 bg-transparent outline-none'
       /* Open on the model in use, as the agent list opens on the agent in use; More models opens on its first row. */
       defaultValue={isMore ? undefined : inUseValue}
-      onKeyDown={onKeyDown}
+      onKeyDown={stepBackOnEmptySearch(query, onBack)}
     >
       {isInsideDrawer ? (
         <ComboBoxSearchHeader
@@ -1117,8 +1093,6 @@ function ModelList({
                   <CommandItem
                     key={entry.id}
                     value={entry.id}
-                    data-value={entry.id}
-                    className={modelPinRowClass}
                     keywords={[entry.name, entry.provider.name, group.name ?? '']}
                     onSelect={() => {
                       onChoose(agent, entry.id);
@@ -1129,7 +1103,6 @@ function ModelList({
                       name={entry.name}
                       isInUse={isInUse}
                       level={isInUse ? sheetModel.level?.name : undefined}
-                      pinned={isPinningEnabled ? pinOf(entry) : undefined}
                     />
                   </CommandItem>
                 );

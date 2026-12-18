@@ -1,0 +1,103 @@
+# @taucad/brep-lift-core
+
+[![npm](https://img.shields.io/npm/v/@taucad/brep-lift-core)](https://www.npmjs.com/package/@taucad/brep-lift-core)
+[![downloads](https://img.shields.io/npm/dm/@taucad/brep-lift-core)](https://www.npmjs.com/package/@taucad/brep-lift-core)
+[![size](https://img.shields.io/npm/unpacked-size/@taucad/brep-lift-core)](https://www.npmjs.com/package/@taucad/brep-lift-core)
+[![license](https://img.shields.io/npm/l/@taucad/brep-lift-core)](./LICENSE)
+[![provenance](https://img.shields.io/badge/provenance-npm-blue)](https://docs.npmjs.com/generating-provenance-statements)
+
+The lift: it turns a traced build and the kernel's face table at the base point into a word program over parameter
+slots. Its outputs are words of that table, its guards say where the table keeps its structure, and each slot gets a
+level (`exact`, `first-order` or `structural`) with a reason. It reads topology from the kernel's table and recomputes
+numbers; it never predicts topology.
+
+## Why @taucad/brep-lift-core?
+
+- **Exact where it lifts, honest where it does not.** Every rule surface is matched against the kernel's record at the
+  base; every output passes the base-point check before it is written. A table word that is no output (a face no rule
+  matches, a face with a parameter map, a kept trim, an unsolved vertex) is counted in `notLifted`, and every parameter
+  that reaches the build drops to `first-order`. An operation with no rule makes the rest of the stream opaque: every
+  parameter on its shapes and after it is `first-order` too.
+- **Complete guards by rule family.** Each family declares its guard set (profile sides, offsets, fillet tori, vertex
+  roots and their isolation, trim directions, arc sweeps within one turn, loop order, finder clauses). A finder the
+  rules cannot guard marks every parameter that moves its candidates or reads its selection `no-guard`; an equality
+  that holds only at the base (a finder clause, an over-determined vertex, a tangency, an arc end on a box extreme)
+  marks them `structural`, and so does a script guard the lift cannot compile. Angle guards hold the margin as arc
+  length at their radius, and a folded `0 · x` never hides a non-finite `x` from the fallback.
+- **Kernel-neutral.** No kernel import: a kernel plugin maps its operation names to the rule vocabulary
+  (`liftRuleNames`) and hands over its trace, its table and its shadows.
+
+## Install
+
+```bash
+npm i @taucad/brep-lift-core
+```
+
+## Quick start
+
+```typescript
+import { lift } from '@taucad/brep-lift-core';
+import { compareLiftedWords } from '@taucad/brep-lift-core/check';
+
+// `table` and `shadows` come from the kernel's face table at the base; `operations`, `slots` and `guards` from the
+// traced build; `rules` is the kernel plugin's operation-to-rule map.
+const { artifact, demoted } = lift({
+  table,
+  shadows,
+  slots,
+  operations,
+  guards,
+  rules,
+});
+
+// In continuous integration only: compare every output with a kernel build at a point that moves every slot.
+const check = compareLiftedWords(artifact, movedSlots, movedShadows);
+```
+
+## API
+
+| Export                                                   | Purpose                                                                         |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `lift(input)`                                            | The artifact without its table, the demoted slots and statistics                |
+| `liftRuleNames`, `liftRuleFamilies`                      | The rule vocabulary and the guard set each family declares                      |
+| `/check`: `compareLiftedWords(artifact, slots, shadows)` | Every output against kernel words, with the guards that fail there              |
+| `/check`: `checkAllParametersMoved(...)`                 | The all-parameters-moved check; returns the pointers to demote (`check-failed`) |
+| `/check`: `demoteSlots(slots, pointers, reason?)`        | Slots demoted to `first-order` for the life of a structure                      |
+| `/check`: `liftWordTolerance`, `liftAngleTolerance`      | The comparison's pass lines: 1e-4 mm for lengths, 1e-6 rad for angle outputs    |
+
+The `/check` subpath holds the continuous-integration checks; a host that only lifts imports the root. On
+`six-axis-arm`'s native table the vertex test compiles 84 line-against-quadric vertices: the table leaves out the one
+part the face-table writer refuses, and the 87-vertex count waits for the writer to test a Bézier trim's curve rather
+than its control polygon (V15).
+
+## Environment
+
+| Host           | Supported | Notes                            |
+| -------------- | --------- | -------------------------------- |
+| Browser worker | Yes       | no Node built-ins in the payload |
+| Node.js        | Yes       | `>=24`                           |
+
+## Versioning and stability
+
+Pre-1.0: a minor version may break. Pin `~0.1.0` rather than `^0.1.0`.
+See [version-policy.md](https://github.com/taucad/tau/blob/main/docs/policy/version-policy.md).
+
+## Security and provenance
+
+Every release is published from GitHub Actions with npm trusted publishing and
+[provenance](https://docs.npmjs.com/generating-provenance-statements). Verify a downloaded tree:
+
+```bash
+npm audit signatures
+```
+
+## License
+
+Apache-2.0 — see [LICENSE](./LICENSE).
+
+## Links
+
+- [Documentation](https://tau.new/docs/runtime)
+- [Source](https://github.com/taucad/tau/tree/main/packages/core/brep-lift)
+- [Changelog](https://github.com/taucad/tau/blob/main/packages/core/brep-lift/CHANGELOG.md)
+- [Issues](https://github.com/taucad/tau/issues)

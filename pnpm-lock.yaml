@@ -6778,6 +6778,15 @@ importers:
 
   packages/core/archive: {}
 
+  packages/core/brep-lift:
+    dependencies:
+      '@taucad/brep-table-core':
+        specifier: workspace:*
+        version: link:../brep-table
+      '@taucad/scalar-core':
+        specifier: workspace:*
+        version: link:../scalar
+
   packages/core/brep-table: {}
 
   packages/core/bundler:

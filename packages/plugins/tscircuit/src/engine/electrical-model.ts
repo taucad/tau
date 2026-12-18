@@ -168,9 +168,16 @@ const layer = (
   ...(side === undefined ? {} : { side }),
 });
 
-/** The board's stack, top to bottom: silkscreen, mask, copper layers, mask, silkscreen, then the edge. */
+/**
+ * The board's stack, top to bottom: courtyard, silkscreen, paste, mask, the copper layers, then the same on the bottom.
+ * After the stack come what is drawn through it or for the whole board: via barrels and plated holes, drill holes,
+ * fabrication notes (which the drawing shows on both sides) and the edge. Every layer a PCB view can draw is listed,
+ * whatever the view's options, so every view and the GLB carry the same document (charter I5).
+ */
 const boardLayers = (copperCount: number): ElectricalLayer[] => [
+  layer('top-courtyard', ['Top courtyard', 'courtyard', 'top']),
   layer('top-silkscreen', ['Top silkscreen', 'silkscreen', 'top']),
+  layer('top-paste', ['Top paste', 'paste', 'top']),
   layer('top-mask', ['Top mask', 'mask', 'top']),
   ...copperLayerNames(copperCount).map((name) => {
     const inner = /^inner(\d+)$/u.exec(name)?.[1];
@@ -179,9 +186,29 @@ const boardLayers = (copperCount: number): ElectricalLayer[] => [
       : layer(name, [`Inner ${inner}`, 'copper', 'inner']);
   }),
   layer('bottom-mask', ['Bottom mask', 'mask', 'bottom']),
+  layer('bottom-paste', ['Bottom paste', 'paste', 'bottom']),
   layer('bottom-silkscreen', ['Bottom silkscreen', 'silkscreen', 'bottom']),
+  layer('bottom-courtyard', ['Bottom courtyard', 'courtyard', 'bottom']),
+  layer('through', ['Vias and plated holes', 'through', undefined]),
+  layer('drill', ['Drill holes', 'drill', undefined]),
+  layer('fabrication', ['Fabrication notes', 'fabrication', undefined]),
   layer('edge', ['Board edge', 'edge', undefined]),
 ];
+
+/** The number of copper layers: the most any board declares, and at least two. */
+const copperCountOf = (pcbBoards: readonly Element[]): number =>
+  Math.max(2, ...pcbBoards.map((board) => numberOf(board, 'num_layers') ?? 2));
+
+/**
+ * The layer stack the electrical document declares for a circuit's boards, to name the layers a drawing of it uses.
+ *
+ * @param circuitJson - The settled circuit JSON.
+ * @returns The layers, top to bottom; `undefined` without a board.
+ */
+export const electricalLayersOf = (circuitJson: readonly Element[]): readonly ElectricalLayer[] | undefined => {
+  const pcbBoards = circuitJson.filter((element) => element.type === 'pcb_board');
+  return pcbBoards.length === 0 ? undefined : boardLayers(copperCountOf(pcbBoards));
+};
 
 /** A circuit JSON layer reference (`'top'` or `{ name: 'top' }`) as a name. */
 const layerName = (value: unknown): string | undefined => {
@@ -407,7 +434,7 @@ export const electricalModelOf = (
   if (pcbBoards.length === 0) {
     return undefined;
   }
-  const copperCount = Math.max(2, ...pcbBoards.map((board) => numberOf(board, 'num_layers') ?? 2));
+  const copperCount = copperCountOf(pcbBoards);
   const layers = boardLayers(copperCount);
   const copperIds = new Map(
     copperLayerNames(copperCount).map((name) => [name, electricalLayerIdSchema.parse(`layer:${name}`)] as const),

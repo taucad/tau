@@ -17,6 +17,7 @@ export default defineConfig({
     reporters: testReporters('default'),
     retry: testRetry(),
     include: [
+      'src/graphics/svg/svg-electrical-carrier.browser.test.tsx',
       'src/graphics/svg/svg-viewer.browser.test.tsx',
       'src/graphics/svg/svg-viewer-pan-zoom.browser.test.tsx',
       'src/graphics/svg/svg-viewer-board.browser.test.tsx',

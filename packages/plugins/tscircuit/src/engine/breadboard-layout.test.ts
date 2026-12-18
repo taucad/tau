@@ -97,7 +97,7 @@ describe.each(fixtures)('breadboard layout of %s', (name) => {
 
   it("should never short a part's own terminals", () => {
     for (const part of layout.parts.filter((candidate) => candidate.kind !== 'push-button')) {
-      const nets = part.legs.map((leg) => layout.portNets.get(leg.portId));
+      const nets = part.legs.map((leg) => layout.portNets.get(leg.sourcePort));
       const nodes = part.legs.map((leg) => nodeOf(leg.hole));
       for (const [index, node] of nodes.entries()) {
         for (const [other, otherNode] of nodes.entries()) {

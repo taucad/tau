@@ -134,7 +134,8 @@ export type PartKind =
 /** A leg in a hole, with the circuit port it is. */
 export type Leg = {
   readonly hole: Hole;
-  readonly portId: string;
+  /** The `source_port_id` of the circuit port. */
+  readonly sourcePort: string;
   readonly label: string;
 };
 
@@ -654,7 +655,7 @@ const plan = (
 
   const leg = (hole: Hole, port: Port): Leg => {
     claim(planner, hole, [port.net, true]);
-    return { hole, portId: port.id, label: port.name };
+    return { hole, sourcePort: port.id, label: port.name };
   };
 
   // Each part takes exactly one form. Chips go first: their pins anchor the most nets.
@@ -746,7 +747,7 @@ const plan = (
       for (const [index, port] of column.ports.entries()) {
         const hole = toHole(planner, start + side * 2, index === 0 ? 4 : 5);
         claim(planner, hole, [column.net, true]);
-        legs.push({ hole, portId: port.id, label: port.name });
+        legs.push({ hole, sourcePort: port.id, label: port.name });
       }
       const [top, bottom] = [toHole(planner, start + side * 2, 4), toHole(planner, start + side * 2, 5)];
       planner.joins.set(nodeOf(top), [nodeOf(bottom)]);
@@ -822,7 +823,7 @@ const plan = (
       base(component, kind, [
         legs.map((hole, index) => {
           const port = index === 0 ? portA : portB;
-          return { hole, portId: port.id, label: port.name };
+          return { hole, sourcePort: port.id, label: port.name };
         }),
       ]),
     );
@@ -1531,8 +1532,8 @@ export const layoutBreadboard = (circuitJson: ReadonlyArray<{ type: string }>): 
       name: supply.name,
       voltage: numberField(supply.element, 'voltage'),
       style: batteryIds.has(supply.id) || supply.ftype === 'simple_battery' ? 'battery' : 'bench',
-      positive: { hole: plusHole, portId: plus.id, label: plus.name },
-      negative: { hole: minusHole, portId: minus.id, label: minus.name },
+      positive: { hole: plusHole, sourcePort: plus.id, label: plus.name },
+      negative: { hole: minusHole, sourcePort: minus.id, label: minus.name },
     });
   }
 
@@ -1606,7 +1607,7 @@ const connectedPorts = (layout: BreadboardLayout): Set<string> => {
   for (const net of layout.portNets.values()) {
     sizes.set(net, (sizes.get(net) ?? 0) + 1);
   }
-  return new Set([...layout.portNets].filter(([, net]) => (sizes.get(net) ?? 0) > 1).map(([portId]) => portId));
+  return new Set([...layout.portNets].filter(([, net]) => (sizes.get(net) ?? 0) > 1).map(([port]) => port));
 };
 
 /**
@@ -1620,8 +1621,8 @@ export const breadboardConnectivity = (layout: BreadboardLayout): string[][] => 
   const portsAt = new Map<string, string[]>();
   const add = (leg: Leg): void => {
     const node = nodeOf(leg.hole);
-    sets.join(node, `port:${leg.portId}`);
-    portsAt.set(holeKey(leg.hole), [...(portsAt.get(holeKey(leg.hole)) ?? []), leg.portId]);
+    sets.join(node, `port:${leg.sourcePort}`);
+    portsAt.set(holeKey(leg.hole), [...(portsAt.get(holeKey(leg.hole)) ?? []), leg.sourcePort]);
   };
   for (const part of layout.parts) {
     for (const leg of part.legs) {
@@ -1668,12 +1669,12 @@ export const expectedConnectivity = (layout: BreadboardLayout): string[][] => {
   const placed = new Set<string>();
   for (const part of layout.parts) {
     for (const leg of part.legs) {
-      placed.add(leg.portId);
+      placed.add(leg.sourcePort);
     }
   }
   for (const supply of layout.supplies) {
-    placed.add(supply.positive.portId);
-    placed.add(supply.negative.portId);
+    placed.add(supply.positive.sourcePort);
+    placed.add(supply.negative.sourcePort);
   }
   const groups = new Map<string, string[]>();
   const connected = connectedPorts(layout);

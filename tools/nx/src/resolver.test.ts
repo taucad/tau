@@ -419,13 +419,14 @@ describe('publishableClosure()', () => {
     const closure = publishableClosure(live, ['esbuild', 'replicad']);
     expect(closure).toEqual([
       'archive-core',
-      'brep-table-core',
       'cache-core',
       'field-core',
       'project-core',
       'rpc',
+      'scalar-core',
       'spatial',
       'units',
+      'brep-table-core',
       'kinematics',
       'filesystem',
       'parameters',

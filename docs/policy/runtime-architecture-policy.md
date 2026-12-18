@@ -217,6 +217,8 @@ Runtime itself must not import these concrete backends from its root or engine s
 
 The resolved `CapabilitiesManifest` has one ordered `routes` array; routes carry kernel fidelity and have no parallel `routeId` array. Consumers use `RuntimeClient.routesFor` and `bestRouteFor` so route selection stays framework-owned. A late `capabilities` subscriber receives the current manifest immediately after subscribing.
 
+Each kernel registration lists the kernel's declared `views` (`id`, `title`, `mimeType`, the first being the default view) and `exports` (`id`, `title`, `mimeType`, `extension`), read from the kernel plugin's serializable metadata, so the manifest names every view and every export's file shape before any kernel loads and a host never infers a file shape from an export ID. Each declared export, and each evaluation's `ExportOffer`, carries `routes`: one `{ targetFormat, transcoderId, fidelity }` per format that `document.export(targetFormat)` makes from that export through a transcoder, resolved exactly as the worker resolves a target (a directly written format, or a source extension two offered exports share, is listed under none). Their option and content forms stay on the manifest's `routes`. The registration lists what a kernel declares; an evaluation's `views` and `exports` list what one model offers, which can be fewer.
+
 Host advertisements must name each service's actual protocol version. CAD uses the shared runtime wire constant; a host-manifest envelope version or toolkit construction ABI is not that service's protocol version. Keep unknown service families inert and reject an incompatible known service before use.
 
 ```text

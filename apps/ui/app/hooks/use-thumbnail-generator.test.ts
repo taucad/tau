@@ -16,7 +16,7 @@ vi.mock('@xstate/react', () => ({
 
 const sourceEntryPath = 'src/main.ts';
 const geometryContent = new Uint8Array([0x67, 0x6c, 0x54, 0x46]);
-let geometryFormat: 'gltf' | 'svg' | 'field' = 'gltf';
+let geometryFormat: 'gltf' | 'svg' | 'field' | 'brep-table' = 'gltf';
 /* A version 0 sphere with no slots, with its own content hashes (field-core's parse recomputes them). */
 const fieldEnvelope = JSON.stringify({
   version: 0,
@@ -53,7 +53,12 @@ const getSnapshot = vi.fn(() => ({
           ? { mimeType: 'model/gltf-binary', content: geometryContent }
           : geometryFormat === 'field'
             ? { mimeType: 'model/vnd.tau.field+json', content: fieldEnvelope }
-            : { mimeType: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg"/>' },
+            : geometryFormat === 'brep-table'
+              ? {
+                  mimeType: 'model/vnd.tau.brep-table',
+                  content: new Uint8Array([0x54, 0x46, 0x54, 0x31, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                }
+              : { mimeType: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg"/>' },
       hash: 'geometry-hash',
       issues: [],
     },
@@ -262,6 +267,16 @@ describe('useThumbnailGenerator', () => {
       expect(error).toBeInstanceOf(Error);
       expect((error as Error).message).toBe('source-unavailable: committed rendering not ready');
     }
+    expect(exportImage).not.toHaveBeenCalled();
+  });
+
+  it('should refuse a BRep table as not ready rather than export its bytes as a GLB', async () => {
+    geometryFormat = 'brep-table';
+    renderHook(() => useThumbnailGenerator());
+
+    await expect(
+      thumbnailInput!.render({ kind: 'manual-thumbnail', signal: new AbortController().signal }),
+    ).rejects.toThrow('source-unavailable: committed rendering not ready');
     expect(exportImage).not.toHaveBeenCalled();
   });
 

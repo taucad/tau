@@ -6781,6 +6781,15 @@ importers:
 
   packages/core/archive: {}
 
+  packages/core/brep-lift:
+    dependencies:
+      '@taucad/brep-table-core':
+        specifier: workspace:*
+        version: link:../brep-table
+      '@taucad/scalar-core':
+        specifier: workspace:*
+        version: link:../scalar
+
   packages/core/brep-table: {}
 
   packages/core/bundler:
@@ -8123,6 +8132,9 @@ importers:
       '@gltf-transform/extensions':
         specifier: 'catalog:'
         version: 4.5.1
+      '@taucad/electrical':
+        specifier: workspace:*
+        version: link:../../electrical
       '@taucad/geometry-core':
         specifier: workspace:*
         version: link:../../core/geometry
@@ -8133,9 +8145,6 @@ importers:
       '@gltf-transform/functions':
         specifier: 'catalog:'
         version: 4.5.1(@types/node@24.0.15)
-      '@taucad/electrical':
-        specifier: workspace:*
-        version: link:../../electrical
       '@taucad/esbuild':
         specifier: workspace:*
         version: link:../esbuild
@@ -8789,6 +8798,9 @@ importers:
       '@rjsf/validator-ajv8':
         specifier: 6.11.0
         version: 6.11.0(@rjsf/utils@6.11.0(react@19.3.1))
+      '@taucad/brep-table-core':
+        specifier: workspace:*
+        version: link:../core/brep-table
       '@taucad/camera':
         specifier: workspace:*
         version: link:../camera
@@ -8856,9 +8868,6 @@ importers:
       '@taucad/assimp':
         specifier: workspace:*
         version: link:../plugins/assimp
-      '@taucad/brep-table-core':
-        specifier: workspace:*
-        version: link:../core/brep-table
       '@taucad/events':
         specifier: workspace:*
         version: link:../../libs/events
@@ -8916,6 +8925,9 @@ importers:
       immer:
         specifier: ^10.2.0
         version: 10.2.0
+      naga-wasm:
+        specifier: 'catalog:'
+        version: 31.1.0
       react:
         specifier: 'catalog:'
         version: 19.3.1

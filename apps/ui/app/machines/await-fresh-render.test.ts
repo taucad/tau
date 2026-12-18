@@ -97,6 +97,22 @@ describe('awaitFreshRender document settlement', () => {
     actor.stop();
   });
 
+  it('settles a successful table-only evaluation, which opens no default view, without waiting for one', async () => {
+    const { actor, asCadActor, runtime } = actorFixture();
+    const tableOnly = {
+      ...runtime.evaluation,
+      views: [{ id: 'brep', title: 'BRep', mimeType: 'model/vnd.tau.brep-table' }],
+    };
+    vi.mocked(runtime.document.evaluation).mockResolvedValue({ superseded: false, evaluation: tableOnly });
+    actor.send({ type: 'open', document: runtime.document });
+
+    await expect(awaitFreshRender(asCadActor, { awaitTimeout: 100 })).resolves.toMatchObject({
+      context: { document: runtime.document },
+    });
+    expect(runtime.view.rendering).not.toHaveBeenCalled();
+    actor.stop();
+  });
+
   it('returns a failed evaluation without waiting for a projection', async () => {
     const { actor, asCadActor, runtime } = actorFixture();
     vi.mocked(runtime.document.evaluation).mockResolvedValue({

@@ -434,9 +434,18 @@ scope.addEventListener('install', (event) => {
       // A new worker writes again, whatever stop an earlier worker of this origin stored (FP5).
       await caching.clear();
       await indexReady;
+      // A page in safe mode stopped this worker during those waits (FP5): its sweep may have run already, so this
+      // install opens no cache, which would create one again.
+      if (caching.isStopped() || batchStop.signal.aborted) {
+        return;
+      }
       const { origin } = scope.location;
-      // The version records and the precache are each opened once, here, and written only through these handles (H4).
-      const versions = await scope.caches.open(versionStateCacheName);
+      // The version records and the precache are each opened once, here, together, and written only through these
+      // handles (H4).
+      const [versions, cache] = await Promise.all([
+        scope.caches.open(versionStateCacheName),
+        scope.caches.open(precacheName),
+      ]);
       const writeRecord = gatedWriter(versionStateCacheName, versions, 'installing');
       // H3: "install started", with this install's nonce, before any fetch.
       const nonce = randomUuid();
@@ -463,7 +472,6 @@ scope.addEventListener('install', (event) => {
           cacheKeys: precache.getURLsToCacheKeys().values(),
         }),
       );
-      const cache = await scope.caches.open(precacheName);
       const write = gatedWriter(precacheName, cache, 'installing');
       const report = await installPrecache({
         items: catalogue

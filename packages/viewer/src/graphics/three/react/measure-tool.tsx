@@ -279,6 +279,7 @@ type MeasureToolGraphicsContext = Pick<
   | 'hoveredMeasurementId'
   | 'isSectionViewActive'
   | 'committedSectionCuts'
+  | 'measurements'
 >;
 
 /**
@@ -302,6 +303,7 @@ const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsC
     hoveredMeasurementId,
     isSectionViewActive,
     committedSectionCuts,
+    measurements,
   } = graphics.getSnapshot().context;
   return {
     isMeasureActive,
@@ -319,6 +321,7 @@ const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsC
     hoveredMeasurementId,
     isSectionViewActive,
     committedSectionCuts,
+    measurements,
   };
 };
 
@@ -1495,9 +1498,23 @@ export function MeasureTool(): React.JSX.Element {
         return;
       }
       selectedTargetRef.current = undefined;
-      const { currentMeasurementStart, currentMeasurementPoseRevision } = selectGraphicsContext(graphicsActor);
-      if (currentMeasurementStart && currentMeasurementPoseRevision !== selectPoseRevision(kinematicsRef)) {
+      const { currentMeasurementStart, currentMeasurementPoseRevision, measurements } =
+        selectGraphicsContext(graphicsActor);
+      const livePoseRevision = selectPoseRevision(kinematicsRef);
+      if (currentMeasurementStart && currentMeasurementPoseRevision !== livePoseRevision) {
         graphicsActor.send({ type: 'cancelCurrentMeasurement' });
+      }
+      // Graphics learns of a pose only when an episode begins and rests. A result taken between two steps of one
+      // episode would read as current until the rest, so its first stale step is reported now, once.
+      if (
+        measurements.some(
+          (measurement) =>
+            measurement.status === 'current' &&
+            measurement.poseRevision !== undefined &&
+            measurement.poseRevision !== livePoseRevision,
+        )
+      ) {
+        graphicsActor.send({ type: 'poseRevisionObserved', revision: livePoseRevision });
       }
       invalidateCandidates();
     },

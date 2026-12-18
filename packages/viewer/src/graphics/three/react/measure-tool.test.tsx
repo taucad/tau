@@ -256,6 +256,22 @@ describe('MeasureTool', () => {
     expect(mocks.send).toHaveBeenCalledWith({ type: 'cancelCurrentMeasurement' });
   });
 
+  it('should mark a result taken mid-episode out of date on the next step, before the pose rests', () => {
+    const revision = mocks.kinematics!.getSnapshot().context.revision;
+    mocks.graphicsSnapshot.context.measurements = [
+      { id: 'mid-episode', status: 'current', poseRevision: revision } as MeasurementRecord,
+    ];
+    mocks.send.mockClear();
+    act(() => {
+      mocks.kinematics!.send({ type: 'loadMechanism', unitId: 'file:main.ts', mechanism });
+    });
+    expect(mocks.send).toHaveBeenCalledWith({
+      type: 'poseRevisionObserved',
+      revision: mocks.kinematics!.getSnapshot().context.revision,
+    });
+    mocks.graphicsSnapshot.context.measurements = [];
+  });
+
   it('should revise active measurement candidates only when camera values change', () => {
     mocks.graphicsSnapshot.context.measureMessage = 'Preparing measurement features…';
     const advance = (frame: number): void => {

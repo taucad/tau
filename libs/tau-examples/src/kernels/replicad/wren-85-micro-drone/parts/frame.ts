@@ -26,8 +26,9 @@ import {
 } from '../lib/params.js';
 
 /**
- * `printAids` adds the four sacrificial posts the motor sleeves are printed on. They are part
- * of the print file, not of the airframe: each twists off its sleeve after printing.
+ * `printAids` turns the frame into its print file: it adds the four sacrificial posts the motor
+ * sleeves are printed on, which twist off after printing, and lays the frame upside down with
+ * its seam face on the build plate at Z = 0.
  */
 export const defaultParams = { printAids: false };
 
@@ -396,7 +397,7 @@ export function buildFrame(p: Partial<typeof defaultParams> = {}): Shape3D {
 }
 
 export default function main(p: Partial<typeof defaultParams> = {}) {
-  return [
-    { shape: buildFrame(p), name: 'frame', color: '#eceef1', roughness: 0.55 },
-  ];
+  const frame = buildFrame(p);
+  const shape = p.printAids ? frame.rotate(180, [0, 0, 0], [1, 0, 0]) : frame;
+  return [{ shape, name: 'frame', color: '#eceef1', roughness: 0.55 }];
 }

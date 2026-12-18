@@ -196,7 +196,7 @@ export function Power() {
         footprint='0805'
         supplierPartNumbers={passive('22uF 0805')}
         pcbX={-21.8}
-        pcbY={-8.0}
+        pcbY={-8}
         pcbRotation={90}
         schSectionName={section}
         connections={{ pin1: 'net.VBAT', pin2: 'net.GND' }}

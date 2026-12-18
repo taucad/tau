@@ -26,31 +26,15 @@ const wire = (x: number, y: number, layer: Layer = 'top'): RoutePoint => ({
   layer,
 });
 
-const via = (
-  x: number,
-  y: number,
-  from_layer: Layer,
-  to_layer: Layer,
-): RoutePoint => ({
-  route_type: 'via',
-  x,
-  y,
-  from_layer,
-  to_layer,
-  via_diameter: 0.3,
-  via_hole_diameter: 0.2,
-});
-
 /**
- * Hand-laid copper for both crystals (the MCU's 8 MHz HSE and the radio's 52 MHz reference), laid before the autorouter runs: tscircuit checks crystal
- * nets for vias and length, and its autorouter does not plan for that rule. Y1 stands on its
- * side left of the MCU with the gap between its pad rows level with PH0: PH0 runs straight
- * through that gap and turns up into pad 1, PH1 steps down into pad 3, and each load capacitor
- * joins its pad from outside. Y2 lies on its side above and left of the radio: XTA climbs and steps left into pad 3, XTB
- * runs left under the crystal and around the grounded pad 2 into pad 1, and the radio's NRESET pad
- * right of XTA stays free to climb past the crystal. The battery-sense line from PA1 runs
- * straight out under the HSE, through the filter capacitor C4, to the divider, so nothing else crosses the analog input. Each path starts
- * and ends on a pad centre.
+ * Hand-laid copper for both crystals, the MCU's 8 MHz HSE and the radio's 52 MHz reference,
+ * laid before the autorouter runs: tscircuit checks crystal nets for vias and length, and its
+ * autorouter does not plan for that rule. Y1 stands on its side left of the MCU with the gap
+ * between its pad rows level with PH0: PH0 runs straight through that gap and turns up into
+ * pad 1, PH1 steps down into pad 3, and each load capacitor joins its pad from outside. Y2 lies
+ * on its side above and left of the radio: XTA climbs and steps left into pad 3, XTB runs left
+ * under the crystal and around the grounded pad 2 into pad 1, and the radio's NRESET pad right
+ * of XTA stays free to climb past the crystal. Each path starts and ends on a pad centre.
  */
 export const crystalPaths: TracePath[] = [
   {

@@ -262,7 +262,7 @@ export function FlightMcu() {
         footprint='0402'
         supplierPartNumbers={passive('15pF 0402')}
         pcbX={-11.6}
-        pcbY={2.0}
+        pcbY={2}
         pcbRotation={-90}
         schSectionName={section}
         connections={{ pin1: 'net.GND', pin2: 'net.OSC_IN' }}
@@ -350,7 +350,7 @@ export function FlightMcu() {
         padDiameter={1}
         doNotPlace
         pcbX={-4.6}
-        pcbY={-9.0}
+        pcbY={-9}
         schSectionName={section}
         connections={{ pin1: 'net.V3V3' }}
       />
@@ -361,7 +361,7 @@ export function FlightMcu() {
         padDiameter={1}
         doNotPlace
         pcbX={-6.6}
-        pcbY={-9.0}
+        pcbY={-9}
         schSectionName={section}
         connections={{ pin1: 'net.GND' }}
       />
@@ -372,7 +372,7 @@ export function FlightMcu() {
         padDiameter={1}
         doNotPlace
         pcbX={-2.6}
-        pcbY={-9.0}
+        pcbY={-9}
         schSectionName={section}
         connections={{ pin1: 'net.UART2_TX' }}
       />
@@ -383,7 +383,7 @@ export function FlightMcu() {
         padDiameter={1}
         doNotPlace
         pcbX={-0.6}
-        pcbY={-9.0}
+        pcbY={-9}
         schSectionName={section}
         connections={{ pin1: 'net.UART2_RX' }}
       />

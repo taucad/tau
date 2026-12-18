@@ -9,9 +9,9 @@
 #                         electronics/routes.json, then write the fab files from it.
 #
 # Description:
-#   The board exports to circuit JSON with the Tau CLI; fab/fab.mjs turns that into saved routes
+#   The board exports to circuit JSON with the Tau CLI; fab/fab.ts turns that into saved routes
 #   or into the files a fab with assembly takes (Gerber and drill ZIP, BOM keyed by LCSC part
-#   number, placement file). fab.mjs needs two npm libraries, installed at pinned versions into
+#   number, placement file). fab.ts needs two npm libraries, installed at pinned versions into
 #   a temporary directory so the example itself has no dependencies. The fab files are exports,
 #   not sources: run this again after changing the board.
 #
@@ -31,12 +31,12 @@ trap 'rm -r -- "${work:?}"' EXIT
 cd "$project"
 
 npm install --silent --no-save --prefix "$work" circuit-json-to-gerber@0.0.132 jszip@3.10.1
-cp fab/fab.mjs "$work/fab.mjs"
+cp fab/fab.ts "$work/fab.ts"
 
 if [[ "${1:-}" == route ]]; then
   $tau export board.tsx --ext=json --output "$work/routed.json" --params='{"savedRouting":false}'
-  node "$work/fab.mjs" routes "$work/routed.json" electronics/routes.json
+  node "$work/fab.ts" routes "$work/routed.json" electronics/routes.json
 fi
 
 $tau export board.tsx --ext=json --output "$work/board.json" --params='{"savedRouting":true}'
-node "$work/fab.mjs" fab "$work/board.json" fab
+node "$work/fab.ts" fab "$work/board.json" fab

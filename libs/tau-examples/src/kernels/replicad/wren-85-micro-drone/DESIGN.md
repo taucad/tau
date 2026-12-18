@@ -2,33 +2,38 @@
 
 ## Design Brief
 
-A ducted 85 mm brushed quadcopter designed from scratch as one project in four representations: a Replicad airframe, a tscircuit flight controller that drops into it, a bare-metal firmware whose pins come from the same schematic, and a USD assembly that places every exported part. The board outline, its four mounting holes and its two tail connectors are read from one table by both the airframe and the circuit, so the two cannot drift apart.
+A ducted 85 mm brushed quadcopter designed from scratch as one project in four representations: a Replicad airframe, a tscircuit flight controller that drops into it, a Betaflight board config whose pins come from the same schematic, and a USD assembly that places every exported part. The board outline, its four mounting holes and its two tail connectors are read from one table by both the airframe and the circuit, so the two cannot drift apart.
 
-It is a development model, not a released product. The geometry is checked for closure and fit; nothing here establishes thrust, flight time, strength, RF performance or electrical correctness on hardware. See [Known limits](#known-limits).
+It is meant to be built at home: a printed frame, a board ordered from a fab with assembly, and parts bought online. [BUILD.md](BUILD.md) is the build guide, with the fab and print files, the weight and thrust budget and the bench checks still needed. Nobody has built one yet; see [Known limits](#known-limits).
 
 ### Frame
 
 - `+X` is the nose, `+Y` is the left side and `+Z` is up. `Z = 0` is the seam between the lower shell and the canopy. Dimensions are millimetres.
-- Motor axes are at `(±25.5, ±34)`: a 51 × 68 mm wide-X layout with an 85.0 mm diagonal.
+- Motor axes are at `(±23.7, ±35.3)`: a 47.4 × 70.6 mm wide-X layout with an 85.0 mm diagonal.
 - Motor order is Betaflight's with props in: 1 rear-right (CW), 2 front-right (CCW), 3 rear-left (CCW), 4 front-left (CW).
 - `lib/params.ts` holds every shared dimension and has no kernel import. The parts, the board and the tests read it.
 
 ### Files
 
-| Path                         | Role                                                                                         |
-| ---------------------------- | -------------------------------------------------------------------------------------------- |
-| `main.ts`                    | Mechanical assembly, 30 named solids. `canopy` (boolean) hides the top shell.                |
-| `lib/params.ts`              | Dimension tables and the fuselage, board and belly curves.                                   |
-| `lib/fuselage.ts`            | Fuselage cross-section, the lofted mould line and the sheer-line parting tool.               |
-| `parts/*.ts`                 | One entry per part: frame, canopy, motor, propeller, battery, screw, board blank.            |
-| `board.tsx`, `electronics/`  | The flight controller as a tscircuit board: 3D board, schematic and PCB views.               |
-| `electronics/pin-map.ts`     | MCU pin to net table. The schematic's signal nets come from it.                              |
-| `firmware/`                  | Rate-mode firmware in C for the STM32F411; `pins.h` is the firmware's copy of the pin table. |
-| `assembly/wren-85.usda`      | USD assembly that references one USDC file per part and places it.                           |
-| `assembly/wren-85-open.usda` | The same stage with the canopy deactivated, by a sublayer override.                          |
-| `assembly/build.sh`          | Exports every part to USDC with the Tau CLI.                                                 |
-| `workbench/`                 | Four-view workbench layout: assembly, board in 3D, schematic and PCB.                        |
-| `main.geospec.ts`            | Geometry checks: envelope, closure, hole pattern, tip clearance and collisions.              |
+| Path                         | Role                                                                                      |
+| ---------------------------- | ----------------------------------------------------------------------------------------- |
+| `main.ts`                    | Mechanical assembly, 30 named solids. `canopy` (boolean) hides the top shell.             |
+| `lib/params.ts`              | Dimension tables and the fuselage, board and belly curves.                                |
+| `lib/fuselage.ts`            | Fuselage cross-section, the lofted mould line and the sheer-line parting tool.            |
+| `parts/*.ts`                 | One entry per part: frame, canopy, motor, propeller, battery, screw, board blank.         |
+| `board.tsx`, `electronics/`  | The flight controller as a tscircuit board: 3D board, schematic and PCB views.            |
+| `electronics/pin-map.ts`     | MCU pin to net table. The schematic's signal nets come from it.                           |
+| `electronics/parts.ts`       | Every placed part with its manufacturer and LCSC numbers.                                 |
+| `electronics/routes.json`    | Saved copper, replayed by default; `fab/build.sh route` routes again.                     |
+| `fab/`                       | Gerbers, BOM and placement file for a fab with assembly, and the script that writes them. |
+| `print/build.sh`             | Exports the frame and canopy as 3MF and STL, laid out for the build plate.                |
+| `firmware/`                  | Betaflight board config (`betaflight/config.h`) and `build.sh`, which builds it.          |
+| `BUILD.md`                   | Build guide: ordering, printing, assembly, flashing, binding, first flight.               |
+| `assembly/wren-85.usda`      | USD assembly that references one USDC file per part and places it.                        |
+| `assembly/wren-85-open.usda` | The same stage with the canopy deactivated, by a sublayer override.                       |
+| `assembly/build.sh`          | Exports every part to USDC with the Tau CLI.                                              |
+| `workbench/`                 | Four-view workbench layout: assembly, board in 3D, schematic and PCB.                     |
+| `main.geospec.ts`            | Geometry checks: envelope, closure, hole pattern, tip clearance and collisions.           |
 
 ### Assembly Tree
 
@@ -42,27 +47,27 @@ It is a development model, not a released product. The geometry is checked for c
   - **Battery tunnel** under the deck: two guide rails, a nose stop, a tail latch with a barb, a finger window in the belly and a slot through each side wall.
   - **Tail.** The cell slides in under the deck; the USB-C and battery connectors look out through a window above it.
 - **Canopy** (`parts/canopy.ts`): the mould line above the sheer as a 1.2 mm shell, with a lip that registers inside the lower shell's rim, and vent slots.
-- **Flight controller** (`board.tsx`): 67.6 × 21.4 × 1.0 mm, two layers, with an elliptical nose that follows the inner wall at 0.5 mm clearance. Four M2 holes on a 40 × 16 mm pattern.
+- **Flight controller** (`board.tsx`): 67.6 × 20.9 × 1.0 mm, four layers (signals on top, ground on the inner layers and bottom), with an elliptical nose that follows the inner wall at 0.5 mm clearance. Four M2 holes on the standoff pattern in `lib/params.ts`. STM32F411, ICM-42688-P, SX1280 ExpressLRS receiver, four AO3400A low-side motor switches, USB-C, and solder pads for a BT2.0 cell pigtail.
 - **Fasteners:** four M2 × 4 pan-head thread-forming screws.
 - **Propulsion:** four 8.5 × 20 mm coreless motors pressed into their cups, and four three-blade 40 mm propellers, two of each hand. The blade is lofted through nine stations at a constant 25.4 mm geometric pitch.
-- **Battery:** a 1S 450 mAh cell with its tab cover, two leads and a PH 2.0 plug seated in the board's connector.
+- **Battery:** a 1S 450 mAh cell with its tab cover, two leads and a BT2.0 plug, which mates a pigtail soldered to the board.
 
 ## Purchased Parts
 
 The airframe is sized around parts of these classes. Each row names what the model assumes and where the figure comes from.
 
-| Part         | Model assumes                                 | Source                                                                                                                                                                                                                                                                                              |
-| ------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Motor        | 8.5 × 20 mm coreless, 1.0 mm shaft, about 5 g | [8520 motor listing](https://tinkersphere.com/motors-wheels/2892-1s-37v-8520-85x20mm-mini-coreless-motor-cw.html). The BETAFPV Beta85 is an 85 mm whoop on the same motor size ([propeller listing naming it](https://www.getfpv.com/betafpv-48mm-3-blade-whoop-propellers-1-0mm-shaft-blue.html)). |
-| Propeller    | 40 mm, three blades, 1.0 mm bore              | [40 mm three-blade, 1.0 mm bore](https://www.rotorama.com/product/betafpv-3-blade-40mm-props-1-0mm-hole-blue)                                                                                                                                                                                       |
-| Cell         | 1S 450 mAh LiHV, 62 × 15.5 × 6.7 mm, 12.7 g   | [Listing with these dimensions](https://hobbiesdirect.com.au/products/betafpv-38v-450mah-30c-hv-soft-case-lipo-batteries-4pcs-01030002-58260). [Another retailer](https://www.progressiverc.com/betafpv-1s-450mah-bt2-0-lihv-4-pack.html) gives 61 × 15 × 7.5 mm for the same cell.                 |
-| MCU          | STM32F411CEU6, UFQFPN-48, 100 MHz Cortex-M4   | ST datasheet DS10314; [distributor summary](https://nl.rs-online.com/web/p/microcontrollers/1106616)                                                                                                                                                                                                |
-| Gyro         | ICM-42688-P on SPI, `WHO_AM_I` 0x47           | [TDK datasheet DS-000347](https://invensense.tdk.com/?p=9240)                                                                                                                                                                                                                                       |
-| Receiver     | SX1281, 2.4 GHz, QFN-24 4 × 4 mm              | [Semtech SX1281](https://www.semtech.com/products/wireless-rf/24-ghz-transceivers/sx1281)                                                                                                                                                                                                           |
-| Motor switch | SI2302CDS N-MOSFET, B5819WS flyback diode     | Part numbers in `electronics/motor-driver.tsx`                                                                                                                                                                                                                                                      |
-| Connectors   | USB4105-GF-A (USB-C), S2B-PH-K-S (cell)       | Part numbers in `electronics/power.tsx`; their body envelopes are `connectors` in `lib/params.ts`                                                                                                                                                                                                   |
+| Part         | Model assumes                                         | Source                                                                                                                                                                                                                                                                                              |
+| ------------ | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Motor        | 8.5 × 20 mm coreless, 1.0 mm shaft, about 5 g         | [8520 motor listing](https://tinkersphere.com/motors-wheels/2892-1s-37v-8520-85x20mm-mini-coreless-motor-cw.html). The BETAFPV Beta85 is an 85 mm whoop on the same motor size ([propeller listing naming it](https://www.getfpv.com/betafpv-48mm-3-blade-whoop-propellers-1-0mm-shaft-blue.html)). |
+| Propeller    | 45 mm, three blades, 1.0 mm bore                      | Gemfan 45mm-3 class; see BUILD.md                                                                                                                                                                                                                                                                   |
+| Cell         | 1S 450 mAh LiHV, 62 × 15.5 × 6.7 mm, 12.7 g           | [Listing with these dimensions](https://hobbiesdirect.com.au/products/betafpv-38v-450mah-30c-hv-soft-case-lipo-batteries-4pcs-01030002-58260). [Another retailer](https://www.progressiverc.com/betafpv-1s-450mah-bt2-0-lihv-4-pack.html) gives 61 × 15 × 7.5 mm for the same cell.                 |
+| MCU          | STM32F411CEU6, UFQFPN-48, 100 MHz Cortex-M4           | ST datasheet DS10314; [distributor summary](https://nl.rs-online.com/web/p/microcontrollers/1106616)                                                                                                                                                                                                |
+| Gyro         | ICM-42688-P on SPI, `WHO_AM_I` 0x47                   | [TDK datasheet DS-000347](https://invensense.tdk.com/?p=9240)                                                                                                                                                                                                                                       |
+| Receiver     | SX1280, 2.4 GHz, QFN-24 4 × 4 mm                      | Betaflight's ExpressLRS SPI receiver driver; layout after the ExpressLRS reference receiver                                                                                                                                                                                                         |
+| Motor switch | AO3400A N-MOSFET, DSK24 2 A Schottky flyback          | Part numbers in `electronics/parts.ts`                                                                                                                                                                                                                                                              |
+| Connectors   | USB4105-GF-A (USB-C), solder pads for a BT2.0 pigtail | Part numbers in `electronics/parts.ts`; body envelopes are `connectors` in `lib/params.ts`                                                                                                                                                                                                          |
 
-Two choices differ from the Beta85 precedent. The propeller is 40 mm, not 48 mm, because four full ducts of that size are what fit a 51 × 68 mm motor layout with 4 mm between neighbouring lips. The duct is a closed aerofoil ring, not an open guard.
+Two choices differ from the Beta85 precedent. The propeller is 45 mm, not 48 mm, because four full ducts are what fit the motor layout with room between neighbouring lips. The duct is a closed aerofoil ring, not an open guard.
 
 ## Fit and Verification
 
@@ -82,35 +87,21 @@ node --import tsx packages/cli/scripts/geospec.mts run libs/tau-examples/src/ker
 
 Pairs that touch by design are left out of the last check, because a touching pair has no separation to certify: canopy on the sheer, board on its standoffs, screw heads on the board and motor cans in their cups. Each screw is drawn at its 1.5 mm thread root. Its 2.0 mm crests bite 0.2 mm into the 1.6 mm pilot wall, which is 0.8 of the nominal diameter, a usual starting point for thread-forming screws in unfilled thermoplastics. Confirm it with a print coupon.
 
-`src/wren-85-pin-map.test.ts`, `src/wren-85-assembly.test.ts` and `src/wren-85-workbench.test.ts` in the examples library check the firmware pin table against the schematic, the USD placements against `lib/params.ts`, and the workbench records against the files they open.
+`src/wren-85-pin-map.test.ts`, `src/wren-85-assembly.test.ts` and `src/wren-85-workbench.test.ts` in the examples library check the Betaflight config's pins against the schematic, the USD placements against `lib/params.ts`, and the workbench records against the files they open.
 
 ### Mass estimate
 
-Computed from model volumes and assumed densities. Nothing was weighed.
-
-| Item               | Basis                                 | Mass |
-| ------------------ | ------------------------------------- | ---- |
-| Frame              | 24.6 cm³ of PA12 at about 1.0 g/cm³   | 25 g |
-| Canopy             | 2.7 cm³ of PA12                       | 3 g  |
-| Four motors        | 5 g each, from the listing            | 20 g |
-| Cell               | from the listing                      | 13 g |
-| Board, populated   | 1.3 cm³ of FR-4 plus parts, estimated | 4 g  |
-| Propellers, screws | 0.28 cm³ each in polycarbonate        | 2 g  |
-| **All-up**         |                                       | 67 g |
-
-The frame is more than a third of that. Thinning the duct skin and the motor cups is the first place to save mass.
+About 64 g all-up, with a PETG frame and the 450 mAh cell. The itemised budget and the thrust it is checked against are in [BUILD.md](BUILD.md#weight-and-thrust). The frame is about 19 g of it, the largest single item.
 
 ## Firmware
 
-`firmware/` is a small rate-mode flight firmware for the board, in C with no vendor library. It clocks the MCU at 96 MHz from the 8 MHz crystal, drives the four MOSFET gates with 32 kHz PWM from TIM3 and TIM4, reads the gyro over SPI1 at 1 kHz, takes CRSF stick frames on the USART2 pads, runs a PI rate loop on each axis and mixes it onto the motors. It disarms on link loss, a silent gyro or a cell under 3.0 V, and a fault handler turns the motor outputs off.
+The board flies Betaflight. Its MCU pins are Betaflight's `BETAFPVF4SX1280` config pin for pin, so `firmware/betaflight/config.h` copies that config and changes only what the Wren board changes: the ICM-42688-P gyro driver, brushed motors as the default protocol, and no bind button, flash, OSD, beeper or current sensor. The SX1280 on SPI3 is Betaflight's own ExpressLRS receiver.
 
 ```bash
-cd firmware
-make                                                   # GNU Arm Embedded
-make CC="clang --target=thumbv7em-none-eabi" LD=ld.lld # clang and lld
+firmware/build.sh   # clones Betaflight 2026.12.1, adds the config as WREN85 and builds the hex
 ```
 
-It compiles and links with `-Wall -Wextra -Werror`. It has never run on hardware.
+It builds; it has never run on hardware.
 
 ## USD Assembly
 
@@ -138,10 +129,10 @@ mkdir -p .tau && cp -R workbench .tau/workbench
 
 ## Known Limits
 
-- **Not flown, not built.** Thrust, current, flight time and stability are unmeasured. The firmware's gyro axis signs and loop gains are first guesses.
+- **Not flown, not built.** Thrust, current, flight time and stability are unmeasured; the gyro alignment and the starting tune are unverified. BUILD.md lists the bench checks.
 - **Cell thickness.** The tunnel is 7.4 mm tall for a 6.7 mm cell. Retailers disagree on this cell's thickness (6.7 or 7.5 mm); measure the cell before printing.
-- **Cell connector.** The board carries a JST PH header. The cell named above is sold with a BT2.0 plug, so it needs a PH 2.0 pigtail, or J2 changed to a BT2.0 socket.
-- **Receiver.** The firmware leaves the on-board SX1281 in reset and flies from an external CRSF receiver on the UART2 pads. The RF match values are not tuned.
-- **Board.** The copper is routed and saved in `electronics/routes.json`. The circuit has had no electrical rule review, no power-integrity or RF review, and no assembly review.
-- **Process.** Walls of 1.05 to 1.2 mm suit SLS or MJF PA12. No draft, ribs or gate positions are modelled for injection moulding.
+- **Cell connector.** No BT2.0 socket is orderable for assembly, so the cell's BT2.0 plug mates a pigtail soldered to two pads.
+- **Receiver.** The SX1280's matched filter is out of stock at JLCPCB (order it elsewhere), and the antenna feed is not a controlled-impedance line. Range is unmeasured.
+- **Board.** The copper is saved in `electronics/routes.json` and passes tscircuit's design-rule checks. The circuit has had no power-integrity, RF or assembly review on hardware.
+- **Process.** Every wall is a whole number of 0.4 mm lines for FDM printing. No draft, ribs or gate positions are modelled for injection moulding.
 - **Nose.** The mould line ends in a 4 mm flat pad instead of a point, which keeps the loft free of a pole.

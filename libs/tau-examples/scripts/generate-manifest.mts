@@ -53,9 +53,9 @@ const featuredThumbnailFile = 'thumbnail-featured.webp';
 const excludedFiles = new Set(['example.json', 'thumbnail.webp', featuredThumbnailFile]);
 /*
  * Geometry exported beside its sources (`.gitignore` leaves these untracked): a part file `assembly/build.sh` writes
- * for a USD assembly is a build product of the example, never one of its files.
+ * for a USD assembly, or a print file `print/build.sh` writes, is a build product of the example, never one of its files.
  */
-const exportedGeometry = /\.usd[cz]$/u;
+const exportedGeometry = /\.(?:usd[cz]|3mf|stl)$/u;
 
 function readExampleConfig(directory: string): Pick<ManifestEntry, 'kind' | 'geometry' | 'featured'> {
   const path = join(directory, 'example.json');

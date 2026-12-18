@@ -15,7 +15,6 @@ const section = 'gyro';
 function Lga14() {
   const side = (pin: number, x: number, y: number) => (
     <smtpad
-      key={pin}
       portHints={[`pin${pin}`]}
       shape='rect'
       width={0.625}
@@ -26,7 +25,6 @@ function Lga14() {
   );
   const end = (pin: number, x: number, y: number) => (
     <smtpad
-      key={pin}
       portHints={[`pin${pin}`]}
       shape='rect'
       width={0.35}

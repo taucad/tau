@@ -8780,6 +8780,9 @@ importers:
       '@rjsf/validator-ajv8':
         specifier: 6.11.0
         version: 6.11.0(@rjsf/utils@6.11.0(react@19.3.1))
+      '@taucad/brep-table-core':
+        specifier: workspace:*
+        version: link:../core/brep-table
       '@taucad/camera':
         specifier: workspace:*
         version: link:../camera
@@ -8847,9 +8850,6 @@ importers:
       '@taucad/assimp':
         specifier: workspace:*
         version: link:../plugins/assimp
-      '@taucad/brep-table-core':
-        specifier: workspace:*
-        version: link:../core/brep-table
       '@taucad/events':
         specifier: workspace:*
         version: link:../../libs/events
@@ -8907,6 +8907,9 @@ importers:
       immer:
         specifier: ^10.2.0
         version: 10.2.0
+      naga-wasm:
+        specifier: 'catalog:'
+        version: 31.1.0
       react:
         specifier: 'catalog:'
         version: 19.3.1

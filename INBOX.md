@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-18T18:21:56.544Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-18T18:49:30.548Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (18 of 20)
 
@@ -29,11 +29,11 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 
 | Test | Why | Owner issue |
 | --- | --- | --- |
-| `revisions › src/object-store/object-store.integrity.test.ts > a pack whose index is whole but whose bytes are not (W2 PR review) > heals a pack refused for a bad index when the same pack arrives agai…` | in the never-quarantine set (data integrity): it keeps gating (testing policy § 16.4) | none yet |
 | `ui-e2e › src/filesystem-scenarios/filesystem.scenario.ts > filesystem scenarios (small profile) > count gates (known-red gates stay red, and no worse than at HEAD, until their package lands) > S19.sa…` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T04: Ctrl-Z stops the foreground job and fg resumes it (job control)` | in the never-quarantine set (formal model): it keeps gating (testing policy § 16.4) | none yet |
 | `host › src/revisions.privacy.test.ts > no machine identity enters a commit > keeps the OS login name and environment addresses out of every object a native host writes` | in the never-quarantine set (security boundary): it keeps gating (testing policy § 16.4) | none yet |
 | `revisions › src/apply-tree.test.ts > a deferred tree write (STO-25) > should replace a deferred file the checkout holds at another size, or at the same size with other bytes` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
+| `revisions › src/object-store/object-store.integrity.test.ts > a pack whose index is whole but whose bytes are not (W2 PR review) > heals a pack refused for a bad index when the same pack arrives agai…` | in the never-quarantine set (data integrity): it keeps gating (testing policy § 16.4) | none yet |
 | `revisions › src/ops-undo.integration.test.ts > Undo through the tree (D15) > row 1b: an undo reads and writes by oid diff` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `ui › app/components/select-alignment.browser.test.tsx > should align the shipping Who can open the link select at 320 px in dark` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `host › src/acp/login.adapter-contract.integration.test.ts > the pinned codex adapter (@agentclientprotocol/codex-acp@1.7.0) > should offer a working sign-in command first for its local login shape` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
@@ -82,15 +82,15 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 41 | 2026-12-09 | 2026-12-16 (overdue) |
 | `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop` | 40 | 2026-12-09 | 2026-12-16 (overdue) |
 | `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 61 | 2026-12-11 | 2026-12-18 |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 134 | 2026-12-14 | 2026-12-21 |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 134 | 2026-12-14 | 2026-12-21 |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 134 | 2026-12-14 | 2026-12-21 |
-| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 107 | 2026-12-15 | 2026-12-22 |
-| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should draw the plane picker beside the view cube and add a plane from a tile in webgl` | 80 | 2026-12-16 | 2026-12-23 |
-| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should draw the plane picker beside the view cube and add a plane from a tile in webgpu` | 80 | 2026-12-16 | 2026-12-23 |
-| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should keep plane-arrow drags physical across render-frame retargeting in webgl` | 80 | 2026-12-16 | 2026-12-23 |
-| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should keep plane-arrow drags physical across render-frame retargeting in webgpu` | 80 | 2026-12-16 | 2026-12-23 |
-| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should keep React updates bounded during a sustained plane-arrow drag` | 80 | 2026-12-16 | 2026-12-23 |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 135 | 2026-12-14 | 2026-12-21 |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 135 | 2026-12-14 | 2026-12-21 |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 135 | 2026-12-14 | 2026-12-21 |
+| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 108 | 2026-12-15 | 2026-12-22 |
+| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should draw the plane picker beside the view cube and add a plane from a tile in webgl` | 81 | 2026-12-16 | 2026-12-23 |
+| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should draw the plane picker beside the view cube and add a plane from a tile in webgpu` | 81 | 2026-12-16 | 2026-12-23 |
+| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should keep plane-arrow drags physical across render-frame retargeting in webgl` | 81 | 2026-12-16 | 2026-12-23 |
+| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should keep plane-arrow drags physical across render-frame retargeting in webgpu` | 81 | 2026-12-16 | 2026-12-23 |
+| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should keep React updates bounded during a sustained plane-arrow drag` | 81 | 2026-12-16 | 2026-12-23 |
 | `ui-e2e › src/remote-host.spec.ts > remote host browser transport > renders through the production runtime host and both relayed WebSocket routes` | 24 | 2026-12-16 | 2026-12-23 |
 
 </details>

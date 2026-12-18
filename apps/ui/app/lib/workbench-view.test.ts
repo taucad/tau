@@ -41,4 +41,59 @@ describe('defaultWorkbenchView', () => {
     const none: ReadonlyArray<Readonly<{ id: string; mimeType: string }>> = [];
     expect(defaultWorkbenchView(none)).toBeUndefined();
   });
+
+  it('never opens a BRep table by default: the mesh view comes first wherever it is offered', () => {
+    const views = [
+      { id: 'brep', mimeType: 'model/vnd.tau.brep-table' },
+      { id: 'model', mimeType: 'model/gltf-binary' },
+      { id: 'drawing', mimeType: 'image/svg+xml' },
+    ];
+    expect(defaultWorkbenchView(views, true)?.id).toBe('model');
+    expect(defaultWorkbenchView(views, false)?.id).toBe('model');
+  });
+
+  it('keeps the field rules when a BRep table is offered beside a field', () => {
+    const views = [
+      { id: 'brep', mimeType: 'model/vnd.tau.brep-table' },
+      { id: 'field', mimeType: 'model/vnd.tau.field+json' },
+      { id: 'model', mimeType: 'model/gltf-binary' },
+    ];
+    expect(defaultWorkbenchView(views, true)?.id).toBe('field');
+    expect(defaultWorkbenchView(views, false)?.id).toBe('model');
+  });
+
+  it('falls back past a BRep table to the first other view, and to nothing when only a table is offered', () => {
+    expect(
+      defaultWorkbenchView([
+        { id: 'brep', mimeType: 'model/vnd.tau.brep-table' },
+        { id: 'report', mimeType: 'application/json' },
+      ])?.id,
+    ).toBe('report');
+    expect(defaultWorkbenchView([{ id: 'brep', mimeType: 'model/vnd.tau.brep-table' }], true)).toBeUndefined();
+  });
+
+  it('answers every mesh-only offer as before', () => {
+    const cases: ReadonlyArray<readonly [ReadonlyArray<Readonly<{ id: string; mimeType: string }>>, string]> = [
+      [[{ id: 'model', mimeType: 'model/gltf-binary' }], 'model'],
+      [
+        [
+          { id: 'drawing', mimeType: 'image/svg+xml' },
+          { id: 'model', mimeType: 'model/gltf-binary' },
+        ],
+        'drawing',
+      ],
+      [
+        [
+          { id: 'step', mimeType: 'model/step' },
+          { id: 'model', mimeType: 'model/gltf-binary' },
+        ],
+        'model',
+      ],
+      [[{ id: 'step', mimeType: 'model/step' }], 'step'],
+    ];
+    for (const [views, expected] of cases) {
+      expect(defaultWorkbenchView(views, true)?.id).toBe(expected);
+      expect(defaultWorkbenchView(views, false)?.id).toBe(expected);
+    }
+  });
 });

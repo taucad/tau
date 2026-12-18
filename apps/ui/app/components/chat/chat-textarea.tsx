@@ -36,6 +36,7 @@ import type { ComposerRecord } from '@taucad/chat-ui/db/composer-record-store';
 import { useTauCloudIntent } from '#hooks/use-cloud-projects.js';
 import type { CadAgentExecution } from '@taucad/chat';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { isGpuPresentedArtifact } from '@taucad/runtime/types';
 import { daemonPlacementOf } from '#lib/agent-host-placement.js';
 import { useHeadlessImageService } from '#providers/headless-image-provider.js';
 import { useChatSessionSnapshot } from '#hooks/use-chat-session.js';
@@ -427,12 +428,12 @@ export const ChatTextarea = memo(function ({
     state?.context.rendering?.success ? state.context.rendering.artifact.mimeType : undefined,
   );
   const screenshotActionItems = useMemo((): ContextSuggestionItem[] => {
-    // A field has no picture route until the image service learns one (WP-12), so it offers no screenshot.
+    // A GPU-presented kind (a field, a BRep table) has no screenshot route of its own, so it offers none.
     if (
       !geometryUnits ||
       !viewRecords ||
       !logic.imageInputSupported ||
-      mainGeometryFormat === 'model/vnd.tau.field+json'
+      (mainGeometryFormat !== undefined && isGpuPresentedArtifact({ mimeType: mainGeometryFormat }))
     ) {
       return [];
     }

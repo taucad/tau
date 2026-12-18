@@ -21,6 +21,7 @@ import { noteWorkerCodeLoadFailure, resetWorkerRealmRecovery } from '#lib/worker
 import {
   cadMachine,
   disposeCadRuntime,
+  isUniformFieldSample,
   selectCadEvaluateOptions,
   selectCadFailureIssues,
   selectCadFieldPreview,
@@ -1177,6 +1178,25 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
     expect(f.actor.getSnapshot().context.gpuIssues).toEqual([issue]);
     f.runtime.emitRendered(f.runtime.rendering);
     expect(f.actor.getSnapshot().context.gpuIssues).toEqual([]);
+    f.actor.stop();
+  });
+
+  it('should clear the field’s GPU issues when another GPU-presented kind replaces it', async () => {
+    const f = await onField();
+    const issue = { message: 'too slow', code: 'RESOURCE_LIMIT', severity: 'warning' } as const;
+    f.actor.send({ type: 'gpuIssuesReported', issues: [issue] });
+    const field = sphereRendering(f, 11);
+    if (!field.success) {
+      throw new Error('The sphere rendering succeeds.');
+    }
+    f.runtime.emitRendered({
+      ...field,
+      hash: 'table-1',
+      artifact: { mimeType: 'model/vnd.tau.brep-table', content: new Uint8Array([0x54, 0x46, 0x54, 0x31]) },
+    });
+    expect(f.actor.getSnapshot().context.gpuIssues).toEqual([]);
+    // A table never takes the field's uniform lane.
+    expect(isUniformFieldSample(f.actor.getSnapshot().context.rendering, { radius: 12 })).toBe(false);
     f.actor.stop();
   });
 

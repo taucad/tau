@@ -16,10 +16,10 @@
 import { convertCircuitJsonToAssemblySvg } from 'circuit-to-svg';
 import type { AnyCircuitElement } from 'circuit-json';
 
-import { contrastingInk, contrastRatio, cssRgb, mirrored } from '#engine/pcb-view.js';
+import { contrastingInk, contrastRatio, cssRgb, mirrored, withPcbScale } from '#engine/pcb-view.js';
 import { parseCssColor } from '#board-colors.js';
 import type { Rgb } from '#board-colors.js';
-import { pcbPaletteOptions, withPcbScale } from '#svg-themes.js';
+import { pcbPaletteOptions } from '#svg-themes.js';
 import type { PcbSide } from '#svg-themes.js';
 
 /** The assembly view's options, as the kernel's `assemblyViewOptionsSchema` declares them. */

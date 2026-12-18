@@ -1,0 +1,7 @@
+{
+  "name": "scalar-core",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/core/scalar",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:package"]
+}

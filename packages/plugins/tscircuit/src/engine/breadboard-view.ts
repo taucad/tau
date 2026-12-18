@@ -68,8 +68,8 @@ const wireColor: Record<WireColor, { base: string; edge: string }> = {
   green: { base: '#2f9e44', edge: '#1b6229' },
   orange: { base: '#f47b20', edge: '#a94d09' },
   blue: { base: '#2864c8', edge: '#163d82' },
-  white: { base: '#efefec', edge: '#a9a9a4' },
   purple: { base: '#8b46b3', edge: '#56256f' },
+  brown: { base: '#8b5a2b', edge: '#4e2f12' },
 };
 
 /** LED epoxy colours by tscircuit's `color`. */

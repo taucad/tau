@@ -184,7 +184,7 @@ export type Wire = {
   readonly path: readonly RoutePoint[];
 };
 
-export type WireColor = 'red' | 'black' | 'yellow' | 'green' | 'orange' | 'blue' | 'white' | 'purple';
+export type WireColor = 'red' | 'black' | 'yellow' | 'green' | 'orange' | 'blue' | 'purple' | 'brown';
 
 /** An off-board supply and the two holes its leads go into. */
 export type Supply = {
@@ -477,8 +477,11 @@ const valueOf = (component: Component): string | undefined => {
   return stringField(element, 'manufacturer_part_number') ?? stringField(element, 'color');
 };
 
-/** The order wires take colours in for signal nets; power is red, ground black. */
-const signalColors: readonly WireColor[] = ['yellow', 'green', 'orange', 'blue', 'white', 'purple'];
+/**
+ * The order wires take colours in for signal nets; power is red, ground black. No white (or grey): it vanishes against
+ * the board's white plastic.
+ */
+const signalColors: readonly WireColor[] = ['yellow', 'green', 'orange', 'blue', 'purple', 'brown'];
 
 /** The most holes of a strip parts may use, keeping room for the net's wires. */
 const partHolesPerStrip = 3;

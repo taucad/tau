@@ -40,6 +40,9 @@ type ViewOffer = Extract<Evaluation, { success: true }>['views'][number];
 /** The unit annotation `quantity()` adds, which JSON Schema's own type does not declare. */
 const unit = (symbol: string): Record<string, unknown> => ({ 'x-tau-unit': symbol });
 
+/** The role annotation a kernel puts on an option the viewer acts on, which JSON Schema's own type does not declare. */
+const role = (name: string): Record<string, unknown> => ({ 'x-tau-role': name });
+
 /** The JSON Schema the runtime derives from `occtRenderOptionSchema`. */
 const tessellation: NonNullable<ViewOffer['options']> = {
   schema: {
@@ -260,7 +263,7 @@ describe('viewer kernel settings', () => {
         schema: {
           type: 'object',
           properties: {
-            side: { type: 'string', enum: ['top', 'bottom'], default: 'top', 'x-tau-role': 'board-side' },
+            side: { type: 'string', enum: ['top', 'bottom'], default: 'top', ...role('board-side') },
           },
         },
         defaults: { side: 'top' },

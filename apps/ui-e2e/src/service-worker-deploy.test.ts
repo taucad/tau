@@ -8,8 +8,8 @@
  * - The kill switch (`TAU_SERVICE_WORKER_KILL_SWITCH=true`, `apps/ui/build-environment.ts`): one deploy whose
  *   `/service-worker.js` is the retiring worker, built here by the build's own `buildServiceWorker`, retires an
  *   installed worker. The first open after the deploy is the last one the old worker answers and fetches the retiring
- *   worker, which activates once the old worker is idle (here, when that project page unloads); from the next page load
- *   the browser holds no worker cache and no registration, and documents are the network's, cross-origin isolated. The
+ *   worker, which activates once the old worker is idle (here, once that open's requests and their copies end, with the
+ *   page still open); from the next page load the browser holds no worker cache and no registration, and documents are the network's, cross-origin isolated. The
  *   next deploy's pages here are the ordinary build's, made to register nothing as a kill switch build's do
  *   (`killSwitchPageScript`, `offline-shell.test.tsx`).
  * - The retired `/usage` worker (`/offline-shell-worker.js`, scope `/`, ui@0.3.0 and earlier): every PL7 build ships
@@ -317,25 +317,35 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     live.deploy();
 
     // The last open the old worker answers: its update check installs the retiring worker, which asks to activate at
-    // once. Chrome lets it only when the old worker has no event in flight, which a project page keeps it from, so it
-    // waits until that page unloads.
+    // once. Chrome lets it once the old worker has no event in flight (the open's own requests and the copies they
+    // start), so it takes the open page, deletes the caches and unregisters while that page is open.
     // Committed is enough: once the retiring worker deletes the caches, the page may reload itself into the live deploy.
     const last = await page.goto(`${live.origin}/w/home/bracket-v2`, { waitUntil: 'commit' });
     expect(last?.fromServiceWorker()).toBe(true);
-    const retiringFetched = async (): Promise<boolean> => {
-      try {
-        return await page.evaluate(async () => {
-          const registration = await navigator.serviceWorker.getRegistration();
-          return registration === undefined || registration.waiting !== null;
-        });
-      } catch {
-        return false;
-      }
+    /*
+     * The row navigates only once the registration is retired. A navigation in flight when the old worker's last event
+     * ends, so that it stops and the retiring worker activates, never commits while DevTools holds the service workers
+     * (Playwright attaches to each with `waitForDebuggerOnStart`), in Chromium 158 and 161 alike; without that
+     * attachment it commits (the row's flake, 2026-12-18). Each poll also asks through the DevTools protocol
+     * (`ServiceWorker.skipWaiting`), as `activateNextWorker` does: Chromium before 161 stops an idle old worker at once,
+     * and a page request in that stop (the build check's `/health/build`) restarts it without its "terminate as soon as
+     * idle" mark, so with DevTools attached it never idles out; the protocol's call marks it again.
+     */
+    const cdp = await (context ?? expect.fail('no context')).newCDPSession(page);
+    await cdp.send('ServiceWorker.enable');
+    const retired = async (): Promise<boolean> => {
+      // Refused once the registration is gone.
+      await cdp.send('ServiceWorker.skipWaiting', { scopeURL: `${live.origin}/` }).catch(() => undefined);
+      const state = await readWorkerState(page);
+      return state?.registered === false && state.caches.length === 0;
     };
-    await expect.poll(retiringFetched, { timeout: 60_000, interval: 250 }).toBe(true);
+    try {
+      await expect.poll(retired, { timeout: 60_000, interval: 250 }).toBe(true);
+    } finally {
+      await cdp.detach();
+    }
 
-    // The next page load: the old worker is let go, and the retiring one takes the page, deletes the caches and
-    // unregisters.
+    // The next page load is the network's.
     await page.goto(`${live.origin}/projects`, { waitUntil: 'commit' });
     await expect
       .poll(async () => readWorkerState(page), { timeout: 60_000, interval: 250 })

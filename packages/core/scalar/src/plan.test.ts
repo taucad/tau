@@ -2,9 +2,16 @@
 import { planFieldPreview } from '@taucad/field-core';
 import type { FieldPreviewPlan, FieldProgram, FieldUniformValue } from '@taucad/field-core';
 import { describe, expect, it } from 'vitest';
+import { scalarReasons } from '#contract.js';
 import type { ScalarGuard, ScalarPreviewSubject, ScalarSlot } from '#contract.js';
 import { evaluateScalarProgram } from '#evaluate.js';
-import { failedScalarGuards, passesScalarGuard, scalarGuardMargins, solveResidualLimit } from '#guard.js';
+import {
+  failedScalarGuards,
+  passesScalarGuard,
+  scalarGuardMargins,
+  solveResidualLimit,
+  validateScalarGuards,
+} from '#guard.js';
 import { planPreview, scalarSlotValue } from '#plan.js';
 import { createScalarProgramBuilder } from '#program.js';
 
@@ -57,6 +64,33 @@ const plate = (): ScalarPreviewSubject => {
   };
 };
 
+describe('reasons', () => {
+  it('should be the closed list of twenty, in append order', () => {
+    expect(scalarReasons).toEqual([
+      'transform-only',
+      'lifted',
+      'no-rule',
+      'anchors',
+      'count',
+      'equality',
+      'rounding',
+      'toggle',
+      'text',
+      'escape',
+      'geometry-read',
+      'unstable-structure',
+      'program-too-large',
+      'trace-diverged',
+      'check-failed',
+      'unused-at-base',
+      'opted-out',
+      'no-trace',
+      'no-guard',
+      'parity-unavailable',
+    ]);
+  });
+});
+
 describe('guards', () => {
   it('should pass strictly above the margin and fail on a non-finite value', () => {
     expect(passesScalarGuard(1e-4 + 1e-9, 1e-4)).toBe(true);
@@ -91,6 +125,56 @@ describe('guards', () => {
     const registers = (value: number): Float64Array => evaluateScalarProgram(program, [value]);
     expect(failedScalarGuards([guard], registers(9e-7))).toEqual([]);
     expect(failedScalarGuards([guard], registers(1e-6))).toEqual([0]);
+  });
+
+  it('should test a guard with at least its source margin: a producer may raise a margin, never lower it', () => {
+    const registers = Float64Array.of(5e-5, 0.005, 0.02);
+    const lowered: ScalarGuard = {
+      reg: 0,
+      margin: 0,
+      source: 'rule',
+      slots: [],
+    };
+    const raised: ScalarGuard = {
+      reg: 1,
+      margin: 0.01,
+      source: 'topology',
+      slots: [],
+    };
+    const clear: ScalarGuard = {
+      reg: 2,
+      margin: 0.01,
+      source: 'topology',
+      slots: [],
+    };
+    expect(failedScalarGuards([lowered, raised, clear], registers)).toEqual([0, 1]);
+  });
+
+  it('should fail a guard whose source is not one of the four, such as a hand guard', () => {
+    const hand = {
+      reg: 0,
+      margin: 0,
+      source: 'hand',
+      slots: [],
+    } as unknown as ScalarGuard;
+    expect(failedScalarGuards([hand], Float64Array.of(1))).toEqual([0]);
+  });
+
+  it('should report malformed guards as GUARD_INVALID does', () => {
+    const guards = [
+      { reg: 0, margin: 1e-4, source: 'rule', slots: [0] },
+      { reg: 0, margin: 0.01, source: 'topology', slots: [0], name: 'raised' },
+      { reg: 0, margin: 1e-5, source: 'rule', slots: [0] },
+      { reg: 0, margin: 0, source: 'hand', slots: [0] },
+      { reg: 3, margin: Number.NaN, source: 'script', slots: [1] },
+    ] as unknown as ScalarGuard[];
+    expect(validateScalarGuards(guards, 3, 1)).toEqual([
+      'Guard 2 has margin 0.00001, below the rule default of 0.0001; a producer may raise a margin, never lower it.',
+      'Guard 3 has source "hand"; the sources are script, rule, topology and solve.',
+      'Guard 4 has margin NaN, below the script default of 0; a producer may raise a margin, never lower it.',
+      'Guard 4 reads register 3 of 3.',
+      'Guard 4 names slot 1 of 1.',
+    ]);
   });
 });
 
@@ -131,6 +215,21 @@ describe('planPreview', () => {
       causes: [{ cause: 'guard', guard: 0, name: 'corner fits', source: 'rule' }],
     });
     expect(planPreview(subject, { '/width': 20, '/radius': 10 - 2e-4 }).lane).toBe('program');
+  });
+
+  it('should report a failed guard with no name by its index and source', () => {
+    const subject = plate();
+    const guards = subject.guards!.map(({ name: _name, ...guard }) => guard);
+    expect(planPreview({ ...subject, guards }, { '/width': 20, '/radius': 10 - 2.5e-5 })).toEqual({
+      lane: 'kernel',
+      causes: [{ cause: 'guard', guard: 0, source: 'rule' }],
+    });
+  });
+
+  it('should take the kernel lane when a lowered margin would let a guard pass', () => {
+    const subject = plate();
+    const guards = subject.guards!.map((guard) => ({ ...guard, margin: 0 }));
+    expect(planPreview({ ...subject, guards }, { '/width': 20, '/radius': 10 - 2.5e-5 }).lane).toBe('kernel');
   });
 
   it('should fail a script guard at equality', () => {
@@ -195,70 +294,116 @@ describe('planPreview', () => {
 });
 
 describe('scalarSlotValue', () => {
-  it('should scale, check domains and read array components', () => {
+  it('should scale a finite number and refuse everything else', () => {
     expect(scalarSlotValue(slot({ name: 'w', base: 0, scale: 25.4 }), 2)).toBeCloseTo(50.8);
-    expect(scalarSlotValue(slot({ name: 'n', base: 0, domain: 'natural' }), -1)).toBeUndefined();
-    expect(scalarSlotValue(slot({ name: 'n', base: 0, domain: 'integer' }), -1)).toBe(-1);
-    expect(scalarSlotValue(slot({ name: 'n', base: 0, domain: 'integer' }), 1.5)).toBeUndefined();
-    expect(scalarSlotValue(slot({ name: 'b', base: 0, domain: 'boolean' }), true)).toBe(1);
-    expect(scalarSlotValue(slot({ name: 'b', base: 0, domain: 'boolean' }), 1)).toBeUndefined();
-    const y = slot({ name: 'o', base: 0, component: { index: 1, count: 3 } });
-    expect(scalarSlotValue(y, [1, 2, 3])).toBe(2);
-    expect(scalarSlotValue(y, [1, 2])).toBeUndefined();
-    expect(scalarSlotValue(y, [1, 2, Number.NaN])).toBeUndefined();
+    expect(scalarSlotValue(slot({ name: 'w', base: 0 }), -1.5)).toBe(-1.5);
+    expect(scalarSlotValue(slot({ name: 'w', base: 0 }), true)).toBeUndefined();
+    expect(scalarSlotValue(slot({ name: 'w', base: 0 }), [1, 2])).toBeUndefined();
+    expect(scalarSlotValue(slot({ name: 'w', base: 0 }), '2 mm')).toBeUndefined();
+    expect(scalarSlotValue(slot({ name: 'w', base: 0, scale: 1e300 }), 1e300)).toBeUndefined();
+  });
+
+  it('should bind a vector component by its own pointer', () => {
+    const subject: ScalarPreviewSubject = {
+      slots: [slot({ name: 'size[1]', pointer: '/size/1', base: 2 })],
+    };
+    expect(planPreview(subject, { '/size/1': 5 })).toMatchObject({
+      lane: 'program',
+      slots: Float64Array.of(5),
+    });
+    expect(planPreview(subject, { '/size/0': 5 })).toEqual({
+      lane: 'kernel',
+      causes: [{ cause: 'structural', pointer: '/size/0', reason: 'no-trace' }],
+    });
   });
 });
 
 /**
- * `planFieldPreview` as a case of `planPreview`: each uniform member becomes one slot per component, `exact`, with no
- * program. Kept here, not in field-core, until the field program agrees (G2).
+ * `planFieldPreview` as a case of `planPreview`, through an adapter: each uniform member becomes one slot per
+ * component, `exact`, with no program. A vector member's components get their own pointers (`/offset/0`); the adapter
+ * checks the field's integer and Boolean types itself, since slots carry no `component` or `domain` on the wire (G2
+ * ruling 8). Kept here, not in field-core: adoption is the field program's choice.
  */
+const components = (member: FieldProgram['uniforms']['members'][number]): number =>
+  Number(/^vec(\d)/.exec(member.type)?.[1] ?? 1);
+
 const fieldSubject = (program: FieldProgram): ScalarPreviewSubject => ({
   slots: program.uniforms.members.flatMap((member) => {
     const base = program.uniforms.values[member.name]!;
-    const domain = {
-      f32: 'real',
-      i32: 'integer',
-      u32: 'natural',
-      bool: 'boolean',
-    } as const;
-    const count = /^vec(\d)/.exec(member.type)?.[1];
-    if (count) {
+    if (components(member) > 1) {
       return (base as readonly number[]).map((value, index) =>
         slot({
           name: `${member.name}[${String(index)}]`,
-          pointer: member.pointer,
+          pointer: `${member.pointer}/${String(index)}`,
           scale: member.scale,
           base: value,
-          component: { index, count: Number(count) },
         }),
       );
     }
-    const kind = member.type as keyof typeof domain;
     return [
       slot({
         name: member.name,
         pointer: member.pointer,
         scale: member.scale,
         base: Number(base),
-        domain: domain[kind],
       }),
     ];
   }),
 });
 
+/** The field's parameters as slot pointers and numbers; a value its member's type refuses becomes `NaN`. */
+const fieldChanges = (program: FieldProgram, parameters: Record<string, unknown>): Record<string, unknown> => {
+  const changed: Record<string, unknown> = {};
+  for (const [pointer, value] of Object.entries(parameters)) {
+    const member = program.uniforms.members.find((entry) => entry.pointer === pointer);
+    const count = member ? components(member) : 1;
+    if (!member) {
+      changed[pointer] = value;
+    } else if (count > 1) {
+      const fits =
+        Array.isArray(value) &&
+        value.length === count &&
+        value.every((entry) => typeof entry === 'number' && Number.isFinite(entry));
+      if (fits) {
+        for (const [index, entry] of (value as number[]).entries()) {
+          changed[`${pointer}/${String(index)}`] = entry;
+        }
+      } else {
+        changed[pointer] = Number.NaN;
+      }
+    } else if (member.type === 'bool') {
+      changed[pointer] = typeof value === 'boolean' ? Number(value) : Number.NaN;
+    } else if (member.type === 'i32' || member.type === 'u32') {
+      const scaled = typeof value === 'number' ? value * member.scale : Number.NaN;
+      changed[pointer] = Number.isInteger(scaled) && (member.type === 'i32' || scaled >= 0) ? value : Number.NaN;
+    } else {
+      changed[pointer] = value;
+    }
+  }
+  return changed;
+};
+
 const viaScalar = (program: FieldProgram, parameters: Record<string, unknown>): FieldPreviewPlan => {
-  const plan = planPreview(fieldSubject(program), parameters);
+  const plan = planPreview(fieldSubject(program), fieldChanges(program, parameters));
   if (plan.lane === 'kernel') {
+    const pointers = new Set(program.uniforms.members.map((member) => member.pointer));
     return {
       lane: 'evaluate',
-      structural: plan.causes.flatMap((cause) => ('pointer' in cause ? [cause.pointer] : [])),
+      structural: [
+        ...new Set(
+          plan.causes.flatMap((cause) =>
+            'pointer' in cause
+              ? [pointers.has(cause.pointer) ? cause.pointer : cause.pointer.replace(/\/\d+$/, '')]
+              : [],
+          ),
+        ),
+      ],
     };
   }
   const values: Record<string, FieldUniformValue> = {};
   let index = 0;
   for (const member of program.uniforms.members) {
-    const count = Number(/^vec(\d)/.exec(member.type)?.[1] ?? 1);
+    const count = components(member);
     const read = [...plan.slots.subarray(index, index + count)];
     index += count;
     values[member.name] = member.type === 'bool' ? read[0] === 1 : count > 1 ? read : read[0]!;

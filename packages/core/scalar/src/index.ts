@@ -3,8 +3,10 @@
  * common-subexpression elimination and an optimizer, the 64-bit CPU evaluator with cone-limited evaluation, guards
  * with margins, slot binding and `planPreview`. Kernel-neutral (I5).
  *
- * Subpaths: `./tracer` (the scalar runtime and tracer, for a kernel worker), `./rewrite` (the source rewrite, for a
- * bundler) and `./binary` (the program's provisional binary form).
+ * Subpaths: `./tracer` (the scalar runtime and tracer, for a kernel worker) and `./rewrite` (the source rewrite, for a
+ * bundler). A `ScalarProgram`'s three arrays are the artifact container's `programOps`, `programArgs` and
+ * `programConstants` sections (parametric § 2); the container itself is written and read by
+ * `@taucad/brep-table-core`.
  */
 export { applyScalarOp, scalarOpArity, scalarOpCode, scalarOps } from '#instruction.js';
 export type { ScalarOp, ScalarRegisterOp } from '#instruction.js';
@@ -22,7 +24,13 @@ export type {
 } from '#program.js';
 export { createScalarEvaluator, evaluateScalarProgram } from '#evaluate.js';
 export type { ScalarEvaluator, ScalarEvaluatorInput } from '#evaluate.js';
-export { failedScalarGuards, passesScalarGuard, scalarGuardMargins, solveResidualLimit } from '#guard.js';
+export {
+  failedScalarGuards,
+  passesScalarGuard,
+  scalarGuardMargins,
+  solveResidualLimit,
+  validateScalarGuards,
+} from '#guard.js';
 export { scalarReasons } from '#contract.js';
 export type {
   ScalarGuard,
@@ -32,7 +40,6 @@ export type {
   ScalarPreviewSubject,
   ScalarReason,
   ScalarSlot,
-  ScalarSlotDomain,
   ScalarStructural,
 } from '#contract.js';
 export { planPreview, scalarSlotValue } from '#plan.js';

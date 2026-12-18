@@ -1,8 +1,10 @@
 import type { ScalarProgram } from '#program.js';
 
 /**
- * Why a parameter has its level, version 0 of the list (G2 freezes it). `transform-only`, `lifted`, `no-rule` and
- * `anchors` explain live levels; every other code explains `structural`.
+ * Why a parameter has its level: version 0's closed list of twenty, frozen at gate G2 (parametric § 3). The list is
+ * append-only; on the wire a reason is its string. `transform-only` explains `pose`, `lifted` explains `exact`,
+ * `no-rule`, `no-guard` and `anchors` explain `first-order`, `program-too-large` and `check-failed` explain
+ * `first-order` or `structural`, and every other code explains `structural`.
  * @public
  */
 export const scalarReasons = [
@@ -24,6 +26,8 @@ export const scalarReasons = [
   'unused-at-base',
   'opted-out',
   'no-trace',
+  'no-guard',
+  'parity-unavailable',
 ] as const;
 
 /** One reason code. @public */
@@ -37,16 +41,10 @@ export type ScalarReason = (typeof scalarReasons)[number];
 export type ScalarLevel = 'pose' | 'exact' | 'first-order' | 'structural';
 
 /**
- * What values a slot holds. `real` (the default) any finite number; `integer` and `natural` (non-negative) whole
- * numbers after scaling; `boolean` a parameter that is `true` or `false`, held as 1 or 0. The last three are proposed
- * additions so that a field program's typed uniforms are slots too; G2 decides.
- * @public
- */
-export type ScalarSlotDomain = 'real' | 'integer' | 'natural' | 'boolean';
-
-/**
- * One parameter slot. The slot value is the parameter value at `pointer`, in its declared unit, times `scale`: the
- * binding rule of the field program's uniform slots.
+ * One parameter slot, as parametric § 3 puts it on the wire. The slot value is the finite number at `pointer`, in its
+ * declared unit, times `scale`: the binding rule of the field program's uniform slots. A pointer names one number; a
+ * vector parameter's component has its own pointer (`/size/0`). Boolean, integer and text parameters are
+ * `structural` in version 0 and have no slot.
  * @public
  */
 export type ScalarSlot = Readonly<{
@@ -63,10 +61,6 @@ export type ScalarSlot = Readonly<{
   /** Advisory guard-valid range of the slot value when it moves alone. Never the test: guards are. */
   // oxlint-disable-next-line tau-lint/no-bare-time-identifier -- the charter's artifact field: a range of slot values, not time.
   interval?: readonly [number, number];
-  /** Proposed: the slot reads one component of an array parameter of exactly `count` numbers. */
-  component?: Readonly<{ index: number; count: number }>;
-  /** Proposed: the values the slot holds. Absent means `real`. */
-  domain?: ScalarSlotDomain;
 }>;
 
 /** A parameter that has no slot: a boolean, text, an enumeration or a count. @public */
@@ -77,14 +71,15 @@ export type ScalarStructural = Readonly<{
 }>;
 
 /**
- * Where a guard comes from, which fixes its margin (D30): `rule` and `topology` 1e-4 mm, `solve` a residual under
- * 1e-6 mm, `script` none.
+ * Where a guard comes from, which fixes its least margin (D30, G2 ruling 7): `rule` and `topology` 1e-4 mm, `solve` a
+ * residual under 1e-6 mm, `script` none. These four are the only sources; a hand-written lift rule's guard is `rule`.
  * @public
  */
 export type ScalarGuardSource = 'script' | 'rule' | 'topology' | 'solve';
 
 /**
- * A guard: register `reg` must stay strictly above `margin`. A non-finite value fails.
+ * A guard: register `reg` must stay finite and strictly above `margin`. `margin` is at least its source's default in
+ * `scalarGuardMargins`; a producer may raise it, never lower it, and evaluation never uses less than the default.
  * @public
  */
 export type ScalarGuard = Readonly<{
@@ -93,7 +88,8 @@ export type ScalarGuard = Readonly<{
   source: ScalarGuardSource;
   /** Indices of the slots the guard depends on. */
   slots: readonly number[];
-  name: string;
+  /** For people and agents (the header's `guardNames`); optional on the wire. */
+  name?: string;
 }>;
 
 /** One register the host reads after evaluation (a table word or an instance transform component). @public */

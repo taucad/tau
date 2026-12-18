@@ -1,9 +1,10 @@
 import type { ScalarGuard, ScalarGuardSource } from '#contract.js';
 
 /**
- * Default guard margins by source, version 0 (D30; W32 tests them, G2 freezes them). `rule` and `topology`: 1e-4 mm
+ * The least margin of each guard source, version 0 (D30, frozen at gate G2, ruling 7). `rule` and `topology`: 1e-4 mm
  * in the guard's own length, ten times the larger lag X4 measured. `script`: none, so the guard fails at equality.
- * `solve`: 0 on a register that holds `solveResidualLimit - residual`.
+ * `solve`: 0 on a register that holds `solveResidualLimit - residual`. A producer may write a larger margin, never a
+ * smaller one.
  * @public
  */
 export const scalarGuardMargins: Readonly<Record<ScalarGuardSource, number>> = {
@@ -32,8 +33,20 @@ export function passesScalarGuard(value: number, margin: number): boolean {
 }
 
 /**
+ * The margin a guard is tested with: its own, or its source's default when that is larger, so a lowered margin never
+ * lets a guard pass. `NaN` (the guard always fails) for a source outside version 0 or a non-finite margin.
+ * @param guard - The guard.
+ * @returns The margin to test its value against.
+ */
+export function effectiveGuardMargin(guard: ScalarGuard): number {
+  const least = (scalarGuardMargins as Readonly<Record<string, number | undefined>>)[guard.source];
+  return least === undefined || !Number.isFinite(guard.margin) ? Number.NaN : Math.max(guard.margin, least);
+}
+
+/**
  * The indices of the guards that fail on `registers`, in guard order. Every guard is checked, so a host that
- * evaluates only a cone still tests the whole set at every step (I10).
+ * evaluates only a cone still tests the whole set at every step (I10). A guard is tested with at least its source's
+ * margin in `scalarGuardMargins`, and a guard with an unknown source or a non-finite margin fails.
  * @param guards - The guards.
  * @param registers - The register file after evaluation.
  * @returns The failing guard indices; empty when all pass.
@@ -42,9 +55,46 @@ export function passesScalarGuard(value: number, margin: number): boolean {
 export function failedScalarGuards(guards: readonly ScalarGuard[], registers: Float64Array): number[] {
   const failed: number[] = [];
   for (const [index, guard] of guards.entries()) {
-    if (!passesScalarGuard(registers[guard.reg] ?? Number.NaN, guard.margin)) {
+    if (!passesScalarGuard(registers[guard.reg] ?? Number.NaN, effectiveGuardMargin(guard))) {
       failed.push(index);
     }
   }
   return failed;
+}
+
+/**
+ * The reasons a guard list is malformed, empty when it is well formed (parametric § 6, `GUARD_INVALID`): every source
+ * is `script`, `rule`, `topology` or `solve`; every margin is finite and at least its source's default; every
+ * register is below `registers`; every slot index is a whole number below `slots`.
+ * @param guards - The guards to check.
+ * @param registers - How many registers the program writes (its instruction count).
+ * @param slots - How many slots the artifact has.
+ * @returns One message for each problem, at most 20.
+ * @public
+ */
+export function validateScalarGuards(guards: readonly ScalarGuard[], registers: number, slots: number): string[] {
+  const problems: string[] = [];
+  for (const [index, guard] of guards.entries()) {
+    if (problems.length >= 20) {
+      break;
+    }
+    const least = (scalarGuardMargins as Readonly<Record<string, number | undefined>>)[guard.source];
+    if (least === undefined) {
+      problems.push(
+        `Guard ${String(index)} has source "${String(guard.source)}"; the sources are script, rule, topology and solve.`,
+      );
+    } else if (!Number.isFinite(guard.margin) || guard.margin < least) {
+      problems.push(
+        `Guard ${String(index)} has margin ${String(guard.margin)}, below the ${guard.source} default of ${String(least)}; a producer may raise a margin, never lower it.`,
+      );
+    }
+    if (!Number.isInteger(guard.reg) || guard.reg < 0 || guard.reg >= registers) {
+      problems.push(`Guard ${String(index)} reads register ${String(guard.reg)} of ${String(registers)}.`);
+    }
+    const outside = guard.slots.find((slot) => !Number.isInteger(slot) || slot < 0 || slot >= slots);
+    if (outside !== undefined) {
+      problems.push(`Guard ${String(index)} names slot ${String(outside)} of ${String(slots)}.`);
+    }
+  }
+  return problems.slice(0, 20);
 }

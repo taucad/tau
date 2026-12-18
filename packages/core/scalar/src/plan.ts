@@ -1,14 +1,13 @@
 import type { ScalarGuardSource, ScalarPreviewSubject, ScalarReason, ScalarSlot } from '#contract.js';
 import { createScalarEvaluator } from '#evaluate.js';
 import type { ScalarEvaluator } from '#evaluate.js';
-import { passesScalarGuard } from '#guard.js';
+import { effectiveGuardMargin, passesScalarGuard } from '#guard.js';
 
 /**
  * Why a preview step needs the kernel.
  * - `structural`: the pointer has no live slot; `reason` says why.
- * - `value`: the value cannot be written to the slot (unit-bearing text, a non-finite number, a fraction for a whole
- *   slot, the wrong type).
- * - `guard`: guard `guard` failed after evaluation.
+ * - `value`: the value cannot be written to the slot (unit-bearing text, a non-finite number, anything but a number).
+ * - `guard`: guard `guard` failed after evaluation; `name` is the guard's when it has one.
  * - `non-finite`: output `output` evaluated to `NaN` or an infinity.
  * @public
  */
@@ -18,7 +17,7 @@ export type ScalarKernelCause =
   | Readonly<{
       cause: 'guard';
       guard: number;
-      name: string;
+      name?: string;
       source: ScalarGuardSource;
     }>
   | Readonly<{ cause: 'non-finite'; output: number }>;
@@ -49,52 +48,36 @@ export type ScalarPreviewPlan =
   | Readonly<{ lane: 'kernel'; causes: readonly ScalarKernelCause[] }>;
 
 /** A subject's evaluator, and for each output the slots its cone holds (output-major, one byte a slot). */
-type Prepared = Readonly<{ evaluator: ScalarEvaluator; outputSlots: Uint8Array<ArrayBuffer> }>;
+type Prepared = Readonly<{
+  evaluator: ScalarEvaluator;
+  outputSlots: Uint8Array<ArrayBuffer>;
+}>;
 
 const prepared = new WeakMap<ScalarPreviewSubject, Prepared>();
 
 /**
- * The slot value for a parameter value, or `undefined` when the slot cannot hold it.
+ * The slot value for a parameter value (the value times the slot's `scale`), or `undefined` when the value is not a
+ * finite number or the product is not finite.
  * @param slot - The slot.
  * @param value - The parameter value at the slot's pointer, in its declared unit.
  * @returns The slot value.
  * @public
  */
 export function scalarSlotValue(slot: ScalarSlot, value: unknown): number | undefined {
-  let entry: unknown = value;
-  if (slot.component) {
-    if (!Array.isArray(value) || value.length !== slot.component.count) {
-      return undefined;
-    }
-    entry = value.every((item) => typeof item === 'number' && Number.isFinite(item))
-      ? (value[slot.component.index] as unknown)
-      : undefined;
-  }
-  const domain = slot.domain ?? 'real';
-  if (domain === 'boolean') {
-    if (typeof entry !== 'boolean') {
-      return undefined;
-    }
-    return entry ? 1 : 0;
-  }
-  if (typeof entry !== 'number' || !Number.isFinite(entry)) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
     return undefined;
   }
-  const scaled = entry * slot.scale;
-  if (!Number.isFinite(scaled)) {
-    return undefined;
-  }
-  if (domain === 'real') {
-    return scaled;
-  }
-  return Number.isInteger(scaled) && (domain === 'integer' || scaled >= 0) ? scaled : undefined;
+  const scaled = value * slot.scale;
+  return Number.isFinite(scaled) ? scaled : undefined;
 }
 
 /**
  * Plan one preview step (generalises the field program's `planFieldPreview`). `changed` holds the parameters that
- * differ from the subject's base, keyed by JSON pointer, in each parameter's declared unit. The answer is the program
- * lane when every changed pointer has a `pose` or `exact` slot that can hold its value and, after the program is
- * evaluated in 64-bit floats, every guard is above its margin and every output is finite; the anchors lane when some
+ * differ from the subject's base, keyed by JSON pointer, in each parameter's declared unit; a changed component of a
+ * vector parameter is keyed by its own pointer (`/size/0`), as its slot is. The answer is the program lane when every
+ * changed pointer has a `pose` or `exact` slot that can hold its value and, after the program is evaluated in 64-bit
+ * floats, every guard is finite and above its margin (never less than its source's default) and every output is
+ * finite; the anchors lane when some
  * changed slot is `first-order` under the same conditions; the kernel lane otherwise. Unit-bearing text always takes
  * the kernel lane, so units are converted in one place.
  *
@@ -157,11 +140,11 @@ export function planPreview(
     evaluator.evaluate(slots);
     const { registers } = evaluator;
     for (const [index, guard] of (subject.guards ?? []).entries()) {
-      if (!passesScalarGuard(registers[guard.reg] ?? Number.NaN, guard.margin)) {
+      if (!passesScalarGuard(registers[guard.reg] ?? Number.NaN, effectiveGuardMargin(guard))) {
         causes.push({
           cause: 'guard',
           guard: index,
-          name: guard.name,
+          ...(guard.name === undefined ? {} : { name: guard.name }),
           source: guard.source,
         });
       }

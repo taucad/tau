@@ -105,6 +105,21 @@ describe('renderIndex', () => {
     }
   });
 
+  it('keeps a multiline deprecation on one line, so the ranges after it still hold their entries', () => {
+    const deprecated = createApiCorpus(corpus.metadata, [
+      { name: 'aOld', kind: 'function', category: 'shapes', deprecated: 'Use bNew, which\nfrees its values\nat once.' },
+      { name: 'bNew', kind: 'function', category: 'shapes' },
+    ]);
+    const [shard] = planShards(deprecated, { groupBy });
+    const lines = renderShard(shard!, deprecated).split('\n');
+    const rendered = renderIndex(deprecated, [shard!], { title: 'Deprecated API' });
+    expect(lines).toContain('// DEPRECATED: Use bNew, which frees its values at once.');
+    for (const name of ['aOld', 'bNew']) {
+      const [, start, end] = new RegExp(`^${name} \\(function\\) \\[lines (\\d+)-(\\d+)\\]`, 'mu').exec(rendered) ?? [];
+      expect(lines.slice(Number(start) - 1, Number(end)).at(-1)).toBe(name);
+    }
+  });
+
   it('should list every addressable entry exactly once, without redundant ids', () => {
     const rows = index.split('\n').filter((line) => / \([A-Za-z]+\)/u.test(line));
     expect(rows).toHaveLength([...flattenEntries(corpus)].length);

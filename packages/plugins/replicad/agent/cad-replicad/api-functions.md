@@ -287,9 +287,7 @@ export declare function fuseBlueprints(first: Blueprint, second: Blueprint): nul
 // GCWithObject (function)
 export declare function GCWithObject(obj: any): <Type extends Deletable>(value: Type) => Type;
 
-// DEPRECATED: Values registered here are deleted only after the returned
-function has been garbage collected, which never happens during a
-synchronous model build. Use {@link ocScope}.
+// DEPRECATED: Values registered here are deleted only after the returned function has been garbage collected, which never happens during a synchronous model build. Use {@link ocScope}.
 // GCWithScope (function)
 export declare function GCWithScope(): <Type extends Deletable>(value: Type) => Type;
 
@@ -315,8 +313,7 @@ export declare function intersectBlueprints(first: Blueprint, second: Blueprint)
 // leftMost (function)
 export declare function leftMost(shape: AnyShape, tolerance?: number): <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
 
-// DEPRECATED: Use {@link ocScope}, which also skips values that were already
-deleted and can release a value with `keep`.
+// DEPRECATED: Use {@link ocScope}, which also skips values that were already deleted and can release a value with `keep`.
 // localGC (function)
 export declare function localGC(debug?: boolean): [<T extends Deletable>(v: T) => T, () => void, Set<Deletable> | undefined];
 

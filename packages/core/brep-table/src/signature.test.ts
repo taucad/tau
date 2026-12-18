@@ -16,11 +16,18 @@ import { readFaceTable } from '#validate.js';
 const write = process.env['WRITE_FIXTURES'] === '1';
 const fixtures = join(import.meta.dirname, 'fixtures');
 
-type Vector = { fixture: string; table: string; preimageBytes: number; preimage: string; structure: string };
+type Vector = {
+  fixture: string;
+  table: string;
+  preimageBytes: number;
+  preimage: string;
+  structure: string;
+};
 
 const sources = {
   'hollow-box': 'tables/hollow-box.tft1.gz',
   'booleans-control': 'corpus/positive/booleans-control.tft1.gz',
+  'booleans-two-trees': 'corpus/positive/booleans-two-trees.tft1.gz',
 } as const;
 
 const tableOf = (name: keyof typeof sources): FaceTable => readGzippedTable(join(fixtures, sources[name]));
@@ -70,6 +77,35 @@ describe('structure signature test vectors (face-table-v1.md § 9)', () => {
   });
 });
 
+describe('the booleans-two-trees vector locks § 9 item 5 (PA-2 question 5)', () => {
+  it('has trees whose replaces differ in length and header leaves out of instance order with differing provenances', () => {
+    const { booleans } = tableOf('booleans-two-trees').header;
+    expect(booleans?.trees.map((tree) => tree.replaces.length)).toEqual([1, 2]);
+    const instances = booleans?.leaves.map((leaf) => leaf.instance) ?? [];
+    expect(instances).not.toEqual(instances.toSorted((a, b) => a - b));
+    const provenance = (leaves: NonNullable<typeof booleans>['leaves']): string[] =>
+      leaves.map((leaf) => leaf.provenance);
+    expect(provenance(booleans!.leaves)).not.toEqual(
+      provenance(booleans!.leaves.toSorted((a, b) => a.instance - b.instance)),
+    );
+  });
+
+  it('keeps its digest when the header lists the same leaves in another order (V14 compares them as a set)', () => {
+    const table = tableOf('booleans-two-trees');
+    const reordered = {
+      ...table,
+      header: {
+        ...table.header,
+        booleans: {
+          ...table.header.booleans!,
+          leaves: table.header.booleans!.leaves.toReversed(),
+        },
+      },
+    };
+    expect(structureSignature(reordered)).toBe(vectorOf('booleans-two-trees').structure);
+  });
+});
+
 describe('sha256', () => {
   it.each([
     ['', 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'],
@@ -98,9 +134,16 @@ describe('what the signature covers', () => {
 
   it('ignores float words, boxes, materials and edge points', () => {
     expect(signatureOf(encode(tableInput([cubePart(cubeFaces(20), cubeEdges(20))])))).toBe(base);
-    const material = { ...greyMaterial, colour: [1, 0, 0] as const, opacity: 0.5 };
+    const material = {
+      ...greyMaterial,
+      colour: [1, 0, 0] as const,
+      opacity: 0.5,
+    };
     expect(signatureOf(encode(tableInput(undefined, { materials: [material] })))).toBe(base);
-    const edges = cubeEdges().map((edge) => ({ ...edge, points: [...edge.points, edge.points[0]!] }));
+    const edges = cubeEdges().map((edge) => ({
+      ...edge,
+      points: [...edge.points, edge.points[0]!],
+    }));
     expect(signatureOf(encode(tableInput([cubePart(cubeFaces(), edges)])))).toBe(base);
   });
 
@@ -109,7 +152,13 @@ describe('what the signature covers', () => {
     faces[0] = { ...faces[0]!, flags: 1 };
     expect(signatureOf(encode(tableInput([cubePart(faces)])))).not.toBe(base);
     const hidden = tableInput(undefined, {
-      instances: [{ part: 0, transform: tableInput().instances[0]!.transform, hidden: true }],
+      instances: [
+        {
+          part: 0,
+          transform: tableInput().instances[0]!.transform,
+          hidden: true,
+        },
+      ],
     });
     expect(signatureOf(encode(hidden))).not.toBe(base);
   });

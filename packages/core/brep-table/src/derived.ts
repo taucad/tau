@@ -5,6 +5,7 @@
  */
 
 import { faceKind, recordWords } from '#constants.js';
+import { curveExtent } from '#curve-extent.js';
 import { faceParameterBox, loopBox } from '#records.js';
 import type { ParameterBox, PartWords } from '#records.js';
 import { fromFrame, readSurface } from '#surface.js';
@@ -53,33 +54,83 @@ const productRange = (a0: number, a1: number, b0: number, b1: number): [number, 
   return [Math.min(...products), Math.max(...products)];
 };
 
+/** The range of `amplitude · cos(θ − phase)` over `θ ∈ [low, high]`. */
+// oxlint-disable-next-line max-params -- An amplitude, a phase and an interval.
+const shiftedCosineRange = (amplitude: number, phase: number, low: number, high: number): [number, number] => {
+  if (amplitude === 0) {
+    return [0, 0];
+  }
+  const [cosMin, cosMax] = trigRange(low - phase, high - phase);
+  return productRange(amplitude, amplitude, cosMin, cosMax);
+};
+
 /**
- * The box of a surface of revolution about the frame's `z`: radius `ρ ∈ [rho0, rho1]` at angle `θ ∈ [theta0, theta1]`
- * and height `ζ ∈ [z0, z1]`. The local box's eight corners are mapped through the frame, so the result is
- * conservative for any frame.
+ * A point of a surface of revolution about the frame's `z`, `origin + ρ (x cos θ + y sin θ) + ζ z`, along one part
+ * axis is `origin + ρ A cos(θ − φ) + ζ Z` with `A = hypot(x, y)` and `φ = atan2(y, x)` of that axis' components. The
+ * meridian is given as points `(ρ, ζ)` such that, for every `θ`, the axis value over the meridian is extreme at one of
+ * them (the two ends of a straight meridian, every control point of a hull), and `θ` spans `theta`. Exact per axis for a
+ * straight meridian; widened by `widen` in the meridian plane.
  */
-// oxlint-disable-next-line max-params -- A frame, a meridian box and the angular range.
+// oxlint-disable-next-line max-params -- A frame, the angular range, the meridian points and a widening.
 const revolvedBox = (
   surface: Readonly<{ frame: Parameters<typeof fromFrame>[0] }>,
   theta: readonly [number, number],
-  rho: readonly [number, number],
-  height: readonly [number, number],
+  meridian: ReadonlyArray<readonly [number, number]>,
+  widen = 0,
 ): SpaceBox => {
-  const [cosMin, cosMax, sinMin, sinMax] = trigRange(theta[0], theta[1]);
-  const [x0, x1] = productRange(rho[0], rho[1], cosMin, cosMax);
-  const [y0, y1] = productRange(rho[0], rho[1], sinMin, sinMax);
+  const { origin, x, y, z } = surface.frame;
   const box = emptySpaceBox();
-  for (const x of [x0, x1]) {
-    for (const y of [y0, y1]) {
-      for (const z of [height[0], height[1]]) {
-        addPoint(box, fromFrame(surface.frame, x, y, z));
-      }
+  for (let axis = 0; axis < 3; axis++) {
+    const amplitude = Math.hypot(x[axis]!, y[axis]!);
+    const [c0, c1] = shiftedCosineRange(1, Math.atan2(y[axis]!, x[axis]!), theta[0], theta[1]);
+    let low = Infinity;
+    let high = -Infinity;
+    for (const [rho, zeta] of meridian) {
+      const [r0, r1] = productRange(rho * amplitude, rho * amplitude, c0, c1);
+      low = Math.min(low, r0 + zeta * z[axis]!);
+      high = Math.max(high, r1 + zeta * z[axis]!);
     }
+    const slack = widen * Math.hypot(amplitude * Math.max(Math.abs(c0), Math.abs(c1)), z[axis]!);
+    box[axis] = origin[axis]! + low - slack;
+    box[axis + 3] = origin[axis]! + high + slack;
   }
   return box;
 };
 
-const rangeOf = (values: readonly number[]): [number, number] => [Math.min(...values), Math.max(...values)];
+/**
+ * The box of a circular meridian `(a + b cos v, b sin v)` revolved over `θ ∈ theta`, `v ∈ [v0, v1]` (sphere: `a = 0`,
+ * torus: `a = major`). Along one axis the point is `origin + A c (a + b cos v) + Z b sin v` with `c = cos(θ − φ)`; it is
+ * linear in `c`, so extreme at an end of `c`'s range, and there it is `A c a + b hypot(A c, Z) cos(v − ψ)`. Exact.
+ */
+// oxlint-disable-next-line max-params -- A frame, the angular range and the meridian circle.
+const circularRevolvedBox = (
+  surface: Readonly<{ frame: Parameters<typeof fromFrame>[0] }>,
+  theta: readonly [number, number],
+  circle: Readonly<{ a: number; b: number; v0: number; v1: number }>,
+): SpaceBox => {
+  const { origin, x, y, z } = surface.frame;
+  const box = emptySpaceBox();
+  for (let axis = 0; axis < 3; axis++) {
+    const amplitude = Math.hypot(x[axis]!, y[axis]!);
+    const [c0, c1] = shiftedCosineRange(1, Math.atan2(y[axis]!, x[axis]!), theta[0], theta[1]);
+    let low = Infinity;
+    let high = -Infinity;
+    for (const c of [c0, c1]) {
+      const horizontal = amplitude * c;
+      const [w0, w1] = shiftedCosineRange(
+        circle.b * Math.hypot(horizontal, z[axis]!),
+        Math.atan2(z[axis]!, horizontal),
+        circle.v0,
+        circle.v1,
+      );
+      low = Math.min(low, horizontal * circle.a + w0);
+      high = Math.max(high, horizontal * circle.a + w1);
+    }
+    box[axis] = origin[axis]! + low;
+    box[axis + 3] = origin[axis]! + high;
+  }
+  return box;
+};
 
 /**
  * A conservative part-space box of a surface over a parameter region.
@@ -102,7 +153,14 @@ export function surfaceBox(surface: Surface, region: ParameterBox): SpaceBox {
       return box;
     }
     case 'cylinder': {
-      return revolvedBox(surface, [u0, u1], [surface.radius, surface.radius], [v0, v1]);
+      return revolvedBox(
+        surface,
+        [u0, u1],
+        [
+          [surface.radius, v0],
+          [surface.radius, v1],
+        ],
+      );
     }
     case 'cone': {
       const sine = Math.sin(surface.semiAngle);
@@ -110,40 +168,36 @@ export function surfaceBox(surface: Surface, region: ParameterBox): SpaceBox {
       return revolvedBox(
         surface,
         [u0, u1],
-        rangeOf([surface.radius + v0 * sine, surface.radius + v1 * sine]),
-        rangeOf([v0 * cosine, v1 * cosine]),
+        [
+          [surface.radius + v0 * sine, v0 * cosine],
+          [surface.radius + v1 * sine, v1 * cosine],
+        ],
       );
     }
     case 'sphere': {
-      const [cosMin, cosMax, sinMin, sinMax] = trigRange(v0, v1);
-      return revolvedBox(
-        surface,
-        [u0, u1],
-        rangeOf([surface.radius * cosMin, surface.radius * cosMax]),
-        rangeOf([surface.radius * sinMin, surface.radius * sinMax]),
-      );
+      return circularRevolvedBox(surface, [u0, u1], {
+        a: 0,
+        b: surface.radius,
+        v0,
+        v1,
+      });
     }
     case 'torus': {
-      const [cosMin, cosMax, sinMin, sinMax] = trigRange(v0, v1);
-      return revolvedBox(
-        surface,
-        [u0, u1],
-        rangeOf([surface.major + surface.minor * cosMin, surface.major + surface.minor * cosMax]),
-        rangeOf([surface.minor * sinMin, surface.minor * sinMax]),
-      );
+      return circularRevolvedBox(surface, [u0, u1], {
+        a: surface.major,
+        b: surface.minor,
+        v0,
+        v1,
+      });
     }
     case 'revgen': {
-      // Every piece's control polygon (the curve lies in its hull), widened by |offset| for the offset curve.
-      const rhos: number[] = [];
-      const zetas: number[] = [];
+      // Every piece's control polygon (the meridian lies in its hull), widened by |offset| for the offset curve.
+      const meridian: Array<[number, number]> = [];
       for (let index = 0; index < surface.poles.length; index += 3) {
-        rhos.push(surface.poles[index]! / surface.poles[index + 2]!);
-        zetas.push(surface.poles[index + 1]! / surface.poles[index + 2]!);
+        const weight = surface.poles[index + 2]!;
+        meridian.push([surface.poles[index]! / weight, surface.poles[index + 1]! / weight]);
       }
-      const widen = Math.abs(surface.offset);
-      const [rho0, rho1] = rangeOf(rhos);
-      const [zeta0, zeta1] = rangeOf(zetas);
-      return revolvedBox(surface, [u0, u1], [rho0 - widen, rho1 + widen], [zeta0 - widen, zeta1 + widen]);
+      return revolvedBox(surface, [u0, u1], meridian, Math.abs(surface.offset));
     }
     case 'bezierSet': {
       const box = emptySpaceBox();
@@ -163,7 +217,8 @@ export function surfaceBox(surface: Surface, region: ParameterBox): SpaceBox {
 }
 
 /**
- * The parameter region a face covers: the union of its loop boxes, or its parameter box when it has no loop.
+ * The parameter region a face covers: the union of its loop curves' extents (exact for lines, arcs and polynomial
+ * Béziers, the control box of a rational Bézier), or its parameter box when it has no loop.
  *
  * @param words - The part's views.
  * @param face - The face ordinal.
@@ -177,12 +232,17 @@ export function faceRegion(words: PartWords, face: number): ParameterBox {
     return faceParameterBox(words, face);
   }
   const region: ParameterBox = [Infinity, -Infinity, Infinity, -Infinity];
+  const curveCount = words.curves.length / recordWords.curve;
   for (let loop = first; loop < first + count; loop++) {
-    const [a, b, c, d] = loopBox(words, loop);
-    region[0] = Math.min(region[0], a);
-    region[1] = Math.max(region[1], b);
-    region[2] = Math.min(region[2], c);
-    region[3] = Math.max(region[3], d);
+    const firstCurve = words.loops[loop * recordWords.loop] ?? 0;
+    const curves = words.loops[loop * recordWords.loop + 1] ?? 0;
+    for (let curve = firstCurve; curve < firstCurve + curves && curve < curveCount; curve++) {
+      const [a, b, c, d] = curveExtent(words, curve);
+      region[0] = Math.min(region[0], a);
+      region[1] = Math.max(region[1], b);
+      region[2] = Math.min(region[2], c);
+      region[3] = Math.max(region[3], d);
+    }
   }
   return region;
 }

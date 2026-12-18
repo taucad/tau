@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-18T19:46:49.577Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-18T20:02:25.155Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (18 of 20)
 
@@ -55,7 +55,7 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
-| `ui-e2e › src/chat-todo-list.spec.ts > keeps the task list above the composer in step with update_todos` | 76 | 2026-12-07 | 2026-12-14 (overdue) |
+| `ui-e2e › src/chat-todo-list.spec.ts > keeps the task list above the composer in step with update_todos` | 75 | 2026-12-07 | 2026-12-14 (overdue) |
 | `ui-e2e › src/chat-questions.spec.ts > adopts the recommendation when nobody answers and delivers a late answer as a message` | 224 | 2026-12-09 | 2026-12-16 (overdue) |
 | `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 166 | 2026-12-09 | 2026-12-16 (overdue) |
 | `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 166 | 2026-12-09 | 2026-12-16 (overdue) |

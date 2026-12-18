@@ -41,15 +41,15 @@ vi.mock('#offline/offline-request.js', () => ({
   announceOfflineRequest: state.announce,
 }));
 
-const { OfflineAvailabilitySetting, offlineAvailabilityRefresh } = await import('./offline-availability-setting.js');
+const { OfflineAvailabilitySetting } = await import('./offline-availability-setting.js');
+const { offlineAvailabilityRefresh } = await import('#offline/offline-availability-row.machine.js');
 
-const renderRow = (): void => {
+const renderRow = (): ReturnType<typeof render> =>
   render(
     <TooltipProvider>
       <OfflineAvailabilitySetting />
     </TooltipProvider>,
   );
-};
 
 const row = (): HTMLElement => screen.getByRole('group', { name: offlineAvailabilityTitle });
 const toggle = (): HTMLElement => screen.getByRole('switch', { name: offlineAvailabilityTitle });
@@ -142,6 +142,19 @@ describe('OfflineAvailabilitySetting (OW4)', () => {
       expect(status()).toHaveTextContent(offlineNotYetCopy);
     });
     expect(toggle()).toBeChecked();
+  });
+
+  it('should stop reading once the row unmounts', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { unmount } = renderRow();
+    await waitFor(() => {
+      expect(state.reads).toBe(1);
+    });
+    unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(offlineAvailabilityRefresh * 3);
+    });
+    expect(state.reads).toBe(1);
   });
 
   it('should read on and stay on without Save-Data, where the page fills anyway', async () => {

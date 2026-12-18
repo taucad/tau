@@ -136,10 +136,7 @@ describe('live operation tier', () => {
 
       const changed = await build(tier, fused);
 
-      expect({ reference, changed: curves(changed) }).toStrictEqual({
-        reference: '46',
-        changed: '54',
-      });
+      expect({ reference, changed: curves(changed) }).toStrictEqual({ reference: '46', changed: '54' });
       tier.dispose();
     });
 
@@ -176,10 +173,7 @@ describe('live operation tier', () => {
     it('should key a declarative finder by the clauses its closure records', async () => {
       const filleted = (top: boolean) =>
         replicad.makeBaseBox(40, 30, 20).fillet(2, (edges) => edges.inPlane('XY', top ? 20 : 0));
-      const reference = {
-        top: brep(filleted(true)),
-        bottom: brep(filleted(false)),
-      };
+      const reference = { top: brep(filleted(true)), bottom: brep(filleted(false)) };
       const tier = tierWith();
 
       const results: string[] = [];
@@ -197,10 +191,7 @@ describe('live operation tier', () => {
         replicad
           .makeBaseBox(40, 30, 20)
           .fillet(2, (edges) => edges.when(({ element }) => element.boundingBox.center[2] > high));
-      const reference = {
-        upper: brep(filleted(15)),
-        lower: brep(filleted(-1)),
-      };
+      const reference = { upper: brep(filleted(15)), lower: brep(filleted(-1)) };
       const tier = tierWith();
 
       const results: string[] = [];
@@ -301,9 +292,7 @@ describe('live operation tier', () => {
       expect(tier.stats().evicted).toBe(0);
       await build(tier, () => bracket(12));
       const { evicted } = tier.stats();
-      const owned = deleted.mock.contexts as Array<{
-        readonly wrapped: unknown;
-      }>;
+      const owned = deleted.mock.contexts as Array<{ readonly wrapped: unknown }>;
 
       expect(evicted).toBe(entries);
       // Each evicted entry deleted its alias (more than one wrapper for a sketch), and no wrapper twice.
@@ -464,10 +453,7 @@ describe('live operation tier', () => {
       await build(tier, opaque);
 
       expect(compute).toHaveBeenCalledTimes(2);
-      expect(tier.stats()).toMatchObject({
-        opaque: 1,
-        opaqueReasons: { 'makeOpaque: untracked Opaque': 1 },
-      });
+      expect(tier.stats()).toMatchObject({ opaque: 1, opaqueReasons: { 'makeOpaque: untracked Opaque': 1 } });
       tier.dispose();
     });
   });
@@ -512,16 +498,12 @@ describe('live operation tier', () => {
           true,
         );
         return replicad
-          .sketchText('Tau', {
-            fontFamily: 'title',
-            fontSize: 10,
-          } as unknown as Parameters<typeof replicad.sketchText>[1])
+          .sketchText('Tau', { fontFamily: 'title', fontSize: 10 } as unknown as Parameters<
+            typeof replicad.sketchText
+          >[1])
           .extrude(2);
       };
-      const reference = {
-        regular: brep(await titled(false)),
-        bold: brep(await titled(true)),
-      };
+      const reference = { regular: brep(await titled(false)), bold: brep(await titled(true)) };
       const tier = tierWith();
 
       const results: string[] = [];
@@ -611,6 +593,55 @@ describe('live operation tier', () => {
 
       expect(compute).toHaveBeenCalledTimes(2);
       tier.dispose();
+    });
+  });
+
+  describe('finder instances keyed by a clause log', () => {
+    /** Opaque reasons of one fillet by `new EdgeFinder().inDirection('Z')`, with a seam that logs `log` for it. */
+    const reasonsOf = async (log: ReadonlyArray<readonly [string, readonly unknown[], number?]>) => {
+      const seam = { ...library, finderClauseLog: () => log };
+      const tier = createOperationTier({ library: seam });
+      const endBuild = installOperationTier(seam, tier);
+      try {
+        replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter: new replicad.EdgeFinder().inDirection('Z') });
+      } finally {
+        endBuild('delivered');
+      }
+      const { opaqueReasons } = tier.stats();
+      tier.dispose();
+      return opaqueReasons;
+    };
+
+    it('should key a log whose last filter count is the finder one', async () => {
+      expect(await reasonsOf([['inDirection', ['Z'], 1]])).toStrictEqual({});
+    });
+
+    it('should leave opaque a log without filter counts or with another count', async () => {
+      expect(await reasonsOf([['inDirection', ['Z']]])).toStrictEqual({ 'Shape.fillet: finder log unproven': 1 });
+      expect(await reasonsOf([['inDirection', ['Z'], 2]])).toStrictEqual({ 'Shape.fillet: finder log unproven': 1 });
+      expect(await reasonsOf([])).toStrictEqual({ 'Shape.fillet: finder log unproven': 1 });
+    });
+
+    it('should leave opaque a combinator logged with its callbacks', async () => {
+      const callback = (edges: unknown) => edges;
+      expect(await reasonsOf([['either', [[callback]], 1]])).toStrictEqual({ 'Shape.fillet: finder combinator': 1 });
+      expect(await reasonsOf([['not', [callback], 1]])).toStrictEqual({ 'Shape.fillet: finder combinator': 1 });
+    });
+
+    it('should key a combinator by the logs of the finders it built', async () => {
+      expect(await reasonsOf([['either', [[['inDirection', ['Z'], 1]]], 1]])).toStrictEqual({});
+      expect(await reasonsOf([['either', [[['inDirection', ['Z']]]], 1]])).toStrictEqual({
+        'Shape.fillet: finder log unproven': 1,
+      });
+    });
+
+    it('should leave opaque a plane or vector argument the seam did not snapshot', async () => {
+      const vector = new replicad.Vector([0, 0, 1]);
+      expect(await reasonsOf([['inDirection', [vector], 1]])).toStrictEqual({
+        'Shape.fillet: finder argument not a snapshot': 1,
+      });
+      expect(await reasonsOf([['inDirection', [[0, 0, 1]], 1]])).toStrictEqual({});
+      vector.delete();
     });
   });
 
@@ -756,6 +787,70 @@ describe('live operation tier', () => {
         'Shape.fillet: finder not declarative': 1,
       });
       tier.dispose();
+    });
+
+    // Review rev5 B1: each finder below makes a selection other than the one an earlier seam's log described, and the tier
+    // answered the second build with the first build's geometry.
+    describe('should deliver what reuse off delivers for a finder whose log could differ from its selection', () => {
+      /** Builds `model` at `first` then `second` in one tier and expects each result to equal its reuse-off build. */
+      const expectReuseOff = async <P>(model: (parameter: P) => Shape3D, first: P, second: P) => {
+        const reference = { first: delivered(model(first)), second: delivered(model(second)) };
+        expect(reference.first).not.toBe(reference.second);
+        const tier = tierWith();
+
+        const results = [
+          delivered(await build(tier, () => model(first))),
+          delivered(await build(tier, () => model(second))),
+        ];
+
+        expect(results).toStrictEqual([reference.first, reference.second]);
+        tier.dispose();
+      };
+
+      it('when a combinator callback reads a closure that changes after the clause ran', async () => {
+        await expectReuseOff(
+          (first: 'X' | 'Y') => {
+            let direction: 'X' | 'Y' | 'Z' = first;
+            const filter = new replicad.EdgeFinder().either([(edges) => edges.inDirection(direction)]);
+            direction = 'Z';
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter });
+          },
+          'X',
+          'Y',
+        );
+      });
+
+      it('when a plane argument changes after the clause ran', async () => {
+        await expectReuseOff(
+          (height: number) => {
+            const plane = new replicad.Plane([0, 0, height], [1, 0, 0], [0, 0, 1]);
+            const filter = new replicad.EdgeFinder().inPlane(plane);
+            plane.origin = new replicad.Vector([0, 0, 10]);
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter });
+          },
+          10,
+          0,
+        );
+      });
+
+      it('when a clause is called on it inside another finder combinator callback', async () => {
+        await expectReuseOff(
+          (filtered: boolean) => {
+            const filter = new replicad.EdgeFinder().inDirection('X');
+            new replicad.EdgeFinder().and([
+              (edges) => {
+                if (filtered) {
+                  filter.inPlane('XY', 10);
+                }
+                return edges;
+              },
+            ]);
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter });
+          },
+          false,
+          true,
+        );
+      });
     });
 
     it('should key the kernel step of a parametric function on its sampled points', async () => {

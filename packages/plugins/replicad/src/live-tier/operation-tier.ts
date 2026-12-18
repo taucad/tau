@@ -52,9 +52,13 @@ type ElementGroup = {
   resolved?: readonly number[] | false;
 };
 
-/** The seam's clause log of a finder instance: each clause's name and the arguments it ran with. */
+/**
+ * The seam's clause log of a finder instance: each clause's name, the arguments it ran with and, from the rev5 B1
+ * fix on, the finder's filter count after it ran.
+ */
+type FinderClauseLog = ReadonlyArray<readonly [name: string, args: readonly unknown[], filters?: number]>;
 type FinderClauseSeam = {
-  readonly finderClauseLog: (finder: unknown) => ReadonlyArray<readonly [string, readonly unknown[]]> | undefined;
+  readonly finderClauseLog: (finder: unknown) => FinderClauseLog | undefined;
 };
 
 /** A finder callback as the library calls it: the finder, then the shape it searches. */
@@ -283,6 +287,8 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   /**
    * Entries a value with no entry of its own was made from, by its key: the result of a builder or a routed
    * constructor (`new Sketch(wire)`) keeps the entries its arguments came from as the parents of what it makes.
+   * It grows by one set for each `mutates` call within a build and is cleared by `beginBuild` and `beginReplay`, so
+   * it is bounded by one build.
    */
   const derived = new Map<string, ReadonlySet<string>>();
   /** Adds the entry an identity starts with, and the entries it was made from, to `into`. */
@@ -698,10 +704,22 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
 
   /**
    * A finder instance passed in an argument or an option (`fillet({ filter: new EdgeFinder().inDirection('Z') })`),
-   * keyed by the clauses the seam logged for it, never by its identity: value clauses by their values as they ran,
-   * combinators by their recorded callbacks. `opaqueFinder`, with `reason`, for a finder its clauses cannot describe
-   * (a predicate, a deletion, a change made outside the tier); undefined for a value that is not a finder or a seam
-   * without clause logs.
+   * keyed by the clauses the seam logged for it, never by its identity. The tier answers the whole call from the key,
+   * and no selection runs, so the key must describe the selection the finder makes now. It does only for a log
+   * proven complete: each clause carries the finder's filter count after it ran (Replicad 1.2.1-taulabs.3 with the
+   * rev5 B1 fix), and the last count equals the finder's filter count now. An earlier seam's log, without counts,
+   * could miss a clause called inside another finder's combinator callback, so it is opaque.
+   *
+   * In a proven log, value clauses are keyed by their values and `not` and `either` by the logs of the finders their
+   * callbacks built, captured as each callback returned. A combinator that still carries its callbacks is opaque:
+   * running them again here would read whatever their closure holds now. So is a `Plane` or `Vector` argument, which
+   * user code can change after the clause ran; the seam logs both by value.
+   *
+   * Unlike `recordFinder`, no `traceResolver` is applied: the seam logs the values the clause wrapper received, which
+   * a tracer has already resolved while no tracer models `Finder.*` (see the seam's `finderClauseLog`).
+   *
+   * `opaqueFinder`, with `reason`, for a finder its log cannot describe; undefined for a value that is not a finder
+   * or a seam without clause logs.
    */
   const describeFinder = (value: unknown): string | typeof opaqueFinder | undefined => {
     const kind =
@@ -720,24 +738,77 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       reason = 'finder not declarative';
       return opaqueFinder;
     }
+    const { filters } = value as { readonly filters?: unknown };
+    const logged = clauses.length === 0 ? 0 : clauses.at(-1)?.[2];
+    if (!Array.isArray(filters) || filters.length !== logged) {
+      reason = 'finder log unproven';
+      return opaqueFinder;
+    }
+    const described = describeClauses(clauses);
+    return described === undefined ? opaqueFinder : `finder:${kind}${described}`;
+  };
+
+  /** Whether a logged argument holds a `Plane` or `Vector` the seam did not snapshot. */
+  const holdsLiveValue = (value: unknown): boolean => {
+    if (value instanceof library.Plane || value instanceof library.Vector) {
+      return true;
+    }
+    if (Array.isArray(value)) {
+      return value.some((entry) => holdsLiveValue(entry));
+    }
+    if (typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype) {
+      return Object.values(value).some((entry) => holdsLiveValue(entry));
+    }
+    return false;
+  };
+
+  /** The key of a proven clause log (see `describeFinder`), or undefined with `reason`. */
+  const describeClauses = (clauses: FinderClauseLog): string | undefined => {
     const parts: unknown[] = [];
-    for (const [name, args] of clauses) {
-      if (!valueClauses.has(name) && !combinatorClauses.has(name)) {
-        reason = `finder clause ${name}`;
-        return opaqueFinder;
+    for (const clause of clauses) {
+      // A combinator argument from a seam without the rev5 B1 fix is a callback, or a list of them, not a log.
+      if (!Array.isArray(clause) || typeof clause[0] !== 'string' || !Array.isArray(clause[1])) {
+        reason = 'finder combinator';
+        return undefined;
       }
-      const described = combinatorClauses.has(name)
-        ? (Array.isArray(args[0]) ? (args[0] as unknown[]) : [args[0]]).map((entry) =>
-            typeof entry === 'function' ? recordFinder(entry as FinderCallback) : undefined,
-          )
-        : args.map((entry) => canonical(entry));
+      const [name, args, filters] = clause;
+      if (typeof filters !== 'number') {
+        reason = 'finder log unproven';
+        return undefined;
+      }
+      let described: Canonical[];
+      if (combinatorClauses.has(name)) {
+        // Each argument is the log of a finder the combinator's callback built; a callback is not.
+        const nested: Canonical[] = [];
+        for (const entry of args) {
+          if (!Array.isArray(entry)) {
+            reason = 'finder combinator';
+            return undefined;
+          }
+          const part = describeClauses(entry as FinderClauseLog);
+          if (part === undefined) {
+            return undefined;
+          }
+          nested.push(part);
+        }
+        described = nested;
+      } else if (valueClauses.has(name)) {
+        if (args.some((entry) => holdsLiveValue(entry))) {
+          reason = 'finder argument not a snapshot';
+          return undefined;
+        }
+        described = args.map((entry) => canonical(entry));
+      } else {
+        reason = `finder clause ${name}`;
+        return undefined;
+      }
       if (described.some((part) => typeof part !== 'string')) {
         reason = 'finder not declarative';
-        return opaqueFinder;
+        return undefined;
       }
       parts.push([name, described]);
     }
-    return `finder:${kind}${JSON.stringify(parts)}`;
+    return JSON.stringify(parts);
   };
 
   /** Interns a lineage and qualifies it by its occurrence in this build. */

@@ -1,0 +1,23 @@
+# @taucad/electrical
+
+Kernel-neutral electrical metadata contract: the `TAU_electrical` document (version 1), its admission, validation and canonical serialization.
+
+A board's layers, nets, components, pads, traces, vias, pours and check markers, in board millimetres, with ids shared with the `TAU_cad_topology` components. The same canonical bytes ride in a GLB (`TAU_electrical` root extension, read and written by `@taucad/geometry-core`) and in a PCB SVG (`<metadata data-tau-electrical="application/json">`).
+
+```typescript
+import { admitElectrical } from '@taucad/electrical';
+
+const outcome = admitElectrical(text);
+if (outcome.status === 'admitted') {
+  console.log(outcome.payload.nets.length);
+} else {
+  console.log(outcome.issues.map(({ code, path }) => `${code} at ${path}`));
+}
+```
+
+- `admitElectrical(textOrBytes, limits?)`: for readers of untrusted input. Never throws; issues carry a stable code, a JSON path, a message and a recovery.
+- `validateTauElectrical(payload, carrier?)`: for producers, against the topology component ids and board bindings of the carrier.
+- `serializeElectrical(payload)`: the canonical bytes (sorted keys, compact, ASCII only).
+- `electricalSvgAttributes`: the SVG carrier's `data-tau-*` attribute names.
+
+Not yet published to npm.

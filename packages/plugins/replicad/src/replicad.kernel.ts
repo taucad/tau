@@ -1512,7 +1512,7 @@ const renderBrepView = async (
         return renderFaceTable({
           shapes,
           tolerance,
-          kernel: { id: 'replicad', version: replicadKernelVersion },
+          kernelVersion: replicadKernelVersion,
           meshMemo,
         });
       },

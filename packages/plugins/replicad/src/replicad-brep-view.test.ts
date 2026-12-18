@@ -48,8 +48,10 @@ vi.setConfig({ testTimeout: 120_000 });
 const sources = {
   'solid.ts': `
     import { makeBaseBox, makeCylinder } from 'replicad';
-    export default () => [
-      { name: 'Body', shape: makeBaseBox(20, 20, 10).fillet(2), color: '#3080d0' },
+    // Each test builds its own size: the client keeps renderings, so a shared build would hide a test's own calls.
+    export const defaultParams = { size: 20 };
+    export default (params: typeof defaultParams) => [
+      { name: 'Body', shape: makeBaseBox(params.size, 20, 10).fillet(2), color: '#3080d0' },
       { name: 'Pin', shape: makeCylinder(3, 20, [30, 0, 0]) },
     ];
   `,
@@ -232,10 +234,14 @@ describe('Replicad brep view offers (D24)', () => {
 describe('Replicad brep view extraction', () => {
   it('runs no extractor for an evaluation and a mesh render (I8)', async () => {
     extractor.calls = 0;
-    await withDocument('solid.ts', async (document) => {
-      await offeredViews(document);
-      await glbOf(document);
-    });
+    await withDocument(
+      'solid.ts',
+      async (document) => {
+        await offeredViews(document);
+        await glbOf(document);
+      },
+      { size: 22 },
+    );
     expect(extractor.calls).toBe(0);
   });
 
@@ -245,32 +251,36 @@ describe('Replicad brep view extraction', () => {
     const extract: MockInstance = vi.spyOn(oc['ReplicadFaceTableExtractor']! as Bindings[string], 'extract');
     const data = oc['ReplicadFaceTableData']!.prototype;
     const members = ['getBytesPtr', 'getBytesSize', 'delete'].map((name) => vi.spyOn(data, name));
-    await withDocument('solid.ts', async (document) => {
-      const glb = await glbOf(document);
-      extractor.calls = 0;
-      const table = await tableOf(document);
-      expect(extractor.calls).toBe(2);
-      expect(extract).toHaveBeenCalledTimes(2);
-      // A13: four binding calls a part (extract, the buffer's pointer and size, delete), whatever the face count.
-      const calls = extract.mock.calls.length + members.reduce((total, spy) => total + spy.mock.calls.length, 0);
-      expect(calls).toBe(4 * 2);
+    await withDocument(
+      'solid.ts',
+      async (document) => {
+        const glb = await glbOf(document);
+        extractor.calls = 0;
+        const table = await tableOf(document);
+        expect(extractor.calls).toBe(2);
+        expect(extract).toHaveBeenCalledTimes(2);
+        // A13: four binding calls a part (extract, the buffer's pointer and size, delete), whatever the face count.
+        const calls = extract.mock.calls.length + members.reduce((total, spy) => total + spy.mock.calls.length, 0);
+        expect(calls).toBe(4 * 2);
 
-      const read = readFaceTable(new Uint8Array(table), { strict: true });
-      if (!read.ok) {
-        expect.fail(read.issues.map((issue) => `${issue.code} ${issue.message}`).join('; '));
-      }
-      const { header } = read.value;
-      expect(header.build.kernel).toBe('replicad');
-      expect(header.parts.map(({ name }) => name)).toEqual(['Body', 'Pin']);
-      expect(header.ids.complete).toBe(true);
-      // Picks name the same component on the table and on the mesh.
-      expect(header.parts.map(({ componentId, selector }) => ({ componentId, selector }))).toEqual(
-        meshComponents(glb).map(({ id, selector }) => ({ componentId: id, selector })),
-      );
-      // The filleted box has 26 faces, the cylinder 3.
-      expect(read.value.words(0, 'faces').length / 16).toBe(26);
-      expect(read.value.words(1, 'faces').length / 16).toBe(3);
-    });
+        const read = readFaceTable(new Uint8Array(table), { strict: true });
+        if (!read.ok) {
+          expect.fail(read.issues.map((issue) => `${issue.code} ${issue.message}`).join('; '));
+        }
+        const { header } = read.value;
+        expect(header.build.kernel).toBe('replicad');
+        expect(header.parts.map(({ name }) => name)).toEqual(['Body', 'Pin']);
+        expect(header.ids.complete).toBe(true);
+        // Picks name the same component on the table and on the mesh.
+        expect(header.parts.map(({ componentId, selector }) => ({ componentId, selector }))).toEqual(
+          meshComponents(glb).map(({ id, selector }) => ({ componentId: id, selector })),
+        );
+        // The filleted box has 26 faces, the cylinder 3.
+        expect(read.value.words(0, 'faces').length / 16).toBe(26);
+        expect(read.value.words(1, 'faces').length / 16).toBe(3);
+      },
+      { size: 21 },
+    );
   });
 
   it('extracts a kept part once with compute reuse on, and gives the same bytes', async () => {
@@ -387,11 +397,15 @@ describe('Replicad brep view extraction', () => {
       }
       return bytes;
     };
-    const before = await withDocument('solid.ts', exportAll);
-    const after = await withDocument('solid.ts', async (document) => {
-      await tableOf(document);
-      return exportAll(document);
-    });
+    const before = await withDocument('solid.ts', exportAll, { size: 23 });
+    const after = await withDocument(
+      'solid.ts',
+      async (document) => {
+        await tableOf(document);
+        return exportAll(document);
+      },
+      { size: 23 },
+    );
     // STEP carries a timestamp in its header; compare it without the FILE_NAME line.
     const stable = (value: Record<string, string>) => ({
       ...value,

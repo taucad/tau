@@ -63,8 +63,8 @@ export type FaceTableViewInput = Readonly<{
   shapes: readonly NamedInputShape[];
   /** Edge polyline deflection: linear in mm, angular in degrees (the mesh view's resolved tessellation). */
   tolerance: Readonly<{ linearTolerance: number; angularTolerance: number }>;
-  /** The kernel's id and version, written into the table's `build`. */
-  kernel: Readonly<{ id: string; version: string }>;
+  /** The kernel's version, written into the table's `build`. */
+  kernelVersion: string;
   /** The mesh memo, with compute reuse on; without it every part is extracted. */
   meshMemo?: ReplicadMeshMemo;
 }>;
@@ -212,7 +212,7 @@ const decodedPart = (
  * @returns The table, or the issue that refuses the view.
  */
 export function renderFaceTable(input: FaceTableViewInput): FaceTableView {
-  const { shapes, kernel, meshMemo } = input;
+  const { shapes, kernelVersion, meshMemo } = input;
   const tolerance = {
     linear: input.tolerance.linearTolerance,
     angular: input.tolerance.angularTolerance * (Math.PI / 180),
@@ -239,8 +239,8 @@ export function renderFaceTable(input: FaceTableViewInput): FaceTableView {
 
   const written = writeFaceTable({
     build: {
-      kernel: kernel.id,
-      kernelVersion: kernel.version,
+      kernel: 'replicad',
+      kernelVersion,
       extractor: extractor.name,
       extractorVersion: extractor.version,
     },

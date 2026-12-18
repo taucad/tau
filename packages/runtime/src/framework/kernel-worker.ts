@@ -52,6 +52,7 @@ import type {
 import type { KernelMiddlewareRuntime } from '#types/runtime-middleware.types.js';
 import type { BundlerDefinition } from '#types/runtime-bundler.types.js';
 import type {
+  KernelBundleOptions,
   KernelBundler,
   BuiltinModule,
   BundleResult,
@@ -8160,9 +8161,22 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
 
   private createBundlerFacade(signal: AbortSignal): KernelBundler {
     const facade: KernelBundler = {
-      bundle: async (entryPath: string): Promise<BundleResult> => {
+      bundle: async (entryPath: string, options?: KernelBundleOptions): Promise<BundleResult> => {
         signal.throwIfAborted();
         const globals = this.bundleGlobalsFor(entryPath);
+        const transform = options?.transform;
+        if (transform !== undefined) {
+          // A transformed bundle is the kernel's own: never read from or written to the entry's bundle cache.
+          const extension = KernelWorker.getFileExtension(entryPath);
+          const bundler = await this.ensureBundlerForExtension(extension);
+          const transformed = await bundler.definition.bundle(
+            { entryPath, transform, ...(globals === undefined ? {} : { globals }) },
+            { signal },
+            bundler.ctx,
+          );
+          signal.throwIfAborted();
+          return transformed;
+        }
         const cached = this.cachedBundleFor(entryPath, globals);
         if (cached) {
           return cached;

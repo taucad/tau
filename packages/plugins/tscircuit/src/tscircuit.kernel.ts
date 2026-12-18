@@ -157,6 +157,13 @@ const pcbViewOptionsSchema = z.object({
   paste: z.boolean().optional().meta({ title: 'Solder paste' }),
 });
 
+const assemblyViewOptionsSchema = z.object({
+  side: z.enum(['top', 'bottom']).optional().meta({
+    title: 'Side',
+    description: "The top side's parts, or the bottom side's seen from below (mirrored left to right).",
+  }),
+});
+
 const schematicViewOptionsSchema = z.object({
   theme: z.enum(['light', 'dark', 'engineering']).optional().meta({
     title: 'Theme',
@@ -1661,7 +1668,9 @@ export const tscircuitKernel = defineKernel({
   // `yellow` preset (#a08307) shows it; every mask has a satin coat.
   // 1.20: a board also exports its Gerber and Excellon drill files as one zip (`gerber`) and its pick-and-place CSV
   // (`pnp`), both from tscircuit's own exporters; the drill files cover boards of up to ten copper layers.
-  version: `1.20.0+kicad.${kicadPackVersion}`,
+  // 1.21: a board adds the `assembly` view: one side's part outlines, pin-1 marks, designators and values, in the PCB
+  // view's colours and scale, the bottom seen from below.
+  version: `1.21.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {
@@ -1680,6 +1689,12 @@ export const tscircuitKernel = defineKernel({
       title: 'PCB',
       mimeType: 'image/svg+xml',
       optionsSchema: pcbViewOptionsSchema,
+    },
+    // Board only, as `board` and `pcb` are: `evaluate` offers it only when the circuit has a `pcb_board`.
+    assembly: {
+      title: 'Assembly',
+      mimeType: 'image/svg+xml',
+      optionsSchema: assemblyViewOptionsSchema,
     },
   },
   exports: {
@@ -1991,6 +2006,10 @@ export const tscircuitKernel = defineKernel({
       case 'pcb': {
         const { renderPcbView } = await import('#engine/pcb-view.js');
         return { content: withViewBox(renderPcbView(circuitJson, request.options)) };
+      }
+      case 'assembly': {
+        const { renderAssemblyView } = await import('#engine/assembly-view.js');
+        return { content: withViewBox(renderAssemblyView(circuitJson, request.options)) };
       }
       case 'board': {
         const { content, issues } = await circuitJsonToGlb(circuitJson, displayGlbConvention, {

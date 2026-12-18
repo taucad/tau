@@ -34,7 +34,7 @@ const runtime = defineRuntime({ plugins: [esbuild(), tscircuit()] });
 
 A `.tsx` or `.jsx` file default-exports a board; the kernel evaluates it once with `@tscircuit/core` and keeps
 the settled circuit JSON. Its declared views are `board` (GLB, default),
-`schematic` (SVG, one selectable instance per sheet), and `pcb` (SVG, with a `pinNumbers` option):
+`schematic` (SVG, one selectable instance per sheet), `pcb` (SVG, with a `pinNumbers` option) and `assembly` (SVG):
 
 ```tsx
 export default () => (
@@ -109,6 +109,12 @@ surround, so overhanging parts and non-rectangular outlines read correctly; `sid
 seen from below and mirrored; `layer` shows one copper layer in the engineering palette (`all` by default);
 `courtyards`, `paste` and `fabricationNotes` add those layers (fabrication notes are on by default only in the
 engineering palette); `pinNumbers` labels pads in an ink that contrasts with the pad.
+The `assembly` view, offered with a board as `board` and `pcb` are, is the assembly drawing of one side (`side`, `top`
+by default or `bottom`, seen from below and mirrored as the `pcb` view mirrors it): only that side's parts and pads,
+each part's outline and pin-1 mark from circuit-to-svg's assembly drawing, with its designator and its value (the
+schematic's, else the manufacturer part number) over it. It is drawn in the `pcb` view's fabrication colours, on its
+surround and at its declared scale, so the viewer's grid and board readout work as on the `pcb` view; labels take the
+silkscreen colour when it reaches 4.5:1 against the mask, else a darker or lighter ink, haloed in the mask colour.
 Exports are named `board` (`glb`), `bom` (`csv`), `netlist` (`txt`), and `circuit` (`json`). A board also exports
 `gerber` (`zip`): Gerber and Excellon drill files from tscircuit's `circuit-json-to-gerber`, named as KiCad writes them
 with Protel extensions (`board-F_Cu.gtl`, `board-In1_Cu.g1`, `board-F_Silkscreen.gto`, `board-Edge_Cuts.gm1`,

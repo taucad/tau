@@ -25,7 +25,7 @@ describe('@taucad/tscircuit', () => {
   it('keeps the public root and documented view/export IDs in sync', async () => {
     expect(Object.keys(await import('#index.js')).sort()).toEqual(['plugin', 'tscircuit', 'tscircuitKernel']);
     const definition = tscircuitKernel();
-    expect(Object.keys(definition.views)).toEqual(['board', 'schematic', 'pcb']);
+    expect(Object.keys(definition.views)).toEqual(['board', 'schematic', 'pcb', 'assembly']);
     expect(Object.keys(definition.exports)).toEqual(['board', 'bom', 'netlist', 'circuit', 'gerber', 'pnp']);
     expect(
       Object.fromEntries(Object.entries(definition.exports).map(([id, declaration]) => [id, declaration.extension])),
@@ -41,7 +41,7 @@ describe('@taucad/tscircuit', () => {
       properties: { pinNumbers: { title: 'Pin numbers', type: 'boolean' } },
     });
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-    for (const id of ['board', 'schematic', 'pcb', 'bom', 'netlist', 'circuit', 'gerber', 'pnp']) {
+    for (const id of ['board', 'schematic', 'pcb', 'assembly', 'bom', 'netlist', 'circuit', 'gerber', 'pnp']) {
       expect(readme).toContain(`\`${id}\``);
     }
   });

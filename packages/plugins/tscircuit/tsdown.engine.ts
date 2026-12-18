@@ -204,6 +204,7 @@ export default defineConfig({
     markings: 'src/engine/markings.ts',
     'board-relief': 'src/engine/board-relief.ts',
     'pcb-view': 'src/engine/pcb-view.ts',
+    'assembly-view': 'src/engine/assembly-view.ts',
     'silkscreen-checks': 'src/engine/silkscreen-checks.ts',
     'mask-optics': 'src/engine/mask-optics.ts',
     fabrication: 'src/engine/fabrication.ts',

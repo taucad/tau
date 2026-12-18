@@ -5,11 +5,12 @@
  * pick-and-place CSV, both from tscircuit's own exporters, read back through the public document API. Each Gerber file
  * is checked as a reader would parse it (format, units, apertures defined before use, coordinates, end of file), and
  * the silkscreen is measured against the views' stroke-font layout.
+ * The assembly view, the fabrication drawing of where each part goes, is measured on the same board.
  */
 
 import { esbuildBundler } from '@taucad/esbuild';
 import { middleware } from '@taucad/middleware';
-import { defineRuntime } from '@taucad/runtime';
+import { asKnownArtifact, defineRuntime } from '@taucad/runtime';
 import { createTestRuntimeClient } from '@taucad/runtime-testing';
 import { unzipSync } from 'fflate';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -403,5 +404,72 @@ describe('pnp export', () => {
     expect(ambiguous.success ? [] : ambiguous.issues.map((issue) => issue.code)).toContain('EXPORT_AMBIGUOUS');
     const bom = await document.export('bom');
     expect(bom.success && bom.files[0].name).toBe('bom.csv');
+  });
+});
+
+describe('assembly view', () => {
+  const renderView = async (document: Document, side: 'top' | 'bottom'): Promise<string> => {
+    const view = document.view('assembly', { options: { side } });
+    const outcome = await view.rendering();
+    view.close();
+    if (outcome.superseded || !outcome.rendering.success) {
+      throw new Error(`The ${side} assembly view did not render`);
+    }
+    const artifact = asKnownArtifact(outcome.rendering.artifact);
+    if (artifact?.mimeType !== 'image/svg+xml') {
+      throw new TypeError('The assembly view returned no SVG');
+    }
+    return artifact.content;
+  };
+
+  const designators = (svg: string): string[] =>
+    [...svg.matchAll(/<text class="tau-assembly-designator"[^>]*>([^<]*)<\/text>/gu)].map(([, name]) => name ?? '');
+
+  it("should draw each side's parts alone, the bottom mirrored about the board's centre", async () => {
+    const document = open(fabricationBoard);
+    const [circuit, top, bottom] = await Promise.all([
+      circuitOf(document),
+      renderView(document, 'top'),
+      renderView(document, 'bottom'),
+    ]);
+    const names = new Map(
+      circuit
+        .filter((element) => element.type === 'source_component')
+        .map((element) => [element['source_component_id'], element['name']]),
+    );
+    const placed = (side: 'top' | 'bottom') =>
+      circuit
+        .filter((element) => element.type === 'pcb_component' && element['layer'] === side)
+        .map((element) => String(names.get(element['source_component_id'])))
+        .sort((first, second) => first.localeCompare(second));
+    expect(placed('top')).toEqual(['J1', 'R1']);
+    expect(placed('bottom')).toEqual(['R2', 'U1']);
+    expect(designators(top).sort()).toEqual(placed('top'));
+    expect(designators(bottom).sort()).toEqual(placed('bottom'));
+    expect(top.match(/class="assembly-component"/gu)).toHaveLength(2);
+    expect(bottom.match(/class="assembly-component"/gu)).toHaveLength(2);
+
+    // U1 sits at x = 6 mm on the 30 mm board centred on x = 0. Seen from below, its label lies where x = -6 mm lies
+    // from above, and the bottom view's own matrix reads it as x = 6 mm.
+    const matrix = (svg: string) =>
+      /data-real-to-screen-transform="matrix\(([^)]+)\)"/u.exec(svg)?.[1]?.split(',').map(Number) ?? [];
+    const [topA = 0, topE = 0] = [matrix(top)[0], matrix(top)[4]];
+    const [bottomA = 0, bottomE = 0] = [matrix(bottom)[0], matrix(bottom)[4]];
+    const labelX = Number(/<text class="tau-assembly-designator" x="([-\d.e]+)"[^>]*>U1</u.exec(bottom)?.[1]);
+    expect(Math.abs((labelX - topE) / topA - -6)).toBeLessThan(0.01);
+    expect(Math.abs((labelX - bottomE) / bottomA - 6)).toBeLessThan(0.01);
+  });
+
+  it('should offer the assembly view only for a circuit with a board', async () => {
+    const evaluated = await open(schematicOnly).evaluation();
+    if (evaluated.superseded || !evaluated.evaluation.success) {
+      throw new Error('The schematic did not evaluate');
+    }
+    expect(evaluated.evaluation.views.map(({ id }) => id)).toEqual(['schematic']);
+    const board = await open(fabricationBoard).evaluation();
+    if (board.superseded || !board.evaluation.success) {
+      throw new Error('The board did not evaluate');
+    }
+    expect(board.evaluation.views.map(({ id }) => id)).toContain('assembly');
   });
 });

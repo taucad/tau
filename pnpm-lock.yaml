@@ -6783,6 +6783,8 @@ importers:
 
   packages/core/archive: {}
 
+  packages/core/brep-table: {}
+
   packages/core/bundler:
     dependencies:
       '@taucad/archive-core':

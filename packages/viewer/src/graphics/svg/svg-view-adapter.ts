@@ -17,6 +17,20 @@ export type SvgViewTransform = Readonly<{ scale: number; x: number; y: number }>
 export type SvgViewLayout = Readonly<{ transform: SvgViewTransform; clientRect: DOMRect | undefined }>;
 
 /**
+ * A drawing's board frame, for the bar's readouts: present only when the drawing declares one.
+ *
+ * @public
+ */
+export type SvgViewBoard = Readonly<{
+  /** The board's width and height in metres. */
+  size: readonly [number, number];
+  /** Whether `size` is the board's declared extent rather than the drawing's. */
+  isBoardExtent: boolean;
+  /** The board point, in metres, under a viewport point given in CSS pixels from the viewport's corner. */
+  pointAt: (layout: SvgViewLayout, offset: readonly [number, number]) => readonly [number, number];
+}>;
+
+/**
  * The elements and drawing one mounted SVG view is built around.
  *
  * @public
@@ -32,6 +46,8 @@ export type SvgViewHost = Readonly<{
   initialTransform?: SvgViewTransform;
   /** Hands each new layout to the component that draws it. */
   onLayout: (layout: SvgViewLayout) => void;
+  /** The drawing's board frame, when it declares one: the adapter reports the zoom and the pointer in board units. */
+  board?: SvgViewBoard;
 }>;
 
 const maxScale = 10_000;
@@ -65,7 +81,7 @@ const fitDrawing = (instance: PanzoomObject, container: HTMLElement): void => {
  */
 export const createSvgViewAdapter = (host: SvgViewHost): SvgViewAdapterLogic =>
   createCallbackLogic(({ sendBack, receive }) => {
-    const { svg, container, verticalSpan, initialTransform, onLayout } = host;
+    const { svg, container, verticalSpan, initialTransform, onLayout, board } = host;
     const contentGroup = svg.querySelector<SVGGElement>('#panzoom-root');
     if (!contentGroup) {
       return undefined;
@@ -75,6 +91,8 @@ export const createSvgViewAdapter = (host: SvgViewHost): SvgViewAdapterLogic =>
       clientRect: container.getBoundingClientRect(),
     };
     let reportedSpan: number | undefined;
+    let reportedZoom: number | undefined;
+    let pointer: readonly [number, number] | undefined;
     // The transform panzoom is still resuming, until it reports it (or the person moves the view first).
     let resuming: SvgViewTransform | undefined = initialTransform;
     // Panzoom applies a transform in `requestAnimationFrame`, so a destroyed instance can still call back once.
@@ -89,6 +107,13 @@ export const createSvgViewAdapter = (host: SvgViewHost): SvgViewAdapterLogic =>
       if (span !== reportedSpan) {
         reportedSpan = span;
         sendBack({ type: 'cameraViewChanged', verticalSpan: span });
+      }
+      if (board && next.transform.scale !== reportedZoom) {
+        reportedZoom = next.transform.scale;
+        sendBack({
+          type: 'svgBoardChanged',
+          board: { size: board.size, isBoardExtent: board.isBoardExtent, zoom: next.transform.scale },
+        });
       }
     };
 
@@ -158,12 +183,28 @@ export const createSvgViewAdapter = (host: SvgViewHost): SvgViewAdapterLogic =>
       instance.handleMove(event);
       followStartPan();
     };
+    // The readout follows the pointer over the drawing, and keeps its last position once the pointer leaves.
+    const handleReadout = (event: PointerEvent): void => {
+      if (!board || stopped) {
+        return;
+      }
+      const rect = container.getBoundingClientRect();
+      pointer = board.pointAt(layout, [event.clientX - rect.left, event.clientY - rect.top]);
+      sendBack({ type: 'svgPointerMoved', pointer: { point: pointer, isOver: true } });
+    };
+    const handleLeave = (): void => {
+      if (board && pointer && !stopped) {
+        sendBack({ type: 'svgPointerMoved', pointer: { point: pointer, isOver: false } });
+      }
+    };
     const resizeObserver = new ResizeObserver(() => {
       publish({ ...layout, clientRect: container.getBoundingClientRect() });
     });
 
     svg.addEventListener('pointerdown', handleDown);
     svg.addEventListener('pointermove', handleMove);
+    svg.addEventListener('pointermove', handleReadout);
+    svg.addEventListener('pointerleave', handleLeave);
     svg.addEventListener('pointerup', instance.handleUp);
     svg.addEventListener('pointercancel', instance.handleUp);
     svg.addEventListener('wheel', handleWheel, { passive: false });
@@ -183,6 +224,8 @@ export const createSvgViewAdapter = (host: SvgViewHost): SvgViewAdapterLogic =>
       resizeObserver.disconnect();
       svg.removeEventListener('pointerdown', handleDown);
       svg.removeEventListener('pointermove', handleMove);
+      svg.removeEventListener('pointermove', handleReadout);
+      svg.removeEventListener('pointerleave', handleLeave);
       svg.removeEventListener('pointerup', instance.handleUp);
       svg.removeEventListener('pointercancel', instance.handleUp);
       svg.removeEventListener('wheel', handleWheel);

@@ -9,6 +9,7 @@ export const lengthUnitOptions = [
   { symbol: 'mm', label: 'Millimeter', system: 'si', ucum: 'mm' },
   { symbol: 'cm', label: 'Centimeter', system: 'si', ucum: 'cm' },
   { symbol: 'm', label: 'Meter', system: 'si', ucum: 'm' },
+  { symbol: 'mil', label: 'Mil', system: 'imperial', ucum: '[mil_i]' },
   { symbol: 'in', label: 'Inch', system: 'imperial', ucum: '[in_i]' },
   { symbol: 'ft', label: 'Foot', system: 'imperial', ucum: '[ft_i]' },
   { symbol: 'yd', label: 'Yard', system: 'imperial', ucum: '[yd_i]' },

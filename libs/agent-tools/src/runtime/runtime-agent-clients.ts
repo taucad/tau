@@ -59,6 +59,13 @@ const capturedMimeTypes: ReadonlySet<string> = new Set(['model/gltf-binary', 'im
 const fieldMimeType = 'model/vnd.tau.field+json';
 
 /**
+ * Whether the runtime may render a view when a request names none: any view except a GPU-presented kind other than a
+ * field, so a BRep table is never the default (D24). It mirrors the runtime's own default (`defaultViewId`).
+ */
+const isDefaultViewCandidate = (view: Readonly<{ mimeType: string }>): boolean =>
+  !isGpuPresentedArtifact(view) || view.mimeType === fieldMimeType;
+
+/**
  * The code an image service's error carries when it refuses a field the probe estimates too costly to march (the
  * image transcoder's render code `cost`): the caller then draws the field's meshed `model` view. @public
  */
@@ -921,12 +928,14 @@ export const createRuntimeAgentClients = (
         let summary: ModelSummary | undefined;
         let rendered: RenderedArtifact | undefined;
         let meshIssues: KernelIssue[] | undefined;
-        const [defaultView] = evaluation.success ? evaluation.views : [];
+        // The view the runtime renders when none is named: never a BRep table (D24), whatever the kernel's order.
+        const defaultView = evaluation.success
+          ? evaluation.views.find((offer) => isDefaultViewCandidate(offer))
+          : undefined;
         // A field kernel offers its GPU field first and the field meshed as a GLB `model` after it. The summary and
-        // mechanism measure that mesh, the one GeoSpec, exports and the slicer read; options go to it. So for any
-        // GPU-presented kind first.
+        // mechanism measure that mesh, the one GeoSpec, exports and the slicer read; options go to it.
         const measuredView =
-          defaultView !== undefined && isGpuPresentedArtifact(defaultView) && evaluation.success
+          defaultView?.mimeType === fieldMimeType && evaluation.success
             ? (evaluation.views.find((offer) => offer.mimeType === 'model/gltf-binary') ?? defaultView)
             : defaultView;
         if (evaluation.success && defaultView === undefined && options !== undefined) {
@@ -1000,7 +1009,11 @@ export const createRuntimeAgentClients = (
         const mechanism: ModelMechanism | undefined = reportModelMechanism({ artifact: rendered, issues });
         const offered = evaluation.success
           ? {
-              views: evaluation.views.map(({ id }) => id),
+              // Default first, as the contract publishes them: the runtime's default, then the rest in kernel order.
+              views: [
+                ...(defaultView === undefined ? [] : [defaultView.id]),
+                ...evaluation.views.filter((offer) => offer !== defaultView).map(({ id }) => id),
+              ],
               instances: Object.fromEntries(
                 evaluation.views
                   .filter(({ instances }) => instances !== undefined)

@@ -518,7 +518,8 @@ function viewerVerdict(cadSnapshot: SnapshotFrom<typeof cadMachine>, targetFile:
     evaluation?.sourceRevision;
   const ready =
     evaluation?.success === true &&
-    (evaluation.views.length === 0 || cadSnapshot.context.latestRenderingOutcome === 'success');
+    (!evaluation.views.some((view) => isDefaultViewCandidate(view)) ||
+      cadSnapshot.context.latestRenderingOutcome === 'success');
   const kernelIssues = cadSnapshot.context.kernelIssues.get(targetFile) ?? [];
   return {
     status: evaluateModelStatus({ rendered: ready, issues: kernelIssues }),
@@ -541,6 +542,23 @@ function optionedVerdict(cadSnapshot: SnapshotFrom<typeof cadMachine>, optioned:
   };
 }
 
+/**
+ * Whether the runtime may render a view when a request names none: any view except a GPU-presented kind other than a
+ * field, so a BRep table is never the default (D24), whatever order its kernel lists it in. It mirrors the runtime's own
+ * default (`kernel-runtime-worker.ts`, `defaultViewId`), so the verdict and the published offer order name the view the
+ * runtime renders.
+ */
+const isDefaultViewCandidate = (view: Pick<ViewOffer, 'mimeType'>): boolean =>
+  !isGpuPresentedArtifact(view) || view.mimeType === 'model/vnd.tau.field+json';
+
+/** The offered view ids with the runtime's default first, as `evaluate_model` publishes them ("default first"). */
+const defaultFirstViewIds = (views: readonly Pick<ViewOffer, 'id' | 'mimeType'>[]): string[] => {
+  const defaultView = views.find((view) => isDefaultViewCandidate(view));
+  return defaultView === undefined
+    ? views.map(({ id }) => id)
+    : [defaultView.id, ...views.filter((view) => view !== defaultView).map(({ id }) => id)];
+};
+
 type DefaultViewRendering =
   | Readonly<{ success: true; rendering: Rendering }>
   | Readonly<{ success: false; errorCode: RpcClientErrorCode; message: string }>;
@@ -558,11 +576,7 @@ async function renderDefaultViewWith(
   if (!evaluation?.success) {
     return undefined;
   }
-  // The default view as a mesh consumer takes it: a GPU-presented kind (a field) yields to the build's mesh view, and a
-  // BRep table is never the default (D24), even when its kernel lists it first.
-  const defaultView =
-    evaluation.views.find((view) => !isGpuPresentedArtifact(view)) ??
-    evaluation.views.find((view) => view.mimeType !== 'model/vnd.tau.brep-table');
+  const defaultView = evaluation.views.find((view) => isDefaultViewCandidate(view));
   if (defaultView === undefined) {
     return {
       success: false,
@@ -640,7 +654,7 @@ function createBrowserRuntimeClient(
             : optionedVerdict(cadSnapshot, viewed.rendering);
         const offered = evaluation?.success
           ? {
-              views: evaluation.views.map(({ id }) => id),
+              views: defaultFirstViewIds(evaluation.views),
               instances: Object.fromEntries(
                 evaluation.views
                   .filter(({ instances }) => instances !== undefined)

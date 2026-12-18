@@ -136,7 +136,10 @@ describe('live operation tier', () => {
 
       const changed = await build(tier, fused);
 
-      expect({ reference, changed: curves(changed) }).toStrictEqual({ reference: '46', changed: '54' });
+      expect({ reference, changed: curves(changed) }).toStrictEqual({
+        reference: '46',
+        changed: '54',
+      });
       tier.dispose();
     });
 
@@ -173,7 +176,10 @@ describe('live operation tier', () => {
     it('should key a declarative finder by the clauses its closure records', async () => {
       const filleted = (top: boolean) =>
         replicad.makeBaseBox(40, 30, 20).fillet(2, (edges) => edges.inPlane('XY', top ? 20 : 0));
-      const reference = { top: brep(filleted(true)), bottom: brep(filleted(false)) };
+      const reference = {
+        top: brep(filleted(true)),
+        bottom: brep(filleted(false)),
+      };
       const tier = tierWith();
 
       const results: string[] = [];
@@ -191,7 +197,10 @@ describe('live operation tier', () => {
         replicad
           .makeBaseBox(40, 30, 20)
           .fillet(2, (edges) => edges.when(({ element }) => element.boundingBox.center[2] > high));
-      const reference = { upper: brep(filleted(15)), lower: brep(filleted(-1)) };
+      const reference = {
+        upper: brep(filleted(15)),
+        lower: brep(filleted(-1)),
+      };
       const tier = tierWith();
 
       const results: string[] = [];
@@ -292,7 +301,9 @@ describe('live operation tier', () => {
       expect(tier.stats().evicted).toBe(0);
       await build(tier, () => bracket(12));
       const { evicted } = tier.stats();
-      const owned = deleted.mock.contexts as Array<{ readonly wrapped: unknown }>;
+      const owned = deleted.mock.contexts as Array<{
+        readonly wrapped: unknown;
+      }>;
 
       expect(evicted).toBe(entries);
       // Each evicted entry deleted its alias (more than one wrapper for a sketch), and no wrapper twice.
@@ -453,7 +464,10 @@ describe('live operation tier', () => {
       await build(tier, opaque);
 
       expect(compute).toHaveBeenCalledTimes(2);
-      expect(tier.stats()).toMatchObject({ opaque: 1, opaqueReasons: { 'makeOpaque: untracked Opaque': 1 } });
+      expect(tier.stats()).toMatchObject({
+        opaque: 1,
+        opaqueReasons: { 'makeOpaque: untracked Opaque': 1 },
+      });
       tier.dispose();
     });
   });
@@ -498,12 +512,16 @@ describe('live operation tier', () => {
           true,
         );
         return replicad
-          .sketchText('Tau', { fontFamily: 'title', fontSize: 10 } as unknown as Parameters<
-            typeof replicad.sketchText
-          >[1])
+          .sketchText('Tau', {
+            fontFamily: 'title',
+            fontSize: 10,
+          } as unknown as Parameters<typeof replicad.sketchText>[1])
           .extrude(2);
       };
-      const reference = { regular: brep(await titled(false)), bold: brep(await titled(true)) };
+      const reference = {
+        regular: brep(await titled(false)),
+        bold: brep(await titled(true)),
+      };
       const tier = tierWith();
 
       const results: string[] = [];
@@ -592,6 +610,159 @@ describe('live operation tier', () => {
       await build(tier, call({ a: 1, b: 2 }));
 
       expect(compute).toHaveBeenCalledTimes(2);
+      tier.dispose();
+    });
+  });
+
+  // The seam keys these from Replicad 1.2.1-taulabs.3 (`new <Class>` operations, `finderClauseLog`, parametric steps).
+  describe.runIf('finderClauseLog' in replicad)('replay gaps of the first corpus census', () => {
+    /** A triangle wire, a sketch made with its constructor, and its prism. */
+    const prismOfWire = (height: number) => {
+      const wire = replicad.assembleWire([
+        replicad.makeLine([0, 0, 0], [10, 0, 0]),
+        replicad.makeLine([10, 0, 0], [10, 10, 0]),
+        replicad.makeLine([10, 10, 0], [0, 0, 0]),
+      ]);
+      const [edge] = wire.edges;
+      const prism = new replicad.Sketch(wire).extrude(height);
+      return {
+        prism,
+        // oxlint-disable-next-line new-cap -- OCCT exposes callable C++ PascalCase methods.
+        shared: prism.edges.some((entry) => entry.wrapped.IsPartner(edge!.wrapped)),
+      };
+    };
+
+    /** Replays the tier's last delivered build of `model` and returns the outcome. */
+    const replayOf = (tier: OperationTier, model: () => unknown) => {
+      tier.beginReplay();
+      const previous = replicad.setOperationCache(tier.cache);
+      try {
+        model();
+      } finally {
+        replicad.setOperationCache(previous);
+      }
+      return tier.endReplay();
+    };
+
+    it('should key a sketch made with its constructor, and replay it', async () => {
+      const reference = delivered(prismOfWire(5).prism);
+      const tier = tierWith();
+      const first = await build(tier, () => prismOfWire(5));
+      const second = await build(tier, () => prismOfWire(5));
+
+      expect(delivered(first.prism)).toBe(reference);
+      expect(delivered(second.prism)).toBe(reference);
+      expect(tier.stats()).toMatchObject({ misses: 0, opaque: 0 });
+      expect(replayOf(tier, () => prismOfWire(5)).refusal).toBeUndefined();
+      tier.dispose();
+    });
+
+    it('should evict, under pressure, what a sketch made before the wire it was made from', async () => {
+      const reference = prismOfWire(5).shared;
+      const budget = { limit: Number.POSITIVE_INFINITY, used: 0 };
+      const tier = tierWith({ byteBudget: budget });
+      await build(tier, () => prismOfWire(5));
+      // One entry must go. The prism lists the wire's entries as parents through its sketch, so it goes first: a kept
+      // prism never meets a recomputed wire it shares no edge with.
+      budget.limit = budget.used - 1;
+      tier.relieve();
+
+      const rebuilt = await build(tier, () => prismOfWire(5));
+
+      expect(reference).toBe(true);
+      expect(tier.stats()).toMatchObject({ hits: 4, misses: 1 });
+      expect(rebuilt.shared).toBe(true);
+      tier.dispose();
+    });
+
+    it('should key a compound sketch made with its constructor', async () => {
+      const model = () =>
+        new replicad.CompoundSketch([
+          replicad.drawRectangle(20, 20).sketchOnPlane() as replicad.Sketch,
+          replicad.drawCircle(4).sketchOnPlane() as replicad.Sketch,
+        ]).extrude(3);
+      const reference = delivered(model());
+      const tier = tierWith();
+      await build(tier, model);
+      const rebuilt = await build(tier, model);
+
+      expect(delivered(rebuilt)).toBe(reference);
+      expect(tier.stats()).toMatchObject({ misses: 0, opaque: 0 });
+      expect(replayOf(tier, model).refusal).toBeUndefined();
+      tier.dispose();
+    });
+
+    it('should key a finder instance in an option by its clauses, not its identity', async () => {
+      const model = (direction: 'Y' | 'Z') =>
+        replicad
+          .sketchRectangle(30, 20)
+          .extrude(10)
+          .fillet({
+            radius: 2,
+            filter: new replicad.EdgeFinder().inDirection(direction),
+          })
+          .shell({
+            thickness: 1,
+            filter: new replicad.FaceFinder().inPlane('XY', 10),
+          });
+      const reference = {
+        z: delivered(model('Z')),
+        y: delivered(model('Y')),
+      };
+      const tier = tierWith();
+
+      const results: string[] = [];
+      for (const direction of ['Z', 'Y', 'Z'] as const) {
+        results.push(delivered(await build(tier, () => model(direction))));
+        expect(tier.stats().opaque).toBe(0);
+      }
+
+      expect(results).toStrictEqual([reference.z, reference.y, reference.z]);
+      expect(reference.z).not.toBe(reference.y);
+      expect(tier.stats().misses).toBe(0);
+      expect(replayOf(tier, () => model('Z')).refusal).toBeUndefined();
+      tier.dispose();
+    });
+
+    it('should leave a finder instance with a predicate opaque', async () => {
+      const tier = tierWith();
+      await build(tier, () =>
+        replicad.makeBaseBox(30, 20, 10).fillet({
+          radius: 1,
+          filter: new replicad.EdgeFinder().when(() => true),
+        }),
+      );
+
+      expect(tier.stats().opaqueReasons).toStrictEqual({
+        'Shape.fillet: finder not declarative': 1,
+      });
+      tier.dispose();
+    });
+
+    it('should key the kernel step of a parametric function on its sampled points', async () => {
+      const model = (amplitude: number) =>
+        (
+          replicad
+            .drawParametricFunction((t) => [t * 40, amplitude * Math.sin(t * Math.PI)], {
+              pointsCount: 50,
+              closeShape: true,
+            })
+            .sketchOnPlane() as replicad.Sketch
+        ).extrude(3);
+      const reference = {
+        low: delivered(model(4)),
+        high: delivered(model(6)),
+      };
+      const tier = tierWith();
+
+      const results: string[] = [];
+      for (const amplitude of [4, 6, 4]) {
+        results.push(delivered(await build(tier, () => model(amplitude))));
+      }
+
+      expect(results).toStrictEqual([reference.low, reference.high, reference.low]);
+      expect(tier.stats()).toMatchObject({ misses: 0, opaque: 0 });
+      expect(replayOf(tier, () => model(4)).refusal).toBeUndefined();
       tier.dispose();
     });
   });

@@ -52,8 +52,16 @@ type ElementGroup = {
   resolved?: readonly number[] | false;
 };
 
+/** The seam's clause log of a finder instance: each clause's name and the arguments it ran with. */
+type FinderClauseSeam = {
+  readonly finderClauseLog: (finder: unknown) => ReadonlyArray<readonly [string, readonly unknown[]]> | undefined;
+};
+
 /** A finder callback as the library calls it: the finder, then the shape it searches. */
 type FinderCallback = (finder: unknown, shape: unknown) => unknown;
+
+/** Sentinel for a finder instance its clause log cannot describe. */
+const opaqueFinder = Symbol('opaque finder');
 
 /** Sentinel for a callback argument the library keys after it ran (a step). */
 const callbackArgument = Symbol('callback');
@@ -259,6 +267,8 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   const { finderClauses } = library;
   const valueClauses = new Set<string>(finderClauses.value);
   const combinatorClauses = new Set<string>(finderClauses.combinator);
+  /** The seam's clause log of a finder instance (Replicad 1.2.1-taulabs.3); absent from earlier releases. */
+  const { finderClauseLog } = library as Partial<FinderClauseSeam>;
 
   const ids = new WeakMap<WeakKey, string>();
   const elementOf = new WeakMap<WeakKey, { readonly group: ElementGroup; readonly index: number }>();
@@ -270,6 +280,22 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   let referenced = new Set<string>();
   const fontIds = new WeakMap<WeakKey, string>();
   let fontSequence = 0;
+  /**
+   * Entries a value with no entry of its own was made from, by its key: the result of a builder or a routed
+   * constructor (`new Sketch(wire)`) keeps the entries its arguments came from as the parents of what it makes.
+   */
+  const derived = new Map<string, ReadonlySet<string>>();
+  /** Adds the entry an identity starts with, and the entries it was made from, to `into`. */
+  const addParents = (into: Set<string>, id: string): void => {
+    const entry = entryOfId.exec(id)?.[0];
+    if (entry === undefined) {
+      return;
+    }
+    into.add(entry);
+    for (const parent of derived.get(entry) ?? []) {
+      into.add(parent);
+    }
+  };
   const lineages = new Map<string, string>();
   const occurrences = new Map<string, number>();
   const frames: Frame[] = [];
@@ -615,10 +641,7 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     }
     const id = idOf(value);
     if (id !== undefined) {
-      const entry = entryOfId.exec(id)?.[0];
-      if (entry !== undefined) {
-        referenced.add(entry);
-      }
+      addParents(referenced, id);
       return `#${id}`;
     }
     if (ArrayBuffer.isView(value)) {
@@ -662,8 +685,59 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       }
       return `{${parts.join(',')}}`;
     }
+    const finderInstance = describeFinder(value);
+    if (finderInstance === opaqueFinder) {
+      return undefined;
+    }
+    if (finderInstance !== undefined) {
+      return finderInstance;
+    }
     reason = `untracked ${String((value as { constructor?: { name?: string } }).constructor?.name ?? 'object')}`;
     return undefined;
+  };
+
+  /**
+   * A finder instance passed in an argument or an option (`fillet({ filter: new EdgeFinder().inDirection('Z') })`),
+   * keyed by the clauses the seam logged for it, never by its identity: value clauses by their values as they ran,
+   * combinators by their recorded callbacks. `opaqueFinder`, with `reason`, for a finder its clauses cannot describe
+   * (a predicate, a deletion, a change made outside the tier); undefined for a value that is not a finder or a seam
+   * without clause logs.
+   */
+  const describeFinder = (value: unknown): string | typeof opaqueFinder | undefined => {
+    const kind =
+      value instanceof library.EdgeFinder
+        ? 'E'
+        : value instanceof library.FaceFinder
+          ? 'F'
+          : value instanceof library.CornerFinder
+            ? 'C'
+            : undefined;
+    if (kind === undefined || finderClauseLog === undefined) {
+      return undefined;
+    }
+    const clauses = finderClauseLog(value);
+    if (clauses === undefined) {
+      reason = 'finder not declarative';
+      return opaqueFinder;
+    }
+    const parts: unknown[] = [];
+    for (const [name, args] of clauses) {
+      if (!valueClauses.has(name) && !combinatorClauses.has(name)) {
+        reason = `finder clause ${name}`;
+        return opaqueFinder;
+      }
+      const described = combinatorClauses.has(name)
+        ? (Array.isArray(args[0]) ? (args[0] as unknown[]) : [args[0]]).map((entry) =>
+            typeof entry === 'function' ? recordFinder(entry as FinderCallback) : undefined,
+          )
+        : args.map((entry) => canonical(entry));
+      if (described.some((part) => typeof part !== 'string')) {
+        reason = 'finder not declarative';
+        return opaqueFinder;
+      }
+      parts.push([name, described]);
+    }
+    return `finder:${kind}${JSON.stringify(parts)}`;
   };
 
   /** Interns a lineage and qualifies it by its occurrence in this build. */
@@ -803,10 +877,7 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
         opaque = `receiver ${String((receiver as { constructor?: { name?: string } }).constructor?.name ?? '?')}`;
       } else {
         receiverId = id;
-        const entry = entryOfId.exec(id)?.[0];
-        if (entry !== undefined) {
-          frame.parents.add(entry);
-        }
+        addParents(frame.parents, id);
       }
     }
     let pending = false;
@@ -884,6 +955,9 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       return result;
     }
     if (request.effect === 'mutates') {
+      if (frame.parents.size > 0) {
+        derived.set(key, new Set(frame.parents));
+      }
       const result = request.compute();
       // The receiver changed: it takes this call's identity, and a new value it returned derives from it.
       if (receiver !== undefined) {
@@ -979,6 +1053,7 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       stats = freshStats();
       replay = undefined;
       lastBuild = undefined;
+      derived.clear();
       recording = { keys: [], known: new Set(), unkept: new Set() };
       if (lineages.size > lineageCap) {
         // Old lineages can no longer be named; their entries decay like any unused entry.
@@ -1044,6 +1119,7 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       active = true;
       frames.length = 0;
       occurrences.clear();
+      derived.clear();
       replay = { keys: [], keyed: 0, hits: 0, computed: 0 };
     },
     endReplay() {

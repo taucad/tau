@@ -45,9 +45,11 @@ import {
   readFillTraffic,
   readVersionWhole,
   readWaitingInstalled,
+  saveDataPageScript,
   startDeployServer,
   waitForControllingWorker,
   waitForWhole,
+  withSaveDataWorker,
 } from './support/two-deploys.ts';
 import type { Deploy, DeployServer, Deploys } from './support/two-deploys.ts';
 import { linkProfiles, startLinkEmulator } from './support/link-emulator.ts';
@@ -65,8 +67,16 @@ import {
 } from './support/slow-link.ts';
 import type { VersionTimeline } from './support/slow-link.ts';
 // oxlint-enable no-restricted-imports
-// oxlint-disable-next-line no-restricted-imports -- the app's own offline copy: the row reads the words the page shows.
-import { codeNotOnDeviceCopy } from '../../ui/app/lib/offline-copy.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
+/* oxlint-disable no-restricted-imports -- the app's own offline copy: the rows read the words the page shows. */
+/* eslint-disable @nx/enforce-module-boundaries -- as above */
+import {
+  codeNotOnDeviceCopy,
+  offlineAvailabilityTitle,
+  offlineAvailableCopy,
+  offlineNotYetCopy,
+} from '../../ui/app/lib/offline-copy.ts';
+/* eslint-enable @nx/enforce-module-boundaries -- the imports above only */
+/* oxlint-enable no-restricted-imports -- the imports above only */
 
 /** A chunk of Settings' closure (`workerHeldRoots`): in the boot tier, so precached, and loaded by no page here. */
 const settingsChunk = /^\/assets\/settings-content-[\w-]+\.js$/u;
@@ -587,7 +597,17 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
   const openFilled = async (
     name: string,
     pattern: RegExp,
-    { scripts = [] }: Readonly<{ scripts?: readonly string[] }> = {},
+    {
+      scripts = [],
+      saveDataWorker = false,
+      beforeFill,
+    }: Readonly<{
+      scripts?: readonly string[];
+      /** Both deploys' workers read `Save-Data` on, as the pages' `saveDataPageScript` makes them (OW4). */
+      saveDataWorker?: boolean;
+      /** Runs on the controlled page before the wait for whole (OW4: the switch turned on under `Save-Data`). */
+      beforeFill?: (page: Page, origin: string) => Promise<void>;
+    }> = {},
   ): Promise<{ readonly page: Page; readonly live: DeployServer; readonly renamed: Deploys }> => {
     if (browser === undefined) {
       expect.fail('the browser did not start');
@@ -599,7 +619,16 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     // recovery's reload in the middle of the row.
     const live = await startDeployServer(
       renamed.builds,
-      { shells: renamed.shells, workers: renamed.workers.scripts, clientRoots: renamed.clientRoots },
+      {
+        shells: renamed.shells,
+        workers: saveDataWorker
+          ? {
+              previous: withSaveDataWorker(renamed.workers.scripts.previous),
+              next: withSaveDataWorker(renamed.workers.scripts.next),
+            }
+          : renamed.workers.scripts,
+        clientRoots: renamed.clientRoots,
+      },
       { hold: false, retain: true },
     );
     server = live;
@@ -616,6 +645,7 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     const page = await context.newPage();
     await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
     await waitForControllingWorker(page);
+    await beforeFill?.(page, live.origin);
     await waitForWhole(page);
     return { page, live, renamed };
   };
@@ -751,6 +781,134 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
       live.requests.filter((request) => request.path === chunk && request.fault === undefined && !request.credentialed),
     ).toHaveLength(1);
   }, 600_000);
+
+  /** Settings → Filesystem's "Make Tau available offline" row on the page's own origin (OW4). */
+  const openOfflineRow = async (page: Page, origin: string): Promise<ReturnType<Page['getByRole']>> => {
+    await page.goto(`${origin}/projects?settings=filesystem`, { waitUntil: 'load' });
+    const row = page.getByRole('group', { name: offlineAvailabilityTitle, exact: true });
+    // The status line shows once the row has read the request and the worker's whole record; the switch is disabled before.
+    await row.getByRole('status').waitFor({ timeout: 60_000 });
+    return row;
+  };
+
+  /** The row's switch, and its status line's state (`whole`, `not-whole`, or the line itself), as the person reads them. */
+  const readOfflineRow = async (row: ReturnType<Page['getByRole']>): Promise<{ on: boolean; status: string }> => {
+    const checked = await row
+      .getByRole('switch', { name: offlineAvailabilityTitle, exact: true })
+      .getAttribute('aria-checked');
+    const line = (await row.getByRole('status').textContent()) ?? '';
+    return {
+      on: checked === 'true',
+      status: line.includes(offlineAvailableCopy) ? 'whole' : line.includes(offlineNotYetCopy) ? 'not-whole' : line,
+    };
+  };
+
+  /** Turn the row's switch to `on`, and wait until it reads so. */
+  const setOfflineSwitch = async (page: Page, origin: string, on: boolean): Promise<void> => {
+    const row = await openOfflineRow(page, origin);
+    const toggle = row.getByRole('switch', { name: offlineAvailabilityTitle, exact: true });
+    if ((await toggle.getAttribute('aria-checked')) !== String(on)) {
+      await toggle.click();
+    }
+    await expect.poll(async () => toggle.getAttribute('aria-checked')).toBe(String(on));
+  };
+
+  /**
+   * Worker fetches (no destination) of deploy 2's renamed files outside its boot tier, while deploy 2 is live: the diff
+   * batch's, which every install's boot tier never makes.
+   */
+  const diffFetches = (live: DeployServer, renamed: Deploys): number => {
+    const renamedTo = new Set([...renamed.renamed].flatMap(([from, to]) => (groupOf(from) === 'boot' ? [] : [to])));
+    return live.requests.filter(
+      (request) => request.live === 'next' && request.destination === 'empty' && renamedTo.has(request.path),
+    ).length;
+  };
+
+  /* OW4, the update after opting in (offline PWA blueprint revision 6, Two phases; Triggered): under `Save-Data`, the
+   * switch turned on fills deploy 1 to whole, and the switch still reads on. Deploy 2 renames chunks: its install runs
+   * its diff batch (the test server counts the renamed files the worker fetched while no page asked for a batch: the
+   * page waits on the publication viewer, off the fill's allowlist, and the worker reads `Save-Data` too:
+   * `withSaveDataWorker`), the version reads whole again with the switch on,
+   * and offline a renamed S1 chunk outside the boot tier resolves. Turned off before the next deploy, the same steps
+   * fetch no renamed file, no page asks for a batch, and the new version stays not whole, as the row then reads. The
+   * harness serves two deploys, so the second half runs on a fresh pair in a fresh context: deploy 3 of the blueprint's
+   * words is that pair's deploy 2. Before OW4 there was no switch to turn on or off. */
+  it('OW4: should keep an opted-in device whole across an update under Save-Data, and leave the next update alone once the switch is off', async () => {
+    const optIn = async (page: Page, origin: string): Promise<void> => {
+      await setOfflineSwitch(page, origin, true);
+    };
+    const scripts = [saveDataPageScript, fillLogPageScript];
+    const on = await openFilled('service-worker-ow4-on', viewerChunk, {
+      scripts,
+      saveDataWorker: true,
+      beforeFill: optIn,
+    });
+    expect(await readOfflineRow(await openOfflineRow(on.page, on.live.origin))).toStrictEqual({
+      on: true,
+      status: 'whole',
+    });
+    const { to: chunk } = renamedOne(on.renamed, viewerChunk);
+    expect(groupOf(renamedOne(on.renamed, viewerChunk).from)).toBe('S1');
+    await on.page.goto(`${on.live.origin}${publicationPage}`, { waitUntil: 'load' });
+    on.live.deploy();
+    await activateNextWorker(on.page);
+    const onTraffic = await readFillTraffic(on.page);
+    const onInstall = { diff: diffFetches(on.live, on.renamed), asked: onTraffic.asked };
+    expect(onInstall.asked, 'no page asked for a batch during the update').toBe(0);
+    expect(onInstall.diff, 'the installing worker ran its diff batch').toBeGreaterThan(0);
+    // The version reads whole again, from the diff batch or the fill the page resumes, and the switch still reads on.
+    const onRow = await openOfflineRow(on.page, on.live.origin);
+    await waitForWhole(on.page, 120_000);
+    await expect
+      .poll(async () => onRow.getByRole('status').textContent(), { timeout: 30_000 })
+      .toContain(offlineAvailableCopy);
+    expect(await readOfflineRow(onRow)).toStrictEqual({ on: true, status: 'whole' });
+    await goOfflineOnPrecache(on.page);
+    let resolved: string;
+    try {
+      await on.page.goto(`${on.live.origin}/projects`, { waitUntil: 'load' });
+      expect(await readBuildIdOf(on.page)).toBe(String(on.renamed.nextBuildId));
+      resolved = await on.page.evaluate<string>(
+        `import(${JSON.stringify(chunk)}).then(() => 'resolved', (error) => String(error))`,
+      );
+    } finally {
+      await context?.setOffline(false);
+    }
+    expect(resolved).toBe('resolved');
+    await context?.close();
+    await server?.close();
+    context = undefined;
+    server = undefined;
+
+    // Turned off before the next deploy: the same steps leave it not whole, and no batch is asked for.
+    const off = await openFilled('service-worker-ow4-off', viewerChunk, {
+      scripts,
+      saveDataWorker: true,
+      beforeFill: optIn,
+    });
+    await setOfflineSwitch(off.page, off.live.origin, false);
+    await off.page.goto(`${off.live.origin}${publicationPage}`, { waitUntil: 'load' });
+    off.live.deploy();
+    await activateNextWorker(off.page);
+    const offTraffic = await readFillTraffic(off.page);
+    const offInstall = { diff: diffFetches(off.live, off.renamed), asked: offTraffic.asked };
+    // An app page that would ask, given the request: it asks for none.
+    const offRow = await openOfflineRow(off.page, off.live.origin);
+    expect(await readBuildIdOf(off.page)).toBe(String(off.renamed.nextBuildId));
+    await off.page.waitForTimeout(5000);
+    const afterTraffic = await readFillTraffic(off.page);
+    expect({
+      install: offInstall,
+      asked: afterTraffic.asked,
+      whole: await readVersionWhole(off.page),
+      row: await readOfflineRow(offRow),
+    }).toStrictEqual({
+      install: { diff: 0, asked: 0 },
+      asked: 0,
+      whole: false,
+      row: { on: false, status: 'not-whole' },
+    });
+  }, 900_000);
 
   /* OW3, row F8 (H3): an update's install stopped during its diff batch, after its boot tier, is no failed install.
    * Deploy 2's install stores its boot tier, then its diff batch asks for a renamed S1 chunk the server holds; the test

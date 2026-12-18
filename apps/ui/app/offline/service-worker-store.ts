@@ -64,29 +64,37 @@ export const readStoredUrls = async (caches: readonly StoreCache[]): Promise<Set
 /**
  * The worker's answer to the version-state question (R7), read from its precache as it is now: whether every entry of
  * its catalogue is stored or superseded (offline PWA blueprint revision 6, OW3). A file deleted since the in-memory
- * index loaded counts as missing, and the index is not consulted, so the answer never waits for it.
+ * index loaded counts as missing, and the index is not consulted, so the answer never waits for it. When the entries
+ * carry their sizes, the answer also gives the bytes not yet stored and the catalogue's total (OW4: the progress of
+ * Settings' "Make Tau available offline" row, which reads whole from the worker's whole record, not from this).
  *
  * @param precache - The worker's precache, or `undefined` when it does not exist (deleted, or never created).
- * @param entries - The URL and cache key of every entry of the worker's catalogue.
+ * @param entries - The URL, cache key and, optionally, size in bytes of every entry of the worker's catalogue.
  * @param version - The worker's own build, and the URLs of the entries found superseded (Checked bytes), which do not
  *   keep the version not whole.
  * @returns The answer to post on the asking page's port.
  */
 export const readVersionState = async (
   precache: StoreCache | undefined,
-  entries: Iterable<readonly [url: string, cacheKey: string]>,
+  entries: Iterable<readonly [url: string, cacheKey: string, bytes?: number]>,
   version: Readonly<{ buildId: number; superseded?: ReadonlySet<string> }>,
 ): Promise<VersionStateAnswer> => {
   const { buildId, superseded = new Set<string>() } = version;
   const stored = await readStoredUrls(precache === undefined ? [] : [precache]);
   let whole = true;
-  for (const [url, cacheKey] of entries) {
-    if (!stored.has(cacheKey) && !superseded.has(url)) {
-      whole = false;
-      break;
+  let sized = false;
+  let bytesLeft = 0;
+  let bytesTotal = 0;
+  for (const [url, cacheKey, bytes] of entries) {
+    const held = stored.has(cacheKey) || superseded.has(url);
+    whole &&= held;
+    if (bytes !== undefined) {
+      sized = true;
+      bytesTotal += bytes;
+      bytesLeft += held ? 0 : bytes;
     }
   }
-  return { type: versionStateMessageType, whole, buildId };
+  return { type: versionStateMessageType, whole, buildId, ...(sized ? { bytesLeft, bytesTotal } : {}) };
 };
 
 /** A clock for an unbounded run: the install's boot tier has no time bound of its own (the event's limit is the bound). */

@@ -83,6 +83,39 @@ describe('readVersionState (R7)', () => {
   });
 });
 
+describe('readVersionState’s bytes (OW4: the offline row’s progress)', () => {
+  const build = 1_792_730_113_029;
+  const sized = items.map((item, index) => [item.url, item.cacheKey, (index + 1) * 100] as const);
+  const precacheHolding = (urls: readonly string[]): StoreCache => {
+    const stored = mock<StoreCache>();
+    stored.keys.mockResolvedValue(urls.map((url) => new Request(url)));
+    return stored;
+  };
+
+  it('should sum the sizes of the entries neither stored nor superseded, beside the catalogue’s total', async () => {
+    await expect(readVersionState(precacheHolding([shellKey]), sized, { buildId: build })).resolves.toStrictEqual({
+      type: versionStateMessageType,
+      whole: false,
+      buildId: build,
+      bytesLeft: 500,
+      bytesTotal: 600,
+    });
+    await expect(
+      readVersionState(precacheHolding([shellKey, root]), sized, { buildId: build, superseded: new Set([consent]) }),
+    ).resolves.toStrictEqual({
+      type: versionStateMessageType,
+      whole: true,
+      buildId: build,
+      bytesLeft: 0,
+      bytesTotal: 600,
+    });
+    await expect(readVersionState(undefined, sized, { buildId: build })).resolves.toMatchObject({
+      bytesLeft: 600,
+      bytesTotal: 600,
+    });
+  });
+});
+
 describe('installPrecache', () => {
   it('should store what it can fetch, report the rest and never reject (D2)', async () => {
     const put = vi.fn<(key: string, response: Response) => Promise<void>>().mockResolvedValue();

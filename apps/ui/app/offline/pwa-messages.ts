@@ -87,9 +87,18 @@ export const versionStateMessageType = 'tau-version-state';
 
 /**
  * The worker's answer to {@link versionStateMessageType}: `whole` when every entry of its catalogue is stored or
- * superseded, and `buildId`, the build it belongs to (the worker's own, which the page compares with its own).
+ * superseded, `buildId`, the build it belongs to (the worker's own, which the page compares with its own), and the
+ * catalogue's bytes left and total, which give Settings' offline row its progress (OW4).
  */
-export type VersionStateAnswer = Readonly<{ type: typeof versionStateMessageType; whole: boolean; buildId: number }>;
+export type VersionStateAnswer = Readonly<{
+  type: typeof versionStateMessageType;
+  whole: boolean;
+  buildId: number;
+  /** The bytes of the catalogue's entries neither stored nor superseded (OW4: the offline row's progress). */
+  bytesLeft?: number;
+  /** The bytes of the whole catalogue. */
+  bytesTotal?: number;
+}>;
 
 /** `type` of every message the worker posts to its pages. */
 export const serviceWorkerMessageType = 'tau-service-worker';

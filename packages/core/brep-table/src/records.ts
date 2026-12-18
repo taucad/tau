@@ -236,7 +236,9 @@ export function curveBox(words: PartWords, curve: number): ParameterBox {
     extend(box, centreU + radius * Math.cos(low), centreV + radius * Math.sin(low));
     extend(box, centreU + radius * Math.cos(high), centreV + radius * Math.sin(high));
     const quarter = Math.PI / 2;
-    for (let step = Math.ceil(low / quarter); step * quarter <= high; step++) {
+    // Five quarter points cover a full turn, so any wider sweep adds nothing; the count also ends the walk where
+    // `step++` no longer advances (|step| ≥ 2^53).
+    for (let step = Math.ceil(low / quarter), points = 0; points < 5 && step * quarter <= high; step++, points++) {
       extend(box, centreU + radius * Math.cos(step * quarter), centreV + radius * Math.sin(step * quarter));
     }
     return box;

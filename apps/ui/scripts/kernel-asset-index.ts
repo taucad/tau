@@ -124,10 +124,14 @@ export type KernelAssetIndexInput = Readonly<{
 export const kernelPluginOf = (moduleId: string): string | undefined =>
   /^packages\/plugins\/([^/]+)\//u.exec(moduleId)?.[1];
 
-const hostOwner = '\0host';
+/** The owner {@link moduleOwners} gives a module an entry outside every plugin reaches: the host. */
+export const hostOwner = '\0host';
 
-/** Each module's owners: every plugin whose modules reach it, and the host when an entry reaches it outside plugins. */
-const moduleOwners = (modules: readonly ModuleGraphModule[]): Array<Set<string>> => {
+/**
+ * Each module's owners: every plugin whose modules reach it, and the host when an entry reaches it outside plugins.
+ * Read by the pack rule's check too (`pack-rule.ts`), to name why a wasm is not one modelling kernel's.
+ */
+export const moduleOwners = (modules: readonly ModuleGraphModule[]): Array<Set<string>> => {
   const owners = modules.map(() => new Set<string>());
   const next = (index: number): readonly number[] => [
     ...(modules[index]?.imports ?? []),

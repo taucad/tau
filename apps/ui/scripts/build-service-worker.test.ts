@@ -118,6 +118,9 @@ describe("the worker's lists (offline PWA blueprint revision 6, OW1)", () => {
     'assets/object-store.worker-d.js': 'object store',
     'assets/viewer-e.js': 'viewer',
     'assets/opencascade_single-f.wasm': 'kernel',
+    'tau-kernel-assets.json': JSON.stringify({
+      packs: { opencascade: { variants: [{ files: [{ url: '/assets/opencascade_single-f.wasm' }] }] } },
+    }),
   };
   const build: ClientBuildView = {
     readText: (relativePath) => output[relativePath],
@@ -130,6 +133,7 @@ describe("the worker's lists (offline PWA blueprint revision 6, OW1)", () => {
     documents: [{ document: home, roots: [] }],
     build,
     bootWorkers: ['file-manager.worker', 'object-store.worker'],
+    sizeOf: (relativePath) => (output[relativePath] ?? '').length,
   });
   const bootFiles = ['/assets/file-manager.worker-b.js', '/assets/fs-c.js', '/assets/object-store.worker-d.js'];
 
@@ -144,10 +148,24 @@ describe("the worker's lists (offline PWA blueprint revision 6, OW1)", () => {
     expect([...completeDocuments(lists.closures, (url) => url, stored)]).toStrictEqual([home]);
   });
 
-  it('should write the catalogue in fill order, the boot tier first and no pack', () => {
+  it('should leave a kernel pack out of the catalogue by the kernel asset index, not by its name', () => {
+    expect(lists.catalogue.map((entry) => entry.url)).not.toContain('/assets/opencascade_single-f.wasm');
+    const withoutIndex = serviceWorkerLists({
+      documents: [{ document: home, roots: [] }],
+      build: {
+        ...build,
+        readText: (relativePath) => (relativePath === 'tau-kernel-assets.json' ? undefined : output[relativePath]),
+        files: Object.keys(output).filter((file) => file !== 'tau-kernel-assets.json'),
+      },
+    });
+    // No index: no wasm is a pack, so an unknown wasm fails safe into the catalogue (S4), where its budget shows it.
+    expect(withoutIndex.catalogue.find((entry) => entry.url === '/assets/opencascade_single-f.wasm')?.group).toBe('S4');
+  });
+
+  it('should write the catalogue in fill order with each size, the boot tier first and no pack (OW3)', () => {
     expect(lists.catalogue).toStrictEqual([
-      ...lists.files.map((url) => ({ url, group: 'boot' })),
-      { url: '/assets/viewer-e.js', group: 'S1' },
+      ...lists.files.map((url) => ({ url, group: 'boot', bytes: (output[url.slice(1)] ?? '').length })),
+      { url: '/assets/viewer-e.js', group: 'S1', bytes: 'viewer'.length },
     ]);
   });
 });

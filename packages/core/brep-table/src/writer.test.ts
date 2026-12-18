@@ -76,6 +76,13 @@ describe('writeFaceTable', () => {
     expect(written([cubePart()])).toEqual(written([cubePart()]));
   });
 
+  it('never serialises the host-only parameter maps, and normalizeFrames keeps them', () => {
+    const parameterMaps = Uint8Array.of(0, 1, 2, 3, 0, 0);
+    const mapped = { ...cubePart(), parameterMaps };
+    expect(written([mapped])).toEqual(written([cubePart()]));
+    expect(normalizeFrames(mapped).parameterMaps).toBe(parameterMaps);
+  });
+
   it('marks ids incomplete when the mesh view skipped a face', () => {
     const bytes = written(
       [cubePart(undefined, undefined)].map((part) => ({
@@ -94,6 +101,20 @@ describe('writeFaceTable', () => {
     const result = writeFaceTable(tableInput([{ ...part, sections: { ...part.sections, faces } }]));
     expect(result.ok).toBe(false);
     expect(result.ok ? [] : result.issues.map((issue) => issue.code)).toContain('TABLE_FACE_RECORD_INVALID');
+  });
+
+  it.each([
+    ['a sweep of 1e20', 0, 1e20],
+    ['a start of 1e20', 1e20, 1],
+  ])('bounds the box of an arc with %s before it validates the arc', (_name, start, sweep) => {
+    const spec = leftHandedCylinder();
+    const [line0, line1, , line3] = spec.loops[0]!;
+    const arc = { type: 'arc', centre: [halfPi, 5], radius: halfPi, start, sweep } as const;
+    const loops = [[line0!, line1!, arc, line3!]];
+    const started = performance.now();
+    const result = writeFaceTable(tableInput([partOf('half', sectionsOf([{ ...spec, loops }], []))]));
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(result.ok).toBe(false);
   });
 
   it('refuses a left-handed frame that was not normalised', () => {

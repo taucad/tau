@@ -8,6 +8,7 @@ import {
   bestRouteForActiveKernel,
   exportDocumentByIdWithValidatedInput,
   exportDocumentWithValidatedInput,
+  routeForEvaluation,
 } from '#utils/export-formats.utils.js';
 import { downloadExportArtifactSet } from '@taucad/ui-core/utils/export-artifact-set.utils';
 
@@ -55,7 +56,7 @@ export function useExportToDisk(filenameBase: string): UseExportToDiskResult {
 
   const exportToDisk = useCallback(
     async (cadActor: CadExportActor, format: FileExtension, exportId?: string): Promise<void> => {
-      const { kernelClient, activeKernelId, document } = cadActor.getSnapshot().context;
+      const { kernelClient, activeKernelId, document, evaluation } = cadActor.getSnapshot().context;
 
       const formatName = format.toUpperCase();
       const failed = `Couldn’t export as ${formatName}. Try again.`;
@@ -66,7 +67,12 @@ export function useExportToDisk(filenameBase: string): UseExportToDiskResult {
 
       setIsExporting(true);
       try {
-        const route = bestRouteForActiveKernel(kernelClient, format, activeKernelId);
+        // The route this evaluation can serve, so a transcoded format gets its own route's defaults.
+        const route = routeForEvaluation(
+          kernelClient,
+          bestRouteForActiveKernel(kernelClient, format, activeKernelId),
+          evaluation?.success ? evaluation.exports : undefined,
+        );
         if (!route || route.kernelId !== activeKernelId) {
           toast.error(`Couldn’t export as ${formatName}: this model can’t be saved in that format.`);
           return;

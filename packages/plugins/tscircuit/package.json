@@ -68,6 +68,7 @@
   },
   "devDependencies": {
     "@gltf-transform/functions": "catalog:",
+    "@taucad/electrical": "workspace:*",
     "@taucad/esbuild": "workspace:*",
     "@taucad/middleware": "workspace:*",
     "@taucad/runtime": "workspace:*",

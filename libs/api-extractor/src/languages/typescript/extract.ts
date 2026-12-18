@@ -40,6 +40,7 @@ import type {
   ApiSignature,
   ApiTypeRef,
 } from '#model/api-corpus.types.js';
+import { unwrapRenamedExports } from '#languages/typescript/renamed-exports.js';
 
 /** What one TypeScript extraction run needs to know. @internal */
 export type TypescriptExtractionConfig = {
@@ -694,7 +695,18 @@ export const typescriptEntryDrafts = (
  */
 export const extractTypescriptApi = (config: TypescriptExtractionConfig): ApiCorpus => {
   const entryPoints = [...config.entryPoints];
-  const program = ts.createProgram(entryPoints, compilerOptions);
+  const host = ts.createCompilerHost(compilerOptions);
+  const getSourceFile = host.getSourceFile.bind(host);
+  // A declaration a bundler renamed to `Name_2` is read under its exported name (see `unwrapRenamedExports`).
+  host.getSourceFile = (fileName, languageVersion, ...rest) => {
+    const text = fileName.endsWith('.d.ts') ? host.readFile(fileName) : undefined;
+    const unwrapped = text === undefined ? undefined : unwrapRenamedExports(text);
+    return unwrapped === undefined || unwrapped === text
+      ? getSourceFile(fileName, languageVersion, ...rest)
+      : ts.createSourceFile(fileName, unwrapped, languageVersion);
+  };
+  host.getSourceFileByPath = undefined;
+  const program = ts.createProgram(entryPoints, compilerOptions, host);
 
   return createApiCorpus(
     {

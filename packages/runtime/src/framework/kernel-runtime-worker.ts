@@ -601,6 +601,10 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
     }
     return (offers?.exports ?? Object.keys(kernel.definition.exports)).map((id) => {
       const declaration = kernel.definition.exports[id]!;
+      const content = this.buildContentCapability(
+        'export',
+        this.getExportContentKeys(owner, declaration.extension, id),
+      );
       return {
         id,
         title: declaration.title,
@@ -609,6 +613,7 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
         ...(declaration.optionsSchema
           ? { options: this.deriveJsonSchema(declaration.optionsSchema, `export:${kernel.entry.id}:${id}`) }
           : {}),
+        ...(content ? { content } : {}),
       };
     });
   }

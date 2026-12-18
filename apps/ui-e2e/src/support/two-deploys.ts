@@ -146,6 +146,22 @@ export const readWorkers = async (
 };
 
 /**
+ * A worker script whose precache names the project shell by the content revision of `shell`, for a suite that serves
+ * a changed shell under it. The worker stores a document only when its bytes match the revision its list gives it
+ * (offline PWA blueprint revision 6, OW3), so a shell changed without its revision is never stored.
+ *
+ * @param script - The worker script.
+ * @param shell - The project shell the suite serves.
+ * @returns The script, the shell's revision replaced.
+ */
+export const reviseProjectShell = (script: string, shell: string): string =>
+  script.replaceAll(revisionedEntry, (entry, revision: string, url: string) =>
+    url === projectShellUrl
+      ? entry.replace(revision, createHash('sha256').update(shell).digest('hex').slice(0, revision.length))
+      : entry,
+  );
+
+/**
  * Copy the previous deploy's server bundle as the next deploy: the same code under a later build id, naming the next
  * deploy's renamed files.
  *
@@ -314,6 +330,8 @@ export type Fault = Readonly<{
   destination?: readonly string[];
   /** Only the next N matching requests; unset, every one until removed. */
   times?: number;
+  /** Let the first N matching requests through first, so a batch is refused after N of its files; unset, none. */
+  after?: number;
 }>;
 
 /** One request the server received, with the fetch metadata the browser sent. */
@@ -435,7 +453,12 @@ export const startDeployServer = async (
   let buildChecks = 0;
   const documents: Deploy[] = [];
   const requests: RecordedRequest[] = [];
-  const faults = new Set<{ readonly fault: Fault; remaining: number; readonly held: Array<() => void> }>();
+  const faults = new Set<{
+    readonly fault: Fault;
+    remaining: number;
+    passed: number;
+    readonly held: Array<() => void>;
+  }>();
   const held: Array<() => void> = [];
   let markHeld: () => void = () => undefined;
   const heldRequest = new Promise<void>((resolve) => {
@@ -481,8 +504,15 @@ export const startDeployServer = async (
       preload: request.headers['service-worker-navigation-preload'] !== undefined,
       credentialed: request.headers.cookie !== undefined,
       live,
-      ...(injected === undefined ? {} : { fault: injected.fault.answer }),
+      ...(injected === undefined || injected.passed < (injected.fault.after ?? 0)
+        ? {}
+        : { fault: injected.fault.answer }),
     });
+    if (injected !== undefined && injected.passed < (injected.fault.after ?? 0)) {
+      injected.passed += 1;
+      next();
+      return;
+    }
     if (injected === undefined) {
       next();
       return;
@@ -640,7 +670,12 @@ export const startDeployServer = async (
       }
     },
     inject(fault) {
-      const injected = { fault, remaining: fault.times ?? Number.POSITIVE_INFINITY, held: [] as Array<() => void> };
+      const injected = {
+        fault,
+        remaining: fault.times ?? Number.POSITIVE_INFINITY,
+        passed: 0,
+        held: [] as Array<() => void>,
+      };
       faults.add(injected);
       return () => {
         faults.delete(injected);
@@ -747,7 +782,8 @@ export const readPreFixWorker = (without: readonly string[] = []): string => {
 
 /**
  * A page script that makes the ordinary build's pages behave as a kill switch build's (`use-pwa.ts`): they register
- * nothing and only ask an existing registration to check for an update. The suites serve the kill switch as a worker
+ * nothing, only ask an existing registration to check for an update, and send no fill request or hold (offline PWA
+ * blueprint revision 6, OW3), which would keep the old worker's events, and so its retirement, waiting. The suites serve the kill switch as a worker
  * script on the ordinary build, whose pages would otherwise register `/service-worker.js` again after load; a
  * registration that a page re-registers while its retiring worker unregisters can be revived with the retiring worker
  * already active, and then never unregisters (observed once in 11 runs of row 6, 2026-11-20). Add it to the context
@@ -765,6 +801,13 @@ export const killSwitchPageScript = `(() => {
       return registration;
     },
   });
+  // A kill switch build's page runs no fill: it neither asks for a batch nor holds one off.
+  const post = ServiceWorker.prototype.postMessage;
+  ServiceWorker.prototype.postMessage = function (message, ...rest) {
+    const type = typeof message === 'object' && message !== null ? message.type : undefined;
+    if (type === 'tau-fill' || type === 'tau-fill-hold') return;
+    return post.call(this, message, ...rest);
+  };
 })();`;
 
 /** `apps/ui/scripts/build-service-worker.ts`'s build, as far as the suites call it. */
@@ -917,4 +960,181 @@ export const readBootState = async (page: HarnessPage): Promise<BootState> => {
   } catch {
     return { mounted: false, stripShown: false, buildId: undefined };
   }
+};
+
+/**
+ * Whether the worker that controls the page reports its version whole (offline PWA blueprint revision 6, OW3): every
+ * catalogue entry stored or superseded, as R7's version state (`tau-version-state`) answers it, for the worker's own
+ * build. `false` without a controller, without an answer within 5 s, or while the page is between documents.
+ *
+ * @param page - The page.
+ * @returns Whether the version is whole.
+ */
+export const readVersionWhole = async (page: HarnessPage): Promise<boolean> => {
+  try {
+    return await page.evaluate(
+      async () =>
+        new Promise<boolean>((resolve) => {
+          const { controller } = navigator.serviceWorker;
+          if (controller === null) {
+            resolve(false);
+            return;
+          }
+          const channel = new MessageChannel();
+          const timer = setTimeout(() => {
+            resolve(false);
+          }, 5000);
+          channel.port1.addEventListener('message', (event: MessageEvent<{ whole?: unknown }>) => {
+            clearTimeout(timer);
+            resolve(event.data.whole === true);
+          });
+          channel.port1.start();
+          controller.postMessage({ type: 'tau-version-state' }, [channel.port2]);
+        }),
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Wait until the controlling worker reports its version whole, the page idle on an app page that asks for the fill.
+ *
+ * @param page - The page.
+ * @param timeout - Milliseconds to wait.
+ */
+export const waitForWhole = async (page: HarnessPage, timeout = 300_000): Promise<void> => {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    // oxlint-disable-next-line no-await-in-loop -- one reading a second until the deadline.
+    if (await readVersionWhole(page)) {
+      return;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`The worker did not report its version whole within ${String(timeout)} ms.`);
+    }
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 1000);
+    });
+  }
+};
+
+/**
+ * A page script that turns `Save-Data` on (`navigator.connection.saveData`), with no stored request to keep Tau
+ * offline: the pages ask for no fill batch and an installing worker runs no diff batch (OW3).
+ */
+export const saveDataPageScript = `(() => {
+  Object.defineProperty(Navigator.prototype, 'connection', {
+    configurable: true,
+    get: () => ({ saveData: true, effectiveType: '4g', addEventListener: () => undefined }),
+  });
+})();`;
+
+/**
+ * A page script that records what the page sends its workers for the fill (OW3) in `globalThis.__tauFillLog`: each
+ * fill request and hold, with the worker's state, and each fill answer, in order, with the page's clock.
+ */
+export const fillLogPageScript = `(() => {
+  const log = [];
+  globalThis.__tauFillLog = log;
+  const post = ServiceWorker.prototype.postMessage;
+  ServiceWorker.prototype.postMessage = function (message, ...rest) {
+    const type = message && message.type;
+    if (type === 'tau-fill' || type === 'tau-fill-hold') {
+      log.push({ at: performance.now(), sent: type, until: message.until, state: this.state });
+    }
+    return post.call(this, message, ...rest);
+  };
+  const add = MessagePort.prototype.addEventListener;
+  MessagePort.prototype.addEventListener = function (type, listener, options) {
+    if (type !== 'message') return add.call(this, type, listener, options);
+    return add.call(this, type, (event) => {
+      if (event.data && event.data.type === 'tau-fill') log.push({ at: performance.now(), answer: event.data.result });
+      listener(event);
+    }, options);
+  };
+})();`;
+
+/** One entry of {@link fillLogPageScript}'s record. */
+export type FillLogEntry = Readonly<{
+  at: number;
+  sent?: 'tau-fill' | 'tau-fill-hold';
+  until?: number;
+  state?: string;
+  answer?: string;
+}>;
+
+/**
+ * The page's fill record ({@link fillLogPageScript}); empty while the page is between documents.
+ *
+ * @param page - The page.
+ * @returns The record.
+ */
+export const readFillLog = async (page: HarnessPage): Promise<readonly FillLogEntry[]> => {
+  try {
+    return await page.evaluate(() => (globalThis as { __tauFillLog?: FillLogEntry[] }).__tauFillLog ?? []);
+  } catch {
+    return [];
+  }
+};
+
+/** The build's catalogue (`build/service-worker-catalogue.json`): each entry's URL and group, in fill order. */
+export const readCatalogue = (): ReadonlyArray<Readonly<{ url: string; group: string }>> =>
+  JSON.parse(readFileSync(join(buildRoot, 'service-worker-catalogue.json'), 'utf8')) as Array<{
+    url: string;
+    group: string;
+  }>;
+
+/**
+ * Ask the page's registration to check for an updated worker now (`registration.update()`), as a navigation does.
+ *
+ * @param page - The page.
+ */
+export const checkForUpdate = async (page: HarnessPage): Promise<void> => {
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    await registration?.update();
+  });
+};
+
+/**
+ * Whether the page's registration has a worker installed and waiting.
+ *
+ * @param page - The page.
+ * @returns `true` once one waits.
+ */
+export const readWaitingInstalled = async (page: HarnessPage): Promise<boolean> =>
+  page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return registration?.waiting?.state === 'installed';
+  });
+
+/**
+ * Every URL path the worker's precache holds.
+ *
+ * @param page - The page.
+ * @returns The paths.
+ */
+export const readPrecachedPaths = async (page: HarnessPage): Promise<readonly string[]> =>
+  page.evaluate(async () => {
+    const names = await caches.keys();
+    const name = names.find((candidate) => candidate.startsWith('tau-precache-'));
+    const cache = name === undefined ? undefined : await caches.open(name);
+    const keys = cache === undefined ? [] : await cache.keys();
+    return keys.map((request) => new URL(request.url).pathname);
+  });
+
+/**
+ * The page's fill record's requests and answers, counted ({@link readFillLog}).
+ *
+ * @param page - The page.
+ * @returns How many fill requests it sent, and the answers it got, in order.
+ */
+export const readFillTraffic = async (page: HarnessPage): Promise<{ asked: number; answers: string[] }> => {
+  const log = await readFillLog(page);
+  return {
+    asked: log.filter((entry) => entry.sent === 'tau-fill').length,
+    answers: log.flatMap((entry) => (entry.answer === undefined ? [] : [entry.answer])),
+  };
 };

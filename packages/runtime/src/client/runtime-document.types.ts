@@ -33,6 +33,11 @@ export type ExportOffer<Id extends string = string> = Readonly<{
   mimeType: string;
   extension: string;
   options?: Readonly<{ schema: JSONSchema7; defaults: Readonly<Record<string, unknown>> }>;
+  /**
+   * The framework content this export takes, its own declaration's keys with those of enabled middleware for its
+   * extension; absent when it takes none. Sibling exports of one extension can differ, so a host offers these per ID.
+   */
+  content?: Readonly<{ schema: JSONSchema7; defaults: RuntimeContentInput }>;
 }>;
 
 /** One admitted evaluation; a failed evaluation never silently retains an older export source. @public */

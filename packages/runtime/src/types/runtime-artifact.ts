@@ -36,11 +36,6 @@ export type KnownArtifact =
 /** The known kinds a GPU presenter draws from their own content instead of a mesh: fields and BRep tables. @public */
 export type GpuPresentedArtifact = FieldArtifact | BrepTableArtifact;
 
-const gpuPresentedMediaTypes: ReadonlySet<string> = new Set<GpuPresentedArtifact['mimeType']>([
-  fieldMimeType,
-  brepTableMediaType,
-]);
-
 /**
  * Whether an artifact or a view offer is of a kind a GPU presenter draws (a field, a BRep table) rather than a mesh or
  * a drawing. It reads the media type alone, so it answers for an offer before anything renders. A consumer that
@@ -54,7 +49,7 @@ const gpuPresentedMediaTypes: ReadonlySet<string> = new Set<GpuPresentedArtifact
 export function isGpuPresentedArtifact<Value extends Readonly<{ mimeType: string }>>(
   value: Value,
 ): value is Value & Readonly<{ mimeType: GpuPresentedArtifact['mimeType'] }> {
-  return gpuPresentedMediaTypes.has(value.mimeType);
+  return value.mimeType === fieldMimeType || value.mimeType === brepTableMediaType;
 }
 
 /** Parsed programs by content: a narrowed artifact is read again by its viewer without a second parse. */
@@ -119,15 +114,17 @@ export function asKnownArtifact(artifact: Artifact): KnownArtifact | undefined {
   if (artifact.mimeType === brepTableMediaType) {
     // The prefix only: word 0 is `TFT1` or `TPA0` and word 1 is version 1; a refusal names the reader's V1 code.
     const { content } = artifact;
+    // Bytes that are not a Uint8Array of at least 16 read as no prefix.
     const prefix =
-      content instanceof Uint8Array && content.byteLength >= 16 ? String.fromCodePoint(...content.subarray(0, 8)) : '';
+      content instanceof Uint8Array && content.length > 15 ? String.fromCodePoint(...content.subarray(0, 8)) : '';
     // oxlint-disable-next-line no-control-regex -- Prefix version 1 is the little-endian bytes 01 00 00 00.
-    if (!(content instanceof Uint8Array) || !/^T(?:FT1|PA0)\u0001\0\0\0$/u.test(prefix)) {
+    if (!/^T(?:FT1|PA0)\u0001\0\0\0$/u.test(prefix)) {
       throw new TypeError(
         `BRep table content must start with a version 1 TFT1 or TPA0 prefix (${/^T(?:FT|PA)\d/u.test(prefix) ? 'TABLE_VERSION_UNSUPPORTED' : 'TABLE_MAGIC_INVALID'}).`,
       );
     }
-    return { ...artifact, mimeType: brepTableMediaType, content };
+    // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- a prefix was read, so the content is bytes.
+    return { ...artifact, mimeType: brepTableMediaType, content: content as Uint8Array<ArrayBuffer> };
   }
   return undefined;
 }

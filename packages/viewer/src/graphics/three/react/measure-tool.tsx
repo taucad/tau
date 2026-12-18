@@ -832,8 +832,10 @@ export function MeasureTool(): React.JSX.Element {
         clearMovingMessage();
       }
       let previewDistance: number | undefined;
+      const { currentMeasurementPoseRevision } = selectGraphicsContext(graphicsActor);
       if (
         currentStartRef.current &&
+        currentMeasurementPoseRevision === selectPoseRevision(kinematicsRef) &&
         hover.mousePosition &&
         (measureMode === 'point' || measureOperation === 'point-distance')
       ) {

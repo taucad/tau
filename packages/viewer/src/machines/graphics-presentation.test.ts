@@ -360,14 +360,25 @@ describe('graphics presentation seams the presentation actor keeps (G11b)', () =
       kinematics.send({ type: 'loadMechanism', unitId: 'unit:a', mechanism });
       vi.advanceTimersByTime(poseQuiet);
 
-      // At rest, Fit view frames the latest measurement at once.
+      // Rested, but its bounds not measured yet: Fit view asks for them rather than framing the pose before.
       actor.send({ type: 'fitView' });
-      expect(actor.getSnapshot().context.fitBoundsRequests).toBe(0);
+      expect(actor.getSnapshot().context.fitBoundsRequests).toBe(1);
+      const restedKey = actor.getSnapshot().context.fitAwaitingKey!;
+      actor.send({
+        type: 'geometryBoundsMeasured',
+        key: restedKey,
+        bounds: { min: [9, -2, -3], max: [11, 2, 3] },
+        radius: 3,
+      });
+
+      // Rested and measured: Fit view frames the latest measurement at once.
+      actor.send({ type: 'fitView' });
+      expect(actor.getSnapshot().context.fitBoundsRequests).toBe(1);
 
       // Within an episode the latest measurement is a pose already left: Fit view asks for the pose on screen.
       kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.5 });
       actor.send({ type: 'fitView' });
-      expect(actor.getSnapshot().context.fitBoundsRequests).toBe(1);
+      expect(actor.getSnapshot().context.fitBoundsRequests).toBe(2);
       expect(actor.getSnapshot().context.fitAwaitingKey).toBeTypeOf('string');
 
       const key = actor.getSnapshot().context.fitAwaitingKey!;
@@ -376,7 +387,7 @@ describe('graphics presentation seams the presentation actor keeps (G11b)', () =
 
       // A replacement's first measurement drops a Fit view asked of the geometry before it.
       actor.send({ type: 'fitView' });
-      expect(actor.getSnapshot().context.fitBoundsRequests).toBe(2);
+      expect(actor.getSnapshot().context.fitBoundsRequests).toBe(3);
       actor.send({
         type: 'geometryBoundsMeasured',
         key: `${key}:next`,

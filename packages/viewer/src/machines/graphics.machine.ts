@@ -475,6 +475,11 @@ export interface GraphicsContext {
   /** The presented geometry a pending Fit view frames once its bounds are measured; a replacement drops it. */
   fitAwaitingKey?: string;
   /**
+   * The pose revision graphics held when bounds were last measured. Behind the rested revision, the pose has rested but
+   * its bounds are not measured yet, so Fit view asks for them as it does within an episode.
+   */
+  boundsPoseRevision: number;
+  /**
    * The view's camera. Its pose and render frame outlive every canvas and provider mount; its clip policy is held by
    * the canvas that draws the grid, and cleared when that canvas stops.
    */
@@ -1813,6 +1818,7 @@ const graphicsMachineDefinition = setup({
       poseRevision: 0,
       restedPoseRevision: 0,
       fitBoundsRequests: 0,
+      boundsPoseRevision: 0,
       cameraRef,
       framingRef: spawn(actors.framing, {
         id: 'framing',
@@ -1972,9 +1978,13 @@ const graphicsMachineDefinition = setup({
             enq.sendTo(context.svgView.ref, { type: 'fit' });
           }
           enq.emit({ type: 'viewFitRequested' });
-          // Bounds follow the rested pose, so within a pose episode the latest measurement is a pose already left:
-          // Fit view asks for the pose on screen and frames it when it is measured.
-          if (context.poseRevision !== context.restedPoseRevision) {
+          // Bounds follow the rested pose, so within a pose episode, or after a rest whose bounds are not measured yet,
+          // the latest measurement is a pose already left: Fit view asks for the pose on screen and frames it when it
+          // is measured.
+          if (
+            context.poseRevision !== context.restedPoseRevision ||
+            context.boundsPoseRevision !== context.restedPoseRevision
+          ) {
             return {
               context: {
                 fitBoundsRequests: context.fitBoundsRequests + 1,
@@ -2027,6 +2037,9 @@ const graphicsMachineDefinition = setup({
           }
           const patch: GraphicsPatch = {
             ...(context.fitAwaitingKey === undefined ? {} : { fitAwaitingKey: undefined }),
+            ...(context.boundsPoseRevision === context.poseRevision
+              ? {}
+              : { boundsPoseRevision: context.poseRevision }),
             ...(anchored ? {} : { renderFrameKey: event.key }),
             ...(sphereChanged ? { geometryRadius: event.radius, geometryCenter: center } : {}),
           };

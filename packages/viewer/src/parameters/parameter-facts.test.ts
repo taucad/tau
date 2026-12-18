@@ -78,6 +78,17 @@ describe('parameterFacts', () => {
     ).toBe('Default 7 · Maximum 12 · Whole number · count');
   });
 
+  it('should name a quantity kind by its last name, whatever vocabulary address carries it', () => {
+    const kind = (quantityKind: string) =>
+      text(
+        parameterFacts({ projection: projectionOf({ instancePointer: '', quantityKind }), defaultValue: undefined }),
+      );
+
+    expect(kind('http://qudt.org/vocab/quantitykind/Length')).toBe('Length');
+    expect(kind('http://qudt.org/vocab/quantitykind/PlaneAngle')).toBe('Plane angle');
+    expect(kind('plane-angle')).toBe('Plane angle');
+  });
+
   it('should give a bare field its default and its key, and invent nothing (rule 8)', () => {
     expect(
       text(parameterFacts({ projection: projectionOf({ instancePointer: '/jawWidth' }), defaultValue: 140 })),

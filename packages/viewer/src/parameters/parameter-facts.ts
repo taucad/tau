@@ -64,8 +64,18 @@ const formatNumber = (value: number): string => String(Number(value.toPrecision(
 const numberOf = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 
-const sentenceCase = (text: string): string => {
-  const words = text.replaceAll(/[-_]+/gu, ' ').trim();
+/**
+ * A quantity kind in plain words: `http://qudt.org/vocab/quantitykind/PlaneAngle` and `plane-angle` are "Plane angle".
+ *
+ * @param kind - The kind as the manifest names it, a plain name or a vocabulary address.
+ * @returns The kind's last name, spaced and in sentence case.
+ */
+const quantityKindName = (kind: string): string => {
+  const words = (kind.split(/[/#]/u).at(-1) ?? kind)
+    .replaceAll(/([a-z\d])([A-Z])/gu, '$1 $2')
+    .replaceAll(/[-_]+/gu, ' ')
+    .trim()
+    .toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
@@ -169,7 +179,7 @@ export const parameterFacts = ({
     facts.push({ value: 'Whole number' });
   }
   if (projection.quantityKind !== undefined) {
-    facts.push({ value: sentenceCase(projection.quantityKind) });
+    facts.push({ value: quantityKindName(projection.quantityKind) });
   }
   if (projection.unitOrigin !== undefined && projection.adornment !== undefined) {
     facts.push({ value: originLabels[projection.unitOrigin] });

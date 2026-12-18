@@ -109,7 +109,7 @@ Document results carry `issues`. Successful evaluations offer ordered view and e
 
 <auto-type-table path='./props/types.ts' name='ViewInstance' />
 
-`evaluate` returns an opaque handle and the ordered IDs. The default is the first offered view that is not a BRep table (`model/vnd.tau.brep-table`); when every offered view is a table, a request must name one. `render` selects one view and optional instance without re-evaluating.
+`evaluate` returns an opaque handle and ordered IDs; the first non-table view is the default. `render` selects one view and optional instance without re-evaluating.
 
 <auto-type-table path='./props/types.ts' name='EvaluateInput' />
 

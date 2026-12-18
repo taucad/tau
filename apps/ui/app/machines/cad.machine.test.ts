@@ -1192,7 +1192,10 @@ describe('cadMachine uniform preview of a field (parameter-record policy rule 6)
     f.runtime.emitRendered({
       ...field,
       hash: 'table-1',
-      artifact: { mimeType: 'model/vnd.tau.brep-table', content: new Uint8Array([0x54, 0x46, 0x54, 0x31]) },
+      artifact: {
+        mimeType: 'model/vnd.tau.brep-table',
+        content: new Uint8Array([0x54, 0x46, 0x54, 0x31, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      },
     });
     expect(f.actor.getSnapshot().context.gpuIssues).toEqual([]);
     // A table never takes the field's uniform lane.

@@ -771,7 +771,7 @@ describe('headless capture adapter', () => {
     const exportImage = vi.fn();
     const table = {
       mimeType: 'model/vnd.tau.brep-table',
-      content: new Uint8Array([0x54, 0x46, 0x54, 0x31]),
+      content: new Uint8Array([0x54, 0x46, 0x54, 0x31, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
       hash: 'h',
     };
 

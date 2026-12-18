@@ -20,11 +20,11 @@ import { defineRuntime } from '@taucad/runtime/worker';
 import { geometryCache } from '#geometry-cache.middleware.js';
 import { gltfEdgeDetection } from '#gltf-edge-detection.middleware.js';
 
-/** 256 KiB of table bytes with a `TFT1` prefix; any lost or re-encoded byte changes them. */
+/** 256 KiB of table bytes with a version 1 `TFT1` prefix; any lost or re-encoded byte changes them. */
 const table = (() => {
   const bytes = new Uint8Array(262_144);
-  bytes.set([0x54, 0x46, 0x54, 0x31]);
-  for (let index = 4; index < bytes.length; index++) {
+  bytes.set([0x54, 0x46, 0x54, 0x31, 1, 0, 0, 0]);
+  for (let index = 8; index < bytes.length; index++) {
     bytes[index] = (index * 131 + Math.floor(index / 256)) % 256;
   }
   return bytes;

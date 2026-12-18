@@ -601,7 +601,13 @@ describe('createRuntimeAgentClients', () => {
     const modelView = { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' };
     const render = (_path: string, view: string | undefined) =>
       view === 'brep'
-        ? rendering({ mimeType: 'model/vnd.tau.brep-table', content: Uint8Array.of(0x54, 0x46, 0x54, 0x31) }, view)
+        ? rendering(
+            {
+              mimeType: 'model/vnd.tau.brep-table',
+              content: Uint8Array.of(0x54, 0x46, 0x54, 0x31, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            },
+            view,
+          )
         : rendering({ mimeType: 'model/gltf-binary', content: glb() }, view, 'mesh-hash');
     const clients = clientsFor(runtimeFixture({ evaluate: () => evaluation([modelView, brepView]), render }));
     await expect(

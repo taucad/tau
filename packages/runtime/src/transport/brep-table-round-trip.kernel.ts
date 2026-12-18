@@ -9,16 +9,16 @@
 import { defineKernelV2 as defineKernel } from '#types/runtime-kernel-v2.types.js';
 
 /**
- * Deterministic table bytes of `length`: a `TFT1` prefix, then every byte value, so a lost, reordered or re-encoded
- * byte changes the content.
+ * Deterministic table bytes of `length`: a `TFT1` prefix of version 1, then every byte value, so a lost, reordered or
+ * re-encoded byte changes the content.
  *
- * @param length - The byte length, at least 4.
+ * @param length - The byte length, at least 16.
  * @returns The bytes.
  */
 export const brepTableFixtureBytes = (length: number): Uint8Array<ArrayBuffer> => {
   const bytes = new Uint8Array(length);
-  bytes.set([0x54, 0x46, 0x54, 0x31]);
-  for (let index = 4; index < length; index++) {
+  bytes.set([0x54, 0x46, 0x54, 0x31, 1, 0, 0, 0]);
+  for (let index = 8; index < length; index++) {
     bytes[index] = (index * 131 + Math.floor(index / 256)) % 256;
   }
   return bytes;
@@ -28,9 +28,9 @@ export const brepTableFixtureBytes = (length: number): Uint8Array<ArrayBuffer> =
  * The table's length for an entry: its file name carries it (`table-4096.table`), so one fixture serves every size.
  *
  * @param entryPath - The entry file.
- * @returns The byte length, 4 when the name carries none.
+ * @returns The byte length, 16 when the name carries none.
  */
-const tableLength = (entryPath: string): number => Number.parseInt(/(\d+)\.table$/u.exec(entryPath)?.[1] ?? '4', 10);
+const tableLength = (entryPath: string): number => Number.parseInt(/(\d+)\.table$/u.exec(entryPath)?.[1] ?? '16', 10);
 
 export const brepTableFixtureKernel = defineKernel({
   id: 'brep-table-fixture',

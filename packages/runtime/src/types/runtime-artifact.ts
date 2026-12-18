@@ -13,8 +13,9 @@ export type FieldArtifact = Omit<Artifact, 'mimeType' | 'content'> &
 const brepTableMediaType = 'model/vnd.tau.brep-table';
 
 /**
- * A BRep face-table artifact (kind `brep-table`): the container's bytes, admitted by media type when they are
- * nonempty. The runtime does not read the table; `@taucad/brep-table-core` validates it where it is drawn.
+ * A BRep face-table artifact (kind `brep-table`): the container's bytes, admitted by their prefix (`TFT1` or `TPA0`,
+ * prefix version 1). The runtime does not validate the table: its producer validates it before emitting it, and every
+ * consumer that reads its sections validates it once on load (`@taucad/brep-table-core`).
  * @public
  */
 export type BrepTableArtifact = Omit<Artifact, 'mimeType' | 'content'> &
@@ -22,7 +23,7 @@ export type BrepTableArtifact = Omit<Artifact, 'mimeType' | 'content'> &
 
 /**
  * CAD media known to the runtime's built-in viewers, each checked by its media's rule at the boundary. A BRep table is
- * checked only for nonempty bytes: the runtime does not validate the table.
+ * checked by its prefix only and validated by its producer and its consumer.
  * @public
  */
 export type KnownArtifact =
@@ -87,8 +88,8 @@ export function readFieldProgram(artifact: FieldArtifact): FieldProgram {
 /**
  * Validate and narrow known media; retain unknown MIME types as opaque artifacts. A field artifact is narrowed after
  * a structural check of its envelope (version, features, limits, slot layout, texture sizes); the runtime never
- * parses its WGSL. A BRep table is narrowed by media type when its content is nonempty bytes; its container is not
- * read here.
+ * parses its WGSL. A BRep table is narrowed when its bytes start with a version 1 `TFT1` or `TPA0` prefix, and is
+ * refused with the reader's V1 code in the message otherwise; the rest of its container is not read here.
  * @public
  */
 export function asKnownArtifact(artifact: Artifact): KnownArtifact | undefined {
@@ -116,10 +117,17 @@ export function asKnownArtifact(artifact: Artifact): KnownArtifact | undefined {
     return { ...artifact, mimeType: fieldMimeType, content: artifact.content };
   }
   if (artifact.mimeType === brepTableMediaType) {
-    if (!(artifact.content instanceof Uint8Array) || artifact.content.byteLength === 0) {
-      throw new TypeError('BRep table artifact content must be nonempty Uint8Array bytes.');
+    // The prefix only: word 0 is `TFT1` or `TPA0` and word 1 is version 1; a refusal names the reader's V1 code.
+    const { content } = artifact;
+    const prefix =
+      content instanceof Uint8Array && content.byteLength >= 16 ? String.fromCodePoint(...content.subarray(0, 8)) : '';
+    // oxlint-disable-next-line no-control-regex -- Prefix version 1 is the little-endian bytes 01 00 00 00.
+    if (!(content instanceof Uint8Array) || !/^T(?:FT1|PA0)\u0001\0\0\0$/u.test(prefix)) {
+      throw new TypeError(
+        `BRep table content must start with a version 1 TFT1 or TPA0 prefix (${/^T(?:FT|PA)\d/u.test(prefix) ? 'TABLE_VERSION_UNSUPPORTED' : 'TABLE_MAGIC_INVALID'}).`,
+      );
     }
-    return { ...artifact, mimeType: brepTableMediaType, content: artifact.content };
+    return { ...artifact, mimeType: brepTableMediaType, content };
   }
   return undefined;
 }

@@ -3,7 +3,7 @@ cli: minor
 workbench-panes: minor
 agent-plugin: minor
 host: minor
-runtime: patch
+runtime: minor
 ---
 
 An export can be chosen by its export ID where several exports write the same extension, as a tscircuit board's bill of materials (`bom`) and pick-and-place file (`pnp`) both write CSV.

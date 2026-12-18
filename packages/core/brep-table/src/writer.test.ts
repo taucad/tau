@@ -103,6 +103,20 @@ describe('writeFaceTable', () => {
     expect(result.ok ? [] : result.issues.map((issue) => issue.code)).toContain('TABLE_FACE_RECORD_INVALID');
   });
 
+  it.each([
+    ['a sweep of 1e20', 0, 1e20],
+    ['a start of 1e20', 1e20, 1],
+  ])('bounds the box of an arc with %s before it validates the arc', (_name, start, sweep) => {
+    const spec = leftHandedCylinder();
+    const [line0, line1, , line3] = spec.loops[0]!;
+    const arc = { type: 'arc', centre: [halfPi, 5], radius: halfPi, start, sweep } as const;
+    const loops = [[line0!, line1!, arc, line3!]];
+    const started = performance.now();
+    const result = writeFaceTable(tableInput([partOf('half', sectionsOf([{ ...spec, loops }], []))]));
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(result.ok).toBe(false);
+  });
+
   it('refuses a left-handed frame that was not normalised', () => {
     const result = writeFaceTable(tableInput([partOf('half', sectionsOf([leftHandedCylinder()], []))]));
     expect(result.ok ? [] : result.issues.map((issue) => issue.code)).toContain('TABLE_FRAME_INVALID');

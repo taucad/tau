@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
-import { testReporters } from '@taucad/vitest-ci';
+import { testReporters, testRetry } from '@taucad/vitest-ci';
 import { defineConfig } from 'vitest/config';
 
 /*
@@ -23,6 +23,6 @@ export default defineConfig({
     environment: 'node',
     include: ['src/bench/brep-gh/brep-gh-fixtures-generate.browser.test.ts'],
     reporters: testReporters('verbose'),
-    retry: 0,
+    retry: testRetry(),
   },
 });

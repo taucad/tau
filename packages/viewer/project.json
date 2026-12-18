@@ -113,7 +113,7 @@
       "executor": "nx:run-commands",
       "parallelism": false,
       "metadata": {
-        "description": "The field presenter, harness, grazing and trace rows and the field render bench (materials/field.vitest.browser.config.ts) on SwiftShader WebGPU (TAU_E2E_WEBGPU_PROFILE=software). The ci:browser lane of ci.yml runs it on a pull request that touches this project and in the merge queue whenever this project is affected, so these rows gate merges (stage 1 acceptance review, bug B2). About 15 s of tests.",
+        "description": "The field presenter, harness, grazing and trace rows, the field render bench and the BRep table presenter's acceptance rows (materials/field.vitest.browser.config.ts) on SwiftShader WebGPU (TAU_E2E_WEBGPU_PROFILE=software). The ci:browser lane of ci.yml runs it on a pull request that touches this project and in the merge queue whenever this project is affected, so these rows gate merges (stage 1 acceptance review, bug B2). About 15 s of tests.",
         "browsers": ["chromium"]
       },
       "cache": false,

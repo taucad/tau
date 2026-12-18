@@ -15,6 +15,7 @@ import type {
   ElectricalBoardId,
   ElectricalComponent,
   ElectricalComponentId,
+  ElectricalComponentSide,
   ElectricalIssue,
   ElectricalIssueCode,
   ElectricalLayer,
@@ -306,7 +307,9 @@ const layerKinds: ReadonlySet<string> = new Set<ElectricalLayerKind>([
   'unknown',
 ]);
 const sides: ReadonlySet<string> = new Set<ElectricalSide>(['top', 'inner', 'bottom']);
-const severities: ReadonlySet<string> = new Set<ElectricalMarkerSeverity>(['error', 'warning', 'info']);
+const componentSides: ReadonlySet<string> = new Set<ElectricalComponentSide>(['top', 'bottom', 'unknown']);
+const severities: ReadonlySet<string> = new Set<ElectricalMarkerSeverity>(['error', 'warning', 'info', 'unknown']);
+const shapeTypes: ReadonlySet<string> = new Set<ElectricalShape['type']>(['circle', 'rect', 'polygon', 'unknown']);
 
 /**
  * Read a labelling enum: an unknown string degrades to `fallback` with a warning.
@@ -459,19 +462,16 @@ const readComponent = (inspection: Inspection, record: Readonly<Record<string, u
   const id = readId(inspection, componentIds, field(record, 'id', path));
   const board = readOptionalId(inspection, boardIds, field(record, 'board', path));
   const refdes = readString(inspection, field(record, 'refdes', path));
+  const kind = readOptionalString(inspection, field(record, 'kind', path));
   const value = readOptionalString(inspection, field(record, 'value', path));
   const mpn = readOptionalString(inspection, field(record, 'mpn', path));
   const manufacturer = readOptionalString(inspection, field(record, 'manufacturer', path));
   const footprint = readOptionalString(inspection, field(record, 'footprint', path));
-  const sideAt = field(record, 'side', path);
-  const side = sideAt.value === 'top' || sideAt.value === 'bottom' ? sideAt.value : undefined;
-  if (side === undefined) {
-    fail(inspection, {
-      code: 'INVALID_SHAPE',
-      path: sideAt.path,
-      message: `Expected "top" or "bottom" at ${sideAt.path}.`,
-    });
-  }
+  const side = readLabel<ElectricalComponentSide>(
+    inspection,
+    { values: componentSides, fallback: 'unknown' },
+    field(record, 'side', path),
+  );
   const at = readPoint(inspection, field(record, 'at', path));
   const rotation = readNumber(inspection, field(record, 'rotation', path));
   const sizeAt = field(record, 'size', path);
@@ -482,6 +482,7 @@ const readComponent = (inspection: Inspection, record: Readonly<Record<string, u
     id === undefined ||
     refdes === undefined ||
     side === undefined ||
+    side === false ||
     at === undefined ||
     rotation === undefined ||
     source === false
@@ -492,6 +493,7 @@ const readComponent = (inspection: Inspection, record: Readonly<Record<string, u
     id,
     ...optional('board', board),
     refdes,
+    ...optional('kind', kind),
     ...optional('value', value),
     ...optional('mpn', mpn),
     ...optional('manufacturer', manufacturer),
@@ -510,7 +512,8 @@ const readShape = (inspection: Inspection, at: At): ElectricalShape | undefined 
     return undefined;
   }
   const before = inspection.issues.length;
-  const { type } = record;
+  const typeAt = field(record, 'type', at.path);
+  const type = readLabel<ElectricalShape['type']>(inspection, { values: shapeTypes, fallback: 'unknown' }, typeAt);
   if (type === 'circle') {
     const center = readPoint(inspection, field(record, 'at', at.path));
     const diameter = readSize(inspection, field(record, 'diameter', at.path));
@@ -532,11 +535,8 @@ const readShape = (inspection: Inspection, at: At): ElectricalShape | undefined 
     const rings = readRings(inspection, field(record, 'rings', at.path));
     return rings === undefined ? undefined : { type, rings };
   }
-  return fail(inspection, {
-    code: 'INVALID_SHAPE',
-    path: `${at.path}.type`,
-    message: `Expected a shape type of "circle", "rect" or "polygon" at ${at.path}.type.`,
-  });
+  // A shape type this reader does not know keeps the pad, without copper to draw or hit; a non-string type is invalid.
+  return type === 'unknown' ? { type } : undefined;
 };
 
 const readHole = (inspection: Inspection, at: At): ElectricalPad['hole'] | false => {
@@ -674,7 +674,7 @@ const readMarker = (inspection: Inspection, record: Readonly<Record<string, unkn
   const board = readOptionalId(inspection, boardIds, field(record, 'board', path));
   const severity = readLabel<ElectricalMarkerSeverity>(
     inspection,
-    { values: severities, fallback: 'info' },
+    { values: severities, fallback: 'unknown' },
     field(record, 'severity', path),
   );
   const code = readOptionalString(inspection, field(record, 'code', path));
@@ -972,8 +972,10 @@ const decoder = new TextDecoder('utf-8', { fatal: true });
 /**
  * Admit an untrusted serialized document, as a GLB bufferView or an SVG metadata block carries it. Admission checks
  * the length before parsing, then the version, units, object count, structure, ids and references. Unknown fields are
- * ignored; an unknown layer kind or side, or marker severity, degrades with an `UNKNOWN_VALUE` warning; a marker ref
- * that resolves to nothing is dropped with a `DROPPED_REFERENCE` warning. Admission never throws.
+ * ignored and left out of the admitted document. An enum value this reader does not know degrades with an
+ * `UNKNOWN_VALUE` warning: a layer kind, component side, marker severity or pad shape type reads as `unknown` (a pad
+ * of unknown shape is kept, and hit tests skip it), and an unknown layer side is left out. A marker ref that resolves
+ * to nothing is dropped with a `DROPPED_REFERENCE` warning. Admission never throws.
  *
  * @param source - The document's text, or its UTF-8 bytes.
  * @param limits - Bounds on size and object count; defaults are 8 MiB and 200,000 objects.

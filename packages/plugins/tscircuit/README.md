@@ -6,7 +6,7 @@
 [![license](https://img.shields.io/npm/l/@taucad/tscircuit)](./LICENSE)
 [![provenance](https://img.shields.io/badge/provenance-npm-blue)](https://docs.npmjs.com/generating-provenance-statements)
 
-tscircuit EDA kernel for Tau: TSX circuits rendered to 3D boards, schematic and PCB SVG, with BOM, netlist and circuit JSON exports
+tscircuit EDA kernel for Tau: TSX circuits rendered to 3D boards, schematic and PCB SVG, with BOM, netlist, circuit JSON, Gerber and pick-and-place exports
 
 ## Why @taucad/tscircuit?
 
@@ -34,7 +34,7 @@ const runtime = defineRuntime({ plugins: [esbuild(), tscircuit()] });
 
 A `.tsx` or `.jsx` file default-exports a board; the kernel evaluates it once with `@tscircuit/core` and keeps
 the settled circuit JSON. Its declared views are `board` (GLB, default),
-`schematic` (SVG, one selectable instance per sheet), and `pcb` (SVG, with a `pinNumbers` option):
+`schematic` (SVG, one selectable instance per sheet), `pcb` (SVG, with a `pinNumbers` option) and `assembly` (SVG):
 
 ```tsx
 export default () => (
@@ -109,7 +109,18 @@ surround, so overhanging parts and non-rectangular outlines read correctly; `sid
 seen from below and mirrored; `layer` shows one copper layer in the engineering palette (`all` by default);
 `courtyards`, `paste` and `fabricationNotes` add those layers (fabrication notes are on by default only in the
 engineering palette); `pinNumbers` labels pads in an ink that contrasts with the pad.
-Exports are named `board` (`glb`), `bom` (`csv`), `netlist` (`txt`), and `circuit` (`json`).
+The `assembly` view, offered with a board as `board` and `pcb` are, is the assembly drawing of one side (`side`, `top`
+by default or `bottom`, seen from below and mirrored as the `pcb` view mirrors it): only that side's parts and pads,
+each part's outline and pin-1 mark from circuit-to-svg's assembly drawing, with its designator and its value (the
+schematic's, else the manufacturer part number) over it. It is drawn in the `pcb` view's fabrication colours, on its
+surround and at its declared scale, so the viewer's grid and board readout work as on the `pcb` view; labels take the
+silkscreen colour when it reaches 4.5:1 against the mask, else a darker or lighter ink, haloed in the mask colour.
+Exports are named `board` (`glb`), `bom` (`csv`), `netlist` (`txt`), and `circuit` (`json`). A board also exports
+`gerber` (`zip`): Gerber and Excellon drill files from tscircuit's `circuit-json-to-gerber`, named as KiCad writes them
+with Protel extensions (`board-F_Cu.gtl`, `board-In1_Cu.g1`, `board-F_Silkscreen.gto`, `board-Edge_Cuts.gm1`,
+`board-PTH.drl`, `board-NPTH.drl`, …), and `pnp` (`csv`): the pick-and-place file from `circuit-json-to-pnp-csv`, one
+row per placed part with its position in millimetres, its side and its rotation (counter-clockwise seen from the top,
+for both sides). Two exports write CSV, so on a board select them by ID (`bom`, `pnp`); a bare `csv` is ambiguous.
 An authored schematic sheet with a unique name keeps its selection across reorder; unnamed or
 ambiguous sheets receive evaluation-local IDs and titles marked “current evaluation”; their choices expire on the next evaluation. Parts outside
 all sheets produce a warning naming the parts. SVG output is fitted in pixels and carries no

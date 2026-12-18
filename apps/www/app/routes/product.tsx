@@ -1,4 +1,4 @@
-import { cta, intro, principleStrip, workspaceFigure, ecosystemGrid, closing } from '#www/page-components.js';
+import { cta, intro, workspaceFigure, ecosystemGrid, closing } from '#www/page-components.js';
 import { MarketingPage } from '#app/marketing-page.js';
 import { loader as loadMarketingPage } from '#app/route-loader.server.js';
 export const loader: typeof loadMarketingPage = loadMarketingPage;
@@ -9,12 +9,11 @@ export const content = (): React.JSX.Element => (
       {intro({
         eyebrow: 'Product',
         title: 'Code-based CAD with an AI agent',
-        body: 'Describe a part or write the CAD code yourself. Tau keeps the model as editable source, checks its geometry against the requirements you set and exports STEP, STL and 3MF.',
+        body: 'Describe a part or write the CAD code yourself. Tau keeps the model as editable source with named parameters and exports STEP, STL and 3MF.',
         aside: <div className='actions'>{cta('Start designing', '/', 'product')}</div>,
       })}
       <div className='cell'>{workspaceFigure('eager')}</div>
     </section>
-    {principleStrip()}
     <section className='band feature-grid' aria-label='Workspace capabilities'>
       {[
         [
@@ -26,8 +25,8 @@ export const content = (): React.JSX.Element => (
           'Change dimensions, hole spacing and other named parameters at any time. The model rebuilds from the source.',
         ],
         [
-          'Check the geometry',
-          'GeoSpec checks the requirements you declare, such as bounding envelopes, solid counts, clearances and hole patterns. Anything GeoSpec cannot measure is reported as inconclusive, not as a pass.',
+          'Parts and boards together',
+          'Model mechanical parts in Replicad, OpenSCAD or another CAD kernel and lay out circuit boards with tscircuit, side by side in one project.',
         ],
         [
           'Export for manufacturing',
@@ -41,17 +40,6 @@ export const content = (): React.JSX.Element => (
       ))}
     </section>
     {ecosystemGrid()}
-    <section className='band note-band'>
-      <div className='cell'>
-        <h2>What geometry checks cover</h2>
-      </div>
-      <div className='cell'>
-        <p>
-          GeoSpec checks geometry only. It does not assess strength, thermal behavior, materials or whether a part is
-          ready to manufacture. Use the appropriate analysis and physical testing for those.
-        </p>
-      </div>
-    </section>
     {closing()}
   </>
 );

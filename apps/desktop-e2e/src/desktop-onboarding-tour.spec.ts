@@ -13,7 +13,7 @@ type Page = DesktopSession['page'];
 
 /*
  * The product tour in the desktop app: a person who asked for the tour opens a project from their folder and walks
- * the five tips in order with Next. Tip 5 carries the desktop's own line about saving to a folder, the tour ends
+ * the four tips in order with Next. Tip 4 carries the desktop's own line about saving to a folder, the tour ends
  * stored as completed, and Help then offers it again as a replay.
  */
 
@@ -79,7 +79,7 @@ const newProfile = async (): Promise<string> => {
 
 const tip = (page: Page) => page.getByTestId('tour-tip');
 const tipNamed = (page: Page, title: string) =>
-  page.getByRole('dialog', { name: new RegExp(`^Tour tip \\d of 5: ${title}$`, 'u') });
+  page.getByRole('dialog', { name: new RegExp(`^Tour tip \\d of 4: ${title}$`, 'u') });
 const tipButton = (page: Page, name: string) => tip(page).getByRole('button', { name, exact: true });
 
 /** The stored guided tour, as the person record holds it. */
@@ -89,7 +89,7 @@ const storedTour = async (page: Page): Promise<unknown> =>
     return raw === null ? undefined : (JSON.parse(raw) as { value: { tour: unknown } }).value.tour;
   });
 
-test('walks the five tips in a project from the folder, with the desktop’s own export line', async () => {
+test('walks the four tips in a project from the folder, with the desktop’s own export line', async () => {
   session = await launchDesktopApp({
     token: 'unused',
     flagState: 'onboarding-no-auto-open',
@@ -120,21 +120,21 @@ test('walks the five tips in a project from the folder, with the desktop’s own
   /* Tips come in order. Parameters is passed over by itself if the kernel reports none for this model, so the walk
    * reads each tip's position rather than expecting every one. */
   const visited: number[] = [];
-  for (let position = 2; position < 5; position = visited.at(-1) ?? 5) {
+  for (let position = 2; position < 4; position = visited.at(-1) ?? 4) {
     await tipButton(page, 'Next').click();
     await expect
       .poll(
         async () => {
           const label = (await tip(page).getAttribute('aria-label')) ?? '';
-          return Number(/^Tour tip (\d) of 5/u.exec(label)?.[1] ?? 0);
+          return Number(/^Tour tip (\d) of 4/u.exec(label)?.[1] ?? 0);
         },
         { timeout: 60_000 },
       )
       .toBeGreaterThan(position);
     const label = (await tip(page).getAttribute('aria-label')) ?? '';
-    visited.push(Number(/^Tour tip (\d) of 5/u.exec(label)?.[1] ?? 5));
+    visited.push(Number(/^Tour tip (\d) of 4/u.exec(label)?.[1] ?? 4));
   }
-  expect(visited.at(-1)).toBe(5);
+  expect(visited.at(-1)).toBe(4);
 
   await expectVisible(tipNamed(page, 'Export and make it'), 60_000);
   await expect.poll(async () => tip(page).textContent()).toMatch(/Save it to a folder or straight into the project\./u);
@@ -144,7 +144,7 @@ test('walks the five tips in a project from the folder, with the desktop’s own
     .poll(async () => page.getByTestId('tour-announcer').textContent())
     .toBe('Tour finished. Take it again from Help.');
   expect(await storedTour(page)).toMatchObject({
-    seen: ['ask', 'look', 'adjust', 'verify', 'build'],
+    seen: ['ask', 'look', 'adjust', 'build'],
     ended: 'completed',
   });
 

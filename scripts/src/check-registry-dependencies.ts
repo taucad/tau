@@ -299,6 +299,17 @@ const isRegistryRange = (range: string): boolean => {
 };
 
 /**
+ * The package an override key replaces: the last `>` segment of a parent selector
+ * (`parent>child`), without a version range (`child@>=1 <2`). pnpm resolves a
+ * `catalog:` override against this name.
+ */
+const overriddenPackage = (key: string): string => {
+  const target = key.split(/(?<!@)>(?!=)/u).at(-1) ?? key;
+  const versionAt = target.indexOf('@', target.startsWith('@') ? 1 : 0);
+  return versionAt === -1 ? target : target.slice(0, versionAt);
+};
+
+/**
  * `pnpm-workspace.yaml` overrides rewrite every consumer's resolution, including
  * a published package's transitive tree, so a non-registry override is exactly
  * as unpublishable as a non-registry dependency — and no manifest scan sees it.
@@ -307,7 +318,11 @@ const isRegistryRange = (range: string): boolean => {
 export const findOverrideIssues = (overrides: Dependencies, catalog: Dependencies): string[] =>
   Object.entries(overrides)
     .flatMap(([name, range]) => {
-      const resolved = range.startsWith('catalog:') ? (range === 'catalog:' ? catalog[name] : undefined) : range;
+      const resolved = range.startsWith('catalog:')
+        ? range === 'catalog:'
+          ? catalog[overriddenPackage(name)]
+          : undefined
+        : range;
       if (resolved === undefined) {
         return [`${name}: ${range} does not resolve through the workspace catalog`];
       }

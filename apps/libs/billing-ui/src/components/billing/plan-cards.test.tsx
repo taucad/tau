@@ -137,7 +137,7 @@ describe('PlanCards', () => {
         <PlanCards />
       </MemoryRouter>,
     );
-    const item = screen.getByText('Hosted design verification').closest('li');
+    const item = screen.getByText('CAD Gateway API, 30k exports a month').closest('li');
     expect(item).toHaveAttribute('data-coming-soon');
     expect(item?.querySelector('[data-slot=coming-soon-icon]')).not.toBeNull();
     expect(document.querySelectorAll('[data-slot=coming-soon-legend]')).toHaveLength(1);

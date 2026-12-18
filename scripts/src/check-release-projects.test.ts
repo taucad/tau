@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import type { Workspace, WorkspaceProject } from '@taucad/nx';
 import type { ReleaseScope } from '#check-release-projects.js';
 import {
   findGroupVersionMismatches,
   findPreStableBumpMismatches,
+  findPrivateDependencyMismatches,
   findReleaseScopeMismatches,
   findVersionPlanScopeMismatches,
   parseProjectList,
@@ -19,6 +21,7 @@ const scope: ReleaseScope = {
   releaseTrain: ['react', 'rpc', 'runtime'],
   versions: { react: '0.1.0-beta.5', runtime: '0.1.0-beta.5' },
   publishesWholeGroup: true,
+  privateDependencies: [],
 };
 
 describe('findReleaseScopeMismatches', () => {
@@ -182,5 +185,65 @@ describe('selectorsIn', () => {
       'cli',
       'runtime',
     ]);
+  });
+});
+
+describe('findPrivateDependencyMismatches', () => {
+  const project = (
+    name: string,
+    manifest: WorkspaceProject['manifest'],
+    tags = ['type:package'],
+  ): WorkspaceProject => ({
+    name,
+    root: `packages/${name}`,
+    tags,
+    targets: [],
+    manifest,
+    configured: true,
+  });
+  const electrical = project('electrical', { name: '@taucad/electrical', private: true });
+  const workspaceOf = (...dependents: WorkspaceProject[]): Workspace => ({
+    projects: [
+      electrical,
+      project('rpc', { name: '@taucad/rpc', private: true }, ['type:lib']),
+      project('runtime', { name: '@taucad/runtime' }),
+      ...dependents,
+    ],
+  });
+
+  it('accepts publishables that bundle private libraries and depend only on published packages', () => {
+    expect(
+      findPrivateDependencyMismatches(
+        workspaceOf(
+          project('tscircuit', {
+            name: '@taucad/tscircuit',
+            dependencies: { '@taucad/runtime': 'workspace:*' },
+            devDependencies: { '@taucad/rpc': 'workspace:*', '@taucad/electrical': 'workspace:*' },
+          }),
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it('reports a publishable whose runtime or peer dependency is a private package', () => {
+    expect(
+      findPrivateDependencyMismatches(
+        workspaceOf(
+          project('tscircuit', { name: '@taucad/tscircuit', dependencies: { '@taucad/electrical': 'workspace:*' } }),
+          project('viewer', { name: '@taucad/viewer', peerDependencies: { '@taucad/electrical': 'workspace:*' } }),
+        ),
+      ),
+    ).toEqual([
+      expect.stringContaining('tscircuit: dependencies names "@taucad/electrical", which is private'),
+      expect.stringContaining('viewer: peerDependencies names "@taucad/electrical", which is private'),
+    ]);
+  });
+
+  it("leaves a private package's own dependencies alone", () => {
+    expect(
+      findPrivateDependencyMismatches(
+        workspaceOf(project('chat', { name: '@taucad/chat', private: true, dependencies: { '@taucad/rpc': '*' } })),
+      ),
+    ).toEqual([]);
   });
 });

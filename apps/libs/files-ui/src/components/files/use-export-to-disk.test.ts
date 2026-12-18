@@ -110,6 +110,19 @@ describe('useExportToDisk', () => {
     expect(mockExport).toHaveBeenCalledWith('stl', { options: { binary: true } });
   });
 
+  it('should export by ID, without the extension route defaults, for one of several exports of an extension', async () => {
+    const { actor, mockExport } = createCadActor({});
+    const { result } = renderHook(() => useExportToDisk('board'));
+
+    await act(async () => {
+      await result.current.exportToDisk(actor, 'stl', 'mesh-only');
+    });
+
+    expect(mockExport).toHaveBeenCalledWith('mesh-only', {});
+    expect(mockDownloadBlob.mock.calls[0]?.[1]).toBe('board.stl');
+    expect(mockToastSuccess).toHaveBeenCalledWith('Exported mesh-only');
+  });
+
   // oxlint-disable-next-line no-template-curly-in-string -- documenting the produced filename pattern in a sentence
   it('should download the blob as filenameBase.format on success', async () => {
     const { actor } = createCadActor({});

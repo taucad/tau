@@ -61,3 +61,14 @@ describe('mergeOnboarding', () => {
     });
   });
 });
+
+describe('onboardingStateSchema', () => {
+  it('reads a stored seen list that still holds the retired verify tip, dropping it', () => {
+    const stored = { version: 1, tour: { seen: ['ask', 'look', 'adjust', 'verify', 'build'], ended: 'completed' } };
+    expect(onboardingStateSchema.parse(stored).tour.seen).toEqual(['ask', 'look', 'adjust', 'build']);
+  });
+
+  it('still rejects a tip it has never known', () => {
+    expect(onboardingStateSchema.safeParse({ version: 1, tour: { seen: ['ask', 'dance'] } }).success).toBe(false);
+  });
+});

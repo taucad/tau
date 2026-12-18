@@ -67,6 +67,7 @@ export const sampleProjects: readonly BuiltinProjectCardModel[] = builtinCatalog
  * toy models stay in `@taucad/tau-examples` and remain reachable by their `/s/builtin~` link.
  */
 export const communityLocators = [
+  'replicad.wren-85-micro-drone',
   'replicad.kestrel-240-quadcopter',
   'replicad.v8-engine',
   'replicad.bench-vise',
@@ -90,7 +91,7 @@ export const communityLocators = [
 ] as const;
 
 /** The Community example that leads the unfiltered first page, spanning two columns and rows. */
-export const featuredCommunityLocator: (typeof communityLocators)[number] = 'replicad.kestrel-240-quadcopter';
+export const featuredCommunityLocator: (typeof communityLocators)[number] = 'replicad.wren-85-micro-drone';
 
 const sampleProjectsByLocator = new Map(sampleProjects.map((project) => [project.locator, project]));
 

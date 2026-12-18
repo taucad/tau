@@ -11,7 +11,7 @@ import {
 import type { TourAnchorId, TourAnchorRegistry } from '#components/tour/tour-anchors.js';
 import { resolveTourPlacement } from '#components/tour/tour-placement.js';
 
-const desktop = { hasTestRun: false, isNarrow: false } as const;
+const desktop = { isNarrow: false } as const;
 const view = { innerWidth: 1440, innerHeight: 900 };
 
 /** A laid-out element: jsdom lays nothing out, so each element reports one box. */
@@ -80,26 +80,15 @@ describe('resolveTourPlacement', () => {
     expect(placement).toMatchObject({ kind: 'reveal', anchor: reveal, revealId: 'workbench-open-tab', side: 'bottom' });
   });
 
-  it('falls back to the chat lane when the row with the test run has scrolled away', () => {
+  it('falls back to the reveal control when the target has scrolled away', () => {
     const registry = createTourAnchorRegistry();
-    mount(registry, 'activity-test');
-    const lane = mount(registry, 'chat-lane');
+    mount(registry, 'parameters');
+    const reveal = mount(registry, 'workbench-open-tab');
     observers[0]?.callback([{ isIntersecting: false }]);
 
-    const placement = resolveTourPlacement({ step: 'verify', registry, facts: { ...desktop, hasTestRun: true }, view });
+    const placement = resolveTourPlacement({ step: 'adjust', registry, facts: desktop, view });
 
-    expect(placement).toMatchObject({ kind: 'reveal', anchor: lane, revealId: 'chat-lane' });
-  });
-
-  it('points Verify at the composer while there is no test run', () => {
-    const registry = createTourAnchorRegistry();
-    const composer = mount(registry, 'composer');
-    mount(registry, 'activity-test');
-
-    expect(resolveTourPlacement({ step: 'verify', registry, facts: desktop, view })).toMatchObject({
-      kind: 'target',
-      anchor: composer,
-    });
+    expect(placement).toMatchObject({ kind: 'reveal', anchor: reveal, revealId: 'workbench-open-tab' });
   });
 
   it('falls back to the bottom centre of the window when neither is on screen', () => {
@@ -121,7 +110,7 @@ describe('resolveTourPlacement', () => {
     const placement = resolveTourPlacement({
       step: 'adjust',
       registry,
-      facts: { hasTestRun: false, isNarrow: true },
+      facts: { isNarrow: true },
       view,
     });
 
@@ -133,12 +122,8 @@ describe('resolveTourPlacement', () => {
     mount(registry, 'composer');
     mount(registry, 'parameters');
 
-    expect(
-      resolveTourPlacement({ step: 'ask', registry, facts: { hasTestRun: false, isNarrow: true }, view }).side,
-    ).toBe('top');
-    expect(
-      resolveTourPlacement({ step: 'adjust', registry, facts: { hasTestRun: false, isNarrow: true }, view }).side,
-    ).toBe('bottom');
+    expect(resolveTourPlacement({ step: 'ask', registry, facts: { isNarrow: true }, view }).side).toBe('top');
+    expect(resolveTourPlacement({ step: 'adjust', registry, facts: { isNarrow: true }, view }).side).toBe('bottom');
   });
 
   it('hangs Look around from inside the top-left corner of the viewer', () => {
@@ -152,15 +137,15 @@ describe('resolveTourPlacement', () => {
     expect(placement.anchor.getBoundingClientRect()).toMatchObject({ x: 312, y: 58 });
   });
 
-  it('uses the first transcript row with a test run, in document order', () => {
+  it('uses the first element registered under an anchor, in document order', () => {
     const registry = createTourAnchorRegistry();
     const second = laidOut(document.createElement('div'));
     const first = laidOut(document.createElement('div'));
     document.body.append(first, second);
-    registry.register('activity-test', second);
-    registry.register('activity-test', first);
+    registry.register('composer', second);
+    registry.register('composer', first);
 
-    expect(registry.element('activity-test')).toBe(first);
+    expect(registry.element('composer')).toBe(first);
   });
 });
 
@@ -219,7 +204,7 @@ describe('anchors in the editor', () => {
     const placement = resolveTourPlacement({ step: 'adjust', registry, facts: desktop, view });
 
     render(
-      <CoachMark anchor={placement.anchor} label='Tip 3 of 5: Change it without asking again'>
+      <CoachMark anchor={placement.anchor} label='Tip 3 of 4: Change it without asking again'>
         Tip
       </CoachMark>,
     );

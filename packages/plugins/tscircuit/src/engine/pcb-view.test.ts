@@ -58,6 +58,10 @@ describe('PCB view sides', () => {
     const mirrored = matrixOf(bottom);
     expect([mirrored.a, mirrored.d]).toEqual([-unmirrored.a, unmirrored.d]);
     expect(mirrored.translateX).toBeCloseTo(width - unmirrored.translateX, 9);
+    // The board's extent is in board millimetres, which a mirror does not change: the 26 x 42 mm board on both sides.
+    for (const svg of [top, bottom]) {
+      expect(svg.slice(0, svg.indexOf('>'))).toContain(' data-tau-board-extent="-13 -21 13 21" ');
+    }
   });
 });
 

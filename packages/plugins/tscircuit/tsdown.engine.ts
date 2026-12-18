@@ -208,6 +208,7 @@ export default defineConfig({
     'silkscreen-checks': 'src/engine/silkscreen-checks.ts',
     'mask-optics': 'src/engine/mask-optics.ts',
     fabrication: 'src/engine/fabrication.ts',
+    'electrical-model': 'src/engine/electrical-model.ts',
   },
   outDir: 'dist/engine',
   format: 'esm',
@@ -222,9 +223,14 @@ export default defineConfig({
   define: { 'process.env.NODE_ENV': '"production"' },
   plugins: [engineRules],
   deps: {
-    alwaysBundle: (id) => !/^(?:@taucad\/|@tscircuit\/manifold-2d(?:\/|$)|zod(?:\/|$))/u.test(id),
+    // `@taucad/electrical` (and its `@taucad/ids`) are private until the name is reserved on npm, so the engine bundles
+    // them: the published package depends on neither. Every other `@taucad/` package stays an import.
+    alwaysBundle: (id) =>
+      !/^(?:@taucad\/(?!(?:electrical|ids)(?:\/|$))|@tscircuit\/manifold-2d(?:\/|$)|zod(?:\/|$))/u.test(id),
     neverBundle: [/^@tscircuit\/manifold-2d(?:\/|$)/u],
-    onlyImport: [/^@tscircuit\/manifold-2d(?:\/|$)/u, /^zod(?:\/|$)/u],
+    // The electrical model writes its glTF extensions with the toolkit's own `@taucad/geometry-core` (a dependency) and
+    // the extension names from `@taucad/runtime` (a peer), so both stay imports shared with the toolkit.
+    onlyImport: [/^@tscircuit\/manifold-2d(?:\/|$)/u, /^zod(?:\/|$)/u, /^@taucad\/(?:geometry-core|runtime)(?:\/|$)/u],
     onlyBundle: false,
   },
 });

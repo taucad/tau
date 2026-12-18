@@ -6908,6 +6908,10 @@ importers:
         version: 1.1.0
 
   packages/core/occt:
+    dependencies:
+      '@taucad/brep-table-core':
+        specifier: workspace:*
+        version: link:../brep-table
     devDependencies:
       '@taucad/runtime':
         specifier: workspace:*

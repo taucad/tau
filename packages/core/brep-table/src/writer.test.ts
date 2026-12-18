@@ -76,6 +76,13 @@ describe('writeFaceTable', () => {
     expect(written([cubePart()])).toEqual(written([cubePart()]));
   });
 
+  it('never serialises the host-only parameter maps, and normalizeFrames keeps them', () => {
+    const parameterMaps = Uint8Array.of(0, 1, 2, 3, 0, 0);
+    const mapped = { ...cubePart(), parameterMaps };
+    expect(written([mapped])).toEqual(written([cubePart()]));
+    expect(normalizeFrames(mapped).parameterMaps).toBe(parameterMaps);
+  });
+
   it('marks ids incomplete when the mesh view skipped a face', () => {
     const bytes = written(
       [cubePart(undefined, undefined)].map((part) => ({

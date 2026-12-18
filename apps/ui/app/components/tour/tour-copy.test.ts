@@ -12,7 +12,6 @@ const printer: TourCopyInput = {
   gizmo: 'cube',
   formats: ['STEP', 'STL', '3MF'],
   host: 'browser',
-  hasTestRun: true,
 };
 
 /** An electronics engineer coming from a tool whose mouse is middle-drag orbit, with the axes gizmo. */
@@ -32,7 +31,7 @@ const product: TourCopyInput = {
   host: 'desktop',
 };
 
-const steps: readonly TourStepId[] = ['ask', 'look', 'adjust', 'verify', 'build'];
+const steps: readonly TourStepId[] = ['ask', 'look', 'adjust', 'build'];
 
 describe('tourTipCopy', () => {
   it('keeps every tip to three sentences or fewer, for every persona and mode', () => {
@@ -83,16 +82,7 @@ describe('tourTipCopy', () => {
     expect(tourTipCopy('look', { ...printer, gizmo: 'none' }).text).toEqual(['Press F to fit the model in view.']);
   });
 
-  it('offers a check from the composer when there is no test run', () => {
-    expect(tourTipCopy('verify', printer)).toMatchObject({ tryIt: 'Open this row to see each check' });
-    expect(tourTipCopy('verify', printer).action).toBeUndefined();
-    expect(tourTipCopy('verify', { ...printer, hasTestRun: false })).toMatchObject({
-      action: 'Ask Tau to check it',
-      tryIt: 'Ask for a check when you want one',
-    });
-  });
-
-  it('lists only the formats the active entry offers in tip 5, and the folder line on desktop', () => {
+  it('lists only the formats the active entry offers in tip 4, and the folder line on desktop', () => {
     expect(tourTipCopy('build', printer).text).toEqual([
       'Export writes the formats this model’s kernel offers: STEP, STL and 3MF.',
       'The source stays in the project, so you can revise the part after testing it.',
@@ -114,7 +104,7 @@ describe('tourTipCopy', () => {
 
 describe('tour chrome copy', () => {
   it('names the tip and its position, and shows the palette path for the platform', () => {
-    expect(tourTipLabel(1, 'Look around')).toBe('Tour tip 2 of 5: Look around');
+    expect(tourTipLabel(1, 'Look around')).toBe('Tour tip 2 of 4: Look around');
     expect(tourPaletteHint('mac')).toBe('⌘K, then Go to tour tip');
     expect(tourPaletteHint('other')).toBe('Ctrl K, then Go to tour tip');
     expect(formatList(['STEP', 'STL'])).toBe('STEP and STL');

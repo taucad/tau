@@ -1033,6 +1033,15 @@ export class RuntimeDocumentSessionClient {
       }
       const operationId = randomUuid();
       const exportAttempt = observer?.begin({ operation: 'export', operationId, format: target });
+      /* An export ID is recorded as the extension that export writes, so telemetry attributes it by format. An export
+       * requested before the first evaluation learns it when it settles. */
+      const stampExportFormat = (): void => {
+        const offered = latestCurrent?.success ? latestCurrent.exports.find(({ id }) => id === target) : undefined;
+        if (exportAttempt !== undefined && offered !== undefined) {
+          exportAttempt.format = offered.extension;
+        }
+      };
+      stampExportFormat();
       /* The route, and so the transcoder, belongs to the kernel that owns the document. An export requested right
        * after `open` starts before the worker describes the document, so it is stamped when it settles; a route is
        * never guessed from another kernel that writes the same format. */
@@ -1165,10 +1174,12 @@ export class RuntimeDocumentSessionClient {
         const running = work();
         const result = await Promise.race([running, closedExport.promise, timedExport.promise]);
         stampExportRoute();
+        stampExportFormat();
         observer?.settle(exportAttempt, { type: 'result', result: { success: result.success, issues: result.issues } });
         return result;
       } catch (error) {
         stampExportRoute();
+        stampExportFormat();
         observer?.settle(exportAttempt, exportSettleReason(error));
         throw error;
       } finally {

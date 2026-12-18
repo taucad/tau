@@ -6,7 +6,7 @@ import { axeAudit, measureHorizontalOverflow } from '#support/page-audit.js';
 import { flagTest, runsInFlagStates } from '#support/flag-state-test.js';
 
 /*
- * The product tour on a project page, in the flag states that turn `onboarding` on: a guided run through the five
+ * The product tour on a project page, in the flag states that turn `onboarding` on: a guided run through the four
  * tips with every tour event carrying exactly its listed properties; Escape left to whatever has focus while a tip is
  * open (a CodeMirror completion, the viewer); axe on the editor with a tip open; and the phone layout, where a tip
  * stays inside the window at 320 and 768 pixels wide.
@@ -32,7 +32,7 @@ const tourEvents = [
 
 const tip = () => selectors.getByTestId('tour-tip');
 const tipNamed = (title: string) =>
-  selectors.getByRole('dialog', { name: new RegExp(`^Tour tip \\d of 5: ${title}$`, 'u') });
+  selectors.getByRole('dialog', { name: new RegExp(`^Tour tip \\d of 4: ${title}$`, 'u') });
 const tipButton = (name: string) => tip().getByRole('button', { name, exact: true });
 const announcer = () => selectors.getByTestId('tour-announcer');
 const viewerCanvas = () => selectors.getByCss('canvas[data-engine]').first();
@@ -151,11 +151,11 @@ const showParameters = async (): Promise<void> => {
 };
 
 describe.runIf(runsInFlagStates(['all-on', 'onboarding-no-auto-open']))('the product tour', () => {
-  flagTest('walks the five tips in order and reports each tour event with exactly its properties', async () => {
+  flagTest('walks the four tips in order and reports each tour event with exactly its properties', async () => {
     await target.setViewport({ width: 1600, height: 1000 });
     await openProjectWithTour({ analytics: true });
     expect(await target.getAttribute(tip(), 'aria-modal')).toBeNull();
-    await expect.poll(async () => target.textContent(announcer())).toMatch(/^Tip 1 of 5: Describe what you want\./u);
+    await expect.poll(async () => target.textContent(announcer())).toMatch(/^Tip 1 of 4: Describe what you want\./u);
 
     // Tip 1: Next marks it seen and performs nothing.
     await target.click(tipButton('Next'));
@@ -171,13 +171,8 @@ describe.runIf(runsInFlagStates(['all-on', 'onboarding-no-auto-open']))('the pro
     const field = selectors.getByLabelText('Input for Width', { exact: true }).first();
     await target.fill(field, '12');
     await target.press(field, 'Enter');
-    await target.expectVisible(tipNamed('Check it against what you need'), 30_000);
 
-    // Tip 4 without a test run offers to fill the composer; Next goes on.
-    await target.expectVisible(tipButton('Ask Tau to check it'));
-    await target.click(tipButton('Next'));
-
-    // Tip 5 is the last: Done ends the tour.
+    // Tip 4 is the last: Done ends the tour.
     await target.expectVisible(tipNamed('Export and make it'), 30_000);
     expect(await target.textContent(tip())).toMatch(/Export writes the formats this model’s kernel offers/u);
     await target.click(tipButton('Done'));
@@ -185,7 +180,7 @@ describe.runIf(runsInFlagStates(['all-on', 'onboarding-no-auto-open']))('the pro
     await expect.poll(async () => target.textContent(announcer())).toBe('Tour finished. Take it again from Help.');
     expect(await storedTour()).toMatchObject({
       wanted: true,
-      seen: ['ask', 'look', 'adjust', 'verify', 'build'],
+      seen: ['ask', 'look', 'adjust', 'build'],
       ended: 'completed',
     });
 
@@ -198,8 +193,6 @@ describe.runIf(runsInFlagStates(['all-on', 'onboarding-no-auto-open']))('the pro
       { event: 'tour_step_seen', properties: { mode: 'guided', step: 'look', by: 'action' } },
       { event: 'tour_step_shown', properties: { mode: 'guided', step: 'adjust' } },
       { event: 'tour_step_seen', properties: { mode: 'guided', step: 'adjust', by: 'action' } },
-      { event: 'tour_step_shown', properties: { mode: 'guided', step: 'verify' } },
-      { event: 'tour_step_seen', properties: { mode: 'guided', step: 'verify', by: 'next' } },
       { event: 'tour_step_shown', properties: { mode: 'guided', step: 'build' } },
       { event: 'tour_step_seen', properties: { mode: 'guided', step: 'build', by: 'next' } },
       { event: 'tour_completed', properties: { mode: 'guided' } },
@@ -219,7 +212,7 @@ describe.runIf(runsInFlagStates(['all-on', 'onboarding-no-auto-open']))('the pro
     await target.expectVisible(viewerCanvas(), 90_000);
     expect(await target.isVisible(tip())).toBe(false);
     await target.click(selectors.getByRole('button', { name: 'Help', exact: true }));
-    await target.click(selectors.getByRole('menuitem', { name: 'Resume tour (tip 1 of 5)' }));
+    await target.click(selectors.getByRole('menuitem', { name: 'Resume tour (tip 1 of 4)' }));
     await target.expectVisible(tipNamed('Describe what you want'), 60_000);
 
     await target.click(tipButton('Skip tour'));

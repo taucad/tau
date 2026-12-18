@@ -200,6 +200,7 @@ export default function CadCommunity(): React.JSX.Element {
               controlSize='chrome'
               value={query}
               keyboardShortcut='/'
+              hasFindShortcut
               containerClassName='min-w-0 grow sm:w-72'
               onChange={(event) => {
                 setQuery(event.target.value);

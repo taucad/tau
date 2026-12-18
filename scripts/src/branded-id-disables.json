@@ -29,6 +29,8 @@
   "libs/grammars/src/usd/usd.parser.ts": 2,
   "libs/grammars/src/wgsl/wgsl.parser.terms.ts": 2,
   "libs/grammars/src/wgsl/wgsl.parser.ts": 2,
+  "packages/core/brep-table/src/header.ts": 1,
+  "packages/core/brep-table/src/input.ts": 1,
   "packages/core/field/src/field-program.ts": 1,
   "packages/core/project/src/project-id.ts": 2,
   "packages/filesystem/src/mount-table.ts": 3,

@@ -101,14 +101,14 @@ describe('setup', () => {
 
   it('opens at step 4 from How Tau works', () => {
     renderSetup('/welcome?step=how');
-    expect(screen.getByRole('heading', { level: 1, name: 'Design, verify, build' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Describe, adjust, export' })).toBeInTheDocument();
   });
 
   it('opens step 4 when How Tau works is chosen while setup is already open', async () => {
     const router = renderSetup('/welcome?entry=help');
     expect(screen.getByRole('heading', { level: 1, name: 'What do you want to make?' })).toBeInTheDocument();
     await act(async () => router.navigate('/welcome?entry=help&step=how'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Design, verify, build' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Describe, adjust, export' })).toBeInTheDocument();
   });
 
   it('keeps "Just exploring" exclusive and stores the checked set', async () => {

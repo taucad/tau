@@ -1,0 +1,7 @@
+[
+  {
+    "name": "total (ESM JS, brotli; zod is a peer) — measured 5.88 kB on 2026-12-18 with the TAU_electrical v1 admission, validation, canonical serializer and nine branded id schemas",
+    "path": "dist/**/*.mjs",
+    "limit": "6.5 kB"
+  }
+]

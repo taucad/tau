@@ -96,6 +96,63 @@ describe('Home early input', () => {
     }
   });
 
+  /* The marketing homepage's composer hands its idea to Home: it arrives as an edit, is taken once and is not sent. */
+  it.each([
+    { name: 'an empty input', typed: undefined, painted: undefined, text: 'A wall bracket for a 20 mm tube' },
+    {
+      name: 'a painted stored draft',
+      typed: undefined,
+      painted: 'An older draft',
+      text: 'A wall bracket for a 20 mm tube',
+    },
+    { name: 'text typed before the bundle ran', typed: 'Typed first', painted: undefined, text: 'Typed first' },
+  ])('should take text handed from another page once, over $name', async ({ typed, painted, text }) => {
+    const takeHandedText = vi.fn(() => 'A wall bracket for a 20 mm tube');
+    let snapshot: EarlyChatInput | undefined;
+    const content = (
+      <ChatEarlyInput takeHandedText={takeHandedText}>
+        {(input) => {
+          snapshot = input;
+          return <div>Rich editor</div>;
+        }}
+      </ChatEarlyInput>
+    );
+    if (painted !== undefined) {
+      writeDraftHint({ kind: 'home' }, { text: painted });
+    }
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(content);
+    document.body.append(container);
+    runEarlyScript(container);
+    const input = within(container).getByRole<HTMLTextAreaElement>('textbox');
+    expect(input.value).toBe(painted ?? '');
+    if (typed !== undefined) {
+      input.value = typed;
+      input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    }
+    const warmed = vi.fn();
+    container.addEventListener('input', warmed);
+    const root = hydrateRoot(container, content);
+    try {
+      await within(container).findByText('Rich editor');
+      expect(takeHandedText).toHaveBeenCalledOnce();
+      expect(snapshot).toMatchObject({ text, edited: true, submitQueued: false });
+      expect(snapshot?.prefilled).toBeUndefined();
+      if (typed === undefined) {
+        expect(snapshot).toMatchObject({ start: text.length, end: text.length });
+        /* The route warms the send on the first input event, as it does for a typed key. */
+        expect(warmed).toHaveBeenCalledOnce();
+      }
+      /* An edit, so it wins over the record; nothing is submitted for the visitor. */
+      expect(send.mock.calls).toEqual([[{ type: 'setDraftText', text, adoptedEdit: true }]]);
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
+
   it('should retain an active native composition until its final input arrives', async () => {
     let snapshot: EarlyChatInput | undefined;
     const content = (

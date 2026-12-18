@@ -262,7 +262,8 @@ describe('operation observation over the in-process transport', () => {
         expect(value).toBeGreaterThanOrEqual(0);
       }
       expect(byOperation(seen, 'render')[0]).toMatchObject({ facts: 'joined', worker: { cold: false } });
-      expect(byOperation(seen, 'export')[0]).toMatchObject({ format: 'bom', facts: 'joined' });
+      // The export ID `bom` is recorded as the extension it writes.
+      expect(byOperation(seen, 'export')[0]).toMatchObject({ format: 'csv', facts: 'joined' });
       expect(byOperation(seen, 'describe')[0]).toMatchObject({ kernel: 'observed-kernel', facts: 'joined' });
       expect(new Set(seen.map(({ operationId }) => operationId)).size).toBe(seen.length);
     } finally {

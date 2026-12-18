@@ -149,7 +149,7 @@ const answerEveryStep = async (): Promise<void> => {
   );
   await target.click(selectors.getByRole('radio', { name: 'Axes', exact: true }));
   await target.click(continueButton());
-  await target.expectVisible(stepHeading('Design, verify, build'));
+  await target.expectVisible(stepHeading('Describe, adjust, export'));
   await target.click(selectors.getByRole('button', { name: 'Finish', exact: true }));
   await target.expectVisible(stepHeading('You’re set'), 30_000);
 };
@@ -260,7 +260,7 @@ describe.runIf(runsInFlagStates(['all-on', 'onboarding-no-auto-open']))('setup w
     await target.click(selectors.getByRole('button', { name: 'Help', exact: true }));
     await target.click(selectors.getByRole('menuitem', { name: 'How Tau works' }));
     await target.expectUrl(/\/welcome\?entry=help&step=how$/u, 30_000);
-    await target.expectVisible(stepHeading('Design, verify, build'), 30_000);
+    await target.expectVisible(stepHeading('Describe, adjust, export'), 30_000);
   });
 
   flagTest('meets axe with no violation on every step of /welcome', async () => {
@@ -281,7 +281,7 @@ describe.runIf(runsInFlagStates(['all-on', 'onboarding-no-auto-open']))('setup w
     for (const [heading, step] of [
       ['Where are you coming from?', 'background'],
       ['Make the viewer feel like home', 'viewer'],
-      ['Design, verify, build', 'how'],
+      ['Describe, adjust, export', 'how'],
     ] as const) {
       await target.click(continueButton());
       await target.expectVisible(stepHeading(heading), 30_000);

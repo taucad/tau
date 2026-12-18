@@ -25,6 +25,14 @@ tau export model.ts --ext=glb --content='{"includeEdges":true}'
 
 WebP export is lossless when `quality` is omitted or set to `1`; values below `1` request lossy output.
 
+`--export=<id>` selects one of the exports the model's kernel declares, by its ID, instead of `--ext`; the file keeps the extension that export declares. Use it when several exports share an extension. A tscircuit board offers `bom` and `pnp` as CSV, so `--ext=csv` fails with `EXPORT_AMBIGUOUS` and lists the IDs to rerun with:
+
+```bash
+tau export board.tsx --export=bom    # bill of materials → board.csv
+tau export board.tsx --export=pnp --output=board-pnp.csv
+tau export board.tsx --export=gerber # Gerber and drill files → board.zip
+```
+
 ## Check and test
 
 `tau check <file>` evaluates a model once and reports its issues and parameters without writing geometry. Exit `0` means it evaluated cleanly, `1` that the model failed (a syntax error, a thrown error, an error diagnostic), `3` that the runtime declined it (`KERNEL_NOT_PREPARED`, `KERNEL_CAPABILITY_MISSING`, no kernel for the file). The project is the nearest folder holding `tau.json`, else the file's own folder.

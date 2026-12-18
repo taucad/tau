@@ -1,5 +1,5 @@
 /**
- * The product tour's engine: five tips in a fixed order, each shown beside the control it explains only while its
+ * The product tour's engine: four tips in a fixed order, each shown beside the control it explains only while its
  * condition holds.
  *
  * The rules, all of them here:
@@ -19,7 +19,7 @@
  *
  * What is stored about the guided tour only grows (`seen` gains tips, `ended` is set once); the machine emits each
  * addition for the host to write and never reads storage itself. Pausing belongs to the device. A replay, started from
- * Help or the command palette, lives in this actor's memory: it steps through all five tips with Next whatever the
+ * Help or the command palette, lives in this actor's memory: it steps through all four tips with Next whatever the
  * project holds and stores nothing. The tip on screen is derived from context with {@link selectTourTip}.
  */
 
@@ -52,8 +52,6 @@ export type TourFacts = Readonly<{
   turnRunning: boolean;
   /** The model on screen has parameters. */
   hasParameters: boolean;
-  /** The transcript holds an activity row whose families include a test run. */
-  hasTestRun: boolean;
 }>;
 
 /** The guided tour as stored: tips seen and how it ended. @public */
@@ -115,7 +113,7 @@ export type TourMachineEmitted =
 /** One tip's definition: data, so the copy, anchors and conditions are read from one table. @public */
 export type TourStepDefinition = Readonly<{
   id: TourStepId;
-  concept: 'Design' | 'Verify' | 'Build';
+  concept: 'Design' | 'Build';
   /** Whether the tip may appear during a guided tour. */
   condition: (facts: TourFacts) => boolean;
 }>;
@@ -123,7 +121,7 @@ export type TourStepDefinition = Readonly<{
 const isIdle = (facts: TourFacts): boolean => facts.modelOnScreen && !facts.turnRunning;
 
 /**
- * The five tips in order. "The agent is idle" means a model is on screen and no agent turn is running.
+ * The four tips in order. "The agent is idle" means a model is on screen and no agent turn is running.
  *
  * @public
  */
@@ -131,7 +129,6 @@ export const tourSteps: readonly TourStepDefinition[] = [
   { id: 'ask', concept: 'Design', condition: () => true },
   { id: 'look', concept: 'Design', condition: (facts) => facts.modelOnScreen },
   { id: 'adjust', concept: 'Design', condition: (facts) => facts.modelOnScreen && facts.hasParameters },
-  { id: 'verify', concept: 'Verify', condition: isIdle },
   { id: 'build', concept: 'Build', condition: isIdle },
 ];
 
@@ -141,7 +138,6 @@ export const unknownTourFacts: TourFacts = Object.freeze({
   modelOnScreen: false,
   turnRunning: false,
   hasParameters: false,
-  hasTestRun: false,
 });
 
 /** Look around is seen this long after the camera comes to rest following a move, so it never vanishes mid-drag. */
@@ -203,7 +199,7 @@ const definition = (step: TourStepId): TourStepDefinition => tourSteps[stepIndex
  */
 export type TourTip = Readonly<{
   step: TourStepId;
-  /** Zero-based position among the five. */
+  /** Zero-based position among the four. */
   index: number;
   mode: TourMode;
   /** Shown again after Back. */
@@ -259,7 +255,7 @@ export const selectTourTip = (snapshot: {
 };
 
 /**
- * The tip the guided tour would show next, counted from one, for "Resume tour (tip n of 5)".
+ * The tip the guided tour would show next, counted from one, for "Resume tour (tip n of 4)".
  *
  * @param stored - The stored tour.
  * @returns Its position, from 1 to 5.
@@ -285,7 +281,7 @@ type Emit = Readonly<{ emit: (event: TourMachineEmitted) => void }>;
 
 /**
  * One step of the guided tour's derived rules: the arrival, tip 1 on the way it was reached, tip 3 passed over, the
- * end once all five are seen, and the announcement of a newly shown tip. Returns `undefined` when nothing changes, so
+ * end once all four are seen, and the announcement of a newly shown tip. Returns `undefined` when nothing changes, so
  * an eventless transition built on it settles.
  */
 const settleGuided = (
@@ -337,7 +333,7 @@ const settleGuided = (
   return Object.keys(patch).length === 0 ? undefined : { context: patch };
 };
 
-/** The replay's counterpart of {@link settleGuided}: its end once all five are stepped through, and each new tip. */
+/** The replay's counterpart of {@link settleGuided}: its end once all four are stepped through, and each new tip. */
 const settleReplay = (
   context: TourMachineContext,
   enq: Emit,

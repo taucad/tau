@@ -2,8 +2,7 @@
  * How the editor's own state reaches the tour: one subscription per owner, opened when the tour starts and closed
  * when it stops. Nothing here is a React effect, and none of those owners import the tour.
  *
- * - The chat open in the chat lane: whether a message was sent, whether a turn is running, and whether the transcript
- *   holds a test run (an activity row whose families include `test`).
+ * - The chat open in the chat lane: whether a message was sent and whether a turn is running.
  * - Each view's graphics owner: whether a model is on screen, and its camera's input coming back to rest after a move.
  * - The main entry's geometry unit: whether the model has parameters.
  * - The controls that report a tip's real action (`tour-actions.ts`).
@@ -12,7 +11,6 @@
 
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { MyUIMessage } from '@taucad/chat';
-import { activityFamily } from '@taucad/chat-ui/utils/assistant-message-activity';
 import type { TourStepId } from '@taucad/preferences';
 import type { StoredTour, TourFacts, TourMachineEvent } from '#machines/tour.machine.js';
 
@@ -85,17 +83,11 @@ const selectCamera = (graphics: ObservedGraphics): ObservedCamera => graphics.ge
 
 const selectIsCameraMoving = (camera: ObservedCamera): boolean => !camera.getSnapshot().matches({ input: 'idle' });
 
-const hasTestRun = (messages: readonly MyUIMessage[]): boolean =>
-  messages.some(
-    (message) => message.role === 'assistant' && message.parts.some((part) => activityFamily(part) === 'test'),
-  );
-
 const sameFacts = (left: TourFacts, right: TourFacts): boolean =>
   left.messageSent === right.messageSent &&
   left.modelOnScreen === right.modelOnScreen &&
   left.turnRunning === right.turnRunning &&
-  left.hasParameters === right.hasParameters &&
-  left.hasTestRun === right.hasTestRun;
+  left.hasParameters === right.hasParameters;
 
 /**
  * The facts the tour reads, from the owners as they are now.
@@ -115,7 +107,6 @@ export const readTourFacts = (sources: Pick<TourSignalSources, 'project' | 'edit
     modelOnScreen: [...project.viewGraphics.values()].some((graphics) => selectHasModel(graphics)),
     turnRunning: chat !== undefined && isTurnRunning(chat.status),
     hasParameters: defaults !== undefined && Object.keys(defaults).length > 0,
-    hasTestRun: hasTestRun(messages),
   };
 };
 

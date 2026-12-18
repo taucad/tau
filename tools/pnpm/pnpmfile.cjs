@@ -10,6 +10,8 @@ const zod3Consumers = new Set([
   '@tscircuit/soup-util',
   '@tscircuit/modelprinter',
   'circuit-json',
+  // Imports zod undeclared, as circuit-json does.
+  'circuit-json-to-gerber',
 ]);
 
 function readPackage(pkg) {
@@ -18,6 +20,11 @@ function readPackage(pkg) {
       delete pkg.peerDependencies.zod;
     }
     pkg.dependencies = { ...pkg.dependencies, zod: '^3.25.76' };
+  }
+  // circuit-json-to-gerber peers on `tscircuit` (the meta package) but its dist never imports it; left in place, pnpm
+  // auto-installs tscircuit's whole graph (a second core, the CLI, autorouters) beside the plugin's pinned one.
+  if (pkg.name === 'circuit-json-to-gerber' && pkg.peerDependencies?.tscircuit !== undefined) {
+    delete pkg.peerDependencies.tscircuit;
   }
   return pkg;
 }

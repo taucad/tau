@@ -132,6 +132,7 @@ function ConnectedMachines({ client }: { readonly client: MachineClient }): Reac
           <SearchInput
             controlSize='chrome'
             aria-label='Search machines'
+            hasFindShortcut
             placeholder='Search machines…'
             value={query}
             onChange={(event) => {

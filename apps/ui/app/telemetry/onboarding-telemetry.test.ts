@@ -233,18 +233,18 @@ describe('surface emitters', () => {
     [
       'tourPaused',
       (t) => {
-        t.tourPaused({ mode: 'guided', step: 'verify' });
+        t.tourPaused({ mode: 'guided', step: 'build' });
       },
       'tour_paused',
-      { mode: 'guided', step: 'verify' },
+      { mode: 'guided', step: 'build' },
     ],
     [
       'tourResumed',
       (t) => {
-        t.tourResumed({ mode: 'guided', step: 'verify' });
+        t.tourResumed({ mode: 'guided', step: 'build' });
       },
       'tour_resumed',
-      { mode: 'guided', step: 'verify' },
+      { mode: 'guided', step: 'build' },
     ],
     [
       'tourDismissed',

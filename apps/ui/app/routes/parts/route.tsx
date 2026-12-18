@@ -163,6 +163,7 @@ function PartsCatalog(): React.JSX.Element {
               placeholder='Search parts…'
               value={query}
               keyboardShortcut='/'
+              hasFindShortcut
               controlSize='chrome'
               /* 4 px of block reach makes the 36 px field a 44 px tap (Rule 1). */
               containerClassName='w-full touch-reach-y-1 sm:w-72'

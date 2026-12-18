@@ -774,8 +774,8 @@ Their copyright notices and full license texts ship inside each package and are 
 | [n8ao](https://github.com/N8python/n8ao) | 1.10.2 | ISC |
 | [naga-wasm](https://github.com/kekkon-nexus/naga-wasm) | 31.1.0 | MIT OR Apache-2.0 |
 | [nanoid](https://github.com/ai/nanoid) | 5.1.16 | MIT |
-| [nanoraster](https://github.com/taucad/nanoraster) | 0.13.1 | Apache-2.0 |
-| [nanoraster-{platform}](https://github.com/taucad/nanoraster) | 0.13.1 | Apache-2.0 |
+| [nanoraster](https://github.com/taucad/nanoraster) | 0.13.2 | Apache-2.0 |
+| [nanoraster-{platform}](https://github.com/taucad/nanoraster) | 0.13.2 | Apache-2.0 |
 | [nanostores](https://github.com/nanostores/nanostores) | 1.5.5 | MIT |
 | [ndarray](https://github.com/mikolalysenko/ndarray) | 1.1.1 | MIT |
 | [ndarray-lanczos](https://github.com/donmccurdy/ndarray-lanczos) | 0.3.0 | MIT |
@@ -1113,7 +1113,9 @@ The circuit kernel bundles the following components. Their full license texts ac
 | circuit-json-to-bpc | 0.0.14 | MIT |
 | circuit-json-to-connectivity-map | 0.0.22 | MIT |
 | circuit-json-to-connectivity-map | 0.0.38 | MIT |
+| circuit-json-to-gerber | 0.0.132 | MIT |
 | circuit-json-to-gltf | 0.0.169 | MIT |
+| circuit-json-to-pnp-csv | 0.0.23 | MIT |
 | circuit-json-to-readable-netlist | 0.0.17 | MIT |
 | circuit-json-to-spice | 0.0.52 | MIT |
 | circuit-to-svg | 0.0.463 | ISC, license text pending |
@@ -1136,6 +1138,7 @@ The circuit kernel bundles the following components. Their full license texts ac
 | earcut | 3.2.4 | ISC |
 | entities | 4.5.0 | BSD-2-Clause |
 | events | 3.3.0 | MIT |
+| fast-json-stable-stringify | 2.1.0 | MIT |
 | fast-png | 8.0.0 | MIT |
 | fflate | 0.8.3 | MIT |
 | flatbush | 4.6.2 | ISC |
@@ -1165,6 +1168,7 @@ The circuit kernel bundles the following components. Their full license texts ac
 | parseunit | 0.3.1 | MIT |
 | performance-now | 2.1.0 | MIT |
 | polished | 4.3.1 | MIT |
+| polygon-clipping | 0.15.7 | MIT |
 | poppygl | 0.0.38 | MIT |
 | process | 0.11.10 | MIT |
 | pureimage | 0.4.20 | MIT |

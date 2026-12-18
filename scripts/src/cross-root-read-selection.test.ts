@@ -20,8 +20,6 @@ const seeded: ReadonlyArray<{ readonly path: string; readonly readers: readonly 
   { path: '.github/workflows/publish.yml', readers: ['scripts'] },
   // `host`'s agent-tools integration test copies this example as its fixture.
   { path: 'libs/tau-examples/src/kernels/replicad/bench-vise/main.ts', readers: ['host'] },
-  // The gearbox manifest test checks its frozen assets against this example's source hash.
-  { path: 'libs/tau-examples/src/kernels/replicad/planetary-gear-system/main.ts', readers: ['planetary-gearbox'] },
   // `types` validates its schema against the copy the UI serves.
   { path: 'apps/ui/public/schemas/tau-v1.json', readers: ['types'] },
   // `revisions` replays agent-host's Lean corpus.

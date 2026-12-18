@@ -51,6 +51,11 @@ const candidateMainFiles = ['main.ts', 'main.tsx', 'main.py', 'main.cs', 'main.s
 const excludedDirectories = new Set(['.tau', '__pycache__']);
 const featuredThumbnailFile = 'thumbnail-featured.webp';
 const excludedFiles = new Set(['example.json', 'thumbnail.webp', featuredThumbnailFile]);
+/*
+ * Geometry exported beside its sources (`.gitignore` leaves these untracked): a part file `assembly/build.sh` writes
+ * for a USD assembly, or a print file `print/build.sh` writes, is a build product of the example, never one of its files.
+ */
+const exportedGeometry = /\.(?:usd[cz]|3mf|stl)$/u;
 
 function readExampleConfig(directory: string): Pick<ManifestEntry, 'kind' | 'geometry' | 'featured'> {
   const path = join(directory, 'example.json');
@@ -90,7 +95,7 @@ function scanFiles(directory: string, prefix = ''): string[] {
       continue;
     }
 
-    if (entry.isFile() && !excludedFiles.has(entry.name)) {
+    if (entry.isFile() && !excludedFiles.has(entry.name) && !exportedGeometry.test(entry.name)) {
       files.push(relativePath);
     }
   }
@@ -161,7 +166,7 @@ function scanBuiltinFiles(directory: string, prefix = ''): string[] {
       files.push(...scanBuiltinFiles(absolutePath, relativePath));
       continue;
     }
-    if (entry.isFile()) {
+    if (entry.isFile() && !exportedGeometry.test(entry.name)) {
       files.push(relativePath);
     }
   }

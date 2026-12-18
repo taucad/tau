@@ -246,13 +246,15 @@ const loadFromSession = async (
   }
 };
 
-const createSourcePlugin = (session: BundlerSourceSession, detect: boolean): Plugin => ({
+const createSourcePlugin = (session: BundlerSourceSession, detect: boolean, entryPath: string): Plugin => ({
   name: detect ? `${esbuildNamespace.vfs}-detection` : esbuildNamespace.vfs,
   setup(build) {
     build.onResolve({ filter: /.*/ }, async (args) => {
       try {
         const resolution = await session.resolve({
-          specifier: args.path,
+          // Native esbuild rewrites an entry that also exists under its working directory to `./<entry>`, which
+          // would then resolve against the entry's own folder. The session knows the entry by its rooted path.
+          specifier: args.kind === 'entry-point' ? entryPath : args.path,
           importer: importerId(args),
           attributes: args.with,
         });
@@ -355,7 +357,7 @@ export class EsbuildBundler {
       format: 'esm',
       target: 'es2022',
       platform: 'browser',
-      plugins: [createSourcePlugin(session, true)],
+      plugins: [createSourcePlugin(session, true, entryPath)],
       logLevel: 'silent',
     });
     releaseBuildOutput(result);
@@ -379,7 +381,7 @@ export class EsbuildBundler {
         platform: 'browser',
         sourcemap: this.#sourceMaps ? 'external' : false,
         outdir: 'out',
-        plugins: [createSourcePlugin(session, false)],
+        plugins: [createSourcePlugin(session, false, entryPath)],
         logLevel: 'silent',
         banner: { js: commonJsBanner(this.#builtins, globals) },
       };

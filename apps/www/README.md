@@ -1,6 +1,6 @@
 # Tau marketing website
 
-React Router framework application with server rendering on Netlify. Individual route modules split page code automatically. Every route returns its content, metadata and HTTP status before JavaScript; hydration adds client navigation, intent prefetching and the optional CAD story. All application, renderer, test and tooling source is strict TypeScript.
+React Router framework application with server rendering on Netlify. Individual route modules split page code automatically. Every route returns its content, metadata and HTTP status before JavaScript; hydration adds client navigation and intent prefetching. All application, renderer, test and tooling source is strict TypeScript.
 
 ## Develop and verify
 
@@ -15,15 +15,15 @@ WWW_LAUNCH=true WWW_ORIGIN=https://tau.new pnpm nx build www
 WWW_LAUNCH=true WWW_ORIGIN=https://tau.new pnpm nx run www:verify-browser
 ```
 
-The browser target starts its own production server, checks SSR/404/metadata, runs the responsive axe and live-scene suites, then mobile and desktop Lighthouse. Install its pinned browser with `pnpm exec playwright install chromium`. `CHROME_CHANNEL=chrome` selects installed Chrome for Playwright; `CHROME_PATH` selects an executable for both Playwright and Lighthouse. Reports are written under `out/reports/www/`. CI selects this target through Nx affected and makes it part of the required affected-task gate; accessibility, best practices and SEO must score 100, with a 95 median performance floor across three cold runs per device profile. Every raw run is retained. The optimization target remains 100.
+The browser target starts its own production server, checks SSR/404/metadata, runs the responsive axe suite with the homepage's budget and hand-off checks, then mobile and desktop Lighthouse. Install its pinned browser with `pnpm exec playwright install chromium`. `CHROME_CHANNEL=chrome` selects installed Chrome for Playwright; `CHROME_PATH` selects an executable for both Playwright and Lighthouse. Reports are written under `out/reports/www/`. CI selects this target through Nx affected and makes it part of the required affected-task gate; accessibility, best practices and SEO must score 100, with a 95 median performance floor across three cold runs per device profile. Every raw run is retained. The optimization target remains 100.
 
 `build/client` holds public assets; `build/server/index.js` is the SSR application (one file under the Vite Environment API build), and `.netlify/v1/functions/react-router-server.mjs` is the Netlify function the adapter writes to import it; `scripts/serve.ts` serves the same `index.js` locally, and `scripts/server-bundle.ts` checks that it holds no graphics module, three.js or source map. `/_www/bundles/` contains immutable content-hashed bundles, while `/_www/assets/` contains revalidating artwork and fonts. The CAD app retains `/assets/`. Netlify must deploy the server function as well as the client directory; uploading only static files produces missing routes.
 
 Build settings are compiled into SSR: `WWW_ORIGIN` is a verified HTTPS origin; `WWW_LAUNCH=true` permits indexing and sitemap entries. Preview builds default to noindex in HTML and HTTP and an empty sitemap. The production Netlify context uses `https://tau.new`, where the UI edge proxy serves marketing. Preview noindex is not access control. Analytics remains disabled unless the approved first-party endpoint is configured.
 
-The homepage uses shared Tau tokens, Button and Badge components. The full theme token layer supplies light/dark colors and focus treatment. Native disclosure navigation and FAQ remain usable without JavaScript. Generated wordmark geometry and offline CAD artwork retain their existing owners.
+The homepage uses shared Tau tokens and the shared Button, Label and Textarea components. The full theme token layer supplies light/dark colors and focus treatment. Native disclosure navigation and FAQ remain usable without JavaScript. Generated wordmark geometry and offline CAD artwork retain their existing owners.
 
-The server inlines the shared/site stylesheet to remove a render-blocking request. Hydration begins after the first paint, with pointer/keyboard intent able to start it immediately. The hero uses generated AVIF variants with WebP fallback and explicit dimensions. The full WebGL module and frozen meshes load only on the accessible **Explore in 3D** action, pointer intent or approaching the story, and are never part of the server bundle. Reduced motion and data-saving visitors retain the authored stills.
+The server inlines the shared/site stylesheet to remove a render-blocking request. Hydration begins after the first paint, with pointer/keyboard intent able to start it immediately. The hero image is a `<picture>` of committed AVIF variants with WebP fallback, explicit dimensions and light and dark sources; no page loads WebGL, and the server bundle check keeps graphics modules out of SSR.
 
 The committed Latin font subsets preserve the English marketing copy and common symbols; other glyphs fall back to system fonts. Reproduce them from the original committed fonts with `fonttools[woff]==4.60.1` (Brotli 1.2.0):
 
@@ -38,15 +38,27 @@ pyftsubset out/research/www-react-router/geist-mono-range.woff2 --output-file=ap
 
 `content/drafts/` contains outlines only and is never copied to the deployment. `content/articles.json` is empty until a human submits an article. Each published item requires `status: "published"`, `authorship: "human"`, `author`, `reviewedBy`, `date` (YYYY-MM-DD), `slug`, `title`, `description`, and a `paragraphs` array. The author and reviewer must genuinely write/review the text; these fields do not turn generated prose into human authorship. Review the change in a PR. Build validation rejects incomplete publication metadata, unsafe/duplicate slugs and future dates; article text is escaped. The blog index and `/blog/<slug>/` detail page are generated together. Image ideas are pending; no fabricated founder essay is published.
 
+## Homepage
+
+Five bands, in `app/routes/home.tsx` from `src/page-components.tsx` and `src/content.ts`: the hero (the claim "Design hardware by describing it.", a lead, the composer and its three example starters, the agent-plugin prompt and a desktop download link, then the drone), **One project, three kernels** (the drone's assembly, board and schematic), **Three ways to work**, **Works with** and the closing with the price line. The primary action everywhere is **Start designing**, into the browser app; downloads are secondary and hidden on phones. The page names only what a new project does by default, so it names no verification feature and carries no disclaimer.
+
+`scripts/browser-check.ts` holds the page to its budgets at 1440 x 900 and 390 x 844 with the consent bar showing: document height at most 4,500 and 7,600 px, at most 400 words in `<main>` and 90 in a band, at most six bands, a heading of at most eight words, a lead of at most 25, at most five header links, no "GeoSpec" or "inconclusive" anywhere in the document, and a first screen that holds the claim, the whole composer and at least 120 px of the product image clear of the consent bar. `tests/site.test.tsx` checks the word, band and claim rules on the server markup, and `tests/tagline.test.ts` keeps the retired three-verb tagline out of every source the site renders from.
+
+### Hero composer hand-off
+
+The hero composer is a native `<form method="get" action="/">` around a `<textarea>` with no `name`. Its submit button is named `app` (`appHomeMarker`), so the address it opens is `/?app=`, which the UI's marketing edge function gives to the app's Home; without JavaScript the form still opens the app. With JavaScript, the head bootstrap (`src/entry.ts`) stores the trimmed text in same-origin `sessionStorage` under `tau-hero-idea` (`heroIdeaStorageKey`, at most `heroIdeaTextLimit` = 4,000 characters; a blank or longer idea removes the key) and Return submits. The text never enters an address, a cookie, a request or an analytics event.
+
+The app reads the key once in `apps/ui/app/lib/marketing-idea.ts`, removes it, and Home's composer shows the text as an edit. It is not sent: the visitor presses Send. Both sides pin the key and the limit in tests (`tests/entry.test.ts` here, `marketing-idea.test.ts` there), and `scripts/browser-check.ts` checks the stored value and that no request carries the text.
+
 ## Content evidence
 
-Verified baseline: `faecc9ac8f456b7fa5639fc0eb146012e3e499c8` on remote `geospec`.
-
-- Product: `apps/ui/app/routes/_index/`, `apps/libs/planetary-gearbox/` and `libs/tau-examples/src/kernels/replicad/planetary-gear-system/`. Distinguish current geometry checks from physical validation and future manufacturing workflows.
-- Prices and customer terms: current `apps/libs/billing/src/tau-plan-catalog.ts`, cross-checked against founder-ratified private commercial authority. No supplier economics are included in public output.
-- Routes: `/projects`, `/projects/new`, `/auth/sign-in`, `/auth/sign-up`, `/?settings=billing` (the billing settings that `/settings/billing` redirects to), verified in the app source; `/legal/*` is served by this site.
-- Downloads: release assets could not be verified; no platform installer or download event is invented.
-- Media: authored Tau example thumbnails and actual workspace screenshot. The live scene and stills derive from the committed 34-part Replicad model; motion does not imply a physical simulation. Verification shows one recorded GeoSpec run of the example spec, with inconclusive results labelled as such. Source license: Tau-authored Apache-2.0; preserve third-party terms.
+- Hero project: the Wren 85 micro drone, `libs/tau-examples/src/kernels/replicad/wren-85-micro-drone` (a Replicad airframe, a tscircuit flight controller and a USD assembly). The **Micro drone** starter and **Open the drone project** open it at `/s/builtin~replicad.wren-85-micro-drone`, which resolves once that example is on `main`.
+- Media: the drone images are renders of that project made in Tau and the tscircuit kernel's own `pcb` and `schematic` views of its `board.tsx`, cropped and resized only. `asset-provenance.json` (`droneProject`) records each master's hash, the source commit and every derived file. The schematic image is a detail of the sheet. No capture of the project open in the workspace exists yet; `/product/` still shows the earlier workspace capture.
+- Prices and customer terms: current `apps/libs/billing/src/tau-plan-catalog.ts`, cross-checked against founder-ratified private commercial authority. The closing's price line reads Pro's `priceLabel` from that catalogue. No supplier economics are included in public output.
+- Works with: kernels, model families and coding agents that ship today, with where each runs. No live counts are shown.
+- Routes: `/` (the app's Home, behind `?app`), `/s/builtin~<kernel>.<example>`, `/auth/sign-in`, `/?settings=billing` (the billing settings that `/settings/billing` redirects to), verified in the app source; `/legal/*` is served by this site.
+- Downloads: the download page owns installer evidence (`scripts/download-live-evidence.ts`); the homepage links to it and names no installer.
+- Source license: Tau-authored Apache-2.0; preserve third-party terms.
 
 ## Legal documents
 
@@ -58,7 +70,7 @@ The consent panel offers the analytics choice on any page while no decision is r
 
 Tracking is off unless `WWW_ANALYTICS_ENDPOINT=/api/marketing-events` is set at build time, the only accepted endpoint; `deploy-www-review.yml` sets it for the staging and production aliases. The collector is the app site's edge function `apps/ui/netlify/edge-functions/marketing-events.ts` on the same hostname: it accepts same-origin JSON only, validates this schema, rate-limits per address, drops duplicate `event_id`s and forwards an anonymous event (no person profile, GeoIP off, no visitor IP, UA, referrer or cookies) to the app's PostHog project (`POSTHOG_CLIENT_KEY`). No provider secret or PostHog SDK is bundled in the site. A build served where that collector does not exist sends events that are refused, never anything else.
 
-Marketing events: `marketing_page_view`, `marketing_cta_click`, `marketing_download_click` (only when real installers are added). Properties are known page, allowed placement, explicitly allowlisted campaign code, boolean returning visit and random event ID generated by the shared `@taucad/utils/id` helper, including its UUIDv4 fallback when browser `crypto.randomUUID` is unavailable. Never send full URLs, query values, referrers, DOM text, emails, project names, account IDs or bearer tokens. Consent is opt-in; DNT/GPC disable tracking; withdrawal clears local markers and aborts pending sends. No replay, autocapture or fingerprinting. The hero's agent prompt **Copy** button is the `hero-agent` placement; it sends the click, never the copied text. Click dedup is per page/placement; provider must additionally deduplicate event IDs. Returning visit is a browser-local indication, not an identified user count.
+Marketing events: `marketing_page_view`, `marketing_cta_click`, `marketing_download_click` (only when real installers are added). Properties are known page, allowed placement, explicitly allowlisted campaign code, boolean returning visit and random event ID generated by the shared `@taucad/utils/id` helper, including its UUIDv4 fallback when browser `crypto.randomUUID` is unavailable. Never send full URLs, query values, referrers, DOM text, emails, project names, account IDs or bearer tokens. Consent is opt-in; DNT/GPC disable tracking; withdrawal clears local markers and aborts pending sends. No replay, autocapture or fingerprinting. The hero's agent prompt **Copy** button is the `hero-agent` placement; it sends the click, never the copied text. The hero composer is the `hero` placement however it is submitted, its example starters are `hero-starter`, and neither sends what was typed. Click dedup is per page/placement; provider must additionally deduplicate event IDs. Returning visit is a browser-local indication, not an identified user count.
 
 `signup_completed`, `first_successful_geometry`, `first_export_completed`, `first_share_created` belong to verified app/server completion events. Do not emit them from CTA clicks. App owner must carry consent and add stable operation-scoped dedup without transmitting account PII. Parent observed no dedicated signup/download/activation events in recent PostHog schema; absence is not evidence of zero conversions. No metrics are displayed publicly.
 
@@ -82,38 +94,29 @@ The migration PR does not apply Terraform or change DNS. Coordinate the reviewed
 
 Lighthouse reports are lab measurements under their recorded configuration, not a field CWV or ranking guarantee.
 
-## Live planetary story
-
-The site leads with “Design. Verify. Build.” and one real model: the committed Replicad planetary gearbox (34 parts, 24-tooth sun, three 24-tooth planets, 72-tooth fixed ring, top socket screws, 4:1). The anchor is the uncommitted Vercel-style `/marketing` experiment from 2026-09-30: a bounded `max-w` frame with vertical side rules, section rules with registration crosses, mono kickers and big block type. Its liquid-metal cube, trig diagram and story player were not copied; the Tau metal star stays in the closing and vision bands.
-
-- `src/scene.ts` owns the only WebGL context: stock `MeshStandardMaterial` lit by a high-key PMREM product studio built for the hero camera (soft dome, softboxes, a dim bounce card) under Khronos PBR Neutral tone mapping, a low key light whose shadow falls across the parts and the floor, ground-truth ambient occlusion (three's `GTAOPass`, composited, tone mapped and encoded in one pass, and printed onto the transparent floor as black coverage), a contact line that seats the gearbox on its drawing, a point-cloud twin per part for the agent beat and a line-art printer. It sizes the drawing buffer directly (DPR ≤ 1.75, about 3 MP); when back-to-back frames run slower than 25 fps it halves the occlusion samples and then renders directly with shadows only, which is also where a device without half-float render targets starts. It compiles with `compileAsync` and disposes everything on page exit, reduced motion or context loss.
-- `src/hero-view.ts` holds the hero camera, including a small lens shift, and projects the drawing beneath the model with it: the floor dial that carries the input arc, the centre lines, and the rim dimension spanning the rim’s projected silhouette. The page, the poster and the social card therefore register with the render at every size.
-- `src/live.ts` reparents that one canvas between the hero and the story, whichever is on screen. It draws only when the input angle, scroll position or size changes; idle, hidden, offscreen and still-frame states draw nothing. The hero range input is the non-drag path for the pointer drag (WCAG 2.5.7).
-- `src/story-timeline.ts` maps continuous chapter progress to pure per-part state: three agent lanes, formation, an axial assembly in the order an engineer would build it (every part slides in along the gearbox axis from a non-overlapping exploded stack, so nothing passes through anything else), one input revolution, the face-width change, the ring sliced on a print plate, and the device view.
-- `src/client.client.ts` keeps still frames in sync with the reading position whenever the live scene is not running. The hero upgrades on the explicit control or pointer intent; touch and narrow screens load on intent or as the story approaches. Reduced motion, Save-Data, no WebGL2 or no `DecompressionStream` never request the 3D bundle.
-
-Kinematics follow the source constraints: fixed ring; sun θ; carrier θ/4; planet absolute rotation −θ/2. The model, kinematics, assembly order and recorded GeoSpec run come from `@taucad/planetary-gearbox` (`apps/libs/planetary-gearbox`), which the Tau app's vision page and design story share; the build copies its geometry assets to `/_www/assets/`. The parameter beat is real geometry: `planetary-face18.{json,bin.gz}` holds per-vertex z offsets from the authored `faceWidth` 14 → 18 export, applied as a relative morph target (axial envelope 68 → 72 mm). The verification beat renders the library's `assets/geospec-run.json`, a recorded run of the example spec (3 passed, 0 failed, 7 inconclusive, with unsupported-evidence codes shown as such). The agent lanes, prompt and device frames are labelled illustration. Printing previews a slice; it sends no job.
-
 ## Reproduce assets
 
-Use an isolated tooling directory (outside the app dependency graph) with `type: module`, holding `three@0.184.0`, `replicad@npm:@taulabs/replicad@0.23.4-beta.2`, `replicad-opencascadejs@npm:@taulabs/replicad-opencascadejs@0.23.0-beta.0`, `tsx`, `esbuild`, `playwright` and `sharp@0.34.5`.
+The drone image families are named in `droneImages` (`src/content.ts`) and derived by `scripts/optimize-assets.ts` from masters that are not in this repository: six 2400 x 1500 renders and three kernel SVGs, listed with their hashes in `asset-provenance.json`. To re-derive them:
 
-1. `WWW_RENDER_TOOLS=/path/to/tools node apps/www/scripts/export-story-assets.ts` exports the frozen 34-part model to `apps/libs/planetary-gearbox/assets/planetary.{json,bin.gz}`.
-2. `WWW_RENDER_TOOLS=/path/to/tools node apps/www/scripts/export-variant-assets.ts` re-executes the source, checks the committed base mesh matches, and writes the `faceWidth` 18 offsets.
-3. `CHROME_CHANNEL=chrome node apps/www/scripts/capture-stills.ts` renders the hero poster and the nine story stills from the shipped `scene.ts` on a GPU-backed Chrome, so the fallbacks show exactly what the live renderer draws.
-4. `WWW_RENDER_TOOLS=/path/to/tools node apps/www/scripts/optimize-assets.ts` regenerates responsive sizes and the social card. `capture-metal-hero.ts` still reproduces the metal star.
+```bash
+WWW_DRONE_MASTERS=/path/to/masters CHROME_PATH=/path/to/chrome node apps/www/scripts/optimize-assets.ts
+```
 
-The default build copies committed assets and derives smaller AVIF/WebP delivery images; it never runs CAD.
+It writes every width as AVIF and WebP into `public/` (light and dark where the family is themed) and redraws `public/social.png` from the committed closed-canopy render. Without `WWW_DRONE_MASTERS` the committed drone files are left as they are. Update `asset-provenance.json` when a derived file changes. The board and schematic SVGs come from running the tscircuit kernel (`@taucad/tscircuit`, local parts) on the project's `board.tsx` and asking for its `pcb` and `schematic` views; they are never drawn by hand.
+
+`capture-metal-hero.ts` reproduces the metal star on `/vision/`.
+
+The default build copies committed assets to `/_www/assets/`; it never runs CAD or an image tool.
 
 ## Verify
 
-Start `node apps/www/scripts/serve.ts`, then run `node apps/www/scripts/browser-check.ts` and `node apps/www/scripts/check-story.ts`. `CHROME_CHANNEL=chrome` uses installed Chrome; otherwise set `CHROME_PATH`. `PORT`, `WWW_TEST_URL` and `WWW_REPORT_DIR` select the port, origin and evidence folder.
+Start `node apps/www/scripts/serve.ts`, then run `node apps/www/scripts/browser-check.ts`. `CHROME_CHANNEL=chrome` uses installed Chrome; otherwise set `CHROME_PATH`. `PORT`, `WWW_TEST_URL` and `WWW_REPORT_DIR` select the port, origin and evidence folder.
 
-`check-story.ts` covers hero keyboard and drag, all nine chapters at 1440 and 390 px with axe, the single-canvas invariant, zero idle/offscreen/hidden frames, the still-frames toggle, reduced-motion disposal and no-load, no-WebGL, download failure, context loss and a synthetic page exit during download. `browser-check.ts` covers all 20 routes, including every legal document, at four viewport/theme configurations, the mobile menu, no-JavaScript navigation, 404 and privacy. Results and conditions are in `VALIDATION.md`.
+`browser-check.ts` covers all 20 routes, including every legal document, at four viewport/theme configurations with axe, the mobile menu, no-JavaScript navigation and form submission, the homepage budgets and first screen, the composer hand-off, download recommendations, 404 and privacy. Earlier results and conditions are in `VALIDATION.md`.
 
 ## Claims
 
-Tau Cloud backup and sync come from `apps/libs/billing`: 1 GB on Free, 100 GB on Pro, custom on Enterprise. Free sync stays closed in production until the D23 gate opens (go-live checklist STO-14). Hosted verification and Enterprise signed evidence/CI keep their “Coming soon” labels. Tau Desktop is “in development” with no download link, because no installer is published. The blog stays empty until a human writes and reviews an article.
+Tau Cloud backup and sync come from `apps/libs/billing`: 1 GB on Free, 100 GB on Pro, custom on Enterprise. Free sync stays closed in production until the D23 gate opens (go-live checklist STO-14). Hosted verification and Enterprise signed evidence/CI keep their “Coming soon” labels on the pricing page's plan cards, which come from the shared catalogue; the homepage names neither. Tau Desktop is “in development” with no download link, because no installer is published. The blog stays empty until a human writes and reviews an article.
 
 ## Lint
 

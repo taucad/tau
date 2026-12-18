@@ -8165,24 +8165,15 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
         signal.throwIfAborted();
         const globals = this.bundleGlobalsFor(entryPath);
         const transform = options?.transform;
-        if (transform !== undefined) {
-          // A transformed bundle is the kernel's own: never read from or written to the entry's bundle cache.
-          const extension = KernelWorker.getFileExtension(entryPath);
-          const bundler = await this.ensureBundlerForExtension(extension);
-          const transformed = await bundler.definition.bundle(
-            { entryPath, transform, ...(globals === undefined ? {} : { globals }) },
-            { signal },
-            bundler.ctx,
-          );
-          signal.throwIfAborted();
-          return transformed;
-        }
-        const cached = this.cachedBundleFor(entryPath, globals);
+        // A transformed bundle is the kernel's own: never read from or written to the entry's bundle cache.
+        const cached = transform ? undefined : this.cachedBundleFor(entryPath, globals);
         if (cached) {
           return cached;
         }
 
-        this.onProgress?.('bundling');
+        if (!transform) {
+          this.onProgress?.('bundling');
+        }
         const bundleSpan = this.tracer.startSpan('kernel.bundle', {
           entryPath,
           phase: 'bundling',
@@ -8191,12 +8182,15 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
         const bundler = await this.ensureBundlerForExtension(extension);
 
         const bundleResult = await bundler.definition.bundle(
-          { entryPath, ...(globals === undefined ? {} : { globals }) },
+          { entryPath, ...options, ...(globals === undefined ? {} : { globals }) },
           { signal },
           bundler.ctx,
         );
         signal.throwIfAborted();
         bundleSpan.end(bundler.id === undefined ? undefined : { 'bundler.id': bundler.id });
+        if (transform) {
+          return bundleResult;
+        }
         this.bundleResultCache.set(entryPath, bundleResult);
         this.bundleGlobalsKeys.set(entryPath, canonicalJson(globals ?? null));
         const superseded = this.supersededBundleCode.get(entryPath);
@@ -8210,15 +8204,8 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       },
       resolveDependencies: async (entryPath: string): Promise<GetDependenciesResult> => {
         this.bundlerResolvedEntries.add(entryPath);
-        const cached = this.cachedBundleFor(entryPath, this.bundleGlobalsFor(entryPath));
-        if (cached) {
-          return {
-            resolved: cached.dependencies,
-            unresolved: cached.unresolvedPaths,
-          };
-        }
-
-        const result = await facade.bundle(entryPath);
+        const result =
+          this.cachedBundleFor(entryPath, this.bundleGlobalsFor(entryPath)) ?? (await facade.bundle(entryPath));
         return {
           resolved: result.dependencies,
           unresolved: result.unresolvedPaths,

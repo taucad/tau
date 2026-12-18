@@ -27,8 +27,8 @@ export type TraceSourceTransform = KernelSourceTransform & {
   readonly counts: Readonly<Record<string, number>>;
 };
 
-/** The transform's id: the rewrite and its runtime name. */
-export const traceTransformId = 'tau-scalar-trace/1';
+/** The transform's name: the rewrite and its runtime name. */
+export const traceTransformName = 'tau-scalar-trace/1';
 
 /**
  * Map a site from the transformed code back to the project's text through the bundler's source map.
@@ -61,7 +61,7 @@ export const createTraceSourceTransform = (): TraceSourceTransform => {
   const gaps: TraceRewriteGap[] = [];
   const counts: Record<string, number> = {};
   return {
-    id: traceTransformId,
+    name: traceTransformName,
     sites,
     gaps,
     counts,

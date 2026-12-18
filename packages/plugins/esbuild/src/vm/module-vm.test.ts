@@ -360,7 +360,7 @@ describe('createEsbuildModuleVm', () => {
     vm.registerModule('kernel', { version: '0.0.0-test', code: 'export const scale = (value) => value * 10;' });
     const seen: Array<{ path: string; lang: string; program: string; mapped: boolean }> = [];
     const transform: KernelSourceTransform = {
-      id: 'test-transform',
+      name: 'test-transform',
       transform(module) {
         seen.push({
           path: module.path,

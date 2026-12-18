@@ -72,7 +72,7 @@ export type KernelSourceModule = Readonly<{
  */
 export type KernelSourceTransform = Readonly<{
   /** Names the transform and its options, for diagnostics. */
-  id: string;
+  name: string;
   /**
    * Rewrite one project module.
    * @param module - The module, its syntax and the bundler's parser.

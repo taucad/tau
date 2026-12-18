@@ -309,7 +309,7 @@ describe('Rolldown with a kernel source transform', () => {
     vm.registerModule('kernel', { version: '0.0.0-test', code: 'export const scale = (value) => value * 10 / 2;' });
     const seen: Array<{ path: string; lang: string; program: string }> = [];
     const transform: KernelSourceTransform = {
-      id: 'test-transform',
+      name: 'test-transform',
       transform(module) {
         seen.push({ path: module.path, lang: module.lang, program: module.parse(module.code).type });
         return module.code.replaceAll('/ 2', '* 4');

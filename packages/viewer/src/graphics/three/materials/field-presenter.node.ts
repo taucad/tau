@@ -253,6 +253,8 @@ const textureCache = new Map<string, CachedTexture>();
 const defaultTextureBudgetBytes = 64 * 1024 * 1024;
 let textureBudgetBytes = defaultTextureBudgetBytes;
 let textureUses = 0;
+/** Bytes of the private copies presenters hold (a slot whose texture another slot already holds): charged too. */
+let privateTextureBytes = 0;
 
 /**
  * Thrown when a field's textures would take the viewer past its texture budget with every texture in use.
@@ -274,11 +276,12 @@ export class FieldTextureBudgetError extends Error {
 }
 
 const bytesInUse = (): number =>
-  [...textureCache.values()].reduce((total, entry) => total + (entry.users > 0 ? entry.bytes : 0), 0);
+  [...textureCache.values()].reduce((total, entry) => total + (entry.users > 0 ? entry.bytes : 0), 0) +
+  privateTextureBytes;
 
-/** Release unused textures, least recently used first, until the cache fits `budget`. */
+/** Release unused textures, least recently used first, until the cache and the private copies fit `budget`. */
 const evictTextures = (budget: number): void => {
-  let total = [...textureCache.values()].reduce((sum, entry) => sum + entry.bytes, 0);
+  let total = [...textureCache.values()].reduce((sum, entry) => sum + entry.bytes, 0) + privateTextureBytes;
   const unused = [...textureCache.entries()]
     .filter(([, entry]) => entry.users <= 0)
     .sort(([, a], [, b]) => a.lastUsed - b.lastUsed);
@@ -358,20 +361,37 @@ const createTexture = (field: FieldTexture): GpuTexture => {
 /** A texture one slot of a presenter holds: the shared cache entry, or a private copy. */
 type HeldTexture = Readonly<{ field: FieldTexture; texture: GpuTexture; shared: boolean }>;
 
+/** The bytes releasing `held` gives back: a private copy's, or a shared entry's when this slot is its last user. */
+const bytesFreedBy = (held: HeldTexture): number => {
+  if (!held.shared) {
+    return textureBytes(held.field);
+  }
+  const cached = textureCache.get(textureKey(held.field));
+  return cached?.users === 1 ? cached.bytes : 0;
+};
+
 /**
  * Hold a texture for one slot. Three gives two texture nodes that hold the same texture object one binding, so a slot
  * whose texture another slot of the same presenter already holds gets a private copy: a later adopt can then change
- * either slot alone.
+ * either slot alone. A private copy is charged to the budget like a shared one. `freed` is what the textures this
+ * adopt replaces will give back: they stay held until every replacement is, so they are counted as gone, and a swap
+ * of equal size at the budget is allowed.
  */
-const holdTexture = (field: FieldTexture, others: readonly GpuTexture[]): HeldTexture => {
+const holdTexture = (field: FieldTexture, others: readonly GpuTexture[], freed = 0): HeldTexture => {
   const key = textureKey(field);
   const cached = textureCache.get(key);
+  const bytes = textureBytes(field);
   if (cached && others.includes(cached.texture)) {
+    const needed = bytesInUse() - freed + bytes;
+    if (needed > textureBudgetBytes) {
+      throw new FieldTextureBudgetError(needed, textureBudgetBytes);
+    }
+    evictTextures(textureBudgetBytes - bytes);
+    privateTextureBytes += bytes;
     return { field, texture: createTexture(field), shared: false };
   }
   if (cached === undefined || cached.users <= 0) {
-    const bytes = textureBytes(field);
-    const needed = bytesInUse() + bytes;
+    const needed = bytesInUse() - freed + bytes;
     if (needed > textureBudgetBytes) {
       throw new FieldTextureBudgetError(needed, textureBudgetBytes);
     }
@@ -388,6 +408,7 @@ const holdTexture = (field: FieldTexture, others: readonly GpuTexture[]): HeldTe
 const releaseTexture = (held: HeldTexture): void => {
   if (!held.shared) {
     held.texture.dispose();
+    privateTextureBytes -= textureBytes(held.field);
     return;
   }
   const key = textureKey(held.field);
@@ -766,6 +787,30 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     if (next.module.hash !== program.module.hash) {
       throw new Error('A field program with another module.hash needs a new presenter.');
     }
+    // Hold every replacement texture before writing anything: a refusal over the budget then leaves the previous
+    // program whole on screen (stage-1 review, bug B4). An equal module hash keeps each slot's dimension, so only the
+    // texels or the sampler state changed: one upload per changed slot.
+    const replacements = new Map<number, HeldTexture>();
+    let freed = 0;
+    try {
+      for (const [index, field] of (next.textures ?? []).entries()) {
+        const current = held[index]!;
+        if (textureKey(current.field) === textureKey(field)) {
+          continue;
+        }
+        const others = [
+          ...held.filter((_, other) => other !== index && !replacements.has(other)),
+          ...replacements.values(),
+        ].map((each) => each.texture);
+        freed += bytesFreedBy(current);
+        replacements.set(index, holdTexture(field, others, freed));
+      }
+    } catch (error) {
+      for (const each of replacements.values()) {
+        releaseTexture(each);
+      }
+      throw error;
+    }
     writeValues(next.uniforms.values);
     writeBounds(next.bounds);
     reshaped();
@@ -777,14 +822,8 @@ export function createFieldPresenter(program: FieldProgram, options: FieldPresen
     if (!clockHeld) {
       time.value = next.time?.default ?? 0;
     }
-    // An equal module hash keeps each slot's dimension, so only the texels or the sampler state changed: one upload.
-    for (const [index, field] of (next.textures ?? []).entries()) {
+    for (const [index, replacement] of replacements) {
       const current = held[index]!;
-      if (textureKey(current.field) === textureKey(field)) {
-        continue;
-      }
-      const others = held.filter((_, other) => other !== index).map((each) => each.texture);
-      const replacement = holdTexture(field, others);
       textureNodes[index]!.value = replacement.texture;
       held[index] = replacement;
       releaseTexture(current);

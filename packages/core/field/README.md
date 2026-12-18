@@ -94,6 +94,16 @@ await naga.init();
 const sampler = await createFieldWebGl2Sampler(program, { grid: planFieldGrid(program.bounds), naga });
 ```
 
+`@taucad/field-core/testing` holds the fixtures every field renderer is held to. `thinShellEar` is a thin wall whose distance overestimates inside its scoop, so a march that takes the sample past the wall as the hit shades the wrong depth; `thinShellEarField` is the same field in TypeScript for a reference march on the CPU.
+
+```ts
+import { createFieldProgram } from '@taucad/field-core';
+import { thinShellEar, thinShellEarField } from '@taucad/field-core/testing';
+
+const program = createFieldProgram(thinShellEar);
+thinShellEarField([0, 2.3, 0]); // < 0: inside the wall
+```
+
 ## Environment
 
 | Host           | Supported | Notes                                 |

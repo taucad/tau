@@ -1,6 +1,7 @@
 /** Concrete v4 payloads must pass the validators used by every transport. */
 import { describe, expect, it } from 'vitest';
 import { contentDigest } from '@taucad/cache-core';
+import { examplePrefixedId } from '@taucad/ids/testing';
 import { compileParameterManifest } from '@taucad/parameters';
 import { runtimeDocumentProtocolSchemas as wire } from '#types/runtime-document-protocol.schemas.js';
 
@@ -127,8 +128,10 @@ describe('document protocol payload-shape coverage (C18)', () => {
         message: 'Timed out',
       },
       stateChanged: { state: 'error' },
-      log: { entry: { id: 'log-1', timestamp: 1, level: 'debug', message: 'Fixture log' } },
-      logBatch: { entries: [{ id: 'log-2', timestamp: 2, level: 'info', message: 'Another log' }] },
+      log: { entry: { id: examplePrefixedId('log', 'a'), timestamp: 1, level: 'debug', message: 'Fixture log' } },
+      logBatch: {
+        entries: [{ id: examplePrefixedId('log', 'b'), timestamp: 2, level: 'info', message: 'Another log' }],
+      },
       telemetry: {
         entries: [{ name: 'evaluate', startTime: 1, duration: 2, workerTimeOrigin: 0 }],
         origin: { label: 'worker', instance: 'instance-1' },

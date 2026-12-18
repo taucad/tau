@@ -237,7 +237,7 @@ const baseSections = [
     ],
   },
   {
-    /* How 3D views look and respond (onboarding blueprint, Finding 6). Shown only while `viewerControls` is on. */
+    /* How 3D views look and respond (onboarding blueprint, Finding 6). */
     id: 'viewer',
     label: 'Viewer',
     icon: Rotate3D,

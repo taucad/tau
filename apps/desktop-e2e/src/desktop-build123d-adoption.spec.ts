@@ -27,6 +27,7 @@ import {
   selectAgent,
   selectKernel,
   submitPrompt,
+  enableTestingTools,
 } from '#support/scenario.js';
 
 /** Real Codex authoring acceptance; opt-in because this uses the operator's quota. */
@@ -140,6 +141,7 @@ test.skipIf(!enabled)(
     try {
       await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
       await expectSignedIn(page);
+      await enableTestingTools(page);
       await selectKernel(page, 'Build123d');
       await connectPickedFolder(session);
       // An account-compatible override still selects an actual advertised model through the UI.

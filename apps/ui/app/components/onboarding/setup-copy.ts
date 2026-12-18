@@ -6,7 +6,7 @@ import type { GizmoStyleId, GoalId, LanguageId, MousePresetId, ToolId } from '@t
 import type { CameraGesture } from '@taucad/viewer/graphics/three/controls/camera-presets';
 import { gizmoStyleCopy, mousePresetCopy } from '@taucad/settings-ui/components/settings/viewer/viewer-settings-copy';
 
-/** The setup steps, in order. `viewer` is left out while `viewerControls` is off. */
+/** The setup steps, in order. */
 export const setupStepIds = ['goals', 'background', 'viewer', 'how'] as const;
 
 /** One of {@link setupStepIds}. */

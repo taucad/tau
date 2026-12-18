@@ -2,7 +2,7 @@
  * The device's record of what the agent's `arrange_workbench` set in a view. The tool runs in the agent host worker,
  * which has no local storage, so the worker tells the page which leaves a written view names and the page applies the
  * view menu's rule here: a leaf set to the format value while this device holds a personal default for it, or while
- * Tau's own value differs from it, is kept as an exception for the view, whatever the state of `viewerControls`; any other value clears one. The record is already
+ * Tau's own value differs from it, is kept as an exception for the view; any other value clears one. The record is already
  * written, so only the exceptions change, and a refused exception write leaves the value alone: the leaves whose
  * exception this device could not store are returned, and the agent path warns about them.
  */

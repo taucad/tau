@@ -198,6 +198,8 @@ export const shaderSites = [
     modules: [
       'packages/viewer/src/graphics/three/materials/field-presenter.node.ts',
       'packages/viewer/src/graphics/three/materials/field-frame.ts',
+      // The ground trace the field's ground shadow is built from: the same march, top down and bottom up.
+      'packages/viewer/src/graphics/three/materials/field-ground-trace.ts',
     ],
     authoring: ['tsl', 'field-module'],
     backends: ['webgpu'],
@@ -301,6 +303,8 @@ export const shaderEvidence = {
       'packages/viewer/src/graphics/three/materials/field-grazing.browser.test.ts::should draw every surface the CPU trace sees $name, at $resolution and a step share of $share',
       // The section cap's per-pixel tint: the module's material(p), Tau's default without one, emphasis mixed in.
       "packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should tint the cap with the module's material(p), Tau's default without one, and mix in the emphasis",
+      // The ground trace's caster bakes the shadow of the same sphere as a fine mesh, texel for texel.
+      'packages/viewer/src/graphics/three/materials/field-ground.browser.test.ts::should trace a floating sphere into a caster that casts a round shadow under it, and none beyond',
     ],
     // WebGPU only: the two projections are the differential the one shader must hold (it picks the ray at run time).
     'backend-differential': [
@@ -320,6 +324,9 @@ export const shaderEvidence = {
       'packages/viewer/src/machines/field-rest.machine.test.ts::should ask for one frame at the full cap once lowered frames stop, and none while they come',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should draw a textured, clocked module and share each texture until its last user goes',
       'packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should follow a parameter that changes the colour with a uniform write and no shader module or pipeline',
+      // The ground trace runs once per shape, never for a camera move or mid-drag, and creates nothing per slot write.
+      'packages/viewer/src/graphics/three/materials/field-ground.browser.test.ts::should trace nothing more across camera-only frames, and nothing during a drag until it stops',
+      'packages/viewer/src/graphics/three/materials/field-ground.browser.test.ts::should create no module, pipeline or texture across slot writes and the ground traces they settle on (P-6)',
     ],
   },
   'gltf-vertex-roughness-metallic': {
@@ -493,6 +500,8 @@ export const shaderEvidence = {
       `${sectionStencilCapsBrowser}::should antialias the line, as model edges are, rather than cut it off at whole pixels`,
       // A field's cap: the overlay pass with the field's own colour per pixel as the striped material's tint.
       "packages/viewer/src/graphics/three/materials/field-presenter.browser.test.ts::should tint the cap with the module's material(p), Tau's default without one, and mix in the emphasis",
+      // The ground trace's caster bakes the shadow of the same sphere as a fine mesh, texel for texel.
+      'packages/viewer/src/graphics/three/materials/field-ground.browser.test.ts::should trace a floating sphere into a caster that casts a round shadow under it, and none beyond',
     ],
     'backend-differential': [
       `${sectionStencilCapsBrowser}::should show overlap on exactly the pixels where two owners overlap`,

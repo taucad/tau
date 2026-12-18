@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { RequestIdMiddleware, resolveRequestId } from '#middlewares/request-id.middleware.js';
+import { RequestIdMiddleware } from '#middlewares/request-id.middleware.js';
 
 const generatedId = 'req_generated123';
 
@@ -45,8 +45,18 @@ describe('RequestIdMiddleware', () => {
   });
 });
 
-describe('resolveRequestId', () => {
-  it('falls back to an undefined generated id for a malformed header', () => {
-    expect(resolveRequestId('bad id', undefined)).toBeUndefined();
+describe('RequestIdMiddleware without a readable id', () => {
+  it('sets no header and still passes the request on', () => {
+    const setHeader = vi.fn();
+    const next = vi.fn();
+
+    new RequestIdMiddleware().use(
+      { id: undefined, headers: { 'request-id': 'bad id' } } as unknown as FastifyRequest['raw'],
+      { setHeader } as unknown as FastifyReply['raw'],
+      next,
+    );
+
+    expect(setHeader).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledOnce();
   });
 });

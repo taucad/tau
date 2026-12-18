@@ -1,5 +1,5 @@
 {
-  "campaign": "2026-11-17 on main 4bb39c3d: seven-model campaign plus the retained-operand fixture run; bench-vise re-pinned on main 6c8deb84 after its example source changed (#2448); memory counts re-pinned on main 9906bb84 after #2503: a rested transient frame publishes nothing (R4) and the agent loop reuses its held build (R1); memory counts re-pinned for all eight models on the live tier (#2522): a rebuilt step writes one store entry instead of two, because a build made with the tier refuses its byte-exact native snapshot (catalogue N7), and the comment-only matrix step runs no model (modelRuns 0) because the scene table answers its unchanged bundle and parameters (R16); reuse-off hashes and counts unchanged by that re-pin (the bundle-output key below moves the reuse-off comment step); matrix comment-step counts re-pinned to 0/0/0 in both arms by keying Replicad builds on the bundle output (R24): a comment-only edit prints the same bundle, so the worker's retained build and its rendered view answer it without running the model (with compute reuse off too, since that retention is in-process), and every hash is unchanged. The memory agent loop's fifth call (content { includeEdges: true }) re-pinned to 0/0/0 by keying view content with its operation defaults applied (s15b): with includeTopology defaulting to true it is the same request as the first call, so the first call's mesh answers it.; reuse-off hashes re-pinned for spur-gearbox, turbofan, bench-vise, six-axis-arm and planetary-gear-system (catalogue N5): partner-less shapes are meshed unplaced as prototypes, so OCCT triangulates some faces with other connectivity (vertex, index and edge counts and bounds equal; counts unchanged); reuse-off matrix and scrub steps of spur-gearbox, gridfinity-box, six-axis-arm and retained-operand gained a `shape` (TAU_cad_topology component kinds and face and edge counts; scene bounds, triangle area and volume) captured on linux-x64 from the same runs that reproduced every pinned hash, with no hash changed. Bytes are compared on `referencePlatform` only: on arm64, V8's transcendental Math differs in the last bits (Tau Brain research/cad-kernel-cross-platform-determinism.md), so other hosts compare the shape: topology exactly, geometry within `shapeTolerance` (1e-6 of the bounding-box diagonal and of area and volume; arm64-equivalent spur-gearbox output measured at most 1.9e-15). Reuse-off hashes re-pinned for every model at the 0.1.0-beta.10 release: the GLB `asset.generator` is `@taucad/geometry-core@<version>`, so the bytes move with the package version; every step token, triangle count and shape is unchanged (linux-x64, Node.js 26.13.1 as in CI; Node.js 22 renders some models with other bytes). Reuse-off hashes, triangle counts and shapes re-pinned for all eight models when views moved to the `high` tessellation preset (#3708, Tau Brain kernel tessellation ruling R3): every step meshes finer (gridfinity-box base 2,856 to 6,016 triangles, bench-vise 37,760 to 168,600), so mesh area, volume and curved-surface bounds move while topology (component kinds, face and edge counts) and every count are unchanged (linux-x64, Node.js 26.13.1).",
+  "campaign": "2026-11-17 on main 4bb39c3d: seven-model campaign plus the retained-operand fixture run; bench-vise re-pinned on main 6c8deb84 after its example source changed (#2448); memory counts re-pinned on main 9906bb84 after #2503: a rested transient frame publishes nothing (R4) and the agent loop reuses its held build (R1); memory counts re-pinned for all eight models on the live tier (#2522): a rebuilt step writes one store entry instead of two, because a build made with the tier refuses its byte-exact native snapshot (catalogue N7), and the comment-only matrix step runs no model (modelRuns 0) because the scene table answers its unchanged bundle and parameters (R16); reuse-off hashes and counts unchanged by that re-pin (the bundle-output key below moves the reuse-off comment step); matrix comment-step counts re-pinned to 0/0/0 in both arms by keying Replicad builds on the bundle output (R24): a comment-only edit prints the same bundle, so the worker's retained build and its rendered view answer it without running the model (with compute reuse off too, since that retention is in-process), and every hash is unchanged. The memory agent loop's fifth call (content { includeEdges: true }) re-pinned to 0/0/0 by keying view content with its operation defaults applied (s15b): with includeTopology defaulting to true it is the same request as the first call, so the first call's mesh answers it.; reuse-off hashes re-pinned for spur-gearbox, turbofan, bench-vise, six-axis-arm and planetary-gear-system (catalogue N5): partner-less shapes are meshed unplaced as prototypes, so OCCT triangulates some faces with other connectivity (vertex, index and edge counts and bounds equal; counts unchanged); reuse-off matrix and scrub steps of spur-gearbox, gridfinity-box, six-axis-arm and retained-operand gained a `shape` (TAU_cad_topology component kinds and face and edge counts; scene bounds, triangle area and volume) captured on linux-x64 from the same runs that reproduced every pinned hash, with no hash changed. Bytes are compared on `referencePlatform` only: on arm64, V8's transcendental Math differs in the last bits (Tau Brain research/cad-kernel-cross-platform-determinism.md), so other hosts compare the shape: topology exactly, geometry within `shapeTolerance` (1e-6 of the bounding-box diagonal and of area and volume; arm64-equivalent spur-gearbox output measured at most 1.9e-15). Reuse-off hashes re-pinned for every model at the 0.1.0-beta.10 release: the GLB `asset.generator` is `@taucad/geometry-core@<version>`, so the bytes move with the package version; every step token, triangle count and shape is unchanged (linux-x64, Node.js 26.13.1 as in CI; Node.js 22 renders some models with other bytes). Reuse-off hashes, triangle counts and shapes re-pinned for all eight models when views moved to the `high` tessellation preset (#3708, Tau Brain kernel tessellation ruling R3): every step meshes finer (gridfinity-box base 2,856 to 6,016 triangles, bench-vise 37,760 to 168,600), so mesh area, volume and curved-surface bounds move while topology (component kinds, face and edge counts) and every count are unchanged (linux-x64, Node.js 26.13.1). Reuse-off hashes of the CI subset re-pinned at the 0.1.0-beta.11 release for the same `asset.generator` reason: gridfinity-box, six-axis-arm, retained-operand, the spur-gearbox matrix and every PicoVoxel scenario, taken from the CI run that rendered them (linux-x64, Node.js 26) and, for the PicoVoxel matrix and scrub steps the first failure hid, from a linux-x64 run that reproduced the CI hashes of the edit scripts; tokens, triangle counts, shapes and counts unchanged. The spur-gearbox scrub and stress-test, turbofan, bench-vise and planetary-gear-system still carry their 0.1.0-beta.10 hashes until the next full campaign.",
   "host": "Intel(R) Xeon(R) Processor @ 2.30GHz",
   "referencePlatform": "linux-x64",
   "shapeTolerance": {
@@ -12,7 +12,7 @@
         "matrix": [
           {
             "token": "base",
-            "sha256": "fd7398edc178cd5be1ed94a3abdc0f2e08722428a93b6da781e270224c479083",
+            "sha256": "29fdf40b13a884dd956c7202fa94aefc04a8d0c44ebde56e40e360f19d9776ae",
             "triangles": 6016,
             "shape": {
               "topology": [
@@ -35,7 +35,7 @@
           },
           {
             "token": "A",
-            "sha256": "c97f248061c135beba256c9f1bb497cc8751bef11d1c43e7fdb0c25cf914a30e",
+            "sha256": "a405b977ac03c6ca75b084869d5a21b9fe664881788017b03dc45cc43f9d3b41",
             "triangles": 7936,
             "shape": {
               "topology": [
@@ -58,7 +58,7 @@
           },
           {
             "token": "base",
-            "sha256": "fd7398edc178cd5be1ed94a3abdc0f2e08722428a93b6da781e270224c479083",
+            "sha256": "29fdf40b13a884dd956c7202fa94aefc04a8d0c44ebde56e40e360f19d9776ae",
             "triangles": 6016,
             "shape": {
               "topology": [
@@ -81,7 +81,7 @@
           },
           {
             "token": "B",
-            "sha256": "5ac89e922ce50449560a6c6f4e42c7a5738bdcd8356976f44237aa75e5662fa7",
+            "sha256": "49d0c91994e8dc6be18d586cca4d45a4b5a9f72db056b763cedeac940bdf43f1",
             "triangles": 6580,
             "shape": {
               "topology": [
@@ -104,7 +104,7 @@
           },
           {
             "token": "base",
-            "sha256": "fd7398edc178cd5be1ed94a3abdc0f2e08722428a93b6da781e270224c479083",
+            "sha256": "29fdf40b13a884dd956c7202fa94aefc04a8d0c44ebde56e40e360f19d9776ae",
             "triangles": 6016,
             "shape": {
               "topology": [
@@ -127,7 +127,7 @@
           },
           {
             "token": "comment",
-            "sha256": "fd7398edc178cd5be1ed94a3abdc0f2e08722428a93b6da781e270224c479083",
+            "sha256": "29fdf40b13a884dd956c7202fa94aefc04a8d0c44ebde56e40e360f19d9776ae",
             "triangles": 6016,
             "shape": {
               "topology": [
@@ -150,7 +150,7 @@
           },
           {
             "token": "literal",
-            "sha256": "776fb76a011da9c7ce1632df98d692bbd67f32fe9dd45c2762191866993b387b",
+            "sha256": "b69fc2a82ac944e11bc3e6c497e2ed499eb5297e3049f31032cef0b2b0848e96",
             "triangles": 6304,
             "shape": {
               "topology": [
@@ -173,7 +173,7 @@
           },
           {
             "token": "original",
-            "sha256": "fd7398edc178cd5be1ed94a3abdc0f2e08722428a93b6da781e270224c479083",
+            "sha256": "29fdf40b13a884dd956c7202fa94aefc04a8d0c44ebde56e40e360f19d9776ae",
             "triangles": 6016,
             "shape": {
               "topology": [
@@ -198,7 +198,7 @@
         "scrub": [
           {
             "phase": "open",
-            "sha256": "fd7398edc178cd5be1ed94a3abdc0f2e08722428a93b6da781e270224c479083",
+            "sha256": "29fdf40b13a884dd956c7202fa94aefc04a8d0c44ebde56e40e360f19d9776ae",
             "shape": {
               "topology": [
                 {
@@ -220,7 +220,7 @@
           },
           {
             "phase": "scrub",
-            "sha256": "5f6ef62e7ed899fbc90ef5eecbb98fdc5695870dce95b23ef6f5c02dad62ebb1",
+            "sha256": "43e83e23dab1614bd230fd43b6a7d843272fdbb78b511cc49b3d0c1446dd3a37",
             "shape": {
               "topology": [
                 {
@@ -242,7 +242,7 @@
           },
           {
             "phase": "revisit",
-            "sha256": "fd7398edc178cd5be1ed94a3abdc0f2e08722428a93b6da781e270224c479083",
+            "sha256": "29fdf40b13a884dd956c7202fa94aefc04a8d0c44ebde56e40e360f19d9776ae",
             "shape": {
               "topology": [
                 {
@@ -264,7 +264,7 @@
           },
           {
             "phase": "rested-transient",
-            "sha256": "816f7a33f4911cf528b504c76d9ae23297ccf42f2679a8a7907a73a2a98ea581",
+            "sha256": "5c2d877f5981ec2ed09646f606a635f8a4fa958aa1abe80e639380a88a71f825",
             "shape": {
               "topology": [
                 {
@@ -521,7 +521,7 @@
         "matrix": [
           {
             "token": "base",
-            "sha256": "298f92aeccd75ed57c58b6a53cde0f1e10614ad5f6f2d82ccad56444befb86bc",
+            "sha256": "a0a21db2dddbbc6bcd955e9c3cd2dbfeb2cad3bf0ff84934eeb145a2b4f446c5",
             "triangles": 24740,
             "shape": {
               "topology": [
@@ -652,7 +652,7 @@
           },
           {
             "token": "A",
-            "sha256": "f49c2ed5e0d8b36aed3d8f9edd84d8640e591072d15b861a123f8ba070dc8cf0",
+            "sha256": "2f19976e28d6c8914da674440a5cfc7480bd2d0f2fb05d50e38e4cbfb2f39055",
             "triangles": 24740,
             "shape": {
               "topology": [
@@ -783,7 +783,7 @@
           },
           {
             "token": "base",
-            "sha256": "298f92aeccd75ed57c58b6a53cde0f1e10614ad5f6f2d82ccad56444befb86bc",
+            "sha256": "a0a21db2dddbbc6bcd955e9c3cd2dbfeb2cad3bf0ff84934eeb145a2b4f446c5",
             "triangles": 24740,
             "shape": {
               "topology": [
@@ -914,7 +914,7 @@
           },
           {
             "token": "B",
-            "sha256": "dd7b9990f1a9fd6245ef853e57b03038a46c69dfb23e519830d1c3f86e9195b4",
+            "sha256": "2c52f10dfd170469a4983bbe14d9d9800cf1242925fd9e32d7971f2193db96a4",
             "triangles": 24740,
             "shape": {
               "topology": [
@@ -1045,7 +1045,7 @@
           },
           {
             "token": "base",
-            "sha256": "298f92aeccd75ed57c58b6a53cde0f1e10614ad5f6f2d82ccad56444befb86bc",
+            "sha256": "a0a21db2dddbbc6bcd955e9c3cd2dbfeb2cad3bf0ff84934eeb145a2b4f446c5",
             "triangles": 24740,
             "shape": {
               "topology": [
@@ -1176,7 +1176,7 @@
           },
           {
             "token": "comment",
-            "sha256": "298f92aeccd75ed57c58b6a53cde0f1e10614ad5f6f2d82ccad56444befb86bc",
+            "sha256": "a0a21db2dddbbc6bcd955e9c3cd2dbfeb2cad3bf0ff84934eeb145a2b4f446c5",
             "triangles": 24740,
             "shape": {
               "topology": [
@@ -1307,7 +1307,7 @@
           },
           {
             "token": "literal",
-            "sha256": "612f6679694d95b4d7a911127f644a74f0e584e98bd114f8482691d13915ca87",
+            "sha256": "fe359d8a2e53c6e13c253d7d6481356e31d40092fad5f1c85d2091dc40db4d3f",
             "triangles": 24740,
             "shape": {
               "topology": [
@@ -1438,7 +1438,7 @@
           },
           {
             "token": "original",
-            "sha256": "298f92aeccd75ed57c58b6a53cde0f1e10614ad5f6f2d82ccad56444befb86bc",
+            "sha256": "a0a21db2dddbbc6bcd955e9c3cd2dbfeb2cad3bf0ff84934eeb145a2b4f446c5",
             "triangles": 24740,
             "shape": {
               "topology": [
@@ -1571,7 +1571,7 @@
         "scrub": [
           {
             "phase": "open",
-            "sha256": "298f92aeccd75ed57c58b6a53cde0f1e10614ad5f6f2d82ccad56444befb86bc",
+            "sha256": "a0a21db2dddbbc6bcd955e9c3cd2dbfeb2cad3bf0ff84934eeb145a2b4f446c5",
             "shape": {
               "topology": [
                 {
@@ -1831,7 +1831,7 @@
           },
           {
             "phase": "revisit",
-            "sha256": "298f92aeccd75ed57c58b6a53cde0f1e10614ad5f6f2d82ccad56444befb86bc",
+            "sha256": "a0a21db2dddbbc6bcd955e9c3cd2dbfeb2cad3bf0ff84934eeb145a2b4f446c5",
             "shape": {
               "topology": [
                 {
@@ -2326,7 +2326,7 @@
         "matrix": [
           {
             "token": "base",
-            "sha256": "cd369a723395c4d4d22518babd8420457e58c6e84e2127374e4f2208f32faa62",
+            "sha256": "f49e219d69ff102ea274a0871237c7eb3da673f7698a6e5959c850fef46a9dac",
             "triangles": 8750,
             "shape": {
               "topology": [
@@ -2403,7 +2403,7 @@
           },
           {
             "token": "A",
-            "sha256": "67de4419f169b7a47adb21723af999130edba94661b898c191892160df6c99be",
+            "sha256": "67ceb03f633041f43cd904f930a3a2eb4555679bf99a8390efd9a5f5ecb868df",
             "triangles": 8666,
             "shape": {
               "topology": [
@@ -2480,7 +2480,7 @@
           },
           {
             "token": "base",
-            "sha256": "cd369a723395c4d4d22518babd8420457e58c6e84e2127374e4f2208f32faa62",
+            "sha256": "f49e219d69ff102ea274a0871237c7eb3da673f7698a6e5959c850fef46a9dac",
             "triangles": 8750,
             "shape": {
               "topology": [
@@ -2557,7 +2557,7 @@
           },
           {
             "token": "B",
-            "sha256": "e517c4937560ef7d41720f586c53f7eace6cf2aa5ca996a37e9bf1181493c8cd",
+            "sha256": "6336566e7318a6ff150d0ffb6772eaa85b5a4afe33a8f1bd8631c51688485d23",
             "triangles": 8696,
             "shape": {
               "topology": [
@@ -2634,7 +2634,7 @@
           },
           {
             "token": "base",
-            "sha256": "cd369a723395c4d4d22518babd8420457e58c6e84e2127374e4f2208f32faa62",
+            "sha256": "f49e219d69ff102ea274a0871237c7eb3da673f7698a6e5959c850fef46a9dac",
             "triangles": 8750,
             "shape": {
               "topology": [
@@ -2711,7 +2711,7 @@
           },
           {
             "token": "comment",
-            "sha256": "cd369a723395c4d4d22518babd8420457e58c6e84e2127374e4f2208f32faa62",
+            "sha256": "f49e219d69ff102ea274a0871237c7eb3da673f7698a6e5959c850fef46a9dac",
             "triangles": 8750,
             "shape": {
               "topology": [
@@ -2788,7 +2788,7 @@
           },
           {
             "token": "literal",
-            "sha256": "65fbd6066c570a4df79073c2d2373e74aba36aaaaed062fc58bf65696819e1df",
+            "sha256": "6cfb04712dce07c3739b6fe7f22298919f71f6b1c997e1963adc388d68d15e29",
             "triangles": 8700,
             "shape": {
               "topology": [
@@ -2865,7 +2865,7 @@
           },
           {
             "token": "original",
-            "sha256": "cd369a723395c4d4d22518babd8420457e58c6e84e2127374e4f2208f32faa62",
+            "sha256": "f49e219d69ff102ea274a0871237c7eb3da673f7698a6e5959c850fef46a9dac",
             "triangles": 8750,
             "shape": {
               "topology": [
@@ -2944,7 +2944,7 @@
         "scrub": [
           {
             "phase": "open",
-            "sha256": "cd369a723395c4d4d22518babd8420457e58c6e84e2127374e4f2208f32faa62",
+            "sha256": "f49e219d69ff102ea274a0871237c7eb3da673f7698a6e5959c850fef46a9dac",
             "shape": {
               "topology": [
                 {
@@ -3020,7 +3020,7 @@
           },
           {
             "phase": "scrub",
-            "sha256": "15e93b26357cd0aa583080021c205e797750d5b7f4f75dfbbc537a90405deb91",
+            "sha256": "531169d85b6eaced980e8d549e3a7c9903efedeb492ea8f7010f66d0fb9079d8",
             "shape": {
               "topology": [
                 {
@@ -3096,7 +3096,7 @@
           },
           {
             "phase": "revisit",
-            "sha256": "cd369a723395c4d4d22518babd8420457e58c6e84e2127374e4f2208f32faa62",
+            "sha256": "f49e219d69ff102ea274a0871237c7eb3da673f7698a6e5959c850fef46a9dac",
             "shape": {
               "topology": [
                 {
@@ -3172,7 +3172,7 @@
           },
           {
             "phase": "rested-transient",
-            "sha256": "e639064219cfcbd71e7e7722798329c494cc5deef9b4b705bfce956ab3026cbb",
+            "sha256": "93761578f20fec84e82fa919cfbd08782de3ab4b4d08846244915c82c2de5e3f",
             "shape": {
               "topology": [
                 {
@@ -4654,7 +4654,7 @@
         "matrix": [
           {
             "token": "base",
-            "sha256": "edeb9ccb44d4a1a00b1ff15e473f2604ce9ac7f1ebfe7a0a196f8142f7017054",
+            "sha256": "25e7884c5c0c17be117fa392800546f8c703abdc7423bdb76dc70110ffc08645",
             "triangles": 1284,
             "shape": {
               "topology": [
@@ -4689,7 +4689,7 @@
           },
           {
             "token": "A",
-            "sha256": "47e93abe8f8b334eb8c65b7c1624252d63dcd9db427c9dcc5f3e851dbce66d9b",
+            "sha256": "2c8c5429884fb42bf46996357054601011988e29e030f5eda48f793611834ba5",
             "triangles": 1364,
             "shape": {
               "topology": [
@@ -4724,7 +4724,7 @@
           },
           {
             "token": "base",
-            "sha256": "edeb9ccb44d4a1a00b1ff15e473f2604ce9ac7f1ebfe7a0a196f8142f7017054",
+            "sha256": "25e7884c5c0c17be117fa392800546f8c703abdc7423bdb76dc70110ffc08645",
             "triangles": 1284,
             "shape": {
               "topology": [
@@ -4759,7 +4759,7 @@
           },
           {
             "token": "B",
-            "sha256": "5a9e5806d3cfdb3cac2a8dc7a748adaf35aa7319d8a538e6c7bc01930d265b10",
+            "sha256": "47785cff4462ea8896d502ee99a4a0e9a8e38fa1b78ca1c817e7fe015b2b969c",
             "triangles": 1284,
             "shape": {
               "topology": [
@@ -4794,7 +4794,7 @@
           },
           {
             "token": "base",
-            "sha256": "edeb9ccb44d4a1a00b1ff15e473f2604ce9ac7f1ebfe7a0a196f8142f7017054",
+            "sha256": "25e7884c5c0c17be117fa392800546f8c703abdc7423bdb76dc70110ffc08645",
             "triangles": 1284,
             "shape": {
               "topology": [
@@ -4829,7 +4829,7 @@
           },
           {
             "token": "comment",
-            "sha256": "edeb9ccb44d4a1a00b1ff15e473f2604ce9ac7f1ebfe7a0a196f8142f7017054",
+            "sha256": "25e7884c5c0c17be117fa392800546f8c703abdc7423bdb76dc70110ffc08645",
             "triangles": 1284,
             "shape": {
               "topology": [
@@ -4864,7 +4864,7 @@
           },
           {
             "token": "literal",
-            "sha256": "c6d46e775988e10024128b1980593b85bd5c3265cf435001cf3ad597402fc011",
+            "sha256": "2ef94ae06d8b6a72e056957cede44f4dd47b1a124c0fd4c645f38433fe92b3f3",
             "triangles": 1284,
             "shape": {
               "topology": [
@@ -4899,7 +4899,7 @@
           },
           {
             "token": "original",
-            "sha256": "edeb9ccb44d4a1a00b1ff15e473f2604ce9ac7f1ebfe7a0a196f8142f7017054",
+            "sha256": "25e7884c5c0c17be117fa392800546f8c703abdc7423bdb76dc70110ffc08645",
             "triangles": 1284,
             "shape": {
               "topology": [
@@ -4936,7 +4936,7 @@
         "scrub": [
           {
             "phase": "open",
-            "sha256": "edeb9ccb44d4a1a00b1ff15e473f2604ce9ac7f1ebfe7a0a196f8142f7017054",
+            "sha256": "25e7884c5c0c17be117fa392800546f8c703abdc7423bdb76dc70110ffc08645",
             "shape": {
               "topology": [
                 {
@@ -4970,7 +4970,7 @@
           },
           {
             "phase": "scrub",
-            "sha256": "bc8ec774c87719563a2bfa7c0f611e137cdb855f52aaf0b8af4b92d8db82df49",
+            "sha256": "9a84e35fcd185b66904c079df0258d5f5901f842bc492ee66dff6deb9953ad89",
             "shape": {
               "topology": [
                 {
@@ -5004,7 +5004,7 @@
           },
           {
             "phase": "revisit",
-            "sha256": "edeb9ccb44d4a1a00b1ff15e473f2604ce9ac7f1ebfe7a0a196f8142f7017054",
+            "sha256": "25e7884c5c0c17be117fa392800546f8c703abdc7423bdb76dc70110ffc08645",
             "shape": {
               "topology": [
                 {
@@ -5038,7 +5038,7 @@
           },
           {
             "phase": "rested-transient",
-            "sha256": "e8078b85779abb946111137c617682efb38e99d93388e1a17201a76661a4092b",
+            "sha256": "fc753a02b8eda0552d5e4324628594cc4110eb5c92448809022b51441e185f75",
             "shape": {
               "topology": [
                 {
@@ -5308,11 +5308,11 @@
         "edits": [
           {
             "token": "open",
-            "sha256": "f3f6ffba83d6c7b12a8a7fe47d3ae8784fb27889c1ee9f0d29149a782d5fc87d"
+            "sha256": "0b78f130ce0f5588e785fb7f8f62a701f6a81cda43b38d2a6a71b08683fa4287"
           },
           {
             "token": "d-glb",
-            "sha256": "c47a312fc3a04a80c9841a142866300e0b6d7264b8a20423f7f557f8f9e2d5fb"
+            "sha256": "2b65e1da06bde0242627e4d7f669076b1f4bedd4868f4a329d021a59f7e58e62"
           },
           {
             "token": "d-stl",
@@ -5320,43 +5320,43 @@
           },
           {
             "token": "a-preview",
-            "sha256": "044f6969600327b142f23f6b2e727174a1ef05130cb6865bcfb415c25b306a80"
+            "sha256": "d7ef16c567b4c2711b21c4fd3b0861e5e2ca055ef95d94f472e0e29ec0dc96f2"
           },
           {
             "token": "a-exact",
-            "sha256": "5610022ee577e7a79336f477f78c9aae08964bddd0bcfe832183d4bc2532f496"
+            "sha256": "db27fc736c5f9b685110b13f5dbd0fc22193460aeb8d1a2ef07de1c9b1842581"
           },
           {
             "token": "a-revert",
-            "sha256": "f3f6ffba83d6c7b12a8a7fe47d3ae8784fb27889c1ee9f0d29149a782d5fc87d"
+            "sha256": "0b78f130ce0f5588e785fb7f8f62a701f6a81cda43b38d2a6a71b08683fa4287"
           },
           {
             "token": "b-preview",
-            "sha256": "f3f6ffba83d6c7b12a8a7fe47d3ae8784fb27889c1ee9f0d29149a782d5fc87d"
+            "sha256": "0b78f130ce0f5588e785fb7f8f62a701f6a81cda43b38d2a6a71b08683fa4287"
           },
           {
             "token": "b-exact",
-            "sha256": "c47a312fc3a04a80c9841a142866300e0b6d7264b8a20423f7f557f8f9e2d5fb"
+            "sha256": "2b65e1da06bde0242627e4d7f669076b1f4bedd4868f4a329d021a59f7e58e62"
           },
           {
             "token": "b-revert",
-            "sha256": "f3f6ffba83d6c7b12a8a7fe47d3ae8784fb27889c1ee9f0d29149a782d5fc87d"
+            "sha256": "0b78f130ce0f5588e785fb7f8f62a701f6a81cda43b38d2a6a71b08683fa4287"
           },
           {
             "token": "c-preview",
-            "sha256": "4243de6ebf18a649a4a44a0bb7ac918e62cac370f2749f9803080cbb4e28a1a7"
+            "sha256": "70fda56ffbb0549beca355222b50ad60d75b67d0d5b199c7c3e23e8930ea9576"
           },
           {
             "token": "c-exact",
-            "sha256": "ba7f5731233fcce177067d5bf0e09936da832e1b70457c811af0bb771b863fd4"
+            "sha256": "b653761b94ed8837b1fbb7e287c2d7a16debb69077bb23a7700bf4d5b1dca585"
           },
           {
             "token": "c-revert",
-            "sha256": "f3f6ffba83d6c7b12a8a7fe47d3ae8784fb27889c1ee9f0d29149a782d5fc87d"
+            "sha256": "0b78f130ce0f5588e785fb7f8f62a701f6a81cda43b38d2a6a71b08683fa4287"
           },
           {
             "token": "d-warm-glb",
-            "sha256": "c47a312fc3a04a80c9841a142866300e0b6d7264b8a20423f7f557f8f9e2d5fb"
+            "sha256": "2b65e1da06bde0242627e4d7f669076b1f4bedd4868f4a329d021a59f7e58e62"
           },
           {
             "token": "d-warm-stl",
@@ -5364,63 +5364,63 @@
           },
           {
             "token": "p-preview",
-            "sha256": "f3f6ffba83d6c7b12a8a7fe47d3ae8784fb27889c1ee9f0d29149a782d5fc87d"
+            "sha256": "0b78f130ce0f5588e785fb7f8f62a701f6a81cda43b38d2a6a71b08683fa4287"
           },
           {
             "token": "p-exact",
-            "sha256": "c47a312fc3a04a80c9841a142866300e0b6d7264b8a20423f7f557f8f9e2d5fb"
+            "sha256": "2b65e1da06bde0242627e4d7f669076b1f4bedd4868f4a329d021a59f7e58e62"
           }
         ],
         "matrix": [
           {
             "token": "base",
-            "sha256": "f3f6ffba83d6c7b12a8a7fe47d3ae8784fb27889c1ee9f0d29149a782d5fc87d"
+            "sha256": "0b78f130ce0f5588e785fb7f8f62a701f6a81cda43b38d2a6a71b08683fa4287"
           },
           {
             "token": "A",
-            "sha256": "044f6969600327b142f23f6b2e727174a1ef05130cb6865bcfb415c25b306a80"
+            "sha256": "d7ef16c567b4c2711b21c4fd3b0861e5e2ca055ef95d94f472e0e29ec0dc96f2"
           },
           {
             "token": "base",
-            "sha256": "f3f6ffba83d6c7b12a8a7fe47d3ae8784fb27889c1ee9f0d29149a782d5fc87d"
+            "sha256": "0b78f130ce0f5588e785fb7f8f62a701f6a81cda43b38d2a6a71b08683fa4287"
           },
           {
             "token": "B",
-            "sha256": "756e6eba8c115e96c7c27203ba50c76d9d180ab6f08c9f2c64797c02dd24575b"
+            "sha256": "36fa643747bb1cc1043f32c965bd31d7a04aaa0879c66e74a4785ca779cc928e"
           },
           {
             "token": "base",
-            "sha256": "f3f6ffba83d6c7b12a8a7fe47d3ae8784fb27889c1ee9f0d29149a782d5fc87d"
+            "sha256": "0b78f130ce0f5588e785fb7f8f62a701f6a81cda43b38d2a6a71b08683fa4287"
           },
           {
             "token": "comment",
-            "sha256": "f3f6ffba83d6c7b12a8a7fe47d3ae8784fb27889c1ee9f0d29149a782d5fc87d"
+            "sha256": "0b78f130ce0f5588e785fb7f8f62a701f6a81cda43b38d2a6a71b08683fa4287"
           },
           {
             "token": "literal",
-            "sha256": "decdaaa5b8165d57b8ad63ad16050d380b2bf85159079dfd603c38e70161ae50"
+            "sha256": "68925af85897576c3830426615458e2fba0a46c72abb8877e6aed37624164cc0"
           },
           {
             "token": "original",
-            "sha256": "f3f6ffba83d6c7b12a8a7fe47d3ae8784fb27889c1ee9f0d29149a782d5fc87d"
+            "sha256": "0b78f130ce0f5588e785fb7f8f62a701f6a81cda43b38d2a6a71b08683fa4287"
           }
         ],
         "scrub": [
           {
             "token": "base",
-            "sha256": "f3f6ffba83d6c7b12a8a7fe47d3ae8784fb27889c1ee9f0d29149a782d5fc87d"
+            "sha256": "0b78f130ce0f5588e785fb7f8f62a701f6a81cda43b38d2a6a71b08683fa4287"
           },
           {
             "token": "scrub:boreRadius",
-            "sha256": "bbce7a4a27d5d33bca6da9f26ae31bed2be8c6c9cae9113cb48f6c4db51f3e98"
+            "sha256": "df8849c6ec740b2d658a85bf9c170229b5eebc59732445b92bf211a21ace6b28"
           },
           {
             "token": "base",
-            "sha256": "f3f6ffba83d6c7b12a8a7fe47d3ae8784fb27889c1ee9f0d29149a782d5fc87d"
+            "sha256": "0b78f130ce0f5588e785fb7f8f62a701f6a81cda43b38d2a6a71b08683fa4287"
           },
           {
             "token": "transient:boreRadius",
-            "sha256": "28c02a66313471e8ee0e695cb7de4e8d94f0f27edf8b6ce6da4806b5d19843f6"
+            "sha256": "52fa223da6a2b49147b327c164f4988fcedce635f3927f52fcdab21bb91169b9"
           }
         ]
       },
@@ -8110,11 +8110,11 @@
         "edits": [
           {
             "token": "open",
-            "sha256": "726ce373f287cb5b42ab939835ddc0983213e19ae3150714682c305113700a72"
+            "sha256": "df14011a0ba7158554e4c7dbba8265d923758ab349e86d0f2dc85d67716ab6de"
           },
           {
             "token": "d-glb",
-            "sha256": "e8c324738166cd595e0156807c88aeb154473dd3987ed83d57bb4a268bc92e12"
+            "sha256": "59ceee0f6a96fee93fd45878789f267a7c5dde10790b6bcf4331e4606ccf1cd5"
           },
           {
             "token": "d-stl",
@@ -8122,43 +8122,43 @@
           },
           {
             "token": "a-preview",
-            "sha256": "67dab9b258f4904de2cc0ca173909a6c37f743a7de074900121f619153eea4cb"
+            "sha256": "45b00c61453b726b6fd516ddc852eeb4c941ab9aad8e723af54e028658b284d8"
           },
           {
             "token": "a-exact",
-            "sha256": "fb23b3a235cd7c64dccb22a10dc30aed0119f363de9f62c06d5b341429ece476"
+            "sha256": "16f3328ecf4ee8349f4374282121252b4872043d9fc858a80810d7dfc816a00f"
           },
           {
             "token": "a-revert",
-            "sha256": "726ce373f287cb5b42ab939835ddc0983213e19ae3150714682c305113700a72"
+            "sha256": "df14011a0ba7158554e4c7dbba8265d923758ab349e86d0f2dc85d67716ab6de"
           },
           {
             "token": "b-preview",
-            "sha256": "0cfd47a62ee15e2168def60c0f2712021e77c9795c3679b6dffe7df5508e4e4b"
+            "sha256": "c64702e40299374fdd90009931dc54b9645e409388dbfea5a6c225354f6e1c08"
           },
           {
             "token": "b-exact",
-            "sha256": "e8c324738166cd595e0156807c88aeb154473dd3987ed83d57bb4a268bc92e12"
+            "sha256": "59ceee0f6a96fee93fd45878789f267a7c5dde10790b6bcf4331e4606ccf1cd5"
           },
           {
             "token": "b-revert",
-            "sha256": "726ce373f287cb5b42ab939835ddc0983213e19ae3150714682c305113700a72"
+            "sha256": "df14011a0ba7158554e4c7dbba8265d923758ab349e86d0f2dc85d67716ab6de"
           },
           {
             "token": "c-preview",
-            "sha256": "916474392afb10d535576f9d47a1ca76cb87b5c48c3c3cf02c294ecd99e6ddeb"
+            "sha256": "a623ca5fabe6b2085edde77ce5028103a9d97dcc74a969eed0cf9c0f89a6970f"
           },
           {
             "token": "c-exact",
-            "sha256": "580aeede420c880500e247bb98d6a5b5b4ab244452480e98eb0fae543f9d05f7"
+            "sha256": "ed8df9863c979e306501f51a32477c64d7e82b3f6a6f98741dee00c1fc51fa1c"
           },
           {
             "token": "c-revert",
-            "sha256": "726ce373f287cb5b42ab939835ddc0983213e19ae3150714682c305113700a72"
+            "sha256": "df14011a0ba7158554e4c7dbba8265d923758ab349e86d0f2dc85d67716ab6de"
           },
           {
             "token": "d-warm-glb",
-            "sha256": "e8c324738166cd595e0156807c88aeb154473dd3987ed83d57bb4a268bc92e12"
+            "sha256": "59ceee0f6a96fee93fd45878789f267a7c5dde10790b6bcf4331e4606ccf1cd5"
           },
           {
             "token": "d-warm-stl",
@@ -8168,53 +8168,53 @@
         "matrix": [
           {
             "token": "base",
-            "sha256": "726ce373f287cb5b42ab939835ddc0983213e19ae3150714682c305113700a72"
+            "sha256": "df14011a0ba7158554e4c7dbba8265d923758ab349e86d0f2dc85d67716ab6de"
           },
           {
             "token": "A",
-            "sha256": "67dab9b258f4904de2cc0ca173909a6c37f743a7de074900121f619153eea4cb"
+            "sha256": "45b00c61453b726b6fd516ddc852eeb4c941ab9aad8e723af54e028658b284d8"
           },
           {
             "token": "base",
-            "sha256": "726ce373f287cb5b42ab939835ddc0983213e19ae3150714682c305113700a72"
+            "sha256": "df14011a0ba7158554e4c7dbba8265d923758ab349e86d0f2dc85d67716ab6de"
           },
           {
             "token": "B",
-            "sha256": "0cfd47a62ee15e2168def60c0f2712021e77c9795c3679b6dffe7df5508e4e4b"
+            "sha256": "c64702e40299374fdd90009931dc54b9645e409388dbfea5a6c225354f6e1c08"
           },
           {
             "token": "base",
-            "sha256": "726ce373f287cb5b42ab939835ddc0983213e19ae3150714682c305113700a72"
+            "sha256": "df14011a0ba7158554e4c7dbba8265d923758ab349e86d0f2dc85d67716ab6de"
           },
           {
             "token": "comment",
-            "sha256": "726ce373f287cb5b42ab939835ddc0983213e19ae3150714682c305113700a72"
+            "sha256": "df14011a0ba7158554e4c7dbba8265d923758ab349e86d0f2dc85d67716ab6de"
           },
           {
             "token": "literal",
-            "sha256": "916474392afb10d535576f9d47a1ca76cb87b5c48c3c3cf02c294ecd99e6ddeb"
+            "sha256": "a623ca5fabe6b2085edde77ce5028103a9d97dcc74a969eed0cf9c0f89a6970f"
           },
           {
             "token": "original",
-            "sha256": "726ce373f287cb5b42ab939835ddc0983213e19ae3150714682c305113700a72"
+            "sha256": "df14011a0ba7158554e4c7dbba8265d923758ab349e86d0f2dc85d67716ab6de"
           }
         ],
         "scrub": [
           {
             "token": "base",
-            "sha256": "726ce373f287cb5b42ab939835ddc0983213e19ae3150714682c305113700a72"
+            "sha256": "df14011a0ba7158554e4c7dbba8265d923758ab349e86d0f2dc85d67716ab6de"
           },
           {
             "token": "scrub:carriagePosition",
-            "sha256": "be022191253c17a46538cceb422a46a9fc09bec074726b9e69f4a2ab1a3fdc39"
+            "sha256": "fffadb413d3a6bc569ac394dda8f2a6118a866e5daa56aedb06e0ea2e7f199c2"
           },
           {
             "token": "base",
-            "sha256": "726ce373f287cb5b42ab939835ddc0983213e19ae3150714682c305113700a72"
+            "sha256": "df14011a0ba7158554e4c7dbba8265d923758ab349e86d0f2dc85d67716ab6de"
           },
           {
             "token": "transient:carriagePosition",
-            "sha256": "bb1dae64e6a365bca826a12b006f6fdb56d0f5ea8710f9b3693e0bebb3898e5d"
+            "sha256": "a955024588519f8d5246e04d45afeca7c2d51000e223e249a41db6949018650d"
           }
         ]
       },
@@ -10664,11 +10664,11 @@
         "edits": [
           {
             "token": "open",
-            "sha256": "a2020d2d5f92f64f7d0ea32a3375513c4070d25e808f7ef118b080a23cf198c2"
+            "sha256": "16126d7cb1a77d2254bb7b92bd0c9f50b45b48502cdc78feee10b19725221cee"
           },
           {
             "token": "d-glb",
-            "sha256": "a5267df404c5ceebcc39829d259cdce7c8de7ac0e2a2c8a9ac5b29c104f5f67f"
+            "sha256": "e658006d8bd92c3e8298ded599df070de24a7e676cfc0bffc2982da9b8795f30"
           },
           {
             "token": "d-stl",
@@ -10676,43 +10676,43 @@
           },
           {
             "token": "a-preview",
-            "sha256": "542c115d59a537c8a5b9270597d81274edaa09286c19a1fc95e5496d0bebd333"
+            "sha256": "ae860d2cd4163219689f6aed4c98c21914283ee67f05a2eaa18da56e024b433e"
           },
           {
             "token": "a-exact",
-            "sha256": "7c69e12eb5e82dbae9551ebd95b5210659f9a3822c4dab06b9b45f76826ae421"
+            "sha256": "27af15e7c4ff3067bfc813719d4cd294884a47c67f6af5bee3a56f3a9ac00aa0"
           },
           {
             "token": "a-revert",
-            "sha256": "a2020d2d5f92f64f7d0ea32a3375513c4070d25e808f7ef118b080a23cf198c2"
+            "sha256": "16126d7cb1a77d2254bb7b92bd0c9f50b45b48502cdc78feee10b19725221cee"
           },
           {
             "token": "b-preview",
-            "sha256": "a2020d2d5f92f64f7d0ea32a3375513c4070d25e808f7ef118b080a23cf198c2"
+            "sha256": "16126d7cb1a77d2254bb7b92bd0c9f50b45b48502cdc78feee10b19725221cee"
           },
           {
             "token": "b-exact",
-            "sha256": "a5267df404c5ceebcc39829d259cdce7c8de7ac0e2a2c8a9ac5b29c104f5f67f"
+            "sha256": "e658006d8bd92c3e8298ded599df070de24a7e676cfc0bffc2982da9b8795f30"
           },
           {
             "token": "b-revert",
-            "sha256": "a2020d2d5f92f64f7d0ea32a3375513c4070d25e808f7ef118b080a23cf198c2"
+            "sha256": "16126d7cb1a77d2254bb7b92bd0c9f50b45b48502cdc78feee10b19725221cee"
           },
           {
             "token": "c-preview",
-            "sha256": "6280da9c55c1bb86915c5d684a33959e202fb6f8fdb9b5743159f68a322974e5"
+            "sha256": "da19b83162587711b8806e06aa3e6c83b1dc873923280219434e2974862cc68e"
           },
           {
             "token": "c-exact",
-            "sha256": "01648e5041c26bb975214b2d87860349dc132693b05f4801b873aef09ca30787"
+            "sha256": "6b1eebcc0eb4a1cf29965ee84360b4fe7bb0d5dec5a150e8e653d7c7c86c4039"
           },
           {
             "token": "c-revert",
-            "sha256": "a2020d2d5f92f64f7d0ea32a3375513c4070d25e808f7ef118b080a23cf198c2"
+            "sha256": "16126d7cb1a77d2254bb7b92bd0c9f50b45b48502cdc78feee10b19725221cee"
           },
           {
             "token": "d-warm-glb",
-            "sha256": "a5267df404c5ceebcc39829d259cdce7c8de7ac0e2a2c8a9ac5b29c104f5f67f"
+            "sha256": "e658006d8bd92c3e8298ded599df070de24a7e676cfc0bffc2982da9b8795f30"
           },
           {
             "token": "d-warm-stl",
@@ -10720,63 +10720,63 @@
           },
           {
             "token": "p-preview",
-            "sha256": "a2020d2d5f92f64f7d0ea32a3375513c4070d25e808f7ef118b080a23cf198c2"
+            "sha256": "16126d7cb1a77d2254bb7b92bd0c9f50b45b48502cdc78feee10b19725221cee"
           },
           {
             "token": "p-exact",
-            "sha256": "a5267df404c5ceebcc39829d259cdce7c8de7ac0e2a2c8a9ac5b29c104f5f67f"
+            "sha256": "e658006d8bd92c3e8298ded599df070de24a7e676cfc0bffc2982da9b8795f30"
           }
         ],
         "matrix": [
           {
             "token": "base",
-            "sha256": "a2020d2d5f92f64f7d0ea32a3375513c4070d25e808f7ef118b080a23cf198c2"
+            "sha256": "16126d7cb1a77d2254bb7b92bd0c9f50b45b48502cdc78feee10b19725221cee"
           },
           {
             "token": "A",
-            "sha256": "542c115d59a537c8a5b9270597d81274edaa09286c19a1fc95e5496d0bebd333"
+            "sha256": "ae860d2cd4163219689f6aed4c98c21914283ee67f05a2eaa18da56e024b433e"
           },
           {
             "token": "base",
-            "sha256": "a2020d2d5f92f64f7d0ea32a3375513c4070d25e808f7ef118b080a23cf198c2"
+            "sha256": "16126d7cb1a77d2254bb7b92bd0c9f50b45b48502cdc78feee10b19725221cee"
           },
           {
             "token": "B",
-            "sha256": "2413683f5b6d6c41f4ecae3995aecdc0313173e16b62dee4fe7c4644b1f6d362"
+            "sha256": "89e1a06ec11b8e07260e9f8af720610ddf178c88046e336330aac8bb8fe8b49b"
           },
           {
             "token": "base",
-            "sha256": "a2020d2d5f92f64f7d0ea32a3375513c4070d25e808f7ef118b080a23cf198c2"
+            "sha256": "16126d7cb1a77d2254bb7b92bd0c9f50b45b48502cdc78feee10b19725221cee"
           },
           {
             "token": "comment",
-            "sha256": "a2020d2d5f92f64f7d0ea32a3375513c4070d25e808f7ef118b080a23cf198c2"
+            "sha256": "16126d7cb1a77d2254bb7b92bd0c9f50b45b48502cdc78feee10b19725221cee"
           },
           {
             "token": "literal",
-            "sha256": "6280da9c55c1bb86915c5d684a33959e202fb6f8fdb9b5743159f68a322974e5"
+            "sha256": "da19b83162587711b8806e06aa3e6c83b1dc873923280219434e2974862cc68e"
           },
           {
             "token": "original",
-            "sha256": "a2020d2d5f92f64f7d0ea32a3375513c4070d25e808f7ef118b080a23cf198c2"
+            "sha256": "16126d7cb1a77d2254bb7b92bd0c9f50b45b48502cdc78feee10b19725221cee"
           }
         ],
         "scrub": [
           {
             "token": "base",
-            "sha256": "a2020d2d5f92f64f7d0ea32a3375513c4070d25e808f7ef118b080a23cf198c2"
+            "sha256": "16126d7cb1a77d2254bb7b92bd0c9f50b45b48502cdc78feee10b19725221cee"
           },
           {
             "token": "scrub:holeRadius",
-            "sha256": "5ea89d09d3a11e5daa36e1bef52adc440e357ef8d97f92180c43bc8864cacd96"
+            "sha256": "e64243fd719f0a4d70284fac1a048194d9c1b03a837123d37be0406bfe156973"
           },
           {
             "token": "base",
-            "sha256": "a2020d2d5f92f64f7d0ea32a3375513c4070d25e808f7ef118b080a23cf198c2"
+            "sha256": "16126d7cb1a77d2254bb7b92bd0c9f50b45b48502cdc78feee10b19725221cee"
           },
           {
             "token": "transient:holeRadius",
-            "sha256": "9624680f60f0c7a8ddfd20c6ec60c80a117c81308323404bca94c9ed8155d830"
+            "sha256": "42b0fe041962822ba53a817f751c47e31e914f70c38ddd7d5dd45bf82522e8ce"
           }
         ]
       },

@@ -29,6 +29,7 @@
     "./constants/cors": "./src/constants/cors.constant.ts",
     "./constants/http-body": "./src/constants/http-body.constant.ts",
     "./constants/http-header": "./src/constants/http-header.constant.ts",
+    "./http-request-id": "./src/http-request-id.ts",
     "./utils/base62": "./src/utils/base62.ts",
     "./utils/cors": "./src/utils/cors.utils.ts",
     "./utils/diff": "./src/utils/diff.utils.ts",
@@ -45,6 +46,7 @@
   "dependencies": {
     "@fastify/cors": "^11.2.0",
     "@taucad/file-links": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/telemetry": "workspace:*",
     "@taucad/types": "workspace:*",
     "@taucad/utils": "workspace:*",

@@ -41,6 +41,7 @@ import {
   submitPrompt,
   testRunHeadline,
   waitForProjectOnDisk,
+  enableTestingTools,
 } from '#support/scenario.js';
 
 /**
@@ -284,6 +285,7 @@ test.each(authoringCases)('[agent-authoring] $name', async (control) => {
   try {
     await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
     await expectSignedIn(page);
+    await enableTestingTools(page);
     await selectKernel(page, control.kernel);
     await connectPickedFolder(session);
     await openAgentList(page);
@@ -540,6 +542,7 @@ test.skipIf(!codexAvailable)('uses native Tau skills and tools through the Codex
     await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
     await expectSignedIn(page);
 
+    await enableTestingTools(page);
     await selectKernel(page, 'OpenSCAD');
     await connectPickedFolder(session);
     /* 1. Both adapters main discovered are offered as agent tabs on this
@@ -744,6 +747,7 @@ test.skipIf(!codexAvailable || turbojetSourcePath === undefined)(
     try {
       await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
       await expectSignedIn(page);
+      await enableTestingTools(page);
       await selectKernel(page, 'Build123d');
       await connectPickedFolder(session);
       if (nativeTurbojet) {
@@ -917,6 +921,7 @@ test.skipIf(!codexAvailable || !packaged || process.env['TAU_E2E_ACP_KINEMATICS'
       });
       await page.reload({ waitUntil: 'domcontentloaded' });
       await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
+      await enableTestingTools(page);
       await connectPickedFolder(session);
       expect(await selectAgent(page, 'Codex', 'GPT-5.6-Sol')).toMatch(/^Agent and model: Codex, /u);
       await selectKernel(page, 'Replicad');
@@ -1034,6 +1039,7 @@ test.skipIf(!codexAvailable)(
       await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
       await expectSignedIn(page);
 
+      await enableTestingTools(page);
       await selectKernel(page, 'OpenSCAD');
       await connectPickedFolder(session);
 
@@ -1207,6 +1213,7 @@ test.skipIf(!codexAvailable)(
       await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
       await expectSignedIn(page);
 
+      await enableTestingTools(page);
       await selectKernel(page, 'OpenSCAD');
       await connectPickedFolder(session);
       await selectChatModel(page, gatewayFixtureModelName);
@@ -1486,6 +1493,7 @@ test.skipIf(!codexAvailable)(
     try {
       await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
       await expectSignedIn(page);
+      await enableTestingTools(page);
       await selectKernel(page, 'OpenSCAD');
       await connectPickedFolder(session);
 
@@ -1565,6 +1573,7 @@ test.skipIf(!codexAvailable)(
     try {
       await expectVisible(page.locator('[aria-label="Ask Tau to build anything..."]'), 120_000);
       await expectSignedIn(page);
+      await enableTestingTools(page);
       await selectKernel(page, 'OpenSCAD');
       await connectPickedFolder(session);
       await selectChatModel(page, gatewayFixtureModelName);

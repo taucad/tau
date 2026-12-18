@@ -317,10 +317,11 @@ describe('validateTags() for the UI layering', () => {
 });
 
 describe('bundledLibraries()', () => {
-  it("derives the runtime owner's six direct bundle candidates", () => {
+  it("derives the runtime owner's seven direct bundle candidates", () => {
     expect(bundledLibraries(live, 'runtime')).toEqual([
       '@taucad/events',
       '@taucad/fs-bridge',
+      '@taucad/ids',
       '@taucad/json-schema',
       '@taucad/memory',
       '@taucad/types',

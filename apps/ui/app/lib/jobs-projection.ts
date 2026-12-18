@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { sha256DigestFormat } from '@taucad/ids';
 import {
-  durableStreamIdSchema,
   jobArtifactIdSchema,
   jobAttemptIdSchema,
   jobIdSchema,
@@ -10,6 +9,7 @@ import {
   jobRunnerIdSchema,
   legacyJobProjectIdSchema,
   storedDurableEventIdSchema,
+  storedDurableStreamIdSchema,
 } from '@taucad/jobs';
 import type { StoredDurableEventId } from '@taucad/jobs';
 import { projectIdSchema } from '@taucad/project-core/project-id';
@@ -119,7 +119,8 @@ export const jobSnapshotSchema = z
   .object({
     jobId: jobIdSchema,
     projectId: storedJobProjectIdSchema,
-    streamId: durableStreamIdSchema,
+    // A stream an earlier build stored is read with the id it was written with, so it still replays.
+    streamId: storedDurableStreamIdSchema,
     idempotencyKey: z.string().min(1),
     definitionDigest: sha256Schema,
     definition: jobDefinitionSchema,
@@ -156,7 +157,7 @@ export const jobArtifactDownloadSchema = z
 
 const durableEventSchema = z
   .object({
-    streamId: durableStreamIdSchema,
+    streamId: storedDurableStreamIdSchema,
     sequence: z.number().int().positive(),
     // A stored event is delivered with the id it was written with, a legacy one too, so a page has no gap.
     eventId: storedDurableEventIdSchema,
@@ -172,7 +173,7 @@ const durableReadSchema = z
     found: z.literal(true),
     snapshot: z
       .object({
-        streamId: durableStreamIdSchema,
+        streamId: storedDurableStreamIdSchema,
         kind: z.literal('job'),
         // A job stream's subject is its job.
         subjectId: jobIdSchema,

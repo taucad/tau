@@ -24,7 +24,7 @@ name: E2E nightly
 # home is the release gate (CI decomposition global review 2026-11-24, ruling 12). The GeoSpec engine installs from npm
 # at the workspace's `geospec-engine` catalog pin. Each job uploads the outcome rows `@taucad/vitest-ci` writes as
 # `test-outcomes-nightly-<suite>`, which the flake ledger counts as non-gating rows. A dispatch takes an optional commit
-# to run against, and `flag_state` runs the browser and desktop suites with every page opened in one of the four
+# to run against, and `flag_state` runs the browser and desktop suites with every page opened in one of the three
 # onboarding flag states (`TAU_E2E_FLAG_STATE`, `apps/ui-e2e/src/support/flag-state.ts`); all-off by default. The
 # packaged desktop suite runs on every staging candidate (`desktop-packaged.yml`, called from
 # `release-desktop-staging.yml`), not here (DS-4).
@@ -44,7 +44,7 @@ on:
       flag_state:
         description: 'Onboarding flag state every suite opens in'
         type: choice
-        options: [all-off, viewer-controls, all-on, viewer-controls-onboarding]
+        options: [all-off, all-on, onboarding-no-auto-open]
         default: all-off
 
 concurrency:

@@ -1,6 +1,6 @@
 {
   "name": "@taucad/runtime",
-  "version": "0.1.0-beta.10",
+  "version": "0.1.0-beta.11",
   "description": "Multi-kernel CAD runtime framework for browser and Node.js",
   "type": "module",
   "sideEffects": false,
@@ -352,6 +352,7 @@
     "@taucad/archive-core": "workspace:*",
     "@taucad/events": "workspace:*",
     "@taucad/fs-bridge": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/json-schema": "workspace:*",
     "@taucad/memory": "workspace:*",
     "@taucad/nx": "workspace:*",

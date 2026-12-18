@@ -8,6 +8,7 @@ import {
   jobOrchestratorRunIdSchema,
   jobRunnerIdSchema,
   legacyJobProjectIdSchema,
+  storedDurableStreamIdSchema,
 } from '@taucad/jobs';
 import {
   JobProjectionProtocolError,
@@ -133,6 +134,23 @@ describe('durable job projection', () => {
       [2, 'event legacy/2'],
       [3, event(3).eventId],
     ]);
+  });
+
+  it('applies and lists a job whose stream an earlier build stored under an id that is no durable stream id', () => {
+    const legacyStreamId = storedDurableStreamIdSchema.parse('stream/legacy 1');
+    const data = snapshot({ streamId: legacyStreamId });
+    const served = page({ sequence: 1, events: [event(1)], data });
+    const raw = {
+      ...served,
+      snapshot: { ...served.snapshot, streamId: legacyStreamId },
+      events: served.events.map((entry) => ({ ...entry, streamId: legacyStreamId })),
+    };
+
+    const projection = applyDurableJobRead({ current: createJobProjection(data), raw });
+
+    expect(projection.snapshot.streamId).toBe(legacyStreamId);
+    expect(projection.cursor).toBe(1);
+    expect(parseJobList([data])).toEqual([data]);
   });
 
   it('rejects malformed stream envelopes and unknown snapshot fields', () => {

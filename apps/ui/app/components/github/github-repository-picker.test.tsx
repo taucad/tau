@@ -75,7 +75,7 @@ describe('GithubRepositoryPicker', () => {
     github.configuration.mockResolvedValue({ installUrl: 'https://github.com/apps/tau/installations/new' });
     HTMLElement.prototype.scrollIntoView = vi.fn();
     github.list.mockResolvedValue([
-      { id: 'connection-1', subject: 7, login: 'octo', avatarUrl: undefined, generation: 1 },
+      { id: '00000000-0000-4000-8000-00000000000c', subject: 7, login: 'octo', avatarUrl: undefined, generation: 1 },
     ]);
     github.installations.mockResolvedValue({
       totalCount: 2,
@@ -107,7 +107,7 @@ describe('GithubRepositoryPicker', () => {
     });
 
     await vi.waitFor(() => {
-      expect(github.repositories).toHaveBeenCalledWith('connection-1', 10);
+      expect(github.repositories).toHaveBeenCalledWith('00000000-0000-4000-8000-00000000000c', 10);
     });
     const octoButtons = await screen.findAllByRole('button', { name: /octo/i });
     expect(octoButtons).toHaveLength(2);
@@ -117,7 +117,7 @@ describe('GithubRepositoryPicker', () => {
     await userEvent.click(screen.getByText('acme'));
 
     await vi.waitFor(() => {
-      expect(github.repositories).toHaveBeenLastCalledWith('connection-1', 20);
+      expect(github.repositories).toHaveBeenLastCalledWith('00000000-0000-4000-8000-00000000000c', 20);
     });
   });
 
@@ -147,14 +147,14 @@ describe('GithubRepositoryPicker', () => {
       renderPicker(<GithubRepositoryPicker onSelect={vi.fn()} />);
     });
     await vi.waitFor(() => {
-      expect(github.repositories).toHaveBeenCalledWith('connection-1', 10);
+      expect(github.repositories).toHaveBeenCalledWith('00000000-0000-4000-8000-00000000000c', 10);
     });
     await userEvent.click(screen.getByRole('button', { name: /select repository/i }));
     const archived = await screen.findByRole('option', { name: /octo\/archive.*archived/i });
     expect(archived).not.toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(archived);
     await vi.waitFor(() => {
-      expect(github.branches).toHaveBeenCalledWith('connection-1', 30);
+      expect(github.branches).toHaveBeenCalledWith('00000000-0000-4000-8000-00000000000c', 30);
     });
   });
 
@@ -210,7 +210,7 @@ describe('GithubRepositoryPicker', () => {
     expect(github.remove).not.toHaveBeenCalled();
     await userEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
 
-    expect(github.remove).toHaveBeenCalledWith('connection-1');
+    expect(github.remove).toHaveBeenCalledWith('00000000-0000-4000-8000-00000000000c');
     await vi.waitFor(() => {
       expect(github.list).toHaveBeenCalledTimes(2);
     });
@@ -253,7 +253,7 @@ describe('GithubRepositoryPicker', () => {
     await userEvent.click(await screen.findByRole('option', { name: /octo\/part/u }));
 
     await vi.waitFor(() => {
-      expect(github.branch).toHaveBeenCalledWith('connection-1', 30, 'main');
+      expect(github.branch).toHaveBeenCalledWith('00000000-0000-4000-8000-00000000000c', 30, 'main');
     });
     expect(await screen.findByRole('button', { name: 'Branch main' })).toBeInTheDocument();
   });
@@ -279,7 +279,7 @@ describe('GithubRepositoryPicker', () => {
     await userEvent.type(screen.getByRole('combobox'), 'gearbox');
 
     await vi.waitFor(() => {
-      expect(github.repositories).toHaveBeenCalledWith('connection-1', 10, 2);
+      expect(github.repositories).toHaveBeenCalledWith('00000000-0000-4000-8000-00000000000c', 10, 2);
     });
     /* The virtualized list lays out no rows in jsdom; the search filter is what proves the match.
        Page 2 is requested before its response renders, so wait for the search to settle. */
@@ -340,14 +340,14 @@ describe('GithubRepositoryPicker', () => {
       renderPicker(<GithubRepositoryPicker onSelect={vi.fn()} />);
     });
     await vi.waitFor(() => {
-      expect(github.repositories).toHaveBeenCalledWith('connection-1', 10);
+      expect(github.repositories).toHaveBeenCalledWith('00000000-0000-4000-8000-00000000000c', 10);
     });
     await userEvent.click(screen.getByRole('button', { name: /^Personal account or organization /u }));
 
     const option = await screen.findByRole('option', { name: /acme/u });
     expect(option).toHaveAttribute('aria-disabled', 'true');
     expect(option).toHaveTextContent('Suspended on GitHub. An owner must unsuspend the Tau app for this account.');
-    expect(github.repositories).not.toHaveBeenCalledWith('connection-1', 20);
+    expect(github.repositories).not.toHaveBeenCalledWith('00000000-0000-4000-8000-00000000000c', 20);
   });
 
   it('should offer to install Tau on GitHub when the account has no installation', async () => {
@@ -457,7 +457,7 @@ describe('GithubRepositoryPicker', () => {
     await vi.waitFor(() => {
       expect(github.branches).toHaveBeenCalledTimes(2);
     });
-    expect(github.repository).toHaveBeenCalledWith('connection-1', 30);
+    expect(github.repository).toHaveBeenCalledWith('00000000-0000-4000-8000-00000000000c', 30);
     expect(screen.getByRole('button', { name: 'Repository octo/part · Private' })).toBeInTheDocument();
     expect(screen.queryByText(/no longer reach/u)).not.toBeInTheDocument();
   });

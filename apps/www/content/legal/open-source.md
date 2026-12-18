@@ -318,8 +318,8 @@ Their copyright notices and full license texts ship inside each package and are 
 | [@taucad/kcl-wasm-lib](https://github.com/taucad/modeling-app) | 0.1.192 | MIT |
 | [@taulabs/openrscad-engine](https://github.com/taucad/openrscad) | 0.11.0-beta.5 | Apache-2.0 OR MIT |
 | [@taulabs/openrscad-engine-{platform}](https://github.com/taucad/openrscad) | 0.11.0-beta.5 | Apache-2.0 OR MIT |
-| [@taulabs/replicad](https://github.com/taucad/replicad) | 1.2.1-taulabs.0 | MIT |
-| [@taulabs/replicad-opencascadejs](https://github.com/taucad/replicad) | 1.2.1-taulabs.0 | MIT |
+| [@taulabs/replicad](https://github.com/taucad/replicad) | 1.2.1-taulabs.1 | MIT |
+| [@taulabs/replicad-opencascadejs](https://github.com/taucad/replicad) | 1.2.1-taulabs.2 | MIT |
 | [@taulabs/three-viewport-gizmo](https://github.com/taucad/three-viewport-gizmo) | 3.0.1 | MIT |
 | [@tiptap/core](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |
 | [@tiptap/extension-bubble-menu](https://github.com/ueberdosis/tiptap) | 3.31.4 | MIT |
@@ -774,8 +774,8 @@ Their copyright notices and full license texts ship inside each package and are 
 | [n8ao](https://github.com/N8python/n8ao) | 1.10.2 | ISC |
 | [naga-wasm](https://github.com/kekkon-nexus/naga-wasm) | 31.1.0 | MIT OR Apache-2.0 |
 | [nanoid](https://github.com/ai/nanoid) | 5.1.16 | MIT |
-| [nanoraster](https://github.com/taucad/nanoraster) | 0.12.0 | Apache-2.0 |
-| [nanoraster-{platform}](https://github.com/taucad/nanoraster) | 0.12.0 | Apache-2.0 |
+| [nanoraster](https://github.com/taucad/nanoraster) | 0.13.0 | Apache-2.0 |
+| [nanoraster-{platform}](https://github.com/taucad/nanoraster) | 0.13.0 | Apache-2.0 |
 | [nanostores](https://github.com/nanostores/nanostores) | 1.5.5 | MIT |
 | [ndarray](https://github.com/mikolalysenko/ndarray) | 1.1.1 | MIT |
 | [ndarray-lanczos](https://github.com/donmccurdy/ndarray-lanczos) | 0.3.0 | MIT |

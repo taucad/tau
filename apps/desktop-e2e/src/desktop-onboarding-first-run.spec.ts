@@ -116,7 +116,7 @@ test('does not open with onboardingAutoOpen off, and the invite opens it', async
   const profileRoot = await newProfile();
   session = await launchDesktopApp({
     token: 'unused',
-    flagState: 'viewer-controls-onboarding',
+    flagState: 'onboarding-no-auto-open',
     profileRoot,
     preserveProfile: true,
   });
@@ -132,7 +132,7 @@ test('does not open with onboarding off', async () => {
   const profileRoot = await newProfile();
   session = await launchDesktopApp({
     token: 'unused',
-    flagState: 'viewer-controls',
+    flagState: 'all-off',
     profileRoot,
     preserveProfile: true,
   });

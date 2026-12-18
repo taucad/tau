@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 // oxlint-disable-next-line no-restricted-imports -- this test reads the build's own chunk rule.
-import { cloudCoreModulePattern } from './vite.config.js';
+import { cloudCoreModulePattern, githubConnectionIdModulePattern } from './vite.config.js';
 import { zooNeutralCloseMessages } from '#cloud/zoo-close-messages.js';
 
 /*
@@ -80,5 +80,14 @@ describe('cloudCoreModulePattern', () => {
     expect(cloudCoreModulePattern.test(`${root}/runtime/app-runtime.ts`)).toBe(false);
     expect(cloudCoreModulePattern.test(`${root}/cloud/root-billing.tsx`)).toBe(false);
     expect(cloudCoreModulePattern.test('/repo/apps/libs/billing-ui/src/db/billing-snapshot-database.ts')).toBe(false);
+  });
+});
+
+describe('githubConnectionIdModulePattern', () => {
+  it('should hold the GitHub connection id kind only', () => {
+    expect(githubConnectionIdModulePattern.test('/repo/libs/types/src/github-connection-id.ts')).toBe(true);
+    expect(githubConnectionIdModulePattern.test(String.raw`C:\repo\libs\types\src\github-connection-id.ts`)).toBe(true);
+    expect(githubConnectionIdModulePattern.test('/repo/libs/types/src/github-connection-id.test.ts')).toBe(false);
+    expect(githubConnectionIdModulePattern.test('/repo/apps/ui/app/lib/github-connections.ts')).toBe(false);
   });
 });

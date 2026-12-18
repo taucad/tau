@@ -1,7 +1,7 @@
 /**
  * Settings → Viewer (onboarding blueprint, Finding 6): how 3D views look and respond. Navigation and Gizmo hold the
  * person's controls, View defaults the person's own value for each inheritable view leaf. Everything is stored on this
- * device through the person record; no view file is written. The section exists only while `viewerControls` is on; the registry hides it otherwise.
+ * device through the person record; no view file is written.
  */
 import { useCallback, useState } from 'react';
 import { GizmoGroup, NavigationGroup } from '#components/settings/viewer/navigation-groups.js';

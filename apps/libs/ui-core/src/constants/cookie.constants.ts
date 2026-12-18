@@ -38,8 +38,6 @@ export const cookieName = {
   chatEffort: 'chat-effort',
   // Per-user model availability overrides: every explicit toggle; absence follows model.recommended.
   chatModelOverrides: 'chat-model-overrides',
-  // Pinned Tau model ids, in pin order.
-  chatModelPinned: 'chat-model-pinned',
   // Whether to show the model cost in the chat-history.
   chatModelCost: 'chat-model-cost',
 

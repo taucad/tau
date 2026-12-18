@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import type { LanguageId } from '@taucad/preferences';
 
-const flags = vi.hoisted(() => ({ onboarding: true, viewerControls: true, partsWarehouse: false }));
+const flags = vi.hoisted(() => ({ onboarding: true, partsWarehouse: false }));
 vi.mock('#flags/use-feature.js', () => ({
   useFeature: (flag: keyof typeof flags) => flags[flag],
   useFeatureState: (flag: keyof typeof flags) => (flags[flag] ? 'on' : 'off'),
@@ -43,24 +43,13 @@ describe('setup', () => {
   beforeEach(() => {
     globalThis.localStorage.clear();
     flags.onboarding = true;
-    flags.viewerControls = true;
     flags.partsWarehouse = false;
     kernels.host = 'browser';
   });
 
-  it('shows four steps with viewerControls on and three with it off', () => {
+  it('shows four steps', () => {
     renderSetup();
     expect(screen.getByText('1 of 4')).toBeInTheDocument();
-  });
-
-  it('leaves the viewer step out while viewerControls is off', async () => {
-    flags.viewerControls = false;
-    const user = userEvent.setup();
-    renderSetup();
-    expect(screen.getByText('1 of 3')).toBeInTheDocument();
-    await user.click(continueButton());
-    await user.click(continueButton());
-    expect(screen.getByRole('heading', { level: 1, name: 'Design, verify, build' })).toBeInTheDocument();
   });
 
   it('redirects home with onboarding off', async () => {

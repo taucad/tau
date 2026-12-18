@@ -197,14 +197,13 @@ export const ChatTextarea = memo(function ({
     addContextChipsRef.current?.(paths);
   }, []);
 
-  useEffect(() => {
-    registerContextReferenceInserter((references) => {
-      addContextReferencesRef.current?.(references);
-    });
-    return () => {
-      registerContextReferenceInserter(undefined);
-    };
-  }, [registerContextReferenceInserter]);
+  useEffect(
+    () =>
+      registerContextReferenceInserter((references) => {
+        addContextReferencesRef.current?.(references);
+      }),
+    [registerContextReferenceInserter],
+  );
 
   // Forward declaration — the actual screenshot-on-drop callback is defined
   // below (it depends on `projectContextRef` and the

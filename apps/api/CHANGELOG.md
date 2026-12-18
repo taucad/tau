@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.19.0 (2026-12-17)
+
+### Features
+
+- feat(field-core): Add fieldMarchProfile, the shared field ray-march parameters (#3820) (da0d772d0)
+- feat(ids): Brand log, run, shell execution, request and GitHub ids (ID8, ID9) (#3813) (60668cb38)
+- feat(ids): Brand user ids, storage owners and billing ids (ID7) (#3808) (2186fcf75)
+- feat(desktop): Mesh WGSL fields on a window's GPU (openFieldSampler) (#3798) (a73fc5fe6)
+- feat: Draw WGSL fields in thumbnails, agent screenshots and UI captures (WP-12) (#3783) (41dc1058c)
+- feat(image): Draw WGSL fields through NanoRaster's implicit-surface input (WP-12) (#3782) (f80f16daf)
+- feat(slicer): Slice, print and measure WGSL fields through their mesh (#3780) (b8e2c9497)
+- feat(wgsl): Mesh a field into a model view and GLB, glTF, STL and 3MF exports with colour (WP-11) (#3776) (72173e727)
+- feat(field-core): Sample a field for the mesher on WebGL2-only browsers (#3775) (89e28dfad)
+- feat(desktop): Validate WGSL with the window's Tint and offer the WGSL kernel on desktop (#3770) (c60046ead)
+- feat(field-core): Add the field mesher's GPU half on WebGPU compute (WP-11) (#3765) (1e13c97de)
+- feat(assimp): keep per-vertex colour in 3MF and opaque PLY exports (#3767) (be997f0aa)
+- feat(geometry-core): write per-vertex colour and material into GLB and glTF (#3763) (a75b326a5)
+- feat(field-core): Add the field mesher's CPU half, manifold dual contouring (WP-11) (#3762) (71adde8ee)
+- feat: List the WGSL kernel and ship its agent skill (T-09) (#3752) (01bca1d46)
+
+### Fixes
+
+- fix(api-database): Require verified TLS for every remote PostgreSQL client (#3800) (a2dc04701)
+- fix(wgsl): Wire the WebGL2 mesh route only from naga's kernel (#3790) (442b22683)
+- fix(wgsl): Bound PNG inflation and gate PRs on the field browser rows (#3777) (c3db5327e)
+- fix: Answer every WGSL validation request and keep application ports out of the compute slot (#3774) (bea5a1c69)
+- fix(billing): Derive the Billing page and plan access from one entitlement lifecycle (#3773) (c0ac9274b)
+- fix(viewer): Give the softbox a dark sky and a floor bounce so metals read as metal and undersides are lit (#3724) (4106e41ed)
+
+### Other changes
+
+- refactor: Name job, attempt, artifact, runner and durable stream ids by their kinds (ID6) (#3791) (2a7437d82)
+- refactor: Name workspaces, tabs, checkouts and editor panes by their id kinds (ID5) (#3769) (9a1d48204)
+- refactor: Give content, action and scene digests their kinds (ID4) (#3748) (c489b83bd)
+
 ## 0.18.0 (2026-12-15)
 
 ### Features

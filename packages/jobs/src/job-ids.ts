@@ -59,8 +59,9 @@ export const jobAttemptIdSchema: IdSchema<JobAttemptId> = idSchema(
 );
 
 /**
- * One artifact an attempt published. A provider host names it `<attempt id>:artifact:<n>`; any other host may choose
- * its own, so only its length is bounded: 1 to 256 characters.
+ * One artifact an attempt published. A provider host names it `<attempt id>:artifact:<n>`, or
+ * `attempt-sha256-<64 hex>:artifact:<n>` when the attempt id is too long for that; any other host may choose its own,
+ * so only its length is bounded: 1 to 256 characters.
  *
  * @public
  */

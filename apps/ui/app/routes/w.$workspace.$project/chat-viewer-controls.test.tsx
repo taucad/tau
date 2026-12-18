@@ -10,10 +10,10 @@ import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
 import { ChatViewerControls } from '#routes/w.$workspace.$project/chat-viewer-controls.js';
 
-const mocks = vi.hoisted(() => ({ isMobile: false, viewerControls: false, isSessionInScope: true }));
+const mocks = vi.hoisted(() => ({ isMobile: false, isSessionInScope: true }));
 vi.mock('#flags/use-feature.js', () => ({
   useFeature: () => false,
-  useFeatureState: (flag: string) => (flag === 'viewerControls' && mocks.viewerControls ? 'on' : 'off'),
+  useFeatureState: () => 'off',
 }));
 vi.mock('@taucad/ui/hooks/use-mobile', () => ({ useIsMobile: () => mocks.isMobile }));
 const editorSnapshot = { context: { focusedChatId: 'chat-test' as string | undefined } };
@@ -38,7 +38,6 @@ afterEach(() => {
   activeActor?.stop();
   activeActor = undefined;
   mocks.isMobile = false;
-  mocks.viewerControls = false;
   editorSnapshot.context.focusedChatId = 'chat-test';
   mocks.isSessionInScope = true;
 });
@@ -106,9 +105,8 @@ const sectionRow = (): HTMLElement => screen.getByRole('group', { name: 'Section
 const measuringRow = (): HTMLElement => screen.getByRole('group', { name: 'Measuring options' });
 
 describe('ChatViewerControls', () => {
-  describe('with viewerControls (FL1)', () => {
-    it('should add no camera button group with the flag on, leaving Fit view to the bar', () => {
-      mocks.viewerControls = true;
+  describe('with the navigation keys on (FL1)', () => {
+    it('should add no camera button group, leaving Fit view to the bar', () => {
       renderBar(startGraphics());
       expect(screen.queryByRole('group', { name: 'Camera' })).toBeNull();
       expect(screen.getAllByRole('button', { name: 'Fit view' })).toHaveLength(1);

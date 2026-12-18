@@ -13,6 +13,19 @@
       "created": "2026-12-10",
       "expires": "2026-12-24",
       "evidence": "3 flake events (retry 3) in its last 24 executions; runs 48253059870, 48283231113, 48665841658"
+    },
+    {
+      "test": "src/revision-effects.test.ts > opening before large objects arrive > fills a placeholder an ignored attributes file would untrack, as the capture and the look read it",
+      "variant": {
+        "os": "win32"
+      },
+      "owner": "rifont",
+      "issue": 385,
+      "tracker": "taucad/tau-brain",
+      "class": "unreproduced",
+      "created": "2026-12-17",
+      "expires": "2026-12-31",
+      "evidence": "3 flake events (retry 3) in its last 230 executions; runs 49071682924, 49668040793, 49785371995"
     }
   ]
 }

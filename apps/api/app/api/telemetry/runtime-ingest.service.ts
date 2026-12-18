@@ -43,6 +43,7 @@ import type {
   TelemetryPolicyAnswer,
 } from '@taucad/telemetry';
 import type { Environment } from '@taucad/api-core';
+import type { HttpRequestId } from '@taucad/api-core/http-request-id';
 import { PublicationRateLimiterService, RedisService } from '@taucad/api-redis';
 import { RuntimeMetricsService } from '#api/telemetry/runtime-metrics.service.js';
 
@@ -69,8 +70,8 @@ export type RuntimeIngestRequest = Readonly<{
   entries: readonly unknown[];
   principal: string | undefined;
   ip: string;
-  /** The request's id, the event's `request_id` (package §1.6). */
-  requestId: string;
+  /** The request's id, the event's `request_id` (package §1.6); none only when the request carries no readable one. */
+  requestId: HttpRequestId | undefined;
   bodyBytes: number;
   now: Date;
 }>;
@@ -863,7 +864,7 @@ export class RuntimeIngestService implements OnModuleInit, OnModuleDestroy {
       population: Population;
       release: string;
       key: string;
-      requestId: string;
+      requestId: HttpRequestId | undefined;
       now: Date;
     }>,
   ): void {
@@ -930,7 +931,7 @@ type RecordContext = Readonly<{
   members: Map<string, Set<string>>;
   principal: string | undefined;
   key: string;
-  requestId: string;
+  requestId: HttpRequestId | undefined;
   now: Date;
 }>;
 type RuntimeOperationKernel = (typeof runtimeKernelIds)[number] | typeof otherValue | typeof absentLabel;

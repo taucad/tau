@@ -23,6 +23,7 @@ export {
   fieldDefaultLoop,
   fieldFeatures,
   fieldLimits,
+  fieldMarchProfile,
   fieldMimeType,
   fieldTexelBytes,
   fieldViewId,

@@ -17,18 +17,17 @@ import { viewExceptions } from '#workbench-records/view-exceptions.js';
 const state = vi.hoisted(() => ({
   capture: vi.fn<(event: string, properties?: Readonly<Record<string, unknown>>) => void>(),
   os: 'macos',
-  viewerControls: true,
 }));
 vi.mock('#hooks/use-analytics.js', () => ({ useAnalytics: () => ({ capture: state.capture }) }));
 vi.mock('#telemetry/platform-class.js', () => ({ osClass: () => state.os }));
 vi.mock('#flags/use-feature.js', () => ({
   useFeature: () => false,
-  useFeatureState: (flag: string) => (flag === 'viewerControls' && state.viewerControls ? 'on' : 'off'),
+  useFeatureState: () => 'off',
   subscribeFeatureFlags: () => () => undefined,
 }));
 vi.mock('#flags/feature-flags.js', () => ({
   isFeatureEnabled: () => false,
-  readFeatureState: (flag: string) => (flag === 'viewerControls' && state.viewerControls ? 'on' : 'off'),
+  readFeatureState: () => 'off',
 }));
 
 const { PersonSettingsHost } = await import('#components/settings/person-settings-host.js');
@@ -62,7 +61,6 @@ beforeEach(() => {
   localStorage.clear();
   state.capture.mockReset();
   state.os = 'macos';
-  state.viewerControls = true;
   Element.prototype.scrollIntoView = vi.fn();
 });
 
@@ -123,22 +121,6 @@ describe('Settings → Viewer over the person record', () => {
     expect(screen.getByLabelText('pinned')).toHaveTextContent('true');
     // The only write is the person's own section; no view file or exception is touched.
     expect(setItem.mock.calls.map(([name]) => name)).toEqual([expect.stringMatching(/viewer-preferences$/u)]);
-  });
-
-  it('does not apply the defaults to views while viewerControls is off', async () => {
-    personRecordStores.viewer.write({ viewDefaults: { 'display.grid': true } });
-    state.viewerControls = false;
-    const inherits = workbenchRecords.view.schema.parse({ version: 1, entryPath: 'main.ts' });
-    function OpenView() {
-      const levels = useViewLevels('project-a', 'inherits');
-      return (
-        <output aria-label='inherits'>
-          {String(resolveViewSettings({ tau: tauViewDefaults, ...levels, view: inherits }).values['display.grid'])}
-        </output>
-      );
-    }
-    render(<OpenView />);
-    expect(screen.getByLabelText('inherits')).toHaveTextContent('false');
   });
 
   it('shows the status line when this device refuses the write, and keeps the value for this tab', async () => {

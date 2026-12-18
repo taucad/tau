@@ -81,6 +81,9 @@ import { installNativeUserBreak } from '#utils/native-user-break.js';
 import { createLiveTier, installOperationTier } from '#live-tier/live-tier.js';
 import { createReplicadMeshMemo } from '#utils/mesh-memo.js';
 import { meterOperations, tierBuildReport } from '#utils/operation-cost.js';
+import { recordBuildTrace } from '#tracer/kernel-trace.js';
+import type { BuildTrace } from '#tracer/kernel-trace.js';
+import { scalarRuntimeKernelModules } from '@taucad/scalar-core/tracer';
 import type { OperationMeter } from '#utils/operation-cost.js';
 import type { ReplicadMeshMemo } from '#utils/mesh-memo.js';
 import type { LiveTier } from '#live-tier/live-tier.js';
@@ -103,7 +106,10 @@ import {
  * Live Replicad native handle: the shapes `main` returned, the model's GLB resources and the entry module's
  * `mechanism` export, normalised to plain JSON. All are export-facing evidence, so all survive a snapshot.
  */
-type NativeHandle = GlbResources & { shapes: NativeHandleEntry[]; mechanism?: unknown };
+type NativeHandle = GlbResources & {
+  shapes: NativeHandleEntry[];
+  mechanism?: unknown;
+};
 
 /**
  * Advertise the views and exports supported by one retained model. A drawing-only model has no mesh to
@@ -291,6 +297,12 @@ type ReplicadContext = {
   collectorWorker: boolean;
   /** Meshes and boxes kept across renders (E7, N2); made by the first render with the live tier, never without it. */
   meshMemo?: ReplicadMeshMemo;
+  /** Whether the project traces parameters (`parameterTracing`, Q10). */
+  parameterTracing: boolean;
+  /** Each delivered handle's trace, run on the first request of the parametric view (W31). */
+  traces: WeakMap<NativeHandle, BuildTrace>;
+  /** Per entry, the token of the build whose stream its tier holds. */
+  traceTokens: Map<string, symbol>;
 };
 
 /** What one build delivers: the native handle and the offers derived from it. */
@@ -307,7 +319,10 @@ type ReplicadLibrary = typeof ReplicadModule;
  * cannot read an unexported manifest, so this pins it; `replicad-package-identity.test.ts` fails
  * when it differs from the installed package.
  */
-const replicadPackage = { name: '@taulabs/replicad', version: '1.2.1-taulabs.2' } as const;
+const replicadPackage = {
+  name: '@taulabs/replicad',
+  version: '1.2.1-taulabs.2',
+} as const;
 
 // Match both the public package name (`replicad/`) and the aliased pnpm path
 // (`@taulabs/replicad/`) — the package.json aliases `replicad` to the Tau fork,
@@ -480,6 +495,13 @@ export type ReplicadOptions = {
   tessellationInstancing?: boolean;
   /** Load library source maps for enriched error stack traces. Adds ~50ms to init. Defaults to `false`. */
   withSourceMapping?: boolean;
+  /**
+   * Parameter tracing for the parametric view (Q10). `false` opts the project out: no traced bundle is made and
+   * every numeric parameter is `structural` with reason `opted-out`.
+   *
+   * @default true
+   */
+  parameterTracing?: boolean;
 };
 
 // =============================================================================
@@ -496,7 +518,10 @@ export const replicadKernel = defineKernel({
   sourceIdentity: 'bundle',
   builtinPackages: {
     replicad: replicadPackage,
-    'replicad-opencascadejs': { name: '@taulabs/replicad-opencascadejs', version: '1.2.1-taulabs.3' },
+    'replicad-opencascadejs': {
+      name: '@taulabs/replicad-opencascadejs',
+      version: '1.2.1-taulabs.3',
+    },
   },
   name: 'ReplicadKernel',
   // 1.5.0: native-handle snapshots are binary BRep. The version keys every cached entry, so text
@@ -517,8 +542,18 @@ export const replicadKernel = defineKernel({
   // D2: in-worker OpenCascade yields cooperatively, so a superseded drag render is abandoned, not killed.
   cancellation: 'cooperative',
   exports: {
-    stl: { title: 'STL', mimeType: 'model/stl', extension: 'stl', optionsSchema: replicadExportSchemas.stl },
-    step: { title: 'STEP', mimeType: 'application/step', extension: 'step', optionsSchema: replicadExportSchemas.step },
+    stl: {
+      title: 'STL',
+      mimeType: 'model/stl',
+      extension: 'stl',
+      optionsSchema: replicadExportSchemas.stl,
+    },
+    step: {
+      title: 'STEP',
+      mimeType: 'application/step',
+      extension: 'step',
+      optionsSchema: replicadExportSchemas.step,
+    },
     glb: {
       title: 'glTF binary',
       mimeType: 'model/gltf-binary',
@@ -549,6 +584,7 @@ export const replicadKernel = defineKernel({
       wasm,
       computeReuse: computeReuseOption,
       computeReuseBytes,
+      parameterTracing,
     } = options;
 
     const wasmLabel = typeof wasm === 'string' ? wasm : 'custom';
@@ -564,7 +600,10 @@ export const replicadKernel = defineKernel({
     const wrapForKernel = (raw: OpenCascadeInstance) => {
       if (kernelOpenCascade === undefined && (ocTracing === 'summary' || ocTracing === 'per-call')) {
         const traced = wrapOcWithTracing(raw, tracer, { mode: ocTracing });
-        kernelOpenCascade = { instance: traced.tracedInstance, summary: traced.summary };
+        kernelOpenCascade = {
+          instance: traced.tracedInstance,
+          summary: traced.summary,
+        };
       }
       kernelOpenCascade ??= { instance: wrapOcForExceptions(raw) };
       return kernelOpenCascade;
@@ -656,6 +695,8 @@ export const replicadKernel = defineKernel({
         defaultScope: 'kernel-setup',
       });
       registerReplicadModule(runtime, libraryTrace.tracedLibrary);
+      // A traced bundle passes Replicad's namespace through: the library resolves scalars at its own seam (W23).
+      scalarRuntimeKernelModules.add('replicad');
 
       const librarySourceMapCache = new Map<string, SourceMapConsumer | undefined>();
       if (withSourceMapping) {
@@ -690,6 +731,9 @@ export const replicadKernel = defineKernel({
         epochs: createHandleEpochs(replicadLibrary),
         collectorModules: new Map(),
         collectorWorker: false,
+        parameterTracing,
+        traces: new WeakMap(),
+        traceTokens: new Map(),
       };
     } catch (error) {
       occt.release();
@@ -788,7 +832,10 @@ export const replicadKernel = defineKernel({
           meter = documentTier ? meterOperations(documentTier.operations.cache) : undefined;
           const endBuild =
             documentTier && meter
-              ? installOperationTier(context.replicadLibrary, { ...documentTier.operations, cache: meter.cache })
+              ? installOperationTier(context.replicadLibrary, {
+                  ...documentTier.operations,
+                  cache: meter.cache,
+                })
               : undefined;
           let outcome: 'delivered' | 'failed' = 'failed';
           try {
@@ -813,7 +860,11 @@ export const replicadKernel = defineKernel({
               )
             ) {
               // A shape kept in module state and returned after the build that delivered it was released.
-              return { success: false, released: true, issues: [releasedShapeIssue()] };
+              return {
+                success: false,
+                released: true,
+                issues: [releasedShapeIssue()],
+              };
             }
             outcome = result.success ? 'delivered' : 'failed';
             return result;
@@ -836,7 +887,10 @@ export const replicadKernel = defineKernel({
               if (!collector.group && !context.collectorWorker) {
                 releaseFallback = 'module';
                 collector.group = context.epochs.collectorGroup();
-                context.collectorModules.set(entryPath, { code: bundleResult.code, group: collector.group });
+                context.collectorModules.set(entryPath, {
+                  code: bundleResult.code,
+                  group: collector.group,
+                });
               } else if (context.collectorWorker) {
                 break;
               } else {
@@ -932,21 +986,54 @@ export const replicadKernel = defineKernel({
         const handle: NativeHandle = {
           shapes: entries,
           mechanism,
-          ...(model ? { images: model.images, textures: model.textures, samplers: model.samplers } : {}),
+          ...(model
+            ? {
+                images: model.images,
+                textures: model.textures,
+                samplers: model.samplers,
+              }
+            : {}),
         };
         // An operation that leaves a solid open still meshes; the build must not read as ready for it.
         const openSolids = openSolidIssues(
           context.openCascade,
           'replicad',
           entries.flatMap(({ shape, name }, index) =>
-            hasWrappedShape(shape) ? [{ name: name ?? `Shape ${index + 1}`, index, shape: shape.wrapped }] : [],
+            hasWrappedShape(shape)
+              ? [
+                  {
+                    name: name ?? `Shape ${index + 1}`,
+                    index,
+                    shape: shape.wrapped,
+                  },
+                ]
+              : [],
           ),
         );
         const buildIssues = [...issues, ...openSolids];
-        return { handle, ...(buildIssues.length > 0 ? { issues: buildIssues } : {}), ...offersFor(handle) };
+        return {
+          handle,
+          ...(buildIssues.length > 0 ? { issues: buildIssues } : {}),
+          ...offersFor(handle),
+        };
       });
 
       const built = await buildGeometry();
+      // W31: the trace of this build runs when the parametric view asks for it, against this build's tier stream.
+      const traceToken = Symbol('trace');
+      context.traceTokens.set(entryPath, traceToken);
+      context.traces.set(
+        built.handle,
+        recordBuildTrace({
+          library: context.replicadLibrary,
+          firstArg: context.libraryTrace.tracedLibrary,
+          entryPath,
+          parameters,
+          tier: documentTier?.operations,
+          enabled: context.parameterTracing,
+          current: () => context.traceTokens.get(entryPath) === traceToken,
+        }),
+      );
       if (documentTier) {
         // Fail closed (catalogue N7): any build delivered with a tier installed shares native shapes with tier
         // entries that a later build's destructive boolean may change in place, so it has no exact snapshot.
@@ -983,7 +1070,11 @@ export const replicadKernel = defineKernel({
       const rendered = render(
         selected.map((entry, index) => ({
           ...entry,
-          name: resolveShapeName({ index, name: entry.name, source: 'authored' }),
+          name: resolveShapeName({
+            index,
+            name: entry.name,
+            source: 'authored',
+          }),
         })),
       );
       const drawing = rendered.find((artifact): artifact is GeometrySvg => artifact.format === 'svg');
@@ -1013,7 +1104,9 @@ export const replicadKernel = defineKernel({
       // E7: meshes are kept across renders only with the live tier; with reuse off every render meshes (I2).
       const meshMemo =
         runtime.compute.status === 'on' && context.liveTier
-          ? (context.meshMemo ??= createReplicadMeshMemo({ openCascade: context.openCascade }))
+          ? (context.meshMemo ??= createReplicadMeshMemo({
+              openCascade: context.openCascade,
+            }))
           : undefined;
       // One pass at the requested tessellation: nothing coarsens a mesh (no triangle budget).
       const rendered = await tracedPhase(tracer, 'mesh.renderDisplayTessellation', () => {
@@ -1027,7 +1120,10 @@ export const replicadKernel = defineKernel({
             scope: 'render-output',
             operation: () =>
               renderTessellated(namedShapes, {
-                request: { tessellation, explicitDefaults: occtExplicitTessellationDefaults.preview },
+                request: {
+                  tessellation,
+                  explicitDefaults: occtExplicitTessellationDefaults.preview,
+                },
                 collectBrepEdges: includeEdges || includeTopology,
                 openCascade: context.openCascade,
                 tessellationInstancing: context.tessellationInstancing,
@@ -1095,7 +1191,10 @@ export const replicadKernel = defineKernel({
         tessellation:
           memo === undefined
             ? rendered.tessellation
-            : { ...rendered.tessellation, meshes: { reused: memo.hits, computed: memo.misses } },
+            : {
+                ...rendered.tessellation,
+                meshes: { reused: memo.hits, computed: memo.misses },
+              },
         issues: mechanismIssues,
       };
     } catch (error) {
@@ -1122,7 +1221,12 @@ export const replicadKernel = defineKernel({
           });
           const noGeometryExportError = (): never => {
             throw new ReplicadBuildError([
-              { message: 'No geometry available for export', code: 'RUNTIME', type: 'runtime', severity: 'error' },
+              {
+                message: 'No geometry available for export',
+                code: 'RUNTIME',
+                type: 'runtime',
+                severity: 'error',
+              },
             ]);
           };
           const stepExportError = (error: unknown): never => {
@@ -1163,7 +1267,9 @@ export const replicadKernel = defineKernel({
               // memo. With reuse off every export meshes, as before (I2).
               const meshMemo =
                 runtime.compute.status === 'on' && context.liveTier
-                  ? (context.meshMemo ??= createReplicadMeshMemo({ openCascade: context.openCascade }))
+                  ? (context.meshMemo ??= createReplicadMeshMemo({
+                      openCascade: context.openCascade,
+                    }))
                   : undefined;
               meshMemo?.beginExport();
               const renderedShapes = await tracedPhase(runtime.tracer, 'export.renderGlbTessellation', () =>
@@ -1197,7 +1303,10 @@ export const replicadKernel = defineKernel({
                       ? temporaryShapes
                       : temporaryShapes.map((geometry) => ({
                           ...geometry,
-                          edges: { ...geometry.edges, lines: new Float32Array(0) },
+                          edges: {
+                            ...geometry.edges,
+                            lines: new Float32Array(0),
+                          },
                         })),
                   format: exportId,
                   includeTauTopology: content?.includeTopology === true,
@@ -1257,7 +1366,9 @@ export const replicadKernel = defineKernel({
                 deleteExportCopies(faced);
               }
               const stepBytes = new Uint8Array(await stepBlob.arrayBuffer());
-              return { files: [createExportFile('step', 'assembly', stepBytes)] as const };
+              return {
+                files: [createExportFile('step', 'assembly', stepBytes)] as const,
+              };
             }
 
             case 'stl': {
@@ -1404,7 +1515,10 @@ const collectorRelease = (
  */
 const usedReleasedValue = (
   context: ReplicadContext,
-  result: { readonly released?: boolean; readonly issues: readonly KernelIssue[] },
+  result: {
+    readonly released?: boolean;
+    readonly issues: readonly KernelIssue[];
+  },
 ): boolean =>
   result.released === true ||
   (context.epochs.stats().deleted > 0 && result.issues.some(({ message }) => isUseAfterReleaseMessage(message)));
@@ -1437,7 +1551,11 @@ const releasedShapeIssue = (): KernelIssue => ({
   severity: 'error',
 });
 
-type Aliasable = { delete?: () => void; innerShape?: { delete?: () => void }; clone(): Aliasable };
+type Aliasable = {
+  delete?: () => void;
+  innerShape?: { delete?: () => void };
+  clone(): Aliasable;
+};
 
 /**
  * End a render in the mesh memo and report it on the render span.

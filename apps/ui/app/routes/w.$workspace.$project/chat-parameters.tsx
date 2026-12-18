@@ -147,6 +147,24 @@ function useLastRenderWithinBudget(cadRef: ActorRefFrom<typeof cadMachine> | und
   return isWithinBudget;
 }
 
+/** Each model's count of parameter drags, which outlives the lanes that scrub it. */
+const scrubGenerations = new WeakMap<WeakKey, { current: number }>();
+
+/**
+ * A model's count of parameter drags.
+ *
+ * @param unit - The model's CAD unit.
+ * @returns The counter every scrub lane of that model shares.
+ */
+const scrubGenerationOf = (unit: WeakKey): { current: number } => {
+  let generation = scrubGenerations.get(unit);
+  if (generation === undefined) {
+    generation = { current: 0 };
+    scrubGenerations.set(unit, generation);
+  }
+  return generation;
+};
+
 /**
  * Drag-time dispatch for one geometry unit (D2).
  *
@@ -189,11 +207,13 @@ function useScrubDispatch(
     | undefined
   >(undefined);
   const frame = useRef<number | undefined>(undefined);
-  const latestGeneration = useRef(0);
   const activeGeneration = useRef<Readonly<{ generation: number; sent: boolean }> | undefined>(undefined);
 
   const lane = useMemo(() => {
     const unit = cadRef;
+    /* The model's own count of drags, shared by every lane it has had: a lane that went with its release still
+       pending must see a later lane's drag as newer, or its late restore would clear that drag's preview. */
+    const latestGeneration = unit === undefined ? { current: 0 } : scrubGenerationOf(unit);
     const clearPending = (): void => {
       pending.current = undefined;
       if (frame.current !== undefined) {

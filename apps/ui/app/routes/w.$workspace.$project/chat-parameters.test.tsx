@@ -982,6 +982,35 @@ describe('ChatParameters', () => {
     }
   });
 
+  it("should leave a newer lane's drag alone when an earlier lane's refused final lands late", async () => {
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    try {
+      const final = Promise.withResolvers<boolean>();
+      mockScrubFinal = final.promise;
+      mockGeometryUnits.set('main.ts', mockCadRef);
+
+      const first = render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param'));
+      fireEvent.click(screen.getByTestId('release-scrub'));
+      first.unmount();
+
+      /* The pane returns to the model and a new drag begins before the first release is answered. */
+      render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param'));
+      await act(async () => {
+        final.resolve(false);
+        await final.promise;
+      });
+
+      expect(mockCadRef.send).not.toHaveBeenCalledWith({ type: 'restoreParameters' });
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
   it('should take a live preview back when the pane leaves mid-drag, and nothing when no sample was sent', () => {
     const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
       callback(0);

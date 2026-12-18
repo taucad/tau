@@ -141,6 +141,7 @@ describe('Parameters theme computed styles', () => {
                 parameterManifest={emptyManifest}
                 parameterEdit={{ kind: 'transient' }}
                 hasFieldPages
+                hasFieldPages
                 enableSearch={false}
                 onParametersChange={vi.fn()}
               />

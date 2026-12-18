@@ -12,6 +12,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createFieldProgram, fieldLimits } from '@taucad/field-core';
+import { thinShellEar, thinShellEarField } from '@taucad/field-core/testing';
 import type { FieldProgram } from '@taucad/field-core';
 import { maxSectionPieces } from '#graphics/section-cuts.js';
 import { fieldStepRungs } from '#graphics/three/materials/field-guards.js';
@@ -627,4 +628,94 @@ describe('tau_trace coverage property: kind is never a miss when the ray meets t
       expect(failures).toEqual([]);
     },
   );
+});
+
+/*
+ * The thin-shell fixture (Tau Brain `research/nanoraster-field-viewer-parity.md`, R6), shared with the image plugin's
+ * NanoRaster rows (`field-march.test.ts`) through `@taucad/field-core/testing`. Its distance overestimates inside the
+ * scoop, so a step lands past the wall's front face: a march that takes that sample as the hit draws a pixel behind the
+ * surface. The reference marches the same field in float64 with a tenth of each step, which no step carries past the
+ * 2 mm wall.
+ */
+describe('tau_trace on the thin-shell ear (R6)', () => {
+  const eye: Vector = [-14, -42, 12];
+  const columns = 48;
+  const rows = 96;
+  /** Rays from the eye through a grid on the plane through the origin facing it, 14 by 34 mm. */
+  const earRays = (): Array<Pick<TraceRay, 'origin' | 'direction'>> => {
+    const forward = unit([-eye[0], -eye[1], -eye[2]]);
+    const right = unit([forward[1], -forward[0], 0]);
+    const up: Vector = [
+      right[1] * forward[2] - right[2] * forward[1],
+      right[2] * forward[0] - right[0] * forward[2],
+      right[0] * forward[1] - right[1] * forward[0],
+    ];
+    const rays: Array<Pick<TraceRay, 'origin' | 'direction'>> = [];
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        const x = ((column + 0.5) / columns - 0.5) * 14;
+        const y = (0.5 - (row + 0.5) / rows) * 34;
+        const target: Vector = [right[0] * x + up[0] * y, right[1] * x + up[1] * y, right[2] * x + up[2] * y];
+        rays.push({ origin: eye, direction: unit([target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]) });
+      }
+    }
+    return rays;
+  };
+  /**
+   * Where a ray first enters the ear's solid, marching a tenth of each step in float64, or nothing. A ray that only
+   * grazes the surface within the hit epsilon is no reference hit: a renderer may draw it, in front of the solid.
+   */
+  const referenceHit = (origin: Vector, direction: Vector): number | undefined => {
+    const box = thinShellEar.bounds;
+    let near = 0;
+    let far = Infinity;
+    for (let axis = 0; axis < 3; axis++) {
+      const a = (box.min[axis]! - origin[axis]!) / direction[axis]!;
+      const b = (box.max[axis]! - origin[axis]!) / direction[axis]!;
+      near = Math.max(near, Math.min(a, b));
+      far = Math.min(far, Math.max(a, b));
+    }
+    for (let t = near; t < far; ) {
+      const d = thinShellEarField(along(origin, direction, t));
+      if (d <= 0) {
+        return t;
+      }
+      t += Math.max(0.1 * d, 1e-3);
+    }
+    return undefined;
+  };
+
+  it('should draw no pixel behind the depth of a fine reference march', async () => {
+    const rays = earRays();
+    // The pixel footprint at the ear: 34 mm over 96 rows, 46 mm away.
+    const results = await trace(
+      createFieldProgram(thinShellEar),
+      rays.map((ray) => ({ ...ray, cone: [0, 34 / rows / 46] as const })),
+    );
+    let covered = 0;
+    let missing = 0;
+    const behind: unknown[] = [];
+    for (const [index, result] of results.entries()) {
+      const truth = referenceHit(rays[index]!.origin, rays[index]!.direction);
+      if (truth === undefined) {
+        continue;
+      }
+      covered++;
+      if (result.kind === fieldTraceKind.miss) {
+        missing++;
+        continue;
+      }
+      // The profile's bisections place every hit within 0.004 mm of the reference here (SwiftShader); with none, the
+      // midpoint of the crossed step lies up to 0.019 mm deeper, and a sample taken past the wall up to 2 mm.
+      if (result.t > truth + 5 * hitEpsilon) {
+        behind.push({ index, t: result.t, truth });
+      }
+    }
+    expect(covered).toBeGreaterThan(0.3 * columns * rows);
+    expect(behind).toEqual([]);
+    // A step that clears the whole wall leaves no sign change to bisect (research Finding 2), a breach of the field's
+    // own bound the march profile has not decided; pinned so that more holes, or a march that loses the surface, fail.
+    // 20 of the 2,159 covered rays here.
+    expect(missing).toBeLessThanOrEqual(24);
+  });
 });

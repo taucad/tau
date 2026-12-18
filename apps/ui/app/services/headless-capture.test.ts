@@ -1003,16 +1003,21 @@ describe('headless capture of section cuts', () => {
 describe('headless capture of a WGSL field', () => {
   const field = {
     mimeType: 'model/vnd.tau.field+json',
-    /* A version 0 sphere with no slots (hashes are checked for shape only). */
+    /* A version 0 sphere with no slots, with its own content hashes (field-core's parse recomputes them). */
     content: JSON.stringify({
       version: 0,
       requires: [],
       module: {
         code: 'fn m_field(p: vec3f) -> f32 { return length(p) - 10.0; }',
         entries: { field: 'm_field' },
-        hash: `sha256:${'0'.repeat(64)}`,
+        hash: 'sha256:23c64f286c83e135ae7b3045d6dbcf7840f9fa5bb0e61030039fb0e7f3b52d51',
       },
-      uniforms: { members: [], byteLength: 0, values: {}, hash: `sha256:${'1'.repeat(64)}` },
+      uniforms: {
+        members: [],
+        byteLength: 0,
+        values: {},
+        hash: 'sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a',
+      },
       frame: { length: 'mm', up: '+z' },
       bounds: { min: [-10, -10, -10], max: [10, 10, 10], quality: 'proven' },
       distance: { quality: 'bound', stepScale: 1 },

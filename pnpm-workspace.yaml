@@ -261,8 +261,8 @@ catalog:
   oxc-transform-react: 0.148.0
   pdf-parse: 2.4.5
   polygon-clipping: ^0.15.7
-  replicad: npm:@taulabs/replicad@1.2.1-taulabs.0
-  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.0
+  replicad: npm:@taulabs/replicad@1.2.1-taulabs.1
+  replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.2
   publint: ^0.3.21
   qrcode-terminal: ^0.12.0
   radix-ui: ^1.6.0
@@ -316,7 +316,7 @@ catalog:
   isomorphic-git: 1.38.5
   xstate: 6.0.0-alpha.59
   zod: 4.4.3
-  nanoraster: ^0.13.0
+  nanoraster: ^0.13.1
   # Raster codecs for @taucad/image's raster transcoder. Exact: the golden output hashes
   # (packages/plugins/image/src/raster/fixtures/golden.json) and the pinned WASM SHA-256 values
   # change with any codec release.
@@ -373,7 +373,7 @@ catalog:
   '@better-auth-ui/core': 1.7.29
   '@better-auth-ui/react': 1.7.29
   smol-toml: 1.9.1
-  nanoraster-darwin-arm64: 0.13.0
+  nanoraster-darwin-arm64: 0.13.1
   '@napi-rs/keyring': 2.1.2
   proper-lockfile: 4.1.2
   '@types/proper-lockfile': 4.1.4

@@ -1,39 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import * as nanoraster from 'nanoraster';
-import type { FieldRender } from '@taucad/field-core';
 import { createFieldProgram } from '@taucad/field-core';
+import { thinShellEar } from '@taucad/field-core/testing';
 import { fieldToImplicitSurface } from '#field-implicit.js';
 import { fieldCallerWorld } from '#field-probe.js';
 
 /*
- * The thin-shell fixture of research `nanoraster-field-viewer-parity` (R6), drawn with the viewer's march profile. The
- * rows draw with NanoRaster's native addon on the host's adapter (lavapipe in CI), as `field-render.test.ts` does.
+ * The thin-shell fixture of research `nanoraster-field-viewer-parity` (R6, `thinShellEar` from
+ * `@taucad/field-core/testing`), drawn with the viewer's march profile; the viewer's `field-trace.browser.test.ts` holds
+ * its own march to the same fixture. The rows draw with NanoRaster's native addon on the host's adapter (lavapipe in
+ * CI), as `field-render.test.ts` does.
  */
 
-/**
- * A thin-shell fixture (research `nanoraster-field-viewer-parity`, R6): one ear, an ellipsoid hollowed on its front
- * (-Y) by a second, which leaves a curved wall about 2 mm thick. The `k0 * (k0 - 1) / k1` ellipsoid overestimates the
- * distance inside the scoop, so the field breaks its `bound` promise there, as agent-written fields do: a step lands
- * past the wall's front face, and a march that takes that sample as the hit shades the wrong depth.
- */
-const ear: FieldRender = {
-  code: [
-    'fn m_ellipsoid(p: vec3f, r: vec3f) -> f32 {',
-    '  let k0 = length(p / r);',
-    '  let k1 = length(p / (r * r));',
-    '  return k0 * (k0 - 1.0) / max(k1, 1e-6);',
-    '}',
-    'fn m_field(p: vec3f) -> f32 {',
-    '  let outer = m_ellipsoid(p, vec3f(5.0, 2.6, 15.0));',
-    '  let inner = m_ellipsoid(p - vec3f(0.0, -1.7, 1.5), vec3f(3.6, 2.0, 12.5));',
-    '  return max(outer, -inner);',
-    '}',
-  ].join('\n'),
-  entries: { field: 'm_field' },
-  uniforms: [],
-  bounds: { min: [-6, -4, -16], max: [6, 4, 16] },
-  part: { id: 'ear', name: 'Ear' },
-};
+const ear = thinShellEar;
 
 const earWidth = 96;
 const earHeight = 192;

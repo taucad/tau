@@ -106,7 +106,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.23.0+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.0+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -1747,7 +1747,9 @@ export const tscircuitKernel = defineKernel({
   // 1.22: the 3D board carries `TAU_cad_topology` (one component per designator and one for the board, ids from the
   // designator) and `TAU_electrical` (nets, pads, traces, vias, pours, layers and check markers, bound to the board node);
   // board primitives declare their electrical role and side.
-  // 1.23: a circuit with parts adds the `breadboard` view: its through-hole twin built on BB830 (or BB400) breadboards
+  // 1.23: the PCB view carries the same electrical document as a metadata block, names its side and board on the root
+  // and every drawn element's layer (`data-tau-layer`); the document lists every layer a view can draw.
+  // 1.24: a circuit with parts adds the `breadboard` view: its through-hole twin built on BB830 (or BB400) breadboards
   // from above at true size, every leg in a hole, jumper wires joining each net, the supply beside the board.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
@@ -2097,8 +2099,13 @@ export const tscircuitKernel = defineKernel({
         };
       }
       case 'pcb': {
-        const { renderPcbView } = await import('#engine/pcb-view.js');
-        return { content: withViewBox(renderPcbView(circuitJson, request.options)) };
+        const { renderPcbView, withElectricalDocument } = await import('#engine/pcb-view.js');
+        // The same document as the board GLB's, from the same handle and producer (charter I5).
+        const { content, issues } = withElectricalDocument(renderPcbView(circuitJson, request.options), {
+          circuitJson,
+          producer,
+        });
+        return { content: withViewBox(content), issues };
       }
       case 'assembly': {
         const { renderAssemblyView } = await import('#engine/assembly-view.js');

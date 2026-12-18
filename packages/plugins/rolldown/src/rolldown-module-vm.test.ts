@@ -10,6 +10,7 @@ import {
   createRolldownModuleVm,
 } from '#rolldown-module-vm.js';
 import type { RolldownApi } from '#rolldown-module-vm.js';
+import type { KernelSourceTransform } from '@taucad/runtime/bundler';
 
 const fileSystem = (initial: Readonly<Record<string, string>>): BundlerFileSystem => {
   const files = new Map(Object.entries(initial));
@@ -270,8 +271,8 @@ describe('native Rolldown lifecycle', () => {
     try {
       const globals = ['alpha-lib', 'beta-lib'];
       const [freshBundle, warmBundle] = await Promise.all([
-        fresh.bundle('main.ts', undefined, globals),
-        warm.bundle('main.ts', undefined, globals),
+        fresh.bundle('main.ts', undefined, { globals }),
+        warm.bundle('main.ts', undefined, { globals }),
       ]);
       expect(freshBundle.success).toBe(true);
       expect(warmBundle.code).toBe(freshBundle.code);
@@ -289,5 +290,42 @@ describe('native Rolldown lifecycle', () => {
       code: 'ROLLDOWN_NATIVE_UNAVAILABLE',
     });
     expect(error.message).toContain('optional dependencies');
+  });
+});
+
+describe('Rolldown with a kernel source transform', () => {
+  it('rewrites project modules with the engine parser and leaves packages and builtins alone', async () => {
+    const vm = await createRolldownModuleVm({
+      filesystem: fileSystem({
+        'project/model.ts': [
+          "import { scale } from 'kernel';",
+          "import { half } from './half';",
+          'type Size = { width: number };',
+          'export const value = (size: Size): number => scale(half(size.width));',
+        ].join('\n'),
+        'project/half.js': 'export const half = (value) => value / 2;',
+      }),
+    });
+    vm.registerModule('kernel', { version: '0.0.0-test', code: 'export const scale = (value) => value * 10 / 2;' });
+    const seen: Array<{ path: string; lang: string; program: string }> = [];
+    const transform: KernelSourceTransform = {
+      id: 'test-transform',
+      transform(module) {
+        seen.push({ path: module.path, lang: module.lang, program: module.parse(module.code).type });
+        return module.code.replaceAll('/ 2', '* 4');
+      },
+    };
+    const transformed = await vm.bundle('project/model.ts', undefined, { transform });
+    expect(transformed.success).toBe(true);
+    expect(seen.toSorted((a, b) => a.path.localeCompare(b.path))).toEqual([
+      { path: 'project/half.js', lang: 'js', program: 'Program' },
+      { path: 'project/model.ts', lang: 'ts', program: 'Program' },
+    ]);
+    const rewritten = await vm.execute<{ value: (size: { width: number }) => number }>(transformed.code);
+    // The project's half gives 3 * 4 = 12; the builtin still halves: 12 * 10 / 2 = 60.
+    expect(rewritten.success && rewritten.value.value({ width: 3 })).toBe(60);
+    const plain = await vm.bundle('project/model.ts');
+    const original = await vm.execute<{ value: (size: { width: number }) => number }>(plain.code);
+    expect(original.success && original.value.value({ width: 3 })).toBe(7.5);
   });
 });

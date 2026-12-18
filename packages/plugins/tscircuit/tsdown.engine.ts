@@ -207,6 +207,7 @@ export default defineConfig({
     'assembly-view': 'src/engine/assembly-view.ts',
     'silkscreen-checks': 'src/engine/silkscreen-checks.ts',
     'mask-optics': 'src/engine/mask-optics.ts',
+    arcs: 'src/engine/arcs.ts',
     fabrication: 'src/engine/fabrication.ts',
     'electrical-model': 'src/engine/electrical-model.ts',
   },

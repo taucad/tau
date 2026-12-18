@@ -4,7 +4,10 @@ import type { ExtensionProperty } from '@gltf-transform/core';
 import { getManifoldModule } from '@tscircuit/manifold-2d';
 import { describe, expect, it } from 'vitest';
 
+import { readFile } from 'node:fs/promises';
+
 import { buildPresentationBoard } from '#board-geometry.js';
+import { arcTolerance } from '#engine/arcs.js';
 import { lineAlphabet } from '#engine/alphabet.js';
 
 /** A 20 x 10 mm board: one top pad with a trace, a plated hole, a mounting hole and silkscreen text. */
@@ -51,6 +54,13 @@ const circuitJson: Array<{ type: string } & Record<string, unknown>> = [
     anchor_position: { x: -5, y: 2 },
   },
 ];
+
+/** The synthetic arc board: bulged pours, a rounded outline, round cutouts and silkscreen curves. */
+const arcBoard = (
+  JSON.parse(await readFile(new URL('fixtures/arcs/arc-board.json', import.meta.url), 'utf8')) as {
+    circuitJson: Array<{ type: string } & Record<string, unknown>>;
+  }
+).circuitJson;
 
 /** A through via at (x, y) with the 0.3 mm drill and 0.6 mm pad tscircuit routes with. */
 const viaAt = (x: number, y: number) => ({
@@ -109,6 +119,27 @@ const trianglesOf = (document: Document, name: string): Float32Array => {
     corners.set(positions.subarray(vertex * 3, vertex * 3 + 3), corner * 3);
   }
   return corners;
+};
+
+/**
+ * The plan area of a layer's faces that look up (`1`) or down (`-1`), square millimetres.
+ * @param document - The built board.
+ * @param name - The layer.
+ * @param facing - Which way the counted faces look.
+ * @returns The area.
+ */
+const planArea = (document: Document, name: string, facing: 1 | -1): number => {
+  const positions = trianglesOf(document, name);
+  let area = 0;
+  for (let offset = 0; offset < positions.length; offset += 9) {
+    const [ax, , az, bx, , bz, cx, , cz] = [...positions.subarray(offset, offset + 9)];
+    // The normal's Y: up in the converter frame.
+    const normalY = (bz! - az!) * (cx! - ax!) - (bx! - ax!) * (cz! - az!);
+    if (normalY * facing > 0) {
+      area += Math.abs(normalY) / 2;
+    }
+  }
+  return area;
 };
 
 /**
@@ -892,6 +923,73 @@ describe('buildPresentationBoard', () => {
         expect(covers(document, `${side}-finish`, ring), side).toBe(true);
         expect(covers(document, `${side}-mask-copper`, centre), side).toBe(false);
       }
+    });
+  });
+
+  describe('circular arcs', () => {
+    const built = (async () => {
+      const document = new Document();
+      await buildPresentationBoard(document, arcBoard);
+      return document;
+    })();
+
+    it('should draw a clockwise B-rep pour with its bulged ends and hole as arcs, to the tolerance', async () => {
+      const document = await built;
+      // A 14 x 10 mm stadium with 5 mm half-circle ends, less a 3 mm round hole cut by two half circles.
+      const exact = 14 * 10 + Math.PI * 25 - Math.PI * 1.5 ** 2;
+      const area = planArea(document, 'bottom-mask-copper', -1);
+      // Traced through points on the arcs: the outer ring a little small, the hole a little small.
+      expect(Math.abs(area - exact)).toBeLessThan(arcTolerance * 2 * Math.PI * (5 + 1.5));
+      // Read as chords, the outline would be the 140 mm² rectangle and the hole a sliver.
+      expect(area).toBeGreaterThan(200);
+      expect(covers(document, 'bottom-mask-copper', { x: 11.9, y: -6 })).toBe(true);
+      expect(covers(document, 'bottom-mask-copper', { x: 0, y: -6 })).toBe(false);
+      expect(covers(document, 'bottom-mask-copper', { x: 0, y: -7.4 })).toBe(false);
+    });
+
+    it('should draw a pour’s quarter-circle corner as an arc', async () => {
+      const document = await built;
+      const exact = 10 * 10 - 25 + (Math.PI * 25) / 4;
+      const area = planArea(document, 'top-mask-copper', 1);
+      expect(Math.abs(area - exact)).toBeLessThan(arcTolerance * ((Math.PI * 5) / 2));
+      // On the arc's inside, not past it.
+      expect(covers(document, 'top-mask-copper', { x: 15.4, y: 9.4 })).toBe(true);
+      expect(covers(document, 'top-mask-copper', { x: 15.7, y: 9.7 })).toBe(false);
+    });
+
+    it('should cut circular and rounded-rectangle cutouts from the board', async () => {
+      const document = await built;
+      for (const name of ['top-mask-underside', 'bottom-mask-underside']) {
+        expect(covers(document, name, { x: -14, y: 8 })).toBe(false);
+        expect(covers(document, name, { x: -4, y: 8 })).toBe(false);
+        expect(covers(document, name, { x: -14, y: 11.5 })).toBe(true);
+      }
+      // The bottom has no openings but the mounting hole's: the board's rounded outline less the cutouts and hole.
+      const board = 40 * 30 - (4 - Math.PI) * 16;
+      const cutouts = Math.PI * 9 + 6 * 4 - (4 - Math.PI) * 1.5 ** 2 + Math.PI * (3.2 + 0.1) ** 2;
+      const area = planArea(document, 'bottom-mask-underside', -1);
+      expect(Math.abs(area - (board - cutouts))).toBeLessThan(0.2);
+    });
+
+    it('should cut a large hole to the tolerance, not as a 32-gon', async () => {
+      const document = await built;
+      // The 6.4 mm mounting hole's 3.3 mm mask opening: 7 µm inside the circle, midway between a 32-gon's corners,
+      // lies outside a 32-gon (its chords stand 16 µm in) but inside the traced circle.
+      const [angle, radius] = [Math.PI / 32, 3.3 - 0.007];
+      const point = { x: 15 + radius * Math.cos(angle), y: -9 + radius * Math.sin(angle) };
+      expect(covers(document, 'bottom-mask-underside', point)).toBe(false);
+    });
+
+    it('should print a B-rep silkscreen graphic, a filled circle, a pill and an oval', async () => {
+      const document = await built;
+      // The graphic's ring (radii 4 and 2.5 about (5, -9)), between its bulged rings.
+      expect(covers(document, 'top-silkscreen', { x: 5, y: -5.8 })).toBe(true);
+      expect(covers(document, 'top-silkscreen', { x: 5, y: -9 })).toBe(false);
+      expect(covers(document, 'top-silkscreen', { x: -14, y: -11 })).toBe(true);
+      // The pill's and oval's 0.1 mm outlines at their right ends.
+      expect(covers(document, 'top-silkscreen', { x: -1, y: -4 })).toBe(true);
+      expect(covers(document, 'top-silkscreen', { x: -1, y: -9 })).toBe(true);
+      expect(covers(document, 'top-silkscreen', { x: -4, y: -9 })).toBe(false);
     });
   });
 });

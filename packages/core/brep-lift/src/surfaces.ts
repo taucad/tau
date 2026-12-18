@@ -47,8 +47,14 @@ export type ScalarRecord = Readonly<{
 /** Which candidate anchor and x direction the kernel used at the base; −1 for projection of the base frame. */
 export type FrameChoice = Readonly<{ anchor: number; x: number }>;
 
-/** A guard sink: a value that must stay above the margin of its source. */
-export type GuardSink = (name: string, value: Term, source: 'rule' | 'topology' | 'solve') => void;
+/**
+ * A guard sink: a value that must stay above the margin of its source. A guard whose value is an angle in radians
+ * passes `radius`, the base length (mm) at which the angle moves a point: its margin is then the angle that moves such
+ * a point by the source's margin, and never less than the source's margin (D30). Cosine guards (an axis keeping its
+ * side, a finder's `1 − |cos|`) are dimensionless and take the source's margin as it stands.
+ */
+// oxlint-disable-next-line max-params -- a name, a value, its source and, for an angle, its radius.
+export type GuardSink = (name: string, value: Term, source: 'rule' | 'topology' | 'solve', radius?: number) => void;
 
 /**
  * The frame choice at the base: the first candidate anchor on the base origin and the first candidate direction on

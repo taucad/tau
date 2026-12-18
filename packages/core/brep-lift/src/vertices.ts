@@ -5,8 +5,8 @@
  * unrolled from the base vertex, with a residual guard.
  */
 import type { BaseRecord } from '#base.js';
-import { distance3 } from '#tape.js';
-import type { Vec } from '#tape.js';
+import { distance3, dot3, length3, scale3, sub3 } from '#tape.js';
+import type { Term, Vec, Vec3 } from '#tape.js';
 import type { Equation, equations } from '#solve.js';
 import type { GuardSink, ScalarRecord } from '#surfaces.js';
 import { bestLinearTriple, lineQuadricOf, plainEquations } from '#topology.js';
@@ -24,6 +24,12 @@ export type VertexSolveInput = Readonly<{
   auxPlanes: readonly PlainPlane[];
   auxScalar: ReadonlyArray<Readonly<{ n: Vec; p: Vec }>>;
   guard: GuardSink;
+  /**
+   * Receives a value that is zero at the base and must stay zero for the solve to be the kernel's vertex: an equation
+   * of an over-determined vertex the solve does not use, or a tangency read from the base geometry. The lift proves
+   * each an identity at generic points, or marks its slots `equality`.
+   */
+  coincidence?: (value: Term, detail: string) => void;
 }>;
 
 /** Vertex counts by method. */
@@ -44,7 +50,7 @@ export function solveVertices(input: VertexSolveInput): {
   solved: Array<Vec | undefined>;
   counts: VertexCounts;
 } {
-  const { eq, part, topology, records, plain, auxPlanes, auxScalar, guard } = input;
+  const { eq, part, topology, records, plain, auxPlanes, auxScalar, guard, coincidence } = input;
   const counts: VertexCounts = {
     vertices: 0,
     linear: 0,
@@ -97,24 +103,82 @@ export function solveVertices(input: VertexSolveInput): {
     }
     const list = scalarEquations(vertex);
     const plainList = plainEquations(vertex, plain, auxPlanes);
+    // The equations a three-equation solve leaves out, and the tangencies read at the base, must keep holding.
+    const unused = (x: Vec, used: readonly number[]): void => {
+      if (!coincidence) {
+        return;
+      }
+      for (const [index, equation] of list.entries()) {
+        if (!used.includes(index)) {
+          coincidence(equation.f(x), `${label}: equation ${String(index)} holds at the vertex`);
+        }
+      }
+      for (const [a, b] of vertex.tangentPairs) {
+        coincidence(
+          eq.tangency(records[a]!, records[b]!, x),
+          `${label}: faces ${String(a)} and ${String(b)} stay tangent`,
+        );
+      }
+    };
     if (vertex.method === 'linear') {
-      const [a, b, c] = bestLinearTriple(plainList)!;
-      solved[vertex.id] = eq.linear(list[a]!, list[b]!, list[c]!);
+      const triple = bestLinearTriple(plainList)!;
+      const point = eq.linear(list[triple[0]]!, list[triple[1]]!, list[triple[2]]!);
+      solved[vertex.id] = point;
+      unused(point, triple);
       counts.linear += 1;
       continue;
     }
     if (vertex.method === 'line-quadric') {
-      const [a, b, c] = lineQuadricOf(plainList)!;
+      const triple = lineQuadricOf(plainList)!;
+      const [a, b, c] = triple;
       const point = eq.lineQuadric(list[a]!, list[b]!, list[c]!.quadric!, vertex.point, guard, label);
       if (point) {
         solved[vertex.id] = point;
+        unused(point, triple);
         counts.lineQuadric += 1;
         continue;
       }
       vertex.method = 'newton';
     }
-    solved[vertex.id] = eq.newton(list, vertex.point, guard, label);
+    solved[vertex.id] = eq.newton(
+      list,
+      vertex.point,
+      guard,
+      label,
+      curvatureRadius(
+        vertex.faces.map((face) => plain[face]!),
+        vertex.point,
+      ),
+    );
     counts.newton += 1;
   }
   return { solved, counts };
+}
+
+/**
+ * The least curvature radius of a vertex's curved faces at the base, for the isolation guard of a Gauss-Newton root:
+ * a cylinder's or sphere's radius, a torus's minor radius, a cone's radius at the vertex over the cosine of its angle.
+ * @param faces - The faces' base records.
+ * @param point - The vertex.
+ * @returns The radius in mm; 1 when every face is a plane.
+ */
+function curvatureRadius(faces: readonly BaseRecord[], point: Vec3): number {
+  let out = Number.POSITIVE_INFINITY;
+  for (const r of faces) {
+    const q = sub3(point, r.origin);
+    const along = dot3(q, r.z);
+    const rho = length3(sub3(q, scale3(r.z, along)));
+    const radius =
+      r.kind === 'cylinder' || r.kind === 'sphere'
+        ? Math.abs(r.radius)
+        : r.kind === 'torus'
+          ? Math.abs(r.minor)
+          : r.kind === 'cone'
+            ? rho / Math.cos(r.semiAngle)
+            : Number.POSITIVE_INFINITY;
+    if (radius > 0) {
+      out = Math.min(out, radius);
+    }
+  }
+  return Number.isFinite(out) ? out : 1;
 }

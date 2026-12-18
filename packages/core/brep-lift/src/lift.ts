@@ -10,20 +10,21 @@ import {
   scalarOpArity,
   scalarOps,
   optimizeScalarProgram,
+  scalarGuardMargins,
   scalarProgramLimits,
 } from '@taucad/scalar-core';
 import type { ScalarGuard, ScalarGuardSource, ScalarProgram, ScalarReason, ScalarSlot } from '@taucad/scalar-core';
 
 import { evaluateRecord as evaluateRecordPoint, implicitOf, readBase } from '#base.js';
 import type { BaseCurve, BaseFace, BaseRecord } from '#base.js';
-import { createLowering } from '#expression.js';
+import { createLowering, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { guardFinders } from '#finder.js';
-import { arithmetic, createTape, valuesOf } from '#tape.js';
+import { arithmetic, createTape, hiddenOf, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
-import { interpret } from '#rules.js';
+import { interpret, pointersOf } from '#rules.js';
 import { solveVertices } from '#vertices.js';
-import type { LiftMark } from '#rules.js';
+import type { LiftControls, LiftMark } from '#rules.js';
 import { equations, newtonIterations } from '#solve.js';
 import { chooseFrame, plainRecord, recordWords, toRecord } from '#surfaces.js';
 import type { FrameChoice, RuleSurface, ScalarRecord } from '#surfaces.js';
@@ -35,17 +36,20 @@ const tau = 2 * Math.PI;
 
 /**
  * Base-point match: a rule surface matches a face when every sample point is within this distance (mm).
- * @public
  */
 export const liftMatchTolerance = 1e-6;
 
 /**
  * Base-point check: an output word passes when it is within this of the kernel's 64-bit word.
- * @public
  */
 export const liftBaseTolerance = 1e-6;
 
-type PendingGuard = { name: string; value: Term; source: ScalarGuardSource };
+type PendingGuard = {
+  name: string;
+  value: Term;
+  source: ScalarGuardSource;
+  margin: number;
+};
 type PendingOutput = {
   value: Term;
   part: number;
@@ -85,8 +89,18 @@ function samplePoints(face: BaseFace): Vec3[] {
  * @returns The artifact without its table, the demoted slots and statistics.
  * @public
  */
-// oxlint-disable-next-line max-lines-per-function, max-statements, complexity -- the pipeline in order; each step is commented.
 export function lift(input: LiftInput): LiftResult {
+  return liftWith(input, {});
+}
+
+/**
+ * The lift with negative controls, for the package's own tests (not exported from the package).
+ * @param input - The lift input.
+ * @param controls - Controls that make a rule family wrong on purpose.
+ * @returns The lift's result.
+ */
+// oxlint-disable-next-line max-lines-per-function, max-statements, complexity -- the pipeline in order; each step is commented.
+export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
   const tape = createTape();
   const math = arithmetic(tape);
   const { term, add, sub, mul, div, abs, atan2, hypot, floor, min, max, vadd, vsub, vmul, vdot, cos } = math;
@@ -111,14 +125,21 @@ export function lift(input: LiftInput): LiftResult {
   };
 
   const guards: PendingGuard[] = [];
-  const guard = (name: string, value: Term, source: ScalarGuardSource): void => {
+  // oxlint-disable-next-line max-params -- a name, a value, its source and, for an angle, its radius.
+  const guard = (name: string, value: Term, source: ScalarGuardSource, radius?: number): void => {
     if (tape.live(value)) {
-      guards.push({ name, value, source });
+      // D30: the source's margin, or for an angle the angle that moves a point at `radius` by that margin.
+      const least = scalarGuardMargins[source];
+      const margin = radius !== undefined && radius > 0 ? Math.max(least, least / radius) : least;
+      guards.push({ name, value, source, margin });
     }
   };
+  // Values that are zero at the base and must be zero for every slot value (an over-determined vertex, a tangency):
+  // checked at two generic points once the tape is complete, and a coincidence otherwise (`equality`).
+  const coincidences: Array<{ value: Term; detail: string }> = [];
 
   // ---- 1. surfaces by rule
-  const interpretation = interpret(tape, input, resolve);
+  const interpretation = interpret(tape, input, resolve, controls);
   for (const item of interpretation.guards) {
     guard(item.name, item.value, item.source);
   }
@@ -159,7 +180,6 @@ export function lift(input: LiftInput): LiftResult {
   };
   const matched = new Set<RuleSurface>();
   const notLiftedFaces: Array<{ part: number; face: number }> = [];
-  const trims = { keptMoving: false };
 
   for (const part of base) {
     // ---- 2 and 3. base-point match and frame convention
@@ -303,6 +323,7 @@ export function lift(input: LiftInput): LiftResult {
       auxPlanes,
       auxScalar,
       guard,
+      coincidence: (value, detail) => coincidences.push({ value, detail }),
     });
     const { solved } = vertices;
     for (const key of ['vertices', 'linear', 'lineQuadric', 'newton', 'unsolved'] as const) {
@@ -310,13 +331,14 @@ export function lift(input: LiftInput): LiftResult {
     }
 
     // ---- 6. trims, parameter boxes and their guards
-    const wrap = (x: Term, reference: number, label: string): Term => {
+    // oxlint-disable-next-line max-params -- an angle, its base value, a label and the radius it is measured at.
+    const wrap = (x: Term, reference: number, label: string, radius: number): Term => {
       if (!tape.live(x)) {
         return term(x.v - Math.round((x.v - reference) / tau) * tau);
       }
       const turns = floor(add(div(sub(x, reference), tau), 0.5));
       const y = sub(x, mul(turns, tau));
-      guard(`${label}: periodic branch held`, sub(0.9 * Math.PI, abs(sub(y, reference))), 'topology');
+      guard(`${label}: periodic branch held`, sub(0.9 * Math.PI, abs(sub(y, reference))), 'topology', radius);
       return y;
     };
     // oxlint-disable-next-line max-params -- a record, a point, the base uv and a label for its guards.
@@ -327,19 +349,25 @@ export function lift(input: LiftInput): LiftResult {
           return [l[0], l[1]];
         }
         case 'cylinder': {
-          return [wrap(atan2(l[1], l[0]), reference[0], label), l[2]];
+          return [wrap(atan2(l[1], l[0]), reference[0], label, Math.abs(r.radius!.v)), l[2]];
         }
         case 'cone': {
-          return [wrap(atan2(l[1], l[0]), reference[0], label), div(l[2], cos(r.semiAngle!))];
+          return [
+            wrap(atan2(l[1], l[0]), reference[0], label, Math.hypot(l[0].v, l[1].v)),
+            div(l[2], cos(r.semiAngle!)),
+          ];
         }
         case 'torus': {
           return [
-            wrap(atan2(l[1], l[0]), reference[0], label),
-            wrap(atan2(l[2], sub(hypot(l[0], l[1]), r.major!)), reference[1], label),
+            wrap(atan2(l[1], l[0]), reference[0], label, Math.hypot(l[0].v, l[1].v)),
+            wrap(atan2(l[2], sub(hypot(l[0], l[1]), r.major!)), reference[1], label, Math.abs(r.minor!.v)),
           ];
         }
         case 'sphere': {
-          return [wrap(atan2(l[1], l[0]), reference[0], label), atan2(l[2], hypot(l[0], l[1]))];
+          return [
+            wrap(atan2(l[1], l[0]), reference[0], label, Math.hypot(l[0].v, l[1].v)),
+            atan2(l[2], hypot(l[0], l[1])),
+          ];
         }
       }
     };
@@ -362,12 +390,10 @@ export function lift(input: LiftInput): LiftResult {
           const label = `part ${String(part.index)} face ${String(face.index)} curve ${String(curve.index)}`;
           const p0 = ref.v0 >= 0 ? solved[ref.v0] : undefined;
           const p1 = ref.v1 >= 0 ? solved[ref.v1] : undefined;
+          // A kept trim's words are not outputs: the check below demotes every slot that reaches the build (D27).
           const keep = (): void => {
             complete.all = false;
             statistics.curvesKept += 1;
-            if (curve.type === 'bezier' || curve.type === 'intersection') {
-              trims.keptMoving = true;
-            }
           };
           if (!p0 || !p1 || (curve.type !== 'line' && curve.type !== 'arc')) {
             keep();
@@ -418,13 +444,16 @@ export function lift(input: LiftInput): LiftResult {
           const s0 = uvOf(record, p0, curve.start, label);
           const s1 = uvOf(record, p1, curve.end, label);
           const r = hypot(sub(s0[0], centre[0]), sub(s0[1], centre[1]));
-          const a0 = wrap(atan2(sub(s0[1], centre[1]), sub(s0[0], centre[0])), a0base, label);
+          const a0 = wrap(atan2(sub(s0[1], centre[1]), sub(s0[0], centre[0])), a0base, label, r.v);
           const a1 = atan2(sub(s1[1], centre[1]), sub(s1[0], centre[0]));
-          const sweep = wrap(sub(a1, a0), sweepBase, label);
+          const sweep = wrap(sub(a1, a0), sweepBase, label, r.v);
           guard(`${label}: arc radius > 0`, r, 'topology');
           radii.set(curve.index, r);
+          // A full circle starts and ends on one vertex, so its sweep is ±2π by construction, within the table's
+          // `|sweep| ≤ fround(2π)` (V10). A partial arc keeps its sign and stays within one turn (PA-2 § 6).
           if (Math.abs(sweepBase) < tau - 1e-9) {
-            guard(`${label}: arc sweep keeps its sign`, mul(sweep, Math.sign(sweepBase)), 'topology');
+            guard(`${label}: arc sweep keeps its sign`, mul(sweep, Math.sign(sweepBase)), 'topology', r.v);
+            guard(`${label}: arc sweep stays within a turn`, sub(tau, abs(sweep)), 'topology', r.v);
             if (length > 1e-9) {
               guard(
                 `${label}: edge keeps its direction`,
@@ -447,11 +476,22 @@ export function lift(input: LiftInput): LiftResult {
           const angleHigh = sweep.v >= 0 ? add(a0, sweep) : a0;
           const inner = Math.ceil(low / quarter - 1e-12);
           const outer = Math.floor(high / quarter + 1e-12);
+          // An end on a quarter point at the base: the box extreme is that end only while it stays there.
           if (Math.abs(low - inner * quarter) > 1e-9) {
-            guard(`${label}: parameter-box extremes held (low end)`, sub(inner * quarter, angleLow), 'topology');
+            guard(`${label}: parameter-box extremes held (low end)`, sub(inner * quarter, angleLow), 'topology', r.v);
+          } else {
+            coincidences.push({
+              value: sub(angleLow, inner * quarter),
+              detail: `${label}: arc end on a quarter point`,
+            });
           }
           if (Math.abs(high - outer * quarter) > 1e-9) {
-            guard(`${label}: parameter-box extremes held (high end)`, sub(angleHigh, outer * quarter), 'topology');
+            guard(`${label}: parameter-box extremes held (high end)`, sub(angleHigh, outer * quarter), 'topology', r.v);
+          } else {
+            coincidences.push({
+              value: sub(angleHigh, outer * quarter),
+              detail: `${label}: arc end on a quarter point`,
+            });
           }
           for (const [k, value] of [centre[0], centre[1], r, a0, sweep].entries()) {
             outputs.push({
@@ -514,6 +554,32 @@ export function lift(input: LiftInput): LiftResult {
     }
   }
 
+  // ---- coincidences at the base: identities for every slot value, or `equality`
+  const twoGeneric = (): [Float64Array, Float64Array] => {
+    const program = tape.builder.build();
+    return [
+      evaluateScalarProgram(program, genericSlots),
+      evaluateScalarProgram(
+        program,
+        genericSlots.map((slot) => slot * 1.0371 + 0.0029),
+      ),
+    ];
+  };
+  if (coincidences.some((item) => tape.live(item.value))) {
+    const points = twoGeneric();
+    for (const item of coincidences) {
+      const scale = 1 + Math.abs(item.value.v);
+      if (tape.live(item.value) && points.some((registers) => !(Math.abs(registers[item.value.r]!) <= 1e-9 * scale))) {
+        marks.push({
+          values: [item.value],
+          pointers: [],
+          reason: 'equality',
+          detail: item.detail,
+        });
+      }
+    }
+  }
+
   // ---- finder-clause guards (candidates are the operand's surfaces that exist)
   const finderGuards = guardFinders({
     tape,
@@ -537,10 +603,24 @@ export function lift(input: LiftInput): LiftResult {
   // ---- script guards
   const lower = createLowering(math, resolve);
   for (const [index, item] of (input.guards ?? []).entries()) {
+    const name = item.detail ?? `script guard ${String(index)}`;
     try {
-      guard(item.detail ?? `script guard ${String(index)}`, lower(item.value), 'script');
-    } catch {
-      // A guard over a value the lift cannot carry: its parameters are structural by the trace's own reason.
+      guard(name, lower(item.value), 'script');
+    } catch (error) {
+      if (!(error instanceof Unliftable)) {
+        throw error;
+      }
+      // A guard over a value the lift cannot carry: the outcome it holds cannot be tested, so its parameters are
+      // structural, never dropped (G2 ruling 9).
+      const pointers = new Set<string>();
+      pointersOf(item.value, input, pointers);
+      marks.push({
+        values: [],
+        pointers: [...pointers],
+        reason: error.reason === 'geometry-read' ? 'geometry-read' : error.rounding ? 'rounding' : 'no-rule',
+        detail: `${name}: ${error.message}`,
+        level: 'structural',
+      });
     }
   }
 
@@ -557,6 +637,16 @@ export function lift(input: LiftInput): LiftResult {
     } else {
       failed.push(output);
     }
+  }
+
+  // ---- folded products: a live operand a `0 * x` dropped must stay finite wherever an output or guard reads it (I10)
+  const hidden = hiddenOf(...kept.map((output) => output.value), ...guards.map((item) => item.value));
+  if (hidden && hidden.size > 0) {
+    let sum = tape.k(0);
+    for (const register of [...hidden].toSorted((a, b) => a - b)) {
+      sum = tape.op('add', sum, { v: 0, r: register });
+    }
+    guard('folded products stay finite', tape.op('add', tape.k(1), tape.op('mul', tape.k(0), sum)), 'topology');
   }
 
   // ---- dependencies of every register on slots
@@ -577,8 +667,37 @@ export function lift(input: LiftInput): LiftResult {
     return out;
   };
 
+  // ---- notLifted: float words of the table that are no output, by reason
+  const outputKeys = new Set(kept.map((output) => `${String(output.part)}:${output.section}:${String(output.word)}`));
+  const failedKeys = new Set(failed.map((output) => `${String(output.part)}:${output.section}:${String(output.word)}`));
+  const notLifted: Record<string, number> = {};
+  for (const part of base) {
+    for (const section of ['faces', 'surfaces', 'curves', 'trimPoles'] as const) {
+      const shadow = part.shadows[section];
+      for (const [word, element] of shadow.entries()) {
+        if (Number.isNaN(element) || (section === 'faces' && (word % 16 < 7 || word % 16 > 10))) {
+          continue;
+        }
+        const key = `${String(part.index)}:${section}:${String(word)}`;
+        if (outputKeys.has(key)) {
+          continue;
+        }
+        const reason = failedKeys.has(key) ? 'check-failed' : 'no-rule';
+        notLifted[reason] = (notLifted[reason] ?? 0) + 1;
+      }
+    }
+  }
+
   // ---- levels
+  const byPointer = (pointers: readonly string[]): number[] =>
+    pointers.map((pointer) => slotIndex.get(pointer)).filter((index): index is number => index !== undefined);
+  // A slot an operation reads is used at the base, whether the rules carried that operation or only marked it.
   const reachedSlots = slotsOf([...interpretation.reached, ...guards.map((item) => item.value)]);
+  for (const mark of marks) {
+    for (const index of byPointer(mark.pointers)) {
+      reachedSlots.add(index);
+    }
+  }
   const demoted: Array<{
     pointer: string;
     reason: ScalarReason;
@@ -603,20 +722,23 @@ export function lift(input: LiftInput): LiftResult {
       reasons.set(index, { level, reason, detail });
     }
   };
-  const byPointer = (pointers: readonly string[]): number[] =>
-    pointers.map((pointer) => slotIndex.get(pointer)).filter((index): index is number => index !== undefined);
   for (const mark of marks) {
-    const level = mark.reason === 'equality' || mark.reason === 'geometry-read' ? 'structural' : 'first-order';
+    const level =
+      mark.level ?? (mark.reason === 'equality' || mark.reason === 'geometry-read' ? 'structural' : 'first-order');
     demote([...slotsOf(mark.values), ...byPointer(mark.pointers)], level, mark.reason, mark.detail);
   }
   demote(slotsOf(failed.map((output) => output.value)), 'first-order', 'check-failed', 'base-point check');
-  if (notLiftedFaces.length > 0 || trims.keptMoving) {
-    // A word with no rule: every slot that reaches an operation may move it.
+  const unlifted = notLifted['no-rule'] ?? 0;
+  if (unlifted > 0) {
+    // A float word of the table that is no output (a face with no rule, a kept trim, an unsolved vertex, a box not
+    // recomputed): nothing guards its topology, and every slot that reaches the build may move it (D27).
     demote(
       reachedSlots,
       'first-order',
       'no-rule',
-      notLiftedFaces.length > 0 ? `${String(notLiftedFaces.length)} faces with no rule` : 'kept trims',
+      notLiftedFaces.length > 0
+        ? `${String(notLiftedFaces.length)} faces with no rule`
+        : `${String(unlifted)} table words with no rule (${String(statistics.curvesKept)} kept trims, ${String(statistics.unsolved)} unsolved vertices)`,
     );
   }
 
@@ -658,30 +780,9 @@ export function lift(input: LiftInput): LiftResult {
     return next;
   });
 
-  // ---- notLifted: float words of the table that are no output, by reason
-  const outputKeys = new Set(kept.map((output) => `${String(output.part)}:${output.section}:${String(output.word)}`));
-  const failedKeys = new Set(failed.map((output) => `${String(output.part)}:${output.section}:${String(output.word)}`));
-  const notLifted: Record<string, number> = {};
-  for (const part of base) {
-    for (const section of ['faces', 'surfaces', 'curves', 'trimPoles'] as const) {
-      const shadow = part.shadows[section];
-      for (const [word, element] of shadow.entries()) {
-        if (Number.isNaN(element) || (section === 'faces' && (word % 16 < 7 || word % 16 > 10))) {
-          continue;
-        }
-        const key = `${String(part.index)}:${section}:${String(word)}`;
-        if (outputKeys.has(key)) {
-          continue;
-        }
-        const reason = failedKeys.has(key) ? 'check-failed' : 'no-rule';
-        notLifted[reason] = (notLifted[reason] ?? 0) + 1;
-      }
-    }
-  }
-
   const programGuards: ScalarGuard[] = guards.map((item) => ({
     reg: remap(item.value.r),
-    margin: item.source === 'rule' || item.source === 'topology' ? 1e-4 : 0,
+    margin: item.margin,
     source: item.source,
     slots: [...slotsOf([item.value])],
     name: item.name,

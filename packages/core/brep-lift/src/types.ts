@@ -111,8 +111,6 @@ export type LiftInput = Readonly<{
   guards?: readonly LiftScriptGuard[];
   /** Per part, per face: the table's parameter map (0 the kernel's; bits 0 and 1 patch-linear in u and v). */
   parameterMaps?: ReadonlyArray<Uint8Array<ArrayBuffer> | undefined>;
-  /** Replace rule families by name (tests and controls). */
-  families?: LiftFamilyOverrides;
 }>;
 
 /**
@@ -195,14 +193,5 @@ export type LiftFamilyName =
   | 'fillet-revolved'
   | 'translate'
   | 'boolean'
-  | 'finder';
-
-/**
- * Variants of rule families, for controls only: `fillet-revolved` with `meridianOffset: 'horizontal'` offsets the
- * meridian lines horizontally instead of along their normals, which is wrong for any line that is not vertical (X2's
- * wrong-torus control).
- * @public
- */
-export type LiftFamilyOverrides = Readonly<{
-  'fillet-revolved'?: Readonly<{ meridianOffset: 'normal' | 'horizontal' }>;
-}>;
+  | 'finder'
+  | 'finder-unguarded';

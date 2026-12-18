@@ -3,13 +3,18 @@
  * base-point match and check, A7 (every output word against the kernel inside the guards), A10 (the guard fails before
  * the kernel changes topology, no false alarm on stable samples) and X2's two controls.
  */
-import { createScalarEvaluator, evaluateScalarProgram, failedScalarGuards } from '@taucad/scalar-core';
+import {
+  createScalarEvaluator,
+  evaluateScalarProgram,
+  failedScalarGuards,
+  scalarGuardMargins,
+} from '@taucad/scalar-core';
 import { describe, expect, it } from 'vitest';
 
 import { checkAllParametersMoved, compareLiftedWords, demoteSlots, liftWordTolerance } from '#check.js';
 import { liftInputOf, loadModel, loadTrace, slotValuesOf } from '#fixtures.test-support.js';
 import type { ModelFixture, TraceInput } from '#fixtures.test-support.js';
-import { lift, liftBaseTolerance } from '#lift.js';
+import { lift, liftBaseTolerance, liftWith } from '#lift.js';
 import type { LiftedArtifact } from '#types.js';
 
 const models = ['hollow-box', 'ibeam', 'drinking-glass'] as const;
@@ -80,12 +85,27 @@ describe('lift on stored traces and native tables', () => {
     ]);
   });
 
-  it('declares margins by guard source', () => {
+  it('declares margins by guard source, never below the frozen least, and angle margins for angle guards', () => {
+    let angles = 0;
     for (const model of models) {
       for (const guard of get(model).result.artifact.guards) {
-        expect(guard.margin).toBe(guard.source === 'rule' || guard.source === 'topology' ? 1e-4 : 0);
+        const least = scalarGuardMargins[guard.source];
+        expect(guard.margin, guard.name).toBeGreaterThanOrEqual(least);
+        const angle = /periodic branch|arc sweep|parameter-box extremes/.test(guard.name ?? '');
+        if (angle) {
+          angles += 1;
+        } else {
+          expect(guard.margin, guard.name).toBe(least);
+        }
       }
     }
+    expect(angles).toBeGreaterThan(0);
+    // The rim fillet's torus (minor radius 0.4 mm): its angle guards hold 1e-4 mm of arc, 2.5e-4 rad.
+    const rim = get('drinking-glass').result.artifact.guards.filter(
+      (guard) => guard.name?.includes('periodic branch') && guard.margin > 1e-4,
+    );
+    expect(rim.length).toBeGreaterThan(0);
+    expect(Math.max(...rim.map((guard) => guard.margin))).toBeCloseTo(1e-4 / 0.4, 12);
   });
 });
 
@@ -161,9 +181,8 @@ describe("X2's controls", () => {
   it('rejects the wrong torus at the base point and keeps the other words exact', () => {
     const { fixture } = get('drinking-glass');
     const { trace } = get('drinking-glass');
-    const wrong = lift({
-      ...liftInputOf(fixture, trace),
-      families: { 'fillet-revolved': { meridianOffset: 'horizontal' } },
+    const wrong = liftWith(liftInputOf(fixture, trace), {
+      'fillet-revolved': { meridianOffset: 'horizontal' },
     });
     expect(wrong.statistics.facesMatched).toBeLessThan(wrong.statistics.faces);
     expect(wrong.artifact.notLifted['no-rule']).toBeGreaterThan(0);

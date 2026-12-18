@@ -9,7 +9,7 @@ import { createLowering, isLiftExpression } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { arithmetic } from '#tape.js';
 import type { Term, Tape, Vec, Vec3 } from '#tape.js';
-import { pointersOf, planeNormal } from '#rules.js';
+import { numbersOf, pointersOf, planeNormal } from '#rules.js';
 import type { FinderUse, LiftMark } from '#rules.js';
 import { axisOf, meridianIn, revolvesAbout } from '#surfaces.js';
 import type { Axis, MeridianCircle, MeridianLine, RuleSurface } from '#surfaces.js';
@@ -17,7 +17,6 @@ import type { LiftInput } from '#types.js';
 
 /**
  * The distance below which a finder clause holds, in mm (or in the sine of an angle for directions).
- * @public
  */
 export const finderClauseTolerance = 1e-6;
 
@@ -71,7 +70,7 @@ export type FinderContext = Readonly<{
 export function guardFinders(context: FinderContext): FinderGuards {
   const { tape, input, resolve, finders, exists, identical } = context;
   const math = arithmetic(tape);
-  const { term, sub, mul, abs, max, vdot, vunit, vsub, vcross, vlen, vadd, vmul, kv, sqrt, add, div, neg } = math;
+  const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, kv, sqrt, add, div, neg } = math;
   const lower = createLowering(math, resolve);
   const guards: Array<{ name: string; value: Term }> = [];
   const marks: LiftMark[] = [];
@@ -201,6 +200,47 @@ export function guardFinders(context: FinderContext): FinderGuards {
     return out;
   };
 
+  /**
+   * Replicad's `inBox` keeps an element whose distance to the solid box is under its tolerance: it touches the box,
+   * and need not lie inside it. For a circle about a coordinate axis, in the plane `h` of that axis, the distance is
+   * √(dₕ² + d²): dₕ how far `h` is outside the box's range on the axis, and d the planar distance from the circle to
+   * the box's cross-section, which is `dmin − r` when the circle is inside the cross-section's nearest point, `r −
+   * dmax` when it is outside its farthest corner and 0 between. The three atoms are signed (negative inside), so
+   * "keeps" holds the distance at 0 by the margin and "stays outside" holds one of them above it. Other circles are
+   * not certified.
+   */
+  const touchesBox = (element: Extract<Element, { kind: 'circle' }>, a: Vec, b: Vec): Atom[] => {
+    const axisIndex = [0, 1, 2].find((k) => {
+      const d = element.axis;
+      return (
+        !tape.live(d[0]) &&
+        !tape.live(d[1]) &&
+        !tape.live(d[2]) &&
+        Math.abs(Math.abs(d[k]!.v) - Math.hypot(d[0].v, d[1].v, d[2].v)) < 1e-12
+      );
+    });
+    if (axisIndex === undefined) {
+      throw new Uncertified('edges.inBox is written for circles about a coordinate axis only');
+    }
+    const [i, j] = [0, 1, 2].filter((k) => k !== axisIndex) as [number, number];
+    const low = (k: number): Term => math.min(a[k]!, b[k]!);
+    const high = (k: number): Term => max(a[k]!, b[k]!);
+    const c = element.centre;
+    // Along the axis: positive outside the box's range.
+    const height = max(sub(low(axisIndex), c[axisIndex]!), sub(c[axisIndex]!, high(axisIndex)));
+    // In the plane: the nearest and farthest points of the cross-section from the circle's centre.
+    const outside = (k: number): Term => max(max(sub(low(k), c[k]!), sub(c[k]!, high(k))), term(0));
+    const far = (k: number): Term => max(abs(sub(c[k]!, low(k))), abs(sub(c[k]!, high(k))));
+    const nearest = math.hypot(outside(i), outside(j));
+    const farthest = math.hypot(far(i), far(j));
+    const radius = abs(element.radius);
+    return [
+      { value: height, kind: 'le' },
+      { value: sub(nearest, radius), kind: 'le' },
+      { value: sub(radius, farthest), kind: 'le' },
+    ];
+  };
+
   /** Atoms of one clause on one element: the clause holds when every atom holds. */
   const atoms = (rule: string, args: readonly unknown[], element: Element): Atom[] => {
     const name = rule.slice(rule.indexOf('.') + 1);
@@ -253,27 +293,7 @@ export function guardFinders(context: FinderContext): FinderGuards {
       ];
     }
     if (name === 'inBox') {
-      const a = vector(args[0]);
-      const b = vector(args[1]);
-      const out: Atom[] = [];
-      for (let axisIndex = 0; axisIndex < 3; axisIndex += 1) {
-        const unit: Vec3 = [axisIndex === 0 ? 1 : 0, axisIndex === 1 ? 1 : 0, axisIndex === 2 ? 1 : 0];
-        const across = vlen(vcross(element.axis, kv(unit)));
-        const extent = mul(element.radius, div(across, vlen(element.axis)));
-        const low = math.min(a[axisIndex]!, b[axisIndex]!);
-        const high = math.max(a[axisIndex]!, b[axisIndex]!);
-        out.push(
-          {
-            value: sub(low, sub(element.centre[axisIndex]!, extent)),
-            kind: 'le',
-          },
-          {
-            value: sub(add(element.centre[axisIndex]!, extent), high),
-            kind: 'le',
-          },
-        );
-      }
-      return out;
+      return touchesBox(element, vector(args[0]), vector(args[1]));
     }
     throw new Uncertified(`edges.${name} has no clause rule`);
   };
@@ -347,14 +367,15 @@ export function guardFinders(context: FinderContext): FinderGuards {
       if (!(error instanceof Uncertified)) {
         throw error;
       }
+      // The candidates' own numbers decide the selection as much as the clause arguments do (D27 as amended): every
+      // slot that moves the operand is at most first-order.
       marks.push({
-        values: consumed,
+        values: [...consumed, ...numbersOf(use.operand)],
         pointers: [...pointers],
         reason: 'no-guard',
         detail: `${label}: ${error.message}`,
       });
     }
-    void vsub;
   }
   return { guards, marks, certified };
 }

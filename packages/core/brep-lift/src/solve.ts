@@ -4,6 +4,8 @@
  * Otherwise: Gauss-Newton with analytic gradients, seeded at the base vertex and unrolled to a fixed number of
  * iterations inside the program, with a residual guard. Each base-time choice that can flip gets a guard.
  */
+import { solveResidualLimit } from '@taucad/scalar-core';
+
 import type { Arithmetic, Term, Vec, Vec3 } from '#tape.js';
 import type { GuardSink, ScalarRecord } from '#surfaces.js';
 
@@ -18,7 +20,6 @@ export type Equation = Readonly<{
 
 /**
  * Gauss-Newton iterations unrolled into the program.
- * @public
  */
 export const newtonIterations = 8;
 
@@ -205,7 +206,8 @@ export function equations(math: Arithmetic) {
     const beta = div(sub(mul(q.linear!.c, n11), mul(p.linear!.c, n12)), det);
     const x0 = vadd(vmul(n1, alpha), vmul(n2, beta));
     const [a, b, c] = alongLine(quadric, x0, d);
-    if (Math.abs(a.v) < 1e-12) {
+    // A line nearly parallel to the quadric's axis: `a` small against the other coefficients (scale-free).
+    if (Math.abs(a.v) < 1e-12 * (Math.abs(b.v) + Math.abs(c.v))) {
       return undefined;
     }
     const disc = sub(mul(b, b), mul(mul(a, c), 4));
@@ -213,7 +215,12 @@ export function equations(math: Arithmetic) {
       return undefined;
     }
     const root = sqrt(disc);
-    const candidates = [-1, 1].map((sign) => div(add(math.neg(b), mul(root, sign)), mul(a, 2)));
+    // The stable form: q = −(b + sign(b)·√disc) / 2, roots q / a and c / q, so neither root cancels (sign at the base).
+    const half = div(add(b, mul(root, Math.sign(b.v) || 1)), -2);
+    if (Math.abs(half.v) < 1e-300) {
+      return undefined;
+    }
+    const candidates = [div(half, a), div(c, half)];
     const points = candidates.map((t) => vadd(x0, vmul(d, t)));
     const distance = (x: Vec): number => Math.hypot(x[0].v - base[0], x[1].v - base[1], x[2].v - base[2]);
     const pick = distance(points[0]!) <= distance(points[1]!) ? 0 : 1;
@@ -230,9 +237,15 @@ export function equations(math: Arithmetic) {
     return chosen;
   };
 
-  /** Gauss-Newton from the base vertex, unrolled; the residual guard is `1e-6 − max |f|`. */
-  // oxlint-disable-next-line max-params -- the equations, the seed, the guard sink and the label.
-  const newton = (list: readonly Equation[], base: Vec3, guard: GuardSink, label: string): Vec => {
+  /**
+   * Gauss-Newton from the base vertex, unrolled. Two guards: the residual (`solveResidualLimit − max |f|`, source
+   * `solve`) and the root's isolation (source `topology`): `radius · √λ`, where λ = det / (sum of principal 2 by 2
+   * minors) of the final JᵀJ, a lower bound on its least eigenvalue. Near a tangency two roots merge, and for unit
+   * gradients this estimates half their distance in mm at a curvature radius `radius`, so it fires before the merge
+   * by the margin, as the line-against-quadric solve's "two roots stay apart" does.
+   */
+  // oxlint-disable-next-line max-params -- the equations, the seed, the guard sink, the label and the curvature radius.
+  const newton = (list: readonly Equation[], base: Vec3, guard: GuardSink, label: string, radius = 1): Vec => {
     let x: Vec = [term(base[0]), term(base[1]), term(base[2])];
     for (let iteration = 0; iteration < newtonIterations; iteration += 1) {
       const jtj: Term[][] = [
@@ -265,12 +278,40 @@ export function equations(math: Arithmetic) {
       );
     }
     let residual: Term = term(0);
+    const normal: Term[][] = [
+      [term(0), term(0), term(0)],
+      [term(0), term(0), term(0)],
+      [term(0), term(0), term(0)],
+    ];
     for (const equation of list) {
       residual = max(residual, abs(equation.f(x)));
+      const g = equation.g(x);
+      for (let i = 0; i < 3; i += 1) {
+        for (let j = 0; j < 3; j += 1) {
+          normal[i]![j] = add(normal[i]![j]!, mul(g[i]!, g[j]!));
+        }
+      }
     }
-    guard(`${label}: Gauss-Newton residual < 1e-6 mm`, sub(1e-6, residual), 'solve');
+    guard(`${label}: Gauss-Newton residual < 1e-6 mm`, sub(solveResidualLimit, residual), 'solve');
+    const minor = (i: number, j: number): Term =>
+      sub(mul(normal[i]![i]!, normal[j]![j]!), mul(normal[i]![j]!, normal[j]![i]!));
+    const least = div(det3(normal), add(add(minor(0, 1), minor(0, 2)), minor(1, 2)));
+    guard(`${label}: Gauss-Newton root stays isolated`, mul(sqrt(max(least, term(0))), radius), 'topology');
     return x;
   };
 
-  return { local, plane, surface, tangent, linear, lineQuadric, newton };
+  /** |n_a × n_b| of two records' unit normals at a point: zero while they stay tangent there. */
+  const tangency = (a: ScalarRecord, b: ScalarRecord, x: Vec): Term =>
+    math.vlen(vcross(vunit(surface(a).g(x)), vunit(surface(b).g(x))));
+
+  return {
+    local,
+    plane,
+    surface,
+    tangent,
+    tangency,
+    linear,
+    lineQuadric,
+    newton,
+  };
 }

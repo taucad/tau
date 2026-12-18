@@ -14,10 +14,17 @@ import type { LiftedArtifact, Shadows } from '#types.js';
 const tau = 2 * Math.PI;
 
 /**
- * The pass line of a lifted word across the guard-valid range (A7), in mm.
+ * The pass line of a lifted word across the guard-valid range (A7), in mm (parametric-v0.md § 8).
  * @public
  */
 export const liftWordTolerance = 1e-4;
+
+/**
+ * The pass line of an angle output (`angle`, compared modulo 2π), in radians: 1e-4 rad would be 1e-2 mm at a 100 mm
+ * radius, so angles have their own line (PA-2 § 3).
+ * @public
+ */
+export const liftAngleTolerance = 1e-6;
 
 /**
  * One output that differs from the kernel's word by more than the tolerance.
@@ -30,7 +37,7 @@ export type LiftWordFailure = Readonly<{ output: number; error: number }>;
  * @public
  */
 export type LiftComparison = Readonly<{
-  /** Largest difference over every output (angles modulo 2π). */
+  /** Largest difference over every output (angles modulo 2π, in radians). */
   maxWordError: number;
   words: number;
   failures: readonly LiftWordFailure[];
@@ -40,7 +47,8 @@ export type LiftComparison = Readonly<{
 
 /**
  * Evaluate the program at `slots` and compare every output with the kernel's word in `shadows`, against
- * {@link liftWordTolerance}.
+ * {@link liftWordTolerance} (angle outputs against {@link liftAngleTolerance}). The tolerances are contract numbers,
+ * not the caller's policy, so they are not parameters.
  * @param artifact - The lifted artifact.
  * @param slots - Slot values, one a slot.
  * @param shadows - The kernel's 64-bit words of a build at those values, with the artifact's structure.
@@ -52,7 +60,6 @@ export function compareLiftedWords(
   slots: ArrayLike<number>,
   shadows: Shadows,
 ): LiftComparison {
-  const tolerance = liftWordTolerance;
   const { registers } = createScalarEvaluator({
     program: artifact.program,
     slots,
@@ -67,7 +74,7 @@ export function compareLiftedWords(
       const d = error % tau;
       error = Math.min(d, tau - d);
     }
-    if (!Number.isFinite(error) || error > tolerance) {
+    if (!Number.isFinite(error) || error > (output.angle ? liftAngleTolerance : liftWordTolerance)) {
       failures.push({
         output: index,
         error: Number.isFinite(error) ? error : Number.POSITIVE_INFINITY,

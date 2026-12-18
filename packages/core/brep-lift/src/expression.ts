@@ -8,12 +8,17 @@ import type { LiftExpression, LiftNode } from '#types.js';
 /** Thrown for an expression the lift cannot carry: a geometry read or an operation outside the instruction set. */
 export class Unliftable extends Error {
   public readonly reason: 'geometry-read' | 'no-rule';
+  /** Whether the operation rounds (`round`, `floor`, `ceil`, `trunc`, `sign`): a value that steps. */
+  public readonly rounding: boolean;
 
-  public constructor(reason: 'geometry-read' | 'no-rule', message: string) {
+  public constructor(reason: 'geometry-read' | 'no-rule', message: string, rounding = false) {
     super(message);
     this.reason = reason;
+    this.rounding = rounding;
   }
 }
+
+const roundingOps: ReadonlySet<string> = new Set(['round', 'floor', 'ceil', 'trunc', 'sign', 'fround']);
 
 /** Resolves parameter nodes to slots. */
 export type SlotResolver = (node: LiftNode) => Term | undefined;
@@ -106,7 +111,7 @@ export function createLowering(math: Arithmetic, resolve: SlotResolver): (value:
       }
       out = math.sqrt(sum);
     } else {
-      throw new Unliftable('no-rule', `The operation "${value.op}" has no instruction.`);
+      throw new Unliftable('no-rule', `The operation "${value.op}" has no instruction.`, roundingOps.has(value.op));
     }
     memo.set(value, out);
     return out;

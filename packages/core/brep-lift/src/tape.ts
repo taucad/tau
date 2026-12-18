@@ -7,8 +7,38 @@
 import { applyScalarOp, createScalarProgramBuilder } from '@taucad/scalar-core';
 import type { ScalarProgramBuilder, ScalarRegisterOp } from '@taucad/scalar-core';
 
-/** A number and the register that computes it. */
-export type Term = Readonly<{ v: number; r: number }>;
+/**
+ * A number and the register that computes it. `h` holds the registers of live operands that a folded `0 * x` dropped
+ * from this number's computation: the program does not compute them, so their finiteness is guarded instead (I10).
+ */
+export type Term = Readonly<{ v: number; r: number; h?: ReadonlySet<number> }>;
+
+/**
+ * The union of the hidden operands of some terms.
+ * @param terms - The terms.
+ * @returns The registers, or `undefined` when there are none.
+ */
+export function hiddenOf(...terms: readonly Term[]): ReadonlySet<number> | undefined {
+  let out: Set<number> | undefined;
+  let only: ReadonlySet<number> | undefined;
+  for (const item of terms) {
+    if (!item.h || item.h.size === 0 || item.h === only) {
+      continue;
+    }
+    if (!only && !out) {
+      only = item.h;
+      continue;
+    }
+    out ??= new Set(only);
+    for (const register of item.h) {
+      out.add(register);
+    }
+  }
+  return out ?? only;
+}
+
+const withHidden = (value: Term, hidden: ReadonlySet<number> | undefined): Term =>
+  hidden === undefined || hidden === value.h ? value : { v: value.v, r: value.r, h: hidden };
 
 /** A 3-vector of numbers. */
 export type Vec = readonly [Term, Term, Term];
@@ -36,16 +66,20 @@ export function createTape(): Tape {
     builder,
     k: (value) => ({ v: value, r: builder.constant(value) }),
     slot: (index, value) => ({ v: value, r: builder.slot(index) }),
-    op: (op, ...operands) => ({
-      v: applyScalarOp(
-        op,
-        operands.map((operand) => operand.v),
+    op: (op, ...operands) =>
+      withHidden(
+        {
+          v: applyScalarOp(
+            op,
+            operands.map((operand) => operand.v),
+          ),
+          r: builder.emit(
+            op,
+            operands.map((operand) => operand.r),
+          ),
+        },
+        hiddenOf(...operands),
       ),
-      r: builder.emit(
-        op,
-        operands.map((operand) => operand.r),
-      ),
-    }),
     live: (value) => builder.constantOf(value.r) === undefined,
   };
 }
@@ -63,26 +97,35 @@ export function arithmetic(tape: Tape) {
   const term = (value: Term | number): Term => (typeof value === 'number' ? tape.k(value) : value);
   const constant = (a: Term): number | undefined => (tape.live(a) ? undefined : a.v);
   // Folds the builder leaves to the program (it keeps only identities exact for every double): `0 + x`, `x + 0`,
-  // `1 * x` and `0 * x`. They differ from IEEE only in the sign of a zero and for infinite slots, which no table holds.
+  // `1 * x` and `0 * x`. The first three differ from IEEE only in the sign of a zero. `0 * x` is NaN when `x` is not
+  // finite, so a live `x` it drops is kept in the result's hidden operands, and the lift guards their finiteness:
+  // the fold never hides a degenerate solve from the non-finite fallback (I10).
   const add = (a: Term | number, b: Term | number): Term => {
     const left = term(a);
     const right = term(b);
     if (constant(left) === 0) {
-      return right;
+      return withHidden(right, hiddenOf(left, right));
     }
-    return constant(right) === 0 ? left : tape.op('add', left, right);
+    return constant(right) === 0 ? withHidden(left, hiddenOf(left, right)) : tape.op('add', left, right);
   };
   const sub = (a: Term | number, b: Term | number): Term => tape.op('sub', term(a), term(b));
   const mul = (a: Term | number, b: Term | number): Term => {
     const left = term(a);
     const right = term(b);
     if (constant(left) === 0 || constant(right) === 0) {
-      return tape.k(0);
+      const dropped = constant(left) === 0 ? right : left;
+      const hidden = hiddenOf(left, right);
+      if (!tape.live(dropped)) {
+        return withHidden(tape.k(0), hidden);
+      }
+      const out = new Set(hidden);
+      out.add(dropped.r);
+      return { ...tape.k(0), h: out };
     }
     if (constant(left) === 1) {
-      return right;
+      return withHidden(right, hiddenOf(left, right));
     }
-    return constant(right) === 1 ? left : tape.op('mul', left, right);
+    return constant(right) === 1 ? withHidden(left, hiddenOf(left, right)) : tape.op('mul', left, right);
   };
   const div = (a: Term | number, b: Term | number): Term => tape.op('div', term(a), term(b));
   const neg = (a: Term): Term => tape.op('neg', a);

@@ -14,6 +14,15 @@ import type { LiftFamilyName, LiftInput, LiftRuleName, TracedOperation } from '#
 import type { ScalarReason } from '@taucad/scalar-core';
 
 /**
+ * Controls that make the lift wrong on purpose, for the tests' negative controls only; not part of the published
+ * input. `fillet-revolved` with `meridianOffset: 'horizontal'` offsets the meridian lines horizontally instead of along
+ * their normals, which is wrong for any line that is not vertical (X2's wrong-torus control).
+ */
+export type LiftControls = Readonly<{
+  'fillet-revolved'?: Readonly<{ meridianOffset: 'normal' | 'horizontal' }>;
+}>;
+
+/**
  * The rule families of version 0 and whether each declares a complete guard set (G2 ruling 9, D27). A family with
  * `complete` emits every condition under which the topology it proposes is unchanged (with the compiler's topology
  * guards on the kernel's own edges and loops); a family with `none` leaves the parameters in its cone at most
@@ -50,13 +59,14 @@ export const liftRuleFamilies: Readonly<
   'fillet-revolved': { guards: 'complete', rules: ['solid.fillet'] },
   translate: { guards: 'complete', rules: ['solid.translate'] },
   boolean: { guards: 'none', rules: ['solid.fuse', 'solid.cut'] },
+  // Guarded on faces, and on the circle edges of solids of revolution (`edges.inBox` on circles about a coordinate
+  // axis); elsewhere a clause is not certified and its finder's parameters are `no-guard`.
   finder: {
     guards: 'complete',
     rules: [
       'faces.inPlane',
       'faces.inDirection',
       'faces.parallelTo',
-      'faces.inBox',
       'edges.inPlane',
       'edges.inDirection',
       'edges.parallelTo',
@@ -64,6 +74,8 @@ export const liftRuleFamilies: Readonly<
       'edges.ofLength',
     ],
   },
+  // No clause rule yet: a finder that uses one is not certified.
+  'finder-unguarded': { guards: 'none', rules: ['faces.inBox'] },
 };
 
 /**
@@ -103,12 +115,16 @@ export type FinderUse = Readonly<{
   consumes: readonly Term[];
 }>;
 
-/** A mark on parameters: the values whose slots get `reason`. */
+/**
+ * A mark on parameters: the values whose slots get `reason`. The level is `structural` for `equality` and
+ * `geometry-read` and `first-order` otherwise, unless `level` says.
+ */
 export type LiftMark = Readonly<{
   values: readonly Term[];
   pointers: readonly string[];
   reason: ScalarReason;
   detail: string;
+  level?: 'first-order' | 'structural';
 }>;
 
 /** What the interpreter produced. */
@@ -205,6 +221,29 @@ export function pointersOf(value: unknown, input: Pick<LiftInput, 'parameters'>,
   }
 }
 
+/**
+ * Every number a solid's candidate surfaces are written with: the values that move its faces.
+ * @param solid - The solid.
+ * @returns The numbers (constants included).
+ */
+export function numbersOf(solid: RuleSolid): Term[] {
+  return [...solid.surfaces, ...solid.aux].flatMap((surface) =>
+    Object.values(surface.shape).flatMap((value: unknown) =>
+      Array.isArray(value) ? (value as Term[]) : typeof value === 'object' && value !== null ? [value as Term] : [],
+    ),
+  );
+}
+
+const pointNumbers = (q: P2): Term[] => [q[0], q[1]];
+const drawingNumbers = (drawing: Drawing): Term[] => [
+  ...drawing.segments.flatMap((segment) =>
+    segment.kind === 'line'
+      ? [...pointNumbers(segment.a), ...pointNumbers(segment.b)]
+      : [...pointNumbers(segment.c), segment.r, ...pointNumbers(segment.a), ...pointNumbers(segment.b)],
+  ),
+  ...drawing.construction.flatMap(([a, b]) => [...pointNumbers(a), ...pointNumbers(b)]),
+];
+
 /** Raised inside the interpreter for an operation it cannot carry. */
 class NoRule extends Error {}
 
@@ -213,10 +252,17 @@ class NoRule extends Error {}
  * @param tape - The tape.
  * @param input - The lift input.
  * @param resolve - The slot of a parameter node.
+ * @param controls - Negative controls (tests only).
  * @returns The solids, finders, family guards and marks.
  */
 // oxlint-disable-next-line max-lines-per-function, complexity -- one interpreter over the vocabulary.
-export function interpret(tape: Tape, input: LiftInput, resolve: SlotResolver): Interpretation {
+// oxlint-disable-next-line max-params -- the tape, the input, the slot resolver and the controls.
+export function interpret(
+  tape: Tape,
+  input: LiftInput,
+  resolve: SlotResolver,
+  controls: LiftControls = {},
+): Interpretation {
   const math = arithmetic(tape);
   const { term, add, sub, mul, div, neg, sqrt, abs, vadd, vmul, kv } = math;
   const lower = createLowering(math, resolve);
@@ -231,7 +277,7 @@ export function interpret(tape: Tape, input: LiftInput, resolve: SlotResolver): 
   const drawings: Drawing[] = [];
   const sketches: Sketch[] = [];
   const solids: RuleSolid[] = [];
-  const horizontalFillet = input.families?.['fillet-revolved']?.meridianOffset === 'horizontal';
+  const horizontalFillet = controls['fillet-revolved']?.meridianOffset === 'horizontal';
 
   const guard = (name: string, value: Term, source: 'rule' | 'topology' = 'rule'): void => {
     if (tape.live(value)) {
@@ -584,20 +630,58 @@ export function interpret(tape: Tape, input: LiftInput, resolve: SlotResolver): 
     return { surfaces: operand.surfaces.map(move), aux: operand.aux.map(move) };
   };
 
-  const numbersOf = (solid: RuleSolid): Term[] =>
-    solid.surfaces.flatMap((surface) => {
-      const { shape } = surface;
-      return Object.values(shape).flatMap((value: unknown) =>
-        Array.isArray(value) ? (value as Term[]) : typeof value === 'object' && value !== null ? [value as Term] : [],
-      );
-    });
+  // Every number on the interpreter's stacks: what an operation with no rule may act on.
+  const stackNumbers = (
+    stacks: Readonly<{
+      solids: readonly RuleSolid[];
+      drawings: readonly Drawing[];
+      sketches: readonly Sketch[];
+    }>,
+  ): Term[] => [
+    ...stacks.solids.flatMap((solid) => numbersOf(solid)),
+    ...stacks.drawings.flatMap((drawing) => drawingNumbers(drawing)),
+    ...stacks.sketches.flatMap((sketch) => [
+      ...drawingNumbers(sketch.drawing),
+      ...sketch.plane.origin,
+      ...sketch.plane.x,
+      ...sketch.plane.y,
+      ...sketch.plane.n,
+    ]),
+    ...(pen
+      ? [
+          ...pen.segments.flatMap((segment) => drawingNumbers({ segments: [segment], construction: [] })),
+          ...pen.current,
+          ...pen.start,
+          ...pen.direction,
+        ]
+      : []),
+  ];
 
   // ---- the stream
   const { operations } = input;
+  // Set by the first operation with no rule: the kernel's shapes are then no longer what the stacks model.
+  let opaque: string | undefined;
   for (let index = 0; index < operations.length; index += 1) {
     const operation: TracedOperation = operations[index]!;
     const rule = input.rules.get(operation.op);
     const { args } = operation;
+    if (opaque !== undefined) {
+      // After an operation with no rule nothing is interpreted: every parameter an operation reads is first-order.
+      const pointers = new Set<string>();
+      pointersOf(args, input, pointers);
+      marks.push({
+        values: [],
+        pointers: [...pointers],
+        reason: 'no-rule',
+        detail: `${operation.op}: after ${opaque}`,
+      });
+      continue;
+    }
+    const before = {
+      solids: [...solids],
+      drawings: [...drawings],
+      sketches: [...sketches],
+    };
     try {
       if (rule === undefined) {
         throw new NoRule(`"${operation.op}" has no rule`);
@@ -861,6 +945,16 @@ export function interpret(tape: Tape, input: LiftInput, resolve: SlotResolver): 
         pointers: [...pointers],
         reason: error instanceof Unliftable && error.reason === 'geometry-read' ? 'geometry-read' : 'no-rule',
         detail: `${operation.op}: ${error.message}`,
+      });
+      // The operation acts on shapes the rules no longer model: every number on the stacks before it (and after it,
+      // for what it pushed before failing) may move a face it made, and from here on the stacks are opaque (D27).
+      opaque = operation.op;
+      marks.push({
+        values: [...stackNumbers(before), ...stackNumbers({ solids, drawings, sketches })],
+        pointers: [],
+        reason: 'no-rule',
+        detail: `${operation.op}: no rule`,
+        level: 'first-order',
       });
     }
   }

@@ -364,20 +364,33 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
   /**
    * Have the waiting worker of the next deploy (the one the server now serves) take over the page: ask for the update,
    * activate the worker once it waits, and wait until it controls the page and its activation has finished.
+   *
+   * Each poll asks through the DevTools protocol (`ServiceWorker.skipWaiting`), not with a page message. Chromium
+   * before 161 stops a `skipWaiting()`ed active worker once it idles, and a request from the page in that stop restarts
+   * it without its "terminate as soon as idle" mark (`StartWorkerInternal` clears `needs_to_be_terminated_asap_`). A
+   * worker with DevTools attached, as Playwright attaches to every service worker, then never idles out, so activation
+   * waits for the 5 min lame-duck timer and a navigation meanwhile never commits. A repeated `SKIP_WAITING` message
+   * re-arms nothing (Chromium keeps the first `skipWaiting()` pending); the protocol's call re-runs
+   * `ActivateWaitingVersionWhenReady`, which marks the restarted worker again. Without DevTools the restarted worker
+   * idles out after 30 s or a navigation activates the new one, so the app is unchanged; Chromium 161 keeps the mark.
    */
   const activateNextWorker = async (page: Page): Promise<void> => {
-    await page.evaluate(() => {
+    const scopeURL = await page.evaluate(async () => {
       (globalThis as { __previousController?: unknown }).__previousController = navigator.serviceWorker.controller;
-    });
-    await page.evaluate(async () => {
       const registration = await navigator.serviceWorker.getRegistration();
       await registration?.update();
+      return registration?.scope;
     });
+    if (scopeURL === undefined) {
+      expect.fail('the page has no worker registration');
+    }
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('ServiceWorker.enable');
     const takenOver = async (): Promise<boolean> => {
       try {
-        return await page.evaluate(async () => {
-          const registration = await navigator.serviceWorker.getRegistration();
-          registration?.waiting?.postMessage({ type: 'SKIP_WAITING' });
+        // A no-op until the next deploy's worker waits.
+        await cdp.send('ServiceWorker.skipWaiting', { scopeURL });
+        return await page.evaluate(() => {
           const { controller } = navigator.serviceWorker;
           return (
             controller !== (globalThis as { __previousController?: unknown }).__previousController &&
@@ -388,7 +401,11 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
         return false;
       }
     };
-    await expect.poll(takenOver, { timeout: 60_000, interval: 250 }).toBe(true);
+    try {
+      await expect.poll(takenOver, { timeout: 60_000, interval: 250 }).toBe(true);
+    } finally {
+      await cdp.detach();
+    }
   };
 
   /* Offline PWA blueprint OW2, row K1 (H2): activation keeps the previous activated version's files, so an open page of
@@ -577,10 +594,13 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     }
     const renamed = await prepareDeploys(name, { rename: pattern });
     cleanups.push(async () => renamed.remove());
+    // Retained as production deploys retain them (`retain-previous-assets.mts`): a deploy-1 page's request that reaches
+    // the network while the old worker stops for the swap gets its file, not the 404 that sends it to the stale-build
+    // recovery's reload in the middle of the row.
     const live = await startDeployServer(
       renamed.builds,
       { shells: renamed.shells, workers: renamed.workers.scripts, clientRoots: renamed.clientRoots },
-      { hold: false },
+      { hold: false, retain: true },
     );
     server = live;
     context = await browser.newContext();

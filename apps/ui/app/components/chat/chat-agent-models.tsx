@@ -14,10 +14,8 @@ import {
   menuViewFooterClass,
   menuViewTriggerChevronClass,
 } from '@taucad/ui/components/menu.variants';
-import { cn } from '@taucad/ui/utils/cn';
 import { SvgIcon } from '@taucad/ui-kit/icons/svg-icon';
 import type { IconId } from '@taucad/ui-kit/icons/svg-icon';
-import { ModelPinButton } from '@taucad/chat-ui/components/model-pin-button';
 import {
   isDefaultChoice,
   lineupOf,
@@ -197,14 +195,11 @@ export function ModelRow({
   name,
   isInUse,
   level,
-  pinned,
 }: {
   readonly glyph: React.ReactNode;
   readonly name: string;
   readonly isInUse: boolean;
   readonly level: string | undefined;
-  /** F1: the row's pin button, when the list is pinnable. */
-  readonly pinned?: { readonly isOn: boolean; readonly toggle: () => void } | undefined;
 }): React.JSX.Element {
   return (
     <span className='flex w-full min-w-0 items-center gap-2'>
@@ -224,19 +219,6 @@ export function ModelRow({
             ) : null}
             <Check aria-hidden='true' className='size-4' />
           </>
-        ) : null}
-        {/* F1: pulled into the row's padding so the row stays as tall; shown on a pinned row, else while highlighted. */}
-        {pinned ? (
-          <ModelPinButton
-            name={name}
-            isOn={pinned.isOn}
-            tabIndex={-1}
-            className={cn(
-              '-my-1 -mr-1 pointer-coarse:size-9',
-              !pinned.isOn && 'opacity-0 group-data-[selected=true]/row:opacity-100 pointer-coarse:opacity-100',
-            )}
-            onToggle={pinned.toggle}
-          />
         ) : null}
       </span>
     </span>

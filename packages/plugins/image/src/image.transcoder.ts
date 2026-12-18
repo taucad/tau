@@ -517,7 +517,9 @@ export const renderTranscoder = defineTranscoder({
   // 18.0.0 = nanoraster 0.11: light sources keep their emission under AO; the analytic environment, `emitters`,
   //          `bloom`, `ground` and gradient `background` reach the backend, so Tau captures draw the viewer's scene.
   // 19.0.0 = nanoraster 0.12: one lighting text for meshes and implicit surfaces.
-  version: '19.0.0',
+  // 20.0.0 = nanoraster 0.13: field pictures march with the viewer's `fieldMarchProfile` (crossings bisected onto the
+  //          surface, unresolved rays drawn as surface, the module's `gradient` for normals).
+  version: '20.0.0',
   edges,
 
   async initialize() {
@@ -549,7 +551,9 @@ export const fieldTranscoder = defineTranscoder({
   id: 'field-render',
   name: 'FieldRenderTranscoder',
   // Bump whenever the adapter's shim, probe or framing changes the picture for identical input.
-  version: '1.0.0',
+  // 2.0.0 = nanoraster 0.13: the march follows `fieldMarchProfile` (bisected crossings, unresolved rays as surface,
+  //         relaxation, the viewer's hit distance and normal offset, the module's analytic gradient).
+  version: '2.0.0',
   edges: fieldEdges,
 
   async initialize() {

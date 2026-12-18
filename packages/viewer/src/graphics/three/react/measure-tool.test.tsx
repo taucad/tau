@@ -47,7 +47,7 @@ const mocks = vi.hoisted(() => ({
       measureFrame: 'tau:root',
       measureSnapEnabled: true,
       measureCandidates: [],
-      measureActiveCandidateId: undefined,
+      measureActiveCandidateId: undefined as string | undefined,
       measureChosenCandidateId: undefined,
       measureLockedTargetId: undefined,
       measureMessage: undefined as string | undefined,
@@ -512,6 +512,48 @@ describe('MeasureTool', () => {
     });
     expect(published()?.candidates?.at(-1)?.id).toBe(`${mesh.uuid}:late:200`);
     expect(published()?.hasMore).toBe(false);
+  });
+
+  it('should not place a point while parts move, and say why', async () => {
+    getMeshMeasurementFeatures(mesh);
+    act(() => {
+      canvas.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 400, clientY: 300 }));
+    });
+    const firstCandidate = (): string | undefined =>
+      mocks.send.mock.calls.findLast(([sent]) => sent.type === 'setMeasureCandidates' && sent.activeId)?.[0].activeId;
+    await vi.waitFor(() => {
+      expect(firstCandidate()).toBeDefined();
+    });
+    mocks.graphicsSnapshot.context.measureActiveCandidateId = firstCandidate();
+    const unitId = 'file:main.ts';
+    act(() => {
+      mocks.kinematics!.send({ type: 'loadMechanism', unitId, mechanism });
+      mocks.kinematics!.send({ type: 'setDragEnabled', unitId, enabled: true });
+      mocks.kinematics!.send({ type: 'dragStart', unitId, componentId: 'component:arm', point: [1, 0, 0] });
+    });
+    mocks.send.mockClear();
+    act(() => {
+      emitGraphics({ type: 'measureCandidateCommitRequested' });
+    });
+    await vi.waitFor(() => {
+      expect(mocks.send).toHaveBeenCalledWith({
+        type: 'setMeasureMessage',
+        message: 'Measuring waits while parts move. Pause playback or release the part to measure.',
+      });
+    });
+    expect(mocks.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'startMeasurement' }));
+
+    act(() => {
+      mocks.kinematics!.send({ type: 'dragEnd', unitId });
+    });
+    mocks.send.mockClear();
+    act(() => {
+      emitGraphics({ type: 'measureCandidateCommitRequested' });
+    });
+    await vi.waitFor(() => {
+      expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'startMeasurement' }));
+    });
+    mocks.graphicsSnapshot.context.measureActiveCandidateId = undefined;
   });
 
   it('lists targets with the filter chosen in the same handler that asked for the list', async () => {

@@ -50,7 +50,7 @@ import type {
 } from '#graphics/three/react/measure-tool.adapter.js';
 import type { GraphicsContext, KinematicsRef } from '#machines/graphics.machine.js';
 import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
-import { getKinematicsUnitState } from '#machines/kinematics.machine.js';
+import { getKinematicsUnitState, selectKinematicsPoseMoving } from '#machines/kinematics.machine.js';
 import { useExactMeasurement } from '#graphics/three/react/exact-measurement.jsx';
 import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
@@ -327,6 +327,13 @@ const selectGraphicsContext = (graphics: GraphicsActorRef): MeasureToolGraphicsC
  * within an episode, such as which meshes are visible.
  */
 const selectEpisodePoseRevision = (graphics: GraphicsActorRef): number => graphics.getSnapshot().context.poseRevision;
+
+/** Whether parts are moving now (playback or a drag), when a pick would describe a pose already gone. */
+const selectPoseMoving = (kinematics: KinematicsRef): boolean =>
+  selectKinematicsPoseMoving(kinematics.getSnapshot().context);
+
+/** What Measure says when a pick lands while parts move. */
+const movingMeasureMessage = 'Measuring waits while parts move. Pause playback or release the part to measure.';
 
 /** The kinematics actor's pose revision now: the pose a picked point stands at, which a measurement is stamped with. */
 const selectPoseRevision = (kinematics: KinematicsRef): number => kinematics.getSnapshot().context.revision;
@@ -865,6 +872,11 @@ export function MeasureTool(): React.JSX.Element {
       const { point } = snapshot;
       if (!point) {
         return undefined;
+      }
+      // Measuring waits while parts move (playback or a drag): a pick would describe a pose already gone.
+      if (selectPoseMoving(kinematicsRef)) {
+        graphicsActor.send({ type: 'setMeasureMessage', message: movingMeasureMessage });
+        return {};
       }
       // Any commit that places a point replaces a running exact query: the session cancels it on `committed`.
       const pointMeters = [...fromThreeRenderPoint({ renderFrame, point })] as [number, number, number];

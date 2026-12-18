@@ -92,13 +92,13 @@ describe('projects()', () => {
 });
 
 describe('publishable()', () => {
-  it('is every non-private type:package project, sorted — sixty-two today', () => {
+  it('is every non-private type:package project, sorted — sixty-three today', () => {
     const names = publishable(live).map((entry) => entry.name);
 
     // The count is the tripwire; re-baselining it is the point at which a new
     // package is noticed. Pinning the whole list would only restate the rule.
-    // `geospec` left for taucad/geospec (59 to 58), then `rhino` was removed (58 to 57), then `heif` was added (57 to 58, #2337), then `cadmpeg` was added (58 to 59, #2588), then `field-core` was added (59 to 60, #3716), then `wgsl` was added (60 to 61, #3720), then `brep-table-core` was added (61 to 62, #3851).
-    expect(names).toHaveLength(62);
+    // `geospec` left for taucad/geospec (59 to 58), then `rhino` was removed (58 to 57), then `heif` was added (57 to 58, #2337), then `cadmpeg` was added (58 to 59, #2588), then `field-core` was added (59 to 60, #3716), then `wgsl` was added (60 to 61, #3720), then `brep-table-core` was added (61 to 62, #3851), then `scalar-core` was added (62 to 63, #3840).
+    expect(names).toHaveLength(63);
     expect(names).toEqual([...names].sort());
     // Both ends of the train.
     for (const name of ['archive-core', 'runtime', 'runtime-testing', 'cli']) {

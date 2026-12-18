@@ -1732,8 +1732,14 @@ function DropdownMenuSubContent({
         </DropdownMenuDrawerCards>
       ) : (
         <>
-          {backRow}
-          <DropdownMenuSeparator />
+          {/* Back stays at the top while a long sub-view scrolls, as a combobox's does, over the menu's own padding. */}
+          <div
+            data-slot='dropdown-menu-view-header'
+            className='sticky top-0 z-10 -mx-0.75 -mt-0.75 flex flex-col gap-0.5 bg-popover px-0.75 pt-0.75'
+          >
+            {backRow}
+            <DropdownMenuSeparator />
+          </div>
           {children}
         </>
       )}

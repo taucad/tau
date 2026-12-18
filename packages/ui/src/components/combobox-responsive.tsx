@@ -1508,9 +1508,11 @@ function NestedItemList<T>({
         isNavigation: getSubViewOf === undefined ? undefined : (item) => getSubViewOf(item) !== undefined,
       })
     : levelGroups.filter((group) => group.items.length > 0);
-  const actionsBand = usePinnedBand();
   /* Only sub-views without a row of their own get a trigger row; a rich row opens its own. */
   const triggerSubViews = levelSubViews.filter((subView) => !isInlineView(subView));
+  const isFooterShown =
+    !isSearching &&
+    (triggerSubViews.length > 0 || (view === undefined && actions.some((group) => group.actions.length > 0)));
   /* A search highlights its best match that can be chosen, so Enter picks it from any field, the sheet header's included. */
   const firstMatch = isSearching
     ? groups.flatMap((group) => group.items).find((item) => !(isDisabled?.(item) ?? false))
@@ -1550,23 +1552,26 @@ function NestedItemList<T>({
       onKeyDown={stepBackOnEmptySearch(search, stack.pop)}
     >
       {searchControl}
-      <CommandList key={stack.view} className={viewStackEnterClass(stack.direction)} style={actionsBand.listStyle}>
+      <CommandList key={stack.view} className={viewStackEnterClass(stack.direction)}>
         <CommandEmpty className='mx-2'>{emptyListMessage}</CommandEmpty>
         {view && !isBackInHeader && !isSearching ? (
-          <CommandGroup forceMount className={menuViewHeaderClass}>
-            <CommandItem
-              forceMount
-              value={backValue}
-              data-combobox-part='view-back'
-              aria-label={`Back to ${parentTitle}`}
-              className={menuViewBackClass}
-              onSelect={() => {
-                stack.pop();
-              }}
-            >
-              <ViewStackBackContent />
-            </CommandItem>
-          </CommandGroup>
+          /* Back stays under the search field while the view scrolls, as the footer stays over its foot. */
+          <ComboBoxPinnedRows edge='top' data-combobox-part='view-header'>
+            <CommandGroup forceMount className={menuViewHeaderClass}>
+              <CommandItem
+                forceMount
+                value={backValue}
+                data-combobox-part='view-back'
+                aria-label={`Back to ${parentTitle}`}
+                className={menuViewBackClass}
+                onSelect={() => {
+                  stack.pop();
+                }}
+              >
+                <ViewStackBackContent />
+              </CommandItem>
+            </CommandGroup>
+          </ComboBoxPinnedRows>
         ) : null}
         {groups.map((group) => (
           <React.Fragment key={group.key ?? group.name}>
@@ -1580,34 +1585,33 @@ function NestedItemList<T>({
             )}
           </React.Fragment>
         ))}
-        {isSearching || triggerSubViews.length === 0 ? null : (
-          <CommandGroup data-combobox-part='sub-views' className={menuViewFooterClass}>
-            {triggerSubViews.map((subView) => (
-              <CommandItem
-                key={subView.id}
-                value={viewValue(subView.id)}
-                keywords={[subView.title]}
-                data-combobox-part='sub-view-trigger'
-                aria-haspopup='true'
-                className={comboboxViewTriggerClass}
-                onSelect={() => {
-                  open(subView);
-                }}
-              >
-                {subView.label}
-                <ChevronRight aria-hidden className={menuViewTriggerChevronClass} />
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
-        {/* The actions close the first level, unfiltered, as the sub-views' trigger rows do. */}
-        <ComboBoxActionGroups
-          ref={actionsBand.ref}
-          groups={actions}
-          isShown={view === undefined}
-          isHidden={isSearching}
-          isPinned={!isBackInHeader}
-        />
+        {/* The rows that close the level (its sub-views' triggers, then the first level's actions) are its footer: in a
+            popover pinned under the choices while they scroll, in a sheet laid out in the flow. A search hides them. */}
+        {isFooterShown ? (
+          <ComboBoxPinnedRows edge='bottom' isPinned={!isBackInHeader} data-combobox-part='view-footer'>
+            {triggerSubViews.length === 0 ? null : (
+              <CommandGroup data-combobox-part='sub-views' className={menuViewFooterClass}>
+                {triggerSubViews.map((subView) => (
+                  <CommandItem
+                    key={subView.id}
+                    value={viewValue(subView.id)}
+                    keywords={[subView.title]}
+                    data-combobox-part='sub-view-trigger'
+                    aria-haspopup='true'
+                    className={comboboxViewTriggerClass}
+                    onSelect={() => {
+                      open(subView);
+                    }}
+                  >
+                    {subView.label}
+                    <ChevronRight aria-hidden className={menuViewTriggerChevronClass} />
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+            <ComboBoxActionGroups groups={actions} isShown={view === undefined} />
+          </ComboBoxPinnedRows>
+        ) : null}
       </CommandList>
     </Command>
   );
@@ -1616,34 +1620,63 @@ function NestedItemList<T>({
 const noActions: readonly ComboBoxActionGroup[] = [];
 
 /**
- * A desktop band pinned under a list's rows keeps the row the keyboard lights clear of it: the list's scroll padding is
- * the band's height, kept current through one `ResizeObserver`, so cmdk's scroll into view stops above the band.
+ * Rows pinned to an edge of a command list while its other rows scroll: a sub-view's Back under the search field, a
+ * level's footer ("More kernels", "Add models") over its foot. The rows stay in the list, so arrows and Enter reach them
+ * as any row; the list's scroll padding on that edge is the rows' height, kept current through one `ResizeObserver`, so
+ * cmdk's scroll into view stops clear of them. Unpinned (a sheet, whose drawer scrolls its rows), they sit in the flow.
  *
- * @returns The band's ref, and the list's style.
+ * @param props - The edge to pin to, whether to pin, and the rows.
+ * @returns The rows, pinned to the edge.
+ *
+ * @public
+ * @example <caption>Pin a list's "More models" row under its choices.</caption>
+ * ```typescript
+ * import { createElement } from 'react';
+ * import { ComboBoxPinnedRows } from '@taucad/ui/components/combobox-responsive';
+ *
+ * createElement(ComboBoxPinnedRows, { edge: 'bottom' }, 'More models');
+ * ```
  */
-function usePinnedBand(): {
-  readonly ref: React.RefCallback<HTMLDivElement>;
-  readonly listStyle: React.CSSProperties | undefined;
-} {
-  const [band, setBand] = React.useState<HTMLDivElement | undefined>(undefined);
-  const [height, setHeight] = React.useState(0);
-  const ref = React.useCallback<React.RefCallback<HTMLDivElement>>((element) => {
-    setBand(element ?? undefined);
+export function ComboBoxPinnedRows({
+  edge,
+  isPinned = true,
+  className,
+  ...properties
+}: React.ComponentProps<'div'> & {
+  /** The list's edge the rows stay on. */
+  readonly edge: 'top' | 'bottom';
+  /** Whether the rows stay on the edge; `false` lays them out in the flow. */
+  readonly isPinned?: boolean;
+}): React.JSX.Element {
+  const [element, setElement] = React.useState<HTMLDivElement | undefined>(undefined);
+  const ref = React.useCallback((node: HTMLDivElement | null) => {
+    setElement(node ?? undefined);
   }, []);
   React.useEffect(() => {
-    if (band === undefined || typeof ResizeObserver === 'undefined') {
-      setHeight(0);
+    const list = element?.closest<HTMLElement>('[data-slot=command-list]');
+    if (!isPinned || element === undefined || !list || typeof ResizeObserver === 'undefined') {
       return undefined;
     }
+    const property = edge === 'top' ? 'scrollPaddingTop' : 'scrollPaddingBottom';
     const observer = new ResizeObserver(() => {
-      setHeight(band.offsetHeight);
+      list.style[property] = `${element.offsetHeight}px`;
     });
-    observer.observe(band);
+    observer.observe(element);
     return () => {
       observer.disconnect();
+      list.style[property] = '';
     };
-  }, [band]);
-  return { ref, listStyle: height > 0 ? { scrollPaddingBottom: height } : undefined };
+  }, [element, edge, isPinned]);
+  return (
+    <div
+      data-slot='combobox-pinned-rows'
+      data-edge={edge}
+      data-pinned={isPinned ? '' : undefined}
+      className={cn(isPinned && ['sticky z-10 bg-popover', edge === 'top' ? 'top-0' : 'bottom-0'], className)}
+      {...properties}
+      ref={ref}
+    />
+  );
 }
 
 /**
@@ -1694,11 +1727,10 @@ const actionValue = (id: string): string => `combobox-action:${id}`;
 /**
  * A list's actions (see {@link ComboBoxAction}): each group a command group, so a drawer draws it as a card of standard
  * rows (`drawer-command-cards`), its rows the shared rich row, so an icon sits in the row's icon slot. In a popover
- * each group is the menu's closing band, and `isPinned` pins the bands under the choices while they scroll; a sheet,
- * whose header carries Back, lays its cards out in the flow.
+ * each group is the menu's closing band, pinned under the choices by the {@link ComboBoxPinnedRows} footer that holds
+ * it; a sheet, whose header carries Back, lays its cards out in the flow.
  *
- * @param props - The action groups, whether the level shows them, whether a search hides them, and whether a popover
- *   pins them.
+ * @param props - The action groups, whether the level shows them, and whether a search hides them.
  * @returns The actions, or nothing when no group has an action to show.
  *
  * @public
@@ -1716,23 +1748,19 @@ export function ComboBoxActionGroups({
   groups,
   isShown = true,
   isHidden = false,
-  isPinned = false,
-  ref,
 }: {
   readonly groups: readonly ComboBoxActionGroup[];
   /** Whether the open level draws actions: the list's first. */
   readonly isShown?: boolean;
   /** Whether a search hides them. */
   readonly isHidden?: boolean;
-  readonly isPinned?: boolean;
-  readonly ref?: React.Ref<HTMLDivElement>;
 }): React.JSX.Element | undefined {
   const shown = isShown && !isHidden ? groups.filter((group) => group.actions.length > 0) : [];
   if (shown.length === 0) {
     return undefined;
   }
   return (
-    <div ref={ref} data-combobox-part='actions' className={cn(isPinned && 'sticky bottom-0 bg-popover')}>
+    <div data-combobox-part='actions'>
       {shown.map((group) => (
         <CommandGroup key={group.id} data-combobox-part='action-group' className={menuViewFooterClass}>
           {group.actions.map((action) => (

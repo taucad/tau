@@ -5,8 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * V12 and I5 (face-table-v1.md § 14, charter I5): the table core imports no kernel type and no GPU type. Enforced here
- * on the source, and by the manifest having no dependency to import one through.
+ * on the source, and by the manifest's one dependency being `@taucad/scalar-core`, the kernel-neutral word program the
+ * artifact validator checks with (PA-1: it imports `scalarProgramLimits` and the program and guard validators).
  */
+const allowedDependency = '@taucad/scalar-core';
 const root = join(import.meta.dirname, '..');
 const sources = readdirSync(join(root, 'src'), {
   encoding: 'utf8',
@@ -22,19 +24,19 @@ const sources = readdirSync(join(root, 'src'), {
   }));
 
 describe('import boundary (V12, I5)', () => {
-  it('has no runtime or peer dependency', () => {
+  it('has no runtime or peer dependency but the scalar core', () => {
     const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as Record<string, unknown>;
-    expect(manifest['dependencies'] ?? {}).toEqual({});
+    expect(manifest['dependencies'] ?? {}).toEqual({ [allowedDependency]: 'workspace:*' });
     expect(manifest['peerDependencies'] ?? {}).toEqual({});
     expect(manifest['optionalDependencies'] ?? {}).toEqual({});
   });
 
-  it('imports only its own modules from library source', () => {
+  it('imports only its own modules and the scalar core from library source', () => {
     expect(sources.length).toBeGreaterThan(10);
     const outside = sources.flatMap(({ name, code }) =>
       [...code.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)["']([^"']+)["']/g)]
         .map((match) => match[1]!)
-        .filter((specifier) => !specifier.startsWith('#'))
+        .filter((specifier) => !specifier.startsWith('#') && specifier !== allowedDependency)
         .map((specifier) => `${name}: ${specifier}`),
     );
     expect(outside).toEqual([]);

@@ -5,7 +5,11 @@ import type { TauViewerModel } from '@taucad/mcp/viewer-protocol';
 import { readTauViewerBytes } from '@taucad/mcp/viewer-read';
 import type { ExportFidelity, FileExtension } from '@taucad/types';
 import { fileExtensions } from '@taucad/types/constants';
-import { runtimeContentFromRecord, sanitizeFormDelta } from '@taucad/workbench-panes/export/export-source';
+import {
+  exportTargetOf,
+  runtimeContentFromRecord,
+  sanitizeFormDelta,
+} from '@taucad/workbench-panes/export/export-source';
 import type {
   ExportEntryState,
   ExportFormatEntry,
@@ -35,9 +39,11 @@ export const viewerExportTool = {
   readArtifact: 'app_read_artifact',
 } as const;
 
-/** One format as `app_export_formats` lists it. */
+/** One format as `app_export_formats` lists it; `exportId` and `title` name one of several exports of `format`. */
 type ListedFormat = Readonly<{
   format: string;
+  exportId?: string;
+  title?: string;
   fidelity: ExportFidelity;
   direct: boolean;
   provider: string;
@@ -61,11 +67,12 @@ const isExportResult = (value: unknown): value is Pick<ExportModelOutput, 'files
  * @returns The pane's entries.
  */
 const formatEntries = (listed: readonly ListedFormat[]): ExportFormatEntry[] =>
-  listed.flatMap(({ format, fidelity, direct, provider, content, exportOptions }) =>
+  listed.flatMap(({ format, exportId, title, fidelity, direct, provider, content, exportOptions }) =>
     isCatalogFormat(format)
       ? [
           {
             format,
+            ...(exportId === undefined ? {} : { exportId, title }),
             fidelity,
             direct,
             provider,
@@ -262,36 +269,37 @@ export function createExportSource(
     const succeeded: ExportTarget[] = [];
     const failed: ExportTarget[] = [];
     /* oxlint-disable no-await-in-loop -- one export at a time, as the Tau app runs them on its one kernel. */
-    for (const format of request.formats) {
+    for (const target of request.formats) {
       try {
-        const entry = offered.find((candidate) => candidate.format === format);
+        const entry = offered.find((candidate) => exportTargetOf(candidate) === target);
         const exportOptions =
           entry?.exportOptions === undefined
             ? {}
-            : sanitizeFormDelta(entry.exportOptions.schema, request.formatOptions[format] ?? {});
+            : sanitizeFormDelta(entry.exportOptions.schema, request.formatOptions[target] ?? {});
         const content =
           entry?.content === undefined
             ? {}
             : runtimeContentFromRecord(
                 sanitizeFormDelta(entry.content.schema, {
-                  ...request.formatContent[format],
+                  ...request.formatContent[target],
                 }),
               );
         const result = await bridge.callTool(toolName.exportModel, {
           ...(isLoopback ? { modelId: model.id } : {}),
           targetFile: request.entryPath,
-          to: format,
+          // An export ID where the extension is shared, so `export_model` is never ambiguous.
+          to: target,
           ...(Object.keys(exportOptions).length > 0 ? { options: exportOptions } : {}),
           ...(Object.keys(content).length > 0 ? { content } : {}),
         });
         if (!isExportResult(result) || result.files.length === 0) {
-          failed.push(format);
+          failed.push(target);
           continue;
         }
         if (request.saveToProject) {
           await bridge.callTool(viewerExportTool.save, {
             modelId: model.id,
-            directory: request.formats.length === 1 ? 'exports' : `exports/${format}`,
+            directory: request.formats.length === 1 ? 'exports' : `exports/${target}`,
             files: result.files.map(({ artifactPath, name }) => ({
               artifactPath,
               name,
@@ -302,14 +310,14 @@ export function createExportSource(
           for (const file of result.files) {
             download(
               await readArtifact(file),
-              result.files.length === 1 ? `${model.title}.${format}` : file.name,
+              result.files.length === 1 ? `${model.title}.${entry?.format ?? target}` : file.name,
               file.mimeType,
             );
           }
         }
-        succeeded.push(format);
+        succeeded.push(target);
       } catch {
-        failed.push(format);
+        failed.push(target);
       }
     }
     /* oxlint-enable no-await-in-loop */

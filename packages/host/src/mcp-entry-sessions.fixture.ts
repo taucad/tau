@@ -26,6 +26,8 @@ export type ScriptedDocument = Readonly<{
 /** The scripted runtime, with what it recorded. */
 export type ScriptedRuntime = EntrySessionRuntime &
   Readonly<{
+    /** Opens a watched document for a session, or an unwatched one for the Export pane's offered exports. */
+    open(input: Readonly<{ source: { path: string }; watch: boolean; signal?: AbortSignal }>): EntryDocument;
     documents: readonly ScriptedDocument[];
     /** A file change: every open document of `entryPath` evaluates and renders again. */
     edit(entryPath: string): Promise<void>;
@@ -73,7 +75,7 @@ export const scriptedRuntime = (
   const documents: Array<ScriptedDocument & { run: () => Promise<void>; end: () => void }> = [];
   let renders = 0;
 
-  const open: EntrySessionRuntime['open'] = (input) => {
+  const open: ScriptedRuntime['open'] = (input) => {
     const handlers = new Map<string, Set<Handler>>();
     const viewHandlers = new Map<string, Set<Handler>>();
     const emit = (map: Map<string, Set<Handler>>, event: string, value: unknown): void => {

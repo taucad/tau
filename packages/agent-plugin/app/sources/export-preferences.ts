@@ -29,9 +29,6 @@ const storageKeyPrefix = 'tau-viewer:export:';
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const isCatalogFormat = (value: unknown): value is FileExtension =>
-  typeof value === 'string' && fileExtensions.some((format) => format === value);
-
 /**
  * The frame's `localStorage`, or `undefined` when the host refuses it: reading the property can throw in a sandbox.
  *
@@ -112,7 +109,10 @@ const readPreferences = (storage: ExportOptionStorage): ExportPreferences => {
   return {
     formatContent,
     formatOptions,
-    selectedFormats: Array.isArray(base['selectedFormats']) ? base['selectedFormats'].filter(isCatalogFormat) : [],
+    // An extension, or an export ID for one of several exports of an extension; an older page keeps only the former.
+    selectedFormats: Array.isArray(base['selectedFormats'])
+      ? base['selectedFormats'].filter((target): target is string => typeof target === 'string' && target !== '')
+      : [],
     shouldDownload: flag('shouldDownload'),
     shouldSaveToProject: flag('shouldSaveToProject'),
     zipMultiple: flag('zipMultiple'),

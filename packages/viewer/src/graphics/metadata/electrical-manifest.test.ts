@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
+import * as electrical from '@taucad/electrical';
 import { buildGltfComponentManifest, prepareGltfMetadata } from '#graphics/metadata/gltf-component-manifest.js';
 import {
   createElectricalComponentManifest,
@@ -59,6 +60,26 @@ describe('the GLB carrier', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it.each<readonly [name: string, value: unknown]>([
+    ['null', null],
+    ['a number', 7],
+    ['a string', 'TAU_electrical'],
+    ['an array', [0]],
+  ])('keeps the model and drops an extension that is %s with one warning, from either builder', (_name, value) => {
+    const glb = glbWithElectrical(electricalDocumentText(), { value });
+    const manifest = buildGltfComponentManifest(glb);
+
+    expect(manifest.electrical).toBeUndefined();
+    expect(Object.keys(manifest.nodesById)).toEqual(['component:u1', 'component:j1', 'root']);
+    expect(manifest.nodesById['component:u1']?.name).toBe('U1');
+    expect(warn).toHaveBeenCalledOnce();
+
+    const prepared = prepareGltfMetadata(glb).manifest;
+    expect(prepared.electrical).toBeUndefined();
+    expect(prepared.nodesById['component:j1']?.name).toBe('J1');
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
   it.each(hostileDocuments)('keeps the model and drops %s with one warning', (_name, text) => {
     const manifest = buildGltfComponentManifest(glbWithElectrical(text));
 
@@ -89,6 +110,13 @@ describe('the SVG carrier', () => {
     ...hostileDocuments.map(([name, text]) => [name, pcbSvgWithElectrical(text)] as const),
     ['a root of another major', pcbSvgWithElectrical(electricalDocumentText(), '2')],
     ['markup in a net name', pcbSvgWithElectrical(electricalDocumentText().replace('"GND"}', '"<b>GND</b>"}'))],
+    [
+      'markup in a second block after a safe one',
+      pcbSvgWithElectrical(electricalDocumentText()).replace(
+        '</metadata>',
+        '</metadata><metadata data-tau-electrical="application/json">{"name":"<img src=x onerror=alert(1)>"}</metadata>',
+      ),
+    ],
   ])('drops %s with one warning and removes the block', (_name, content) => {
     const screened = screenSvgElectrical(content);
     const root = svgRoot(screened.content);
@@ -96,6 +124,24 @@ describe('the SVG carrier', () => {
     expect(extractSvgElectrical(root, screened)).toBeUndefined();
     expect(root.querySelector('metadata')).toBeNull();
     expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it('cuts every block that holds markup and keeps the safe ones and the drawing', () => {
+    const safe = `<metadata data-tau-electrical="application/json">${electricalDocumentText()}</metadata>`;
+    const hostile = '<metadata data-tau-electrical="application/json">{"name":"<img src=x>"}</metadata>';
+    const content = pcbSvgWithElectrical(electricalDocumentText()).replace(
+      '</metadata>',
+      `</metadata>${hostile}${hostile}`,
+    );
+    const screened = screenSvgElectrical(content);
+
+    expect(screened.heldMarkup).toBe(true);
+    expect(screened.content).toBe(content.replace(`${hostile}${hostile}`, ''));
+    expect(screened.content).toContain(safe);
+    expect(screenSvgElectrical(pcbSvgWithElectrical(electricalDocumentText()))).toEqual({
+      content: pcbSvgWithElectrical(electricalDocumentText()),
+      heldMarkup: false,
+    });
   });
 
   it('reads an escaped net name and a selector-breaking layer id as plain data', () => {
@@ -158,6 +204,17 @@ describe('electricalDocument and keepsElectricalId', () => {
     );
     expect(electricalDocument(structuredClone(manifest))).toBeUndefined();
     expect(electricalDocument(manifest)).toBeDefined();
+  });
+
+  it('compares the documents of a manifest pair once, however many ids it is asked about', () => {
+    const serialize = vi.spyOn(electrical, 'serializeElectrical');
+    const [glb, svg] = [glbManifest(), svgManifest()];
+    const net = electricalDocument(glb)!.nets[1]!.id;
+
+    for (let index = 0; index < 10; index++) {
+      expect(keepsElectricalId(net, { previous: glb, next: svg })).toBe(true);
+    }
+    expect(serialize).toHaveBeenCalledTimes(2);
   });
 
   it('keeps an evaluation-scoped id across carriers of one evaluation, and drops it after a new one (I11)', () => {

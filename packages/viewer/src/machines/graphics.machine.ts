@@ -2417,7 +2417,18 @@ const graphicsMachineDefinition = setup({
           // Two artifacts with no source file are not known to be one model.
           const isSameSource = event.sourceFile !== undefined && event.sourceFile === context.artifactSourceFile;
           const isSameField = isField && context.artifact?.mimeType === 'model/vnd.tau.field+json' && isSameSource;
-          if (context.ownsModelInteractionRef && event.artifact.mimeType !== 'model/gltf-binary' && !isSameField) {
+          // A new drawing of the file on screen keeps its selection too: the read of the new drawing reconciles it
+          // against the new document, dropping only what that document no longer has (I11).
+          const isSameDrawing =
+            event.artifact.mimeType === 'image/svg+xml' &&
+            context.artifact?.mimeType === 'image/svg+xml' &&
+            isSameSource;
+          if (
+            context.ownsModelInteractionRef &&
+            event.artifact.mimeType !== 'model/gltf-binary' &&
+            !isSameField &&
+            !isSameDrawing
+          ) {
             const incomingUnitId = event.sourceFile
               ? deriveModelInteractionUnitId({ sourceFile: event.sourceFile })
               : undefined;

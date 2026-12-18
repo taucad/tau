@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DOMPurify from 'dompurify';
 import type { ReactNode, RefCallback } from 'react';
@@ -586,6 +586,15 @@ export function SvgViewer({ artifact, enableGrid = true, enableAxes = true, defa
       return { data: undefined, error: error instanceof Error ? error : new Error('Invalid SVG document') };
     }
   }, [artifact.content]);
+  const graphicsActor = useGraphics();
+  const failed = parsed.error !== undefined;
+  // A drawing that does not parse has no electrical document: the read is terminal, so graphics withdraws the offer
+  // a previous drawing of this file left (the error surface never mounts a view to deliver it).
+  useEffect(() => {
+    if (failed) {
+      graphicsActor.send({ type: 'svgElectricalRead', content: artifact.content, electrical: undefined });
+    }
+  }, [artifact.content, failed, graphicsActor]);
 
   if (parsed.error !== undefined) {
     return (

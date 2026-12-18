@@ -379,8 +379,9 @@ const readFaceInfo = (
 
 /**
  * Checks that each face's loop range lies inside the loop records and each loop's curve range inside the curve
- * records, so that no later pass (`normalizeFrames`, the writer) walks a range the buffer does not hold. A range is
- * compared, never iterated.
+ * records, and that the non-empty ranges follow each other without overlapping (the writer's running sums allow no
+ * less). No later pass (`normalizeFrames`, the writer) then walks a range the buffer does not hold, or a loop or curve
+ * twice. A range is compared, never iterated.
  *
  * @param faces - The face records, 16 words each.
  * @param loops - The loop records, 4 words each.
@@ -390,6 +391,7 @@ const readFaceInfo = (
 const checkRanges = (faces: Uint32Array, loops: Uint32Array, curveCount: number): Tfn2Issue[] => {
   const issues: Tfn2Issue[] = [];
   const loopCount = loops.length / 4;
+  let loopEnd = 0;
   for (let face = 0; face < faces.length / 16; face++) {
     const first = faces[face * 16 + 2]!;
     const count = faces[face * 16 + 3]!;
@@ -400,8 +402,18 @@ const checkRanges = (faces: Uint32Array, loops: Uint32Array, curveCount: number)
           face,
         }),
       );
+    } else if (count > 0 && first < loopEnd) {
+      issues.push(
+        issue('TFN2_RANGE_INVALID', `Face ${face} loops ${first}+${count} overlap loops before ${loopEnd}.`, {
+          section: 'faces',
+          face,
+        }),
+      );
+    } else if (count > 0) {
+      loopEnd = first + count;
     }
   }
+  let curveEnd = 0;
   for (let loop = 0; loop < loopCount; loop++) {
     const first = loops[loop * 4]!;
     const count = loops[loop * 4 + 1]!;
@@ -411,6 +423,14 @@ const checkRanges = (faces: Uint32Array, loops: Uint32Array, curveCount: number)
           section: 'loops',
         }),
       );
+    } else if (count > 0 && first < curveEnd) {
+      issues.push(
+        issue('TFN2_RANGE_INVALID', `Loop ${loop} curves ${first}+${count} overlap curves before ${curveEnd}.`, {
+          section: 'loops',
+        }),
+      );
+    } else if (count > 0) {
+      curveEnd = first + count;
     }
   }
   return issues;
@@ -421,7 +441,7 @@ const checkRanges = (faces: Uint32Array, loops: Uint32Array, curveCount: number)
  *
  * The decoder refuses a buffer whose magic, version (header word 1) or header size (word 2) it does not know, whose
  * section lengths disagree with the header's counts, whose shadows are not twice their section, whose faces or loops
- * name loop or curve ranges outside their records, or whose `faceInfo` disagrees with the fatal-face count (word 52). It never refuses a buffer for its faces' content: that is
+ * name loop or curve ranges outside their records or overlapping each other, or whose `faceInfo` disagrees with the fatal-face count (word 52). It never refuses a buffer for its faces' content: that is
  * `writeFaceTable`'s check. The part is returned with its frames normalised (`normalizeFrames`) and with
  * `parameterMaps` from `faceInfo`; the host supplies the name, component id and selector. A part with a fatal face
  * decodes, and the host refuses the `brep` view for it.

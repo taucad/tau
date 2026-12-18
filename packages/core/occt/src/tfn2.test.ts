@@ -279,6 +279,34 @@ describe('decodeTfn2Part: loop and curve ranges', () => {
     view(bytes).setUint32(getWord(bytes, 8) + 4, 0xff_ff_ff_ff, true);
     expect(codes(bytes)).toEqual(['TFN2_RANGE_INVALID']);
   });
+
+  it('refuses a face that shares the loops of the face before it', () => {
+    const bytes = leftHandedCylinder();
+    const faces = getWord(bytes, 4);
+    view(bytes).setUint32(faces + 16 * 4 + 2 * 4, view(bytes).getUint32(faces + 2 * 4, true), true);
+    const result = decodeTfn2Part(bytes, host);
+    expect(result.ok ? [] : result.issues.map(({ code, section, face }) => ({ code, section, face }))).toEqual([
+      { code: 'TFN2_RANGE_INVALID', section: 'faces', face: 1 },
+    ]);
+  });
+
+  it('admits an empty loop or curve range wherever it starts', () => {
+    const bytes = leftHandedCylinder();
+    const faces = getWord(bytes, 4);
+    const loops = getWord(bytes, 8);
+    view(bytes).setUint32(faces + 16 * 4 + 2 * 4, 0, true);
+    view(bytes).setUint32(faces + 16 * 4 + 3 * 4, 0, true);
+    view(bytes).setUint32(loops + 4 * 4, 0, true);
+    view(bytes).setUint32(loops + 4 * 4 + 4, 0, true);
+    expect(decodeTfn2Part(bytes, host).ok).toBe(true);
+  });
+
+  it('refuses a loop that shares the curves of the loop before it', () => {
+    const bytes = leftHandedCylinder();
+    const loops = getWord(bytes, 8);
+    view(bytes).setUint32(loops + 4 * 4, view(bytes).getUint32(loops, true), true);
+    expect(codes(bytes)).toEqual(['TFN2_RANGE_INVALID']);
+  });
 });
 
 describe('decodeTfn2Part: refusals (rev2-fork S5)', () => {

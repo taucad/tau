@@ -1,6 +1,7 @@
 /* oxlint-disable typescript/explicit-module-boundary-types -- Element types come from the kernel's injected React runtime, not this workspace. */
 /* eslint-disable @typescript-eslint/naming-convention -- Pin labels and connection keys are the parts' datasheet pin names. */
 import { board as fc } from '../lib/params.js';
+import { jlc, parts, passive } from './parts.js';
 
 const section = 'power';
 
@@ -10,14 +11,17 @@ const section = 'power';
  * USB feeds VSYS through D5. The cell feeds it through Q5, a P-channel MOSFET whose gate
  * follows VBUS: with USB absent R3 holds the gate low and the cell powers the board, and
  * with USB present the gate rises and the cell is disconnected from the logic rail. The
- * motors always run from VBAT. U3 drops VSYS to 3.3 V; R4 and R5 halve VBAT for the ADC.
+ * motors always run from VBAT. U3 drops VSYS to 3.3 V. R4 and R5 divide VBAT by 11, the
+ * divider Betaflight's default voltage scale of 110 expects. U5 clamps ESD on the USB lines.
+ * The cell's BT2.0 pigtail is soldered to two pads: no BT2.0 socket is sold for assembly.
  */
 export function Power() {
   return (
     <>
       <connector
         name='J1'
-        manufacturerPartNumber='USB4105-GF-A'
+        manufacturerPartNumber={parts.usb.mpn}
+        supplierPartNumbers={jlc(parts.usb)}
         footprint='kicad:Connector_USB/USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal'
         pcbX={fc.usb.x}
         pcbY={fc.usb.y}
@@ -103,6 +107,7 @@ export function Power() {
         name='R1'
         resistance='5.1k'
         footprint='0402'
+        supplierPartNumbers={passive('5.1k 0402')}
         pcbX={-24.8}
         pcbY={6.9}
         pcbRotation={90}
@@ -113,10 +118,44 @@ export function Power() {
         name='R2'
         resistance='5.1k'
         footprint='0402'
-        pcbX={-24.3}
-        pcbY={2.3}
+        supplierPartNumbers={passive('5.1k 0402')}
+        pcbX={-23.6}
+        pcbY={6.9}
+        pcbRotation={90}
         schSectionName={section}
         connections={{ pin1: 'net.CC2', pin2: 'net.GND' }}
+      />
+
+      <chip
+        name='U5'
+        manufacturerPartNumber={parts.usbEsd.mpn}
+        supplierPartNumbers={jlc(parts.usbEsd)}
+        footprint='kicad:Package_TO_SOT_SMD/SOT-23-6'
+        pcbX={-23.4}
+        pcbY={2.6}
+        schSectionName={section}
+        pinLabels={{
+          pin1: 'IO1_A',
+          pin2: 'GND',
+          pin3: 'IO2_A',
+          pin4: 'IO2_B',
+          pin5: 'VBUS',
+          pin6: 'IO1_B',
+        }}
+        schPinArrangement={{
+          leftSide: { direction: 'top-to-bottom', pins: ['IO1_A', 'IO2_A'] },
+          rightSide: { direction: 'top-to-bottom', pins: ['IO1_B', 'IO2_B'] },
+          topSide: { direction: 'left-to-right', pins: ['VBUS'] },
+          bottomSide: { direction: 'left-to-right', pins: ['GND'] },
+        }}
+        connections={{
+          IO1_A: 'net.USB_DP',
+          IO1_B: 'net.USB_DP',
+          IO2_A: 'net.USB_DM',
+          IO2_B: 'net.USB_DM',
+          VBUS: 'net.VBUS',
+          GND: 'net.GND',
+        }}
       />
 
       {/* The cell reaches the board through a BT2.0 pigtail soldered to these two pads. */}
@@ -155,20 +194,34 @@ export function Power() {
         name='C1'
         capacitance='22uF'
         footprint='0805'
-        pcbX={-25.4}
-        pcbY={-6.9}
+        supplierPartNumbers={passive('22uF 0805')}
+        pcbX={-21.8}
+        pcbY={-8.0}
         pcbRotation={90}
         schSectionName={section}
         connections={{ pin1: 'net.VBAT', pin2: 'net.GND' }}
       />
 
+      <capacitor
+        name='C21'
+        capacitance='100uF'
+        footprint='1206'
+        supplierPartNumbers={passive('100uF 1206')}
+        pcbX={-21.6}
+        pcbY={-4.3}
+        pcbRotation={90}
+        schSectionName={section}
+        connections={{ pin1: 'net.VBAT', pin2: 'net.GND' }}
+      />
       <diode
         name='D5'
         schottky
-        manufacturerPartNumber='B5819WS'
+        manufacturerPartNumber={parts.usbDiode.mpn}
+        supplierPartNumbers={jlc(parts.usbDiode)}
         footprint='sod323'
-        pcbX={-23.9}
-        pcbY={0.8}
+        pcbX={-22.2}
+        pcbY={4.8}
+        pcbRotation={0}
         schSectionName={section}
         connections={{ anode: 'net.VBUS', cathode: 'net.VSYS' }}
       />
@@ -176,8 +229,9 @@ export function Power() {
         name='R3'
         resistance='100k'
         footprint='0402'
-        pcbX={-23.9}
-        pcbY={-0.4}
+        supplierPartNumbers={passive('100k 0402')}
+        pcbX={-21.8}
+        pcbY={6.6}
         schSectionName={section}
         connections={{ pin1: 'net.VBUS', pin2: 'net.GND' }}
       />
@@ -185,10 +239,11 @@ export function Power() {
         name='Q5'
         channelType='p'
         mosfetMode='enhancement'
-        manufacturerPartNumber='DMG2305UX'
+        manufacturerPartNumber={parts.powerPathFet.mpn}
+        supplierPartNumbers={jlc(parts.powerPathFet)}
         footprint='sot23'
-        pcbX={-24}
-        pcbY={-2.6}
+        pcbX={-23.4}
+        pcbY={-0.6}
         schSectionName={section}
         pinLabels={{ pin1: 'gate', pin2: 'source', pin3: 'drain' }}
         connections={{
@@ -201,16 +256,18 @@ export function Power() {
         name='C2'
         capacitance='4.7uF'
         footprint='0603'
-        pcbX={-20.3}
+        supplierPartNumbers={passive('4.7uF 0603')}
+        pcbX={-19.8}
         pcbY={3.3}
         schSectionName={section}
         connections={{ pin1: 'net.VSYS', pin2: 'net.GND' }}
       />
       <chip
         name='U3'
-        manufacturerPartNumber='TLV75533PDBVR'
+        manufacturerPartNumber={parts.ldo.mpn}
+        supplierPartNumbers={jlc(parts.ldo)}
         footprint='sot23_5'
-        pcbX={-20.2}
+        pcbX={-19.6}
         pcbY={0.5}
         schSectionName={section}
         pinLabels={{
@@ -237,7 +294,8 @@ export function Power() {
         name='C3'
         capacitance='4.7uF'
         footprint='0603'
-        pcbX={-17.5}
+        supplierPartNumbers={passive('4.7uF 0603')}
+        pcbX={-16.6}
         pcbY={1.3}
         pcbRotation={90}
         schSectionName={section}
@@ -248,17 +306,19 @@ export function Power() {
         name='R4'
         resistance='10k'
         footprint='0402'
-        pcbX={-21}
+        supplierPartNumbers={passive('10k 0402')}
+        pcbX={-18.4}
         pcbY={-2.9}
         schSectionName={section}
         connections={{ pin1: 'net.VBAT', pin2: 'net.VBAT_ADC' }}
       />
       <resistor
         name='R5'
-        resistance='10k'
+        resistance='1k'
         footprint='0402'
-        pcbX={-19}
-        pcbY={-2.9}
+        supplierPartNumbers={passive('1k 0402')}
+        pcbX={-18.4}
+        pcbY={-3.9}
         schSectionName={section}
         connections={{ pin1: 'net.VBAT_ADC', pin2: 'net.GND' }}
       />
@@ -266,8 +326,10 @@ export function Power() {
         name='C4'
         capacitance='100nF'
         footprint='0402'
-        pcbX={-19}
-        pcbY={-4.2}
+        supplierPartNumbers={passive('100nF 0402')}
+        pcbX={-19.6}
+        pcbY={-3.4}
+        pcbRotation={90}
         schSectionName={section}
         connections={{ pin1: 'net.VBAT_ADC', pin2: 'net.GND' }}
       />

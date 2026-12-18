@@ -1,5 +1,6 @@
 /* oxlint-disable typescript/explicit-module-boundary-types -- Element types come from the kernel's injected React runtime, not this workspace. */
 /* eslint-disable @typescript-eslint/naming-convention -- Pin labels and connection keys are the parts' datasheet pin names. */
+import { jlc, parts, passive } from './parts.js';
 import { mcuSignals } from './pin-map.js';
 
 const section = 'mcu';
@@ -57,21 +58,26 @@ const pinLabels = {
   pin49: 'EP',
 } as const;
 
+/** Pins the BETAFPVF4SX1280 target gives to parts this board leaves off: OSD, flash, beeper, LED strip, current sense, UART1. */
 const unused = [
-  'PC14',
-  'PC15',
-  'PA1',
-  'PA15',
-  'PB3',
-  'PB4',
-  'PB5',
-  'PB8',
-  'PB9',
+  'PA8',
+  'PA9',
+  'PA10',
+  'PA14',
+  'PB0',
+  'PB1',
+  'PB12',
+  'PB13',
+  'PB14',
+  'PB15',
 ] as const;
 
 /**
- * Flight MCU with its decoupling, 8 MHz HSE, boot button, status LED and debug pads.
- * The package is rotated 90° so SPI1 faces the gyro, SPI2 the receiver and TIM4 the tail.
+ * Flight MCU with its decoupling, 8 MHz HSE, boot button, the two LEDs and the UART2 pads.
+ * PA13 and PA14 are the radio's BUSY line and a spare, so there is no SWD: the board is
+ * flashed over USB in the STM32 ROM bootloader, entered by holding SW1 while plugging in.
+ * PB2 is BOOT1 as well as the reference target's bind button; it is held low so the ROM
+ * bootloader starts from system memory, and the Betaflight build leaves the bind pin out.
  */
 export function FlightMcu() {
   const signals = Object.fromEntries(
@@ -81,11 +87,11 @@ export function FlightMcu() {
     <>
       <chip
         name='U1'
-        manufacturerPartNumber='STM32F411CEU6'
+        manufacturerPartNumber={parts.mcu.mpn}
+        supplierPartNumbers={jlc(parts.mcu)}
         footprint='qfn48_w7.4mm_h7.4mm_p0.5mm_pl0.6mm_pw0.25mm_thermalpad5.2mmx5.2mm'
-        pcbX={-6}
+        pcbX={-3}
         pcbY={0}
-        pcbRotation={90}
         schSectionName={section}
         schWidth={2.6}
         pinLabels={pinLabels}
@@ -104,8 +110,9 @@ export function FlightMcu() {
               'PB2',
               'PH0',
               'PH1',
-              'PC13',
-              'PA0',
+              'PC14',
+              'PC15',
+              'PA1',
               'VSSA',
               'VSS1',
               'VSS2',
@@ -127,13 +134,13 @@ export function FlightMcu() {
           VCAP1: { marginTop: 0.3 },
           NRST: { marginTop: 0.3 },
           PH0: { marginTop: 0.3 },
-          PC13: { marginTop: 0.3 },
-          VSSA: { marginTop: 0.3 },
-          PB12: { marginTop: 0.3 },
-          PA11: { marginTop: 0.3 },
-          PB7: { marginTop: 0.3 },
-          PA13: { marginTop: 0.3 },
           PC14: { marginTop: 0.3 },
+          VSSA: { marginTop: 0.3 },
+          PA15: { marginTop: 0.3 },
+          PA11: { marginTop: 0.3 },
+          PB8: { marginTop: 0.3 },
+          PA2: { marginTop: 0.3 },
+          PA8: { marginTop: 0.3 },
         }}
         noConnect={[...unused]}
         connections={{
@@ -160,8 +167,10 @@ export function FlightMcu() {
         name='C5'
         capacitance='100nF'
         footprint='0402'
-        pcbX={-0.9}
-        pcbY={4}
+        supplierPartNumbers={passive('100nF 0402')}
+        pcbX={1.6}
+        pcbY={3.6}
+        pcbRotation={90}
         schSectionName={section}
         connections={{ pin1: 'net.V3V3', pin2: 'net.GND' }}
       />
@@ -169,7 +178,8 @@ export function FlightMcu() {
         name='C6'
         capacitance='100nF'
         footprint='0402'
-        pcbX={-9.6}
+        supplierPartNumbers={passive('100nF 0402')}
+        pcbX={-5.8}
         pcbY={4.6}
         schSectionName={section}
         connections={{ pin1: 'net.GND', pin2: 'net.V3V3' }}
@@ -178,8 +188,9 @@ export function FlightMcu() {
         name='C7'
         capacitance='100nF'
         footprint='0402'
-        pcbX={-11}
-        pcbY={-2.5}
+        supplierPartNumbers={passive('100nF 0402')}
+        pcbX={1.6}
+        pcbY={-3.6}
         pcbRotation={90}
         schSectionName={section}
         connections={{ pin1: 'net.GND', pin2: 'net.V3V3' }}
@@ -188,8 +199,9 @@ export function FlightMcu() {
         name='C8'
         capacitance='1uF'
         footprint='0402'
-        pcbX={-3.4}
-        pcbY={-4.3}
+        supplierPartNumbers={passive('1uF 0402')}
+        pcbX={-7.6}
+        pcbY={-2.4}
         schSectionName={section}
         connections={{ pin1: 'net.GND', pin2: 'net.V3V3' }}
       />
@@ -197,8 +209,9 @@ export function FlightMcu() {
         name='C9'
         capacitance='4.7uF'
         footprint='0603'
-        pcbX={-0.4}
-        pcbY={2.2}
+        supplierPartNumbers={passive('4.7uF 0603')}
+        pcbX={1.9}
+        pcbY={-5.4}
         schSectionName={section}
         connections={{ pin1: 'net.VCAP', pin2: 'net.GND' }}
       />
@@ -206,8 +219,9 @@ export function FlightMcu() {
         name='C10'
         capacitance='100nF'
         footprint='0402'
-        pcbX={-3.4}
-        pcbY={-6.9}
+        supplierPartNumbers={passive('100nF 0402')}
+        pcbX={-7.6}
+        pcbY={-3.5}
         schSectionName={section}
         connections={{ pin1: 'net.NRST', pin2: 'net.GND' }}
       />
@@ -215,22 +229,25 @@ export function FlightMcu() {
         name='R6'
         resistance='10k'
         footprint='0402'
-        pcbX={1.3}
-        pcbY={4}
+        supplierPartNumbers={passive('10k 0402')}
+        pcbX={-1.8}
+        pcbY={-4.4}
         schSectionName={section}
         connections={{ pin1: 'net.BOOT1', pin2: 'net.GND' }}
       />
 
-      {/* Placed so PH1 drops onto pad 3 and PH0 runs down the channel between the pad columns to pad 1: see crystal-routes.ts. */}
+      {/* On its side, so PH0 runs through the gap between the pad rows: see `hsePaths` in trace-path.ts. */}
       <crystal
         name='Y1'
         frequency='8MHz'
         loadCapacitance='10pF'
         pinVariant='four_pin'
-        manufacturerPartNumber='X322508MSB4SI'
+        manufacturerPartNumber={parts.hse.mpn}
+        supplierPartNumbers={jlc(parts.hse)}
         footprint='kicad:Crystal/Crystal_SMD_3225-4Pin_3.2x2.5mm'
-        pcbX={-6.75}
-        pcbY={-6.3}
+        pcbX={-9.5}
+        pcbY={0.75}
+        pcbRotation={-90}
         schSectionName={section}
         connections={{
           pin1: 'net.OSC_IN',
@@ -241,30 +258,34 @@ export function FlightMcu() {
       />
       <capacitor
         name='C11'
-        capacitance='12pF'
+        capacitance='15pF'
         footprint='0402'
-        pcbX={-9.75}
-        pcbY={-7.15}
+        supplierPartNumbers={passive('15pF 0402')}
+        pcbX={-11.6}
+        pcbY={2.0}
+        pcbRotation={-90}
         schSectionName={section}
         connections={{ pin1: 'net.GND', pin2: 'net.OSC_IN' }}
       />
       <capacitor
         name='C12'
-        capacitance='12pF'
+        capacitance='15pF'
         footprint='0402'
-        pcbX={-3.75}
-        pcbY={-5.45}
+        supplierPartNumbers={passive('15pF 0402')}
+        pcbX={-9.9}
+        pcbY={-1.9}
+        pcbRotation={180}
         schSectionName={section}
         connections={{ pin1: 'net.OSC_OUT', pin2: 'net.GND' }}
       />
 
       <pushbutton
         name='SW1'
-        manufacturerPartNumber='PTS810SJM250SMTRLFS'
+        manufacturerPartNumber={parts.bootButton.mpn}
+        supplierPartNumbers={jlc(parts.bootButton)}
         footprint='kicad:Button_Switch_SMD/SW_SPST_PTS810'
-        pcbX={-14.5}
-        pcbY={0.3}
-        pcbRotation={90}
+        pcbX={4.6}
+        pcbY={7.4}
         schSectionName={section}
         connections={{ pin1: 'net.V3V3', pin2: 'net.BOOT0' }}
       />
@@ -272,8 +293,10 @@ export function FlightMcu() {
         name='R7'
         resistance='10k'
         footprint='0402'
-        pcbX={-11}
-        pcbY={-0.75}
+        supplierPartNumbers={passive('10k 0402')}
+        pcbX={-3.8}
+        pcbY={4.8}
+        pcbRotation={90}
         schSectionName={section}
         connections={{ pin1: 'net.GND', pin2: 'net.BOOT0' }}
       />
@@ -281,31 +304,55 @@ export function FlightMcu() {
         name='R8'
         resistance='1k'
         footprint='0402'
-        pcbX={-10.9}
-        pcbY={-4.6}
+        supplierPartNumbers={passive('1k 0402')}
+        pcbX={-6.4}
+        pcbY={5.6}
         schSectionName={section}
         connections={{ pin1: 'net.LED0_K', pin2: 'net.LED0' }}
       />
       <led
         name='LED1'
         color='blue'
-        manufacturerPartNumber='19-217/BHC-ZL1M2RY/3T'
+        manufacturerPartNumber={parts.statusLed.mpn}
+        supplierPartNumbers={jlc(parts.statusLed)}
         footprint='0603'
-        pcbX={-11.2}
-        pcbY={-5.9}
+        pcbX={-8.6}
+        pcbY={5.6}
         schSectionName={section}
         connections={{ anode: 'net.V3V3', cathode: 'net.LED0_K' }}
       />
+      <resistor
+        name='R9'
+        resistance='1k'
+        footprint='0402'
+        supplierPartNumbers={passive('1k 0402')}
+        pcbX={-6.4}
+        pcbY={7.2}
+        schSectionName={section}
+        connections={{ pin1: 'net.RX_LED_K', pin2: 'net.RX_LED' }}
+      />
+      <led
+        name='LED2'
+        color='red'
+        manufacturerPartNumber={parts.linkLed.mpn}
+        supplierPartNumbers={jlc(parts.linkLed)}
+        footprint='0603'
+        pcbX={-8.6}
+        pcbY={7.2}
+        schSectionName={section}
+        connections={{ anode: 'net.V3V3', cathode: 'net.RX_LED_K' }}
+      />
+      {/* Four pads for an external UART receiver, if the on-board SPI radio is ever retired. */}
       <testpoint
         name='TP1'
         footprintVariant='pad'
         padShape='circle'
         padDiameter={1}
         doNotPlace
-        pcbX={-8.8}
-        pcbY={8.2}
+        pcbX={-4.6}
+        pcbY={-9.0}
         schSectionName={section}
-        connections={{ pin1: 'net.SWDIO' }}
+        connections={{ pin1: 'net.V3V3' }}
       />
       <testpoint
         name='TP2'
@@ -313,10 +360,10 @@ export function FlightMcu() {
         padShape='circle'
         padDiameter={1}
         doNotPlace
-        pcbX={-10.6}
-        pcbY={8.2}
+        pcbX={-6.6}
+        pcbY={-9.0}
         schSectionName={section}
-        connections={{ pin1: 'net.SWCLK' }}
+        connections={{ pin1: 'net.GND' }}
       />
       <testpoint
         name='TP3'
@@ -325,7 +372,7 @@ export function FlightMcu() {
         padDiameter={1}
         doNotPlace
         pcbX={-2.6}
-        pcbY={-8}
+        pcbY={-9.0}
         schSectionName={section}
         connections={{ pin1: 'net.UART2_TX' }}
       />
@@ -336,7 +383,7 @@ export function FlightMcu() {
         padDiameter={1}
         doNotPlace
         pcbX={-0.6}
-        pcbY={-8.2}
+        pcbY={-9.0}
         schSectionName={section}
         connections={{ pin1: 'net.UART2_RX' }}
       />

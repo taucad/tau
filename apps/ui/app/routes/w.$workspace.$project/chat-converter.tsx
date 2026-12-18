@@ -47,6 +47,7 @@ import type {
   ExportOptionStore,
   ExportOutcome,
   ExportPreferences,
+  ExportPreferencesState,
   ExportRequest,
   ExportSchema,
   ExportSource,
@@ -319,9 +320,7 @@ const exportPreferencesSchema = z.object({
   zipMultiple: z.boolean().optional(),
 });
 
-export function useExportPreferences(
-  fileManager: ReturnType<typeof useFileManager>,
-): readonly [ExportPreferences, (next: ExportPreferences) => void, { readonly error?: string; retry(): void }] {
+export function useExportPreferences(fileManager: ReturnType<typeof useFileManager>): ExportPreferencesState {
   const { contentService, writeFiles } = fileManager;
   const service = useMemo(
     () =>
@@ -483,6 +482,12 @@ export function useExportPreferences(
           ? 'Export settings could not be loaded.'
           : 'Export settings could not be saved.'
         : undefined,
+      /* Until the project's kept choices first arrive, the defaults stand in for them. A refresh after a save keeps
+         its value, so it does not count. */
+      isLoading:
+        service !== undefined &&
+        snapshot.value === undefined &&
+        (snapshot.status === 'registering' || snapshot.status === 'pending'),
       retry,
     },
   ] as const;

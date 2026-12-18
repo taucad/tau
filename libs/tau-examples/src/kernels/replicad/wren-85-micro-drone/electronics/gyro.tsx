@@ -9,7 +9,8 @@ const section = 'gyro';
  * Land pattern for the 14-lead 2.5 × 3.0 mm LGA, from TDK DS-000347 § 10.2: 0.25 × 0.475 mm
  * leads on a 0.5 mm pitch, side rows at ±1.1625 mm and end rows at ±0.9125 mm from the body
  * centre. Each land is the lead grown 0.05 mm a side, plus 0.1 mm outward.
- * The 3.0 mm side runs along x, as the datasheet's top view draws it: pin 1 at top left.
+ * Pins run counter-clockwise from pin 1 at top left, as the datasheet's top view draws them, so
+ * the sensor's +X axis points at the nose and +Y to the left: Betaflight's `CW0_DEG` alignment.
  */
 function Lga14() {
   const side = (pin: number, x: number, y: number) => (

@@ -1,5 +1,4 @@
 // @vitest-environment node
-/* eslint-disable @typescript-eslint/naming-convention -- Motor net names are the schematic's. */
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,59 +6,43 @@ import { describe, expect, it } from 'vitest';
 import { mcuSignals } from '#kernels/replicad/wren-85-micro-drone/electronics/pin-map.js';
 import { motors } from '#kernels/replicad/wren-85-micro-drone/lib/params.js';
 
-const firmwareRoot = join(import.meta.dirname, 'kernels/replicad/wren-85-micro-drone/firmware');
-const pinsHeader = readFileSync(join(firmwareRoot, 'pins.h'), 'utf8');
-const mainSource = readFileSync(join(firmwareRoot, 'main.c'), 'utf8');
-
-/** Rows of the firmware's `WREN85_PINS` table: `X(net, port, pin, alternate function, "role")`. */
-const firmwarePins = [...pinsHeader.matchAll(/^\s*X\((\w+),\s*([A-C]),\s*(\d+),\s*(\w+),\s*"([^"]+)"\)/gmu)].map(
-  ([, net = '', port = '', pin = '', alternateFunction = '', role = '']) => ({
-    net,
-    pin: `P${port}${pin}`,
-    alternateFunction,
-    role,
-  }),
+const configHeader = readFileSync(
+  join(import.meta.dirname, 'kernels/replicad/wren-85-micro-drone/firmware/betaflight/config.h'),
+  'utf8',
 );
 
-describe('Wren 85 firmware pin table', () => {
-  it('should assign every schematic signal net to the MCU pin the schematic wires it to', () => {
-    expect(firmwarePins.map(({ net, pin, role }) => ({ net, pin, role }))).toStrictEqual(
-      mcuSignals.map(({ net, pin, role }) => ({ net, pin, role })),
+/** Every `#define NAME P<port><pin>` in the Betaflight config. */
+const configPins = Object.fromEntries(
+  [...configHeader.matchAll(/^#define\s+(\w+_PIN)\s+(P[A-C]\d+)\s*$/gmu)].map(([, name = '', pin = '']) => [name, pin]),
+);
+
+/** Pins the config's `TIMER_PIN_MAPPING` hands a timer. */
+const timerPins = [...configHeader.matchAll(/TIMER_PIN_MAP\(\s*\d+,\s*(P[A-C]\d+)\s*,/gu)].map(([, pin]) => pin);
+
+describe('Wren 85 Betaflight config', () => {
+  it('should define every schematic signal on the MCU pin the schematic wires it to', () => {
+    const fromSchematic = Object.fromEntries(
+      mcuSignals.flatMap((signal) => ('betaflight' in signal ? [[signal.betaflight, signal.pin]] : [])),
     );
+
+    expect(configPins).toStrictEqual(fromSchematic);
   });
 
-  it('should drive each motor net from the timer channel its role names', () => {
-    const channels: Record<string, string> = Object.fromEntries(
-      firmwarePins.filter(({ net }) => net.startsWith('MOTOR')).map(({ net, role }) => [net, role.split(',')[0] ?? '']),
+  it('should give each motor pin a timer and default to brushed motors', () => {
+    expect(timerPins).toStrictEqual(
+      ['MOTOR1_PIN', 'MOTOR2_PIN', 'MOTOR3_PIN', 'MOTOR4_PIN'].map((name) => configPins[name]),
     );
-
-    expect(channels).toStrictEqual({ MOTOR1: 'TIM4_CH2', MOTOR2: 'TIM3_CH3', MOTOR3: 'TIM4_CH1', MOTOR4: 'TIM3_CH4' });
-    for (const [net, channel] of Object.entries(channels)) {
-      const [timer, index] = channel.split('_CH');
-      expect(mainSource, net).toMatch(
-        new RegExp(String.raw`${timer}->CCR${index} = \(uint32_t\)duty\[\d\]; /\* ${net},`, 'u'),
-      );
-    }
+    expect(configHeader).toMatch(/^#define DEFAULT_MOTOR_PROTOCOL MOTOR_PROTOCOL_BRUSHED$/mu);
   });
 
-  it('should mix in the motor order and rotation the airframe is built with', () => {
-    const mixerRows = [...mainSource.matchAll(/\/\* (\d) ([a-z]+-[a-z]+), (CW|CCW)\s*\*\/ \{([^}]+)\}/gu)].map(
-      ([, id, name, rotation, signs]) => ({
-        id: Number(id),
-        name,
-        rotation,
-        signs: signs?.split(',').map(Number),
-      }),
-    );
-
-    // Roll lifts the left side (+Y), pitch lifts the tail (-X), yaw speeds the clockwise pair.
-    expect(mixerRows).toStrictEqual(
-      motors.map(({ id, name, sx, sy, rotation }) => ({
-        id,
-        name,
-        rotation,
-        signs: [sy, -sx, rotation === 'CW' ? 1 : -1],
-      })),
-    );
+  it("should number the motors in Betaflight's quad-X order with props in", () => {
+    // Betaflight's QUADX mixer: 1 rear-right, 2 front-right, 3 rear-left, 4 front-left;
+    // props in turns 1 and 4 clockwise seen from above.
+    expect(motors.map(({ id, sx, sy, rotation }) => ({ id, sx, sy, rotation }))).toStrictEqual([
+      { id: 1, sx: -1, sy: -1, rotation: 'CW' },
+      { id: 2, sx: 1, sy: -1, rotation: 'CCW' },
+      { id: 3, sx: -1, sy: 1, rotation: 'CCW' },
+      { id: 4, sx: 1, sy: 1, rotation: 'CW' },
+    ]);
   });
 });

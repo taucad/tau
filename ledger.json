@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-18T03:24:02.428Z",
+  "updatedAt": "2026-12-18T03:29:04.139Z",
   "ingested": [
     {
       "run": 47256018699,
@@ -26,19 +26,6 @@
       "artifacts": 76,
       "counted": 50167,
       "replayed": 1866,
-      "rejected": 0
-    },
-    {
-      "run": 47258577130,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "baddb44518bf390ec1302e8e8d2d6c66d42d6345",
-      "at": "2026-12-04T03:26:52Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
       "rejected": 0
     },
     {
@@ -21649,6 +21636,19 @@
       "conclusion": "success",
       "artifacts": 36,
       "counted": 32147,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 50216981035,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-3847",
+      "sha": "14f437463595e1ddea0bbffc399edf1f6b1859dd",
+      "at": "2026-12-18T03:28:45Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     }
@@ -214104,7 +214104,6 @@
     }
   },
   "shadowTimedRuns": [
-    48696941181,
     48698247140,
     48699318786,
     48699321438,
@@ -214503,7 +214502,8 @@
     50170978994,
     50175301721,
     50178956315,
-    50214600680
+    50214600680,
+    50216981035
   ],
   "quarantineTracks": {
     "apps/ui-e2e/quarantine.json [\"src/daemon-agent-host.spec.ts > the served folder as the project (served-folder TS-3 to TS-5) > reattaches the read by itself after the daemon restarts, with no reload and the transcript kept\",null,null,null] #351 2026-12-09": {

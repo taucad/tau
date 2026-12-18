@@ -16,7 +16,6 @@ Traced scalars, the word-program instruction set, the 64-bit evaluator, guards, 
 - `src/index.ts` (`.`: instruction set, program builder and optimizer, evaluator, guards, slots, `planPreview`)
 - `src/tracer/index.ts` (`./tracer`: scalar runtime and tracer)
 - `src/rewrite/index.ts` (`./rewrite`: source rewrite over an ESTree program)
-- `src/binary.ts` (`./binary`: the program's provisional binary form)
 - `package.json`
 - `project.json`
 
@@ -53,7 +52,9 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 ## Project notes
 
 - Charter: `docs/research/brep-wgsl-field-rendering-blueprint.md` (W25, D16, D30, I10). Kernel-neutral (I5): no kernel import.
-- The instruction set (`scalarOps`, opcode = position), reason codes, guard margins and the binary form are wire-visible and frozen at the charter's gate G2. Append only; never reorder.
+- The instruction set (`scalarOps`, opcode = position), the twenty reason codes, the slot and guard shapes and the guard margins are wire-visible and frozen at gate G2 (`contract/parametric-v0.md` in the charter's artifacts). Append only; never reorder.
+- `ScalarProgram`'s `ops`/`args`/`constants` are the container's `programOps`/`programArgs`/`programConstants` sections. Do not add a binary format here (G2 ruling 6 removed `TSP0`); the container belongs to `@taucad/brep-table-core`.
+- Slots carry no `component` or `domain` (G2 ruling 8). Guard sources are `script`, `rule`, `topology`, `solve`; evaluation never tests a guard below its source's margin.
 - The evaluator must equal JavaScript's own operators bit for bit; `evaluate.test.ts` and `tracer/tracer.test.ts` hold that with property tests.
 - `./rewrite` takes the bundler's parser output and adds no parser dependency; tests parse with `rolldown/parseAst` (dev dependency).
 - `plan.test.ts` holds `planFieldPreview` (dev dependency `@taucad/field-core`) equal to an adapter over `planPreview`; field-core itself is not changed from here.

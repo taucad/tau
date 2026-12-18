@@ -1067,7 +1067,7 @@ describe('BRep table presenter in the scene pass', () => {
       const drawn = await gpuPicture(rig, presenter, camera);
       const agreement = compare(view.name, drawn, clipped, pack.table, camera);
       // Hits the GPU drew in front of the near plane, by their own points (a relative f32 margin of 1e-5).
-      const near = (camera as PerspectiveCamera).near;
+      const near = nearOf(camera);
       let inFront = 0;
       for (let index = 0; index < size * size; index++) {
         const point = new Vector3().fromArray(drawn.points, index * 3).sub(camera.position);

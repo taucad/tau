@@ -49,6 +49,12 @@ export const replicadOptionsSchema = z.object({
    * recently used entries without live dependents are evicted, and their native shapes deleted.
    */
   computeReuseBytes: z.number().int().positive().optional(),
+  /**
+   * Parameter tracing (charter W31, Q10). On by default: the parametric view replays a delivered build with traced
+   * parameters against the operation tier. `false` opts the project out; every numeric parameter is then reported
+   * `structural` with reason `opted-out`.
+   */
+  parameterTracing: z.boolean().optional().default(true),
 });
 
 /**

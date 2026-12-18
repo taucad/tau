@@ -141,7 +141,6 @@ describe('Parameters theme computed styles', () => {
                 parameterManifest={emptyManifest}
                 parameterEdit={{ kind: 'transient' }}
                 hasFieldPages
-                hasFieldPages
                 enableSearch={false}
                 onParametersChange={vi.fn()}
               />
@@ -274,6 +273,7 @@ describe('Parameters theme computed styles', () => {
               units={{ length: { displaySymbol: 'mm' } }}
               parameterManifest={inferredWidthManifest}
               parameterEdit={{ kind: 'transient' }}
+              hasFieldPages
               enableSearch={false}
               onParametersChange={vi.fn()}
             />

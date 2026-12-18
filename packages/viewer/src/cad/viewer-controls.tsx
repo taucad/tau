@@ -18,6 +18,7 @@ import {
 } from '@taucad/ui/components/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { cn } from '@taucad/ui/utils/cn';
+import { BoardReadout } from '#cad/board-readout.jsx';
 import { FitViewControl } from '#cad/fit-view-control.jsx';
 import { FieldClockPlayControl, FieldClockResetControl, useHasFieldClock } from '#cad/field-clock-control.jsx';
 import { FullscreenViewControl } from '#cad/fullscreen-view-control.jsx';
@@ -780,6 +781,8 @@ function ViewerControlsBody({
           '--viewer-controls-max-height': `${barMaxHeight}px`,
         };
   const is2dGeometry = useGraphicsSelector((state) => state.context.artifact?.mimeType === 'image/svg+xml');
+  // A drawing that declares a board frame reads out the pointer in board units; a phone has no pointer to read.
+  const hasBoardReadout = useGraphicsSelector((state) => state.context.svgBoard !== undefined) && !isMobile;
   const hasFieldClock = useHasFieldClock();
   const isSectionViewActive = useGraphicsSelector((state) => state.context.isSectionViewActive);
   const isMeasureActive = useGraphicsSelector((state) => state.context.isMeasureActive);
@@ -982,6 +985,12 @@ function ViewerControlsBody({
               <Hairline />
             </>
           )}
+          {hasBoardReadout ? (
+            <>
+              <BoardReadout />
+              <Hairline />
+            </>
+          ) : null}
           <ViewerToolSlot {...slotProps('fit')}>
             <FitViewControl shortcut={keys.fitView} />
           </ViewerToolSlot>

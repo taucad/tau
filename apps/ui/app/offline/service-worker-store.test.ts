@@ -10,20 +10,15 @@ import {
   readStoredBuildFloor,
   readStoredUrls,
   readVersionList,
-  readVersionPointers,
   readVersionState,
   storeBuildFloor,
   storeVersionList,
   subresourceKey,
   versionListPath,
 } from '#offline/service-worker-store.js';
-import type {
-  FloorStorage,
-  PrecacheItem,
-  StoreCache,
-  VersionCleanup,
-  VersionPointers,
-} from '#offline/service-worker-store.js';
+import type { FloorStorage, PrecacheItem, StoreCache, VersionCleanup } from '#offline/service-worker-store.js';
+import { readVersionPointers } from '#offline/version-records.js';
+import type { VersionPointers } from '#offline/version-records.js';
 import { stateCacheName, versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
 
 const origin = 'https://tau.new';
@@ -79,6 +74,39 @@ describe('readVersionState (R7)', () => {
       type: versionStateMessageType,
       whole: false,
       buildId: build,
+    });
+  });
+});
+
+describe('readVersionState’s bytes (OW4: the offline row’s progress)', () => {
+  const build = 1_792_730_113_029;
+  const sized = items.map((item, index) => [item.url, item.cacheKey, (index + 1) * 100] as const);
+  const precacheHolding = (urls: readonly string[]): StoreCache => {
+    const stored = mock<StoreCache>();
+    stored.keys.mockResolvedValue(urls.map((url) => new Request(url)));
+    return stored;
+  };
+
+  it('should sum the sizes of the entries neither stored nor superseded, beside the catalogue’s total', async () => {
+    await expect(readVersionState(precacheHolding([shellKey]), sized, { buildId: build })).resolves.toStrictEqual({
+      type: versionStateMessageType,
+      whole: false,
+      buildId: build,
+      bytesLeft: 500,
+      bytesTotal: 600,
+    });
+    await expect(
+      readVersionState(precacheHolding([shellKey, root]), sized, { buildId: build, superseded: new Set([consent]) }),
+    ).resolves.toStrictEqual({
+      type: versionStateMessageType,
+      whole: true,
+      buildId: build,
+      bytesLeft: 0,
+      bytesTotal: 600,
+    });
+    await expect(readVersionState(undefined, sized, { buildId: build })).resolves.toMatchObject({
+      bytesLeft: 600,
+      bytesTotal: 600,
     });
   });
 });

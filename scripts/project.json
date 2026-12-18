@@ -250,6 +250,7 @@
             "spatial",
             "geometry-core",
             "brep-table-core",
+            "scalar-core",
             "occt-core",
             "openrscad",
             "assimp",

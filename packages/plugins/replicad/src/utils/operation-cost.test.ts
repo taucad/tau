@@ -17,6 +17,7 @@ const request = (op: string, compute: () => unknown): OperationRequest<unknown> 
   effect: 'pure',
   receiver: undefined,
   args: [],
+  resolved: [],
   compute,
 });
 

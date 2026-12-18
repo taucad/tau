@@ -692,6 +692,25 @@ describe('live operation tier', () => {
       tier.dispose();
     });
 
+    it('should key an empty drawing made with its constructor and fused into', async () => {
+      const model = () => {
+        let cells = new replicad.Drawing();
+        for (const x of [0, 8, 16]) {
+          cells = cells.fuse(replicad.drawRectangle(6, 4).translate(x, 0));
+        }
+        return (cells.sketchOnPlane() as replicad.Sketch).extrude(1);
+      };
+      const reference = delivered(model());
+      const tier = tierWith();
+      await build(tier, model);
+      const rebuilt = await build(tier, model);
+
+      expect(delivered(rebuilt)).toBe(reference);
+      expect(tier.stats()).toMatchObject({ misses: 0, opaque: 0 });
+      expect(replayOf(tier, model).refusal).toBeUndefined();
+      tier.dispose();
+    });
+
     it('should key a finder instance in an option by its clauses, not its identity', async () => {
       const model = (direction: 'Y' | 'Z') =>
         replicad

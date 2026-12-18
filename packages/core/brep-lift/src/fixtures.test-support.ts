@@ -26,7 +26,9 @@ type Encoded = Readonly<{
   shadows: Record<'faces' | 'surfaces' | 'curves' | 'trimPoles', string>;
 }>;
 
-type Delta = Record<'faces' | 'surfaces' | 'curves' | 'trimPoles', { i: string; v: string }>;
+/** Sparse words of a sample by section; a section left out keeps the base's words (six-axis-arm keeps only the two
+ * sections its vertex test reads). */
+type Delta = Partial<Record<'faces' | 'surfaces' | 'curves' | 'trimPoles', { i: string; v: string }>>;
 
 type EncodedSample = Readonly<{
   values: Record<string, number>;
@@ -147,8 +149,12 @@ export function loadModel(model: string): ModelFixture {
       const delta = sample.delta![index]!;
       const words = (key: (typeof shadowKeys)[number]): Float64Array => {
         const out = Float64Array.from(part[key]);
-        const at = u32(delta[key].i);
-        const values = f64(delta[key].v);
+        const section = delta[key];
+        if (!section) {
+          return out;
+        }
+        const at = u32(section.i);
+        const values = f64(section.v);
         for (const [k, word] of at.entries()) {
           out[word] = values[k]!;
         }

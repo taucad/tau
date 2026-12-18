@@ -41,6 +41,7 @@ function compile(fixture: ReturnType<typeof loadModel>) {
     name: string;
   }> = [];
   const parts: Compiled[] = [];
+  const coincidences: Array<{ value: Term; detail: string }> = [];
   for (const part of readBase(fixture.table, fixture.shadows)) {
     const word = (index: number): Term => {
       const key = `${String(part.index)}:${String(index)}`;
@@ -85,6 +86,7 @@ function compile(fixture: ReturnType<typeof loadModel>) {
           pending.push({ name, value, source });
         }
       },
+      coincidence: (value, detail) => coincidences.push({ value, detail }),
     });
     const ids = (method: string): number[] => topology.vertices.filter((v) => v.method === method).map((v) => v.id);
     parts.push({
@@ -104,15 +106,25 @@ function compile(fixture: ReturnType<typeof loadModel>) {
       name: item.name,
     });
   }
-  return { program: tape.builder.build(), baseSlots, slotOf, parts, guards };
+  return {
+    program: tape.builder.build(),
+    baseSlots,
+    slotOf,
+    parts,
+    guards,
+    coincidences,
+  };
 }
 
-/** The kernel's position of a vertex in a table: the end point of a trim that ends there, on its face. */
+/**
+ * The kernel's position of a vertex in a table: the end point of a line or arc trim that ends there, on its face (its
+ * end points are curve words; a Bézier trim's are trim poles, which the stored samples leave out).
+ */
 function kernelVertex(moved: readonly BasePart[], compiled: Compiled, vertex: number): Vec3 {
   for (const [face, loops] of compiled.topology.curves.entries()) {
     for (const [loop, curves] of loops.entries()) {
       for (const [index, ref] of curves.entries()) {
-        if (ref.v0 === vertex || ref.v1 === vertex) {
+        if ((ref.v0 === vertex || ref.v1 === vertex) && (ref.curve.type === 'line' || ref.curve.type === 'arc')) {
           const movedFace = moved[compiled.part.index]!.faces[face]!;
           const curve = movedFace.loops[loop]![index]!;
           const uv = ref.v0 === vertex ? curve.start : curve.end;
@@ -121,7 +133,7 @@ function kernelVertex(moved: readonly BasePart[], compiled: Compiled, vertex: nu
       }
     }
   }
-  throw new Error(`vertex ${String(vertex)} has no trim`);
+  throw new Error(`vertex ${String(vertex)} has no line or arc trim`);
 }
 
 describe('line-against-quadric vertex solves (six-axis-arm)', () => {
@@ -131,9 +143,17 @@ describe('line-against-quadric vertex solves (six-axis-arm)', () => {
   const moved = fixture.samples.filter((sample) => sample.same);
 
   it('compiles the line-against-quadric solves of the native table', () => {
-    // X2 counted 87 on its extractor's table; the native extractor's table of the same build gives this count.
-    expect(lineQuadric).toBeGreaterThanOrEqual(80);
-    expect(moved.length).toBeGreaterThanOrEqual(5);
+    // X2 counted 87 on its extractor's table. The native table holds 8 of the 9 parts until V15 tests a trim's curve
+    // rather than its control polygon (PA-2 § 2): the writer refuses part 7. On the 8 parts there are 84.
+    expect(lineQuadric).toBe(84);
+    // Two script refusals (`same: false`: the model throws outside its parameter range, so there is no table to
+    // compare) and three builds with the base structure, moving `height`, `reach` and both.
+    expect(moved.map((sample) => Object.keys(sample.values).toSorted().join(','))).toEqual([
+      'height',
+      'reach',
+      'height,reach',
+    ]);
+    expect(fixture.samples.filter((sample) => !sample.same)).toHaveLength(2);
   });
 
   it('gives the kernel vertex at the base and at every stored sample with the base structure', () => {
@@ -164,5 +184,28 @@ describe('line-against-quadric vertex solves (six-axis-arm)', () => {
     }
     expect(compared).toBe(lineQuadric * (moved.length + 1));
     expect(worst).toBeLessThan(1e-6);
+  });
+
+  it('reports the equations an over-determined solve leaves out: zero on every kernel build, not identically', () => {
+    // Over the kernel's surface words as independent slots nothing is tangent by construction, so the lift's identity
+    // test cannot prove these and would mark them `equality`; on the kernel's own builds they hold.
+    const extra = compiled.coincidences.filter((item) => item.detail.includes('holds at the vertex'));
+    expect(extra.length).toBeGreaterThan(0);
+    for (const sample of [{ shadows: fixture.shadows }, ...moved]) {
+      const slots = compiled.baseSlots.map((_, slot) => slot);
+      for (const [key, slot] of compiled.slotOf) {
+        const [part, word] = key.split(':').map(Number) as [number, number];
+        slots[slot] = sample.shadows![part]!.surfaces[word]!;
+      }
+      const registers = evaluateScalarProgram(compiled.program, slots);
+      for (const item of extra) {
+        expect(Math.abs(registers[item.value.r]!), item.detail).toBeLessThan(1e-6);
+      }
+    }
+    const nudged = evaluateScalarProgram(
+      compiled.program,
+      compiled.baseSlots.map((value, slot) => value + 1e-3 * (slot + 1)),
+    );
+    expect(extra.some((item) => Math.abs(nudged[item.value.r]!) > 1e-6)).toBe(true);
   });
 });

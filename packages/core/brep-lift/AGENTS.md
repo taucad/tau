@@ -54,4 +54,6 @@ Record durable project-specific facts here after verifying them in current sourc
 - Tests run no kernel (I5). `src/fixtures/<model>.json.gz` hold native-extractor tables (base parts and sparse sample
   deltas, with bisected kernel breaks for `drinking-glass`) written offline with the fork kernel; `trace-<model>.json`
   are X4's stored traces. `src/fixtures.test-support.ts` loads both. Regenerate the tables only with the same kernel
-  build and extractor version, and keep each file small.
+  build and extractor version, and keep each file small. `six-axis-arm` keeps three same-structure samples with only
+  their `surfaces` and `curves` deltas (the vertex test's inputs); the loader keeps the base's words for a section a
+  sample leaves out.

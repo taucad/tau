@@ -491,7 +491,7 @@ const createViewGraphics = ({ context, event }: ProjectArgs<'createViewGraphics'
       // The view's camera is the graphics actor's child: it is seeded here, once, and lives as long as the view.
       camera: { cameraFovAngle: settings.cameraFovAngle, cameraView: settings.cameraView },
       modelInteractionRef: context.modelInteractionRef,
-      drawingOfferId: event.viewId,
+      drawingOfferKey: event.viewId,
     },
   });
 
@@ -596,7 +596,7 @@ const destroyViewGraphics = ({ context, event }: ProjectArgs<'destroyViewGraphic
     enq.sendTo(context.modelInteractionRef, {
       type: 'clearDrawingManifest',
       unitId,
-      offerId: event.viewId,
+      offerKey: event.viewId,
       source: 'viewer',
     });
     reconcileViewManifest(context, enq, { unitId, viewPresentations });

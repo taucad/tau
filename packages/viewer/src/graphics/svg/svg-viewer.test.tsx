@@ -417,7 +417,7 @@ describe('SvgViewer', () => {
     expect(mocks.views.size).toBe(1);
     expect(mocks.panzoom.mock.calls[1]![1]).toMatchObject({ startScale: 2, startX: 12, startY: 34 });
     expect(panzoomInstance.pan).toHaveBeenCalledWith(12, 34, { animate: false, force: true });
-    // The drawing's electrical read is graphics' too, and independent of the view's adapter.
+    // Each adapter hand-over also delivers the drawing's electrical read.
     const types = mocks.graphicsSend.mock.calls
       .map(([event]) => event.type)
       .filter((type) => type !== 'svgElectricalRead');

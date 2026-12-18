@@ -18,7 +18,7 @@ import type { KnownArtifact } from '@taucad/runtime';
 import { idPrefix } from '@taucad/types/constants';
 import { getLengthUnit, metersPerLengthUnit } from '#constants/length-units.js';
 import type { LengthSymbol, UnitSystem } from '#constants/length-units.js';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { generatePrefixedId, randomUuid } from '@taucad/utils/id';
 import { createCameraView } from '@taucad/camera';
 import type { CameraBounds } from '@taucad/camera';
 import { cameraMachine } from '@taucad/camera/machine';
@@ -489,10 +489,10 @@ export interface GraphicsContext {
    * origin. It is the pane's, so it outlives a redrawn view of the same pane (a flip to the other side).
    */
   svgOrigin: readonly [number, number] | undefined;
-  /** This view's key among the drawing manifests of a shared model interaction (`GraphicsInput.drawingOfferId`). */
-  drawingOfferId: string;
+  /** This view's key among the drawing manifests of a shared model interaction (`GraphicsInput.drawingOfferKey`). */
+  drawingOfferKey: string;
   /** The manifest this view's PCB drawing offered the unit (charter D11), until the drawing, its unit or the view goes. */
-  drawingOffer: Readonly<{ unitId: string; offerId: string }> | undefined;
+  drawingOffer: Readonly<{ unitId: string; offerKey: string }> | undefined;
   /** The presented glTF scene's kinematics adapter, while the scene is attached. */
   kinematicsScene: Readonly<{ sceneId: string; ref: AnyActor }> | undefined;
   /**
@@ -1160,7 +1160,7 @@ export interface GraphicsInput extends Partial<GraphicsOwnedSettings> {
    * The key this view offers a PCB drawing's manifest under in a shared model interaction, such as the host's view id,
    * so the host can withdraw it when it stops the view (a stopping actor sends nothing). Default: a random key.
    */
-  drawingOfferId?: string;
+  drawingOfferKey?: string;
   /** Draw the soft ground shadow. Session-scoped, not persisted: defaults to on. */
   enableShadows?: boolean;
 }
@@ -1878,7 +1878,7 @@ const graphicsMachineDefinition = setup({
       svgBoard: undefined,
       svgPointer: undefined,
       svgOrigin: undefined,
-      drawingOfferId: input.drawingOfferId ?? crypto.randomUUID(),
+      drawingOfferKey: input.drawingOfferKey ?? randomUuid(),
       drawingOffer: undefined,
       kinematicsScene: undefined,
       kinematicsUnitId: undefined,
@@ -2219,14 +2219,14 @@ const graphicsMachineDefinition = setup({
           forwardToModelInteraction(context, enq, {
             type: 'loadDrawingManifest',
             unitId,
-            offerId: context.drawingOfferId,
+            offerKey: context.drawingOfferKey,
             manifest: createElectricalComponentManifest(event.electrical, {
               ...(context.artifactSourceFile === undefined ? {} : { sourceFile: context.artifactSourceFile }),
               geometryHash: context.artifactKey,
             }),
             source: 'viewer',
           });
-          return { context: { ...withdrawn, drawingOffer: { unitId, offerId: context.drawingOfferId } } };
+          return { context: { ...withdrawn, drawingOffer: { unitId, offerKey: context.drawingOfferKey } } };
         },
         kinematicsSceneAttached: ({ context, event }, enq) => {
           if (context.kinematicsScene?.sceneId === event.sceneId) {

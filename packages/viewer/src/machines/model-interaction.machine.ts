@@ -92,12 +92,12 @@ export type ModelInteractionEvent =
   | {
       type: 'loadDrawingManifest';
       unitId: string;
-      offerId: string;
+      offerKey: string;
       manifest: GeometryComponentManifest;
       source?: ModelInteractionSource;
     }
   /** The drawing view withdraws its manifest: it closed, or its drawing has no electrical document any more. */
-  | { type: 'clearDrawingManifest'; unitId: string; offerId: string; source?: ModelInteractionSource }
+  | { type: 'clearDrawingManifest'; unitId: string; offerKey: string; source?: ModelInteractionSource }
   /** Selects a pad, trace, via or pour of the unit's electrical document, or clears that selection. */
   | {
       type: 'selectFeature';
@@ -608,12 +608,12 @@ export const modelInteractionMachine = setup({
     },
     loadDrawingManifest: ({ context, event }) => {
       const unit = getModelInteractionUnitState(context, event.unitId);
-      if (unit.drawingManifests?.[event.offerId] === event.manifest) {
+      if (unit.drawingManifests?.[event.offerKey] === event.manifest) {
         return {};
       }
       const drawingManifests = {
-        ...omitRecordKey(unit.drawingManifests ?? {}, event.offerId),
-        [event.offerId]: event.manifest,
+        ...omitRecordKey(unit.drawingManifests ?? {}, event.offerKey),
+        [event.offerKey]: event.manifest,
       };
       return {
         context: assignUnit({
@@ -626,7 +626,7 @@ export const modelInteractionMachine = setup({
     },
     clearDrawingManifest: ({ context, event }) => {
       const unit = getModelInteractionUnitState(context, event.unitId);
-      if (unit.drawingManifests?.[event.offerId] === undefined) {
+      if (unit.drawingManifests?.[event.offerKey] === undefined) {
         return {};
       }
       return {
@@ -635,7 +635,7 @@ export const modelInteractionMachine = setup({
           unitId: event.unitId,
           unit: resolveUnitManifest({
             ...unit,
-            drawingManifests: omitRecordKey(unit.drawingManifests, event.offerId),
+            drawingManifests: omitRecordKey(unit.drawingManifests, event.offerKey),
           }),
           source: event.source,
           displayChanged: false,

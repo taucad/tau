@@ -34,7 +34,7 @@ describe('manifest precedence (charter D11)', () => {
     const glb = glbOffer();
     const drawing = drawingManifest();
     actor.send({ type: 'loadManifest', unitId, manifest: glb });
-    actor.send({ type: 'loadDrawingManifest', unitId, offerId: 'pcb', manifest: drawing });
+    actor.send({ type: 'loadDrawingManifest', unitId, offerKey: 'pcb', manifest: drawing });
     actor.send({ type: 'selectComponent', unitId, componentId: 'component:u1' });
 
     expect(unitOf(actor).manifest).toBe(glb);
@@ -57,7 +57,7 @@ describe('manifest precedence (charter D11)', () => {
     const actor = start();
     const glb = glbOffer();
     actor.send({ type: 'loadManifest', unitId, manifest: glb });
-    actor.send({ type: 'loadDrawingManifest', unitId, offerId: 'pcb', manifest: drawingManifest() });
+    actor.send({ type: 'loadDrawingManifest', unitId, offerKey: 'pcb', manifest: drawingManifest() });
 
     expect(unitOf(actor).manifest).toBe(glb);
     actor.stop();
@@ -66,9 +66,9 @@ describe('manifest precedence (charter D11)', () => {
   it('releases the selection with the last manifest, and only then', () => {
     const actor = start();
     actor.send({ type: 'loadManifest', unitId, manifest: glbOffer() });
-    actor.send({ type: 'loadDrawingManifest', unitId, offerId: 'pcb', manifest: drawingManifest() });
+    actor.send({ type: 'loadDrawingManifest', unitId, offerKey: 'pcb', manifest: drawingManifest() });
     actor.send({ type: 'selectComponent', unitId, componentId: 'component:u1' });
-    actor.send({ type: 'clearDrawingManifest', unitId, offerId: 'pcb' });
+    actor.send({ type: 'clearDrawingManifest', unitId, offerKey: 'pcb' });
     actor.send({ type: 'clearManifest', unitId, releasesSelection: true });
 
     expect(unitOf(actor).manifest).toBeUndefined();
@@ -110,7 +110,7 @@ describe('feature selection and net highlight (charter D11, I11)', () => {
   it('keeps an evaluation-scoped selection when the same evaluation moves between carriers', () => {
     const actor = start();
     actor.send({ type: 'loadManifest', unitId, manifest: glbOffer() });
-    actor.send({ type: 'loadDrawingManifest', unitId, offerId: 'pcb', manifest: drawingManifest() });
+    actor.send({ type: 'loadDrawingManifest', unitId, offerKey: 'pcb', manifest: drawingManifest() });
     actor.send({ type: 'selectFeature', unitId, featureId: trace });
     actor.send({ type: 'clearManifest', unitId, releasesSelection: true });
 

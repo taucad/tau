@@ -28,9 +28,9 @@ const unitId = `file:${sourceFile}`;
 /** Two panes of one file, as the project opens them: each its own graphics, one shared model interaction. */
 const openPanes = () => {
   const modelInteraction = createActor(modelInteractionMachine, { input: {} }).start();
-  const pane = (drawingOfferId: string): GraphicsActor =>
+  const pane = (drawingOfferKey: string): GraphicsActor =>
     createActor(graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => false }) } }), {
-      input: { modelInteractionRef: modelInteraction, drawingOfferId },
+      input: { modelInteractionRef: modelInteraction, drawingOfferKey },
     }).start();
   const [model, pcb] = [pane('model'), pane('pcb')];
   stoppable.push(modelInteraction, model, pcb);

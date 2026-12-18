@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DOMPurify from 'dompurify';
 import type { ReactNode, RefCallback } from 'react';
@@ -422,6 +422,10 @@ const createViewBoard = (viewBox: Viewbox, frame: SvgDrawingFrame): SvgViewBoard
 };
 
 type SvgWindowProps = {
+  /** The drawing's text, which names the drawing graphics' electrical read belongs to. */
+  readonly content: string;
+  /** The electrical document admitted from the drawing, when it carries one. */
+  readonly electrical: TauElectricalPayload | undefined;
   readonly viewBox: Viewbox;
   readonly innerHtml: string;
   readonly metersPerUnit: number;
@@ -432,6 +436,8 @@ type SvgWindowProps = {
 };
 
 function SvgWindow({
+  content,
+  electrical,
   viewBox,
   innerHtml,
   metersPerUnit,
@@ -454,7 +460,8 @@ function SvgWindow({
   /*
    * Graphics runs the view's panzoom, listeners and resize observer as a callback actor (charter D4): the `<svg>` ref
    * callback only hands the element over and takes it back. A new drawing or unit is a new adapter, which resumes the
-   * transform the previous one left and reports the new visible span to graphics for the grid.
+   * transform the previous one left and reports the new visible span to graphics for the grid. The same hand-over
+   * delivers the drawing's electrical document, so no effect sends it.
    */
   const attachView = useCallback<RefCallback<SVGSVGElement>>(
     (svg) => {
@@ -478,8 +485,10 @@ function SvgWindow({
           },
         }),
       });
+      // Graphics offers the unit a manifest built from the drawing's document, used while no GLB manifest is loaded (D11).
+      graphicsActor.send({ type: 'svgElectricalRead', content, electrical });
     },
-    [board, graphicsActor, metersPerUnit, viewBox, viewId],
+    [board, content, electrical, graphicsActor, metersPerUnit, viewBox, viewId],
   );
 
   // Panzoom's model for an SVG child is `screen = scale * (fitted + pan)` in CSS pixels from the viewport's corner.
@@ -578,13 +587,6 @@ export function SvgViewer({ artifact, enableGrid = true, enableAxes = true, defa
     }
   }, [artifact.content]);
 
-  const graphicsActor = useGraphics();
-  const electrical = parsed.data?.electrical;
-  // Graphics offers the unit a manifest built from the drawing's document, used while no GLB manifest is loaded (D11).
-  useEffect(() => {
-    graphicsActor.send({ type: 'svgElectricalRead', content: artifact.content, electrical });
-  }, [artifact.content, electrical, graphicsActor]);
-
   if (parsed.error !== undefined) {
     return (
       <div role='alert' aria-label='Invalid SVG' className='flex size-full items-center justify-center bg-background'>
@@ -598,6 +600,8 @@ export function SvgViewer({ artifact, enableGrid = true, enableAxes = true, defa
       {shadowRoot
         ? createPortal(
             <SvgWindow
+              content={artifact.content}
+              electrical={parsed.data.electrical}
               viewBox={parsed.data.viewBox}
               innerHtml={parsed.data.innerHtml}
               metersPerUnit={parsed.data.metersPerUnit}

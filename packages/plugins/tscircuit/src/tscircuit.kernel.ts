@@ -1660,7 +1660,7 @@ export const tscircuitKernel = defineKernel({
   // 1.19: a mask's scattering is inferred from its colour, so the titanium white mask hides copper and the translucent
   // `yellow` preset (#a08307) shows it; every mask has a satin coat.
   // 1.20: a board also exports its Gerber and Excellon drill files as one zip (`gerber`) and its pick-and-place CSV
-  // (`pnp`), both from tscircuit's own exporters.
+  // (`pnp`), both from tscircuit's own exporters; the drill files cover boards of up to ten copper layers.
   version: `1.20.0+kicad.${kicadPackVersion}`,
   optionsSchema: tscircuitOptionsSchema,
   views: {

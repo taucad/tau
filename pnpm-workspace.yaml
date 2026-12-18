@@ -562,6 +562,11 @@ patchedDependencies:
   # outside the root, or a document without one, keeps `document`. On a bump, re-diff the patch and re-run
   # apps/ui/app/components/ui/overlay-scroll-lock.test.tsx.
   react-remove-scroll@2.7.2: tools/pnpm/patches/react-remove-scroll@2.7.2.patch
+  # The Excellon drill writer's layer numbering accepted only `inner1` to `inner6`, so a board with more than eight
+  # copper layers failed to export its drill file; the patch accepts any inner layer the board's `num_layers` holds
+  # (the range check that follows already bounds it). Blind and buried spans are unchanged. On a bump, drop the patch
+  # if upstream accepts `inner7` and up, and re-run the ten-layer case in packages/plugins/tscircuit/src/tscircuit.fabrication.test.ts.
+  circuit-json-to-gerber@0.0.132: tools/pnpm/patches/circuit-json-to-gerber@0.0.132.patch
 overrides:
   '@ai-sdk/provider-utils@>=4.0.0 <4.0.33': 4.0.57
   '@esbuild-kit/core-utils>esbuild': 0.28.2

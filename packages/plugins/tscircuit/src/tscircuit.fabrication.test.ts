@@ -42,6 +42,16 @@ const textBoard = `
   );
 `;
 
+/** Ten copper layers: a via through the whole stack (`inner1` to `inner8`) and a blind via from the top to `inner2` (L1 to L3). */
+const tenLayerBoard = `
+  export default () => (
+    <board width="20mm" height="10mm" layers={10}>
+      <via pcbX={-4} pcbY={0} holeDiameter="0.3mm" outerDiameter="0.6mm" fromLayer="top" toLayer="bottom" />
+      <via pcbX={4} pcbY={0} holeDiameter="0.3mm" outerDiameter="0.6mm" fromLayer="top" toLayer="inner2" />
+    </board>
+  );
+`;
+
 const schematicOnly = `
   export default () => (
     <group>
@@ -317,6 +327,21 @@ describe('gerber export', () => {
     for (const key of ['minX', 'maxX', 'minY', 'maxY'] as const) {
       expect(plotted[key], key).toBeCloseTo(expected[key], 3);
     }
+  });
+
+  it('should drill a ten-layer board: a through via in the stack file and a blind via in its own span', async () => {
+    const document = open(tenLayerBoard);
+    const [entries, circuit] = await Promise.all([zipEntries(document), circuitOf(document)]);
+
+    const vias = circuit.filter((element) => element.type === 'pcb_via');
+    expect(vias).toHaveLength(2);
+    // Core lists every copper layer a through via passes, `inner7` and `inner8` included.
+    expect(vias.map((via) => via['layers'])).toContainEqual(expect.arrayContaining(['inner7', 'inner8']));
+    for (let layer = 1; layer <= 8; layer++) {
+      expect(entries.has(`board-In${layer}_Cu.g${layer}`), `In${layer}_Cu`).toBe(true);
+    }
+    expect(parseDrill('PTH', entries.get('board-PTH.drl') ?? '')).toEqual([{ diameter: 0.3, at: [-4, 0] }]);
+    expect(parseDrill('L1-L3', entries.get('board-L1-L3-PTH.drl') ?? '')).toEqual([{ diameter: 0.3, at: [4, 0] }]);
   });
 
   it('should offer fabrication exports only for a circuit with a board', async () => {

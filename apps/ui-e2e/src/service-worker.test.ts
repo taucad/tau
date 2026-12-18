@@ -555,8 +555,9 @@ describe('the web app’s service worker on a built app (PL7)', () => {
 
       await fresh.setOffline(true);
       const page = await fresh.newPage();
-      // A sentinel shell's path is opened at a real URL of its page (a project preview).
-      for (const path of offlineDocumentPaths.map((prerendered) =>
+      // A sentinel shell's path is opened at a real URL of its page (a project preview). `/convert` is named: its
+      // three.js closure enters the boot tier through its `offline` page (OW5).
+      for (const path of [...new Set([...offlineDocumentPaths, '/convert'])].map((prerendered) =>
         prerendered.replaceAll(shellSentinel, 'offline-sample'),
       )) {
         // oxlint-disable-next-line no-await-in-loop -- one page, opened at each path in turn.
@@ -566,6 +567,8 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         await page.getByRole('main').waitFor({ timeout: 60_000 });
         // oxlint-disable-next-line no-await-in-loop -- as above.
         expect(await page.getByRole('heading', { name: 'Something went wrong' }).count(), path).toBe(0);
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        expect(await page.getByRole('heading', { level: 1, name: pageNeedsConnectionCopy[0] }).count(), path).toBe(0);
       }
       // Pages that need the server, and any URL no page claims: Tau's own notice, never the browser's error page.
       // `/` and `/?website` too: this context sets no `tau-entry`, so they are marketing, which the notice stands for offline.

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEsbuildModuleVm } from '#vm/module-vm.js';
 import type { ModuleVm } from '#vm/module-vm.js';
 import type { VmFileSystem } from '#vm/types.js';
+import type { KernelSourceTransform } from '@taucad/runtime/bundler';
 
 class MemoryFileSystem implements VmFileSystem {
   private readonly files = new Map<string, string | Uint8Array<ArrayBuffer>>();
@@ -340,5 +341,49 @@ describe('createEsbuildModuleVm', () => {
     } finally {
       Reflect.deleteProperty(globalThis, key);
     }
+  });
+  it('should apply a kernel source transform to project modules only, as JavaScript with a map to the source', async () => {
+    const filesystem = new MemoryFileSystem();
+    filesystem.setText(
+      'project/model.ts',
+      [
+        "import { scale } from 'kernel';",
+        "import { half } from './half';",
+        '',
+        'type Size = { width: number };',
+        'export const value = (size: Size): number => scale(half(size.width));',
+      ].join('\n'),
+    );
+    filesystem.setText('project/half.js', 'export const half = (value) => value / 2;');
+    const vm = await createEsbuildModuleVm({ filesystem });
+    activeVm = vm;
+    vm.registerModule('kernel', { version: '0.0.0-test', code: 'export const scale = (value) => value * 10;' });
+    const seen: Array<{ path: string; lang: string; program: string; mapped: boolean }> = [];
+    const transform: KernelSourceTransform = {
+      id: 'test-transform',
+      transform(module) {
+        seen.push({
+          path: module.path,
+          lang: module.lang,
+          program: module.parse(module.code).type,
+          mapped: module.sourceMap !== undefined,
+        });
+        // Every division in a project module becomes a multiplication by 4, so the result shows which ran.
+        return module.code.replaceAll('/ 2', '* 4');
+      },
+    };
+
+    const transformed = await vm.bundle('project/model.ts', undefined, { transform });
+    expect(transformed.success).toBe(true);
+    expect(seen.map(({ path }) => path).toSorted()).toEqual(['project/half.js', 'project/model.ts']);
+    expect(seen.every(({ lang, program }) => lang === 'js' && program === 'Program')).toBe(true);
+    expect(seen.find(({ path }) => path === 'project/model.ts')?.mapped).toBe(true);
+    expect(seen.find(({ path }) => path === 'project/half.js')?.mapped).toBe(false);
+    const rewritten = await vm.execute<{ value: (size: { width: number }) => number }>(transformed.code);
+    expect(rewritten.success && rewritten.value.value({ width: 3 })).toBe(120);
+
+    const plain = await vm.bundle('project/model.ts');
+    const original = await vm.execute<{ value: (size: { width: number }) => number }>(plain.code);
+    expect(original.success && original.value.value({ width: 3 })).toBe(15);
   });
 });

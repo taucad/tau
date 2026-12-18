@@ -2,7 +2,13 @@
  * Hardware bench kit (W20), the static page: the same run as the vitest entry, in any WebGPU browser (Safari, Firefox,
  * a phone), served by `pnpm nx run viewer:bench:brep-gh:page`. It downloads the results file instead of writing it.
  */
-import { h7Problems, parseDeviceClass, runBrepGhBench, runProblems } from '#bench/brep-gh/brep-gh-run.browser.test.js';
+import {
+  h7Notes,
+  h7Problems,
+  parseDeviceClass,
+  runBrepGhBench,
+  runProblems,
+} from '#bench/brep-gh/brep-gh-run.browser.test.js';
 import type { BenchProfileName } from '#bench/brep-gh/brep-gh-run.browser.test.js';
 import { committedFixtures, measureDisplayInterval } from '#bench/brep-gh/brep-gh-fixtures.browser.test.js';
 
@@ -76,9 +82,18 @@ const runFromForm = async (formElement: HTMLFormElement): Promise<void> => {
     if (log && problems.length > 0) {
       log.textContent += `Checks that do not pass:\n${problems.join('\n')}\n`;
     }
+    const notes = h7Notes(results);
+    if (log && notes.length > 0) {
+      log.textContent += `Known defects and the mesh's own deviations (not failures):\n${notes.join('\n')}\n`;
+    }
     setStatus('done', `Done: ${results.verdict.outcome}`);
   } catch (error) {
     setStatus('failed', `Failed: ${String(error)}`);
+  } finally {
+    // A finished or failed run leaves the form usable for the next one.
+    for (const element of formElement.elements) {
+      (element as HTMLInputElement).disabled = false;
+    }
   }
 };
 

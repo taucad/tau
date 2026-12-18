@@ -11,6 +11,7 @@ import type {} from '#test/webgpu-profile.test-utils.js';
 import { commands } from 'vitest/browser';
 import {
   benchResultsSchema,
+  h7Notes,
   h7Problems,
   parseDeviceClass,
   runBrepGhBench,
@@ -55,6 +56,9 @@ describe('BRep hardware bench (Gate GH)', () => {
     // H7 (A1, A2, A4 and the shaders' own atan2): S6's and S7's counts, unchanged. An empty H7, an empty atan2 probe,
     // a blank frame or a view with no A2 sample fails here instead of passing vacuously.
     if (!selected || selected.includes('H7')) {
+      for (const note of h7Notes(results)) {
+        console.info(`[brep-gh] H7 note: ${note}`);
+      }
       expect(h7Problems(results)).toEqual([]);
     }
   });

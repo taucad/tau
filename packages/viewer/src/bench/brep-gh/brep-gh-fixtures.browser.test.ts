@@ -53,5 +53,8 @@ export const measureDisplayInterval = async (): Promise<number> => {
     requestAnimationFrame(tick);
   });
   const intervals = stamps.slice(1).map((time, index) => time - stamps[index]!);
-  return intervals.toSorted((a, b) => a - b)[Math.floor(intervals.length / 2)]!;
+  const sorted = intervals.toSorted((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  // An even count takes the mean of the two middle intervals.
+  return sorted.length % 2 === 0 ? (sorted[middle - 1]! + sorted[middle]!) / 2 : sorted[middle]!;
 };

@@ -7,7 +7,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   compareViews,
+  h7Notes,
   h7Problems,
+  knownA1Defects,
   parseDeviceClass,
   pixelAgreement,
   runProblems,
@@ -279,7 +281,8 @@ const goodRow = (fixture: string): BenchResults['h7']['rows'][number] => ({
   edgePixelMismatch: 3,
   coincidentFaceTies: 0,
   interiorAttribution: { tableFrame: 0, meshDeviation: 0 },
-  pick: { samples: 100, interior: 60, interiorDiffer: 0 },
+  mismatchEvidence: [],
+  pick: { samples: 100, interior: 60, interiorDiffer: 0, meshDeviation: 0 },
   depth: {
     checked: 512,
     freeform: 0,
@@ -309,7 +312,7 @@ const atan2Probes = [
 /** A passing HC1 run: H7 clean, H1 at 10 ms on two analytic rungs, no H3 or H6 rows. */
 const results = (overrides: Partial<BenchResults> = {}): BenchResults => ({
   schema: 'tau.brep-gh-bench',
-  version: 2,
+  version: 3,
   createdAt: '2026-12-17T00:00:00.000Z',
   measuredFrom: '2026-12-17T00:00:00.001Z',
   profile: 'hardware',
@@ -341,6 +344,7 @@ const results = (overrides: Partial<BenchResults> = {}): BenchResults => ({
     frameRow('ibeam', ['proxy+newton', 1], 10),
   ],
   h2: [],
+  tiles: [],
   h3: [],
   h4: [],
   h5: {
@@ -366,6 +370,7 @@ const h6Row = (step: number, mesh: number): BenchResults['h6'][number] => ({
   guardFailures: 0,
   layoutWordError: 0,
   movedSegments: 0,
+  reflectedFaces: 0,
   boundsContain: true,
   evaluateMilliseconds: stats(0.1),
   uploadMilliseconds: stats(0.1),
@@ -397,6 +402,52 @@ describe('H7 completeness', () => {
     expect(h7Problems(results({ h7: { rows: [unchecked], atan2: atan2Probes } }))).toEqual([
       'wavy-vase v1: A2 not measured (no sample checked)',
     ]);
+  });
+
+  it("should leave the mesh's CPU-confirmed deviation out of A1 and A4 and note it", () => {
+    const meshOwned = {
+      ...goodRow('bottle'),
+      interiorMismatch: { tableOnly: 0, meshOnly: 30, otherFace: 7 },
+      interiorAttribution: { tableFrame: 0, meshDeviation: 37 },
+      pick: { samples: 100, interior: 60, interiorDiffer: 2, meshDeviation: 2 },
+    };
+    const run = results({ h7: { rows: [meshOwned], atan2: atan2Probes } });
+
+    expect(h7Problems(run)).toEqual([]);
+    expect(h7Notes(run)).toEqual([
+      "bottle v1: 37 interior pixels (2 pick samples) are the mesh's deviation, confirmed by the CPU",
+    ]);
+  });
+
+  it('should list a known table defect up to its recorded count, and fail one pixel more or another view', () => {
+    const known = knownA1Defects[0]!;
+    const row = (view: string, pixels: number): BenchResults['h7']['rows'][number] => ({
+      ...goodRow(known.fixture),
+      view,
+      interiorMismatch: { tableOnly: 0, meshOnly: 0, otherFace: pixels },
+      interiorAttribution: { tableFrame: pixels, meshDeviation: 0 },
+    });
+    const atCount = results({
+      h7: { rows: [row(known.view, known.pixels)], atan2: atan2Probes },
+    });
+
+    expect(h7Problems(atCount)).toEqual([]);
+    expect(h7Notes(atCount)).toHaveLength(1);
+    expect(h7Notes(atCount)[0]).toContain('A1 known defect');
+    expect(
+      h7Problems(
+        results({
+          h7: { rows: [row(known.view, known.pixels + 1)], atan2: atan2Probes },
+        }),
+      ),
+    ).toHaveLength(1);
+    expect(
+      h7Problems(
+        results({
+          h7: { rows: [row('v2', known.pixels)], atan2: atan2Probes },
+        }),
+      ),
+    ).toHaveLength(1);
   });
 });
 
@@ -460,6 +511,12 @@ describe('Verdict (Gate GH criteria)', () => {
   it('should read nothing from a software adapter', () => {
     expect(verdictOf(results({ softwareAdapter: true })).outcome).toBe(
       'none: software adapter (HC5 reads the mesh view: D25, recommended)',
+    );
+  });
+
+  it('should read nothing from a dry run on a hardware adapter', () => {
+    expect(verdictOf(results({ profile: 'dry-run' })).outcome).toBe(
+      'none: dry run (two frames a row at small sizes decide nothing)',
     );
   });
 });

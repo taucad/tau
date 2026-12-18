@@ -288,7 +288,10 @@ export const benchResultsSchema = z.object({
       emptyTiles: z.number().int(),
       overflowTiles: z.number().int(),
       coveredPixels: z.number().int(),
+      /** Pixels whose id differs from the hierarchy trace's, apart from coincident-face ties. */
       idPixelsDiffer: z.number().int(),
+      /** Pixels whose ids differ where both walks hit within 0.05 mm (two coincident faces: neither is wrong). */
+      coincidentFaceTies: z.number().int(),
     }),
   ),
   h3: z.array(frameRowSchema),
@@ -976,9 +979,17 @@ const measureWith = async (
     const tiled = await host.readback(check);
     let coveredPixels = 0;
     let idPixelsDiffer = 0;
+    let coincidentFaceTies = 0;
     for (let index = 0; index < unpruned.id.length; index += 1) {
       coveredPixels += unpruned.id[index] === 0 && tiled.id[index] === 0 ? 0 : 1;
-      idPixelsDiffer += unpruned.id[index] === tiled.id[index] ? 0 : 1;
+      if (unpruned.id[index] !== tiled.id[index]) {
+        const tie =
+          unpruned.id[index] !== 0 &&
+          tiled.id[index] !== 0 &&
+          Math.abs(unpruned.distance[index]! - tiled.distance[index]!) <= depthLine;
+        coincidentFaceTies += tie ? 1 : 0;
+        idPixelsDiffer += tie ? 0 : 1;
+      }
     }
     const row = {
       fixture,
@@ -993,9 +1004,10 @@ const measureWith = async (
       overflowTiles: last!.overflowTiles,
       coveredPixels,
       idPixelsDiffer,
+      coincidentFaceTies,
     };
     say(
-      `tiles ${fixture}: bin p95 ${row.binMilliseconds.p95?.toFixed(2)} ms, ${row.meanEntries.toFixed(1)} mean / ${row.maxEntries} max entries, ${row.overflowTiles} overflowed, ${idPixelsDiffer} of ${coveredPixels} pixels differ from the hierarchy trace`,
+      `tiles ${fixture}: bin p95 ${row.binMilliseconds.p95?.toFixed(2)} ms, ${row.meanEntries.toFixed(1)} mean / ${row.maxEntries} max entries, ${row.overflowTiles} overflowed, ${idPixelsDiffer} of ${coveredPixels} pixels differ from the hierarchy trace (${coincidentFaceTies} coincident-face ties)`,
     );
     return row;
   };
@@ -1271,18 +1283,20 @@ const measureWith = async (
  * run instead of failing it, and only up to the count recorded here, on the named view. One more pixel, another view
  * or another fixture fails A1 as before.
  */
-export const knownA1Defects: ReadonlyArray<{
-  fixture: string;
-  view: string;
-  pixels: number;
-  cause: string;
-}> = [
+export const knownA1Defects: ReadonlyArray<{ fixture: string; view: string; pixels: number; cause: string }> = [
   {
     fixture: 'hollow-box',
     view: 'v1',
     pixels: 1,
     cause:
-      'f32 table defect at an arc/line trim joint: the trim test reads the joint in f32 and lets one pixel through; the CPU in 64-bit confirms the mesh frame',
+      "f32 trim test at an arc/line joint: the pixel's v is within a few f32 steps of the joint at v = -70, where the arc's f32 end misses the line's end by 3e-7, and the crossing count lets the pixel through; the CPU in 64-bit confirms the mesh frame",
+  },
+  {
+    fixture: 'spur-gearbox',
+    view: 'v2',
+    pixels: 1,
+    cause:
+      "f32 trim test at an arc/line joint: the pixel's v is within a few f32 steps of the joints at v = 138, where the arc's f32 end misses the line's end by 4e-7, and the crossing count lets the pixel through; the CPU in 64-bit and the mesh both find no face there",
   },
 ];
 

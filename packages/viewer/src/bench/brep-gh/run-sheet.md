@@ -87,7 +87,7 @@ no rows or a short `atan2` probe, or if a view covers no pixel or checks no A2 s
   interior mismatch fails them unless the CPU gives it to the mesh's deviation, which is the mesh's error and is listed
   as a note (results `verdict.reasons`, the command's log and the page). `knownA1Defects` in
   `brep-gh-run.browser.test.ts` names table defects with a known cause, each on one view and up to its recorded pixel
-  count (hollow-box v1: 1 pixel, an `f32` trim test at an arc/line joint); such a defect is listed as a note, and one
+  count (hollow-box v1 and spur-gearbox v2: 1 pixel each, an `f32` trim test at an arc/line joint); such a defect is listed as a note, and one
   pixel more fails A1. `coincidentFaceTies` (two faces of the model hit within 0.05 mm of each other along the ray)
   are neither frame's error and are left out of A1 and A4.
 - **A2** samples up to 512 interior pixels across the whole frame and intersects each pixel's ray with the face the

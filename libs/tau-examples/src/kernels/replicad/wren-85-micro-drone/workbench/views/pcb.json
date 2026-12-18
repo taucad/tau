@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "entryPath": "board.tsx",
+  "name": "PCB",
+  "selectedKernelView": "pcb"
+}

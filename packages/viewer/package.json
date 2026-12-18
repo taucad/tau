@@ -674,6 +674,7 @@
   "devDependencies": {
     "@react-three/fiber": "^9.6.1",
     "@taucad/assimp": "workspace:*",
+    "@taucad/brep-table-core": "workspace:*",
     "@taucad/electrical": "workspace:*",
     "@taucad/events": "workspace:*",
     "@taucad/ids": "workspace:*",

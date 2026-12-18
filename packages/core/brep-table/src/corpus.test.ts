@@ -4,6 +4,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 
 import { describe, expect, it } from 'vitest';
 
+import { recomputedBoxViolations } from '#checks.test-support.js';
 import { negativeCorpus, positiveCorpus } from '#corpus.test-support.js';
 import type { CorpusEntry } from '#corpus.test-support.js';
 import { tableIssueCodes } from '#issues.js';
@@ -76,6 +77,20 @@ describe('frozen-tier fixtures (G2 ruling 4)', () => {
     expect(readFaceTable(bytes).issues).toEqual([]);
     expect(readFaceTable(bytes, { strict: true }).issues).toEqual([]);
   });
+
+  it.each(positiveCorpus.map((entry) => [entry.name, entry] as const))(
+    '%s has recomputed face boxes that contain sampled surface points (AR9)',
+    (_, entry) => {
+      const read = readFaceTable(committed('positive', entry));
+      expect(read.ok).toBe(true);
+      if (read.ok) {
+        const { violations, sampled } = recomputedBoxViolations(read.value, 12);
+        expect(sampled).toBeGreaterThan(0);
+        expect(violations).toEqual([]);
+        expect(readFaceTable(read.value.bytes, { strict: true }).issues).toEqual([]);
+      }
+    },
+  );
 
   it('ships id sections exactly for the ids-incomplete table', () => {
     for (const entry of positiveCorpus) {

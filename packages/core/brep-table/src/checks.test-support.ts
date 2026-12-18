@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { recordWords } from '#constants.js';
-import { faceRegion } from '#derived.js';
+import { faceRegion, recomputeDerived } from '#derived.js';
 import { intersectRay } from '#intersect.js';
 import { evaluateSurface, readSurface } from '#surface.js';
 import type { Vector3 } from '#surface.js';
@@ -72,6 +72,27 @@ export function boxViolations(table: FaceTable, steps = 8): { violations: BoxVio
     }
   }
   return { violations, sampled };
+}
+
+/**
+ * Clears every face box, recomputes all of them with {@link recomputeDerived} (what a host does after a program wrote a
+ * face, T5 and AR9), then samples every face against its recomputed box.
+ *
+ * @param table - The table; its boxes are rewritten in place.
+ * @param steps - Grid intervals in each direction.
+ * @returns The violations and the number of points sampled.
+ */
+export function recomputedBoxViolations(table: FaceTable, steps = 8): { violations: BoxViolation[]; sampled: number } {
+  const faces: Array<[number, number]> = [];
+  for (let part = 0; part < table.header.parts.length; part++) {
+    const boxes = table.floats(part, 'faceBoxes');
+    boxes.fill(0);
+    for (let face = 0; face * recordWords.faceBox < boxes.length; face++) {
+      faces.push([part, face]);
+    }
+  }
+  recomputeDerived(table, faces);
+  return boxViolations(table, steps);
 }
 
 /** One kernel ray: origin, direction, `tMax`, and the kernel's nearest hit. */

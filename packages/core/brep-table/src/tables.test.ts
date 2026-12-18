@@ -2,7 +2,13 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { boxViolations, compareRays, readCompactRays, readGzippedTable } from '#checks.test-support.js';
+import {
+  boxViolations,
+  compareRays,
+  readCompactRays,
+  readGzippedTable,
+  recomputedBoxViolations,
+} from '#checks.test-support.js';
 import { recordWords } from '#constants.js';
 import { recomputeDerived } from '#derived.js';
 import { validateFaceTable } from '#validate.js';
@@ -10,7 +16,7 @@ import { validateFaceTable } from '#validate.js';
 /**
  * Two small version 1 fixtures re-encoded from the built `TFT0` bench tables (face-table-v1.md § 15), and 64 kernel
  * rays each, cast once against OpenCascade through the plugin's replicad build and stored. The larger fixtures stay in
- * the research store (see `brain-fixtures.test.ts`).
+ * the research store (see `brain-fixtures.test.ts`, opt-in with `BREP_TABLE_FIXTURES`).
  */
 const fixtures = join(import.meta.dirname, 'fixtures');
 const names = ['hollow-box', 'drinking-glass'] as const;
@@ -38,6 +44,14 @@ describe.each(names)('%s', (name) => {
     const { violations, sampled } = boxViolations(table);
     expect(sampled).toBeGreaterThan(table.header.parts[0]!.counts.faces * 10);
     expect(violations).toEqual([]);
+  });
+
+  it('has recomputed face boxes that contain sampled surface points (AR9)', () => {
+    const copy = readGzippedTable(join(fixtures, 'tables', `${name}.tft1.gz`));
+    const { violations, sampled } = recomputedBoxViolations(copy, 12);
+    expect(sampled).toBeGreaterThan(copy.header.parts[0]!.counts.faces * 20);
+    expect(violations).toEqual([]);
+    expect(validateFaceTable(copy, { strict: true })).toEqual([]);
   });
 
   it('recomputes the boxes of a face after a float write', () => {

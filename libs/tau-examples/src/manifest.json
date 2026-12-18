@@ -1120,7 +1120,6 @@
   {
     "kind": "model",
     "geometry": "3d",
-    "featured": true,
     "kernel": "replicad",
     "name": "kestrel-240-quadcopter",
     "mainFile": "main.ts",
@@ -1614,6 +1613,7 @@
   {
     "kind": "model",
     "geometry": "3d",
+    "featured": true,
     "kernel": "replicad",
     "name": "wren-85-micro-drone",
     "mainFile": "main.ts",
@@ -1634,7 +1634,7 @@
       "electronics/routes.json",
       "electronics/trace-path.ts",
       "fab/build.sh",
-      "fab/fab.mjs",
+      "fab/fab.ts",
       "fab/wren-85-fc-bom.csv",
       "fab/wren-85-fc-cpl.csv",
       "fab/wren-85-fc-gerbers.zip",

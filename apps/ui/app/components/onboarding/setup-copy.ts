@@ -32,7 +32,7 @@ export const setupStepCopy: Readonly<Record<SetupStepId, Readonly<{ name: string
     },
     how: {
       name: 'How Tau works',
-      heading: 'Design, verify, build',
+      heading: 'Describe, adjust, export',
       intro: 'The three things you do in Tau, in the order you do them.',
     },
   };
@@ -292,31 +292,33 @@ export const keyCapCopy = {
   scroll: 'Scroll',
 } as const;
 
-/** Step 4's cards. The three headline sentences are the marketing site's copy. */
+/**
+ * Step 4's cards: what a new project does by default. The agent writes the part as code, its named dimensions are
+ * the parameters, and the Export pane writes the files.
+ */
 export const howTauWorksCopy = {
   design: {
-    step: 'Design',
+    step: 'Describe',
     title: 'Describe the part',
-    body: 'Tell the agent what the part does and where it fits, or write the code yourself. You get parametric source with dimensions you control.',
+    body: 'Tell the agent in chat what the part does and where it fits. It writes the part as code you can read and edit yourself.',
     kernel: 'Kernel',
     auto: 'Auto',
     autoLine: 'picks the kernel from your prompt and tells you why',
     autoLineWithGoals: 'picks the kernel from your prompt and what you make, and tells you why',
   },
-  verify: {
-    step: 'Verify',
-    title: 'Check the geometry',
-    body: 'Declare the dimensions, clearances and hole patterns the part needs. GeoSpec checks the geometry against them and flags anything it cannot measure.',
-    checks: [
-      { state: 'pass', text: 'Fits in 60 × 40 × 40 mm' },
-      { state: 'pass', text: 'Four Ø4.5 mm holes on a 50 × 30 mm pattern' },
-      { state: 'unknown', text: 'Minimum wall 2 mm' },
+  adjust: {
+    step: 'Adjust',
+    title: 'Change the parameters',
+    body: 'The dimensions the agent names become parameters. Change a value and the model rebuilds, or ask the agent for the change.',
+    parametersLabel: 'Example parameters',
+    parameters: [
+      { name: 'Width', value: '60 mm' },
+      { name: 'Hole diameter', value: '4.5 mm' },
+      { name: 'Wall thickness', value: '2 mm' },
     ],
-    passed: 'Passed: ',
-    unknown: 'Could not measure: ',
   },
   build: {
-    step: 'Build',
+    step: 'Export',
     title: 'Export and make it',
     body: 'Export STEP for machining, or STL and 3MF for 3D printing. Keep the source so you can revise the part after testing it.',
     note: 'The Export pane lists what this model’s kernel can write',
@@ -355,7 +357,7 @@ export const howTauWorksCopy = {
 /** Step 4's tour switch, and its replacement once the tour has ended. */
 export const tourSwitchCopy = {
   title: 'Show me around the next project I open',
-  hint: 'Five short tips that appear as you work. Stop them any time',
+  hint: 'Four short tips that appear as you work. Stop them any time',
   taken: 'You have taken the tour',
   again: 'Take it again',
 } as const;

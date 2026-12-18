@@ -68,8 +68,8 @@ export type ViewerChoiceSource = 'setup' | 'settings';
 export type ViewerSettingLevel = 'person' | 'view';
 /** How a tour runs: the first, guided run, or a replay from Help (Finding 8). */
 export type TourMode = 'guided' | 'replay';
-/** The five tips, in order (Finding 8). */
-export type TourStep = 'ask' | 'look' | 'adjust' | 'verify' | 'build';
+/** The four tips, in order (Finding 8). */
+export type TourStep = 'ask' | 'look' | 'adjust' | 'build';
 /** What marked a tip seen: the action it describes, or its Next button. */
 export type TourSeenBy = 'action' | 'next';
 

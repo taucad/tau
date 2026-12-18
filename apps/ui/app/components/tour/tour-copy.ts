@@ -3,6 +3,7 @@
  * audited on its own. No tip is longer than three sentences.
  */
 
+import { tourStepIds } from '@taucad/preferences';
 import type { GoalId, TourStepId } from '@taucad/preferences';
 import type { CameraPresetId } from '@taucad/viewer/graphics/three/controls/camera-presets';
 import type { GizmoChoiceId } from '#components/onboarding/setup-copy.js';
@@ -24,8 +25,6 @@ export type TourCopyInput = Readonly<{
   /** The formats the active entry's kernel writes: the list the Export pane shows. */
   formats: readonly string[];
   host: 'browser' | 'desktop';
-  /** The transcript holds a row with a test run. */
-  hasTestRun: boolean;
 }>;
 
 /** One tip's content. */
@@ -37,18 +36,18 @@ export type TourTipCopy = Readonly<{
   bindings?: Readonly<Record<'orbit' | 'pan' | 'zoom', readonly LegendBinding[]>>;
   /** Look around: the link to Settings → Viewer. */
   link?: string;
-  /** Verify with no test run: the button that fills the composer. */
-  action?: string;
   /** Guided only: the line under the text, saying what to do. */
   tryIt?: string;
 }>;
 
-/** The five titles, in order. */
+/** How many tips the tour has, as positions name it. */
+const tipCount = tourStepIds.length;
+
+/** The four titles, in order. */
 export const tourStepTitles: Readonly<Record<TourStepId, string>> = {
   ask: 'Describe what you want',
   look: 'Look around',
   adjust: 'Change it without asking again',
-  verify: 'Check it against what you need',
   build: 'Export and make it',
 };
 
@@ -63,9 +62,6 @@ export const tourTipTitle = (step: TourStepId, input: Pick<TourCopyInput, 'mode'
   step === 'ask' && input.mode === 'guided' && input.arrival === 'prompt'
     ? 'Tau is building your part'
     : tourStepTitles[step];
-
-/** What "Ask Tau to check it" puts in the composer. It is never sent for the person. */
-export const tourCheckPrompt = 'Check this part against the sizes I gave';
 
 /** The gestures, as the tip names them. */
 export const tourGestureCopy = { orbit: 'Orbit', pan: 'Pan', zoom: 'Zoom' } as const;
@@ -146,28 +142,6 @@ export const tourTipCopy = (step: TourStepId, input: TourCopyInput): TourTipCopy
         ...tryIt('Move a slider or type a value'),
       };
     }
-    case 'verify': {
-      return input.hasTestRun
-        ? {
-            title: tourStepTitles.verify,
-            text: [
-              'Tau wrote checks for the sizes you gave and ran them with GeoSpec.',
-              'A check passes, fails, or is marked as not measurable.',
-              'Nothing is guessed.',
-            ],
-            ...tryIt('Open this row to see each check'),
-          }
-        : {
-            title: tourStepTitles.verify,
-            text: [
-              'Tau can check a part against the sizes you gave with GeoSpec.',
-              'A check passes, fails, or is marked as not measurable.',
-              'Nothing is guessed.',
-            ],
-            action: 'Ask Tau to check it',
-            ...tryIt('Ask for a check when you want one'),
-          };
-    }
     case 'build': {
       return {
         title: tourStepTitles.build,
@@ -185,11 +159,10 @@ export const tourTipCopy = (step: TourStepId, input: TourCopyInput): TourTipCopy
 };
 
 /** The concept each tip belongs to. */
-export const tourConceptCopy: Readonly<Record<TourStepId, 'Design' | 'Verify' | 'Build'>> = {
+export const tourConceptCopy: Readonly<Record<TourStepId, 'Design' | 'Build'>> = {
   ask: 'Design',
   look: 'Design',
   adjust: 'Design',
-  verify: 'Verify',
   build: 'Build',
 };
 
@@ -204,7 +177,7 @@ export const tourPaletteHint = (platform: 'mac' | 'other'): string =>
  * @param title - The tip's title.
  * @returns The name.
  */
-export const tourTipLabel = (index: number, title: string): string => `Tour tip ${index + 1} of 5: ${title}`;
+export const tourTipLabel = (index: number, title: string): string => `Tour tip ${index + 1} of ${tipCount}: ${title}`;
 
 /** The coach mark's controls and the tour's announcements. */
 export const tourChromeCopy = {
@@ -216,11 +189,11 @@ export const tourChromeCopy = {
   pause: 'Pause tour',
   closeTour: 'Close tour',
   showMe: 'Show me',
-  position: (index: number): string => `${index + 1} of 5`,
+  position: (index: number): string => `${index + 1} of ${tipCount}`,
   announceTip: (index: number, title: string, mode: 'guided' | 'replay'): string =>
     mode === 'guided'
-      ? `Tip ${index + 1} of 5: ${title}. To go to it, open the command palette and choose Go to tour tip.`
-      : `Tip ${index + 1} of 5: ${title}.`,
+      ? `Tip ${index + 1} of ${tipCount}: ${title}. To go to it, open the command palette and choose Go to tour tip.`
+      : `Tip ${index + 1} of ${tipCount}: ${title}.`,
   paused: (tipNumber: number): string => `Tour paused at tip ${tipNumber}. Resume it from Help.`,
   skipped: 'Tour skipped. Take it any time from Help.',
   finished: 'Tour finished. Take it again from Help.',
@@ -230,7 +203,7 @@ export const tourChromeCopy = {
 /** Help's one tour item, by state, and the command palette's entries. */
 export const tourMenuCopy = {
   pause: 'Pause tour',
-  resume: (tipNumber: number): string => `Resume tour (tip ${tipNumber} of 5)`,
+  resume: (tipNumber: number): string => `Resume tour (tip ${tipNumber} of ${tipCount})`,
   close: 'Close tour',
   take: 'Take the tour',
   goToTip: 'Go to tour tip',

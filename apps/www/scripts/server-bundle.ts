@@ -4,10 +4,11 @@ import { relative, resolve, sep } from 'node:path';
 /**
  * What the marketing site's server build must never hold (React Router 8 migration RR5, round-2 finding 10).
  *
- * The live hero (`src/live.ts`) and its scene (`src/scene.ts`) load three.js in the browser only, behind
- * `src/client.client.ts`. Under the Environment API build the server is one `build/server/index.js` (plus React
- * Router's empty `.client` stubs), so a graphics module reaching the server graph is inlined there instead of
- * appearing as a `live-*` or `scene-*` chunk: the check reads every server file's contents, not only its name.
+ * The site once had a live WebGL hero (`src/live.ts` and `src/scene.ts`, since removed) that loaded three.js in the
+ * browser only; the guard stays so a graphics module of those names, or three.js itself, can never come back into
+ * the server. Under the Environment API build the server is one `build/server/index.js` (plus React Router's empty
+ * `.client` stubs), so a graphics module reaching the server graph is inlined there instead of appearing as a
+ * `live-*` or `scene-*` chunk: the check reads every server file's contents, not only its name.
  */
 export type ServerBundleRule = 'source-map' | 'graphics-chunk' | 'graphics-module' | 'three';
 

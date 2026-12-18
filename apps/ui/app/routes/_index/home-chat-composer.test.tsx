@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { HomeChatComposer, homeComposerEndId } from '#routes/_index/home-chat-composer.js';
 import type { EarlyChatInput } from '#components/chat/chat-early-input.js';
+import { marketingIdeaStorageKey } from '#lib/marketing-idea.js';
 
 const send = vi.hoisted(() => vi.fn());
 /* The draft owner's surface the early input reads: its sends, and an empty draft to select from. */
@@ -60,6 +61,7 @@ describe('Home chat composer', () => {
   beforeEach(() => {
     send.mockClear();
     composerModule.adopted.length = 0;
+    sessionStorage.clear();
   });
 
   /* PL5: the rich composer's chunk is fetched when Home's module evaluates, beside hydration, not after it mounts. */
@@ -174,6 +176,52 @@ describe('Home chat composer', () => {
         text: 'A bracket for a 3 mm shaft',
         adoptedEdit: true,
       });
+      expect(onRecoverableError).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  });
+
+  /* The marketing homepage's composer leaves its idea in session storage; Home shows it once and does not send it. */
+  it('should prefill the idea handed over by the marketing homepage, clear it and leave sending to the visitor', async () => {
+    sessionStorage.setItem(marketingIdeaStorageKey, 'A wall bracket for a 20 mm tube');
+    /* A fresh module graph, so resolving its rich composer leaves the other tests' held import pending. */
+    vi.resetModules();
+    vi.doMock('#components/chat/new-project-chat-composer.js', richComposerMock);
+    const held = composerModule.resolvers.length;
+    const { HomeChatComposer: FreshComposer } = await import('#routes/_index/home-chat-composer.js');
+    const { TooltipProvider: FreshTooltipProvider } = await import('@taucad/ui/components/tooltip');
+    const content = (
+      <FreshTooltipProvider>
+        <FreshComposer />
+      </FreshTooltipProvider>
+    );
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(content);
+    /* The served page cannot see session storage: the idea arrives with the bundle. */
+    expect(container.querySelector('textarea')).toHaveValue('');
+    document.body.append(container);
+    const onRecoverableError = vi.fn();
+    const root = hydrateRoot(container, content, { onRecoverableError });
+    try {
+      await act(async () => {
+        for (const resolve of composerModule.resolvers.splice(held)) {
+          resolve();
+        }
+        await Promise.resolve();
+      });
+      await within(container).findByText('Rich composer');
+      expect(composerModule.adopted).toMatchObject([
+        { text: 'A wall bracket for a 20 mm tube', edited: true, submitQueued: false },
+      ]);
+      expect(sessionStorage.getItem(marketingIdeaStorageKey)).toBeNull();
+      /* The draft takes the idea as an edit; no send, start or submit event follows it. */
+      expect(send.mock.calls).toEqual([
+        [{ type: 'setDraftText', text: 'A wall bracket for a 20 mm tube', adoptedEdit: true }],
+      ]);
       expect(onRecoverableError).not.toHaveBeenCalled();
     } finally {
       await act(async () => {

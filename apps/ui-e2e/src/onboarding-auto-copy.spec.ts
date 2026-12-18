@@ -93,7 +93,11 @@ describe('the Auto wording on onboarding surfaces', () => {
     await target.click(selectors.getByRole('checkbox', { name: /3D printing/u }));
 
     const texts: string[] = [await mainText()];
-    for (const heading of ['Where are you coming from?', 'Make the viewer feel like home', 'Design, verify, build']) {
+    for (const heading of [
+      'Where are you coming from?',
+      'Make the viewer feel like home',
+      'Describe, adjust, export',
+    ]) {
       await target.click(continueButton());
       await target.expectVisible(stepHeading(heading), 30_000);
       texts.push(await mainText());

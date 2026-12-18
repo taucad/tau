@@ -43,6 +43,7 @@
     "./components/settings/viewer/viewer-person-properties": "./src/components/settings/viewer/viewer-person-properties.ts",
     "./components/settings/viewer/viewer-settings": "./src/components/settings/viewer/viewer-settings.tsx",
     "./components/settings/viewer/viewer-settings-copy": "./src/components/settings/viewer/viewer-settings-copy.ts",
+    "./components/settings/workbench/workbench-settings-copy": "./src/components/settings/workbench/workbench-settings-copy.ts",
     "./components/settings/workbench/workbench-settings": "./src/components/settings/workbench/workbench-settings.tsx",
     "./package.json": "./package.json"
   },

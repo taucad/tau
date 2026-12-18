@@ -16,6 +16,7 @@ import type { SettingsChoiceOption } from '#components/settings/settings-choice.
 import { usePersonSettings } from '#components/settings/person-settings.js';
 import type { PersonSettingsWriteResult } from '#components/settings/person-settings.js';
 import { viewerStorageRefused } from '#components/settings/viewer/viewer-settings-copy.js';
+import { preferredExportFormatCopy } from '#components/settings/workbench/workbench-settings-copy.js';
 
 /** The choice that keeps no preferred format, so a project starts with the format last used. */
 const lastUsed = 'last-used';
@@ -25,14 +26,28 @@ type PreferredFormatValue = FileExtension | typeof lastUsed;
 const formatName = (format: FileExtension): string =>
   format in formatConfigurations ? formatConfigurations[format].name : format;
 
+const formatOption = (format: FileExtension): SettingsChoiceOption<PreferredFormatValue> => ({
+  value: format,
+  name: format.toUpperCase(),
+  description: formatName(format),
+});
+
 const preferredFormatOptions: ReadonlyArray<SettingsChoiceOption<PreferredFormatValue>> = [
-  { value: lastUsed, name: 'Last used', description: 'The format you chose most recently' },
-  ...commonExportFormats.map((format) => ({
-    value: format,
-    name: format.toUpperCase(),
-    description: formatName(format),
-  })),
+  { value: lastUsed, ...preferredExportFormatCopy.lastUsed },
+  ...commonExportFormats.map((format) => formatOption(format)),
 ];
+
+/**
+ * The options for a stored preferred format: the common formats, and the stored one after them when it is not among
+ * them, so the row shows what the Export pane honours.
+ *
+ * @param preferred - The stored preferred format.
+ * @returns The options.
+ */
+const optionsFor = (preferred: FileExtension | undefined): ReadonlyArray<SettingsChoiceOption<PreferredFormatValue>> =>
+  preferred === undefined || commonExportFormats.includes(preferred)
+    ? preferredFormatOptions
+    : [...preferredFormatOptions, formatOption(preferred)];
 
 /**
  * The Export group.
@@ -59,20 +74,21 @@ function ExportGroup({
     <SettingsGroup title='Export'>
       <SettingsRow
         settingId='export-preferred-format'
-        title='Preferred export format'
-        description='The format the Export pane starts with in a project'
+        title={preferredExportFormatCopy.title}
+        description={preferredExportFormatCopy.description}
         info={
           <>
-            <p>A format you pick in a project still wins there.</p>
-            <p>When a model cannot export this format, the pane starts with the format you last used.</p>
+            {preferredExportFormatCopy.info.map((sentence) => (
+              <p key={sentence}>{sentence}</p>
+            ))}
           </>
         }
         control={
           <SettingsChoice
-            label='Preferred export format'
-            description='The format the Export pane starts with in a project'
-            options={preferredFormatOptions}
-            value={preferred !== undefined && commonExportFormats.includes(preferred) ? preferred : lastUsed}
+            label={preferredExportFormatCopy.title}
+            description={preferredExportFormatCopy.description}
+            options={optionsFor(preferred)}
+            value={preferred ?? lastUsed}
             triggerClassName='w-36'
             onValueChange={setPreferred}
           />

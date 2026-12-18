@@ -18,6 +18,10 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import type { SettingsSection } from '#components/settings/settings-section.js';
 import { gizmoStyleCopy, mousePresetCopy, orbitStyleCopy } from '#components/settings/viewer/viewer-settings-copy.js';
+import {
+  commonExportFormatNames,
+  preferredExportFormatCopy,
+} from '#components/settings/workbench/workbench-settings-copy.js';
 
 export type SettingDefinition = {
   readonly id: string;
@@ -352,9 +356,10 @@ const baseSections = [
     entries: [
       {
         id: 'export-preferred-format',
-        label: 'Preferred export format',
-        description: 'The format the Export pane starts with in a project',
-        keywords: ['export', 'format', 'default', 'download', 'stl', 'step', '3mf', 'glb', 'obj', 'usdz', 'cad'],
+        label: preferredExportFormatCopy.title,
+        description: preferredExportFormatCopy.description,
+        keywords: ['export', 'format', 'default', 'download', 'cad'],
+        options: [preferredExportFormatCopy.lastUsed.name, ...commonExportFormatNames],
       },
     ],
   },

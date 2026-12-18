@@ -13,7 +13,13 @@ import type { WorkbenchPatch, WorkbenchPreferences } from '@taucad/preferences';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { PersonSettingsProvider } from '#components/settings/person-settings.js';
 import type { PersonSettings, PersonSettingsWriteResult } from '#components/settings/person-settings.js';
+import { commonExportFormats } from '@taucad/workbench-panes/export/export-settings';
+import { createSettingsCatalogue } from '#components/settings/settings-catalogue.js';
 import { WorkbenchSettings } from '#components/settings/workbench/workbench-settings.js';
+import {
+  commonExportFormatNames,
+  preferredExportFormatCopy,
+} from '#components/settings/workbench/workbench-settings-copy.js';
 
 /* The host's workbench section, in memory: each write merges as the stored section does and answers `result`. */
 const record: { workbench: WorkbenchPreferences; result: PersonSettingsWriteResult } = {
@@ -104,7 +110,7 @@ describe('WorkbenchSettings', () => {
     expect(preferredFormat()).toHaveTextContent('STEP');
 
     await choose('Last used');
-    expect(record.workbench.panes['export']).toEqual({});
+    expect(record.workbench.panes['export']).toBeUndefined();
   });
 
   it('says so when this device refuses the write', async () => {
@@ -113,5 +119,32 @@ describe('WorkbenchSettings', () => {
 
     await choose('STL');
     expect(screen.getByTestId('workbench-storage-status')).toHaveTextContent('could not save');
+  });
+
+  it('should show a stored preferred format the row does not list as its own option', async () => {
+    record.workbench = { version: 1, panes: { export: { preferredFormat: 'ply' } } };
+    renderSection();
+    expect(preferredFormat()).toHaveTextContent('PLY');
+
+    preferredFormat().focus();
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByRole('option', { name: /^PLY/u })).toBeInTheDocument();
+  });
+});
+
+describe('Workbench settings copy', () => {
+  it('should name the formats the row offers, in its order', () => {
+    expect(commonExportFormatNames).toEqual(commonExportFormats.map((format) => format.toUpperCase()));
+  });
+
+  it('should give the catalogue entry the row copy and every option name', () => {
+    const entry = createSettingsCatalogue([])
+      .flatMap((section) => section.entries)
+      .find((each) => each.id === 'export-preferred-format');
+    expect(entry).toMatchObject({
+      label: preferredExportFormatCopy.title,
+      description: preferredExportFormatCopy.description,
+      options: [preferredExportFormatCopy.lastUsed.name, ...commonExportFormatNames],
+    });
   });
 });

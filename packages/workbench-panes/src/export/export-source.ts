@@ -91,14 +91,24 @@ export const defaultExportPreferences: ExportPreferences = {
 };
 
 /**
- * Stored preferences, their writer, and whether loading or saving them failed.
+ * Stored preferences, their writer, and their health: whether they are still loading, and whether loading or saving
+ * them failed.
  *
  * @public
  */
 export type ExportPreferencesState = readonly [
   ExportPreferences,
   (next: ExportPreferences) => void,
-  { readonly error?: string | undefined; retry(): void },
+  {
+    readonly error?: string | undefined;
+    /**
+     * The project's kept choices have not loaded yet, so the preferences are the defaults. The pane then selects no
+     * format rather than the person's preferred or last-used one, which the project's own choice may replace. Absent
+     * means loaded.
+     */
+    readonly isLoading?: boolean | undefined;
+    retry(): void;
+  },
 ];
 
 /**

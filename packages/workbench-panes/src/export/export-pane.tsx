@@ -44,6 +44,7 @@ import {
 import { rjsfValidator } from '@taucad/viewer/parameters/rjsf-validator';
 import { useWorkbenchPanesHost } from '#host/workbench-host.jsx';
 import { useMountedPaneSetting } from '#host/pane-settings.js';
+import type { UsePaneSetting } from '#host/pane-settings.js';
 import { commonExportFormats, exportPaneSettings, resolveInitialExportFormat } from '#export/export-settings.js';
 import {
   compileExportConfigurationManifest,
@@ -1041,6 +1042,43 @@ function useMountedExportPreferences(): ExportPreferencesState {
 }
 
 /**
+ * The person's own export settings, kept across projects: the format Settings names as preferred, and the format last
+ * chosen or exported in any project.
+ *
+ * The last-used format is where this pane starts, not a live value: it is read once, when the project's kept choice has
+ * loaded, so a format picked in another tab never changes this one. The preferred format stays live, so a change in
+ * Settings shows. While the project's kept choice loads, neither is offered, so a project that chose its own format
+ * never shows another one first.
+ *
+ * @param usePaneSetting - The host's pane settings.
+ * @param isLoading - Whether the project's kept choice is still loading.
+ * @returns The candidates for the starting format, and the last-used format's writer.
+ */
+function usePersonExportFormats(
+  usePaneSetting: UsePaneSetting,
+  isLoading: boolean,
+): Readonly<{
+  preferred: FileExtension | undefined;
+  last: FileExtension | undefined;
+  setLastFormat: (format: FileExtension | undefined) => void;
+}> {
+  const [preferredFormat] = usePaneSetting(exportPaneSettings.preferredFormat);
+  const [lastFormat, setLastFormat] = usePaneSetting(exportPaneSettings.lastFormat);
+  const [startingLastFormat, setStartingLastFormat] = useState<{ readonly format: FileExtension | undefined }>();
+  if (startingLastFormat === undefined && !isLoading) {
+    setStartingLastFormat({ format: lastFormat });
+  }
+  if (isLoading) {
+    return { preferred: undefined, last: undefined, setLastFormat };
+  }
+  return {
+    preferred: preferredFormat,
+    last: startingLastFormat === undefined ? lastFormat : startingLastFormat.format,
+    setLastFormat,
+  };
+}
+
+/**
  * Props of {@link ExportPane}.
  *
  * @public
@@ -1108,18 +1146,18 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
   /* On a phone the pane is a docked drawer: its pickers and options are card rows that push pages (OP19, OP93). */
   const isPushed = useCanPushParameterPages();
 
-  /* The person's own export settings, kept across projects: the format Settings names as preferred, and the format
-     last chosen in any project. */
-  const usePaneSetting = host.usePaneSetting ?? useMountedPaneSetting;
-  const [preferredFormat] = usePaneSetting(exportPaneSettings.preferredFormat);
-  const [lastFormat, setLastFormat] = usePaneSetting(exportPaneSettings.lastFormat);
+  const personFormats = usePersonExportFormats(
+    host.usePaneSetting ?? useMountedPaneSetting,
+    preferenceHealth.isLoading === true,
+  );
+  const { setLastFormat } = personFormats;
 
   const { formatContent, formatOptions } = preferences;
   /* One format per export: the project's kept choice (a list from before keeps its first format the entry still
      offers), else the person's preferred format, else the one they last used. */
   const offeredFormats = useMemo(() => new Set(availableFormats.map(({ format }) => format)), [availableFormats]);
   const selectedFormat = resolveInitialExportFormat(
-    { project: preferences.selectedFormats, preferred: preferredFormat, last: lastFormat },
+    { project: preferences.selectedFormats, preferred: personFormats.preferred, last: personFormats.last },
     offeredFormats,
   );
   const selectedEntry = availableFormats.find((entry) => entry.format === selectedFormat);
@@ -1257,6 +1295,10 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
       if (succeeded.length > 0) {
         notify.success(`Exported ${label(succeeded)}`);
       }
+      if (succeeded.includes(selectedFormat)) {
+        // What was exported is what was last used, even when the project's kept choice or a default selected it.
+        setLastFormat(selectedFormat);
+      }
       if (failed.length > 0) {
         notify.error(`Failed to export ${label(failed)}`);
       }
@@ -1272,6 +1314,7 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
     notify,
     selectedEntryPath,
     selectedFormat,
+    setLastFormat,
     shouldDownload,
     shouldSaveToProject,
     source,

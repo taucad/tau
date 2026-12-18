@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
@@ -51,16 +51,38 @@ const createSettingsStore = (initial: Record<string, unknown> = {}) => {
     );
     return [setting.parse(all[keyOf(setting)]), setValue] as const;
   };
-  return { usePaneSetting, read: (key: string) => values[key] };
+  /** Change a setting as another tab would. */
+  const change = (key: string, value: unknown): void => {
+    values = { ...values, [key]: value };
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+  return { usePaneSetting, read: (key: string) => values[key], change };
 };
 
 const renderPane = (
   settings: ReturnType<typeof createSettingsStore>,
   project: Partial<ExportPreferences> = {},
-): void => {
+  options: Readonly<{ isLoading?: boolean }> = {},
+): { load: () => void } => {
+  /* The project's kept choices, which a host may still be loading: until `load`, the defaults stand in for them. */
+  let isLoading = options.isLoading ?? false;
+  const loadListeners = new Set<() => void>();
   function useProjectPreferences(): ExportPreferencesState {
+    const loading = useSyncExternalStore(
+      (listener) => {
+        loadListeners.add(listener);
+        return () => loadListeners.delete(listener);
+      },
+      () => isLoading,
+    );
     const [preferences, setPreferences] = useState<ExportPreferences>({ ...defaultExportPreferences, ...project });
-    return [preferences, setPreferences, { retry: () => undefined }] as const;
+    return [
+      loading ? defaultExportPreferences : preferences,
+      setPreferences,
+      { isLoading: loading, retry: () => undefined },
+    ] as const;
   }
   const source: ExportSource = {
     destinations: ['download'],
@@ -80,6 +102,16 @@ const renderPane = (
       </WorkbenchPanesHostProvider>
     </TooltipProvider>,
   );
+  return {
+    load: () => {
+      act(() => {
+        isLoading = false;
+        for (const listener of loadListeners) {
+          listener();
+        }
+      });
+    },
+  };
 };
 
 const exportButton = (): HTMLElement => {
@@ -118,6 +150,62 @@ describe('ExportPane person settings', () => {
     expect(settings.read('export.lastFormat')).toBe('stl');
     expect(exportButton()).toHaveTextContent('Export STL');
   });
+
+  it('should keep the format it started with when another tab changes the last used format', () => {
+    const settings = createSettingsStore({ 'export.lastFormat': 'stl' });
+    renderPane(settings);
+    expect(exportButton()).toHaveTextContent('Export STL');
+
+    act(() => {
+      settings.change('export.lastFormat', 'step');
+    });
+    expect(exportButton()).toHaveTextContent('Export STL');
+  });
+
+  it('should follow a change to the preferred format while mounted', () => {
+    const settings = createSettingsStore({ 'export.lastFormat': 'stl' });
+    renderPane(settings);
+
+    act(() => {
+      settings.change('export.preferredFormat', 'glb');
+    });
+    expect(exportButton()).toHaveTextContent('Export GLB');
+  });
+
+  it("should select no person-level format until the project's own choice has loaded", () => {
+    const settings = createSettingsStore({ 'export.preferredFormat': 'step', 'export.lastFormat': 'stl' });
+    const { load } = renderPane(settings, { selectedFormats: ['glb'] }, { isLoading: true });
+    expect(exportButton()).toHaveTextContent('Select a format to export');
+
+    load();
+    expect(exportButton()).toHaveTextContent('Export GLB');
+  });
+
+  it('should start on the last used format read when the project loads, not at mount', () => {
+    const settings = createSettingsStore();
+    const { load } = renderPane(settings, {}, { isLoading: true });
+    act(() => {
+      settings.change('export.lastFormat', 'stl');
+    });
+
+    load();
+    expect(exportButton()).toHaveTextContent('Export STL');
+    act(() => {
+      settings.change('export.lastFormat', 'step');
+    });
+    expect(exportButton()).toHaveTextContent('Export STL');
+  });
+
+  it('should remember an exported format as the last used even when it was not picked', async () => {
+    const settings = createSettingsStore({ 'export.lastFormat': 'stl' });
+    renderPane(settings, { selectedFormats: ['step'] });
+    expect(exportButton()).toHaveTextContent('Export STEP');
+
+    fireEvent.click(exportButton());
+    await waitFor(() => {
+      expect(settings.read('export.lastFormat')).toBe('step');
+    });
+  });
 });
 
 describe('resolveInitialExportFormat', () => {
@@ -129,6 +217,12 @@ describe('resolveInitialExportFormat', () => {
     );
     expect(resolveInitialExportFormat({ project: [], preferred: 'usdz', last: 'stl' }, offered)).toBe('stl');
     expect(resolveInitialExportFormat({ project: [], preferred: undefined, last: undefined }, offered)).toBeUndefined();
+  });
+
+  it("should resolve a kept list from before in the entry's offered order", () => {
+    expect(
+      resolveInitialExportFormat({ project: ['step', 'stl'], preferred: undefined, last: undefined }, offered),
+    ).toBe('stl');
   });
 
   it('ignores stored values that are not formats', () => {

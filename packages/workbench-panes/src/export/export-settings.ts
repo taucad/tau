@@ -41,10 +41,11 @@ export const commonExportFormats: readonly FileExtension[] = Object.freeze([
 
 /**
  * The format a project's Export pane starts with: the project's own choice, else the person's preferred format, else
- * the format they last used, taking the first of these the entry offers.
+ * the format they last used. A kept list from before one format per export resolves to its first format in the entry's
+ * offered order, as it did then.
  *
  * @param candidates - The project's kept choice, the preferred format and the last-used format, in that order.
- * @param offered - The formats the entry offers.
+ * @param offered - The formats the entry offers, in its order.
  * @returns The format to select, or `undefined` when none of them is offered.
  *
  * @public
@@ -58,7 +59,9 @@ export function resolveInitialExportFormat(
   offered: ReadonlySet<FileExtension>,
 ): FileExtension | undefined {
   const { project, preferred, last } = candidates;
-  return [...project, preferred, last].find(
-    (format): format is FileExtension => format !== undefined && offered.has(format),
+  const fromProject = [...offered].find((format) => project.includes(format));
+  return (
+    fromProject ??
+    [preferred, last].find((format): format is FileExtension => format !== undefined && offered.has(format))
   );
 }

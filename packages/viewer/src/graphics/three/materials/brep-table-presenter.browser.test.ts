@@ -1064,15 +1064,24 @@ describe('BRep table presenter in the scene pass', () => {
       (camera as PerspectiveCamera).near = center.clone().sub(camera.position).dot(forward);
       (camera as PerspectiveCamera).updateProjectionMatrix();
       const clipped = cpuPicture(pack.table, camera);
-      const agreement = compare(view.name, await gpuPicture(rig, presenter, camera), clipped, pack.table, camera);
+      const drawn = await gpuPicture(rig, presenter, camera);
+      const agreement = compare(view.name, drawn, clipped, pack.table, camera);
+      // Hits the GPU drew in front of the near plane, by their own points (a relative f32 margin of 1e-5).
+      const near = (camera as PerspectiveCamera).near;
+      let inFront = 0;
+      for (let index = 0; index < size * size; index++) {
+        const point = new Vector3().fromArray(drawn.points, index * 3).sub(camera.position);
+        inFront += drawn.ids[index]! >= 0 && point.dot(forward) < near * (1 - 1e-5) ? 1 : 0;
+      }
       // Pixels whose face the cut changes: what a presenter that drew hits in front of the near plane would get wrong.
       const unclipped = cpuPicture(pack.table, camera, 0);
       const cut = clipped.ids.reduce((sum, id, index) => sum + (id === unclipped.ids[index] ? 0 : 1), 0);
-      evidence[`near/${view.name}`] = { ...agreement, cut };
+      evidence[`near/${view.name}`] = { ...agreement, cut, inFront };
       presenter.dispose();
 
       expect(rig.instrumented.errors).toEqual([]);
       expect(cut).toBeGreaterThanOrEqual(minimumInteriorHits);
+      expect(inFront).toBe(0);
       expect(agreement.interiorHits).toBeGreaterThanOrEqual(minimumInteriorHits);
       expect(agreement.interiorMismatches).toBe(0);
       expect(agreement.maxDepthErrorMm).toBeLessThanOrEqual(0.05);

@@ -67,6 +67,36 @@ describe('ViewerControls controls line', () => {
   });
 });
 
+describe('ViewerControls board readout', () => {
+  const board = { size: [0.026, 0.042], isBoardExtent: true, zoom: 2 } as const;
+
+  it('shows no board readout until the view reports a board frame', () => {
+    renderBar();
+    expect(screen.queryByRole('group', { name: 'Board coordinates' })).toBeNull();
+  });
+
+  it('shows the pointer, the board size and the zoom before Fit view when the view has a board frame', () => {
+    renderBar();
+    act(() => {
+      actor?.send({ type: 'svgBoardChanged', board });
+    });
+    const readout = screen.getByRole('group', { name: 'Board coordinates' });
+    expect(readout).toHaveTextContent('Board size 26.00 × 42.00 mm');
+    expect(readout).toHaveTextContent('Zoom 200%');
+    const names = controlNames();
+    expect(names.indexOf('Pointer: No pointer position yet')).toBe(names.indexOf('Fit view') - 1);
+  });
+
+  it('leaves the board readout off a phone, which has no pointer to read', () => {
+    mocks.isMobile = true;
+    renderBar();
+    act(() => {
+      actor?.send({ type: 'svgBoardChanged', board });
+    });
+    expect(screen.queryByRole('group', { name: 'Board coordinates' })).toBeNull();
+  });
+});
+
 describe('ViewerControls host action', () => {
   it('shows the host action after Fullscreen in the desktop layout, as an iPad gets it', () => {
     renderBar(arAction);

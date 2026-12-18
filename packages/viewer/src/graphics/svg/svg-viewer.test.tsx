@@ -12,6 +12,8 @@ import type { SvgViewAdapterLogic } from '#machines/graphics.machine.js';
 type GraphicsEvent = {
   readonly type: string;
   readonly verticalSpan?: number;
+  readonly board?: { size: readonly [number, number]; isBoardExtent: boolean; zoom: number };
+  readonly pointer?: { point: readonly [number, number]; isOver: boolean };
   readonly viewId?: string;
   readonly adapter?: SvgViewAdapterLogic;
 };
@@ -35,6 +37,14 @@ const hostSvgView = (event: GraphicsEvent): void => {
         invoke: { src: 'adapter', id: 'adapter' },
         on: {
           cameraViewChanged: ({ event: report }) => {
+            mocks.graphicsSend(report);
+            return {};
+          },
+          svgBoardChanged: ({ event: report }) => {
+            mocks.graphicsSend(report);
+            return {};
+          },
+          svgPointerMoved: ({ event: report }) => {
             mocks.graphicsSend(report);
             return {};
           },
@@ -148,6 +158,108 @@ const viewerRoot = (): ShadowRoot => {
   }
   return shadow;
 };
+
+const lastSent = (type: string): GraphicsEvent | undefined =>
+  mocks.graphicsSend.mock.calls.map(([payload]) => payload).findLast((payload) => payload.type === type);
+
+/** A 10 x 8 mm board at 10 units per mm whose origin is the drawing's centre; the bottom view is its mirror. */
+const boardDrawing = (side: 'top' | 'bottom', extent = ''): typeof geometry => ({
+  mimeType: 'image/svg+xml',
+  content: `<svg viewBox="0 0 100 80" data-real-to-screen-transform="matrix(${side === 'top' ? 10 : -10},0,0,-10,50,40)" data-stroke-scaling="physical"${extent}><rect width="100" height="80" fill="${testStrokeColor}"/></svg>`,
+});
+
+describe('SvgViewer board frame', () => {
+  it('should keep a mechanical drawing as before: axes from its corner under it, the grid behind it, no readout', async () => {
+    render(<SvgViewer artifact={geometry} />);
+    await waitFor(() => {
+      expect(mocks.panzoom).toHaveBeenCalledOnce();
+    });
+    const axesX = viewerRoot().querySelector('[data-slot="axes-x"]');
+    const axesY = viewerRoot().querySelector('[data-slot="axes-y"]');
+    expect([axesX?.getAttribute('x1'), axesX?.getAttribute('y1'), axesY?.getAttribute('x1')]).toEqual(['0', '0', '0']);
+    expect(Number(axesY?.getAttribute('y2'))).toBeLessThan(0);
+    const panzoomRoot = viewerRoot().querySelector('#panzoom-root')!;
+    expect((panzoomRoot.firstElementChild as SVGElement).dataset['slot']).toBe('axes');
+    const frameChildren = [...viewerRoot().querySelector('svg')!.parentElement!.children].map(
+      (child) => child.localName,
+    );
+    expect(frameChildren).toEqual(['canvas', 'svg']);
+    expect(viewerRoot().querySelector('[data-slot="origin-marker"]')).toBeNull();
+    expect(lastSent('svgBoardChanged')).toBeUndefined();
+  });
+
+  it.each(['top', 'bottom'] as const)(
+    'should start the %s view axes at the board origin and draw them, the marker and the grid over the board',
+    async (side) => {
+      render(<SvgViewer artifact={boardDrawing(side)} />);
+      await waitFor(() => {
+        expect(mocks.panzoom).toHaveBeenCalledOnce();
+      });
+      const axesX = viewerRoot().querySelector('[data-slot="axes-x"]')!;
+      const axesY = viewerRoot().querySelector('[data-slot="axes-y"]')!;
+      expect([axesX.getAttribute('x1'), axesX.getAttribute('y1')]).toEqual(['50', '40']);
+      expect([axesY.getAttribute('x1'), axesY.getAttribute('y1')]).toEqual(['50', '40']);
+      // Board +X is the image of the x axis: right from above, left from below. Board +Y is up in both.
+      expect(Math.sign(Number(axesX.getAttribute('x2')) - 50)).toBe(side === 'top' ? 1 : -1);
+      expect(Number(axesY.getAttribute('y2'))).toBeLessThan(40);
+      const order = [...viewerRoot().querySelector('#panzoom-root')!.children].map(
+        (child) => (child as SVGElement).dataset['slot'],
+      );
+      expect(order).toEqual(['geometry', 'axes', 'origin-marker']);
+      const marker = viewerRoot().querySelector<SVGGElement>('[data-slot="origin-marker"]')!;
+      expect(marker.dataset['origin']).toBe('board');
+      expect(marker.querySelector('circle')?.getAttribute('cx')).toBe('50');
+      expect(marker.querySelector('circle')?.getAttribute('cy')).toBe('40');
+      const frameChildren = [...viewerRoot().querySelector('svg')!.parentElement!.children].map(
+        (child) => child.localName,
+      );
+      expect(frameChildren).toEqual(['svg', 'canvas']);
+    },
+  );
+
+  it.each(['top', 'bottom'] as const)(
+    'should report the %s view board size, zoom and the pointer in board metres',
+    async (side) => {
+      render(<SvgViewer artifact={boardDrawing(side)} />);
+      await waitFor(() => {
+        expect(lastSent('svgBoardChanged')).toBeDefined();
+      });
+      // Without a declared extent the size is the drawing's: 100 x 80 units at 10 per mm.
+      const { board } = lastSent('svgBoardChanged')!;
+      expect(board?.isBoardExtent).toBe(false);
+      expect(board?.zoom).toBe(1);
+      expect(board?.size[0]).toBeCloseTo(0.01, 12);
+      expect(board?.size[1]).toBeCloseTo(0.008, 12);
+
+      // The 100 x 80 drawing fits 800 x 600 as -14 -8 128 96, 0.16 units per pixel. Board (2, -1) mm is user (70, 50)
+      // from above and (30, 50) from below.
+      const svg = viewerRoot().querySelector('svg')!;
+      const clientX = side === 'top' ? (70 + 14) / 0.16 : (30 + 14) / 0.16;
+      act(() => {
+        svg.dispatchEvent(new MouseEvent('pointermove', { clientX, clientY: (50 + 8) / 0.16 }));
+      });
+      const { pointer } = lastSent('svgPointerMoved')!;
+      expect(pointer?.isOver).toBe(true);
+      expect(pointer?.point[0]).toBeCloseTo(0.002, 12);
+      expect(pointer?.point[1]).toBeCloseTo(-0.001, 12);
+      act(() => {
+        svg.dispatchEvent(new MouseEvent('pointerleave'));
+      });
+      expect(lastSent('svgPointerMoved')?.pointer).toEqual({ point: pointer?.point, isOver: false });
+    },
+  );
+
+  it('should report a declared board extent rather than the drawing extent', async () => {
+    render(<SvgViewer artifact={boardDrawing('top', ' data-tau-board-extent="-4 -3 4 3"')} />);
+    await waitFor(() => {
+      expect(lastSent('svgBoardChanged')).toBeDefined();
+    });
+    const { board } = lastSent('svgBoardChanged')!;
+    expect(board?.isBoardExtent).toBe(true);
+    expect(board?.size[0]).toBeCloseTo(0.008, 12);
+    expect(board?.size[1]).toBeCloseTo(0.006, 12);
+  });
+});
 
 describe('SvgViewer', () => {
   it('keeps authored SVG styles inside the viewer shadow root', async () => {

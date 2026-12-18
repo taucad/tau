@@ -84,6 +84,8 @@ describe('PCB scale', () => {
     expect(matrix).toEqual([40, 0, 0, -40, 280, 120]);
     // Its strokes are board widths, so the viewer lets them scale with zoom.
     expect(svg.slice(0, svg.indexOf('>'))).toContain(' data-stroke-scaling="physical" ');
+    // The board's own extent in millimetres, so the viewer can show its size without the converter's padding.
+    expect(svg.slice(0, svg.indexOf('>'))).toContain(' data-tau-board-extent="-7 -7 13 3" ');
 
     // The drawn pad proves the declared scale: 2 x 1 mm at the board centre is 80 x 40 px at the SVG centre.
     const pad = /<rect class="pcb-pad"[^>]*>/.exec(svg)?.[0] ?? '';

@@ -50,7 +50,10 @@ import { recordRendererSpan } from '#lib/renderer-telemetry.js';
 import { readViewerRendererBackend, viewerFirstFrame } from '#lib/viewer-events.js';
 import { deriveModelInteractionUnitId, modelInteractionMachine } from '#machines/model-interaction.machine.js';
 import { createElectricalComponentManifest } from '#graphics/metadata/electrical-manifest.js';
-import type { TauElectricalPayload } from '@taucad/electrical';
+import { electricalLayerIdSchema } from '@taucad/electrical';
+import type { ElectricalLayerId, TauElectricalPayload } from '@taucad/electrical';
+import { defaultSvgLayerView, isSameSvgLayerView, visibleSvgLayers } from '#graphics/svg/svg-layer-style.js';
+import type { SvgDrawnLayer, SvgLayerView } from '#graphics/svg/svg-layer-style.js';
 import type {
   ModelInteractionContext,
   ModelInteractionSource,
@@ -319,7 +322,8 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  *   in-app revisit and a page reload: `enableSurfaces`, `enableLines`, `enableGizmo`, `enableGrid`,
  *   `enableAxes`, `enableMatcap`, `upDirection`, `graphicsBackendPreference`,
  *   the pinned half of `measurements`, and the section view -- `isSectionViewActive` and the values of
- *   `sectionCuts` (entry-scoped; the cut ids are made anew at every seed).
+ *   `sectionCuts` (entry-scoped; the cut ids are made anew at every seed), and `svgLayerView` (the pane's layers,
+ *   adopted from its view record by `adoptSvgLayerView` rather than seeded).
  * - **session** -- survives an in-app revisit because this actor is retained, and is lost on reload
  *   by decision: `displayUnits.length` (the grid unit symbol, session-scoped by ruling E4),
  *   `isGridSizeLocked`, `isLightsOn`, `enableShadows` (the ground shadow, on by default), `isMeasureActive`, `isCommentActive`, the unpinned half of `measurements`,
@@ -329,7 +333,7 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  *   `gridSizes`, `gridSizesComputed`, `hasLightSources`, `cadUnits`, `cameraVisibleSpan`, `geometryRadius`,
  *   `geometryCenter`, `modelFrameAt`, `resolvedGraphicsBackend`, `canvas`, `webGpuAvailable`, `hoveredSectionCutId`,
  *   `committedSectionCuts` (what the caps last committed),
- *   `hoveredMeasurementId`, `measureSnapDistance`, `svgBoard` and `svgPointer` (the SVG view's board readouts), every
+ *   `hoveredMeasurementId`, `measureSnapDistance`, `svgBoard`, `svgPointer` and `svgLayers` (the SVG view's board readouts and layers), every
  *   suppression and interaction flag, `pickableMeshesVersion`, `geometry`, `geometryKey` and
  *   `gltfPresentation`; `presentationRef`, `framedFocusComponentId` and `presentedManifest`, the manifest of the
  *   scene this view last committed; `poseRevision`, folded from the kinematics
@@ -489,6 +493,13 @@ export interface GraphicsContext {
    * origin. It is the pane's, so it outlives a redrawn view of the same pane (a flip to the other side).
    */
   svgOrigin: readonly [number, number] | undefined;
+  /**
+   * The layers the mounted SVG view's electrical document lists, with what its drawing holds of each and the side it is
+   * seen from; cleared when the view changes. Empty for a drawing without a document.
+   */
+  svgLayers: Readonly<{ side: 'top' | 'bottom'; layers: readonly SvgDrawnLayer[] }> | undefined;
+  /** The pane's choice of layers (charter W9, D12): hidden layers, the active layer and "Dim others". */
+  svgLayerView: SvgLayerView;
   /** This view's key among the drawing manifests of a shared model interaction (`GraphicsInput.drawingOfferKey`). */
   drawingOfferKey: string;
   /** The manifest this view's PCB drawing offered the unit (charter D11), until the drawing, its unit or the view goes. */
@@ -648,6 +659,22 @@ export type GraphicsEvent =
    * names the drawing, so a read of a replaced one is ignored.
    */
   | { type: 'svgElectricalRead'; content: string; electrical: TauElectricalPayload | undefined }
+  /**
+   * The SVG view read its drawing's layers: the document's layer stack with how many elements of each it draws, and the
+   * side it is seen from. `content` names the drawing, so a read of a replaced one is ignored.
+   */
+  | {
+      type: 'svgLayersRead';
+      content: string;
+      side: 'top' | 'bottom';
+      layers: readonly SvgDrawnLayer[];
+    }
+  /**
+   * A person changed the pane's layers. A view hiding every drawn layer is refused: the last shown layer stays shown.
+   */
+  | { type: 'setSvgLayerView'; view: SvgLayerView }
+  /** The pane's view record holds another choice of layers; it is adopted as is. */
+  | { type: 'adoptSvgLayerView'; view: SvgLayerView }
   /** A presented glTF scene hands graphics its kinematics adapter; it replaces any other. */
   | { type: 'kinematicsSceneAttached'; sceneId: string; adapter: KinematicsSceneAdapterLogic }
   /** The scene left, or another presentation replaced it. A stale id is ignored. */
@@ -958,6 +985,9 @@ export const graphicsEventTypes = [
   'svgPointerMoved',
   'setSvgOrigin',
   'svgElectricalRead',
+  'svgLayersRead',
+  'setSvgLayerView',
+  'adoptSvgLayerView',
   'kinematicsSceneAttached',
   'kinematicsSceneDetached',
   'viewportGizmoAttached',
@@ -1878,6 +1908,8 @@ const graphicsMachineDefinition = setup({
       svgBoard: undefined,
       svgPointer: undefined,
       svgOrigin: undefined,
+      svgLayers: undefined,
+      svgLayerView: defaultSvgLayerView,
       drawingOfferKey: input.drawingOfferKey ?? randomUuid(),
       drawingOffer: undefined,
       kinematicsScene: undefined,
@@ -2192,7 +2224,14 @@ const graphicsMachineDefinition = setup({
             enq.stop(context.svgView.ref);
           }
           const ref = enq.spawn(event.adapter, { id: `svgView:${event.viewId}` });
-          return { context: { svgView: { viewId: event.viewId, ref }, svgBoard: undefined, svgPointer: undefined } };
+          return {
+            context: {
+              svgView: { viewId: event.viewId, ref },
+              svgBoard: undefined,
+              svgPointer: undefined,
+              svgLayers: undefined,
+            },
+          };
         },
         svgViewDetached: ({ context, event }, enq) => {
           if (context.svgView?.viewId !== event.viewId) {
@@ -2200,7 +2239,7 @@ const graphicsMachineDefinition = setup({
             return {};
           }
           enq.stop(context.svgView.ref);
-          return { context: { svgView: undefined, svgBoard: undefined, svgPointer: undefined } };
+          return { context: { svgView: undefined, svgBoard: undefined, svgPointer: undefined, svgLayers: undefined } };
         },
         svgBoardChanged: ({ event }) => ({ context: { svgBoard: event.board } }),
         svgPointerMoved: ({ event }) => ({ context: { svgPointer: event.pointer } }),
@@ -2228,6 +2267,22 @@ const graphicsMachineDefinition = setup({
           });
           return { context: { ...withdrawn, drawingOffer: { unitId, offerKey: context.drawingOfferKey } } };
         },
+        svgLayersRead: ({ context, event }) => {
+          if (context.artifact?.mimeType !== 'image/svg+xml' || context.artifact.content !== event.content) {
+            return {};
+          }
+          return { context: { svgLayers: { side: event.side, layers: event.layers } } };
+        },
+        setSvgLayerView: ({ context, event }) => {
+          const layers = context.svgLayers?.layers ?? [];
+          // The last shown layer of the picture is never hidden: a pane always draws something.
+          const isBlank = layers.some(({ count }) => count > 0) && visibleSvgLayers(layers, event.view).length === 0;
+          return isBlank || isSameSvgLayerView(context.svgLayerView, event.view)
+            ? {}
+            : { context: { svgLayerView: event.view } };
+        },
+        adoptSvgLayerView: ({ context, event }) =>
+          isSameSvgLayerView(context.svgLayerView, event.view) ? {} : { context: { svgLayerView: event.view } },
         kinematicsSceneAttached: ({ context, event }, enq) => {
           if (context.kinematicsScene?.sceneId === event.sceneId) {
             return {};
@@ -3515,3 +3570,23 @@ export const selectGraphicsFramingIdentity = (snapshot: GraphicsSnapshot): strin
  */
 export const selectGraphicsViewportGizmoLocked = (snapshot: GraphicsSnapshot): boolean =>
   selectViewportGizmoInteractionLocked(snapshot.context.viewportGizmo?.ref);
+
+/**
+ * The layers the mounted SVG view draws and its pane shows, for a hit test's `visibleLayers` (charter W9): a hidden
+ * layer is skipped, and so is a layer the picture does not draw.
+ *
+ * @param snapshot - The graphics snapshot.
+ * @returns The visible layer ids, or `undefined` while no drawing with layers is mounted.
+ * @public
+ */
+export const selectSvgVisibleLayers = (snapshot: GraphicsSnapshot): readonly ElectricalLayerId[] | undefined => {
+  const drawn = snapshot.context.svgLayers;
+  if (drawn === undefined || drawn.layers.length === 0) {
+    return undefined;
+  }
+  // The ids were read from the drawing's attributes: only well-formed layer ids reach the hit test.
+  return visibleSvgLayers(drawn.layers, snapshot.context.svgLayerView).flatMap((id) => {
+    const parsed = electricalLayerIdSchema.safeParse(id);
+    return parsed.success ? [parsed.data] : [];
+  });
+};

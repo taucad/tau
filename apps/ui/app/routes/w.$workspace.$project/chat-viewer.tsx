@@ -46,7 +46,7 @@ import { ViewerIssues } from '#routes/w.$workspace.$project/chat-stack-trace.js'
 import { ChatViewerStatus } from '#routes/w.$workspace.$project/chat-viewer-status.js';
 import { ChatViewerControls } from '#routes/w.$workspace.$project/chat-viewer-controls.js';
 import { useViewerCameraInput } from '#routes/w.$workspace.$project/use-viewer-camera-input.js';
-import { ViewerKernelSettings } from '#routes/w.$workspace.$project/chat-viewer-kernel-settings.js';
+import { useBoardFlip, ViewerKernelSettings } from '#routes/w.$workspace.$project/chat-viewer-kernel-settings.js';
 import { ViewerProjectionPicker } from '#routes/w.$workspace.$project/chat-viewer-projection-picker.js';
 import { isEmptyGlb } from '@taucad/viewer/utils/inspect-glb';
 import { ArButton } from '#components/cad/ar-button.js';
@@ -899,6 +899,7 @@ const ViewerContent = memo(function ({
   const viewFields = useViewerViewFieldCommands(viewFieldTarget({ profile, viewId, entryPath, isProjectOpening }));
   const waitFailure = useViewerWaitFailure(wait);
   const cadRef = useCad();
+  const flipBoard = useBoardFlip({ viewId, entryPath, cadActor: cadRef });
   // The GPU's verdict on a field module joins the unit's issues under their own owner (blueprint section 4.5).
   const reportFieldGpuIssues = useCallback(
     (report: FieldGpuReport) => {
@@ -1388,6 +1389,7 @@ const ViewerContent = memo(function ({
                   }
                   aboveControls={list}
                   viewFields={viewFields}
+                  onFlipBoard={isProjectOpening ? undefined : flipBoard}
                 />
               )}
             </ViewerIssues>

@@ -19,6 +19,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { cn } from '@taucad/ui/utils/cn';
 import { BoardReadout } from '#cad/board-readout.jsx';
+import { BoardFlipControl, BoardLayerChip } from '#cad/board-layer-control.jsx';
 import { FitViewControl } from '#cad/fit-view-control.jsx';
 import { FieldClockPlayControl, FieldClockResetControl, useHasFieldClock } from '#cad/field-clock-control.jsx';
 import { FullscreenViewControl } from '#cad/fullscreen-view-control.jsx';
@@ -317,6 +318,11 @@ export type ViewerControlsProps = Readonly<{
   viewFields?: ViewerViewFields;
   /** The navigation keys: the arrow keys orbit, Shift with an arrow key pans, plus and minus zoom (N1). Off by default. */
   navigationKeys?: boolean;
+  /**
+   * Flips a board drawing to its other side: the host sets the view's option its schema annotates
+   * `x-tau-role: 'board-side'` (`findBoardSideOption`), and the kernel renders it. Without it the bar has no Flip.
+   */
+  onFlipBoard?: () => void;
 }>;
 
 /**
@@ -764,6 +770,7 @@ function ViewerControlsBody({
   aboveControls,
   actions,
   navigationKeys = false,
+  onFlipBoard,
 }: ViewerControlsProps): React.JSX.Element {
   const isMobile = useIsMobile();
   const layout = barLayout(isMobile);
@@ -783,6 +790,8 @@ function ViewerControlsBody({
   const is2dGeometry = useGraphicsSelector((state) => state.context.artifact?.mimeType === 'image/svg+xml');
   // A drawing that declares a board frame reads out the pointer in board units; a phone has no pointer to read.
   const hasBoardReadout = useGraphicsSelector((state) => state.context.svgBoard !== undefined) && !isMobile;
+  // A board drawing whose document lists layers shows its active layer, and Flip where the host can set the side.
+  const hasBoardLayers = useGraphicsSelector((state) => (state.context.svgLayers?.layers.length ?? 0) > 0);
   const hasFieldClock = useHasFieldClock();
   const isSectionViewActive = useGraphicsSelector((state) => state.context.isSectionViewActive);
   const isMeasureActive = useGraphicsSelector((state) => state.context.isMeasureActive);
@@ -988,6 +997,13 @@ function ViewerControlsBody({
           {hasBoardReadout ? (
             <>
               <BoardReadout />
+              <Hairline />
+            </>
+          ) : null}
+          {is2dGeometry && hasBoardLayers ? (
+            <>
+              <BoardLayerChip />
+              {onFlipBoard === undefined ? null : <BoardFlipControl onFlip={onFlipBoard} />}
               <Hairline />
             </>
           ) : null}

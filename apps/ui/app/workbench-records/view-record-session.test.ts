@@ -296,6 +296,20 @@ describe('view record session', () => {
     expect(harness.file()?.section.active).toBe(true);
   });
 
+  it("should save the person's PCB layer choice and adopt a foreign one", async () => {
+    const harness = await mount();
+    await harness.frame();
+    harness.graphics.send({ type: 'setSvgLayerView', view: { hidden: ['layer:top-silkscreen'], dim: true } });
+    await harness.quiet();
+    expect(harness.file()?.layers).toEqual({ hidden: ['layer:top-silkscreen'], dim: true });
+    await harness.foreign(view({ layers: { hidden: ['layer:bottom'], active: 'layer:top', dim: false } }));
+    expect(harness.graphics.getSnapshot().context.svgLayerView).toEqual({
+      hidden: ['layer:bottom'],
+      active: 'layer:top',
+      dim: false,
+    });
+  });
+
   it('should keep a record for another entry off the shown entry and apply it over its first frame, measured at once', async () => {
     const harness = await mount();
     await harness.frame('a.ts');

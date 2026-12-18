@@ -14,6 +14,7 @@
  */
 import type { CameraOrientation, CameraPose, CameraUpAxis } from '@taucad/camera/machine';
 import type { PersistedCameraView, PersistedSectionView } from '@taucad/viewer/graphics/graphics-settings';
+import type { SvgLayerView } from '@taucad/viewer/graphics/svg/svg-layer-style';
 import type { GraphicsEvent } from '@taucad/viewer/machines/graphics.machine';
 import { resolveViewSettings, tauViewDefaults } from '@taucad/workbench';
 import type { PersonViewFieldDefaults, ViewFieldPath, ViewFieldValues, WorkbenchView } from '@taucad/workbench';
@@ -66,7 +67,8 @@ export type ViewGraphicsAdoption = Extract<
       | 'setGridUnit'
       | 'adoptUpDirection'
       | 'adoptPinnedMeasurements'
-      | 'adoptSectionView';
+      | 'adoptSectionView'
+      | 'adoptSvgLayerView';
   }
 >;
 
@@ -100,11 +102,30 @@ export type ViewForeignChanges = Readonly<{
 export type ViewOwners = Readonly<{
   measurements: WorkbenchView['measurements'];
   section: WorkbenchView['section'];
+  /** The pane's layers of a board drawing (electronics viewer W9); absent until graphics or the record holds a choice. */
+  layers?: WorkbenchView['layers'];
   /** The pose a person made, for the selected kernel view when the record selects one. */
   camera?: PersistedCameraView;
 }>;
 
 const same = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right);
+
+/** Graphics' layers as a view record keeps them. */
+export const recordLayersOf = (view: SvgLayerView): NonNullable<WorkbenchView['layers']> => ({
+  hidden: [...view.hidden],
+  ...(view.active === undefined ? {} : { active: view.active }),
+  dim: view.dim,
+});
+
+/** A record's layers as graphics holds them; absent, every layer drawn and none dimmed. */
+export const svgLayerViewOf = (layers: WorkbenchView['layers']): SvgLayerView =>
+  layers === undefined
+    ? { hidden: [], dim: false }
+    : {
+        hidden: [...layers.hidden],
+        dim: layers.dim,
+        ...(layers.active === undefined ? {} : { active: layers.active }),
+      };
 
 type ViewCamera = WorkbenchView['camera'];
 
@@ -194,6 +215,13 @@ const graphicsChanges = ({ previous, next, patch, resolution }: Publication): Vi
   const graphics = leafGraphics(resolution);
   if (!previous || (patch?.measurements === undefined && !same(previous.measurements, next.measurements))) {
     graphics.push({ type: 'adoptPinnedMeasurements', measurements: next.measurements });
+  }
+  // The pane's layers: adopted when another writer changed them, never echoed from this view's own write.
+  if (
+    (!previous && next.layers !== undefined) ||
+    (previous && !('layers' in (patch ?? {})) && !same(previous.layers, next.layers))
+  ) {
+    graphics.push({ type: 'adoptSvgLayerView', view: svgLayerViewOf(next.layers) });
   }
   return graphics;
 };
@@ -295,6 +323,7 @@ export function nextRecord(owners: ViewOwners, base: WorkbenchView): WorkbenchVi
     ...base,
     section: owners.section,
     measurements: owners.measurements,
+    ...(owners.layers === undefined ? {} : { layers: owners.layers }),
     camera: !selected && camera ? camera : base.camera,
     kernelViews:
       selected && camera
@@ -309,4 +338,5 @@ export function nextRecord(owners: ViewOwners, base: WorkbenchView): WorkbenchVi
 export const ownersOf = (record: WorkbenchView): ViewOwners => ({
   measurements: record.measurements,
   section: record.section,
+  ...(record.layers === undefined ? {} : { layers: record.layers }),
 });

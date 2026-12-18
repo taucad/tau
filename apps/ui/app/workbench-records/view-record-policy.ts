@@ -17,6 +17,7 @@ const fields = [
   'section',
   'measurements',
   'selectedKernelView',
+  'layers',
 ] as const;
 type ViewField = (typeof fields)[number];
 type KernelView = NonNullable<WorkbenchView['kernelViews']>[number];

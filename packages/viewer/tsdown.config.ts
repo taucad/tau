@@ -56,6 +56,7 @@ const baseConfig: UserConfig = {
     'src/graphics/metadata/gltf-component-manifest.ts',
     'src/graphics/metadata/gltf-component-visibility.ts',
     'src/graphics/section-cuts.ts',
+    'src/graphics/svg/svg-layer-style.ts',
     'src/graphics/three/canvas-three-gl.ts',
     'src/graphics/three/controls/camera-controls-feel.ts',
     'src/graphics/three/controls/camera-navigation.ts',

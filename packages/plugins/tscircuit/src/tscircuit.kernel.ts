@@ -106,7 +106,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.23.1+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.23.2+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -141,18 +141,35 @@ export const tscircuitOptionsSchema = z.object({
   }),
 });
 
+/**
+ * The schema annotation that names a view's board-side option, so the viewer bar's Flip sets it without knowing its
+ * name (electronics viewer charter D15).
+ */
+const boardSideRole = { 'x-tau-role': 'board-side' } as const;
+
 const pcbViewOptionsSchema = z.object({
-  side: z.enum(['top', 'bottom']).optional().meta({
-    title: 'Side',
-    description: 'The top side, or the bottom side seen from below (mirrored left to right).',
-  }),
+  side: z
+    .enum(['top', 'bottom'])
+    .optional()
+    .meta({
+      title: 'Side',
+      description: 'The top side, or the bottom side seen from below (mirrored left to right).',
+      ...boardSideRole,
+    }),
   palette: z.enum(['fabrication', 'engineering']).optional().meta({
     title: 'Palette',
     description: 'Fabrication preview (mask, finish, silkscreen) or engineering layer colours.',
   }),
+  /*
+   * Deprecated: the viewer's Layers section shows one copper layer alone in any palette. Kept because the runtime
+   * refuses an option the schema would strip, so a saved view that set it would stop rendering; it is removed in the
+   * next major version.
+   */
   layer: z.enum(['all', 'top', 'inner1', 'inner2', 'inner3', 'inner4', 'inner5', 'inner6', 'bottom']).optional().meta({
     title: 'Copper layer',
-    description: 'Engineering palette: every layer at once (all, the default) or one copper layer alone.',
+    description:
+      'Deprecated: choose layers in the Layers section of the Model pane. Engineering palette: every layer at once (all, the default) or one copper layer alone.',
+    deprecated: true,
   }),
   pinNumbers: z.boolean().optional().meta({ title: 'Pin numbers' }),
   courtyards: z.boolean().optional().meta({ title: 'Courtyards' }),
@@ -164,10 +181,14 @@ const pcbViewOptionsSchema = z.object({
 });
 
 const assemblyViewOptionsSchema = z.object({
-  side: z.enum(['top', 'bottom']).optional().meta({
-    title: 'Side',
-    description: "The top side's parts, or the bottom side's seen from below (mirrored left to right).",
-  }),
+  side: z
+    .enum(['top', 'bottom'])
+    .optional()
+    .meta({
+      title: 'Side',
+      description: "The top side's parts, or the bottom side's seen from below (mirrored left to right).",
+      ...boardSideRole,
+    }),
 });
 
 const schematicViewOptionsSchema = z.object({
@@ -1710,6 +1731,8 @@ export const tscircuitKernel = defineKernel({
   // board primitives declare their electrical role and side.
   // 1.23: the PCB view carries the same electrical document as a metadata block, names its side and board on the root
   // and every drawn element's layer (`data-tau-layer`); the document lists every layer a view can draw.
+  // 1.23.2: the PCB and assembly views' `side` is annotated `x-tau-role: board-side` for the viewer's Flip, and the PCB
+  // view's `layer` option is deprecated in favour of the viewer's Layers section.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {

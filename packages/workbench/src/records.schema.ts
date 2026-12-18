@@ -362,6 +362,20 @@ const kernelViewStateSchema = z.strictObject({
   camera: viewCameraSchema.optional(),
 });
 
+const viewLayerIdSchema = z.string().min(1).max(128);
+
+/**
+ * A view's choice of a board drawing's layers (electronics viewer charter W9, D12): the layer ids it hides, the active
+ * copper layer a person chose, and whether the other copper layers are dimmed. Per view, so two views of one board can
+ * show two layers side by side.
+ */
+/** @public */
+export const viewLayersSchema = z.strictObject({
+  hidden: z.array(viewLayerIdSchema).max(64).default([]),
+  active: viewLayerIdSchema.optional(),
+  dim: z.boolean().default(false),
+});
+
 /**
  * `.tau/workbench/views/<id>.json`. Excluded on purpose: `graphicsBackend` (device capability), grid size lock
  * (zoom-derived pixels), measure mode (interaction), selection, focus and hover (transient), the kinematics pose
@@ -381,6 +395,8 @@ export const workbenchViewSchema = viewFieldsSchema.extend({
       'Each kernel view id may appear only once.',
     )
     .optional(),
+  /** The view's layers of a board drawing; absent, every layer is drawn and none is dimmed. */
+  layers: viewLayersSchema.optional(),
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -478,6 +494,8 @@ export type NamedLayout = z.output<typeof namedLayoutSchema>;
 export type WorkbenchDevice = z.output<typeof workbenchDeviceSchema>;
 /** @public */
 export type ViewCamera = z.output<typeof viewCameraSchema>;
+/** @public */
+export type ViewLayers = z.output<typeof viewLayersSchema>;
 
 // The pose is the camera package's canonical subset: a rename in @taucad/camera breaks this line.
 type PoseFields = Omit<Extract<ViewCamera, { kind: 'pose' }>, 'kind'>;

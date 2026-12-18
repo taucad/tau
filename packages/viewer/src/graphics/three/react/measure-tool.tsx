@@ -1485,6 +1485,8 @@ export function MeasureTool(): React.JSX.Element {
     renderFrame: () => renderFrame,
     currentStart: () => currentStartRef.current,
     invalidateCandidates,
+    // Pausing or releasing a part may leave the pose as it was: the hint that a pick waits on motion goes now.
+    motionStopped: clearMovingMessage,
     // Graphics hears only when a pose episode begins and rests. Each frame of the episode refreshes what this tool
     // offers under the pointer, and drops a first point picked at an earlier pose, so its preview never spans two
     // poses. That sends Graphics one event, and only while a first point is held.

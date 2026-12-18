@@ -560,6 +560,22 @@ describe('MeasureTool', () => {
     mocks.graphicsSnapshot.context.measureActiveCandidateId = undefined;
   });
 
+  it('should clear the moving-parts hint when parts stop, without the pointer moving', () => {
+    const unitId = 'file:main.ts';
+    act(() => {
+      mocks.kinematics!.send({ type: 'loadMechanism', unitId, mechanism });
+      mocks.kinematics!.send({ type: 'setDragEnabled', unitId, enabled: true });
+      mocks.kinematics!.send({ type: 'dragStart', unitId, componentId: 'component:arm', point: [1, 0, 0] });
+    });
+    mocks.graphicsSnapshot.context.measureMessage =
+      'Measuring waits while parts move. Pause playback or release the part to measure.';
+    mocks.send.mockClear();
+    act(() => {
+      mocks.kinematics!.send({ type: 'dragEnd', unitId });
+    });
+    expect(mocks.send).toHaveBeenCalledWith({ type: 'setMeasureMessage' });
+  });
+
   it('lists targets with the filter chosen in the same handler that asked for the list', async () => {
     getMeshMeasurementFeatures(mesh);
     const lists = vi.spyOn(measurementFeatures, 'listMeasurementTargets');

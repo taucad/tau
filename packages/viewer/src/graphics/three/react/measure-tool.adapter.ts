@@ -23,6 +23,7 @@ import { createRafCoalescer } from '#graphics/three/utils/raf-coalescer.js';
 import type { graphicsMachine, KinematicsRef } from '#machines/graphics.machine.js';
 import { selectCameraDragging, selectPresentedGeometryKey } from '#machines/graphics.machine.js';
 import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
+import { selectKinematicsPoseMoving } from '#machines/kinematics.machine.js';
 import type {
   MeasureCatalogLogic,
   MeasureCatalogRequest,
@@ -129,6 +130,8 @@ export type MeasureToolHost = Readonly<{
   invalidateCandidates: () => void;
   /** The pose moved; `isActive` is whether Measure is on. */
   poseChanged: (isActive: boolean) => void;
+  /** Parts stopped moving (playback paused or a drag released), which need not change the pose. */
+  motionStopped: () => void;
   /** The committed cuts changed while Measure is on. */
   cutsChanged: (context: GraphicsContext) => void;
 }>;
@@ -250,6 +253,10 @@ const selectGraphics = (graphics: GraphicsActorRef): GraphicsSnapshot => graphic
 
 /** The pose revision the kinematics actor holds now. */
 const selectPoseRevision = (kinematics: KinematicsRef): number => kinematics.getSnapshot().context.revision;
+
+/** Whether parts move now (playback or a drag). */
+const selectPoseMoving = (kinematics: KinematicsRef): boolean =>
+  selectKinematicsPoseMoving(kinematics.getSnapshot().context);
 
 /** The component display revision the model interaction actor holds now. */
 const selectDisplayRevision = (modelInteraction: GraphicsContext['modelInteractionRef']): number =>
@@ -395,7 +402,15 @@ export const createMeasureToolAdapters = ({
     });
 
     let revision = selectPoseRevision(kinematics);
+    let isPoseMoving = selectPoseMoving(kinematics);
     const kinematicsSubscription = kinematics.subscribe((snapshot) => {
+      const moving = selectKinematicsPoseMoving(snapshot.context);
+      if (moving !== isPoseMoving) {
+        isPoseMoving = moving;
+        if (!moving) {
+          host.current?.motionStopped();
+        }
+      }
       if (snapshot.context.revision === revision) {
         return;
       }

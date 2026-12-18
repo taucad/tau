@@ -124,6 +124,7 @@ describe('measure tool adapters', () => {
     currentStart: () => graphics.getSnapshot().context.currentMeasurementStart,
     invalidateCandidates: () => undefined,
     poseChanged: () => undefined,
+    motionStopped: () => undefined,
     cutsChanged: () => undefined,
   };
 

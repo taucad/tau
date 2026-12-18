@@ -35,6 +35,9 @@ test('tscircuit.plugin types', () => {
     fabricationNotes?: boolean;
     paste?: boolean;
   }>();
+  expectTypeOf<Extract<RenderRequest, { view: 'assembly' }>['options']>().toEqualTypeOf<{
+    side?: 'top' | 'bottom';
+  }>();
   expectTypeOf<Extract<ExportRequest, { exportId: 'board' }>['options']>().toExtend<{
     coordinateSystem: 'y-up' | 'z-up';
   }>();
@@ -59,6 +62,9 @@ test('tscircuit.plugin types', () => {
     document.view('pcb', { instance: 'sheet:Power' });
     // @ts-expect-error -- the PCB option is boolean.
     document.view('pcb', { options: { pinNumbers: 'yes' } });
+    document.view('assembly', { options: { side: 'bottom' } });
+    // @ts-expect-error -- the assembly view has no PCB palette.
+    document.view('assembly', { options: { palette: 'engineering' } });
     // @ts-expect-error -- the toolkit does not declare a STEP export.
     expectTypeOf(document.export('step'));
   };

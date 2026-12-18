@@ -8,6 +8,7 @@ describe('mimeTypes', () => {
       csv: 'text/csv',
       txt: 'text/plain',
       json: 'application/json',
+      zip: 'application/zip',
     });
   });
 
@@ -17,6 +18,7 @@ describe('mimeTypes', () => {
     expect(fileExtensionSet.has('csv')).toBe(true);
     expect(fileExtensionSet.has('txt')).toBe(true);
     expect(fileExtensionSet.has('json')).toBe(true);
+    expect(fileExtensionSet.has('zip')).toBe(true);
   });
 
   it('should catalogue the native CAD formats @taucad/cadmpeg reads', () => {

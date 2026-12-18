@@ -546,9 +546,15 @@ catalogs:
     circuit-json-to-connectivity-map:
       specifier: 0.0.38
       version: 0.0.38
+    circuit-json-to-gerber:
+      specifier: 0.0.132
+      version: 0.0.132
     circuit-json-to-gltf:
       specifier: 0.0.169
       version: 0.0.169
+    circuit-json-to-pnp-csv:
+      specifier: 0.0.23
+      version: 0.0.23
     circuit-json-to-readable-netlist:
       specifier: 0.0.17
       version: 0.0.17
@@ -1039,6 +1045,7 @@ overrides:
   '@types/node': ~24.0.15
   '@types/react-dom@>=19.0.0 <20.0.0': 19.2.3
   '@types/react@>=19.0.0 <20.0.0': 19.2.17
+  circuit-json-to-gerber>@tscircuit/alphabet: 0.0.26
   fastify: ^5.12.5
   graphics-debug@0.0.100>react-router-dom: '-'
   graphics-debug@0.0.99>react-router-dom: '-'
@@ -1056,7 +1063,7 @@ overrides:
   sockjs@0.3.24>uuid: 11.1.1
   vitest: 5.1.2
 
-pnpmfileChecksum: sha256-pKr1iDuLzChIFAVHJdm5LedK1IOYe7DOI2VwQ4r72SY=
+pnpmfileChecksum: sha256-qODXXo56IpQO/DLXILFII4KzC8maNJTR9N3akm2xcsY=
 
 patchedDependencies:
   '@agentclientprotocol/codex-acp@1.7.0': 81707add1aafae996e70a965ff8732c8d940b19ab5c509d32c0dd67b1f86fd8f
@@ -1067,6 +1074,7 @@ patchedDependencies:
   '@react-router/dev@8.5.1': 86e3078c6a1fb1b68b7449039726334f5fcd7640514a672f32c78b2d468db996
   '@react-router/fs-routes@8.5.1': b44264b6c993f0838c896f37482192fdfb55b5ec1392fb69cb0ff380075432e3
   '@tscircuit/jscad@0.0.6': 6d485ce296bf12ee5137781a8a6f58d550fe43df20c803f1a0cb26f6c8b55c40
+  circuit-json-to-gerber@0.0.132: 51decd84cfe1f29e1d08b5e77cd15ed80bb07ccdf0e75d0bb8a0e5e8f553f579
   circuit-json-to-gltf@0.0.169: de963590478b1d82ad6baf7aedb5f2943610230016b485b40ce5cac08b28b440
   n8ao@1.10.2: 7682d1711dbffaf9f0ede7b8cb77e4e35feb044375b964ed67c389a38e6f3887
   react-remove-scroll-bar@2.3.8: b3200c44da245bf24303c9a7fb8e1c761deba684239c6b93650e393e9a605013
@@ -8187,9 +8195,15 @@ importers:
       circuit-json-to-connectivity-map:
         specifier: 'catalog:'
         version: 0.0.38(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0)(typescript@5.9.3)
+      circuit-json-to-gerber:
+        specifier: 'catalog:'
+        version: 0.0.132(patch_hash=51decd84cfe1f29e1d08b5e77cd15ed80bb07ccdf0e75d0bb8a0e5e8f553f579)(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3)
       circuit-json-to-gltf:
         specifier: 'catalog:'
         version: 0.0.169(patch_hash=de963590478b1d82ad6baf7aedb5f2943610230016b485b40ce5cac08b28b440)(169ac1c4da06b0779675e24926c86c42)
+      circuit-json-to-pnp-csv:
+        specifier: 'catalog:'
+        version: 0.0.23(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(@tscircuit/soup-util@0.0.41(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3)
       circuit-json-to-readable-netlist:
         specifier: 'catalog:'
         version: 0.0.17(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json-to-connectivity-map@0.0.38(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0)(typescript@5.9.3))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3)
@@ -8202,6 +8216,9 @@ importers:
       earcut:
         specifier: 'catalog:'
         version: 3.2.4
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.3
       format-si-unit:
         specifier: 'catalog:'
         version: 0.0.14(typescript@5.9.3)
@@ -19250,6 +19267,14 @@ packages:
     peerDependencies:
       typescript: ^5.9.3
 
+  circuit-json-to-gerber@0.0.132:
+    resolution: {integrity: sha512-01ve9mVxkWj1dVQeZBMx+pc7NrFOm8C1RvVk+Q4NmOAVat9Ztju0QFLn3NnOeJOhF7/NfDaeJfMSMV0EZH9MyQ==}
+    hasBin: true
+    peerDependencies:
+      '@tscircuit/circuit-json-util': '*'
+      circuit-json: '*'
+      typescript: ^5.0.0
+
   circuit-json-to-gltf@0.0.169:
     resolution: {integrity: sha512-nVK5LXOpR2fSIgUvUH6ukMj6iZpOD0+Tb0jw3nHgROlgZSEjVSPBfS/PD01TUaDg9fu2NXLWHYmILzsNMp/HMw==}
     peerDependencies:
@@ -19265,6 +19290,14 @@ packages:
         optional: true
       '@resvg/resvg-wasm':
         optional: true
+
+  circuit-json-to-pnp-csv@0.0.23:
+    resolution: {integrity: sha512-ok1kPYzK7Gx4FQE0cZi33Fb8mUg9z0sJBiPiYX9ziPG2Y+vMXXjCDpxxG0E6Rjr4D1XCr7sjptdk6hlEy9VF6g==}
+    peerDependencies:
+      '@tscircuit/circuit-json-util': '*'
+      '@tscircuit/soup-util': '*'
+      circuit-json: '*'
+      typescript: '*'
 
   circuit-json-to-readable-netlist@0.0.17:
     resolution: {integrity: sha512-wv6ybRP3nCPawop9amXWrAYKgs0z0B5Ygpb0QHb8EPYg6AO90528d6kTgGFug74Hw7ICEIsf84fjGyLIoLKFnA==}
@@ -39986,6 +40019,17 @@ snapshots:
       - circuit-json
       - transformation-matrix
 
+  circuit-json-to-gerber@0.0.132(patch_hash=51decd84cfe1f29e1d08b5e77cd15ed80bb07ccdf0e75d0bb8a0e5e8f553f579)(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3):
+    dependencies:
+      '@tscircuit/alphabet': 0.0.26(typescript@5.9.3)
+      '@tscircuit/circuit-json-util': 0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0)
+      circuit-json: 0.0.567(format-si-unit@0.0.14(typescript@5.9.3))
+      fast-json-stable-stringify: 2.1.0
+      polygon-clipping: 0.15.7
+      transformation-matrix: 3.1.0
+      typescript: 5.9.3
+      zod: 3.25.76
+
   circuit-json-to-gltf@0.0.169(patch_hash=de963590478b1d82ad6baf7aedb5f2943610230016b485b40ce5cac08b28b440)(169ac1c4da06b0779675e24926c86c42):
     dependencies:
       '@jscad/modeling': 2.13.0
@@ -40010,6 +40054,14 @@ snapshots:
       - react-dom
       - react-reconciler
       - three
+
+  circuit-json-to-pnp-csv@0.0.23(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(@tscircuit/soup-util@0.0.41(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3):
+    dependencies:
+      '@tscircuit/circuit-json-util': 0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0)
+      '@tscircuit/soup-util': 0.0.41(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0)
+      circuit-json: 0.0.567(format-si-unit@0.0.14(typescript@5.9.3))
+      papaparse: 5.7.0
+      typescript: 5.9.3
 
   circuit-json-to-readable-netlist@0.0.17(@tscircuit/circuit-json-util@0.0.135(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0))(circuit-json-to-connectivity-map@0.0.38(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(transformation-matrix@3.1.0)(typescript@5.9.3))(circuit-json@0.0.567(format-si-unit@0.0.14(typescript@5.9.3)))(typescript@5.9.3):
     dependencies:

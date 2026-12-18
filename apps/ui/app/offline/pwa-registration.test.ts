@@ -16,7 +16,7 @@ import {
 } from '#offline/pwa-messages.js';
 import type { FillAnswer, FillResult } from '#offline/pwa-messages.js';
 import { versionRecordKeys } from '#offline/service-worker-store.js';
-import type { InstallStarted } from '#offline/service-worker-store.js';
+import type { InstallStarted } from '#offline/version-records.js';
 import { offlineRequestDatabase, writeOfflineRequest } from '#offline/offline-request.js';
 
 import {
@@ -1015,6 +1015,82 @@ describe('the page’s fill trigger (OW3, F6 page side)', () => {
     await settleStore();
     expect(harness.ask).toHaveBeenCalledTimes(2);
     expect(offlineRequestDatabase).toBe('tau-offline-request');
+  });
+});
+
+describe('the switch’s announcement (OW4)', () => {
+  it('should make a page under Save-Data ask for batches as soon as the request is stored, and none once it is removed', async () => {
+    vi.useRealTimers();
+    const settle = async (): Promise<void> => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50);
+      });
+    };
+    const { announceOfflineRequest } = await import('#offline/offline-request.js');
+    const factory = new IDBFactory();
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: factory });
+    Object.defineProperty(globalThis.navigator, 'connection', { configurable: true, value: { saveData: true } });
+    const asked: unknown[] = [];
+    const answers: FillResult[] = ['stored', 'whole'];
+    const controller = {
+      postMessage: (message: { type?: string }, transfer?: Transferable[]) => {
+        if (message.type !== fillMessageType) {
+          return;
+        }
+        asked.push(message);
+        (transfer?.[0] as MessagePort | undefined)?.postMessage({
+          type: fillMessageType,
+          result: answers.shift() ?? 'whole',
+          stored: 1,
+        });
+      },
+    };
+    Object.defineProperty(globalThis.navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        register,
+        controller,
+        getRegistration: async () => current.registration,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+    try {
+      const stop = startServiceWorker({
+        inWorkspace: false,
+        verdict,
+        onInstallStatus,
+        fill: { startsFill: () => true, subscribeRoute: () => () => undefined, openUnderWay: () => false },
+      });
+      await settle();
+      expect(asked, 'under Save-Data without the request').toHaveLength(0);
+
+      await writeOfflineRequest(factory, true);
+      announceOfflineRequest();
+      await vi.waitFor(() => {
+        expect(asked).toHaveLength(2);
+      });
+      stop();
+
+      // Turned off: a new page, announced to, asks for none.
+      await writeOfflineRequest(factory, false);
+      const again = startServiceWorker({
+        inWorkspace: false,
+        verdict,
+        onInstallStatus,
+        fill: { startsFill: () => true, subscribeRoute: () => () => undefined, openUnderWay: () => false },
+      });
+      announceOfflineRequest();
+      await settle();
+      await settle();
+      expect(asked).toHaveLength(2);
+      again();
+    } finally {
+      // oxlint-disable-next-line @typescript-eslint/no-dynamic-delete -- removing the jsdom test double.
+      delete (globalThis.navigator as { connection?: unknown }).connection;
+      // oxlint-disable-next-line @typescript-eslint/no-dynamic-delete -- removing the jsdom test double.
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    }
   });
 });
 

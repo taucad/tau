@@ -43,6 +43,18 @@ tau check main.py --json          # {"v":1,"kind":"evaluation","status":"refused
 tau check main.ts --params='{"width":20}'
 ```
 
+With `--json`, the record's `views` and `exports` list what the model offers. Each export carries its file shape (`id`, `title`, `mimeType`, `extension`) and, in `routes`, the formats `tau export --ext` makes from it through a transcoder (`targetFormat`, `transcoderId`, `fidelity`). Every format the model exports is an export's `extension` (pass `--export=<id>` when two exports share it) or one of its routes' `targetFormat` (pass `--ext=<targetFormat>`):
+
+```json
+{
+  "id": "gltf",
+  "title": "glTF JSON",
+  "mimeType": "model/gltf+json",
+  "extension": "gltf",
+  "routes": [{ "targetFormat": "3mf", "transcoderId": "assimp", "fidelity": "mesh" }]
+}
+```
+
 `tau test [project]` runs the project's GeoSpec suites (`*.geospec.ts`) headlessly on GeoSpec's Node pool, exporting models through Tau's runtime ahead of any exporters in the project's `geospec.config.*`, and gives the same verdicts as `tau mcp`'s `test_model`. Exit `0` means every selected test passed, `1` that a test failed or was left undecided (with `--json`, the record's `status` is `inconclusive` when nothing failed), `3` that nothing could run (no suite, no GeoSpec engine, a kernel not prepared).
 
 ```bash

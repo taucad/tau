@@ -101,6 +101,12 @@ const exportRouteSchema = z
   })
   .catchall(z.unknown());
 
+/** A transcoded route an export lists (`ExportOffer.routes`): an export route without its option and content forms. */
+export const declaredExportRouteSchema = exportRouteSchema
+  .pick({ targetFormat: true, transcoderId: true, fidelity: true })
+  .required({ transcoderId: true })
+  .strip();
+
 const renderCapabilitySchema = z
   .object({
     renderOptions: optionsCapabilitySchema,

@@ -1,7 +1,9 @@
 /**
  * Settings → Workbench: the person's settings for workbench panes and plugin capabilities, one group per pane, kept on
  * this device in the person record's `workbench-preferences` section and read by the pane through its host. A pane
- * declares each setting next to its own code (`definePaneSetting`), so a new pane adds a group here and nothing else.
+ * declares each setting next to its own code (`definePaneSetting`). A new pane's setting also needs a group here, an
+ * entry in the settings catalogue, and `usePaneSetting` passed by the host mount the pane renders under (in the app,
+ * `ProjectWorkbenchPanesHost`'s `sources`).
  */
 import { useCallback, useState } from 'react';
 import { paneSettingPatch, readPaneSetting } from '@taucad/preferences';

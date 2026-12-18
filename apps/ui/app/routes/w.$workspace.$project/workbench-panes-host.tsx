@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { randomUuid } from '@taucad/utils/id';
 import { WorkbenchPanesHostProvider } from '@taucad/workbench-panes/host/workbench-host';
 import type { WorkbenchPanesHost, WorkbenchUnit } from '@taucad/workbench-panes/host/workbench-host';
+import type { UsePaneSetting } from '@taucad/workbench-panes/host/pane-settings';
 import { findEntryGraphics, listGeometryEntryPaths } from '@taucad/workbench-panes/units/geometry-units';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
 import { useProject } from '#hooks/use-project.js';
@@ -64,6 +65,18 @@ export function useProjectUnitClaims(): NonNullable<WorkbenchPanesHost['claimUni
 }
 
 /**
+ * The pane sources one mount offers. `usePaneSetting` is required, so each mount states whether its panes keep the
+ * person's settings (`usePaneSetting` from `#preferences/use-pane-setting.js`) or keep them only while mounted
+ * (`undefined`). The person record stays off the project route's critical path, so only a lazily loaded pane's mount
+ * passes the hook.
+ */
+export type ProjectWorkbenchPaneSources = Omit<
+  WorkbenchPanesHost,
+  'useUnits' | 'claimUnits' | 'useStageEntryPath' | 'renderUnitIcon' | 'usePaneSetting'
+> &
+  Readonly<{ usePaneSetting: UsePaneSetting | undefined }>;
+
+/**
  * Provides the shared panes with the project's units, claims and the given pane sources.
  *
  * @param props - The pane sources this subtree offers, and the panes.
@@ -73,7 +86,7 @@ export function ProjectWorkbenchPanesHost({
   sources,
   children,
 }: {
-  readonly sources: Omit<WorkbenchPanesHost, 'useUnits' | 'claimUnits' | 'useStageEntryPath' | 'renderUnitIcon'>;
+  readonly sources: ProjectWorkbenchPaneSources;
   readonly children: ReactNode;
 }): React.JSX.Element {
   const claimUnits = useProjectUnitClaims();

@@ -670,8 +670,8 @@ function ConverterPanelBodyContent({
   readonly isShown?: boolean;
 } = {}): ReactElement {
   const source = useProjectExportSource({ downloadOnly });
-  /* The person's pane settings (preferred and last used format) are wired here rather than on every project host, so
-     the person record stays off the project route's critical path until the Export pane opens. */
+  /* The person's pane settings (preferred and last used format) are wired here, the one mount that passes them: the
+     person record stays off the project route's critical path until the Export pane opens. */
   const sources = useMemo(() => ({ export: source, usePaneSetting }), [source]);
   return (
     <ProjectWorkbenchPanesHost sources={sources}>

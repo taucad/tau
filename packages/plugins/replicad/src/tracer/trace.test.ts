@@ -139,6 +139,55 @@ export default function main(p: Params = defaultParams) {
     expect(trace.slots.every((slot) => slot.level === 'structural' && slot.reason === 'parity-unavailable')).toBe(true);
   });
 
+  it('refuses a replay whose receiver came from a raw OpenCascade builder (parity-unavailable, unkeyed receiver)', async () => {
+    // The edge is built outside the seam, so the tier has no recipe for it and cannot key an operation on it.
+    const rawEdge = `
+import { cast, getOC } from 'replicad';
+import type { Edge } from 'replicad';
+export const defaultParams = { length: 20, lift: 5 };
+export default function main(p = defaultParams) {
+  const oc = getOC();
+  const builder = new oc.BRepBuilderAPI_MakeEdge(new oc.gp_Pnt(0, 0, 0), new oc.gp_Pnt(p.length, 0, 0));
+  const edge = cast(builder.Edge()) as Edge;
+  return edge.translate([0, 0, p.lift]);
+}
+`;
+    const vm = await createProjectVm({ 'project/main.ts': rawEdge });
+    const tier = freshTier();
+    const build = await buildWithTier(vm, tier, { entry: 'project/main.ts' });
+    const trace = await traceLastBuild(vm, tier, build);
+    expect(trace.outcome).toBe('parity-unavailable');
+    expect(trace.detail).toMatch(/^\S+\.translate cannot be keyed \(receiver Edge/u);
+    expect(trace.slots.map(({ pointer, level, reason }) => [pointer, level, reason])).toEqual([
+      ['/length', 'structural', 'parity-unavailable'],
+      ['/lift', 'structural', 'parity-unavailable'],
+    ]);
+    expect(trace.slots.every((slot) => slot.detail === trace.detail)).toBe(true);
+  });
+
+  it('refuses a replay whose callback operation the library never keyed (parity-unavailable, unkeyed step)', async () => {
+    // The callback is evaluated in JavaScript and the library keys no step after it (PA-2 question 1). A seam fix
+    // that keys this function's interpolation step on its sampled points changes this case to answered.
+    const parametric = `
+import { sketchParametricFunction } from 'replicad';
+export const defaultParams = { radius: 10, height: 4 };
+export default function main(p = defaultParams) {
+  return sketchParametricFunction((t: number) => [p.radius * Math.cos(Math.PI * t), p.radius * Math.sin(Math.PI * t)], {}, { pointsCount: 16 });
+}
+`;
+    const vm = await createProjectVm({ 'project/main.ts': parametric });
+    const tier = freshTier();
+    const build = await buildWithTier(vm, tier, { entry: 'project/main.ts' });
+    const trace = await traceLastBuild(vm, tier, build);
+    expect(trace.outcome).toBe('parity-unavailable');
+    expect(trace.detail).toBe('sketchParametricFunction ran without a keyed step');
+    expect(trace.slots.map(({ pointer, level, reason }) => [pointer, level, reason])).toEqual([
+      ['/radius', 'structural', 'parity-unavailable'],
+      ['/height', 'structural', 'parity-unavailable'],
+    ]);
+    expect(trace.slots.every((slot) => slot.detail === trace.detail)).toBe(true);
+  });
+
   it('marks count, equality and toggles structural with their reasons', async () => {
     const model = `
 import { makeBox } from 'replicad';

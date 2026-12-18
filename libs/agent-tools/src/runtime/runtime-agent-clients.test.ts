@@ -596,6 +596,48 @@ describe('createRuntimeAgentClients', () => {
     }
   });
 
+  it('refuses to capture a BRep table as it did before the kind was admitted, and captures its mesh view by default', async () => {
+    const brepView = { id: 'brep', title: 'BRep', mimeType: 'model/vnd.tau.brep-table' };
+    const modelView = { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' };
+    const render = (_path: string, view: string | undefined) =>
+      view === 'brep'
+        ? rendering(
+            {
+              mimeType: 'model/vnd.tau.brep-table',
+              content: Uint8Array.of(0x54, 0x46, 0x54, 0x31, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            },
+            view,
+          )
+        : rendering({ mimeType: 'model/gltf-binary', content: glb() }, view, 'mesh-hash');
+    const clients = clientsFor(runtimeFixture({ evaluate: () => evaluation([modelView, brepView]), render }));
+    await expect(
+      clients.images.captureImages({ targetFile: 'part.ts', view: 'brep', angles: ['isometric'] }),
+    ).resolves.toEqual({
+      success: false,
+      errorCode: expect.any(String) as unknown,
+      message: 'Cannot capture model/vnd.tau.brep-table',
+    });
+    expect(clients.exporter).not.toHaveBeenCalled();
+    await expect(clients.images.captureImages({ targetFile: 'part.ts', angles: ['isometric'] })).resolves.toMatchObject(
+      { success: true, images: [{ view: 'model' }] },
+    );
+  });
+
+  it('takes the runtime default, never a BRep table, for options and lists it first', async () => {
+    const brepView = { id: 'brep', title: 'BRep', mimeType: 'model/vnd.tau.brep-table' };
+    const drawingView = { id: 'drawing', title: 'Drawing', mimeType: 'image/svg+xml' };
+    const clients = clientsFor(
+      runtimeFixture({
+        evaluate: () => evaluation([brepView, drawingView]),
+        render: (_path, view) => rendering({ mimeType: 'image/svg+xml', content: '<svg></svg>' }, view),
+      }),
+    );
+    const options = { scale: 2 };
+    const result = await clients.kernelClient.evaluateModel({ targetFile: 'part.ts', options });
+    expect(result).toMatchObject({ success: true, views: ['drawing', 'brep'] });
+    expect(clients.viewRequests.at(-1)).toMatchObject({ id: 'drawing', request: { options } });
+  });
+
   it('draws a field through the field edges, and its mesh when the field is too costly or a pose is asked', async () => {
     const fieldView = { id: 'field', title: 'Field', mimeType: 'model/vnd.tau.field+json' };
     const modelView = { id: 'model', title: 'Model', mimeType: 'model/gltf-binary' };

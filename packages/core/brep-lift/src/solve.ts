@@ -1,0 +1,317 @@
+/**
+ * The three vertex solves, over the tape (charter "Lift rules and verification", step 5). Three planes: a linear
+ * solve. Two planes and a quadric: the quadratic along their line with the root fixed by its ordinal at the base.
+ * Otherwise: Gauss-Newton with analytic gradients, seeded at the base vertex and unrolled to a fixed number of
+ * iterations inside the program, with a residual guard. Each base-time choice that can flip gets a guard.
+ */
+import { solveResidualLimit } from '@taucad/scalar-core';
+
+import type { Arithmetic, Term, Vec, Vec3 } from '#tape.js';
+import type { GuardSink, ScalarRecord } from '#surfaces.js';
+
+/** One equation of a vertex over the tape: `f(X) = 0`, with its gradient; linear ones carry `n·X = c`. */
+export type Equation = Readonly<{
+  f: (x: Vec) => Term;
+  g: (x: Vec) => Vec;
+  linear?: Readonly<{ n: Vec; c: Term }>;
+  /** For a cylinder, cone or sphere: the record, whose algebraic form is exactly quadratic along a line. */
+  quadric?: ScalarRecord;
+}>;
+
+/**
+ * Gauss-Newton iterations unrolled into the program.
+ */
+export const newtonIterations = 8;
+
+/**
+ * Equation helpers bound to one tape.
+ * @param math - The arithmetic.
+ * @returns The helpers.
+ */
+// oxlint-disable-next-line max-lines-per-function, typescript/explicit-module-boundary-types -- the equations of every record kind together; an internal helper bag whose type is inferred.
+export function equations(math: Arithmetic) {
+  const { add, sub, mul, div, sqrt, sin, cos, tan, hypot, vadd, vsub, vmul, vdot, vcross, vunit, term, abs, max } =
+    math;
+  const local = (r: ScalarRecord, x: Vec): Vec => {
+    const q = vsub(x, r.origin);
+    return [vdot(q, r.x), vdot(q, r.y), vdot(q, r.z)];
+  };
+  const radial = (r: ScalarRecord, l: Vec): { rho: Term; direction: Vec } => {
+    const rho = hypot(l[0], l[1]);
+    return {
+      rho,
+      direction: vmul(vadd(vmul(r.x, l[0]), vmul(r.y, l[1])), div(1, rho)),
+    };
+  };
+  const plane = (n: Vec, o: Vec): Equation => ({
+    f: (x) => vdot(vsub(x, o), n),
+    g: () => n,
+    linear: { n, c: vdot(n, o) },
+  });
+  const surface = (r: ScalarRecord): Equation => {
+    switch (r.kind) {
+      case 'plane': {
+        return plane(r.z, r.origin);
+      }
+      case 'cylinder': {
+        return {
+          f: (x) => sub(radial(r, local(r, x)).rho, r.radius!),
+          g: (x) => radial(r, local(r, x)).direction,
+          quadric: r,
+        };
+      }
+      case 'cone': {
+        const ca = cos(r.semiAngle!);
+        const sa = sin(r.semiAngle!);
+        return {
+          f: (x) => {
+            const l = local(r, x);
+            return sub(mul(sub(hypot(l[0], l[1]), r.radius!), ca), mul(l[2], sa));
+          },
+          g: (x) => vsub(vmul(radial(r, local(r, x)).direction, ca), vmul(r.z, sa)),
+          quadric: r,
+        };
+      }
+      case 'torus': {
+        return {
+          f: (x) => {
+            const l = local(r, x);
+            return sub(hypot(sub(hypot(l[0], l[1]), r.major!), l[2]), abs(r.minor!));
+          },
+          g: (x) => {
+            const l = local(r, x);
+            const rd = radial(r, l);
+            const q = sub(rd.rho, r.major!);
+            const d = hypot(q, l[2]);
+            return vadd(vmul(rd.direction, div(q, d)), vmul(r.z, div(l[2], d)));
+          },
+        };
+      }
+      case 'sphere': {
+        return {
+          f: (x) => sub(math.vlen(local(r, x)), r.radius!),
+          g: (x) => {
+            const q = vsub(x, r.origin);
+            return vmul(q, div(1, math.vlen(q)));
+          },
+          quadric: r,
+        };
+      }
+    }
+  };
+  /** The contact construction of two tangent records, or `undefined` when the pair has none. */
+  const tangent = (a: ScalarRecord, b: ScalarRecord): Equation | undefined => {
+    const pair = (p: ScalarRecord, q: ScalarRecord): Equation | undefined => {
+      if (p.kind === 'cylinder' && q.kind === 'plane') {
+        return plane(vunit(vcross(p.z, q.z)), p.origin);
+      }
+      if (p.kind === 'cylinder' && q.kind === 'cylinder') {
+        return plane(vunit(vcross(p.z, vsub(q.origin, p.origin))), p.origin);
+      }
+      if (p.kind === 'torus') {
+        let t: [Term, Term] | undefined;
+        switch (q.kind) {
+          case 'plane': {
+            t = [term(1), term(0)];
+
+            break;
+          }
+          case 'cylinder': {
+            t = [term(0), vdot(q.z, p.z)];
+
+            break;
+          }
+          case 'cone': {
+            t = [sin(q.semiAngle!), mul(cos(q.semiAngle!), vdot(q.z, p.z))];
+
+            break;
+          }
+          // No default
+        }
+        if (!t) {
+          return undefined;
+        }
+        const [t0, t1] = t;
+        return {
+          f: (x) => {
+            const l = local(p, x);
+            return add(mul(sub(hypot(l[0], l[1]), p.major!), t0), mul(l[2], t1));
+          },
+          g: (x) => vadd(vmul(radial(p, local(p, x)).direction, t0), vmul(p.z, t1)),
+        };
+      }
+      return undefined;
+    };
+    return pair(a, b) ?? pair(b, a);
+  };
+  const det3 = (m: ReadonlyArray<readonly Term[]>): Term =>
+    add(
+      sub(
+        mul(m[0]![0]!, sub(mul(m[1]![1]!, m[2]![2]!), mul(m[1]![2]!, m[2]![1]!))),
+        mul(m[0]![1]!, sub(mul(m[1]![0]!, m[2]![2]!), mul(m[1]![2]!, m[2]![0]!))),
+      ),
+      mul(m[0]![2]!, sub(mul(m[1]![0]!, m[2]![1]!), mul(m[1]![1]!, m[2]![0]!))),
+    );
+  /** A 3 by 3 solve by Cramer's rule. */
+  const solve3 = (a: ReadonlyArray<readonly Term[]>, b: readonly Term[]): Vec => {
+    const d = det3(a);
+    const column = (c: number): Term[][] => a.map((row, i) => row.map((value, j) => (j === c ? b[i]! : value)));
+    return [div(det3(column(0)), d), div(det3(column(1)), d), div(det3(column(2)), d)];
+  };
+  const linear = (a: Equation, b: Equation, c: Equation): Vec =>
+    solve3([a.linear!.n, b.linear!.n, c.linear!.n], [a.linear!.c, b.linear!.c, c.linear!.c]);
+
+  /**
+   * Coefficients `A t² + B t + C` of a quadric's algebraic form along `x0 + t·d`.
+   */
+  const alongLine = (r: ScalarRecord, x0: Vec, d: Vec): [Term, Term, Term] => {
+    const l0 = local(r, x0);
+    const l1: Vec = [vdot(d, r.x), vdot(d, r.y), vdot(d, r.z)];
+    if (r.kind === 'sphere') {
+      return [vdot(l1, l1), mul(vdot(l0, l1), 2), sub(vdot(l0, l0), mul(r.radius!, r.radius!))];
+    }
+    const flatA = add(mul(l1[0], l1[0]), mul(l1[1], l1[1]));
+    const flatB = mul(add(mul(l0[0], l1[0]), mul(l0[1], l1[1])), 2);
+    const flatC = add(mul(l0[0], l0[0]), mul(l0[1], l0[1]));
+    if (r.kind === 'cylinder') {
+      return [flatA, flatB, sub(flatC, mul(r.radius!, r.radius!))];
+    }
+    const k = tan(r.semiAngle!);
+    const rho0 = add(r.radius!, mul(l0[2], k));
+    const rho1 = mul(l1[2], k);
+    return [sub(flatA, mul(rho1, rho1)), sub(flatB, mul(mul(rho0, rho1), 2)), sub(flatC, mul(rho0, rho0))];
+  };
+
+  /**
+   * The line of two planes cut by a quadric, with the root fixed at the base.
+   * @returns The vertex, or `undefined` when the base vertex is not a root of this construction.
+   */
+  // oxlint-disable-next-line max-params -- the construction's three equations, the base vertex and the guard sink.
+  const lineQuadric = (
+    p: Equation,
+    q: Equation,
+    quadric: ScalarRecord,
+    base: Vec3,
+    guard: GuardSink,
+    label: string,
+  ): Vec | undefined => {
+    const n1 = p.linear!.n;
+    const n2 = q.linear!.n;
+    const d = vunit(vcross(n1, n2));
+    const n11 = vdot(n1, n1);
+    const n12 = vdot(n1, n2);
+    const n22 = vdot(n2, n2);
+    const det = sub(mul(n11, n22), mul(n12, n12));
+    const alpha = div(sub(mul(p.linear!.c, n22), mul(q.linear!.c, n12)), det);
+    const beta = div(sub(mul(q.linear!.c, n11), mul(p.linear!.c, n12)), det);
+    const x0 = vadd(vmul(n1, alpha), vmul(n2, beta));
+    const [a, b, c] = alongLine(quadric, x0, d);
+    // A line nearly parallel to the quadric's axis: `a` small against the other coefficients (scale-free).
+    if (Math.abs(a.v) < 1e-12 * (Math.abs(b.v) + Math.abs(c.v))) {
+      return undefined;
+    }
+    const disc = sub(mul(b, b), mul(mul(a, c), 4));
+    if (disc.v < 0) {
+      return undefined;
+    }
+    const root = sqrt(disc);
+    // The stable form: q = −(b + sign(b)·√disc) / 2, roots q / a and c / q, so neither root cancels (sign at the base).
+    const half = div(add(b, mul(root, Math.sign(b.v) || 1)), -2);
+    if (Math.abs(half.v) < 1e-300) {
+      return undefined;
+    }
+    const candidates = [div(half, a), div(c, half)];
+    const points = candidates.map((t) => vadd(x0, vmul(d, t)));
+    const distance = (x: Vec): number => Math.hypot(x[0].v - base[0], x[1].v - base[1], x[2].v - base[2]);
+    const pick = distance(points[0]!) <= distance(points[1]!) ? 0 : 1;
+    const chosen = points[pick]!;
+    if (distance(chosen) > 1e-5 * (1 + Math.hypot(...base))) {
+      return undefined;
+    }
+    guard(`${label}: the two roots stay apart`, div(root, abs(mul(a, 2))), 'topology');
+    if (quadric.kind === 'cone') {
+      const l = local(quadric, chosen);
+      const rho = add(quadric.radius!, mul(l[2], tan(quadric.semiAngle!)));
+      guard(`${label}: the root stays on its nappe`, mul(rho, Math.sign(rho.v) || 1), 'topology');
+    }
+    return chosen;
+  };
+
+  /**
+   * Gauss-Newton from the base vertex, unrolled. Two guards: the residual (`solveResidualLimit − max |f|`, source
+   * `solve`) and the root's isolation (source `topology`): `radius · √λ`, where λ = det / (sum of principal 2 by 2
+   * minors) of the final JᵀJ, a lower bound on its least eigenvalue. Near a tangency two roots merge, and for unit
+   * gradients this estimates half their distance in mm at a curvature radius `radius`, so it fires before the merge
+   * by the margin, as the line-against-quadric solve's "two roots stay apart" does.
+   */
+  // oxlint-disable-next-line max-params -- the equations, the seed, the guard sink, the label and the curvature radius.
+  const newton = (list: readonly Equation[], base: Vec3, guard: GuardSink, label: string, radius = 1): Vec => {
+    let x: Vec = [term(base[0]), term(base[1]), term(base[2])];
+    for (let iteration = 0; iteration < newtonIterations; iteration += 1) {
+      const jtj: Term[][] = [
+        [term(0), term(0), term(0)],
+        [term(0), term(0), term(0)],
+        [term(0), term(0), term(0)],
+      ];
+      const jtf: Term[] = [term(0), term(0), term(0)];
+      for (const equation of list) {
+        const f = equation.f(x);
+        const g = equation.g(x);
+        for (let i = 0; i < 3; i += 1) {
+          jtf[i] = add(jtf[i]!, mul(g[i]!, f));
+          for (let j = i; j < 3; j += 1) {
+            jtj[i]![j] = add(jtj[i]![j]!, mul(g[i]!, g[j]!));
+          }
+        }
+      }
+      for (let i = 0; i < 3; i += 1) {
+        for (let j = 0; j < i; j += 1) {
+          jtj[i]![j] = jtj[j]![i]!;
+        }
+      }
+      x = vadd(
+        x,
+        solve3(
+          jtj,
+          jtf.map((value) => math.neg(value)),
+        ),
+      );
+    }
+    let residual: Term = term(0);
+    const normal: Term[][] = [
+      [term(0), term(0), term(0)],
+      [term(0), term(0), term(0)],
+      [term(0), term(0), term(0)],
+    ];
+    for (const equation of list) {
+      residual = max(residual, abs(equation.f(x)));
+      const g = equation.g(x);
+      for (let i = 0; i < 3; i += 1) {
+        for (let j = 0; j < 3; j += 1) {
+          normal[i]![j] = add(normal[i]![j]!, mul(g[i]!, g[j]!));
+        }
+      }
+    }
+    guard(`${label}: Gauss-Newton residual < 1e-6 mm`, sub(solveResidualLimit, residual), 'solve');
+    const minor = (i: number, j: number): Term =>
+      sub(mul(normal[i]![i]!, normal[j]![j]!), mul(normal[i]![j]!, normal[j]![i]!));
+    const least = div(det3(normal), add(add(minor(0, 1), minor(0, 2)), minor(1, 2)));
+    guard(`${label}: Gauss-Newton root stays isolated`, mul(sqrt(max(least, term(0))), radius), 'topology');
+    return x;
+  };
+
+  /** |n_a × n_b| of two records' unit normals at a point: zero while they stay tangent there. */
+  const tangency = (a: ScalarRecord, b: ScalarRecord, x: Vec): Term =>
+    math.vlen(vcross(vunit(surface(a).g(x)), vunit(surface(b).g(x))));
+
+  return {
+    local,
+    plane,
+    surface,
+    tangent,
+    tangency,
+    linear,
+    lineQuadric,
+    newton,
+  };
+}

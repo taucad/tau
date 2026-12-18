@@ -109,7 +109,7 @@ Document results carry `issues`. Successful evaluations offer ordered view and e
 
 <auto-type-table path='./props/types.ts' name='ViewInstance' />
 
-`evaluate` returns an opaque handle and the ordered IDs; the first is the default. `render` selects one view and optional instance without re-evaluating.
+`evaluate` returns an opaque handle and ordered IDs; the first non-table view is the default. `render` selects one view and optional instance without re-evaluating.
 
 <auto-type-table path='./props/types.ts' name='EvaluateInput' />
 
@@ -165,7 +165,7 @@ Node hosts persist batches through `openTelemetryFileSink()`, a non-blocking `Te
 
 <auto-type-table path='./props/types.ts' name='KnownArtifact' />
 
-`Artifact` accepts open MIME types with text or bytes. `asKnownArtifact` narrows GLB, SVG and field programs; others remain valid. `ExportOutput` carries a nonempty ordered `ExportFile` tuple; `RenderOutput` carries one artifact whose MIME type matches the selected declaration.
+`Artifact` takes any MIME type, text or bytes. `asKnownArtifact` narrows GLB, SVG, fields and BRep tables (`BrepTableArtifact`), and `isGpuPresentedArtifact` the last two (`GpuPresentedArtifact`). `ExportOutput` carries a nonempty `ExportFile` tuple; `RenderOutput` one artifact of the declared MIME type.
 
 A field program (`fieldMimeType`, from `@taucad/field-core`) pairs a WGSL module with a JSON manifest. A kernel passes a `FieldRender` to `createFieldRender` and returns its `FieldRenderOutput` for the view `fieldViewId`. `readFieldProgram` reads a `FieldArtifact` as a checked `FieldProgram`; `planFieldPreview` gives its `FieldPreviewPlan`. A broken envelope fails with `FIELD_PROGRAM_INVALID`.
 

@@ -5,8 +5,9 @@ import { artifactContentIssueCode, asKnownArtifact } from '#types/runtime-artifa
 
 /**
  * A delivered view artifact broke its media's content rule, so the client cannot hand it to a viewer. It carries the
- * code the worker gives the same rule (`GLTF_BYTES_INVALID`, `SVG_DOCUMENT_INVALID`, `FIELD_PROGRAM_INVALID`), so a
- * `discarded` observation names the failure as the worker would rather than as `UNKNOWN`. Still a `TypeError`, as `asKnownArtifact` throws.
+ * code the worker gives the same rule (`GLTF_BYTES_INVALID`, `SVG_DOCUMENT_INVALID`, `FIELD_PROGRAM_INVALID`,
+ * `BREP_TABLE_INVALID`), so a `discarded` observation names the failure as the worker would rather than as `UNKNOWN`.
+ * Still a `TypeError`, as `asKnownArtifact` throws.
  *
  * @internal
  */

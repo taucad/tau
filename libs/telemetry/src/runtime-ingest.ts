@@ -260,6 +260,9 @@ export type ErrorType = (typeof errorTypes)[number];
 
 const kernelIssueClass: Readonly<Record<(typeof kernelIssueCodes)[number], CodeClass>> = {
   AUTHENTICATION_ERROR: 'environment',
+  // A table is written by a kernel or its plugin, never typed by the user, so a bad one is the producer's defect,
+  // unlike a field program, GLB or SVG document that a user's script can emit directly.
+  BREP_TABLE_INVALID: 'implementation',
   BUNDLER_FAILED: 'input',
   DISPLAY_SIMPLIFIED: 'policy',
   EVALUATE_OPTIONS_INVALID: 'input',

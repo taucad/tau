@@ -5,9 +5,13 @@
  *   seen from below, mirrored left to right as the PCB view mirrors it, and declares the mirrored matrix.
  * - Each part shows the converter's outline and pin-1 mark (the mark sits at the part's pin 1, and parts whose pins are
  *   interchangeable get none), with its designator and value over it. The value is the schematic's, else the
- *   manufacturer part number. Labels are drawn after mirroring, so they read on both sides.
+ *   manufacturer part number. Each label fits inside its part, then a small one grows toward the smallest legible size
+ *   as far as it stays clear of other labels and pin-1 marks; where designator and value cannot reach that size
+ *   together and the designator alone grows larger, the designator is drawn alone, carrying the value as data. Labels
+ *   are drawn after mirroring, so they read on both sides.
  * - The board is filled with the side's solder mask on the PCB view's surround, its cutouts (`pcb_cutout`, which the
- *   converter does not draw) cut through to the surround with true circles, rounded rectangles and slots. Outlines, pin-1 marks and labels take
+ *   converter does not draw) cut through to the surround with true circles, rounded rectangles and slots. Outlines,
+ *   pin-1 marks and labels take
  *   the side's silkscreen colour when it reaches 4.5:1 against the mask, else the darker or lighter ink that contrasts
  *   most; each label is haloed in the mask colour, so it keeps that contrast over pads and outlines.
  * - The scale is declared as the PCB view declares it (`withPcbScale`): board millimetres to SVG pixels, physical stroke
@@ -275,38 +279,265 @@ const lineHeight = 1.2;
 const largestLabel = 1.5;
 
 /**
- * Lays one part's label out over its outline: designator above value, along the part's longer side, as large as fits
- * inside the outline clear of the pin-1 corners (up to {@link largestLabel}).
+ * The smallest label each part grows toward, in millimetres: legible at fit zoom on a board a few centimetres across,
+ * where a label fitted into an 0402 part (1 by 0.5 mm) comes out about 0.2 mm tall. A label fitted smaller grows
+ * toward it only as far as it stays clear of every other label and every pin-1 mark, free to run past its own outline.
+ */
+export const smallestLabel = 0.8;
+
+/**
+ * A character's advance in ems, for keeping labels apart: its advance in a bold sans-serif face, rounded up
+ * (Arial Bold: capitals 0.61 to 0.78 em, M and W wider, figures and most lower case 0.56 to 0.61 em).
+ *
+ * @param character - One character.
+ * @returns Its advance, in ems.
+ */
+const characterWidth = (character: string): number => {
+  if (/[MWmw]/u.test(character)) {
+    return 0.95;
+  }
+  if (/[Iijlftr]/u.test(character)) {
+    return 0.4;
+  }
+  if (/[A-ZΩ]/u.test(character)) {
+    return 0.78;
+  }
+  return /[\p{L}\p{N}_]/u.test(character) ? 0.62 : 0.4;
+};
+
+/**
+ * A label's width in ems, for keeping labels apart.
+ *
+ * @param label - The text.
+ * @returns Its width, in ems.
+ */
+const textWidth = (label: string): number => {
+  let width = 0;
+  for (const character of label) {
+    width += characterWidth(character);
+  }
+  return width;
+};
+
+/** The step, in millimetres, by which labels grow together toward {@link smallestLabel}. */
+const growthStep = 0.01;
+
+/** Half a line's glyph height, in ems, with the label's halo (half its 0.22 em stroke) around it. */
+const halfLineClearance = 0.6 + 0.11;
+
+/** A box in the drawing's pixels. */
+type Box = { left: number; right: number; top: number; bottom: number };
+
+const overlaps = (box: Box, other: Box): boolean =>
+  box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom;
+
+/** One part's label: where it sits, whether its value is drawn, and its designator's size in millimetres. */
+type PartLabel = {
+  part: PlacedPart;
+  x: number;
+  y: number;
+  turned: boolean;
+  withValue: boolean;
+  size: number;
+};
+
+/**
+ * The box a label covers at a size, halo included.
+ *
+ * @param label - The label.
+ * @param size - The designator's size, in millimetres.
+ * @param pixelsPerMillimetre - The drawing's scale.
+ * @returns The box.
+ */
+const labelBox = (label: PartLabel, size: number, pixelsPerMillimetre: number): Box => {
+  const em = size * pixelsPerMillimetre;
+  const designatorWidth = textWidth(label.part.designator) * em;
+  const value = label.withValue ? label.part.value : undefined;
+  const halfWidth = Math.max(designatorWidth, textWidth(value ?? '') * valueScale * em) / 2 + 0.11 * em;
+  const designatorY = value === undefined ? 0 : (-em * lineHeight * valueScale) / 2;
+  const valueY = designatorY + (em * lineHeight * (1 + valueScale)) / 2;
+  const top = designatorY - halfLineClearance * em;
+  const bottom =
+    value === undefined ? designatorY + halfLineClearance * em : valueY + halfLineClearance * valueScale * em;
+  // A turned label reads bottom to top: its lines run along the drawing's y axis.
+  return label.turned
+    ? { left: label.x + top, right: label.x + bottom, top: label.y - halfWidth, bottom: label.y + halfWidth }
+    : { left: label.x - halfWidth, right: label.x + halfWidth, top: label.y + top, bottom: label.y + bottom };
+};
+
+/**
+ * The size one part's label fits inside its outline: designator above value (or designator alone), along the part's
+ * longer side, clear of the pin-1 corners, up to {@link largestLabel}.
  *
  * @param part - The part.
- * @param placement - The drawing's scale and, for the bottom side, the drawing's width to mirror about.
- * @returns The label's SVG.
+ * @param withValue - Whether the value is drawn under the designator.
+ * @returns The designator's size, in millimetres.
  */
-const partLabel = (part: PlacedPart, placement: { scale: Scale; mirrorWidth?: number }): string => {
-  const [a, d, translateX, translateY] = placement.scale;
-  const pixelsPerMillimetre = Math.abs(a);
-  const drawnX = a * part.center.x + translateX;
-  const x = placement.mirrorWidth === undefined ? drawnX : placement.mirrorWidth - drawnX;
-  const y = d * part.center.y + translateY;
+const fittedSize = (part: PlacedPart, withValue: boolean): number => {
   const along = Math.max(part.width, part.height);
   const across = Math.min(part.width, part.height);
-  const lines = part.value === undefined ? 1 : 1 + valueScale;
-  const characters = Math.max(part.designator.length, (part.value?.length ?? 0) * valueScale, 1);
+  const value = withValue ? part.value : undefined;
+  const lines = value === undefined ? 1 : 1 + valueScale;
+  const characters = Math.max(part.designator.length, (value?.length ?? 0) * valueScale, 1);
   // The pin-1 mark fills a corner a quarter of the shorter side deep: the label keeps clear of both ends.
   const clear = along - across / 2;
-  const size =
-    Math.min((0.95 * clear) / (characterAdvance * characters), (0.9 * across) / (lineHeight * lines), largestLabel) *
-    pixelsPerMillimetre;
-  const turn = part.height > part.width ? ` transform="rotate(-90 ${x} ${y})"` : '';
-  const designatorY = part.value === undefined ? y : y - (size * lineHeight * valueScale) / 2;
-  const valueY = designatorY + (size * lineHeight * (1 + valueScale)) / 2;
+  return Math.min(
+    (0.95 * clear) / (characterAdvance * characters),
+    (0.9 * across) / (lineHeight * lines),
+    largestLabel,
+  );
+};
+
+/**
+ * The pin-1 marks the converter drew, as boxes in the drawing's pixels after mirroring. Each part's group is placed by
+ * `translate(x, y) scale(1, -1)`, its mark's points in the part's frame.
+ *
+ * @param svg - The themed drawing, before mirroring.
+ * @param mirrorWidth - For the bottom side, the drawing's width to mirror about.
+ * @returns The marks' boxes.
+ */
+const pinOneMarks = (svg: string, mirrorWidth?: number): Box[] =>
+  [
+    ...svg.matchAll(
+      /<g transform="translate\(([-\d.e]+), ([-\d.e]+)\) scale\(1, -1\)">(?:(?!<\/g>)[\s\S])*?<polygon\b[^>]*\bclass="assembly-pin1-indicator"[^>]*\bpoints="([^"]*)"/gu,
+    ),
+  ].flatMap(([, groupX, groupY, points]) => {
+    const values = (points ?? '')
+      .trim()
+      .split(/[\s,]+/u)
+      .map(Number);
+    const xs = values.filter((_, index) => index % 2 === 0).map((x) => Number(groupX) + x);
+    const ys = values.filter((_, index) => index % 2 === 1).map((y) => Number(groupY) - y);
+    if (xs.length === 0 || ys.length !== xs.length || [...xs, ...ys].some((value) => !Number.isFinite(value))) {
+      return [];
+    }
+    const [left, right] =
+      mirrorWidth === undefined
+        ? [Math.min(...xs), Math.max(...xs)]
+        : [mirrorWidth - Math.max(...xs), mirrorWidth - Math.min(...xs)];
+    return [{ left, right, top: Math.min(...ys), bottom: Math.max(...ys) }];
+  });
+
+/**
+ * Lays out every part's label on a side.
+ *
+ * - Each label first fits inside its part, designator above value, as large as fits (up to {@link largestLabel}).
+ * - A label fitted below {@link smallestLabel} then grows toward it, centred on its part and free to run past the
+ *   outline, only as far as it stays clear of every other label and every pin-1 mark. When designator and value
+ *   cannot reach {@link smallestLabel} together but the designator alone grows larger, the designator is drawn alone and
+ *   carries the value as data. A label never shrinks below its fitted size.
+ * - Labels grow together, {@link growthStep} at a time, so that no label takes the room its neighbours need; within a
+ *   step they grow in designator order, each against the others' current boxes. The layout is the same whatever order
+ *   the circuit lists its parts in, and no growth makes two labels meet. A label that stops short of
+ *   {@link smallestLabel} keeps the largest size at which it stayed clear.
+ *
+ * @param parts - The side's parts.
+ * @param placement - The drawing's scale and, for the bottom side, the drawing's width to mirror about.
+ * @param marks - The pin-1 marks' boxes.
+ * @returns The labels, in the parts' order.
+ */
+const layoutLabels = (
+  parts: readonly PlacedPart[],
+  placement: { scale: Scale; mirrorWidth?: number },
+  marks: readonly Box[] = [],
+): PartLabel[] => {
+  const [a, d, translateX, translateY] = placement.scale;
+  const pixelsPerMillimetre = Math.abs(a);
+  const labels = parts.map((part): PartLabel => {
+    const drawnX = a * part.center.x + translateX;
+    return {
+      part,
+      x: placement.mirrorWidth === undefined ? drawnX : placement.mirrorWidth - drawnX,
+      y: d * part.center.y + translateY,
+      turned: part.height > part.width,
+      withValue: part.value !== undefined,
+      size: fittedSize(part, part.value !== undefined),
+    };
+  });
+  const boxes = labels.map((label) => labelBox(label, label.size, pixelsPerMillimetre));
+  const clear = (index: number, label: PartLabel, size: number): boolean => {
+    const box = labelBox(label, size, pixelsPerMillimetre);
+    return (
+      boxes.every((other, otherIndex) => otherIndex === index || !overlaps(box, other)) &&
+      marks.every((mark) => !overlaps(box, mark))
+    );
+  };
+  // The largest size from `from` up to `to` at which the label stays clear; none when it is not clear at `from`.
+  const reach = (index: number, label: PartLabel, [from, to]: readonly [number, number]): number | undefined => {
+    if (!clear(index, label, from)) {
+      return undefined;
+    }
+    if (from >= to || clear(index, label, to)) {
+      return Math.max(from, to);
+    }
+    let [low, high] = [from, to];
+    for (let step = 0; step < 24; step += 1) {
+      const middle = (low + high) / 2;
+      [low, high] = clear(index, label, middle) ? [middle, high] : [low, middle];
+    }
+    return low;
+  };
+  const order = labels
+    .map((label, index) => ({ designator: label.part.designator, component: label.part.component, index }))
+    .sort((p, q) =>
+      p.designator === q.designator
+        ? Number(p.component > q.component) - Number(p.component < q.component)
+        : Number(p.designator > q.designator) - Number(p.designator < q.designator),
+    )
+    .map(({ index }) => index);
+  // Labels grow together, a level at a time, so that no label takes the room its neighbours need to reach the level.
+  const settled = new Set<number>();
+  const levels = Math.ceil(smallestLabel / growthStep);
+  for (let level = 1; level <= levels; level += 1) {
+    const target = Math.min(level * growthStep, smallestLabel);
+    for (const index of order) {
+      const label = labels[index];
+      if (label === undefined || settled.has(index) || label.size >= target) {
+        continue;
+      }
+      let next: PartLabel = { ...label, size: reach(index, label, [label.size, target]) ?? label.size };
+      if (next.size < target && label.withValue) {
+        const alone: PartLabel = { ...label, withValue: false };
+        const fitted = fittedSize(label.part, false);
+        const size = reach(index, alone, [fitted, Math.max(fitted, target)]);
+        if (size !== undefined && size > next.size) {
+          next = { ...alone, size };
+        }
+      }
+      if (next.size < target) {
+        settled.add(index);
+      }
+      labels[index] = next;
+      boxes[index] = labelBox(next, next.size, pixelsPerMillimetre);
+    }
+  }
+  return labels;
+};
+
+/**
+ * One part's label as SVG: its designator and, under it, its value, or the value carried on the designator as
+ * `data-tau-value` when it is not drawn.
+ *
+ * @param label - The label.
+ * @param pixelsPerMillimetre - The drawing's scale.
+ * @returns The label's SVG.
+ */
+const labelSvg = (label: PartLabel, pixelsPerMillimetre: number): string => {
+  const { part, x, y } = label;
+  const size = label.size * pixelsPerMillimetre;
+  const turn = label.turned ? ` transform="rotate(-90 ${x} ${y})"` : '';
   const attributes = `x="${x}" data-pcb-component-id="${escapeXml(part.component)}"${turn}`;
-  const designator = `<text class="tau-assembly-designator" ${attributes} y="${designatorY}" font-size="${size}">${escapeXml(part.designator)}</text>`;
-  const value =
-    part.value === undefined
-      ? ''
-      : `<text class="tau-assembly-value" ${attributes} y="${valueY}" font-size="${size * valueScale}">${escapeXml(part.value)}</text>`;
-  return designator + value;
+  const name = escapeXml(part.designator);
+  if (!label.withValue || part.value === undefined) {
+    const data = part.value === undefined ? '' : ` data-tau-value="${escapeXml(part.value)}"`;
+    return `<text class="tau-assembly-designator" ${attributes}${data} y="${y}" font-size="${size}">${name}</text>`;
+  }
+  const designatorY = y - (size * lineHeight * valueScale) / 2;
+  const valueY = designatorY + (size * lineHeight * (1 + valueScale)) / 2;
+  return (
+    `<text class="tau-assembly-designator" ${attributes} y="${designatorY}" font-size="${size}">${name}</text>` +
+    `<text class="tau-assembly-value" ${attributes} y="${valueY}" font-size="${size * valueScale}">${escapeXml(part.value)}</text>`
+  );
 };
 
 /**
@@ -358,8 +589,8 @@ export const renderAssemblyView = (
     .replaceAll(/<text\b[^>]*\bclass="assembly-component-label"[^>]*>[\s\S]*?<\/text>/gu, '');
   const sided = side === 'bottom' ? mirrored(themed) : themed;
   const mirrorWidth = side === 'bottom' ? drawingWidth : undefined;
-  const labels = placedParts(elements, side)
-    .map((part) => partLabel(part, { scale, mirrorWidth }))
+  const labels = layoutLabels(placedParts(elements, side), { scale, mirrorWidth }, pinOneMarks(themed, mirrorWidth))
+    .map((label) => labelSvg(label, Math.abs(scale[0])))
     .join('');
   const close = sided.lastIndexOf('</svg>');
   return `${sided.slice(0, close)}<g class="tau-assembly-labels">${labels}</g>${sided.slice(close)}`;

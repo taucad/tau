@@ -509,6 +509,12 @@ const baseSections = [
         description: 'View Home storage usage and available space',
         keywords: ['quota', 'disk'],
       },
+      {
+        id: 'offline-availability',
+        label: 'Make Tau available offline',
+        description: 'Download all of Tau so it opens without a connection',
+        keywords: ['offline', 'save data', 'data saver', 'download', 'install', 'pwa'],
+      },
     ],
   },
   {

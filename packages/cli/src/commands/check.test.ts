@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkStatus } from '#commands/check.js';
+import { checkStatus, exportSummary } from '#commands/check.js';
 
 type Issue = Parameters<typeof checkStatus>[1][number];
 
@@ -23,5 +23,25 @@ describe('checkStatus', () => {
     expect(checkStatus(false, [issue('RUNTIME')])).toBe('error');
     expect(checkStatus(true, [issue('RUNTIME')])).toBe('error');
     expect(checkStatus(false, [])).toBe('error');
+  });
+});
+
+describe('exportSummary', () => {
+  it('should name each export with its extension and the formats a transcoder also writes from it', () => {
+    expect(
+      exportSummary([
+        { id: 'step', title: 'STEP', mimeType: 'application/step', extension: 'step' },
+        {
+          id: 'gltf',
+          title: 'glTF JSON',
+          mimeType: 'model/gltf+json',
+          extension: 'gltf',
+          routes: [
+            { targetFormat: '3mf', transcoderId: 'assimp', fidelity: 'mesh' },
+            { targetFormat: 'usdz', transcoderId: 'assimp', fidelity: 'mesh' },
+          ],
+        },
+      ]),
+    ).toBe('step (.step), gltf (.gltf; also 3mf, usdz)');
   });
 });

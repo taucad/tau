@@ -26,9 +26,9 @@ export type ScriptedDocument = Readonly<{
 /** The scripted runtime, with what it recorded. */
 export type ScriptedRuntime = EntrySessionRuntime &
   Readonly<{
+    documents: readonly ScriptedDocument[];
     /** Opens a watched document for a session, or an unwatched one for the Export pane's offered exports. */
     open(input: Readonly<{ source: { path: string }; watch: boolean; signal?: AbortSignal }>): EntryDocument;
-    documents: readonly ScriptedDocument[];
     /** A file change: every open document of `entryPath` evaluates and renders again. */
     edit(entryPath: string): Promise<void>;
     /** The server released the thread: every document ends. */

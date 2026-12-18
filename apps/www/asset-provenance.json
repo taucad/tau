@@ -1,16 +1,8 @@
 {
   "baseline": "faecc9ac8f456b7fa5639fc0eb146012e3e499c8",
-  "assemblySource": {
-    "path": "libs/tau-examples/src/kernels/replicad/planetary-gear-system/main.ts",
-    "bytes": 18706,
-    "sha256": "1f7b4e11f80020eb19f5fbbb5beb7ee9b6112a6b0384bac006450e3205d65931"
-  },
-  "assemblyParts": 34,
-  "illustrationOnly": false,
-  "freshGeospecRun": true,
   "responsiveAndSocialRecipe": "scripts/optimize-assets.ts",
   "firstPartySourceLicense": "Apache-2.0",
-  "notes": "The homepage shows the Wren 85 micro drone (droneProject below). The planetary gearbox story was retired from the site; the entries that remain for it (assemblySource, storyRecipe, variantRecipe, variantGeometry, geospecEvidence and the planetary assets under refreshedAssets) pin the frozen data of apps/libs/planetary-gearbox, which this site no longer renders. The metal Escher star remains Tau's own metal-morph capture.",
+  "notes": "The homepage shows the Wren 85 micro drone (droneProject below). The metal Escher star remains Tau's own metal-morph capture.",
   "refreshedAssets": [
     {
       "path": "apps/www/public/metal-hero.webp",
@@ -21,16 +13,6 @@
       "path": "apps/www/public/metal-hero-640.webp",
       "bytes": 19768,
       "sha256": "0a4c9b305f516f08a4f34b31cf82b329d7eee2d89a4b1c6d31ee582468d60985"
-    },
-    {
-      "path": "apps/libs/planetary-gearbox/assets/planetary.bin.gz",
-      "bytes": 955158,
-      "sha256": "847c7e6739255da9cb5955c6cd8377e48098a488f97e672e73c063092d99ae31"
-    },
-    {
-      "path": "apps/libs/planetary-gearbox/assets/planetary.json",
-      "bytes": 10087,
-      "sha256": "dc4ec724d6ac5f36a88a9a4a0f341b0789116f2711773c7a423576f14607c4e6"
     },
     {
       "path": "apps/www/public/social.png",
@@ -50,26 +32,6 @@
     "capturePixelRatio": 2,
     "static": true
   },
-  "storyRecipe": "scripts/export-story-assets.mjs",
-  "modelUnchangedThrough": "df1966a64f28dac856d514cb4030ef26a707151a",
-  "variantRecipe": "scripts/export-variant-assets.mjs",
-  "geospecEvidence": {
-    "path": "apps/libs/planetary-gearbox/assets/geospec-run.json",
-    "bytes": 2261,
-    "sha256": "ceb28fe8e05d231072a4fd7a7afef6f58e21b102ccd021b2adcc887912575e7c"
-  },
-  "variantGeometry": [
-    {
-      "path": "apps/libs/planetary-gearbox/assets/planetary-face18.json",
-      "bytes": 2501,
-      "sha256": "63d72fde78ecee506f5bd2214ffa5953fc7d626c09be2764d8c90eee58dfb487"
-    },
-    {
-      "path": "apps/libs/planetary-gearbox/assets/planetary-face18.bin.gz",
-      "bytes": 2225,
-      "sha256": "52ee23b6d9cf33bad1b2661291732d062f17bce7fddb93e0010f4f18ce92906a"
-    }
-  ],
   "fontSubsets": {
     "recipe": "README.md#develop-and-verify",
     "sourceLicense": "SIL OFL-1.1",

@@ -505,8 +505,8 @@ describe('SvgViewer electrical document (I4)', () => {
 
   it.each([
     [
-      'a 20 MiB block',
-      pcbSvgWithElectrical(electricalDocumentText({ producer: { name: 'x'.repeat(20 * 1024 * 1024) } })),
+      'a block just over the 8 MiB limit',
+      pcbSvgWithElectrical(electricalDocumentText({ producer: { name: 'x'.repeat(8 * 1024 * 1024) } })),
     ],
     [
       'a __proto__ id',

@@ -193,6 +193,100 @@ const expectClosedTexturedExport = async (context: AssimpContext): Promise<void>
   expect(roundTripDocument.getRoot().listMaterials()[0]?.getBaseColorTexture()?.getImage()).toEqual(texturePng);
 };
 
+const partObject = `v 0 0 0
+v 1 0 0
+v 0 1 0
+f 1 2 3
+`;
+const assemblyLayer = `#usda 1.0
+(
+    defaultPrim = "Assembly"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "Assembly"
+{
+    def Xform "near" (
+        prepend references = @./part.usdc@
+    )
+    {
+    }
+
+    def Xform "far"
+    {
+        double3 xformOp:translate = (0, 0, 2)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "part" (
+            prepend references = @./part.usdc@
+        )
+        {
+        }
+    }
+}
+`;
+const openLayer = `#usda 1.0
+(
+    defaultPrim = "Assembly"
+    subLayers = [
+        @./assembly.usda@
+    ]
+)
+
+over "Assembly"
+{
+    over "far" (
+        active = false
+    )
+    {
+    }
+}
+`;
+
+/** A USDA assembly composes sibling USDC parts: references, a placement transform, and a sublayer's `active = false`. */
+const expectComposedUsdAssembly = async (context: AssimpContext): Promise<void> => {
+  const evaluateGlb = async (
+    path: string,
+    files: ReadonlyArray<readonly [string, Uint8Array<ArrayBuffer> | string]>,
+  ): Promise<Uint8Array<ArrayBuffer>> => {
+    const runtime = { ...createMockKernelRuntime(), fileContentCache: new Map(files) };
+    const preview = await kernelDefinition.evaluate({ entryPath: path, parameters: {}, options: {} }, runtime, context);
+    const artifact = await kernelDefinition.render!(
+      { handle: preview.handle, view: 'model', options: {} },
+      runtime,
+      context,
+    );
+    return artifact.content as Uint8Array<ArrayBuffer>;
+  };
+  const partGlb = await evaluateGlb('usd/part.obj', [['usd/part.obj', partObject]]);
+  const converted = await context.assimp.convert({ name: 'part.glb', bytes: partGlb }, { to: 'usdc' });
+  const part = converted.files.find(({ name }) => name.endsWith('.usdc'));
+  expect(part).toBeDefined();
+  const files = [
+    ['usd/part.usdc', new Uint8Array(part!.bytes)],
+    ['usd/assembly.usda', assemblyLayer],
+    ['usd/open.usda', openLayer],
+  ] as const;
+
+  const assembly = await glbToDocument(await evaluateGlb('usd/assembly.usda', files));
+  expect(assembly.getRoot().listMeshes()).toHaveLength(2);
+  const far = assembly
+    .getRoot()
+    .listNodes()
+    .find((node) => node.getName() === 'far');
+  expect(far?.getWorldTranslation()).toEqual([0, 0, 2]);
+
+  const open = await glbToDocument(await evaluateGlb('usd/open.usda', files));
+  expect(open.getRoot().listMeshes()).toHaveLength(1);
+  expect(
+    open
+      .getRoot()
+      .listNodes()
+      .map((node) => node.getName()),
+  ).not.toContain('far');
+};
+
 const expectOneSidecarRead = (runtime: ReturnType<typeof createRuntime>): void => {
   expect(runtime.fileContentCache.has(sidecarPath)).toBe(false);
   expect(runtime.filesystem.mocks.readFile).toHaveBeenCalledExactlyOnceWith(sidecarPath, undefined);
@@ -352,6 +446,15 @@ describe('assimp real backend integration', () => {
       }
     }, 30_000);
 
+    it('should compose a USDA assembly from referenced USDC parts, a placement and a deactivating sublayer', async () => {
+      const context = await createContext('wasm');
+      try {
+        await expectComposedUsdAssembly(context);
+      } finally {
+        await cleanupContext(context, 'wasm USD assembly');
+      }
+    }, 30_000);
+
     it('should repeatedly import a cached glTF entry with one real filesystem sidecar read', async () => {
       await withFixture(async (fixture) => {
         const context = await createContext('wasm');
@@ -383,6 +486,15 @@ describe('assimp real backend integration', () => {
         await expectClosedTexturedExport(context);
       } finally {
         await cleanupContext(context, 'native textured export');
+      }
+    }, 30_000);
+
+    it('should compose a USDA assembly from referenced USDC parts, a placement and a deactivating sublayer', async () => {
+      const context = await createContext('native');
+      try {
+        await expectComposedUsdAssembly(context);
+      } finally {
+        await cleanupContext(context, 'native USD assembly');
       }
     }, 30_000);
 

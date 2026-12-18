@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "entryPath": "board.tsx",
+  "name": "Board",
+  "selectedKernelView": "board",
+  "camera": { "kind": "look", "direction": [-0.5, -0.6, 0.62] }
+}

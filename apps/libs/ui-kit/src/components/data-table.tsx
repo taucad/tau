@@ -263,6 +263,8 @@ type DataTableSearchProps<Data> = {
   readonly isDisabled?: boolean;
   /** Its type at phone width (Mobile UI Policy, Rule 2): `chrome` for a page's search field; both are 36px high. */
   readonly controlSize?: ControlSize;
+  /** Whether Cmd+F (Ctrl+F off macOS) focuses the field, as a page's own find (see `SearchInput`'s `hasFindShortcut`). */
+  readonly hasFindShortcut?: boolean;
 };
 
 export function DataTableSearch<Data>({
@@ -272,6 +274,7 @@ export function DataTableSearch<Data>({
   containerClassName,
   isDisabled = false,
   controlSize,
+  hasFindShortcut,
 }: DataTableSearchProps<Data>): ReactNode {
   // TanStack keeps its state on a stable `table` object, so the React Compiler would cache these reads forever.
   'use no memo';
@@ -287,6 +290,7 @@ export function DataTableSearch<Data>({
       containerClassName={containerClassName}
       controlSize={controlSize}
       disabled={isDisabled}
+      hasFindShortcut={hasFindShortcut}
       onChange={(event) => {
         table.setGlobalFilter(event.target.value);
       }}

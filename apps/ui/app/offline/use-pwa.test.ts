@@ -156,11 +156,12 @@ describe('useServiceWorker’s hold (OW3, H1; F6)', () => {
   });
 
   /**
-   * The page's measures (`vitest.setup.ts` stubs User Timing out of jsdom): `present` measures the open's useful mark,
-   * which stays in the timeline for the rest of the document, as the platform's does.
+   * The page's measures (`vitest.setup.ts` stubs User Timing out of jsdom): `present` measures the open's useful mark
+   * from the open's start to now, which stays in the timeline until `clear` removes the page recorder's measures, as
+   * its `makeRoom` does at its bound.
    */
   const installTimeline = () => {
-    const entries: Array<Pick<PerformanceEntry, 'name' | 'entryType' | 'startTime'>> = [];
+    let entries: Array<Pick<PerformanceEntry, 'name' | 'entryType' | 'startTime' | 'duration'>> = [];
     const observers = new Set<PerformanceObserverCallback>();
     const byName = (name: string): PerformanceEntryList =>
       entries.filter((entry) => entry.name === name) as PerformanceEntryList;
@@ -181,11 +182,12 @@ describe('useServiceWorker’s hold (OW3, H1; F6)', () => {
       },
     );
     return {
-      present: (): void => {
-        const entry: Pick<PerformanceEntry, 'name' | 'entryType' | 'startTime'> = {
+      present: (openStart: number): void => {
+        const entry: Pick<PerformanceEntry, 'name' | 'entryType' | 'startTime' | 'duration'> = {
           name: usefulMarkName,
           entryType: 'measure',
-          startTime: performance.now(),
+          startTime: openStart,
+          duration: performance.now() - openStart,
         };
         entries.push(entry);
         for (const callback of observers) {
@@ -196,6 +198,9 @@ describe('useServiceWorker’s hold (OW3, H1; F6)', () => {
             {} as PerformanceObserver,
           );
         }
+      },
+      clear: (): void => {
+        entries = [];
       },
     };
   };
@@ -254,7 +259,7 @@ describe('useServiceWorker’s hold (OW3, H1; F6)', () => {
     await vi.waitFor(() => {
       expect(messages).toContain(fillHoldMessageType);
     });
-    present();
+    present(0);
     await vi.waitFor(() => {
       expect(messages).toContain(fillMessageType);
     });
@@ -266,6 +271,7 @@ describe('useServiceWorker’s hold (OW3, H1; F6)', () => {
 
     // Project B, opened by a client navigation: held again, and no fill batch is asked for during its open.
     messages.length = 0;
+    const openStart = performance.now();
     await act(async () => router.navigate('/w/acme/b'));
     await vi.waitFor(() => {
       expect(messages).toContain(fillHoldMessageType);
@@ -275,9 +281,66 @@ describe('useServiceWorker’s hold (OW3, H1; F6)', () => {
     });
     expect(messages).not.toContain(fillMessageType);
 
-    present();
+    present(openStart);
     await vi.waitFor(() => {
       expect(messages).toContain(fillMessageType);
     });
+  });
+
+  it('should not hold the fill after a later project open whose earlier marks the recorder cleared during it', async () => {
+    vi.stubEnv('PROD', true);
+    vi.stubEnv('TAU_SERVICE_WORKER', 'enabled');
+    const messages = installWorker();
+    const { present, clear } = installTimeline();
+    const chrome = () => {
+      useServiceWorker();
+      return createElement(Outlet);
+    };
+    const router = createMemoryRouter(
+      [
+        {
+          id: 'root',
+          element: createElement(chrome),
+          children: [
+            { id: 'routes/w.$workspace.$project', path: '/w/:workspace/:project', element: null },
+            { id: 'routes/projects_', path: '/projects', element: null },
+          ],
+        },
+      ],
+      { initialEntries: ['/w/acme/a'] },
+    );
+    render(createElement(RouterProvider, { router }));
+
+    // Earlier opens: the document's own and three by client navigation, each presented, their marks kept.
+    await vi.waitFor(() => {
+      expect(messages).toContain(fillHoldMessageType);
+    });
+    present(0);
+    const openAndPresent = async (project: string): Promise<void> => {
+      await act(async () => router.navigate('/projects'));
+      const openStart = performance.now();
+      await act(async () => router.navigate(`/w/acme/${project}`));
+      present(openStart);
+    };
+    await openAndPresent('b');
+    await openAndPresent('c');
+    await openAndPresent('d');
+    await act(async () => router.navigate('/projects'));
+    await vi.waitFor(() => {
+      expect(messages.at(-1)).toBe(fillMessageType);
+    });
+
+    // Project z: the recorder reaches its bound during the open and clears its measures, then z presents its canvas.
+    const openStart = performance.now();
+    await act(async () => router.navigate('/w/acme/z'));
+    clear();
+    present(openStart);
+    messages.length = 0;
+
+    // The open has ended: the registration's start finds no open under way, holds nothing and fills.
+    await vi.waitFor(() => {
+      expect(messages).toContain(fillMessageType);
+    });
+    expect(messages).not.toContain(fillHoldMessageType);
   });
 });

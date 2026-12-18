@@ -211,13 +211,16 @@ export function useServiceWorker(): void {
   const route = useRef<{
     id: string | undefined;
     pathname: string;
-    /** The useful marks the document held when the current project open started: the open's own is the next. */
-    presentedBefore: number;
+    /**
+     * When the current project open started, on the page's `performance.now()` clock: its useful mark is the first to end
+     * at or after it. The recorder clears its measures at its bound, so a count of marks could go back (F6).
+     */
+    openStart: number;
     listeners: Set<(openStarted: boolean) => void>;
   }>({
     id: routeId,
     pathname,
-    presentedBefore: 0,
+    openStart: 0,
     listeners: new Set(),
   });
   useEffect(() => {
@@ -227,9 +230,9 @@ export function useServiceWorker(): void {
     route.current.pathname = pathname;
     const openStarted = routeClassOfRouteId(routeId ?? '')?.id === 'project';
     if (openStarted && entered) {
-      // A project opened by a client navigation: an earlier open's marks stay in the timeline, so this open is under
-      // way until one more is measured (H1). The document's own open counts from none.
-      route.current.presentedBefore = performance.getEntriesByName(usefulMarkName).length;
+      // A project opened by a client navigation: an earlier open's marks end before it, so this open is under way until
+      // a mark ends after its start (H1). The document's own open starts at navigation start (0).
+      route.current.openStart = performance.now();
     }
     if (previous === routeId && !openStarted) {
       return;
@@ -288,7 +291,9 @@ export function useServiceWorker(): void {
                 },
                 openUnderWay: () =>
                   routeClassOfRouteId(route.current.id ?? '')?.id === 'project' &&
-                  performance.getEntriesByName(usefulMarkName).length <= route.current.presentedBefore,
+                  !performance
+                    .getEntriesByName(usefulMarkName)
+                    .some(({ startTime, duration }) => startTime + duration >= route.current.openStart),
               },
               ...(kernelPacks === undefined ? {} : { onWorkerInstalled: kernelPacks.onWorkerInstalled }),
             });

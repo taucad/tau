@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   paneIdPattern as storedPaneIdPattern,
   settingKeyPattern as storedSettingKeyPattern,
@@ -98,8 +98,15 @@ describe('usePaneSetting', () => {
 
   it('should keep a write the device refused applied in this tab', () => {
     const { result } = renderHook(() => usePaneSetting(exportPaneSettings.lastFormat));
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('quota', 'QuotaExceededError');
+    });
+    // The module's store holds a refused write until a later write saves it, so drain it for the tests after this one.
+    onTestFinished(() => {
+      setItem.mockRestore();
+      act(() => {
+        result.current[1](undefined);
+      });
     });
 
     act(() => {

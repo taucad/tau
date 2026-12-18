@@ -18,7 +18,7 @@ import type { KnownArtifact } from '@taucad/runtime';
 import { idPrefix } from '@taucad/types/constants';
 import { getLengthUnit, metersPerLengthUnit } from '#constants/length-units.js';
 import type { LengthSymbol, UnitSystem } from '#constants/length-units.js';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { generatePrefixedId, randomUuid } from '@taucad/utils/id';
 import { createCameraView } from '@taucad/camera';
 import type { CameraBounds } from '@taucad/camera';
 import { cameraMachine } from '@taucad/camera/machine';
@@ -49,6 +49,8 @@ import type { SectionAxis, SectionCut, SectionCutPatch, SectionPlane, SectionVec
 import { recordRendererSpan } from '#lib/renderer-telemetry.js';
 import { readViewerRendererBackend, viewerFirstFrame } from '#lib/viewer-events.js';
 import { deriveModelInteractionUnitId, modelInteractionMachine } from '#machines/model-interaction.machine.js';
+import { createElectricalComponentManifest } from '#graphics/metadata/electrical-manifest.js';
+import type { TauElectricalPayload } from '@taucad/electrical';
 import type {
   ModelInteractionContext,
   ModelInteractionSource,
@@ -487,6 +489,10 @@ export interface GraphicsContext {
    * origin. It is the pane's, so it outlives a redrawn view of the same pane (a flip to the other side).
    */
   svgOrigin: readonly [number, number] | undefined;
+  /** This view's key among the drawing manifests of a shared model interaction (`GraphicsInput.drawingOfferKey`). */
+  drawingOfferKey: string;
+  /** The manifest this view's PCB drawing offered the unit (charter D11), until the drawing, its unit or the view goes. */
+  drawingOffer: Readonly<{ unitId: string; offerKey: string }> | undefined;
   /** The presented glTF scene's kinematics adapter, while the scene is attached. */
   kinematicsScene: Readonly<{ sceneId: string; ref: AnyActor }> | undefined;
   /**
@@ -636,6 +642,12 @@ export type GraphicsEvent =
   | { type: 'svgPointerMoved'; pointer: SvgPointerReadout }
   /** Moves the pane's coordinate origin to a board point in metres; `undefined` restores the board's origin. */
   | { type: 'setSvgOrigin'; point: readonly [number, number] | undefined }
+  /**
+   * The SVG view read its drawing: the electrical document admitted from its metadata block, or `undefined`. Graphics
+   * offers the unit a manifest built from it, used while no GLB or field manifest is loaded (charter D11). `content`
+   * names the drawing, so a read of a replaced one is ignored.
+   */
+  | { type: 'svgElectricalRead'; content: string; electrical: TauElectricalPayload | undefined }
   /** A presented glTF scene hands graphics its kinematics adapter; it replaces any other. */
   | { type: 'kinematicsSceneAttached'; sceneId: string; adapter: KinematicsSceneAdapterLogic }
   /** The scene left, or another presentation replaced it. A stale id is ignored. */
@@ -945,6 +957,7 @@ export const graphicsEventTypes = [
   'svgBoardChanged',
   'svgPointerMoved',
   'setSvgOrigin',
+  'svgElectricalRead',
   'kinematicsSceneAttached',
   'kinematicsSceneDetached',
   'viewportGizmoAttached',
@@ -1143,6 +1156,11 @@ export interface GraphicsInput extends Partial<GraphicsOwnedSettings> {
   camera?: Partial<CameraOwnedSettings>;
   measureSnapDistance?: number; // Default 10px for a fine pointer
   modelInteractionRef?: ModelInteractionRef;
+  /**
+   * The key this view offers a PCB drawing's manifest under in a shared model interaction, such as the host's view id,
+   * so the host can withdraw it when it stops the view (a stopping actor sends nothing). Default: a random key.
+   */
+  drawingOfferKey?: string;
   /** Draw the soft ground shadow. Session-scoped, not persisted: defaults to on. */
   enableShadows?: boolean;
 }
@@ -1426,6 +1444,25 @@ const forwardToModelInteraction = (
   message: ModelInteractionMessage,
 ): void => {
   enq.sendTo(context.modelInteractionRef, message);
+};
+
+/**
+ * Withdraws the drawing manifest this view offered, when it offered one.
+ *
+ * @param context - The graphics context.
+ * @param enq - The enqueue of the running action.
+ * @returns The patch clearing the offer, or nothing to change.
+ */
+const withdrawDrawingManifest = (context: GraphicsContext, enq: GraphicsEnqueue): GraphicsPatch => {
+  if (context.drawingOffer === undefined) {
+    return {};
+  }
+  forwardToModelInteraction(context, enq, {
+    type: 'clearDrawingManifest',
+    ...context.drawingOffer,
+    source: 'viewer',
+  });
+  return { drawingOffer: undefined };
 };
 
 const clearViewerHover = (context: GraphicsContext, enq: GraphicsEnqueue, source: ModelInteractionSource): void => {
@@ -1841,6 +1878,8 @@ const graphicsMachineDefinition = setup({
       svgBoard: undefined,
       svgPointer: undefined,
       svgOrigin: undefined,
+      drawingOfferKey: input.drawingOfferKey ?? randomUuid(),
+      drawingOffer: undefined,
       kinematicsScene: undefined,
       kinematicsUnitId: undefined,
       cameraPresented: false,
@@ -2167,6 +2206,28 @@ const graphicsMachineDefinition = setup({
         svgPointerMoved: ({ event }) => ({ context: { svgPointer: event.pointer } }),
         setSvgOrigin: ({ context, event }) =>
           context.svgOrigin === event.point ? {} : { context: { svgOrigin: event.point } },
+        svgElectricalRead: ({ context, event }, enq) => {
+          const unitId = context.modelInteractionUnitId;
+          if (context.artifact?.mimeType !== 'image/svg+xml' || context.artifact.content !== event.content) {
+            return {};
+          }
+          if (event.electrical === undefined || unitId === undefined) {
+            const patch = withdrawDrawingManifest(context, enq);
+            return Object.keys(patch).length === 0 ? {} : { context: patch };
+          }
+          const withdrawn = context.drawingOffer?.unitId === unitId ? {} : withdrawDrawingManifest(context, enq);
+          forwardToModelInteraction(context, enq, {
+            type: 'loadDrawingManifest',
+            unitId,
+            offerKey: context.drawingOfferKey,
+            manifest: createElectricalComponentManifest(event.electrical, {
+              ...(context.artifactSourceFile === undefined ? {} : { sourceFile: context.artifactSourceFile }),
+              geometryHash: context.artifactKey,
+            }),
+            source: 'viewer',
+          });
+          return { context: { ...withdrawn, drawingOffer: { unitId, offerKey: context.drawingOfferKey } } };
+        },
         kinematicsSceneAttached: ({ context, event }, enq) => {
           if (context.kinematicsScene?.sceneId === event.sceneId) {
             return {};
@@ -2333,6 +2394,7 @@ const graphicsMachineDefinition = setup({
           emitPresentedUnitChange(context, enq, { unitId: undefined, mediaType: undefined });
           return {
             context: {
+              ...withdrawDrawingManifest(context, enq),
               kinematicsUnitId: undefined,
               artifact: undefined,
               artifactKey: '',
@@ -2398,12 +2460,18 @@ const graphicsMachineDefinition = setup({
           if (!isGltf) {
             clearLoadedMechanism(context, enq);
           }
+          // A drawing keeps its offer until its successor is read; anything else, or another unit, withdraws it.
+          const drawingPatch =
+            event.artifact.mimeType === 'image/svg+xml' && modelInteractionUnitId === context.drawingOffer?.unitId
+              ? {}
+              : withdrawDrawingManifest(context, enq);
           // Nothing plays until asked: a different model's clock starts stopped, whatever the last one was doing.
           if (!isField || !isSameSource) {
             enq.sendTo(context.fieldClockRef, { type: 'declare', time: undefined });
           }
           return {
             context: {
+              ...drawingPatch,
               kinematicsUnitId: isGltf ? context.kinematicsUnitId : undefined,
               artifact: event.artifact,
               artifactKey: event.hash,

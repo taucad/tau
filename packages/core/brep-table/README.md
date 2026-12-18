@@ -17,7 +17,11 @@ structure signature and derived boxes, builds hierarchies over it, and casts ray
   (rule, part, face, loop, curve, word). A committed negative corpus holds one table for each code.
 - **A reference to test against.** `intersectRay` is the 64-bit CPU intersector a presenter's GPU programs must agree
   with; it agrees with OpenCascade section queries to within 0.01 mm on the committed fixtures.
-- **No kernel, no GPU, no dependencies.** The table holds no kernel type (an import test enforces it); SHA-256 is built
+- **The parametric artifact too.** `writeParametricArtifact` and `readParametricArtifact` wrap a table in the `TPA0`
+  container of `tau.parametric/0` with its slots, word program, outputs and guards, and validate the capability rules,
+  outputs and caps on top of the table's rules.
+- **No kernel, no GPU.** The table holds no kernel type (an import test enforces it); its one dependency is the
+  kernel-neutral `@taucad/scalar-core`, whose program and guard validators the artifact reader runs. SHA-256 is built
   in, so it runs synchronously in a browser worker, Node and Electron.
 
 Published under the shared-package exception of the workspace project policy (Rule 0): the kernel plugins that write
@@ -56,6 +60,33 @@ if (written.ok) {
 }
 ```
 
+A producer wraps a written table in a parametric artifact; a host reads it back with every rule applied:
+
+```typescript
+import { readParametricArtifact, writeParametricArtifact } from '@taucad/brep-table-core';
+
+if (!written.ok) {
+  throw new Error(written.issues[0].message);
+}
+const artifact = writeParametricArtifact({
+  format: 'tau.parametric/0',
+  producer,
+  capability: 'traced',
+  table: written.value,
+  slots,
+  structural,
+  program,
+  outputs,
+  guards,
+  checked,
+});
+if (!artifact.ok) {
+  throw new Error(artifact.issues[0].message);
+}
+const read = readParametricArtifact(artifact.value, { strict: true });
+// when read.ok, read.value.program, .outputs and .guards are ready for @taucad/scalar-core's planPreview
+```
+
 After a host writes new surface words into a face, it recomputes that face's derived boxes:
 
 ```typescript
@@ -74,6 +105,7 @@ recomputeDerived(table, [[part, face]]);
 | `tableIssueCodes`, `hostTableIssueCodes`, `sortIssues`, `toRead`           | Issue codes and the ordered result type                    |
 | `writeFaceTable`, `normalizeFrames`, `identityTransform`, `transformBox`   | Write from neutral part input                              |
 | `structureSignature`, `structurePreimage`                                  | Structure signature (`sha256:`) and its exact preimage     |
+| `writeParametricArtifact`, `readParametricArtifact`, `artifactIssueCodes`  | The `TPA0` parametric artifact (`TracedArtifact` and kin)  |
 | `recomputeDerived`                                                         | Face and loop boxes after a host wrote a face              |
 | `buildHierarchy`, `buildFaceHierarchy`, `buildInstanceHierarchy`           | Skip-linked bounding-volume hierarchies from derived boxes |
 | `intersectRay`, `readSurface`, `evaluateSurface`                           | CPU reference intersector and surface evaluation           |

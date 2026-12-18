@@ -249,6 +249,8 @@
             "camera",
             "spatial",
             "geometry-core",
+            "electrical",
+            "scalar-core",
             "brep-table-core",
             "occt-core",
             "openrscad",

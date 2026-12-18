@@ -31,7 +31,7 @@ import type {
 import type { OpenInput, RuntimeDocument, Description } from '#client/runtime-document.types.js';
 import type { RuntimeSource, RuntimeSourceFiles } from '#client/runtime-document-source.js';
 import { normalizeRuntimeSource, withStagedFiles } from '#client/runtime-document-source.js';
-import { RuntimeDocumentSessionClient } from '#client/runtime-document-session.js';
+import { consumeRejection, RuntimeDocumentSessionClient, waitWithAbort } from '#client/runtime-document-session.js';
 import { RuntimeTerminatedError } from '#client/runtime-terminated-error.js';
 import { openDeferredDocument } from '#client/runtime-document-deferred.js';
 import type { RuntimeDocumentProtocol } from '#types/runtime-document-protocol.types.js';
@@ -91,13 +91,6 @@ type RuntimeTranscodeInput<Transcoders extends readonly TranscoderPlugin[]> =
 type RuntimeForClient<Runtime, Transport extends AnyTransportPlugin> = Runtime extends AnyRuntimeDefinition
   ? Runtime
   : RuntimeFromTransport<Transport>;
-const consumeRejection = async (promise: Promise<unknown>): Promise<void> => {
-  try {
-    await promise;
-  } catch {
-    /* The public waiter owns this rejection. */
-  }
-};
 type RuntimeConfigOption<R> = [AnyRuntimeDefinition] extends [R]
   ? { readonly config?: RuntimeConfigProvider<R> }
   : // oxlint-disable-next-line @typescript-eslint/no-explicit-any -- Existential configured-runtime test retains generic wrapper assignability.
@@ -139,25 +132,6 @@ export type RuntimeClientOptions<
 > = RuntimeClientOptionsWithTransport<Runtime, Transport>;
 /** A runtime client lifecycle state. @public */
 export type RuntimeLifecycleState = 'unconnected' | 'connecting' | 'connected' | 'terminated';
-
-const waitWithAbort = async <T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> => {
-  if (!signal) {
-    return promise;
-  }
-  if (signal.aborted) {
-    throw new OperationAbortedError();
-  }
-  const aborted = Promise.withResolvers<never>();
-  const onAbort = (): void => {
-    aborted.reject(new OperationAbortedError());
-  };
-  signal.addEventListener('abort', onAbort, { once: true });
-  try {
-    return await Promise.race([promise, aborted.promise]);
-  } finally {
-    signal.removeEventListener('abort', onAbort);
-  }
-};
 
 /** Public document client; each open document owns its view subscriptions and export pin. @public */
 export type RuntimeClient<

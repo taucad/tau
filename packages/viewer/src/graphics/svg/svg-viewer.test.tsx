@@ -8,6 +8,11 @@ import type { KnownArtifact } from '@taucad/runtime';
 import { SvgViewer } from '#graphics/svg/svg-viewer.jsx';
 import { createSvgViewAdapter } from '#graphics/svg/svg-view-adapter.js';
 import type { SvgViewAdapterLogic } from '#machines/graphics.machine.js';
+import {
+  electricalDocumentFixture,
+  electricalDocumentText,
+  pcbSvgWithElectrical,
+} from '#graphics/metadata/electrical-manifest.test-utils.js';
 
 type GraphicsEvent = {
   readonly type: string;
@@ -16,6 +21,7 @@ type GraphicsEvent = {
   readonly pointer?: { point: readonly [number, number]; isOver: boolean };
   readonly viewId?: string;
   readonly adapter?: SvgViewAdapterLogic;
+  readonly electrical?: { readonly nets: ReadonlyArray<{ readonly name: string }> };
 };
 
 const mocks = vi.hoisted(() => ({
@@ -411,7 +417,10 @@ describe('SvgViewer', () => {
     expect(mocks.views.size).toBe(1);
     expect(mocks.panzoom.mock.calls[1]![1]).toMatchObject({ startScale: 2, startX: 12, startY: 34 });
     expect(panzoomInstance.pan).toHaveBeenCalledWith(12, 34, { animate: false, force: true });
-    const types = mocks.graphicsSend.mock.calls.map(([event]) => event.type);
+    // Each adapter hand-over also delivers the drawing's electrical read.
+    const types = mocks.graphicsSend.mock.calls
+      .map(([event]) => event.type)
+      .filter((type) => type !== 'svgElectricalRead');
     expect(types.filter((type) => type === 'svgViewAttached')).toHaveLength(2);
     expect(types.at(-1)).toBe('cameraViewChanged');
 
@@ -477,5 +486,56 @@ describe('SvgViewer', () => {
     unmount();
 
     expect(panzoomInstance.destroy).toHaveBeenCalledOnce();
+  });
+});
+
+describe('SvgViewer electrical document (I4)', () => {
+  const pcb = (content: string): typeof geometry => ({ mimeType: 'image/svg+xml', content });
+
+  it('hands graphics the admitted document and injects the drawing without its metadata block', async () => {
+    render(<SvgViewer artifact={pcb(pcbSvgWithElectrical(electricalDocumentText()))} />);
+    await waitFor(() => {
+      expect(lastSent('svgElectricalRead')).toBeDefined();
+    });
+
+    expect(lastSent('svgElectricalRead')?.electrical?.nets.map(({ name }) => name)).toEqual(['GND', 'U1.2']);
+    expect(viewerRoot().querySelector('[data-slot="geometry"] path.pcb-trace')).not.toBeNull();
+    expect(viewerRoot().querySelector('metadata')).toBeNull();
+  });
+
+  it.each([
+    [
+      'a block just over the 8 MiB limit',
+      pcbSvgWithElectrical(electricalDocumentText({ producer: { name: 'x'.repeat(8 * 1024 * 1024) } })),
+    ],
+    [
+      'a __proto__ id',
+      pcbSvgWithElectrical(
+        electricalDocumentText({ nets: [{ id: '__proto__', name: 'GND' }, electricalDocumentFixture.nets[1]] }),
+      ),
+    ],
+    [
+      'markup in a net name',
+      pcbSvgWithElectrical(electricalDocumentText().replace('"GND"}', '"<img src=x onerror=alert(1)>"}')),
+    ],
+    [
+      'a selector-breaking layer id that resolves to nothing',
+      pcbSvgWithElectrical(
+        electricalDocumentText().replace('"id":"layer:top"', String.raw`"id":"layer:top\"],svg{display:none}"`),
+      ),
+    ],
+    ['a wrong version', pcbSvgWithElectrical(electricalDocumentText({ schemaVersion: 2 }))],
+  ])('renders the picture and leaves the document absent for %s, with one warning', async (_name, content) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    render(<SvgViewer artifact={pcb(content)} />);
+    await waitFor(() => {
+      expect(lastSent('svgElectricalRead')).toBeDefined();
+    });
+
+    expect(lastSent('svgElectricalRead')?.electrical).toBeUndefined();
+    expect(viewerRoot().querySelector('[data-slot="geometry"] path.pcb-trace')).not.toBeNull();
+    expect(viewerRoot().querySelector('metadata, img, style')).toBeNull();
+    expect(viewerRoot().querySelector('[role="alert"]')).toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
   });
 });

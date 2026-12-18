@@ -84,32 +84,9 @@ export function defineRuntime(input: RuntimeHostDefinitionInput): RuntimeHostDef
         );
       }
       origins.set(key, origin);
-      switch (entry.kind) {
-        case 'kernels': {
-          capabilities.kernels.push(entry.capability);
-          break;
-        }
-        case 'middleware': {
-          capabilities.middleware.push(entry.capability);
-          break;
-        }
-        case 'bundlers': {
-          capabilities.bundlers.push(entry.capability);
-          break;
-        }
-        case 'transcoders': {
-          capabilities.transcoders.push(entry.capability);
-          break;
-        }
-        case 'jobs': {
-          capabilities.jobs.push(entry.capability);
-          break;
-        }
-        case 'machines': {
-          capabilities.machines.push(entry.capability);
-          break;
-        }
-      }
+      // Each entry pairs a known kind with that kind's capability type.
+      // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- the pairing is the entry's own union.
+      (capabilities[entry.kind] as unknown[]).push(entry.capability);
     }
   }
   const { jobs, machines, ...cad } = capabilities;

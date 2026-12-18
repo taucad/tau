@@ -57,11 +57,16 @@ export type TableIssueCode = (typeof tableIssueCodes)[number];
 
 /**
  * Host-level codes (face-table-v1.md § 11, § 7.4): a host reports them for a valid table it will not present. The
- * validator never does.
+ * validator never does. `TABLE_FACE_KIND_UNSUPPORTED`: a drawn face has a kind no program the host has draws, so the
+ * view is refused rather than shown with faces missing (invariant I7). Append-only.
  *
  * @public
  */
-export const hostTableIssueCodes = ['TABLE_OVER_BUDGET', 'TABLE_CURVE_TYPE_UNSUPPORTED'] as const;
+export const hostTableIssueCodes = [
+  'TABLE_OVER_BUDGET',
+  'TABLE_CURVE_TYPE_UNSUPPORTED',
+  'TABLE_FACE_KIND_UNSUPPORTED',
+] as const;
 
 /**
  * One finding of a contract validator. `Code` is open so the artifact validator can add its own families

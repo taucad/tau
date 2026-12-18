@@ -39,7 +39,10 @@
  * **Fill** (offline PWA blueprint revision 6, Two phases; Q3 B). A page the active worker controls asks it for the next
  * fill batch at idle ({@link createFillDriver}) and acts on its answer (`FillResult`): it never asks offline, under
  * `Save-Data` without the person's stored request (`offline-request.ts`), while its own project open holds the fill, or
- * on a route whose class is off the allowlist (`startsFill`, card C1 option A). Only `stopped`, `nothing-storable`,
+ * on a route whose class is off the allowlist (`startsFill`, card C1 option A). Settings' "Make Tau available offline"
+ * switch (OW4) announces each change of the request, and every page asks again at once ({@link subscribeOfflineRequest}),
+ * so under `Save-Data` the fill starts when the switch is turned on, in the page that turned it on and any other, and
+ * goes on after Settings closes. Only `stopped`, `nothing-storable`,
  * `whole` and `no-headroom` end its requests, until a new worker takes control. A project open sends the worker a hold
  * ({@link createOpenHold}) that ends at the open's useful mark, its canvas's first presented frame, or after the lease.
  *
@@ -68,6 +71,7 @@ import {
   fillHoldLease,
   fillHoldMessageType,
   fillMessageType,
+  isUpdateWaiting,
   retiredServiceWorkerUrl,
   serviceWorkerMessageType,
   skipWaitingMessageType,
@@ -75,9 +79,9 @@ import {
   versionStateCacheName,
 } from '#offline/pwa-messages.js';
 import { deleteOrphanWorkerCaches } from '#offline/pwa-caches.js';
-import { pageOfflineRequestStore, saveDataBlocksFill } from '#offline/offline-request.js';
-import { readBootTierStored, readInstallStarted } from '#offline/service-worker-store.js';
-import type { InstallStarted } from '#offline/service-worker-store.js';
+import { pageOfflineRequestStore, saveDataBlocksFill, subscribeOfflineRequest } from '#offline/offline-request.js';
+import { readBootTierStored, readInstallStarted } from '#offline/version-records.js';
+import type { InstallStarted } from '#offline/version-records.js';
 import type { FillAnswer, ServiceWorkerInstallStatus, ServiceWorkerMessage } from '#offline/pwa-messages.js';
 
 /** Where the build writes the worker (`scripts/build-service-worker.ts`); its scope is the whole origin. */
@@ -824,13 +828,20 @@ export const startServiceWorker = (
           mayAsk: async () =>
             fill.startsFill() && !(await saveDataBlocksFill(globalThis.navigator, pageOfflineRequestStore())),
           isHolding: hold.isHolding,
-          isUpdateWaiting: () => (registration?.waiting ?? null) !== null,
+          isUpdateWaiting: () => isUpdateWaiting(registration),
           ask: async () => askWorkerForFill(container.controller),
         });
   const onControllerChange = (): void => {
     driver?.onControllerChange();
   };
   container.addEventListener('controllerchange', onControllerChange);
+  // Settings' switch stored or removed the person's request (OW4), in this page or another: ask now, not at the next load.
+  const unsubscribeRequest =
+    driver === undefined
+      ? undefined
+      : subscribeOfflineRequest(() => {
+          driver.schedule();
+        });
   const unsubscribeRoute = fill?.subscribeRoute((openStarted) => {
     if (openStarted) {
       hold?.start();
@@ -870,6 +881,7 @@ export const startServiceWorker = (
     unsubscribeVerdict();
     unsubscribeFloor?.();
     unsubscribeRoute?.();
+    unsubscribeRequest?.();
     driver?.stop();
     hold?.stop();
     container.removeEventListener('message', onMessage);

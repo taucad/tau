@@ -1,7 +1,7 @@
 [
   {
-    "name": "total (ESM JS, brotli; zod is a peer) — measured 5.88 kB on 2026-12-18 with the TAU_electrical v1 admission, validation, canonical serializer and nine branded id schemas",
+    "name": "total (ESM JS, brotli; zod is a peer) — measured 5.88 kB on 2026-12-18 with the TAU_electrical v1 admission, validation, canonical serializer and nine branded id schemas, then 8.06 kB on 2026-12-18 with the viewer reader's hit index (`createElectricalHitIndex`: rotated rectangles, pills, trace stadiums, pours with holes and vias over a grid, topmost first per side) and `isDurableElectricalId` (limit raised from 6.5 kB to 8.5 kB, within the agent band of npm-policy § 7)",
     "path": "dist/**/*.mjs",
-    "limit": "6.5 kB"
+    "limit": "8.5 kB"
   }
 ]

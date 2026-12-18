@@ -497,6 +497,8 @@ describe('KernelRuntimeWorker declared views and exports', () => {
         { from: 'glb', to: 'csv' },
         // Two declared exports write CSV, so a registration lists this nowhere; an evaluation offering one lists it.
         { from: 'csv', to: 'xlsx' },
+        // `bom` names an export, which `document.export('bom')` resolves before any route.
+        { from: 'glb', to: 'bom' },
         // The kernel writes no STEP.
         { from: 'step', to: 'stl' },
       ] as const,

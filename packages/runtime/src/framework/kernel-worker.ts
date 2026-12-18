@@ -7123,11 +7123,19 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
    * @returns Each offered export's routes; an export that feeds none is absent.
    */
   protected exportRoutes(
-    declared: ReadonlyArray<Readonly<{ extension: string }>>,
+    declared: ReadonlyArray<Pick<DeclaredExport, 'id' | 'extension'>>,
     offered: ReadonlyArray<Pick<DeclaredExport, 'id' | 'extension'>>,
   ): Map<string, DeclaredExportRoute[]> {
     const extensions = new Set(declared.map(({ extension }) => extension));
-    const direct = new Set(offered.map(({ extension }) => extension));
+    // A declared export ID resolves before any route, and an extension two declared exports share is refused as
+    // ambiguous before a route is planned, so neither is a target a route serves.
+    const direct = new Set([
+      ...offered.map(({ extension }) => extension),
+      ...declared.map(({ id }) => id),
+      ...declared
+        .filter(({ extension }, index) => declared.findIndex((item) => item.extension === extension) !== index)
+        .map(({ extension }) => extension),
+    ]);
     const seen = new Set<string>();
     const routes = new Map<string, DeclaredExportRoute[]>();
     for (const transcoder of this.loadedTranscoders.values()) {
@@ -7175,8 +7183,11 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
       }));
     }
     if (isRecordObject(exports)) {
-      const declarations = Object.entries(exports as Record<string, DeclaredExport>).map(
-        ([id, { title, mimeType, extension }]) => ({ id, title, mimeType, extension }),
+      const declarations = Object.entries(exports as Record<string, Partial<DeclaredExport>>).flatMap(
+        ([id, { title, mimeType, extension }]) =>
+          typeof title === 'string' && typeof mimeType === 'string' && typeof extension === 'string'
+            ? [{ id, title, mimeType, extension }]
+            : [],
       );
       const routes = this.exportRoutes(declarations, declarations);
       offers.exports = declarations.map((output) => {

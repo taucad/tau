@@ -40,6 +40,9 @@ export const kernelIssueCodeValues = [
   'GLTF_BYTES_INVALID',
   'SVG_DOCUMENT_INVALID',
   'FIELD_PROGRAM_INVALID',
+  // A `brep-table` artifact whose content is not bytes of at least 16 starting with the prefix `TFT1` or `TPA0`, prefix
+  // version 1; producers and consumers report table rules (`@taucad/brep-table-core`) with this code.
+  'BREP_TABLE_INVALID',
   // WGSL a field kernel refused: a link, contract or validation error located in the author's file.
   'SHADER_INVALID',
   // A field kernel's GPU work (the mesher): no WebGPU device on the host, or the device refused the job or was lost.

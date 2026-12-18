@@ -4949,12 +4949,6 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     return false;
   }
 
-  /** Select the current client's default view from one evaluation's serializable offers. */
-  protected abstract selectDefaultViewForOwner(
-    owner: OperationOwner,
-    offers: KernelOffers,
-  ): { view: string; mimeType: MediaType; instance?: string } | undefined;
-
   /** Render a selected view before current-client artifact conversion. */
   // oxlint-disable-next-line max-params -- Owner-bound hook also carries the evaluation slot.
   protected abstract onRenderForOwner(

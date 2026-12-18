@@ -1,5 +1,5 @@
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
-import { asKnownArtifact } from '@taucad/runtime';
+import { asKnownArtifact, isGpuPresentedArtifact } from '@taucad/runtime';
 import { recordMemoryBreadcrumb } from '#lib/memory-kill-signal.js';
 import type { Rendering } from '@taucad/runtime';
 import {
@@ -300,7 +300,9 @@ const requireSettledArtifact = (
     throw new Error('The selected CAD view has no committed rendering');
   }
   const artifact = asKnownArtifact(rendering.artifact);
-  if (!artifact) {
+  // A capture draws a drawing, a mesh or a field. Another GPU-presented kind (a BRep table) has no capture route: its
+  // build's mesh view is captured instead (D25).
+  if (!artifact || (isGpuPresentedArtifact(artifact) && artifact.mimeType !== fieldMimeType)) {
     throw new Error(`Unsupported CAD artifact: ${rendering.artifact.mimeType}`);
   }
   return { artifact, rendering, entryPath };

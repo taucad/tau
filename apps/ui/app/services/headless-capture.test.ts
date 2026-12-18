@@ -767,6 +767,25 @@ describe('headless capture adapter', () => {
     expect(exportImage).not.toHaveBeenCalled();
   });
 
+  it('refuses a BRep table as it refused it before admission, without dispatching its bytes as a mesh', async () => {
+    const exportImage = vi.fn();
+    const table = {
+      mimeType: 'model/vnd.tau.brep-table',
+      content: new Uint8Array([0x54, 0x46, 0x54, 0x31, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      hash: 'h',
+    };
+
+    await expect(
+      captureSettledCadImages({
+        cadSnapshot: snapshot(table),
+        cameraState,
+        imageService: { export: exportImage },
+        recipe: { purpose: 'chat', mode: 'current' },
+      }),
+    ).rejects.toThrow('Unsupported CAD artifact: model/vnd.tau.brep-table');
+    expect(exportImage).not.toHaveBeenCalled();
+  });
+
   it('uses the shared reserved-key precedence for failed renders', async () => {
     const failedSnapshot = {
       context: {

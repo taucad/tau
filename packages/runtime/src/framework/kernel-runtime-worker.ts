@@ -113,6 +113,15 @@ type KernelSelection = {
 /** Maximum registered extensions named in an unhandled-extension diagnostic before eliding. */
 const listedExtensionLimit = 12;
 
+/**
+ * The view a request that names none renders: the first offered view that is not a BRep table. A table is reached by
+ * choice only, never by default (D24), whatever order the kernel lists its views in.
+ */
+const defaultViewId = (
+  offered: readonly string[],
+  views: Readonly<Record<string, Readonly<{ mimeType: string }> | undefined>>,
+): string | undefined => offered.find((id) => views[id]?.mimeType !== 'model/vnd.tau.brep-table');
+
 const isViewInstance = (value: unknown): value is ViewInstance =>
   typeof value === 'object' &&
   value !== null &&
@@ -427,7 +436,7 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
           seen.add(id);
         }
       }
-      const firstView = viewIds[0];
+      const firstView = defaultViewId(viewIds, kernel.definition.views);
       if (firstView) {
         const defaultView = kernel.definition.views[firstView];
         const defaultOptions = admitKernelOptions(
@@ -474,8 +483,7 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
         nativeHandleBytes !== undefined && Number.isSafeInteger(nativeHandleBytes) && nativeHandleBytes >= 0
           ? nativeHandleBytes
           : undefined;
-      const defaultViewId = viewIds[0];
-      const defaultView = defaultViewId ? kernel.definition.views[defaultViewId] : undefined;
+      const defaultView = firstView ? kernel.definition.views[firstView] : undefined;
       if (defaultView) {
         this.kernelRenderMimeTypeMap.set(kernel.entry.id, defaultView.mimeType);
         this.kernelRenderContentMap.set(kernel.entry.id, defaultView.content ?? []);
@@ -724,7 +732,7 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
     | { success: false; issues: KernelIssue[] } {
     const kernel = this.getKernelForOwner(owner);
     const offered = offers?.views ?? Object.keys(kernel?.definition.views ?? {});
-    const view = requested ?? offered[0];
+    const view = requested ?? defaultViewId(offered, kernel?.definition.views ?? {});
     const declaration =
       view && kernel && Object.hasOwn(kernel.definition.views, view) ? kernel.definition.views[view] : undefined;
     if (!view || !declaration || !offered.includes(view)) {
@@ -753,20 +761,6 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
       success: true,
       selection: { view, mimeType: declaration.mimeType, ...(selectedInstance ? { instance: selectedInstance } : {}) },
     };
-  }
-
-  protected override selectDefaultViewForOwner(
-    owner: OperationOwner,
-    offers: KernelOffers,
-  ): { view: string; mimeType: Artifact['mimeType'] } | undefined {
-    const kernel = this.getKernelForOwner(owner);
-    if (!kernel) {
-      return undefined;
-    }
-    const view = offers.views === undefined ? Object.keys(kernel.definition.views)[0] : offers.views[0];
-    const declaration =
-      view && Object.hasOwn(kernel.definition.views, view) ? kernel.definition.views[view] : undefined;
-    return view && declaration ? { view, mimeType: declaration.mimeType } : undefined;
   }
 
   // oxlint-disable-next-line max-params -- Implements the base owner-bound hook including its evaluation slot.
@@ -1283,7 +1277,7 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
         ]),
       ),
     );
-    const defaultView = Object.values(definition.views)[0];
+    const defaultView = definition.views[defaultViewId(Object.keys(definition.views), definition.views) ?? ''];
     this.kernelAllViewContentMap.set(config.id, [
       ...new Set(Object.values(definition.views).flatMap((view) => view.content ?? [])),
     ]);

@@ -6,12 +6,51 @@ import type { Artifact } from '#types/runtime-kernel-v2.types.js';
 export type FieldArtifact = Omit<Artifact, 'mimeType' | 'content'> &
   Readonly<{ mimeType: typeof fieldMimeType; content: string }>;
 
-/** Validated CAD media known to the runtime's built-in viewers. @public */
+/**
+ * The media type of the `brep-table` kind (owner ruling Q4, gate G2). `@taucad/brep-table-core` owns the format; the
+ * runtime admits the kind by this name and its container prefix (`asKnownArtifact`), and imports no table code.
+ */
+const brepTableMediaType = 'model/vnd.tau.brep-table';
+
+/**
+ * A BRep face-table artifact (kind `brep-table`): the container's bytes, admitted by their prefix (`TFT1` or `TPA0`,
+ * prefix version 1). The runtime does not validate the table: its producer validates it before emitting it, and every
+ * consumer that reads its sections validates it once on load (`@taucad/brep-table-core`).
+ * @public
+ */
+export type BrepTableArtifact = Omit<Artifact, 'mimeType' | 'content'> &
+  Readonly<{ mimeType: typeof brepTableMediaType; content: Uint8Array<ArrayBuffer> }>;
+
+/**
+ * CAD media known to the runtime's built-in viewers, each checked by its media's rule at the boundary. A BRep table is
+ * checked by its prefix only and validated by its producer and its consumer.
+ * @public
+ */
 export type KnownArtifact =
   | (Omit<Artifact, 'mimeType' | 'content'> & Readonly<{ mimeType: 'image/svg+xml'; content: string }>)
   | (Omit<Artifact, 'mimeType' | 'content'> &
       Readonly<{ mimeType: 'model/gltf-binary'; content: Uint8Array<ArrayBuffer> }>)
-  | FieldArtifact;
+  | FieldArtifact
+  | BrepTableArtifact;
+
+/** The known kinds a GPU presenter draws from their own content instead of a mesh: fields and BRep tables. @public */
+export type GpuPresentedArtifact = FieldArtifact | BrepTableArtifact;
+
+/**
+ * Whether an artifact or a view offer is of a kind a GPU presenter draws (a field, a BRep table) rather than a mesh or
+ * a drawing. It reads the media type alone, so it answers for an offer before anything renders. A consumer that
+ * assumes a mesh (captures, thumbnails, mesh telemetry) refuses by it or takes the build's mesh view; a consumer that
+ * reads one kind's content still narrows to that kind's media type.
+ *
+ * @param value - An artifact, a known artifact or a view offer: anything with a media type.
+ * @returns `true` for a field or a BRep table, narrowing a `KnownArtifact` to `GpuPresentedArtifact`.
+ * @public
+ */
+export function isGpuPresentedArtifact<Value extends Readonly<{ mimeType: string }>>(
+  value: Value,
+): value is Value & Readonly<{ mimeType: GpuPresentedArtifact['mimeType'] }> {
+  return value.mimeType === fieldMimeType || value.mimeType === brepTableMediaType;
+}
 
 /** Parsed programs by content: a narrowed artifact is read again by its viewer without a second parse. */
 const parsedPrograms = new Map<string, FieldProgram>();
@@ -44,7 +83,8 @@ export function readFieldProgram(artifact: FieldArtifact): FieldProgram {
 /**
  * Validate and narrow known media; retain unknown MIME types as opaque artifacts. A field artifact is narrowed after
  * a structural check of its envelope (version, features, limits, slot layout, texture sizes); the runtime never
- * parses its WGSL.
+ * parses its WGSL. A BRep table is narrowed when its bytes start with a version 1 `TFT1` or `TPA0` prefix, and is
+ * refused with the reader's V1 code in the message otherwise; the rest of its container is not read here.
  * @public
  */
 export function asKnownArtifact(artifact: Artifact): KnownArtifact | undefined {
@@ -71,16 +111,33 @@ export function asKnownArtifact(artifact: Artifact): KnownArtifact | undefined {
     parseCached(artifact.content);
     return { ...artifact, mimeType: fieldMimeType, content: artifact.content };
   }
+  if (artifact.mimeType === brepTableMediaType) {
+    // The prefix only: word 0 is `TFT1` or `TPA0` and word 1 is version 1; a refusal names the reader's V1 code.
+    const { content } = artifact;
+    // Bytes that are not a Uint8Array of at least 16 read as no prefix.
+    const prefix =
+      content instanceof Uint8Array && content.length > 15 ? String.fromCodePoint(...content.subarray(0, 8)) : '';
+    // oxlint-disable-next-line no-control-regex -- Prefix version 1 is the little-endian bytes 01 00 00 00.
+    if (!/^T(?:FT1|PA0)\u0001\0\0\0$/u.test(prefix)) {
+      throw new TypeError(
+        `BRep table content must start with a version 1 TFT1 or TPA0 prefix (${/^T(?:FT|PA)\d/u.test(prefix) ? 'TABLE_VERSION_UNSUPPORTED' : 'TABLE_MAGIC_INVALID'}).`,
+      );
+    }
+    // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- a prefix was read, so the content is bytes.
+    return { ...artifact, mimeType: brepTableMediaType, content: content as Uint8Array<ArrayBuffer> };
+  }
   return undefined;
 }
 
 /** The issue code for content that breaks its media's rule, as the worker and the client both report it. @internal */
 export function artifactContentIssueCode(
   mimeType: string,
-): 'SVG_DOCUMENT_INVALID' | 'FIELD_PROGRAM_INVALID' | 'GLTF_BYTES_INVALID' {
+): 'SVG_DOCUMENT_INVALID' | 'FIELD_PROGRAM_INVALID' | 'BREP_TABLE_INVALID' | 'GLTF_BYTES_INVALID' {
   return mimeType === 'image/svg+xml'
     ? 'SVG_DOCUMENT_INVALID'
     : mimeType === fieldMimeType
       ? 'FIELD_PROGRAM_INVALID'
-      : 'GLTF_BYTES_INVALID';
+      : mimeType === brepTableMediaType
+        ? 'BREP_TABLE_INVALID'
+        : 'GLTF_BYTES_INVALID';
 }

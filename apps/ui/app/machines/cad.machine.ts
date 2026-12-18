@@ -18,7 +18,7 @@ import type {
 import type { ParameterManifest } from '@taucad/parameters';
 import { planFieldPreview } from '@taucad/field-core';
 import type { FieldPreviewPlan } from '@taucad/field-core';
-import { asKnownArtifact, isKernelIssueCode, readFieldProgram } from '@taucad/runtime/types';
+import { asKnownArtifact, isGpuPresentedArtifact, isKernelIssueCode, readFieldProgram } from '@taucad/runtime/types';
 import { safeDispose } from '@taucad/utils/dispose';
 import type { LengthSymbol } from '@taucad/viewer/constants/length-units';
 import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
@@ -1164,7 +1164,11 @@ const resultSignals = {
       lastProjection: event.rendering,
       // The committed artifact carries the dragged values; a later preview plans against it.
       fieldPreview: undefined,
-      ...(event.rendering.artifact.mimeType === 'model/vnd.tau.field+json' ? {} : { gpuIssues: [] }),
+      // A GPU presenter's issues belong to the kind it draws: a new rendering of that kind keeps them, any other clears.
+      ...(isGpuPresentedArtifact(event.rendering.artifact) &&
+      (!context.rendering?.success || context.rendering.artifact.mimeType === event.rendering.artifact.mimeType)
+        ? {}
+        : { gpuIssues: [] }),
       latestRenderingOutcome: 'success',
       ...(heapBytes === undefined
         ? {}

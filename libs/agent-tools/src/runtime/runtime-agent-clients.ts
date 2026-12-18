@@ -20,7 +20,7 @@ import {
   getParametersOutputSchema,
   parameterManifestWireSchema,
 } from '@taucad/chat/schemas/tools/parameter';
-import { asKnownArtifact } from '@taucad/runtime';
+import { asKnownArtifact, isGpuPresentedArtifact } from '@taucad/runtime';
 import type { RuntimeClient, ViewOffer, WideViewRequest } from '@taucad/runtime';
 import type { ExportFile, KernelIssue, KernelIssueCode, TessellationReport } from '@taucad/runtime/types';
 import { waitFor } from 'xstate';
@@ -57,6 +57,13 @@ const captureSize = 1600;
 const capturedMimeTypes: ReadonlySet<string> = new Set(['model/gltf-binary', 'image/svg+xml']);
 /** A WGSL field's media type: drawn through the image service's `field` edges. */
 const fieldMimeType = 'model/vnd.tau.field+json';
+
+/**
+ * Whether the runtime may render a view when a request names none: any view except a GPU-presented kind other than a
+ * field, so a BRep table is never the default (D24). It mirrors the runtime's own default (`defaultViewId`).
+ */
+const isDefaultViewCandidate = (view: Readonly<{ mimeType: string }>): boolean =>
+  !isGpuPresentedArtifact(view) || view.mimeType === fieldMimeType;
 
 /**
  * The code an image service's error carries when it refuses a field the probe estimates too costly to march (the
@@ -921,11 +928,14 @@ export const createRuntimeAgentClients = (
         let summary: ModelSummary | undefined;
         let rendered: RenderedArtifact | undefined;
         let meshIssues: KernelIssue[] | undefined;
-        const [defaultView] = evaluation.success ? evaluation.views : [];
+        // The view the runtime renders when none is named: never a BRep table (D24), whatever the kernel's order.
+        const defaultView = evaluation.success
+          ? evaluation.views.find((offer) => isDefaultViewCandidate(offer))
+          : undefined;
         // A field kernel offers its GPU field first and the field meshed as a GLB `model` after it. The summary and
         // mechanism measure that mesh, the one GeoSpec, exports and the slicer read; options go to it.
         const measuredView =
-          defaultView?.mimeType === 'model/vnd.tau.field+json' && evaluation.success
+          defaultView?.mimeType === fieldMimeType && evaluation.success
             ? (evaluation.views.find((offer) => offer.mimeType === 'model/gltf-binary') ?? defaultView)
             : defaultView;
         if (evaluation.success && defaultView === undefined && options !== undefined) {
@@ -999,7 +1009,11 @@ export const createRuntimeAgentClients = (
         const mechanism: ModelMechanism | undefined = reportModelMechanism({ artifact: rendered, issues });
         const offered = evaluation.success
           ? {
-              views: evaluation.views.map(({ id }) => id),
+              // Default first, as the contract publishes them: the runtime's default, then the rest in kernel order.
+              views: [
+                ...(defaultView === undefined ? [] : [defaultView.id]),
+                ...evaluation.views.filter((offer) => offer !== defaultView).map(({ id }) => id),
+              ],
               instances: Object.fromEntries(
                 evaluation.views
                   .filter(({ instances }) => instances !== undefined)
@@ -1207,7 +1221,8 @@ export const createRuntimeAgentClients = (
             }
             context?.signal?.throwIfAborted();
             const artifact = asKnownArtifact(rendering.artifact);
-            if (artifact === undefined) {
+            // A picture is drawn from a mesh, a drawing or a field; another GPU-presented kind (a BRep table) has none.
+            if (artifact === undefined || (isGpuPresentedArtifact(artifact) && artifact.mimeType !== fieldMimeType)) {
               return {
                 success: false,
                 errorCode: rpcClientErrorCode.unknown,

@@ -1,0 +1,71 @@
+{
+  "positive": [
+    {
+      "name": "traced-cube",
+      "description": "A traced cube: one slot, three outputs (face box word, frame word, instance translation), one guard",
+      "codes": []
+    },
+    {
+      "name": "table-cube",
+      "description": "The cube at capability table: the width slot structural with no-trace, no program sections",
+      "codes": []
+    },
+    {
+      "name": "anchors-cube",
+      "description": "The cube at capability anchors: the width slot first-order with anchors",
+      "codes": []
+    }
+  ],
+  "negative": [
+    {
+      "name": "format-unsupported",
+      "description": "The traced cube with format tau.parametric/1",
+      "codes": ["ARTIFACT_FORMAT_UNSUPPORTED"]
+    },
+    {
+      "name": "capability-invalid",
+      "description": "The traced cube labelled capability anchors, which must not carry a program",
+      "codes": ["ARTIFACT_CAPABILITY_INVALID"]
+    },
+    {
+      "name": "structure-mismatch",
+      "description": "An output addresses part 1 of a one-part table",
+      "codes": ["ARTIFACT_STRUCTURE_MISMATCH"]
+    },
+    {
+      "name": "output-target-invalid",
+      "description": "An output writes faces word 3, face 0's loop count",
+      "codes": ["OUTPUT_TARGET_INVALID"]
+    },
+    {
+      "name": "output-duplicate",
+      "description": "Two outputs write faces word 8 of part 0",
+      "codes": ["OUTPUT_DUPLICATE"]
+    },
+    {
+      "name": "slot-reason-unknown",
+      "description": "The width slot's reason is guessed",
+      "codes": ["SLOT_REASON_UNKNOWN"]
+    },
+    {
+      "name": "slot-invalid",
+      "description": "The structural entry repeats the slot pointer /width",
+      "codes": ["SLOT_INVALID"]
+    },
+    {
+      "name": "program-invalid",
+      "description": "Instruction 1 (add) reads register 1, which it writes",
+      "codes": ["PROGRAM_INVALID"]
+    },
+    {
+      "name": "program-too-large",
+      "description": "262,145 instructions, one over scalarProgramLimits.instructions",
+      "codes": ["PROGRAM_TOO_LARGE"]
+    },
+    {
+      "name": "guard-invalid",
+      "description": "A rule guard with margin 1e-5, below its source default of 1e-4",
+      "codes": ["GUARD_INVALID"]
+    }
+  ]
+}

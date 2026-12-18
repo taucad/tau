@@ -574,101 +574,18 @@ const expandPreset = (
       path: `${definition.meta.name}/${path}`,
       packageName: definition.meta.name,
     };
-    switch (kind) {
-      case 'kernels': {
-        return {
-          // oxlint-disable-next-line @typescript-eslint/no-unsafe-assignment -- generic factory ReturnType is materialised at this single invocation boundary
-          capability: invokeCapabilityFactory(
-            requireCapabilityFactory(definition.kernels?.[name], {
-              definition,
-              path,
-            }),
-            configured,
-            options,
-          ),
-          kind,
-          ...origin,
-        };
-      }
-      case 'middleware': {
-        return {
-          // oxlint-disable-next-line @typescript-eslint/no-unsafe-assignment -- generic factory ReturnType is materialised at this single invocation boundary
-          capability: invokeCapabilityFactory(
-            requireCapabilityFactory(definition.middleware?.[name], {
-              definition,
-              path,
-            }),
-            configured,
-            options,
-          ),
-          kind,
-          ...origin,
-        };
-      }
-      case 'bundlers': {
-        return {
-          // oxlint-disable-next-line @typescript-eslint/no-unsafe-assignment -- generic factory ReturnType is materialised at this single invocation boundary
-          capability: invokeCapabilityFactory(
-            requireCapabilityFactory(definition.bundlers?.[name], {
-              definition,
-              path,
-            }),
-            configured,
-            options,
-          ),
-          kind,
-          ...origin,
-        };
-      }
-      case 'transcoders': {
-        return {
-          // oxlint-disable-next-line @typescript-eslint/no-unsafe-assignment -- generic factory ReturnType is materialised at this single invocation boundary
-          capability: invokeCapabilityFactory(
-            requireCapabilityFactory(definition.transcoders?.[name], {
-              definition,
-              path,
-            }),
-            configured,
-            options,
-          ),
-          kind,
-          ...origin,
-        };
-      }
-      case 'jobs': {
-        return {
-          // oxlint-disable-next-line @typescript-eslint/no-unsafe-assignment -- generic factory ReturnType is materialised at this single invocation boundary
-          capability: invokeCapabilityFactory(
-            requireCapabilityFactory(definition.jobs?.[name], {
-              definition,
-              path,
-            }),
-            configured,
-            options,
-          ),
-          kind,
-          ...origin,
-        };
-      }
-      case 'machines': {
-        return {
-          // oxlint-disable-next-line @typescript-eslint/no-unsafe-assignment -- generic factory ReturnType is materialised at this single invocation boundary
-          capability: invokeCapabilityFactory(
-            requireCapabilityFactory(definition.machines?.[name], {
-              definition,
-              path,
-            }),
-            configured,
-            options,
-          ),
-          kind,
-          ...origin,
-        };
-      }
-      default: {
-        throw new TypeError(`Unsupported plugin capability kind: ${String(kind)}`);
-      }
-    }
+    // `parseCapabilityPath` admits only the known kinds, and each kind's factory returns that kind's capability.
+    // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- the kind and its capability are paired by `definition[kind]`.
+    return {
+      // oxlint-disable-next-line @typescript-eslint/no-unsafe-assignment -- generic factory ReturnType is materialised at this single invocation boundary
+      capability: invokeCapabilityFactory(
+        requireCapabilityFactory<AnyCapabilityFactory>(definition[kind]?.[name], { definition, path }),
+        configured,
+        options,
+      ),
+      kind,
+      ...origin,
+    } as ExpandedPluginCapability;
   });
 };
 
@@ -716,32 +633,9 @@ export function definePlugin<
       machines: [],
     };
     for (const entry of expanded) {
-      switch (entry.kind) {
-        case 'kernels': {
-          capabilities.kernels.push(entry.capability);
-          break;
-        }
-        case 'middleware': {
-          capabilities.middleware.push(entry.capability);
-          break;
-        }
-        case 'bundlers': {
-          capabilities.bundlers.push(entry.capability);
-          break;
-        }
-        case 'transcoders': {
-          capabilities.transcoders.push(entry.capability);
-          break;
-        }
-        case 'jobs': {
-          capabilities.jobs.push(entry.capability);
-          break;
-        }
-        case 'machines': {
-          capabilities.machines.push(entry.capability);
-          break;
-        }
-      }
+      // Each entry pairs a known kind with that kind's capability type.
+      // oxlint-disable-next-line typescript-eslint/consistent-type-assertions -- the pairing is the entry's own union.
+      (capabilities[entry.kind] as unknown[]).push(entry.capability);
     }
     const instance = { meta: definition.meta, preset, capabilities };
     Object.defineProperties(instance, {

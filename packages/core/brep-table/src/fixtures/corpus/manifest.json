@@ -24,6 +24,11 @@
       "name": "booleans-control",
       "description": "A result cube at rest and a display tree cutting a sphere operand from a cube operand",
       "codes": []
+    },
+    {
+      "name": "booleans-two-trees",
+      "description": "Two trees with replaces of lengths 1 and 2, header leaves out of instance order with differing provenances (the third signature vector, PA-2)",
+      "codes": []
     }
   ],
   "negative": [
@@ -185,6 +190,11 @@
     {
       "name": "curve-invalid",
       "description": "Face 0 sets vray without a type 3 curve",
+      "codes": ["TABLE_CURVE_INVALID"]
+    },
+    {
+      "name": "arc-sweep-over-turn",
+      "description": "Face 0 has a hole of one arc swept 4π, two turns (PA-2: |sweep| ≤ fround(2π))",
       "codes": ["TABLE_CURVE_INVALID"]
     },
     {

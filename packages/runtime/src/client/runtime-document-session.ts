@@ -32,7 +32,8 @@ type DocumentEvents = {
 };
 type ViewEvents = { rendered: Rendering; status: ViewStatus };
 type Waiter<T> = ReturnType<typeof Promise.withResolvers<T>>;
-const consumeRejection = async (promise: Promise<unknown>): Promise<void> => {
+/** Await a promise and drop its rejection: its public waiter (or a later, already closed one) owns it. @internal */
+export const consumeRejection = async (promise: Promise<unknown>): Promise<void> => {
   try {
     await promise;
   } catch {
@@ -40,7 +41,8 @@ const consumeRejection = async (promise: Promise<unknown>): Promise<void> => {
   }
 };
 
-const waitWithAbort = async <T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> => {
+/** Race a promise against the caller's signal: an abort rejects with `OperationAbortedError`. @internal */
+export const waitWithAbort = async <T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> => {
   if (!signal) {
     return promise;
   }

@@ -49,8 +49,9 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 
 ## Project notes
 
-- No dependencies and no kernel or GPU type (rule V12, invariant I5): `src/boundary.test.ts` fails on any non-`#` import in library source, a manifest dependency, or a kernel or GPU type name.
+- One dependency, `@taucad/scalar-core`, and no kernel or GPU type (rule V12, invariant I5): `src/boundary.test.ts` fails on any other non-`#` import in library source, any other manifest dependency, or a kernel or GPU type name.
 - Issue codes are append-only, and `src/fixtures/corpus` holds one negative table for each `TABLE_` code. `src/corpus.test.ts` fails when a code has no fixture. After a deliberate layout change, regenerate the corpus with `WRITE_FIXTURES=1 pnpm nx test brep-table-core --watch=false` and review the manifest diff; never hand-edit the `.tft1.gz` files.
+- `src/fixtures/artifact` holds the `TPA0` artifact corpus: one negative for each code the artifact validator adds (`src/artifact.test.ts` fails when one has none); regenerate it with the same `WRITE_FIXTURES=1` run.
 - `src/fixtures/signature` holds the structure-signature test vectors (preimage and digest). A change to either is a format change, not a test update.
 - `src/fixtures/tables` and `src/fixtures/rays` hold two re-encoded bench tables and 64 stored OpenCascade section-query hits each; the intersector must agree within 0.01 mm. The full fixture set is outside this repository: `BREP_TABLE_FIXTURES=<dir> pnpm nx test brep-table-core --watch=false` runs `src/brain-fixtures.test.ts` over every `<id>.tft1.gz` there (and `rays/<id>.rays.json` when present).
 - Derived boxes are never inputs: the writer computes them, and a host calls `recomputeDerived` after writing a face's words.

@@ -4,7 +4,15 @@
  * face table (`TFT1`) and the parametric artifact (`TPA0`), whose reader validates its own header.
  */
 
-import { faceTableFormat, faceTableLimits, faceTableMagic, magicTft0, prefixBytes, prefixVersion } from '#constants.js';
+import {
+  faceTableFormat,
+  faceTableLimits,
+  faceTableMagic,
+  magicTft0,
+  parametricLimits,
+  prefixBytes,
+  prefixVersion,
+} from '#constants.js';
 import { headerShapeProblems, isObject } from '#header.js';
 import type { FaceTableHeader } from '#header.js';
 import type { TableIssue } from '#issues.js';
@@ -93,7 +101,10 @@ export function readContainer(
     return { container: undefined, issues: [v1('TABLE_HEADER_INVALID', parsed)] };
   }
   const issues: TableIssue[] = [];
-  if (bytes.byteLength > faceTableLimits.tableBytes) {
+  // A parametric artifact may add its program sections to the table's limit (parametric-v0.md § 9).
+  const limit =
+    faceTableLimits.tableBytes + (magic === faceTableMagic.artifact ? parametricLimits.programSectionBytes : 0);
+  if (bytes.byteLength > limit) {
     issues.push({ code: 'TABLE_LIMIT_EXCEEDED', rule: 3, message: `container of ${bytes.byteLength} bytes` });
   }
   return { container: { magic, header: parsed, bodyOffset, bytes }, issues };

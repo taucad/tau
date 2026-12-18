@@ -546,6 +546,8 @@ describe('MeasureTool', () => {
     act(() => {
       mocks.kinematics!.send({ type: 'dragEnd', unitId });
     });
+    mocks.graphicsSnapshot.context.measureMessage =
+      'Measuring waits while parts move. Pause playback or release the part to measure.';
     mocks.send.mockClear();
     act(() => {
       emitGraphics({ type: 'measureCandidateCommitRequested' });
@@ -553,6 +555,8 @@ describe('MeasureTool', () => {
     await vi.waitFor(() => {
       expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'startMeasurement' }));
     });
+    // The hint about moving parts is cleared once a point is accepted.
+    expect(mocks.send).toHaveBeenCalledWith({ type: 'setMeasureMessage' });
     mocks.graphicsSnapshot.context.measureActiveCandidateId = undefined;
   });
 

@@ -455,6 +455,12 @@ export function MeasureTool(): React.JSX.Element {
   const selectedTargetRef = useRef<
     { target: MeasurementTarget; mesh: THREE.Object3D & { geometry: THREE.BufferGeometry } } | undefined
   >(undefined);
+  /** Drops the hint that a pick waits on moving parts, and leaves any other message alone. */
+  const clearMovingMessage = useCallback((): void => {
+    if (selectGraphicsContext(graphicsActor).measureMessage === movingMeasureMessage) {
+      graphicsActor.send({ type: 'setMeasureMessage' });
+    }
+  }, [graphicsActor]);
   const describeTarget = useCallback(
     (target: MeasurementTarget, mesh: THREE.Object3D): string => {
       return describeMeasurementTarget(target, mesh as THREE.Object3D & { geometry: THREE.BufferGeometry }, manifest);
@@ -821,6 +827,10 @@ export function MeasureTool(): React.JSX.Element {
         hoverRef.current = hover;
         dispatchHoverState({ type: 'set', ...hover });
       }
+      // Parts have stopped: the hint that a pick waits on them no longer applies.
+      if (!selectPoseMoving(kinematicsRef)) {
+        clearMovingMessage();
+      }
       let previewDistance: number | undefined;
       if (
         currentStartRef.current &&
@@ -852,6 +862,7 @@ export function MeasureTool(): React.JSX.Element {
     },
     [
       camera,
+      clearMovingMessage,
       describeTarget,
       getCachedLines,
       getCachedMeshes,
@@ -859,6 +870,7 @@ export function MeasureTool(): React.JSX.Element {
       gl.domElement,
       graphicsActor,
       invalidate,
+      kinematicsRef,
       measureFilter,
       measureMode,
       measureSnapEnabled,
@@ -878,6 +890,7 @@ export function MeasureTool(): React.JSX.Element {
         graphicsActor.send({ type: 'setMeasureMessage', message: movingMeasureMessage });
         return {};
       }
+      clearMovingMessage();
       // Any commit that places a point replaces a running exact query: the session cancels it on `committed`.
       const pointMeters = [...fromThreeRenderPoint({ renderFrame, point })] as [number, number, number];
       const { target } = snapshot;
@@ -1146,6 +1159,7 @@ export function MeasureTool(): React.JSX.Element {
       return {};
     },
     [
+      clearMovingMessage,
       geometryKey,
       graphicsActor,
       kinematicsRef,

@@ -20,8 +20,8 @@ const mocks = vi.hoisted(() => {
     send,
     // One actor for the hook's whole life, as the provider gives it.
     graphicsActor: { send },
-    /** Fit view arrived within an open pose episode and waits on the pose on screen. */
-    isFitAwaitingBounds: false,
+    /** How many times Fit view, within an open pose episode, asked for the pose on screen. */
+    fitBoundsRequests: 0,
     invalidate: vi.fn(),
     /** Graphics' pose fold: an open episode has `poseRevision` ahead of `restedPoseRevision`. */
     poseRevision: 0,
@@ -72,7 +72,7 @@ vi.mock('#hooks/use-graphics.jsx', () => {
             gltfPresentation: { presentedKey: mocks.geometryKey, presentedRevision: mocks.presentedRevision },
             poseRevision: mocks.poseRevision,
             restedPoseRevision: mocks.restedPoseRevision,
-            isFitAwaitingBounds: mocks.isFitAwaitingBounds,
+            fitBoundsRequests: mocks.fitBoundsRequests,
           },
         }),
       ),
@@ -113,7 +113,7 @@ describe('useGeometryBounds', () => {
     mocks.renderFrame = { anchorFrameId: 'tau:root', originMeters: [0, 0, 0], metersPerRenderUnit: 1 };
     mocks.poseRevision = 0;
     mocks.restedPoseRevision = 0;
-    mocks.isFitAwaitingBounds = false;
+    mocks.fitBoundsRequests = 0;
   });
 
   it('should measure a settled scene once rather than poll for convergence', () => {
@@ -293,11 +293,18 @@ describe('useGeometryBounds', () => {
     expect(hook.result.current.geometryCenter.toArray()).toEqual([10, 0, 0]);
 
     mocks.invalidate.mockClear();
-    mocks.isFitAwaitingBounds = true;
+    mocks.fitBoundsRequests = 1;
     hook.rerender();
     expect(mocks.invalidate).toHaveBeenCalled();
     act(() => mocks.frame?.());
     expect(hook.result.current.geometryCenter.toArray()).toEqual([20, 0, 0]);
+
+    // A second Fit view before any frame sees the first one finished is measured too.
+    innerRef.current!.children[0]!.position.x = 30;
+    mocks.fitBoundsRequests = 2;
+    hook.rerender();
+    act(() => mocks.frame?.());
+    expect(hook.result.current.geometryCenter.toArray()).toEqual([30, 0, 0]);
   });
 
   it('should report a rested drag and a new presentation as measurements of their keys', () => {

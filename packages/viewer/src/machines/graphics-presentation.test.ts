@@ -362,20 +362,28 @@ describe('graphics presentation seams the presentation actor keeps (G11b)', () =
 
       // At rest, Fit view frames the latest measurement at once.
       actor.send({ type: 'fitView' });
-      expect(actor.getSnapshot().context.isFitAwaitingBounds).toBe(false);
+      expect(actor.getSnapshot().context.fitBoundsRequests).toBe(0);
 
       // Within an episode the latest measurement is a pose already left: Fit view asks for the pose on screen.
       kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.5 });
       actor.send({ type: 'fitView' });
-      expect(actor.getSnapshot().context.isFitAwaitingBounds).toBe(true);
+      expect(actor.getSnapshot().context.fitBoundsRequests).toBe(1);
+      expect(actor.getSnapshot().context.fitAwaitingKey).toBeTypeOf('string');
 
+      const key = actor.getSnapshot().context.fitAwaitingKey!;
+      actor.send({ type: 'geometryBoundsMeasured', key, bounds: { min: [9, -2, -3], max: [11, 2, 3] }, radius: 3 });
+      expect(actor.getSnapshot().context.fitAwaitingKey).toBeUndefined();
+
+      // A replacement's first measurement drops a Fit view asked of the geometry before it.
+      actor.send({ type: 'fitView' });
+      expect(actor.getSnapshot().context.fitBoundsRequests).toBe(2);
       actor.send({
         type: 'geometryBoundsMeasured',
-        key: 'a',
-        bounds: { min: [9, -2, -3], max: [11, 2, 3] },
-        radius: 3,
+        key: `${key}:next`,
+        bounds: { min: [0, 0, 0], max: [1, 1, 1] },
+        radius: 1,
       });
-      expect(actor.getSnapshot().context.isFitAwaitingBounds).toBe(false);
+      expect(actor.getSnapshot().context.fitAwaitingKey).toBeUndefined();
     } finally {
       actor.stop();
     }

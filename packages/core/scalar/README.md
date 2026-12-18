@@ -114,13 +114,17 @@ A `ScalarProgram` is `{ ops, args, constants }`: a `Uint8Array` of opcodes (one 
 every instruction's operands in instruction order, packed by arity, and a `Float64Array` of constants. These are the
 parametric artifact container's `programOps`, `programArgs` and `programConstants` sections as they are, read and
 written by `@taucad/brep-table-core`; this package has no binary format of its own. `validateScalarProgram` makes the
-reader's one check: every opcode known, `args.length` equal to the sum of arities, every register operand earlier,
-every constant and slot index in range.
+reader's one check and returns `ScalarIssue`s: `PROGRAM_TOO_LARGE` over `scalarProgramLimits` (262,144 instructions,
+1,048,576 constants; `validateScalarGuards` holds the 262,144-guard cap), and `PROGRAM_INVALID` unless every opcode is
+known, `args.length` equals the sum of arities, every register operand is earlier and every constant and slot index is
+in range.
 
 ### Slots
 
 A slot binds one number: the value at its JSON `pointer`, in the parameter's declared unit, times `scale`. A
 vector parameter's component has its own pointer (`/size/0`), and `planPreview`'s `changed` is keyed the same way.
+`changed` holds every parameter that differs from the base, not only the step's delta: a parameter left out returns
+to its base value.
 Boolean, integer and text parameters are `structural` in version 0 and have no slot.
 
 ### Guard margins, version 0
@@ -134,7 +138,7 @@ Boolean, integer and text parameters are `structural` in version 0 and have no s
 
 These four are the only sources; a hand-written lift rule's guard is a `rule` guard. A guard passes when its
 register is finite and greater than its margin. A producer may write a larger margin, never a smaller one:
-`validateScalarGuards` reports a smaller one, and `planPreview` and `failedScalarGuards` test every guard with at
+`validateScalarGuards` reports a smaller one as `GUARD_INVALID`, and `planPreview` and `failedScalarGuards` test every guard with at
 least its source's margin, so a lowered margin never lets a guard pass. A guard's `name` is optional.
 
 ## Environment

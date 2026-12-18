@@ -1,4 +1,5 @@
-import type { ScalarGuard, ScalarGuardSource } from '#contract.js';
+import type { ScalarGuard, ScalarGuardSource, ScalarIssue } from '#contract.js';
+import { scalarProgramLimits } from '#program.js';
 
 /**
  * The least margin of each guard source, version 0 (D30, frozen at gate G2, ruling 7). `rule` and `topology`: 1e-4 mm
@@ -63,37 +64,51 @@ export function failedScalarGuards(guards: readonly ScalarGuard[], registers: Fl
 }
 
 /**
- * The reasons a guard list is malformed, empty when it is well formed (parametric § 6, `GUARD_INVALID`): every source
- * is `script`, `rule`, `topology` or `solve`; every margin is finite and at least its source's default; every
- * register is below `registers`; every slot index is a whole number below `slots`.
+ * The problems of a guard list, empty when it is well formed: it holds at most `scalarProgramLimits.guards` guards
+ * (`PROGRAM_TOO_LARGE`); every source is `script`, `rule`, `topology` or `solve`, every margin is finite and at least
+ * its source's default, every register is below `registers` and every slot index is a whole number below `slots`
+ * (`GUARD_INVALID`, parametric § 6).
  * @param guards - The guards to check.
  * @param registers - How many registers the program writes (its instruction count).
  * @param slots - How many slots the artifact has.
- * @returns One message for each problem, at most 20.
+ * @returns One issue for each problem, at most 20.
  * @public
  */
-export function validateScalarGuards(guards: readonly ScalarGuard[], registers: number, slots: number): string[] {
-  const problems: string[] = [];
+export function validateScalarGuards(guards: readonly ScalarGuard[], registers: number, slots: number): ScalarIssue[] {
+  if (guards.length > scalarProgramLimits.guards) {
+    return [
+      {
+        code: 'PROGRAM_TOO_LARGE',
+        message: `The program has ${String(guards.length)} guards; the limit is ${String(scalarProgramLimits.guards)}.`,
+      },
+    ];
+  }
+  const problems: ScalarIssue[] = [];
+  const invalid = (guard: number, message: string): void => {
+    problems.push({ code: 'GUARD_INVALID', message, guard });
+  };
   for (const [index, guard] of guards.entries()) {
     if (problems.length >= 20) {
       break;
     }
     const least = (scalarGuardMargins as Readonly<Record<string, number | undefined>>)[guard.source];
     if (least === undefined) {
-      problems.push(
+      invalid(
+        index,
         `Guard ${String(index)} has source "${String(guard.source)}"; the sources are script, rule, topology and solve.`,
       );
     } else if (!Number.isFinite(guard.margin) || guard.margin < least) {
-      problems.push(
+      invalid(
+        index,
         `Guard ${String(index)} has margin ${String(guard.margin)}, below the ${guard.source} default of ${String(least)}; a producer may raise a margin, never lower it.`,
       );
     }
     if (!Number.isInteger(guard.reg) || guard.reg < 0 || guard.reg >= registers) {
-      problems.push(`Guard ${String(index)} reads register ${String(guard.reg)} of ${String(registers)}.`);
+      invalid(index, `Guard ${String(index)} reads register ${String(guard.reg)} of ${String(registers)}.`);
     }
     const outside = guard.slots.find((slot) => !Number.isInteger(slot) || slot < 0 || slot >= slots);
     if (outside !== undefined) {
-      problems.push(`Guard ${String(index)} names slot ${String(outside)} of ${String(slots)}.`);
+      invalid(index, `Guard ${String(index)} names slot ${String(outside)} of ${String(slots)}.`);
     }
   }
   return problems.slice(0, 20);

@@ -13,7 +13,7 @@ import {
   validateScalarGuards,
 } from '#guard.js';
 import { planPreview, scalarSlotValue } from '#plan.js';
-import { createScalarProgramBuilder } from '#program.js';
+import { createScalarProgramBuilder, scalarProgramLimits } from '#program.js';
 
 const slot = (input: Partial<ScalarSlot> & Pick<ScalarSlot, 'name' | 'base'>): ScalarSlot => ({
   pointer: `/${input.name}`,
@@ -168,13 +168,29 @@ describe('guards', () => {
       { reg: 0, margin: 0, source: 'hand', slots: [0] },
       { reg: 3, margin: Number.NaN, source: 'script', slots: [1] },
     ] as unknown as ScalarGuard[];
-    expect(validateScalarGuards(guards, 3, 1)).toEqual([
-      'Guard 2 has margin 0.00001, below the rule default of 0.0001; a producer may raise a margin, never lower it.',
-      'Guard 3 has source "hand"; the sources are script, rule, topology and solve.',
-      'Guard 4 has margin NaN, below the script default of 0; a producer may raise a margin, never lower it.',
-      'Guard 4 reads register 3 of 3.',
-      'Guard 4 names slot 1 of 1.',
-    ]);
+    expect(validateScalarGuards(guards, 3, 1)).toEqual(
+      [
+        [
+          2,
+          'Guard 2 has margin 0.00001, below the rule default of 0.0001; a producer may raise a margin, never lower it.',
+        ],
+        [3, 'Guard 3 has source "hand"; the sources are script, rule, topology and solve.'],
+        [4, 'Guard 4 has margin NaN, below the script default of 0; a producer may raise a margin, never lower it.'],
+        [4, 'Guard 4 reads register 3 of 3.'],
+        [4, 'Guard 4 names slot 1 of 1.'],
+      ].map(([guard, message]) => ({ code: 'GUARD_INVALID', message, guard })),
+    );
+  });
+
+  it('should report more guards than the cap as PROGRAM_TOO_LARGE', () => {
+    const guard: ScalarGuard = { reg: 0, margin: 0, source: 'script', slots: [] };
+    expect(
+      validateScalarGuards(
+        Array.from({ length: scalarProgramLimits.guards + 1 }, () => guard),
+        1,
+        0,
+      ),
+    ).toEqual([{ code: 'PROGRAM_TOO_LARGE', message: 'The program has 262145 guards; the limit is 262144.' }]);
   });
 });
 
@@ -266,6 +282,11 @@ describe('planPreview', () => {
     ['a non-finite number', { '/width': Number.NaN }, [{ cause: 'value', pointer: '/width' }]],
   ])('should take the kernel lane for %s', (_name, changed, causes) => {
     expect(planPreview(plate(), changed)).toEqual({ lane: 'kernel', causes });
+  });
+
+  it('should throw for a subject with outputs but no program, rather than draw zeroed outputs', () => {
+    const subject: ScalarPreviewSubject = { slots: [slot({ name: 'r', base: 4 })], outputs: [{ reg: 0 }] };
+    expect(() => planPreview(subject, { '/r': 5 })).toThrow(TypeError);
   });
 
   it('should take the kernel lane when an output is not finite', () => {

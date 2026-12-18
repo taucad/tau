@@ -1,5 +1,6 @@
 import { applyCode, arityByCode, commutativeCodes, scalarOpCode, scalarOps } from '#instruction.js';
 import type { ScalarOp, ScalarRegisterOp } from '#instruction.js';
+import type { ScalarIssue } from '#contract.js';
 
 /**
  * A word program in static single assignment form: instruction `i` writes register `i`. `ops` holds one opcode per
@@ -174,16 +175,48 @@ export function argumentOffsets(program: ScalarProgram): Uint32Array {
 }
 
 /**
- * The reasons a program is malformed, empty when it is well formed: every opcode is in instruction set version 0,
- * `args` holds exactly the arguments the opcodes read, every register argument names an earlier instruction, every
- * constant index is in the pool and every slot index is below `slots`.
- * @param program - The program to check.
- * @param slots - How many slots the program may read.
- * @returns One message for each problem, at most 20.
+ * The caps on what a scalar program holds (parametric § 9, ruling O12 a): instructions, constants and guards. A
+ * program over one is `PROGRAM_TOO_LARGE`, and a producer demotes its parameters with `program-too-large`. The
+ * artifact validator owns the caps on outputs and section bytes.
  * @public
  */
-export function validateScalarProgram(program: ScalarProgram, slots: number): string[] {
-  const problems: string[] = [];
+export const scalarProgramLimits = Object.freeze({
+  instructions: 262_144,
+  constants: 1_048_576,
+  guards: 262_144,
+} as const);
+
+/**
+ * The problems of a program, empty when it is well formed: it is within `scalarProgramLimits`
+ * (`PROGRAM_TOO_LARGE`), every opcode is in instruction set version 0, `args` holds exactly the arguments the
+ * opcodes read, every register argument names an earlier instruction, every constant index is in the pool and every
+ * slot index is below `slots` (`PROGRAM_INVALID`).
+ * @param program - The program to check.
+ * @param slots - How many slots the program may read.
+ * @returns One issue for each problem, at most 20.
+ * @public
+ */
+export function validateScalarProgram(program: ScalarProgram, slots: number): ScalarIssue[] {
+  const tooLarge: ScalarIssue[] = [];
+  if (program.ops.length > scalarProgramLimits.instructions) {
+    tooLarge.push({
+      code: 'PROGRAM_TOO_LARGE',
+      message: `The program has ${String(program.ops.length)} instructions; the limit is ${String(scalarProgramLimits.instructions)}.`,
+    });
+  }
+  if (program.constants.length > scalarProgramLimits.constants) {
+    tooLarge.push({
+      code: 'PROGRAM_TOO_LARGE',
+      message: `The program has ${String(program.constants.length)} constants; the limit is ${String(scalarProgramLimits.constants)}.`,
+    });
+  }
+  if (tooLarge.length > 0) {
+    return tooLarge;
+  }
+  const problems: ScalarIssue[] = [];
+  const invalid = (instruction: number, message: string): void => {
+    problems.push({ code: 'PROGRAM_INVALID', message, instruction });
+  };
   let offset = 0;
   for (const [index, code] of program.ops.entries()) {
     if (problems.length >= 20) {
@@ -191,27 +224,30 @@ export function validateScalarProgram(program: ScalarProgram, slots: number): st
     }
     const arity = arityByCode[code];
     if (arity === undefined) {
-      problems.push(
+      invalid(
+        index,
         `Instruction ${String(index)} has opcode ${String(code)}, which is not in instruction set version 0.`,
       );
       break;
     }
     const first = program.args[offset];
     if (offset + arity > program.args.length || first === undefined) {
-      problems.push(`Instruction ${String(index)} reads past the end of args.`);
+      invalid(index, `Instruction ${String(index)} reads past the end of args.`);
       break;
     }
     if (code === scalarOpCode.const && first >= program.constants.length) {
-      problems.push(
+      invalid(
+        index,
         `Instruction ${String(index)} reads constant ${String(first)} of ${String(program.constants.length)}.`,
       );
     } else if (code === scalarOpCode.slot && first >= slots) {
-      problems.push(`Instruction ${String(index)} reads slot ${String(first)} of ${String(slots)}.`);
+      invalid(index, `Instruction ${String(index)} reads slot ${String(first)} of ${String(slots)}.`);
     } else if (code !== scalarOpCode.const && code !== scalarOpCode.slot) {
       for (let k = 0; k < arity; k += 1) {
         const register = program.args[offset + k]!;
         if (register >= index) {
-          problems.push(
+          invalid(
+            index,
             `Instruction ${String(index)} reads register ${String(register)}, which is not written before it.`,
           );
         }
@@ -220,9 +256,12 @@ export function validateScalarProgram(program: ScalarProgram, slots: number): st
     offset += arity;
   }
   if (problems.length === 0 && offset !== program.args.length) {
-    problems.push(`args holds ${String(program.args.length)} entries; the opcodes read ${String(offset)}.`);
+    problems.push({
+      code: 'PROGRAM_INVALID',
+      message: `args holds ${String(program.args.length)} entries; the opcodes read ${String(offset)}.`,
+    });
   }
-  return problems;
+  return problems.slice(0, 20);
 }
 
 /**

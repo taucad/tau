@@ -34,6 +34,26 @@ export const scalarReasons = [
 export type ScalarReason = (typeof scalarReasons)[number];
 
 /**
+ * The codes of a scalar-core issue (parametric § 11): a malformed program, a program over `scalarProgramLimits`, a
+ * malformed guard and a malformed slot. They are wire-visible as the detail of the artifact issue
+ * `BREP_TABLE_INVALID`.
+ * @public
+ */
+export type ScalarIssueCode = 'PROGRAM_INVALID' | 'PROGRAM_TOO_LARGE' | 'GUARD_INVALID' | 'SLOT_INVALID';
+
+/**
+ * One problem a validator found. `instruction` is the index of the instruction it concerns and `guard` the index of
+ * the guard, when it concerns one.
+ * @public
+ */
+export type ScalarIssue = Readonly<{
+  code: ScalarIssueCode;
+  message: string;
+  instruction?: number;
+  guard?: number;
+}>;
+
+/**
  * How a parameter can be previewed. `pose` and `exact`: the program computes every word in its cone. `first-order`:
  * some words come from anchors. `structural`: only the kernel can answer.
  * @public

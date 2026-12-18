@@ -4,6 +4,7 @@ import { scalarOpArity, scalarOps } from '#instruction.js';
 import {
   createScalarProgramBuilder,
   optimizeScalarProgram,
+  scalarProgramLimits,
   scalarProgramOps,
   validateScalarProgram,
 } from '#program.js';
@@ -83,30 +84,65 @@ describe('validateScalarProgram', () => {
       args: Uint32Array.from([0, 0]),
       constants: new Float64Array(),
     };
-    expect(validateScalarProgram(forward, 0)).toEqual([
-      'Instruction 0 reads register 0, which is not written before it.',
-      'Instruction 0 reads register 0, which is not written before it.',
-    ]);
+    const forwardRead = {
+      code: 'PROGRAM_INVALID',
+      message: 'Instruction 0 reads register 0, which is not written before it.',
+      instruction: 0,
+    };
+    expect(validateScalarProgram(forward, 0)).toEqual([forwardRead, forwardRead]);
     const slot: ScalarProgram = {
       ops: Uint8Array.from([1]),
       args: Uint32Array.from([3]),
       constants: new Float64Array(),
     };
-    expect(validateScalarProgram(slot, 2)).toEqual(['Instruction 0 reads slot 3 of 2.']);
+    expect(validateScalarProgram(slot, 2)).toEqual([
+      { code: 'PROGRAM_INVALID', message: 'Instruction 0 reads slot 3 of 2.', instruction: 0 },
+    ]);
     const unknown: ScalarProgram = {
       ops: Uint8Array.from([scalarOps.length]),
       args: new Uint32Array(),
       constants: new Float64Array(),
     };
     expect(validateScalarProgram(unknown, 0)).toEqual([
-      `Instruction 0 has opcode ${String(scalarOps.length)}, which is not in instruction set version 0.`,
+      {
+        code: 'PROGRAM_INVALID',
+        message: `Instruction 0 has opcode ${String(scalarOps.length)}, which is not in instruction set version 0.`,
+        instruction: 0,
+      },
     ]);
     const extra: ScalarProgram = {
       ops: Uint8Array.from([0]),
       args: Uint32Array.from([0, 9]),
       constants: Float64Array.of(1),
     };
-    expect(validateScalarProgram(extra, 0)).toEqual(['args holds 2 entries; the opcodes read 1.']);
+    expect(validateScalarProgram(extra, 0)).toEqual([
+      { code: 'PROGRAM_INVALID', message: 'args holds 2 entries; the opcodes read 1.' },
+    ]);
+  });
+
+  it('should report a program over its instruction or constant cap as PROGRAM_TOO_LARGE', () => {
+    expect(scalarProgramLimits).toEqual({ instructions: 262_144, constants: 1_048_576, guards: 262_144 });
+    const atCap: ScalarProgram = {
+      ops: new Uint8Array(scalarProgramLimits.instructions),
+      args: new Uint32Array(scalarProgramLimits.instructions),
+      constants: Float64Array.of(1),
+    };
+    expect(validateScalarProgram(atCap, 0)).toEqual([]);
+    const over: ScalarProgram = {
+      ops: new Uint8Array(scalarProgramLimits.instructions + 1),
+      args: new Uint32Array(scalarProgramLimits.instructions + 1),
+      constants: new Float64Array(scalarProgramLimits.constants + 1),
+    };
+    expect(validateScalarProgram(over, 0)).toEqual([
+      {
+        code: 'PROGRAM_TOO_LARGE',
+        message: 'The program has 262145 instructions; the limit is 262144.',
+      },
+      {
+        code: 'PROGRAM_TOO_LARGE',
+        message: 'The program has 1048577 constants; the limit is 1048576.',
+      },
+    ]);
   });
 });
 

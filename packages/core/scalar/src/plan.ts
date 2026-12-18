@@ -75,8 +75,9 @@ export function scalarSlotValue(slot: ScalarSlot, value: unknown): number | unde
 }
 
 /**
- * Plan one preview step (generalises the field program's `planFieldPreview`). `changed` holds the parameters that
- * differ from the subject's base, keyed by JSON pointer, in each parameter's declared unit; a changed component of a
+ * Plan one preview step (generalises the field program's `planFieldPreview`). `changed` holds every parameter whose
+ * value differs from the subject's base, not only the ones this step moved: the plan starts from the base, so a
+ * parameter left out returns to its base value. It is keyed by JSON pointer, in each parameter's declared unit; a changed component of a
  * vector parameter is keyed by its own pointer (`/size/0`), as its slot is. The answer is the program lane when every
  * changed pointer has a `pose` or `exact` slot that can hold its value and, after the program is evaluated in 64-bit
  * floats, every guard is finite and above its margin (never less than its source's default) and every output is
@@ -87,14 +88,19 @@ export function scalarSlotValue(slot: ScalarSlot, value: unknown): number | unde
  * Pure in its result. The evaluator behind it is cached per subject and runs only the instructions that depend on a
  * slot that moved since its previous call, so call it with one subject object for the life of a structure.
  * @param subject - The artifact's slots, program, outputs and guards.
- * @param changed - The changed parameters by JSON pointer.
+ * @param changed - Every parameter that differs from the base, by JSON pointer.
  * @returns The lane and what the host writes.
+ * @throws {TypeError} When the subject has outputs but no program: a validated artifact never has, and zeroed outputs
+ *   must not reach a host that would draw them.
  * @public
  */
 export function planPreview(
   subject: ScalarPreviewSubject,
   changed: Readonly<Record<string, unknown>>,
 ): ScalarPreviewPlan {
+  if (!subject.program && (subject.outputs?.length ?? 0) > 0) {
+    throw new TypeError('A preview subject with outputs needs the program that computes them.');
+  }
   const slots = Float64Array.from(subject.slots, (slot) => slot.base);
   const causes: ScalarKernelCause[] = [];
   const approximate: string[] = [];

@@ -14,6 +14,7 @@ export {
   createScalarProgramBuilder,
   optimizeScalarProgram,
   scalarProgramOps,
+  scalarProgramLimits,
   validateScalarProgram,
 } from '#program.js';
 export type {
@@ -35,6 +36,8 @@ export { scalarReasons } from '#contract.js';
 export type {
   ScalarGuard,
   ScalarGuardSource,
+  ScalarIssue,
+  ScalarIssueCode,
   ScalarLevel,
   ScalarOutput,
   ScalarPreviewSubject,

@@ -16,13 +16,27 @@ import { isJsonSchemaValid } from '@taucad/viewer/parameters/rjsf-validator';
 export type ExportDestination = 'download' | 'project';
 
 /**
+ * What one format entry exports, and the key the pane keeps its choices under: the entry's extension, or its kernel
+ * export ID when it stands for one of several exports that write the same extension. Read it with
+ * {@link exportTargetOf}.
+ *
+ * @public
+ */
+export type ExportTarget = string;
+
+/**
  * One format the active kernel can export the entry to, reduced to its best route (BREP before mesh, direct before
- * transcoded).
+ * transcoded). An extension that several of the kernel's exports write (a board's bill of materials and pick-and-place
+ * file are both CSV) is listed once per export, each entry naming its `exportId`.
  *
  * @public
  */
 export type ExportFormatEntry = Readonly<{
   format: FileExtension;
+  /** The kernel's export ID, when this entry stands for one of several exports that write `format`. */
+  exportId?: string | undefined;
+  /** That export's title, as the kernel declares it; the pane shows it beside the extension. */
+  title?: string | undefined;
   fidelity: ExportFidelity;
   /** Whether the kernel writes the format itself rather than through a transcoder. */
   direct: boolean;
@@ -68,9 +82,11 @@ export type ExportEntryState = Readonly<{
  * @public
  */
 export type ExportPreferences = {
-  formatContent: Partial<Record<FileExtension, RuntimeContentInput>>;
-  formatOptions: Partial<Record<FileExtension, Record<string, unknown>>>;
-  selectedFormats: FileExtension[];
+  /** Content flags by {@link ExportTarget}. */
+  formatContent: Partial<Record<ExportTarget, RuntimeContentInput>>;
+  /** Option values by {@link ExportTarget}. */
+  formatOptions: Partial<Record<ExportTarget, Record<string, unknown>>>;
+  selectedFormats: ExportTarget[];
   shouldDownload: boolean;
   shouldSaveToProject: boolean;
   zipMultiple: boolean;
@@ -118,9 +134,10 @@ export type ExportPreferencesState = readonly [
  */
 export type ExportRequest = Readonly<{
   entryPath: string;
-  formats: readonly FileExtension[];
-  formatOptions: Partial<Record<FileExtension, Record<string, unknown>>>;
-  formatContent: Partial<Record<FileExtension, RuntimeContentInput>>;
+  /** The entries to export, by {@link ExportTarget}: an extension, or an export ID the entry's formats listed. */
+  formats: readonly ExportTarget[];
+  formatOptions: Partial<Record<ExportTarget, Record<string, unknown>>>;
+  formatContent: Partial<Record<ExportTarget, RuntimeContentInput>>;
   /** Download the files. */
   download: boolean;
   /** Write the files under the project's `exports/` (`exports/<format>/` when several formats are exported). */
@@ -135,9 +152,33 @@ export type ExportRequest = Readonly<{
  * @public
  */
 export type ExportOutcome = Readonly<{
-  succeeded: readonly FileExtension[];
-  failed: readonly FileExtension[];
+  succeeded: readonly ExportTarget[];
+  failed: readonly ExportTarget[];
 }>;
+
+/**
+ * The key an entry is selected, configured and exported by: its export ID when it names one, else its extension.
+ *
+ * @param entry - The format entry.
+ * @returns Its target.
+ * @public
+ */
+export function exportTargetOf(entry: Pick<ExportFormatEntry, 'format' | 'exportId'>): ExportTarget {
+  return entry.exportId ?? entry.format;
+}
+
+/**
+ * An entry's name in a sentence or a notice: `Bill of materials (.csv)` for an export ID, `CSV` for an extension.
+ *
+ * @param entry - The format entry.
+ * @returns The label.
+ * @public
+ */
+export function exportTargetLabel(entry: Pick<ExportFormatEntry, 'format' | 'exportId' | 'title'>): string {
+  return entry.exportId === undefined
+    ? entry.format.toUpperCase()
+    : `${entry.title ?? entry.exportId} (.${entry.format})`;
+}
 
 /**
  * One option form's values held by an authoritative parameter record.

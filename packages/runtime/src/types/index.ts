@@ -59,6 +59,7 @@ export {
   lookupMimeType,
   mimeTypes,
   tauCadTopologyExtension,
+  tauElectricalExtension,
 } from '@taucad/types/constants';
 export { isKernelIssueCode, kernelIssueCodeValues } from '#types/kernel-issue-codes.js';
 export type { KernelIssueCode } from '#types/kernel-issue-codes.js';

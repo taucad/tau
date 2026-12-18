@@ -5,7 +5,15 @@ import type { ReactNode, RefCallback } from 'react';
 import type { KnownArtifact } from '@taucad/runtime';
 import { SvgGrid } from '#graphics/svg/svg-grid.jsx';
 import { createSvgViewAdapter } from '#graphics/svg/svg-view-adapter.js';
-import type { SvgViewLayout, SvgViewTransform } from '#graphics/svg/svg-view-adapter.js';
+import type { SvgViewBoard, SvgViewLayout, SvgViewTransform } from '#graphics/svg/svg-view-adapter.js';
+import {
+  affineScale,
+  applyAffine,
+  invertAffine,
+  parseAffineTransform,
+  parseExtentSize,
+} from '#graphics/svg/svg-board-frame.js';
+import type { AffineMatrix, PlanePoint } from '#graphics/svg/svg-board-frame.js';
 import { axesColors } from '#constants/axes-colors.js';
 import { useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
 
@@ -18,11 +26,24 @@ type Viewbox = {
   height: number;
 };
 
+/**
+ * The board frame a drawing declares: `data-real-to-screen-transform` maps its real units (millimetres) to user units,
+ * and the optional `data-tau-board-extent` gives the board's `minX minY maxX maxY` in those real units.
+ */
+type SvgDrawingFrame = {
+  /** Real units (millimetres) to user units; a board seen from below includes its left-to-right mirror. */
+  realToScreen: AffineMatrix;
+  /** The board's width and height in real units, when the drawing declares its extent. */
+  boardExtent: PlanePoint | undefined;
+};
+
 type ParsedSvgDocument = {
   innerHtml: string;
   viewBox: Viewbox;
   /** Metres per SVG user unit, so the grid and its readout are physical lengths. */
   metersPerUnit: number;
+  /** The drawing's board frame, when it declares one. A mechanical drawing has none. */
+  frame: SvgDrawingFrame | undefined;
 };
 
 type ParsedSvgResult =
@@ -147,18 +168,18 @@ const applySvgDrawingDefaults = (root: Element): void => {
 };
 
 /**
- * Metres per user unit. tscircuit schematics declare their pixels per millimetre in
- * `data-real-to-screen-transform`; any other drawing is read in Tau's CAD millimetres.
+ * The drawing's board frame. A PCB or schematic declares its millimetres-to-user-units map in
+ * `data-real-to-screen-transform`, the whole matrix (a bottom view's includes its mirror); any other drawing has none
+ * and is read in Tau's CAD millimetres.
  *
  * @param root - The sanitized SVG root element.
- * @returns Metres per user unit.
+ * @returns The frame, or `undefined` when the drawing declares no invertible transform.
  */
-const parseMetersPerUnit = (root: Element): number => {
-  const transform = getAttributeValue(root, 'data-real-to-screen-transform') ?? '';
-  const [, a = '', b = ''] = /matrix\(\s*([^\s),]+)[\s,]+([^\s),]+)/.exec(transform) ?? [];
-  // A mirrored view (such as a PCB seen from below) declares a negative scale; its length is the scale.
-  const pixelsPerMillimeter = Math.hypot(Number.parseFloat(a), Number.parseFloat(b));
-  return pixelsPerMillimeter > 0 ? metersPerMillimeter / pixelsPerMillimeter : metersPerMillimeter;
+const parseDrawingFrame = (root: Element): SvgDrawingFrame | undefined => {
+  const realToScreen = parseAffineTransform(getAttributeValue(root, 'data-real-to-screen-transform'));
+  return realToScreen === undefined
+    ? undefined
+    : { realToScreen, boardExtent: parseExtentSize(getAttributeValue(root, 'data-tau-board-extent')) };
 };
 
 const parseSvgDocument = (content: string): ParsedSvgDocument => {
@@ -178,11 +199,14 @@ const parseSvgDocument = (content: string): ParsedSvgDocument => {
     width !== undefined && height !== undefined ? createViewBox({ xMin: 0, yMin: 0, width, height }) : fallbackViewBox;
   const viewBox = parseViewBox(getAttributeValue(root, 'viewBox')) ?? inferredViewBox;
   applySvgDrawingDefaults(root);
+  const frame = parseDrawingFrame(root);
 
   return {
     innerHtml: root.innerHTML,
     viewBox,
-    metersPerUnit: parseMetersPerUnit(root),
+    // A mirror or a rotation leaves the length scale: one millimetre spans the square root of the area scale.
+    metersPerUnit: frame ? metersPerMillimeter / affineScale(frame.realToScreen) : metersPerMillimeter,
+    frame,
   };
 };
 
@@ -235,31 +259,56 @@ const resolveVisibleViewBox = (viewBox: Viewbox, { transform, clientRect }: SvgV
   });
 };
 
-type SvgAxesProps = {
-  readonly viewBox: Viewbox;
+/** Where the axes start and which way each points, in user units: a board's origin and axes, or the drawing's. */
+type AxesFrame = Readonly<{ origin: PlanePoint; xDirection: PlanePoint; yDirection: PlanePoint }>;
+
+/** A drawing without a board frame: x right and y up from the user-space origin, as before. */
+const drawingAxes: AxesFrame = { origin: [0, 0], xDirection: [1, 0], yDirection: [0, -1] };
+
+const unitVector = ([x, y]: PlanePoint): PlanePoint => {
+  const length = Math.hypot(x, y) || 1;
+  return [x / length, y / length];
 };
 
-function SvgAxes({ viewBox }: SvgAxesProps): ReactNode {
+/**
+ * The board's origin and the images of its +X and +Y axes in user units. A bottom view's +X points left.
+ *
+ * @param realToScreen - The board-to-user-units transform.
+ * @returns The axes' frame in user units.
+ */
+const boardAxes = ([xx, xy, yx, yy, originX, originY]: AffineMatrix): AxesFrame => ({
+  origin: [originX, originY],
+  xDirection: unitVector([xx, xy]),
+  yDirection: unitVector([yx, yy]),
+});
+
+type SvgAxesProps = {
+  readonly viewBox: Viewbox;
+  readonly frame: AxesFrame;
+};
+
+function SvgAxes({ viewBox, frame }: SvgAxesProps): ReactNode {
   const extension = Math.max(viewBox.width, viewBox.height, 1) * 1000;
+  const [x0, y0] = frame.origin;
 
   return (
     <g data-slot='axes' pointerEvents='none' strokeLinecap='round'>
       <line
         data-slot='axes-x'
-        x1={0}
-        y1={0}
-        x2={extension}
-        y2={0}
+        x1={x0}
+        y1={y0}
+        x2={x0 + frame.xDirection[0] * extension}
+        y2={y0 + frame.xDirection[1] * extension}
         stroke={axesColors.x}
         strokeWidth={2}
         vectorEffect='non-scaling-stroke'
       />
       <line
         data-slot='axes-y'
-        x1={0}
-        y1={0}
-        x2={0}
-        y2={-extension}
+        x1={x0}
+        y1={y0}
+        x2={x0 + frame.yDirection[0] * extension}
+        y2={y0 + frame.yDirection[1] * extension}
         stroke={axesColors.y}
         strokeWidth={2}
         vectorEffect='non-scaling-stroke'
@@ -268,10 +317,89 @@ function SvgAxes({ viewBox }: SvgAxesProps): ReactNode {
   );
 }
 
+/** The origin marker's radius in CSS pixels: it keeps its size on screen at any zoom. */
+const originMarkerRadius = 6;
+
+type SvgOriginMarkerProps = {
+  /** The marker's centre in user units. */
+  readonly point: PlanePoint;
+  /** User units per CSS pixel. */
+  readonly unitsPerPixel: number;
+  /** Whether the point is the pane's own origin rather than the board's. */
+  readonly isUserOrigin: boolean;
+};
+
+/**
+ * The readout's zero: a ring and cross at the board's origin, or at the pane's own origin once one is set. A halo in
+ * the background colour under a foreground stroke keeps it visible on copper, mask and the surround alike.
+ */
+function SvgOriginMarker({ point: [x, y], unitsPerPixel, isUserOrigin }: SvgOriginMarkerProps): ReactNode {
+  const radius = originMarkerRadius * unitsPerPixel;
+  const arm = radius * 1.75;
+  const shape = (
+    <>
+      <circle cx={x} cy={y} r={radius} fill='none' />
+      <path d={`M${x - arm} ${y}H${x + arm}M${x} ${y - arm}V${y + arm}`} fill='none' />
+    </>
+  );
+  return (
+    <g data-slot='origin-marker' data-origin={isUserOrigin ? 'user' : 'board'} pointerEvents='none'>
+      <g stroke='var(--background)' strokeWidth={4} vectorEffect='non-scaling-stroke'>
+        {shape}
+      </g>
+      <g stroke='var(--foreground)' strokeWidth={1.5} vectorEffect='non-scaling-stroke'>
+        {shape}
+      </g>
+    </g>
+  );
+}
+
+/** The drawing's extent in real units: the width and height of its viewBox mapped back onto the board. */
+const drawingExtentInRealUnits = (viewBox: Viewbox, screenToReal: AffineMatrix): PlanePoint => {
+  const viewBoxCorners: readonly PlanePoint[] = [
+    [viewBox.xMin, viewBox.yMin],
+    [viewBox.xMax, viewBox.yMin],
+    [viewBox.xMin, viewBox.yMax],
+    [viewBox.xMax, viewBox.yMax],
+  ];
+  const corners = viewBoxCorners.map((corner) => applyAffine(screenToReal, corner));
+  const xs = corners.map(([x]) => x);
+  const ys = corners.map(([, y]) => y);
+  return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+};
+
+/**
+ * The board readouts an SVG view hands its adapter: the board's size, and the board point under a viewport point.
+ *
+ * @param viewBox - The drawing's viewBox.
+ * @param frame - The drawing's board frame.
+ * @returns The adapter's board.
+ */
+const createViewBoard = (viewBox: Viewbox, frame: SvgDrawingFrame): SvgViewBoard => {
+  const screenToReal = invertAffine(frame.realToScreen);
+  const [width, height] = frame.boardExtent ?? drawingExtentInRealUnits(viewBox, screenToReal);
+  return {
+    size: [width * metersPerMillimeter, height * metersPerMillimeter],
+    isBoardExtent: frame.boardExtent !== undefined,
+    pointAt(layout, [offsetX, offsetY]) {
+      const visible = resolveVisibleViewBox(viewBox, layout);
+      const rect = layout.clientRect;
+      const [unitsPerPixelX, unitsPerPixelY] =
+        rect && rect.width > 0 && rect.height > 0 ? [visible.width / rect.width, visible.height / rect.height] : [1, 1];
+      const [x, y] = applyAffine(screenToReal, [
+        visible.xMin + offsetX * unitsPerPixelX,
+        visible.yMin + offsetY * unitsPerPixelY,
+      ]);
+      return [x * metersPerMillimeter, y * metersPerMillimeter];
+    },
+  };
+};
+
 type SvgWindowProps = {
   readonly viewBox: Viewbox;
   readonly innerHtml: string;
   readonly metersPerUnit: number;
+  readonly frame: SvgDrawingFrame | undefined;
   readonly enableGrid: boolean;
   readonly enableAxes: boolean;
   readonly defaultColor?: string;
@@ -281,12 +409,15 @@ function SvgWindow({
   viewBox,
   innerHtml,
   metersPerUnit,
+  frame,
   enableGrid,
   enableAxes,
   defaultColor,
 }: SvgWindowProps): ReactNode {
   const graphicsActor = useGraphics();
   const gridSizes = useGraphicsSelector((state) => state.context.gridSizes);
+  const userOrigin = useGraphicsSelector((state) => state.context.svgOrigin);
+  const board = useMemo(() => (frame ? createViewBoard(viewBox, frame) : undefined), [frame, viewBox]);
   const viewId = useId();
   const [layout, setLayout] = useState<SvgViewLayout>({ transform: { scale: 1, x: 0, y: 0 }, clientRect: undefined });
   /** The transform the last adapter reported, so the adapter for a new drawing resumes the person's pan and zoom. */
@@ -314,6 +445,7 @@ function SvgWindow({
           container,
           verticalSpan: (next) => resolveVisibleViewBox(viewBox, next).height * metersPerUnit,
           ...(lastTransformRef.current === undefined ? {} : { initialTransform: lastTransformRef.current }),
+          ...(board === undefined ? {} : { board }),
           onLayout: (next) => {
             lastTransformRef.current = next.transform;
             setLayout(next);
@@ -321,7 +453,7 @@ function SvgWindow({
         }),
       });
     },
-    [graphicsActor, metersPerUnit, viewBox, viewId],
+    [board, graphicsActor, metersPerUnit, viewBox, viewId],
   );
 
   // Panzoom's model for an SVG child is `screen = scale * (fitted + pan)` in CSS pixels from the viewport's corner.
@@ -330,19 +462,29 @@ function SvgWindow({
   const unitsPerPixel = clientRect && clientRect.height > 0 ? fittedViewBox.height / clientRect.height : 1;
   const pixelsPerUnit = scale / unitsPerPixel;
   const visibleViewBox = resolveVisibleViewBox(viewBox, layout);
+  // A board's grid and axes start at the image of its origin, and draw over the drawing: a PCB is opaque edge to edge.
+  const axesFrame = frame ? boardAxes(frame.realToScreen) : drawingAxes;
+  const [originX, originY] = axesFrame.origin;
+  const grid =
+    enableGrid && clientRect && clientRect.width > 0 && clientRect.height > 0 ? (
+      <SvgGrid
+        width={clientRect.width}
+        height={clientRect.height}
+        originX={(originX - visibleViewBox.xMin) * pixelsPerUnit}
+        originY={(originY - visibleViewBox.yMin) * pixelsPerUnit}
+        smallCell={(gridSizes.smallSize / metersPerUnit) * pixelsPerUnit}
+        largeCell={(gridSizes.largeSize / metersPerUnit) * pixelsPerUnit}
+      />
+    ) : null;
+  const axes = enableAxes ? <SvgAxes viewBox={fittedViewBox} frame={axesFrame} /> : null;
+  const markerPoint =
+    frame && userOrigin
+      ? applyAffine(frame.realToScreen, [userOrigin[0] / metersPerMillimeter, userOrigin[1] / metersPerMillimeter])
+      : axesFrame.origin;
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', touchAction: 'none' }}>
-      {enableGrid && clientRect && clientRect.width > 0 && clientRect.height > 0 ? (
-        <SvgGrid
-          width={clientRect.width}
-          height={clientRect.height}
-          originX={-visibleViewBox.xMin * pixelsPerUnit}
-          originY={-visibleViewBox.yMin * pixelsPerUnit}
-          smallCell={(gridSizes.smallSize / metersPerUnit) * pixelsPerUnit}
-          largeCell={(gridSizes.largeSize / metersPerUnit) * pixelsPerUnit}
-        />
-      ) : null}
+      {frame ? null : grid}
       <svg
         ref={attachView}
         role='img'
@@ -359,11 +501,21 @@ function SvgWindow({
         }}
       >
         <g id='panzoom-root'>
-          {enableAxes ? <SvgAxes viewBox={fittedViewBox} /> : null}
+          {frame ? null : axes}
           {/* oxlint-disable-next-line react/no-danger -- DOMPurify sanitizes the SVG document before injection. */}
           <g data-slot='geometry' dangerouslySetInnerHTML={{ __html: innerHtml }} />
+          {frame ? axes : null}
+          {/* The marker goes with the axes setting: both say where the board's coordinates start. */}
+          {frame && enableAxes ? (
+            <SvgOriginMarker
+              point={markerPoint}
+              unitsPerPixel={1 / pixelsPerUnit}
+              isUserOrigin={userOrigin !== undefined}
+            />
+          ) : null}
         </g>
       </svg>
+      {frame ? grid : null}
     </div>
   );
 }
@@ -377,7 +529,9 @@ type SvgViewerProps = {
 
 /**
  * Views an SVG artifact: drag to pan, wheel or pinch to zoom about the pointer, and the viewer's fit control to
- * return to the fitted view. The grid behind the drawing matches the 3D viewer's grid.
+ * return to the fitted view. The grid matches the 3D viewer's grid: behind a line drawing, and over a drawing that
+ * declares a board frame (`data-real-to-screen-transform`), whose grid and axes start at the board's origin and whose
+ * pointer the bar reads out in board units.
  *
  * @param props - The SVG artifact, the grid and axes switches and an optional default stroke colour.
  * @returns The SVG viewer.
@@ -414,6 +568,7 @@ export function SvgViewer({ artifact, enableGrid = true, enableAxes = true, defa
               viewBox={parsed.data.viewBox}
               innerHtml={parsed.data.innerHtml}
               metersPerUnit={parsed.data.metersPerUnit}
+              frame={parsed.data.frame}
               enableGrid={enableGrid}
               enableAxes={enableAxes}
               defaultColor={defaultColor}

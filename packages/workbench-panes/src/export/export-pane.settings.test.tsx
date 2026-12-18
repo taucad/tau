@@ -225,6 +225,14 @@ describe('resolveInitialExportFormat', () => {
     ).toBe('stl');
   });
 
+  it("should keep a project's export ID choice and match the person's formats only to plain extensions", () => {
+    const board: ReadonlySet<string> = new Set(['svg', 'bill-of-materials', 'pick-and-place']);
+    expect(resolveInitialExportFormat({ project: ['pick-and-place'], preferred: 'svg', last: undefined }, board)).toBe(
+      'pick-and-place',
+    );
+    expect(resolveInitialExportFormat({ project: [], preferred: 'csv', last: 'svg' }, board)).toBe('svg');
+  });
+
   it('ignores stored values that are not formats', () => {
     expect(exportPaneSettings.preferredFormat.parse('not-a-format')).toBeUndefined();
     expect(exportPaneSettings.preferredFormat.parse(3)).toBeUndefined();

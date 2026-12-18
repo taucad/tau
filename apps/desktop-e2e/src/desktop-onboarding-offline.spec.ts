@@ -78,7 +78,7 @@ test('runs setup to the end, preview included, with the network off and no remot
     await expectVisible(page.locator('[data-testid="setup-live-preview"] canvas'), 120_000);
     expect(await page.getByTestId('setup-preview-fallback').count()).toBe(0);
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    await expectVisible(page.getByRole('heading', { level: 1, name: 'Design, verify, build' }));
+    await expectVisible(page.getByRole('heading', { level: 1, name: 'Describe, adjust, export' }));
     await page.getByRole('button', { name: 'Finish', exact: true }).click();
     await expectVisible(page.getByRole('heading', { level: 1, name: 'You’re set' }));
     await page.getByRole('button', { name: 'Start building', exact: true }).click();

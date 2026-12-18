@@ -150,6 +150,9 @@ catalog:
   earcut: 3.2.4
   circuit-json-to-gltf: 0.0.169
   circuit-json-to-bom-csv: 0.0.28
+  # Fabrication exports (Gerber and Excellon drill; pick-and-place CSV), bundled into the lazy engine.
+  circuit-json-to-gerber: 0.0.132
+  circuit-json-to-pnp-csv: 0.0.23
   circuit-json-to-readable-netlist: 0.0.17
   circuit-json-to-spice: 0.0.52
   circuit-to-svg: 0.0.463
@@ -316,7 +319,7 @@ catalog:
   isomorphic-git: 1.38.5
   xstate: 6.0.0-alpha.59
   zod: 4.4.3
-  nanoraster: ^0.13.1
+  nanoraster: ^0.13.2
   # Raster codecs for @taucad/image's raster transcoder. Exact: the golden output hashes
   # (packages/plugins/image/src/raster/fixtures/golden.json) and the pinned WASM SHA-256 values
   # change with any codec release.
@@ -373,7 +376,7 @@ catalog:
   '@better-auth-ui/core': 1.7.29
   '@better-auth-ui/react': 1.7.29
   smol-toml: 1.9.1
-  nanoraster-darwin-arm64: 0.13.1
+  nanoraster-darwin-arm64: 0.13.2
   '@napi-rs/keyring': 2.1.2
   proper-lockfile: 4.1.2
   '@types/proper-lockfile': 4.1.4
@@ -559,6 +562,11 @@ patchedDependencies:
   # outside the root, or a document without one, keeps `document`. On a bump, re-diff the patch and re-run
   # apps/ui/app/components/ui/overlay-scroll-lock.test.tsx.
   react-remove-scroll@2.7.2: tools/pnpm/patches/react-remove-scroll@2.7.2.patch
+  # The Excellon drill writer's layer numbering accepted only `inner1` to `inner6`, so a board with more than eight
+  # copper layers failed to export its drill file; the patch accepts any inner layer the board's `num_layers` holds
+  # (the range check that follows already bounds it). Blind and buried spans are unchanged. On a bump, drop the patch
+  # if upstream accepts `inner7` and up, and re-run the ten-layer case in packages/plugins/tscircuit/src/tscircuit.fabrication.test.ts.
+  circuit-json-to-gerber@0.0.132: tools/pnpm/patches/circuit-json-to-gerber@0.0.132.patch
 overrides:
   '@ai-sdk/provider-utils@>=4.0.0 <4.0.33': 4.0.57
   '@esbuild-kit/core-utils>esbuild': 0.28.2
@@ -569,6 +577,8 @@ overrides:
   '@types/node': 'catalog:'
   '@types/react-dom@>=19.0.0 <20.0.0': 19.2.3
   '@types/react@>=19.0.0 <20.0.0': 19.2.17
+  # One stroke font: circuit-json-to-gerber's ^0.0.25 alphabet has the same glyphs as Tau's 0.0.26 (only the TTF differs).
+  circuit-json-to-gerber>@tscircuit/alphabet: 'catalog:'
   fastify: 'catalog:'
   graphics-debug@0.0.100>react-router-dom: '-'
   graphics-debug@0.0.99>react-router-dom: '-'

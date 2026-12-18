@@ -329,6 +329,77 @@ describe('createExportSource', () => {
     expect(click).toHaveBeenCalledOnce();
   });
 
+  it('should export one of several exports of an extension by its export ID, under its own options', async () => {
+    const click = vi.fn();
+    const anchor = { href: '', download: '', click };
+    vi.stubGlobal('document', { createElement: () => anchor });
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, {
+        createObjectURL: vi.fn(() => 'blob:x'),
+        revokeObjectURL: vi.fn(),
+      }),
+    );
+    const { bridge, callTool } = createBridge('loopback');
+    const serve = callTool.getMockImplementation();
+    const units = {
+      schema: { type: 'object', properties: { units: { type: 'string' } } },
+      defaults: {},
+    };
+    callTool.mockImplementation(async (name, args) =>
+      name === viewerExportTool.formats
+        ? {
+            kernelId: 'tscircuit',
+            formats: [
+              {
+                format: 'csv',
+                exportId: 'bom',
+                title: 'Bill of materials',
+                fidelity: 'mesh',
+                direct: true,
+                provider: 'tscircuit',
+              },
+              {
+                format: 'csv',
+                exportId: 'pnp',
+                title: 'Pick-and-place',
+                fidelity: 'mesh',
+                direct: true,
+                provider: 'tscircuit',
+                exportOptions: units,
+              },
+            ],
+          }
+        : serve?.(name, args),
+    );
+    const source = createExportSource(bridge, model, {
+      storage: memoryStorage(),
+    });
+    readEntry(source, 'board.tsx');
+    await vi.waitFor(() => {
+      expect(readEntry(source, 'board.tsx').formats?.map(({ exportId }) => exportId)).toEqual(['bom', 'pnp']);
+    });
+
+    const outcome = await source.export({
+      ...request,
+      entryPath: 'board.tsx',
+      formats: ['pnp'],
+      formatOptions: { pnp: { units: 'mm' }, csv: { units: 'in' } },
+      download: true,
+      saveToProject: false,
+    });
+
+    expect(outcome).toEqual({ succeeded: ['pnp'], failed: [] });
+    expect(callTool).toHaveBeenCalledWith('export_model', {
+      modelId: 'm1',
+      targetFile: 'board.tsx',
+      to: 'pnp',
+      options: { units: 'mm' },
+    });
+    // The file is named by the extension the export writes, not its ID.
+    expect(anchor.download).toBe('Gear.csv');
+  });
+
   it("should pass the content flags the format's route carries", async () => {
     const { bridge, callTool } = createBridge('mcp-app');
     const source = createExportSource(bridge, model, {

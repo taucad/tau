@@ -122,14 +122,107 @@ describe('listKernelExportFormats', () => {
       },
     ]);
   });
+
+  it("should list an extension several of the evaluation's exports write once per export, by ID", () => {
+    const csv = {
+      targetFormat: 'csv',
+      kernelId: 'tscircuit',
+      fidelity: 'mesh',
+      exportOptions: none,
+    } as const;
+    const zip = { ...csv, targetFormat: 'zip' } as const;
+    const glb = { ...csv, targetFormat: 'glb' } as const;
+    const stl = {
+      ...csv,
+      targetFormat: 'stl',
+      transcoderId: 'converter',
+      sourceFormat: 'glb',
+    } as const;
+    const pnpOptions = {
+      schema: { type: 'object', properties: { units: { type: 'string' } } },
+      defaults: {},
+    } as const;
+    const board = [
+      { id: 'bom', title: 'Bill of materials', extension: 'csv' },
+      {
+        id: 'pnp',
+        title: 'Pick-and-place',
+        extension: 'csv',
+        options: pnpOptions,
+      },
+      { id: 'board', title: '3D board', extension: 'glb' },
+      { id: 'gerber', title: 'Gerber', extension: 'zip' },
+    ];
+    const runtime = choosing([csv, zip, glb, stl]);
+
+    expect(listKernelExportFormats(runtime, 'tscircuit', board)).toEqual([
+      {
+        format: 'csv',
+        exportId: 'bom',
+        title: 'Bill of materials',
+        fidelity: 'mesh',
+        direct: true,
+        provider: 'tscircuit',
+      },
+      {
+        format: 'csv',
+        exportId: 'pnp',
+        title: 'Pick-and-place',
+        fidelity: 'mesh',
+        direct: true,
+        provider: 'tscircuit',
+        exportOptions: { schema: pnpOptions.schema, defaults: {} },
+      },
+      { format: 'glb', fidelity: 'mesh', direct: true, provider: 'tscircuit' },
+      {
+        format: 'stl',
+        fidelity: 'mesh',
+        direct: false,
+        provider: 'tscircuit+converter',
+      },
+      { format: 'zip', fidelity: 'mesh', direct: true, provider: 'tscircuit' },
+    ]);
+    // Without a board: one CSV, no zip, and the transcoded STL still reaches its GLB source.
+    expect(
+      listKernelExportFormats(runtime, 'tscircuit', [board[0]!, board[2]!]).map(({ format, exportId }) => [
+        format,
+        exportId,
+      ]),
+    ).toEqual([
+      ['csv', undefined],
+      ['glb', undefined],
+      ['stl', undefined],
+    ]);
+  });
+
+  it('should give every entry a distinct target when an export ID is another export’s extension', () => {
+    const route = (targetFormat: string) =>
+      ({
+        targetFormat,
+        kernelId: 'k',
+        fidelity: 'mesh',
+        exportOptions: none,
+      }) as const;
+    const formats = listKernelExportFormats(choosing([route('csv'), route('json')]), 'k', [
+      { id: 'json', title: 'Table', extension: 'csv' },
+      { id: 'circuit', title: 'Circuit JSON', extension: 'json' },
+    ]);
+
+    expect(formats.map(({ format, exportId }) => exportId ?? format)).toEqual(['csv', 'circuit']);
+  });
 });
 
 describe('createMcpViewerExport', () => {
   let root: string;
+  const close = vi.fn();
   const runtime: ViewerExportRuntime = {
     ...choosing(routes),
     connect: vi.fn(async () => undefined),
     describe: vi.fn(async () => ({ kernelId: 'replicad' })),
+    open: vi.fn<ViewerExportRuntime['open']>(() => ({
+      evaluation: async () => ({ superseded: false, evaluation: { success: false } }),
+      close,
+    })),
   };
   const handlers = createMcpViewerExport({ runtimeFor: async () => runtime });
 
@@ -152,6 +245,38 @@ describe('createMcpViewerExport', () => {
     expect(result).toEqual({
       kernelId: 'replicad',
       formats: listKernelExportFormats(runtime, 'replicad'),
+    });
+    // The entry was opened once for its offered exports, and closed.
+    expect(runtime.open).toHaveBeenCalledWith({
+      source: { path: 'model.ts' },
+      watch: false,
+    });
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("should list the formats the entry's evaluation offers", async () => {
+    const offering = createMcpViewerExport({
+      runtimeFor: async () => ({
+        ...runtime,
+        open: (): ReturnType<ViewerExportRuntime['open']> => ({
+          evaluation: async () => ({
+            superseded: false,
+            evaluation: { success: true, exports: [{ id: 'part', title: 'Part', extension: 'step' }] },
+          }),
+          close: vi.fn(),
+        }),
+      }),
+    });
+    expect(await offering.formats(root, { targetFile: 'model.ts' })).toEqual({
+      kernelId: 'replicad',
+      formats: [
+        {
+          format: 'step',
+          fidelity: 'brep',
+          direct: true,
+          provider: 'replicad',
+        },
+      ],
     });
   });
 

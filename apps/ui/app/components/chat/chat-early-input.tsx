@@ -61,6 +61,11 @@ export type EarlyChatInputBarState = {
  * does not hold is cancelled, and the composer shows the record's text and says why, so nothing is sent that the
  * composer will not show.
  *
+ * `takeHandedText` is for text another page handed to this one (Home passes the marketing homepage's idea): it is
+ * taken once, on mount, and put in the input as the person's own edit, so it overrides a painted draft and enters the
+ * draft owner at adoption like anything typed here. It is never sent for them. Text typed into this input before the
+ * bundle ran is kept instead.
+ *
  * `isHostReady` is for a host that loads the rich composer on demand: adoption hands the edit over and
  * replaces this input with `children`, so a host whose children are not loaded yet passes `false`
  * and the native input stays, holding and accepting text, until they are. The default is `true`,
@@ -71,10 +76,13 @@ export function ChatEarlyInput({
   isHostReady = true,
   enableAutoFocus = false,
   bar,
+  takeHandedText,
   children,
 }: {
   readonly className?: string;
   readonly isHostReady?: boolean;
+  /** Read once on mount: text handed over from another page, to show as an edit. It must clear its own source. */
+  readonly takeHandedText?: () => string | undefined;
   /** Take focus at first paint when nothing else holds it, as the rich composer would on mount. */
   readonly enableAutoFocus?: boolean;
   /** The composer's bar at rest, drawn under the input until the rich composer replaces both. */
@@ -103,6 +111,22 @@ export function ChatEarlyInput({
   /* Text typed before hydration is already in the input; the bar reads it once React is here. */
   useEffect(() => {
     setIsEmpty((inputRef.current?.value.trim() ?? '') === '');
+  }, []);
+
+  /* Declared before adoption's effect, so adoption captures the handed text as this input's edit. The source is
+   * always taken, so text the person already typed here wins and the handed text is not offered again later. */
+  const takeHandedTextRef = useRef(takeHandedText);
+  useEffect(() => {
+    const input = inputRef.current;
+    const handed = takeHandedTextRef.current?.();
+    if (!input || handed === undefined || handed === '' || input.tauHandOff?.edited === true) {
+      return;
+    }
+    input.value = handed;
+    input.setSelectionRange(handed.length, handed.length);
+    /* The served recorder and the route's send warm-up both listen for the edit. */
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    setIsEmpty(false);
   }, []);
 
   /* The served script left the first-input mark; the bundle turns it into `tau.load.input.accepted`. */

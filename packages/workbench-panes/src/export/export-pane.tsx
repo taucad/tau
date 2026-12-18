@@ -49,6 +49,8 @@ import { commonExportFormats, exportPaneSettings, resolveInitialExportFormat } f
 import {
   compileExportConfigurationManifest,
   defaultExportPreferences,
+  exportTargetLabel,
+  exportTargetOf,
   extractModifiedTopLevel,
   fillMissingBatchViewIds,
   groupExportFormatsByFidelity,
@@ -64,6 +66,7 @@ import type {
   ExportPreferencesState,
   ExportSchema,
   ExportSource,
+  ExportTarget,
   ExportUnavailable,
 } from '#export/export-source.js';
 import { PaneSurface } from '#components/pane-surface.jsx';
@@ -564,7 +567,7 @@ function getFormatInfo(format: FileExtension): { name: string; description: stri
 /** Formats listed in the format picker; the rest open from its "More formats" row. */
 const commonExportFormatSet: ReadonlySet<FileExtension> = new Set<FileExtension>(commonExportFormats);
 
-const getFormatValue = (entry: ExportFormatEntry): string => entry.format;
+const getFormatValue = (entry: ExportFormatEntry): string => exportTargetOf(entry);
 
 /** The format's full name, unless it only repeats the extension (STEP). */
 function formatDescription(format: FileExtension): string | undefined {
@@ -572,25 +575,34 @@ function formatDescription(format: FileExtension): string | undefined {
   return name === format.toUpperCase() ? undefined : name;
 }
 
-const getFormatKeywords = ({ format }: ExportFormatEntry): readonly string[] => {
-  const name = getFormatInfo(format)?.name;
-  return name ? [name] : [];
+/** The entry's description: its export's title, when it stands for one export of a shared extension. */
+function entryDescription(entry: ExportFormatEntry): string | undefined {
+  return entry.exportId === undefined ? formatDescription(entry.format) : (entry.title ?? entry.exportId);
+}
+
+const getFormatKeywords = (entry: ExportFormatEntry): readonly string[] => {
+  const name = getFormatInfo(entry.format)?.name;
+  return [
+    ...(name ? [name] : []),
+    ...(entry.exportId === undefined ? [] : [entry.exportId, ...(entry.title ? [entry.title] : [])]),
+  ];
 };
 
 function FormatLabel({
-  format,
+  entry,
   isSelected,
   FileIcon: FormatIcon,
 }: {
-  readonly format: FileExtension;
+  readonly entry: ExportFormatEntry;
   readonly isSelected: boolean;
   readonly FileIcon: FileIconComponent;
 }) {
+  const { format } = entry;
   return (
     <span className='flex w-full min-w-0 items-center gap-2'>
       <FormatIcon filename={`file.${format}`} className='size-3.5 shrink-0' />
       <span className='shrink-0 uppercase'>{format}</span>
-      <span className='min-w-0 flex-1 truncate text-xs text-muted-foreground'>{formatDescription(format)}</span>
+      <span className='min-w-0 flex-1 truncate text-xs text-muted-foreground'>{entryDescription(entry)}</span>
       {isSelected ? <Check className='size-3.5 shrink-0' /> : null}
     </span>
   );
@@ -604,8 +616,8 @@ function FormatSelector({
   isRow = false,
 }: {
   readonly formats: readonly ExportFormatEntry[];
-  readonly selectedFormat: FileExtension | undefined;
-  readonly onSelect: (format: FileExtension) => void;
+  readonly selectedFormat: ExportTarget | undefined;
+  readonly onSelect: (target: ExportTarget) => void;
   readonly FileIcon: FileIconComponent;
   /** Draw it as a row of the phone pane's card; its formats push a page. */
   readonly isRow?: boolean;
@@ -622,12 +634,18 @@ function FormatSelector({
     };
   }, [formats]);
 
-  const selectedEntry = formats.find((entry) => entry.format === selectedFormat);
-  const isMoreSelected = moreGroups.some(({ items }) => items.some((entry) => entry.format === selectedFormat));
+  const selectedEntry = formats.find((entry) => exportTargetOf(entry) === selectedFormat);
+  const isMoreSelected = moreGroups.some(({ items }) =>
+    items.some((entry) => exportTargetOf(entry) === selectedFormat),
+  );
 
   const renderLabel = useCallback(
     (item: ExportFormatEntry, selectedItem: ExportFormatEntry | undefined) => (
-      <FormatLabel format={item.format} isSelected={item.format === selectedItem?.format} FileIcon={FormatIcon} />
+      <FormatLabel
+        entry={item}
+        isSelected={selectedItem !== undefined && exportTargetOf(item) === exportTargetOf(selectedItem)}
+        FileIcon={FormatIcon}
+      />
     ),
     [FormatIcon],
   );
@@ -635,7 +653,7 @@ function FormatSelector({
   const handleSelect = useCallback(
     (value: string) => {
       setIsOpen(false);
-      onSelect(value as FileExtension);
+      onSelect(value);
     },
     [onSelect],
   );
@@ -652,8 +670,8 @@ function FormatSelector({
               label: (
                 <>
                   <span className='flex-1 text-left'>More formats</span>
-                  {isMoreSelected && selectedFormat ? (
-                    <span className='text-xs text-muted-foreground uppercase'>{selectedFormat}</span>
+                  {isMoreSelected && selectedEntry ? (
+                    <span className='text-xs text-muted-foreground'>{exportTargetLabel(selectedEntry)}</span>
                   ) : null}
                 </>
               ),
@@ -662,7 +680,7 @@ function FormatSelector({
             },
           ]
         : [],
-    [moreGroups, isMoreSelected, selectedFormat],
+    [moreGroups, isMoreSelected, selectedEntry],
   );
 
   return (
@@ -685,7 +703,7 @@ function FormatSelector({
       {isRow ? (
         <ExportDrawerRow
           label='Format'
-          aria-label={selectedEntry ? `Export format, ${selectedEntry.format.toUpperCase()}` : 'Export format'}
+          aria-label={selectedEntry ? `Export format, ${exportTargetLabel(selectedEntry)}` : 'Export format'}
           value={
             selectedEntry ? (
               <>
@@ -703,7 +721,7 @@ function FormatSelector({
             <>
               <FormatIcon filename={`file.${selectedEntry.format}`} className='size-3.5 shrink-0' />
               <span className='shrink-0 uppercase'>{selectedEntry.format}</span>
-              <span className='truncate text-muted-foreground'>{formatDescription(selectedEntry.format)}</span>
+              <span className='truncate text-muted-foreground'>{entryDescription(selectedEntry)}</span>
             </>
           ) : (
             'Select a format'
@@ -731,12 +749,14 @@ function ExportFormatSettings({
   readonly optionStore: ExportOptionStore | undefined;
   readonly lengthDisplaySymbol: LengthSymbol;
   readonly onError: ((message: string) => void) | undefined;
-  readonly onContentChange: (format: FileExtension, content: RuntimeContentInput) => void;
-  readonly onOptionsChange: (format: FileExtension, options: Record<string, unknown>) => void;
+  readonly onContentChange: (target: ExportTarget, content: RuntimeContentInput) => void;
+  readonly onOptionsChange: (target: ExportTarget, options: Record<string, unknown>) => void;
   /** A row of the phone pane's card that pushes the options as a page, each group and choice pushing again. */
   readonly isPushed?: boolean;
 }) {
-  const { format, provider, content, exportOptions } = entry;
+  const { provider, content, exportOptions } = entry;
+  // An export ID keeps its own options: a board's bill of materials and pick-and-place file share no CSV settings.
+  const format = exportTargetOf(entry);
   const hasDualSchemas = Boolean(content && exportOptions);
   const isModified = Object.keys(formatContent).length > 0 || Object.keys(formatOptions).length > 0;
   const [isPageOpen, setIsPageOpen] = useState(false);
@@ -841,7 +861,7 @@ function entryWithSettings(entry: ExportFormatEntry | undefined): ExportFormatEn
 }
 
 function formatButtonLabel(
-  selectedFormat: FileExtension | undefined,
+  selectedEntry: ExportFormatEntry | undefined,
   isExporting: boolean,
   hasDestination: boolean,
 ): string {
@@ -849,7 +869,7 @@ function formatButtonLabel(
     return 'Exporting…';
   }
 
-  if (selectedFormat === undefined) {
+  if (selectedEntry === undefined) {
     return 'Select a format to export';
   }
 
@@ -857,7 +877,7 @@ function formatButtonLabel(
     return 'Select a destination';
   }
 
-  return `Export ${selectedFormat.toUpperCase()}`;
+  return `Export ${exportTargetLabel(selectedEntry)}`;
 }
 
 type ExportStatus = Readonly<{ tone: 'success' | 'error'; message: string }>;
@@ -1153,14 +1173,28 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
   const { setLastFormat } = personFormats;
 
   const { formatContent, formatOptions } = preferences;
-  /* One format per export: the project's kept choice (a list from before keeps its first format the entry still
+  /* One format per export: the project's kept choice (a list from before keeps its first target the entry still
      offers), else the person's preferred format, else the one they last used. */
-  const offeredFormats = useMemo(() => new Set(availableFormats.map(({ format }) => format)), [availableFormats]);
+  const offeredTargets = useMemo(
+    () => new Set(availableFormats.map((entry) => exportTargetOf(entry))),
+    [availableFormats],
+  );
   const selectedFormat = resolveInitialExportFormat(
     { project: preferences.selectedFormats, preferred: personFormats.preferred, last: personFormats.last },
-    offeredFormats,
+    offeredTargets,
   );
-  const selectedEntry = availableFormats.find((entry) => entry.format === selectedFormat);
+  const selectedEntry = availableFormats.find((entry) => exportTargetOf(entry) === selectedFormat);
+  /* The person's formats are extensions: a pick or export of an entry that names an export ID (one of several CSV files)
+     leaves the last format as it was. */
+  const rememberLastFormat = useCallback(
+    (target: ExportTarget) => {
+      const entry = availableFormats.find((each) => exportTargetOf(each) === target);
+      if (entry !== undefined && entry.exportId === undefined) {
+        setLastFormat(entry.format);
+      }
+    },
+    [availableFormats, setLastFormat],
+  );
   const offersDownload = source.destinations.includes('download');
   const offersProject = source.destinations.includes('project');
   const isDestinationFixed = source.destinations.length === 1;
@@ -1183,15 +1217,15 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
   );
 
   const handleFormatSelect = useCallback(
-    (format: FileExtension) => {
+    (format: ExportTarget) => {
       persistPreferences({ ...preferences, selectedFormats: [format] });
-      setLastFormat(format);
+      rememberLastFormat(format);
     },
-    [preferences, persistPreferences, setLastFormat],
+    [preferences, persistPreferences, rememberLastFormat],
   );
 
   const handleOptionsChange = useCallback(
-    (format: FileExtension, options: Record<string, unknown>) => {
+    (format: ExportTarget, options: Record<string, unknown>) => {
       persistPreferences({
         ...preferences,
         formatOptions: { ...preferences.formatOptions, [format]: options },
@@ -1201,7 +1235,7 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
   );
 
   const handleContentChange = useCallback(
-    (format: FileExtension, content: RuntimeContentInput) => {
+    (format: ExportTarget, content: RuntimeContentInput) => {
       persistPreferences({
         ...preferences,
         formatContent: { ...preferences.formatContent, [format]: content },
@@ -1219,7 +1253,7 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
     let changed = false;
     const nextOptions = { ...formatOptions };
     const nextContent = { ...formatContent };
-    const entryOf = (format: string) => knownFormats.find((entry) => entry.format === format);
+    const entryOf = (format: string) => knownFormats.find((entry) => exportTargetOf(entry) === format);
 
     for (const [format, options] of Object.entries(formatOptions)) {
       const entry = entryOf(format);
@@ -1228,9 +1262,9 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
         changed = true;
         continue;
       }
-      const sanitized = sanitizeFormDelta(entry.exportOptions?.schema ?? {}, options);
+      const sanitized = sanitizeFormDelta(entry.exportOptions?.schema ?? {}, options ?? {});
       if (JSON.stringify(sanitized) !== JSON.stringify(options)) {
-        nextOptions[format as FileExtension] = sanitized;
+        nextOptions[format] = sanitized;
         changed = true;
       }
     }
@@ -1244,7 +1278,7 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
       }
       const sanitized = runtimeContentFromRecord(sanitizeFormDelta(entry.content.schema, { ...content }));
       if (JSON.stringify(sanitized) !== JSON.stringify(content)) {
-        nextContent[format as FileExtension] = sanitized;
+        nextContent[format] = sanitized;
         changed = true;
       }
     }
@@ -1291,13 +1325,19 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
         saveToProject: shouldSaveToProject,
         zipMultiple: false,
       });
-      const label = (formats: readonly FileExtension[]) => formats.map((f) => f.toUpperCase()).join(', ');
+      const label = (targets: readonly ExportTarget[]) =>
+        targets
+          .map((target) => {
+            const entry = availableFormats.find((candidate) => exportTargetOf(candidate) === target);
+            return entry ? exportTargetLabel(entry) : target.toUpperCase();
+          })
+          .join(', ');
       if (succeeded.length > 0) {
         notify.success(`Exported ${label(succeeded)}`);
       }
       if (succeeded.includes(selectedFormat)) {
         // What was exported is what was last used, even when the project's kept choice or a default selected it.
-        setLastFormat(selectedFormat);
+        rememberLastFormat(selectedFormat);
       }
       if (failed.length > 0) {
         notify.error(`Failed to export ${label(failed)}`);
@@ -1308,13 +1348,14 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
       setIsExporting(false);
     }
   }, [
+    availableFormats,
     formatContent,
     formatOptions,
     hasDestination,
     notify,
     selectedEntryPath,
     selectedFormat,
-    setLastFormat,
+    rememberLastFormat,
     shouldDownload,
     shouldSaveToProject,
     source,
@@ -1367,11 +1408,11 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
                     />
                     {settingsEntry ? (
                       <ExportFormatSettings
-                        key={settingsEntry.format}
+                        key={exportTargetOf(settingsEntry)}
                         isPushed
                         entry={settingsEntry}
-                        formatContent={formatContent[settingsEntry.format] ?? {}}
-                        formatOptions={formatOptions[settingsEntry.format] ?? {}}
+                        formatContent={formatContent[exportTargetOf(settingsEntry)] ?? {}}
+                        formatOptions={formatOptions[exportTargetOf(settingsEntry)] ?? {}}
                         optionStore={source.optionStore}
                         lengthDisplaySymbol={lengthDisplaySymbol}
                         onError={source.notices?.error}
@@ -1413,10 +1454,10 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
 
                         {settingsEntry ? (
                           <ExportFormatSettings
-                            key={settingsEntry.format}
+                            key={exportTargetOf(settingsEntry)}
                             entry={settingsEntry}
-                            formatContent={formatContent[settingsEntry.format] ?? {}}
-                            formatOptions={formatOptions[settingsEntry.format] ?? {}}
+                            formatContent={formatContent[exportTargetOf(settingsEntry)] ?? {}}
+                            formatOptions={formatOptions[exportTargetOf(settingsEntry)] ?? {}}
                             optionStore={source.optionStore}
                             lengthDisplaySymbol={lengthDisplaySymbol}
                             onError={source.notices?.error}
@@ -1436,7 +1477,7 @@ function ExportPaneBody({ isShown = true, source }: ExportPaneProps & { readonly
                     shouldDownload={shouldDownload}
                     shouldSaveToProject={shouldSaveToProject}
                     isExportDisabled={selectedFormat === undefined || isExporting || !hasDestination}
-                    exportLabel={formatButtonLabel(selectedFormat, isExporting, hasDestination)}
+                    exportLabel={formatButtonLabel(selectedEntry, isExporting, hasDestination)}
                     status={status}
                     onDownloadToggle={handleDownloadToggle}
                     onSaveToggle={handleSaveToggle}

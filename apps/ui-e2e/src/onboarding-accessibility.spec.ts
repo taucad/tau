@@ -75,7 +75,7 @@ describe('onboarding accessibility', () => {
     for (const [heading, step] of [
       ['Where are you coming from?', 'background'],
       ['Make the viewer feel like home', 'viewer'],
-      ['Design, verify, build', 'how'],
+      ['Describe, adjust, export', 'how'],
     ] as const) {
       await target.click(continueButton());
       await target.expectVisible(stepHeading(heading), 30_000);

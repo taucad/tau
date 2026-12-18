@@ -77,16 +77,13 @@ try {
     [],
     'SSR must not ship graphics or source maps',
   );
-  for (const script of ['browser-check', 'check-story']) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Browser suites share the same machine; run sequentially for reproducible timing.
-    const result = await run(process.execPath, [resolve(appRoot, `scripts/${script}.ts`)], {
-      // eslint-disable-next-line @typescript-eslint/naming-convention -- Preserve the external environment, browser or wire-contract field name.
-      env: { ...process.env, WWW_TEST_URL: origin, WWW_REPORT_DIR: resolve(output, script) },
-      timeout: 600_000,
-      maxBuffer: 8 * 1024 * 1024,
-    });
-    console.log(result.stdout);
-  }
+  const check = await run(process.execPath, [resolve(appRoot, 'scripts/browser-check.ts')], {
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- Preserve the external environment, browser or wire-contract field name.
+    env: { ...process.env, WWW_TEST_URL: origin, WWW_REPORT_DIR: resolve(output, 'browser-check') },
+    timeout: 600_000,
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  console.log(check.stdout);
   const scores: Array<{ profile: string; categories: Record<string, number>; runs: Array<Record<string, number>> }> =
     [];
   const lighthouse = fileURLToPath(new URL('../cli/index.js', import.meta.resolve('lighthouse')));

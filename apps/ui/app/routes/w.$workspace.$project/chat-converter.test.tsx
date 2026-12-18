@@ -12,14 +12,14 @@ import type { ComposedViewClient } from '@taucad/fs-client/composed-view-client'
 import { withAuthorityDigest } from '@taucad/ui-core/lib/composed-view-client.fixture';
 import { MemoryProvider } from '@taucad/filesystem/backend';
 import type { ActorRefFrom } from 'xstate';
-import type { CapabilitiesManifest, ExportRoute, Rendering } from '@taucad/runtime';
+import type { CapabilitiesManifest, Evaluation, ExportRoute, Rendering } from '@taucad/runtime';
 import { createMockRuntimeDocument } from '@taucad/runtime-testing';
 import type { FileExtension, FileParameterEntry, JSONValue } from '@taucad/types';
 import type { JSONSchema7 } from '@taucad/json-schema';
 import { admitParameterManifest } from '@taucad/parameters';
 import { bambuA1MiniMachine, bambuMachine } from '@taucad/bambu';
 import { imageEdgeSchemas } from '@taucad/image';
-import { toJSONSchema } from 'zod';
+import { toJSONSchema, z } from 'zod';
 import type * as RjsfCore from '@rjsf/core';
 import type { cadMachine } from '#machines/cad.machine.js';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
@@ -398,8 +398,29 @@ vi.mock('@taucad/viewer/parameters/rjsf-theme', () => ({
   templates: {},
 }));
 
-const { ChatConverter, ExportSchemaForm } = await import('./chat-converter.js');
+const { ChatConverter, ExportSchemaForm, readStoredExportPreferences, storedExportPreferences } =
+  await import('./chat-converter.js');
 const { resolveActiveSchema } = await import('@taucad/workbench-panes/export/export-source');
+
+/**
+ * The evaluation with one export per extension the tests' kernels write, as a real evaluation lists its kernel's
+ * exports: the Export pane lists only formats an offered export writes, directly or through a transcoder.
+ */
+function withExports(evaluation: Evaluation): Evaluation {
+  if (!evaluation.success) {
+    return evaluation;
+  }
+  const extensions = ['glb', 'gltf', 'step', 'stl', 'usdz', 'webp'] as const;
+  return {
+    ...evaluation,
+    exports: extensions.map((extension) => ({
+      id: extension,
+      title: extension.toUpperCase(),
+      mimeType: 'application/octet-stream',
+      extension,
+    })),
+  };
+}
 
 function createCapabilities(overrides?: Partial<CapabilitiesManifest>): CapabilitiesManifest {
   return {
@@ -628,7 +649,7 @@ describe('ChatConverter', () => {
     });
     vi.mocked(awaitFreshRender).mockImplementation(async (actor) => actor.getSnapshot());
     mockRendering = mockDocumentFixture.rendering;
-    mockEvaluation = mockDocumentFixture.evaluation;
+    mockEvaluation = withExports(mockDocumentFixture.evaluation);
     if (!mockRendering.success) {
       throw new Error('The document fixture must render successfully');
     }
@@ -771,7 +792,7 @@ describe('ChatConverter', () => {
 
   it('should export a successful document that offers no view', async () => {
     mockRendering = undefined;
-    const { evaluation } = mockDocumentFixture;
+    const evaluation = withExports(mockDocumentFixture.evaluation);
     if (!evaluation.success) {
       throw new Error('The document fixture must evaluate successfully');
     }
@@ -935,6 +956,41 @@ describe('ChatConverter', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Export format' }));
     expect(optionValues()).toEqual(['step', 'glb']);
     expect(screen.queryByRole('option', { name: /^More formats/u })).toBeNull();
+  });
+
+  it('should list each export of a shared extension and export the chosen one by its ID', async () => {
+    const csvRoute = {
+      targetFormat: 'csv',
+      kernelId: 'replicad',
+      sourceFormat: 'csv',
+      fidelity: 'mesh',
+      exportOptions: { schema: {}, defaults: {} },
+    } as const;
+    mockCapabilities = createCapabilities({ routes: [...createCapabilities().routes, csvRoute] });
+    const evaluation = withExports(mockDocumentFixture.evaluation);
+    if (!evaluation.success) {
+      throw new Error('The document fixture must evaluate successfully');
+    }
+    mockEvaluation = {
+      ...evaluation,
+      exports: [
+        ...evaluation.exports,
+        { id: 'bom', title: 'Bill of materials', mimeType: 'text/csv', extension: 'csv' },
+        { id: 'pnp', title: 'Pick-and-place', mimeType: 'text/csv', extension: 'csv' },
+      ],
+    };
+    render(<ChatConverter isExpanded />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export format' }));
+    fireEvent.click(screen.getByRole('option', { name: /^More formats/u }));
+    expect(formatOption('csv')).toBeUndefined();
+    expect(formatOption('bom')?.textContent).toMatch(/csv\s*Bill of materials/iu);
+    fireEvent.click(formatOption('pnp')!);
+    fireEvent.click(screen.getByRole('button', { name: 'Export Pick-and-place (.csv)' }));
+
+    await waitFor(() => {
+      expect(mockDocumentFixture.document.export).toHaveBeenCalledWith('pnp', { options: {} });
+    });
   });
 
   it('should list common formats by fidelity and the rest under More formats', () => {
@@ -1704,6 +1760,75 @@ describe('ChatConverter', () => {
       await vi.waitFor(() => {
         expect(mockReadFile).toHaveBeenCalledTimes(1);
       });
+    });
+  });
+});
+
+describe('stored export preferences', () => {
+  const preferences = {
+    formatContent: {
+      glb: { includeTopology: true },
+      pnp: { includeEdges: true },
+    },
+    formatOptions: { stl: { binary: false }, bom: { grouped: true } },
+    selectedFormats: ['stl', 'bom', 'pnp'],
+    shouldDownload: false,
+    shouldSaveToProject: true,
+    zipMultiple: true,
+  };
+
+  it('should round-trip export-ID choices beside the extension ones', () => {
+    const stored = storedExportPreferences(preferences);
+
+    expect(stored).toEqual({
+      formatContent: { glb: { includeTopology: true } },
+      formatOptions: { stl: { binary: false } },
+      selectedFormats: ['stl'],
+      exportContent: { pnp: { includeEdges: true } },
+      exportOptions: { bom: { grouped: true } },
+      selectedExports: ['bom', 'pnp'],
+      shouldDownload: false,
+      shouldSaveToProject: true,
+      zipMultiple: true,
+    });
+    expect(readStoredExportPreferences(structuredClone(stored))).toEqual(preferences);
+  });
+
+  it('should write a file the previous client, which admits catalogue extensions only, still reads', () => {
+    const fileExtensions = ['glb', 'stl', 'csv', 'step'] as const;
+    const previousClient = z.object({
+      formatContent: z.partialRecord(z.enum(fileExtensions), z.record(z.string(), z.boolean())).optional(),
+      formatOptions: z.partialRecord(z.enum(fileExtensions), z.record(z.string(), z.unknown())).optional(),
+      selectedFormats: z.array(z.enum(fileExtensions)).optional(),
+      shouldDownload: z.boolean().optional(),
+      shouldSaveToProject: z.boolean().optional(),
+      zipMultiple: z.boolean().optional(),
+    });
+
+    expect(previousClient.safeParse(preferences).success).toBe(false);
+    expect(previousClient.parse(storedExportPreferences(preferences))).toEqual({
+      formatContent: { glb: { includeTopology: true } },
+      formatOptions: { stl: { binary: false } },
+      selectedFormats: ['stl'],
+      shouldDownload: false,
+      shouldSaveToProject: true,
+      zipMultiple: true,
+    });
+  });
+
+  it('should read a file the previous client wrote', () => {
+    expect(
+      readStoredExportPreferences({
+        selectedFormats: ['step'],
+        formatOptions: { stl: { binary: true } },
+      }),
+    ).toEqual({
+      formatContent: {},
+      formatOptions: { stl: { binary: true } },
+      selectedFormats: ['step'],
+      shouldDownload: true,
+      shouldSaveToProject: false,
+      zipMultiple: false,
     });
   });
 });

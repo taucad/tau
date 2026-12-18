@@ -20,7 +20,6 @@ import type { CommandPaletteItem } from '#components/layout/command-palette.js';
 import { gizmoChoice } from '#components/onboarding/setup-model.js';
 import {
   tourChromeCopy,
-  tourCheckPrompt,
   tourConceptCopy,
   tourGestureCopy,
   tourMenuCopy,
@@ -38,7 +37,6 @@ import type { TourAnchorRegistry } from '#components/tour/tour-anchors.js';
 import { resolveTourPlacement } from '#components/tour/tour-placement.js';
 import type { TourPlacement } from '#components/tour/tour-placement.js';
 import { tourSession } from '#components/tour/tour-session.js';
-import { selectFocusedChatId } from '#components/tour/tour-signals.js';
 import { readTourStored, subscribeTourStored } from '#components/tour/tour-stored.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { useProject } from '#hooks/use-project.js';
@@ -116,7 +114,6 @@ export function TourRuntime(): React.JSX.Element | undefined {
 
   const tip = useSelector(tourRef, selectTourTip, sameTip);
   const arrival = useSelector(tourRef, (state) => state.context.arrival);
-  const hasTestRun = useSelector(tourRef, (state) => state.context.facts.hasTestRun);
   const registry = useTourAnchorRegistry();
   if (tip === undefined || registry === undefined || arrival === undefined) {
     return undefined;
@@ -126,14 +123,8 @@ export function TourRuntime(): React.JSX.Element | undefined {
       key={`${tip.mode}-${tip.step}`}
       tip={tip}
       arrival={arrival}
-      hasTestRun={hasTestRun}
       registry={registry}
       send={tourRef.send.bind(tourRef)}
-      fillComposer={() => {
-        const chatId = selectFocusedChatId(editorRef);
-        const session = chatId === undefined ? undefined : chats.get(chatId);
-        session?.draftActorRef.send({ type: 'setDraftText', text: tourCheckPrompt });
-      }}
     />
   );
 }
@@ -141,10 +132,8 @@ export function TourRuntime(): React.JSX.Element | undefined {
 type TourTipCardProps = Readonly<{
   tip: TourTip;
   arrival: 'empty' | 'prompt';
-  hasTestRun: boolean;
   registry: TourAnchorRegistry;
   send: (event: { type: 'next' | 'back' | 'pause' | 'skip' | 'replayClosed' }) => void;
-  fillComposer: () => void;
 }>;
 
 /** The control "Show me" operates for a tip placed beside a reveal control. */
@@ -159,10 +148,6 @@ const useShowMe = (
     return undefined;
   }
   return () => {
-    if (revealId === 'chat-lane') {
-      registry.element('activity-test')?.scrollIntoView({ block: 'nearest' });
-      return;
-    }
     if (revealId === 'workbench-open-tab') {
       workspace?.openPanel(step === 'adjust' ? 'parameters' : 'export');
       return;
@@ -172,7 +157,7 @@ const useShowMe = (
   };
 };
 
-function TourTipCard({ tip, arrival, hasTestRun, registry, send, fillComposer }: TourTipCardProps): React.JSX.Element {
+function TourTipCard({ tip, arrival, registry, send }: TourTipCardProps): React.JSX.Element {
   const { profile, viewer } = usePersonRecord();
   const { open: openSettings } = useSettingsDialog();
   const isNarrow = useIsMobile();
@@ -190,12 +175,11 @@ function TourTipCard({ tip, arrival, hasTestRun, registry, send, fillComposer }:
     gizmo: gizmoChoice(viewer, profile),
     formats,
     host: isDesktopTarget() ? 'desktop' : 'browser',
-    hasTestRun,
   });
   const placement = resolveTourPlacement({
     step: tip.step,
     registry,
-    facts: { hasTestRun, isNarrow },
+    facts: { isNarrow },
     view: globalThis.window,
   });
   const showMe = useShowMe(tip.step, placement, registry);
@@ -308,11 +292,6 @@ function TourTipCard({ tip, arrival, hasTestRun, registry, send, fillComposer }:
         {showMe === undefined ? null : (
           <Button variant='outline' size='xs' className='self-start' onClick={showMe}>
             {tourChromeCopy.showMe}
-          </Button>
-        )}
-        {copy.action === undefined || isFallback ? null : (
-          <Button variant='outline' size='xs' className='self-start' onClick={fillComposer}>
-            {copy.action}
           </Button>
         )}
         <div className='flex flex-wrap items-center justify-between touch-gap-2 touch-gap-y-2'>

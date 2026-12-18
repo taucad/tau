@@ -65,7 +65,8 @@ export type ExportSelectorProps = {
    */
   readonly isSelectOnly?: boolean;
   readonly selectedFormat?: FileExtension;
-  readonly onFormatSelect?: (format: FileExtension) => void;
+  /** `exportId` is set when the entry stands for one of several exports that write `format`. */
+  readonly onFormatSelect?: (format: FileExtension, exportId?: string) => void;
   /** Trigger element when `variant === 'popover'`. */
   readonly children?: ReactNode;
   readonly className?: string;
@@ -195,30 +196,33 @@ function ExportSelectorBody({
   readonly layout: ExportFormatLayout;
   readonly isSelectOnly: boolean;
   readonly selectedFormat?: FileExtension;
-  readonly onFormatSelect?: (format: FileExtension) => void;
+  readonly onFormatSelect?: (format: FileExtension, exportId?: string) => void;
 }): React.JSX.Element {
   const capabilities = useSelector(selectedActor, (state) => state?.context.capabilities);
   const activeKernelId = useSelector(selectedActor, (state) => state?.context.activeKernelId);
   const kernelClient = useSelector(selectedActor, (state) => state?.context.kernelClient);
 
+  const evaluation = useSelector(selectedActor, (state) => state?.context.evaluation);
+  const offeredExports = evaluation?.success ? evaluation.exports : undefined;
+
   const availableFormats = useMemo(
-    () => (capabilities === undefined ? [] : deriveAvailableFormats(kernelClient, activeKernelId)),
-    [kernelClient, activeKernelId, capabilities],
+    () => (capabilities === undefined ? [] : deriveAvailableFormats(kernelClient, activeKernelId, offeredExports)),
+    [kernelClient, activeKernelId, capabilities, offeredExports],
   );
 
   const { exportToDisk, isExporting } = useExportToDisk(filenameBase);
 
   const handleSelectFormat = useCallback(
-    async (format: FileExtension) => {
+    async (format: FileExtension, exportId?: string) => {
       if (isSelectOnly) {
-        onFormatSelect?.(format);
+        onFormatSelect?.(format, exportId);
         return;
       }
 
       if (!selectedActor) {
         return;
       }
-      await exportToDisk(selectedActor, format);
+      await exportToDisk(selectedActor, format, exportId);
       onExport?.(selectedEntryPath, format);
     },
     [isSelectOnly, onFormatSelect, selectedActor, exportToDisk, onExport, selectedEntryPath],

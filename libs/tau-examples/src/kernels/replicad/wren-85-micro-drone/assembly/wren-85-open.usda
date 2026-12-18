@@ -1,0 +1,43 @@
+#usda 1.0
+(
+    defaultPrim = "Wren85"
+    doc = """Wren 85 with the canopy off: the same assembly as wren-85.usda, with stronger opinions that deactivate the canopy and the four screws that clamp it, so the flight controller shows in the open shell."""
+    metersPerUnit = 1
+    subLayers = [
+        @./wren-85.usda@
+    ]
+    upAxis = "Y"
+)
+
+over "Wren85"
+{
+    over "canopy" (
+        active = false
+    )
+    {
+    }
+
+    over "screw_1" (
+        active = false
+    )
+    {
+    }
+
+    over "screw_2" (
+        active = false
+    )
+    {
+    }
+
+    over "screw_3" (
+        active = false
+    )
+    {
+    }
+
+    over "screw_4" (
+        active = false
+    )
+    {
+    }
+}

@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
-import { activeVersionPath, versionRecordKeys } from '#offline/service-worker-store.js';
+import { versionRecordKeys } from '#offline/service-worker-store.js';
+import { activeVersionPath } from '#offline/version-records.js';
 import { offlineAvailabilityWait, readOfflineAvailability } from '#offline/offline-availability.js';
 import type { OfflineAvailabilitySources } from '#offline/offline-availability.js';
 

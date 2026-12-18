@@ -19,7 +19,8 @@
  *   started later knows it without the network (FP2).
  * - **Two versions are kept** (offline PWA blueprint revision 6, OW2; H2): each worker stores its precache list in the
  *   version records' cache ({@link storeVersionList}), and activation deletes only the entries that neither its own nor
- *   the previous activated version's list names ({@link activateVersion}).
+ *   the previous activated version's list names ({@link activateVersion}). The records a page reads too (the `active`
+ *   and `previous` pointers, "install started", "boot tier stored" and whole) are read through `version-records.ts`.
  */
 import {
   bootTierStoredPath,
@@ -29,6 +30,15 @@ import {
   versionWholePath,
 } from '#offline/pwa-messages.js';
 import { isQuotaError } from '#offline/quota-error.js';
+import {
+  activeVersionPath,
+  previousVersionPath,
+  readBootTierStored,
+  readInstallStarted,
+  readJsonRecord,
+  readVersionPointers,
+  recordKey,
+} from '#offline/version-records.js';
 import type { VersionStateAnswer } from '#offline/pwa-messages.js';
 
 /** A cache as the store uses it. */
@@ -410,22 +420,7 @@ export const createBuildFloorWriter = (
  */
 export const versionListPath = '/__tau/precache-list/';
 
-/** Where the state cache keeps the build id of the worker that activated last (H2). */
-export const activeVersionPath = '/__tau/active';
-
-/** Where the state cache keeps the build id of the version that worker replaced (H2). */
-export const previousVersionPath = '/__tau/previous';
-
-const versionKey = (origin: string, path: string): string => new URL(path, origin).href;
-
-const listKey = (origin: string, buildId: number): string => versionKey(origin, `${versionListPath}${String(buildId)}`);
-
-const readBuildIdAt = async (state: Pick<StoreCache, 'match'>, key: string): Promise<number | undefined> => {
-  const stored = await state.match(key);
-  const text = stored === undefined ? '' : await stored.text();
-  const buildId = /^\d+$/u.test(text) ? Number(text) : Number.NaN;
-  return Number.isSafeInteger(buildId) && buildId > 0 ? buildId : undefined;
-};
+const listKey = (origin: string, buildId: number): string => recordKey(origin, `${versionListPath}${String(buildId)}`);
 
 /**
  * Store this worker's precache list in the state cache under its build id, when it installs (H2, step 1). An unstamped
@@ -465,27 +460,6 @@ export const readVersionList = async (
   } catch {
     return undefined;
   }
-};
-
-/** The `active` and `previous` pointers of the state cache: build ids, each absent when not stored. */
-export type VersionPointers = Readonly<{ active?: number; previous?: number }>;
-
-/**
- * The state cache's `active` and `previous` pointers.
- *
- * @param state - The state cache.
- * @param origin - The worker's origin.
- * @returns Both pointers.
- */
-export const readVersionPointers = async (
-  state: Pick<StoreCache, 'match'>,
-  origin: string,
-): Promise<VersionPointers> => {
-  const [active, previous] = await Promise.all([
-    readBuildIdAt(state, versionKey(origin, activeVersionPath)),
-    readBuildIdAt(state, versionKey(origin, previousVersionPath)),
-  ]);
-  return { ...(active === undefined ? {} : { active }), ...(previous === undefined ? {} : { previous }) };
 };
 
 /**
@@ -530,8 +504,8 @@ export const activateVersion = async (
   }>,
 ): Promise<VersionCleanup> => {
   const { state, origin, buildId } = input;
-  const activeKey = versionKey(origin, activeVersionPath);
-  const previousKey = versionKey(origin, previousVersionPath);
+  const activeKey = recordKey(origin, activeVersionPath);
+  const previousKey = recordKey(origin, previousVersionPath);
   if (buildId === 0) {
     // The next stamped worker must not take an older pointer for the version this one replaces.
     await Promise.all([state.delete(activeKey), state.delete(previousKey)]);
@@ -545,7 +519,7 @@ export const activateVersion = async (
   await (previous === undefined ? state.delete(previousKey) : state.put(previousKey, new Response(String(previous))));
   await state.put(activeKey, new Response(String(buildId)));
   const keptLists = new Set([listKey(origin, buildId), ...(previous === undefined ? [] : [listKey(origin, previous)])]);
-  const listPrefix = versionKey(origin, versionListPath);
+  const listPrefix = recordKey(origin, versionListPath);
   const stateKeys = await state.keys();
   const unusedLists = stateKeys
     .map((request) => request.url)
@@ -999,84 +973,6 @@ export const fitHeadroom = (
  * the end of its lease, in epoch milliseconds.
  */
 export type FillHold = Readonly<{ nonce: string; until: number }>;
-
-/** The "install started" record (H3): the install's nonce, its build and when it started. */
-export type InstallStarted = Readonly<{ nonce: string; buildId: number; time: number }>;
-
-const recordKey = (origin: string, path: string): string => new URL(path, origin).href;
-
-const readJsonRecord = async (state: Pick<StoreCache, 'match'>, key: string): Promise<unknown> => {
-  const stored = await state.match(key);
-  if (stored === undefined) {
-    return undefined;
-  }
-  try {
-    return (await stored.json()) as unknown;
-  } catch {
-    return undefined;
-  }
-};
-
-/**
- * The newest "install started" record, or `undefined`.
- *
- * @param state - The version records' cache.
- * @param origin - The origin.
- * @returns The record.
- */
-export const readInstallStarted = async (
-  state: Pick<StoreCache, 'match'>,
-  origin: string,
-): Promise<InstallStarted | undefined> => {
-  const parsed = await readJsonRecord(state, recordKey(origin, installStartedPath));
-  const record = parsed as Partial<InstallStarted> | undefined;
-  return typeof record?.nonce === 'string' && typeof record.buildId === 'number' && typeof record.time === 'number'
-    ? { nonce: record.nonce, buildId: record.buildId, time: record.time }
-    : undefined;
-};
-
-/**
- * The nonce of a build's "boot tier stored" record, or `undefined` when none is stored.
- *
- * @param state - The version records' cache.
- * @param origin - The origin.
- * @param buildId - The build.
- * @returns The nonce.
- */
-export const readBootTierStored = async (
-  state: Pick<StoreCache, 'match'>,
-  origin: string,
-  buildId: number,
-): Promise<string | undefined> => {
-  const parsed = (await readJsonRecord(state, recordKey(origin, `${bootTierStoredPath}${String(buildId)}`))) as
-    | { nonce?: unknown }
-    | undefined;
-  return typeof parsed?.nonce === 'string' ? parsed.nonce : undefined;
-};
-
-/** The whole record of a build (Whole): the superseded entries it was made whole with. */
-export type VersionWhole = Readonly<{ superseded: readonly string[] }>;
-
-/**
- * A build's whole record, or `undefined` when its version is not whole.
- *
- * @param state - The version records' cache.
- * @param origin - The origin.
- * @param buildId - The build.
- * @returns The record.
- */
-export const readVersionWhole = async (
-  state: Pick<StoreCache, 'match'>,
-  origin: string,
-  buildId: number,
-): Promise<VersionWhole | undefined> => {
-  const parsed = (await readJsonRecord(state, recordKey(origin, `${versionWholePath}${String(buildId)}`))) as
-    | { superseded?: unknown }
-    | undefined;
-  return Array.isArray(parsed?.superseded)
-    ? { superseded: parsed.superseded.filter((url): url is string => typeof url === 'string') }
-    : undefined;
-};
 
 /**
  * Every live hold the version records keep.

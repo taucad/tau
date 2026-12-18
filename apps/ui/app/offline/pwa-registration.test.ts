@@ -16,7 +16,7 @@ import {
 } from '#offline/pwa-messages.js';
 import type { FillAnswer, FillResult } from '#offline/pwa-messages.js';
 import { versionRecordKeys } from '#offline/service-worker-store.js';
-import type { InstallStarted } from '#offline/service-worker-store.js';
+import type { InstallStarted } from '#offline/version-records.js';
 import { offlineRequestDatabase, writeOfflineRequest } from '#offline/offline-request.js';
 
 import {

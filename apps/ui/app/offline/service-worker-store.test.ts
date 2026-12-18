@@ -10,20 +10,15 @@ import {
   readStoredBuildFloor,
   readStoredUrls,
   readVersionList,
-  readVersionPointers,
   readVersionState,
   storeBuildFloor,
   storeVersionList,
   subresourceKey,
   versionListPath,
 } from '#offline/service-worker-store.js';
-import type {
-  FloorStorage,
-  PrecacheItem,
-  StoreCache,
-  VersionCleanup,
-  VersionPointers,
-} from '#offline/service-worker-store.js';
+import type { FloorStorage, PrecacheItem, StoreCache, VersionCleanup } from '#offline/service-worker-store.js';
+import { readVersionPointers } from '#offline/version-records.js';
+import type { VersionPointers } from '#offline/version-records.js';
 import { stateCacheName, versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
 
 const origin = 'https://tau.new';

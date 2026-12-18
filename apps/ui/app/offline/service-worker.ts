@@ -75,15 +75,12 @@ import {
   fillOrder,
   installPrecache,
   pruneInstallRecords,
-  readBootTierStored,
   readHolds,
   readStoredBuildFloor,
   createBuildFloorWriter,
   readStoredUrls,
   readVersionList,
-  readVersionPointers,
   readVersionState,
-  readVersionWhole,
   revisionOfCacheKey,
   runBatch,
   runsDiffBatch,
@@ -92,6 +89,7 @@ import {
   versionRecordKeys,
   whenActivated,
 } from '#offline/service-worker-store.js';
+import { readBootTierStored, readVersionPointers, readVersionWhole } from '#offline/version-records.js';
 import type {
   CatalogueGroup,
   FillClock,

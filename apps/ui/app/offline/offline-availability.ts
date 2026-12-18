@@ -9,12 +9,12 @@
  * row its progress and never decide whole. While the registration has a waiting worker the reading asks the active worker
  * nothing and shows no bytes ({@link isUpdateWaiting}, K1): the row's 2 s poll would otherwise keep an update waiting.
  *
- * Loaded by Settings, which the boot tier holds, so it imports only the store's record readers and message names.
+ * Loaded by Settings, which the boot tier holds, so it imports only the version records' readers (`version-records.ts`)
+ * and message names.
  */
 import { isUpdateWaiting, versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
 import type { VersionStateAnswer } from '#offline/pwa-messages.js';
-import { readVersionPointers, readVersionWhole } from '#offline/service-worker-store.js';
-import type { StoreCache } from '#offline/service-worker-store.js';
+import { readVersionPointers, readVersionWhole } from '#offline/version-records.js';
 
 /** What the row shows. */
 export type OfflineAvailability = Readonly<{
@@ -56,7 +56,7 @@ const readActiveWhole = async (storage: OfflineAvailabilitySources['caches'], or
     if (storage === undefined || !(await storage.has(versionStateCacheName))) {
       return false;
     }
-    const state = (await storage.open(versionStateCacheName)) as StoreCache;
+    const state = await storage.open(versionStateCacheName);
     const { active } = await readVersionPointers(state, origin);
     return active !== undefined && (await readVersionWhole(state, origin, active)) !== undefined;
   } catch {

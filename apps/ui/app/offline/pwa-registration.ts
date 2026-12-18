@@ -80,8 +80,8 @@ import {
 } from '#offline/pwa-messages.js';
 import { deleteOrphanWorkerCaches } from '#offline/pwa-caches.js';
 import { pageOfflineRequestStore, saveDataBlocksFill, subscribeOfflineRequest } from '#offline/offline-request.js';
-import { readBootTierStored, readInstallStarted } from '#offline/service-worker-store.js';
-import type { InstallStarted } from '#offline/service-worker-store.js';
+import { readBootTierStored, readInstallStarted } from '#offline/version-records.js';
+import type { InstallStarted } from '#offline/version-records.js';
 import type { FillAnswer, ServiceWorkerInstallStatus, ServiceWorkerMessage } from '#offline/pwa-messages.js';
 
 /** Where the build writes the worker (`scripts/build-service-worker.ts`); its scope is the whole origin. */

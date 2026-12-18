@@ -28,7 +28,9 @@ import { stateCacheName, versionStateCacheName, versionStateMessageType } from '
 
 const origin = 'https://tau.new';
 const shell = `${origin}/w/__shell/__shell/index.html`;
-const shellKey = `${shell}?__WB_REVISION__=abc`;
+/** The shell's revision: the content revision of the body the tests answer with (`'file'`), as the build writes it. */
+const fileRevision = '3b9c358f36f0a31b6ad3e14f309c7cf1';
+const shellKey = `${shell}?__WB_REVISION__=${fileRevision}`;
 const root = `${origin}/assets/root-aaaaaaaa.js`;
 const consent = `${origin}/assets/use-cookie-consent-bbbbbbbb.js`;
 const items: readonly PrecacheItem[] = [
@@ -52,6 +54,7 @@ describe('readStoredUrls', () => {
 describe('readVersionState (R7)', () => {
   const build = 1_792_730_113_029;
   const keys = items.map((item) => item.cacheKey);
+  const entries = items.map((item) => [item.url, item.cacheKey] as const);
   const precacheHolding = (urls: readonly string[]): StoreCache => {
     const stored = mock<StoreCache>();
     stored.keys.mockResolvedValue(urls.map((url) => new Request(url)));
@@ -60,17 +63,19 @@ describe('readVersionState (R7)', () => {
 
   it('should answer whole, with its build, when the precache holds every entry of the list', async () => {
     await expect(
-      readVersionState(precacheHolding([...keys, `${origin}/assets/older-0.js`]), keys, build),
+      readVersionState(precacheHolding([...keys, `${origin}/assets/older-0.js`]), entries, { buildId: build }),
     ).resolves.toStrictEqual({ type: versionStateMessageType, whole: true, buildId: build });
   });
 
   it('should answer not whole when an entry was deleted from the precache, or the precache is gone', async () => {
-    await expect(readVersionState(precacheHolding([shellKey, root]), keys, build)).resolves.toStrictEqual({
+    await expect(
+      readVersionState(precacheHolding([shellKey, root]), entries, { buildId: build }),
+    ).resolves.toStrictEqual({
       type: versionStateMessageType,
       whole: false,
       buildId: build,
     });
-    await expect(readVersionState(undefined, keys, build)).resolves.toStrictEqual({
+    await expect(readVersionState(undefined, entries, { buildId: build })).resolves.toStrictEqual({
       type: versionStateMessageType,
       whole: false,
       buildId: build,
@@ -95,7 +100,8 @@ describe('installPrecache', () => {
       failed: [{ url: consent, reason: 'Failed to fetch' }],
       quotaExceeded: false,
     });
-    expect(put.mock.calls.map(([key]) => key)).toStrictEqual([shellKey, root]);
+    // The pool writes in the order fetches settle: the set of writes is the contract, not their order.
+    expect(put.mock.calls.map(([key]) => key).toSorted()).toStrictEqual([shellKey, root].toSorted());
   });
 
   it('should read a hashed file from the HTTP cache only, fetch a miss past it, and never take an HTTP cache entry (R1, A1)', async () => {
@@ -211,6 +217,15 @@ describe('subresourceKey', () => {
     expect(locate(shell, [shellKey])).toStrictEqual({ cacheName: 'tau-precache', key: shellKey });
     const lazy = `${origin}/assets/kernel-dddddddd.js`;
     expect(locate(lazy, [], [lazy])).toStrictEqual({ cacheName: 'tau-assets', key: lazy });
+  });
+
+  it('should answer a hashed file asked for with a query string from its catalogued key', () => {
+    expect(locate(`${root}?9aab6318a6710999273bab9c78a9fd71`, [root])).toStrictEqual({
+      cacheName: 'tau-precache',
+      key: root,
+    });
+    expect(locate(`${root}?v=1`, [])).toBeUndefined();
+    expect(locate(`${shell}?v=1`, [shellKey])).toBeUndefined();
   });
 
   it('should give a miss no answer, so the request stays the browser’s own (D1, D3)', () => {

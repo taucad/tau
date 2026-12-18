@@ -69,6 +69,32 @@ const describePrecacheFault = (reading: PrecacheReading | undefined): string => 
   return `the precache lacks ${String(reading.missing.length)} entries of the build's list, first ${reading.missing.slice(0, 10).join(', ')}`;
 };
 const workspace = selectors.getByCss('[data-project-workspace]');
+
+/**
+ * Whether the controlling worker reports its version whole: every catalogue entry stored or superseded (R7's version
+ * state, `tau-version-state` in `pwa-messages.ts`). `false` without a controller or without an answer within 5 s.
+ */
+const readVersionWhole = async (): Promise<boolean> =>
+  target.evaluate(
+    async () =>
+      new Promise<boolean>((resolve) => {
+        const { controller } = navigator.serviceWorker;
+        if (controller === null) {
+          resolve(false);
+          return;
+        }
+        const channel = new MessageChannel();
+        const timer = setTimeout(() => {
+          resolve(false);
+        }, 5000);
+        channel.port1.addEventListener('message', (event: MessageEvent<{ whole?: unknown }>) => {
+          clearTimeout(timer);
+          resolve(event.data.whole === true);
+        });
+        channel.port1.start();
+        controller.postMessage({ type: 'tau-version-state' }, [channel.port2]);
+      }),
+  );
 /** How long K-f holds the usage document, as the audit's 17 to 19 s stalls held it. Milliseconds. */
 const documentStall = 20_000;
 /** K-f's bound: the 3,000 ms shell fallback plus the paint. Milliseconds. */
@@ -400,13 +426,14 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
    * workers and the root's example command items, so the file service starts and the frame draws offline. The alert
    * this row reads after OW1 is the project open's: "Couldn’t open this project. You’re offline." The kernel runtime's
    * client chunk the open imports is outside the boot tier, and this tier's routing keeps the HTTP cache and the
-   * first-use cache empty, so only the fill of the rest of the catalogue (OW3) holds it. Renewed once against OW3.
+   * first-use cache empty, so only the fill of the rest of the catalogue holds it. With the fill (offline PWA
+   * blueprint revision 6, OW3) the row waits, idle on `/projects`, until the worker reports its version whole, and the
+   * offline reload then reads the workspace with no alert.
    */
   cloudDefectRow(
     {
       api: test,
-      // Expected-failure: @rifont until 2027-01-08
-      expectedFailure: true,
+      expectedFailure: false,
       title:
         'F14: an offline reload of a project on this device renders the workspace frame and the workspace, the service worker installed',
     },
@@ -419,9 +446,9 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
          Under this tier's routing only the precache serves the offline reload: the first-use cache stores nothing. */
       await target.navigate('/projects');
       expect(await waitForOfflineShell(), 'the offline shell never installed').toMatch(/^tau-precache-/u);
-      /* The precache must hold every entry of the build's list, read for up to 60 s as WP1 words the bound. The
-         worker fills it once, during install, so after activation the reading does not change. An entry it lacks, or
-         a list that cannot be read, is a setup fault, never the defect: the row reads the product offline. */
+      /* The precache must hold every entry of the boot tier, which the install stores, read for up to 60 s as WP1
+         words the bound. An entry it lacks, or a list that cannot be read, is a setup fault, never the defect: the
+         row reads the product offline. */
       let precached: PrecacheReading | undefined;
       await expect
         .poll(
@@ -434,6 +461,20 @@ describe.runIf(cloudLoadTier)('cloud-build tier: load gate', () => {
         .toBe(0)
         .catch(() => undefined);
       precondition(precached?.cache === 'found' && precached.missing.length === 0, describePrecacheFault(precached));
+      /* The rest of the catalogue arrives after activation, one batch per request of this idle page (OW3): the row
+         waits until the worker reports its version whole. A version still not whole is a setup fault. */
+      let whole = false;
+      await expect
+        .poll(
+          async () => {
+            whole = await readVersionWhole();
+            return whole;
+          },
+          { timeout: 600_000, interval: 2000 },
+        )
+        .toBe(true)
+        .catch(() => undefined);
+      precondition(whole, 'F14: the worker never reported its version whole (the fill did not finish)');
       await target.navigate(route);
       await waitForSettledProject();
       await setTargetOffline(true);

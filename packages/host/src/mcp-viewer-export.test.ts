@@ -195,6 +195,53 @@ describe('listKernelExportFormats', () => {
     ]);
   });
 
+  it('should reach a declared format through a transcoder when the evaluation writes only its source', () => {
+    const glb: ViewerExportRoute = { targetFormat: 'glb', kernelId: 'k', fidelity: 'mesh', exportOptions: none };
+    const stl: ViewerExportRoute = {
+      ...glb,
+      targetFormat: 'stl',
+      exportOptions: { schema: { type: 'object', properties: { binary: { type: 'boolean' } } }, defaults: {} },
+    };
+    const glbToStl: ViewerExportRoute = { ...glb, targetFormat: 'stl', transcoderId: 'converter', sourceFormat: 'glb' };
+    // The kernel declares STL natively, and the runtime prefers that route, but this build wrote only a GLB.
+    const runtime = choosing([glbToStl, glb, stl]);
+    const exports = [{ id: 'model', title: 'Model', extension: 'glb' }];
+
+    expect(listKernelExportFormats(runtime, 'k', exports)).toEqual([
+      { format: 'glb', fidelity: 'mesh', direct: true, provider: 'k' },
+      { format: 'stl', fidelity: 'mesh', direct: false, provider: 'k+converter' },
+    ]);
+    // A format no offered export reaches, directly or through a transcoder, is still left out.
+    expect(
+      listKernelExportFormats(runtime, 'k', [{ id: 'part', title: 'Part', extension: 'step' }]).map(
+        ({ format }) => format,
+      ),
+    ).toEqual([]);
+  });
+
+  it('should give each export of a shared extension its own content form', () => {
+    const edges = {
+      schema: { type: 'object', properties: { includeEdges: { type: 'boolean' } } },
+      defaults: { includeEdges: false },
+    } as const;
+    const glb = {
+      targetFormat: 'glb',
+      kernelId: 'k',
+      fidelity: 'mesh',
+      exportOptions: none,
+      content: { schema: edges.schema },
+    } as const;
+    const formats = listKernelExportFormats(choosing([glb]), 'k', [
+      { id: 'a', title: 'With edges', extension: 'glb', content: edges },
+      { id: 'b', title: 'Plain', extension: 'glb' },
+    ]);
+
+    expect(formats.map(({ exportId, content }) => [exportId, content])).toEqual([
+      ['a', { schema: edges.schema, defaults: edges.defaults }],
+      ['b', undefined],
+    ]);
+  });
+
   it('should give every entry a distinct target when an export ID is another export’s extension', () => {
     const route = (targetFormat: string) =>
       ({

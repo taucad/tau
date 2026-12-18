@@ -18,13 +18,14 @@
  * registration left, a kill switch build's page deletes every worker cache; an ordinary build's page deletes nothing
  * (the orphan rule, `pwa-registration.ts`; offline PWA blueprint revision 6, OW2).
  */
-import { useEffect } from 'react';
-import { useLocation } from 'react-router';
+import { useEffect, useRef } from 'react';
+import { useLocation, useMatches } from 'react-router';
 import { buildId, queryLiveBuild, readServerVerdict, subscribeServerVerdict } from '#filesystem/build-skew.js';
 import { isDesktopTarget } from '#lib/build-target.js';
 import { readReportedBuildFloor, subscribeReportedBuildFloor } from '#lib/build-identity.js';
 import { isSafeModeRequested } from '#lib/boot-signals.js';
-import { kernelPacksOnWeb, stopCachingMessageType } from '#offline/pwa-messages.js';
+import { routeClassOfRouteId, startsFill } from '#lib/route-classes.js';
+import { kernelPacksOnWeb, stopCachingMessageType, usefulMarkName } from '#offline/pwa-messages.js';
 import type { startPageKernelPacks } from '#offline/kernel-pack-page.js';
 
 /**
@@ -165,18 +166,28 @@ export const stopWorkerCaching = async (
 };
 
 /**
- * Safe mode (`?safe=1`) under a worker: stop the controlling worker's cache writes, unregister every registration and
- * then delete the worker caches, so the next load reaches the network as if no worker were there (FP5). The worker
- * keeps controlling this page until it navigates, but writes nothing more, so the one sweep is final. A page in safe
- * mode registers nothing.
+ * Safe mode (`?safe=1`) under a worker: stop the cache writes of the controlling worker and of every installing and
+ * waiting worker (an update's diff batch runs in the installing worker's install event; offline PWA blueprint
+ * revision 6, OW3), unregister every registration and then delete the worker caches, so the next load reaches the
+ * network as if no worker were there (FP5). The workers keep running until they end, but write nothing more, so the
+ * one sweep is final. A page in safe mode registers nothing.
  */
 export const leaveServiceWorker = async (): Promise<void> => {
   try {
+    const registrations = await globalThis.navigator.serviceWorker.getRegistrations();
+    const workers = new Set<ServiceWorker>();
     const { controller } = globalThis.navigator.serviceWorker;
     if (controller !== null) {
-      await stopWorkerCaching(controller);
+      workers.add(controller);
     }
-    const registrations = await globalThis.navigator.serviceWorker.getRegistrations();
+    for (const registration of registrations) {
+      for (const worker of [registration.installing, registration.waiting]) {
+        if (worker !== null) {
+          workers.add(worker);
+        }
+      }
+    }
+    await Promise.all([...workers].map(async (worker) => stopWorkerCaching(worker)));
     await Promise.all(registrations.map(async (registration) => registration.unregister()));
     if ('caches' in globalThis) {
       // Loaded here, off Home's critical tier: only a page in safe mode needs it.
@@ -195,6 +206,41 @@ export const leaveServiceWorker = async (): Promise<void> => {
 export function useServiceWorker(): void {
   const { pathname } = useLocation();
   const inWorkspace = isWorkspacePath(pathname);
+  const routeId = useMatches().at(-1)?.id;
+  /* The fill reads the route at the time it asks (card C1 option A), so a client navigation needs no new registration. */
+  const route = useRef<{
+    id: string | undefined;
+    pathname: string;
+    /**
+     * When the current project open started, on the page's `performance.now()` clock: its useful mark is the first to end
+     * at or after it. The recorder clears its measures at its bound, so a count of marks could go back (F6).
+     */
+    openStart: number;
+    listeners: Set<(openStarted: boolean) => void>;
+  }>({
+    id: routeId,
+    pathname,
+    openStart: 0,
+    listeners: new Set(),
+  });
+  useEffect(() => {
+    const previous = route.current.id;
+    const entered = previous !== routeId || route.current.pathname !== pathname;
+    route.current.id = routeId;
+    route.current.pathname = pathname;
+    const openStarted = routeClassOfRouteId(routeId ?? '')?.id === 'project';
+    if (openStarted && entered) {
+      // A project opened by a client navigation: an earlier open's marks end before it, so this open is under way until
+      // a mark ends after its start (H1). The document's own open starts at navigation start (0).
+      route.current.openStart = performance.now();
+    }
+    if (previous === routeId && !openStarted) {
+      return;
+    }
+    for (const listener of route.current.listeners) {
+      listener(openStarted);
+    }
+  }, [routeId, pathname]);
   useEffect(() => {
     if (!('serviceWorker' in globalThis.navigator)) {
       return;
@@ -235,6 +281,20 @@ export function useServiceWorker(): void {
               /* No page shows the install outcome since the offline usage shell was retired (W12). */
               onInstallStatus: () => undefined,
               buildId,
+              fill: {
+                startsFill: () => startsFill(route.current.id),
+                subscribeRoute: (listener) => {
+                  route.current.listeners.add(listener);
+                  return () => {
+                    route.current.listeners.delete(listener);
+                  };
+                },
+                openUnderWay: () =>
+                  routeClassOfRouteId(route.current.id ?? '')?.id === 'project' &&
+                  !performance
+                    .getEntriesByName(usefulMarkName)
+                    .some(({ startTime, duration }) => startTime + duration >= route.current.openStart),
+              },
               ...(kernelPacks === undefined ? {} : { onWorkerInstalled: kernelPacks.onWorkerInstalled }),
             });
           }

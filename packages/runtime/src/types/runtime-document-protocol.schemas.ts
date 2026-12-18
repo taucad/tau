@@ -77,7 +77,15 @@ const viewOffer = z
   })
   .strip();
 const exportOffer = z
-  .object({ id, title: z.string(), mimeType: mediaType, extension: id, options: options.optional() })
+  .object({
+    id,
+    title: z.string(),
+    mimeType: mediaType,
+    extension: id,
+    options: options.optional(),
+    // Content defaults are booleans, which the options shape admits.
+    content: options.optional(),
+  })
   .strip();
 const count = z.number().int().nonnegative();
 /** What a kernel may report about a build (`EvaluateOutput.build`); the worker admits it with this schema. */

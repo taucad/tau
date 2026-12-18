@@ -85,6 +85,47 @@ describe('graphics drawing manifest (charter D11)', () => {
     warn.mockRestore();
   });
 
+  it('keeps a standalone drawing selection across a new drawing of the same file, pruning what it lost', () => {
+    const graphics = createActor(
+      graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => false }) } }),
+      { input: {} },
+    ).start();
+    stoppable.push(graphics);
+    const draw = (hash: string, text = electricalDocumentText()): void => {
+      const content = pcbSvgWithElectrical(text);
+      graphics.send({ type: 'updateArtifact', artifact: { mimeType: 'image/svg+xml', content }, hash, sourceFile });
+      const screened = screenSvgElectrical(content);
+      const root = new DOMParser().parseFromString(screened.content, 'image/svg+xml').documentElement;
+      graphics.send({ type: 'svgElectricalRead', content, electrical: extractSvgElectrical(root, screened) });
+    };
+    const owned = () =>
+      getModelInteractionUnitState(graphics.getSnapshot().context.modelInteractionRef.getSnapshot().context, unitId);
+    const interaction = graphics.getSnapshot().context.modelInteractionRef;
+    draw('svg-1');
+    interaction.send({ type: 'selectComponent', unitId, componentId: 'component:u1' });
+
+    // A re-evaluation of the same file that still has U1.
+    draw('svg-2');
+    expect(owned().manifest?.geometryHash).toBe('svg-2');
+    expect(owned().selectedComponentIds).toEqual(['component:u1']);
+
+    // One without J1, while J1 is selected.
+    interaction.send({ type: 'selectComponent', unitId, componentId: 'component:j1' });
+    const { components, pads } = JSON.parse(electricalDocumentText()) as {
+      components: ReadonlyArray<{ id: string }>;
+      pads: ReadonlyArray<{ component: string }>;
+    };
+    draw(
+      'svg-3',
+      electricalDocumentText({
+        components: components.filter(({ id }) => id === 'component:u1'),
+        pads: pads.filter(({ component }) => component === 'component:u1'),
+      }),
+    );
+    expect(owned().manifest?.geometryHash).toBe('svg-3');
+    expect(owned().selectedComponentIds).toEqual([]);
+  });
+
   it('offers under the key its host gave it, which the host withdraws a stopped pane by', () => {
     const { modelInteraction, pcb } = openPanes();
     showDrawing(pcb);

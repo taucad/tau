@@ -65,9 +65,13 @@ const padTo4 = (bytes: Uint8Array<ArrayBuffer>, fill: number): Uint8Array<ArrayB
  * `payload` in a bufferView.
  *
  * @param payload - The electrical payload's text, or `undefined` for a GLB without the extension.
+ * @param definition - Replaces the `TAU_electrical` extension object, as a malformed producer might write it.
  * @returns The GLB bytes.
  */
-export const glbWithElectrical = (payload: string | undefined): Uint8Array<ArrayBuffer> => {
+export const glbWithElectrical = (
+  payload: string | undefined,
+  definition?: { readonly value: unknown },
+): Uint8Array<ArrayBuffer> => {
   const bin = padTo4(new TextEncoder().encode(payload ?? ''), 0x20);
   const json = {
     asset: { version: '2.0' },
@@ -87,12 +91,15 @@ export const glbWithElectrical = (payload: string | undefined): Uint8Array<Array
       ...(payload === undefined
         ? {}
         : {
-            [tauElectricalExtension]: {
-              schemaVersion: 1,
-              encoding: 'application/json',
-              payloadBufferView: 0,
-              boards: { 'board:0': { node: 0, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } },
-            },
+            [tauElectricalExtension]:
+              definition === undefined
+                ? {
+                    schemaVersion: 1,
+                    encoding: 'application/json',
+                    payloadBufferView: 0,
+                    boards: { 'board:0': { node: 0, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } },
+                  }
+                : definition.value,
           }),
     },
   };

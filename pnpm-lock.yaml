@@ -8114,6 +8114,9 @@ importers:
       '@gltf-transform/extensions':
         specifier: 'catalog:'
         version: 4.5.1
+      '@taucad/electrical':
+        specifier: workspace:*
+        version: link:../../electrical
       '@taucad/geometry-core':
         specifier: workspace:*
         version: link:../../core/geometry
@@ -8124,9 +8127,6 @@ importers:
       '@gltf-transform/functions':
         specifier: 'catalog:'
         version: 4.5.1(@types/node@24.0.15)
-      '@taucad/electrical':
-        specifier: workspace:*
-        version: link:../../electrical
       '@taucad/esbuild':
         specifier: workspace:*
         version: link:../esbuild

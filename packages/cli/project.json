@@ -59,7 +59,12 @@
           "target": "seed"
         }
       ],
-      "inputs": ["default", "^production", "serviceEnvironment", "reactEventLayer"]
+      "inputs": ["default", "^production", "serviceEnvironment", "reactEventLayer"],
+      "options": {
+        "env": {
+          "NODE_OPTIONS": "--max-old-space-size=8192"
+        }
+      }
     },
     "typecheck": {
       "inputs": ["default", "^production", "reactEventLayer"]

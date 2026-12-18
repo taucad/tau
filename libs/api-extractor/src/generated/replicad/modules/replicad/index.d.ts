@@ -41,6 +41,10 @@ import { TopoDS_Vertex } from 'replicad-opencascadejs';
 import { TopoDS_Wire } from 'replicad-opencascadejs';
 import { Vec3 } from 'manifold-3d';
 
+
+
+
+
 export declare abstract class _1DShape<Type extends TopoDS_Shape> extends Shape<Type> {
     protected abstract _geomAdaptor(): CurveLike;
     get repr(): string;
@@ -59,6 +63,10 @@ export declare abstract class _1DShape<Type extends TopoDS_Shape> extends Shape<
     get orientation(): "forward" | "backward";
     flipOrientation(): Type;
 }
+
+
+
+
 
 export declare class _3DShape<Type extends TopoDS_Shape> extends Shape<Type> implements Shape3DLike<Shape3D, ShapeMesh, AnyShape, {
     tolerance?: number;
@@ -217,7 +225,11 @@ declare interface ApproximationOptions {
     maxSegments?: number;
 }
 
+
+
 export declare function asDir(direction: Direction): gp_Dir;
+
+
 
 export declare function asPnt(coords: Point): gp_Pnt;
 
@@ -225,38 +237,14 @@ export declare const assembleWire: typeof shapeHelpers.assembleWire;
 
 declare const assembleWire_2: (listOfEdges: (Edge | Wire)[]) => Wire;
 
+
+
+
+
 export declare class AssemblyExporter extends WrappingObj<TDocStd_Document> {
 }
 
-/**
- * Creates a predicate for a finder's `when` method that selects elements
- * touching an axis-aligned bounding-box extreme of a shape.
- *
- * An element is selected when its bounding-box minimum or maximum is within
- * `tolerance` of the corresponding bound of `shape`. This means that a side
- * face touching the top of a shape is considered top-most too. Combine this
- * predicate with an orientation filter when only horizontal or vertical
- * elements should be selected.
- *
- * The shape bounds are calculated once when the predicate is created. Element
- * bounds are calculated whenever the predicate is evaluated.
- *
- * @param shape - Shape whose bounds define the extremum.
- * @param axis - Cartesian axis along which to compare bounds.
- * @param extremum - Whether to compare the minimum or maximum bound.
- * @param tolerance - Maximum difference between bounds. Defaults to `1e-6`.
- * @returns A predicate that can be passed to `EdgeFinder.when` or
- * `FaceFinder.when`.
- *
- * @example
- * const topEdges = new EdgeFinder()
- *   .when(atShapeExtremum(shape, "Z", "max"))
- *   .parallelTo("XY")
- *   .find(shape);
- *
- * @category Finders
- */
-export declare const atShapeExtremum: (shape: AnyShape, axis: CartesianAxis, extremum: "min" | "max", tolerance?: number) => ShapeExtremumFilter;
+export declare const atShapeExtremum: (shape: AnyShape, axis: "X" | "Y" | "Z", extremum: "min" | "max", tolerance?: number) => <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
 
 export declare const axis2d: (point: Point2D, direction: Point2D) => gp_Ax2d;
 
@@ -264,17 +252,11 @@ export declare const AXIS_NAMES: readonly ["X", "Y", "Z", "-X", "-Y", "-Z"];
 
 export declare type AxisName = (typeof AXIS_NAMES)[number];
 
-/**
- * Creates a predicate selecting elements touching the shape's minimum Y bound.
- *
- * "Back" is defined as the negative Y direction.
- *
- * @example
- * finder.when(backMost(shape));
- *
- * @category Finders
- */
-export declare const backMost: (shape: AnyShape, tolerance?: number) => ShapeExtremumFilter;
+export declare const backMost: (shape: AnyShape, tolerance?: number) => <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
+
+
+
+
 
 export declare class BaseSketcher2d {
     protected pointer: Point2D;
@@ -350,6 +332,10 @@ export declare const basicFaceExtrusion: typeof addThickness.basicFaceExtrusion;
 
 declare const basicFaceExtrusion_2: (face: Face, extrusionVec: Vector) => Solid;
 
+
+
+
+
 /**
  * A Blueprint is an abstract Sketch, a 2D set of curves that can then be
  * sketched on different surfaces (faces or planes)
@@ -394,6 +380,10 @@ export declare class Blueprint implements DrawingInterface {
     intersects(other: Blueprint): boolean;
 }
 
+
+
+
+
 export declare class Blueprints implements DrawingInterface {
     blueprints: Array<Blueprint | CompoundBlueprint>;
     protected _boundingBox: BoundingBox2d | null;
@@ -420,6 +410,10 @@ export declare class Blueprints implements DrawingInterface {
     toSVGPaths(): string[][];
     toSVG(margin?: number): string;
 }
+
+
+
+
 
 export declare class BlueprintSketcher extends BaseSketcher2d implements GenericSketcher<Blueprint> {
     constructor(origin?: Point2D);
@@ -463,28 +457,15 @@ declare namespace booleanOperations {
     }
 }
 
-/**
- * Creates a predicate selecting elements touching the shape's minimum Z bound.
- *
- * @example
- * finder.when(bottomMost(shape));
- *
- * @category Finders
- */
-export declare const bottomMost: (shape: AnyShape, tolerance?: number) => ShapeExtremumFilter;
+export declare const bottomMost: (shape: AnyShape, tolerance?: number) => <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
 
-export declare class BoundingBox extends WrappingObj<Bnd_Box> {
-    constructor(wrapped?: Bnd_Box);
-    static fromBounds(min: Point, max: Point): BoundingBox;
-    get repr(): string;
-    get bounds(): [SimplePoint, SimplePoint];
-    get center(): SimplePoint;
-    get width(): number;
-    get height(): number;
-    get depth(): number;
-    add(other: BoundingBox): void;
-    isOut(other: BoundingBox): boolean;
-}
+
+
+
+
+
+
+
 
 export declare class BoundingBox2d extends WrappingObj<Bnd_Box2d> {
     constructor(wrapped?: Bnd_Box2d);
@@ -497,6 +478,19 @@ export declare class BoundingBox2d extends WrappingObj<Bnd_Box2d> {
     add(other: BoundingBox2d): void;
     isOut(other: BoundingBox2d): boolean;
     containsPoint(other: Point2D): boolean;
+}
+
+export declare class BoundingBox extends WrappingObj<Bnd_Box> {
+    constructor(wrapped?: Bnd_Box);
+    static fromBounds(min: Point, max: Point): BoundingBox;
+    get repr(): string;
+    get bounds(): [SimplePoint, SimplePoint];
+    get center(): SimplePoint;
+    get width(): number;
+    get height(): number;
+    get depth(): number;
+    add(other: BoundingBox): void;
+    isOut(other: BoundingBox): boolean;
 }
 
 export declare interface BSplineApproximationConfig {
@@ -528,14 +522,12 @@ declare namespace cannedSketches {
         sketchRectangle_2 as sketchRectangle,
         sketchRoundedRectangle_2 as sketchRoundedRectangle,
         sketchPolysides_2 as sketchPolysides,
-        polysideInnerRadius,
+        polysideInnerRadius_2 as polysideInnerRadius,
         sketchFaceOffset_2 as sketchFaceOffset,
         sketchParametricFunction_2 as sketchParametricFunction,
         sketchHelix_2 as sketchHelix
     }
 }
-
-declare type CartesianAxis = "X" | "Y" | "Z";
 
 export declare const cast: (shape: TopoDS_Shape) => AnyShape;
 
@@ -563,15 +555,6 @@ export declare type ChamferRadius = number | {
     selectedFace: FinderFunction<FaceFinder, AnyShape>;
 };
 
-/**
- * Combine a set of finder filters (defined with radius) to pass as a filter
- * function.
- *
- * @param filters - An array of objects containing a filter and its radius.
- * @returns A tuple containing a filter function and a cleanup function.
- *
- * @category Finders
- */
 export declare const combineFinderFilters: <Type, T, R = number>(filters: {
     filter: Finder<Type, T>;
     radius: R;
@@ -583,8 +566,16 @@ declare function complexExtrude_2(wire: Wire, center: Point, normal: Point, prof
 
 declare function complexExtrude_2(wire: Wire, center: Point, normal: Point, profileShape?: ExtrusionProfile, shellMode?: false): Shape3D;
 
+
+
+
+
 export declare class Compound extends _3DShape<TopoDS_Compound> {
 }
+
+
+
+
 
 export declare class CompoundBlueprint implements DrawingInterface {
     blueprints: Blueprint[];
@@ -617,6 +608,10 @@ export declare class CompoundBlueprint implements DrawingInterface {
 export declare const compoundShapes: typeof shapeHelpers.compoundShapes;
 
 declare const compoundShapes_2: (shapeArray: AnyShape[]) => AnyShape;
+
+
+
+
 
 /**
  * A group of sketches that should correspond to a unique face (i.e. an outer
@@ -660,6 +655,10 @@ export declare class CompoundSketch implements SketchInterface {
     loftWith(otherCompound: this, loftConfig: LoftConfig): Shape3D;
 }
 
+
+
+
+
 export declare class CompSolid extends _3DShape<TopoDS_CompSolid> {
 }
 
@@ -674,6 +673,10 @@ export declare type Corner = {
     secondCurve: Curve2D;
     point: Point2D;
 };
+
+
+
+
 
 export declare class CornerFinder extends Finder<Corner, Blueprint> {
     clone(): CornerFinder;
@@ -712,23 +715,21 @@ export declare class CornerFinder extends Finder<Corner, Blueprint> {
     protected applyFilter(blueprint: Blueprint): Corner[];
 }
 
+
+
 export declare function createAssembly(shapes?: ShapeConfig[]): AssemblyExporter;
 
 export declare const createNamedPlane: (plane: PlaneName, sourceOrigin?: Point | number) => Plane;
 
 export declare type CubeFace = "front" | "back" | "top" | "bottom" | "left" | "right";
 
-export declare class Curve extends WrappingObj<CurveLike> {
-    get repr(): string;
-    get curveType(): CurveType;
-    get startPoint(): Vector;
-    get endPoint(): Vector;
-    pointAt(position?: number): Vector;
-    tangentAt(position?: number): Vector;
-    get isClosed(): boolean;
-    get isPeriodic(): boolean;
-    get period(): number;
-}
+
+
+
+
+
+
+
 
 export declare class Curve2D extends WrappingObj<Geom2d_Curve> {
     _boundingBox: null | BoundingBox2d;
@@ -754,6 +755,18 @@ export declare class Curve2D extends WrappingObj<Geom2d_Curve> {
     parameter(point: Point2D, precision?: number): number;
     tangentAt(index: number | Point2D): Point2D;
     splitAt(points: Point2D[] | number[], precision?: number): Curve2D[];
+}
+
+export declare class Curve extends WrappingObj<CurveLike> {
+    get repr(): string;
+    get curveType(): CurveType;
+    get startPoint(): Vector;
+    get endPoint(): Vector;
+    pointAt(position?: number): Vector;
+    tangentAt(position?: number): Vector;
+    get isClosed(): boolean;
+    get isPeriodic(): boolean;
+    get period(): number;
 }
 
 export declare interface CurveLike {
@@ -801,10 +814,18 @@ export declare function deserializeShape(data: string): AnyShape;
 /** A vector-like point or a named principal axis. */
 export declare type Direction = Point | AxisName;
 
+
+
+
+
 export declare class DistanceQuery extends WrappingObj<BRepExtrema_DistShapeShape> {
     constructor(shape: AnyShape);
     distanceTo(shape: AnyShape): number;
 }
+
+
+
+
 
 export declare class DistanceTool extends WrappingObj<BRepExtrema_DistShapeShape> {
     constructor();
@@ -876,6 +897,10 @@ export declare const drawFaceOutline: typeof drawModule.drawFaceOutline;
  * @category Drawing
  */
 declare function drawFaceOutline_2(face: Face): Drawing;
+
+
+
+
 
 export declare class Drawing implements DrawingInterface {
     private innerShape;
@@ -987,6 +1012,10 @@ export declare interface DrawingInterface {
     toSVGPaths(): string[] | string[][];
 }
 
+
+
+
+
 /**
  * DrawingPen is a helper class to draw in 2D. It is used to create drawings
  * by exposing a builder interface. It is not a drawing itself, but it can be
@@ -1020,8 +1049,8 @@ declare namespace drawModule {
         drawText_2 as drawText,
         drawProjection_2 as drawProjection,
         drawFaceOutline_2 as drawFaceOutline,
-        Drawing,
-        DrawingPen,
+        Drawing as Drawing,
+        DrawingPen as DrawingPen,
         drawRectangle_2 as drawRectangle,
         drawPointsInterpolation_2 as drawPointsInterpolation,
         drawParametricFunction_2 as drawParametricFunction
@@ -1198,9 +1227,17 @@ declare function drawText_2(text: string, { startX, startY, fontSize, fontFamily
     fontFamily?: string | undefined;
 }): Drawing;
 
+
+
+
+
 export declare class Edge extends _1DShape<TopoDS_Edge> {
     protected _geomAdaptor(): BRepAdaptor_Curve;
 }
+
+
+
+
 
 /**
  * With an EdgeFinder you can apply a set of filters to find specific edges
@@ -1257,6 +1294,8 @@ export declare class EdgeFinder extends Finder3d<Edge> {
  */
 export declare function elementOrdinals(owner: TopoDS_Shape, kind: "edge" | "face" | "wire" | "solid" | "vertex", elements: readonly TopoDS_Shape[]): number[] | undefined;
 
+
+
 export declare function exportSTEP(shapes?: ShapeConfig[], { unit, modelUnit }?: {
     unit?: SupportedUnit;
     modelUnit?: SupportedUnit;
@@ -1296,6 +1335,10 @@ export declare interface ExtrusionProfile {
     endFactor?: number;
 }
 
+
+
+
+
 export declare class Face extends Shape<TopoDS_Face> {
     protected _geomAdaptor(): Adaptor3d_Surface;
     get surface(): Surface;
@@ -1311,6 +1354,10 @@ export declare class Face extends Shape<TopoDS_Face> {
     innerWires(): Wire[];
     triangulation(index0?: number): FaceTriangulation | null;
 }
+
+
+
+
 
 /**
  * With a FaceFinder you can apply a set of filters to find specific faces
@@ -1347,6 +1394,10 @@ export declare class FaceFinder extends Finder3d<Face> {
 }
 
 declare type FaceOrEdge = Face | Edge;
+
+
+
+
 
 /**
  * The FaceSketcher allows you to sketch on a face that is not planar, for
@@ -1551,17 +1602,7 @@ export declare const finderClauses: {
 
 export declare type FinderFunction<FinderType, ShapeType> = (finder: FinderType, shape: ShapeType) => FinderType;
 
-/**
- * Creates a predicate selecting elements touching the shape's maximum Y bound.
- *
- * "Front" is defined as the positive Y direction.
- *
- * @example
- * finder.when(frontMost(shape));
- *
- * @category Finders
- */
-export declare const frontMost: (shape: AnyShape, tolerance?: number) => ShapeExtremumFilter;
+export declare const frontMost: (shape: AnyShape, tolerance?: number) => <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
 
 export declare const fuse2D: typeof boolean2D.fuse2D;
 
@@ -1894,6 +1935,8 @@ export declare const getOC: () => OpenCascadeInstance;
 /** The installed operation cache, if any. */
 export declare function getOperationCache(): OperationCache | undefined;
 
+
+
 export declare function getSingleFace(f: SingleFace, shape: AnyShape): Face;
 
 export declare const HASH_CODE_MAX = 2147483647;
@@ -1938,11 +1981,19 @@ export declare const intersectBlueprints: typeof booleanOperations.intersectBlue
 
 declare const intersectBlueprints_2: (first: Blueprint, second: Blueprint) => null | Blueprint | Blueprints;
 
+
+
 export declare function isPoint(p: unknown): p is Point;
+
+
 
 export declare function isProjectionPlane(plane: unknown): plane is ProjectionPlane;
 
+
+
 export declare function isShape3D(shape: AnyShape): shape is Shape3D;
+
+
 
 export declare function isWire(shape: AnyShape): shape is Wire;
 
@@ -1954,15 +2005,11 @@ export declare function isWire(shape: AnyShape): shape is Wire;
  */
 export declare function iterTopo<Entity extends TopoEntity>(shape: TopoDS_Shape, topo: Entity): IterableIterator<TopologyMap[Entity]>;
 
-/**
- * Creates a predicate selecting elements touching the shape's minimum X bound.
- *
- * @example
- * finder.when(leftMost(shape));
- *
- * @category Finders
- */
-export declare const leftMost: (shape: AnyShape, tolerance?: number) => ShapeExtremumFilter;
+export declare const leftMost: (shape: AnyShape, tolerance?: number) => <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
+
+
+
+
 
 export declare class LinearPhysicalProperties extends PhysicalProperties {
     get length(): number;
@@ -1991,6 +2038,8 @@ export declare interface LoftConfig {
     startPoint?: Point;
     endPoint?: Point;
 }
+
+
 
 export declare function lookFromPlane(projectionPlane: ProjectionPlane): ProjectionCamera;
 
@@ -2078,6 +2127,8 @@ declare const makeCylinder_2: (radius: number, height: number, location?: Point,
 
 export declare const makeDirection: typeof resolveDirection;
 
+
+
 export declare function makeDirVector(direction: Direction): Vector;
 
 export declare const makeEllipse: typeof shapeHelpers.makeEllipse;
@@ -2126,6 +2177,8 @@ export declare const makeOffset: typeof shapeHelpers.makeOffset;
 
 declare const makeOffset_2: (face: Face, offset: number, tolerance?: number) => Shape3D;
 
+
+
 export declare function makePlane(plane: Plane): Plane;
 
 export declare function makePlane(plane: PlaneName): Plane;
@@ -2135,6 +2188,8 @@ export declare function makePlane(plane: Plane | PlaneName): Plane;
 export declare function makePlane(plane?: PlaneName, origin?: Point | number): Plane;
 
 export declare const makePlaneFromFace: (face: PlaneFace, originOnSurface?: Point2D) => Plane;
+
+
 
 export declare function makePln(origin: Point, dir: Direction): gp_Pln;
 
@@ -2201,12 +2256,16 @@ export declare type ManifoldMesh = Mesh;
 
 export declare type ManifoldVec3 = Vec3;
 
+
+
 /**
  * Measure the area of a shape
  *
  * @category Measure
  */
 export declare function measureArea(shape: Face | Shape3D): number;
+
+
 
 /**
  * Measure the distance between two shapes
@@ -2215,6 +2274,8 @@ export declare function measureArea(shape: Face | Shape3D): number;
  */
 export declare function measureDistanceBetween(shape1: AnyShape, shape2: AnyShape): number;
 
+
+
 /**
  * Measure the length of a shape
  *
@@ -2222,11 +2283,19 @@ export declare function measureDistanceBetween(shape1: AnyShape, shape2: AnyShap
  */
 export declare function measureLength(shape: AnyShape): number;
 
+
+
 export declare function measureShapeLinearProperties(shape: AnyShape): LinearPhysicalProperties;
+
+
 
 export declare function measureShapeSurfaceProperties(shape: Face | Shape3D): SurfacePhysicalProperties;
 
+
+
 export declare function measureShapeVolumeProperties(shape: Shape3D): VolumePhysicalProperties;
+
+
 
 /**
  * Measure the volume of a shape
@@ -2239,6 +2308,10 @@ export declare interface MeshOptions {
     tolerance?: number;
     angularTolerance?: number;
 }
+
+
+
+
 
 export declare class MeshShape extends WrappingObj<ManifoldInstance> implements Shape3DLike<MeshShape, MeshShapeMesh, MeshShape, number> {
     constructor(manifoldShape: ManifoldInstance);
@@ -2290,6 +2363,8 @@ export declare interface MeshShapeMesh {
     vertProperties: number[];
     numProp: number;
 }
+
+
 
 export declare function mirror(shape: TopoDS_Shape, inputPlane?: Plane | PlaneName | Point, origin?: Point): TopoDS_Shape;
 
@@ -2350,6 +2425,58 @@ export declare interface OperationCache {
      * gives each element's position in the owner's enumeration of that kind.
      */
     elements(owner: object, kind: string, elements: readonly object[], ordinals: () => readonly number[] | undefined): void;
+    /**
+     * Optional, for a host that traces parameters: turns one value as user
+     * code passed it (a number, or a traced scalar the host built, possibly
+     * inside arrays or plain objects) into the plain value the implementation
+     * runs with. A tracer returns anything it does not recognise unchanged.
+     *
+     * Called for every argument of every routed operation, routed constructor
+     * (`new Sketcher`, `new Sketch`, `new CompoundSketch`, `new Vector`,
+     * `new Plane`), setter, member that is not an operation (finder clauses,
+     * `Vector`, `Plane`, `Transformation`, queries) and unrouted free function
+     * that user code calls, and for every value a user callback returns to the
+     * library (`drawParametricFunction`, `sketchParametricFunction`, fillet and
+     * chamfer radius functions, finder `when` predicates). User code includes
+     * the body of a callback the library calls (a finder function, a sweep
+     * factory). Never called for a call the library makes itself.
+     *
+     * After `resolve`, a function argument (or a function inside an array or
+     * plain object argument) is wrapped so that the calls it makes when the
+     * library invokes it count as user calls.
+     *
+     * With neither `resolve` nor `read`, no argument is inspected, copied or
+     * wrapped.
+     */
+    resolve?(value: unknown, site: ResolveSite): unknown;
+    /**
+     * Optional, for a host that traces parameters: a value user code read from
+     * evaluated geometry (bounding boxes, measurements, curve and face point
+     * queries, `UVBounds`, lengths, areas, volumes, distances). The return
+     * value is handed to user code in its place, so a tracer can return an
+     * opaque scalar. `op` is `Class.member`, `get:Class.member` or the
+     * exported function name. Never called for a read the library makes
+     * itself.
+     *
+     * Closure rule: besides the evaluated-geometry queries above, every member
+     * or free function that is not an operation and returns a number to user
+     * code (itself, or inside arrays and plain objects, three levels deep)
+     * reports its result here: `Vector.x`, `get:Plane.origin`'s components
+     * through `get:Vector.x`, `polysideInnerRadius`. Reads are defined by
+     * exclusion: the only members that do not report are those the tracer
+     * declares modelled ({@link OperationCache.modelled}).
+     */
+    read?(op: string, receiver: object | undefined, value: unknown): unknown;
+    /**
+     * Optional, for a host that traces parameters: whether the tracer models
+     * the member or free function `op` (same names as `read`'s) itself. For a
+     * modelled call from user code the seam neither resolves the arguments
+     * nor reports the result: the implementation runs, as library code, with
+     * the values user code passed, and the tracer answers for it (for
+     * example by replacing the export, or by its scalars' own arithmetic).
+     * Only a member or function that is not an operation can be modelled.
+     */
+    modelled?(op: string): boolean;
 }
 
 /**
@@ -2389,6 +2516,12 @@ export declare interface OperationRequest<T> {
      * step key the selection.
      */
     readonly args: readonly unknown[];
+    /**
+     * The arguments as `compute` runs with them: each one passed through
+     * {@link OperationCache.resolve}, with its callbacks wrapped. `args` itself
+     * when the cache has neither `resolve` nor `read`, or when nothing changed.
+     */
+    readonly resolved: readonly unknown[];
     /**
      * Positions of finder arguments among `args`: a finder callback
      * (`(finder, shape) => finder`), or for some operations a finder or a face.
@@ -2438,18 +2571,15 @@ export declare interface OperationStep<T> {
     consume?(): void;
 }
 
-/**
- * Groups an array of blueprints such that blueprints that correspond to holes
- * in other blueprints are set in a `CompoundBlueprint`.
- *
- * The current algorithm does not handle cases where blueprints cross each
- * other
- */
 export declare const organiseBlueprints: (blueprints: Blueprint[]) => Blueprints;
 
 declare class PhysicalProperties extends WrappingObj<GProp_GProps> {
     get centerOfMass(): [number, number, number];
 }
+
+
+
+
 
 export declare class Plane {
     oc: OpenCascadeInstance;
@@ -2507,11 +2637,13 @@ export declare type Point = SimplePoint | Vector | [number, number] | {
 
 export declare type Point2D = [number, number];
 
+export declare const polysideInnerRadius: (outerRadius: number, sidesCount: number, sagitta?: number) => number;
+
 /**
  * Helper function to compute the inner radius of a polyside (even if a sagitta
  * is defined
  */
-export declare const polysideInnerRadius: (outerRadius: number, sidesCount: number, sagitta?: number) => number;
+declare const polysideInnerRadius_2: (outerRadius: number, sidesCount: number, sagitta?: number) => number;
 
 export declare const polysidesBlueprint: typeof cannedBlueprints.polysidesBlueprint;
 
@@ -2522,6 +2654,10 @@ declare namespace projection {
         makeProjectedEdges_2 as makeProjectedEdges
     }
 }
+
+
+
+
 
 export declare class ProjectionCamera extends WrappingObj<gp_Ax2> {
     constructor(position?: Point, direction?: Direction, xAxis?: Direction);
@@ -2561,21 +2697,28 @@ export declare type RadiusConfig<R = number> = ((e: Edge) => R | null) | R | {
     keep?: boolean;
 };
 
+
+
 export declare function resolveDirection(direction: Direction): Point;
+
+/** Where `OperationCache.resolve` is called. */
+export declare interface ResolveSite {
+    /**
+     * `Class.member`, `set:Class.member`, `new Class`, the exported function
+     * name, or `callback:<op>` for a value a user callback returned.
+     */
+    readonly op: string;
+    /** Argument position; `-1` for a callback's return value. */
+    readonly index: number;
+}
 
 export declare const revolution: typeof addThickness.revolution;
 
 declare const revolution_2: (face: Face, center?: Point, direction?: Direction, angle?: number) => Shape3D;
 
-/**
- * Creates a predicate selecting elements touching the shape's maximum X bound.
- *
- * @example
- * finder.when(rightMost(shape));
- *
- * @category Finders
- */
-export declare const rightMost: (shape: AnyShape, tolerance?: number) => ShapeExtremumFilter;
+export declare const rightMost: (shape: AnyShape, tolerance?: number) => <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
+
+
 
 export declare function rotate(shape: TopoDS_Shape, angle: number, position?: Point, direction?: Direction): TopoDS_Shape;
 
@@ -2585,6 +2728,8 @@ declare const roundedRectangleBlueprint_2: (width: number, height: number, r?: n
     rx?: number;
     ry?: number;
 }) => Blueprint;
+
+
 
 export declare function scale(shape: TopoDS_Shape, center: Point, scale: number): TopoDS_Shape;
 
@@ -2601,8 +2746,35 @@ export declare const setOC: (oc: OpenCascadeInstance) => void;
  * Routing is installed on the prototypes of the routed classes when a cache
  * is installed and removed when it is: with no cache, every member is the
  * original function. Replacing one cache with another keeps the routing.
+ * Whether a cache traces (has `resolve` or `read`) is read when it is
+ * installed; replacing a cache with one that differs in this reinstalls the
+ * routing.
  */
 export declare function setOperationCache(cache: OperationCache | undefined): OperationCache | undefined;
+
+
+
+
+
+export declare type Shape2D = Blueprint | Blueprints | CompoundBlueprint | null;
+
+export declare type Shape3D = Shell | Solid | CompSolid | Compound;
+
+export declare interface Shape3DLike<ShapeT, MeshT, OtherT = ShapeT, MeshOptionsT = any> {
+    fuse(other: ShapeT, options?: any): ShapeT;
+    cut(other: ShapeT, options?: any): ShapeT;
+    intersect(other: OtherT): ShapeT;
+    translate(xDist: number, yDist: number, zDist: number): ShapeT;
+    translate(vector: Point): ShapeT;
+    translateX(distance: number): ShapeT;
+    translateY(distance: number): ShapeT;
+    translateZ(distance: number): ShapeT;
+    rotate(angle: number, position?: Point, direction?: Direction): ShapeT;
+    scale(scale: number, center?: Point): ShapeT;
+    mirror(inputPlane?: Plane | PlaneName | Point, origin?: Point): ShapeT;
+    mesh(options?: MeshOptionsT): MeshT;
+    readonly boundingBox: BoundingBox;
+}
 
 export declare class Shape<Type extends TopoDS_Shape> extends WrappingObj<Type> {
     constructor(ocShape: Type);
@@ -2743,26 +2915,6 @@ export declare class Shape<Type extends TopoDS_Shape> extends WrappingObj<Type> 
     blobSTL(options?: STLExportOptions): Blob;
 }
 
-export declare type Shape2D = Blueprint | Blueprints | CompoundBlueprint | null;
-
-export declare type Shape3D = Shell | Solid | CompSolid | Compound;
-
-export declare interface Shape3DLike<ShapeT, MeshT, OtherT = ShapeT, MeshOptionsT = any> {
-    fuse(other: ShapeT, options?: any): ShapeT;
-    cut(other: ShapeT, options?: any): ShapeT;
-    intersect(other: OtherT): ShapeT;
-    translate(xDist: number, yDist: number, zDist: number): ShapeT;
-    translate(vector: Point): ShapeT;
-    translateX(distance: number): ShapeT;
-    translateY(distance: number): ShapeT;
-    translateZ(distance: number): ShapeT;
-    rotate(angle: number, position?: Point, direction?: Direction): ShapeT;
-    scale(scale: number, center?: Point): ShapeT;
-    mirror(inputPlane?: Plane | PlaneName | Point, origin?: Point): ShapeT;
-    mesh(options?: MeshOptionsT): MeshT;
-    readonly boundingBox: BoundingBox;
-}
-
 export declare type ShapeConfig = {
     shape: AnyShape;
     color?: string;
@@ -2784,8 +2936,6 @@ export declare interface ShapeEdgeMesh {
         edgeId: number;
     }[];
 }
-
-declare type ShapeExtremumFilter = <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
 
 declare namespace shapeHelpers {
     export {
@@ -2831,6 +2981,10 @@ export declare interface ShapeMesh {
 
 export declare const shapeType: (shape: TopoDS_Shape) => TopAbs_ShapeEnum;
 
+
+
+
+
 export declare class Shell extends _3DShape<TopoDS_Shell> {
 }
 
@@ -2843,6 +2997,10 @@ declare namespace shortcuts {
 export declare type SimplePoint = [number, number, number];
 
 export declare type SingleFace = Face | FaceFinder | FinderFunction<FaceFinder, AnyShape>;
+
+
+
+
 
 /**
  * A line drawing to be acted upon. It defines directions to be acted upon by
@@ -2966,6 +3124,10 @@ export declare const sketchEllipse: typeof cannedSketches.sketchEllipse;
  */
 declare const sketchEllipse_2: (xRadius?: number, yRadius?: number, planeConfig?: PlaneConfig) => Sketch;
 
+
+
+
+
 /**
  * The FaceSketcher allows you to sketch on a plane.
  *
@@ -3037,6 +3199,10 @@ export declare class Sketcher implements GenericSketcher<Sketch> {
     close(): Sketch;
     closeWithMirror(): Sketch;
 }
+
+
+
+
 
 export declare class Sketches {
     sketches: Array<Sketch | CompoundSketch>;
@@ -3248,6 +3414,10 @@ declare function sketchText_2(text: string, textConfig?: {
     origin?: Point | number;
 }): Sketches;
 
+
+
+
+
 export declare class Solid extends _3DShape<TopoDS_Solid> {
 }
 
@@ -3274,9 +3444,17 @@ export declare const supportExtrude: typeof addThickness.supportExtrude;
 
 declare const supportExtrude_2: (wire: Wire, center: Point, normal: Point, support: TopoDS_Shape) => Shape3D;
 
+
+
+
+
 export declare class Surface extends WrappingObj<Adaptor3d_Surface> {
     get surfaceType(): SurfaceType;
 }
+
+
+
+
 
 export declare class SurfacePhysicalProperties extends PhysicalProperties {
     get area(): number;
@@ -3310,17 +3488,7 @@ declare namespace textModule {
     }
 }
 
-/**
- * Creates a predicate selecting elements touching the shape's maximum Z bound.
- *
- * @example
- * shape.fillet(2, (finder, shape) =>
- *   finder.when(topMost(shape)).parallelTo("XY")
- * );
- *
- * @category Finders
- */
-export declare const topMost: (shape: AnyShape, tolerance?: number) => ShapeExtremumFilter;
+export declare const topMost: (shape: AnyShape, tolerance?: number) => <Type extends FaceOrEdge>(filter: FilterFcn<Type>) => boolean;
 
 export declare type TopoEntity = TopologyKind | "shape";
 
@@ -3340,6 +3508,10 @@ export declare interface TopologyMap {
     shape: TopoDS_Shape;
 }
 
+
+
+
+
 export declare class Transformation extends WrappingObj<gp_Trsf> {
     constructor(transform?: gp_Trsf);
     clone(): Transformation;
@@ -3355,6 +3527,8 @@ export declare class Transformation extends WrappingObj<gp_Trsf> {
     transform(shape: TopoDS_Shape): TopoDS_Shape;
 }
 
+
+
 export declare function translate(shape: TopoDS_Shape, vector: Point): TopoDS_Shape;
 
 export declare const twistExtrude: typeof addThickness.twistExtrude;
@@ -3369,6 +3543,10 @@ declare type UVBounds = {
     vMin: number;
     vMax: number;
 };
+
+
+
+
 
 /**
  * A 3D vector. Its coordinates and arithmetic are plain JavaScript numbers,
@@ -3424,9 +3602,17 @@ export declare class Vector extends WrappingObj<gp_Vec> {
     rotate(angle: number, center?: Point, direction?: Direction): Vector;
 }
 
+
+
+
+
 export declare class Vertex extends Shape<TopoDS_Vertex> {
     asTuple(): [number, number, number];
 }
+
+
+
+
 
 export declare class VolumePhysicalProperties extends PhysicalProperties {
     get volume(): number;
@@ -3450,6 +3636,10 @@ export declare const weldShellsAndFaces: typeof shapeHelpers.weldShellsAndFaces;
  * */
 declare function weldShellsAndFaces_2(facesOrShells: Array<Face | Shell>, ignoreType?: boolean): Shell;
 
+
+
+
+
 export declare class Wire extends _1DShape<TopoDS_Wire> {
     protected _geomAdaptor(): BRepAdaptor_CompCurve;
     offset2D(offset: number, kind?: "arc" | "intersection" | "tangent"): Wire;
@@ -3461,6 +3651,10 @@ export declare class Wire extends _1DShape<TopoDS_Wire> {
  * it.
  */
 export declare function withOcScope<T>(fn: (scope: OcScope) => T): T;
+
+
+
+
 
 /**
  * The base of every object that owns an OpenCascade value.

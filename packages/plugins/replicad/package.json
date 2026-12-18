@@ -94,6 +94,7 @@
   },
   "devDependencies": {
     "@msgpack/msgpack": "catalog:",
+    "@taucad/brep-table-core": "workspace:*",
     "@taucad/esbuild": "workspace:*",
     "@taucad/middleware": "workspace:*",
     "@taucad/runtime": "workspace:*",

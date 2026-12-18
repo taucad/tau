@@ -108,7 +108,10 @@ board's solder mask colour with gold pads, or `engineering`). The `pcb` view dra
 surround, so overhanging parts and non-rectangular outlines read correctly; `side` picks `top` (default) or `bottom`,
 seen from below and mirrored; `layer` shows one copper layer in the engineering palette (`all` by default);
 `courtyards`, `paste` and `fabricationNotes` add those layers (fabrication notes are on by default only in the
-engineering palette); `pinNumbers` labels pads in an ink that contrasts with the pad.
+engineering palette); `pinNumbers` labels pads in an ink that contrasts with the pad. Its SVG carries the board's
+`TAU_electrical` document as `<metadata data-tau-electrical="application/json">`, byte for byte the 3D board GLB's,
+declares its side and board on the root (`data-tau-side`, `data-tau-board`) and names each drawn element's layer in that
+document (`data-tau-layer`); renderers ignore all of it, so the picture is unchanged.
 The `assembly` view, offered with a board as `board` and `pcb` are, is the assembly drawing of one side (`side`, `top`
 by default or `bottom`, seen from below and mirrored as the `pcb` view mirrors it): only that side's parts and pads,
 each part's outline and pin-1 mark from circuit-to-svg's assembly drawing, with its designator and its value (the

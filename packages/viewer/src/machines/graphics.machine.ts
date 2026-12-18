@@ -489,16 +489,10 @@ export interface GraphicsContext {
    * origin. It is the pane's, so it outlives a redrawn view of the same pane (a flip to the other side).
    */
   svgOrigin: readonly [number, number] | undefined;
-  /**
-   * This view's key among the drawing manifests of a shared model interaction: the actor's session id, so a host that
-   * stops the view withdraws the offer by the same key (an actor stopping sends nothing).
-   */
+  /** This view's key among the drawing manifests of a shared model interaction (`GraphicsInput.drawingOfferId`). */
   drawingOfferId: string;
-  /**
-   * The unit this view offered the manifest its PCB drawing's electrical document built (charter D11), until the
-   * drawing, its unit or the view goes.
-   */
-  drawingManifestUnitId: string | undefined;
+  /** The manifest this view's PCB drawing offered the unit (charter D11), until the drawing, its unit or the view goes. */
+  drawingOffer: Readonly<{ unitId: string; offerId: string }> | undefined;
   /** The presented glTF scene's kinematics adapter, while the scene is attached. */
   kinematicsScene: Readonly<{ sceneId: string; ref: AnyActor }> | undefined;
   /**
@@ -1162,6 +1156,11 @@ export interface GraphicsInput extends Partial<GraphicsOwnedSettings> {
   camera?: Partial<CameraOwnedSettings>;
   measureSnapDistance?: number; // Default 10px for a fine pointer
   modelInteractionRef?: ModelInteractionRef;
+  /**
+   * The key this view offers a PCB drawing's manifest under in a shared model interaction, such as the host's view id,
+   * so the host can withdraw it when it stops the view (a stopping actor sends nothing). Default: a random key.
+   */
+  drawingOfferId?: string;
   /** Draw the soft ground shadow. Session-scoped, not persisted: defaults to on. */
   enableShadows?: boolean;
 }
@@ -1455,16 +1454,15 @@ const forwardToModelInteraction = (
  * @returns The patch clearing the offer, or nothing to change.
  */
 const withdrawDrawingManifest = (context: GraphicsContext, enq: GraphicsEnqueue): GraphicsPatch => {
-  if (context.drawingManifestUnitId === undefined) {
+  if (context.drawingOffer === undefined) {
     return {};
   }
   forwardToModelInteraction(context, enq, {
     type: 'clearDrawingManifest',
-    unitId: context.drawingManifestUnitId,
-    offerId: context.drawingOfferId,
+    ...context.drawingOffer,
     source: 'viewer',
   });
-  return { drawingManifestUnitId: undefined };
+  return { drawingOffer: undefined };
 };
 
 const clearViewerHover = (context: GraphicsContext, enq: GraphicsEnqueue, source: ModelInteractionSource): void => {
@@ -1763,7 +1761,7 @@ const graphicsMachineDefinition = setup({
 
   invoke: [{ src: 'watchWebGpuCanvasLoss', id: 'watchWebGpuCanvasLossInvocation' }],
 
-  context: ({ input, spawn, actors, self }) => {
+  context: ({ input, spawn, actors }) => {
     const preference = input.graphicsBackend ?? 'webgpu';
     const ownsModelInteractionRef = input.modelInteractionRef === undefined;
     const modelInteractionRef =
@@ -1880,8 +1878,8 @@ const graphicsMachineDefinition = setup({
       svgBoard: undefined,
       svgPointer: undefined,
       svgOrigin: undefined,
-      drawingOfferId: self.sessionId,
-      drawingManifestUnitId: undefined,
+      drawingOfferId: input.drawingOfferId ?? crypto.randomUUID(),
+      drawingOffer: undefined,
       kinematicsScene: undefined,
       kinematicsUnitId: undefined,
       cameraPresented: false,
@@ -2217,7 +2215,7 @@ const graphicsMachineDefinition = setup({
             const patch = withdrawDrawingManifest(context, enq);
             return Object.keys(patch).length === 0 ? {} : { context: patch };
           }
-          const withdrawn = context.drawingManifestUnitId === unitId ? {} : withdrawDrawingManifest(context, enq);
+          const withdrawn = context.drawingOffer?.unitId === unitId ? {} : withdrawDrawingManifest(context, enq);
           forwardToModelInteraction(context, enq, {
             type: 'loadDrawingManifest',
             unitId,
@@ -2228,7 +2226,7 @@ const graphicsMachineDefinition = setup({
             }),
             source: 'viewer',
           });
-          return { context: { ...withdrawn, drawingManifestUnitId: unitId } };
+          return { context: { ...withdrawn, drawingOffer: { unitId, offerId: context.drawingOfferId } } };
         },
         kinematicsSceneAttached: ({ context, event }, enq) => {
           if (context.kinematicsScene?.sceneId === event.sceneId) {
@@ -2464,7 +2462,7 @@ const graphicsMachineDefinition = setup({
           }
           // A drawing keeps its offer until its successor is read; anything else, or another unit, withdraws it.
           const drawingPatch =
-            event.artifact.mimeType === 'image/svg+xml' && modelInteractionUnitId === context.drawingManifestUnitId
+            event.artifact.mimeType === 'image/svg+xml' && modelInteractionUnitId === context.drawingOffer?.unitId
               ? {}
               : withdrawDrawingManifest(context, enq);
           // Nothing plays until asked: a different model's clock starts stopped, whatever the last one was doing.

@@ -635,7 +635,7 @@ export const modelInteractionMachine = setup({
           unitId: event.unitId,
           unit: resolveUnitManifest({
             ...unit,
-            drawingManifests: omitRecordKey(unit.drawingManifests ?? {}, event.offerId),
+            drawingManifests: omitRecordKey(unit.drawingManifests, event.offerId),
           }),
           source: event.source,
           displayChanged: false,

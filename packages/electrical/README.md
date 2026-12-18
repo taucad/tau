@@ -19,5 +19,7 @@ if (outcome.status === 'admitted') {
 - `validateTauElectrical(payload, carrier)`: for producers, against the topology component ids, node count and board bindings of the final carrier, all required.
 - `serializeElectrical(payload)`: the canonical bytes (sorted keys, compact, ASCII only).
 - `electricalSvgAttributes`, `electricalSvgMajorVersion`, `electricalSvgMetadataType`: the SVG carrier's `data-tau-*` attribute names and values.
+- `createElectricalHitIndex(payload, options?)`: a point index over one board's pads, traces, vias and pours; `hitTest(point, { side, visibleLayers, tolerance })` answers topmost first for the side seen from, in board millimetres.
+- `isDurableElectricalId(id)`: whether an id outlives its evaluation (components, pads, layers, boards, authored nets) or is numbered per evaluation (traces, vias, pours, markers, `net:~` nets).
 
 Not yet published to npm.

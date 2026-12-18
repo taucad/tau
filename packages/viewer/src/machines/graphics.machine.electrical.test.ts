@@ -28,11 +28,11 @@ const unitId = `file:${sourceFile}`;
 /** Two panes of one file, as the project opens them: each its own graphics, one shared model interaction. */
 const openPanes = () => {
   const modelInteraction = createActor(modelInteractionMachine, { input: {} }).start();
-  const pane = (): GraphicsActor =>
+  const pane = (drawingOfferId: string): GraphicsActor =>
     createActor(graphicsMachine.provide({ actors: { probeWebGpu: createAsyncLogic({ run: async () => false }) } }), {
-      input: { modelInteractionRef: modelInteraction },
+      input: { modelInteractionRef: modelInteraction, drawingOfferId },
     }).start();
-  const [model, pcb] = [pane(), pane()];
+  const [model, pcb] = [pane('model'), pane('pcb')];
   stoppable.push(modelInteraction, model, pcb);
   return { modelInteraction, model, pcb };
 };
@@ -85,10 +85,10 @@ describe('graphics drawing manifest (charter D11)', () => {
     warn.mockRestore();
   });
 
-  it('offers under its session id, the key a host withdraws a stopped pane by', () => {
+  it('offers under the key its host gave it, which the host withdraws a stopped pane by', () => {
     const { modelInteraction, pcb } = openPanes();
     showDrawing(pcb);
 
-    expect(Object.keys(unit(modelInteraction).drawingManifests ?? {})).toEqual([pcb.sessionId]);
+    expect(Object.keys(unit(modelInteraction).drawingManifests ?? {})).toEqual(['pcb']);
   });
 });

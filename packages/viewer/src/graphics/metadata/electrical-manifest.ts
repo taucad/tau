@@ -14,7 +14,12 @@ import type {
   ElectricalViaId,
   TauElectricalPayload,
 } from '@taucad/electrical';
-import type { GeometryComponentCapabilities, GeometryComponentManifest, GeometryComponentNode } from '@taucad/types';
+import type {
+  GeometryComponentCapabilities,
+  GeometryComponentElectrical,
+  GeometryComponentManifest,
+  GeometryComponentNode,
+} from '@taucad/types';
 import { tauElectricalExtension } from '@taucad/types/constants';
 
 /**
@@ -26,7 +31,7 @@ import { tauElectricalExtension } from '@taucad/types/constants';
 const maxElectricalBytes = 8 * 1024 * 1024;
 
 /** Documents this module admitted: the only ones {@link electricalDocument} hands back typed (I4). */
-const admittedDocuments = new WeakSet<object>();
+const admittedDocuments = new WeakSet<GeometryComponentElectrical>();
 
 /**
  * Admits untrusted text or bytes, warning once when the document is dropped. The picture never depends on it.
@@ -166,7 +171,8 @@ export const electricalDocument = (
  * @param document - A manifest's document.
  * @returns `true` for a document {@link admit} returned.
  */
-const isAdmitted = (document: object): document is TauElectricalPayload => admittedDocuments.has(document);
+const isAdmitted = (document: GeometryComponentElectrical): document is TauElectricalPayload =>
+  admittedDocuments.has(document);
 
 /**
  * Whether two manifests carry the document of one evaluation: the same object, or the same canonical bytes (a GLB

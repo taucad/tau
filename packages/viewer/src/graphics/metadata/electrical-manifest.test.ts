@@ -85,7 +85,7 @@ describe('the SVG carrier', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it.each([
+  it.each<readonly [name: string, content: string]>([
     ...hostileDocuments.map(([name, text]) => [name, pcbSvgWithElectrical(text)] as const),
     ['a root of another major', pcbSvgWithElectrical(electricalDocumentText(), '2')],
     ['markup in a net name', pcbSvgWithElectrical(electricalDocumentText().replace('"GND"}', '"<b>GND</b>"}'))],

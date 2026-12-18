@@ -251,7 +251,7 @@ describe('project view manifest reconciliation (G11b)', () => {
       // What the PCB view's graphics offers once its drawing's electrical document is read.
       const drawing: GeometryComponentManifest = { ...manifest, geometryHash: 'svg' };
       const { modelInteractionRef } = project.getSnapshot().context;
-      modelInteractionRef.send({ type: 'loadDrawingManifest', unitId, offerId: v2.sessionId, manifest: drawing });
+      modelInteractionRef.send({ type: 'loadDrawingManifest', unitId, offerId: 'v2', manifest: drawing });
       expect(heldFor(project, unitId)).toEqual(kept);
 
       project.send({ type: 'destroyViewGraphics', viewId: 'v1' });

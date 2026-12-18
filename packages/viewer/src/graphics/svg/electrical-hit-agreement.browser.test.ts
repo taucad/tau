@@ -94,7 +94,7 @@ const board = (): TauElectricalPayload => {
   return outcome.payload;
 };
 
-const ringPath = (rings: readonly (readonly number[])[]): string =>
+const ringPath = (rings: ReadonlyArray<readonly number[]>): string =>
   rings
     .map((ring) => {
       const pairs = Array.from({ length: ring.length / 2 }, (_, index) => `${ring[2 * index]} ${ring[2 * index + 1]}`);
@@ -219,11 +219,10 @@ describe('electrical hit test agreement with the drawing (gate G2, contract fixt
         const screen = new DOMPoint(point[0], point[1]).matrixTransform(
           (svg.firstElementChild as SVGGraphicsElement).getScreenCTM()!,
         );
-        const drawn =
-          document
-            .elementsFromPoint(screen.x, screen.y)
-            .find((candidate) => candidate.hasAttribute('data-tau-id'))
-            ?.getAttribute('data-tau-id') ?? undefined;
+        const drawn = document
+          .elementsFromPoint(screen.x, screen.y)
+          .map((candidate) => (candidate instanceof SVGElement ? candidate.dataset['tauId'] : undefined))
+          .find((id) => id !== undefined);
         const [hit] = index.hitTest(point, { side: 'top' });
         if (drawn !== hit?.id) {
           disagreements.push(`(${point[0].toFixed(3)}, ${point[1].toFixed(3)}): drawn ${drawn}, hit ${hit?.id}`);

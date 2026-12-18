@@ -54,7 +54,7 @@ export const electricalDocumentFixture = {
 export const electricalDocumentText = (patch: Record<string, unknown> = {}): string =>
   JSON.stringify({ ...electricalDocumentFixture, ...patch });
 
-const padTo4 = (bytes: Uint8Array, fill: number): Uint8Array => {
+const padTo4 = (bytes: Uint8Array<ArrayBuffer>, fill: number): Uint8Array<ArrayBuffer> => {
   const padded = new Uint8Array(Math.ceil(bytes.byteLength / 4) * 4).fill(fill);
   padded.set(bytes);
   return padded;

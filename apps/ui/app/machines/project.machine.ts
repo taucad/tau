@@ -491,6 +491,7 @@ const createViewGraphics = ({ context, event }: ProjectArgs<'createViewGraphics'
       // The view's camera is the graphics actor's child: it is seeded here, once, and lives as long as the view.
       camera: { cameraFovAngle: settings.cameraFovAngle, cameraView: settings.cameraView },
       modelInteractionRef: context.modelInteractionRef,
+      drawingOfferId: event.viewId,
     },
   });
 
@@ -591,11 +592,11 @@ const destroyViewGraphics = ({ context, event }: ProjectArgs<'destroyViewGraphic
   const unitId = viewPresentations.get(event.viewId)?.unitId;
   viewPresentations.delete(event.viewId);
   if (unitId) {
-    // A stopping actor sends nothing, so the project withdraws the manifest a PCB drawing view offered under its key.
+    // A stopping actor sends nothing, so the project withdraws the manifest a PCB drawing view offered under its view id.
     enq.sendTo(context.modelInteractionRef, {
       type: 'clearDrawingManifest',
       unitId,
-      offerId: gfx.sessionId,
+      offerId: event.viewId,
       source: 'viewer',
     });
     reconcileViewManifest(context, enq, { unitId, viewPresentations });

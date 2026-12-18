@@ -5,7 +5,8 @@
  *   seen from below, mirrored left to right as the PCB view mirrors it, and declares the mirrored matrix.
  * - Each part shows the converter's outline and pin-1 mark (the mark sits at the part's pin 1, and parts whose pins are
  *   interchangeable get none), with its designator and value over it. The value is the schematic's, else the
- *   manufacturer part number. Labels are drawn after mirroring, so they read on both sides.
+ *   manufacturer part number. A part too small to hold both at the smallest legible size shows its designator alone,
+ *   carrying the value as data. Labels are drawn after mirroring, so they read on both sides.
  * - The board is filled with the side's solder mask on the PCB view's surround. Outlines, pin-1 marks and labels take
  *   the side's silkscreen colour when it reaches 4.5:1 against the mask, else the darker or lighter ink that contrasts
  *   most; each label is haloed in the mask colour, so it keeps that contrast over pads and outlines.
@@ -212,8 +213,17 @@ const lineHeight = 1.2;
 const largestLabel = 1.5;
 
 /**
+ * The smallest label, in millimetres: legible at fit zoom on a board a few centimetres across, where a label fitted
+ * into an 0402 part (1 by 0.5 mm) comes out about 0.2 mm tall. A part whose designator and value fit only smaller
+ * shows its designator alone at this size, centred on the part and free to run past its outline; the value stays on
+ * the designator as `data-tau-value`, for a reader that inspects the drawing.
+ */
+export const smallestLabel = 0.8;
+
+/**
  * Lays one part's label out over its outline: designator above value, along the part's longer side, as large as fits
- * inside the outline clear of the pin-1 corners (up to {@link largestLabel}).
+ * inside the outline clear of the pin-1 corners (up to {@link largestLabel}). A part too small for both at
+ * {@link smallestLabel} shows its designator alone at that size, carrying the value as data.
  *
  * @param part - The part.
  * @param placement - The drawing's scale and, for the bottom side, the drawing's width to mirror about.
@@ -231,14 +241,23 @@ const partLabel = (part: PlacedPart, placement: { scale: Scale; mirrorWidth?: nu
   const characters = Math.max(part.designator.length, (part.value?.length ?? 0) * valueScale, 1);
   // The pin-1 mark fills a corner a quarter of the shorter side deep: the label keeps clear of both ends.
   const clear = along - across / 2;
-  const size =
-    Math.min((0.95 * clear) / (characterAdvance * characters), (0.9 * across) / (lineHeight * lines), largestLabel) *
-    pixelsPerMillimetre;
+  const fitted = Math.min(
+    (0.95 * clear) / (characterAdvance * characters),
+    (0.9 * across) / (lineHeight * lines),
+    largestLabel,
+  );
+  const designatorOnly = fitted < smallestLabel;
+  const size = (designatorOnly ? smallestLabel : fitted) * pixelsPerMillimetre;
   const turn = part.height > part.width ? ` transform="rotate(-90 ${x} ${y})"` : '';
+  const attributes = `x="${x}" data-pcb-component-id="${escapeXml(part.component)}"${turn}`;
+  const name = escapeXml(part.designator);
+  if (designatorOnly) {
+    const data = part.value === undefined ? '' : ` data-tau-value="${escapeXml(part.value)}"`;
+    return `<text class="tau-assembly-designator" ${attributes}${data} y="${y}" font-size="${size}">${name}</text>`;
+  }
   const designatorY = part.value === undefined ? y : y - (size * lineHeight * valueScale) / 2;
   const valueY = designatorY + (size * lineHeight * (1 + valueScale)) / 2;
-  const attributes = `x="${x}" data-pcb-component-id="${escapeXml(part.component)}"${turn}`;
-  const designator = `<text class="tau-assembly-designator" ${attributes} y="${designatorY}" font-size="${size}">${escapeXml(part.designator)}</text>`;
+  const designator = `<text class="tau-assembly-designator" ${attributes} y="${designatorY}" font-size="${size}">${name}</text>`;
   const value =
     part.value === undefined
       ? ''

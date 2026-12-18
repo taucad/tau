@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { parseCssColor, solderMaskPresets, silkscreenPresets } from '#board-colors.js';
-import { minimumLabelContrast, renderAssemblyView } from '#engine/assembly-view.js';
+import { minimumLabelContrast, renderAssemblyView, smallestLabel } from '#engine/assembly-view.js';
 import { contrastRatio } from '#engine/pcb-view.js';
 import { pcbSurroundColor } from '#svg-themes.js';
 
@@ -107,12 +107,17 @@ describe('assembly view parts', () => {
     expect(bottom.match(/class="assembly-pad"/gu)).toHaveLength(pads.length);
   });
 
-  it('labels each part with its schematic value, else its manufacturer part number', () => {
-    const values = texts(renderAssemblyView(jst), 'tau-assembly-value');
-    expect(values).toHaveLength(63);
-    expect(values).toContain('100kΩ');
-    expect(values).toContain('12MHz / 12pF');
-    expect(values).toContain('RP2040');
+  it('labels each part with its schematic value, else its manufacturer part number, drawn or carried as data', () => {
+    const svg = renderAssemblyView(jst);
+    const drawn = texts(svg, 'tau-assembly-value');
+    const carried = [...svg.matchAll(/<text class="tau-assembly-designator"[^>]*\sdata-tau-value="([^"]*)"/gu)].map(
+      ([, value]) => value ?? '',
+    );
+    expect(drawn.length + carried.length).toBe(63);
+    // Only U1 and SW_PWR hold designator and value at the smallest label or larger.
+    expect(drawn).toEqual(['RP2040', 'JS102011SAQN']);
+    expect(carried).toContain('100kΩ');
+    expect(carried).toContain('12MHz / 12pF');
   });
 
   it("marks pin 1 in the outline's corner on its pin-1 side, turned or not", () => {
@@ -163,6 +168,84 @@ describe('assembly view parts', () => {
     expect(marks).toHaveLength(marked.length);
     expect(marked).toHaveLength(16);
     expect(checked).toBe(15);
+  });
+});
+
+/** A board with one part of the given size, designator and value, centred at the origin. */
+const onePart = (part: { width: number; height: number; designator: string; value: string }): Element[] => [
+  { type: 'pcb_board', pcb_board_id: 'board', center: { x: 0, y: 0 }, width: 20, height: 20, thickness: 1.6 },
+  { type: 'source_component', source_component_id: 'source', name: part.designator, ftype: 'simple_resistor' },
+  { type: 'schematic_component', source_component_id: 'source', symbol_display_value: part.value },
+  {
+    type: 'pcb_component',
+    pcb_component_id: 'part',
+    source_component_id: 'source',
+    layer: 'top',
+    center: { x: 0, y: 0 },
+    width: part.width,
+    height: part.height,
+    rotation: 0,
+  },
+];
+
+/** Each label text's class, font size in millimetres, turn and carried value. */
+const labelsOf = (svg: string): Array<{ className: string; size: number; turned: boolean; value?: string }> => {
+  const { a } = matrixOf(svg);
+  return [...svg.matchAll(/<text class="(tau-assembly-[a-z]+)"([^>]*)>/gu)].map(([, className, rest]) => ({
+    className: className ?? '',
+    size: Number(/font-size="([\d.e-]+)"/u.exec(rest ?? '')?.[1]) / Math.abs(a),
+    turned: (rest ?? '').includes('transform="rotate(-90 '),
+    value: /data-tau-value="([^"]*)"/u.exec(rest ?? '')?.[1],
+  }));
+};
+
+describe('assembly view label size', () => {
+  it('keeps designator and value inside a part that holds them at the smallest label or larger', () => {
+    const svg = renderAssemblyView(onePart({ width: 8, height: 4, designator: 'R1', value: '10kΩ' }));
+    const [designator, value] = labelsOf(svg);
+    expect(labelsOf(svg)).toHaveLength(2);
+    expect(designator).toMatchObject({ className: 'tau-assembly-designator', turned: false, value: undefined });
+    expect(designator!.size).toBeGreaterThanOrEqual(smallestLabel);
+    expect(designator!.size).toBeLessThanOrEqual(1.5);
+    expect(value).toMatchObject({ className: 'tau-assembly-value' });
+    expect(value!.size).toBeCloseTo(designator!.size * 0.75, 6);
+    expect(texts(svg, 'tau-assembly-value')).toEqual(['10kΩ']);
+  });
+
+  it('draws the designator alone at the smallest label on a part too small for both, carrying the value', () => {
+    const svg = renderAssemblyView(onePart({ width: 1, height: 0.5, designator: 'R_PULL', value: '100kΩ' }));
+    const [label, ...rest] = labelsOf(svg);
+    expect(rest).toEqual([]);
+    expect(label).toMatchObject({ className: 'tau-assembly-designator', turned: false, value: '100kΩ' });
+    expect(label!.size).toBeCloseTo(smallestLabel, 9);
+    expect(texts(svg, 'tau-assembly-designator')).toEqual(['R_PULL']);
+    expect(texts(svg, 'tau-assembly-value')).toEqual([]);
+  });
+
+  it("turns a tall small part's designator along its longer side, at the smallest label", () => {
+    const svg = renderAssemblyView(onePart({ width: 0.5, height: 1, designator: 'C_BULK', value: '10uF' }));
+    const [label, ...rest] = labelsOf(svg);
+    expect(rest).toEqual([]);
+    expect(label).toMatchObject({ className: 'tau-assembly-designator', turned: true, value: '10uF' });
+    expect(label!.size).toBeCloseTo(smallestLabel, 9);
+    // Centred on the part: the turn is about the label's own anchor, the part's centre.
+    const { translateX, translateY } = matrixOf(svg);
+    const anchor =
+      /<text class="tau-assembly-designator" x="([-\d.e]+)"[^>]*rotate\(-90 ([-\d.e]+) ([-\d.e]+)\)[^>]*y="([-\d.e]+)"/u.exec(
+        svg,
+      );
+    expect(Number(anchor?.[1])).toBeCloseTo(translateX, 6);
+    expect(Number(anchor?.[2])).toBeCloseTo(translateX, 6);
+    expect(Number(anchor?.[3])).toBeCloseTo(translateY, 6);
+    expect(Number(anchor?.[4])).toBeCloseTo(translateY, 6);
+  });
+
+  it('draws no JST label smaller than the smallest label', () => {
+    const sizes = labelsOf(renderAssemblyView(jst))
+      .filter(({ className }) => className === 'tau-assembly-designator')
+      .map(({ size }) => size);
+    expect(sizes).toHaveLength(63);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(smallestLabel - 1e-9);
   });
 });
 

@@ -20,7 +20,7 @@ import {
   getParametersOutputSchema,
   parameterManifestWireSchema,
 } from '@taucad/chat/schemas/tools/parameter';
-import { asKnownArtifact } from '@taucad/runtime';
+import { asKnownArtifact, isGpuPresentedArtifact } from '@taucad/runtime';
 import type { RuntimeClient, ViewOffer, WideViewRequest } from '@taucad/runtime';
 import type { ExportFile, KernelIssue, KernelIssueCode, TessellationReport } from '@taucad/runtime/types';
 import { waitFor } from 'xstate';
@@ -923,9 +923,10 @@ export const createRuntimeAgentClients = (
         let meshIssues: KernelIssue[] | undefined;
         const [defaultView] = evaluation.success ? evaluation.views : [];
         // A field kernel offers its GPU field first and the field meshed as a GLB `model` after it. The summary and
-        // mechanism measure that mesh, the one GeoSpec, exports and the slicer read; options go to it.
+        // mechanism measure that mesh, the one GeoSpec, exports and the slicer read; options go to it. So for any
+        // GPU-presented kind first.
         const measuredView =
-          defaultView?.mimeType === 'model/vnd.tau.field+json' && evaluation.success
+          defaultView !== undefined && isGpuPresentedArtifact(defaultView) && evaluation.success
             ? (evaluation.views.find((offer) => offer.mimeType === 'model/gltf-binary') ?? defaultView)
             : defaultView;
         if (evaluation.success && defaultView === undefined && options !== undefined) {
@@ -1207,7 +1208,8 @@ export const createRuntimeAgentClients = (
             }
             context?.signal?.throwIfAborted();
             const artifact = asKnownArtifact(rendering.artifact);
-            if (artifact === undefined) {
+            // A picture is drawn from a mesh, a drawing or a field; another GPU-presented kind (a BRep table) has none.
+            if (artifact === undefined || (isGpuPresentedArtifact(artifact) && artifact.mimeType !== fieldMimeType)) {
               return {
                 success: false,
                 errorCode: rpcClientErrorCode.unknown,

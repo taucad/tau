@@ -11,7 +11,7 @@
   "variants": {
     "adaptive": {
       "project": {
-        "brotliBytes": 2112906,
+        "brotliBytes": 2134588,
         "requests": 317,
         "largestChunkBrotliBytes": 167750,
         "knownHeavy": {}

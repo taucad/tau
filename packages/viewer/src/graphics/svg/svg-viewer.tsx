@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DOMPurify from 'dompurify';
 import type { ReactNode, RefCallback } from 'react';
@@ -15,6 +15,9 @@ import {
 } from '#graphics/svg/svg-board-frame.js';
 import type { AffineMatrix, PlanePoint } from '#graphics/svg/svg-board-frame.js';
 import { axesColors } from '#constants/axes-colors.js';
+import { electricalSvgAttributes } from '@taucad/electrical';
+import type { TauElectricalPayload } from '@taucad/electrical';
+import { extractSvgElectrical, screenSvgElectrical } from '#graphics/metadata/electrical-manifest.js';
 import { useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
 
 type Viewbox = {
@@ -35,6 +38,10 @@ type SvgDrawingFrame = {
   realToScreen: AffineMatrix;
   /** The board's width and height in real units, when the drawing declares its extent. */
   boardExtent: PlanePoint | undefined;
+  /** The board drawn (`data-tau-board`), when the drawing names it. */
+  board: string | undefined;
+  /** The side the board is seen from (`data-tau-side`); a drawing that does not say is seen from the top. */
+  side: 'top' | 'bottom';
 };
 
 type ParsedSvgDocument = {
@@ -44,6 +51,8 @@ type ParsedSvgDocument = {
   metersPerUnit: number;
   /** The drawing's board frame, when it declares one. A mechanical drawing has none. */
   frame: SvgDrawingFrame | undefined;
+  /** The electrical document admitted from the drawing's metadata block; the block itself is never injected. */
+  electrical: TauElectricalPayload | undefined;
 };
 
 type ParsedSvgResult =
@@ -179,12 +188,26 @@ const parseDrawingFrame = (root: Element): SvgDrawingFrame | undefined => {
   const realToScreen = parseAffineTransform(getAttributeValue(root, 'data-real-to-screen-transform'));
   return realToScreen === undefined
     ? undefined
-    : { realToScreen, boardExtent: parseExtentSize(getAttributeValue(root, 'data-tau-board-extent')) };
+    : {
+        realToScreen,
+        boardExtent: parseExtentSize(getAttributeValue(root, electricalSvgAttributes.boardExtent)),
+        board: getAttributeValue(root, electricalSvgAttributes.board),
+        side: getAttributeValue(root, electricalSvgAttributes.side) === 'bottom' ? 'bottom' : 'top',
+      };
 };
 
+/**
+ * Sanitizes and reads a drawing: its viewBox, board frame and electrical document, and the markup to inject.
+ *
+ * @param content - The SVG text.
+ * @returns The parsed drawing.
+ * @throws When the text is not an SVG document.
+ */
 const parseSvgDocument = (content: string): ParsedSvgDocument => {
+  // A metadata block holding markup is cut before parsing, so a hostile document cannot reshape the drawing (I4).
+  const screened = screenSvgElectrical(content);
   // eslint-disable-next-line @typescript-eslint/naming-convention -- DOMPurify API.
-  const sanitized = DOMPurify.sanitize(content, { ADD_ATTR: ['vector-effect'], USE_PROFILES: { svg: true } });
+  const sanitized = DOMPurify.sanitize(screened.content, { ADD_ATTR: ['vector-effect'], USE_PROFILES: { svg: true } });
   const document_ = new DOMParser().parseFromString(sanitized, 'image/svg+xml');
   const parserError = document_.querySelector('parsererror');
   const root = document_.documentElement;
@@ -198,6 +221,8 @@ const parseSvgDocument = (content: string): ParsedSvgDocument => {
   const inferredViewBox =
     width !== undefined && height !== undefined ? createViewBox({ xMin: 0, yMin: 0, width, height }) : fallbackViewBox;
   const viewBox = parseViewBox(getAttributeValue(root, 'viewBox')) ?? inferredViewBox;
+  // The metadata block leaves the drawing before anything else reads it, so its JSON never enters the live DOM (I4).
+  const electrical = extractSvgElectrical(root, screened);
   applySvgDrawingDefaults(root);
   const frame = parseDrawingFrame(root);
 
@@ -207,6 +232,7 @@ const parseSvgDocument = (content: string): ParsedSvgDocument => {
     // A mirror or a rotation leaves the length scale: one millimetre spans the square root of the area scale.
     metersPerUnit: frame ? metersPerMillimeter / affineScale(frame.realToScreen) : metersPerMillimeter,
     frame,
+    electrical,
   };
 };
 
@@ -551,6 +577,13 @@ export function SvgViewer({ artifact, enableGrid = true, enableAxes = true, defa
       return { data: undefined, error: error instanceof Error ? error : new Error('Invalid SVG document') };
     }
   }, [artifact.content]);
+
+  const graphicsActor = useGraphics();
+  const electrical = parsed.data?.electrical;
+  // Graphics offers the unit a manifest built from the drawing's document, used while no GLB manifest is loaded (D11).
+  useEffect(() => {
+    graphicsActor.send({ type: 'svgElectricalRead', content: artifact.content, electrical });
+  }, [artifact.content, electrical, graphicsActor]);
 
   if (parsed.error !== undefined) {
     return (

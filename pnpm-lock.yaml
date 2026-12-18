@@ -8808,9 +8808,15 @@ importers:
       '@taucad/assimp':
         specifier: workspace:*
         version: link:../plugins/assimp
+      '@taucad/electrical':
+        specifier: workspace:*
+        version: link:../electrical
       '@taucad/events':
         specifier: workspace:*
         version: link:../../libs/events
+      '@taucad/ids':
+        specifier: workspace:*
+        version: link:../../libs/ids
       '@taucad/image':
         specifier: workspace:*
         version: link:../plugins/image

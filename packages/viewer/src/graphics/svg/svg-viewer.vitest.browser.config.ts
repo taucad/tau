@@ -20,6 +20,7 @@ export default defineConfig({
       'src/graphics/svg/svg-viewer.browser.test.tsx',
       'src/graphics/svg/svg-viewer-pan-zoom.browser.test.tsx',
       'src/graphics/svg/svg-viewer-board.browser.test.tsx',
+      'src/graphics/svg/electrical-hit-agreement.browser.test.ts',
     ],
     fileParallelism: false,
     browser: {

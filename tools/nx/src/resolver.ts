@@ -250,8 +250,20 @@ const projectByPackageName = (workspaceValue: Workspace): Map<string, WorkspaceP
   );
 
 /**
+ * Whether a workspace project may be bundled into a publishable: it is private and
+ * either a `type:lib`, or a `type:package` held from npm until its name is
+ * reserved (npm policy, "When to Bundle vs Externalise": a private package under
+ * `packages/**` hidden inside a public owner). Once such a package drops
+ * `private`, it stops being bundled and its consumers must depend on it.
+ *
+ * @public
+ */
+export const isBundleablePrivateProject = (project: WorkspaceProject | undefined): boolean =>
+  project?.manifest?.private === true && (project.tags.includes('type:lib') || project.tags.includes('type:package'));
+
+/**
  * Bundle-eligibility rule: a publishable's `workspace:` devDependencies, minus
- * its peerDependencies, restricted to private `type:lib` projects. This states
+ * its peerDependencies, restricted to {@link isBundleablePrivateProject} projects. This states
  * what *may* be bundled; the emitted `dist/libs/*` mirrors state what did — so
  * a consumer that walks the projects must tolerate a candidate with no mirror.
  *
@@ -269,7 +281,7 @@ export const bundledLibraryProjects = (
     .filter(([packageName, range]) => range.startsWith('workspace:') && !(packageName in peers))
     .flatMap(([packageName]) => {
       const project = byPackage.get(packageName);
-      return project?.manifest?.private === true && project.tags.includes('type:lib') ? [{ packageName, project }] : [];
+      return project !== undefined && isBundleablePrivateProject(project) ? [{ packageName, project }] : [];
     })
     .sort((a, b) => a.packageName.localeCompare(b.packageName));
 };

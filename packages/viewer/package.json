@@ -674,7 +674,9 @@
   "devDependencies": {
     "@react-three/fiber": "^9.6.1",
     "@taucad/assimp": "workspace:*",
+    "@taucad/electrical": "workspace:*",
     "@taucad/events": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/image": "workspace:*",
     "@taucad/nx": "workspace:*",
     "@taucad/runtime": "workspace:*",

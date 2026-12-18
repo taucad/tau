@@ -3,7 +3,7 @@ import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { workspaceRoot } from '#devkit.js';
 import ts from 'typescript';
-import { bundledLibraryProjects, workspace } from '#resolver.js';
+import { bundledLibraryProjects, isBundleablePrivateProject, workspace } from '#resolver.js';
 import type { Workspace, WorkspaceProject } from '#resolver.js';
 
 const declarationPattern = /\.d\.[cm]?ts$/;
@@ -167,7 +167,7 @@ export const bundledDeclarationProjects = (
     };
     for (const packageName of Object.keys(dependencies)) {
       const dependency = byPackageName.get(packageName);
-      if (closure.has(packageName) || dependency?.manifest?.private !== true || !dependency.tags.includes('type:lib')) {
+      if (closure.has(packageName) || dependency === undefined || !isBundleablePrivateProject(dependency)) {
         continue;
       }
       closure.set(packageName, { packageName, project: dependency });

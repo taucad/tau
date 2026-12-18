@@ -347,6 +347,16 @@ describe('bundledLibraries()', () => {
   it('drops peer dependencies, registry ranges, and non-library workspace packages', () => {
     expect(bundledLibraries(fixture, 'base')).toEqual(['@taucad/types']);
   });
+
+  it('admits a private package held from npm, never a published one', () => {
+    const owner = project('owner', ['scope:shared', 'type:package'], {
+      name: '@taucad/owner',
+      devDependencies: { '@taucad/shipped': 'workspace:*', '@taucad/leaf': 'workspace:*' },
+    });
+
+    expect(bundledLibraries({ projects: [...fixture.projects, owner] }, 'owner')).toEqual(['@taucad/shipped']);
+    expect(bundledLibraries(live, 'viewer')).toContain('@taucad/electrical');
+  });
 });
 
 describe('bundlePattern()', () => {

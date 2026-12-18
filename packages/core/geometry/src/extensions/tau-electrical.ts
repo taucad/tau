@@ -135,28 +135,42 @@ export class TauElectrical extends Extension {
   }
 
   /**
-   * Read the payload bufferView and every board binding whose node exists and whose matrix is 16 finite numbers.
+   * Read the payload bufferView and the board bindings. A definition is read whole or not at all: when its payload is
+   * missing, its `boards` is not an object, or any binding names no node of the document or has a matrix that is not
+   * 16 finite numbers, the extension is dropped with a logged warning, so no board is ever left silently unbound (I6).
    *
    * @param context - The reader context.
    * @returns This extension.
    */
   public override read(context: ReaderContext): this {
     const definition = context.jsonDoc.json.extensions?.[tauElectricalExtension];
-    if (!isJsonObject(definition) || typeof definition['payloadBufferView'] !== 'number') {
+    if (definition === undefined) {
       return this;
+    }
+    const drop = (reason: string): this => {
+      this.document.getLogger().warn(`${tauElectricalExtension}: ${reason}; the extension was dropped.`);
+      return this;
+    };
+    if (!isJsonObject(definition) || typeof definition['payloadBufferView'] !== 'number') {
+      return drop('the definition has no payload bufferView');
     }
     const bytes = context.bufferViews[definition['payloadBufferView']];
     if (!bytes) {
-      return this;
+      return drop(`bufferView ${String(definition['payloadBufferView'])} does not exist`);
     }
-    const boards = isJsonObject(definition['boards']) ? definition['boards'] : {};
-    const bindings = Object.entries(boards).flatMap(([board, binding]) => {
-      if (!isJsonObject(binding) || typeof binding['node'] !== 'number' || !isMatrix(binding['matrix'])) {
-        return [];
+    const { boards } = definition;
+    if (!isJsonObject(boards)) {
+      return drop('the definition has no boards object');
+    }
+    const bindings: TauElectricalBinding[] = [];
+    for (const [board, binding] of Object.entries(boards)) {
+      const node =
+        isJsonObject(binding) && typeof binding['node'] === 'number' ? context.nodes[binding['node']] : undefined;
+      if (!node || !isJsonObject(binding) || !isMatrix(binding['matrix'])) {
+        return drop(`the binding of ${board} names no node of the document or has no 16-number matrix`);
       }
-      const node = context.nodes[binding['node']];
-      return node ? [{ board, node, matrix: binding['matrix'] }] : [];
-    });
+      bindings.push({ board, node, matrix: binding['matrix'] });
+    }
     const root = this.createRoot().setPayload(new Uint8Array(bytes)).setBindings(bindings);
     this.document.getRoot().setExtension(tauElectricalExtension, root);
     return this;

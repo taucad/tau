@@ -1,9 +1,10 @@
-import { Document, NodeIO } from '@gltf-transform/core';
+import { Document, Logger, NodeIO } from '@gltf-transform/core';
 import type { JSONDocument, mat4, Node } from '@gltf-transform/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { tauCadTopologyExtension, tauElectricalExtension } from '@taucad/runtime/types';
 import { registerTauGltfExtensions } from '#extensions/registry.js';
 import { TauCadTopology } from '#extensions/tau-cad-topology.js';
+import type { TauCadTopologyRoot } from '#extensions/tau-cad-topology.js';
 import { TauElectrical } from '#extensions/tau-electrical.js';
 import type { TauElectricalRoot } from '#extensions/tau-electrical.js';
 import { normalizeGltfGeometryNames, readGlbJson } from '#utils/gltf-geometry-name-normalizer.js';
@@ -32,6 +33,25 @@ const boardDocument = (): { document: Document; board: Node; spare: Node } => {
   document.getRoot().setExtension(tauElectricalExtension, root);
   return { document, board, spare };
 };
+
+/** Give the document a mesh-only `TAU_cad_topology` payload, the kind an export may keep and re-express. */
+const withMeshTopology = (document: Document, board: Node): Document => {
+  board.setExtras({ tauComponentId: 'component:board' });
+  document.getRoot().setExtension(
+    tauCadTopologyExtension,
+    document
+      .createExtension(TauCadTopology)
+      .createRoot()
+      .setPayload({
+        schemaVersion: 1,
+        components: [{ id: 'component:board', kind: 'part', capabilities: { hasPreciseTopology: false } }],
+      }),
+  );
+  return document;
+};
+
+/** A transformed export that keeps the topology, and so the electrical metadata. */
+const keepTopology = { preserveMeshTopology: true } as const;
 
 const electricalOf = (document: Document): TauElectricalRoot | undefined =>
   document.getRoot().getExtension<TauElectricalRoot>(tauElectricalExtension) ?? undefined;
@@ -125,43 +145,57 @@ describe('TauElectrical', () => {
     expect(electricalOf(unbound.document)?.listBindings()).toEqual([]);
   });
 
-  it('reads past bindings it cannot use and ignores a definition without a payload', async () => {
+  it('drops the whole extension, with a warning, rather than keep a board silently unbound', async () => {
     const glb = await io().writeBinary(boardDocument().document);
     const json = JSON.parse(
       new TextDecoder().decode(await transformGltfExportBytes(glb, { format: 'gltf' })),
     ) as JSONDocument['json'];
     const definition = json.extensions!['TAU_electrical'] as Record<string, unknown>;
-    const read = async (extension: unknown): Promise<Document> =>
-      io().readJSON({
-        json: { ...json, extensions: { ...json.extensions, [tauElectricalExtension]: extension } },
-        resources: {},
-      });
+    const logger = new Logger(Logger.Verbosity.SILENT);
+    const warn = vi.spyOn(logger, 'warn');
+    const read = async (extension: unknown): Promise<TauElectricalRoot | undefined> =>
+      electricalOf(
+        await io()
+          .setLogger(logger)
+          .readJSON({
+            json: { ...json, extensions: { ...json.extensions, [tauElectricalExtension]: extension } },
+            resources: {},
+          }),
+      );
 
-    const partial = electricalOf(
-      await read({
-        ...definition,
-        boards: {
-          'board:0': { node: 1, matrix: boardFrame },
-          'board:1': { node: 99, matrix: boardFrame },
-          'board:2': { node: '1', matrix: boardFrame },
-          'board:3': { node: 1, matrix: [1, 2, 3] },
-          'board:4': 'node 1',
-        },
-      }),
+    const whole = await read({ ...definition, boards: { 'board:0': { node: 1, matrix: boardFrame } } });
+    expect(whole?.getPayload()).toEqual(payload());
+    expect(whole?.listBindings().map(({ board }) => board)).toEqual(['board:0']);
+    expect(await read({ ...definition, boards: {} })).toBeDefined();
+    expect(warn).not.toHaveBeenCalled();
+
+    const invalid = [
+      { 'board:1': { node: 99, matrix: boardFrame } },
+      { 'board:2': { node: '1', matrix: boardFrame } },
+      { 'board:3': { node: 1, matrix: [1, 2, 3] } },
+      { 'board:4': 'node 1' },
+    ];
+    const reads = await Promise.all(
+      invalid.map(async (boards) =>
+        read({ ...definition, boards: { 'board:0': { node: 1, matrix: boardFrame }, ...boards } }),
+      ),
     );
-    expect(partial?.getPayload()).toEqual(payload());
-    expect(partial?.listBindings().map(({ board }) => board)).toEqual(['board:0']);
-    expect(electricalOf(await read({ ...definition, boards: undefined }))?.listBindings()).toEqual([]);
-    expect(electricalOf(await read({ ...definition, payloadBufferView: 99 }))).toBeUndefined();
-    expect(electricalOf(await read({ boards: {} }))).toBeUndefined();
-    expect(electricalOf(await read('TAU_electrical'))).toBeUndefined();
+    expect(reads).toEqual(invalid.map(() => undefined));
+    expect(await read({ ...definition, boards: undefined })).toBeUndefined();
+    expect(await read({ ...definition, payloadBufferView: 99 })).toBeUndefined();
+    expect(await read({ boards: {} })).toBeUndefined();
+    expect(await read('TAU_electrical')).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(invalid.length + 4);
+    expect(warn).toHaveBeenLastCalledWith(
+      'TAU_electrical: the definition has no payload bufferView; the extension was dropped.',
+    );
   });
 });
 
 describe('transformGltfExportBytes with TAU_electrical', () => {
   it('re-expresses the board binding so every board point lands where the scene put it (I6)', async () => {
-    const { document } = boardDocument();
-    const glb = await io().writeBinary(document);
+    const { document, board } = boardDocument();
+    const glb = await io().writeBinary(withMeshTopology(document, board));
     const source = await io().readBinary(glb);
     const points = [
       [0, 0],
@@ -171,7 +205,12 @@ describe('transformGltfExportBytes with TAU_electrical', () => {
     const before = points.map((point) => worldPoint(source, point));
 
     const exported = await io().readBinary(
-      await transformGltfExportBytes(glb, { format: 'glb', unit: { length: 'millimeter' }, coordinateSystem: 'z-up' }),
+      await transformGltfExportBytes(glb, {
+        format: 'glb',
+        unit: { length: 'millimeter' },
+        coordinateSystem: 'z-up',
+        ...keepTopology,
+      }),
     );
 
     expect(electricalOf(exported)?.getPayload()).toEqual(payload());
@@ -192,16 +231,45 @@ describe('transformGltfExportBytes with TAU_electrical', () => {
   });
 
   it('strips the extension rather than leave a binding it cannot re-express', async () => {
-    const { document } = boardDocument();
+    const { document, board } = boardDocument();
     electricalOf(document)!.setBindings([]);
-    document.getRoot().setExtension(tauCadTopologyExtension, document.createExtension(TauCadTopology).createRoot());
-    const glb = await io().writeBinary(document);
+    const glb = await io().writeBinary(withMeshTopology(document, board));
 
-    const exported = await transformGltfExportBytes(glb, { format: 'glb', unit: { length: 'millimeter' } });
+    const exported = await transformGltfExportBytes(glb, {
+      format: 'glb',
+      unit: { length: 'millimeter' },
+      ...keepTopology,
+    });
     const json = readGlbJson(exported);
 
+    expect(json.extensions?.['TAU_cad_topology']).toBeDefined();
     expect(json.extensions?.['TAU_electrical']).toBeUndefined();
     expect(json.extensionsUsed ?? []).not.toContain('TAU_electrical');
+  });
+
+  it.each([
+    { name: 'no topology option', options: {} },
+    { name: 'a topology the export cannot keep', options: keepTopology, precise: true },
+  ])('strips TAU_electrical with TAU_cad_topology and the component extras ($name, I2)', async (scenario) => {
+    const { document, board } = boardDocument();
+    withMeshTopology(document, board);
+    if (scenario.precise === true) {
+      const topology = document.getRoot().getExtension<TauCadTopologyRoot>(tauCadTopologyExtension)!;
+      topology.setPayload({
+        schemaVersion: 1,
+        components: [{ id: 'component:board', kind: 'part', capabilities: { hasPreciseTopology: true } }],
+      });
+    }
+    const glb = await io().writeBinary(document);
+
+    const json = readGlbJson(
+      await transformGltfExportBytes(glb, { format: 'glb', coordinateSystem: 'z-up', ...scenario.options }),
+    );
+
+    expect(json.extensions?.['TAU_cad_topology']).toBeUndefined();
+    expect(json.extensions?.['TAU_electrical']).toBeUndefined();
+    expect(json.extensionsUsed ?? []).not.toContain('TAU_electrical');
+    expect(json.nodes?.some((node) => node.extras?.['tauComponentId'] !== undefined)).toBe(false);
   });
 
   it.each([
@@ -209,9 +277,10 @@ describe('transformGltfExportBytes with TAU_electrical', () => {
     { format: 'glb', coordinateSystem: 'z-up' },
     { format: 'gltf', unit: { length: 'millimeter' }, coordinateSystem: 'z-up' },
   ] as const)('never writes a binding whose matrix disagrees with the transformed scene (%o)', async (options) => {
-    const glb = await io().writeBinary(boardDocument().document);
+    const { document, board } = boardDocument();
+    const glb = await io().writeBinary(withMeshTopology(document, board));
     const sourceWorld = worldPoint(await io().readBinary(glb), [3, 4]);
-    const bytes = await transformGltfExportBytes(glb, options);
+    const bytes = await transformGltfExportBytes(glb, { ...options, ...keepTopology });
     const exported =
       options.format === 'glb'
         ? await io().readBinary(bytes)

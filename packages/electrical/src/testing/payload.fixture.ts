@@ -57,6 +57,7 @@ export const boardFixture = {
     {
       id: u1,
       refdes: 'U1',
+      kind: 'ic',
       value: '10 µF',
       mpn: 'ESP32-S3-WROOM-1-N8R8',
       manufacturer: 'Espressif',
@@ -67,7 +68,7 @@ export const boardFixture = {
       size: [18, 25.5],
       source: { circuitJsonId: 'pcb_component_3' },
     },
-    { id: connector, board, refdes: 'J1', side: 'bottom', at: [-8, -15], rotation: 0 },
+    { id: connector, board, refdes: 'J1', kind: 'connector', side: 'bottom', at: [-8, -15], rotation: 0 },
   ],
   pads: [
     {

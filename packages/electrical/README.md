@@ -16,8 +16,8 @@ if (outcome.status === 'admitted') {
 ```
 
 - `admitElectrical(textOrBytes, limits?)`: for readers of untrusted input. Never throws; issues carry a stable code, a JSON path, a message and a recovery.
-- `validateTauElectrical(payload, carrier?)`: for producers, against the topology component ids and board bindings of the carrier.
+- `validateTauElectrical(payload, carrier)`: for producers, against the topology component ids, node count and board bindings of the final carrier, all required.
 - `serializeElectrical(payload)`: the canonical bytes (sorted keys, compact, ASCII only).
-- `electricalSvgAttributes`: the SVG carrier's `data-tau-*` attribute names.
+- `electricalSvgAttributes`, `electricalSvgMajorVersion`, `electricalSvgMetadataType`: the SVG carrier's `data-tau-*` attribute names and values.
 
 Not yet published to npm.

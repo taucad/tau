@@ -2,7 +2,7 @@ import { defineConfig } from 'tsdown';
 import type { UserConfig } from 'tsdown';
 
 const baseConfig: UserConfig = {
-  entry: ['src/index.ts', 'src/tracer/index.ts', 'src/rewrite/index.ts', 'src/binary.ts'],
+  entry: ['src/index.ts', 'src/tracer/index.ts', 'src/rewrite/index.ts'],
   sourcemap: false,
   clean: true,
   dts: true,

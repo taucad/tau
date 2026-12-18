@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { decodeScalarProgram, encodeScalarProgram, scalarProgramByteLength } from '#binary.js';
 import { evaluateScalarProgram } from '#evaluate.js';
-import { scalarOps } from '#instruction.js';
+import { scalarOpArity, scalarOps } from '#instruction.js';
 import {
   createScalarProgramBuilder,
   optimizeScalarProgram,
@@ -111,7 +110,7 @@ describe('validateScalarProgram', () => {
   });
 });
 
-describe('binary form (provisional)', () => {
+describe('program sections (parametric § 2 and § 4)', () => {
   const sample = (): ScalarProgram => {
     const builder = createScalarProgramBuilder();
     const x = builder.slot(0);
@@ -119,32 +118,76 @@ describe('binary form (provisional)', () => {
     return builder.build();
   };
 
-  it('should round-trip a program bit for bit', () => {
+  it('should keep the frozen opcode table: position is the opcode, arity as the contract lists it', () => {
+    expect(scalarOps.map((op) => [op, scalarOpArity[op]])).toEqual([
+      ['const', 1],
+      ['slot', 1],
+      ['add', 2],
+      ['sub', 2],
+      ['mul', 2],
+      ['div', 2],
+      ['neg', 1],
+      ['sqrt', 1],
+      ['sin', 1],
+      ['cos', 1],
+      ['abs', 1],
+      ['atan2', 2],
+      ['min', 2],
+      ['max', 2],
+      ['sel', 3],
+      ['floor', 1],
+      ['pow', 2],
+      ['tan', 1],
+      ['asin', 1],
+      ['acos', 1],
+      ['atan', 1],
+      ['mod', 2],
+      ['exp', 1],
+      ['log', 1],
+    ]);
+  });
+
+  it('should hold the programOps, programArgs and programConstants sections as they are', () => {
     const program = sample();
-    const bytes = encodeScalarProgram(program);
-    expect(bytes.length).toBe(scalarProgramByteLength(program));
-    expect(bytes.length).toBe(24 + 2 * 8 + 8 * 4 + 5);
-    const decoded = decodeScalarProgram(bytes);
-    expect(decoded.ops).toEqual(program.ops);
-    expect(decoded.args).toEqual(program.args);
-    expect([...decoded.constants].map((value) => (Object.is(value, -0) ? '-0' : String(value)))).toEqual(['-0', 'NaN']);
+    // The programOps section: u8, one opcode an instruction.
+    expect(program.ops).toBeInstanceOf(Uint8Array);
+    expect([...program.ops]).toEqual([1, 0, 11, 0, 14]);
+    // The programArgs section: u32, every instruction's operands in instruction order, packed by arity.
+    expect(program.args).toBeInstanceOf(Uint32Array);
+    expect(program.args.length).toBe(scalarProgramOps(program).reduce((sum, op) => sum + scalarOpArity[op], 0));
+    expect([...program.args]).toEqual([0, 0, 0, 1, 1, 0, 2, 3]);
+    // The programConstants section: f64.
+    expect(program.constants).toBeInstanceOf(Float64Array);
+    expect([...program.constants].map((value) => (Object.is(value, -0) ? '-0' : String(value)))).toEqual(['-0', 'NaN']);
   });
 
-  it('should decode from an unaligned view', () => {
-    const bytes = encodeScalarProgram(sample());
-    const shifted = new Uint8Array(bytes.length + 3);
-    shifted.set(bytes, 3);
-    expect(decodeScalarProgram(shifted.subarray(3)).ops).toEqual(sample().ops);
-  });
-
-  it('should refuse a wrong header, version, length or a malformed program', () => {
-    const bytes = encodeScalarProgram(sample());
-    expect(() => decodeScalarProgram(bytes.subarray(0, 10))).toThrow(/header/);
-    const version = new Uint8Array(bytes);
-    version[4] = 1;
-    expect(() => decodeScalarProgram(version)).toThrow(/version 1/);
-    expect(() => decodeScalarProgram(bytes.subarray(0, -1))).toThrow(/describes/);
-    const malformed = bytes.with(-1, 200);
-    expect(() => decodeScalarProgram(malformed)).toThrow(/malformed/);
+  it('should read a program from little-endian section bytes as a container body lays them out', () => {
+    const program = sample();
+    // The f64 section first so it starts 8-byte aligned, as the body rule guarantees; then u32, then u8.
+    const constantsAt = 0;
+    const argsAt = constantsAt + program.constants.byteLength;
+    const opsAt = argsAt + program.args.byteLength;
+    const body = new DataView(new ArrayBuffer(opsAt + program.ops.byteLength));
+    for (const [index, value] of program.constants.entries()) {
+      body.setFloat64(constantsAt + index * 8, value, true);
+    }
+    for (const [index, value] of program.args.entries()) {
+      body.setUint32(argsAt + index * 4, value, true);
+    }
+    for (const [index, value] of program.ops.entries()) {
+      body.setUint8(opsAt + index, value);
+    }
+    const read: ScalarProgram = {
+      ops: new Uint8Array(body.buffer, opsAt, program.ops.length),
+      args: Uint32Array.from({ length: program.args.length }, (_, index) => body.getUint32(argsAt + index * 4, true)),
+      constants: Float64Array.from({ length: program.constants.length }, (_, index) =>
+        body.getFloat64(constantsAt + index * 8, true),
+      ),
+    };
+    expect(validateScalarProgram(read, 1)).toEqual([]);
+    expect([...read.ops]).toEqual([...program.ops]);
+    expect([...read.args]).toEqual([...program.args]);
+    expect(evaluateScalarProgram(read, [2])).toEqual(evaluateScalarProgram(program, [2]));
+    expect(validateScalarProgram({ ...read, ops: read.ops.with(-1, 200) }, 1)).toHaveLength(1);
   });
 });

@@ -1,6 +1,12 @@
 /**
- * The word program's instruction set, version 0. The opcode of an instruction is its position in `scalarOps`, so the
- * list is append-only once G2 freezes it: X4's sixteen first, then the eight the charter adds for X1's operator mix.
+ * The word program's instruction set, version 0, frozen at gate G2 (parametric § 4). The opcode of an instruction is
+ * its position in `scalarOps`, and the list is append-only: X4's sixteen first, then the eight the charter adds for
+ * X1's operator mix.
+ *
+ * Reproducibility: `add`, `sub`, `mul`, `div`, `neg`, `sqrt`, `abs`, `min`, `max`, `floor`, `sel` and `mod` are fixed
+ * by IEEE 754 and give the same bits on every engine. `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `pow`,
+ * `exp` and `log` follow the host's `Math` functions and are not bit-reproducible across engines; no reader may depend
+ * on bit equality across engines, and comparisons with kernel words use a tolerance.
  * @public
  */
 export const scalarOps = [

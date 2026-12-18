@@ -37,7 +37,6 @@
     ".": "./src/index.ts",
     "./tracer": "./src/tracer/index.ts",
     "./rewrite": "./src/rewrite/index.ts",
-    "./binary": "./src/binary.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -57,11 +56,6 @@
         "types": "./dist/rewrite/index.d.mts",
         "import": "./dist/rewrite/index.mjs",
         "default": "./dist/rewrite/index.mjs"
-      },
-      "./binary": {
-        "types": "./dist/binary.d.mts",
-        "import": "./dist/binary.mjs",
-        "default": "./dist/binary.mjs"
       },
       "./package.json": "./package.json"
     },

@@ -14,7 +14,12 @@ export type ChatContextReference = {
 
 type ChatContextInsertionContextValue = {
   addContextReferences: (references: ChatContextReference[]) => void;
-  registerContextReferenceInserter: (inserter: ((references: ChatContextReference[]) => void) | undefined) => void;
+  /**
+   * Make a composer the one that takes inserted references, until the returned function is called. The latest mounted
+   * composer takes them; when it unregisters, the one registered before it takes them again (a chat in the part
+   * gallery's side panel, over the chat lane's).
+   */
+  registerContextReferenceInserter: (inserter: (references: ChatContextReference[]) => void) => () => void;
 };
 
 const ChatContextInsertionContext = createContext<ChatContextInsertionContextValue | undefined>(undefined);
@@ -24,17 +29,17 @@ export function geometryReferenceToToken(reference: GeometryComponentReference):
 }
 
 export function ChatContextInsertionProvider({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
-  const inserterRef = useRef<((references: ChatContextReference[]) => void) | undefined>(undefined);
+  const insertersRef = useRef<Array<(references: ChatContextReference[]) => void>>([]);
 
-  const registerContextReferenceInserter = useCallback(
-    (inserter: ((references: ChatContextReference[]) => void) | undefined) => {
-      inserterRef.current = inserter;
-    },
-    [],
-  );
+  const registerContextReferenceInserter = useCallback((inserter: (references: ChatContextReference[]) => void) => {
+    insertersRef.current = [...insertersRef.current, inserter];
+    return () => {
+      insertersRef.current = insertersRef.current.filter((registered) => registered !== inserter);
+    };
+  }, []);
 
   const addContextReferences = useCallback((references: ChatContextReference[]) => {
-    inserterRef.current?.(references);
+    insertersRef.current.at(-1)?.(references);
   }, []);
 
   const value = useMemo(
@@ -50,7 +55,7 @@ export function useChatContextInsertion(): ChatContextInsertionContextValue {
   if (!context) {
     return {
       addContextReferences: () => undefined,
-      registerContextReferenceInserter: () => undefined,
+      registerContextReferenceInserter: () => () => undefined,
     };
   }
   return context;

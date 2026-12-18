@@ -422,7 +422,6 @@ describe('app runtime root totality', () => {
           computeReuseRevision: 0,
           defaultExecution: { kind: 'tau', model: '' },
           modelCatalog: { status: 'loading' },
-          modelPinning: false,
           defaultKernel: 'openscad',
           testingEnabled: true,
         },

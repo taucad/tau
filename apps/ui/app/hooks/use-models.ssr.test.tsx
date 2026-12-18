@@ -13,9 +13,6 @@ import { store } from '#hooks/use-cookie.js';
 /* The server render and hydration of the model label (audit R3): the root loader's catalog. The person's choice is
    read after hydration (P2: the document is the same for every visitor). */
 
-const flags = vi.hoisted(() => ({ modelPinning: false }));
-vi.mock('#flags/use-feature.js', () => ({ useFeature: (name: 'modelPinning') => flags[name] }));
-
 const row = (id: string, name: string, isDefault = false): Model =>
   ({
     id,

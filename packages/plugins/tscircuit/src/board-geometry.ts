@@ -738,16 +738,26 @@ type LayerMaterials = {
 };
 
 /**
- * A satin (semi-matte) liquid photoimageable solder mask. Cured LPI has one optical interface, air to resin, and a
- * pigmented body under it that only scatters. The clear coat is that interface: index 1.5 (F0 0.04, as the glTF coat
- * is defined), at full strength, with the roughness of a satin mask, whose matting agent breaks up the mirror image
- * of a light source that a glossy mask (about 70 to 82 gloss units at 60°) shows; the perceptual roughness for that
- * is an estimate. The base under it is the body: diffuse, with its own specular lobe switched off, since there is no
- * second interface inside the resin to reflect from.
+ * The finish of a liquid photoimageable solder mask: the perceptual roughness of its one optical interface, air to
+ * resin. Fabricators sell mask colours glossy by default and matte as an option; a glossy mask (about 70 to 82 gloss
+ * units at 60°) shows a light source's mirror image, a satin one (Taiyo describes PSR-4000 green so) blurs it with a
+ * matting agent, and a matte one spreads it out. The roughness for each is an estimate. Every mask is satin: its
+ * highlight is broad enough to read a trace's relief under an opaque black or white mask without the mirror glare of a
+ * glossy coat.
+ */
+const maskFinishRoughness = { glossy: 0.25, satin: 0.45, matte: 0.8 } as const;
+/** The finish every mask has. */
+const maskFinish: keyof typeof maskFinishRoughness = 'satin';
+
+/**
+ * A liquid photoimageable solder mask. Cured LPI has one optical interface, air to resin, and a pigmented body under
+ * it that only scatters. The clear coat is that interface: index 1.5 (F0 0.04, as the glTF coat is defined), at full
+ * strength, with the roughness of the mask's finish ({@link maskFinish}). The base under it is the body: diffuse, with
+ * its own specular lobe switched off, since there is no second interface inside the resin to reflect from.
  */
 const maskRoughness = 0.6;
 const maskSpecular = 0;
-const maskCoat = { factor: 1, roughness: 0.45 } as const;
+const maskCoat = { factor: 1, roughness: maskFinishRoughness[maskFinish] } as const;
 
 const createMaterials = (
   document: Document,
@@ -992,7 +1002,8 @@ export const buildPresentationBoard = async (
         // is bevelled: from the laminate mask's height at the copper's outline it rounds up to the ridge top over a
         // few tens of micrometres, as liquid photoimageable mask thins over a trace's corner, so the board catches
         // a highlight along each trace. No copper is drawn under the mask, so no copper wall can show beside the
-        // thinner mask over the laminate.
+        // thinner mask over the laminate. The mask over laminate is one surface with it, joined at the copper's
+        // outline with no hidden wall there for the viewer's depth bias to reveal.
         const surface = addMaskBevel(document, root, maskOnCopper, {
           side,
           half,
@@ -1001,9 +1012,9 @@ export const buildPresentationBoard = async (
           elements,
           material: materials.maskOverCopper[side],
           tents: { region: tents, material: materials.maskOverHole[side] },
+          laminate: { region: maskOnLaminate, material: materials.mask[side] },
         });
         try {
-          addSlab(document, root, `${side}-mask`, maskOnLaminate, ...span(0, maskThickness), materials.mask[side]);
           // Silkscreen is ink printed on the cured mask, so it lies on the mask's surface at one ink thickness: up a
           // trace's bevel, along its ridge and into a tented via's dimple, in one piece. It stands on the mask rather
           // than inside the board, so the viewer's slope-scaled depth bias, which pushes the board's faces back at

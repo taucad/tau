@@ -10,7 +10,10 @@ export type Rgb = readonly [number, number, number];
  * Solder mask presets: the props' `BoardColorPreset` names, as fabricators' typical mask colours. Green is the
  * mask-over-laminate green of pcb2blender's board material (`#22521f`): a phthalocyanine green with the yellow a
  * green mask carries, so its red channel lets the copper under it warm a trace toward yellow, as photographs of
- * green boards show.
+ * green boards show. A yellow mask shows its traces about as well as green does, so it is translucent, and a
+ * translucent layer on the cream laminate is no lighter than a clear one lets the laminate show through its surface;
+ * a brighter yellow could only be a pigment that hides copper. Yellow keeps the hue of a golden yellow, (0.85, 0.7,
+ * 0.05), scaled in linear light down to that limit (`#a08307`).
  */
 export const solderMaskPresets: Readonly<Record<string, Rgb>> = {
   green: [34 / 255, 82 / 255, 31 / 255],
@@ -19,7 +22,7 @@ export const solderMaskPresets: Readonly<Record<string, Rgb>> = {
   purple: [0.27, 0.07, 0.42],
   black: [0.035, 0.035, 0.04],
   white: [0.9, 0.9, 0.88],
-  yellow: [0.85, 0.7, 0.05],
+  yellow: [160 / 255, 131 / 255, 7 / 255],
 };
 
 export const silkscreenPresets: Readonly<Record<string, Rgb>> = {

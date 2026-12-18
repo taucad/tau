@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   paneIdPattern as storedPaneIdPattern,
   settingKeyPattern as storedSettingKeyPattern,
@@ -21,6 +21,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   globalThis.localStorage.clear();
 });
 
@@ -66,5 +67,75 @@ describe('usePaneSetting', () => {
     expect(paneIdPattern.flags).toBe(storedPaneIdPattern.flags);
     expect(settingKeyPattern.source).toBe(storedSettingKeyPattern.source);
     expect(settingKeyPattern.flags).toBe(storedSettingKeyPattern.flags);
+  });
+
+  it('should show a change another tab stored without a reload', () => {
+    const { result } = renderHook(() => usePaneSetting(exportPaneSettings.preferredFormat));
+    act(() => {
+      result.current[1]('stl');
+    });
+
+    const raw = JSON.stringify({ value: { version: 1, panes: { export: { preferredFormat: 'step' } } } });
+    act(() => {
+      globalThis.localStorage.setItem(key, raw);
+      globalThis.dispatchEvent(new StorageEvent('storage', { key, newValue: raw }));
+    });
+    expect(result.current[0]).toBe('step');
+  });
+
+  it('should not write a value equal to the one stored', () => {
+    const { result } = renderHook(() => usePaneSetting(exportPaneSettings.lastFormat));
+    act(() => {
+      result.current[1]('stl');
+    });
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+
+    act(() => {
+      result.current[1]('stl');
+    });
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('should keep a write the device refused applied in this tab', () => {
+    const { result } = renderHook(() => usePaneSetting(exportPaneSettings.lastFormat));
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('quota', 'QuotaExceededError');
+    });
+
+    act(() => {
+      result.current[1]('3mf');
+    });
+    expect(result.current[0]).toBe('3mf');
+    expect(storedValue()).toBeUndefined();
+  });
+
+  it('should keep the parsed value of an object-valued setting stable across renders', () => {
+    const profile = definePaneSetting({
+      pane: 'plugin.slicer',
+      key: 'profile',
+      parse: (value) =>
+        typeof value === 'object' && value !== null && 'layer' in value && typeof value.layer === 'number'
+          ? { layer: value.layer }
+          : undefined,
+    });
+    const { result, rerender } = renderHook(() => usePaneSetting(profile));
+    act(() => {
+      result.current[1]({ layer: 0.2 });
+    });
+    const first = result.current[0];
+    rerender();
+    expect(first).toEqual({ layer: 0.2 });
+    expect(result.current[0]).toBe(first);
+  });
+
+  it('should refuse an address with a malformed pane id rather than store it', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const malformed = { pane: 'Export', key: 'lastFormat', parse: exportPaneSettings.lastFormat.parse };
+    expect(() => renderHook(() => usePaneSetting(malformed))).toThrow(
+      new TypeError(
+        'Pane setting pane id "Export" is not valid: use lowercase words joined by hyphens, namespaced with dots, such as "plugin.slicer".',
+      ),
+    );
+    expect(storedValue()).toBeUndefined();
   });
 });

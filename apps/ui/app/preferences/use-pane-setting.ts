@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { paneSettingPatch, readPaneSetting } from '@taucad/preferences';
 import type { PaneSetting, PaneSettingState, PaneSettingValue } from '@taucad/workbench-panes/host/pane-settings';
 import { personRecordStores } from '#preferences/person-record.store.js';
@@ -15,7 +15,8 @@ const store = personRecordStores.workbench;
  */
 export function usePaneSetting<T extends PaneSettingValue>(setting: PaneSetting<T>): PaneSettingState<T> {
   const workbench = useSyncExternalStore(store.subscribe, store.read, store.readInitial);
-  const value = readPaneSetting(workbench, setting);
+  // Parsed once per stored section, so a setting whose `parse` builds an object keeps its identity across renders.
+  const value = useMemo(() => readPaneSetting(workbench, setting), [workbench, setting]);
   const setValue = useCallback(
     (next: T | undefined) => {
       if (JSON.stringify(next) === JSON.stringify(readPaneSetting(store.read(), setting))) {

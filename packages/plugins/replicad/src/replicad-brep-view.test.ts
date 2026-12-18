@@ -1,0 +1,406 @@
+// @vitest-environment node
+/* oxlint-disable typescript/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any. */
+/**
+ * The Replicad kernel's `brep` view (charter W30): the build's face table, kind `brep-table`, capability `table`.
+ *
+ * - View order (D24, PA-1 § 6): `brep` is offered, and always after `model`; a drawing-only model does not offer it.
+ * - I8: evaluating and rendering the mesh view never runs the extractor; the table is extracted only when the `brep`
+ *   view is requested, one extractor call a part, and with compute reuse on an unchanged part is not extracted again.
+ * - A13: one `extract` call and four binding calls a part; the table validates strict (closed trim loops, so no broken
+ *   loop joint); every component id and selector equals the mesh view's.
+ * - B2 (PA-1 question 5): a face the extractor could not write refuses the view with `BREP_FACE_UNSUPPORTED` naming
+ *   the first such face, and the mesh view of the same build still renders.
+ * - I1: exports are byte-equal whether or not the table was rendered.
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { MockInstance } from 'vitest';
+import type * as ShapeFunctions from 'replicad/shape-functions';
+import { getOC } from 'replicad';
+import { createRuntimeClient } from '@taucad/runtime/client';
+import { fromMemoryFs } from '@taucad/runtime/filesystem';
+import { inProcessTransport } from '@taucad/runtime/transport/in-process';
+import { esbuildBundler } from '@taucad/esbuild';
+import { defineRuntime } from '@taucad/runtime/worker';
+import { asKnownArtifact } from '@taucad/runtime/types';
+import { readFaceTable } from '@taucad/brep-table-core';
+import { replicadKernel } from '#replicad.kernel.js';
+
+/** Counts extractor calls and, when `patch` is set, rewrites the extractor's `TFN2` buffer. */
+const extractor = vi.hoisted(() => ({
+  calls: 0,
+  patch: undefined as ((bytes: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer>) | undefined,
+}));
+
+vi.mock('replicad/shape-functions', async (importOriginal) => {
+  const original = await importOriginal<typeof ShapeFunctions>();
+  return {
+    ...original,
+    extractFaceTableV1Bytes(...arguments_: Parameters<typeof original.extractFaceTableV1Bytes>) {
+      extractor.calls++;
+      const bytes = original.extractFaceTableV1Bytes(...arguments_);
+      return extractor.patch ? extractor.patch(new Uint8Array(bytes)) : bytes;
+    },
+  };
+});
+
+vi.setConfig({ testTimeout: 120_000 });
+
+const sources = {
+  'solid.ts': `
+    import { makeBaseBox, makeCylinder } from 'replicad';
+    export default () => [
+      { name: 'Body', shape: makeBaseBox(20, 20, 10).fillet(2), color: '#3080d0' },
+      { name: 'Pin', shape: makeCylinder(3, 20, [30, 0, 0]) },
+    ];
+  `,
+  'copies.ts': `
+    import { makeCylinder } from 'replicad';
+    export const defaultParams = { copies: 3 };
+    export default (params: typeof defaultParams) => {
+      const cylinder = makeCylinder(10, 20);
+      return Array.from({ length: params.copies }, (_, index) => ({
+        name: 'Cylinder ' + index,
+        shape: cylinder.clone().translateX(index * 30),
+      }));
+    };
+  `,
+  'mixed.ts': `
+    import { draw, makeSphere } from 'replicad';
+    export default () => [
+      { name: 'Ball', shape: makeSphere(5) },
+      { name: 'Front', shape: draw().hLine(5).vLine(5).close() },
+    ];
+  `,
+  'memo.ts': `
+    import { drawRoundedRectangle, makeCylinder } from 'replicad';
+    export const defaultParams = { height: 20 };
+    export default (params: typeof defaultParams) => [
+      { name: 'Plate', shape: drawRoundedRectangle(12, 14, 2).sketchOnPlane().extrude(16) },
+      { name: 'Pin', shape: makeCylinder(2, params.height, [20, 0, 0]) },
+    ];
+  `,
+  'refused.ts': `
+    import { makeBaseBox } from 'replicad';
+    export const defaultParams = { size: 11 };
+    export default (params: typeof defaultParams) => ({ name: 'Body', shape: makeBaseBox(params.size, 9, 7) });
+  `,
+  'drawing.ts': `
+    import { draw } from 'replicad';
+    export default () => ({ name: 'Front', shape: draw().hLine(5).vLine(5).close() });
+  `,
+};
+
+/** A client over the Replicad kernel; `compute` turns on reuse (the live tier and the memo). */
+const clientFor = (files: Record<string, string>, compute?: 'memory') =>
+  createRuntimeClient({
+    transport: inProcessTransport({
+      runtime: defineRuntime({ kernels: [replicadKernel({ wasm: 'single' })], bundlers: [esbuildBundler()] }),
+      fileSystem: fromMemoryFs(files),
+      ...(compute ? { compute: { mode: compute } } : {}),
+    }),
+  });
+
+let client: ReturnType<typeof clientFor>;
+
+beforeAll(() => {
+  client = clientFor(sources);
+});
+
+afterEach(() => {
+  extractor.patch = undefined;
+  vi.restoreAllMocks();
+});
+
+afterAll(async () => client.shutdown());
+
+type Document = ReturnType<typeof client.open>;
+
+/** Open a source, run `operation` on the document, and close it. */
+const withDocument = async <T>(
+  path: keyof typeof sources,
+  operation: (document: Document) => Promise<T>,
+  parameters?: Record<string, unknown>,
+): Promise<T> => {
+  const document = client.open({ source: { path }, watch: false, ...(parameters ? { parameters } : {}) });
+  try {
+    return await operation(document);
+  } finally {
+    document.close();
+  }
+};
+
+/** The offered view ids of a successful evaluation. */
+const offeredViews = async (document: Document): Promise<string[]> => {
+  const evaluated = await document.evaluation();
+  if (evaluated.superseded || !evaluated.evaluation.success) {
+    throw new Error(`Expected a successful evaluation: ${JSON.stringify(evaluated)}`);
+  }
+  return evaluated.evaluation.views.map(({ id }) => id);
+};
+
+/** Render one view and return its rendering, failed or not. */
+const renderView = async (
+  document: Document,
+  id: Parameters<Document['view']>[0],
+  options?: Record<string, unknown>,
+) => {
+  const view = document.view(id, options ? { options } : undefined);
+  try {
+    const outcome = await view.rendering();
+    if (outcome.superseded) {
+      throw new Error('Rendering was superseded');
+    }
+    return outcome.rendering;
+  } finally {
+    view.close();
+  }
+};
+
+/** Render the `brep` view and return its table bytes. */
+const tableOf = async (document: Document, options?: Record<string, unknown>): Promise<Uint8Array<ArrayBuffer>> => {
+  const rendering = await renderView(document, 'brep', options);
+  if (!rendering.success) {
+    throw new Error(`Expected a table: ${JSON.stringify(rendering.issues)}`);
+  }
+  const known = asKnownArtifact(rendering.artifact);
+  if (known?.mimeType !== 'model/vnd.tau.brep-table') {
+    throw new Error(`Expected a brep-table artifact, not ${rendering.artifact.mimeType}`);
+  }
+  return known.content;
+};
+
+/** Render the `model` view with topology and return its GLB bytes. */
+const glbOf = async (document: Document): Promise<Uint8Array<ArrayBuffer>> => {
+  const view = document.view('model', { content: { includeTopology: true } });
+  try {
+    const outcome = await view.rendering();
+    if (outcome.superseded || !outcome.rendering.success) {
+      throw new Error(`Expected a mesh: ${JSON.stringify(outcome)}`);
+    }
+    return new Uint8Array(outcome.rendering.artifact.content as Uint8Array<ArrayBuffer>);
+  } finally {
+    view.close();
+  }
+};
+
+/** The mesh view's components (id, selector), node by node, from a GLB's node extras. */
+const meshComponents = (glb: Uint8Array<ArrayBuffer>): Array<{ id: string; selector: string }> => {
+  const view = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+  const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + view.getUint32(12, true)))) as {
+    nodes: Array<{ extras?: { tauComponentId?: string; tauComponentSelector?: string } }>;
+  };
+  return json.nodes.map(({ extras }) => ({
+    id: extras?.tauComponentId ?? '',
+    selector: extras?.tauComponentSelector ?? '',
+  }));
+};
+
+describe('Replicad brep view offers (D24)', () => {
+  it('lists brep after model for a 3D model, and never first', async () => {
+    const views = await withDocument('solid.ts', offeredViews);
+    expect(views).toEqual(['model', 'brep']);
+    expect(views.indexOf('brep')).toBeGreaterThan(views.indexOf('model'));
+  });
+
+  it('lists brep after model and drawing for a mixed model', async () => {
+    const views = await withDocument('mixed.ts', offeredViews);
+    expect(views).toEqual(['model', 'drawing', 'brep']);
+    expect(views.indexOf('brep')).toBeGreaterThan(views.indexOf('model'));
+  });
+
+  it('does not offer brep for a drawing-only model', async () => {
+    expect(await withDocument('drawing.ts', offeredViews)).toEqual(['drawing']);
+  });
+
+  it('keeps the mesh as the default view', async () => {
+    await withDocument('solid.ts', async (document) => {
+      const view = document.view();
+      try {
+        const outcome = await view.rendering();
+        if (outcome.superseded || !outcome.rendering.success) {
+          throw new Error('Expected the default rendering');
+        }
+        expect(outcome.rendering.view).toBe('model');
+        expect(outcome.rendering.artifact.mimeType).toBe('model/gltf-binary');
+      } finally {
+        view.close();
+      }
+    });
+  });
+});
+
+describe('Replicad brep view extraction', () => {
+  it('runs no extractor for an evaluation and a mesh render (I8)', async () => {
+    extractor.calls = 0;
+    await withDocument('solid.ts', async (document) => {
+      await offeredViews(document);
+      await glbOf(document);
+    });
+    expect(extractor.calls).toBe(0);
+  });
+
+  it('writes a strict table with one part per shape, the mesh view ids and one extractor call a part (A13)', async () => {
+    type Bindings = Record<string, Record<string, (...arguments_: unknown[]) => unknown>>;
+    const oc = getOC() as unknown as Record<string, Record<string, unknown> & { prototype: Bindings[string] }>;
+    const extract: MockInstance = vi.spyOn(oc['ReplicadFaceTableExtractor']! as Bindings[string], 'extract');
+    const data = oc['ReplicadFaceTableData']!.prototype;
+    const members = ['getBytesPtr', 'getBytesSize', 'delete'].map((name) => vi.spyOn(data, name));
+    await withDocument('solid.ts', async (document) => {
+      const glb = await glbOf(document);
+      extractor.calls = 0;
+      const table = await tableOf(document);
+      expect(extractor.calls).toBe(2);
+      expect(extract).toHaveBeenCalledTimes(2);
+      // A13: four binding calls a part (extract, the buffer's pointer and size, delete), whatever the face count.
+      const calls = extract.mock.calls.length + members.reduce((total, spy) => total + spy.mock.calls.length, 0);
+      expect(calls).toBe(4 * 2);
+
+      const read = readFaceTable(new Uint8Array(table), { strict: true });
+      if (!read.ok) {
+        expect.fail(read.issues.map((issue) => `${issue.code} ${issue.message}`).join('; '));
+      }
+      const { header } = read.value;
+      expect(header.build.kernel).toBe('replicad');
+      expect(header.parts.map(({ name }) => name)).toEqual(['Body', 'Pin']);
+      expect(header.ids.complete).toBe(true);
+      // Picks name the same component on the table and on the mesh.
+      expect(header.parts.map(({ componentId, selector }) => ({ componentId, selector }))).toEqual(
+        meshComponents(glb).map(({ id, selector }) => ({ componentId: id, selector })),
+      );
+      // The filleted box has 26 faces, the cylinder 3.
+      expect(read.value.words(0, 'faces').length / 16).toBe(26);
+      expect(read.value.words(1, 'faces').length / 16).toBe(3);
+    });
+  });
+
+  it('extracts a kept part once with compute reuse on, and gives the same bytes', async () => {
+    const reuse = clientFor({ 'memo.ts': sources['memo.ts'] }, 'memory');
+    const spans: Array<Readonly<Record<string, unknown>> | undefined> = [];
+    reuse.on('telemetry', (batch) => {
+      spans.push(
+        ...batch.entries.filter(({ name }) => name === 'replicad.render-face-table').map(({ detail }) => detail),
+      );
+    });
+    const open = async <T>(height: number, operation: (document: Document) => Promise<T>): Promise<T> => {
+      const document = reuse.open({ source: { path: 'memo.ts' }, parameters: { height }, watch: false });
+      try {
+        return await operation(document);
+      } finally {
+        document.close();
+      }
+    };
+    try {
+      await open(20, async (document) => {
+        extractor.calls = 0;
+        const first = await tableOf(document);
+        expect(extractor.calls).toBe(2);
+        // Another tolerance is another table: every part is extracted again.
+        const coarse = await tableOf(document, { tessellation: { linearTolerance: 0.5, angularTolerance: 20 } });
+        expect(extractor.calls).toBe(4);
+        expect(Buffer.from(coarse).equals(Buffer.from(first))).toBe(false);
+      });
+      // Another build: its shapes are new, so both parts are extracted (the mesh memo meshes both too).
+      await open(25, async (document) => {
+        extractor.calls = 0;
+        const read = readFaceTable(new Uint8Array(await tableOf(document)), { strict: true });
+        expect(read.ok ? read.value.header.parts.length : 0).toBe(2);
+        expect(extractor.calls).toBe(2);
+      });
+      // Back to the first build's values: the live tier's scene revisit hands back the same shapes, both parts are
+      // kept, nothing is extracted, and the bytes are the same.
+      const [first, again] = await open(20, async (document) => {
+        extractor.calls = 0;
+        const bytes = await tableOf(document);
+        expect(extractor.calls).toBe(0);
+        return [bytes, await tableOf(document)] as const;
+      });
+      expect(Buffer.from(again).equals(Buffer.from(first))).toBe(true);
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50);
+      });
+      expect(spans.at(-1)).toMatchObject({ tableMisses: 0 });
+    } finally {
+      await reuse.shutdown();
+    }
+  });
+
+  it('refuses the view with BREP_FACE_UNSUPPORTED naming the first fatal face, and keeps the mesh view (B2)', async () => {
+    // Mark face 1 of every part `no-record` (faceInfo bits 8 to 11 = 1) and set the fatal count (header word 52).
+    extractor.patch = (bytes) => {
+      const copy = new Uint8Array(bytes);
+      const view = new DataView(copy.buffer);
+      const faceInfoOffset = view.getUint32(53 * 4, true);
+      // Face 1 (a plane, cause 0) gains cause 1 in bits 8 to 11: add 0x100.
+      view.setUint32(faceInfoOffset + 4, view.getUint32(faceInfoOffset + 4, true) + 0x1_00, true);
+      view.setUint32(52 * 4, 1, true);
+      return copy;
+    };
+    await withDocument('refused.ts', async (document) => {
+      const rendering = await renderView(document, 'brep');
+      expect(rendering.success).toBe(false);
+      expect(rendering.issues).toEqual([
+        expect.objectContaining({
+          code: 'BREP_FACE_UNSUPPORTED',
+          message: expect.stringMatching(/^Face 1 \(plane\) of 'Body' has no face table record \(no-record\)/),
+          details: expect.objectContaining({ producer: 'replicad', part: 0, face: 1, cause: 'no-record' }),
+        }),
+      ]);
+      extractor.patch = undefined;
+      const glb = await glbOf(document);
+      expect(glb.byteLength).toBeGreaterThan(0);
+    });
+  });
+
+  it('refuses a buffer the decoder refuses with BREP_TABLE_INVALID and the first code', async () => {
+    extractor.patch = (bytes) => {
+      const copy = new Uint8Array(bytes);
+      // A reserved header word that must be 0.
+      new DataView(copy.buffer).setUint32(55 * 4, 7, true);
+      return copy;
+    };
+    await withDocument(
+      'refused.ts',
+      async (document) => {
+        const rendering = await renderView(document, 'brep');
+        expect(rendering.success).toBe(false);
+        expect(rendering.issues).toEqual([
+          expect.objectContaining({
+            code: 'BREP_TABLE_INVALID',
+            details: expect.objectContaining({ producer: 'replicad', detail: expect.stringMatching(/^TFN2_/) }),
+          }),
+        ]);
+      },
+      { size: 13 },
+    );
+  });
+
+  it('exports the same bytes whether or not the table was rendered (I1)', async () => {
+    const exportAll = async (document: Document) => {
+      const bytes: Record<string, string> = {};
+      for (const format of ['glb', 'stl', 'step'] as const) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- one export at a time, as a user asks for them.
+        const exported = await document.export(format);
+        if (!exported.success) {
+          throw new Error(`Export ${format} failed`);
+        }
+        bytes[format] = Buffer.concat(exported.files.map((file) => Buffer.from(file.bytes))).toString('base64');
+      }
+      return bytes;
+    };
+    const before = await withDocument('solid.ts', exportAll);
+    const after = await withDocument('solid.ts', async (document) => {
+      await tableOf(document);
+      return exportAll(document);
+    });
+    // STEP carries a timestamp in its header; compare it without the FILE_NAME line.
+    const stable = (value: Record<string, string>) => ({
+      ...value,
+      step: Buffer.from(value['step']!, 'base64')
+        .toString('utf8')
+        .replace(/FILE_NAME\([^;]*;/su, '')
+        // The writer numbers assembly occurrences across the process, so a later export has later ids.
+        .replaceAll(/NEXT_ASSEMBLY_USAGE_OCCURRENCE\('\d+'/gu, "NEXT_ASSEMBLY_USAGE_OCCURRENCE('n'"),
+    });
+    expect(stable(after)).toEqual(stable(before));
+  });
+});

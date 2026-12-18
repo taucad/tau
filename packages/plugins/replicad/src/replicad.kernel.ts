@@ -106,7 +106,9 @@ import {
 type NativeHandle = GlbResources & { shapes: NativeHandleEntry[]; mechanism?: unknown };
 
 /**
- * Advertise the views and exports supported by one retained model. A drawing-only model has no mesh to
+ * Advertise the views and exports supported by one retained model. A model with a 3D shape also offers its face table
+ * (`brep`), always after `model`: a consumer takes the first view it reads, and the mesh stays the default until gate GH
+ * (D24). A drawing-only model has no mesh to
  * export; when every drawing bounds closed profiles it offers STEP, which writes the drawing's region faces
  * on the XY plane, and otherwise it offers no export.
  * @param handle - Evaluated Replicad shapes.
@@ -116,7 +118,7 @@ type NativeHandle = GlbResources & { shapes: NativeHandleEntry[]; mechanism?: un
 export const offersFor = (
   handle: NativeHandle,
 ): {
-  views: ReadonlyArray<'model' | 'drawing'>;
+  views: ReadonlyArray<'model' | 'drawing' | 'brep'>;
   exports: ReadonlyArray<'glb' | 'gltf' | 'step'> | undefined;
   instances?: { drawing: ReadonlyArray<{ id: string; title: string }> };
 } => {
@@ -130,7 +132,13 @@ export const offersFor = (
   }
   const instances = drawings.flatMap(({ name }) => (name && names.get(name) === 1 ? [{ id: name, title: name }] : []));
   return {
-    views: hasModel || drawings.length === 0 ? (drawings.length > 0 ? ['model', 'drawing'] : ['model']) : ['drawing'],
+    views: hasModel
+      ? drawings.length > 0
+        ? ['model', 'drawing', 'brep']
+        : ['model', 'brep']
+      : drawings.length === 0
+        ? ['model']
+        : ['drawing'],
     exports: hasModel
       ? undefined
       : drawings.length === 0
@@ -308,6 +316,9 @@ type ReplicadLibrary = typeof ReplicadModule;
  * when it differs from the installed package.
  */
 const replicadPackage = { name: '@taulabs/replicad', version: '1.2.1-taulabs.2' } as const;
+
+/** The kernel's version, written into each face table's `build`; also keys every cached entry. */
+const replicadKernelVersion = '1.8.0';
 
 // Match both the public package name (`replicad/`) and the aliased pnpm path
 // (`@taulabs/replicad/`) — the package.json aliases `replicad` to the Tau fork,
@@ -503,7 +514,9 @@ export const replicadKernel = defineKernel({
   // snapshots from 1.4.0 stop matching and age out; there is nothing to migrate.
   // 1.7.0: views default to the `high` tessellation preset; the version keys every cached entry, so meshes made at the
   // old `medium` default stop matching and age out.
-  version: '1.7.0',
+  // 1.8.0: the `brep` view (the face table, kind `brep-table`) is offered after `model`; offers are part of every cached
+  // evaluation, so entries without it stop matching and age out.
+  version: replicadKernelVersion,
   optionsSchema: replicadOptionsSchema,
   views: {
     model: {
@@ -513,6 +526,8 @@ export const replicadKernel = defineKernel({
       content: ['includeEdges', 'includeTopology'],
     },
     drawing: { title: 'Drawing', mimeType: 'image/svg+xml', instances: true },
+    // The face table at capability `table` (W30). Its options pick the edge polylines' deflection, as the model's do.
+    brep: { title: 'BRep', mimeType: 'model/vnd.tau.brep-table', optionsSchema: replicadRenderSchema },
   },
   // D2: in-worker OpenCascade yields cooperatively, so a superseded drag render is abandoned, not killed.
   cancellation: 'cooperative',
@@ -992,6 +1007,9 @@ export const replicadKernel = defineKernel({
       }
       return { content: drawing.content, units: drawing.units };
     }
+    if (input.view === 'brep') {
+      return renderBrepView(input, runtime, context);
+    }
     const { options, content } = input;
     const { tracer } = runtime;
     const modelShapes = handle.shapes.filter(({ shape }) => !isDrawingShape(shape));
@@ -1438,6 +1456,80 @@ const releasedShapeIssue = (): KernelIssue => ({
 });
 
 type Aliasable = { delete?: () => void; innerShape?: { delete?: () => void }; clone(): Aliasable };
+
+/**
+ * Render the `brep` view: the face table of the handle's model shapes, extracted from the live handle (no mesh). The
+ * extraction module is loaded on the first request, so a session that never asks for the view never loads it (I8).
+ * @param input - The render input.
+ * @param input.handle - The build's native handle.
+ * @param input.options - The view's options: the tessellation preset or tolerances that set the edge polylines.
+ * @param runtime - Kernel services.
+ * @param context - The kernel context.
+ * @returns The table bytes.
+ * @throws ReplicadBuildError With `BREP_FACE_UNSUPPORTED` or `BREP_TABLE_INVALID` when the view is refused.
+ */
+const renderBrepView = async (
+  {
+    handle,
+    options,
+  }: Readonly<{
+    handle: NativeHandle;
+    options: { tessellation: Parameters<typeof resolveReplicadTessellation>[1]['tessellation'] };
+  }>,
+  runtime: KernelServices,
+  context: ReplicadContext,
+): Promise<{ content: Uint8Array<ArrayBuffer> }> => {
+  const modelShapes = handle.shapes.filter(({ shape }) => !isDrawingShape(shape));
+  if (modelShapes.length === 0) {
+    throw new ReplicadBuildError([
+      { message: 'The BRep view needs a 3D model.', code: 'VIEW_UNAVAILABLE', type: 'kernel', severity: 'error' },
+    ]);
+  }
+  const { renderFaceTable } = await import('#utils/face-table-view.js');
+  const meshMemo =
+    runtime.compute.status === 'on' && context.liveTier
+      ? (context.meshMemo ??= createReplicadMeshMemo({ openCascade: context.openCascade }))
+      : undefined;
+  const span = runtime.tracer.startSpan('replicad.render-face-table', {
+    phase: 'computingGeometry',
+    stage: 'face-table',
+  });
+  meshMemo?.beginRender();
+  let view: Awaited<ReturnType<typeof renderFaceTable>>;
+  try {
+    view = context.libraryTrace.runInScope({
+      scope: 'render-output',
+      operation: () => {
+        const shapes = modelShapes.map((entry, index) => ({
+          ...entry,
+          name: resolveShapeName({ index, name: entry.name, source: 'authored' }),
+        }));
+        const tolerance = resolveReplicadTessellation(
+          shapes,
+          { tessellation: options.tessellation, explicitDefaults: occtExplicitTessellationDefaults.preview },
+          { meshMemo },
+        );
+        return renderFaceTable({
+          shapes,
+          tolerance,
+          kernel: { id: 'replicad', version: replicadKernelVersion },
+          meshMemo,
+        });
+      },
+    });
+  } catch (error) {
+    throw new ReplicadBuildError([formatOcRuntimeError(error, context.openCascade, buildErrorContext(context, {}))]);
+  } finally {
+    context.tracingSummary?.flush();
+    const memo = meshMemo?.stats();
+    meshMemo?.endRender();
+    span.end(memo ? { tableHits: memo.tableHits, tableMisses: memo.tableMisses, meshMemoBytes: memo.bytes } : {});
+  }
+  if (!view.ok) {
+    throw new ReplicadBuildError([view.issue]);
+  }
+  return { content: view.content };
+};
 
 /**
  * End a render in the mesh memo and report it on the render span.

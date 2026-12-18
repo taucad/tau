@@ -19,6 +19,8 @@ import { handOffRevealContext } from '#components/hand-off/hand-off-store.js';
 import { OpenWaitReveal } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { frameHintKey, writeWideFrameHint } from '#lib/frame-hint.js';
 import { ChatContextInsertionProvider } from '@taucad/chat-ui/components/chat-context-insertion';
+import type { PartGallerySidePanel } from '@taucad/workbench-panes/model/part-gallery';
+import { PartGalleryOutlet } from '#components/geometry/cad/part-gallery.js';
 import { useSidebar } from '#components/ui/sidebar.js';
 import { useProject } from '#hooks/use-project.js';
 import {
@@ -88,6 +90,20 @@ const topLeftTabBarInset = [
   '[&_.dv-tabs-and-actions-container:not(.dv-view:not(:first-child)_*)]:before:border-b',
   '[&_.dv-tabs-and-actions-container:not(.dv-view:not(:first-child)_*)]:before:border-b-border',
 ].join(' ');
+
+/** The part gallery's side panel in the desktop workspace: the focused chat, without the lane's own header row. */
+const galleryPanels: readonly PartGallerySidePanel[] = [
+  {
+    // `chatPanelId`, written out: a value import would bring the gallery's chunk into the layout's (PL5).
+    id: 'chat',
+    label: 'Chat',
+    render: () => (
+      <ChatHistoryGate>
+        <ChatHistory hasTitleBar={false} />
+      </ChatHistoryGate>
+    ),
+  },
+];
 
 export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
   const { editorRef } = useProject();
@@ -305,71 +321,76 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
               <OpenWaitReveal isRevealed={areLanesReady}>
                 <ChatInterfaceSessionGate fallback={<WorkspaceOpening />}>
                   {isClient && isEditorReady ? (
-                    <Allotment
-                      ref={lanesRef}
-                      paneLabels={['Chat', 'Viewer', 'Workbench']}
-                      separator={false}
-                      proportionalLayout={false}
-                      /* No entrance: the panes take the frame's boxes in place (U9). */
-                      className={cn(
-                        'size-full [&_.split-view-view:not(:last-child)]:border-r [&_.split-view-view:not(:last-child)]:border-border',
-                        !areLanesLaidOut && '[&_.split-view-container]:[content-visibility:hidden]',
-                      )}
-                      onChange={handleLanesChange}
-                      onDragEnd={persistWidths}
-                    >
-                      <Allotment.Pane
-                        key='chat'
-                        minSize={panelMinSizeChat}
-                        preferredSize={desktopLayout.chatWidth}
-                        priority={LayoutPriority.Low}
-                        visible={chatVisible}
+                    <>
+                      <Allotment
+                        ref={lanesRef}
+                        paneLabels={['Chat', 'Viewer', 'Workbench']}
+                        separator={false}
+                        proportionalLayout={false}
+                        /* No entrance: the panes take the frame's boxes in place (U9). */
+                        className={cn(
+                          'size-full [&_.split-view-view:not(:last-child)]:border-r [&_.split-view-view:not(:last-child)]:border-border',
+                          !areLanesLaidOut && '[&_.split-view-container]:[content-visibility:hidden]',
+                        )}
+                        onChange={handleLanesChange}
+                        onDragEnd={persistWidths}
                       >
-                        <ChatHistoryGate>
-                          <ChatHistory
-                            headerClassName={chatLaneInsets.header}
-                            archiveClassName={chatLaneInsets.archive}
-                            isExpanded={desktopLayout.chatOpen}
-                            setIsExpanded={(value) => {
-                              setChatOpen(typeof value === 'function' ? value(desktopLayout.chatOpen) : value);
-                            }}
-                          />
-                        </ChatHistoryGate>
-                      </Allotment.Pane>
-
-                      <Allotment.Pane
-                        key='viewer'
-                        minSize={isTight ? panelMinSizeViewerTight : panelMinSizeViewer}
-                        priority={LayoutPriority.High}
-                      >
-                        <div
-                          ref={attachViewerLane}
-                          className={cn(
-                            'relative size-full overflow-hidden',
-                            !sidebarOpen && !chatVisible && topLeftTabBarInset,
-                          )}
+                        <Allotment.Pane
+                          key='chat'
+                          minSize={panelMinSizeChat}
+                          preferredSize={desktopLayout.chatWidth}
+                          priority={LayoutPriority.Low}
+                          visible={chatVisible}
                         >
-                          <ViewerDockview />
-                          <ProjectManifestIssueBanner />
-                          <ProjectHeldCopyBanner />
-                          <ProjectUnavailableOverlay />
-                        </div>
-                      </Allotment.Pane>
+                          <ChatHistoryGate>
+                            <ChatHistory
+                              headerClassName={chatLaneInsets.header}
+                              archiveClassName={chatLaneInsets.archive}
+                              isExpanded={desktopLayout.chatOpen}
+                              setIsExpanded={(value) => {
+                                setChatOpen(typeof value === 'function' ? value(desktopLayout.chatOpen) : value);
+                              }}
+                            />
+                          </ChatHistoryGate>
+                        </Allotment.Pane>
 
-                      <Allotment.Pane
-                        key='workbench'
-                        minSize={panelMinSizeWorkbench}
-                        preferredSize={desktopLayout.workbenchWidth}
-                        priority={LayoutPriority.Low}
-                        visible={workbenchVisible}
-                      >
-                        {workbenchLane({
-                          admission: workbenchAdmission,
-                          commitRef: workbenchCommitRef,
-                          onApiChange: setWorkbenchApi,
-                        })}
-                      </Allotment.Pane>
-                    </Allotment>
+                        <Allotment.Pane
+                          key='viewer'
+                          minSize={isTight ? panelMinSizeViewerTight : panelMinSizeViewer}
+                          priority={LayoutPriority.High}
+                        >
+                          <div
+                            ref={attachViewerLane}
+                            className={cn(
+                              'relative size-full overflow-hidden',
+                              !sidebarOpen && !chatVisible && topLeftTabBarInset,
+                            )}
+                          >
+                            <ViewerDockview />
+                            <ProjectManifestIssueBanner />
+                            <ProjectHeldCopyBanner />
+                            <ProjectUnavailableOverlay />
+                          </div>
+                        </Allotment.Pane>
+
+                        <Allotment.Pane
+                          key='workbench'
+                          minSize={panelMinSizeWorkbench}
+                          preferredSize={desktopLayout.workbenchWidth}
+                          priority={LayoutPriority.Low}
+                          visible={workbenchVisible}
+                        >
+                          {workbenchLane({
+                            admission: workbenchAdmission,
+                            commitRef: workbenchCommitRef,
+                            onApiChange: setWorkbenchApi,
+                          })}
+                        </Allotment.Pane>
+                      </Allotment>
+                      {/* The part gallery opens here, inside the chat session and the composer scope, so its side panel
+                        shows the live chat and "Add to chat" reaches its composer (Preview Surface Policy Rule 7). */}
+                      <PartGalleryOutlet sidePanels={galleryPanels} />
+                    </>
                   ) : (
                     <WorkspaceOpening />
                   )}

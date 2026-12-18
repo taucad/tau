@@ -29,10 +29,7 @@ const models: TestModel[] = [
 ];
 
 describe('cloudGroupModels', () => {
-  it.each([[[]], [['hosted-gpt', 'local-a']], [['missing', 'hosted-tau', 'hosted-claude']]])(
-    'groups as @taucad/chat-ui does with pins %j',
-    (pinned: string[]) => {
-      expect(cloudGroupModels(models, pinned)).toEqual(groupModels(models, pinned));
-    },
-  );
+  it('groups as @taucad/chat-ui does', () => {
+    expect(cloudGroupModels(models)).toEqual(groupModels(models));
+  });
 });

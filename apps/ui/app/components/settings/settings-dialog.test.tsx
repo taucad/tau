@@ -129,7 +129,7 @@ vi.mock('#components/settings/compute-reuse-settings.js', () => ({
 vi.mock('#components/settings/settings-auth-gate.js', () => ({
   SettingsAuthGate: ({ children }: { readonly children: React.JSX.Element }): React.JSX.Element => children,
 }));
-vi.mock('@taucad/ui/components/keyboard', () => ({ useKeybinding: vi.fn() }));
+vi.mock('@taucad/ui/components/keyboard', () => ({ useKeybinding: vi.fn(), useHasKeyboardProvider: () => false }));
 
 function SettingsOpener(): React.JSX.Element {
   const { open } = useSettingsDialog();
@@ -187,9 +187,13 @@ function emulatePhone(): void {
 }
 
 describe('SettingsDialog', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     HTMLElement.prototype.scrollTo = vi.fn();
     HTMLElement.prototype.scrollIntoView = vi.fn();
+    /* The dialog loads its sections with a dynamic import. Cold, that import transforms the whole section tree and can
+       outlast a `findBy` query's 1 s timeout in whichever test runs first (shuffled burn-in, seed 241159251), so it is
+       loaded once here, outside every test's timing. */
+    await import('#components/settings/settings-content.js');
   });
 
   beforeEach(() => {

@@ -1,6 +1,6 @@
 {
   "name": "@taucad/field-core",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.11",
   "description": "The field artifact contract: envelope, validator, uniform layout, hashes, preview plan and WGSL glue",
   "type": "module",
   "sideEffects": false,
@@ -39,6 +39,7 @@
     "./mesh": "./src/mesh/index.ts",
     "./gpu": "./src/gpu/index.ts",
     "./webgl2": "./src/webgl2/index.ts",
+    "./testing": "./src/testing.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -63,6 +64,11 @@
         "types": "./dist/webgl2/index.d.mts",
         "import": "./dist/webgl2/index.mjs",
         "default": "./dist/webgl2/index.mjs"
+      },
+      "./testing": {
+        "types": "./dist/testing.d.mts",
+        "import": "./dist/testing.mjs",
+        "default": "./dist/testing.mjs"
       },
       "./package.json": "./package.json"
     },

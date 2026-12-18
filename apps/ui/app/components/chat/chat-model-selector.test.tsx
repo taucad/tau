@@ -123,10 +123,9 @@ const modelCatalogue: Model[] = [
 // useModels anymore — only the catalogue. A getter-trap on those keys
 // makes any regression fail loudly with a clear message.
 const trappedKeys = new Set(['selectedModel', 'selectedModelId', 'setSelectedModelId']);
-const useModelsBacking: { data: Model[]; availableModels: Model[]; pinnedIds: string[] } = {
+const useModelsBacking: { data: Model[]; availableModels: Model[] } = {
   data: modelCatalogue,
   availableModels: modelCatalogue,
-  pinnedIds: ['anthropic-claude-sonnet-5'],
 };
 vi.mock('#hooks/use-models.js', () => ({
   useModels: () =>
@@ -300,18 +299,18 @@ describe('ChatModelSelector — groups', () => {
     render(label);
   };
 
-  it('groups as the agent sheet does: pinned models first, then by maker', () => {
+  it('groups as the agent sheet does: by maker, in catalog order', () => {
     renderSelector();
 
     expect(capturedComboBox.groupedItems?.map((group) => group.name)).toEqual([
-      'Pinned',
       'OpenAI',
       'xAI',
+      'Anthropic',
       'Moonshot AI',
     ]);
     const groupOf = (modelId: string): string | undefined =>
       capturedComboBox.groupedItems?.find((group) => group.items.some((item) => item.id === modelId))?.name;
-    expect(groupOf('anthropic-claude-sonnet-5')).toBe('Pinned');
+    expect(groupOf('anthropic-claude-sonnet-5')).toBe('Anthropic');
     expect(groupOf('openai-gpt-6.2-astra')).toBe('OpenAI');
   });
 

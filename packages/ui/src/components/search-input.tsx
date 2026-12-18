@@ -11,6 +11,8 @@ import type { FieldSize } from '#components/field-size.variants.js';
 import { KeyShortcut } from '#components/key-shortcut.js';
 import { cn } from '#utils/cn.js';
 import { focusSearchField, useSearchFieldAutoFocus } from '#components/search-surface.js';
+import { useHasKeyboardProvider, useKeybinding } from '#components/keyboard.js';
+import type { KeyCombination } from '#utils/keys.js';
 
 /**
  * Properties of {@link SearchInput}.
@@ -58,6 +60,13 @@ export type SearchInputProperties = {
    * both keep the desktop field. Use it through `HeaderSearch`, which pairs it with the X.
    */
   readonly placement?: SearchPlacement;
+  /**
+   * Whether Cmd+F (Ctrl+F off macOS) focuses this field and selects its text, as a page's own find. The field takes
+   * the shortcut only while it is shown, enabled and not behind a modal, and while focus is outside it and outside a
+   * surface with its own find (a code editor, a terminal): a second press, or a press with nothing to take it, opens
+   * the browser's find. Inert without a `KeyboardProvider` above it. Default: `false`.
+   */
+  readonly hasFindShortcut?: boolean;
 } & Omit<React.ComponentProps<typeof Input>, 'type' | 'variant'>;
 
 /**
@@ -120,6 +129,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
     fieldSize,
     placement = 'inline',
     autoFocus,
+    hasFindShortcut = false,
     ...properties
   },
   reference,
@@ -138,6 +148,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
   const inputReference = React.useRef<HTMLInputElement>(null);
   React.useImperativeHandle(reference, () => inputReference.current!);
   const fieldReference = useSearchFieldAutoFocus(autoFocus, inputReference);
+  const getInput = React.useCallback(() => inputReference.current ?? undefined, []);
 
   const handlePointerDown = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
@@ -171,6 +182,7 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
         )}
         {...properties}
       />
+      {hasFindShortcut ? <SearchFindShortcutSlot getInput={getInput} /> : null}
       <Search
         className={cn(
           'pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground',
@@ -210,3 +222,76 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputPropert
     </InputHost>
   );
 });
+
+/** The page find shortcut: Cmd+F on macOS, Ctrl+F elsewhere. */
+const findKeyCombination: KeyCombination = { key: 'f', modKey: true };
+
+/* Surfaces that own Cmd+F as their own find: a code editor (CodeMirror) and a terminal keep it while they have focus. */
+const ownFindSelector = '.cm-editor, [data-slot="terminal"]';
+
+/**
+ * Whether a field may take the find shortcut now. It is read once per Cmd+F press, never on render: the field must be
+ * laid out and enabled, not under an `inert` or `aria-hidden` ancestor (a modal dialog hides everything behind it that
+ * way), and focus must be outside it and outside a surface with its own find.
+ *
+ * @param input - The field, if it is mounted.
+ * @returns Whether the press is the field's.
+ */
+function canTakeFindShortcut(input: HTMLInputElement | undefined): input is HTMLInputElement {
+  if (input === undefined || !input.isConnected || input.disabled || input.readOnly) {
+    return false;
+  }
+  const active = input.ownerDocument.activeElement;
+  if (active === input || active?.closest(ownFindSelector)) {
+    return false;
+  }
+  if (input.closest('[inert], [aria-hidden="true"]')) {
+    return false;
+  }
+  return input.getClientRects().length > 0;
+}
+
+type SearchFindShortcutProperties = {
+  readonly getInput: () => HTMLInputElement | undefined;
+};
+
+/**
+ * The find shortcut where a keyboard service is mounted, and nothing elsewhere (an embedded host, an isolated test).
+ * It is a leaf, so the keyboard context's updates re-render it alone, never the field.
+ *
+ * @param properties - How to read the field.
+ * @returns The shortcut's registration, or nothing.
+ */
+function SearchFindShortcutSlot(properties: SearchFindShortcutProperties): React.ReactNode {
+  return useHasKeyboardProvider() ? <SearchFindShortcut {...properties} /> : null;
+}
+
+/**
+ * Registers the find shortcut for one field. It renders nothing and never re-renders its field: the keyboard service
+ * holds one window listener, the handler and its gate read the field through a ref, and the options are fixed for the
+ * field's life, so nothing re-registers while the field updates.
+ *
+ * @param properties - How to read the field.
+ * @returns Nothing: the registration is the effect.
+ */
+function SearchFindShortcut({ getInput }: SearchFindShortcutProperties): React.ReactNode {
+  const options = React.useMemo<Parameters<typeof useKeybinding>[2]>(
+    () => ({
+      /* The field decides for itself whether it is reachable (above): `app` scope would drop the shortcut inside the
+         very dialog (Settings) whose search should take it. */
+      scope: 'global',
+      /* A field that cannot take it lets the next field, or the browser's own find, have the press. */
+      enabled: () => canTakeFindShortcut(getInput()),
+    }),
+    [getInput],
+  );
+  const focusField = React.useCallback(() => {
+    const input = getInput();
+    if (input) {
+      focusSearchField(input);
+      input.select();
+    }
+  }, [getInput]);
+  useKeybinding(findKeyCombination, focusField, options);
+  return null;
+}

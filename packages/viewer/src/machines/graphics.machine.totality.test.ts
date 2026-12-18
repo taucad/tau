@@ -135,6 +135,9 @@ const samples: Samples = {
   sectionInputDetached: [{ type: 'sectionInputDetached', inputId: 's' }],
   svgViewAttached: [{ type: 'svgViewAttached', viewId: 'v', adapter: createCallbackLogic(() => undefined) }],
   svgViewDetached: [{ type: 'svgViewDetached', viewId: 'v' }],
+  svgBoardChanged: [{ type: 'svgBoardChanged', board: { size: [0.026, 0.042], isBoardExtent: true, zoom: 1 } }],
+  svgPointerMoved: [{ type: 'svgPointerMoved', pointer: { point: [0.005, -0.008], isOver: true } }],
+  setSvgOrigin: [{ type: 'setSvgOrigin', point: [0.005, -0.008] }],
   kinematicsSceneAttached: [
     { type: 'kinematicsSceneAttached', sceneId: 's', adapter: createCallbackLogic(() => undefined) },
   ],

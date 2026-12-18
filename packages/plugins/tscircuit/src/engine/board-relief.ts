@@ -36,6 +36,12 @@ export type RingBands = {
   readonly indices: Uint32Array;
   /** Pairs of vertex indices along the outer ring's contours, in contour order, for a skirt wall. */
   readonly skirt: Uint32Array;
+  /** Whether each vertex belongs to the level apron around the outer ring ({@link ringBands} `apron`). */
+  readonly apron?: Uint8Array<ArrayBuffer>;
+  /** The apron's triangles, counter-clockwise seen from outside (+h); empty without an apron. */
+  readonly apronIndices?: Uint32Array;
+  /** Pairs of apron vertex indices along the apron's open edges, for its skirt wall. */
+  readonly apronSkirt?: Uint32Array;
 };
 
 /**
@@ -248,12 +254,17 @@ const triangulatePiece = (
  * @param rings - Outer to inner; each lies inside the one before. The caller keeps ownership.
  * @param options - `flatTop`: the innermost ring's surface gets its own vertices (a crease at its edge), so a wide flat
  *   top keeps an upward normal instead of interpolating the slope's. `cut`: a region left out of every band, whose
- *   rim vertices lie on no ring (the caller fills it with another surface).
+ *   rim vertices lie on no ring (the caller fills it with another surface). `apron`: a level region around the outer
+ *   ring, sharing its edge (the mask over laminate around the mask over copper). Its vertices on that edge take the
+ *   bands' coordinates exactly, so the two surfaces meet without a crack and need no wall between them: a hidden wall
+ *   there stands right behind the visible surface, and the viewer's slope-scaled depth bias, which pushes a grazing
+ *   face back further than one facing the camera, lets it show through along the seam as a jagged line. The skirt then
+ *   runs only along the open edges of the bands and the apron together.
  * @returns The bands' topology.
  */
 export const ringBands = (
   rings: readonly CrossSection[],
-  { flatTop = false, cut }: { flatTop?: boolean; cut?: CrossSection } = {},
+  { flatTop = false, cut, apron }: { flatTop?: boolean; cut?: CrossSection; apron?: CrossSection } = {},
 ): RingBands => {
   const xy: number[] = [];
   const ringOf: number[] = [];
@@ -326,19 +337,134 @@ export const ringBands = (
   if (innermost) {
     triangulate(innermost, flatTop ? vertex(plateau, true) : vertex(shared, false), false);
   }
+  if (!apron) {
+    const outline: number[] = [];
+    const outerVertex = vertex(shared, false);
+    for (const contour of contoursOf[0] ?? []) {
+      for (let index = 0, previous = contour.length - 1; index < contour.length; previous = index++) {
+        outline.push(outerVertex(contour[previous]!), outerVertex(contour[index]!));
+      }
+    }
+    return {
+      xy: Float64Array.from(xy),
+      ring: Int32Array.from(ringOf),
+      plateau: Uint8Array.from(plateauOf),
+      indices: Uint32Array.from(triangles),
+      skirt: Uint32Array.from(outline),
+    };
+  }
+  return withApron(
+    {
+      xy,
+      ring: ringOf,
+      plateau: plateauOf,
+      triangles,
+      twinOf: (key) => shared.get(key) ?? plateau.get(key),
+      cutRim: cut && !cut.isEmpty() ? cut.toPolygons() : undefined,
+    },
+    apron,
+  );
+};
+
+/**
+ * Adds a level apron to ring bands ({@link ringBands} `apron`): its own vertices at the twin band vertices'
+ * coordinates, its triangles, and the skirts of both surfaces along their open edges only.
+ * @param bands - The bands' arrays so far (extended in place), the band vertex with a key, and the cut's contours.
+ * @param apron - The apron's region (the caller keeps ownership).
+ * @returns The topology.
+ */
+const withApron = (
+  {
+    xy,
+    ring: ringOf,
+    plateau: plateauOf,
+    triangles,
+    twinOf,
+    cutRim,
+  }: {
+    xy: number[];
+    ring: number[];
+    plateau: number[];
+    triangles: number[];
+    twinOf: (key: string) => number | undefined;
+    cutRim?: SimplePolygon[];
+  },
+  apron: CrossSection,
+): RingBands => {
   const skirt: number[] = [];
-  const outerVertex = vertex(shared, false);
-  for (const contour of contoursOf[0] ?? []) {
-    for (let index = 0, previous = contour.length - 1; index < contour.length; previous = index++) {
-      skirt.push(outerVertex(contour[previous]!), outerVertex(contour[index]!));
+  // The apron: level, with its own vertices (a crease at the seam, an upward normal across it), each at the
+  // coordinates of the band vertex with its key, so both surfaces share the seam's positions bit for bit.
+  const apronOf = Array.from({ length: ringOf.length }, () => 0);
+  const apronMap = new Map<string, number>();
+  const apronVertex = (point: Vec2): number => {
+    const key = vertexKey(point[0], point[1]);
+    let index = apronMap.get(key);
+    if (index === undefined) {
+      const twin = twinOf(key);
+      index = ringOf.length;
+      apronMap.set(key, index);
+      xy.push(twin === undefined ? point[0] : xy[twin * 2]!, twin === undefined ? point[1] : xy[twin * 2 + 1]!);
+      ringOf.push(0);
+      plateauOf.push(0);
+      apronOf.push(1);
+    }
+    return index;
+  };
+  const apronTriangles: number[] = [];
+  const pieces = apron.decompose();
+  try {
+    for (const piece of pieces) {
+      triangulatePiece(piece.toPolygons(), { indexOf: apronVertex, out: apronTriangles, sloped: false });
+    }
+  } finally {
+    for (const piece of pieces) {
+      piece.delete();
     }
   }
+  // An edge is open when no triangle of either surface runs it the other way (matched by position, since the seam's
+  // two sides are different vertices); the region's outline and the mask openings, not the seam.
+  const keyOf = (index: number): string => vertexKey(xy[index * 2]!, xy[index * 2 + 1]!);
+  const runs = new Set<string>();
+  for (const list of [triangles, apronTriangles]) {
+    for (let index = 0; index + 2 < list.length; index += 3) {
+      for (let corner = 0; corner < 3; corner++) {
+        runs.add(`${keyOf(list[index + corner]!)}>${keyOf(list[index + ((corner + 1) % 3)]!)}`);
+      }
+    }
+  }
+  const openEdges = (list: readonly number[], out: number[]): void => {
+    for (let index = 0; index + 2 < list.length; index += 3) {
+      for (let corner = 0; corner < 3; corner++) {
+        const [from, to] = [list[index + corner]!, list[index + ((corner + 1) % 3)]!];
+        if (!runs.has(`${keyOf(to)}>${keyOf(from)}`)) {
+          out.push(from, to);
+        }
+      }
+    }
+  };
+  // The bands' wall stands on their open edges: the board's outline and the mask openings, and a stretch of seam the
+  // two surfaces split differently (a boolean's extra vertex on one side), where a wall on each side closes the sliver
+  // between them. The cut's rim is not open: another surface fills the cut.
+  const bandOpen: number[] = [];
+  openEdges(triangles, bandOpen);
+  for (let index = 0; index + 1 < bandOpen.length; index += 2) {
+    const [from, to] = [bandOpen[index]!, bandOpen[index + 1]!];
+    const [x, y] = [(xy[from * 2]! + xy[to * 2]!) / 2, (xy[from * 2 + 1]! + xy[to * 2 + 1]!) / 2];
+    if (!cutRim || distanceToContours(cutRim, x, y) > 1e-6) {
+      skirt.push(from, to);
+    }
+  }
+  const apronSkirt: number[] = [];
+  openEdges(apronTriangles, apronSkirt);
   return {
     xy: Float64Array.from(xy),
     ring: Int32Array.from(ringOf),
     plateau: Uint8Array.from(plateauOf),
     indices: Uint32Array.from(triangles),
     skirt: Uint32Array.from(skirt),
+    apron: Uint8Array.from(apronOf),
+    apronIndices: Uint32Array.from(apronTriangles),
+    apronSkirt: Uint32Array.from(apronSkirt),
   };
 };
 
@@ -472,23 +598,71 @@ const freeTerrace = (terrace: Terrace): void => {
 };
 
 /**
+ * The bands' own part and the apron's part of some ring bands, each with only its vertices: the apron's vertices come
+ * after every band vertex ({@link ringBands}).
+ * @param bands - The topology, with an apron.
+ * @param heights - The height of each vertex.
+ * @returns The two parts and their heights.
+ */
+const splitApron = (
+  bands: RingBands,
+  heights: Float64Array,
+): { own: [RingBands, Float64Array]; apron: [RingBands, Float64Array] } => {
+  const first = bands.apron?.indexOf(1) ?? -1;
+  const count = first < 0 ? bands.ring.length : first;
+  const shift = (indices: Uint32Array | undefined): Uint32Array =>
+    (indices ?? new Uint32Array()).map((index) => index - count);
+  return {
+    own: [
+      {
+        xy: bands.xy.slice(0, count * 2),
+        ring: bands.ring.slice(0, count),
+        plateau: bands.plateau.slice(0, count),
+        indices: bands.indices,
+        skirt: bands.skirt,
+      },
+      heights.slice(0, count),
+    ],
+    apron: [
+      {
+        xy: bands.xy.slice(count * 2),
+        ring: bands.ring.slice(count),
+        // Level: an upward normal at every vertex, the seam's included.
+        plateau: new Uint8Array(bands.ring.length - count).fill(1),
+        indices: shift(bands.apronIndices),
+        skirt: shift(bands.apronSkirt),
+      },
+      heights.slice(count),
+    ],
+  };
+};
+
+/**
  * A terrace as a relief: the bands between its rings, each vertex at its ring's height.
  * @param terrace - The terrace.
- * @param options - `flatTop` and `cut` as {@link ringBands} takes them; `base`, the height a skirt wall around the
- *   region's outline drops to.
- * @returns The relief; the terrace keeps its height field.
+ * @param options - `flatTop`, `cut` and `apron` as {@link ringBands} takes them; `base`, the height a skirt wall around
+ *   the open edges drops to.
+ * @returns The relief, and the apron's (level at the outer ring's height) when one is given; the terrace keeps its
+ *   height field.
  */
 const terraceRelief = (
   terrace: Terrace,
-  { flatTop = false, cut, base }: { flatTop?: boolean; cut?: CrossSection; base?: number } = {},
-): Relief => {
+  {
+    flatTop = false,
+    cut,
+    apron,
+    base,
+  }: { flatTop?: boolean; cut?: CrossSection; apron?: CrossSection; base?: number } = {},
+): { relief: Relief; apron?: Relief } => {
   const { rings, heights: ringHeights } = terrace;
-  const bands = ringBands(rings, { flatTop, cut });
+  const bands = ringBands(rings, { flatTop, cut, apron });
   let ringContours: SimplePolygon[][] | undefined;
   const heights = new Float64Array(bands.ring.length);
   for (let index = 0; index < heights.length; index++) {
     let ring = bands.ring[index]!;
-    if (bands.plateau[index] === 1) {
+    if (bands.apron?.[index] === 1) {
+      ring = 0;
+    } else if (bands.plateau[index] === 1) {
       // The innermost ring is shallower than the profile's width where a feature is too narrow for every inset.
       ring = rings.length - 1;
     } else if (ring < 0) {
@@ -506,9 +680,15 @@ const terraceRelief = (
     }
     heights[index] = ringHeights[ring]!;
   }
-  const relief = reliefOf(bands, heights, base);
+  if (!apron) {
+    const relief = reliefOf(bands, heights, base);
+    terrace.field = { positions: relief.positions, indices: bands.indices };
+    return { relief };
+  }
+  const parts = splitApron(bands, heights);
+  const relief = reliefOf(...parts.own, base);
   terrace.field = { positions: relief.positions, indices: bands.indices };
-  return relief;
+  return { relief, apron: reliefOf(...parts.apron, base) };
 };
 
 /**
@@ -550,7 +730,7 @@ export const maskBevel = (
     return undefined;
   }
   try {
-    return terraceRelief(terrace, { flatTop: true, base: profile.base });
+    return terraceRelief(terrace, { flatTop: true, base: profile.base }).relief;
   } finally {
     freeTerrace(terrace);
   }
@@ -896,22 +1076,36 @@ export const addRelief = (
   target.addPrimitive(primitive);
 };
 
+/**
+ * How far above the core face the mask's underside is drawn, as a share of the mask's height over laminate. The mask
+ * is a layer resting on the laminate, so its bottom face lies on the core's top; drawn there it would tie with the
+ * core's face. Lifted into the mask's own volume, it is what lies behind the mask's surface wherever that surface is
+ * seen: where the viewer's slope-scaled depth bias pushes a bevel face seen nearly edge-on back past the board's top,
+ * the mask shows there, not the bare laminate as a dotted cream line along the far foot of every trace. Half the
+ * mask's height keeps it clear of both faces at the depth buffer's resolution for a board seen from a few
+ * millimetres (a 2 µm lift still tied with the core).
+ */
+const maskUndersideLift = 0.5;
+
 /** The mask's bevel over copper: its width from a copper edge to the ridge top, at most, millimetres. */
 const maskBevelWidth = 0.04;
 /** The bevel stays under this fraction of the narrowest trace's width, so a thin trace keeps a flat top. */
 const maskBevelShare = 0.38;
 
 /**
- * Append one side's mask over copper: bevelled ({@link bevelTerrace}) from the laminate mask's height at the copper's
- * outline to the ridge top, as liquid photoimageable mask thins over a trace's corner, and sunk into a dimple over
- * each tented drill ({@link dimpleTerrace}).
+ * Append one side's mask: level over the laminate, and over copper bevelled ({@link bevelTerrace}) from the laminate
+ * mask's height at the copper's outline to the ridge top, as liquid photoimageable mask thins over a trace's corner,
+ * and sunk into a dimple over each tented drill ({@link dimpleTerrace}). The mask over laminate is the bevel's apron
+ * ({@link ringBands}): the two meet on shared positions with no wall between them, and a wall drops to the core face
+ * only along the board's outline and the mask openings. The mask's underside ({@link maskUndersideLift}) closes it
+ * from below, inside the mask, off the tented drills.
  *
  * @param document - The glTF document.
  * @param node - The board node the primitives join.
  * @param region - The side's mask over copper, tented drills included (the caller keeps ownership).
  * @param bevel - The side, the board's half thickness, the mask's heights over laminate (`foot`) and over copper
  *   (`top`) above the core face, the circuit JSON (whose narrowest trace on the side bounds the bevel's width), the
- *   tented drills with the material of the mask over them, and the material.
+ *   tented drills with the material of the mask over them, the mask over laminate with its material, and the material.
  * @returns The mask's surface, for {@link addDrapedLayer}; free it with {@link freeMaskSurface}.
  */
 // oxlint-disable-next-line eslint/max-params -- as `addRelief`: a surface, where it goes, and its profile and material.
@@ -927,9 +1121,11 @@ export const addMaskBevel = (
     elements: ReadonlyArray<{ type: string }>;
     material: Material;
     tents?: { region: CrossSection; material: Material };
+    laminate: { region: CrossSection; material: Material };
   },
 ): MaskSurface => {
-  const { side, half, foot, top, elements, material, tents } = bevel;
+  const { side, half, foot, top, elements, material, tents, laminate } = bevel;
+  const place = { side, half, offset: 0 } as const;
   let narrowest = Number.POSITIVE_INFINITY;
   for (const element of elements as ReadonlyArray<Record<string, unknown>>) {
     const route: unknown = element['route'];
@@ -944,26 +1140,49 @@ export const addMaskBevel = (
   }
   const terraces: Terrace[] = [];
   const ridge = bevelTerrace(region, { foot, top, width: Math.min(maskBevelWidth, maskBevelShare * narrowest) });
+  const apron = laminate.region.isEmpty() ? undefined : laminate.region;
+  // Over a tented drill the mask sinks below the core face into the hole, where no laminate is under it.
+  const covered = region.add(laminate.region);
+  const footprint = tents && !tents.region.isEmpty() ? covered.subtract(tents.region) : covered;
+  if (footprint !== covered) {
+    covered.delete();
+  }
+  const floor = terraceOf(footprint, [0], [foot * maskUndersideLift]);
+  let underside: Relief;
+  try {
+    underside = terraceRelief(floor).relief;
+  } finally {
+    freeTerrace(floor);
+    footprint.delete();
+  }
   if (ridge) {
     terraces.push(ridge);
     const dimples = tents ? dimpleTerrace(tents.region, top) : undefined;
-    addRelief(
-      document,
-      node,
-      `${side}-mask-copper`,
-      [terraceRelief(ridge, { flatTop: true, cut: dimples ? tents?.region : undefined, base: 0 })],
-      { side, half, offset: 0, material },
-    );
+    const mask = terraceRelief(ridge, { flatTop: true, cut: dimples ? tents?.region : undefined, apron, base: 0 });
+    addRelief(document, node, `${side}-mask-copper`, [mask.relief], { ...place, material });
+    if (mask.apron) {
+      addRelief(document, node, `${side}-mask`, [mask.apron], { ...place, material: laminate.material });
+    }
     if (dimples && tents) {
       terraces.push(dimples);
-      addRelief(document, node, `${side}-mask-tent`, [terraceRelief(dimples)], {
-        side,
-        half,
-        offset: 0,
+      addRelief(document, node, `${side}-mask-tent`, [terraceRelief(dimples).relief], {
+        ...place,
         material: tents.material,
       });
     }
+  } else if (apron) {
+    // No copper under the mask: the mask is level everywhere.
+    const level = terraceOf(apron, [0], [foot]);
+    try {
+      addRelief(document, node, `${side}-mask`, [terraceRelief(level, { base: 0 }).relief], {
+        ...place,
+        material: laminate.material,
+      });
+    } finally {
+      freeTerrace(level);
+    }
   }
+  addRelief(document, node, `${side}-mask-underside`, [underside], { ...place, material: laminate.material });
   return { foot, terraces };
 };
 

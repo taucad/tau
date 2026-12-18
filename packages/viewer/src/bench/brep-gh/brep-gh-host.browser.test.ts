@@ -12,7 +12,7 @@
 // oxlint-disable no-bitwise -- Ids and flags are bit fields shared with the WGSL.
 // oxlint-disable no-await-in-loop -- The bench draws one frame after another; each waits for the GPU's last.
 
-import { atan2ProbeWgsl, lineWgsl, renderWgsl, shadeWgsl } from '#bench/brep-gh/brep-gh-wgsl.browser.test.js';
+import { atan2ProbeWgsl, lineWgsl, renderWgsl, shadeWgsl, tileWgsl } from '#bench/brep-gh/brep-gh-wgsl.browser.test.js';
 import { packTable, tableSceneData } from '#bench/brep-gh/brep-gh-table.browser.test.js';
 import type { PackedTable } from '#bench/brep-gh/brep-gh-table.browser.test.js';
 import type { MeshBaseline } from '#bench/brep-gh/brep-gh-glb.browser.test.js';
@@ -30,6 +30,7 @@ import type {
   GpuBindGroupLayout,
   GpuBuffer,
   GpuCommandBuffer,
+  GpuCommandEncoder,
   GpuComputePipeline,
   GpuCullMode,
   GpuDescriptor,
@@ -63,10 +64,39 @@ export type BenchView = {
 
 /** How the table frame draws analytic and freeform faces. */
 export type TableTechnique = {
-  analytic: 'proxy' | 'hierarchy';
+  /** `tiles`: 16 px candidate lists binned by a compute pass in the same frame, walked front to back (D37). */
+  analytic: 'proxy' | 'hierarchy' | 'tiles';
   freeform: 'newton' | 'grid';
   /** Grid density for `grid`: one of {@link gridRungs}. */
   gridSize?: number;
+};
+
+/** The cap counters for a frame need more bytes than the adapter binds in one storage buffer (H4 skips the cut). */
+export class CapsTooLargeError extends Error {
+  /**
+   * @param bytes - The counters' size.
+   * @param limit - The adapter's `maxStorageBufferBindingSize`.
+   */
+  public constructor(bytes: number, limit: number) {
+    super(`cap counters need ${bytes} bytes, over the adapter's storage binding limit of ${limit}`);
+    this.name = 'CapsTooLargeError';
+  }
+}
+
+/** Tile size in pixels and entries a tile list holds; a fuller tile walks the hierarchy instead (D37). */
+export const tileLists = { size: 16, capacity: 128 } as const;
+
+/** What one binning wrote: how full the lists are (adapter-independent) and what it cost. */
+export type TileBinning = {
+  timing: FrameTiming;
+  tiles: number;
+  capacity: number;
+  /** Mean and largest list length over the tiles with any entry. */
+  meanEntries: number;
+  maxEntries: number;
+  emptyTiles: number;
+  /** Tiles whose count passed the capacity: the frame walks the hierarchy there. */
+  overflowTiles: number;
 };
 
 /** The evaluated-grid densities, created as pipelines at start-up (the governor's freeform rungs). */
@@ -133,6 +163,8 @@ export type BenchHost = {
   /** Write words of the loaded table's block (H6): one `writeBuffer` over the changed range. */
   readonly writeWords: (first: number, words: Uint32Array) => Promise<number>;
   readonly probeAtan2: (pairs: Array<[number, number]>) => Promise<Array<[number, number]>>;
+  /** Bin the loaded table's analytic faces into tile lists for a view alone (no frame), timed, with list statistics. */
+  readonly binTiles: (view: BenchView) => Promise<TileBinning>;
   readonly destroy: () => void;
 };
 
@@ -253,6 +285,9 @@ type Pipelines = {
   meshCount: GpuRenderPipeline;
   cap: GpuRenderPipeline;
   hierarchy: GpuRenderPipeline;
+  tiles: GpuRenderPipeline;
+  binFaces: GpuComputePipeline;
+  binSort: GpuComputePipeline;
   grids: Map<number, GpuRenderPipeline>;
   shade: GpuRenderPipeline;
   line: GpuRenderPipeline;
@@ -263,6 +298,8 @@ type Pipelines = {
     shade: GpuBindGroupLayout;
     line: GpuBindGroupLayout;
     probe: GpuBindGroupLayout;
+    tileBin: GpuBindGroupLayout;
+    tileRead: GpuBindGroupLayout;
   };
 };
 
@@ -292,7 +329,8 @@ const createPipelines = async (
   const shade = device.createShaderModule({ code: shadeWgsl });
   const line = device.createShaderModule({ code: lineWgsl });
   const probe = device.createShaderModule({ code: atan2ProbeWgsl });
-  const info = await Promise.all([render, shade, line, probe].map(async (module) => module.getCompilationInfo()));
+  const tile = device.createShaderModule({ code: tileWgsl });
+  const info = await Promise.all([render, shade, line, probe, tile].map(async (module) => module.getCompilationInfo()));
   const messages = info.flatMap((entry) =>
     entry.messages.map((message) => `${message.type} ${message.lineNum}:${message.linePos} ${message.message}`),
   );
@@ -377,6 +415,19 @@ const createPipelines = async (
       },
     ],
   });
+  const { compute } = shaderStage;
+  const tileBin = device.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility: compute, buffer: { type: 'uniform' } },
+      { binding: 1, visibility: compute, buffer: { type: 'read-only-storage' } },
+      { binding: 2, visibility: compute, buffer: { type: 'read-only-storage' } },
+      { binding: 3, visibility: compute, buffer: { type: 'storage' } },
+    ],
+  });
+  const tileRead = device.createBindGroupLayout({
+    entries: [{ binding: 1, visibility: fragment, buffer: { type: 'read-only-storage' } }],
+  });
+  const tileBinPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [tileBin] });
   const mainPipelineLayout = device.createPipelineLayout({
     bindGroupLayouts: [main],
   });
@@ -439,53 +490,81 @@ const createPipelines = async (
       operation: 'add',
     },
   };
-  const [analytic, newton, mesh, analyticCount, newtonCount, meshCount, cap, hierarchy, shadePipeline, linePipeline] =
-    await Promise.all([
-      make('vsA', 'fsA'),
-      make('vsB', 'fsB'),
-      make('vsM', 'fsM', { vertex: meshVertex, cull: 'none' }),
-      make('vsA', 'fsAc', { count: true }),
-      make('vsB', 'fsBc', { count: true }),
-      make('vsM', 'fsMc', { vertex: meshVertex, cull: 'none', count: true }),
-      device.createRenderPipelineAsync({
-        layout: countPipelineLayout,
-        vertex: { module: render, entryPoint: 'vsF' },
-        fragment: {
-          module: render,
-          entryPoint: 'fsCap',
-          targets: gbufferTargets,
-        },
-        primitive: { topology: 'triangle-list' },
-        depthStencil: depthWrite,
-      }),
-      device.createRenderPipelineAsync({
-        layout: mainPipelineLayout,
-        vertex: { module: render, entryPoint: 'vsF' },
-        fragment: { module: render, entryPoint: 'fsH', targets: gbufferTargets },
-        primitive: { topology: 'triangle-list' },
-        depthStencil: depthWrite,
-      }),
-      device.createRenderPipelineAsync({
-        layout: device.createPipelineLayout({ bindGroupLayouts: [shadeLayout] }),
-        vertex: { module: shade, entryPoint: 'vsS' },
-        fragment: {
-          module: shade,
-          entryPoint: 'fsS',
-          targets: [{ format: 'rgba8unorm' }, { format: 'r32uint' }],
-        },
-        primitive: { topology: 'triangle-list' },
-      }),
-      device.createRenderPipelineAsync({
-        layout: device.createPipelineLayout({ bindGroupLayouts: [lineLayout] }),
-        vertex: { module: line, entryPoint: 'vsL' },
-        fragment: {
-          module: line,
-          entryPoint: 'fsL',
-          targets: [{ format: 'rgba8unorm', blend }],
-        },
-        primitive: { topology: 'triangle-list' },
-      }),
-    ]);
+  const [
+    analytic,
+    newton,
+    mesh,
+    analyticCount,
+    newtonCount,
+    meshCount,
+    cap,
+    hierarchy,
+    shadePipeline,
+    linePipeline,
+    tilesPipeline,
+    binFaces,
+    binSort,
+  ] = await Promise.all([
+    make('vsA', 'fsA'),
+    make('vsB', 'fsB'),
+    make('vsM', 'fsM', { vertex: meshVertex, cull: 'none' }),
+    make('vsA', 'fsAc', { count: true }),
+    make('vsB', 'fsBc', { count: true }),
+    make('vsM', 'fsMc', { vertex: meshVertex, cull: 'none', count: true }),
+    device.createRenderPipelineAsync({
+      layout: countPipelineLayout,
+      vertex: { module: render, entryPoint: 'vsF' },
+      fragment: {
+        module: render,
+        entryPoint: 'fsCap',
+        targets: gbufferTargets,
+      },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: depthWrite,
+    }),
+    device.createRenderPipelineAsync({
+      layout: mainPipelineLayout,
+      vertex: { module: render, entryPoint: 'vsF' },
+      fragment: { module: render, entryPoint: 'fsH', targets: gbufferTargets },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: depthWrite,
+    }),
+    device.createRenderPipelineAsync({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [shadeLayout] }),
+      vertex: { module: shade, entryPoint: 'vsS' },
+      fragment: {
+        module: shade,
+        entryPoint: 'fsS',
+        targets: [{ format: 'rgba8unorm' }, { format: 'r32uint' }],
+      },
+      primitive: { topology: 'triangle-list' },
+    }),
+    device.createRenderPipelineAsync({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [lineLayout] }),
+      vertex: { module: line, entryPoint: 'vsL' },
+      fragment: {
+        module: line,
+        entryPoint: 'fsL',
+        targets: [{ format: 'rgba8unorm', blend }],
+      },
+      primitive: { topology: 'triangle-list' },
+    }),
+    device.createRenderPipelineAsync({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [main, tileRead] }),
+      vertex: { module: render, entryPoint: 'vsF' },
+      fragment: { module: render, entryPoint: 'fsT', targets: gbufferTargets },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: depthWrite,
+    }),
+    device.createComputePipelineAsync({
+      layout: tileBinPipelineLayout,
+      compute: { module: tile, entryPoint: 'binFaces' },
+    }),
+    device.createComputePipelineAsync({
+      layout: tileBinPipelineLayout,
+      compute: { module: tile, entryPoint: 'binSort' },
+    }),
+  ]);
   const gridPipelines = await Promise.all(
     gridRungs.map(async (size) => make('vsG', 'fsG', { cull: 'none', constants: { gridN: size } })),
   );
@@ -503,6 +582,9 @@ const createPipelines = async (
       meshCount,
       cap,
       hierarchy,
+      tiles: tilesPipeline,
+      binFaces,
+      binSort,
       grids: new Map(gridRungs.map((size, index) => [size, gridPipelines[index]!])),
       shade: shadePipeline,
       line: linePipeline,
@@ -513,11 +595,13 @@ const createPipelines = async (
         shade: shadeLayout,
         line: lineLayout,
         probe: probeLayout,
+        tileBin,
+        tileRead,
       },
     },
     messages,
-    modules: 4,
-    pipelineCount: 10 + gridRungs.length + 1,
+    modules: 5,
+    pipelineCount: 13 + gridRungs.length + 1,
   };
 };
 
@@ -569,14 +653,15 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
   const created = await createPipelines(device);
   const coldMilliseconds = performance.now() - coldStart;
   // H5, cached: a second device compiles the same text; what the driver's caches keep shows as a shorter time.
-  const cachedStart = performance.now();
-  // An adapter gives one device; the second comes from a fresh adapter of the same request.
+  // An adapter gives one device; the second comes from a fresh adapter of the same request. Both times start after
+  // their adapter is granted, so they measure the same work.
   const secondAdapter = await gpu.requestAdapter({
     powerPreference: options.powerPreference ?? 'high-performance',
   });
   if (!secondAdapter) {
     throw new Error('No second WebGPU adapter for the cached start-up time');
   }
+  const cachedStart = performance.now();
   const second = await secondAdapter.requestDevice({
     requiredFeatures,
     requiredLimits,
@@ -614,6 +699,9 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
   let mainBindGroup: GpuBindGroup | undefined;
   let countBuffer: GpuBuffer | undefined;
   let countBindGroup: GpuBindGroup | undefined;
+  let tileBuffer: GpuBuffer | undefined;
+  let tileBytes = 0;
+  let tileReadGroup: GpuBindGroup | undefined;
   let section: SectionPiece[] = [];
   let table: { faces: number; proxies: number; patches: number } | undefined;
   let mesh:
@@ -801,15 +889,74 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
     if (countBuffer && countBuffer.size >= bytes) {
       return;
     }
+    // The whole buffer is bound: refuse what the adapter cannot bind, and round up only within its limit.
+    const limit = requiredLimits.maxStorageBufferBindingSize;
+    if (bytes > limit) {
+      throw new CapsTooLargeError(bytes, limit);
+    }
     countBuffer?.destroy();
     countBuffer = device.createBuffer({
-      size: nextPowerOfTwo(bytes),
+      size: Math.min(nextPowerOfTwo(bytes), Math.floor(limit / 4) * 4),
       usage: storage,
     });
     countBindGroup = device.createBindGroup({
       layout: pipelines.layouts.count,
       entries: [{ binding: 0, resource: { buffer: countBuffer } }],
     });
+  };
+
+  /** The tile-list buffer for a drawing size, its header written; returns the tile count. */
+  const ensureTiles = (width: number, height: number): number => {
+    const tilesX = Math.ceil(width / tileLists.size);
+    const tilesY = Math.ceil(height / tileLists.size);
+    const tiles = tilesX * tilesY;
+    const bytes = (4 + tiles + 2 * tiles * tileLists.capacity) * 4;
+    if (!tileBuffer || tileBytes < bytes) {
+      tileBuffer?.destroy();
+      tileBytes = nextPowerOfTwo(bytes);
+      tileBuffer = device.createBuffer({ size: tileBytes, usage: storage | bufferUsage.copySrc });
+      tileReadGroup = device.createBindGroup({
+        layout: pipelines.layouts.tileRead,
+        entries: [{ binding: 1, resource: { buffer: tileBuffer } }],
+      });
+    }
+    device.queue.writeBuffer(tileBuffer, 0, new Uint32Array([tilesX, tilesY, tileLists.capacity, 0]));
+    return tiles;
+  };
+
+  /** Clear the counts, bin every analytic face and sort each list: two compute passes. */
+  const encodeBinning = (
+    encoder: GpuCommandEncoder,
+    tiles: number,
+    { timed, endTimed }: { timed: boolean; endTimed: boolean },
+  ): void => {
+    if (!table) {
+      throw new Error('No table loaded');
+    }
+    encoder.clearBuffer(tileBuffer!, 16, tiles * 4);
+    const group = device.createBindGroup({
+      layout: pipelines.layouts.tileBin,
+      entries: [
+        { binding: 0, resource: { buffer: cameraBuffer } },
+        { binding: 1, resource: { buffer: wordBuffer! } },
+        { binding: 2, resource: { buffer: transformBuffer! } },
+        { binding: 3, resource: { buffer: tileBuffer! } },
+      ],
+    });
+    const binPass = encoder.beginComputePass({
+      timestampWrites: querySet && timed ? { querySet, beginningOfPassWriteIndex: 0 } : undefined,
+    });
+    binPass.setPipeline(pipelines.binFaces);
+    binPass.setBindGroup(0, group);
+    binPass.dispatchWorkgroups(Math.ceil(Math.max(table.faces, 1) / 64));
+    binPass.end();
+    const sortPass = encoder.beginComputePass({
+      timestampWrites: querySet && endTimed ? { querySet, endOfPassWriteIndex: 1 } : undefined,
+    });
+    sortPass.setPipeline(pipelines.binSort);
+    sortPass.setBindGroup(0, group);
+    sortPass.dispatchWorkgroups(Math.ceil(tiles / 64));
+    sortPass.end();
   };
 
   const drawTable = (pass: GpuRenderPassEncoder, technique: TableTechnique, counting: boolean): void => {
@@ -828,6 +975,10 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
     }
     if (technique.analytic === 'hierarchy') {
       pass.setPipeline(pipelines.hierarchy);
+      pass.draw(3);
+    } else if (technique.analytic === 'tiles') {
+      pass.setPipeline(pipelines.tiles);
+      pass.setBindGroup(1, tileReadGroup);
       pass.draw(3);
     } else {
       pass.setPipeline(pipelines.analytic);
@@ -860,6 +1011,11 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
     { technique, caps, edges }: { technique: TableTechnique; caps: boolean; edges: boolean },
   ): GpuCommandBuffer => {
     const encoder = device.createCommandEncoder();
+    // The tile walk bins in the same frame (a camera move or an edit rebins), and the frame's time starts there.
+    const binned = which === 'table' && technique.analytic === 'tiles';
+    if (binned) {
+      encodeBinning(encoder, ensureTiles(current.width, current.height), { timed: true, endTimed: false });
+    }
     const gbufferPass = encoder.beginRenderPass({
       colorAttachments: [
         {
@@ -881,7 +1037,7 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
         depthClearValue: 1,
         depthStoreOp: 'store',
       },
-      timestampWrites: querySet ? { querySet, beginningOfPassWriteIndex: 0 } : undefined,
+      timestampWrites: querySet && !binned ? { querySet, beginningOfPassWriteIndex: 0 } : undefined,
     });
     gbufferPass.setBindGroup(0, bindGroup());
     if (which === 'table') {
@@ -1023,6 +1179,7 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
       shade: shadeWgsl.length,
       line: lineWgsl.length,
       probe: atan2ProbeWgsl.length,
+      tile: tileWgsl.length,
     },
   };
 
@@ -1178,6 +1335,59 @@ export const createBenchHost = async (options: { powerPreference?: GpuPowerPrefe
         buffer.destroy();
       }
       return pairs.map((_, index) => [values[index * 2]!, values[index * 2 + 1]!]);
+    },
+    async binTiles(view) {
+      const current = getTargets(view.width, view.height);
+      device.queue.writeBuffer(cameraBuffer, 0, cameraData(view));
+      const tiles = ensureTiles(current.width, current.height);
+      const countBytes = tiles * 4;
+      const read = device.createBuffer({ size: countBytes, usage: bufferUsage.mapRead | bufferUsage.copyDst });
+      const encoder = device.createCommandEncoder();
+      encodeBinning(encoder, tiles, { timed: true, endTimed: true });
+      if (querySet) {
+        encoder.resolveQuerySet(querySet, 0, 2, queryResolve, 0);
+        encoder.copyBufferToBuffer(queryResolve, 0, queryRead, 0, 16);
+      }
+      const started = performance.now();
+      device.queue.submit([encoder.finish()]);
+      await device.queue.onSubmittedWorkDone();
+      const submittedMilliseconds = performance.now() - started;
+      let gpuMilliseconds: number | undefined;
+      if (querySet) {
+        await queryRead.mapAsync(mapMode.read);
+        const [begin, end] = new BigUint64Array(queryRead.getMappedRange());
+        queryRead.unmap();
+        gpuMilliseconds =
+          begin !== undefined && end !== undefined && end > begin ? Number(end - begin) / 1e6 : undefined;
+      }
+      const copy = device.createCommandEncoder();
+      copy.copyBufferToBuffer(tileBuffer!, 16, read, 0, countBytes);
+      device.queue.submit([copy.finish()]);
+      await read.mapAsync(mapMode.read);
+      const counts = Uint32Array.from(new Uint32Array(read.getMappedRange()));
+      read.unmap();
+      read.destroy();
+      let filled = 0;
+      let entries = 0;
+      let maxEntries = 0;
+      let overflowTiles = 0;
+      for (const count of counts) {
+        if (count > 0) {
+          filled += 1;
+          entries += count;
+          maxEntries = Math.max(maxEntries, count);
+        }
+        overflowTiles += count > tileLists.capacity ? 1 : 0;
+      }
+      return {
+        timing: { gpuMilliseconds, submittedMilliseconds },
+        tiles,
+        capacity: tileLists.capacity,
+        meanEntries: filled > 0 ? entries / filled : 0,
+        maxEntries,
+        emptyTiles: tiles - filled,
+        overflowTiles,
+      };
     },
     destroy() {
       device.destroy();

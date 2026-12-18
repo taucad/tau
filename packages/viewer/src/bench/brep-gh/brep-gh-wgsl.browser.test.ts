@@ -15,7 +15,10 @@
  * - `vsB`/`fsB`: Bézier patch faces, S4's technique (a): flat sub-box proxies, bounded Newton from five seeds;
  *   `fsBc` counts crossings.
  * - `vsM`/`fsM`: the mesh baseline, same G-buffer; `fsMc` counts crossings.
- * - `vsF`/`fsCap`: the cap resolve; `fsH`: the hierarchy trace; `vsG`/`fsG`: evaluated grids.
+ * - `vsF`/`fsCap`: the cap resolve; `fsH`: the hierarchy trace; `fsT`: the tile-list walk (D37); `vsG`/`fsG`:
+ *   evaluated grids.
+ *
+ * The tile module (`tileWgsl`) bins and sorts the tile lists `fsT` reads, as compute passes.
  */
 
 /** The 36 corner indices of a unit box's triangles, wound outward. */
@@ -775,6 +778,96 @@ fn boxHit(mn: vec3f, mx: vec3f, ro: vec3f, inv: vec3f, tMax: f32) -> bool {
   return out;
 }
 
+// ------------------------------------------------------------------------------------------- tile lists (D37, E4)
+// One full-screen pass over 16 px tile candidate lists that tileWgsl's compute passes bin and sort front to back for
+// this camera: each list holds the analytic faces whose projected world box touches the tile, nearest box first.
+// The walk stops at the first entry whose box starts beyond the nearest hit along the view axis. A tile whose list
+// overflowed walks the part hierarchies instead, so the frame stays exact. Freeform faces are drawn by their Newton
+// proxies in the same pass, as with the hierarchy trace. Layout of TLR: 0 tiles across, 1 tiles down, 2 capacity,
+// 3 reserved, then one count a tile, then capacity entries a tile (face index), then capacity keys a tile (f32 bits).
+@group(1) @binding(1) var<storage, read> TLR: array<u32>;
+const TILE: f32 = 16.0;
+fn nearestHierarchy(roW: vec3f, rdW: vec3f) -> vec2u {
+  var bestT = INF;
+  var bestG = 0u;
+  let partCount = W[9];
+  let partDirectory = W[13];
+  for (var p = 0u; p < partCount; p++) {
+    let first = W[partDirectory + p * 4u];
+    let end = first + W[partDirectory + p * 4u + 1u];
+    let Mi = XF[2u * p + 1u];
+    gM = XF[2u * p];
+    let ro = (Mi * vec4f(roW, 1.0)).xyz;
+    let rd = (Mi * vec4f(rdW, 0.0)).xyz;
+    let inv = 1.0 / rd;
+    var n = first;
+    for (var guard = 0u; guard < 262144u; guard++) {
+      if (n >= end) { break; }
+      let b = W[11] + n * 8u;
+      if (!boxHit(lv3(b), lv3(b + 4u), ro, inv, bestT)) { n = W[b + 3u]; continue; }
+      let leaf = W[b + 7u];
+      if (leaf == 0u) { n += 1u; continue; }
+      let count = leaf >> 24u;
+      let firstRef = leaf & 0xffffffu;
+      for (var k = 0u; k < count; k++) {
+        let g = W[W[12] + firstRef + k];
+        let f = face(g);
+        if (f.kind <= 4u) {
+          let t = hitA(f, ro, rd);
+          if (t < bestT) { bestT = t; bestG = g; }
+        }
+      }
+      n = W[b + 3u];
+    }
+  }
+  return vec2u(bitcast<u32>(bestT), bestG);
+}
+@fragment fn fsT(in: FOut) -> GOut {
+  let rdW = pixelRay(in.pos.xy);
+  let roW = cam.eye.xyz;
+  let tilesX = TLR[0];
+  let tiles = tilesX * TLR[1];
+  let capacity = TLR[2];
+  let tile = u32(in.pos.y / TILE) * tilesX + u32(in.pos.x / TILE);
+  let count = TLR[4u + tile];
+  var bestT = INF;
+  var bestG = 0u;
+  if (count > capacity) {
+    let hit = nearestHierarchy(roW, rdW);
+    bestT = bitcast<f32>(hit.x);
+    bestG = hit.y;
+  } else {
+    // a hit at ray distance t lies at view depth t * along; a box whose nearest corner is deeper holds no nearer hit
+    let along = dot(rdW, cam.fwd.xyz);
+    let entries = 4u + tiles + tile * capacity;
+    let keys = 4u + tiles + tiles * capacity + tile * capacity;
+    for (var k = 0u; k < count; k++) {
+      if (bitcast<f32>(TLR[keys + k]) > bestT * along) { break; }
+      let g = TLR[entries + k];
+      let f = face(g);
+      let Mi = XF[2u * f.part + 1u];
+      gM = XF[2u * f.part];
+      let ro = (Mi * vec4f(roW, 1.0)).xyz;
+      let rd = (Mi * vec4f(rdW, 0.0)).xyz;
+      if (!boxHit(f.bmin, f.bmax, ro, 1.0 / rd, bestT)) { continue; }
+      let t = hitA(f, ro, rd);
+      if (t < bestT) { bestT = t; bestG = g; }
+    }
+  }
+  if (bestT >= INF) { discard; }
+  let f = face(bestG);
+  let M = XF[2u * f.part];
+  let Mi = XF[2u * f.part + 1u];
+  let ro = (Mi * vec4f(roW, 1.0)).xyz;
+  let rd = (Mi * vec4f(rdW, 0.0)).xyz;
+  let n = normalA(f, localP(f, ro + rd * bestT));
+  var out: GOut;
+  out.depth = depthOf(roW + rdW * bestT);
+  out.g0 = vec4f(bestT, normalize((M * vec4f(n, 0.0)).xyz));
+  out.id = idOf(f.part, f.ordinal);
+  return out;
+}
+
 // ------------------------------------------------------------------------------------------- evaluated grids (S4, H3)
 // One instanced draw over all Bézier patches; each instance is a gridN x gridN parameter grid evaluated in the
 // vertex stage. The fragment stage trim-tests the interpolated parameter. Rasterized depth; no stitching at shared
@@ -996,6 +1089,107 @@ fn visible(in: LOut) -> f32 {
   let cov = visible(in);
   if (cov < 0.5) { discard; }
   return in.id;
+}
+`;
+
+/**
+ * The tile binning passes (D37, E4's method moved to the GPU, as G2 ruling 14 requires): per camera, `binFaces`
+ * projects each analytic face's world box (the part-space box of words 26 to 31 through its part's model matrix) to
+ * the screen and appends the face to every 16 px tile its rectangle (1 px margin) covers, with the view depth of the
+ * box's nearest corner as its key; a box reaching behind the eye covers every tile. `binSort` then sorts each tile's
+ * list by key (insertion sort, at most the capacity). A tile whose count passes the capacity keeps its count, and
+ * `fsT` walks the hierarchy there. The counts are cleared on the host (`clearBuffer`) before each binning.
+ */
+export const tileWgsl = /* wgsl */ `
+struct Cam {
+  viewProj: mat4x4f,
+  eye: vec4f,
+  right: vec4f,
+  up: vec4f,
+  fwd: vec4f,
+  viewport: vec4f,
+}
+@group(0) @binding(0) var<uniform> cam: Cam;
+@group(0) @binding(1) var<storage, read> W: array<u32>;
+@group(0) @binding(2) var<storage, read> XF: array<mat4x4f>;
+@group(0) @binding(3) var<storage, read_write> TL: array<atomic<u32>>;
+const TILE: f32 = 16.0;
+fn lf(i: u32) -> f32 { return bitcast<f32>(W[i]); }
+fn lv3(i: u32) -> vec3f { return vec3f(lf(i), lf(i + 1u), lf(i + 2u)); }
+
+@compute @workgroup_size(64) fn binFaces(@builtin(global_invocation_id) id: vec3u) {
+  let g = id.x;
+  if (g >= W[1]) { return; }
+  let b = W[2] + g * 32u;
+  if (W[b] > 4u) { return; }
+  let M = XF[2u * W[b + 5u]];
+  let mn = lv3(b + 26u);
+  let mx = lv3(b + 29u);
+  let tilesX = atomicLoad(&TL[0]);
+  let tilesY = atomicLoad(&TL[1]);
+  let capacity = atomicLoad(&TL[2]);
+  let tiles = tilesX * tilesY;
+  var lo = vec2f(3.0e38);
+  var hi = vec2f(-3.0e38);
+  var key = 3.0e38;
+  var behind = false;
+  for (var c = 0u; c < 8u; c++) {
+    let fr = vec3f(f32(c & 1u), f32((c >> 1u) & 1u), f32((c >> 2u) & 1u));
+    let p = (M * vec4f(mix(mn, mx, fr), 1.0)).xyz;
+    key = min(key, dot(p - cam.eye.xyz, cam.fwd.xyz));
+    let clip = cam.viewProj * vec4f(p, 1.0);
+    if (clip.w <= 1.0e-6) { behind = true; continue; }
+    let ndc = clip.xy / clip.w;
+    let px = vec2f((ndc.x * 0.5 + 0.5) * cam.viewport.x, (0.5 - ndc.y * 0.5) * cam.viewport.y);
+    lo = min(lo, px);
+    hi = max(hi, px);
+  }
+  var t0 = vec2u(0u);
+  var t1 = vec2u(tilesX - 1u, tilesY - 1u);
+  if (!behind) {
+    if (hi.x < -1.0 || hi.y < -1.0 || lo.x > cam.viewport.x + 1.0 || lo.y > cam.viewport.y + 1.0) { return; }
+    t0 = vec2u(clamp(floor((lo - vec2f(1.0)) / TILE), vec2f(0.0), vec2f(f32(tilesX - 1u), f32(tilesY - 1u))));
+    t1 = vec2u(clamp(floor((hi + vec2f(1.0)) / TILE), vec2f(0.0), vec2f(f32(tilesX - 1u), f32(tilesY - 1u))));
+  }
+  let keyBits = bitcast<u32>(max(key, 0.0));
+  for (var ty = t0.y; ty <= t1.y; ty++) {
+    for (var tx = t0.x; tx <= t1.x; tx++) {
+      let tile = ty * tilesX + tx;
+      let k = atomicAdd(&TL[4u + tile], 1u);
+      if (k < capacity) {
+        atomicStore(&TL[4u + tiles + tile * capacity + k], g);
+        atomicStore(&TL[4u + tiles + tiles * capacity + tile * capacity + k], keyBits);
+      }
+    }
+  }
+}
+
+@compute @workgroup_size(64) fn binSort(@builtin(global_invocation_id) id: vec3u) {
+  let tilesX = atomicLoad(&TL[0]);
+  let tiles = tilesX * atomicLoad(&TL[1]);
+  let capacity = atomicLoad(&TL[2]);
+  let tile = id.x;
+  if (tile >= tiles) { return; }
+  let count = atomicLoad(&TL[4u + tile]);
+  if (count > capacity) { return; }
+  let entries = 4u + tiles + tile * capacity;
+  let keys = 4u + tiles + tiles * capacity + tile * capacity;
+  // keys are non-negative f32 bits, so their u32 order is their numeric order; ties by face index, as the
+  // unpruned walk inserts them
+  for (var i = 1u; i < count; i++) {
+    let key = atomicLoad(&TL[keys + i]);
+    let g = atomicLoad(&TL[entries + i]);
+    var j = i;
+    for (; j > 0u; j--) {
+      let other = atomicLoad(&TL[keys + j - 1u]);
+      let otherG = atomicLoad(&TL[entries + j - 1u]);
+      if (other < key || (other == key && otherG < g)) { break; }
+      atomicStore(&TL[keys + j], other);
+      atomicStore(&TL[entries + j], otherG);
+    }
+    atomicStore(&TL[keys + j], key);
+    atomicStore(&TL[entries + j], g);
+  }
 }
 `;
 

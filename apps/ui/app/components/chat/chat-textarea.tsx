@@ -36,8 +36,8 @@ import type { ComposerRecord } from '@taucad/chat-ui/db/composer-record-store';
 import { useTauCloudIntent } from '#hooks/use-cloud-projects.js';
 import type { CadAgentExecution } from '@taucad/chat';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
-import { isGpuPresentedArtifact } from '@taucad/runtime/types';
 import { daemonPlacementOf } from '#lib/agent-host-placement.js';
+import { gpuPresentedMediaTypes } from '#lib/gpu-presented-media.js';
 import { useHeadlessImageService } from '#providers/headless-image-provider.js';
 import { useChatSessionSnapshot } from '#hooks/use-chat-session.js';
 import { latestAcpSessionData } from '@taucad/chat-ui/services/agent-host-event-projection';
@@ -433,7 +433,7 @@ export const ChatTextarea = memo(function ({
       !geometryUnits ||
       !viewRecords ||
       !logic.imageInputSupported ||
-      (mainGeometryFormat !== undefined && isGpuPresentedArtifact({ mimeType: mainGeometryFormat }))
+      (mainGeometryFormat !== undefined && gpuPresentedMediaTypes.has(mainGeometryFormat))
     ) {
       return [];
     }

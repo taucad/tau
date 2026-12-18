@@ -395,6 +395,14 @@ describe('graphics presentation seams the presentation actor keeps (G11b)', () =
         radius: 1,
       });
       expect(actor.getSnapshot().context.fitAwaitingKey).toBeUndefined();
+
+      // A new entry drops a waiting Fit view, even one whose geometry key it shares.
+      kinematics.send({ type: 'setCoordinate', unitId: 'unit:a', id: 'hinge', value: 0.25 });
+      actor.send({ type: 'fitView' });
+      const sharedKey = actor.getSnapshot().context.fitAwaitingKey!;
+      expect(sharedKey).toBeTypeOf('string');
+      actor.send({ type: 'entryChanged', identity: 'file-b' });
+      expect(actor.getSnapshot().context.fitAwaitingKey).toBeUndefined();
     } finally {
       actor.stop();
     }

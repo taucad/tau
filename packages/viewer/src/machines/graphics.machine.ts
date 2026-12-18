@@ -2058,7 +2058,9 @@ const graphicsMachineDefinition = setup({
         },
         entryChanged: ({ context, event }, enq) => {
           enq.sendTo(context.framingRef, event);
-          return {};
+          // A Fit view still waiting for bounds belongs to the entry that asked for it. A replacement can present the
+          // same geometry key, so the key check alone would replay the old request over the new entry's saved pose.
+          return context.fitAwaitingKey === undefined ? {} : { context: { fitAwaitingKey: undefined } };
         },
         geometryBoundsMeasured: ({ context, event }, enq) => {
           const anchored = event.key === context.renderFrameKey || !(event.radius > 0);

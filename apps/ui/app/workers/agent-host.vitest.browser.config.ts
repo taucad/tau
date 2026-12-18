@@ -36,7 +36,8 @@ export default defineConfig({
   },
   /* `isomorphic-git` and its `buffer`: RM-A22's worker; the kernel worker's dependencies, which a project host's
    * runtime client loads, and since WP-12 step 7 an admitted turn warms that runtime, so its image and import codecs
-   * load too. Each found late is optimised mid-run, and the reload that follows flakes the suite. */
+   * load too, and the esbuild bundler's `acorn`, which parses a kernel's source transform (Replicad's parameter tracer).
+   * Each found late is optimised mid-run, and the reload that follows flakes the suite. */
   optimizeDeps: {
     include: [
       '@taucad/gltf > draco3dgltf',
@@ -51,6 +52,7 @@ export default defineConfig({
       'es-module-lexer',
       'esbuild',
       'esbuild-wasm',
+      '@taucad/esbuild > acorn',
       'geospec-engine',
       'geospec/config',
       'geospec/runner/native',

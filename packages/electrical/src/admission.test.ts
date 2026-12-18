@@ -66,6 +66,19 @@ describe('admitElectrical', () => {
     expect(codesOf(admitElectrical(new TextEncoder().encode(text), { maxBytes: 10 }))).toEqual(['TOO_LARGE']);
   });
 
+  it('measures text in UTF-8 bytes, as its encoded bytes are measured', () => {
+    // Each '界' is one UTF-16 unit and three UTF-8 bytes; '𝄞' is two units and four bytes. The canonical text escapes
+    // them, but a carrier may hold any JSON text.
+    const text = JSON.stringify({ ...boardFixture, producer: { name: '界'.repeat(100) + '𝄞' } });
+    const bytes = new TextEncoder().encode(text).byteLength;
+
+    expect(bytes).toBeGreaterThan(text.length);
+    expect(codesOf(admitElectrical(text, { maxBytes: bytes - 1 }))).toEqual(['TOO_LARGE']);
+    expect(codesOf(admitElectrical(new TextEncoder().encode(text), { maxBytes: bytes - 1 }))).toEqual(['TOO_LARGE']);
+    expect(admitElectrical(text, { maxBytes: bytes }).status).toBe('admitted');
+    expect(admitElectrical(text, { maxBytes: text.length }).status).toBe('invalid');
+  });
+
   it('returns MALFORMED_JSON for invalid JSON and invalid UTF-8', () => {
     expect(codesOf(admitElectrical('{"schemaVersion":'))).toEqual(['MALFORMED_JSON']);
     expect(codesOf(admitElectrical(new Uint8Array([0x7b, 0xff, 0x7d])))).toEqual(['MALFORMED_JSON']);

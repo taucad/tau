@@ -294,8 +294,10 @@ const contains = (geometry: Geometry, point: ElectricalPoint, tolerance: number)
     }
     case 'polygon': {
       return (
+        // The even-odd test leaves out some boundary points, so the edges are tested too, at zero tolerance as well:
+        // a polygon's boundary is copper, as a circle's and a rectangle's are.
         insideRings(geometry.rings, point) ||
-        (tolerance > 0 && geometry.rings.some((ring) => nearPolyline(ring, point, { closed: true, limit: tolerance })))
+        geometry.rings.some((ring) => nearPolyline(ring, point, { closed: true, limit: tolerance }))
       );
     }
     case 'stroke': {
@@ -363,15 +365,32 @@ const entriesOf = (payload: TauElectricalPayload, board: ElectricalBoardId): Ent
   });
 };
 
-/** A uniform grid of bounding boxes: each cell lists the entries whose box overlaps it. */
-type Grid = {
+/**
+ * A uniform grid of bounding boxes: each cell lists the entries whose box overlaps it. An entry whose box spans more
+ * than {@link maxCellsPerEntry} cells is listed once in `broad` instead, and every query checks it, so the index holds
+ * at most that many references per entry however large the boxes are.
+ *
+ * @internal
+ */
+export type Grid = {
   readonly bounds: Bounds;
   readonly columns: number;
   readonly rows: number;
   readonly cells: ReadonlyArray<readonly number[]>;
+  readonly broad: readonly number[];
 };
 
-const createGrid = (entries: readonly Entry[]): Grid => {
+/** The most grid cells one entry is listed in; a broader entry goes to the grid's `broad` list. */
+export const maxCellsPerEntry = 64;
+
+/**
+ * Builds the grid over the entries' bounds.
+ *
+ * @param entries - The entries, by their bounds.
+ * @returns The grid.
+ * @internal
+ */
+export const createGrid = (entries: ReadonlyArray<{ readonly bounds: Bounds }>): Grid => {
   let bounds: Bounds = [Infinity, Infinity, -Infinity, -Infinity];
   for (const {
     bounds: [x0, y0, x1, y1],
@@ -380,9 +399,14 @@ const createGrid = (entries: readonly Entry[]): Grid => {
   }
   const side = Math.min(maxGridCells, Math.max(1, Math.ceil(Math.sqrt(entries.length))));
   const cells: number[][] = Array.from({ length: side * side }, () => []);
-  const grid: Grid = { bounds, columns: side, rows: side, cells };
+  const broad: number[] = [];
+  const grid: Grid = { bounds, columns: side, rows: side, cells, broad };
   for (const [index, entry] of entries.entries()) {
     const [column0, row0, column1, row1] = cellRange(grid, entry.bounds);
+    if ((column1 - column0 + 1) * (row1 - row0 + 1) > maxCellsPerEntry) {
+      broad.push(index);
+      continue;
+    }
     for (let row = row0; row <= row1; row++) {
       for (let column = column0; column <= column1; column++) {
         cells[row * side + column]!.push(index);
@@ -463,25 +487,31 @@ export const createElectricalHitIndex = (
       stamps.fill(0);
     }
     const found: Array<{ readonly entry: Entry; readonly layer: ElectricalLayerId; readonly depth: number }> = [];
+    const visit = (index: number): void => {
+      if (stamps[index] === stamp) {
+        return;
+      }
+      stamps[index] = stamp;
+      const entry = entries[index]!;
+      const shown = entry.layers.filter((layer) => visible.has(layer));
+      if (shown.length === 0 || !overlaps(entry.bounds, box) || !contains(entry.geometry, point, tolerance)) {
+        return;
+      }
+      let nearest = shown[0]!;
+      for (const layer of shown) {
+        nearest = depth(layer) < depth(nearest) ? layer : nearest;
+      }
+      found.push({ entry, layer: nearest, depth: depth(nearest) });
+    };
     for (let row = row0; row <= row1; row++) {
       for (let column = column0; column <= column1; column++) {
         for (const index of grid.cells[row * grid.columns + column] ?? []) {
-          if (stamps[index] === stamp) {
-            continue;
-          }
-          stamps[index] = stamp;
-          const entry = entries[index]!;
-          const shown = entry.layers.filter((layer) => visible.has(layer));
-          if (shown.length === 0 || !overlaps(entry.bounds, box) || !contains(entry.geometry, point, tolerance)) {
-            continue;
-          }
-          let nearest = shown[0]!;
-          for (const layer of shown) {
-            nearest = depth(layer) < depth(nearest) ? layer : nearest;
-          }
-          found.push({ entry, layer: nearest, depth: depth(nearest) });
+          visit(index);
         }
       }
+    }
+    for (const index of grid.broad) {
+      visit(index);
     }
     found.sort(
       (left, right) =>

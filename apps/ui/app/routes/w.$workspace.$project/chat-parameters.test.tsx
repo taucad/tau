@@ -353,12 +353,15 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
       kind: 'authoritative';
       commit: {
         scrub?: (field: { pointer: string; value: string | number }) => void;
+        followsScrub?: (field: { pointer: string; value: string | number }) => boolean;
         endScrub?: (final?: Promise<boolean>) => Promise<void>;
       };
     };
   }) => (
     <div
       data-testid='parameters-component'
+      data-follows-number={String(parameterEdit?.commit.followsScrub?.({ pointer: '/width', value: 21 }))}
+      data-follows-radius={String(parameterEdit?.commit.followsScrub?.({ pointer: '/radius', value: 21 }))}
       data-params={JSON.stringify(parameters)}
       data-class-name={className}
       data-enable-search={String(enableSearch)}
@@ -803,6 +806,8 @@ describe('ChatParameters', () => {
       fireEvent.click(screen.getByTestId('scrub-param-number'));
 
       expect(vi.mocked(unit.ref.send).mock.calls.some(([event]) => event.type === 'scrubParameters')).toBe(false);
+      // The row is told so, sample by sample, and the viewer says the model updates on release.
+      expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-follows-number', 'false');
     } finally {
       requestFrame.mockRestore();
     }
@@ -971,6 +976,27 @@ describe('ChatParameters', () => {
         final.resolve(false);
         await final.promise;
       });
+      expect(mockCadRef.send).toHaveBeenCalledWith({ type: 'restoreParameters' });
+    } finally {
+      requestFrame.mockRestore();
+    }
+  });
+
+  it('should take a live preview back when the pane leaves mid-drag, and nothing when no sample was sent', () => {
+    const requestFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 1;
+    });
+    try {
+      mockGeometryUnits.set('main.ts', mockCadRef);
+
+      const idle = render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      idle.unmount();
+      expect(mockCadRef.send).not.toHaveBeenCalledWith({ type: 'restoreParameters' });
+
+      const dragging = render(<ChatParameters isExpanded setIsExpanded={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('scrub-param'));
+      dragging.unmount();
       expect(mockCadRef.send).toHaveBeenCalledWith({ type: 'restoreParameters' });
     } finally {
       requestFrame.mockRestore();

@@ -166,7 +166,7 @@ function useLastRenderWithinBudget(cadRef: ActorRefFrom<typeof cadMachine> | und
  */
 function useScrubDispatch(
   cadRef: ActorRefFrom<typeof cadMachine> | undefined,
-): Pick<ParameterCommit, 'scrub' | 'endScrub'> {
+): Pick<ParameterCommit, 'scrub' | 'endScrub' | 'followsScrub'> {
   const isCooperative = useSelector(cadRef, (state) => {
     const kernelId = state?.context.activeKernelId;
     return (
@@ -253,8 +253,14 @@ function useScrubDispatch(
         }
       },
       dispose(): void {
+        /* A lane that goes while its drag is live (the pane turned to another model) gets no release: the samples it
+           sent would stay on the model, so it takes them back itself. */
+        const interrupted = activeGeneration.current;
         activeGeneration.current = undefined;
         clearPending();
+        if (interrupted?.sent === true) {
+          unit?.send({ type: 'restoreParameters' });
+        }
       },
     };
   }, [cadRef]);
@@ -281,6 +287,7 @@ function useScrubDispatch(
           lane.scrub(field, { isUniformOnly: true });
         }
       },
+      followsScrub: (field) => isUniformFieldSample(fieldRendering, withPointerValue({}, field.pointer, field.value)),
       endScrub: lane.stop,
     };
   }, [cadRef, fieldRendering, isKernelLive, lane]);

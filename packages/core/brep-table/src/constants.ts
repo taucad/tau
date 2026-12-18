@@ -223,11 +223,33 @@ export type PartSection =
   | (typeof partIdSections)[number];
 
 /**
+ * The host-only program sections of a `TPA0` artifact, top-level, after the table's sections and outside both blocks,
+ * in body order (parametric-v0.md § 2). A `TFT1` table holds none of them.
+ *
+ * @public
+ */
+export const programSections = [
+  'programOps',
+  'programArgs',
+  'programConstants',
+  'outputs',
+  'guards',
+  'guardSlots',
+] as const;
+
+/**
+ * A program section of a parametric artifact.
+ *
+ * @public
+ */
+export type ProgramSection = (typeof programSections)[number];
+
+/**
  * A section name of the JSON section directory.
  *
  * @public
  */
-export type SectionName = PartSection | (typeof topSurfaceSections)[number];
+export type SectionName = PartSection | (typeof topSurfaceSections)[number] | ProgramSection;
 
 /**
  * The element type a section directory entry declares.
@@ -253,4 +275,23 @@ export const sectionInfo: Readonly<Record<SectionName, { element: SectionElement
   edgePoints: { element: 'f32', recordBytes: recordWords.edgePoint * 4 },
   faceIds: { element: 'i32', recordBytes: 4 },
   edgeIds: { element: 'i32', recordBytes: 4 },
+  programOps: { element: 'u8', recordBytes: 1 },
+  programArgs: { element: 'u32', recordBytes: 4 },
+  programConstants: { element: 'f64', recordBytes: 8 },
+  outputs: { element: 'u32', recordBytes: 16 },
+  // Four u32 then an f64 margin (parametric-v0.md § 6): its 8-byte alignment holds because a record is 24 bytes.
+  guards: { element: 'mixed32', recordBytes: 24 },
+  guardSlots: { element: 'u32', recordBytes: 4 },
 };
+
+/**
+ * Caps a parametric artifact's validator owns (parametric-v0.md § 9; PA-1): outputs and the bytes of the program
+ * sections. The instruction, constant and guard caps are `@taucad/scalar-core`'s `scalarProgramLimits`. Over a cap is
+ * `PROGRAM_TOO_LARGE`.
+ *
+ * @public
+ */
+export const parametricLimits = {
+  outputs: 1_048_576,
+  programSectionBytes: 8 * 2 ** 20,
+} as const;

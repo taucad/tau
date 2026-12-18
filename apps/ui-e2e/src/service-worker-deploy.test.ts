@@ -23,8 +23,9 @@
  * pinned revision.
  */
 // @vitest-environment node
+import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { chromium } from 'playwright';
 import type { Browser, BrowserContext, Page } from 'playwright';
@@ -40,6 +41,7 @@ import {
   prepareDeploys,
   projectShellUrl,
   readCatalogue,
+  readFillLog,
   readFillTraffic,
   readVersionWhole,
   readWaitingInstalled,
@@ -48,6 +50,20 @@ import {
   waitForWhole,
 } from './support/two-deploys.ts';
 import type { Deploy, DeployServer, Deploys } from './support/two-deploys.ts';
+import { linkProfiles, startLinkEmulator } from './support/link-emulator.ts';
+import type { LinkEmulator, LinkProfile, LinkProfileName } from './support/link-emulator.ts';
+import {
+  fillPausePageScript,
+  fillPausedKey,
+  judgeCase,
+  lowerBounds,
+  median,
+  noteVersionStatus,
+  projectCanvas,
+  reachedAt,
+  startingBounds,
+} from './support/slow-link.ts';
+import type { VersionTimeline } from './support/slow-link.ts';
 // oxlint-enable no-restricted-imports
 // oxlint-disable-next-line no-restricted-imports -- the app's own offline copy: the row reads the words the page shows.
 import { codeNotOnDeviceCopy } from '../../ui/app/lib/offline-copy.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
@@ -912,6 +928,396 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
       .toBe(true);
     return last;
   };
+
+  /*
+   * Offline PWA blueprint revision 6, OW3, the slow-link row (report-only, outside the red gate; Exit). Every byte of
+   * the browser's traffic, the worker's own fetches included, crosses the link emulator (`support/link-emulator.ts`) on
+   * one profile (`TAU_E2E_SLOW_LINK_PROFILE`, slow cellular by default). Each device state is reached on loopback
+   * (installed, a project created, filled to whole where the case needs it), then the link drops to the profile.
+   *
+   * On every profile, `runs` fresh devices each install on the profile (the boot tier's install time), are filled to
+   * whole on loopback, open a project on the profile (the baseline of case (c)), and open it again with deploy 2 live,
+   * whose install and diff batch the open's own update check starts (case (c)); each records the diff batch's time,
+   * files and bytes, and how long the update stays pending before the page's update rule activates it (the
+   * network-document gap). On slow cellular one device that is never whole also opens the project, `runs` times each,
+   * with the fill paused (the baseline), beside a fill batch in flight (case (a)), with the fill paused again (case
+   * (b)'s own baseline, since the batches store files the open reads), and with a second tab idle on `/projects` asking
+   * for batches (case (b)); before each open the first-use and HTTP caches are emptied and the workers restarted.
+   * Canvas times run from navigation start to the viewer's canvas being visible.
+   *
+   * The decision rule (`judgeCase`) is applied and recorded; the row lowers no bound itself: a failing case means the
+   * bounds are lowered in the worker and the row run again, as the blueprint states. The record is JSON at
+   * `TAU_E2E_SLOW_LINK_RECORD`, by default `apps/ui-e2e/out/slow-link/<profile>.json`. It runs only when
+   * `TAU_E2E_SLOW_LINK=true` (about an hour on slow cellular): it measures a link, so it gates nothing.
+   */
+  it.runIf(process.env['TAU_E2E_SLOW_LINK'] === 'true')(
+    'should record a project open’s canvas time beside a fill batch, a second tab and an update over a slow link (slow-link row)',
+    async () => {
+      if (browser === undefined) {
+        expect.fail('the browser did not start');
+      }
+      const launched = browser;
+      const profileName = (process.env['TAU_E2E_SLOW_LINK_PROFILE'] ?? 'slow-cellular') as LinkProfileName;
+      const profile = linkProfiles[profileName];
+      const runs = Number(process.env['TAU_E2E_SLOW_LINK_RUNS'] ?? '5');
+      const recordPath =
+        process.env['TAU_E2E_SLOW_LINK_RECORD'] ?? join(import.meta.dirname, `../out/slow-link/${profileName}.json`);
+      // A chunk most of the client imports: deploy 2 renames it and every hashed file that names it, as a real
+      // deploy's renamed code spreads (the blueprint's diff: 189 to 423 files).
+      const renamePattern = new RegExp(
+        process.env['TAU_E2E_SLOW_LINK_RENAME'] ?? String.raw`^/assets/environment-[\w-]{8}\.js$`,
+        'u',
+      );
+      const renamed = await prepareDeploys('service-worker-slow-link', { rename: renamePattern });
+      cleanups.push(async () => renamed.remove());
+      const renamedTo = new Set(renamed.renamed.values());
+      const nextBytes = (path: string): number => {
+        try {
+          return statSync(join(renamed.clientRoots.next, path.split('?')[0] ?? path)).size;
+        } catch {
+          return 0;
+        }
+      };
+      const record: Record<string, unknown> = {
+        profile,
+        runs,
+        startedAt: new Date().toISOString(),
+        renamePattern: renamePattern.source,
+        renamedFiles: renamed.renamed.size,
+        renamedBytes: [...renamedTo].reduce((sum, path) => sum + nextBytes(path), 0),
+        bounds: startingBounds,
+      };
+      const save = (): void => {
+        mkdirSync(dirname(recordPath), { recursive: true });
+        writeFileSync(recordPath, `${JSON.stringify(record, undefined, 2)}\n`);
+      };
+
+      /** One device: a server, the link in front of it, and a context whose origin is the link's. */
+      type Device = Readonly<{
+        live: DeployServer;
+        link: LinkEmulator;
+        origin: string;
+        context: BrowserContext;
+        page: Page;
+        timeline: VersionTimeline;
+      }>;
+      const devices = new Set<Device>();
+      const stopDevice = async (device: Device): Promise<void> => {
+        devices.delete(device);
+        await device.context.close();
+        await device.link.close();
+        await device.live.close();
+      };
+      cleanups.push(async () => {
+        await Promise.all([...devices].map(async (device) => stopDevice(device)));
+      });
+      const pauseFill = async (page: Page, paused: boolean): Promise<void> => {
+        await page.evaluate(
+          ([key, value]) => {
+            localStorage.setItem(key, value);
+          },
+          [fillPausedKey, paused ? '1' : '0'] as const,
+        );
+      };
+      /** A device whose page is on `/projects`, its worker installed on `installOn`, the fill paused. */
+      const startDevice = async (installOn: LinkProfile): Promise<Device> => {
+        const live = await startDeployServer(
+          renamed.builds,
+          { shells: renamed.shells, workers: renamed.workers.scripts, clientRoots: renamed.clientRoots },
+          { hold: false, retain: true },
+        );
+        const link = await startLinkEmulator(Number(new URL(live.origin).port), installOn);
+        const origin = `http://127.0.0.1:${String(link.port)}`;
+        const deviceContext = await launched.newContext();
+        await deviceContext.addInitScript(() => {
+          Object.defineProperty(Navigator.prototype, 'doNotTrack', { configurable: true, get: () => '1' });
+        });
+        await deviceContext.addInitScript(fillPausePageScript);
+        await deviceContext.addInitScript(fillLogPageScript);
+        await deviceContext.addCookies([{ name: 'tau-entry', value: 'app', url: origin }]);
+        const page = await deviceContext.newPage();
+        const timeline: VersionTimeline = new Map();
+        const cdp = await deviceContext.newCDPSession(page);
+        cdp.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
+          for (const version of versions) {
+            noteVersionStatus(timeline, { versionId: version.versionId, status: version.status, at: Date.now() });
+          }
+        });
+        await cdp.send('ServiceWorker.enable');
+        const device = { live, link, origin, context: deviceContext, page, timeline };
+        devices.add(device);
+        // A first document of the origin pauses the fill before any page of the app can ask.
+        await page.goto(`${origin}/robots.txt`, { waitUntil: 'commit' });
+        await pauseFill(page, true);
+        await page.goto(`${origin}/projects`, { waitUntil: 'load', timeout: 600_000 });
+        await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated', undefined, {
+          timeout: 600_000,
+          polling: 250,
+        });
+        return device;
+      };
+      /**
+       * Empty the first-use cache and the HTTP cache, so an open fetches what the worker does not hold over the link,
+       * beside whatever the worker fetches, instead of reading the copies an earlier open left. A worker that sees the
+       * first-use cache gone stops writing for the rest of its start (F5), so `restart` stops every worker: the next
+       * event starts it afresh. Never during a batch, which the stop would end.
+       */
+      const emptyCaches = async (page: Page, restart: boolean): Promise<void> => {
+        await page.evaluate(async () => caches.delete('tau-assets-v3'));
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Network.clearBrowserCache');
+        if (restart) {
+          await cdp.send('ServiceWorker.enable');
+          await cdp.send('ServiceWorker.stopAllWorkers');
+        }
+        await cdp.detach();
+      };
+      /** Milliseconds from navigation start until the project's canvas is visible; `undefined` if not within 10 min. */
+      const openProject = async (page: Page, url: string): Promise<number | undefined> => {
+        await page.goto(url, { waitUntil: 'commit', timeout: 600_000 });
+        try {
+          const handle = await page.waitForFunction(
+            (selector) => {
+              const box = document.querySelector(selector)?.getBoundingClientRect();
+              return box !== undefined && box.width > 0 && box.height > 0 ? performance.now() : false;
+            },
+            projectCanvas,
+            { timeout: 600_000, polling: 100 },
+          );
+          return Math.round(Number(await handle.jsonValue()));
+        } catch {
+          return undefined;
+        }
+      };
+      const sleep = async (milliseconds: number): Promise<void> =>
+        new Promise((resolve) => {
+          setTimeout(resolve, milliseconds);
+        });
+      /** Until the link has carried nothing for 3 s: no batch fetch still running (a batch ends by 150 s). */
+      const waitForQuietLink = async (link: LinkEmulator): Promise<void> => {
+        let last = link.counters().down;
+        let since = Date.now();
+        const deadline = Date.now() + 300_000;
+        while (Date.now() - since < 3000 && Date.now() < deadline) {
+          // oxlint-disable-next-line no-await-in-loop -- one reading every 250 ms.
+          await sleep(250);
+          const now = link.counters().down;
+          if (now !== last) {
+            last = now;
+            since = Date.now();
+          }
+        }
+      };
+      const isWorkerRequest = (request: DeployServer['requests'][number]): boolean =>
+        !request.credentialed && request.destination === 'empty';
+      /** Until the worker has asked the server for a file since request `from`: a fill batch is in flight. */
+      const waitForBatch = async (live: DeployServer, from: number): Promise<boolean> => {
+        const deadline = Date.now() + 120_000;
+        while (!live.requests.slice(from).some((request) => isWorkerRequest(request))) {
+          if (Date.now() > deadline) {
+            return false;
+          }
+          // oxlint-disable-next-line no-await-in-loop -- one reading every 250 ms.
+          await sleep(250);
+        }
+        return true;
+      };
+      const createProject = async (device: Device, name: string): Promise<string> => {
+        await device.page.goto(`${device.origin}/projects/new`, { waitUntil: 'load' });
+        await device.page.locator('input#project-name').fill(name);
+        await device.page.getByRole('button', { name: /Create Project/u }).click();
+        await device.page.waitForURL(/\/w\/[^/]+\/[^/?]+$/u, { timeout: 120_000 });
+        await device.page.locator(projectCanvas).first().waitFor({ timeout: 120_000 });
+        return device.page.url();
+      };
+      /** A worker version's time between two statuses, `undefined` if it reached either never. */
+      const between = (
+        timeline: VersionTimeline,
+        id: string | undefined,
+        [from, to]: readonly [string, string],
+      ): number | undefined => {
+        const start = id === undefined ? undefined : reachedAt(timeline, id, from);
+        const end = id === undefined ? undefined : reachedAt(timeline, id, to);
+        return start === undefined || end === undefined ? undefined : end - start;
+      };
+
+      /** One run of the update's measurements and case (c), on a fresh device. */
+      const measureUpdate = async (run: number): Promise<Readonly<Record<string, number | undefined>>> => {
+        const device = await startDevice(profile);
+        const { page, live, link, timeline } = device;
+        const bootTierInstall = between(timeline, [...timeline.keys()][0], ['installing', 'installed']);
+        link.setProfile(linkProfiles.loopback);
+        await pauseFill(page, false);
+        const projectUrl = await createProject(device, `Slow link ${String(run)}`);
+        await page.goto(`${device.origin}/projects`, { waitUntil: 'load' });
+        await waitForWhole(page);
+        await pauseFill(page, true);
+        link.setProfile(profile);
+        await page.goto(`${device.origin}/projects`, { waitUntil: 'load', timeout: 600_000 });
+        await emptyCaches(page, false);
+        const canvasBaseline = await openProject(page, projectUrl);
+        await page.goto(`${device.origin}/projects`, { waitUntil: 'load', timeout: 600_000 });
+        await waitForQuietLink(link);
+        const before = new Set(timeline.keys());
+        const fromRequest = live.requests.length;
+        link.resetCounters();
+        live.deploy();
+        const deployedAt = Date.now();
+        await emptyCaches(page, false);
+        const canvasWithUpdate = await openProject(page, projectUrl);
+        // The update's own course: installed, then activated by the page's update rule once it hears the new build.
+        const newVersion = (): string | undefined => [...timeline.keys()].find((id) => !before.has(id));
+        const deadline = Date.now() + 600_000;
+        while (Date.now() < deadline && between(timeline, newVersion(), ['installing', 'activated']) === undefined) {
+          // oxlint-disable-next-line no-await-in-loop -- one reading a second.
+          await sleep(1000);
+        }
+        const next = newVersion();
+        const workerRequests = live.requests
+          .slice(fromRequest)
+          .filter((request) => isWorkerRequest(request) && request.live === 'next');
+        const diff = workerRequests.filter((request) => renamedTo.has(request.path.split('?')[0] ?? ''));
+        const installing = next === undefined ? undefined : reachedAt(timeline, next, 'installing');
+        const measured = {
+          run,
+          bootTierInstall,
+          canvasBaseline,
+          canvasWithUpdate,
+          installStartAfterDeploy: installing === undefined ? undefined : installing - deployedAt,
+          updateInstall: between(timeline, next, ['installing', 'installed']),
+          updatePending: between(timeline, next, ['installing', 'activated']),
+          workerFiles: workerRequests.length,
+          diffFiles: diff.length,
+          diffBytes: diff.reduce((sum, request) => sum + nextBytes(request.path), 0),
+          linkDownBytes: link.counters().down,
+        };
+        await stopDevice(device);
+        return measured;
+      };
+
+      /** One run of cases (a) and (b) and their baseline, on the device that is never whole. */
+      const measureOpens = async (
+        device: Device,
+        projectUrl: string,
+        run: number,
+      ): Promise<Readonly<Record<string, number | boolean | string | undefined>>> => {
+        const { page, live, link } = device;
+        await page.goto(`${device.origin}/projects`, { waitUntil: 'load', timeout: 600_000 });
+        await pauseFill(page, true);
+        await waitForQuietLink(link);
+        await emptyCaches(page, true);
+        const baseline = await openProject(page, projectUrl);
+
+        await page.goto(`${device.origin}/projects`, { waitUntil: 'load', timeout: 600_000 });
+        await waitForQuietLink(link);
+        await emptyCaches(page, true);
+        await pauseFill(page, false);
+        const batchFrom = live.requests.length;
+        await page.reload({ waitUntil: 'load', timeout: 600_000 });
+        const batchStarted = await waitForBatch(live, batchFrom);
+        const batchLog = batchStarted ? undefined : await readFillLog(page);
+        const batch = await openProject(page, projectUrl);
+
+        // The batches store files the open reads, so the second tab's case has a baseline of its own, just before it.
+        await page.goto(`${device.origin}/projects`, { waitUntil: 'load', timeout: 600_000 });
+        await pauseFill(page, true);
+        await waitForQuietLink(link);
+        await emptyCaches(page, true);
+        const secondBaseline = await openProject(page, projectUrl);
+
+        await page.goto(`${device.origin}/projects`, { waitUntil: 'load', timeout: 600_000 });
+        await waitForQuietLink(link);
+        await emptyCaches(page, true);
+        await pauseFill(page, false);
+        const second = await device.context.newPage();
+        const secondFrom = live.requests.length;
+        await second.goto(`${device.origin}/projects`, { waitUntil: 'load', timeout: 600_000 });
+        const secondStarted = await waitForBatch(live, secondFrom);
+        const secondLog = secondStarted ? undefined : await readFillLog(second);
+        const secondTab = await openProject(page, projectUrl);
+        await second.close();
+        await pauseFill(page, true);
+        return {
+          run,
+          baseline,
+          batch,
+          batchStarted,
+          secondBaseline,
+          secondTab,
+          secondStarted,
+          linkDownBytes: link.counters().down,
+          ...(batchLog === undefined ? {} : { batchLog: JSON.stringify(batchLog) }),
+          ...(secondLog === undefined ? {} : { secondLog: JSON.stringify(secondLog) }),
+        };
+      };
+
+      // `TAU_E2E_SLOW_LINK_PART` runs one half alone: `updates` or `opens` (both by default).
+      const part = process.env['TAU_E2E_SLOW_LINK_PART'] ?? 'both';
+      const updates: Array<Readonly<Record<string, number | undefined>>> = [];
+      for (let run = 1; run <= (part === 'opens' ? 0 : runs); run += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- one device per run, each on its own server and link.
+        updates.push(await measureUpdate(run));
+        record['updates'] = updates;
+        save();
+      }
+      const samples = (rows: ReadonlyArray<Readonly<Record<string, unknown>>>, key: string): number[] =>
+        rows.map((row) => row[key]).filter((value): value is number => typeof value === 'number');
+      const summary = (key: string): Readonly<{ median: number | undefined; samples: number[] }> => ({
+        median: median(samples(updates, key)),
+        samples: samples(updates, key),
+      });
+      record['summary'] = Object.fromEntries(
+        [
+          'bootTierInstall',
+          'updateInstall',
+          'updatePending',
+          'diffFiles',
+          'diffBytes',
+          'canvasBaseline',
+          'canvasWithUpdate',
+        ].map((key) => [key, summary(key)]),
+      );
+      save();
+
+      const verdicts = [
+        judgeCase(
+          'an update during the open',
+          samples(updates, 'canvasWithUpdate'),
+          samples(updates, 'canvasBaseline'),
+        ),
+      ];
+      if (profileName === 'slow-cellular' && part !== 'updates') {
+        const device = await startDevice(linkProfiles.loopback);
+        const projectUrl = await createProject(device, 'Slow link open');
+        device.link.setProfile(profile);
+        const opens: Array<Readonly<Record<string, number | boolean | string | undefined>>> = [];
+        for (let run = 1; run <= runs; run += 1) {
+          // oxlint-disable-next-line no-await-in-loop -- the cases in turn, on one device.
+          opens.push(await measureOpens(device, projectUrl, run));
+          record['opens'] = opens;
+          save();
+        }
+        await stopDevice(device);
+        verdicts.unshift(
+          judgeCase('a batch in flight', samples(opens, 'batch'), samples(opens, 'baseline')),
+          judgeCase('a second tab idle on /projects', samples(opens, 'secondTab'), samples(opens, 'secondBaseline')),
+        );
+        const failed = verdicts.some((verdict) => !verdict.passes);
+        record['verdicts'] = verdicts;
+        record['decision'] = failed
+          ? { keep: false, next: lowerBounds(startingBounds) }
+          : { keep: true, bounds: startingBounds };
+      } else {
+        record['verdicts'] = verdicts;
+        record['decision'] = 'not applied: the decision rule reads slow cellular';
+      }
+      record['finishedAt'] = new Date().toISOString();
+      save();
+      // Report-only: the record is the row's outcome; it asserts only that it measured something.
+      expect(record['updates'] ?? record['opens'], 'the row measured something').toBeDefined();
+    },
+    14_400_000,
+  );
 
   it('should replace the retired /usage worker with the web app’s and delete its caches', async () => {
     const { page, live } = await openWithLegacyWorker({

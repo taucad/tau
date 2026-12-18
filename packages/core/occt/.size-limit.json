@@ -1,7 +1,7 @@
 [
   {
-    "name": "total (ESM JS) with tessellation presets and budgets — measured 6.73 kB brotlied on 2026-10-16",
+    "name": "total (ESM JS) with tessellation presets, budgets and the TFN2 decoder — measured 8.79 kB brotlied on 2026-12-18",
     "path": "dist/**/*.mjs",
-    "limit": "7 kB"
+    "limit": "9 kB"
   }
 ]

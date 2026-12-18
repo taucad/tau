@@ -157,39 +157,32 @@ const closedFlag = 1;
 const causes: readonly Tfn2FailureCause[] = ['no-record', 'trim-dropped', 'wire-dropped'];
 const faceInfoReserved = 0x00_00_f0_fc;
 
-/** Bytes a unit of each header count occupies in a section. */
-const recordBytes = {
-  face: 64,
-  loop: 16,
-  curve: 32,
-  pole: 12,
-  edge: 16,
-  point: 12,
-  faceBox: 24,
-  loopBox: 16,
-} as const;
-
-const sectionNames = [
-  'faces',
-  'surfaces',
-  'loops',
-  'curves',
-  'trimPoles',
-  'edges',
-  'edgePoints',
-  'faceBoxes',
-  'loopBoxes',
-  'faceIds',
-  'edgeIds',
-  'surfaces64',
-  'curves64',
-  'trimPoles64',
-  'faces64',
-  'diagnostics',
-  'faceInfo',
+/**
+ * The sections in buffer order: name, bytes a unit, and the header word that counts the units. A unit size of 0 marks
+ * a shadow, whose last field is the index of the section it shadows (twice its length), or the diagnostics (-1), whose
+ * length is free.
+ */
+const layout = [
+  ['faces', 64, 36],
+  ['surfaces', 4, 40],
+  ['loops', 16, 37],
+  ['curves', 32, 38],
+  ['trimPoles', 12, 39],
+  ['edges', 16, 41],
+  ['edgePoints', 12, 42],
+  ['faceBoxes', 24, 36],
+  ['loopBoxes', 16, 37],
+  ['faceIds', 4, 36],
+  ['edgeIds', 4, 41],
+  ['surfaces64', 0, 1],
+  ['curves64', 0, 3],
+  ['trimPoles64', 0, 4],
+  ['faces64', 0, 0],
+  ['diagnostics', 0, -1],
+  ['faceInfo', 4, 36],
 ] as const;
 
-type Tfn2Section = (typeof sectionNames)[number];
+type Tfn2Section = (typeof layout)[number][0];
 
 /**
  * The first of a section's `{offset, length}` header words: words 4 to 35 for sections 0 to 15, 53 and 54 for 16.
@@ -198,53 +191,6 @@ type Tfn2Section = (typeof sectionNames)[number];
  * @returns The header word of its offset.
  */
 const directoryWord = (section: number): number => (section < 16 ? 4 + section * 2 : 53);
-
-/** The shadow of each 32-bit section, which must be twice its length. */
-const shadowOf = {
-  surfaces64: 'surfaces',
-  curves64: 'curves',
-  trimPoles64: 'trimPoles',
-  faces64: 'faces',
-} as const;
-
-type Counts = Readonly<{
-  faces: number;
-  loops: number;
-  curves: number;
-  trimPoles: number;
-  surfaceWords: number;
-  edges: number;
-  edgePoints: number;
-}>;
-
-/**
- * The byte length a section must have.
- *
- * @param name - The section.
- * @param counts - The header's counts.
- * @returns The length in bytes, or undefined when the section's length is free.
- */
-const expectedLength = (name: Tfn2Section, counts: Counts): number | undefined => {
-  const lengths: Record<Exclude<Tfn2Section, 'diagnostics'>, number> = {
-    faces: counts.faces * recordBytes.face,
-    surfaces: counts.surfaceWords * 4,
-    loops: counts.loops * recordBytes.loop,
-    curves: counts.curves * recordBytes.curve,
-    trimPoles: counts.trimPoles * recordBytes.pole,
-    edges: counts.edges * recordBytes.edge,
-    edgePoints: counts.edgePoints * recordBytes.point,
-    faceBoxes: counts.faces * recordBytes.faceBox,
-    loopBoxes: counts.loops * recordBytes.loopBox,
-    faceIds: counts.faces * 4,
-    edgeIds: counts.edges * 4,
-    surfaces64: counts.surfaceWords * 8,
-    curves64: counts.curves * recordBytes.curve * 2,
-    trimPoles64: counts.trimPoles * recordBytes.pole * 2,
-    faces64: counts.faces * recordBytes.face * 2,
-    faceInfo: counts.faces * 4,
-  };
-  return name === 'diagnostics' ? undefined : lengths[name];
-};
 
 /**
  * One decoder issue.
@@ -286,28 +232,21 @@ type Directory = Readonly<Record<Tfn2Section, Readonly<{ offset: number; length:
  * @returns Issues, empty when the header is known.
  */
 const checkHeader = (bytes: Uint8Array<ArrayBuffer>, header: DataView): Tfn2Issue[] => {
+  const truncated = (): Tfn2Issue => issue('TFN2_TRUNCATED', `Buffer of ${bytes.byteLength} bytes is truncated.`);
   if (bytes.byteLength < 12) {
-    return [
-      issue('TFN2_TRUNCATED', `A TFN2 buffer has at least ${tfn2HeaderBytes} bytes; this one has ${bytes.byteLength}.`),
-    ];
+    return [truncated()];
   }
 
   const word = (index: number): number => header.getUint32(index * 4, true);
   if (word(0) !== tfn2Magic) {
-    return [
-      issue(
-        'TFN2_MAGIC_INVALID',
-        'The buffer does not start with the TFN2 magic; it is not a native face-table part.',
-        { word: 0 },
-      ),
-    ];
+    return [issue('TFN2_MAGIC_INVALID', 'Not a TFN2 buffer.', { word: 0 })];
   }
 
   if (word(1) !== tfn2Version) {
     return [
       issue(
         'TFN2_VERSION_UNSUPPORTED',
-        `TFN2 buffer version ${word(1)} is not supported; this decoder reads version ${tfn2Version}. Use a matching @taucad/occt-core and @taulabs/replicad-opencascadejs.`,
+        `TFN2 version ${word(1)} is not ${tfn2Version}: pair @taucad/occt-core with its replicad-opencascadejs.`,
         { word: 1 },
       ),
     ];
@@ -315,38 +254,28 @@ const checkHeader = (bytes: Uint8Array<ArrayBuffer>, header: DataView): Tfn2Issu
 
   if (word(2) !== tfn2HeaderBytes) {
     return [
-      issue('TFN2_HEADER_INVALID', `The header is ${word(2)} bytes; version ${tfn2Version} has ${tfn2HeaderBytes}.`, {
+      issue('TFN2_HEADER_INVALID', `Header bytes ${word(2)} are not ${tfn2HeaderBytes}.`, {
         word: 2,
       }),
     ];
   }
 
   if (bytes.byteLength < tfn2HeaderBytes) {
-    return [
-      issue('TFN2_TRUNCATED', `A TFN2 buffer has at least ${tfn2HeaderBytes} bytes; this one has ${bytes.byteLength}.`),
-    ];
+    return [truncated()];
   }
 
   const issues: Tfn2Issue[] = [];
   if (word(3) !== sectionCount) {
-    issues.push(
-      issue(
-        'TFN2_HEADER_INVALID',
-        `The header lists ${word(3)} sections; version ${tfn2Version} has ${sectionCount}.`,
-        { word: 3 },
-      ),
-    );
+    issues.push(issue('TFN2_HEADER_INVALID', `Section count ${word(3)} is not ${sectionCount}.`, { word: 3 }));
   }
 
   if ((word(43) & ~closedFlag) !== 0) {
-    issues.push(
-      issue('TFN2_HEADER_INVALID', `Flag bits other than bit 0 (closed) are reserved and must be 0.`, { word: 43 }),
-    );
+    issues.push(issue('TFN2_HEADER_INVALID', 'Reserved flag set.', { word: 43 }));
   }
 
   for (const index of reservedWords) {
     if (word(index) !== 0) {
-      issues.push(issue('TFN2_HEADER_INVALID', `Header word ${index} is reserved and must be 0.`, { word: index }));
+      issues.push(issue('TFN2_HEADER_INVALID', `Reserved word ${index} set.`, { word: index }));
     }
   }
 
@@ -358,61 +287,43 @@ const checkHeader = (bytes: Uint8Array<ArrayBuffer>, header: DataView): Tfn2Issu
  *
  * @param bytes - The buffer.
  * @param header - A view of its header.
- * @param counts - The header's counts.
  * @returns The directory and its issues.
  */
 const readDirectory = (
   bytes: Uint8Array<ArrayBuffer>,
   header: DataView,
-  counts: Counts,
 ): { directory: Directory; issues: Tfn2Issue[] } => {
   const issues: Tfn2Issue[] = [];
   const entries: Partial<Record<Tfn2Section, { offset: number; length: number }>> = {};
+  const lengths: number[] = [];
+  const word = (index: number): number => header.getUint32(index * 4, true);
   let end = tfn2HeaderBytes;
-  for (const [index, name] of sectionNames.entries()) {
-    const word = directoryWord(index);
-    const offset = header.getUint32(word * 4, true);
-    const length = header.getUint32((word + 1) * 4, true);
+  for (const [index, [name, unit, count]] of layout.entries()) {
+    const at = directoryWord(index);
+    const offset = word(at);
+    const length = word(at + 1);
+    const locator = { section: name, word: at };
     entries[name] = { offset, length };
+    lengths.push(length);
     if (offset < end || offset + length > bytes.byteLength) {
       issues.push(
-        issue(
-          'TFN2_SECTION_OUT_OF_RANGE',
-          `Section ${name} spans bytes ${offset} to ${offset + length}: it overlaps the header or the previous section, or ends past the buffer (${bytes.byteLength} bytes).`,
-          { section: name, word },
-        ),
+        issue('TFN2_SECTION_OUT_OF_RANGE', `Section ${name} at ${offset}+${length} overlaps or overruns.`, locator),
       );
     } else if (offset % 8 !== 0) {
-      issues.push(
-        issue('TFN2_SECTION_MISALIGNED', `Section ${name} starts at byte ${offset}, which is not 8-byte aligned.`, {
-          section: name,
-          word,
-        }),
-      );
+      issues.push(issue('TFN2_SECTION_MISALIGNED', `Section ${name} at ${offset} is misaligned.`, locator));
     }
 
-    const expected = expectedLength(name, counts);
-    if (name in shadowOf) {
-      const shadowed = shadowOf[name as keyof typeof shadowOf];
-      const primary = entries[shadowed]!.length;
-      if (length !== primary * 2) {
-        issues.push(
-          issue(
-            'TFN2_SHADOW_LENGTH',
-            `Section ${name} has ${length} bytes; the shadow of ${shadowed} (${primary} bytes) has ${primary * 2}.`,
-            {
-              section: name,
-              word: word + 1,
-            },
-          ),
-        );
-      }
-    } else if (expected !== undefined && length !== expected) {
+    const expected = unit > 0 ? unit * word(count) : count < 0 ? length : lengths[count]! * 2;
+    if (length !== expected) {
       issues.push(
-        issue('TFN2_SECTION_LENGTH', `Section ${name} has ${length} bytes; the header's counts give ${expected}.`, {
-          section: name,
-          word: word + 1,
-        }),
+        issue(
+          unit > 0 ? 'TFN2_SECTION_LENGTH' : 'TFN2_SHADOW_LENGTH',
+          `Section ${name} has ${length} bytes, not ${expected}.`,
+          {
+            section: name,
+            word: at + 1,
+          },
+        ),
       );
     }
 
@@ -439,14 +350,10 @@ const readFaceInfo = (
     const cause = (info >>> 8) & 0xf;
     if ((info & faceInfoReserved) !== 0 || cause > causes.length) {
       issues.push(
-        issue(
-          'TFN2_FACE_INFO_INVALID',
-          `faceInfo of face ${face} is 0x${info.toString(16)}: a reserved bit, map bit or cause is set.`,
-          {
-            section: 'faceInfo',
-            face,
-          },
-        ),
+        issue('TFN2_FACE_INFO_INVALID', `faceInfo ${info} is invalid.`, {
+          section: 'faceInfo',
+          face,
+        }),
       );
     } else if (cause !== 0) {
       fatalFaces.push({
@@ -459,14 +366,10 @@ const readFaceInfo = (
 
   if (issues.length === 0 && fatalFaces.length !== fatalCount) {
     issues.push(
-      issue(
-        'TFN2_FACE_INFO_INVALID',
-        `Header word 52 counts ${fatalCount} fatal faces; faceInfo has ${fatalFaces.length}.`,
-        {
-          section: 'faceInfo',
-          word: 52,
-        },
-      ),
+      issue('TFN2_FACE_INFO_INVALID', `Fatal faces ${fatalFaces.length}, not ${fatalCount}.`, {
+        section: 'faceInfo',
+        word: 52,
+      }),
     );
   }
 
@@ -497,16 +400,7 @@ export function decodeTfn2Part(bytes: Uint8Array<ArrayBuffer>, host: Tfn2Host): 
 
   const word = (index: number): number => header.getUint32(index * 4, true);
   const real = (index: number): number => header.getFloat64(headerWords * 4 + index * 8, true);
-  const counts: Counts = {
-    faces: word(36),
-    loops: word(37),
-    curves: word(38),
-    trimPoles: word(39),
-    surfaceWords: word(40),
-    edges: word(41),
-    edgePoints: word(42),
-  };
-  const { directory, issues } = readDirectory(bytes, header, counts);
+  const { directory, issues } = readDirectory(bytes, header);
   const directoryRefusal = refusal(issues);
   if (directoryRefusal) {
     return directoryRefusal;
@@ -526,9 +420,7 @@ export function decodeTfn2Part(bytes: Uint8Array<ArrayBuffer>, host: Tfn2Host): 
       .split('\n')
       .filter((line) => line.length > 0);
   } catch {
-    faceInfoIssues.push(
-      issue('TFN2_DIAGNOSTICS_INVALID', 'The diagnostics section is not valid UTF-8.', { section: 'diagnostics' }),
-    );
+    faceInfoIssues.push(issue('TFN2_DIAGNOSTICS_INVALID', 'Diagnostics are not UTF-8.', { section: 'diagnostics' }));
   }
 
   const kernelIds: OrdinalIds = {

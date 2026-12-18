@@ -83,7 +83,7 @@ export type ExportFormatGridProps = {
   readonly layout?: ExportFormatLayout;
   readonly selectedFormat?: FileExtension;
   /** The selected entry's export ID, when it stands for one of several exports of `selectedFormat`. */
-  readonly selectedExportId?: string;
+  readonly selectedExport?: string;
 };
 
 function ExportFormatListItem({
@@ -137,7 +137,7 @@ function ExportFormatSection({
   isExporting,
   layout,
   selectedFormat,
-  selectedExportId,
+  selectedExport,
   onSelectFormat,
 }: {
   readonly title: string;
@@ -145,7 +145,7 @@ function ExportFormatSection({
   readonly isExporting: boolean;
   readonly layout: ExportFormatLayout;
   readonly selectedFormat?: FileExtension;
-  readonly selectedExportId?: string;
+  readonly selectedExport?: string;
   readonly onSelectFormat: SelectExportFormat;
 }): React.JSX.Element {
   return (
@@ -169,7 +169,7 @@ function ExportFormatSection({
               key={exportTargetOf(entry)}
               entry={entry}
               isExporting={isExporting}
-              isSelected={selectedFormat === entry.format && selectedExportId === entry.exportId}
+              isSelected={selectedFormat === entry.format && selectedExport === entry.exportId}
               onSelectFormat={onSelectFormat}
             />
           ))}
@@ -184,14 +184,14 @@ function ExportFormatSections({
   isExporting,
   layout,
   selectedFormat,
-  selectedExportId,
+  selectedExport,
   onSelectFormat,
 }: {
   readonly formats: FormatEntry[];
   readonly isExporting: boolean;
   readonly layout: ExportFormatLayout;
   readonly selectedFormat?: FileExtension;
-  readonly selectedExportId?: string;
+  readonly selectedExport?: string;
   readonly onSelectFormat: SelectExportFormat;
 }): React.JSX.Element {
   const groups = groupExportFormatsByFidelity(formats);
@@ -206,7 +206,7 @@ function ExportFormatSections({
           isExporting={isExporting}
           layout={layout}
           selectedFormat={selectedFormat}
-          selectedExportId={selectedExportId}
+          selectedExport={selectedExport}
           onSelectFormat={onSelectFormat}
         />
       ))}
@@ -226,7 +226,7 @@ export function ExportFormatGrid({
   onSelectFormat,
   layout = 'grid',
   selectedFormat,
-  selectedExportId,
+  selectedExport,
 }: ExportFormatGridProps): React.JSX.Element {
   return (
     <TooltipProvider>
@@ -236,7 +236,7 @@ export function ExportFormatGrid({
           isExporting={isExporting}
           layout={layout}
           selectedFormat={selectedFormat}
-          selectedExportId={selectedExportId}
+          selectedExport={selectedExport}
           onSelectFormat={onSelectFormat}
         />
       </div>

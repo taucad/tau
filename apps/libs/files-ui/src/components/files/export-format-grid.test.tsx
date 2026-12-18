@@ -79,7 +79,7 @@ describe('ExportFormatGrid', () => {
           isExporting={false}
           layout='list'
           selectedFormat='csv'
-          selectedExportId='pnp'
+          selectedExport='pnp'
           onSelectFormat={onSelectFormat}
         />,
       );

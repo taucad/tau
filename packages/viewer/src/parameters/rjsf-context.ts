@@ -104,6 +104,8 @@ export type RJSFContext = {
   defaultParameters?: Record<string, unknown>;
   /** Whether each row prints its manifest facts under it (Parameter Presentation Policy, rule 6). */
   isShowingDetails?: boolean;
+  /** Whether a phone's row pushes the field's own page (Parameter Presentation Policy, rule 9). */
+  hasFieldPages?: boolean;
   units: Units;
   parameterManifest: ParameterManifest;
   /** The stored group, whose authored units refine each field's admitted binding. */

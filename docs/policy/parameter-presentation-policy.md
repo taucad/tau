@@ -92,7 +92,7 @@ Rows carry no required mark. Every parameter has a default, so a value is always
 
 ### 6. Put manifest facts on a Details layer
 
-Default, range, step, quantity kind, the origin of the unit and the parameter's key are available on every row through one surface-wide switch ("Show details"), off by default. Build the line with `parameterFacts` so every surface prints the same facts in the same order and in the display unit. A fact the manifest does not hold is omitted, not replaced with a placeholder.
+Default, range, step, quantity kind, the origin of the unit and the parameter's key are available on every row through one surface-wide switch ("Show details"), off by default. A phone draws them on the parameter's own page instead (rule 9). Build the line with `parameterFacts` so every surface prints the same facts in the same order and in the display unit. A fact the manifest does not hold is omitted, not replaced with a placeholder.
 
 **Why**: These facts answer "what may I enter" and "what is this called in code", which are occasional questions. A layer keeps the resting list calm (Design Policy, progressive disclosure) and keeps the answers one step away.
 
@@ -107,6 +107,12 @@ While a person drags a numeric value, the surface reports the parameter's name a
 A model that declares only default values gets the same surface: labels from keys, scrub fields without fills, no description lines, and a Details line holding the default and the key. Never synthesize bounds, units, steps or descriptions to make a bare model look annotated.
 
 **Why**: The surface is trusted only if every mark on it traces to the manifest.
+
+### 9. On a phone, give each parameter its own page
+
+In a phone drawer, every parameter row ends its name with the info glyph, which pushes a page titled with the parameter's name (`ParameterPage`, asked for with `hasFieldPages`). The page holds, in order: the control at the drawer's full width, the description in full under it, and the facts of rule 6 as rows named by their topic (`ParameterFact.topic`), with what Tau guessed explained under them. Reset sits in the page header's end slot, always drawn and disabled at the default (Mobile UI Policy, OP17). A control that needs room (a number, a text or a colour field) moves to the page while it is open; a switch and a select's value stay in their row. The row keeps its 40/60 split and its description; a changed row carries the warning dot beside its name and no reset glyph, so a change never alters the row's height. Rows print no facts line on a phone, and the hosted More menu lists no "Show details". A name wraps to a second line before it is cut. Only a model's parameters get pages: an export or settings form does not ask for them.
+
+**Why**: A phone row gives the control 186 px of a 390 px screen, and a finger covers the value it drags. The page doubles the track's length, keeps the model in view above the drawer with the viewer pill reporting the value (rule 7), and gives default, range and key a 14 px row each instead of a wrapped 12 px line. One glyph per row and one reset per page keep the list calm.
 
 ## Anti-Patterns
 
@@ -125,8 +131,9 @@ A model that declares only default values gets the same surface: labels from key
 - [ ] No required mark.
 - [ ] Details come from `parameterFacts`, in display units, with absent facts omitted.
 - [ ] A drag reports to the viewer and clears on release and cancel.
+- [ ] On a phone, each parameter's glyph pushes its page: control, description, facts as rows, Reset in the header.
 
 ## References
 
-- Related: `docs/policy/design-policy.md`, `docs/policy/parameter-record-policy.md`, `docs/policy/mobile-ui-policy.md` (Rule 14)
+- Related: `docs/policy/design-policy.md`, `docs/policy/parameter-record-policy.md`, `docs/policy/mobile-ui-policy.md` (Rules 5 and 14, OP17, OP19)
 - Research: `docs/research/parameters-pane-rethink.md`

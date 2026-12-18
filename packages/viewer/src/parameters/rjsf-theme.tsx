@@ -37,6 +37,7 @@ import { paneFieldGroupSpacingClassName } from '@taucad/ui/components/pane-spaci
 import {
   ParameterGroupCard,
   ParameterInfo,
+  ParameterPage,
   ParameterPageSections,
   ParameterPushGroup,
   ParameterSection,
@@ -354,6 +355,8 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   const isPushNesting = useIsPushNesting();
   /* The viewport the row's `max-md:` classes follow: a phone's row holds its description in its text column. */
   const isPhoneRow = useIsMobile();
+  /* A phone's row pushes the parameter's own page (Parameter Presentation Policy, rule 9). */
+  const [isPageOpen, setIsPageOpen] = useState(false);
   /* Every field template re-renders on each filter keystroke; the projection depends on none of it.
    * A group's pointer has no binding, so projecting it returns at once. */
   const fieldProjection = useMemo(
@@ -546,7 +549,8 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   const fieldName = (
     <span
       className={cn(
-        'min-w-0 truncate text-sm',
+        /* A phone's name wraps to a second line before it is cut: the name is what the row is. */
+        'min-w-0 truncate text-sm max-md:line-clamp-2 max-md:break-words max-md:whitespace-normal',
         fieldHasValue ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
         /* OP16 (adopted by OP42): a leaf field's name is regular weight at phone width; only the group label is strong. */
         'max-md:font-normal',
@@ -566,6 +570,19 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
       isPhoneRow && (isSwitchRow || (isPushNesting && registry.schemaUtils.isSelect(schema))) ? 'compact' : 'field'
     ];
   const padding = phoneRowPadding[isPhoneRow && descriptionText ? 'described' : 'plain'];
+  const fieldDescription = descriptionText ? (
+    <HighlightText text={descriptionText} searchTerm={formContext.searchTerm} />
+  ) : undefined;
+  /* On a phone inside a drawer every field has its own page; a control that needs room moves to it while it is open,
+   * and a switch or a select's value stays in its row. */
+  const hasPage =
+    formContext.hasFieldPages === true &&
+    isPhoneRow &&
+    isPushNesting &&
+    instancePointer !== undefined &&
+    fieldProjection !== undefined;
+  const movesToPage = hasPage && anatomy === fieldRowAnatomy.field && isPageOpen;
+  const control = <FieldLabelContext.Provider value={prettyLabel}>{children}</FieldLabelContext.Provider>;
   const fieldNameLine = (
     <>
       <span className='flex min-w-0 items-center gap-0.5'>
@@ -576,13 +593,34 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
         ) : (
           fieldName
         )}
-        {inferredHint ? (
+        {hasPage ? (
+          <ParameterPage
+            name={prettyLabel}
+            isOpen={isPageOpen}
+            control={movesToPage ? control : undefined}
+            description={fieldDescription}
+            facts={rowFacts({ formContext, instancePointer, defaultValue })}
+            note={inferredHint === undefined ? undefined : inferredHintText(inferredHint, prettyLabel)}
+            isChanged={fieldHasValue}
+            onReset={canReset ? handleReset : undefined}
+            onOpenChange={setIsPageOpen}
+          />
+        ) : inferredHint ? (
           <ParameterInfo label={`${inferredHint} for ${prettyLabel}`} title={inferredHint}>
             {inferredHintText(inferredHint, prettyLabel)}
           </ParameterInfo>
         ) : null}
       </span>
-      {fieldHasValue && canReset ? (
+      {fieldHasValue && hasPage ? (
+        /* A phone's changed row carries the mark alone: its page holds Reset, so the row keeps its height and one
+         * glyph. */
+        <span
+          role='img'
+          aria-label='Changed from default'
+          data-slot='parameter-changed'
+          className='size-1.5 shrink-0 rounded-full bg-warning'
+        />
+      ) : fieldHasValue && canReset ? (
         <ModifiedIndicator
           onReset={handleReset}
           tooltip={`Reset ${prettyLabel}`}
@@ -592,11 +630,8 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
       ) : null}
     </>
   );
-  const fieldDescription = descriptionText ? (
-    <HighlightText text={descriptionText} searchTerm={formContext.searchTerm} />
-  ) : undefined;
   const facts =
-    formContext.isShowingDetails === true && instancePointer !== undefined && fieldProjection !== undefined
+    formContext.isShowingDetails === true && !hasPage && instancePointer !== undefined && fieldProjection !== undefined
       ? rowFacts({ formContext, instancePointer, defaultValue })
       : undefined;
 
@@ -638,7 +673,7 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
             isPhoneRow && isSwitchRow && 'min-w-10',
           )}
         >
-          <FieldLabelContext.Provider value={prettyLabel}>{children}</FieldLabelContext.Provider>
+          {movesToPage ? null : control}
         </div>
       </div>
       {fieldDescription === undefined ? (

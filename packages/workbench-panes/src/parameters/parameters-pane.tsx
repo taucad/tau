@@ -321,6 +321,7 @@ function EntryParameters({
       filterTerm={filterTerm}
       isAllExpanded={isAllExpanded}
       shouldShowDetails={isShowingDetails}
+      hasFieldPages
       onParametersChange={handleParametersChange}
     />
   );
@@ -515,10 +516,14 @@ function HostedEntryActions({
             <RotateCcw />
             <span>Reset parameters</span>
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onToggleDetails}>
-            <ListCollapse />
-            <span>{isShowingDetails ? 'Hide details' : 'Show details'}</span>
-          </DropdownMenuItem>
+          {/* A phone page's rows each push their own page, which holds the details (Parameter Presentation Policy,
+              rule 9). */}
+          {canPushPages ? null : (
+            <DropdownMenuItem onSelect={onToggleDetails}>
+              <ListCollapse />
+              <span>{isShowingDetails ? 'Hide details' : 'Show details'}</span>
+            </DropdownMenuItem>
+          )}
           {showCollapseToggle && !canPushPages ? (
             <DropdownMenuItem onSelect={onToggleAllExpanded}>
               {isAllExpanded ? <CopyMinus /> : <CopyPlus />}

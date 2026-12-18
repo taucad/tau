@@ -44,9 +44,13 @@ export const descriptionRestatesName = (description: string, name: string): bool
  * @public
  */
 export type ParameterFact = Readonly<{
+  /** What the fact is about, as the name of its own row on a phone's parameter page: "Range", "Key". */
+  topic: string;
   /** What the fact is, such as "Default"; absent when the value speaks for itself. */
   label?: string;
   value: string;
+  /** The value as a row named by the topic states it, where the topic already says part of it: "mm, inferred". */
+  ownRow?: string;
   /** The value is an identifier to copy into code or a chat, drawn in code type. */
   isCode?: boolean;
 }>;
@@ -139,12 +143,12 @@ const pointerKey = (pointer: string): string =>
  */
 const defaultFacts = (defaultValue: unknown, shown: (value: number) => string): readonly ParameterFact[] => {
   if (typeof defaultValue === 'number') {
-    return [{ label: 'Default', value: shown(defaultValue) }];
+    return [{ topic: 'Default', label: 'Default', value: shown(defaultValue) }];
   }
   if (typeof defaultValue === 'boolean') {
-    return [{ label: 'Default', value: defaultValue ? 'On' : 'Off' }];
+    return [{ topic: 'Default', label: 'Default', value: defaultValue ? 'On' : 'Off' }];
   }
-  return typeof defaultValue === 'string' ? [{ label: 'Default', value: defaultValue }] : [];
+  return typeof defaultValue === 'string' ? [{ topic: 'Default', label: 'Default', value: defaultValue }] : [];
 };
 
 /**
@@ -174,14 +178,17 @@ const rangeFacts = (
   );
   if (minimum !== undefined && maximum !== undefined) {
     const from = `${minimum.isExclusive ? 'Above ' : ''}${plain(minimum.value)}`;
-    return [{ value: `${from} to ${maximum.isExclusive ? 'below ' : ''}${shown(maximum.value)}` }];
+    return [{ topic: 'Range', value: `${from} to ${maximum.isExclusive ? 'below ' : ''}${shown(maximum.value)}` }];
   }
   if (minimum !== undefined) {
-    return [{ label: minimum.isExclusive ? 'Above' : 'Minimum', value: shown(minimum.value) }];
+    const label = minimum.isExclusive ? 'Above' : 'Minimum';
+    return [{ topic: label, label, value: shown(minimum.value) }];
   }
-  return maximum === undefined
-    ? []
-    : [{ label: maximum.isExclusive ? 'Below' : 'Maximum', value: shown(maximum.value) }];
+  if (maximum === undefined) {
+    return [];
+  }
+  const label = maximum.isExclusive ? 'Below' : 'Maximum';
+  return [{ topic: label, label, value: shown(maximum.value) }];
 };
 
 /**
@@ -225,19 +232,23 @@ export const parameterFacts = ({
   const step = numberOf(projection.constraints?.['multipleOf']);
   const facts: ParameterFact[] = [...defaultFacts(defaultValue, shown), ...rangeFacts(projection, plain, shown)];
   if (step !== undefined) {
-    facts.push({ label: 'Step', value: shown(step) });
+    facts.push({ topic: 'Step', label: 'Step', value: shown(step) });
   } else if (projection.representation === 'safe-integer') {
-    facts.push({ value: 'Whole number' });
+    facts.push({ topic: 'Value', value: 'Whole number' });
   }
   if (projection.quantityKind !== undefined) {
-    facts.push({ value: quantityKindName(projection.quantityKind) });
+    facts.push({ topic: 'Measures', value: quantityKindName(projection.quantityKind) });
   }
   if (projection.unitOrigin !== undefined && projection.adornment !== undefined) {
-    facts.push({ value: originLabels[projection.unitOrigin] });
+    facts.push({
+      topic: 'Unit',
+      value: originLabels[projection.unitOrigin],
+      ownRow: `${projection.adornment}, ${projection.unitOrigin}`,
+    });
   }
   const key = pointerKey(projection.instancePointer);
   if (key !== '') {
-    facts.push({ value: key, isCode: true });
+    facts.push({ topic: 'Key', value: key, isCode: true });
   }
   return facts;
 };

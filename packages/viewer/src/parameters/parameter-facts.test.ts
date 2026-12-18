@@ -42,7 +42,7 @@ describe('parameterFacts', () => {
     });
 
     expect(text(facts)).toBe('Default 35 ° · 0 to 60 ° · Step 1 ° · Plane angle · Declared unit · blades.backsweep');
-    expect(facts.at(-1)).toEqual({ value: 'blades.backsweep', isCode: true });
+    expect(facts.at(-1)).toEqual({ topic: 'Key', value: 'blades.backsweep', isCode: true });
   });
 
   it('should show numbers in the row’s display unit', () => {

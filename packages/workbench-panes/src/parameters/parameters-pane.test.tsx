@@ -29,9 +29,11 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
     units,
     parameterEdit,
     shouldShowDetails,
+    hasFieldPages,
   }: {
     parameters: Record<string, unknown>;
     shouldShowDetails?: boolean;
+    hasFieldPages?: boolean;
     className?: string;
     enableSearch?: boolean;
     filterTerm?: string;
@@ -54,6 +56,7 @@ vi.mock('@taucad/viewer/parameters/parameters', () => ({
         data-enable-search={String(enableSearch)}
         data-filter-term={filterTerm}
         data-details={String(shouldShowDetails ?? false)}
+        data-field-pages={String(hasFieldPages ?? false)}
         data-display-symbol={units.length.displaySymbol}
       >
         <button
@@ -757,6 +760,12 @@ describe('ParametersPane under a host header', () => {
 
     expect(details()).toHaveTextContent('Hide details');
     expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-details', 'true');
+  });
+
+  it("should ask for each parameter's own page, which a phone drawer pushes (rule 9)", () => {
+    renderHostedPane();
+
+    expect(screen.getByTestId('parameters-component')).toHaveAttribute('data-field-pages', 'true');
   });
 
   it('should open a picked model in the viewer too (rule 1)', () => {

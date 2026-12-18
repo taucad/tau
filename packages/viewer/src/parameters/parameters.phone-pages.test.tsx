@@ -63,6 +63,7 @@ function PhoneDrawer({
               units={{ length: { displaySymbol: 'mm' } }}
               parameterManifest={manifest}
               parameterEdit={{ kind: 'transient' }}
+              hasFieldPages
               enableSearch={false}
               onParametersChange={vi.fn()}
             />
@@ -553,30 +554,63 @@ const inferredWidthManifest = {
 } as unknown as ParameterManifest;
 
 describe('Parameters on a phone: info glyphs and page keys', () => {
-  it('should push a page holding the explanation when an info glyph is tapped, and return on Back', () => {
+  it("should push the parameter's own page from its glyph, holding its control, its facts and Reset", () => {
     render(
       <PhoneDrawer
-        schema={{ type: 'object', properties: { width: { type: 'number', default: 100 } } }}
+        schema={{
+          type: 'object',
+          properties: { width: { type: 'number', default: 100, description: 'Across the jaws, outside to outside.' } },
+        }}
         defaults={{ width: 100 }}
         manifest={inferredWidthManifest}
       />,
     );
-    const glyph = screen.getByRole('button', { name: 'Inferred unit for Width' });
+    const glyph = screen.getByRole('button', { name: 'About Width' });
     expect(glyph).toHaveAttribute('data-slot', 'parameter-info');
     expect(glyph).toHaveAttribute('aria-haspopup', 'dialog');
     expect(glyph).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(glyph);
 
-    const page = pushedPage('Inferred unit');
+    const page = pushedPage('Width');
+    /* The control moves to the page, at the drawer's full width, and leaves its row while the page is open. */
+    expect(page.querySelector('[data-slot=parameter-about-control] [data-slot=slider-input]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-slot=slider-input]')).toHaveLength(1);
+    expect(page).toHaveTextContent('Across the jaws, outside to outside.');
+    const facts = [...page.querySelectorAll('[data-slot=parameter-about-facts] > div')].map((row) => [
+      row.querySelector('dt')?.textContent,
+      row.querySelector('dd')?.textContent,
+    ]);
+    expect(facts).toContainEqual(['Default', '100 mm']);
+    expect(facts).toContainEqual(['Unit', 'mm, inferred']);
+    expect(facts).toContainEqual(['Key', 'width']);
     expect(page).toHaveTextContent('Tau guessed the unit of Width because the model does not declare one.');
+    /* Reset is always drawn in the page's header, and disabled at the default (OP17). */
+    expect(within(page).getByRole('button', { name: 'Reset Width' })).toBeDisabled();
     expect(glyph).toHaveAttribute('aria-expanded', 'true');
     expect(screen.queryByRole('tooltip')).toBeNull();
 
     fireEvent.click(within(page).getByRole('button', { name: 'Back' }));
 
-    expect(screen.queryByRole('region', { name: 'Inferred unit' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Width' })).toBeNull();
     expect(glyph).toHaveAttribute('aria-expanded', 'false');
+    expect(document.querySelectorAll('[data-slot=slider-input]')).toHaveLength(1);
+  });
+
+  it('should give a parameter with nothing guessed a page too, and keep a switch in its row', () => {
+    render(
+      <PhoneDrawer
+        schema={{ type: 'object', properties: { rounded: { type: 'boolean', default: true } } }}
+        defaults={{ rounded: true }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'About Rounded' }));
+
+    const page = pushedPage('Rounded');
+    expect(page.querySelector('[data-slot=parameter-about-control]')).toBeNull();
+    expect(page).toHaveTextContent('DefaultOn');
+    expect(page).toHaveTextContent('Keyrounded');
   });
 
   it('should render a page of plain fields and groups without a missing-key warning', () => {

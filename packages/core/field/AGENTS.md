@@ -54,5 +54,6 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 - `src/gpu/` runs on any WebGPU device and reads no host globals except `navigator.gpu`. Its suite runs on Dawn (`webgpu`, test-only) and needs a Vulkan adapter on Linux: CI selects lavapipe with `VK_ICD_FILENAMES`; locally install `mesa-vulkan-drivers`. It fails, not skips, without one.
 - `src/webgl2/` is the mesher's WebGL2 half: it takes naga by injection (no runtime dependency) and its suite runs in headless Chromium (`pnpm nx run field-core:verify-browser`, `*.browser.test.ts`), comparing it with the WebGPU sampler on SwiftShader in the same page. The Node suite excludes `*.browser.test.ts`.
 - `src/fixtures/` holds the contract's bracket and a textured, clocked module, both after the `m_` prefix.
+- `src/testing.ts` (`@taucad/field-core/testing`) holds the cross-renderer fixtures: the R6 thin-shell ear, drawn by the viewer's `field-trace.browser.test.ts` and the image plugin's `field-march.test.ts`.
 
 Record durable project-specific facts here after verifying them in current source. Keep task progress in its existing execution record. Route learning candidates through the learning-maintenance owner above, promoting broader rules to their narrowest canonical owner.

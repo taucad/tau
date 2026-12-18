@@ -119,17 +119,37 @@ export function Power() {
         connections={{ pin1: 'net.CC2', pin2: 'net.GND' }}
       />
 
-      {/* The KiCad footprint is anchored on pin 1; the envelope centre in params sits 2.45 mm aft and 1 mm right of it. */}
+      {/* The cell reaches the board through a BT2.0 pigtail soldered to these two pads. */}
       <connector
         name='J2'
-        manufacturerPartNumber='S2B-PH-K-S'
-        footprint='kicad:Connector_JST/JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal'
-        pcbX={fc.batteryConnector.x + 2.45}
-        pcbY={fc.batteryConnector.y + 1}
-        pcbRotation={-90}
+        manufacturerPartNumber='BT2.0 pigtail'
+        pcbX={0}
+        pcbY={0}
+        cadModel={null}
+        doNotPlace
         schSectionName={section}
         pinLabels={{ pin1: 'POS', pin2: 'NEG' }}
         connections={{ POS: 'net.VBAT', NEG: 'net.GND' }}
+        footprint={
+          <footprint>
+            <smtpad
+              portHints={['pin1']}
+              shape='rect'
+              width={1.8}
+              height={2.8}
+              pcbX={fc.batteryPads[0].x}
+              pcbY={fc.batteryPads[0].y}
+            />
+            <smtpad
+              portHints={['pin2']}
+              shape='rect'
+              width={1.8}
+              height={2.8}
+              pcbX={fc.batteryPads[1].x}
+              pcbY={fc.batteryPads[1].y}
+            />
+          </footprint>
+        }
       />
       <capacitor
         name='C1'

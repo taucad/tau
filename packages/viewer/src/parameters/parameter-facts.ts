@@ -69,8 +69,11 @@ const originLabels = {
  */
 const formatNumber = (native: number, toDisplay: (value: number) => number): string => {
   const shown = toDisplay(native);
+  if (shown === native || Number.isInteger(shown)) {
+    return String(shown);
+  }
   const rounded = Number(shown.toPrecision(4));
-  const isInexact = shown !== native && Math.abs(rounded - shown) > Number.EPSILON * Math.max(1, Math.abs(shown)) * 8;
+  const isInexact = Math.abs(rounded - shown) > Number.EPSILON * Math.max(1, Math.abs(shown)) * 8;
   return String(isInexact ? rounded : Number(shown.toPrecision(12)));
 };
 

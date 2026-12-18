@@ -448,6 +448,9 @@ export const ParametersNumber = React.memo(function ParametersNumber({
     binding.nativeUnit !== undefined && displayUnit !== undefined && binding.nativeUnit !== displayUnit;
   /** A shown number as the row writes it: four significant digits for an inexact conversion, twelve otherwise. */
   const shownNumber = (value: number): Readonly<{ text: string; isApproximation: boolean }> => {
+    if (Number.isInteger(value)) {
+      return { text: formatDisplayValue(value, binding, displayUnit), isApproximation: false };
+    }
     const rounded = Number(value.toPrecision(4));
     const isInexact = isConverted && Math.abs(rounded - value) > Number.EPSILON * Math.max(1, Math.abs(value)) * 8;
     return {

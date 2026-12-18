@@ -92,6 +92,9 @@ describe('parameterFacts', () => {
     const projection = projectionOf({ instancePointer: '', constraints: { multipleOf: 0.000125 }, adornment: 'in' });
 
     expect(text(parameterFacts({ projection, defaultValue: 1_234_567 }))).toBe('Default 1234567 in · Step 0.000125 in');
+    expect(text(parameterFacts({ projection, defaultValue: 1_234_567_890_123 }))).toBe(
+      'Default 1234567890123 in · Step 0.000125 in',
+    );
     expect(text(parameterFacts({ projection, defaultValue: 11, toDisplay: (value) => value / 25.4 }))).toBe(
       'Default 0.4331 in · Step 0.000004921 in',
     );

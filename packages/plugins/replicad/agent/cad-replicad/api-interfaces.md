@@ -1,6 +1,6 @@
 # replicad — Interfaces
 
-27 top-level symbols. Signatures are verbatim typescript.
+28 top-level symbols. Signatures are verbatim typescript.
 
 BooleanOperationOptions: export declare interface BooleanOperationOptions
 
@@ -343,6 +343,20 @@ OperationCache: export declare interface OperationCache
   // OperationCache.elements (method)
   elements(owner: object, kind: string, elements: readonly object[], ordinals: () => readonly number[] | undefined): void;
 
+  // Optional, for a host that traces parameters
+  // Remarks: Called for every argument of every routed operation, routed constructor (`new Sketcher`, `new Sketch`, `new CompoundSketch`, `new Vector`, `new Plane`), setter, member that is not an operation (finder clauses, `Vector`, `Plane`, `Transformation`, queries) and unrouted free function that user code calls, and for every value a user callback returns to the library (`drawParametricFunction`, `sketchParametricFunction`, fillet and chamfer radius functions, finder `when` predicates). User code includes the body of a callback the library calls (a finder function, a sweep factory). Never called for a call the library makes itself. After `resolve`, a function argument (or a function inside an array or plain object argument) is wrapped so that the calls it makes when the library invokes it count as user calls. With neither `resolve` nor `read`, no argument is inspected, copied or wrapped.
+  // OperationCache.resolve (method)
+  resolve?(value: unknown, site: ResolveSite): unknown;
+
+  // Optional, for a host that traces parameters
+  // Remarks: Closure rule: besides the evaluated-geometry queries above, every member or free function that is not an operation and returns a number to user code (itself, or inside arrays and plain objects, three levels deep) reports its result here: `Vector.x`, `get:Plane.origin`'s components through `get:Vector.x`, `polysideInnerRadius`. Reads are defined by exclusion: the only members that do not report are those the tracer declares modelled ({@link OperationCache.modelled}).
+  // OperationCache.read (method)
+  read?(op: string, receiver: object | undefined, value: unknown): unknown;
+
+  // Optional, for a host that traces parameters
+  // OperationCache.modelled (method)
+  modelled?(op: string): boolean;
+
 // One public operation, described lazily
 OperationRequest: export declare interface OperationRequest<T>
 
@@ -357,6 +371,9 @@ OperationRequest: export declare interface OperationRequest<T>
   // The arguments as passed
   // Remarks: Do not identify a finder instance (`EdgeFinder`, `FaceFinder`, `CornerFinder`) by its object identity: its clause methods mutate it without being routed, so the same object can select differently from one call to the next. Describe it by its clauses, or let the operation's step key the selection.
   readonly args: readonly unknown[]
+
+  // The arguments as `compute` runs with them
+  readonly resolved: readonly unknown[]
 
   // Positions of finder arguments among `args`
   readonly finderArgs?: readonly number[]
@@ -420,6 +437,15 @@ PlaneSplitResult: export declare interface PlaneSplitResult<T>
   negative: T | null
 
   on: T | null
+
+// Where `OperationCache.resolve` is called
+ResolveSite: export declare interface ResolveSite
+
+  // `Class.member`, `set:Class.member`, `new Class`, the exported function name, or `callback:<op>` for a value a user callback returned
+  readonly op: string
+
+  // Argument position
+  readonly index: number
 
 Shape3DLike: export declare interface Shape3DLike<ShapeT, MeshT, OtherT = ShapeT, MeshOptionsT = any>
 

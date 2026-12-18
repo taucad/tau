@@ -33,6 +33,7 @@ import type { Node as GltfNode } from '@gltf-transform/core';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type * as GltfEngine from '#engine/gltf.js';
+import { readElectricalGlb } from '#fixtures/electrical-glb.js';
 import { measureBoard, measureCircuit, measureModelSources, measurePartAlignment } from '#fixtures/corpus/measure.js';
 import type { BoardMeasurement, CircuitMeasurement, CorpusElement } from '#fixtures/corpus/measure.js';
 import { tscircuitKernel } from '#tscircuit.kernel.js';
@@ -183,6 +184,21 @@ const measureCorpusBoard = async (files: Record<string, string>) => {
   const meshNodeNames = new Set<string>();
   const artifact = outcome.rendering.success ? asKnownArtifact(outcome.rendering.artifact) : undefined;
   if (artifact?.mimeType === 'model/gltf-binary') {
+    // The final bytes carry valid part and electrical metadata: one component per designator and one for the board
+    // (electronics viewer charter W2).
+    const metadata = await readElectricalGlb(artifact.content);
+    expect(metadata.issues).toEqual([]);
+    const placed = new Set(
+      parsed.filter(({ type }) => type === 'pcb_component').map((element) => element['source_component_id']),
+    );
+    const designators = parsed
+      .filter((element) => element.type === 'source_component' && placed.has(element['source_component_id']))
+      .map((element) => String(element['name']));
+    const byName = (left: string, right: string): number => left.localeCompare(right);
+    expect(metadata.topology?.components.map(({ name }) => name).toSorted(byName)).toEqual(
+      ['Board', ...designators].toSorted(byName),
+    );
+    expect(metadata.electrical?.components).toHaveLength(designators.length);
     const io = await createNodeIo();
     const glb = await io.readBinary(artifact.content);
     for (const node of glb.getRoot().listNodes()) {

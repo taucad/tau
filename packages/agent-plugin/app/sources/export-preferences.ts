@@ -1,7 +1,9 @@
 /**
  * The Export pane's kept choices on the viewer page: the format picked, the destinations and each format's
  * options and content. They live under the keys the Tau app gives them (`export/<format>/options`,
- * `export/<format>/content`) and `export/preferences` for the rest.
+ * `export/<format>/content`) and `export/preferences` for the rest. An export ID's options and content (one of several
+ * exports of an extension) are kept in `export/preferences` as `exportOptions` and `exportContent`, keyed by ID, which
+ * an older page ignores.
  *
  * The page keeps them in the frame's `localStorage`. An MCP Apps host may refuse the frame storage, so every read and
  * write is guarded and the values then live in memory for the page's lifetime. {@link ExportOptionStorage} is the
@@ -78,6 +80,36 @@ export function createExportOptionStorage(
 }
 
 const preferencesKey = 'export/preferences';
+const isExtension = (target: string): target is FileExtension => fileExtensions.some((format) => format === target);
+
+/**
+ * The records an export-ID map keeps, dropping a value that is not a record.
+ *
+ * @param saved - The saved map.
+ * @returns Each export ID's record.
+ */
+const recordsById = (saved: unknown): Array<[string, Record<string, unknown>]> =>
+  isRecord(saved)
+    ? Object.entries(saved).filter(
+        (entry): entry is [string, Record<string, unknown>] => !isExtension(entry[0]) && isRecord(entry[1]),
+      )
+    : [];
+
+/**
+ * The nonempty records of an export-ID map, for writing.
+ *
+ * @param records - Options or content by export target.
+ * @returns Those keyed by an export ID, or `undefined` when there are none.
+ */
+const idRecords = (
+  records: Partial<Record<string, Readonly<Record<string, unknown>>>>,
+): Record<string, Readonly<Record<string, unknown>>> | undefined => {
+  const kept = Object.entries(records).filter(
+    (entry): entry is [string, Readonly<Record<string, unknown>>] =>
+      !isExtension(entry[0]) && entry[1] !== undefined && Object.keys(entry[1]).length > 0,
+  );
+  return kept.length === 0 ? undefined : Object.fromEntries(kept);
+};
 const optionsKey = (format: FileExtension): string => `export/${format}/options`;
 const contentKey = (format: FileExtension): string => `export/${format}/content`;
 
@@ -106,6 +138,12 @@ const readPreferences = (storage: ExportOptionStorage): ExportPreferences => {
       formatContent[format] = runtimeContentFromRecord(content);
     }
   }
+  for (const [exportId, options] of recordsById(base['exportOptions'])) {
+    formatOptions[exportId] = options;
+  }
+  for (const [exportId, content] of recordsById(base['exportContent'])) {
+    formatContent[exportId] = runtimeContentFromRecord(content);
+  }
   return {
     formatContent,
     formatOptions,
@@ -120,18 +158,23 @@ const readPreferences = (storage: ExportOptionStorage): ExportPreferences => {
 };
 
 /**
- * Write the kept choices: each format's options and content under its own key, and the rest together.
+ * Write the kept choices: each extension's options and content under its own key, and the rest, export IDs' included,
+ * together.
  *
  * @param storage - Where they persist.
  * @param next - The choices.
  */
 const writePreferences = (storage: ExportOptionStorage, next: ExportPreferences): void => {
   const { formatContent, formatOptions, selectedFormats, shouldDownload, shouldSaveToProject, zipMultiple } = next;
+  const exportOptions = idRecords(formatOptions);
+  const exportContent = idRecords(formatContent);
   storage.writeOption(preferencesKey, {
     selectedFormats,
     shouldDownload,
     shouldSaveToProject,
     zipMultiple,
+    ...(exportOptions === undefined ? {} : { exportOptions }),
+    ...(exportContent === undefined ? {} : { exportContent }),
   });
   for (const format of fileExtensions) {
     const options = formatOptions[format];

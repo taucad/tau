@@ -138,7 +138,7 @@ export type ViewerExportRoute = Readonly<{
 }>;
 
 /** One export the entry's evaluation offers, as far as listing needs it; the runtime's `ExportOffer` satisfies it. */
-export type ViewerExportOffer = Pick<ExportOffer, 'id' | 'title' | 'extension' | 'options'>;
+export type ViewerExportOffer = Pick<ExportOffer, 'id' | 'title' | 'extension' | 'options' | 'content'>;
 
 /** The part of the project runtime listing needs; the project's `RuntimeClient` satisfies it. */
 export type ViewerExportRuntime = Readonly<{
@@ -231,12 +231,50 @@ const schemaOf = (capability: Readonly<{ schema: JSONSchema7; defaults?: unknown
 });
 
 /**
+ * Whether the evaluation's exports can serve a route: a direct route needs an export of its format, a transcoded one an
+ * export of its source format. Without the exports every route is servable.
+ *
+ * @param route - The route.
+ * @param exports - The evaluation's exports.
+ * @returns Whether the runtime can take the route for this evaluation.
+ */
+const isServable = (route: ViewerExportRoute, exports: readonly ViewerExportOffer[] | undefined): boolean => {
+  const source = route.transcoderId === undefined ? route.targetFormat : (route.sourceFormat ?? route.targetFormat);
+  return exports === undefined || exports.some(({ extension }) => extension === source);
+};
+
+/**
+ * The route the runtime takes for a format when the evaluation can serve it, else the first route in manifest order the
+ * evaluation can serve: a kernel that declares STL and GLB but writes only GLB this time still reaches STL through its
+ * GLB → STL transcoder, as the runtime does.
+ *
+ * @param runtime - The project's runtime.
+ * @param target - The format and its kernel.
+ * @param exports - The evaluation's exports; without them the runtime's own choice.
+ * @returns The route, or `undefined` when none is available.
+ */
+const servedRoute = (
+  runtime: Pick<ViewerExportRuntime, 'capabilities' | 'bestRouteFor'>,
+  { format, kernelId }: Readonly<{ format: string; kernelId: string }>,
+  exports: readonly ViewerExportOffer[] | undefined,
+): ViewerExportRoute | undefined => {
+  const best = runtime.bestRouteFor(format, { kernelId });
+  if (best === undefined || isServable(best, exports)) {
+    return best;
+  }
+  return runtime.capabilities?.routes.find(
+    (route) => route.targetFormat === format && route.kernelId === kernelId && isServable(route, exports),
+  );
+};
+
+/**
  * The formats one kernel offers, each on the route the runtime takes for it (`bestRouteFor`), sorted by format: the
  * list the Tau app derives from the same manifest in the browser (`deriveAvailableFormats` in files-ui).
  *
- * With the evaluation's `exports`, a format no offered export writes, directly or as its route's transcoder source, is
- * left out; an extension that several exports write is listed once per export, by its export ID and title, with that
- * export's own options; and an extension that is also another export's ID is listed by its export's ID, because the
+ * With the evaluation's `exports`, each format is listed on a route they can serve, a transcoded one when no offered
+ * export writes the format itself, and a format no route reaches from an offered export is left out; an extension that
+ * several exports write is listed once per export, by its export ID and title, with that export's own options and
+ * content; and an extension that is also another export's ID is listed by its export's ID, because the
  * runtime resolves a target as an export ID before an extension. Every entry's target (`exportId`, else `format`) is
  * then distinct.
  *
@@ -259,38 +297,33 @@ export const listKernelExportFormats = (
   return [...formats]
     .toSorted((left, right) => left.localeCompare(right))
     .flatMap((format): ViewerExportFormat[] => {
-      const route = runtime.bestRouteFor(format, { kernelId });
+      const offers = exports?.filter(({ extension }) => extension === format) ?? [];
+      const route = servedRoute(runtime, { format, kernelId }, exports);
       if (route === undefined) {
         return [];
       }
       const { transcoderId, exportOptions, content } = route;
-      const offers = exports?.filter(({ extension }) => extension === format) ?? [];
       const byId = offers.length > 1 || (offers.length === 1 && exportIds.has(format) && offers[0]?.id !== format);
       if (byId) {
         return offers
           .toSorted((left, right) => left.id.localeCompare(right.id))
-          .map(({ id, title, options }) => ({
+          .map((offer) => ({
             format,
-            exportId: id,
-            title,
+            exportId: offer.id,
+            title: offer.title,
             fidelity: route.fidelity,
             direct: true,
             provider: route.kernelId,
-            ...(content === undefined ? {} : { content: schemaOf(content) }),
-            ...(options !== undefined && Object.keys(options.schema).length > 0
-              ? { exportOptions: schemaOf(options) }
+            // Each export's own content: a sibling of the same extension can take fields this one refuses.
+            ...(offer.content === undefined ? {} : { content: schemaOf(offer.content) }),
+            ...(offer.options !== undefined && Object.keys(offer.options.schema).length > 0
+              ? { exportOptions: schemaOf(offer.options) }
               : {}),
           }));
       }
-      if (exports !== undefined) {
-        const sourceFormat = route.sourceFormat ?? format;
-        const offered =
-          offers.length > 0 ||
-          (transcoderId !== undefined && exports.some(({ extension }) => extension === sourceFormat));
-        // A transcoded extension that is also an export's ID names that export at the runtime.
-        if (!offered || (offers.length === 0 && exportIds.has(format))) {
-          return [];
-        }
+      // A transcoded extension that is also an export's ID names that export at the runtime.
+      if (exports !== undefined && offers.length === 0 && exportIds.has(format)) {
+        return [];
       }
       return [
         {

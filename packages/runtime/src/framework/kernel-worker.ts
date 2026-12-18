@@ -7114,7 +7114,7 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     return { registrations, routes, renderCapabilities };
   }
 
-  private buildContentCapability(
+  protected buildContentCapability(
     operation: 'render' | 'export',
     keys: readonly RuntimeContentKey[],
   ): { schema: JSONSchema7; defaults: RuntimeContentInput } | undefined {
@@ -8756,7 +8756,11 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     return owner.binding?.kernelId ? (this.kernelExportContentMap.get(owner.binding.kernelId)?.[format] ?? []) : [];
   }
 
-  private getExportContentKeys(owner: OperationOwner, format: string, exportId?: string): readonly RuntimeContentKey[] {
+  protected getExportContentKeys(
+    owner: OperationOwner,
+    format: string,
+    exportId?: string,
+  ): readonly RuntimeContentKey[] {
     const keys = new Set(this.getNativeExportContentKeys(owner, format, exportId));
     for (const { enabled, middleware } of this.getMiddleware()) {
       if (enabled) {

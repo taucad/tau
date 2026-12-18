@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { convertCircuitJsonToPcbSvg } from '#engine/svg.js';
-import { pcbPaletteOptions, pcbSurroundColor, schematicThemeOptions, withPcbScale } from '#svg-themes.js';
+import { withPcbScale } from '#engine/pcb-view.js';
+import { pcbPaletteOptions, pcbSurroundColor, schematicThemeOptions } from '#svg-themes.js';
 
 describe('PCB palettes', () => {
   it('keeps circuit-to-svg defaults for the engineering palette, every layer unless one is asked for', () => {

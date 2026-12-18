@@ -944,6 +944,19 @@ export const buildPresentationBoard = async (
   const { addDrapedLayer, addMaskBevel, freeMaskSurface } = await import('#engine/board-relief.js');
   const shapes = createShapes(m);
   const root = document.createNode('pcb');
+  // Each primitive declares its electrical role and, when it has one, its side, so a reader tells the slabs apart
+  // without reading material names (electronics viewer charter, GLB carrier).
+  const declare = (role: 'core' | 'barrel' | 'finish' | 'mask' | 'silkscreen', side?: 'top' | 'bottom'): void => {
+    for (const primitive of root.getMesh()?.listPrimitives() ?? []) {
+      if (!('tauElectricalRole' in primitive.getExtras())) {
+        primitive.setExtras({
+          ...primitive.getExtras(),
+          tauElectricalRole: role,
+          ...(side === undefined ? {} : { tauElectricalSide: side }),
+        });
+      }
+    }
+  };
 
   for (const board of boards) {
     const regions = collectRegions(shapes, elements, board);
@@ -966,6 +979,7 @@ export const buildPresentationBoard = async (
       const boardArea = own(outline.subtract(drills));
 
       addSlab(document, root, 'core', boardArea, -half, half, materials.core);
+      declare('core');
       addSlab(
         document,
         root,
@@ -975,6 +989,7 @@ export const buildPresentationBoard = async (
         half + copperThickness,
         materials.finish,
       );
+      declare('barrel');
 
       for (const side of ['top', 'bottom'] as const) {
         const {
@@ -997,6 +1012,7 @@ export const buildPresentationBoard = async (
         const span = (from: number, to: number): [number, number] =>
           side === 'top' ? [half + from, half + to] : [-half - to, -half - from];
         addSlab(document, root, `${side}-finish`, exposed, ...span(0, copperThickness + 0.004), materials.finish);
+        declare('finish', side);
         // The mask is conformal: over copper it rises from the core face to the copper's thickness plus its own
         // (thinner there than over laminate, as the liquid drains off a trace), so a trace's sides are mask. Its edge
         // is bevelled: from the laminate mask's height at the copper's outline it rounds up to the ridge top over a
@@ -1014,6 +1030,7 @@ export const buildPresentationBoard = async (
           tents: { region: tents, material: materials.maskOverHole[side] },
           laminate: { region: maskOnLaminate, material: materials.mask[side] },
         });
+        declare('mask', side);
         try {
           // Silkscreen is ink printed on the cured mask, so it lies on the mask's surface at one ink thickness: up a
           // trace's bevel, along its ridge and into a tented via's dimple, in one piece. It stands on the mask rather
@@ -1026,6 +1043,7 @@ export const buildPresentationBoard = async (
             thickness: silkscreenThickness,
             material: materials.silkscreen[side],
           });
+          declare('silkscreen', side);
         } finally {
           freeMaskSurface(surface);
         }

@@ -26,7 +26,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { tmpdir } from 'node:os';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { bundledLibraries, isBundleablePrivateProject, publishable, workspace } from '@taucad/nx';
+import { bundledLibraries, publishable, workspace } from '@taucad/nx';
 import {
   bundledArtifactIssues,
   bundledWorkspaceMirrors,
@@ -132,7 +132,7 @@ const directPermittedBundles = new Map(
 );
 
 const privateLibraries = resolved.projects.flatMap((project) =>
-  project.manifest?.name !== undefined && isBundleablePrivateProject(project)
+  project.manifest?.name !== undefined && project.manifest.private === true && project.tags.includes('type:lib')
     ? [
         {
           name: project.manifest.name,

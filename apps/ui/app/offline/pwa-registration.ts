@@ -489,12 +489,13 @@ export const askWorkerForFill = async (
 export type OpenHoldDeps = Readonly<{
   clock: PageClock;
   /** Posts the hold (`until` 0 releases it) to the workers that may fill: the controller and an installing worker. */
-  post: (message: Readonly<{ type: typeof fillHoldMessageType; id: string; until: number }>) => void;
+  post: (message: Readonly<{ type: typeof fillHoldMessageType; nonce: string; until: number }>) => void;
   /** Runs the callback once the open's useful mark is reached; returns a cancel. */
   watchUsefulMark: (callback: () => void) => () => void;
   /** Called when the hold ends, so the page's own fill may ask again. */
   onRelease: () => void;
-  newId?: () => string;
+  /** Draws the hold's nonce, which names it to the workers until it ends. */
+  newNonce?: () => string;
 }>;
 
 /** A page's hold on the fill while its project open runs (H1). */
@@ -512,31 +513,31 @@ export type OpenHold = Readonly<{
  * @returns The hold.
  */
 export const createOpenHold = (deps: OpenHoldDeps): OpenHold => {
-  let live: Readonly<{ id: string; cancel: () => void }> | undefined;
+  let live: Readonly<{ nonce: string; cancel: () => void }> | undefined;
   const release = (): void => {
     if (live === undefined) {
       return;
     }
-    const { id, cancel } = live;
+    const { nonce, cancel } = live;
     live = undefined;
     cancel();
-    deps.post({ type: fillHoldMessageType, id, until: 0 });
+    deps.post({ type: fillHoldMessageType, nonce, until: 0 });
     deps.onRelease();
   };
   return {
     start: () => {
       live?.cancel();
-      const id = live?.id ?? (deps.newId ?? randomUuid)();
+      const nonce = live?.nonce ?? (deps.newNonce ?? randomUuid)();
       const cancelTimer = deps.clock.setTimer(release, fillHoldLease);
       const cancelMark = deps.watchUsefulMark(release);
       live = {
-        id,
+        nonce,
         cancel: () => {
           cancelTimer();
           cancelMark();
         },
       };
-      deps.post({ type: fillHoldMessageType, id, until: deps.clock.now() + fillHoldLease });
+      deps.post({ type: fillHoldMessageType, nonce, until: deps.clock.now() + fillHoldLease });
     },
     isHolding: () => live !== undefined,
     stop: () => {

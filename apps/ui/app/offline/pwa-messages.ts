@@ -145,9 +145,10 @@ export type FillAnswer = Readonly<{
 }>;
 
 /**
- * `type` of a page's hold on the fill while its project open runs (H1): `{ type, id, until }`, with `until` the lease's
- * end in epoch milliseconds (at most {@link fillHoldLease} ahead), or `0` to release it. Kept in the version records, so
- * an installing worker's diff batch sees it too.
+ * `type` of a page's hold on the fill while its project open runs (H1): `{ type, nonce, until }`, with `nonce` the
+ * page's own draw, which lets it renew or release only its own hold, and `until` the lease's end in epoch milliseconds
+ * (at most {@link fillHoldLease} ahead), or `0` to release it. Kept in the version records, so an installing worker's
+ * diff batch sees it too.
  */
 export const fillHoldMessageType = 'tau-fill-hold';
 

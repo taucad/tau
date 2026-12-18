@@ -986,8 +986,11 @@ export const fitHeadroom = (
   return fitting;
 };
 
-/** A live hold on the fill (H1): its id and the end of its lease, in epoch milliseconds. */
-export type FillHold = Readonly<{ id: string; until: number }>;
+/**
+ * A live hold on the fill (H1): the nonce its page drew, which lets that page renew or release only its own hold, and
+ * the end of its lease, in epoch milliseconds.
+ */
+export type FillHold = Readonly<{ nonce: string; until: number }>;
 
 /** The "install started" record (H3): the install's nonce, its build and when it started. */
 export type InstallStarted = Readonly<{ nonce: string; buildId: number; time: number }>;
@@ -1082,7 +1085,7 @@ export const readHolds = async (state: StoreCache, origin: string, now: number):
   const holds = await Promise.all(
     keys.map(async (key) => {
       const parsed = (await readJsonRecord(state, key)) as { until?: unknown } | undefined;
-      return typeof parsed?.until === 'number' ? { id: key.slice(prefix.length), until: parsed.until } : undefined;
+      return typeof parsed?.until === 'number' ? { nonce: key.slice(prefix.length), until: parsed.until } : undefined;
     }),
   );
   return holds.filter((hold): hold is FillHold => hold !== undefined && hold.until > now);
@@ -1094,7 +1097,7 @@ export const versionRecordKeys = {
   bootTierStored: (origin: string, buildId: number): string =>
     recordKey(origin, `${bootTierStoredPath}${String(buildId)}`),
   whole: (origin: string, buildId: number): string => recordKey(origin, `${versionWholePath}${String(buildId)}`),
-  hold: (origin: string, id: string): string => recordKey(origin, `${fillHoldPath}${encodeURIComponent(id)}`),
+  hold: (origin: string, nonce: string): string => recordKey(origin, `${fillHoldPath}${encodeURIComponent(nonce)}`),
 } as const;
 
 /**

@@ -1041,14 +1041,14 @@ describe('askWorkerForFill', () => {
 describe('a project open’s hold (OW3, H1)', () => {
   const createHold = () => {
     const clock = createFakeClock();
-    const posted: Array<{ id: string; until: number }> = [];
+    const posted: Array<{ nonce: string; until: number }> = [];
     let mark: (() => void) | undefined;
     const onRelease = vi.fn();
     const hold = createOpenHold({
       clock,
       post: (message) => {
         expect(message.type).toBe(fillHoldMessageType);
-        posted.push({ id: message.id, until: message.until });
+        posted.push({ nonce: message.nonce, until: message.until });
       },
       watchUsefulMark: (callback) => {
         mark = callback;
@@ -1057,7 +1057,7 @@ describe('a project open’s hold (OW3, H1)', () => {
         };
       },
       onRelease,
-      newId: () => 'open-1',
+      newNonce: () => 'open-1',
     });
     return { clock, posted, hold, onRelease, reachMark: () => mark?.() };
   };
@@ -1066,10 +1066,10 @@ describe('a project open’s hold (OW3, H1)', () => {
     const { clock, posted, hold, onRelease, reachMark } = createHold();
     hold.start();
     expect(hold.isHolding()).toBe(true);
-    expect(posted).toStrictEqual([{ id: 'open-1', until: clock.now() + fillHoldLease }]);
+    expect(posted).toStrictEqual([{ nonce: 'open-1', until: clock.now() + fillHoldLease }]);
     reachMark();
     expect(hold.isHolding()).toBe(false);
-    expect(posted.at(-1)).toStrictEqual({ id: 'open-1', until: 0 });
+    expect(posted.at(-1)).toStrictEqual({ nonce: 'open-1', until: 0 });
     expect(onRelease).toHaveBeenCalledOnce();
   });
 
@@ -1080,6 +1080,6 @@ describe('a project open’s hold (OW3, H1)', () => {
     expect(hold.isHolding()).toBe(true);
     await clock.advance(1);
     expect(hold.isHolding()).toBe(false);
-    expect(posted.at(-1)).toStrictEqual({ id: 'open-1', until: 0 });
+    expect(posted.at(-1)).toStrictEqual({ nonce: 'open-1', until: 0 });
   });
 });

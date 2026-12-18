@@ -402,11 +402,12 @@ export const fillClassIds: readonly string[] = ['project', 'home', 'app-page'];
  * Whether the page that shows a route asks for fill batches: the predicate `pwa-registration.ts` reads before each
  * request (card C1, option A).
  *
- * @param routeId - The deepest matched route's id, as `useMatches()` reports it.
+ * @param leafRoute - The deepest matched route, named as `useMatches()` names it (`routes/<entry>`, the file entry an
+ *   author chose, not an id Tau mints).
  * @returns `true` when the route's class is in {@link fillClassIds}.
  */
-export const startsFill = (routeId: string | undefined): boolean => {
-  const routeClass = routeId === undefined ? undefined : routeClassOfRouteId(routeId);
+export const startsFill = (leafRoute: string | undefined): boolean => {
+  const routeClass = leafRoute === undefined ? undefined : routeClassOfRouteId(leafRoute);
   return routeClass !== undefined && fillClassIds.includes(routeClass.id);
 };
 

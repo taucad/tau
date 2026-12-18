@@ -392,7 +392,7 @@ const refreshHolds = async (): Promise<void> => {
     return;
   }
   for (const hold of await readHolds(state, scope.location.origin, fillClock.now())) {
-    holds.set(hold.id, Math.max(holds.get(hold.id) ?? 0, hold.until));
+    holds.set(hold.nonce, Math.max(holds.get(hold.nonce) ?? 0, hold.until));
   }
 };
 
@@ -682,25 +682,25 @@ const isFillRequest = (data: unknown): boolean =>
   typeof data === 'object' && data !== null && (data as { type?: unknown }).type === fillMessageType;
 
 /** A page's hold on the fill (H1), or `undefined` for another message. */
-const readHoldMessage = (data: unknown): Readonly<{ id: string; until: number }> | undefined => {
+const readHoldMessage = (data: unknown): Readonly<{ nonce: string; until: number }> | undefined => {
   if (typeof data !== 'object' || data === null || (data as { type?: unknown }).type !== fillHoldMessageType) {
     return undefined;
   }
-  const { id, until } = data as { id?: unknown; until?: unknown };
-  return typeof id === 'string' && typeof until === 'number' ? { id, until } : undefined;
+  const { nonce, until } = data as { nonce?: unknown; until?: unknown };
+  return typeof nonce === 'string' && typeof until === 'number' ? { nonce, until } : undefined;
 };
 
 /** Keep a hold, capped at its lease, in memory and in the version records (an installing worker reads them there). */
-const keepHold = async (hold: Readonly<{ id: string; until: number }>): Promise<void> => {
+const keepHold = async (hold: Readonly<{ nonce: string; until: number }>): Promise<void> => {
   const until = Math.min(hold.until, fillClock.now() + fillHoldLease);
-  const key = versionRecordKeys.hold(scope.location.origin, hold.id);
+  const key = versionRecordKeys.hold(scope.location.origin, hold.nonce);
   const versions = await openExisting(versionStateCacheName);
   if (until <= fillClock.now()) {
-    holds.delete(hold.id);
+    holds.delete(hold.nonce);
     await versions?.delete(key);
     return;
   }
-  holds.set(hold.id, until);
+  holds.set(hold.nonce, until);
   if (versions !== undefined) {
     await caching.write(async () => {
       if (await scope.caches.has(versionStateCacheName)) {

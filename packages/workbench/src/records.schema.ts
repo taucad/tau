@@ -4,6 +4,7 @@
 // - File envelopes (`version`, the recursive lane trees): file-only. A recursive tree needs `$ref`, which no provider
 //   accepts in a tool schema; the tool takes a two-level subset instead (control-tool guide).
 import { z } from 'zod';
+import { electricalLayerIdSchema } from '@taucad/electrical';
 import type { CameraView } from '@taucad/camera';
 import { sectionSchema, vectorSchema } from '#section.schema.js';
 import { lengthUnits, viewRecordV1Defaults } from '#view-fields.js';
@@ -363,6 +364,18 @@ const kernelViewStateSchema = z.strictObject({
 });
 
 /**
+ * A view's choice of a board drawing's layers (electronics viewer charter W9, D12): the layer ids it hides, the active
+ * copper layer a person chose, and whether the other copper layers are dimmed. Per view, so two views of one board can
+ * show two layers side by side.
+ */
+/** @public */
+export const viewLayersSchema = z.strictObject({
+  hidden: z.array(electricalLayerIdSchema).max(64).default([]),
+  active: electricalLayerIdSchema.optional(),
+  dim: z.boolean().default(false),
+});
+
+/**
  * `.tau/workbench/views/<id>.json`. Excluded on purpose: `graphicsBackend` (device capability), grid size lock
  * (zoom-derived pixels), measure mode (interaction), selection, focus and hover (transient), the kinematics pose
  * (not persisted today; first addition after this cut, blueprint BQ8) and every code-only tunable (V1 Table 8).
@@ -381,6 +394,8 @@ export const workbenchViewSchema = viewFieldsSchema.extend({
       'Each kernel view id may appear only once.',
     )
     .optional(),
+  /** The view's layers of a board drawing; absent, every layer is drawn and none is dimmed. */
+  layers: viewLayersSchema.optional(),
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -478,6 +493,8 @@ export type NamedLayout = z.output<typeof namedLayoutSchema>;
 export type WorkbenchDevice = z.output<typeof workbenchDeviceSchema>;
 /** @public */
 export type ViewCamera = z.output<typeof viewCameraSchema>;
+/** @public */
+export type ViewLayers = z.output<typeof viewLayersSchema>;
 
 // The pose is the camera package's canonical subset: a rename in @taucad/camera breaks this line.
 type PoseFields = Omit<Extract<ViewCamera, { kind: 'pose' }>, 'kind'>;

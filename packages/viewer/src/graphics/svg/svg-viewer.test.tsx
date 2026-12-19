@@ -420,10 +420,10 @@ describe('SvgViewer', () => {
     expect(mocks.views.size).toBe(1);
     expect(mocks.panzoom.mock.calls[1]![1]).toMatchObject({ startScale: 2, startX: 12, startY: 34 });
     expect(panzoomInstance.pan).toHaveBeenCalledWith(12, 34, { animate: false, force: true });
-    // Each adapter hand-over also delivers the drawing's electrical read.
+    // Each adapter hand-over also delivers the drawing's electrical read and its layers.
     const types = mocks.graphicsSend.mock.calls
       .map(([event]) => event.type)
-      .filter((type) => type !== 'svgElectricalRead');
+      .filter((type) => type !== 'svgElectricalRead' && type !== 'svgLayersRead');
     expect(types.filter((type) => type === 'svgViewAttached')).toHaveLength(2);
     expect(types.at(-1)).toBe('cameraViewChanged');
 

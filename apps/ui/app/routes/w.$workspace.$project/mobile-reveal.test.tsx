@@ -209,6 +209,8 @@ vi.mock('#routes/w.$workspace.$project/workbench-panes-host.js', () => ({
       {children}
     </WorkbenchPanesHostProvider>
   ),
+  /* No view draws layers here: the Layers section has nothing to offer. */
+  useProjectLayerViews: () => [],
 }));
 
 // The stage: the viewer's part menu with the app's real part verbs.

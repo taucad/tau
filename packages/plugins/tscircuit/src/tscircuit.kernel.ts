@@ -106,7 +106,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.23.2+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.1+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -141,18 +141,34 @@ export const tscircuitOptionsSchema = z.object({
   }),
 });
 
+/**
+ * The schema annotation that names a view's board-side option, so the viewer bar's Flip sets it without knowing its
+ * name (electronics viewer charter D15).
+ */
+const boardSideRole = { 'x-tau-role': 'board-side' } as const;
+
 const pcbViewOptionsSchema = z.object({
-  side: z.enum(['top', 'bottom']).optional().meta({
-    title: 'Side',
-    description: 'The top side, or the bottom side seen from below (mirrored left to right).',
-  }),
+  side: z
+    .enum(['top', 'bottom'])
+    .optional()
+    .meta({
+      title: 'Side',
+      description: 'The top side, or the bottom side seen from below (mirrored left to right).',
+      ...boardSideRole,
+    }),
   palette: z.enum(['fabrication', 'engineering']).optional().meta({
     title: 'Palette',
     description: 'Fabrication preview (mask, finish, silkscreen) or engineering layer colours.',
   }),
+  /*
+   * Deprecated: the viewer's Layers section shows one copper layer alone in any palette. Kept because the runtime
+   * refuses an option the schema would strip, so a saved view that set it would stop rendering; it is removed in the
+   * next major version.
+   */
   layer: z.enum(['all', 'top', 'inner1', 'inner2', 'inner3', 'inner4', 'inner5', 'inner6', 'bottom']).optional().meta({
     title: 'Copper layer',
-    description: 'Engineering palette: every layer at once (all, the default) or one copper layer alone.',
+    description: 'Deprecated: choose layers in the Model pane.',
+    deprecated: true,
   }),
   pinNumbers: z.boolean().optional().meta({ title: 'Pin numbers' }),
   courtyards: z.boolean().optional().meta({ title: 'Courtyards' }),
@@ -164,9 +180,20 @@ const pcbViewOptionsSchema = z.object({
 });
 
 const assemblyViewOptionsSchema = z.object({
-  side: z.enum(['top', 'bottom']).optional().meta({
-    title: 'Side',
-    description: "The top side's parts, or the bottom side's seen from below (mirrored left to right).",
+  side: z
+    .enum(['top', 'bottom'])
+    .optional()
+    .meta({
+      title: 'Side',
+      description: "The top side's parts, or the bottom side's seen from below (mirrored left to right).",
+      ...boardSideRole,
+    }),
+});
+
+const breadboardViewOptionsSchema = z.object({
+  labels: z.boolean().optional().meta({
+    title: 'Labels',
+    description: "Each part's designator and value beside it, and each rail's net (on by default).",
   }),
 });
 
@@ -350,6 +377,38 @@ const orphanPartIssues = (circuitJson: CircuitElement[]): KernelIssue[] => {
         },
       ];
 };
+
+/**
+ * The breadboard view's problems: parts it leaves off the board, and (never expected) wiring that differs from the
+ * circuit's nets, which the view would otherwise show as if it were right.
+ */
+const breadboardIssues = (view: {
+  skipped: ReadonlyArray<{ name: string; reason: string }>;
+  connected: boolean;
+}): KernelIssue[] => [
+  ...view.skipped
+    .filter(({ reason }) => reason !== 'it has no physical part')
+    .map(
+      ({ name, reason }): KernelIssue => ({
+        message: `${name} is not on the breadboard: ${reason}.`,
+        code: 'RUNTIME',
+        type: 'runtime',
+        severity: 'warning',
+        details: { producer: 'tscircuit', view: 'breadboard', component: name },
+      }),
+    ),
+  ...(view.connected
+    ? []
+    : [
+        {
+          message: "The breadboard's wiring does not match the circuit's nets.",
+          code: 'RUNTIME',
+          type: 'runtime',
+          severity: 'error',
+          details: { producer: 'tscircuit', view: 'breadboard' },
+        } satisfies KernelIssue,
+      ]),
+];
 
 // Map tscircuit `*_error` / `*_warning` elements to kernel issues. A failed library or URL
 // footprint leaves the part unplaced but the board renders, so it is a warning (charter D4), as is
@@ -1710,6 +1769,11 @@ export const tscircuitKernel = defineKernel({
   // board primitives declare their electrical role and side.
   // 1.23: the PCB view carries the same electrical document as a metadata block, names its side and board on the root
   // and every drawn element's layer (`data-tau-layer`); the document lists every layer a view can draw.
+  // 1.23.2: circular arcs (pour edges with a bulge, large circles and corners) are traced to 5 µm.
+  // 1.24: a circuit with parts adds the `breadboard` view: its through-hole twin built on BB830 (or BB400) breadboards
+  // from above at true size, every leg in a hole, jumper wires joining each net, the supply beside the board.
+  // 1.24.1: the PCB and assembly views' `side` is annotated `x-tau-role: board-side` for the viewer's Flip, and the PCB
+  // view's `layer` option is deprecated in favour of the viewer's Layers section.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {
@@ -1735,6 +1799,12 @@ export const tscircuitKernel = defineKernel({
       title: 'Assembly',
       mimeType: 'image/svg+xml',
       optionsSchema: assemblyViewOptionsSchema,
+    },
+    // Any circuit with parts, board or not.
+    breadboard: {
+      title: 'Breadboard',
+      mimeType: 'image/svg+xml',
+      optionsSchema: breadboardViewOptionsSchema,
     },
   },
   exports: {
@@ -2003,6 +2073,14 @@ export const tscircuitKernel = defineKernel({
     const handle: TscircuitNativeHandle = { circuitJson, sheets: sheets.map };
     const hasBoard = circuitJson.some((element) => element.type === 'pcb_board');
     const hasSchematic = circuitJson.some((element) => element.type.startsWith('schematic_'));
+    // Without a board, a circuit offers its schematic and, with parts, its breadboard.
+    const boardlessViews: Array<'schematic' | 'breadboard'> = [];
+    if (hasSchematic) {
+      boardlessViews.push('schematic');
+    }
+    if (circuitJson.some((element) => element.type === 'source_component')) {
+      boardlessViews.push('breadboard');
+    }
     // Silkscreen problems are in the data and would be fabricated as drawn: flag them, never hide them in a view.
     let silkscreen: KernelIssue[] = [];
     if (hasBoard) {
@@ -2018,7 +2096,7 @@ export const tscircuitKernel = defineKernel({
         ...ignoredPropertyIssues(ignoredProps),
         ...networkIssues,
       ],
-      views: hasBoard ? undefined : hasSchematic ? (['schematic'] as const) : ([] as const),
+      views: hasBoard ? undefined : boardlessViews,
       exports: hasBoard ? undefined : (['bom', 'netlist', 'circuit'] as const),
       ...(hasSchematic ? { instances: { schematic: sheets.instances } } : {}),
     };
@@ -2055,6 +2133,11 @@ export const tscircuitKernel = defineKernel({
       case 'assembly': {
         const { renderAssemblyView } = await import('#engine/assembly-view.js');
         return { content: withViewBox(renderAssemblyView(circuitJson, request.options)) };
+      }
+      case 'breadboard': {
+        const { renderBreadboardView } = await import('#engine/breadboard-view.js');
+        const view = renderBreadboardView(circuitJson, request.options);
+        return { content: view.svg, issues: breadboardIssues(view) };
       }
       case 'board': {
         const { content, issues } = await circuitJsonToGlb(circuitJson, displayGlbConvention, {

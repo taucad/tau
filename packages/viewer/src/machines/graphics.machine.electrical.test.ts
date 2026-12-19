@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createActor, createAsyncLogic } from 'xstate';
+import { createActor, createAsyncLogic, createCallbackLogic } from 'xstate';
+import { electricalNetIdSchema, electricalPadIdSchema } from '@taucad/electrical';
 import type { Actor } from 'xstate';
 import { graphicsMachine } from '#machines/graphics.machine.js';
+import type { SvgViewAdapterLogic } from '#machines/graphics.machine.js';
 import { getModelInteractionUnitState, modelInteractionMachine } from '#machines/model-interaction.machine.js';
-import { extractSvgElectrical, screenSvgElectrical } from '#graphics/metadata/electrical-manifest.js';
+import {
+  electricalDocument,
+  extractSvgElectrical,
+  screenSvgElectrical,
+} from '#graphics/metadata/electrical-manifest.js';
+import { createElectricalEmphasisShapes } from '#graphics/three/electrical-emphasis-geometry.js';
+import { electricalEmphasisTriangles } from '#graphics/three/react/electrical-emphasis-overlay.jsx';
 import { buildGltfComponentManifest } from '#graphics/metadata/gltf-component-manifest.js';
 import {
   electricalDocumentText,
@@ -131,5 +139,143 @@ describe('graphics drawing manifest (charter D11)', () => {
     showDrawing(pcb);
 
     expect(Object.keys(unit(modelInteraction).drawingManifests ?? {})).toEqual(['pcb']);
+  });
+});
+
+describe('frameModelSelection (charter W7 "Show in ‹view›")', () => {
+  /** Attaches a drawing adapter that records what graphics asks it to frame. */
+  const attachView = (pcb: GraphicsActor): unknown[] => {
+    const received: unknown[] = [];
+    const adapter: SvgViewAdapterLogic = createCallbackLogic(({ receive }) => {
+      receive((event) => {
+        received.push(event);
+      });
+    });
+    pcb.send({ type: 'svgViewAttached', viewId: 'pcb-view', adapter });
+    return received;
+  };
+
+  it('frames the selected part in a drawing already shown', () => {
+    const { modelInteraction, pcb } = openPanes();
+    const received = attachView(pcb);
+    showDrawing(pcb);
+    received.length = 0;
+    modelInteraction.send({ type: 'selectComponent', unitId, componentId: 'component:j1' });
+
+    pcb.send({ type: 'frameModelSelection', unitId });
+
+    expect(received).toHaveLength(1);
+    expect(received[0]).toMatchObject({ type: 'frameBoard' });
+  });
+
+  it('waits for the next drawing when asked to frame after a view switch', () => {
+    const { modelInteraction, pcb } = openPanes();
+    const received = attachView(pcb);
+    showDrawing(pcb);
+    modelInteraction.send({ type: 'selectComponent', unitId, componentId: 'component:u1' });
+    received.length = 0;
+
+    pcb.send({ type: 'frameModelSelection', unitId, afterArtifact: true });
+    expect(received).toStrictEqual([]);
+
+    showDrawing(pcb);
+    expect(received.filter((event) => (event as { type: string }).type === 'frameBoard')).toHaveLength(1);
+  });
+
+  it('fits the drawing when nothing selected is on the board', () => {
+    const { pcb } = openPanes();
+    const received = attachView(pcb);
+    showDrawing(pcb);
+    received.length = 0;
+
+    pcb.send({ type: 'frameModelSelection', unitId });
+
+    expect(received).toStrictEqual([{ type: 'fit' }]);
+  });
+});
+
+describe('cross-probe between the 3D board and the PCB drawing (charter W7)', () => {
+  /** What the 3D board's overlay draws for the unit's state, from the GLB's own document. */
+  const drawnIn3d = (modelInteraction: ModelInteractionActor) => {
+    const state = unit(modelInteraction);
+    const document = electricalDocument(state.manifest);
+    if (document === undefined) {
+      throw new Error('The GLB carried no document.');
+    }
+    return electricalEmphasisTriangles(createElectricalEmphasisShapes(document, document.boards[0]!), {
+      highlightedNetIds: state.highlightedNetIds ?? [],
+      selectedFeatureId: state.selectedFeatureId,
+      hoveredFeatureId: undefined,
+    });
+  };
+
+  it("draws a net the PCB pane highlights on both of the 3D board's outer faces, and the reverse", () => {
+    const { modelInteraction, model, pcb } = openPanes();
+    model.send({
+      type: 'loadModelComponentManifest',
+      unitId,
+      manifest: buildGltfComponentManifest(glbWithElectrical(electricalDocumentText()), { sourceFile }),
+    });
+    showDrawing(pcb);
+
+    pcb.send({
+      type: 'setHighlightedModelNets',
+      unitId,
+      netIds: [electricalNetIdSchema.parse('net:GND')],
+      source: 'viewer',
+    });
+    const gnd = drawnIn3d(modelInteraction);
+    expect(gnd.net.top.length).toBeGreaterThan(0);
+    expect(gnd.net.bottom.length).toBeGreaterThan(0);
+    expect(gnd.dim.top.length).toBeGreaterThan(0);
+
+    model.send({ type: 'setHighlightedModelNets', unitId, netIds: [], source: 'viewer' });
+    expect(unit(modelInteraction).highlightedNetIds).toEqual([]);
+    model.send({
+      type: 'setHighlightedModelNets',
+      unitId,
+      netIds: [electricalNetIdSchema.parse('net:~1')],
+      source: 'viewer',
+    });
+    expect(unit(modelInteraction).highlightedNetIds).toEqual(['net:~1']);
+    expect(drawnIn3d(modelInteraction).dim.top.length).toBeGreaterThan(0);
+  });
+
+  it('selects in both panes a part and pad clicked on the 3D board, and draws a pad the PCB pane selects', () => {
+    const { modelInteraction, model, pcb } = openPanes();
+    model.send({
+      type: 'loadModelComponentManifest',
+      unitId,
+      manifest: buildGltfComponentManifest(glbWithElectrical(electricalDocumentText()), { sourceFile }),
+    });
+    showDrawing(pcb);
+
+    // A click on pad U1.1 on the 3D board, as gltf-mesh dispatches it.
+    model.send({ type: 'selectModelComponent', unitId, componentId: 'component:u1', source: 'viewer' });
+    model.send({
+      type: 'selectModelFeature',
+      unitId,
+      featureId: electricalPadIdSchema.parse('pad:u1.1'),
+      source: 'viewer',
+    });
+    const pcbView = getModelInteractionUnitState(
+      pcb.getSnapshot().context.modelInteractionRef.getSnapshot().context,
+      unitId,
+    );
+    expect(pcbView.selectedComponentIds).toEqual(['component:u1']);
+    expect(pcbView.selectedFeatureId).toBe('pad:u1.1');
+
+    // The PCB pane selects the through pad of J1: the 3D board draws it on both faces.
+    pcb.send({ type: 'selectModelComponent', unitId, componentId: 'component:j1', source: 'viewer' });
+    pcb.send({
+      type: 'selectModelFeature',
+      unitId,
+      featureId: electricalPadIdSchema.parse('pad:j1.1'),
+      source: 'viewer',
+    });
+    expect(unit(modelInteraction).selectedComponentIds).toEqual(['component:j1']);
+    const { selected } = drawnIn3d(modelInteraction);
+    expect(selected.top.length).toBeGreaterThan(0);
+    expect(selected.bottom.length).toBeGreaterThan(0);
   });
 });

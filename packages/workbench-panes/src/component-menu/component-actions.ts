@@ -59,6 +59,31 @@ export type ModelComponentHostActions = Readonly<{
   showMotion?: (target: ModelComponentActionTarget, componentId: string) => void;
   /** "Open preview": open the part gallery on a previewable part. */
   openPreview?: (request: ModelComponentPreviewRequest) => void;
+  /**
+   * "Show in ‹view›": the file's other declared views, by title, and the verb that shows the part's selection in one of
+   * them and frames it there. The menu offers one item per view; with no other view it offers none.
+   */
+  showInView?: ModelComponentShowInView;
+}>;
+
+/**
+ * A view of the part's file that "Show in ‹view›" can show the selection in: the kernel view as the kernel declares it
+ * and the title it gives it.
+ *
+ * @public
+ */
+export type ModelComponentViewOffer = Readonly<{ kernelView: string; title: string }>;
+
+/**
+ * The host's "Show in ‹view›" verb.
+ *
+ * @public
+ */
+export type ModelComponentShowInView = Readonly<{
+  /** The file's views other than the one the menu was opened in, in the order the kernel declares them. */
+  views: readonly ModelComponentViewOffer[];
+  /** Selects the part (keeping a selected pad of it), shows the view and frames the selection there. */
+  show: (target: ModelComponentActionTarget, view: ModelComponentViewOffer) => void;
 }>;
 
 /**

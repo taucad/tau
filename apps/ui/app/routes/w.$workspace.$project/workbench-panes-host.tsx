@@ -4,6 +4,7 @@ import { randomUuid } from '@taucad/utils/id';
 import { WorkbenchPanesHostProvider } from '@taucad/workbench-panes/host/workbench-host';
 import type { WorkbenchPanesHost, WorkbenchUnit } from '@taucad/workbench-panes/host/workbench-host';
 import type { UsePaneSetting } from '@taucad/workbench-panes/host/pane-settings';
+import type { ModelLayerView } from '@taucad/workbench-panes/model/model-source';
 import { findEntryGraphics, listGeometryEntryPaths } from '@taucad/workbench-panes/units/geometry-units';
 import { FileExtensionIcon } from '@taucad/ui-kit/icons/file-extension-icon';
 import { useProject } from '#hooks/use-project.js';
@@ -31,6 +32,29 @@ export function useProjectWorkbenchUnits(): readonly WorkbenchUnit[] {
         }),
       ),
     [geometryUnits, mainEntryPath, viewGraphics, viewEntryPaths, viewRecords],
+  );
+}
+
+/**
+ * Every open view as the Model pane's Layers section may offer it: each view's own graphics, so each pane keeps its
+ * own layers (electronics viewer charter W9, D12). The section lists those whose drawing names layers.
+ *
+ * @returns The views, titled by their name, else their file's name.
+ */
+export function useProjectLayerViews(): readonly ModelLayerView[] {
+  const { viewGraphics, viewRecords, viewEntryPaths } = useProject();
+  return useMemo(
+    () =>
+      [...viewGraphics].map(([viewId, graphicsRef]): ModelLayerView => {
+        const entryPath = viewEntryPaths.get(viewId) ?? undefined;
+        const fileName = entryPath?.split('/').at(-1);
+        const name = viewRecords.get(viewId)?.name;
+        return {
+          title: [name, fileName].filter((part) => part !== undefined).join(' · ') || 'View',
+          graphicsRef,
+        };
+      }),
+    [viewEntryPaths, viewGraphics, viewRecords],
   );
 }
 

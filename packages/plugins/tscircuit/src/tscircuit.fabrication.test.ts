@@ -16,6 +16,7 @@ import { unzipSync } from 'fflate';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { fabricationFileName } from '#engine/fabrication.js';
+import { blinker555 } from '#fixtures/breadboard/boards.js';
 import { layoutStrokeText } from '#engine/stroke-font.js';
 import { tscircuitKernel } from '#tscircuit.kernel.js';
 
@@ -465,11 +466,35 @@ describe('assembly view', () => {
     if (evaluated.superseded || !evaluated.evaluation.success) {
       throw new Error('The schematic did not evaluate');
     }
-    expect(evaluated.evaluation.views.map(({ id }) => id)).toEqual(['schematic']);
+    expect(evaluated.evaluation.views.map(({ id }) => id)).toEqual(['schematic', 'breadboard']);
     const board = await open(fabricationBoard).evaluation();
     if (board.superseded || !board.evaluation.success) {
       throw new Error('The board did not evaluate');
     }
     expect(board.evaluation.views.map(({ id }) => id)).toContain('assembly');
+  });
+});
+
+describe('breadboard view', () => {
+  it('should build a circuit on the breadboard through the kernel, offered with or without a board', async () => {
+    const document = open(blinker555);
+    const evaluated = await document.evaluation();
+    if (evaluated.superseded || !evaluated.evaluation.success) {
+      throw new Error('The 555 blinker did not evaluate');
+    }
+    expect(evaluated.evaluation.views.map(({ id }) => id)).toContain('breadboard');
+    const view = document.view('breadboard', { options: {} });
+    const outcome = await view.rendering();
+    view.close();
+    if (outcome.superseded || !outcome.rendering.success) {
+      throw new Error('The breadboard view did not render');
+    }
+    const artifact = asKnownArtifact(outcome.rendering.artifact);
+    if (artifact?.mimeType !== 'image/svg+xml') {
+      throw new TypeError('The breadboard view returned no SVG');
+    }
+    expect(artifact.content).toContain('data-tau-breadboard="BB400"');
+    expect(artifact.content).toContain('>NE555P<');
+    expect(outcome.rendering.issues.filter((issue) => issue.message.includes('breadboard'))).toEqual([]);
   });
 });

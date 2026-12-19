@@ -5633,6 +5633,9 @@ importers:
       '@fumadocs/tailwind':
         specifier: 'catalog:'
         version: 0.1.3(tailwindcss@4.3.3)
+      '@taucad/electrical':
+        specifier: workspace:*
+        version: link:../../packages/electrical
       '@taucad/geometry-core':
         specifier: workspace:*
         version: link:../../packages/core/geometry
@@ -9004,6 +9007,10 @@ importers:
         version: '@taulabs/replicad@1.2.1-taulabs.2'
 
   packages/workbench:
+    dependencies:
+      '@taucad/electrical':
+        specifier: workspace:*
+        version: link:../electrical
     devDependencies:
       '@taucad/camera':
         specifier: workspace:*
@@ -9057,6 +9064,9 @@ importers:
         specifier: ^4.18.7
         version: 4.18.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
+      '@taucad/electrical':
+        specifier: workspace:*
+        version: link:../electrical
       '@taucad/nx':
         specifier: workspace:*
         version: link:../../tools/nx

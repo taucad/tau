@@ -1,0 +1,853 @@
+{
+  "provenance": "Trimmed from the circuit JSON @tscircuit/core 0.0.2509 settles from mcu.tsx beside this file: its parts, ports, traces and nets, and each schematic component's symbol name.",
+  "circuitJson": [
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_0",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "1"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_1",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "2"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_2",
+      "name": "pin3",
+      "pin_number": 3,
+      "port_hints": ["pin3", "3"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_3",
+      "name": "pin4",
+      "pin_number": 4,
+      "port_hints": ["pin4", "4"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_4",
+      "name": "pin5",
+      "pin_number": 5,
+      "port_hints": ["pin5", "5"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_5",
+      "name": "pin6",
+      "pin_number": 6,
+      "port_hints": ["pin6", "6"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_6",
+      "name": "pin7",
+      "pin_number": 7,
+      "port_hints": ["pin7", "7"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_7",
+      "name": "pin8",
+      "pin_number": 8,
+      "port_hints": ["pin8", "8"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net2"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_8",
+      "name": "pin9",
+      "pin_number": 9,
+      "port_hints": ["pin9", "9"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_9",
+      "name": "pin10",
+      "pin_number": 10,
+      "port_hints": ["pin10", "10"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_10",
+      "name": "pin11",
+      "pin_number": 11,
+      "port_hints": ["pin11", "11"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_11",
+      "name": "pin12",
+      "pin_number": 12,
+      "port_hints": ["pin12", "12"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_12",
+      "name": "pin13",
+      "pin_number": 13,
+      "port_hints": ["pin13", "13"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net6"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_13",
+      "name": "pin14",
+      "pin_number": 14,
+      "port_hints": ["pin14", "14"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_14",
+      "name": "pin15",
+      "pin_number": 15,
+      "port_hints": ["pin15", "15"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_15",
+      "name": "pin16",
+      "pin_number": 16,
+      "port_hints": ["pin16", "16"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net4"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_16",
+      "name": "pin17",
+      "pin_number": 17,
+      "port_hints": ["pin17", "17"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net5"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_17",
+      "name": "pin18",
+      "pin_number": 18,
+      "port_hints": ["pin18", "18"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_18",
+      "name": "pin19",
+      "pin_number": 19,
+      "port_hints": ["pin19", "19"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_19",
+      "name": "pin20",
+      "pin_number": 20,
+      "port_hints": ["pin20", "20"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_20",
+      "name": "pin21",
+      "pin_number": 21,
+      "port_hints": ["pin21", "21"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_21",
+      "name": "pin22",
+      "pin_number": 22,
+      "port_hints": ["pin22", "22"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_22",
+      "name": "pin23",
+      "pin_number": 23,
+      "port_hints": ["pin23", "23"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_23",
+      "name": "pin24",
+      "pin_number": 24,
+      "port_hints": ["pin24", "24"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_24",
+      "name": "pin25",
+      "pin_number": 25,
+      "port_hints": ["pin25", "25"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_25",
+      "name": "pin26",
+      "pin_number": 26,
+      "port_hints": ["pin26", "26"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_26",
+      "name": "pin27",
+      "pin_number": 27,
+      "port_hints": ["pin27", "27"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_27",
+      "name": "pin28",
+      "pin_number": 28,
+      "port_hints": ["pin28", "28"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_28",
+      "name": "pin29",
+      "pin_number": 29,
+      "port_hints": ["pin29", "29"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_29",
+      "name": "pin30",
+      "pin_number": 30,
+      "port_hints": ["pin30", "30"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net8"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_30",
+      "name": "pin31",
+      "pin_number": 31,
+      "port_hints": ["pin31", "31"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_31",
+      "name": "pin32",
+      "pin_number": 32,
+      "port_hints": ["pin32", "32"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_32",
+      "name": "pin33",
+      "pin_number": 33,
+      "port_hints": ["pin33", "33"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_33",
+      "name": "pin34",
+      "pin_number": 34,
+      "port_hints": ["pin34", "34"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_34",
+      "name": "pin35",
+      "pin_number": 35,
+      "port_hints": ["pin35", "35"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_35",
+      "name": "pin36",
+      "pin_number": 36,
+      "port_hints": ["pin36", "36"],
+      "source_component_id": "source_component_0",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net7"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_36",
+      "name": "pin37",
+      "pin_number": 37,
+      "port_hints": ["pin37", "37"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_37",
+      "name": "pin38",
+      "pin_number": 38,
+      "port_hints": ["pin38", "38"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_38",
+      "name": "pin39",
+      "pin_number": 39,
+      "port_hints": ["pin39", "39"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_39",
+      "name": "pin40",
+      "pin_number": 40,
+      "port_hints": ["pin40", "40"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_40",
+      "name": "pin41",
+      "pin_number": 41,
+      "port_hints": ["pin41", "41"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_41",
+      "name": "pin42",
+      "pin_number": 42,
+      "port_hints": ["pin42", "42"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_42",
+      "name": "pin43",
+      "pin_number": 43,
+      "port_hints": ["pin43", "43"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_43",
+      "name": "pin44",
+      "pin_number": 44,
+      "port_hints": ["pin44", "44"],
+      "source_component_id": "source_component_0"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_0",
+      "ftype": "simple_chip",
+      "name": "U1",
+      "manufacturer_part_number": "ATMEGA32U4",
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_44",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "pos", "left", "X1", "1"],
+      "source_component_id": "source_component_1",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net4"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_45",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "neg", "right", "X2", "2"],
+      "source_component_id": "source_component_1",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net5"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_1",
+      "name": "Y1",
+      "ftype": "simple_crystal",
+      "frequency": 16000000,
+      "load_capacitance": 1.8e-11,
+      "display_frequency": "16MHz",
+      "display_load_capacitance": "18pF",
+      "pin_variant": "two_pin",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_46",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "pos", "anode", "1", "left"],
+      "source_component_id": "source_component_2",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net4"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_47",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "neg", "cathode", "2", "right"],
+      "source_component_id": "source_component_2",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_2",
+      "ftype": "simple_capacitor",
+      "name": "C1",
+      "capacitance": 2.2e-11,
+      "display_capacitance": "22pF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_48",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "pos", "anode", "1", "left"],
+      "source_component_id": "source_component_3",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net5"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_49",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "neg", "cathode", "2", "right"],
+      "source_component_id": "source_component_3",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_3",
+      "ftype": "simple_capacitor",
+      "name": "C2",
+      "capacitance": 2.2e-11,
+      "display_capacitance": "22pF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_50",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "pos", "anode", "1", "left"],
+      "source_component_id": "source_component_4",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_51",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "neg", "cathode", "2", "right"],
+      "source_component_id": "source_component_4",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_4",
+      "ftype": "simple_capacitor",
+      "name": "C3",
+      "capacitance": 1e-7,
+      "display_capacitance": "100nF",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_52",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "1"],
+      "source_component_id": "source_component_5",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_53",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "2"],
+      "source_component_id": "source_component_5",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net7"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_5",
+      "ftype": "simple_potentiometer",
+      "name": "RV1",
+      "max_resistance": 10000,
+      "pin_variant": "two_pin",
+      "are_pins_interchangeable": true,
+      "display_max_resistance": "10kΩ",
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_54",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "1"],
+      "source_component_id": "source_component_6",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_55",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "2"],
+      "source_component_id": "source_component_6",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_56",
+      "name": "pin3",
+      "pin_number": 3,
+      "port_hints": ["pin3", "3"],
+      "source_component_id": "source_component_6",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net2"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_57",
+      "name": "pin4",
+      "pin_number": 4,
+      "port_hints": ["pin4", "4"],
+      "source_component_id": "source_component_6",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_6",
+      "ftype": "simple_pin_header",
+      "name": "J1",
+      "pin_count": 4,
+      "gender": "male",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_58",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_7",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_59",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_7",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net6"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_7",
+      "ftype": "simple_resistor",
+      "name": "R1",
+      "resistance": 10000,
+      "display_resistance": "10kΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_60",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_8",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net9"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_61",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_8",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_8",
+      "ftype": "simple_led",
+      "name": "LED1",
+      "color": "yellow",
+      "symbol_display_value": "yellow",
+      "are_pins_interchangeable": false,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_62",
+      "name": "pin1",
+      "pin_number": 1,
+      "port_hints": ["pin1", "anode", "pos", "left", "1"],
+      "source_component_id": "source_component_9",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net8"
+    },
+    {
+      "type": "source_port",
+      "source_port_id": "source_port_63",
+      "name": "pin2",
+      "pin_number": 2,
+      "port_hints": ["pin2", "cathode", "neg", "right", "2"],
+      "source_component_id": "source_component_9",
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net9"
+    },
+    {
+      "type": "source_component",
+      "source_component_id": "source_component_9",
+      "ftype": "simple_resistor",
+      "name": "R2",
+      "resistance": 1000,
+      "display_resistance": "1kΩ",
+      "are_pins_interchangeable": true,
+      "source_group_id": "source_group_0"
+    },
+    {
+      "type": "source_net",
+      "source_net_id": "source_net_0",
+      "name": "VCC",
+      "member_source_group_ids": [],
+      "is_ground": false,
+      "is_power": true,
+      "is_positive_voltage_source": true,
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_net",
+      "source_net_id": "source_net_1",
+      "name": "GND",
+      "member_source_group_ids": [],
+      "is_ground": true,
+      "is_power": false,
+      "is_positive_voltage_source": false,
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_0",
+      "connected_source_port_ids": ["source_port_54"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_1",
+      "connected_source_port_ids": ["source_port_55"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_2",
+      "connected_source_port_ids": ["source_port_56", "source_port_7"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net2"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_3",
+      "connected_source_port_ids": ["source_port_57", "source_port_8"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net3"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_4",
+      "connected_source_port_ids": ["source_port_13"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_5",
+      "connected_source_port_ids": ["source_port_14"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_6",
+      "connected_source_port_ids": ["source_port_33"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_7",
+      "connected_source_port_ids": ["source_port_34"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_8",
+      "connected_source_port_ids": ["source_port_50"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_9",
+      "connected_source_port_ids": ["source_port_51"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_10",
+      "connected_source_port_ids": ["source_port_44", "source_port_15"],
+      "connected_source_net_ids": [],
+      "max_length": 10,
+      "max_via_count": 0,
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net4"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_11",
+      "connected_source_port_ids": ["source_port_45", "source_port_16"],
+      "connected_source_net_ids": [],
+      "max_length": 10,
+      "max_via_count": 0,
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net5"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_12",
+      "connected_source_port_ids": ["source_port_46", "source_port_15"],
+      "connected_source_net_ids": [],
+      "max_length": 10,
+      "max_via_count": 0,
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net4"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_13",
+      "connected_source_port_ids": ["source_port_47"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_14",
+      "connected_source_port_ids": ["source_port_48", "source_port_16"],
+      "connected_source_net_ids": [],
+      "max_length": 10,
+      "max_via_count": 0,
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net5"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_15",
+      "connected_source_port_ids": ["source_port_49"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_16",
+      "connected_source_port_ids": ["source_port_58"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_17",
+      "connected_source_port_ids": ["source_port_59", "source_port_12"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net6"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_18",
+      "connected_source_port_ids": ["source_port_52"],
+      "connected_source_net_ids": ["source_net_0"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net0"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_19",
+      "connected_source_port_ids": ["source_port_53", "source_port_35"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net7"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_20",
+      "connected_source_port_ids": ["source_port_29", "source_port_62"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net8"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_21",
+      "connected_source_port_ids": ["source_port_63", "source_port_60"],
+      "connected_source_net_ids": [],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net9"
+    },
+    {
+      "type": "source_trace",
+      "source_trace_id": "source_trace_22",
+      "connected_source_port_ids": ["source_port_61"],
+      "connected_source_net_ids": ["source_net_1"],
+      "subcircuit_connectivity_map_key": "unnamedsubcircuitsubcircuit_source_group_0_connectivity_net1"
+    },
+    { "type": "schematic_component", "source_component_id": "source_component_0" },
+    { "type": "schematic_component", "source_component_id": "source_component_1", "symbol_name": "crystal_up" },
+    { "type": "schematic_component", "source_component_id": "source_component_2", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_3", "symbol_name": "capacitor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_4", "symbol_name": "capacitor_down" },
+    {
+      "type": "schematic_component",
+      "source_component_id": "source_component_5",
+      "symbol_name": "potentiometer2_down"
+    },
+    { "type": "schematic_component", "source_component_id": "source_component_6" },
+    { "type": "schematic_component", "source_component_id": "source_component_7", "symbol_name": "boxresistor_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_8", "symbol_name": "led_down" },
+    { "type": "schematic_component", "source_component_id": "source_component_9", "symbol_name": "boxresistor_down" }
+  ]
+}

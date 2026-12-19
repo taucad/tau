@@ -195,6 +195,8 @@ const reviewedToggleGroups: ReadonlyMap<string, ToggleGroupReason> = new Map<str
   ['apps/ui/app/routes/loader_.glass/route.tsx', 'value'],
   ['apps/ui/app/routes/[__debug].viewport/route.tsx', 'value'],
   [`${projectRoute}/chat-revisions.tsx`, 'value'],
+  /* The PCB layer preset sets the hidden layers, one value; its segments share the row (`w-full`, `flex-1`). */
+  ['packages/workbench-panes/src/model/layers-section.tsx', 'value'],
   /* The model picker's settings: one value per row. */
   ['apps/ui/app/components/chat/chat-agent-sheet.tsx', 'value'],
   /* Trace or Timeline swaps the view under it; under a hosted header it is the View page of the ⋯ menu. */

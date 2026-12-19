@@ -495,4 +495,26 @@ describe('ModelPane', () => {
     expect(screen.getByRole('region', { name: 'Model unit src/main.ts' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Model unit src/lid.ts' })).not.toBeInTheDocument();
   });
+
+  it('adds a Layers section between the trees and Properties while a pane shows a drawing with layers (W9)', () => {
+    const graphicsRef = createGraphicsRefForUnit('src/board.tsx', [createNode(firstComponentId, 'U1')]);
+    const plain = renderPane({ units: [{ entryPath: 'src/board.tsx', graphicsRef }] });
+    expect(screen.queryByTestId('model-pane-layers')).not.toBeInTheDocument();
+    plain.unmount();
+
+    Object.assign(graphicsRef.getSnapshot().context, {
+      svgLayers: {
+        side: 'top',
+        layers: [{ id: 'layer:top', name: 'Top copper', kind: 'copper', side: 'top', count: 2 }],
+      },
+      svgLayerView: { hidden: [], dim: false },
+    });
+    renderPane({ units: [{ entryPath: 'src/board.tsx', graphicsRef }] });
+    expect(
+      [...screen.getByTestId('model-paneview').querySelectorAll<HTMLElement>('section[data-testid]')].map(
+        (section) => section.dataset['testid'],
+      ),
+    ).toEqual(['model-pane-src/board.tsx', 'model-pane-layers', 'model-pane-properties']);
+    expect(screen.getByRole('checkbox', { name: /^Top copper/u })).toBeChecked();
+  });
 });

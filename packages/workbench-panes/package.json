@@ -378,6 +378,7 @@
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@taucad/electrical": "workspace:*",
     "@taucad/nx": "workspace:*",
     "@taucad/runtime": "workspace:*",
     "@taucad/types": "workspace:*",

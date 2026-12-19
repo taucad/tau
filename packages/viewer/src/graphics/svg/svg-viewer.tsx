@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DOMPurify from 'dompurify';
 import type { ReactNode, RefCallback } from 'react';
@@ -19,6 +19,13 @@ import { electricalSvgAttributes } from '@taucad/electrical';
 import type { TauElectricalPayload } from '@taucad/electrical';
 import { extractSvgElectrical, screenSvgElectrical } from '#graphics/metadata/electrical-manifest.js';
 import { useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
+import {
+  activeSvgLayer,
+  createSvgLayerOrder,
+  readSvgDrawnLayers,
+  svgLayerStyleSheet,
+} from '#graphics/svg/svg-layer-style.js';
+import type { SvgLayerOrder } from '#graphics/svg/svg-layer-style.js';
 import { SvgInspectLayer, SvgInspectStatus, useSvgInspectPointer } from '#graphics/svg/svg-inspect-layer.jsx';
 import type { SvgInspectFrame } from '#graphics/svg/svg-inspect-layer.jsx';
 import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
@@ -421,8 +428,36 @@ const createViewBoard = (viewBox: Viewbox, frame: SvgDrawingFrame): SvgViewBoard
       ]);
       return [x * metersPerMillimeter, y * metersPerMillimeter];
     },
+    transformFor(layout, [minX, minY, maxX, maxY]) {
+      const rect = layout.clientRect;
+      if (!rect || rect.width <= 0 || rect.height <= 0) {
+        return undefined;
+      }
+      const fitted = adaptViewBoxToClientRect(viewBox, rect);
+      const corners = [
+        applyAffine(frame.realToScreen, [minX, minY]),
+        applyAffine(frame.realToScreen, [maxX, maxY]),
+        applyAffine(frame.realToScreen, [minX, maxY]),
+        applyAffine(frame.realToScreen, [maxX, minY]),
+      ];
+      const xs = corners.map(([x]) => x);
+      const ys = corners.map(([, y]) => y);
+      const [width, height] = [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+      const scale = Math.min(fitted.width / (width * framedBoxMargin), fitted.height / (height * framedBoxMargin));
+      const unitsPerPixel = fitted.height / rect.height;
+      const center = [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2] as const;
+      // The visible box's corner is `fitted - pan * unitsPerPixel` (`resolveVisibleViewBox`), solved for the pan.
+      return {
+        scale,
+        x: (fitted.xMin - (center[0] - fitted.width / scale / 2)) / unitsPerPixel,
+        y: (fitted.yMin - (center[1] - fitted.height / scale / 2)) / unitsPerPixel,
+      };
+    },
   };
 };
+
+/** How much larger than a framed board box the view shows, so the box sits clear of the viewport's edges. */
+const framedBoxMargin = 1.5;
 
 type SvgWindowProps = {
   /** The drawing's text, which names the drawing graphics' electrical read belongs to. */
@@ -485,6 +520,30 @@ function SvgWindow({
   const unitId = useGraphicsSelector((state) => state.context.modelInteractionUnitId);
   const gridSizes = useGraphicsSelector((state) => state.context.gridSizes);
   const userOrigin = useGraphicsSelector((state) => state.context.svgOrigin);
+  const drawnLayers = useGraphicsSelector((state) => state.context.svgLayers);
+  const layerView = useGraphicsSelector((state) => state.context.svgLayerView);
+  const side = frame?.side ?? 'top';
+  const layers = drawnLayers?.layers;
+  const layerStyle = useMemo(
+    () => (layers === undefined ? '' : svgLayerStyleSheet(layers, layerView, side)),
+    [layerView, layers, side],
+  );
+  const raisedLayer = layers !== undefined && layerView.dim ? activeSvgLayer(layers, layerView, side) : undefined;
+  const geometryRef = useRef<SVGGElement>(null);
+  /** The paint order of the injected drawing, made anew for each drawing. */
+  const layerOrderRef = useRef<{ readonly html: string; readonly order: SvgLayerOrder } | undefined>(undefined);
+  // "Dim others" paints the active layer above the others by moving its elements within their parents; turning it
+  // off, or a new active layer, puts the drawing's order back first. Only the injected drawing's DOM changes.
+  useLayoutEffect(() => {
+    const geometry = geometryRef.current;
+    if (!geometry) {
+      return;
+    }
+    if (layerOrderRef.current?.html !== innerHtml) {
+      layerOrderRef.current = { html: innerHtml, order: createSvgLayerOrder(geometry) };
+    }
+    layerOrderRef.current.order.raise(raisedLayer);
+  }, [innerHtml, raisedLayer]);
   const board = useMemo(() => (frame ? createViewBoard(viewBox, frame) : undefined), [frame, viewBox]);
   const viewId = useId();
   const [layout, setLayout] = useState<SvgViewLayout>({ transform: { scale: 1, x: 0, y: 0 }, clientRect: undefined });
@@ -523,8 +582,16 @@ function SvgWindow({
       });
       // Graphics offers the unit a manifest built from the drawing's document, used while no GLB manifest is loaded (D11).
       graphicsActor.send({ type: 'svgElectricalRead', content, electrical });
+      // The same hand-over reports the layers the drawing holds, for the Layers section and the bar's chip (W9).
+      const geometry = svg.querySelector('[data-slot=geometry]');
+      graphicsActor.send({
+        type: 'svgLayersRead',
+        content,
+        side: frame?.side ?? 'top',
+        layers: geometry ? readSvgDrawnLayers(geometry, electrical, frame?.board) : [],
+      });
     },
-    [board, content, electrical, graphicsActor, metersPerUnit, viewBox, viewId],
+    [board, content, electrical, frame, graphicsActor, metersPerUnit, viewBox, viewId],
   );
 
   // Panzoom's model for an SVG child is `screen = scale * (fitted + pan)` in CSS pixels from the viewport's corner.
@@ -556,6 +623,8 @@ function SvgWindow({
   const drawing = (overlay?: (viewBox: Viewbox) => ReactNode): ReactNode => (
     <>
       {frame ? null : grid}
+      {/* The pane's layers: hidden and dimmed by `data-tau-layer`, inside the shadow root only (charter W9, AR7). */}
+      {layerStyle === '' ? null : <style data-slot='svg-layer-style'>{layerStyle}</style>}
       <svg
         ref={attachView}
         role='img'
@@ -574,7 +643,7 @@ function SvgWindow({
         <g id='panzoom-root'>
           {frame ? null : axes}
           {/* oxlint-disable-next-line react/no-danger -- DOMPurify sanitizes the SVG document before injection. */}
-          <g data-slot='geometry' dangerouslySetInnerHTML={{ __html: innerHtml }} />
+          <g ref={geometryRef} data-slot='geometry' dangerouslySetInnerHTML={{ __html: innerHtml }} />
           {/* The inspect aids draw after the kernel's drawing and never inside it (I10). */}
           {overlay?.(visibleViewBox)}
           {frame ? axes : null}

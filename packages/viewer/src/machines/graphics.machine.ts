@@ -55,8 +55,13 @@ import {
 } from '#machines/model-interaction.machine.js';
 import { createElectricalComponentManifest, electricalDocument } from '#graphics/metadata/electrical-manifest.js';
 import type { ElectricalFeatureId } from '#graphics/metadata/electrical-manifest.js';
-import { electricalFeatureNet } from '#graphics/metadata/electrical-inspect.js';
-import type { ElectricalNetId, TauElectricalPayload } from '@taucad/electrical';
+import { electricalFeatureNet, electricalLookup } from '#graphics/metadata/electrical-inspect.js';
+import { electricalSelectionRect } from '#graphics/metadata/electrical-selection-bounds.js';
+import type { ElectricalBoardRect } from '#graphics/metadata/electrical-selection-bounds.js';
+import { electricalLayerIdSchema } from '@taucad/electrical';
+import type { ElectricalLayerId, ElectricalNetId, TauElectricalPayload } from '@taucad/electrical';
+import { defaultSvgLayerView, isSameSvgLayerView, visibleSvgLayers } from '#graphics/svg/svg-layer-style.js';
+import type { SvgDrawnLayer, SvgLayerView } from '#graphics/svg/svg-layer-style.js';
 import type {
   ModelInteractionContext,
   ModelInteractionSource,
@@ -137,7 +142,7 @@ export type ControlsAdapterLogic = CallbackActorLogic<
  * @public
  */
 export type SvgViewAdapterLogic = CallbackActorLogic<
-  { type: 'fit' },
+  { type: 'fit' } | { type: 'frameBoard'; rect: ElectricalBoardRect },
   unknown,
   | { type: 'cameraViewChanged'; verticalSpan: number }
   | Extract<GraphicsEvent, { type: 'svgBoardChanged' | 'svgPointerMoved' }>
@@ -326,7 +331,8 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  *   in-app revisit and a page reload: `enableSurfaces`, `enableLines`, `enableGizmo`, `enableGrid`,
  *   `enableAxes`, `enableMatcap`, `upDirection`, `graphicsBackendPreference`,
  *   the pinned half of `measurements`, and the section view -- `isSectionViewActive` and the values of
- *   `sectionCuts` (entry-scoped; the cut ids are made anew at every seed).
+ *   `sectionCuts` (entry-scoped; the cut ids are made anew at every seed), and `svgLayerView` (the pane's layers,
+ *   adopted from its view record by `adoptSvgLayerView` rather than seeded).
  * - **session** -- survives an in-app revisit because this actor is retained, and is lost on reload
  *   by decision: `displayUnits.length` (the grid unit symbol, session-scoped by ruling E4),
  *   `isGridSizeLocked`, `isLightsOn`, `enableShadows` (the ground shadow, on by default), `isMeasureActive`, `isCommentActive`, the unpinned half of `measurements`,
@@ -336,7 +342,7 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  *   `gridSizes`, `gridSizesComputed`, `hasLightSources`, `cadUnits`, `cameraVisibleSpan`, `geometryRadius`,
  *   `geometryCenter`, `modelFrameAt`, `resolvedGraphicsBackend`, `canvas`, `webGpuAvailable`, `hoveredSectionCutId`,
  *   `committedSectionCuts` (what the caps last committed),
- *   `hoveredMeasurementId`, `measureSnapDistance`, `svgBoard` and `svgPointer` (the SVG view's board readouts), every
+ *   `hoveredMeasurementId`, `measureSnapDistance`, `svgBoard`, `svgPointer` and `svgLayers` (the SVG view's board readouts and layers), every
  *   suppression and interaction flag, `pickableMeshesVersion`, `geometry`, `geometryKey` and
  *   `gltfPresentation`; `presentationRef`, `framedFocusComponentId` and `presentedManifest`, the manifest of the
  *   scene this view last committed; `poseRevision`, folded from the kinematics
@@ -496,6 +502,13 @@ export interface GraphicsContext {
    * origin. It is the pane's, so it outlives a redrawn view of the same pane (a flip to the other side).
    */
   svgOrigin: readonly [number, number] | undefined;
+  /**
+   * The layers the mounted SVG view's electrical document lists, with what its drawing holds of each and the side it is
+   * seen from; cleared when the view changes. Empty for a drawing without a document.
+   */
+  svgLayers: Readonly<{ side: 'top' | 'bottom'; layers: readonly SvgDrawnLayer[] }> | undefined;
+  /** The pane's choice of layers (charter W9, D12): hidden layers, the active layer and "Dim others". */
+  svgLayerView: SvgLayerView;
   /** This view's key among the drawing manifests of a shared model interaction (`GraphicsInput.drawingOfferKey`). */
   drawingOfferKey: string;
   /** The manifest this view's PCB drawing offered the unit (charter D11), until the drawing, its unit or the view goes. */
@@ -528,6 +541,11 @@ export interface GraphicsContext {
    * whichever view loaded the unit's manifest into a shared model interaction last.
    */
   presentedManifest: GeometryComponentManifest | undefined;
+  /**
+   * The model unit whose selection this view is to frame once it shows the unit ("Show in ‹view›"): kept until a GLB
+   * is presented or a board drawing is attached, then framed and cleared.
+   */
+  pendingSelectionFrame?: Readonly<{ unitId: string; afterArtifact: boolean }>;
   /**
    * The presentation key the camera's render frame is anchored for. A measurement of a new key re-anchors the frame on
    * its geometry; a re-measured key (a settled pose, a remount) keeps it.
@@ -586,6 +604,11 @@ export type GraphicsEvent =
   | { type: 'setGridUnit'; payload: { unit: LengthSymbol } }
   // Camera events
   | { type: 'fitView' }
+  /**
+   * Frames the unit's selection in this view, now or once the view shows the unit. With `afterArtifact`, the view is
+   * about to show another artifact (its view was just switched), and only that one is framed.
+   */
+  | { type: 'frameModelSelection'; unitId: string; afterArtifact?: boolean }
   /**
    * One orbit, pan or zoom step from an arrow key or a plus or minus key (N1). Graphics
    * hands it to the canvas's controls adapter, which moves the controls, so the pose reaches the camera as the
@@ -655,6 +678,22 @@ export type GraphicsEvent =
    * names the drawing, so a read of a replaced one is ignored.
    */
   | { type: 'svgElectricalRead'; content: string; electrical: TauElectricalPayload | undefined }
+  /**
+   * The SVG view read its drawing's layers: the document's layer stack with how many elements of each it draws, and the
+   * side it is seen from. `content` names the drawing, so a read of a replaced one is ignored.
+   */
+  | {
+      type: 'svgLayersRead';
+      content: string;
+      side: 'top' | 'bottom';
+      layers: readonly SvgDrawnLayer[];
+    }
+  /**
+   * A person changed the pane's layers. A view hiding every drawn layer is refused: the last shown layer stays shown.
+   */
+  | { type: 'setSvgLayerView'; view: SvgLayerView }
+  /** The pane's view record holds another choice of layers; it is adopted as is. */
+  | { type: 'adoptSvgLayerView'; view: SvgLayerView }
   /** A presented glTF scene hands graphics its kinematics adapter; it replaces any other. */
   | { type: 'kinematicsSceneAttached'; sceneId: string; adapter: KinematicsSceneAdapterLogic }
   /** The scene left, or another presentation replaced it. A stale id is ignored. */
@@ -955,6 +994,7 @@ export const graphicsEventTypes = [
   'setGridSizeLocked',
   'setGridUnit',
   'fitView',
+  'frameModelSelection',
   'navigateCamera',
   'cameraViewChanged',
   'poseRevisionObserved',
@@ -981,6 +1021,9 @@ export const graphicsEventTypes = [
   'svgPointerMoved',
   'setSvgOrigin',
   'svgElectricalRead',
+  'svgLayersRead',
+  'setSvgLayerView',
+  'adoptSvgLayerView',
   'kinematicsSceneAttached',
   'kinematicsSceneDetached',
   'viewportGizmoAttached',
@@ -1813,6 +1856,73 @@ const frameComponentFocus = (context: GraphicsContext, enq: GraphicsEnqueue): st
   return componentId;
 };
 
+/**
+ * Frames the selection a "Show in ‹view›" asked this view to show, once the view presents the unit: in a GLB, the
+ * box around the selected parts (a selected pad's part when only a pad is); in a board drawing, the board box around
+ * the selected parts and feature. With nothing it can frame it fits the view.
+ *
+ * @param context - Graphics' context, as it is after the transition.
+ * @param enq - The transition's enqueue.
+ * @returns The context patch: the request cleared once it is served, else nothing.
+ */
+const framePendingSelection = (context: GraphicsContext, enq: GraphicsEnqueue): Partial<GraphicsContext> => {
+  const pending = context.pendingSelectionFrame;
+  if (pending === undefined || pending.afterArtifact || pending.unitId !== context.modelInteractionUnitId) {
+    return {};
+  }
+  const { unitId } = pending;
+  const unit = getModelInteractionUnitState(context.modelInteractionRef.getSnapshot().context, unitId);
+  const document = electricalDocument(unit.manifest);
+  const featureComponent =
+    unit.selectedFeatureId === undefined || document === undefined
+      ? undefined
+      : electricalLookup(document).pads.get(unit.selectedFeatureId)?.component;
+  const componentIds =
+    unit.selectedComponentIds.length > 0
+      ? unit.selectedComponentIds
+      : featureComponent === undefined
+        ? []
+        : [featureComponent];
+  const isGltfPresented =
+    context.artifact?.mimeType === 'model/gltf-binary' && context.gltfPresentation.presentedKey !== undefined;
+  if (isGltfPresented) {
+    const boxes = componentIds.flatMap((id) => {
+      const bounds = context.presentedManifest?.nodesById[id]?.bounds;
+      return bounds === undefined ? [] : [bounds];
+    });
+    if (boxes.length === 0) {
+      enq.sendTo(context.framingRef, { type: 'fitRequested' });
+    } else {
+      const extreme = (pick: (values: number[]) => number, side: 'min' | 'max', axis: number): number =>
+        pick(boxes.map((box) => box[side][axis] ?? 0));
+      const corner = (pick: (values: number[]) => number, side: 'min' | 'max'): [number, number, number] => [
+        extreme(pick, side, 0),
+        extreme(pick, side, 1),
+        extreme(pick, side, 2),
+      ];
+      enq.sendTo(context.cameraRef, {
+        type: 'frameBounds',
+        bounds: toTauBounds({
+          min: corner((values) => Math.min(...values), 'min'),
+          max: corner((values) => Math.max(...values), 'max'),
+        }),
+        margin: 0.1,
+        source: 'focus',
+      });
+    }
+    return { pendingSelectionFrame: undefined };
+  }
+  if (context.artifact?.mimeType === 'image/svg+xml' && context.svgView !== undefined) {
+    const rect =
+      document === undefined
+        ? undefined
+        : electricalSelectionRect(document, { componentIds, featureId: unit.selectedFeatureId });
+    enq.sendTo(context.svgView.ref, rect === undefined ? { type: 'fit' } : { type: 'frameBoard', rect });
+    return { pendingSelectionFrame: undefined };
+  }
+  return {};
+};
+
 /** The centre of measured bounds, in metres. */
 const boundsCenter = ({ min, max }: CameraBounds): [number, number, number] => [
   (min[0] + max[0]) / 2,
@@ -1985,6 +2095,8 @@ const graphicsMachineDefinition = setup({
       svgBoard: undefined,
       svgPointer: undefined,
       svgOrigin: undefined,
+      svgLayers: undefined,
+      svgLayerView: defaultSvgLayerView,
       drawingOfferKey: input.drawingOfferKey ?? randomUuid(),
       drawingOffer: undefined,
       kinematicsScene: undefined,
@@ -2126,6 +2238,12 @@ const graphicsMachineDefinition = setup({
         },
 
         // Camera events
+        frameModelSelection: ({ context, event }, enq) => {
+          const pendingSelectionFrame = { unitId: event.unitId, afterArtifact: event.afterArtifact === true };
+          return {
+            context: { pendingSelectionFrame, ...framePendingSelection({ ...context, pendingSelectionFrame }, enq) },
+          };
+        },
         fitView: ({ context }, enq) => {
           // Fit view zooms and recentres the camera on the latest measurement; it never turns it (framing).
           enq.sendTo(context.framingRef, { type: 'fitRequested' });
@@ -2302,7 +2420,14 @@ const graphicsMachineDefinition = setup({
             enq.stop(context.svgView.ref);
           }
           const ref = enq.spawn(event.adapter, { id: `svgView:${event.viewId}` });
-          return { context: { svgView: { viewId: event.viewId, ref }, svgBoard: undefined, svgPointer: undefined } };
+          return {
+            context: {
+              svgView: { viewId: event.viewId, ref },
+              svgBoard: undefined,
+              svgPointer: undefined,
+              svgLayers: undefined,
+            },
+          };
         },
         svgViewDetached: ({ context, event }, enq) => {
           if (context.svgView?.viewId !== event.viewId) {
@@ -2310,7 +2435,7 @@ const graphicsMachineDefinition = setup({
             return {};
           }
           enq.stop(context.svgView.ref);
-          return { context: { svgView: undefined, svgBoard: undefined, svgPointer: undefined } };
+          return { context: { svgView: undefined, svgBoard: undefined, svgPointer: undefined, svgLayers: undefined } };
         },
         svgBoardChanged: ({ event }) => ({ context: { svgBoard: event.board } }),
         svgPointerMoved: ({ event }) => ({ context: { svgPointer: event.pointer } }),
@@ -2321,8 +2446,10 @@ const graphicsMachineDefinition = setup({
           if (context.artifact?.mimeType !== 'image/svg+xml' || context.artifact.content !== event.content) {
             return {};
           }
+          // The drawing is attached and read: a "Show in ‹view›" that switched this view here frames its selection now.
+          const selectionFrame = framePendingSelection(context, enq);
           if (event.electrical === undefined || unitId === undefined) {
-            const patch = withdrawDrawingManifest(context, enq);
+            const patch = { ...withdrawDrawingManifest(context, enq), ...selectionFrame };
             return Object.keys(patch).length === 0 ? {} : { context: patch };
           }
           const withdrawn = context.drawingOffer?.unitId === unitId ? {} : withdrawDrawingManifest(context, enq);
@@ -2336,8 +2463,26 @@ const graphicsMachineDefinition = setup({
             }),
             source: 'viewer',
           });
-          return { context: { ...withdrawn, drawingOffer: { unitId, offerKey: context.drawingOfferKey } } };
+          return {
+            context: { ...withdrawn, ...selectionFrame, drawingOffer: { unitId, offerKey: context.drawingOfferKey } },
+          };
         },
+        svgLayersRead: ({ context, event }) => {
+          if (context.artifact?.mimeType !== 'image/svg+xml' || context.artifact.content !== event.content) {
+            return {};
+          }
+          return { context: { svgLayers: { side: event.side, layers: event.layers } } };
+        },
+        setSvgLayerView: ({ context, event }) => {
+          const layers = context.svgLayers?.layers ?? [];
+          // The last shown layer of the picture is never hidden: a pane always draws something.
+          const isBlank = layers.some(({ count }) => count > 0) && visibleSvgLayers(layers, event.view).length === 0;
+          return isBlank || isSameSvgLayerView(context.svgLayerView, event.view)
+            ? {}
+            : { context: { svgLayerView: event.view } };
+        },
+        adoptSvgLayerView: ({ context, event }) =>
+          isSameSvgLayerView(context.svgLayerView, event.view) ? {} : { context: { svgLayerView: event.view } },
         kinematicsSceneAttached: ({ context, event }, enq) => {
           if (context.kinematicsScene?.sceneId === event.sceneId) {
             return {};
@@ -2593,6 +2738,10 @@ const graphicsMachineDefinition = setup({
           return {
             context: {
               ...drawingPatch,
+              // The artifact a switched view waited for has come: its presentation frames the selection.
+              ...(context.pendingSelectionFrame?.afterArtifact === true
+                ? { pendingSelectionFrame: { ...context.pendingSelectionFrame, afterArtifact: false } }
+                : {}),
               kinematicsUnitId: isGltf ? context.kinematicsUnitId : undefined,
               artifact: event.artifact,
               artifactKey: event.hash,
@@ -2749,10 +2898,15 @@ const graphicsMachineDefinition = setup({
             'presented',
           );
           // A focus that predates the commit (another view of the unit set it) frames this view once it shows the unit.
-          const framedFocusComponentId = frameComponentFocus(
-            { ...context, gltfPresentation, modelInteractionUnitId: event.unitId, presentedManifest: event.manifest },
-            enq,
-          );
+          const committed = {
+            ...context,
+            gltfPresentation,
+            modelInteractionUnitId: event.unitId,
+            presentedManifest: event.manifest,
+          };
+          const framedFocusComponentId = frameComponentFocus(committed, enq);
+          // A "Show in ‹view›" that switched this view to the unit frames its selection once the GLB is presented.
+          const selectionFrame = framePendingSelection(committed, enq);
           return {
             context: {
               kinematicsUnitId,
@@ -2762,6 +2916,7 @@ const graphicsMachineDefinition = setup({
               presentedManifest: event.manifest,
               framedFocusComponentId,
               hasLightSources: event.hasLightSources ?? false,
+              ...selectionFrame,
             },
           };
         },
@@ -3655,3 +3810,23 @@ export const selectGraphicsFramingIdentity = (snapshot: GraphicsSnapshot): strin
  */
 export const selectGraphicsViewportGizmoLocked = (snapshot: GraphicsSnapshot): boolean =>
   selectViewportGizmoInteractionLocked(snapshot.context.viewportGizmo?.ref);
+
+/**
+ * The layers the mounted SVG view draws and its pane shows, for a hit test's `visibleLayers` (charter W9): a hidden
+ * layer is skipped, and so is a layer the picture does not draw.
+ *
+ * @param snapshot - The graphics snapshot.
+ * @returns The visible layer ids, or `undefined` while no drawing with layers is mounted.
+ * @public
+ */
+export const selectSvgVisibleLayers = (snapshot: GraphicsSnapshot): readonly ElectricalLayerId[] | undefined => {
+  const drawn = snapshot.context.svgLayers;
+  if (drawn === undefined || drawn.layers.length === 0) {
+    return undefined;
+  }
+  // The ids were read from the drawing's attributes: only well-formed layer ids reach the hit test.
+  return visibleSvgLayers(drawn.layers, snapshot.context.svgLayerView).flatMap((id) => {
+    const parsed = electricalLayerIdSchema.safeParse(id);
+    return parsed.success ? [parsed.data] : [];
+  });
+};

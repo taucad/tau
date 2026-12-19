@@ -111,8 +111,9 @@ const sameCandidate = (left: InspectCandidate | undefined, right: InspectCandida
  * @param geometry - The drawing's group, in user units.
  * @param input - The client point and the frame's inverse.
  * @returns The point and scale, or `undefined` while the group has no screen transform.
+ * @public
  */
-const boardPointAt = (
+export const svgBoardPointAt = (
   geometry: SVGGraphicsElement,
   input: Readonly<{ clientX: number; clientY: number; screenToReal: AffineMatrix }>,
 ): Readonly<{ point: ElectricalPoint; millimetersPerPixel: number }> | undefined => {
@@ -142,6 +143,11 @@ export type SvgInspectPointerOptions = Readonly<{
   unitId: string | undefined;
   /** Called on a secondary press with the part under it, for the part menu. */
   onComponentSecondaryPointerCandidate?: (target: ModelComponentSecondaryPointerTarget | undefined) => void;
+  /**
+   * Whether the pointer inspects; `false` while another tool (Measure) owns the clicks, when it hovers and selects
+   * nothing. Defaults to `true`.
+   */
+  isEnabled?: boolean;
 }>;
 
 /** The wrapper's pointer handlers. */
@@ -166,6 +172,7 @@ export function useSvgInspectPointer({
   frame,
   unitId,
   onComponentSecondaryPointerCandidate,
+  isEnabled = true,
 }: SvgInspectPointerOptions): SvgInspectPointerHandlers {
   const graphicsRef = useGraphics();
   const board = useMemo(() => electricalDisplayedBoard(document, frame.board), [document, frame.board]);
@@ -202,7 +209,7 @@ export function useSvgInspectPointer({
       const located =
         geometry === null
           ? undefined
-          : boardPointAt(geometry, { clientX: event.clientX, clientY: event.clientY, screenToReal });
+          : svgBoardPointAt(geometry, { clientX: event.clientX, clientY: event.clientY, screenToReal });
       return located === undefined
         ? []
         : candidatesAt({
@@ -256,6 +263,11 @@ export function useSvgInspectPointer({
   return useMemo(
     (): SvgInspectPointerHandlers => ({
       onPointerMove(event) {
+        if (!isEnabled) {
+          // Turning the tool on cleared the hover in graphics; forget it here too, so it is sent again afterwards.
+          hovered.current = undefined;
+          return;
+        }
         // A move with a button held is a pan, which hovers nothing. Once the press has travelled past the click slop it
         // is a pan to its end, even if it comes back to where it started.
         if (event.buttons !== 0) {
@@ -271,9 +283,15 @@ export function useSvgInspectPointer({
         hover(candidatesFor(event)[0]);
       },
       onPointerLeave() {
-        hover(undefined);
+        if (isEnabled) {
+          hover(undefined);
+        }
       },
       onPointerDown(event) {
+        if (!isEnabled) {
+          press.current = undefined;
+          return;
+        }
         if (event.button === 2) {
           // A secondary press selects the part, or the part's pad, under it, so its menu acts on what was pressed and
           // can offer that pad's net.
@@ -318,7 +336,7 @@ export function useSvgInspectPointer({
         select(candidates.length === 0 ? undefined : candidates[step % candidates.length]);
       },
     }),
-    [candidatesFor, hover, onComponentSecondaryPointerCandidate, scope, select, unitId],
+    [candidatesFor, hover, isEnabled, onComponentSecondaryPointerCandidate, scope, select, unitId],
   );
 }
 

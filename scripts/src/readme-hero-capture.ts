@@ -103,10 +103,12 @@ type Subject = {
   projectSlug: string;
   /** Output and asset base name, before `-{theme}`. */
   asset: string;
-  /** Chat and workbench lane widths in CSS pixels. */
-  laneWidths: { chatWidth: number; workbenchWidth: number };
+  /** The lanes in the editor's saved desktop layout: widths in CSS pixels and whether the chat lane is open. */
+  laneWidths: { chatWidth: number; workbenchWidth: number; chatOpen: boolean; workbenchOpen: boolean };
   /** Put the project's files and workbench records in place before launch; may check the profile. */
   prepare: (projectDirectory: string, catalog: string) => void;
+  /** Zoom in past Fit view, for a model that leaves the viewer half empty when fitted. */
+  zoomIn: boolean;
   /** Stage the open project before the viewer settings and the capture. */
   stage: (page: Page) => Promise<void>;
 };
@@ -204,8 +206,9 @@ const writeGearWorkbenchLayout = (projectDirectory: string): void => {
 };
 
 /**
- * Copy the drone example into the project: its sources, the exported assembly parts and its workbench records, with
- * the chat lane closed so the split-pane workbench takes the window.
+ * Copy the drone example into the project: its sources, the exported assembly parts and its workbench records, with the
+ * chat and workbench lanes closed so the split-pane viewer takes the window. A lane closes only when both the record's
+ * `lanes` and the editor's saved lanes (`laneWidths`) say so.
  *
  * @param projectDirectory - The drone project inside the profile's home.
  */
@@ -227,12 +230,13 @@ const syncDroneProject = (projectDirectory: string): void => {
     }
   }
   cpSync(join(droneExample, 'workbench/views'), join(projectDirectory, '.tau/workbench/views'), { recursive: true });
-  const layout = JSON.parse(readFileSync(join(droneExample, 'workbench/layout.json'), 'utf8')) as {
-    lanes?: Record<string, boolean>;
-  };
+  const layout = JSON.parse(readFileSync(join(droneExample, 'workbench/layout.json'), 'utf8')) as Record<
+    string,
+    unknown
+  >;
   writeFileSync(
     join(projectDirectory, '.tau/workbench/layout.json'),
-    `${JSON.stringify({ ...layout, lanes: { ...layout.lanes, chat: false } }, undefined, 2)}\n`,
+    `${JSON.stringify({ ...layout, lanes: { chat: false, workbench: false } }, undefined, 2)}\n`,
   );
 };
 
@@ -303,8 +307,8 @@ const setTheme = async (app: ElectronApplication, page: Page, theme: Theme): Pro
 };
 
 /**
- * Pin the lane widths in every saved editor row before the project opens; a resize in an earlier run (a maximized
- * window, say) is saved there and would reframe the capture.
+ * Pin the lane widths and open lanes in every saved editor row before the project opens; a resize in an earlier run
+ * (a maximized window, say) is saved there and would reframe the capture.
  */
 /* oxlint-disable tau-lint/no-direct-indexeddb -- The capture resets its own hero profile from outside the app. */
 const setLaneWidths = async (page: Page, laneWidths: Subject['laneWidths']): Promise<void> => {
@@ -354,19 +358,22 @@ const setLaneWidths = async (page: Page, laneWidths: Subject['laneWidths']): Pro
 /** Open the project's chat from the sidebar, expanding the sidebar and the project row when needed. */
 const openProject = async (page: Page, { projectName, projectSlug }: Subject): Promise<void> => {
   await page.keyboard.press('Escape');
-  const chatLink = page.getByRole('link', { name: chatName, exact: true });
-  if (!(await chatLink.isVisible())) {
-    const expand = page.getByRole('button', { name: `Expand ${projectName}` });
-    if (!(await expand.isVisible())) {
-      await page.locator('[data-sidebar="trigger"]').first().click();
-      await sleep(page, 800);
-    }
-    if (await expand.isVisible()) {
-      await expand.click();
-      await sleep(page, 800);
-    }
+  // The toggle names its project exactly ("Wren 85 Micro Drone" is not "Wren 85 Micro Drone (fork)") and controls
+  // that project's chat list, so the chat link is looked up there: every project has an "Initial design" chat.
+  const toggle = page
+    .getByRole('button', { name: `Expand ${projectName}`, exact: true })
+    .or(page.getByRole('button', { name: `Collapse ${projectName}`, exact: true }));
+  if (!(await toggle.isVisible())) {
+    await page.locator('[data-sidebar="trigger"]').first().click();
+    await sleep(page, 800);
   }
-  // Every project made through Build from code has an "Initial design" chat, so the URL proves which one opened.
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click();
+    await sleep(page, 800);
+  }
+  const chatList = page.locator(`[id="${String(await toggle.getAttribute('aria-controls'))}"]`);
+  const chatLink = chatList.getByRole('link', { name: chatName, exact: true });
+  // The URL still proves which project opened.
   await chatLink.first().click({ noWaitAfter: true });
   await page.waitForURL(new RegExp(`/w/[^/]+/${projectSlug}(?:[/?]|$)`, 'u'), {
     timeout: 60_000,
@@ -380,7 +387,7 @@ const openProject = async (page: Page, { projectName, projectSlug }: Subject): P
 
 /** Collapse the sidebar when the chat link still shows in it. */
 const collapseSidebar = async (page: Page): Promise<void> => {
-  if (await page.getByRole('link', { name: chatName, exact: true }).isVisible()) {
+  if (await page.getByRole('link', { name: chatName, exact: true }).first().isVisible()) {
     await page
       .getByRole('button', { name: /toggle sidebar/iu })
       .first()
@@ -407,7 +414,8 @@ const stageMotion = async (page: Page): Promise<void> => {
  * sidebar.
  */
 const stageDrone = async (page: Page): Promise<void> => {
-  await page.getByText('Assembly', { exact: true }).first().waitFor({ timeout: 60_000 });
+  // A view tab shows its file, not the view's name; the PCB view's kernel-view picker names it.
+  await page.getByText('PCB', { exact: true }).first().waitFor({ timeout: 60_000 });
   await sleep(page, 20_000);
   await collapseSidebar(page);
 };
@@ -417,25 +425,27 @@ const subjects = {
     projectName: 'Planetary Gear System',
     projectSlug: 'planetary-gear-system',
     asset: 'tau-desktop',
-    laneWidths: { chatWidth: 360, workbenchWidth: 420 },
+    laneWidths: { chatWidth: 360, workbenchWidth: 420, chatOpen: true, workbenchOpen: true },
     prepare: (projectDirectory, catalog) => {
       assertLatestModel(projectDirectory, catalog);
       writeGearWorkbenchLayout(projectDirectory);
     },
+    zoomIn: true,
     stage: stageMotion,
   },
   drone: {
     projectName: 'Wren 85 Micro Drone',
     projectSlug: 'wren-85-micro-drone',
     asset: 'tau-desktop-wren-85',
-    laneWidths: { chatWidth: 360, workbenchWidth: 340 },
+    laneWidths: { chatWidth: 360, workbenchWidth: 340, chatOpen: false, workbenchOpen: false },
     prepare: syncDroneProject,
+    zoomIn: false,
     stage: stageDrone,
   },
 } satisfies Record<string, Subject>;
 
-/** Set Axes off in the viewer menu and verify it. */
-const stageViewer = async (page: Page): Promise<void> => {
+/** Set Axes off in the viewer menu and verify it, then fit every 3D view. */
+const stageViewer = async (page: Page, zoomIn: boolean): Promise<void> => {
   const openMenu = async (): Promise<void> => {
     if (!(await page.getByRole('menuitem').filter({ hasText: 'Axes' }).first().isVisible())) {
       await page.getByRole('button', { name: 'Viewer settings' }).first().focus();
@@ -466,11 +476,14 @@ const stageViewer = async (page: Page): Promise<void> => {
   await ensure('Axes', 'unchecked');
   await page.keyboard.press('Escape');
   await sleep(page, 800);
-  const fitView = page.getByRole('button', { name: 'Fit view' }).first();
-  await fitView.click();
+  const fitViews = await page.getByRole('button', { name: 'Fit view' }).all();
+  for (const fitView of fitViews) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one view at a time.
+    await fitView.click();
+  }
   await sleep(page, 3000);
-  const box = await fitView.boundingBox();
-  if (box !== null) {
+  const box = zoomIn ? await fitViews[0]?.boundingBox() : undefined;
+  if (box !== undefined && box !== null) {
     await page.mouse.move(box.x + box.width / 2, 540);
     await page.mouse.wheel(0, -50);
     await sleep(page, 2000);
@@ -603,7 +616,7 @@ const main = async (): Promise<void> => {
     console.log('→ opening the project');
     await openProject(page, subject);
     await subject.stage(page);
-    await stageViewer(page);
+    await stageViewer(page, subject.zoomIn);
     for (const theme of themes) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- one window, so the themes are captured one after another.
       console.log(`✓ ${await captureWindow({ app, page }, theme, subject.asset)}`);

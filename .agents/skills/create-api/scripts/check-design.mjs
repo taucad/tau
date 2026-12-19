@@ -10,6 +10,7 @@
 //                that project's `src/`, so a sketch in Tau Brain compiles against real Tau types.
 //   --dotnet     the `dotnet` executable for C# sketches (default: `dotnet` on PATH)
 //   --reference  an assembly C# sketches may use (repeatable), such as the kernel's PicoGK.dll
+//   --swift      the `swiftc` executable for Swift sketches (default: `swiftc` on PATH)
 //
 // Writes <guide-dir>/design/evidence.json: compiler versions, per-file diagnostics, and the inferred
 // type at every `// ^?` marker. Exits 1 on any diagnostic: a design that does not compile is not
@@ -19,7 +20,10 @@
 // which fails unless the next line raises that error. `design/**/*.kcl` parse and run with Zoo's
 // kcl-wasm-lib against a mock engine (no Zoo connection): each directory's `main.kcl` runs with its
 // siblings importable, or every file runs when there is no `main.kcl`; parse issues, warnings and a
-// failed run are diagnostics.
+// failed run are diagnostics. `design/**/*.swift` type-check with `swiftc -typecheck` in Swift 6 mode with
+// warnings as errors: each directory under `design/` is one module together with `design/shared/`, so
+// two options may declare the same names. Expected misuse is a `// expect-error: <text>` line, which
+// fails unless the next line raises an error whose message contains that text.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -35,12 +39,13 @@ const [guideArgument, ...rest] = process.argv.slice(2);
 const projectFlag = rest.indexOf('--project');
 if (!guideArgument || projectFlag < 0 || !rest[projectFlag + 1]) {
   console.error(
-    'usage: check-design.mjs <guide-dir> --project <workspace-project-dir> [--dotnet <path>] [--reference <dll>]...',
+    'usage: check-design.mjs <guide-dir> --project <workspace-project-dir> [--dotnet <path>] [--reference <dll>]... [--swift <path>]',
   );
   process.exit(2);
 }
 const flagValues = (flag) => rest.flatMap((value, index) => (rest[index - 1] === flag ? [value] : []));
 const dotnet = flagValues('--dotnet')[0] ?? 'dotnet';
+const swiftc = flagValues('--swift')[0] ?? 'swiftc';
 const references = flagValues('--reference').map((reference) => fs.realpathSync(path.resolve(reference)));
 const guideDirectory = fs.realpathSync(path.resolve(guideArgument));
 const designDirectory = path.join(guideDirectory, 'design');
@@ -55,7 +60,8 @@ const walk = (directory, pattern) =>
 const files = walk(designDirectory, /\.tsx?$/);
 const csharpFiles = walk(designDirectory, /\.cs$/);
 const kclFiles = walk(designDirectory, /\.kcl$/);
-if (files.length + csharpFiles.length + kclFiles.length === 0) {
+const swiftFiles = walk(designDirectory, /\.swift$/);
+if (files.length + csharpFiles.length + kclFiles.length + swiftFiles.length === 0) {
   console.error(`no sketch files under ${designDirectory}`);
   process.exit(2);
 }
@@ -285,6 +291,79 @@ if (kclFiles.length > 0) {
     }
   }
   for (const [file, diagnostics] of reportedKcl) {
+    failures += diagnostics.length;
+    evidence.files[path.relative(guideDirectory, file)] = { diagnostics, queries: [] };
+  }
+}
+
+// Swift: every directory under design/ type-checks as one module together with design/shared.
+if (swiftFiles.length > 0) {
+  const version = spawnSync(swiftc, ['--version'], { encoding: 'utf8' });
+  if (version.error) {
+    console.error(`swiftc: ${version.error.message}`);
+    process.exit(2);
+  }
+  evidence.swift = /Swift version (\S+)/.exec(`${version.stdout}${version.stderr}`)?.[1] ?? 'unknown';
+  const sharedDirectory = path.join(designDirectory, 'shared');
+  const moduleOf = (file) => path.join(designDirectory, path.relative(designDirectory, file).split(path.sep)[0]);
+  const sharedSources = swiftFiles.filter((file) => moduleOf(file) === sharedDirectory);
+  const modules = new Set(swiftFiles.map(moduleOf).filter((directory) => directory !== sharedDirectory));
+  // `path:line:col: error: message`, reported once per file, line and message across the modules.
+  const reported = new Map(swiftFiles.map((file) => [file, new Map()]));
+  for (const module of modules.size > 0 ? modules : [sharedDirectory]) {
+    const sources = [...new Set([...sharedSources, ...swiftFiles.filter((file) => moduleOf(file) === module)])];
+    const build = spawnSync(
+      swiftc,
+      // Without -continue-building-after-errors, a file with expected misuse hides real errors in later files.
+      [
+        '-typecheck',
+        '-continue-building-after-errors',
+        '-swift-version',
+        '6',
+        '-warnings-as-errors',
+        '-module-name',
+        'Sketch',
+        ...sources,
+      ],
+      { encoding: 'utf8' },
+    );
+    let parsed = 0;
+    for (const match of `${build.stdout}${build.stderr}`.matchAll(
+      /^(.+?\.swift):(\d+):\d+: (?:error|warning): (.*)$/gm,
+    )) {
+      parsed += 1;
+      reported.get(path.resolve(match[1]))?.set(`${match[2]}:${match[3]}`, {
+        line: Number(match[2]),
+        code: 'swift',
+        message: match[3],
+      });
+    }
+    if (build.status !== 0 && parsed === 0) {
+      console.error(`swiftc failed without compiler diagnostics:\n${build.stdout}${build.stderr}`);
+      process.exit(2);
+    }
+  }
+  for (const file of swiftFiles) {
+    const expected = fs
+      .readFileSync(file, 'utf8')
+      .split('\n')
+      .flatMap((text, index) => {
+        const marker = /^\s*\/\/\s*expect-error:\s*(.+?)\s*$/.exec(text);
+        return marker ? [{ line: index + 2, text: marker[1] }] : [];
+      });
+    const raised = [...reported.get(file).values()];
+    const meets = (expectation, diagnostic) =>
+      expectation.line === diagnostic.line && diagnostic.message.includes(expectation.text);
+    const diagnostics = [
+      ...raised.filter((diagnostic) => !expected.some((expectation) => meets(expectation, diagnostic))),
+      ...expected
+        .filter((expectation) => !raised.some((diagnostic) => meets(expectation, diagnostic)))
+        .map(({ line, text }) => ({
+          line: line - 1,
+          code: 'swift',
+          message: `Unused 'expect-error: ${text}': the next line no longer raises it.`,
+        })),
+    ];
     failures += diagnostics.length;
     evidence.files[path.relative(guideDirectory, file)] = { diagnostics, queries: [] };
   }

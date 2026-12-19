@@ -97,6 +97,64 @@ describe('ViewerControls board readout', () => {
   });
 });
 
+describe('ViewerControls 2D measure (charter W8)', () => {
+  const board = { size: [0.026, 0.042], isBoardExtent: true, zoom: 1 } as const;
+  const showDrawing = (): void => {
+    act(() => {
+      actor?.send({
+        type: 'updateArtifact',
+        artifact: { mimeType: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' },
+        hash: 'svg',
+        sourceFile: 'board.tsx',
+      });
+    });
+  };
+
+  it('offers no Measure for a drawing that declares no board frame', () => {
+    renderBar();
+    showDrawing();
+    expect(controlNames()).not.toContain('Measure');
+    expect(controlNames()).not.toContain('Section view');
+  });
+
+  it('measures a board drawing: the row says what to click, then the distance, Δx and Δy in the display unit', async () => {
+    renderBar();
+    showDrawing();
+    act(() => {
+      actor?.send({ type: 'svgBoardChanged', board });
+    });
+    expect(controlNames()).not.toContain('Section view');
+    await userEvent.click(screen.getByRole('button', { name: 'Measure' }));
+    expect(actor?.getSnapshot().context.isMeasureActive).toBe(true);
+    const readout = (): HTMLElement => document.querySelector<HTMLElement>('[data-slot="svg-measure-readout"]')!;
+    expect(readout()).toHaveTextContent('Click the first point');
+
+    act(() => {
+      actor?.send({ type: 'svgMeasurePointPlaced', point: { point: [-0.0107, 0.007], snap: 'D_VBUS pin 1' } });
+    });
+    expect(within(readout()).getByRole('status')).toHaveTextContent(
+      'First point placed at D_VBUS pin 1. Click the second point.',
+    );
+    act(() => {
+      actor?.send({ type: 'svgMeasurePointPlaced', point: { point: [0.007, 0.00599], snap: 'C_ADC pin 1' } });
+    });
+    expect(within(readout()).getByRole('status')).toHaveTextContent(
+      'Distance 17.729 mm from D_VBUS pin 1 to C_ADC pin 1: \u0394x 17.700, \u0394y \u22121.010 mm.',
+    );
+    expect(readout().querySelector('[data-slot="svg-measure-result"]')).toHaveTextContent(
+      '\u0394x 17.700\u0394y \u22121.010Distance 17.729mm',
+    );
+
+    act(() => {
+      actor?.send({ type: 'setGridUnit', payload: { unit: 'mil' } });
+    });
+    expect(within(readout()).getByRole('status')).toHaveTextContent('Distance 698.0 mil');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Done with measure' }));
+    expect(actor?.getSnapshot().context).toMatchObject({ isMeasureActive: false, svgMeasurement: undefined });
+  });
+});
+
 describe('ViewerControls host action', () => {
   it('shows the host action after Fullscreen in the desktop layout, as an iPad gets it', () => {
     renderBar(arAction);

@@ -81,8 +81,22 @@ vi.mock('@panzoom/panzoom/dist/panzoom.es.js', () => ({
 vi.mock('#hooks/use-graphics.jsx', () => ({
   useGraphics: () => graphicsActor,
   useGraphicsSelector: <T,>(
-    selector: (state: { context: { gridSizes: { largeSize: number; smallSize: number } } }) => T,
-  ) => selector({ context: { gridSizes: { largeSize: 10, smallSize: 1 } } }),
+    selector: (state: {
+      context: {
+        gridSizes: { largeSize: number; smallSize: number };
+        isMeasureActive: boolean;
+        displayUnits: { length: { metersPerUnit: number; symbol: string } };
+      };
+    }) => T,
+  ) =>
+    selector({
+      context: {
+        gridSizes: { largeSize: 10, smallSize: 1 },
+        // Measure is off: the board's clicks inspect.
+        isMeasureActive: false,
+        displayUnits: { length: { metersPerUnit: 0.001, symbol: 'mm' } },
+      },
+    }),
   // No unit has a selection, hover or highlight to draw.
   useModelInteractionSelector: () => undefined,
 }));

@@ -19,7 +19,7 @@ import {
 import type { KernelServices } from '@taucad/runtime/kernel';
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
 import type { KernelIssue } from '@taucad/runtime/types';
-import { replicadBuiltinPackages, replicadExports, replicadKernel, replicadViews } from '#replicad.kernel.js';
+import { replicadBuiltinPackages, replicadExports, replicadViews } from '#replicad.contract.js';
 import { replicadOptionsSchema } from '#replicad.schemas.js';
 
 /** A dialect's parameters: native defaults and the JSON Schema that describes them. @public */
@@ -52,7 +52,14 @@ export type ReplicadDialect<Id extends string, Extensions extends readonly strin
   toReplicadModule(module: unknown): Record<string, unknown>;
 }>;
 
-const loadReplicad = async () => resolveRuntimePluginDefinition('kernel', replicadKernel());
+/*
+ * The Replicad kernel loads on first use, never statically: a host that splits kernels into packs keeps Replicad's
+ * OpenCascade build in Replicad's own pack instead of sharing it as core with every dialect.
+ */
+const loadReplicad = async () => {
+  const { replicadKernel } = await import('#replicad.kernel.js');
+  return resolveRuntimePluginDefinition('kernel', replicadKernel());
+};
 type ReplicadDefinition = Awaited<ReturnType<typeof loadReplicad>>;
 type ReplicadContext = Awaited<ReturnType<ReplicadDefinition['initialize']>>;
 

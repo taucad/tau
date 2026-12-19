@@ -1514,7 +1514,9 @@ describe('live operation tier', () => {
               },
             })
           : list;
-        const filter = new replicad.EdgeFinder().not((finder) => finder.inList(kept as never)).inDirection('Z');
+        const filter = new replicad.EdgeFinder()
+          .not((finder) => finder.inList(kept as unknown as Parameters<replicad.EdgeFinder['inList']>[0]))
+          .inDirection('Z');
         armed = true;
         return shape.fillet({ filter, radius: 1 });
       };
@@ -1564,7 +1566,7 @@ describe('live operation tier', () => {
         box().fillet({
           filter: new replicad.EdgeFinder().inDirection('Z'),
           radius: 1,
-          cb: () => 0,
+          callback: () => 0,
         } as unknown as Parameters<Shape3D['fillet']>[0]);
       const reference = outcome(model);
       expect(outcome(() => buildWith(tier, model, 'delivered'))).toBe(reference);

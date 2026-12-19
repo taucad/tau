@@ -263,6 +263,9 @@ const coarseTier = 'the viewer’s coarse render tier; nanoraster renders the fu
 const groundPort =
   'a ground algorithm constant nanoraster’s port fixes (ground.rs, ground_bake.rs, scene_output.wgsl, golden fixture)';
 
+const selfShadowGap =
+  'the viewer’s overhead self-shadow on the model; nanoraster has no counterpart yet, so captures show the model unshadowed';
+
 /**
  * Every profile value no capture reads. A value nanoraster fixes rather than takes as an option names that value, and
  * the test holds the two equal, so a profile change that nanoraster would not follow fails here.
@@ -311,6 +314,19 @@ const viewerOnlyLeaves: Readonly<Record<string, ViewerOnlyLeaf>> = {
   'ground.grazingFade.shadow.1': { reason: groundPort, nanoraster: 0.2 },
   'ground.grazingFade.light.0': { reason: groundPort, nanoraster: 0.08 },
   'ground.grazingFade.light.1': { reason: groundPort, nanoraster: 0.5 },
+  'ground.selfShadow.samples': { reason: selfShadowGap },
+  'ground.selfShadow.tile.full': { reason: selfShadowGap },
+  'ground.selfShadow.tile.coarse': { reason: selfShadowGap },
+  'ground.selfShadow.bias': { reason: selfShadowGap },
+  'ground.selfShadow.soft': { reason: selfShadowGap },
+  'ground.selfShadow.normalOffset': { reason: selfShadowGap },
+  'ground.selfShadow.wallOffset': { reason: selfShadowGap },
+  'ground.selfShadow.filter': { reason: selfShadowGap },
+  'ground.selfShadow.coneDegrees': { reason: selfShadowGap },
+  'ground.selfShadow.strength.light.indirect': { reason: selfShadowGap },
+  'ground.selfShadow.strength.light.direct': { reason: selfShadowGap },
+  'ground.selfShadow.strength.dark.indirect': { reason: selfShadowGap },
+  'ground.selfShadow.strength.dark.direct': { reason: selfShadowGap },
 };
 
 type Leaf = Readonly<{ path: string; value: unknown }>;

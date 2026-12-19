@@ -61,6 +61,7 @@ export default defineConfig({
       // Not the four field-*.browser.test.ts files: they gate pull requests (materials/field.vitest.browser.config.ts).
       'src/graphics/three/fxaa.browser.test.ts',
       'src/graphics/three/ground/ground-shadow-bake.browser.test.ts',
+      'src/graphics/three/ground/ground-self-shadow.browser.test.ts',
       'src/graphics/three/controls/viewport-gizmo-cube.browser.test.ts',
       'src/graphics/three/controls/camera-wheel-router.browser.test.ts',
       'src/graphics/three/controls/camera-input-router.browser.test.ts',

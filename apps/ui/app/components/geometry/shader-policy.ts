@@ -63,10 +63,11 @@ export const shaderSites = [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.ts',
       'packages/viewer/src/graphics/three/ground/ground-shadow-composite.ts',
       'packages/viewer/src/graphics/three/ground/ground-light-pool.ts',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.ts',
     ],
     authoring: ['tsl', 'render-pass'],
     backends: ['webgl', 'webgpu'],
-    risks: ['custom-position', 'depth', 'transparency', 'lifecycle'],
+    risks: ['custom-position', 'depth', 'transparency', 'lifecycle', 'hot-path'],
   },
   {
     id: 'scene-overlay',
@@ -496,18 +497,28 @@ export const shaderEvidence = {
     ],
     'real-compile': [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should darken the plate at the foot of the pillar and nowhere far from it',
     ],
     pixels: [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should darken the plate at the foot of the pillar and nowhere far from it',
     ],
     'backend-differential': [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should darken the plate at the foot of the pillar and nowhere far from it',
     ],
     'depth-clipping': [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.browser.test.ts::should shade the floor under the caster, most under its tall arm, with a seam along its footprint',
     ],
     lifecycle: [
       'packages/viewer/src/graphics/three/ground/ground-shadow-bake.test.ts::should release its area targets on dispose',
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.test.ts::should lay one tile per light sample out in a square-ish atlas and release it on dispose',
+    ],
+    'structural-perf': [
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.test.ts::should filter the penumbra on the full tier only',
+    ],
+    'gpu-whole-frame': [
+      'packages/viewer/src/graphics/three/ground/ground-self-shadow.browser.test.ts::should darken the plate at the foot of the pillar and nowhere far from it',
     ],
   },
   'scene-overlay': evidence(

@@ -33,6 +33,8 @@ import type { ThreeProvider } from '#graphics/three/three-context.jsx';
 import type * as rendererModule from '#graphics/three/renderer.js';
 import type * as pageBackgroundModule from '#graphics/three/react/page-background.jsx';
 import { rendererUsesSoftwareRasterizer } from '#graphics/three/utils/software-rasterizer.js';
+import { renderTierFeatures } from '#graphics/three/render-tier.js';
+import type { RenderTierOverride } from '#graphics/three/render-tier.js';
 import { getGraphicsCameraState } from '#graphics/graphics-camera.js';
 import { defaultPostProcessingSettings } from '#graphics/three/post-processing-settings.js';
 import { defaultViewerEnvironment, ViewerEnvironmentProvider } from '#environment/viewer-environment.jsx';
@@ -52,13 +54,22 @@ declare module 'vitest' {
 }
 
 /*
- * I2: THE ONLY ALTERATION OF THE PRODUCTION VIEWER PIPELINE, software profile only. On a software adapter (SwiftShader
- * in CI) the render tier turns off GTAO, FXAA and speculative camera preparation (post-processing.tsx) and drops the
- * environment cubemap from 512 to 64 (react/lights.tsx). The tier's test-only override (`renderTierOverride`) makes the
- * software GPU run the hardware features: AO on, FXAA on, 512 environment. The hardware profile (a real GPU, charter
- * D7) keeps the production tier, and the capture refuses a frame that tier calls software.
+ * I2: THE ONLY ALTERATIONS OF THE PRODUCTION VIEWER PIPELINE.
+ *
+ * Software profile: on a software adapter (SwiftShader in CI) the render tier turns off GTAO, FXAA and speculative
+ * camera preparation (post-processing.tsx) and drops the environment cubemap from 512 to 64 (react/lights.tsx). The
+ * tier's test-only override (`renderTierOverride`) makes the software GPU run the hardware features: AO on, FXAA on,
+ * 512 environment. The hardware profile (a real GPU, charter D7) keeps the production tier, and the capture refuses a
+ * frame that tier calls software.
+ *
+ * Both profiles: the ground shadow's overhead self-shadow (ground/ground-self-shadow.ts) is viewer-only. nanoraster
+ * has no counterpart yet, so the capture turns it off and the gate compares the shared pipeline. Remove this once
+ * nanoraster draws the self-shadow.
  */
-const renderTierOverride = inject('webGpuProfile') === 'software' ? ({ features: 'hardware' } as const) : undefined;
+const renderTierOverride: RenderTierOverride =
+  inject('webGpuProfile') === 'software'
+    ? { features: { ...renderTierFeatures('webgpu', 'hardware'), selfShadow: 'off' } }
+    : { features: { selfShadow: 'off' } };
 
 let state: RootState | undefined;
 let frames = 0;
@@ -366,7 +377,9 @@ it.each(cases)('should capture the viewer frame of %s on %s: %s', async (name, b
         profile: webGpuProfile,
         softwareAdapter,
         softwareRasterizerGate:
-          webGpuProfile === 'software' ? 'render tier override: hardware features (I2)' : 'production',
+          webGpuProfile === 'software'
+            ? 'render tier override: hardware features, self-shadow off (I2)'
+            : 'production, self-shadow off (I2)',
         userAgent: navigator.userAgent,
       },
       undefined,

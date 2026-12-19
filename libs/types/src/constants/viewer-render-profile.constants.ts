@@ -347,6 +347,24 @@ export const viewerRenderProfile = {
      * scaled by `mix(upward, 1, downward-facing)` and applied to indirect light.
      */
     occlusion: { strength: 0.3, falloff: 0.05, upward: 0.45 },
+    /**
+     * Overhead self-shadow on the part: the floor shadow's overhead area light also shades the model, so a tall part
+     * darkens the surface beside it. Baked once per geometry into a height atlas of `samples` tiles (one per light
+     * direction over the floor's cone, `tile` texels square per tier), never while orbiting. `bias`, `soft` and
+     * `normalOffset` (`wallOffset` more on a vertical face) are in atlas texels. The visibility scales indirect light by `indirect` and direct light by
+     * `direct`, per colour scheme. Off on a software rasterizer.
+     */
+    selfShadow: {
+      samples: 25,
+      coneDegrees: 45,
+      tile: { full: 512, coarse: 256 },
+      bias: 1.5,
+      soft: 2.5,
+      normalOffset: 1.5,
+      wallOffset: 2.5,
+      filter: 1.4,
+      strength: { light: { indirect: 1, direct: 1 }, dark: { indirect: 1, direct: 0.9 } },
+    },
     colorSchemes: {
       light: { color: 0x1b_22_30, areaOpacity: 0.5, areaGamma: 1, contactOpacity: 0.55, floorLight: undefined },
       dark: {

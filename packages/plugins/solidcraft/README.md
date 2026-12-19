@@ -8,6 +8,36 @@
 
 SolidCraft Code (TSX) kernel plugin for Tau (beta)
 
+Runs [SolidCraft Code](https://github.com/tangency-labs/solidcraft/tree/main/typescript) parts, the TSX authoring
+language of the SolidCraft CAD app, inside Tau. A `.tsx` file that imports `solidcraft` is rendered, and its element
+tree is built on OpenCascade through `@taucad/replicad`'s dialect seam (`@taucad/replicad/dialect`). Each `<part>`
+becomes one body with its PBR material, and the parts export as STEP, STL, GLB and glTF.
+
+The beta covers single parts: `box`, `cylinder`, `cone`, `sphere`, `torus`, `extrude` and `revolve` of 2D shapes,
+booleans, `translate` and `rotate`, `fillet` and `chamfer` with edge selectors, `hole` (diameter, screw size,
+counterbore, countersink) and linear or polar patterns. Assemblies, joints, lofts and native SolidCraft commands fail
+with a message naming the element. Geometry comes from OpenCascade, not SolidCraft's own engine, so a part can differ
+slightly from the same source built in the SolidCraft app.
+
+```tsx
+import { defineParams, edges, type ParamValues } from 'solidcraft';
+
+export const params = defineParams({ size: { type: 'number', default: 40, unit: 'mm' } });
+
+export default function Plate({ size }: ParamValues<typeof params>) {
+  return (
+    <part name="plate" material="Aluminum">
+      <difference>
+        <fillet radius={4} edges={edges.vertical()}>
+          <box size={[size, size, 6]} center={[true, true, false]} />
+        </fillet>
+        <hole at={[0, 0, 6]} d={8} />
+      </difference>
+    </part>
+  );
+}
+```
+
 ## Why @taucad/solidcraft?
 
 - **One call composes it** — `solidcraft()` registers this package's capabilities with `defineRuntime`.
@@ -69,7 +99,9 @@ npm audit signatures
 
 ## License
 
-Apache-2.0 — see [LICENSE](./LICENSE). Bundled third-party payloads keep their own licenses.
+Apache-2.0 — see [LICENSE](./LICENSE). Bundled third-party payloads keep their own licenses. The authoring API
+(elements, parameters and edge selectors) follows the SolidCraft TypeScript client, MIT OR Apache-2.0, Copyright (c) 2026
+SolidCraft contributors; see the repository `NOTICE`.
 
 ## Links
 

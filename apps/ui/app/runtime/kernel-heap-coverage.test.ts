@@ -23,6 +23,7 @@ const expectedHeapHooks: Record<string, ReadonlyArray<(typeof heapHooks)[number]
   // The observation hook beside the recycling hook, which stays as it was.
   opencascade: ['observedHeapBytes', 'heapBytes'],
   replicad: ['observedHeapBytes', 'heapBytes'],
+  solidcraft: ['observedHeapBytes', 'heapBytes'],
   // B18: no hook.
   assimp: [],
   jscad: [],

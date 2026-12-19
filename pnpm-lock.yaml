@@ -2204,6 +2204,9 @@ importers:
       '@taucad/smlibpy':
         specifier: workspace:*
         version: link:../../packages/plugins/smlibpy
+      '@taucad/solidcraft':
+        specifier: workspace:*
+        version: link:../../packages/plugins/solidcraft
       '@taucad/tscircuit':
         specifier: workspace:*
         version: link:../../packages/plugins/tscircuit
@@ -3981,6 +3984,9 @@ importers:
       '@taucad/smlibpy':
         specifier: workspace:*
         version: link:../../../packages/plugins/smlibpy
+      '@taucad/solidcraft':
+        specifier: workspace:*
+        version: link:../../../packages/plugins/solidcraft
       '@taucad/tscircuit':
         specifier: workspace:*
         version: link:../../../packages/plugins/tscircuit
@@ -8679,6 +8685,9 @@ importers:
       '@taucad/smlibpy':
         specifier: workspace:*
         version: link:../plugins/smlibpy
+      '@taucad/solidcraft':
+        specifier: workspace:*
+        version: link:../plugins/solidcraft
       '@taucad/tscircuit':
         specifier: workspace:*
         version: link:../plugins/tscircuit

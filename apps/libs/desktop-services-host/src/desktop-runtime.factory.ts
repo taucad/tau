@@ -20,6 +20,7 @@ import { replicad } from '@taucad/replicad';
 import { smlib } from '@taucad/smlib';
 import { smlibpy } from '@taucad/smlibpy';
 import { slicer } from '@taucad/slicer';
+import { solidcraft } from '@taucad/solidcraft';
 import { tscircuit } from '@taucad/tscircuit';
 import { createWgslKernel } from '@taucad/wgsl';
 import { zoo } from '@taucad/zoo';
@@ -152,6 +153,15 @@ const createDesktopRuntimeImplementation = (options: DesktopRuntimeOptions = {})
               default: {
                 baseUrl: `${config.tauWebSocketUrl}/v1/kernels/zoo`,
                 closeErrors: { ...desktopZooCloseErrors },
+              },
+            },
+          }),
+          /* SolidCraft Code (beta) claims `.tsx` files that import `solidcraft`, so it precedes tscircuit. */
+          solidcraft({
+            kernels: {
+              default: {
+                wasm: 'auto',
+                withSourceMapping: options.withSourceMapping === true,
               },
             },
           }),

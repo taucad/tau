@@ -173,6 +173,7 @@ describe('createCliRuntime', () => {
       runtime: await composeCli(),
       catalog: kernelConfigurations,
       omitted: {
+        solidcraft: 'beta: SolidCraft Code runs in the UI and desktop runtimes only until it leaves beta',
         wgsl: 'field: a WGSL field cannot export, mesh, make a thumbnail or run GeoSpec until WP-11 and WP-12; the CLI renders files and checks',
       },
     });

@@ -62,7 +62,7 @@ const placement: Record<
       ['Electronics', ['tscircuit']],
     ],
     more: [
-      ['BRep', ['opencascadejs', 'smlib', 'zoo', 'build123d', 'smlibpy']],
+      ['BRep', ['opencascadejs', 'smlib', 'zoo', 'build123d', 'smlibpy', 'solidcraft']],
       ['Mesh', ['manifold', 'jscad']],
       ['Implicit', ['picogk', 'wgsl']],
     ],
@@ -75,7 +75,7 @@ const placement: Record<
       ['Electronics', ['tscircuit']],
     ],
     more: [
-      ['BRep', ['opencascadejs', 'smlib', 'zoo']],
+      ['BRep', ['opencascadejs', 'smlib', 'zoo', 'solidcraft']],
       ['Mesh', ['manifold', 'jscad']],
       ['Implicit', ['wgsl']],
     ],

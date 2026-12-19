@@ -716,6 +716,15 @@ export const bundleOwners: readonly BundleOwner[] = [
     },
   },
   {
+    slug: 'cad-solidcraft',
+    packageDirectory: 'packages/plugins/solidcraft',
+    name: 'SolidCraft Code authoring',
+    title: 'SolidCraft Code authoring',
+    description:
+      'Guides SolidCraft Code (beta) TSX parts: parameters, elements, holes, patterns and materials. Use when editing .tsx models that import solidcraft.',
+    whenToUse: 'Use when creating or editing .tsx models that import solidcraft, or when SolidCraft is asked for.',
+  },
+  {
     slug: 'cad-wgsl',
     packageDirectory: 'packages/plugins/wgsl',
     name: 'WGSL field authoring',

@@ -55,7 +55,9 @@ import {
 } from '#machines/model-interaction.machine.js';
 import { createElectricalComponentManifest, electricalDocument } from '#graphics/metadata/electrical-manifest.js';
 import type { ElectricalFeatureId } from '#graphics/metadata/electrical-manifest.js';
-import { electricalFeatureNet } from '#graphics/metadata/electrical-inspect.js';
+import { electricalFeatureNet, electricalLookup } from '#graphics/metadata/electrical-inspect.js';
+import { electricalSelectionRect } from '#graphics/metadata/electrical-selection-bounds.js';
+import type { ElectricalBoardRect } from '#graphics/metadata/electrical-selection-bounds.js';
 import { electricalLayerIdSchema } from '@taucad/electrical';
 import type { ElectricalLayerId, ElectricalNetId, TauElectricalPayload } from '@taucad/electrical';
 import { defaultSvgLayerView, isSameSvgLayerView, visibleSvgLayers } from '#graphics/svg/svg-layer-style.js';
@@ -140,7 +142,7 @@ export type ControlsAdapterLogic = CallbackActorLogic<
  * @public
  */
 export type SvgViewAdapterLogic = CallbackActorLogic<
-  { type: 'fit' },
+  { type: 'fit' } | { type: 'frameBoard'; rect: ElectricalBoardRect },
   unknown,
   | { type: 'cameraViewChanged'; verticalSpan: number }
   | Extract<GraphicsEvent, { type: 'svgBoardChanged' | 'svgPointerMoved' }>
@@ -540,6 +542,11 @@ export interface GraphicsContext {
    */
   presentedManifest: GeometryComponentManifest | undefined;
   /**
+   * The model unit whose selection this view is to frame once it shows the unit ("Show in ‹view›"): kept until a GLB
+   * is presented or a board drawing is attached, then framed and cleared.
+   */
+  pendingSelectionFrame?: Readonly<{ unitId: string; afterArtifact: boolean }>;
+  /**
    * The presentation key the camera's render frame is anchored for. A measurement of a new key re-anchors the frame on
    * its geometry; a re-measured key (a settled pose, a remount) keeps it.
    */
@@ -597,6 +604,11 @@ export type GraphicsEvent =
   | { type: 'setGridUnit'; payload: { unit: LengthSymbol } }
   // Camera events
   | { type: 'fitView' }
+  /**
+   * Frames the unit's selection in this view, now or once the view shows the unit. With `afterArtifact`, the view is
+   * about to show another artifact (its view was just switched), and only that one is framed.
+   */
+  | { type: 'frameModelSelection'; unitId: string; afterArtifact?: boolean }
   /**
    * One orbit, pan or zoom step from an arrow key or a plus or minus key (N1). Graphics
    * hands it to the canvas's controls adapter, which moves the controls, so the pose reaches the camera as the
@@ -982,6 +994,7 @@ export const graphicsEventTypes = [
   'setGridSizeLocked',
   'setGridUnit',
   'fitView',
+  'frameModelSelection',
   'navigateCamera',
   'cameraViewChanged',
   'poseRevisionObserved',
@@ -1843,6 +1856,73 @@ const frameComponentFocus = (context: GraphicsContext, enq: GraphicsEnqueue): st
   return componentId;
 };
 
+/**
+ * Frames the selection a "Show in ‹view›" asked this view to show, once the view presents the unit: in a GLB, the
+ * box around the selected parts (a selected pad's part when only a pad is); in a board drawing, the board box around
+ * the selected parts and feature. With nothing it can frame it fits the view.
+ *
+ * @param context - Graphics' context, as it is after the transition.
+ * @param enq - The transition's enqueue.
+ * @returns The context patch: the request cleared once it is served, else nothing.
+ */
+const framePendingSelection = (context: GraphicsContext, enq: GraphicsEnqueue): Partial<GraphicsContext> => {
+  const pending = context.pendingSelectionFrame;
+  if (pending === undefined || pending.afterArtifact || pending.unitId !== context.modelInteractionUnitId) {
+    return {};
+  }
+  const { unitId } = pending;
+  const unit = getModelInteractionUnitState(context.modelInteractionRef.getSnapshot().context, unitId);
+  const document = electricalDocument(unit.manifest);
+  const featureComponent =
+    unit.selectedFeatureId === undefined || document === undefined
+      ? undefined
+      : electricalLookup(document).pads.get(unit.selectedFeatureId)?.component;
+  const componentIds =
+    unit.selectedComponentIds.length > 0
+      ? unit.selectedComponentIds
+      : featureComponent === undefined
+        ? []
+        : [featureComponent];
+  const isGltfPresented =
+    context.artifact?.mimeType === 'model/gltf-binary' && context.gltfPresentation.presentedKey !== undefined;
+  if (isGltfPresented) {
+    const boxes = componentIds.flatMap((id) => {
+      const bounds = context.presentedManifest?.nodesById[id]?.bounds;
+      return bounds === undefined ? [] : [bounds];
+    });
+    if (boxes.length === 0) {
+      enq.sendTo(context.framingRef, { type: 'fitRequested' });
+    } else {
+      const extreme = (pick: (values: number[]) => number, side: 'min' | 'max', axis: number): number =>
+        pick(boxes.map((box) => box[side][axis] ?? 0));
+      const corner = (pick: (values: number[]) => number, side: 'min' | 'max'): [number, number, number] => [
+        extreme(pick, side, 0),
+        extreme(pick, side, 1),
+        extreme(pick, side, 2),
+      ];
+      enq.sendTo(context.cameraRef, {
+        type: 'frameBounds',
+        bounds: toTauBounds({
+          min: corner((values) => Math.min(...values), 'min'),
+          max: corner((values) => Math.max(...values), 'max'),
+        }),
+        margin: 0.1,
+        source: 'focus',
+      });
+    }
+    return { pendingSelectionFrame: undefined };
+  }
+  if (context.artifact?.mimeType === 'image/svg+xml' && context.svgView !== undefined) {
+    const rect =
+      document === undefined
+        ? undefined
+        : electricalSelectionRect(document, { componentIds, featureId: unit.selectedFeatureId });
+    enq.sendTo(context.svgView.ref, rect === undefined ? { type: 'fit' } : { type: 'frameBoard', rect });
+    return { pendingSelectionFrame: undefined };
+  }
+  return {};
+};
+
 /** The centre of measured bounds, in metres. */
 const boundsCenter = ({ min, max }: CameraBounds): [number, number, number] => [
   (min[0] + max[0]) / 2,
@@ -2158,6 +2238,12 @@ const graphicsMachineDefinition = setup({
         },
 
         // Camera events
+        frameModelSelection: ({ context, event }, enq) => {
+          const pendingSelectionFrame = { unitId: event.unitId, afterArtifact: event.afterArtifact === true };
+          return {
+            context: { pendingSelectionFrame, ...framePendingSelection({ ...context, pendingSelectionFrame }, enq) },
+          };
+        },
         fitView: ({ context }, enq) => {
           // Fit view zooms and recentres the camera on the latest measurement; it never turns it (framing).
           enq.sendTo(context.framingRef, { type: 'fitRequested' });
@@ -2360,8 +2446,10 @@ const graphicsMachineDefinition = setup({
           if (context.artifact?.mimeType !== 'image/svg+xml' || context.artifact.content !== event.content) {
             return {};
           }
+          // The drawing is attached and read: a "Show in ‹view›" that switched this view here frames its selection now.
+          const selectionFrame = framePendingSelection(context, enq);
           if (event.electrical === undefined || unitId === undefined) {
-            const patch = withdrawDrawingManifest(context, enq);
+            const patch = { ...withdrawDrawingManifest(context, enq), ...selectionFrame };
             return Object.keys(patch).length === 0 ? {} : { context: patch };
           }
           const withdrawn = context.drawingOffer?.unitId === unitId ? {} : withdrawDrawingManifest(context, enq);
@@ -2375,7 +2463,9 @@ const graphicsMachineDefinition = setup({
             }),
             source: 'viewer',
           });
-          return { context: { ...withdrawn, drawingOffer: { unitId, offerKey: context.drawingOfferKey } } };
+          return {
+            context: { ...withdrawn, ...selectionFrame, drawingOffer: { unitId, offerKey: context.drawingOfferKey } },
+          };
         },
         svgLayersRead: ({ context, event }) => {
           if (context.artifact?.mimeType !== 'image/svg+xml' || context.artifact.content !== event.content) {
@@ -2648,6 +2738,10 @@ const graphicsMachineDefinition = setup({
           return {
             context: {
               ...drawingPatch,
+              // The artifact a switched view waited for has come: its presentation frames the selection.
+              ...(context.pendingSelectionFrame?.afterArtifact === true
+                ? { pendingSelectionFrame: { ...context.pendingSelectionFrame, afterArtifact: false } }
+                : {}),
               kinematicsUnitId: isGltf ? context.kinematicsUnitId : undefined,
               artifact: event.artifact,
               artifactKey: event.hash,
@@ -2804,10 +2898,15 @@ const graphicsMachineDefinition = setup({
             'presented',
           );
           // A focus that predates the commit (another view of the unit set it) frames this view once it shows the unit.
-          const framedFocusComponentId = frameComponentFocus(
-            { ...context, gltfPresentation, modelInteractionUnitId: event.unitId, presentedManifest: event.manifest },
-            enq,
-          );
+          const committed = {
+            ...context,
+            gltfPresentation,
+            modelInteractionUnitId: event.unitId,
+            presentedManifest: event.manifest,
+          };
+          const framedFocusComponentId = frameComponentFocus(committed, enq);
+          // A "Show in ‹view›" that switched this view to the unit frames its selection once the GLB is presented.
+          const selectionFrame = framePendingSelection(committed, enq);
           return {
             context: {
               kinematicsUnitId,
@@ -2817,6 +2916,7 @@ const graphicsMachineDefinition = setup({
               presentedManifest: event.manifest,
               framedFocusComponentId,
               hasLightSources: event.hasLightSources ?? false,
+              ...selectionFrame,
             },
           };
         },

@@ -428,8 +428,36 @@ const createViewBoard = (viewBox: Viewbox, frame: SvgDrawingFrame): SvgViewBoard
       ]);
       return [x * metersPerMillimeter, y * metersPerMillimeter];
     },
+    transformFor(layout, [minX, minY, maxX, maxY]) {
+      const rect = layout.clientRect;
+      if (!rect || rect.width <= 0 || rect.height <= 0) {
+        return undefined;
+      }
+      const fitted = adaptViewBoxToClientRect(viewBox, rect);
+      const corners = [
+        applyAffine(frame.realToScreen, [minX, minY]),
+        applyAffine(frame.realToScreen, [maxX, maxY]),
+        applyAffine(frame.realToScreen, [minX, maxY]),
+        applyAffine(frame.realToScreen, [maxX, minY]),
+      ];
+      const xs = corners.map(([x]) => x);
+      const ys = corners.map(([, y]) => y);
+      const [width, height] = [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+      const scale = Math.min(fitted.width / (width * framedBoxMargin), fitted.height / (height * framedBoxMargin));
+      const unitsPerPixel = fitted.height / rect.height;
+      const center = [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2] as const;
+      // The visible box's corner is `fitted - pan * unitsPerPixel` (`resolveVisibleViewBox`), solved for the pan.
+      return {
+        scale,
+        x: (fitted.xMin - (center[0] - fitted.width / scale / 2)) / unitsPerPixel,
+        y: (fitted.yMin - (center[1] - fitted.height / scale / 2)) / unitsPerPixel,
+      };
+    },
   };
 };
+
+/** How much larger than a framed board box the view shows, so the box sits clear of the viewport's edges. */
+const framedBoxMargin = 1.5;
 
 type SvgWindowProps = {
   /** The drawing's text, which names the drawing graphics' electrical read belongs to. */

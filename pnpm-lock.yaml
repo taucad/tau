@@ -2204,9 +2204,6 @@ importers:
       '@taucad/smlibpy':
         specifier: workspace:*
         version: link:../../packages/plugins/smlibpy
-      '@taucad/solidcraft':
-        specifier: workspace:*
-        version: link:../../packages/plugins/solidcraft
       '@taucad/tscircuit':
         specifier: workspace:*
         version: link:../../packages/plugins/tscircuit
@@ -3984,9 +3981,6 @@ importers:
       '@taucad/smlibpy':
         specifier: workspace:*
         version: link:../../../packages/plugins/smlibpy
-      '@taucad/solidcraft':
-        specifier: workspace:*
-        version: link:../../../packages/plugins/solidcraft
       '@taucad/tscircuit':
         specifier: workspace:*
         version: link:../../../packages/plugins/tscircuit
@@ -5476,9 +5470,6 @@ importers:
       '@taucad/smlibpy':
         specifier: workspace:*
         version: link:../../packages/plugins/smlibpy
-      '@taucad/solidcraft':
-        specifier: workspace:*
-        version: link:../../packages/plugins/solidcraft
       '@taucad/tau-examples':
         specifier: workspace:*
         version: link:../../libs/tau-examples
@@ -7944,6 +7935,9 @@ importers:
       '@taucad/scalar-core':
         specifier: workspace:*
         version: link:../../core/scalar
+      '@taucad/solidcraft':
+        specifier: workspace:*
+        version: link:../solidcraft
       culori:
         specifier: 'catalog:'
         version: 4.0.2
@@ -8142,25 +8136,13 @@ importers:
 
   packages/plugins/solidcraft:
     dependencies:
-      '@gltf-transform/core':
-        specifier: 'catalog:'
-        version: 4.5.1
-      '@taucad/replicad':
-        specifier: workspace:*
-        version: link:../replicad
       replicad:
         specifier: npm:@taulabs/replicad@1.2.1-taulabs.2
         version: '@taulabs/replicad@1.2.1-taulabs.2'
     devDependencies:
-      '@taucad/esbuild':
-        specifier: workspace:*
-        version: link:../esbuild
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../runtime
-      '@taucad/runtime-testing':
-        specifier: workspace:*
-        version: link:../../runtime-testing
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)

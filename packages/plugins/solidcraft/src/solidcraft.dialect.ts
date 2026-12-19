@@ -1,5 +1,5 @@
-import { defineReplicadDialect } from '@taucad/replicad/dialect';
 import { isRecordObject, registerKernelModule } from '@taucad/runtime/kernel';
+import type { KernelServices } from '@taucad/runtime/kernel';
 import { render } from '#authoring/element.js';
 import { solidcraftClassicJsx, solidcraftJsxRuntime, solidcraftModule } from '#authoring/module.js';
 import { describeParams } from '#authoring/params.js';
@@ -14,18 +14,19 @@ export const solidcraftDetectPattern = /from\s+["']solidcraft(?:\/[\w-]+)?["']|@
 const schemaOf = (module: unknown): unknown => (isRecordObject(module) ? module['params'] : undefined);
 
 /**
- * `solidcraft` kernel capability: SolidCraft Code TSX models, lowered to OpenCascade through Replicad (beta).
+ * SolidCraft Code as a Replicad dialect: its identity, authoring modules and how a model's module becomes a Replicad
+ * module. `@taucad/replicad` defines the `solidcraft` kernel from it, so the kernel lives in Replicad's own pack.
  * @public
  */
-export const solidcraftKernel = defineReplicadDialect({
+export const solidcraftDialect = {
   id: 'solidcraft',
   name: 'SolidcraftKernel',
   // 0.1.0: first beta lowering.
   version: '0.1.0',
-  extensions: ['tsx'],
+  extensions: ['tsx'] as const,
   detectImport: solidcraftDetectPattern,
   builtinModuleNames: ['solidcraft', 'solidcraft/jsx-runtime', 'solidcraft/jsx-dev-runtime'],
-  registerModules(services) {
+  registerModules(services: KernelServices): void {
     registerKernelModule(services, { name: 'solidcraft', exports: solidcraftModule, version: authoringVersion });
     registerKernelModule(services, {
       name: 'solidcraft/jsx-runtime',
@@ -45,10 +46,10 @@ export const solidcraftKernel = defineReplicadDialect({
       globalName: 'React',
     });
   },
-  parameters(module) {
+  parameters(module: unknown): ReturnType<typeof describeParams> {
     return describeParams(schemaOf(module));
   },
-  toReplicadModule(module) {
+  toReplicadModule(module: unknown): Record<string, unknown> {
     const exports = isRecordObject(module) ? module : {};
     const component = exports['default'];
     const { defaults } = describeParams(schemaOf(module));
@@ -65,4 +66,4 @@ export const solidcraftKernel = defineReplicadDialect({
       },
     };
   },
-});
+} as const;

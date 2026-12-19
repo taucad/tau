@@ -10,13 +10,13 @@
  */
 
 import type * as Replicad from 'replicad';
-import type { Model, ShapeConfig } from '@taucad/replicad/model';
 import { where } from '#authoring/element.js';
 import type { Node } from '#authoring/element.js';
 import { Lin } from '#authoring/params.js';
 import { resolveEdges, Sel } from '#authoring/select.js';
 import type { ModelEdge, Vec3 } from '#authoring/select.js';
 import { resolveMaterial } from '#solidcraft.materials.js';
+import type { SolidcraftModel, SolidcraftShape } from '#solidcraft.types.js';
 
 type Library = typeof Replicad;
 type Solid = Replicad.Shape3D;
@@ -738,9 +738,9 @@ function lowerAll(nodes: readonly Node[], context: Context): Lowered {
  * @param nodes - The model's rendered nodes.
  * @returns A Replicad model.
  */
-export function lowerModel(r: Library, nodes: readonly Node[]): Model {
+export function lowerModel(r: Library, nodes: readonly Node[]): SolidcraftModel {
   const context: Context = { r, tools: new Map() };
-  const shapes: ShapeConfig[] = [];
+  const shapes: SolidcraftShape[] = [];
   const loose: Node[] = [];
   for (const node of nodes) {
     if (node.tag !== 'part') {
@@ -757,12 +757,12 @@ export function lowerModel(r: Library, nodes: readonly Node[]): Model {
       shape: moved(body!, placement(node)),
       ...(name ? { name } : {}),
       ...(material ? { material } : {}),
-    } as ShapeConfig);
+    });
   }
   if (loose.length > 0) {
     const body = collapse(lowerAll(loose, context));
     if (body) {
-      shapes.push({ shape: body } as ShapeConfig);
+      shapes.push({ shape: body });
     }
   }
   return { shapes };

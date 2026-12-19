@@ -100,7 +100,6 @@
     "@taucad/share": "workspace:*",
     "@taucad/skills": "workspace:*",
     "@taucad/slicer": "workspace:*",
-    "@taucad/solidcraft": "workspace:*",
     "@taucad/smlib": "workspace:*",
     "@taucad/smlibpy": "workspace:*",
     "@taucad/tau-examples": "workspace:*",

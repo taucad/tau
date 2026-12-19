@@ -3,7 +3,7 @@
  * renders with the matching entry; an object in its place is used as a glTF material as written.
  */
 
-import type { Material } from '@taucad/replicad/model';
+import type { SolidcraftMaterial as Material } from '#solidcraft.types.js';
 
 type Pbr = Readonly<{ color: [number, number, number]; metallic: number; roughness: number; opacity?: number }>;
 

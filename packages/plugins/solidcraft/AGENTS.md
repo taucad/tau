@@ -2,20 +2,19 @@
 
 ## Responsibility
 
-SolidCraft Code (TSX) kernel plugin for Tau (beta)
+SolidCraft Code (TSX) authoring library for Tau's beta SolidCraft kernel. The kernel is `solidcraftKernel` in `@taucad/replicad` (`packages/plugins/replicad/src/solidcraft.kernel.ts`); keep it there so OpenCascade stays in Replicad's kernel pack.
 
 - Nx project: `solidcraft`
 - Project root: `packages/plugins/solidcraft`
 - Placement: `packages/plugins`
-- Capabilities: `kernel`
+- Capabilities: none (dialect consumed by `@taucad/replicad`)
 - Host target: `browser`
 - Build mode: tsdown ESM build enabled
 
 ## Entrypoints
 
 - `src/index.ts`
-- `src/solidcraft.plugin.ts`
-- `src/solidcraft.kernel.ts`
+- `src/solidcraft.dialect.ts`
 - `package.json`
 - `project.json`
 

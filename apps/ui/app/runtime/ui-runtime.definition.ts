@@ -17,7 +17,6 @@ import { replicad } from '@taucad/replicad';
 import { tscircuit } from '@taucad/tscircuit';
 import { wgsl } from '@taucad/wgsl';
 import { slicer } from '@taucad/slicer';
-import { solidcraft } from '@taucad/solidcraft';
 import { smlib } from '@taucad/smlib';
 import { zoo } from '@taucad/zoo';
 import { zooCloseErrors } from '#cloud/zoo-close-errors.js';
@@ -45,6 +44,16 @@ type UiRuntimeOptions = {
  * The CAD machine recycles the editor runtime at the same threshold.
  */
 const constrainedRecycleHeapBytes = runtimeRecycleHeapBytes(true);
+
+/** Replicad's kernel options, shared by its SolidCraft Code (beta) dialect. */
+const replicadKernelOptionsFor = (config: UiRuntimeConfig, options: UiRuntimeOptions) =>
+  ({
+    wasm: config.memoryConstrained ? 'single' : 'auto',
+    // D-RT-01: the live operation tier keeps recent operation results live in the worker, up to its byte
+    // budget (`computeReuseBytes`, 256 MiB by default); a phone renders without it until a budget is qualified there.
+    ...(config.memoryConstrained ? { computeReuse: false } : {}),
+    withSourceMapping: options.withSourceMapping === true,
+  }) as const;
 
 const createUiRuntimeOptions = (config: UiRuntimeConfig, options: UiRuntimeOptions = {}) => ({
   plugins: [
@@ -84,15 +93,15 @@ const createUiRuntimeOptions = (config: UiRuntimeConfig, options: UiRuntimeOptio
     heif(),
     slicer(),
     assimp({ preset: 'all' }),
+    /*
+     * With SolidCraft Code (beta): `.tsx` files that import `solidcraft` lower to OpenCascade through Replicad. Its
+     * kernel follows Replicad's, ahead of tscircuit, which claims every other `.tsx` file.
+     */
     replicad({
+      preset: 'withSolidcraft',
       kernels: {
-        default: {
-          wasm: config.memoryConstrained ? 'single' : 'auto',
-          // D-RT-01: the live operation tier keeps recent operation results live in the worker, up to its byte
-          // budget (`computeReuseBytes`, 256 MiB by default); a phone renders without it until a budget is qualified there.
-          ...(config.memoryConstrained ? { computeReuse: false } : {}),
-          withSourceMapping: options.withSourceMapping === true,
-        },
+        default: replicadKernelOptionsFor(config, options),
+        solidcraft: replicadKernelOptionsFor(config, options),
       },
     }),
     zoo({
@@ -101,19 +110,6 @@ const createUiRuntimeOptions = (config: UiRuntimeConfig, options: UiRuntimeOptio
           baseUrl: `${config.tauWebSocketUrl}/v1/kernels/zoo`,
           // Billing copy lives behind the cloud boundary so self-host builds never ship it.
           closeErrors: zooCloseErrors,
-        },
-      },
-    }),
-    /*
-     * SolidCraft Code (beta): `.tsx` files that import `solidcraft` lower to OpenCascade through Replicad. Listed before
-     * tscircuit, which claims every other `.tsx` file.
-     */
-    solidcraft({
-      kernels: {
-        default: {
-          wasm: config.memoryConstrained ? 'single' : 'auto',
-          ...(config.memoryConstrained ? { computeReuse: false } : {}),
-          withSourceMapping: options.withSourceMapping === true,
         },
       },
     }),

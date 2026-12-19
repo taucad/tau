@@ -80,6 +80,31 @@ describe('AttachmentImageService', () => {
     expect(backend.calls).toEqual([{ from: 'png', to: 'jpeg', files: [request.files[0]], options: request.options }]);
   });
 
+  it("should convert along another edge, such as the saved preview's WebP to WebP, on the same client", async () => {
+    const backend = fakeBackend();
+    const service = new AttachmentImageService({ createClient: backend.createClient });
+    const source = new Uint8Array([1, 2]);
+    const options = { maxEdge: 768, maxBytes: 262_144, quality: 0.8 };
+
+    await expect(
+      service.convert({
+        from: 'webp',
+        to: 'webp',
+        files: [{ name: 'thumbnail.webp', mimeType: 'image/webp', bytes: source }],
+        options,
+      }),
+    ).resolves.toBe(converted);
+    await expect(service.transcode(request)).resolves.toBe(converted);
+
+    expect(backend.createClient).toHaveBeenCalledOnce();
+    expect(backend.calls[0]).toEqual({
+      from: 'webp',
+      to: 'webp',
+      files: [{ name: 'thumbnail.webp', mimeType: 'image/webp', bytes: source }],
+      options,
+    });
+  });
+
   it('should reuse one client while busy and release it 60 s after the last conversion', async () => {
     const backend = fakeBackend();
     const service = new AttachmentImageService({ createClient: backend.createClient });

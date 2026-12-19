@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-19T13:24:03.129Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-19T15:02:26.444Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (18 of 20)
 
@@ -54,41 +54,41 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | Test | First attempts failed running | Broken since | Deadline |
 | --- | ---: | --- | --- |
 | `ui-e2e › src/chat-todo-list.spec.ts > keeps the task list above the composer in step with update_todos` | 60 | 2026-12-07 | 2026-12-14 (overdue) |
-| `ui-e2e › src/chat-questions.spec.ts > adopts the recommendation when nobody answers and delivers a late answer as a message` | 224 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/chat-questions.spec.ts > adopts the recommendation when nobody answers and delivers a late answer as a message` | 226 | 2026-12-09 | 2026-12-16 (overdue) |
 | `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 166 | 2026-12-09 | 2026-12-16 (overdue) |
 | `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, with Export in the Workbench` | 166 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/arrange-workbench.spec.ts > accepts a current basedOn digest and exposes refused debug intent to the next turn` | 87 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/dockview-tabs.spec.ts > keeps fixed fading tabs usable across visual and interaction states` | 177 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > says Update Tau, and offers no reset, while a newer Tau holds the database (D3)` | 117 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/image-markup.spec.ts > image mark up > should dock the card under the picture on a phone and hide the zoom buttons` | 292 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/image-markup.spec.ts > image mark up > should pin a comment, draw an arrow and move its tip, all in the record` | 240 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/mobile-keyboard.spec.ts > keeps a picker drawer search above the keyboard` | 139 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/project-creation-location.spec.ts > project creation locations > mobile Location selection restores focus to the editor and creates on disk` | 309 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/project-navigation.spec.ts > project and chat rows reveal their actions over a dissolving name` | 99 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/sessions-liveness.spec.ts > a closed project keeps the app shell and reopens from its notice (W2, W3, W8) > closes the focused project to a notice inside the shell, and reopens from it` | 94 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/sessions-liveness.spec.ts > liveness across navigation (S48(16), V21) > keeps two running projects live, settles one, and releases the other on manual Close` | 94 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > names the memory-budget reason on the project the policy closed` | 94 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > never adds more project kernels than the live-project budget` | 94 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/workbench-pane-files.spec.ts > should share modern command search chrome across command, model, and mobile drawers, beside the + kernel view` | 188 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/workbench-records.spec.ts > reloads authored records and preserves invalid and newer bytes` | 166 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 12: keeps a live tau serve run when the composer is switched to this computer` | 141 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 17: settles a run to R5 when its tau serve is killed, with no reload` | 141 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned` | 56 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a desktop quit on a fresh browser with the same file, close revision and chat` | 105 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a hidden browser tab on a desktop shell with the same file, close revision and chat` | 105 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/two-client.spec.ts > a git remote > should accept a local git http-backend address in Connect` | 41 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 41 | 2026-12-09 | 2026-12-16 (overdue) |
-| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop` | 40 | 2026-12-09 | 2026-12-16 (overdue) |
-| `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 61 | 2026-12-11 | 2026-12-18 (overdue) |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 156 | 2026-12-14 | 2026-12-21 |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 156 | 2026-12-14 | 2026-12-21 |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 156 | 2026-12-14 | 2026-12-21 |
-| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 129 | 2026-12-15 | 2026-12-22 |
-| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should draw the plane picker beside the view cube and add a plane from a tile in webgl` | 102 | 2026-12-16 | 2026-12-23 |
-| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should draw the plane picker beside the view cube and add a plane from a tile in webgpu` | 102 | 2026-12-16 | 2026-12-23 |
-| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should keep plane-arrow drags physical across render-frame retargeting in webgl` | 102 | 2026-12-16 | 2026-12-23 |
-| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should keep plane-arrow drags physical across render-frame retargeting in webgpu` | 102 | 2026-12-16 | 2026-12-23 |
-| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should keep React updates bounded during a sustained plane-arrow drag` | 102 | 2026-12-16 | 2026-12-23 |
-| `ui-e2e › src/remote-host.spec.ts > remote host browser transport > renders through the production runtime host and both relayed WebSocket routes` | 24 | 2026-12-16 | 2026-12-23 |
+| `ui-e2e › src/arrange-workbench.spec.ts > accepts a current basedOn digest and exposes refused debug intent to the next turn` | 89 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/dockview-tabs.spec.ts > keeps fixed fading tabs usable across visual and interaction states` | 179 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/home-storage.spec.ts > Home storage when the handle database cannot be opened > says Update Tau, and offers no reset, while a newer Tau holds the database (D3)` | 119 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/image-markup.spec.ts > image mark up > should dock the card under the picture on a phone and hide the zoom buttons` | 294 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/image-markup.spec.ts > image mark up > should pin a comment, draw an arrow and move its tip, all in the record` | 242 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/mobile-keyboard.spec.ts > keeps a picker drawer search above the keyboard` | 141 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/project-creation-location.spec.ts > project creation locations > mobile Location selection restores focus to the editor and creates on disk` | 310 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/project-navigation.spec.ts > project and chat rows reveal their actions over a dissolving name` | 101 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/sessions-liveness.spec.ts > a closed project keeps the app shell and reopens from its notice (W2, W3, W8) > closes the focused project to a notice inside the shell, and reopens from it` | 96 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/sessions-liveness.spec.ts > liveness across navigation (S48(16), V21) > keeps two running projects live, settles one, and releases the other on manual Close` | 96 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > names the memory-budget reason on the project the policy closed` | 96 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/sessions-liveness.spec.ts > the budget closes a project, and the row says why (S48(16), S48(18), P47) > never adds more project kernels than the live-project budget` | 96 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/workbench-pane-files.spec.ts > should share modern command search chrome across command, model, and mobile drawers, beside the + kernel view` | 190 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/workbench-records.spec.ts > reloads authored records and preserves invalid and newer bytes` | 168 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 12: keeps a live tau serve run when the composer is switched to this computer` | 143 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/desktop-chat-reattach.spec.ts > host attachment regression harness, desktop rows > row 17: settles a run to R5 when its tau serve is killed, with no reload` | 143 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/desktop-mcp-fixture.spec.ts > serves the utility MCP endpoint to an agent it spawned` | 58 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a desktop quit on a fresh browser with the same file, close revision and chat` | 107 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/two-client.spec.ts > close and continue > should continue a hidden browser tab on a desktop shell with the same file, close revision and chat` | 107 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/two-client.spec.ts > a git remote > should accept a local git http-backend address in Connect` | 43 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 43 | 2026-12-09 | 2026-12-16 (overdue) |
+| `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop` | 42 | 2026-12-09 | 2026-12-16 (overdue) |
+| `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 63 | 2026-12-11 | 2026-12-18 (overdue) |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 157 | 2026-12-14 | 2026-12-21 |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 157 | 2026-12-14 | 2026-12-21 |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 157 | 2026-12-14 | 2026-12-21 |
+| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 130 | 2026-12-15 | 2026-12-22 |
+| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should draw the plane picker beside the view cube and add a plane from a tile in webgl` | 103 | 2026-12-16 | 2026-12-23 |
+| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should draw the plane picker beside the view cube and add a plane from a tile in webgpu` | 103 | 2026-12-16 | 2026-12-23 |
+| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should keep plane-arrow drags physical across render-frame retargeting in webgl` | 103 | 2026-12-16 | 2026-12-23 |
+| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should keep plane-arrow drags physical across render-frame retargeting in webgpu` | 103 | 2026-12-16 | 2026-12-23 |
+| `ui-e2e › src/section-view-control-restyle.spec.ts > Section view controls > should keep React updates bounded during a sustained plane-arrow drag` | 103 | 2026-12-16 | 2026-12-23 |
+| `ui-e2e › src/remote-host.spec.ts > remote host browser transport > renders through the production runtime host and both relayed WebSocket routes` | 27 | 2026-12-16 | 2026-12-23 |
 
 </details>

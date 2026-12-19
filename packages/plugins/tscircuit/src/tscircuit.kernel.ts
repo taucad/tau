@@ -106,7 +106,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.1+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.2+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -1774,6 +1774,8 @@ export const tscircuitKernel = defineKernel({
   // from above at true size, every leg in a hole, jumper wires joining each net, the supply beside the board.
   // 1.24.1: the PCB and assembly views' `side` is annotated `x-tau-role: board-side` for the viewer's Flip, and the PCB
   // view's `layer` option is deprecated in favour of the viewer's Layers section.
+  // 1.24.2: the breadboard view draws its holes and shadows without `<use>`, `<symbol>` or filters, which the
+  // viewer's SVG sanitizer strips (it had left only the labels on screen).
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {

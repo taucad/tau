@@ -8,7 +8,9 @@ import { useCallback, useId, useMemo, useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { createElectricalHitIndex } from '@taucad/electrical';
 import type {
+  ElectricalBoardId,
   ElectricalHit,
+  ElectricalLayerId,
   ElectricalNetId,
   ElectricalPad,
   ElectricalPoint,
@@ -22,15 +24,19 @@ import type { ElectricalFeatureId } from '#graphics/metadata/electrical-manifest
 import {
   componentOutline,
   describeElectricalObject,
+  electricalBoardOf,
   electricalComponentAt,
+  electricalDisplayedBoard,
   electricalLookup,
   electricalNetName,
+  electricalPadBoard,
 } from '#graphics/metadata/electrical-inspect.js';
 import type { ElectricalInspectTarget, ElectricalLookup } from '#graphics/metadata/electrical-inspect.js';
 import { applyAffine, invertAffine } from '#graphics/svg/svg-board-frame.js';
 import type { AffineMatrix } from '#graphics/svg/svg-board-frame.js';
-import { useGraphics, useModelInteractionSelector } from '#hooks/use-graphics.jsx';
+import { useGraphics, useGraphicsSelector, useModelInteractionSelector } from '#hooks/use-graphics.jsx';
 import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
+import { visibleSvgLayers } from '#graphics/svg/svg-layer-style.js';
 import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
 
 /** How far from a shape the pointer still finds it, in CSS pixels. */
@@ -69,23 +75,32 @@ const candidateOfHit = (hit: ElectricalHit): InspectCandidate =>
  */
 const candidatesAt = ({
   document,
+  board,
   hitTest,
   point,
   side,
   tolerance,
+  visibleLayers,
 }: Readonly<{
   document: TauElectricalPayload;
+  /** The board the hit index holds: a part of another board is never found. */
+  board: ElectricalBoardId | undefined;
   hitTest: ReturnType<typeof createElectricalHitIndex>['hitTest'];
   point: ElectricalPoint;
   side: 'top' | 'bottom';
   tolerance: number;
+  /** The layers the pane shows; a hidden layer's copper is never found. `undefined` searches every layer. */
+  visibleLayers: readonly ElectricalLayerId[] | undefined;
 }>): readonly InspectCandidate[] => {
-  const hits = hitTest(point, { side, tolerance });
+  const hits = hitTest(point, { side, tolerance, ...(visibleLayers === undefined ? {} : { visibleLayers }) });
   const copper = hits.filter(({ kind }) => kind !== 'pour').map((hit) => candidateOfHit(hit));
-  const body = electricalComponentAt(document, { point, side });
+  const body = board === undefined ? undefined : electricalComponentAt(document, { point, side, board });
   const pours = hits.filter(({ kind }) => kind === 'pour').map((hit) => candidateOfHit(hit));
   return [...copper, ...(body === undefined ? [] : [{ componentId: body }]), ...pours];
 };
+
+/** The document and unit the pointer's remembered hover and click cycle belong to. */
+type InspectScope = Readonly<{ document: TauElectricalPayload; unitId: string | undefined }>;
 
 const sameCandidate = (left: InspectCandidate | undefined, right: InspectCandidate | undefined): boolean =>
   left?.componentId === right?.componentId && left?.featureId === right?.featureId;
@@ -96,8 +111,9 @@ const sameCandidate = (left: InspectCandidate | undefined, right: InspectCandida
  * @param geometry - The drawing's group, in user units.
  * @param input - The client point and the frame's inverse.
  * @returns The point and scale, or `undefined` while the group has no screen transform.
+ * @public
  */
-const boardPointAt = (
+export const svgBoardPointAt = (
   geometry: SVGGraphicsElement,
   input: Readonly<{ clientX: number; clientY: number; screenToReal: AffineMatrix }>,
 ): Readonly<{ point: ElectricalPoint; millimetersPerPixel: number }> | undefined => {
@@ -127,6 +143,11 @@ export type SvgInspectPointerOptions = Readonly<{
   unitId: string | undefined;
   /** Called on a secondary press with the part under it, for the part menu. */
   onComponentSecondaryPointerCandidate?: (target: ModelComponentSecondaryPointerTarget | undefined) => void;
+  /**
+   * Whether the pointer inspects; `false` while another tool (Measure) owns the clicks, when it hovers and selects
+   * nothing. Defaults to `true`.
+   */
+  isEnabled?: boolean;
 }>;
 
 /** The wrapper's pointer handlers. */
@@ -151,16 +172,36 @@ export function useSvgInspectPointer({
   frame,
   unitId,
   onComponentSecondaryPointerCandidate,
+  isEnabled = true,
 }: SvgInspectPointerOptions): SvgInspectPointerHandlers {
   const graphicsRef = useGraphics();
-  const index = useMemo(() => {
-    const board = document.boards.find(({ id }) => id === frame.board)?.id;
-    return createElectricalHitIndex(document, board === undefined ? {} : { board });
-  }, [document, frame.board]);
+  const board = useMemo(() => electricalDisplayedBoard(document, frame.board), [document, frame.board]);
+  const index = useMemo(
+    () => createElectricalHitIndex(document, board === undefined ? {} : { board }),
+    [document, board],
+  );
   const screenToReal = useMemo(() => invertAffine(frame.realToScreen), [frame.realToScreen]);
-  const hovered = useRef<InspectCandidate | undefined>(undefined);
-  const press = useRef<Readonly<{ pointerId: number; clientX: number; clientY: number }> | undefined>(undefined);
-  const lastClick = useRef<Readonly<{ key: string; step: number }> | undefined>(undefined);
+  // The Layers section's ticks change what the pointer can find: a hidden layer's copper is never hit (W9). The same
+  // layers as `selectSvgVisibleLayers`, from the two context values that change only when the pane's layers do.
+  const drawnLayers = useGraphicsSelector((state) => state.context.svgLayers?.layers);
+  const layerView = useGraphicsSelector((state) => state.context.svgLayerView);
+  const visibleLayers = useMemo(
+    () =>
+      drawnLayers === undefined || drawnLayers.length === 0 ? undefined : visibleSvgLayers(drawnLayers, layerView),
+    [drawnLayers, layerView],
+  );
+  // The hover last sent and the click cycle belong to one document of one unit: a new drawing, or another unit, starts
+  // them afresh, since its reconciliation may have cleared the hover this would otherwise think is still set.
+  const hovered = useRef<Readonly<{ scope: InspectScope; candidate: InspectCandidate | undefined }> | undefined>(
+    undefined,
+  );
+  const press = useRef<
+    { readonly pointerId: number; readonly clientX: number; readonly clientY: number; travelled: boolean } | undefined
+  >(undefined);
+  const lastClick = useRef<
+    Readonly<{ scope: InspectScope; key: string; step: number; clientX: number; clientY: number }> | undefined
+  >(undefined);
+  const scope = useMemo((): InspectScope => ({ document, unitId }), [document, unitId]);
 
   const candidatesFor = useCallback(
     (event: ReactPointerEvent<HTMLElement>): readonly InspectCandidate[] => {
@@ -168,26 +209,31 @@ export function useSvgInspectPointer({
       const located =
         geometry === null
           ? undefined
-          : boardPointAt(geometry, { clientX: event.clientX, clientY: event.clientY, screenToReal });
+          : svgBoardPointAt(geometry, { clientX: event.clientX, clientY: event.clientY, screenToReal });
       return located === undefined
         ? []
         : candidatesAt({
             document,
+            board,
             hitTest: index.hitTest,
             point: located.point,
             side: frame.side,
             tolerance: located.millimetersPerPixel * pointerSlackPx,
+            visibleLayers,
           });
     },
-    [document, frame.side, index, screenToReal],
+    [board, document, frame.side, index, screenToReal, visibleLayers],
   );
 
   const hover = useCallback(
     (next: InspectCandidate | undefined) => {
-      if (unitId === undefined || sameCandidate(hovered.current, next)) {
+      if (
+        unitId === undefined ||
+        (hovered.current?.scope === scope && sameCandidate(hovered.current.candidate, next))
+      ) {
         return;
       }
-      hovered.current = next;
+      hovered.current = { scope, candidate: next };
       graphicsRef.send({
         type: 'setHoveredModelComponent',
         unitId,
@@ -196,7 +242,7 @@ export function useSvgInspectPointer({
         source: 'viewer',
       });
     },
-    [graphicsRef, unitId],
+    [graphicsRef, scope, unitId],
   );
 
   const select = useCallback(
@@ -217,16 +263,35 @@ export function useSvgInspectPointer({
   return useMemo(
     (): SvgInspectPointerHandlers => ({
       onPointerMove(event) {
-        // A move with a button held is a pan, which hovers nothing.
+        if (!isEnabled) {
+          // Turning the tool on cleared the hover in graphics; forget it here too, so it is sent again afterwards.
+          hovered.current = undefined;
+          return;
+        }
+        // A move with a button held is a pan, which hovers nothing. Once the press has travelled past the click slop it
+        // is a pan to its end, even if it comes back to where it started.
         if (event.buttons !== 0) {
+          const pressed = press.current;
+          if (
+            pressed?.pointerId === event.pointerId &&
+            Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) > clickSlopPx
+          ) {
+            pressed.travelled = true;
+          }
           return;
         }
         hover(candidatesFor(event)[0]);
       },
       onPointerLeave() {
-        hover(undefined);
+        if (isEnabled) {
+          hover(undefined);
+        }
       },
       onPointerDown(event) {
+        if (!isEnabled) {
+          press.current = undefined;
+          return;
+        }
         if (event.button === 2) {
           // A secondary press selects the part, or the part's pad, under it, so its menu acts on what was pressed and
           // can offer that pad's net.
@@ -243,7 +308,7 @@ export function useSvgInspectPointer({
         }
         press.current =
           event.button === 0
-            ? { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY }
+            ? { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY, travelled: false }
             : undefined;
       },
       onPointerUp(event) {
@@ -251,18 +316,27 @@ export function useSvgInspectPointer({
         press.current = undefined;
         if (
           pressed?.pointerId !== event.pointerId ||
+          pressed.travelled ||
           Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) > clickSlopPx
         ) {
           return;
         }
         const candidates = candidatesFor(event);
         const key = candidates.map(({ componentId, featureId }) => `${componentId}\0${featureId}`).join('\n');
-        const step = lastClick.current?.key === key && key !== '' ? lastClick.current.step + 1 : 0;
-        lastClick.current = { key, step };
+        // A second click steps to the next object only at the same spot, over the same objects, of the same drawing.
+        const previous = lastClick.current;
+        const isRepeat =
+          previous !== undefined &&
+          previous.scope === scope &&
+          previous.key === key &&
+          key !== '' &&
+          Math.hypot(event.clientX - previous.clientX, event.clientY - previous.clientY) <= clickSlopPx;
+        const step = isRepeat ? previous.step + 1 : 0;
+        lastClick.current = { scope, key, step, clientX: event.clientX, clientY: event.clientY };
         select(candidates.length === 0 ? undefined : candidates[step % candidates.length]);
       },
     }),
-    [candidatesFor, hover, onComponentSecondaryPointerCandidate, select, unitId],
+    [candidatesFor, hover, isEnabled, onComponentSecondaryPointerCandidate, scope, select, unitId],
   );
 }
 
@@ -295,7 +369,7 @@ const padShape = (pad: ElectricalPad): BoardShape | undefined => {
       return { kind: 'area', key: pad.id, element: 'circle', cx: shape.at[0], cy: shape.at[1], r: shape.diameter / 2 };
     }
     case 'rect': {
-      return { kind: 'area', key: pad.id, element: 'path', d: ringPath(rotatedRect(shape)) };
+      return { kind: 'area', key: pad.id, element: 'path', d: rectPath(shape) };
     }
     case 'polygon': {
       return { kind: 'area', key: pad.id, element: 'path', d: shape.rings.map((ring) => ringPath(ring)).join('') };
@@ -316,6 +390,39 @@ const rotatedRect = (shape: Extract<ElectricalPad['shape'], { type: 'rect' }>): 
     [halfWidth, halfHeight],
     [-halfWidth, halfHeight],
   ].flatMap(([x = 0, y = 0]) => [shape.at[0] + x * cos - y * sin, shape.at[1] + x * sin + y * cos]);
+};
+
+/**
+ * A rect pad's outline: its four corners, or, with a corner radius, straight sides joined by quarter arcs, rotated as
+ * the pad is so the outline follows the copper the hit index tests.
+ *
+ * @param shape - The pad's rect copper.
+ * @returns The outline's path data, in board millimetres.
+ */
+const rectPath = (shape: Extract<ElectricalPad['shape'], { type: 'rect' }>): string => {
+  const [halfWidth, halfHeight] = [shape.size[0] / 2, shape.size[1] / 2];
+  const radius = Math.min(shape.radius ?? 0, halfWidth, halfHeight);
+  if (!(radius > 0)) {
+    return ringPath(rotatedRect(shape));
+  }
+  const angle = ((shape.rotation ?? 0) * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  const at = (x: number, y: number): string => `${shape.at[0] + x * cos - y * sin} ${shape.at[1] + x * sin + y * cos}`;
+  // Counter-clockwise from the bottom edge; each arc turns the positive way (sweep 1), which a rotation keeps.
+  const arc = (x: number, y: number): string => `A${radius} ${radius} 0 0 1 ${at(x, y)}`;
+  const [innerX, innerY] = [halfWidth - radius, halfHeight - radius];
+  return [
+    `M${at(-innerX, -halfHeight)}`,
+    `L${at(innerX, -halfHeight)}`,
+    arc(halfWidth, -innerY),
+    `L${at(halfWidth, innerY)}`,
+    arc(innerX, halfHeight),
+    `L${at(-innerX, halfHeight)}`,
+    arc(-halfWidth, innerY),
+    `L${at(-halfWidth, -innerY)}`,
+    arc(-innerX, -halfHeight),
+    'Z',
+  ].join('');
 };
 
 const traceShape = (trace: ElectricalTrace): BoardShape => ({
@@ -374,18 +481,33 @@ const targetShapes = (lookup: ElectricalLookup, target: ElectricalInspectTarget)
     : [{ kind: 'area', key: component.id, element: 'path', d: ringPath(outline) }];
 };
 
-const netShapes = (lookup: ElectricalLookup, netIds: readonly ElectricalNetId[]): readonly BoardShape[] =>
+/**
+ * The copper of the highlighted nets on the board on screen: another board's copper of the same net is not drawn
+ * through this board's transform, nor cut out of its dimming.
+ *
+ * @param lookup - The document's lookup.
+ * @param netIds - The highlighted nets.
+ * @param board - The board on screen.
+ * @returns The shapes, possibly none.
+ */
+const netShapes = (
+  lookup: ElectricalLookup,
+  netIds: readonly ElectricalNetId[],
+  board: ElectricalBoardId | undefined,
+): readonly BoardShape[] =>
   netIds.flatMap((netId) => {
     const members = lookup.membersByNet.get(netId);
-    if (members === undefined) {
+    if (members === undefined || board === undefined) {
       return [];
     }
+    const onBoard = (object: Readonly<{ board?: ElectricalBoardId }>): boolean =>
+      electricalBoardOf(lookup, object) === board;
     return [
-      ...members.pours.map((pour) => pourShape(pour)),
-      ...members.traces.map((trace) => traceShape(trace)),
-      ...members.vias.map((via) => viaShape(via)),
+      ...members.pours.filter((pour) => onBoard(pour)).map((pour) => pourShape(pour)),
+      ...members.traces.filter((trace) => onBoard(trace)).map((trace) => traceShape(trace)),
+      ...members.vias.filter((via) => onBoard(via)).map((via) => viaShape(via)),
       ...members.pads.flatMap((pad) => {
-        const shape = padShape(pad);
+        const shape = electricalPadBoard(lookup, pad) === board ? padShape(pad) : undefined;
         return shape === undefined ? [] : [shape];
       }),
     ];
@@ -506,7 +628,8 @@ export function SvgInspectLayer({ document, frame, unitId, viewBox }: SvgInspect
   );
   const lookup = electricalLookup(document);
   const highlighted = unit?.highlightedNetIds ?? [];
-  const highlightShapes = useMemo(() => netShapes(lookup, highlighted), [highlighted, lookup]);
+  const board = electricalDisplayedBoard(document, frame.board);
+  const highlightShapes = useMemo(() => netShapes(lookup, highlighted, board), [board, highlighted, lookup]);
   const selectedComponentId = unit?.selectedComponentIds[0];
   const selectedShapes = targetShapes(lookup, {
     componentId: selectedComponentId,

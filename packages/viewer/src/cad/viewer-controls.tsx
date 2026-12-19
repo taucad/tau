@@ -19,10 +19,11 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { cn } from '@taucad/ui/utils/cn';
 import { BoardReadout } from '#cad/board-readout.jsx';
+import { BoardFlipControl, BoardLayerChip } from '#cad/board-layer-control.jsx';
 import { FitViewControl } from '#cad/fit-view-control.jsx';
 import { FieldClockPlayControl, FieldClockResetControl, useHasFieldClock } from '#cad/field-clock-control.jsx';
 import { FullscreenViewControl } from '#cad/fullscreen-view-control.jsx';
-import { MeasureControl } from '#cad/measure-control.jsx';
+import { MeasureControl, SvgMeasureReadout } from '#cad/measure-control.jsx';
 import { MeasurementList, MeasureOptions } from '#cad/measure-tool-row.jsx';
 import {
   createViewerToolOverflow,
@@ -317,6 +318,11 @@ export type ViewerControlsProps = Readonly<{
   viewFields?: ViewerViewFields;
   /** The navigation keys: the arrow keys orbit, Shift with an arrow key pans, plus and minus zoom (N1). Off by default. */
   navigationKeys?: boolean;
+  /**
+   * Flips a board drawing to its other side: the host sets the view's option its schema annotates
+   * `x-tau-role: 'board-side'` (`findBoardSideOption`), and the kernel renders it. Without it the bar has no Flip.
+   */
+  onFlipBoard?: () => void;
 }>;
 
 /**
@@ -764,6 +770,7 @@ function ViewerControlsBody({
   aboveControls,
   actions,
   navigationKeys = false,
+  onFlipBoard,
 }: ViewerControlsProps): React.JSX.Element {
   const isMobile = useIsMobile();
   const layout = barLayout(isMobile);
@@ -782,7 +789,12 @@ function ViewerControlsBody({
         };
   const is2dGeometry = useGraphicsSelector((state) => state.context.artifact?.mimeType === 'image/svg+xml');
   // A drawing that declares a board frame reads out the pointer in board units; a phone has no pointer to read.
-  const hasBoardReadout = useGraphicsSelector((state) => state.context.svgBoard !== undefined) && !isMobile;
+  const hasBoardFrame = useGraphicsSelector((state) => state.context.svgBoard !== undefined);
+  const hasBoardReadout = hasBoardFrame && !isMobile;
+  // A drawing measures only once it declares its board frame (charter D16); a model always can.
+  const canMeasure = !is2dGeometry || hasBoardFrame;
+  // A board drawing whose document lists layers shows its active layer, and Flip where the host can set the side.
+  const hasBoardLayers = useGraphicsSelector((state) => (state.context.svgLayers?.layers.length ?? 0) > 0);
   const hasFieldClock = useHasFieldClock();
   const isSectionViewActive = useGraphicsSelector((state) => state.context.isSectionViewActive);
   const isMeasureActive = useGraphicsSelector((state) => state.context.isMeasureActive);
@@ -796,7 +808,7 @@ function ViewerControlsBody({
   const [measurementsExpanded, setMeasurementsExpanded] = useState(false);
   const runningTools = {
     section: !is2dGeometry && isSectionViewActive,
-    measure: !is2dGeometry && isMeasureActive,
+    measure: canMeasure && isMeasureActive,
     comment: !is2dGeometry && isCommentActive,
   };
   const isToolRunning = Object.values(runningTools).includes(true);
@@ -811,7 +823,7 @@ function ViewerControlsBody({
     clockReset: hasFieldClock,
     section: !is2dGeometry,
     // A phone has no Measure: it is little use on a touch screen, and its place goes to the tools after it.
-    measure: !is2dGeometry && !isMobile,
+    measure: canMeasure && !isMobile,
     comment: !is2dGeometry && hasCommentTool,
     fit: true,
     ar: mobileAction !== undefined,
@@ -887,7 +899,17 @@ function ViewerControlsBody({
               <SectionOptions />
             </ToolRow>
           ) : null}
-          {isMeasureActive ? (
+          {runningTools.measure && is2dGeometry ? (
+            <ToolRow
+              tool='measure'
+              name='Measuring'
+              icon={<Ruler className='size-4 -rotate-45 text-viewer-tool-active' />}
+              onDone={stopMeasure}
+            >
+              <SvgMeasureReadout />
+            </ToolRow>
+          ) : null}
+          {runningTools.measure && !is2dGeometry ? (
             <ToolRow
               tool='measure'
               name={isMeasureInputReady ? 'Measuring' : 'Measure'}
@@ -967,6 +989,14 @@ function ViewerControlsBody({
               <Hairline />
             </>
           ) : null}
+          {is2dGeometry && canMeasure && !isMobile ? (
+            <>
+              <ViewerToolSlot {...slotProps('measure')}>
+                <MeasureControl shortcut={keys.measure} onStart={focusMeasureRow} />
+              </ViewerToolSlot>
+              <Hairline />
+            </>
+          ) : null}
           {is2dGeometry ? null : (
             <>
               <ViewerToolSlot {...slotProps('section')}>
@@ -988,6 +1018,13 @@ function ViewerControlsBody({
           {hasBoardReadout ? (
             <>
               <BoardReadout />
+              <Hairline />
+            </>
+          ) : null}
+          {is2dGeometry && hasBoardLayers ? (
+            <>
+              <BoardLayerChip />
+              {onFlipBoard === undefined ? null : <BoardFlipControl onFlip={onFlipBoard} />}
               <Hairline />
             </>
           ) : null}

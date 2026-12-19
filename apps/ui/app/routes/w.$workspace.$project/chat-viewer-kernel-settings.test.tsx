@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { workbenchRecords } from '@taucad/workbench';
 import type { Evaluation } from '@taucad/runtime';
 import type { ActorRefFrom } from 'xstate';
@@ -32,13 +32,16 @@ vi.mock('#workbench-records/view-actions.js', () => ({
   useWorkbenchViewCommands: () => ({ edit: mockState.edit }),
 }));
 
-const { ViewerKernelSettings, viewOptionsSaveDelay } =
+const { useBoardFlip, ViewerKernelSettings, viewOptionsSaveDelay } =
   await import('#routes/w.$workspace.$project/chat-viewer-kernel-settings.js');
 
 type ViewOffer = Extract<Evaluation, { success: true }>['views'][number];
 
 /** The unit annotation `quantity()` adds, which JSON Schema's own type does not declare. */
 const unit = (symbol: string): Record<string, unknown> => ({ 'x-tau-unit': symbol });
+
+/** The role annotation a kernel puts on an option the viewer acts on, which JSON Schema's own type does not declare. */
+const role = (name: string): Record<string, unknown> => ({ 'x-tau-role': name });
 
 /** The JSON Schema the runtime derives from `occtRenderOptionSchema`. */
 const tessellation: NonNullable<ViewOffer['options']> = {
@@ -249,5 +252,46 @@ describe('viewer kernel settings', () => {
 
     expect(mockState.edit).toHaveBeenCalledTimes(1);
     expect(savedRecord().kernelViews).toEqual([{ id: 'model', options: tessellation.defaults }]);
+  });
+
+  describe('board flip', () => {
+    const pcb: ViewOffer = {
+      id: 'pcb',
+      title: 'PCB',
+      mimeType: 'image/svg+xml',
+      options: {
+        schema: {
+          type: 'object',
+          properties: {
+            side: { type: 'string', enum: ['top', 'bottom'], default: 'top', ...role('board-side') },
+          },
+        },
+        defaults: { side: 'top' },
+      },
+    };
+
+    it('offers no flip for a view without a board-side option', () => {
+      offer([model]);
+      const { result } = renderHook(() => useBoardFlip({ viewId: 'pane-1', entryPath: 'main.ts', cadActor }));
+      expect(result.current).toBeUndefined();
+    });
+
+    it('sets the other side on the view at once and writes it to the record', () => {
+      offer([pcb]);
+      const { result, rerender, unmount } = renderHook(() =>
+        useBoardFlip({ viewId: 'pane-1', entryPath: 'main.ts', cadActor }),
+      );
+      act(() => {
+        result.current?.();
+      });
+      expect(getLiveViewOptions('pane-1')).toEqual({ viewId: 'pcb', options: { side: 'bottom' } });
+      expect(savedRecord().kernelViews).toEqual([{ id: 'pcb', options: { side: 'bottom' } }]);
+      rerender();
+      act(() => {
+        result.current?.();
+      });
+      expect(getLiveViewOptions('pane-1')).toEqual({ viewId: 'pcb', options: { side: 'top' } });
+      unmount();
+    });
   });
 });

@@ -8,7 +8,9 @@ import { PaneSearchRegion } from '@taucad/ui/components/pane-search';
 import type { PartThumbnailState } from '@taucad/viewer/cad/part-thumbnail-state';
 import type { WorkbenchUnit } from '#host/workbench-host.jsx';
 import { useWorkbenchPanesHost } from '#host/workbench-host.jsx';
-import type { ModelComponentTarget, ModelPanelLayout } from '#model/model-source.js';
+import type { ModelComponentTarget, ModelLayerView, ModelPanelLayout } from '#model/model-source.js';
+import { ModelLayersPaneviewHeader, ModelLayersPaneviewPanel, useLayerViews } from '#model/layers-section.jsx';
+import type { ModelLayersPanelParams } from '#model/layers-section.jsx';
 import type {
   ModelComponentRevealTarget,
   ModelPaneviewPanelParams,
@@ -36,6 +38,8 @@ const defaultLayout: ModelPanelLayout = {
   },
 };
 const useDefaultLayout = (): ModelPanelLayout => defaultLayout;
+const noLayerViews: readonly ModelLayerView[] = [];
+const useNoLayerViews = (): readonly ModelLayerView[] => noLayerViews;
 
 /**
  * The root font size in px; 16 where there is no document (SSR).
@@ -112,6 +116,9 @@ const coarseHeaderClassName = cn(
   'pointer-coarse:[&_[data-slot=paneview-header]]:border-0!',
   'pointer-coarse:[&_[data-slot=paneview-header][data-state=open]]:shadow-[inset_0_1px_var(--border),inset_1px_0_var(--border),inset_-1px_0_var(--border)]!',
 );
+
+/** The smallest body of the Layers section, in px: its presets and two rows. */
+const layersMinimumBodySize = 128;
 
 /** The smallest body of the Properties section, in px. */
 const propertiesMinimumBodySize = 160;
@@ -337,12 +344,30 @@ function ModelPaneview({
   const source = useWorkbenchPanesHost().model;
   const usePanelLayout = source?.usePanelLayout ?? useDefaultLayout;
   const { savedState, connectApi } = usePanelLayout();
+  // The panes whose drawings list layers: the host's panes, else the panes the units name (charter W9).
+  const useHostLayerViews = source?.useLayerViews ?? useNoLayerViews;
+  const hostLayerViews = useHostLayerViews();
+  const unitLayerViews = useMemo(
+    () =>
+      units.flatMap(({ entryPath, graphicsRef }): ModelLayerView[] =>
+        graphicsRef === undefined ? [] : [{ title: entryPath, graphicsRef }],
+      ),
+    [units],
+  );
+  const layerViews = useLayerViews(source?.useLayerViews === undefined ? unitLayerViews : hostLayerViews);
+  const hasLayers = layerViews.length > 0;
   /* Dockview fixes a section's header size when the section is added, so a change of primary pointer remounts the
      Paneview with the other header size (its saved layout restores the sections). */
   const isCoarse = useSyncExternalStore(subscribeCoarsePointer, isCoarsePointer, readServerCoarsePointer);
   const paneviewKey = useMemo(
-    () => [isCoarse ? 'coarse' : 'fine', ...units.map(({ entryPath }) => entryPath)].join('\0'),
-    [isCoarse, units],
+    // The Layers section comes and goes with a board drawing: the Paneview remounts, and its saved layout restores it.
+    () =>
+      [
+        isCoarse ? 'coarse' : 'fine',
+        hasLayers ? 'layers' : 'no-layers',
+        ...units.map(({ entryPath }) => entryPath),
+      ].join('\0'),
+    [hasLayers, isCoarse, units],
   );
   const [selected, setSelected] = useState<ModelPropertiesPanelParams['selected'] & { readonly unitId: string }>();
   const [preview, setPreview] = useState<{
@@ -368,12 +393,23 @@ function ModelPaneview({
   const boardGraphicsRef = units.find(({ entryPath }) => entryPath === boardSelection?.entryPath)?.graphicsRef;
   const board = useMemo(
     () =>
-      boardSelection && boardGraphicsRef ? { graphicsRef: boardGraphicsRef, unitId: boardSelection.unitId } : undefined,
+      boardSelection && boardGraphicsRef
+        ? { graphicsRef: boardGraphicsRef, unitId: boardSelection.unitId, entryPath: boardSelection.entryPath }
+        : undefined,
     [boardGraphicsRef, boardSelection],
   );
+  // Each unit's last reported part, so a report that only repeats it (a new manifest of the same file) takes nothing.
+  const reportedParts = useRef(new Map<string, string | undefined>());
   const onSelectionChange = useCallback(
     (unitId: string, node: GeometryComponentNode | undefined, entryPath: string) => {
       setSelected((current) => (node ? { unitId, node, entryPath } : current?.unitId === unitId ? undefined : current));
+      const isNewPart = node !== undefined && reportedParts.current.get(unitId) !== node.id;
+      reportedParts.current.set(unitId, node?.id);
+      // Properties has one target: a part newly selected in another unit takes it from the board, which takes it back
+      // on its own next selection or highlight.
+      if (isNewPart) {
+        setBoardSelection((current) => (current === undefined || current.unitId === unitId ? current : undefined));
+      }
     },
     [],
   );
@@ -448,6 +484,20 @@ function ModelPaneview({
           } satisfies ModelPaneviewPanelParams,
         });
       }
+      if (layerViews.length > 0) {
+        const layersInitial = getInitialPanelOptions(savedState, 'layers', { isExpanded: true, size: 320 });
+        api.addPanel({
+          id: 'layers',
+          title: 'Layers',
+          component: 'layersPanel',
+          headerComponent: 'layersHeader',
+          headerSize: modelHeaderSize(),
+          isExpanded: layersInitial.isExpanded,
+          minimumBodySize: layersMinimumBodySize,
+          size: layersInitial.size,
+          params: { views: layerViews } satisfies ModelLayersPanelParams,
+        });
+      }
       const initial = getInitialPanelOptions(savedState, 'properties', { isExpanded: true, size: 392 });
       api.addPanel({
         id: 'properties',
@@ -474,6 +524,7 @@ function ModelPaneview({
       connectApi,
       onBoardSelectionChange,
       units,
+      layerViews,
       onOpenPreview,
       onPreviewChange,
       onReveal,
@@ -507,6 +558,10 @@ function ModelPaneview({
   }, [units, onBoardSelectionChange, onPreviewChange, onReveal, onSelectionChange, query, revealTarget]);
 
   useEffect(() => {
+    paneviewApiRef.current?.getPanel('layers')?.api.updateParameters({ views: layerViews });
+  }, [layerViews]);
+
+  useEffect(() => {
     paneviewApiRef.current?.getPanel('properties')?.api.updateParameters({
       selected: visibleSelection,
       board,
@@ -536,5 +591,13 @@ function ModelPaneview({
   );
 }
 
-const paneviewComponents = { modelPanel: ModelPaneviewPanel, propertiesPanel: ModelPropertiesPaneviewPanel };
-const paneviewHeaderComponents = { modelHeader: ModelPaneviewHeader, propertiesHeader: ModelPropertiesPaneviewHeader };
+const paneviewComponents = {
+  modelPanel: ModelPaneviewPanel,
+  layersPanel: ModelLayersPaneviewPanel,
+  propertiesPanel: ModelPropertiesPaneviewPanel,
+};
+const paneviewHeaderComponents = {
+  modelHeader: ModelPaneviewHeader,
+  layersHeader: ModelLayersPaneviewHeader,
+  propertiesHeader: ModelPropertiesPaneviewHeader,
+};

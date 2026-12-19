@@ -1,6 +1,6 @@
 {
   "name": "@taucad/tscircuit",
-  "version": "0.1.0-beta.11",
+  "version": "0.1.0-beta.12",
   "description": "tscircuit EDA kernel for Tau: TSX circuits rendered to 3D boards, schematic and PCB SVG, with BOM, netlist, circuit JSON, Gerber and pick-and-place exports",
   "type": "module",
   "sideEffects": false,

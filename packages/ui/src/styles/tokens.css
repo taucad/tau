@@ -55,6 +55,9 @@
   /* A 16 px control's corner (`Button size='icon-2xs'`): one step under the 24 px control's `xs`. */
   --radius-2xs: calc(var(--radius-xs) - 0.125rem);
   --cursor-action: default;
+  /* What recedes behind the thing in focus keeps this share of its opacity: a board drawing's copper layers other than
+     the active one under "Dim others" (`@taucad/viewer` `svg-layer-style.ts`). */
+  --opacity-dimmed: 0.25;
 
   --hue-primary: 180deg;
   --hue-secondary: calc(var(--hue-primary) - 10deg);

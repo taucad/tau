@@ -102,6 +102,50 @@ vi.mock('#graphics/three/react/field-mesh.jsx', async () => {
   };
 });
 
+const brepTableMesh = vi.hoisted(() => ({
+  /** Whether the host carries the table presenter (`false` in a mesh-only build such as the agent plugin's page). */
+  hasPresenter: true,
+  backendUnsupported: false,
+  /** The refusal the mesh reports for the table it is given. */
+  refusal: undefined as undefined | { code: string; detail: string; message: string; issues: readonly unknown[] },
+}));
+
+vi.mock('#graphics/three/react/brep-table-mesh.jsx', async () => {
+  const { useEffect } = await import('react');
+  return {
+    get hasBrepTablePresenter() {
+      return brepTableMesh.hasPresenter;
+    },
+    BrepTableMesh: ({
+      artifact,
+      onBackendUnsupported,
+      onRefusal,
+    }: {
+      readonly artifact: { readonly content: Uint8Array<ArrayBuffer> };
+      readonly onBackendUnsupported?: () => void;
+      readonly onRefusal?: (refusal: typeof brepTableMesh.refusal) => void;
+    }) => {
+      const { content } = artifact;
+      useEffect(() => {
+        if (brepTableMesh.backendUnsupported) {
+          onBackendUnsupported?.();
+        }
+        onRefusal?.(brepTableMesh.refusal);
+        // The real mesh reports once for each table's bytes.
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed by the table's bytes alone.
+      }, [content]);
+      return <div role='img' aria-label='BRep table' />;
+    },
+  };
+});
+
+/** A `brep-table` artifact: the runtime admits it by its `TFT1` prefix; the viewer's mesh validates the rest. */
+const createTableArtifact = (): Artifact =>
+  ({
+    mimeType: 'model/vnd.tau.brep-table',
+    content: Uint8Array.from({ length: 16 }, (_, index) => [0x54, 0x46, 0x54, 0x31, 1][index] ?? 0),
+  }) as unknown as Artifact;
+
 const fieldArtifact = {
   mimeType: 'model/vnd.tau.field+json',
   content: createFieldRender({
@@ -137,6 +181,9 @@ describe('CadViewer capability wait', () => {
     fieldMesh.backendUnsupported = false;
     fieldMesh.issues = undefined;
     fieldMesh.reportGpuIssues = undefined;
+    brepTableMesh.hasPresenter = true;
+    brepTableMesh.backendUnsupported = false;
+    brepTableMesh.refusal = undefined;
     canvasMounts.count = 0;
   });
 
@@ -286,6 +333,86 @@ describe('CadViewer capability wait', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Draw it again' }));
     expect(screen.getByRole('img', { name: 'Canvas on webgpu' })).toBeInTheDocument();
+  });
+
+  it('should draw a BRep table artifact in the canvas on WebGPU', () => {
+    graphics.context = { ...graphics.context, webGpuAvailable: true };
+    graphics.probing = false;
+    render(<CadViewer artifact={createTableArtifact()} />);
+
+    expect(screen.getByRole('img', { name: 'Canvas on webgpu' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'BRep table' })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('should send a WebGL session to the Model view for a BRep table', () => {
+    graphics.probing = false;
+    render(<CadViewer artifact={createTableArtifact()} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      "The BRep view draws this build's faces on the GPU, which needs WebGPU.",
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('choose the Model view');
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+
+  it('should send a canvas that started on WebGL to the Model view for a BRep table', () => {
+    graphics.context = { ...graphics.context, webGpuAvailable: true };
+    graphics.probing = false;
+    brepTableMesh.backendUnsupported = true;
+    render(<CadViewer artifact={createTableArtifact()} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('needs WebGPU');
+  });
+
+  it('should name the refusal code of a table it does not present, over the kept canvas', () => {
+    graphics.context = { ...graphics.context, webGpuAvailable: true };
+    graphics.probing = false;
+    brepTableMesh.refusal = {
+      code: 'TABLE_FACE_KIND_UNSUPPORTED',
+      detail: 'TABLE_FACE_KIND_UNSUPPORTED',
+      message: 'part 0 face 3 is kind 7 (Bézier set, W41), which no program here draws',
+      issues: [],
+    };
+    const { rerender } = render(<CadViewer artifact={createTableArtifact()} />);
+    const canvas = screen.getByRole('img', { name: 'Canvas on webgpu' });
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      "This build's BRep table cannot be drawn here (TABLE_FACE_KIND_UNSUPPORTED): part 0 face 3 is kind 7",
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('The Model view shows the same build as a mesh.');
+
+    // Another table is a new load: the refusal belonged to the one before.
+    brepTableMesh.refusal = undefined;
+    rerender(<CadViewer artifact={createTableArtifact()} />);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Canvas on webgpu' })).toBe(canvas);
+  });
+
+  it('should name the first validator code of an invalid table', () => {
+    graphics.context = { ...graphics.context, webGpuAvailable: true };
+    graphics.probing = false;
+    brepTableMesh.refusal = {
+      code: 'BREP_TABLE_INVALID',
+      detail: 'TABLE_HEADER_INVALID',
+      message: 'the header is not JSON',
+      issues: [],
+    };
+    render(<CadViewer artifact={createTableArtifact()} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('(BREP_TABLE_INVALID, TABLE_HEADER_INVALID)');
+  });
+
+  it('should send a BRep table to the Model view in a mesh-only build, with no canvas', async () => {
+    const meshOnly = await import('#graphics/three/react/brep-table-mesh.mesh-only.jsx');
+    graphics.context = { ...graphics.context, webGpuAvailable: true };
+    graphics.probing = false;
+    brepTableMesh.hasPresenter = meshOnly.hasBrepTablePresenter;
+    render(<CadViewer artifact={createTableArtifact()} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('This viewer draws builds as meshes only');
+    expect(screen.getByRole('status')).toHaveTextContent('Choose the Model view');
+    expect(screen.queryByRole('img')).toBeNull();
   });
 
   it('should name a media type it cannot draw', () => {

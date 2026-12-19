@@ -81,8 +81,22 @@ vi.mock('@panzoom/panzoom/dist/panzoom.es.js', () => ({
 vi.mock('#hooks/use-graphics.jsx', () => ({
   useGraphics: () => graphicsActor,
   useGraphicsSelector: <T,>(
-    selector: (state: { context: { gridSizes: { largeSize: number; smallSize: number } } }) => T,
-  ) => selector({ context: { gridSizes: { largeSize: 10, smallSize: 1 } } }),
+    selector: (state: {
+      context: {
+        gridSizes: { largeSize: number; smallSize: number };
+        isMeasureActive: boolean;
+        displayUnits: { length: { metersPerUnit: number; symbol: string } };
+      };
+    }) => T,
+  ) =>
+    selector({
+      context: {
+        gridSizes: { largeSize: 10, smallSize: 1 },
+        // Measure is off: the board's clicks inspect.
+        isMeasureActive: false,
+        displayUnits: { length: { metersPerUnit: 0.001, symbol: 'mm' } },
+      },
+    }),
   // No unit has a selection, hover or highlight to draw.
   useModelInteractionSelector: () => undefined,
 }));
@@ -420,10 +434,10 @@ describe('SvgViewer', () => {
     expect(mocks.views.size).toBe(1);
     expect(mocks.panzoom.mock.calls[1]![1]).toMatchObject({ startScale: 2, startX: 12, startY: 34 });
     expect(panzoomInstance.pan).toHaveBeenCalledWith(12, 34, { animate: false, force: true });
-    // Each adapter hand-over also delivers the drawing's electrical read.
+    // Each adapter hand-over also delivers the drawing's electrical read and its layers.
     const types = mocks.graphicsSend.mock.calls
       .map(([event]) => event.type)
-      .filter((type) => type !== 'svgElectricalRead');
+      .filter((type) => type !== 'svgElectricalRead' && type !== 'svgLayersRead');
     expect(types.filter((type) => type === 'svgViewAttached')).toHaveLength(2);
     expect(types.at(-1)).toBe('cameraViewChanged');
 

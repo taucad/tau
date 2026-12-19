@@ -154,3 +154,28 @@ describe('nextRecord', () => {
     ]);
   });
 });
+
+describe('a view’s layers (electronics viewer W9)', () => {
+  const layers = { hidden: ['layer:top-silkscreen'], active: 'layer:bottom', dim: true };
+
+  it('adopts the layers a record holds, first or changed by another writer, never this view’s own write', () => {
+    const first = record({ layers });
+    expect(foreignChanges(undefined, first).graphics).toContainEqual({ type: 'adoptSvgLayerView', view: layers });
+    expect(foreignChanges(undefined, record()).graphics.map(({ type }) => type)).not.toContain('adoptSvgLayerView');
+    const changed = record({ layers: { hidden: [], dim: false } });
+    expect(foreignChanges(first, changed).graphics).toEqual([
+      { type: 'adoptSvgLayerView', view: { hidden: [], dim: false } },
+    ]);
+    expect(foreignChanges(first, changed, { patch: { layers: changed.layers } }).graphics).toEqual([]);
+  });
+
+  it('writes the layers graphics holds and keeps a record’s layers when graphics reported none', () => {
+    const base = record({ layers });
+    expect(nextRecord({ ...ownersOf(base), layers: { hidden: [], dim: false } }, base).layers).toEqual({
+      hidden: [],
+      dim: false,
+    });
+    expect(nextRecord({ measurements: [], section: base.section }, base).layers).toEqual(layers);
+    expect(workbenchRecords.view.schema.parse(nextRecord(ownersOf(base), base))).toEqual(base);
+  });
+});

@@ -90,6 +90,35 @@ const models: Array<[string, () => replicad.Shape3D]> = [
         .sketchOnPlane('XZ')
         .revolve(),
   ],
+  // Rule V5 against the kernel's own trims (fork release 4). A run of 0.03 mm edges on a 1000 mm face is below the
+  // join tolerance (1e-4 of the face's parameter box): chords replace it.
+  [
+    'steps below the join tolerance',
+    () => {
+      let pen = replicad.draw([0, 0]).hLine(1000).vLine(1000).lineTo([0.3, 1000]);
+      for (let step = 1; step <= 10; step++) {
+        pen = pen.lineTo([0.3 - 0.03 * step, 1000 - 0.03 * step]);
+      }
+      return pen.lineTo([0, 900]).close().sketchOnPlane().extrude(10);
+    },
+  ],
+  // Fillets whose plane faces' trims meet only within the shared vertex's tolerance (0.095 mm apart; card-holder).
+  [
+    'filleted handle',
+    () =>
+      new replicad.Sketcher('XY')
+        .vLine(89)
+        .hLine(20.5)
+        .line(36.5, -3.5)
+        .vLine(-82)
+        .line(-36.5, -3.5)
+        .hLine(-20.5)
+        .close()
+        .extrude(9)
+        .fillet(5, (edges) => edges.inDirection('Z').containsPoint([57, 3.5, 0]))
+        .fillet(5, (edges) => edges.inDirection('Z').containsPoint([57, 85.5, 0]))
+        .fillet(1, (edges) => edges.inBox([0, 0, 9], [20.5, 89, 0])),
+  ],
 ];
 
 /** A spline profile revolved: a surface of revolution the extractor writes as an exact Bézier set (kind 7). */
@@ -102,6 +131,15 @@ const revolvedSpline = (): replicad.Shape3D =>
     .close()
     .sketchOnPlane('XZ')
     .revolve();
+
+/** A whole torus that a fuse unifies into one face with no wire (standing-fan's badge ring). */
+const unifiedTorus = (): replicad.Shape3D =>
+  replicad
+    .drawCircle(1)
+    .translate([18, 0])
+    .sketchOnPlane('XY')
+    .revolve([0, 1, 0], { origin: [0, 0, 0] })
+    .fuse(replicad.makeBox([-2, -2, -2], [2, 2, 2]));
 
 describe('face-table extractor in the published replicad (release 2)', () => {
   it('is present', () => {
@@ -129,6 +167,23 @@ describe('face-table extractor in the published replicad (release 2)', () => {
     }
     // The written table is deterministic for the same shape.
     expect(written(decodedPart(shape).part)).toEqual(written(part));
+    shape.delete();
+  });
+
+  // The mesh view draws no triangle for a face with no wire, so its face ids are not the table's here.
+  it('writes a face with no wire as an untrimmed face', () => {
+    const shape = unifiedTorus();
+    const { part, fatalFaces } = decodedPart(shape);
+
+    expect(fatalFaces).toEqual([]);
+    const { faces } = part.sections;
+    const torus = Array.from({ length: faces.length / 16 }, (_, face) => face).find((face) => faces[face * 16] === 4);
+    expect(torus).toBeDefined();
+    // Flag bit 3 is `untrimmed`; the face has no loop.
+    // oxlint-disable-next-line no-bitwise -- Face flags are a bit field.
+    expect(faces[torus! * 16 + 4]! & 8).toBe(8);
+    expect(faces[torus! * 16 + 3]).toBe(0);
+    expect(readFaceTable(written(part), { strict: true }).ok).toBe(true);
     shape.delete();
   });
 

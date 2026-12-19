@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DOMPurify from 'dompurify';
 import type { ReactNode, RefCallback } from 'react';
@@ -19,8 +19,17 @@ import { electricalSvgAttributes } from '@taucad/electrical';
 import type { TauElectricalPayload } from '@taucad/electrical';
 import { extractSvgElectrical, screenSvgElectrical } from '#graphics/metadata/electrical-manifest.js';
 import { useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
+import {
+  activeSvgLayer,
+  createSvgLayerOrder,
+  readSvgDrawnLayers,
+  svgLayerStyleSheet,
+} from '#graphics/svg/svg-layer-style.js';
+import type { SvgLayerOrder } from '#graphics/svg/svg-layer-style.js';
 import { SvgInspectLayer, SvgInspectStatus, useSvgInspectPointer } from '#graphics/svg/svg-inspect-layer.jsx';
 import type { SvgInspectFrame } from '#graphics/svg/svg-inspect-layer.jsx';
+import { SvgMeasure } from '#graphics/svg/svg-measure-layer.jsx';
+import type { SvgOverlayView } from '#graphics/svg/svg-measure-layer.jsx';
 import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
 
 type Viewbox = {
@@ -472,7 +481,9 @@ type SvgInspectProps = Readonly<{
   frame: SvgInspectFrame;
   unitId: string | undefined;
   onComponentSecondaryPointerCandidate?: (target: ModelComponentSecondaryPointerTarget | undefined) => void;
-  children: (overlay: (viewBox: Viewbox) => ReactNode) => ReactNode;
+  /** Whether the pointer inspects; off while Measure owns the drawing's clicks. */
+  isPointerEnabled: boolean;
+  children: (overlay: (view: SvgOverlayView) => ReactNode) => ReactNode;
 }>;
 
 /**
@@ -484,13 +495,20 @@ function SvgInspect({
   frame,
   unitId,
   onComponentSecondaryPointerCandidate,
+  isPointerEnabled,
   children,
 }: SvgInspectProps): ReactNode {
-  const handlers = useSvgInspectPointer({ document, frame, unitId, onComponentSecondaryPointerCandidate });
+  const handlers = useSvgInspectPointer({
+    document,
+    frame,
+    unitId,
+    onComponentSecondaryPointerCandidate,
+    isEnabled: isPointerEnabled,
+  });
   return (
     <div data-slot='inspect-surface' style={{ position: 'absolute', inset: 0 }} {...handlers}>
-      {children((viewBox) => (
-        <SvgInspectLayer document={document} frame={frame} unitId={unitId} viewBox={viewBox} />
+      {children((view) => (
+        <SvgInspectLayer document={document} frame={frame} unitId={unitId} viewBox={view.viewBox} />
       ))}
       <SvgInspectStatus document={document} unitId={unitId} />
     </div>
@@ -513,6 +531,32 @@ function SvgWindow({
   const unitId = useGraphicsSelector((state) => state.context.modelInteractionUnitId);
   const gridSizes = useGraphicsSelector((state) => state.context.gridSizes);
   const userOrigin = useGraphicsSelector((state) => state.context.svgOrigin);
+  const drawnLayers = useGraphicsSelector((state) => state.context.svgLayers);
+  const layerView = useGraphicsSelector((state) => state.context.svgLayerView);
+  // Measure works on any drawing that declares its board frame (charter D16); while it is on, clicks place points.
+  const isMeasuring = useGraphicsSelector((state) => state.context.isMeasureActive) && frame !== undefined;
+  const side = frame?.side ?? 'top';
+  const layers = drawnLayers?.layers;
+  const layerStyle = useMemo(
+    () => (layers === undefined ? '' : svgLayerStyleSheet(layers, layerView, side)),
+    [layerView, layers, side],
+  );
+  const raisedLayer = layers !== undefined && layerView.dim ? activeSvgLayer(layers, layerView, side) : undefined;
+  const geometryRef = useRef<SVGGElement>(null);
+  /** The paint order of the injected drawing, made anew for each drawing. */
+  const layerOrderRef = useRef<{ readonly html: string; readonly order: SvgLayerOrder } | undefined>(undefined);
+  // "Dim others" paints the active layer above the others by moving its elements within their parents; turning it
+  // off, or a new active layer, puts the drawing's order back first. Only the injected drawing's DOM changes.
+  useLayoutEffect(() => {
+    const geometry = geometryRef.current;
+    if (!geometry) {
+      return;
+    }
+    if (layerOrderRef.current?.html !== innerHtml) {
+      layerOrderRef.current = { html: innerHtml, order: createSvgLayerOrder(geometry) };
+    }
+    layerOrderRef.current.order.raise(raisedLayer);
+  }, [innerHtml, raisedLayer]);
   const board = useMemo(() => (frame ? createViewBoard(viewBox, frame) : undefined), [frame, viewBox]);
   const viewId = useId();
   const [layout, setLayout] = useState<SvgViewLayout>({ transform: { scale: 1, x: 0, y: 0 }, clientRect: undefined });
@@ -551,8 +595,16 @@ function SvgWindow({
       });
       // Graphics offers the unit a manifest built from the drawing's document, used while no GLB manifest is loaded (D11).
       graphicsActor.send({ type: 'svgElectricalRead', content, electrical });
+      // The same hand-over reports the layers the drawing holds, for the Layers section and the bar's chip (W9).
+      const geometry = svg.querySelector('[data-slot=geometry]');
+      graphicsActor.send({
+        type: 'svgLayersRead',
+        content,
+        side: frame?.side ?? 'top',
+        layers: geometry ? readSvgDrawnLayers(geometry, electrical, frame?.board) : [],
+      });
     },
-    [board, content, electrical, graphicsActor, metersPerUnit, viewBox, viewId],
+    [board, content, electrical, frame, graphicsActor, metersPerUnit, viewBox, viewId],
   );
 
   // Panzoom's model for an SVG child is `screen = scale * (fitted + pan)` in CSS pixels from the viewport's corner.
@@ -581,9 +633,11 @@ function SvgWindow({
       ? applyAffine(frame.realToScreen, [userOrigin[0] / metersPerMillimeter, userOrigin[1] / metersPerMillimeter])
       : axesFrame.origin;
 
-  const drawing = (overlay?: (viewBox: Viewbox) => ReactNode): ReactNode => (
+  const drawing = (overlay?: (view: SvgOverlayView) => ReactNode): ReactNode => (
     <>
       {frame ? null : grid}
+      {/* The pane's layers: hidden and dimmed by `data-tau-layer`, inside the shadow root only (charter W9, AR7). */}
+      {layerStyle === '' ? null : <style data-slot='svg-layer-style'>{layerStyle}</style>}
       <svg
         ref={attachView}
         role='img'
@@ -602,9 +656,9 @@ function SvgWindow({
         <g id='panzoom-root'>
           {frame ? null : axes}
           {/* oxlint-disable-next-line react/no-danger -- DOMPurify sanitizes the SVG document before injection. */}
-          <g data-slot='geometry' dangerouslySetInnerHTML={{ __html: innerHtml }} />
+          <g ref={geometryRef} data-slot='geometry' dangerouslySetInnerHTML={{ __html: innerHtml }} />
           {/* The inspect aids draw after the kernel's drawing and never inside it (I10). */}
-          {overlay?.(visibleViewBox)}
+          {overlay?.({ viewBox: visibleViewBox, unitsPerPixel: 1 / pixelsPerUnit })}
           {frame ? axes : null}
           {/* The marker goes with the axes setting: both say where the board's coordinates start. */}
           {frame && enableAxes ? (
@@ -620,19 +674,39 @@ function SvgWindow({
     </>
   );
 
+  // The measure overlay draws after the inspect overlay, so a measurement reads over a selection.
+  const inspected = (measureOverlay?: (view: SvgOverlayView) => ReactNode): ReactNode =>
+    frame && electrical ? (
+      <SvgInspect
+        document={electrical}
+        frame={frame}
+        unitId={unitId}
+        onComponentSecondaryPointerCandidate={onComponentSecondaryPointerCandidate}
+        isPointerEnabled={!isMeasuring}
+      >
+        {(inspectOverlay): ReactNode =>
+          drawing(
+            (view): ReactNode => (
+              <>
+                {inspectOverlay(view)}
+                {measureOverlay?.(view)}
+              </>
+            ),
+          )
+        }
+      </SvgInspect>
+    ) : (
+      drawing(measureOverlay)
+    );
+
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', touchAction: 'none' }}>
-      {frame && electrical ? (
-        <SvgInspect
-          document={electrical}
-          frame={frame}
-          unitId={unitId}
-          onComponentSecondaryPointerCandidate={onComponentSecondaryPointerCandidate}
-        >
-          {drawing}
-        </SvgInspect>
+      {frame ? (
+        <SvgMeasure document={electrical} frame={frame} isActive={isMeasuring}>
+          {inspected}
+        </SvgMeasure>
       ) : (
-        drawing()
+        inspected()
       )}
     </div>
   );

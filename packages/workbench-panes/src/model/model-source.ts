@@ -108,6 +108,18 @@ export type ModelPanelLayout = Readonly<{
 }>;
 
 /**
+ * A viewer pane the Layers section may offer: its graphics actor and the title that tells it from the file's other
+ * panes. The section lists only those whose drawing names its layers.
+ *
+ * @public
+ */
+export type ModelLayerView = Readonly<{
+  /** The pane's title, shown above its layers when more than one pane offers layers. */
+  title: string;
+  graphicsRef: GraphicsRef;
+}>;
+
+/**
  * What the Model pane needs from its host beyond the shared units. Each host (the Tau app, the agent plugin viewer)
  * implements it over its own state. Every field is an optional capability; the pane leaves out what a host lacks.
  * Selection, hover, visibility, isolation and opacity always go through the entry's graphics actor.
@@ -139,6 +151,12 @@ export type ModelSource = Readonly<{
     subscribe: (listener: (target: ModelComponentTarget) => void) => () => void;
     request: (target: ModelComponentTarget) => void;
   }>;
+  /**
+   * A hook that lists the viewer panes the Layers section may offer, each pane's layers being its own (charter W9,
+   * D12). Without it the section offers the units' graphics actors. A host must not add or remove it while the pane is
+   * mounted.
+   */
+  useLayerViews?: () => readonly ModelLayerView[];
   /** Called when an entry's selected component changes, with its reference, or `undefined` when it is cleared. */
   onSelect?: (reference: GeometryComponentReference | undefined) => void;
 }>;

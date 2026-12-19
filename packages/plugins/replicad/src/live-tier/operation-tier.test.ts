@@ -456,6 +456,34 @@ describe('live operation tier', () => {
       expect(tier.stats()).toMatchObject({ opaque: 1, opaqueReasons: { 'makeOpaque: untracked Opaque': 1 } });
       tier.dispose();
     });
+
+    // Review rev6 S1: an accessor can give the library another value than the one the key read.
+    it('should compute an array or object argument with an accessor rather than key it', async () => {
+      const tier = tierWith();
+      const compute = vi.fn(() => replicad.makeBaseBox(1, 1, 1));
+      const withAccessor = <T extends Record<string, unknown> | unknown[]>(value: T, key: string): T =>
+        Object.defineProperty(value, key, { enumerable: true, get: () => 1 });
+      const call = (argument: unknown) => () => {
+        const args = [argument];
+        return tier.cache.operation({
+          op: 'makeAccessor',
+          effect: 'pure',
+          receiver: undefined,
+          args,
+          resolved: args,
+          compute,
+        });
+      };
+
+      for (let round = 0; round < 2; round += 1) {
+        await build(tier, call(withAccessor([0, 0, 0], '0')));
+        await build(tier, call(withAccessor({ radius: 0 }, 'radius')));
+      }
+
+      expect(compute).toHaveBeenCalledTimes(4);
+      expect(tier.stats().opaqueReasons).toStrictEqual({ 'makeAccessor: object not plain data': 1 });
+      tier.dispose();
+    });
   });
 
   describe('review fixes', () => {
@@ -552,6 +580,23 @@ describe('live operation tier', () => {
 
       expect(reference).not.toBe(brep(bottom()));
       expect(brep(result)).toBe(reference);
+      tier.dispose();
+    });
+
+    // Review rev6 R6: the recorder ran the callback once and the library ran it again, so an impure callback was
+    // keyed by one selection and built with another.
+    it('should build a recorded finder callback with the clauses it recorded, running it once', async () => {
+      const model = (first: 'X' | 'Y') => {
+        const directions: Array<'X' | 'Y' | 'Z'> = [first, 'Z'];
+        return replicad.makeBaseBox(30, 20, 10).fillet(1, (edges) => edges.inDirection(directions.shift() ?? 'Z'));
+      };
+      const reference = [delivered(model('X')), delivered(model('Y'))];
+      const tier = tierWith();
+
+      const results = [delivered(await build(tier, () => model('X'))), delivered(await build(tier, () => model('Y')))];
+
+      expect(reference[0]).not.toBe(reference[1]);
+      expect(results).toStrictEqual(reference);
       tier.dispose();
     });
 
@@ -850,6 +895,183 @@ describe('live operation tier', () => {
           false,
           true,
         );
+      });
+
+      // Review rev6: a finder whose selection depends on something its log does not show.
+      /** A finder `shouldKeep` that also requires the edge to start above z = 5. */
+      const keepTop = (finder: replicad.EdgeFinder): replicad.EdgeFinder => {
+        const keep = finder.shouldKeep.bind(finder);
+        finder.shouldKeep = (edge) => {
+          const point = edge.startPoint;
+          const { z } = point;
+          point.delete();
+          return keep(edge) && z > 5;
+        };
+        return finder;
+      };
+
+      it('when it is a subclass that overrides shouldKeep (rev6 R1)', async () => {
+        class AtHeight extends replicad.EdgeFinder {
+          private readonly height: number;
+          public constructor(height: number) {
+            super();
+            this.height = height;
+          }
+          public override shouldKeep(edge: replicad.Edge): boolean {
+            const point = edge.startPoint;
+            const { z } = point;
+            point.delete();
+            return super.shouldKeep(edge) && Math.abs(z - this.height) < 1e-6;
+          }
+        }
+        await expectReuseOff(
+          (height: number) => {
+            // A subclass's `this`-typed clauses do not assign to the library's type; the test needs the subclass.
+            const filter = new AtHeight(height).inDirection('X') as unknown as replicad.EdgeFinder;
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter });
+          },
+          0,
+          10,
+        );
+      });
+
+      it('when it has its own shouldKeep (rev6 R2)', async () => {
+        await expectReuseOff(
+          (top: boolean) => {
+            const filter = new replicad.EdgeFinder().inDirection('X');
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter: top ? keepTop(filter) : filter });
+          },
+          false,
+          true,
+        );
+      });
+
+      it('when a finder its either callback built has its own shouldKeep (rev6 R2b)', async () => {
+        await expectReuseOff(
+          (top: boolean) =>
+            replicad.makeBaseBox(30, 20, 10).fillet({
+              radius: 1,
+              filter: new replicad.EdgeFinder().either([(edges) => (top ? keepTop(edges) : edges).inDirection('X')]),
+            }),
+          false,
+          true,
+        );
+      });
+
+      /** An `[x, y, z]` whose first read calls `sneak`. */
+      const sneakyDirection = (sneak: () => void): [number, number, number] => {
+        const direction: number[] = [1, 0, 0];
+        let fired = false;
+        Object.defineProperty(direction, 0, {
+          enumerable: true,
+          get() {
+            if (!fired) {
+              fired = true;
+              sneak();
+            }
+            return 1;
+          },
+        });
+        return direction as [number, number, number];
+      };
+
+      it('when an argument accessor adds a clause as it is read (rev6 R3, R4)', async () => {
+        await expectReuseOff(
+          (sneaky: boolean) => {
+            const filter = new replicad.EdgeFinder();
+            const sneak = (): void => {
+              filter.inPlane('XY', 10);
+            };
+            filter.inDirection(sneaky ? sneakyDirection(sneak) : [1, 0, 0]);
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter });
+          },
+          false,
+          true,
+        );
+      });
+
+      it('when a proxy argument adds a clause as it is read', async () => {
+        await expectReuseOff(
+          (sneaky: boolean) => {
+            const filter = new replicad.EdgeFinder();
+            let fired = false;
+            const direction = new Proxy([1, 0, 0], {
+              get(target, key, receiver) {
+                if (sneaky && !fired && key === '0') {
+                  fired = true;
+                  filter.inPlane('XY', 10);
+                }
+                return Reflect.get(target, key, receiver) as unknown;
+              },
+              getOwnPropertyDescriptor(target, key) {
+                if (sneaky && !fired && key === '0') {
+                  fired = true;
+                  filter.inPlane('XY', 10);
+                }
+                return Reflect.getOwnPropertyDescriptor(target, key);
+              },
+            });
+            filter.inDirection(direction as [number, number, number]);
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter });
+          },
+          false,
+          true,
+        );
+      });
+
+      it('when one of its filters is replaced in place (rev6 R5)', async () => {
+        await expectReuseOff(
+          (top: boolean) => {
+            const filter = new replicad.EdgeFinder().inDirection('X').ofLength(30);
+            if (top) {
+              const other = new replicad.EdgeFinder().inDirection('X').inPlane('XY', 10);
+              const { filters } = filter as unknown as { filters: unknown[] };
+              const { filters: others } = other as unknown as { filters: unknown[] };
+              filters[1] = others.at(-1);
+            }
+            return replicad.makeBaseBox(30, 20, 10).fillet({ radius: 1, filter });
+          },
+          false,
+          true,
+        );
+      });
+
+      it('when an array it keeps changes after the clause ran', async () => {
+        await expectReuseOff(
+          (fewer: boolean) => {
+            const box = replicad.makeBaseBox(30, 20, 10);
+            const { edges } = box;
+            const filter = new replicad.EdgeFinder().inList(edges);
+            if (fewer) {
+              edges.splice(0, 4);
+            }
+            return box.fillet({ radius: 1, filter });
+          },
+          false,
+          true,
+        );
+      });
+
+      it('and still answers honest finders from the tier (rev6 control)', async () => {
+        const model = () =>
+          replicad.makeBaseBox(30, 20, 10).fillet({
+            radius: 1,
+            filter: new replicad.EdgeFinder().either([
+              (edges) => edges.inDirection('X'),
+              (edges) => edges.not((inner) => inner.inPlane('XY', 0)),
+            ]),
+          });
+        const callback = () =>
+          replicad.makeBaseBox(30, 20, 10).fillet(1, (edges) => edges.inPlane(new replicad.Plane([0, 0, 10])));
+        const reference = [delivered(model()), delivered(callback())];
+        const tier = tierWith();
+
+        await build(tier, () => [model(), callback()]);
+        const results = await build(tier, () => [delivered(model()), delivered(callback())]);
+
+        expect(results).toStrictEqual(reference);
+        expect(tier.stats()).toMatchObject({ misses: 0, opaque: 'finderClauseLog' in replicad ? 0 : 1 });
+        tier.dispose();
       });
     });
 

@@ -43,6 +43,8 @@ type Frame = {
   pending: boolean;
   stepKey?: string;
   parents: Set<string>;
+  /** Values the tier made for the library while the operation ran (a replayed clause's plane), deleted after it. */
+  created: Array<{ delete(): void }>;
 };
 type ElementGroup = {
   readonly ownerId: string;
@@ -70,6 +72,48 @@ const opaqueFinder = Symbol('opaque finder');
 /** Sentinel for a callback argument the library keys after it ran (a step). */
 const callbackArgument = Symbol('callback');
 type Canonical = string | typeof callbackArgument | undefined;
+
+/** A finder callback recorded as clauses: its key, and a callback that calls those clauses on the finder it is given. */
+type RecordedFinder = { readonly key: string; readonly replay: FinderCallback };
+
+/** Sentinel for a value that is not plain data: an accessor, a symbol key or an unexpected prototype. */
+const notPlain = Symbol('not plain');
+const missing = Symbol('missing');
+
+/** An own data property's value, without running a getter. */
+const dataOf = (object: unknown, key: PropertyKey): unknown => {
+  const descriptor = Object.getOwnPropertyDescriptor(object as Readonly<Record<PropertyKey, unknown>>, key);
+  return descriptor !== undefined && 'value' in descriptor ? (descriptor.value as unknown) : missing;
+};
+
+/** Whether an array is plain data: `Array.prototype`, dense, data elements and no other own keys. */
+const isPlainArray = (value: readonly unknown[]): boolean => {
+  if (Object.getPrototypeOf(value) !== Array.prototype || Reflect.ownKeys(value).length !== value.length + 1) {
+    return false;
+  }
+  for (let index = 0; index < value.length; index += 1) {
+    if (dataOf(value, index) === missing) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/** Whether a plain object holds only string-keyed data properties. */
+const isPlainRecord = (value: unknown): boolean =>
+  Reflect.ownKeys(value as Readonly<Record<PropertyKey, unknown>>).every(
+    (key) => typeof key === 'string' && dataOf(value, key) !== missing,
+  );
+
+/** A recorded clause's `Plane` argument, by value: the library is given a new plane with the same vectors. */
+type PlaneValue = {
+  readonly origin: readonly number[];
+  readonly xDirection: readonly number[];
+  readonly zDirection: readonly number[];
+};
+/** The `PlaneValue`s the tier made, so that no argument passes for one. */
+const planeValues = new WeakSet<PlaneValue>();
+const isPlaneValue = (value: unknown): value is PlaneValue => planeValues.has(value as PlaneValue);
 
 /** The entry key an identity starts with: a lineage token and its occurrence (`t1f@2` in `t1f@2[0].wire`). */
 const entryOfId = /^t[\da-z]+(?:@\d+)?/u;
@@ -271,6 +315,14 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   const { finderClauses } = library;
   const valueClauses = new Set<string>(finderClauses.value);
   const combinatorClauses = new Set<string>(finderClauses.combinator);
+  /** The kind of a finder a clause log can describe, by its exact prototype. */
+  const finderKinds = new Map<unknown, string>([
+    [library.EdgeFinder.prototype, 'E'],
+    [library.FaceFinder.prototype, 'F'],
+    [library.CornerFinder.prototype, 'C'],
+  ]);
+  /** The own keys such a finder may have. */
+  const finderKeys = new Set<PropertyKey>(['filters', '_resources']);
   /** The seam's clause log of a finder instance (Replicad 1.2.1-taulabs.3); absent from earlier releases. */
   const { finderClauseLog } = library as Partial<FinderClauseSeam>;
 
@@ -336,6 +388,15 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   };
 
   const internal = <T>(run: () => T): T => library.bypassOperationCache(run);
+  /** The finder callback the last `canonical(value, true)` recorded, for `operationIn` to replay. */
+  let recordedFinder: RecordedFinder | undefined;
+  const takeRecordedFinder = (): RecordedFinder | undefined => {
+    const taken = recordedFinder;
+    recordedFinder = undefined;
+    return taken;
+  };
+  /** Where a replay puts the values it makes for the library: the current operation's frame. */
+  let createdValues: Array<{ delete(): void }> = [];
 
   // ---------------------------------------------------------------- identity
 
@@ -517,14 +578,87 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   };
 
   /**
-   * Clauses a declarative finder callback records against a recording finder, or undefined when it is not declarative.
-   *
-   * Recording runs the callback once more than the library does, so it assumes the callback is pure: it only
-   * calls clauses on the finder it is given. A callback that reads the shape the library passes as its second
-   * argument, calls a predicate (`when`), throws or returns something else is not recorded; the library's step
-   * keys its selection after it ran instead.
+   * A value a recorded clause runs with, read once: a number, string, boolean, `undefined` or `null` as it is; an
+   * array or a plain object copied (plain data only); a `Vector` as its coordinates and a `Plane` as a
+   * `PlaneValue`; anything else (a shape) by reference, for `canonical` to key or refuse. `notPlain` for an array or
+   * object with an accessor or an unexpected prototype, and for a subclass of `Vector` or `Plane`.
    */
-  const recordFinder = (callback: FinderCallback): string | undefined => {
+  const materialize = (value: unknown): unknown => {
+    if (value === null || typeof value !== 'object') {
+      return value;
+    }
+    if (Array.isArray(value)) {
+      if (!isPlainArray(value)) {
+        return notPlain;
+      }
+      const items = value.map((_, index) => materialize(dataOf(value, index)));
+      return items.includes(notPlain) ? notPlain : items;
+    }
+    const prototype: unknown = Object.getPrototypeOf(value);
+    if (prototype === Object.prototype || prototype === null) {
+      if (!isPlainRecord(value)) {
+        return notPlain;
+      }
+      const entries = Object.keys(value).map((key) => [key, materialize(dataOf(value, key))] as const);
+      return entries.some(([, entry]) => entry === notPlain) ? notPlain : Object.fromEntries(entries);
+    }
+    if (prototype === library.Vector.prototype) {
+      return internal(() => (value as InstanceType<typeof library.Vector>).toTuple());
+    }
+    if (prototype === library.Plane.prototype) {
+      const plane = value as InstanceType<typeof library.Plane>;
+      const [origin, xDirection, zDirection] = internal(() =>
+        [plane.origin, plane.xDir, plane.zDir].map((vector) => vector.toTuple()),
+      );
+      const taken: PlaneValue = { origin: origin!, xDirection: xDirection!, zDirection: zDirection! };
+      planeValues.add(taken);
+      return taken;
+    }
+    if (value instanceof library.Vector || value instanceof library.Plane) {
+      return notPlain;
+    }
+    return value;
+  };
+
+  /** A recorded value as the library takes it: a `PlaneValue` becomes a plane, deleted once the operation ran. */
+  const libraryValue = (value: unknown, created: Array<{ delete(): void }>): unknown => {
+    if (isPlaneValue(value)) {
+      return internal(() => {
+        const [origin, xDirection, zDirection] = [value.origin, value.xDirection, value.zDirection].map(
+          (coordinates) => [...coordinates] as [number, number, number],
+        );
+        const plane = new library.Plane(origin!, xDirection, zDirection);
+        created.push(plane);
+        // The library reads a plane's directions as they are: keep them exact rather than normalized again.
+        plane.xDir.delete();
+        plane.xDir = new library.Vector(xDirection);
+        plane.zDir.delete();
+        plane.zDir = new library.Vector(zDirection);
+        return plane;
+      });
+    }
+    if (Array.isArray(value)) {
+      return value.map((entry) => libraryValue(entry, created));
+    }
+    if (value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+      return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>).map(([key, entry]) => [key, libraryValue(entry, created)]),
+      );
+    }
+    return value;
+  };
+
+  /**
+   * A declarative finder callback recorded against a recording finder: its key, and a replay of the clauses it
+   * called. Undefined when it is not declarative.
+   *
+   * The callback runs here, once. The caller hands the library the replay in its place (see `operationIn`), so the
+   * library selects with exactly the recorded clauses and values, and a callback whose clauses depend on state it
+   * changes (`directions.shift()`) still runs once, as with no tier. A callback that reads the shape the library
+   * passes as its second argument, calls a predicate (`when`), passes a value that is not plain data, throws or
+   * returns something else is not recorded; the library's step keys its selection after it ran instead.
+   */
+  const recordFinder = (callback: FinderCallback, created: Array<{ delete(): void }>): RecordedFinder | undefined => {
     let declarative = true as boolean;
     const reads = (): never => {
       declarative = false;
@@ -542,8 +676,13 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
         set: reads,
       },
     );
-    const record = (run: FinderCallback): unknown[] | undefined => {
+    type Recorded = { readonly log: unknown[]; readonly apply: (finder: unknown) => unknown };
+    const call = (finder: unknown, property: string, values: readonly unknown[]): void => {
+      (finder as Record<string, (...values: unknown[]) => unknown>)[property]!(...values);
+    };
+    const record = (run: FinderCallback): Recorded | undefined => {
       const log: unknown[] = [];
+      const steps: Array<(finder: unknown) => void> = [];
       const recorder: Record<string, unknown> = new Proxy(
         {},
         {
@@ -554,8 +693,8 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
             if (valueClauses.has(property)) {
               return (...values: unknown[]) => {
                 // A traced replay's clause values are scalars: key what the clause would run with.
-                const parts = values.map((entry, index) =>
-                  canonical(
+                const taken = values.map((entry, index) =>
+                  materialize(
                     traceResolver
                       ? traceResolver(entry, {
                           op: `Finder.${property}`,
@@ -564,23 +703,39 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
                       : entry,
                   ),
                 );
+                const parts = taken.map((entry) => (entry === notPlain ? undefined : canonical(entry)));
                 if (parts.some((part) => typeof part !== 'string')) {
                   declarative = false;
                 }
                 log.push([property, parts]);
+                steps.push((finder) => {
+                  call(
+                    finder,
+                    property,
+                    taken.map((entry) => libraryValue(entry, created)),
+                  );
+                });
                 return recorder;
               };
             }
             if (combinatorClauses.has(property)) {
               return (argument: unknown) => {
-                const list: unknown[] = Array.isArray(argument) ? argument : [argument];
+                const listed = Array.isArray(argument);
+                if (listed && !isPlainArray(argument)) {
+                  declarative = false;
+                }
+                const list: readonly unknown[] = listed ? (argument as readonly unknown[]) : [argument];
                 const nested = list.map((entry) =>
                   typeof entry === 'function' ? record(entry as FinderCallback) : undefined,
                 );
                 if (nested.includes(undefined)) {
                   declarative = false;
                 }
-                log.push([property, nested]);
+                log.push([property, nested.map((entry) => entry?.log)]);
+                const callbacks = nested.map((entry) => (finder: unknown) => entry?.apply(finder));
+                steps.push((finder) => {
+                  call(finder, property, [listed ? callbacks : callbacks[0]]);
+                });
                 return recorder;
               };
             }
@@ -601,10 +756,20 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
         declarative = false;
         return undefined;
       }
-      return log;
+      return {
+        log,
+        apply: (finder) => {
+          for (const step of steps) {
+            step(finder);
+          }
+          return finder;
+        },
+      };
     };
-    const log = record(callback);
-    return declarative && log !== undefined ? JSON.stringify(log) : undefined;
+    const recorded = record(callback);
+    return declarative && recorded !== undefined
+      ? { key: JSON.stringify(recorded.log), replay: (finder) => recorded.apply(finder) }
+      : undefined;
   };
 
   /**
@@ -627,9 +792,10 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       }
       case 'function': {
         if (finder) {
-          const recorded = recordFinder(value as FinderCallback);
+          const recorded = recordFinder(value as FinderCallback, createdValues);
           if (recorded !== undefined) {
-            return `rec${recorded}`;
+            recordedFinder = recorded;
+            return `rec${recorded.key}`;
           }
         }
         return callbackArgument;
@@ -654,6 +820,11 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       return digestBytes(value);
     }
     if (Array.isArray(value)) {
+      // An accessor or an unexpected prototype could give the library other values than the key's.
+      if (!isPlainArray(value)) {
+        reason = 'array not plain data';
+        return undefined;
+      }
       const parts: string[] = [];
       for (const entry of value) {
         const part = canonical(entry);
@@ -676,8 +847,16 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       const [origin, xDirection, zDirection] = internal(() => [value.origin, value.xDir, value.zDir]);
       return `P(${String(canonical(origin))};${String(canonical(xDirection))};${String(canonical(zDirection))})`;
     }
+    if (isPlaneValue(value)) {
+      const { origin, xDirection, zDirection } = value;
+      return `P(${String(canonical(origin))};${String(canonical(xDirection))};${String(canonical(zDirection))})`;
+    }
     const prototype: unknown = Object.getPrototypeOf(value);
     if (prototype === Object.prototype || prototype === null) {
+      if (!isPlainRecord(value)) {
+        reason = 'object not plain data';
+        return undefined;
+      }
       const parts: string[] = [];
       for (const key of Object.keys(value).sort()) {
         const part = canonical((value as Record<string, unknown>)[key]);
@@ -722,33 +901,50 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
    * or a seam without clause logs.
    */
   const describeFinder = (value: unknown): string | typeof opaqueFinder | undefined => {
-    const kind =
-      value instanceof library.EdgeFinder
-        ? 'E'
-        : value instanceof library.FaceFinder
-          ? 'F'
-          : value instanceof library.CornerFinder
-            ? 'C'
-            : undefined;
-    if (kind === undefined || finderClauseLog === undefined) {
+    if (
+      !(
+        value instanceof library.EdgeFinder ||
+        value instanceof library.FaceFinder ||
+        value instanceof library.CornerFinder
+      )
+    ) {
       return undefined;
+    }
+    if (finderClauseLog === undefined) {
+      return undefined;
+    }
+    // Exactly a library finder with no member of its own: a subclass or an own `shouldKeep` selects otherwise.
+    const prototype: unknown = Object.getPrototypeOf(value);
+    const kind = finderKinds.get(prototype);
+    if (
+      kind === undefined ||
+      !Reflect.ownKeys(value).every((key) => finderKeys.has(key) && dataOf(value, key) !== missing)
+    ) {
+      reason = 'finder not a plain finder';
+      return opaqueFinder;
     }
     const clauses = finderClauseLog(value);
     if (clauses === undefined) {
       reason = 'finder not declarative';
       return opaqueFinder;
     }
-    const { filters } = value as { readonly filters?: unknown };
+    const filters = dataOf(value, 'filters');
     const logged = clauses.length === 0 ? 0 : clauses.at(-1)?.[2];
     if (!Array.isArray(filters) || filters.length !== logged) {
       reason = 'finder log unproven';
       return opaqueFinder;
     }
     const described = describeClauses(clauses);
-    return described === undefined ? opaqueFinder : `finder:${kind}${described}`;
+    if (described === undefined) {
+      return opaqueFinder;
+    }
+    return `finder:${kind}${described}`;
   };
 
-  /** Whether a logged argument holds a `Plane` or `Vector` the seam did not snapshot. */
+  /**
+   * Whether a logged argument holds a `Plane` or `Vector` the seam did not snapshot. The rev5 B1 seam and later log
+   * both by value, so this never holds for them; it guards a seam that logs them by reference.
+   */
   const holdsLiveValue = (value: unknown): boolean => {
     if (value instanceof library.Plane || value instanceof library.Vector) {
       return true;
@@ -953,9 +1149,16 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     }
     let pending = false;
     const parts: string[] = [];
+    const replays: Array<readonly [index: number, recorded: RecordedFinder]> = [];
+    createdValues = frame.created;
     if (opaque === undefined) {
       for (const [index, argument] of request.args.entries()) {
+        takeRecordedFinder();
         const part = canonical(argument, request.finderArgs?.includes(index) ?? false);
+        const recorded = takeRecordedFinder();
+        if (recorded !== undefined) {
+          replays.push([index, recorded]);
+        }
         if (part === callbackArgument) {
           pending = true;
           parts.push('fn');
@@ -967,6 +1170,10 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
         }
         parts.push(part);
       }
+    }
+    // The recorded callback ran once: the library selects with a replay of its clauses, never with a second run.
+    for (const [index, { replay: replayed }] of replays) {
+      (request.resolved as unknown[])[index] = replayed;
     }
     if (opaque === undefined && fontOperations.has(request.op)) {
       const font = fontPart(request);
@@ -1055,12 +1262,19 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
         return request.compute();
       }
       // One frame per operation: a step belongs to the innermost one.
-      const frame: Frame = { partial: '', pending: false, parents: new Set() };
+      const frame: Frame = { partial: '', pending: false, parents: new Set(), created: [] };
       frames.push(frame);
       try {
         return operationIn(frame, request);
       } finally {
         frames.pop();
+        if (frame.created.length > 0) {
+          internal(() => {
+            for (const value of frame.created) {
+              value.delete();
+            }
+          });
+        }
       }
     },
     step<T>(request: OperationStep<T>): T {

@@ -146,7 +146,19 @@ describe('Layers section (electronics viewer W9)', () => {
       graphicsRef.send({
         type: 'svgElectricalRead',
         content,
-        electrical: { markers: [marker(0), marker(1)] } as unknown as TauElectricalPayload,
+        // A whole document: the drawing's unit reads its parts too, not only its markers.
+        electrical: {
+          schemaVersion: 1,
+          units: { length: 'mm', angle: 'deg' },
+          boards: [],
+          nets: [],
+          components: [],
+          pads: [],
+          traces: [],
+          vias: [],
+          pours: [],
+          markers: [marker(0), marker(1)],
+        } as unknown as TauElectricalPayload,
       });
     });
     const toggle = screen.getByRole('switch', { name: 'Check markers 2' });

@@ -6,6 +6,7 @@ import type { Actor } from 'xstate';
 import { issueMarkerIdSchema } from '#graphics/metadata/issue-marker.js';
 import { graphicsMachine, selectSvgMarkerIds, selectSvgVisibleLayers } from '#machines/graphics.machine.js';
 import type { SvgDrawnLayer } from '#graphics/svg/svg-layer-style.js';
+import { electricalDocumentFixture } from '#graphics/metadata/electrical-manifest.test-utils.js';
 
 type GraphicsActor = Actor<typeof graphicsMachine>;
 
@@ -83,7 +84,7 @@ describe('graphics check markers (charter W6)', () => {
     actor.send({
       type: 'svgElectricalRead',
       content,
-      electrical: { markers: [marker(0), marker(1)] } as unknown as TauElectricalPayload,
+      electrical: { ...electricalDocumentFixture, markers: [marker(0), marker(1)] } as unknown as TauElectricalPayload,
     });
     return actor;
   };
@@ -116,7 +117,7 @@ describe('graphics check markers (charter W6)', () => {
     actor.send({
       type: 'svgElectricalRead',
       content,
-      electrical: { markers: [marker(0), marker(1)] } as unknown as TauElectricalPayload,
+      electrical: { ...electricalDocumentFixture, markers: [marker(0), marker(1)] } as unknown as TauElectricalPayload,
     });
     actor.send({ type: 'revealSvgMarker', markerId: issueMarkerIdSchema.parse('marker:1') });
     expect(actor.getSnapshot().context.revealedSvgMarkerId).toBe('marker:1');

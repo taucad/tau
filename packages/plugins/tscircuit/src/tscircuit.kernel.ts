@@ -107,7 +107,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.2+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.4+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -1744,7 +1744,11 @@ export const tscircuitKernel = defineKernel({
   // from above at true size, every leg in a hole, jumper wires joining each net, the supply beside the board.
   // 1.24.1: the PCB and assembly views' `side` is annotated `x-tau-role: board-side` for the viewer's Flip, and the PCB
   // view's `layer` option is deprecated in favour of the viewer's Layers section.
-  // 1.24.2: every check with a board position, silkscreen checks included, is a marker of the electrical document, and
+  // 1.24.2: the breadboard view draws its holes and shadows without `<use>`, `<symbol>` or filters, which the
+  // viewer's SVG sanitizer strips (it had left only the labels on screen).
+  // 1.24.3: the PCB view paints copper in the electrical document's hit order: pours beneath their traces (no longer
+  // masked out inside the pour), vias beneath pads, the nearer layer last (gate G2).
+  // 1.24.4: every check with a board position, silkscreen checks included, is a marker of the electrical document, and
   // its issue names that marker (`details.marker`) for the viewer's "Show on board".
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,

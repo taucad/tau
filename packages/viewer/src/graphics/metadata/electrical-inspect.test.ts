@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   admitElectrical,
+  electricalBoardIdSchema,
   electricalPadIdSchema,
   electricalPourIdSchema,
   electricalTraceIdSchema,
@@ -14,10 +15,13 @@ import {
   electricalLookup,
   formatBoardLength,
 } from '#graphics/metadata/electrical-inspect.js';
-import { electricalDocumentText } from '#graphics/metadata/electrical-manifest.test-utils.js';
+import {
+  electricalDocumentText,
+  twoBoardElectricalDocumentText,
+} from '#graphics/metadata/electrical-manifest.test-utils.js';
 
-const admitted = (): TauElectricalPayload => {
-  const outcome = admitElectrical(electricalDocumentText());
+const admitted = (text = electricalDocumentText()): TauElectricalPayload => {
+  const outcome = admitElectrical(text);
   if (outcome.status !== 'admitted') {
     throw new Error('The fixture is admitted.');
   }
@@ -69,5 +73,37 @@ describe('electrical inspect text (charter W5, hover row)', () => {
     expect(electricalComponentAt(document, { point: [-1, 0.2], side: 'top' })).toBe('component:u1');
     expect(electricalComponentAt(document, { point: [-1, 0.2], side: 'bottom' })).toBeUndefined();
     expect(electricalComponentAt(document, { point: [1000, 1000], side: 'top' })).toBeUndefined();
+  });
+
+  it("names a layer by its own board's stack when two boards reuse a layer id", () => {
+    const document = admitted(twoBoardElectricalDocumentText());
+    // The first trace names no board, so it is on the first one.
+    expect(describeElectricalObject(document, { featureId: electricalTraceIdSchema.parse('trace:0') })?.detail).toBe(
+      'Top copper · 0.25 mm',
+    );
+    expect(describeElectricalObject(document, { featureId: electricalTraceIdSchema.parse('trace:1') })?.detail).toBe(
+      'Second top · 0.25 mm',
+    );
+    expect(describeElectricalObject(document, { featureId: electricalPourIdSchema.parse('pour:0') })?.detail).toBe(
+      'Bottom copper pour',
+    );
+  });
+
+  it('finds only a part of the board asked about', () => {
+    const document = admitted(twoBoardElectricalDocumentText());
+    // U2 of the second board covers the origin; the first board has no part there.
+    expect(
+      electricalComponentAt(document, { point: [0, 0], side: 'top', board: electricalBoardIdSchema.parse('board:0') }),
+    ).toBeUndefined();
+    expect(
+      electricalComponentAt(document, { point: [0, 0], side: 'top', board: electricalBoardIdSchema.parse('board:1') }),
+    ).toBe('component:u2');
+    expect(
+      electricalComponentAt(document, {
+        point: [-1, 0.2],
+        side: 'top',
+        board: electricalBoardIdSchema.parse('board:0'),
+      }),
+    ).toBe('component:u1');
   });
 });

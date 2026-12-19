@@ -182,6 +182,67 @@ describe('graphics viewer shortcuts', () => {
     expect(actor.getSnapshot().context).toMatchObject({ sectionCuts: [], isSectionViewActive: false });
   });
 
+  it('should measure a drawing with a board frame: M, two points, Escape steps back (charter W8)', () => {
+    const actor = startGraphics(0);
+    actor.send({
+      type: 'updateArtifact',
+      artifact: { mimeType: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' },
+      hash: 'svg',
+      sourceFile: 'board.tsx',
+    });
+    // No declared board frame yet: Measure stays off, whether by key or by the bar's toggle.
+    expect(actor.getSnapshot().can(pressOf('measure'))).toBe(false);
+    actor.send({ type: 'setMeasureActive', payload: true });
+    expect(actor.getSnapshot().context.isMeasureActive).toBe(false);
+
+    actor.send({ type: 'svgBoardChanged', board: { size: [0.026, 0.042], isBoardExtent: true, zoom: 1 } });
+    expect(press(actor, pressOf('measure'))).toBe('measureOn');
+    expect(actor.getSnapshot().context).toMatchObject({ isMeasureActive: true, isMeasureInputReady: true });
+
+    const first = { point: [0.001, 0.002], snap: 'U1 pin 1' } as const;
+    const second = { point: [0.004, 0.006], snap: 'U1 pin 2' } as const;
+    actor.send({ type: 'svgMeasurePointPlaced', point: first });
+    expect(actor.getSnapshot().context.svgMeasurement).toEqual({ start: first, end: undefined });
+    expect(press(actor, pressOf('escape'))).toBe('pointCancelled');
+    expect(actor.getSnapshot().context.svgMeasurement).toBeUndefined();
+
+    actor.send({ type: 'svgMeasurePointPlaced', point: first });
+    actor.send({ type: 'svgMeasurePointPlaced', point: second });
+    expect(actor.getSnapshot().context.svgMeasurement).toEqual({ start: first, end: second });
+    // A third click starts a new measurement.
+    actor.send({ type: 'svgMeasurePointPlaced', point: second });
+    expect(actor.getSnapshot().context.svgMeasurement).toEqual({ start: second, end: undefined });
+    actor.send({ type: 'svgMeasurePointPlaced', point: first });
+    expect(press(actor, pressOf('escape'))).toBe('measurementCleared');
+    expect(press(actor, pressOf('escape'))).toBe('measureOff');
+    expect(actor.getSnapshot().context.isMeasureActive).toBe(false);
+
+    // Turning Measure off drops a measurement; so does another file's artifact, while a redraw of this one keeps it.
+    actor.send({ type: 'setMeasureActive', payload: true });
+    actor.send({ type: 'svgMeasurePointPlaced', point: first });
+    actor.send({ type: 'setMeasureActive', payload: false });
+    expect(actor.getSnapshot().context.svgMeasurement).toBeUndefined();
+    actor.send({ type: 'setMeasureActive', payload: true });
+    actor.send({ type: 'svgMeasurePointPlaced', point: first });
+    actor.send({
+      type: 'updateArtifact',
+      artifact: {
+        mimeType: 'image/svg+xml',
+        content: '<svg xmlns="http://www.w3.org/2000/svg" data-flipped=""></svg>',
+      },
+      hash: 'svg-bottom',
+      sourceFile: 'board.tsx',
+    });
+    expect(actor.getSnapshot().context.svgMeasurement).toEqual({ start: first, end: undefined });
+    actor.send({
+      type: 'updateArtifact',
+      artifact: { mimeType: 'image/svg+xml', content: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' },
+      hash: 'other',
+      sourceFile: 'other.tsx',
+    });
+    expect(actor.getSnapshot().context.svgMeasurement).toBeUndefined();
+  });
+
   it('should leave Section, Measure and the projection unhandled for 2D geometry', () => {
     const actor = startGraphics();
     actor.send({

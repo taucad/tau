@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.9.0 (2026-12-19)
+
+### Features
+
+- feat(replicad): Key finder instances and constructed sketches in the operation tier for trace replay (#3881) (cf101dcfa)
+- feat(viewer): Choose PCB layers in a panel (charter W9) (#3888) (346f82f0a)
+- feat(tscircuit): Build each circuit on a breadboard in a new breadboard view (#3879) (202e1c8ab)
+- feat(replicad): offer the brep view, the build's face table (#3882) (ae640c0d3)
+- feat(replicad): Trace parameters by replaying the rewritten bundle against the operation tier (#3875) (4c53d3b03)
+- feat(viewer): Read the TAU_electrical document, hold feature selection and hit test the board (#3868) (985d1d945)
+- feat(runtime): List each kernel's views and exports, with file shapes and routes, in the capabilities manifest (#3878) (75c453564)
+- feat(brep-table-core): trim curve extents, exact revolved boxes, arc sweep bound and the TPA0 parametric artifact (#3880) (5dd22b5e2)
+- feat(viewer): Add the BRep table presenter's analytic program in the scene pass (#3869) (b50efece0)
+- feat(runtime): Admit the brep-table kind and a GPU-presented predicate (#3853) (882f5b1ca)
+- feat(electrical): publish the package (#3873) (cde28ebe4)
+- feat(tscircuit): carry the electrical document and layers in the PCB view SVG (#3872) (cefa5287b)
+- feat(occt-core): Decode the native face-table part buffer and move to fork release 2 (#3867) (76b5b06a8)
+- feat(tscircuit): carry part and electrical metadata in the board GLB (#3870) (d04470b27)
+- feat(scalar-core): Add the scalar core for parametric previews (#3840) (6888d2218)
+- feat(tscircuit): add the assembly view (#3866) (3107795b6)
+- feat(electrical): Apply the second review of the TAU_electrical contract (#3865) (a2f372b90)
+- feat(electrical): Add the TAU_electrical version 1 contract (#3863) (630c75e1a)
+- feat(tau-examples): Add the Wren 85 micro drone, buildable at home (#3829) (5e9210b1c)
+- feat(brep-table-core): add the kernel-neutral BRep face table core (#3851) (4b85f6651)
+- feat(viewer): Read a board's pointer position, origin and grid in board units (#3856) (097a71b4d)
+- feat(image): March field pictures with the viewer's fieldMarchProfile (#3844) (048cee981)
+
+### Fixes
+
+- fix(replicad): Use replicad-opencascadejs 1.2.1-taulabs.4 so trim loops meet rule V5 (#3904) (403eb1bc7)
+- fix(tscircuit): Paint PCB copper in the electrical document's hit order (gate G2) (#3901) (05a40a1be)
+- fix(tscircuit): Draw the breadboard view so the viewer's sanitizer keeps it (#3897) (463a1b29c)
+- fix(tscircuit): Draw arc edges of pours and outlines as arcs (#3885) (62c6f6ea7)
+- fix(viewer,electrical): Address the W4 reader review (#3886) (3a8a13029)
+- fix(tscircuit): Keep small-part assembly labels readable (#3884) (dc0ee7246)
+- fix(host): Serve each export on an available route with its own content and options (#3871) (bd57f3631)
+- fix(image): Draw a field part's ground shadow from its surface with nanoraster 0.13.2 (#3861) (f5d8064f6)
+- fix(field-core): Refuse a field program whose hashes do not match its content (#3854) (ebd086b74)
+- fix(image): Draw field modules that declare gradient, and check a thin shell (#3843) (af1ac5bdf)
+- fix(tscircuit): scatter each solder mask as its pigment does (#3838) (a70ce666c)
+- fix(tscircuit): join the 3D board's mask surfaces without hidden walls at trace feet (#3836) (400149840)
+
+### Other changes
+
+- chore(root): Release the npm packages as v0.1.0-beta.12 (#3894) (47d1deece)
+- docs(electrical): Publish the TAU_electrical contract page (charter W10) (#3900) (0b7bfc230)
+- test(field-core): Share the thin-shell ear fixture and hold the viewer's march to it (#3855) (daf3525a1)
+- build(replicad): Use the replicad and opencascadejs prereleases with the face-table extractor (#3847) (d0888f4f4)
+- test(tscircuit): give part-sweep-rotations a settle budget the release gate can meet (#3845) (c781fecc4)
+- test(revisions): Quarantine 1 flaky test (#3837) (4bf675419)
+- chore(root): Release the npm packages as v0.1.0-beta.11 (#3818) (bff7be873)
+
 ## 0.8.0 (2026-12-17)
 
 ### Features

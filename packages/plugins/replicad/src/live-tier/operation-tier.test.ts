@@ -1606,9 +1606,10 @@ describe('live operation tier', () => {
         const reference = [false, true].map((setBase) => outcome(() => model(setBase)));
         expect(reference[0]).not.toBe(reference[1]);
         const tier = tierWith();
-        const results = [false, true].map((setBase) =>
-          outcome(() => buildWith(tier, () => model(setBase), 'delivered')),
-        );
+        const results: string[] = [];
+        for (const setBase of [false, true]) {
+          results.push(outcome(() => buildWith(tier, () => model(setBase), 'delivered')));
+        }
         expect(results).toStrictEqual(reference);
         tier.dispose();
       },

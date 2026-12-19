@@ -13,6 +13,8 @@ import type { PartQuantity } from '#cad/part-quantities.js';
 import { DetailsToggle, disclosureMotion } from '@taucad/ui/components/actions';
 import { PartPreviewFrame } from '#cad/part-preview-image.jsx';
 import type { PartThumbnailState } from '#cad/part-thumbnail-state.js';
+import { ElectricalFeatureCard, ElectricalNetCard, ElectricalPartSections } from '#cad/electrical-properties.jsx';
+import type { PartElectricalProperties } from '#cad/electrical-properties.jsx';
 
 type PartPropertiesPanelProps = {
   readonly node?: GeometryComponentNode;
@@ -26,6 +28,11 @@ type PartPropertiesPanelProps = {
   readonly onOpenPreview?: (origin: HTMLElement) => void;
   /** Hide the identity row where a surrounding header already names the part. */
   readonly isIdentityHidden?: boolean;
+  /**
+   * The board the part sits on, when its unit carries an electrical document: adds the part's Electrical and Pins
+   * sections, and a card for a selected pad, trace, via or pour, or for a net highlighted with nothing selected.
+   */
+  readonly electrical?: PartElectricalProperties;
 };
 
 function Fact({ label, value }: { readonly label: string; readonly value: string }): React.JSX.Element {
@@ -56,7 +63,7 @@ function textureLabel(
 }
 
 /**
- * The Properties panel for a selected part: its preview, appearance, physical facts and measurement status, or an empty state when no part is selected.
+ * The Properties panel for a selected part: its preview, appearance, physical facts and measurement status, or an empty state when no part is selected. On a board it adds the part's Electrical and Pins sections and a card for the selected pad, trace, via or pour, or for a net highlighted alone.
  *
  * @param props - The part node, its entry path, quantities, preview and preview handlers.
  * @returns The panel.
@@ -72,10 +79,28 @@ export function PartPropertiesPanel({
   onPreviewDecoded,
   onOpenPreview,
   isIdentityHidden = false,
+  electrical,
 }: PartPropertiesPanelProps): React.JSX.Element {
   if (!node) {
-    return <PanelEmptyState icon={Box} title='No part selected' className='min-h-40' />;
+    const [onlyNet] = electrical?.highlightedNetIds ?? [];
+    const card =
+      electrical === undefined ? undefined : electrical.featureId === undefined ? (
+        onlyNet !== undefined && electrical.highlightedNetIds?.length === 1 ? (
+          <ElectricalNetCard netId={onlyNet} electrical={electrical} />
+        ) : undefined
+      ) : (
+        <ElectricalFeatureCard electrical={electrical} />
+      );
+    return card === undefined ? (
+      <PanelEmptyState icon={Box} title='No part selected' className='min-h-40' />
+    ) : (
+      <div data-slot='part-properties' className='@container/properties space-y-3 p-3 text-sm'>
+        {card}
+      </div>
+    );
   }
+  // A part drawn only by a board drawing has no mesh: appearance and physical facts belong to the 3D view.
+  const isDrawingPart = electrical !== undefined && node.meshNodeIndices.length === 0;
 
   const materials = node.appearance?.materials ?? [];
   const status = statusOf(quantity);
@@ -130,54 +155,68 @@ export function PartPropertiesPanel({
         </div>
       ) : undefined}
 
-      <section aria-label='Appearance'>
-        <h3 className='mb-1 text-xs font-medium text-muted-foreground'>Appearance</h3>
-        {materials.length > 0 ? (
-          <AppearanceMaterials key={node.id} materials={materials} />
-        ) : (
-          <p className='text-xs text-muted-foreground'>{appearanceLabel(node)}</p>
-        )}
-      </section>
+      {electrical === undefined ? undefined : (
+        <>
+          <ElectricalFeatureCard electrical={electrical} />
+          <ElectricalPartSections componentId={node.id} electrical={electrical} />
+        </>
+      )}
 
-      <section aria-label='Physical facts'>
-        <h3 className='mb-1 text-xs font-medium text-muted-foreground'>Physical facts</h3>
-        <dl className='grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs @max-[14rem]/properties:grid-cols-1'>
-          <Fact label='Material' value='Not specified' />
-          <Fact label='Density' value='Unknown' />
-          <Fact label='Volume' value={volumeLabel(quantity)} />
-          <Fact label='Weight' value={weightLabel(quantity)} />
-        </dl>
-      </section>
+      {isDrawingPart ? undefined : (
+        <>
+          <section aria-label='Appearance'>
+            <h3 className='mb-1 text-xs font-medium text-muted-foreground'>Appearance</h3>
+            {materials.length > 0 ? (
+              <AppearanceMaterials key={node.id} materials={materials} />
+            ) : (
+              <p className='text-xs text-muted-foreground'>{appearanceLabel(node)}</p>
+            )}
+          </section>
 
-      <Collapsible>
-        <div className='flex min-w-0 items-center justify-between gap-2'>
-          <p
-            role={status.kind === 'failed' ? 'alert' : 'status'}
-            aria-label='Measurement status'
-            className={cn('min-w-0 truncate text-xs text-muted-foreground', status.kind === 'failed' && 'text-feature')}
-          >
-            <CircleHelp aria-hidden='true' className='mr-1 inline size-3.5' />
-            {status.sentence}
-          </p>
-          <DetailsToggle />
-        </div>
-        <CollapsibleContent className={disclosureMotion}>
-          <dl className='grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 pt-2 text-xs @max-[14rem]/properties:grid-cols-1'>
-            <Fact label='Volume method' value='Not measured' />
-            <Fact label='Density source' value='Not supplied; a finish is not a material' />
-            <Fact label='Basis' value='Source geometry; physical basis unverified' />
-            <Fact
-              label='Scope'
-              value={
-                node.kind === 'part'
-                  ? 'Selected part; physical scope unverified'
-                  : 'Selected group; physical scope unverified'
-              }
-            />
-            <Fact label='Excludes' value='Coatings, hardware, tolerances' />
-          </dl>
-        </CollapsibleContent>
-      </Collapsible>
+          <section aria-label='Physical facts'>
+            <h3 className='mb-1 text-xs font-medium text-muted-foreground'>Physical facts</h3>
+            <dl className='grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs @max-[14rem]/properties:grid-cols-1'>
+              <Fact label='Material' value='Not specified' />
+              <Fact label='Density' value='Unknown' />
+              <Fact label='Volume' value={volumeLabel(quantity)} />
+              <Fact label='Weight' value={weightLabel(quantity)} />
+            </dl>
+          </section>
+
+          <Collapsible>
+            <div className='flex min-w-0 items-center justify-between gap-2'>
+              <p
+                role={status.kind === 'failed' ? 'alert' : 'status'}
+                aria-label='Measurement status'
+                className={cn(
+                  'min-w-0 truncate text-xs text-muted-foreground',
+                  status.kind === 'failed' && 'text-feature',
+                )}
+              >
+                <CircleHelp aria-hidden='true' className='mr-1 inline size-3.5' />
+                {status.sentence}
+              </p>
+              <DetailsToggle />
+            </div>
+            <CollapsibleContent className={disclosureMotion}>
+              <dl className='grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 pt-2 text-xs @max-[14rem]/properties:grid-cols-1'>
+                <Fact label='Volume method' value='Not measured' />
+                <Fact label='Density source' value='Not supplied; a finish is not a material' />
+                <Fact label='Basis' value='Source geometry; physical basis unverified' />
+                <Fact
+                  label='Scope'
+                  value={
+                    node.kind === 'part'
+                      ? 'Selected part; physical scope unverified'
+                      : 'Selected group; physical scope unverified'
+                  }
+                />
+                <Fact label='Excludes' value='Coatings, hardware, tolerances' />
+              </dl>
+            </CollapsibleContent>
+          </Collapsible>
+        </>
+      )}
     </div>
   );
 }

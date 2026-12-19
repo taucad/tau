@@ -599,6 +599,8 @@ vi.mock('@taucad/viewer/hooks/use-graphics', async () => {
   const ProvidedGraphics = createContext<unknown>(undefined);
   /* One array, so a selector over the committed cuts reads a stable snapshot. */
   const noCommittedCuts: never[] = [];
+  /* One object, as the real graphics context keeps it: the hover badge sizes a board trace in these units. */
+  const displayUnits = { length: { symbol: 'mm', metersPerUnit: 1e-3, system: 'si' } };
   const useMockGraphicsSelector = (
     selector: (state: { context: Record<string, unknown> }) => unknown,
     isPresent = true,
@@ -622,6 +624,7 @@ vi.mock('@taucad/viewer/hooks/use-graphics', async () => {
               artifact: mockGraphicsProjection.artifact,
               artifactKey: mockGraphicsProjection.artifactKey,
               gltfPresentation: mockGltfPresentation,
+              displayUnits,
             },
           })
         : fallback;

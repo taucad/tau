@@ -90,6 +90,7 @@ const outcomePhrases: Readonly<Record<ViewerShortcutOutcome, string>> = {
   perspective: 'Perspective',
   orthographic: 'Orthographic',
   pointCancelled: 'Point cancelled',
+  measurementCleared: 'Measurement cleared',
   cutRemoved: 'Cut removed',
   netHighlighted: 'Net highlighted',
   netHighlightCleared: 'Net highlight cleared',
@@ -420,8 +421,9 @@ const useNavigationKeybinding = (
  * net under the pointer or of the selected pad, trace, via or pour, and Escape clears that highlight, then the
  * selection. C exists only where a host gives the viewer its comment
  * pins, as the Comment tool does. Escape cancels a half-placed measurement, then stops Comment, then Measure, then
- * Section; Delete and Backspace remove the cut of the chip holding focus, else the selected cut. S, M, C and P are off
- * for 2D geometry. Each shortcut passes a short phrase for its result to `announce`, which the bar speaks.
+ * Section; Delete and Backspace remove the cut of the chip holding focus, else the selected cut. S, C and P are off
+ * for 2D geometry; M measures a drawing that declares its board frame, where Escape drops its half-placed point or its
+ * measurement first. Each shortcut passes a short phrase for its result to `announce`, which the bar speaks.
  *
  * Each key is an intent sent to graphics through the bar's keyboard adapter; graphics decides what it does. A key
  * claims its event only when graphics would act on it, so Escape, Delete and Backspace pass through otherwise.

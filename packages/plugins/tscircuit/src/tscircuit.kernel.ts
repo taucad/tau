@@ -1774,6 +1774,8 @@ export const tscircuitKernel = defineKernel({
   // from above at true size, every leg in a hole, jumper wires joining each net, the supply beside the board.
   // 1.24.1: the PCB and assembly views' `side` is annotated `x-tau-role: board-side` for the viewer's Flip, and the PCB
   // view's `layer` option is deprecated in favour of the viewer's Layers section.
+  // 1.24.2: the breadboard view draws its holes and shadows without `<use>`, `<symbol>` or filters, which the
+  // viewer's SVG sanitizer strips (it had left only the labels on screen).
   // 1.24.3: the PCB view paints copper in the electrical document's hit order: pours beneath their traces (no longer
   // masked out inside the pour), vias beneath pads, the nearer layer last (gate G2).
   version: kernelVersion,

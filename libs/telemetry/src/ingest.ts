@@ -120,6 +120,7 @@ export const kernelIds = [
   'opencascadejs',
   'smlib',
   'tscircuit',
+  'solidcraft',
   'wgsl',
 ] as const;
 

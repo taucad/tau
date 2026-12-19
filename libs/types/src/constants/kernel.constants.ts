@@ -393,6 +393,43 @@ export default function main(p = defaultParams) {}
     exactGeometry: false,
   },
   {
+    id: 'solidcraft',
+    name: 'SolidCraft Code (Beta)',
+    dimensions: [3],
+    language: 'tsx',
+    ecosystem: 'npm',
+    description: 'SolidCraft parametric parts written as TSX (beta)',
+    mainFile: 'main.tsx',
+    backendProvider: 'opencascade',
+    longDescription:
+      'Write parts in SolidCraft Code, the TSX authoring language of the SolidCraft CAD app: boxes, cylinders, sketched extrudes and revolves, booleans, fillets, chamfers, holes and patterns, with typed parameters and physically based materials. In this beta Tau builds the parts on OpenCascade; assemblies, joints and lofts are not supported yet.',
+    emptyCode: `import { defineParams, edges, type ParamValues } from 'solidcraft';
+
+export const params = defineParams({
+  size: { type: 'number', default: 40, min: 10, max: 120, unit: 'mm' },
+  thickness: { type: 'number', default: 6, min: 2, max: 20, unit: 'mm' },
+});
+
+export default function Plate({ size, thickness }: ParamValues<typeof params>) {
+  return (
+    <part name="plate" material="Aluminum">
+      <difference>
+        <fillet radius={4} edges={edges.vertical()}>
+          <box size={[size, size, thickness]} center={[true, true, false]} />
+        </fillet>
+        <hole at={[0, 0, thickness]} d={8} />
+      </difference>
+    </part>
+  );
+}
+`,
+    recommended: 'SolidCraft Parts in TSX',
+    tags: ['SolidCraft', 'TSX', 'Boundary Representation', 'OpenCascade', 'Beta'],
+    features: ['SolidCraft Code TSX', 'PBR materials', 'Typed parameters', 'STEP export'],
+    representation: 'brep',
+    exactGeometry: true,
+  },
+  {
     id: 'wgsl',
     name: 'WGSL',
     dimensions: [3],

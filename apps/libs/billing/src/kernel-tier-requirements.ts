@@ -19,6 +19,7 @@ export const kernelTierRequirements = {
   smlib: 'free',
   smlibpy: 'free',
   tscircuit: 'free',
+  solidcraft: 'free',
   wgsl: 'free',
   zoo: 'pro',
 } as const satisfies Record<KernelId, BillingTier>;

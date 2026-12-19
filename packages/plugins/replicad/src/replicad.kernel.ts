@@ -512,6 +512,55 @@ export type ReplicadOptions = {
   parameterTracing?: boolean;
 };
 
+/** The npm packages behind Replicad's builtin modules, shared by every Replicad-backed kernel. @public */
+export const replicadBuiltinPackages = {
+  replicad: replicadPackage,
+  'replicad-opencascadejs': { name: '@taulabs/replicad-opencascadejs', version: '1.2.1-taulabs.3' },
+} as const;
+
+/** The views every Replicad-backed kernel offers. @public */
+export const replicadViews = {
+  model: {
+    title: 'Model',
+    mimeType: 'model/gltf-binary',
+    optionsSchema: replicadRenderSchema,
+    content: ['includeEdges', 'includeTopology'],
+  },
+  drawing: { title: 'Drawing', mimeType: 'image/svg+xml', instances: true },
+  // The face table at capability `table` (W30). Its options pick the edge polylines' deflection, as the model's do.
+  brep: { title: 'BRep', mimeType: 'model/vnd.tau.brep-table', optionsSchema: replicadRenderSchema },
+} as const;
+
+/** The exports every Replicad-backed kernel offers. @public */
+export const replicadExports = {
+  stl: {
+    title: 'STL',
+    mimeType: 'model/stl',
+    extension: 'stl',
+    optionsSchema: replicadExportSchemas.stl,
+  },
+  step: {
+    title: 'STEP',
+    mimeType: 'application/step',
+    extension: 'step',
+    optionsSchema: replicadExportSchemas.step,
+  },
+  glb: {
+    title: 'glTF binary',
+    mimeType: 'model/gltf-binary',
+    extension: 'glb',
+    optionsSchema: replicadExportSchemas.glb,
+    content: ['includeEdges', 'includeTopology'],
+  },
+  gltf: {
+    title: 'glTF JSON',
+    mimeType: 'model/gltf+json',
+    extension: 'gltf',
+    optionsSchema: replicadExportSchemas.gltf,
+    content: ['includeEdges', 'includeTopology'],
+  },
+} as const;
+
 // =============================================================================
 // Kernel module definition
 // =============================================================================
@@ -524,10 +573,7 @@ export const replicadKernel = defineKernel({
   builtinModuleNames: ['replicad', '@taucad/replicad/annotations'],
   // Resolves through the bundler and reads model sources only as bundle output.
   sourceIdentity: 'bundle',
-  builtinPackages: {
-    replicad: replicadPackage,
-    'replicad-opencascadejs': { name: '@taulabs/replicad-opencascadejs', version: '1.2.1-taulabs.3' },
-  },
+  builtinPackages: replicadBuiltinPackages,
   name: 'ReplicadKernel',
   // 1.5.0: native-handle snapshots are binary BRep. The version keys every cached entry, so text
   // snapshots from 1.4.0 stop matching and age out; there is nothing to migrate.
@@ -537,47 +583,10 @@ export const replicadKernel = defineKernel({
   // evaluation, so entries without it stop matching and age out.
   version: replicadKernelVersion,
   optionsSchema: replicadOptionsSchema,
-  views: {
-    model: {
-      title: 'Model',
-      mimeType: 'model/gltf-binary',
-      optionsSchema: replicadRenderSchema,
-      content: ['includeEdges', 'includeTopology'],
-    },
-    drawing: { title: 'Drawing', mimeType: 'image/svg+xml', instances: true },
-    // The face table at capability `table` (W30). Its options pick the edge polylines' deflection, as the model's do.
-    brep: { title: 'BRep', mimeType: 'model/vnd.tau.brep-table', optionsSchema: replicadRenderSchema },
-  },
+  views: replicadViews,
   // D2: in-worker OpenCascade yields cooperatively, so a superseded drag render is abandoned, not killed.
   cancellation: 'cooperative',
-  exports: {
-    stl: {
-      title: 'STL',
-      mimeType: 'model/stl',
-      extension: 'stl',
-      optionsSchema: replicadExportSchemas.stl,
-    },
-    step: {
-      title: 'STEP',
-      mimeType: 'application/step',
-      extension: 'step',
-      optionsSchema: replicadExportSchemas.step,
-    },
-    glb: {
-      title: 'glTF binary',
-      mimeType: 'model/gltf-binary',
-      extension: 'glb',
-      optionsSchema: replicadExportSchemas.glb,
-      content: ['includeEdges', 'includeTopology'],
-    },
-    gltf: {
-      title: 'glTF JSON',
-      mimeType: 'model/gltf+json',
-      extension: 'gltf',
-      optionsSchema: replicadExportSchemas.gltf,
-      content: ['includeEdges', 'includeTopology'],
-    },
-  },
+  exports: replicadExports,
   async initialize(options, runtime): Promise<ReplicadContext> {
     const replicadModule = await import('replicad');
     // A mutable facade: the library tracer's proxies need configurable properties.

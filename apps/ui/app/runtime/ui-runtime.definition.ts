@@ -17,6 +17,7 @@ import { replicad } from '@taucad/replicad';
 import { tscircuit } from '@taucad/tscircuit';
 import { wgsl } from '@taucad/wgsl';
 import { slicer } from '@taucad/slicer';
+import { solidcraft } from '@taucad/solidcraft';
 import { smlib } from '@taucad/smlib';
 import { zoo } from '@taucad/zoo';
 import { zooCloseErrors } from '#cloud/zoo-close-errors.js';
@@ -100,6 +101,19 @@ const createUiRuntimeOptions = (config: UiRuntimeConfig, options: UiRuntimeOptio
           baseUrl: `${config.tauWebSocketUrl}/v1/kernels/zoo`,
           // Billing copy lives behind the cloud boundary so self-host builds never ship it.
           closeErrors: zooCloseErrors,
+        },
+      },
+    }),
+    /*
+     * SolidCraft Code (beta): `.tsx` files that import `solidcraft` lower to OpenCascade through Replicad. Listed before
+     * tscircuit, which claims every other `.tsx` file.
+     */
+    solidcraft({
+      kernels: {
+        default: {
+          wasm: config.memoryConstrained ? 'single' : 'auto',
+          ...(config.memoryConstrained ? { computeReuse: false } : {}),
+          withSourceMapping: options.withSourceMapping === true,
         },
       },
     }),

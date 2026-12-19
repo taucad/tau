@@ -299,4 +299,81 @@ describe('saved catalog preview producer', () => {
     expect(fetcher).toHaveBeenCalledOnce();
     expect(close).toHaveBeenCalledOnce();
   });
+  it('should re-encode through the supplied encoder where the canvas answers a WebP request with a PNG (Safari)', async () => {
+    const close = vi.fn();
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 1536, height: 1152, close })),
+    );
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        // oxlint-disable-next-line @typescript-eslint/parameter-properties -- Vitest specs use erasableSyntaxOnly, which forbids parameter properties.
+        public width: number;
+        // oxlint-disable-next-line @typescript-eslint/parameter-properties -- Vitest specs use erasableSyntaxOnly, which forbids parameter properties.
+        public height: number;
+        public constructor(width: number, height: number) {
+          this.width = width;
+          this.height = height;
+        }
+        public getContext() {
+          return { drawImage: vi.fn() };
+        }
+        public async convertToBlob() {
+          return new Blob([new Uint8Array([9, 9])], { type: 'image/png' });
+        }
+      },
+    );
+    const fetcher = vi.fn(async () => new Response(new Uint8Array([1])));
+    vi.stubGlobal('fetch', fetcher);
+    const encodeWebp = vi.fn(async () => new Uint8Array([4, 5, 6]));
+    await publishCloudProjectPreview({
+      apiBaseUrl,
+      projectId: project,
+      source: new Uint8Array([7, 8]),
+      signal: new AbortController().signal,
+      encodeWebp,
+    });
+    expect(encodeWebp).toHaveBeenCalledWith(new Uint8Array([7, 8]), {
+      maxEdge: 768,
+      maxBytes: 256 * 1024,
+      quality: 0.8,
+    });
+    expect(close).toHaveBeenCalledOnce();
+    expect(fetcher).toHaveBeenLastCalledWith(
+      `https://api.test/v1/projects/${project}/preview`,
+      expect.objectContaining({ method: 'PUT', body: JSON.stringify({ image: 'BAUG' }) }),
+    );
+  });
+
+  it('should name the missing WebP encoder, and upload nothing, where the canvas cannot encode WebP', async () => {
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ width: 1536, height: 1152, close: vi.fn() })),
+    );
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        public width = 768;
+        public height = 576;
+        public getContext() {
+          return { drawImage: vi.fn() };
+        }
+        public async convertToBlob() {
+          return new Blob([new Uint8Array([9])], { type: 'image/png' });
+        }
+      },
+    );
+    const fetcher = vi.fn(async () => new Response(new Uint8Array([1])));
+    vi.stubGlobal('fetch', fetcher);
+    await expect(
+      publishCloudProjectPreview({
+        apiBaseUrl,
+        projectId: project,
+        source: new Uint8Array([7]),
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toThrow('conversion to WebP is unavailable (the canvas produced image/png)');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
 });

@@ -80,6 +80,7 @@ describe('runtime vocabularies (T30)', () => {
       'opencascadejs',
       'smlib',
       'tscircuit',
+      'solidcraft',
       'wgsl',
     ]);
     expect(generated.runtimeKernelIds).toContain('smlib');

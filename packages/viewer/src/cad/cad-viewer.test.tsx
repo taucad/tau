@@ -103,6 +103,8 @@ vi.mock('#graphics/three/react/field-mesh.jsx', async () => {
 });
 
 const brepTableMesh = vi.hoisted(() => ({
+  /** Whether the host carries the table presenter (`false` in a mesh-only build such as the agent plugin's page). */
+  hasPresenter: true,
   backendUnsupported: false,
   /** The refusal the mesh reports for the table it is given. */
   refusal: undefined as undefined | { code: string; detail: string; message: string; issues: readonly unknown[] },
@@ -111,6 +113,9 @@ const brepTableMesh = vi.hoisted(() => ({
 vi.mock('#graphics/three/react/brep-table-mesh.jsx', async () => {
   const { useEffect } = await import('react');
   return {
+    get hasBrepTablePresenter() {
+      return brepTableMesh.hasPresenter;
+    },
     BrepTableMesh: ({
       artifact,
       onBackendUnsupported,
@@ -176,6 +181,7 @@ describe('CadViewer capability wait', () => {
     fieldMesh.backendUnsupported = false;
     fieldMesh.issues = undefined;
     fieldMesh.reportGpuIssues = undefined;
+    brepTableMesh.hasPresenter = true;
     brepTableMesh.backendUnsupported = false;
     brepTableMesh.refusal = undefined;
     canvasMounts.count = 0;
@@ -395,6 +401,18 @@ describe('CadViewer capability wait', () => {
     render(<CadViewer artifact={createTableArtifact()} />);
 
     expect(screen.getByRole('status')).toHaveTextContent('(BREP_TABLE_INVALID, TABLE_HEADER_INVALID)');
+  });
+
+  it('should send a BRep table to the Model view in a mesh-only build, with no canvas', async () => {
+    const meshOnly = await import('#graphics/three/react/brep-table-mesh.mesh-only.jsx');
+    graphics.context = { ...graphics.context, webGpuAvailable: true };
+    graphics.probing = false;
+    brepTableMesh.hasPresenter = meshOnly.hasBrepTablePresenter;
+    render(<CadViewer artifact={createTableArtifact()} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('This viewer draws builds as meshes only');
+    expect(screen.getByRole('status')).toHaveTextContent('Choose the Model view');
+    expect(screen.queryByRole('img')).toBeNull();
   });
 
   it('should name a media type it cannot draw', () => {

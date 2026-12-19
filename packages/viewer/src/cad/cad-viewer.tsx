@@ -6,7 +6,7 @@ import type { Artifact } from '@taucad/runtime';
 import { Button } from '@taucad/ui/components/button';
 import { GltfMesh } from '#graphics/three/react/gltf-mesh.jsx';
 import { FieldMesh } from '#graphics/three/react/field-mesh.jsx';
-import { BrepTableMesh } from '#graphics/three/react/brep-table-mesh.jsx';
+import { BrepTableMesh, hasBrepTablePresenter } from '#graphics/three/react/brep-table-mesh.jsx';
 import type { BrepTableRefusal } from '#graphics/three/materials/brep-table-pack.js';
 import type { FieldGpuIssue, FieldGpuReport } from '#graphics/three/react/field-mesh.jsx';
 import {
@@ -245,6 +245,15 @@ export const CadViewer = memo(
         break;
       }
       case 'model/vnd.tau.brep-table': {
+        if (!hasBrepTablePresenter) {
+          // A host built with the mesh view only (the agent plugin's page, charter D25 and W60) has no table presenter.
+          return (
+            <ViewerStatus>
+              This viewer draws builds as meshes only, so it cannot draw the BRep table. Choose the Model view to see
+              the same build as a mesh.
+            </ViewerStatus>
+          );
+        }
         if (refusedFieldArtifact === artifact || (isGpuProbeSettled && graphicsBackendEffective !== 'webgpu')) {
           // The table presenter is a WebGPU program; WebGL2 sessions keep the mesh view (blueprint D8).
           return (

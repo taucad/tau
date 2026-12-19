@@ -8,6 +8,16 @@ import type { BrepTableDeviceLimits, BrepTableRefusal } from '#graphics/three/ma
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import type { BrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 
+/**
+ * Whether this build of the viewer carries the table presenter. A host that shows only the mesh view (the agent
+ * plugin's single-file page, charter D25 and W60) swaps this module for `brep-table-mesh.mesh-only.tsx`, whose value
+ * is `false`, and the viewer sends a table to the Model view.
+ *
+ * @public
+ */
+// oxlint-disable-next-line typescript/no-inferrable-types -- widened: the mesh-only module's value is the other one.
+export const hasBrepTablePresenter: boolean = true;
+
 /** Table millimetres to Tau's world metres; the stage's render frame sits above this group (as for a field). */
 const millimetresToMetres = 0.001;
 
@@ -15,7 +25,12 @@ type WebGpuRendererLike = Readonly<{
   backend?: Readonly<{ isWebGPUBackend?: boolean; device?: Readonly<{ limits?: BrepTableDeviceLimits }> }>;
 }>;
 
-type BrepTableMeshProperties = Readonly<{
+/**
+ * The props of {@link BrepTableMesh}.
+ *
+ * @public
+ */
+export type BrepTableMeshProperties = Readonly<{
   /** The `brep-table` artifact on screen. */
   artifact: BrepTableArtifact;
   /** Called when the canvas runs a backend that cannot draw a table (a WebGPU start that fell back to WebGL). */

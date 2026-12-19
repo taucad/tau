@@ -5,7 +5,15 @@
  * § 5.11) from a readable face description.
  */
 
-import { curveType, faceFlag, faceKind, loopOuterFlag, prefixBytes, recordWords } from '#constants.js';
+import {
+  curveRationalFlag,
+  curveType,
+  faceFlag,
+  faceKind,
+  loopOuterFlag,
+  prefixBytes,
+  recordWords,
+} from '#constants.js';
 import type { FaceTableHeader, SectionEntry } from '#header.js';
 import type {
   FaceTableInput,
@@ -23,9 +31,21 @@ import { encodeFaceTable } from '#writer.js';
 
 /** A trim curve in a face's parameter space. `words` is a raw 8-word record. */
 export type CurveSpec =
-  | Readonly<{ type: 'line'; from: readonly [number, number]; to: readonly [number, number] }>
-  | Readonly<{ type: 'arc'; centre: readonly [number, number]; radius: number; start: number; sweep: number }>
-  | Readonly<{ type: 'raw'; words: readonly number[] }>;
+  | Readonly<{
+      type: 'line';
+      from: readonly [number, number];
+      to: readonly [number, number];
+    }>
+  | Readonly<{
+      type: 'arc';
+      centre: readonly [number, number];
+      radius: number;
+      start: number;
+      sweep: number;
+    }>
+  | Readonly<{ type: 'raw'; words: readonly number[] }>
+  /** Poles `[u, v]` or `[u, v, weight]`; the rational flag is set when any weight is not 1. */
+  | Readonly<{ type: 'bezier'; poles: ReadonlyArray<readonly number[]> }>;
 
 /** One face: its kind, surface record, flags, parameter box and loops (outer first). */
 export type FaceSpec = Readonly<{
@@ -43,10 +63,30 @@ export type FaceSpec = Readonly<{
 }>;
 
 /** One edge: its two faces and its polyline. */
-export type EdgeSpec = Readonly<{ faces: readonly [number, number]; points: ReadonlyArray<readonly number[]> }>;
+export type EdgeSpec = Readonly<{
+  faces: readonly [number, number];
+  points: ReadonlyArray<readonly number[]>;
+}>;
 
-const curveWords = (curve: CurveSpec): number[] => {
+const curveWords = (curve: CurveSpec, trimPoles: number[]): number[] => {
   switch (curve.type) {
+    case 'bezier': {
+      const first = trimPoles.length / 3;
+      const rational = curve.poles.some((pole) => (pole[2] ?? 1) !== 1);
+      for (const [u = 0, v = 0, weight = 1] of curve.poles) {
+        trimPoles.push(u * weight, v * weight, weight);
+      }
+      return [
+        curveType.bezier | ((curve.poles.length - 1) << 8) | (rational ? curveRationalFlag : 0),
+        first,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ];
+    }
     case 'line': {
       return [curveType.line, ...[...curve.from, ...curve.to].map((value) => bitsOfFloat(value)), 0, 0, 0];
     }
@@ -79,6 +119,7 @@ export function sectionsOf(
   const surfaces: number[] = [];
   const loops: number[] = [];
   const curves: number[] = [];
+  const trimPoles: number[] = [];
   for (const [ordinal, face] of faces.entries()) {
     const record =
       face.surface instanceof Uint32Array ? [...face.surface] : face.surface.map((value) => bitsOfFloat(value));
@@ -101,7 +142,7 @@ export function sectionsOf(
     for (const [index, loop] of face.loops.entries()) {
       loops.push(curves.length / recordWords.curve, loop.length, index === 0 ? loopOuterFlag : 0, 0);
       for (const curve of loop) {
-        curves.push(...curveWords(curve));
+        curves.push(...curveWords(curve, trimPoles));
       }
     }
   }
@@ -110,7 +151,7 @@ export function sectionsOf(
     surfaces: Uint32Array.from(surfaces),
     loops: Uint32Array.from(loops),
     curves: Uint32Array.from(curves),
-    trimPoles: new Float32Array(0),
+    trimPoles: Float32Array.from(trimPoles),
   };
   if (!edges) {
     return sections;
@@ -121,7 +162,11 @@ export function sectionsOf(
     edgeWords.push(edge.faces[0], edge.faces[1], points.length / 3, edge.points.length);
     points.push(...edge.points.flat());
   }
-  return { ...sections, edges: Uint32Array.from(edgeWords), edgePoints: Float32Array.from(points) };
+  return {
+    ...sections,
+    edges: Uint32Array.from(edgeWords),
+    edgePoints: Float32Array.from(points),
+  };
 }
 
 /** A closed square loop `[0, size]²` of four lines, counter-clockwise. */
@@ -177,7 +222,10 @@ export function cubeEdges(size = 10): EdgeSpec[] {
         start[second] = b;
         const end = [...start];
         end[axis] = size;
-        edges.push({ faces: [faceOf(first, a), faceOf(second, b)], points: [start, end] });
+        edges.push({
+          faces: [faceOf(first, a), faceOf(second, b)],
+          points: [start, end],
+        });
       }
     }
   }
@@ -264,7 +312,10 @@ export function tableInput(
   parts: readonly FaceTablePartInput[] = [cubePart()],
   extra: Partial<FaceTableInput> = {},
 ): FaceTableInput {
-  const instances: InstanceInput[] = parts.map((_, part) => ({ part, transform: identityTransform }));
+  const instances: InstanceInput[] = parts.map((_, part) => ({
+    part,
+    transform: identityTransform,
+  }));
   return {
     build: syntheticBuild,
     parts,
@@ -297,7 +348,11 @@ export function booleansInput(
     instances: [
       { part: 0, transform: identityTransform },
       { part: 0, transform: identityTransform, operand: true },
-      { part: 1, transform: [...identityTransform.slice(0, 9), 10, 10, 10] as unknown as Transform, operand: true },
+      {
+        part: 1,
+        transform: [...identityTransform.slice(0, 9), 10, 10, 10] as unknown as Transform,
+        operand: true,
+      },
     ],
     booleans: {
       trees: [{ postfix, eps: 1e-4, replaces: [0] }],
@@ -310,14 +365,56 @@ export function booleansInput(
 }
 
 /**
+ * The third signature vector (PA-2 question 5): two trees whose `replaces` differ in length, and a header `leaves`
+ * list out of instance order with provenances that differ, so each wrong reading of § 9 item 5 changes the digest.
+ * Instances: 0 and 6 results (cube part 0, at rest and at x 60), 1 a result at x 30; 2 and 4 cube operands, 3 and 5
+ * sphere operands. Tree 0 cuts 5 from 4 and replaces [1]; tree 1 fuses 2 and 3 and replaces [6, 0].
+ *
+ * @returns The input.
+ */
+export function booleansTwoTreesInput(): FaceTableInput {
+  const at = (x: number): Transform => [...identityTransform.slice(0, 9), x, 0, 0] as unknown as Transform;
+  const corner = (x: number): Transform => [...identityTransform.slice(0, 9), x + 10, 10, 10] as unknown as Transform;
+  return tableInput([cubePart(), spherePart()], {
+    instances: [
+      { part: 0, transform: identityTransform },
+      { part: 0, transform: at(30) },
+      { part: 0, transform: identityTransform, operand: true },
+      { part: 1, transform: corner(0), operand: true },
+      { part: 0, transform: at(30), operand: true },
+      { part: 1, transform: corner(30), operand: true },
+      { part: 0, transform: at(60) },
+    ],
+    booleans: {
+      trees: [
+        { postfix: [4, 5, 'cut'], eps: 1e-4, replaces: [1] },
+        { postfix: [2, 3, 'fuse'], eps: 1e-4, replaces: [6, 0] },
+      ],
+      leaves: [
+        { instance: 5, provenance: 'post-boolean', operation: 'cut' },
+        { instance: 2, provenance: 'source' },
+        { instance: 4, provenance: 'source' },
+        { instance: 3, provenance: 'post-boolean', operation: 'fuse' },
+      ],
+    },
+  });
+}
+
+/**
  * Ids of a cube whose mesh view skipped face 2 (a face that failed to triangulate): `ids.complete` is false.
  *
  * @returns Kernel ids by ordinal and the mesh's kernel ids in mesh order.
  */
-export function cubeIdsSkippingFace2(): Readonly<{ kernel: OrdinalIds; mesh: OrdinalIds }> {
+export function cubeIdsSkippingFace2(): Readonly<{
+  kernel: OrdinalIds;
+  mesh: OrdinalIds;
+}> {
   const faces = Int32Array.from({ length: 6 }, (_, index) => 100 + index);
   const edges = Int32Array.from({ length: 12 }, (_, index) => 200 + index);
-  return { kernel: { faces, edges }, mesh: { faces: faces.filter((id) => id !== 102), edges } };
+  return {
+    kernel: { faces, edges },
+    mesh: { faces: faces.filter((id) => id !== 102), edges },
+  };
 }
 
 /**
@@ -329,18 +426,23 @@ export function cubeIdsSkippingFace2(): Readonly<{ kernel: OrdinalIds; mesh: Ord
 export const encode = (input: FaceTableInput): Uint8Array<ArrayBuffer> => encodeFaceTable(input);
 
 /** The header and body offset of written bytes. */
-export function headerOf(bytes: Uint8Array<ArrayBuffer>): { header: FaceTableHeader; bodyOffset: number } {
+export function headerOf(bytes: Uint8Array<ArrayBuffer>): {
+  header: FaceTableHeader;
+  bodyOffset: number;
+} {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const headerBytes = view.getUint32(8, true);
   const text = new TextDecoder().decode(bytes.subarray(prefixBytes, prefixBytes + headerBytes)).trimEnd();
-  return { header: JSON.parse(text) as FaceTableHeader, bodyOffset: prefixBytes + headerBytes };
+  return {
+    header: JSON.parse(text) as FaceTableHeader,
+    bodyOffset: prefixBytes + headerBytes,
+  };
 }
 
 /** A header a test may change: its top-level keys writable, and any other key allowed. */
-export type MutableHeader = { -readonly [Key in keyof FaceTableHeader]: FaceTableHeader[Key] } & Record<
-  string,
-  unknown
->;
+export type MutableHeader = {
+  -readonly [Key in keyof FaceTableHeader]: FaceTableHeader[Key];
+} & Record<string, unknown>;
 
 /**
  * Rebuilds a container with a changed header and the same body.

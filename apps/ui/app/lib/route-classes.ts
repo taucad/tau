@@ -237,9 +237,9 @@ const homeClass: StaticShellClass = {
 /**
  * Tau's own offline notice (offline-first course review Q4 A): one static page, written by the build
  * (`scripts/write-offline-notice.ts`, `app/offline/offline-notice.ts`) and answered `offline-only` for every navigation
- * no other worker class answers: a page that needs the server, a parameterised page with no shell, a page whose route
- * the precache refuses (`/convert`, a heavy family), the not-found page and any URL no page claims. It owns no route
- * and runs no app code, so it can stand for any URL; it is last in the registry, so the worker tries it last.
+ * no other worker class answers: a page that needs the server, a parameterised page with no shell, the not-found page
+ * and any URL no page claims. It owns no route and runs no app code, so it can stand for any URL; it is last in the
+ * registry, so the worker tries it last.
  */
 const offlineNoticeClass: DocumentRouteClass = {
   id: 'offline-notice',
@@ -296,11 +296,13 @@ export const routeClasses: readonly RouteClass[] = [
     ],
     /*
      * Every loader-less page that renders for no visitor at its own URL, and the project preview as a sentinel shell. The
-     * rest open offline as Tau's notice ({@link offlineNoticeClass}), `/convert` among them because its viewer is a heavy
-     * family the precache refuses; `route-classes.test.ts` holds the split.
+     * rest open offline as Tau's notice ({@link offlineNoticeClass}); `route-classes.test.ts` holds the split. `/convert`
+     * imports its viewer's three.js statically, which enters the boot tier only through an `offline` page (progressive
+     * loading rule 12, offline PWA blueprint OW5).
      */
     offline: [
       '/community',
+      '/convert',
       '/files',
       '/invitations',
       '/machines',
@@ -388,6 +390,27 @@ export const routeClassOfRouteId = (routeId: string): RouteClass | undefined => 
       owned.endsWith('*') ? entry.startsWith(owned.slice(0, -1)) : owned.replace(/\.tsx?$/u, '') === entry,
     ),
   );
+};
+
+/**
+ * The classes whose pages ask the service worker for fill batches (offline PWA blueprint revision 6, card C1, option
+ * A): the project and Home shells and the app pages, the pages of someone using Tau. Marketing `/` (another deploy,
+ * `apps/www`), the publication viewer and the public files start no fill: a visitor who only reads them gets the boot
+ * tier the install stores, not the catalogue.
+ */
+export const fillClassIds: readonly string[] = ['project', 'home', 'app-page'];
+
+/**
+ * Whether the page that shows a route asks for fill batches: the predicate `pwa-registration.ts` reads before each
+ * request (card C1, option A).
+ *
+ * @param leafRoute - The deepest matched route, named as `useMatches()` names it (`routes/<entry>`, the file entry an
+ *   author chose, not an id Tau mints).
+ * @returns `true` when the route's class is in {@link fillClassIds}.
+ */
+export const startsFill = (leafRoute: string | undefined): boolean => {
+  const routeClass = leafRoute === undefined ? undefined : routeClassOfRouteId(leafRoute);
+  return routeClass !== undefined && fillClassIds.includes(routeClass.id);
 };
 
 const escapeRegExp = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);

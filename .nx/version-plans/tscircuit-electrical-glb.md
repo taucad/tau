@@ -1,0 +1,5 @@
+---
+tscircuit: minor
+---
+
+The 3D board GLB says what it shows. `TAU_cad_topology` lists one component per placed part, with its designator as its id (`component:u1`), and one for the board. Each part's component covers its body and its marking, so the model tree has one row per designator and the ids survive a rebuild and a reordered source. `TAU_electrical` (version 1) carries the board's layers, nets, components, pads, traces, vias, pour and check markers in board millimetres, bound to the board node. Nets come from tscircuit's connectivity map. Every board primitive declares its `tauElectricalRole` and `tauElectricalSide` in its extras. Neither extension is required, so a glTF reader that knows neither loads the same geometry. Both payloads are checked against the written bytes. If they fail the check, the board ships without them and the render reports a warning. On the audited JST programmer board, every trace, via and the pour has a net, every pad has a component and 204 of 240 pads have a net. Kernel version 1.22.0.

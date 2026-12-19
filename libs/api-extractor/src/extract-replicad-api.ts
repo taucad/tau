@@ -7,6 +7,7 @@ import process from 'node:process';
 import ts from 'typescript';
 import type { BundledTypesPackageMap } from '#bundled-types.types.js';
 import type { ApiData, ApiEntry } from '#api-extraction.types.js';
+import { unwrapRenamedExports } from '#languages/typescript/renamed-exports.js';
 
 // =============================================================================
 // Configuration
@@ -225,7 +226,8 @@ export function extractApi(): ApiEntry[] {
  * Exported for testing.
  */
 export function buildBundledTypes(): Record<string, string> {
-  const originalTypes = readFileSync(typeDefinitionsPath, 'utf8').replaceAll(/\r\n?/g, '\n');
+  // Declarations the bundler renamed to `Name_2` read under their exported names (see `unwrapRenamedExports`).
+  const originalTypes = unwrapRenamedExports(readFileSync(typeDefinitionsPath, 'utf8')).replaceAll(/\r\n?/g, '\n');
 
   return {
     replicad: [

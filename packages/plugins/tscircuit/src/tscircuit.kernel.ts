@@ -105,6 +105,12 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 /** `circuit-json-to-gltf` writes Y-up millimetres; Tau's GLB space is Y-up metres. */
 const millimetersToMeters = 0.001;
 
+/** The kernel's version; it is also the provenance of the electrical document. */
+const kernelVersion = `1.23.2+kicad.${kicadPackVersion}`;
+
+/** Who wrote a board's electrical document. */
+const producer = { name: 'tscircuit', version: kernelVersion } as const;
+
 /** Quaternion rotating +90° about X: Y-up to Z-up. */
 const zUpRotation: [number, number, number, number] = [Math.SQRT1_2, 0, 0, Math.SQRT1_2];
 
@@ -869,7 +875,7 @@ const presentBoard = async (
     input: readonly CircuitElement[];
     markings: boolean;
   },
-): Promise<void> => {
+): Promise<Node | undefined> => {
   const { buildPresentationBoard } = await import('#board-geometry.js');
   const { applyPartAppearances } = await import('#presentation-materials.js');
   const isBoardSlab = boardSlabTest(circuitJson);
@@ -915,6 +921,7 @@ const presentBoard = async (
     const corePrimitives = primitivesOf().filter((primitive) => primitive.getMaterial()?.getName() === 'pcb-core');
     addFeatureEdges(document, [...partPrimitives, ...corePrimitives]);
   }
+  return board;
 };
 
 // Re-parent the converter's Y-up millimetre scene under one node carrying the requested convention.
@@ -934,14 +941,14 @@ const applyGlbConvention = async (
     appearances: ReadonlyMap<string, PartAppearance>;
     input: readonly CircuitElement[];
   },
-): Promise<Uint8Array<ArrayBuffer>> => {
+): Promise<{ content: Uint8Array<ArrayBuffer>; issues: KernelIssue[] }> => {
   const io = new WebIO().registerExtensions(allExtensions);
   const document = await io.readBinary(glb);
   const root = document.getRoot();
   const scene = root.getDefaultScene() ?? root.listScenes()[0];
   // Converter part bodies only: the presentation board below is built afterwards.
   markClosedMeshesSingleSided(document);
-  await presentBoard(document, scene, {
+  const board = await presentBoard(document, scene, {
     circuitJson,
     options: { finish },
     includeEdges,
@@ -950,7 +957,7 @@ const applyGlbConvention = async (
     markings,
   });
   if (!scene) {
-    return glb;
+    return { content: glb, issues: [] };
   }
   const scale = unit.length === 'meter' ? millimetersToMeters : 1;
   const wrapper = document.createNode('tscircuit').setScale([scale, scale, scale]);
@@ -963,11 +970,36 @@ const applyGlbConvention = async (
     wrapper.addChild(child);
   }
   scene.addChild(wrapper);
+  // Every part and the board become components, and the board carries its electrical document (charter W2).
+  const metadata = await import('#engine/electrical-model.js');
+  const payload = metadata.attachElectricalMetadata(document, { circuitJson, producer, board });
+  const content = await writeGlb(io, document);
+  const problems = metadata.glbMetadataIssues(content, payload);
+  if (problems.length === 0) {
+    return { content, issues: [] };
+  }
+  // Fail soft (charter D9): the board ships without metadata a reader would reject.
+  metadata.detachElectricalMetadata(document);
+  return {
+    content: await writeGlb(io, document),
+    issues: [
+      {
+        message: `The board's part and electrical metadata were left out: ${problems.slice(0, 5).join('; ')}.`,
+        code: 'RUNTIME',
+        type: 'runtime',
+        severity: 'warning',
+        details: { producer: 'tscircuit', kind: 'electrical-metadata', problems },
+      },
+    ],
+  };
+};
+
+// Write the board's document and clear the converter's generated names (`Scene`, `Material_1`, `Box0`) at the Tau
+// boundary, per the geometry naming policy.
+const writeGlb = async (io: WebIO, document: Document): Promise<Uint8Array<ArrayBuffer>> => {
   const written = await io.writeBinary(document);
   const copy = new Uint8Array(written.byteLength);
   copy.set(written);
-  // The converter labels its output with generated names (`Scene`, `Material_1`, `Box0`);
-  // clear them at the Tau boundary per the geometry naming policy.
   return normalizeGltfGeometryNames(copy, {
     format: 'glb',
     rewriteLegacyGeneratedShapeNames: true,
@@ -1512,7 +1544,10 @@ const circuitJsonToGlb = async (
 ): Promise<{ content: Uint8Array<ArrayBuffer>; issues: KernelIssue[] }> => {
   const converted = await convertedGlb(circuitJson, sources);
   // Each pass reads its own copy, so no edit can reach the cached bytes.
-  const { value: content, issues } = await withOfflineFetch(async () =>
+  const {
+    value: { content, issues: metadataIssues },
+    issues,
+  } = await withOfflineFetch(async () =>
     applyGlbConvention(new Uint8Array(converted.glb), convention, {
       circuitJson,
       options,
@@ -1521,7 +1556,7 @@ const circuitJsonToGlb = async (
       input: converted.input,
     }),
   );
-  return { content, issues: [...converted.issues, ...issues] };
+  return { content, issues: [...converted.issues, ...issues, ...metadataIssues] };
 };
 
 const textExportFile = (format: 'csv' | 'txt' | 'json', name: string, text: string) =>
@@ -1670,7 +1705,12 @@ export const tscircuitKernel = defineKernel({
   // (`pnp`), both from tscircuit's own exporters; the drill files cover boards of up to ten copper layers.
   // 1.21: a board adds the `assembly` view: one side's part outlines, pin-1 marks, designators and values, in the PCB
   // view's colours and scale, the bottom seen from below.
-  version: `1.21.0+kicad.${kicadPackVersion}`,
+  // 1.22: the 3D board carries `TAU_cad_topology` (one component per designator and one for the board, ids from the
+  // designator) and `TAU_electrical` (nets, pads, traces, vias, pours, layers and check markers, bound to the board node);
+  // board primitives declare their electrical role and side.
+  // 1.23: the PCB view carries the same electrical document as a metadata block, names its side and board on the root
+  // and every drawn element's layer (`data-tau-layer`); the document lists every layer a view can draw.
+  version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {
     board: {
@@ -2004,8 +2044,13 @@ export const tscircuitKernel = defineKernel({
         };
       }
       case 'pcb': {
-        const { renderPcbView } = await import('#engine/pcb-view.js');
-        return { content: withViewBox(renderPcbView(circuitJson, request.options)) };
+        const { renderPcbView, withElectricalDocument } = await import('#engine/pcb-view.js');
+        // The same document as the board GLB's, from the same handle and producer (charter I5).
+        const { content, issues } = withElectricalDocument(renderPcbView(circuitJson, request.options), {
+          circuitJson,
+          producer,
+        });
+        return { content: withViewBox(content), issues };
       }
       case 'assembly': {
         const { renderAssemblyView } = await import('#engine/assembly-view.js');

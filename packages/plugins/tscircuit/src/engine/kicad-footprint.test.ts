@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { twoPadKicadFootprint } from '#fixtures/project-models.js';
+import { arcTolerance } from '#engine/arcs.js';
 import { parseKicadFootprint } from '#engine/kicad-footprint.js';
 
 /* eslint-disable @typescript-eslint/naming-convention -- circuit JSON field names. */
@@ -92,6 +93,65 @@ describe('parseKicadFootprint', () => {
         rect_pad_height: 2,
       }),
     ]);
+  });
+
+  describe('silkscreen arcs and circles', () => {
+    type Route = Array<{ x: number; y: number }>;
+    const routeOf = (text: string): Route => {
+      const [path] = parseKicadFootprint(text);
+      expect(path).toMatchObject({ type: 'pcb_silkscreen_path', layer: 'top', stroke_width: 0.12 });
+      return path!['route'] as Route;
+    };
+    /** The largest distance from the unit circle about (cx, cy) to a route's points and chord midpoints. */
+    const offUnitCircle = (route: Route, [cx, cy]: readonly [number, number]): number =>
+      Math.max(
+        ...route.flatMap((point, index) => {
+          const next = route[index + 1] ?? point;
+          const mid = { x: (point.x + next.x) / 2, y: (point.y + next.y) / 2 };
+          return [point, mid].map(({ x, y }) => Math.abs(Math.hypot(x - cx, y - cy) - 1));
+        }),
+      );
+
+    it('traces a KiCad 6 arc through its mid point, Y flipped up, to the tolerance', () => {
+      // Through the top of the unit circle as drawn, which is below it with Y up.
+      const route = routeOf(
+        '(footprint "a" (fp_arc (start -1 0) (mid 0 1) (end 1 0) (stroke (width 0.12) (type solid)) (layer "F.SilkS")))',
+      );
+      expect(route[0]).toEqual({ x: -1, y: 0 });
+      expect(route.at(-1)).toEqual({ x: 1, y: 0 });
+      expect(Math.max(...route.map(({ y }) => y))).toBe(0);
+      expect(Math.min(...route.map(({ y }) => y))).toBeCloseTo(-1, 5);
+      expect(offUnitCircle(route, [0, 0])).toBeLessThanOrEqual(arcTolerance);
+      // A half circle of radius 1 at the 32-gon's step.
+      expect(route).toHaveLength(17);
+    });
+
+    it('traces a KiCad 5 arc from its centre and angle, clockwise as drawn', () => {
+      const route = routeOf('(module "a" (fp_arc (start 1 1) (end 2 1) (angle 90) (layer F.SilkS) (width 0.12)))');
+      expect(route[0]).toEqual({ x: 2, y: -1 });
+      // A quarter turn clockwise as drawn (Y down) is a quarter turn clockwise with Y up too: down from the start.
+      expect(route.at(-1)!.x).toBeCloseTo(1, 6);
+      expect(route.at(-1)!.y).toBeCloseTo(-2, 6);
+      expect(offUnitCircle(route, [1, -1])).toBeLessThanOrEqual(arcTolerance);
+    });
+
+    it('keeps a circle a circle, filled when KiCad fills it', () => {
+      expect(
+        parseKicadFootprint(
+          '(footprint "c" (fp_circle (center 1 1) (end 1.5 1) (stroke (width 0.15)) (fill solid) (layer "B.SilkS")) (fp_circle (center 0 0) (end 0 2) (layer "F.Fab")))',
+        ),
+      ).toEqual([
+        {
+          type: 'pcb_silkscreen_circle',
+          pcb_silkscreen_circle_id: 'kicad_mod_0',
+          layer: 'bottom',
+          center: { x: 1, y: -1 },
+          radius: 0.5,
+          stroke_width: 0.15,
+          is_filled: true,
+        },
+      ]);
+    });
   });
 
   it('rejects text that is not a KiCad footprint', () => {

@@ -1,6 +1,7 @@
 /* oxlint-disable eslint/no-await-in-loop -- Each retry must wait for the document and projection selected by the previous step. */
 import { waitFor } from 'xstate';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
+import { isGpuPresentedArtifact } from '@taucad/runtime/types';
 import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
 import type { cadMachine } from '#machines/cad.machine.js';
 
@@ -60,7 +61,14 @@ export async function awaitFreshRender(
       if (evaluated.superseded || cadActor.getSnapshot().context.document !== document) {
         continue;
       }
-      if (!evaluated.evaluation.success || evaluated.evaluation.views.length === 0) {
+      // Settled when there is no view to project: none offered, or only GPU-presented kinds that never open by
+      // default (a BRep table, D24), for which the CAD machine opens no default view.
+      if (
+        !evaluated.evaluation.success ||
+        evaluated.evaluation.views.every(
+          (view) => isGpuPresentedArtifact(view) && view.mimeType !== 'model/vnd.tau.field+json',
+        )
+      ) {
         return cadActor.getSnapshot();
       }
 

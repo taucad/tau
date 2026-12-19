@@ -18,7 +18,8 @@ import {
   reservedFaceKind,
   retiredFaceKinds,
 } from '#constants.js';
-import { computeFaceBox, faceBoxesOf, loopBoxesOf } from '#derived.js';
+import { curveExtent, curveInside } from '#curve-extent.js';
+import { computeFaceBox } from '#derived.js';
 import type { TableIssue } from '#issues.js';
 import {
   curveBox,
@@ -30,12 +31,19 @@ import {
   surfaceRecordLength,
   surfaceU32Words,
 } from '#records.js';
-import type { PartWords } from '#records.js';
+import type { ParameterBox, PartWords } from '#records.js';
 import { partWordsOf } from '#table.js';
+import { roundDown, roundUp } from '#words.js';
 import type { FaceTable } from '#table.js';
 
+/** The largest arc `|sweep|`: the `f32` value of 2π (rule V10, PA-2). */
+export const maxArcSweep = Math.fround(2 * Math.PI);
+
 /** Options of the rules that read records. */
-export type RecordRuleOptions = Readonly<{ strict: boolean; materialCount: number }>;
+export type RecordRuleOptions = Readonly<{
+  strict: boolean;
+  materialCount: number;
+}>;
 
 type Context = Readonly<{
   part: number;
@@ -107,7 +115,10 @@ const checkLoops = (context: Context): { faces: Set<number>; owner: Int32Array }
         });
       }
       if (count === 0) {
-        issue(context, 5, 'TABLE_LOOP_EMPTY', 'a loop with no curve', { face, loop });
+        issue(context, 5, 'TABLE_LOOP_EMPTY', 'a loop with no curve', {
+          face,
+          loop,
+        });
         continue;
       }
       const ends: Array<ReturnType<typeof curveEnds>> = [];
@@ -155,20 +166,25 @@ const checkLoops = (context: Context): { faces: Set<number>; owner: Int32Array }
           }
         }
       }
-      const [lu0, lu1, lv0, lv1] = loopBox(words, loop);
-      const outsideU = (flags & faceFlag.closedU) === 0 && (lu0 < box[0] - tolU || lu1 > box[1] + tolU);
-      const outsideV = (flags & faceFlag.closedV) === 0 && (lv0 < box[2] - tolV || lv1 > box[3] + tolV);
-      if (outsideU || outsideV) {
-        issue(
-          context,
-          15,
-          'TABLE_TRIM_OUTSIDE_FACE',
-          `loop box [${[lu0, lu1, lv0, lv1].map((x) => x.toPrecision(6)).join(', ')}] outside the face box`,
-          {
-            face,
-            loop,
-          },
-        );
+      // V15 tests each curve's extent, not its control polygon (PA-2): a closed direction is not bounded.
+      const limits: ParameterBox = [
+        (flags & faceFlag.closedU) === 0 ? box[0] - tolU : -Infinity,
+        (flags & faceFlag.closedU) === 0 ? box[1] + tolU : Infinity,
+        (flags & faceFlag.closedV) === 0 ? box[2] - tolV : -Infinity,
+        (flags & faceFlag.closedV) === 0 ? box[3] + tolV : Infinity,
+      ];
+      for (let curve = first; curve < first + count; curve++) {
+        if (ends[curve - first] !== undefined && !curveInside(words, curve, limits)) {
+          const extent = curveExtent(words, curve);
+          issue(
+            context,
+            15,
+            'TABLE_TRIM_OUTSIDE_FACE',
+            `curve extent [${extent.map((x) => x.toPrecision(6)).join(', ')}] outside the face box [${[...box].map((x) => x.toPrecision(6)).join(', ')}]`,
+            { face, loop, curve },
+          );
+          break;
+        }
       }
     }
   }
@@ -207,7 +223,11 @@ const checkCurves = (context: Context, owner: Int32Array): void => {
     const firstZero: Record<number, number> = { 0: 5, 1: 6, 2: 2, 3: 6 };
     for (const word of floatWords[type]!) {
       if (!Number.isFinite(words.curveFloats[base + word]!)) {
-        issue(context, 9, 'TABLE_NONFINITE', `curve word ${word}`, { curve, section: 'curves', word: base + word });
+        issue(context, 9, 'TABLE_NONFINITE', `curve word ${word}`, {
+          curve,
+          section: 'curves',
+          word: base + word,
+        });
       }
     }
     for (let word = firstZero[type]!; word < recordWords.curve; word++) {
@@ -225,6 +245,10 @@ const checkCurves = (context: Context, owner: Int32Array): void => {
       }
       if (type === curveType.arc && !(words.curveFloats[base + 3]! > 0)) {
         invalid('arc radius not positive');
+      }
+      // PA-2 question 6: an arc of more than one turn breaks even-odd containment (T2); compared on the f32 word.
+      if (type === curveType.arc && Math.abs(words.curveFloats[base + 5]!) > maxArcSweep) {
+        invalid(`arc sweep ${words.curveFloats[base + 5]} exceeds one turn`);
       }
       continue;
     }
@@ -255,7 +279,11 @@ const checkCurves = (context: Context, owner: Int32Array): void => {
     for (let pole = first; pole <= first + degree; pole++) {
       const values = words.trimPoles.subarray(pole * 3, pole * 3 + 3);
       if (!values.every((value) => Number.isFinite(value))) {
-        issue(context, 9, 'TABLE_NONFINITE', `trim pole ${pole}`, { curve, section: 'trimPoles', word: pole * 3 });
+        issue(context, 9, 'TABLE_NONFINITE', `trim pole ${pole}`, {
+          curve,
+          section: 'trimPoles',
+          word: pole * 3,
+        });
       } else if (!(values[2]! > 0)) {
         invalid(`pole ${pole} weight ${values[2]}`);
       } else if ((typeFlags & curveRationalFlag) === 0 && values[2] !== 1) {
@@ -521,11 +549,17 @@ const checkEdges = (context: Context, edges: Uint32Array, points: Float32Array):
   }
   const nonFinite = points.findIndex((value) => !Number.isFinite(value));
   if (nonFinite !== -1) {
-    issue(context, 9, 'TABLE_NONFINITE', `edge point word ${nonFinite}`, { section: 'edgePoints', word: nonFinite });
+    issue(context, 9, 'TABLE_NONFINITE', `edge point word ${nonFinite}`, {
+      section: 'edgePoints',
+      word: nonFinite,
+    });
   }
 };
 
-/** V8: derived boxes finite and ordered; with `strict`, each written box contains the recomputed one. */
+/**
+ * V8: derived boxes finite and ordered; with `strict`, each written box contains the recomputed one, with one `f32`
+ * rounding step of allowance (PA-2).
+ */
 const checkDerived = (context: Context, strict: boolean): void => {
   const { words, counts } = context;
   const ordered = (box: Float32Array, stride: number): boolean =>
@@ -549,28 +583,34 @@ const checkDerived = (context: Context, strict: boolean): void => {
   if (!strict) {
     return;
   }
-  const loops = loopBoxesOf(words);
+  // The allowance of PA-2: a written bound may be one `f32` rounding step inside the recomputed 64-bit bound, so a
+  // producer that rounds an exact box to nearest passes; the writer itself rounds outward.
+  const containsWithin = (
+    written: ArrayLike<number>,
+    recomputed: readonly number[],
+    minimums: readonly number[],
+  ): boolean =>
+    recomputed.every((value, index) =>
+      minimums.includes(index) ? written[index]! <= roundUp(value) : written[index]! >= roundDown(value),
+    );
   for (let loop = 0; loop < counts.loops; loop++) {
-    const [u0, u1, v0, v1] = loops.subarray(loop * 4, loop * 4 + 4);
-    const written = words.loopBoxes.subarray(loop * 4, loop * 4 + 4);
-    if (!(written[0]! <= u0! && written[1]! >= u1! && written[2]! <= v0! && written[3]! >= v1!)) {
+    const recomputed = loopBox(words, loop);
+    if (!recomputed.every((value) => Number.isFinite(value))) {
+      continue;
+    }
+    if (!containsWithin(words.loopBoxes.subarray(loop * 4, loop * 4 + 4), recomputed, [0, 2])) {
       issue(context, 8, 'TABLE_DERIVED_INVALID', `loop box ${loop} does not contain the recomputed box`, {
         loop,
         section: 'loopBoxes',
       });
     }
   }
-  const faces = faceBoxesOf(words);
   for (let face = 0; face < counts.faces; face++) {
-    if (computeFaceBox(words, face) === undefined) {
+    const recomputed = computeFaceBox(words, face);
+    if (recomputed === undefined) {
       continue;
     }
-    const recomputed = faces.subarray(face * 6, face * 6 + 6);
-    const written = words.faceBoxes.subarray(face * 6, face * 6 + 6);
-    const contains = [0, 1, 2].every(
-      (axis) => written[axis]! <= recomputed[axis]! && written[axis + 3]! >= recomputed[axis + 3]!,
-    );
-    if (!contains) {
+    if (!containsWithin(words.faceBoxes.subarray(face * 6, face * 6 + 6), recomputed, [0, 1, 2])) {
       issue(context, 8, 'TABLE_DERIVED_INVALID', `face box ${face} does not contain the recomputed box`, {
         face,
         section: 'faceBoxes',

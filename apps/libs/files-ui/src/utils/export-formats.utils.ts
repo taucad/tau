@@ -61,6 +61,47 @@ export function bestRouteForActiveKernel(
 }
 
 /**
+ * Whether the evaluation's exports can serve a route: a direct route needs an export of its format, a transcoded one an
+ * export of its source format.
+ *
+ * @param route - The route.
+ * @param exports - The evaluation's exports.
+ * @returns Whether the runtime can take the route for this evaluation.
+ */
+const isServable = (
+  route: Pick<ExportRoute, 'targetFormat' | 'sourceFormat' | 'transcoderId'>,
+  exports: readonly ExportOffer[],
+): boolean => {
+  const source = route.transcoderId === undefined ? route.targetFormat : route.sourceFormat;
+  return exports.some((offer) => offer.extension === source);
+};
+
+/**
+ * The route an export takes for the current evaluation: `best` (from {@link bestRouteForActiveKernel}) when the
+ * evaluation can serve it, else the first route of its format and kernel, in manifest order, that it can serve. A kernel
+ * that declares STL and GLB but whose build wrote only a GLB still reaches STL through its GLB → STL transcoder, as the
+ * runtime does; use this route's options, content and provider, not the unavailable direct route's.
+ *
+ * @param client - The runtime client.
+ * @param best - The best route for the format on the active kernel.
+ * @param exports - The evaluation's exports; without them `best`.
+ * @returns The route, or `undefined` when none is available.
+ */
+export function routeForEvaluation(
+  client: RuntimeClient,
+  best: AppRuntimeExportRoute | undefined,
+  exports: readonly ExportOffer[] | undefined,
+): AppRuntimeExportRoute | undefined {
+  if (best === undefined || exports === undefined || isServable(best, exports)) {
+    return best;
+  }
+  return client.capabilities?.routes.find(
+    (route) =>
+      route.targetFormat === best.targetFormat && route.kernelId === best.kernelId && isServable(route, exports),
+  );
+}
+
+/**
  * Export options produced by runtime JSON Schema forms are runtime-validated
  * against the selected route by the document. This is the app boundary for
  * dynamic form values whose schema is discovered at runtime.
@@ -122,8 +163,9 @@ const entriesById = (base: Pick<FormatEntry, 'format' | 'fidelity'>, offers: rea
  * via `bestRouteFor`. Formats whose best route is on a different kernel are
  * excluded so the list reflects only routes the active kernel can serve.
  *
- * `exports` is the current evaluation's export list. When it is given, a format no offered export writes, directly or
- * as its best route's transcoder source, is left out (a circuit without a board offers no Gerber zip). An extension
+ * `exports` is the current evaluation's export list. When it is given, each format is reduced to a route the evaluation
+ * can serve ({@link routeForEvaluation}), and a format no offered export reaches, directly or as a transcoder source, is
+ * left out (a circuit without a board offers no Gerber zip). An extension
  * that several exports write (a board's bill of materials and its pick-and-place file are both CSV) becomes one entry
  * per export, each carrying its export ID and title, because exporting the bare extension is ambiguous. An extension
  * that is also another export's ID is listed by its export's own ID, since the runtime resolves a target as an export
@@ -151,7 +193,7 @@ export function deriveAvailableFormats(
 
   const formats: FormatEntry[] = [];
   for (const format of targetFormats) {
-    const route = bestRouteForActiveKernel(client, format, activeKernelId);
+    const route = routeForEvaluation(client, bestRouteForActiveKernel(client, format, activeKernelId), exports);
     if (!route || route.kernelId !== activeKernelId) {
       continue;
     }
@@ -161,14 +203,9 @@ export function deriveAvailableFormats(
       formats.push(...entriesById(base, offers));
       continue;
     }
-    if (exports !== undefined) {
-      const offered =
-        offers.length > 0 ||
-        (route.transcoderId !== undefined && exports.some((offer) => offer.extension === route.sourceFormat));
-      // A transcoded extension that is also an export's ID names that export at the runtime.
-      if (!offered || (offers.length === 0 && exportIds.has(format))) {
-        continue;
-      }
+    // A transcoded extension that is also an export's ID names that export at the runtime.
+    if (offers.length === 0 && exportIds.has(format)) {
+      continue;
     }
     formats.push({ ...base, direct: route.transcoderId === undefined });
   }

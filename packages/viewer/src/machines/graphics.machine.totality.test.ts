@@ -138,6 +138,7 @@ const samples: Samples = {
   svgBoardChanged: [{ type: 'svgBoardChanged', board: { size: [0.026, 0.042], isBoardExtent: true, zoom: 1 } }],
   svgPointerMoved: [{ type: 'svgPointerMoved', pointer: { point: [0.005, -0.008], isOver: true } }],
   setSvgOrigin: [{ type: 'setSvgOrigin', point: [0.005, -0.008] }],
+  svgElectricalRead: [{ type: 'svgElectricalRead', content: '<svg/>', electrical: undefined }],
   kinematicsSceneAttached: [
     { type: 'kinematicsSceneAttached', sceneId: 's', adapter: createCallbackLogic(() => undefined) },
   ],
@@ -261,6 +262,8 @@ const samples: Samples = {
   loadModelComponentManifest: [{ type: 'loadModelComponentManifest', unitId, manifest }],
   clearModelComponentManifest: [{ type: 'clearModelComponentManifest', unitId }],
   setHoveredModelComponent: [{ type: 'setHoveredModelComponent', unitId, componentId: undefined }],
+  selectModelFeature: [{ type: 'selectModelFeature', unitId, featureId: undefined }],
+  setHighlightedModelNets: [{ type: 'setHighlightedModelNets', unitId, netIds: [] }],
   toggleModelComponentSelection: [{ type: 'toggleModelComponentSelection', unitId, componentId: 'root' }],
   selectModelComponent: [{ type: 'selectModelComponent', unitId, componentId: 'root' }],
   clearModelComponentSelection: [{ type: 'clearModelComponentSelection', unitId }],
@@ -580,6 +583,7 @@ describe('graphics machine totality baseline', () => {
       'controlsAttached',
       'sectionInputDetached',
       'svgViewDetached',
+      'svgElectricalRead',
       'kinematicsSceneDetached',
       'viewportGizmoDetached',
       'adoptSectionView',
@@ -593,7 +597,7 @@ describe('graphics machine totality baseline', () => {
       'fieldPresented',
       'fieldPreviewSampled',
     ];
-    const withSelectSectionCut = [...everywhere.slice(0, 10), 'selectSectionCut', ...everywhere.slice(10)];
+    const withSelectSectionCut = [...everywhere.slice(0, 11), 'selectSectionCut', ...everywhere.slice(11)];
     // While the cuts are being edited, adopting the sampled section is a change (it differs from the edited cuts).
     const whileEditing = everywhere.filter((type) => type !== 'adoptSectionView');
     expect(silent).toEqual([

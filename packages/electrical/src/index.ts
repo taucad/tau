@@ -1,5 +1,8 @@
 /* oxlint-disable no-barrel-files/no-barrel-files -- the package root is the one public entry point. */
 export { admitElectrical } from '#admission.js';
+export { createElectricalHitIndex } from '#hit-test.js';
+export type { ElectricalHit, ElectricalHitIndex, ElectricalHitIndexOptions, ElectricalHitQuery } from '#hit-test.js';
+export { isDurableElectricalId } from '#identity.js';
 export { serializeElectrical } from '#serialize.js';
 export { electricalSvgAttributes, electricalSvgMajorVersion, electricalSvgMetadataType } from '#svg.js';
 export { validateTauElectrical } from '#validation.js';

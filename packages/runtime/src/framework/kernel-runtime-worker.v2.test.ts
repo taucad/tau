@@ -409,6 +409,18 @@ describe('v2 kernel boundary with the current client', () => {
     ['model/vnd.tau.field+json', '{"version":0}', 'FIELD_PROGRAM_INVALID'],
     ['model/vnd.tau.field+json', new Uint8Array([123]), 'FIELD_PROGRAM_INVALID'],
     ['model/vnd.tau.field+json', sphereField.content, undefined],
+    ['model/vnd.tau.brep-table', 'TFT1', 'BREP_TABLE_INVALID'],
+    ['model/vnd.tau.brep-table', new Uint8Array(), 'BREP_TABLE_INVALID'],
+    [
+      'model/vnd.tau.brep-table',
+      new Uint8Array([0x54, 0x46, 0x54, 0x30, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      'BREP_TABLE_INVALID',
+    ],
+    [
+      'model/vnd.tau.brep-table',
+      new Uint8Array([0x54, 0x46, 0x54, 0x31, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      undefined,
+    ],
     ['application/x-cad', 'opaque', undefined],
   ] as const)('admits a %s view with its media-specific content rule', async (mimeType, content, expectedCode) => {
     const kernel = defineKernelV2({
@@ -449,7 +461,14 @@ describe('v2 kernel boundary with the current client', () => {
         parameters: {},
         watch: false,
       });
-      worker.handleOpenView({ documentId: 'doc', subscriptionId: 'view', requestId: 'r1', options: {} });
+      // Named: a table is never the default view (D24), so a table-only kernel renders it by choice.
+      worker.handleOpenView({
+        documentId: 'doc',
+        subscriptionId: 'view',
+        requestId: 'r1',
+        view: 'display',
+        options: {},
+      });
       await vi.waitFor(() => {
         expect(rendered).toHaveLength(1);
       });

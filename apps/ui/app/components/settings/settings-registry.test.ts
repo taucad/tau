@@ -2,6 +2,7 @@ import type * as DeploymentModeModule from '#cloud/deployment-mode.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { availableSettingsSections, searchSettings, settingsSections } from '#components/settings/settings-registry.js';
 import { experimentalFeatureFlagNames } from '#flags/flag.constants.js';
+import { offlineAvailabilityDescription, offlineAvailabilityTitle } from '#lib/offline-copy.js';
 
 vi.mock('#cloud/deployment-mode.js', async () => ({
   ...(await vi.importActual<typeof DeploymentModeModule>('#cloud/deployment-mode.js')),
@@ -111,6 +112,29 @@ describe('searchSettings', () => {
       'browser-storage',
     );
     expect(settingsSections.flatMap(({ entries }) => entries.map(({ id }) => id))).toContain('browser-storage');
+  });
+
+  it('should offer Make Tau available offline in Filesystem beside browser storage on the web only, worded as its row (OW4)', async () => {
+    const filesystem = (sections: typeof settingsSections) =>
+      sections.find(({ id }) => id === 'filesystem')?.entries ?? [];
+    const entry = filesystem(settingsSections).find(({ id }) => id === 'offline-availability');
+    expect(filesystem(settingsSections).map(({ id }) => id)).toStrictEqual([
+      'workspaces',
+      'browser-storage',
+      'offline-availability',
+    ]);
+    expect(entry?.label).toBe(offlineAvailabilityTitle);
+    expect(entry?.description).toBe(offlineAvailabilityDescription);
+    for (const query of ['offline', 'save data', 'data saver']) {
+      expect(searchSettings(query).flatMap(({ entries }) => entries.map(({ id }) => id))).toContain(
+        'offline-availability',
+      );
+    }
+
+    vi.stubEnv('TAU_TARGET', 'desktop');
+    vi.resetModules();
+    const desktop = await import('#components/settings/settings-registry.js');
+    expect(filesystem(desktop.settingsSections).map(({ id }) => id)).not.toContain('offline-availability');
   });
 
   it('should offer the analytics switch in Data controls on desktop only, where cookie preferences do not apply', async () => {

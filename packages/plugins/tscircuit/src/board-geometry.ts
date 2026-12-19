@@ -22,6 +22,7 @@ import {
   maskThicknessOverLaminate,
 } from '#engine/mask-optics.js';
 import { alignmentOf, layoutStrokeText } from '#engine/stroke-font.js';
+import { circleSegmentsFor, counterClockwise, minCircleSegments, ringPoints, roundedRectPoints } from '#engine/arcs.js';
 import type { CrossSection, ManifoldToplevel, Vec2 } from '@tscircuit/manifold-2d';
 import { allExtensions } from '@taucad/geometry-core';
 
@@ -72,7 +73,10 @@ const silkscreenThickness = 0.012;
 const maskExpansion = 0.05;
 const holeMaskExpansion = 0.1;
 const barrelWall = 0.025;
-const circleSegments = 32;
+/** Sides of a stroke end's circle up to a 1 mm radius ({@link circleSegmentsFor} gives larger ones more). */
+const circleSegments = minCircleSegments;
+/** Stroke width of a silkscreen pill or oval outline, which circuit JSON does not give: circuit-to-svg's 0.1 mm. */
+const silkOutlineWidth = 0.1;
 /**
  * Round ends of a text stroke. Text strokes are under 0.1 mm wide, where a 12-gon is within 2 µm of the circle, and
  * a refined glyph has many of them.
@@ -128,7 +132,7 @@ type Shapes = {
   polygon: (points: Point[]) => CrossSection | undefined;
   /**
    * Append the outline of a round-capped stroke to `contours`, one capsule per segment, built in JavaScript: `stroke`
-   * is its width, with ends of {@link circleSegments} sides, or its width and side count.
+   * is its width, with ends of {@link circleSegmentsFor} sides, or its width and side count.
    */
   strokeContours: (contours: Vec2[][], points: Point[], stroke: number | StrokeEnds) => void;
   /** One cross-section filling the union of `contours`, or `undefined` when there are none. */
@@ -199,7 +203,7 @@ const createShapes = (m: ManifoldToplevel): Shapes => {
       'Positive',
     );
   const circle = (x: number, y: number, radius: number): CrossSection => {
-    const base = m.CrossSection.circle(Math.max(radius, 1e-4), circleSegments);
+    const base = m.CrossSection.circle(Math.max(radius, 1e-4), circleSegmentsFor(radius));
     return consume(() => base.translate([x, y]), base);
   };
   // oxlint-disable-next-line eslint/max-params -- matches `Shapes.rect`.
@@ -208,19 +212,22 @@ const createShapes = (m: ManifoldToplevel): Shapes => {
     let core: CrossSection;
     if (r > 0) {
       const square = m.CrossSection.square([Math.max(width - 2 * r, 1e-4), Math.max(height - 2 * r, 1e-4)], true);
-      core = consume(() => square.offset(r, 'Round', 2, circleSegments), square);
+      core = consume(() => square.offset(r, 'Round', 2, circleSegmentsFor(r)), square);
     } else {
       core = m.CrossSection.square([Math.max(width, 1e-4), Math.max(height, 1e-4)], true);
     }
     const rotated = consume(() => core.rotate(rotation), core);
     return consume(() => rotated.translate([x, y]), rotated);
   };
+  // Wound counter-clockwise first, so the positive fill rule fills a clockwise ring (as tscircuit writes a pour's) too.
   const polygon = (points: Point[]): CrossSection | undefined =>
-    points.length < 3 ? undefined : new m.CrossSection([points.map((point): Vec2 => [point.x, point.y])], 'Positive');
+    points.length < 3
+      ? undefined
+      : new m.CrossSection([counterClockwise(points).map((point): Vec2 => [point.x, point.y])], 'Positive');
   // `CrossSection.circle` vertices for a unit radius, read once per build so a stroke's capsules
   // use the same points as the circles they replace.
   let unitCircle: Vec2[] | undefined;
-  const circleContour = ({ x, y }: Point, radius: number, segments = circleSegments): Vec2[] => {
+  const circleContour = ({ x, y }: Point, radius: number, segments = circleSegmentsFor(radius)): Vec2[] => {
     if (!unitCircle) {
       const unit = m.CrossSection.circle(1, circleSegments);
       unitCircle = unit.toPolygons()[0] ?? [];
@@ -237,7 +244,8 @@ const createShapes = (m: ManifoldToplevel): Shapes => {
     return points.map(([px, py]): Vec2 => [r * px + x, r * py + y]);
   };
   const strokeContours = (contours: Vec2[][], points: Point[], stroke: number | StrokeEnds): void => {
-    const { width, segments } = typeof stroke === 'number' ? { width: stroke, segments: circleSegments } : stroke;
+    const { width, segments } =
+      typeof stroke === 'number' ? { width: stroke, segments: circleSegmentsFor(stroke / 2) } : stroke;
     if (points.length === 0 || width <= 0) {
       return;
     }
@@ -426,24 +434,95 @@ type BrepShape = {
 };
 
 /**
- * A copper pour's outer ring less its inner rings.
- * @param shapes - The board's 2D primitives.
- * @param brep - The pour's rings.
- * @returns The pour region, or `undefined` when the outer ring is degenerate.
+ * A B-rep ring's points, its bulged edges traced as arcs.
+ * @param vertices - The ring's `vertices`, as circuit JSON holds them.
+ * @returns The polygon's points; none when `vertices` is not a list.
  */
-const brepPourShape = (shapes: Shapes, brep: BrepShape): CrossSection | undefined => {
-  const outer = shapes.polygon(pointsOf(brep.outer_ring?.vertices));
+const ringOf = (vertices: unknown): Point[] => ringPoints(Array.isArray(vertices) ? (vertices as unknown[]) : []);
+
+/**
+ * A B-rep region (a copper pour or a silkscreen graphic): its outer ring less its inner rings, each bulged edge traced
+ * as its arc ({@link ringPoints}).
+ * @param shapes - The board's 2D primitives.
+ * @param brep - The region's rings.
+ * @returns The region, or `undefined` when the outer ring is degenerate.
+ */
+const brepShape = (shapes: Shapes, brep: BrepShape | undefined): CrossSection | undefined => {
+  const outer = shapes.polygon(ringOf(brep?.outer_ring?.vertices));
   if (!outer) {
     return undefined;
   }
-  const inner = (brep.inner_rings ?? [])
-    .map((ring) => shapes.polygon(pointsOf(ring.vertices)))
+  const inner = (brep?.inner_rings ?? [])
+    .map((ring) => shapes.polygon(ringOf(ring.vertices)))
     .filter((ring) => ring !== undefined);
   if (inner.length === 0) {
     return outer;
   }
   const holes = shapes.union(inner);
   return consume(() => outer.subtract(holes), outer, holes, ...inner);
+};
+
+/**
+ * An ellipse as a counter-clockwise polygon, traced through points on it at the side count its larger radius takes.
+ * @param center - Its centre.
+ * @param shape - Its x and y radii and its counter-clockwise turn in degrees.
+ * @returns The polygon's points; none when a radius is not positive.
+ */
+const ellipsePoints = (center: Point, [radiusX, radiusY, rotation]: readonly [number, number, number]): Point[] => {
+  if (radiusX <= 0 || radiusY <= 0) {
+    return [];
+  }
+  const segments = circleSegmentsFor(Math.max(radiusX, radiusY));
+  const turn = (rotation * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  return Array.from({ length: segments }, (_, index) => {
+    const angle = (index * 2 * Math.PI) / segments;
+    const [x, y] = [radiusX * Math.cos(angle), radiusY * Math.sin(angle)];
+    return { x: center.x + x * cos - y * sin, y: center.y + x * sin + y * cos };
+  });
+};
+
+/**
+ * A board cutout: a circle, a rectangle with its corner radius, a polygon, or a routed slot of `slot_width` along its
+ * route, whose strokes are appended to `slots`. A perforated path (`slot_length`, `space_between_slots`) is not cut.
+ * @param shapes - The board's 2D primitives.
+ * @param cutout - The `pcb_cutout`.
+ * @param slots - Where a routed slot's strokes go.
+ * @returns The cutout's region; `undefined` for a slot or an unreadable cutout.
+ */
+const cutoutShape = (shapes: Shapes, cutout: Element, slots: Vec2[][]): CrossSection | undefined => {
+  const center = (cutout['center'] ?? { x: 0, y: 0 }) as Point;
+  switch (cutout['shape']) {
+    case 'circle': {
+      const radius = numberOf(cutout, 'radius');
+      return radius > 0 ? shapes.circle(center.x, center.y, radius) : undefined;
+    }
+    case 'rect': {
+      const [width, height] = [numberOf(cutout, 'width'), numberOf(cutout, 'height')];
+      return width > 0 && height > 0
+        ? shapes.rect(
+            center.x,
+            center.y,
+            width,
+            height,
+            numberOf(cutout, 'rotation'),
+            numberOf(cutout, 'corner_radius'),
+          )
+        : undefined;
+    }
+    case 'polygon': {
+      return shapes.polygon(pointsOf(cutout['points']));
+    }
+    case 'path': {
+      if (cutout['slot_length'] === undefined && cutout['space_between_slots'] === undefined) {
+        shapes.strokeContours(slots, pointsOf(cutout['route']), numberOf(cutout, 'slot_width'));
+      }
+      return undefined;
+    }
+    default: {
+      return undefined;
+    }
+  }
 };
 
 /**
@@ -467,6 +546,9 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
   };
   const drills: CrossSection[] = [];
   const barrels: CrossSection[] = [];
+  // Cutouts are cut from the outline once every element is read; a routed slot's strokes join them then.
+  const cutouts: CrossSection[] = [];
+  const slots: Vec2[][] = [];
   const push = (side: Side, key: keyof SideRegions, shape: CrossSection | undefined): void => {
     if (shape) {
       sides[side][key].push(shape);
@@ -583,7 +665,7 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
           const [side = 'top'] = layersOf(element);
           switch (element['shape']) {
             case 'brep': {
-              push(side, 'copper', brepPourShape(shapes, element['brep_shape'] as BrepShape));
+              push(side, 'copper', brepShape(shapes, element['brep_shape'] as BrepShape | undefined));
               break;
             }
             case 'polygon': {
@@ -659,12 +741,54 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
           const radius = numberOf(element, 'radius');
           const strokeWidth = numberOf(element, 'stroke_width', 0.1);
           const outer = shapes.circle(center.x, center.y, radius + strokeWidth / 2);
+          if (element['is_filled'] === true) {
+            push(side, 'silkscreen', outer);
+            break;
+          }
           const inner = shapes.circle(center.x, center.y, Math.max(radius - strokeWidth / 2, 0));
           push(
             side,
             'silkscreen',
             consume(() => outer.subtract(inner), outer, inner),
           );
+          break;
+        }
+        case 'pcb_silkscreen_pill':
+        case 'pcb_silkscreen_oval': {
+          // An outline at circuit-to-svg's stroke: a pill's rounded rectangle, an oval's ellipse.
+          const [side = 'top'] = layersOf(element);
+          const center = (element['center'] ?? { x: 0, y: 0 }) as Point;
+          const outline =
+            element.type === 'pcb_silkscreen_pill'
+              ? roundedRectPoints({
+                  center,
+                  width: numberOf(element, 'width'),
+                  height: numberOf(element, 'height'),
+                  rotation: numberOf(element, 'ccw_rotation'),
+                  radius: Math.min(numberOf(element, 'width'), numberOf(element, 'height')) / 2,
+                })
+              : ellipsePoints(center, [
+                  numberOf(element, 'radius_x'),
+                  numberOf(element, 'radius_y'),
+                  numberOf(element, 'ccw_rotation'),
+                ]);
+          if (outline.length > 0) {
+            shapes.strokeContours(strokes[side].silkscreen, [...outline, outline[0]!], silkOutlineWidth);
+          }
+          break;
+        }
+        case 'pcb_silkscreen_graphic': {
+          if (element['shape'] === 'brep') {
+            const [side = 'top'] = layersOf(element);
+            push(side, 'silkscreen', brepShape(shapes, element['brep_shape'] as BrepShape | undefined));
+          }
+          break;
+        }
+        case 'pcb_cutout': {
+          const cutout = cutoutShape(shapes, element, slots);
+          if (cutout) {
+            cutouts.push(cutout);
+          }
           break;
         }
         case 'pcb_silkscreen_text': {
@@ -691,7 +815,7 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
 
     const center = (board['center'] ?? { x: 0, y: 0 }) as Point;
     const outlinePoints = pointsOf(board['outline']);
-    outline =
+    const edge =
       shapes.polygon(outlinePoints) ??
       shapes.rect(
         center.x,
@@ -701,14 +825,32 @@ const collectRegions = (shapes: Shapes, elements: Element[], board: Element): Bo
         0,
         numberOf(board, 'border_radius'),
       );
+    const slotted = shapes.fill(slots);
+    if (slotted) {
+      cutouts.push(slotted);
+    }
+    if (cutouts.length === 0) {
+      outline = edge;
+    } else {
+      const cut = shapes.union(cutouts);
+      outline = consume(() => edge.subtract(cut), edge, cut);
+    }
   } catch (error) {
-    const collected = [...drills, ...barrels, ...Object.values(sides).flatMap((side) => Object.values(side).flat())];
+    const collected = [
+      ...drills,
+      ...barrels,
+      ...Object.values(sides).flatMap((side) => Object.values(side).flat()),
+      ...cutouts,
+    ];
     for (const section of new Set(collected)) {
       section.delete();
     }
     throw error;
   }
 
+  for (const cutout of cutouts) {
+    cutout.delete();
+  }
   const colors = boardColorsOf(board);
   return {
     outline,
@@ -944,6 +1086,19 @@ export const buildPresentationBoard = async (
   const { addDrapedLayer, addMaskBevel, freeMaskSurface } = await import('#engine/board-relief.js');
   const shapes = createShapes(m);
   const root = document.createNode('pcb');
+  // Each primitive declares its electrical role and, when it has one, its side, so a reader tells the slabs apart
+  // without reading material names (electronics viewer charter, GLB carrier).
+  const declare = (role: 'core' | 'barrel' | 'finish' | 'mask' | 'silkscreen', side?: 'top' | 'bottom'): void => {
+    for (const primitive of root.getMesh()?.listPrimitives() ?? []) {
+      if (!('tauElectricalRole' in primitive.getExtras())) {
+        primitive.setExtras({
+          ...primitive.getExtras(),
+          tauElectricalRole: role,
+          ...(side === undefined ? {} : { tauElectricalSide: side }),
+        });
+      }
+    }
+  };
 
   for (const board of boards) {
     const regions = collectRegions(shapes, elements, board);
@@ -966,6 +1121,7 @@ export const buildPresentationBoard = async (
       const boardArea = own(outline.subtract(drills));
 
       addSlab(document, root, 'core', boardArea, -half, half, materials.core);
+      declare('core');
       addSlab(
         document,
         root,
@@ -975,6 +1131,7 @@ export const buildPresentationBoard = async (
         half + copperThickness,
         materials.finish,
       );
+      declare('barrel');
 
       for (const side of ['top', 'bottom'] as const) {
         const {
@@ -997,6 +1154,7 @@ export const buildPresentationBoard = async (
         const span = (from: number, to: number): [number, number] =>
           side === 'top' ? [half + from, half + to] : [-half - to, -half - from];
         addSlab(document, root, `${side}-finish`, exposed, ...span(0, copperThickness + 0.004), materials.finish);
+        declare('finish', side);
         // The mask is conformal: over copper it rises from the core face to the copper's thickness plus its own
         // (thinner there than over laminate, as the liquid drains off a trace), so a trace's sides are mask. Its edge
         // is bevelled: from the laminate mask's height at the copper's outline it rounds up to the ridge top over a
@@ -1014,6 +1172,7 @@ export const buildPresentationBoard = async (
           tents: { region: tents, material: materials.maskOverHole[side] },
           laminate: { region: maskOnLaminate, material: materials.mask[side] },
         });
+        declare('mask', side);
         try {
           // Silkscreen is ink printed on the cured mask, so it lies on the mask's surface at one ink thickness: up a
           // trace's bevel, along its ridge and into a tented via's dimple, in one piece. It stands on the mask rather
@@ -1026,6 +1185,7 @@ export const buildPresentationBoard = async (
             thickness: silkscreenThickness,
             material: materials.silkscreen[side],
           });
+          declare('silkscreen', side);
         } finally {
           freeMaskSurface(surface);
         }

@@ -166,6 +166,19 @@ export type GeometryComponentNode = {
 };
 
 /**
+ * The admitted `TAU_electrical` document a manifest carries: `TauElectricalPayload` of `@taucad/electrical`, declared
+ * here by its version and units alone. That package is held from npm until its name is reserved, so published
+ * declarations may not name it; read the whole document with `electricalDocument` of
+ * `@taucad/viewer/graphics/metadata/electrical-manifest`, which admitted it. When the package is
+ * published, this type becomes an import of `TauElectricalPayload`, as {@link Mechanism} is.
+ * @public
+ */
+export type GeometryComponentElectrical = {
+  readonly schemaVersion: 1;
+  readonly units: { readonly length: 'mm'; readonly angle: 'deg' };
+};
+
+/**
  * Component manifest shared by viewers, explorers, chat chips, and screenshots.
  * @public
  */
@@ -180,4 +193,9 @@ export type GeometryComponentManifest = {
   extensionUsed?: string;
   /** Admitted mechanism from the `TAU_cad_topology` payload, in glTF space with component ids as link members. */
   mechanism?: Mechanism;
+  /**
+   * Admitted electrical document, from the GLB's `TAU_electrical` extension or a PCB drawing's metadata block, in
+   * board millimetres with component ids shared with `nodesById`.
+   */
+  electrical?: GeometryComponentElectrical;
 };

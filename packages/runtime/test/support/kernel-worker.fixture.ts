@@ -444,13 +444,6 @@ export class MockKernelWorker extends KernelWorker {
     return true;
   }
 
-  protected override selectDefaultViewForOwner(
-    _owner: OperationOwner,
-    offers: KernelOffers,
-  ): { view: string; mimeType: 'model/gltf-binary' } | undefined {
-    return offers.views?.includes('model') ? { view: 'model', mimeType: 'model/gltf-binary' } : undefined;
-  }
-
   protected override async onRenderForOwner(
     _owner: OperationOwner,
     input: RenderRequest & { nativeHandle: unknown },

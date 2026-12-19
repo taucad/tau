@@ -207,7 +207,9 @@ export default defineConfig({
     'assembly-view': 'src/engine/assembly-view.ts',
     'silkscreen-checks': 'src/engine/silkscreen-checks.ts',
     'mask-optics': 'src/engine/mask-optics.ts',
+    arcs: 'src/engine/arcs.ts',
     fabrication: 'src/engine/fabrication.ts',
+    'electrical-model': 'src/engine/electrical-model.ts',
   },
   outDir: 'dist/engine',
   format: 'esm',
@@ -224,7 +226,14 @@ export default defineConfig({
   deps: {
     alwaysBundle: (id) => !/^(?:@taucad\/|@tscircuit\/manifold-2d(?:\/|$)|zod(?:\/|$))/u.test(id),
     neverBundle: [/^@tscircuit\/manifold-2d(?:\/|$)/u],
-    onlyImport: [/^@tscircuit\/manifold-2d(?:\/|$)/u, /^zod(?:\/|$)/u],
+    // The electrical model builds its document with `@taucad/electrical` and writes its glTF extensions with
+    // `@taucad/geometry-core` (both dependencies) and the extension names from `@taucad/runtime` (a peer), so all three
+    // stay imports shared with the toolkit.
+    onlyImport: [
+      /^@tscircuit\/manifold-2d(?:\/|$)/u,
+      /^zod(?:\/|$)/u,
+      /^@taucad\/(?:electrical|geometry-core|runtime)(?:\/|$)/u,
+    ],
     onlyBundle: false,
   },
 });

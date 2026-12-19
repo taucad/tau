@@ -53,6 +53,13 @@ export type FaceTablePartInput = Readonly<{
   /** The largest error of a fitted surface record and of an approximated trim, in mm; 0 when none. */
   tolerance: Readonly<{ surfaceFit: number; trimApproximation: number }>;
   /**
+   * Host-only, never serialised: one byte a face saying which directions of the record's `(u, v)` are the writer's
+   * patch-linear parameter rather than the kernel's (face-table-v1.md § 6; PA-1 question 3). 0 the kernel's parameter;
+   * 1 patch-linear in `u`; 2 patch-linear in `v`; 3 both; other values reserved. The lift and the comparison at commit
+   * read it in process beside the shadows. Omit it when no face is mapped.
+   */
+  parameterMaps?: Uint8Array<ArrayBuffer>;
+  /**
    * Ids, used in process to decide `ids.complete` (§ 8 item 2); never on the wire. `kernel` is the kernel's id of each
    * ordinal of this table; `mesh` lists the kernel ids of the mesh view's elements in mesh order. Omit both when the
    * mesh view has every element at the same ordinal.

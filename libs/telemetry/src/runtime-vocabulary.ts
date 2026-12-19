@@ -262,6 +262,8 @@ export const machineKinds = ['action', 'hold', 'start', 'stop', 'transfer'] as c
 /** Runtime issue codes (`kernelIssueCodeValues`). @public */
 export const kernelIssueCodes = [
   'AUTHENTICATION_ERROR',
+  'BREP_FACE_UNSUPPORTED',
+  'BREP_TABLE_INVALID',
   'BUNDLER_FAILED',
   'DISPLAY_SIMPLIFIED',
   'EVALUATE_OPTIONS_INVALID',

@@ -39,3 +39,35 @@ export const pageNeedsConnectionCopy: readonly [string, string] = [
 
 /** The notice's way back into Tau: Home, which opens offline from the worker. */
 export const offlineHomeLabel = 'Go to Home';
+
+/**
+ * Settings → Filesystem's "Make Tau available offline" row (offline PWA blueprint revision 6, OW4): its title, which
+ * also names its switch and its settings catalogue entry.
+ */
+export const offlineAvailabilityTitle = 'Make Tau available offline';
+
+/** The row's description, the same as its catalogue entry's. */
+export const offlineAvailabilityDescription = 'Download all of Tau so it opens without a connection';
+
+/** The row's status once the worker's whole record says the version is whole. */
+export const offlineAvailableCopy = 'Available offline on this device';
+
+/** The row's status while the version is not whole. */
+export const offlineNotYetCopy = 'Not available offline yet';
+
+/**
+ * The row's progress line while the version is not whole.
+ *
+ * @param left - The bytes still to download, formatted.
+ * @returns The line.
+ */
+export const offlineBytesLeftCopy = (left: string): string => `${left} left to download`;
+
+/** The row's progress bar's accessible name. */
+export const offlineProgressLabel = 'Offline download progress';
+
+/** Why the switch reads on and cannot be turned off without `Save-Data`: Tau downloads itself anyway. */
+export const offlineAutomaticCopy = 'Your browser isn’t saving data, so Tau downloads itself for offline use.';
+
+/** The row's status where no service worker can run (an unsupported browser, a private window, a dev build). */
+export const offlineUnsupportedCopy = 'This browser can’t keep Tau offline';

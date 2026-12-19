@@ -18,7 +18,7 @@ import type { KnownArtifact } from '@taucad/runtime';
 import { idPrefix } from '@taucad/types/constants';
 import { getLengthUnit, metersPerLengthUnit } from '#constants/length-units.js';
 import type { LengthSymbol, UnitSystem } from '#constants/length-units.js';
-import { generatePrefixedId } from '@taucad/utils/id';
+import { generatePrefixedId, randomUuid } from '@taucad/utils/id';
 import { createCameraView } from '@taucad/camera';
 import type { CameraBounds } from '@taucad/camera';
 import { cameraMachine } from '@taucad/camera/machine';
@@ -48,10 +48,19 @@ import {
 import type { SectionAxis, SectionCut, SectionCutPatch, SectionPlane, SectionVector } from '#graphics/section-cuts.js';
 import { recordRendererSpan } from '#lib/renderer-telemetry.js';
 import { readViewerRendererBackend, viewerFirstFrame } from '#lib/viewer-events.js';
-import { deriveModelInteractionUnitId, modelInteractionMachine } from '#machines/model-interaction.machine.js';
+import {
+  deriveModelInteractionUnitId,
+  getModelInteractionUnitState,
+  modelInteractionMachine,
+} from '#machines/model-interaction.machine.js';
+import { createElectricalComponentManifest, electricalDocument } from '#graphics/metadata/electrical-manifest.js';
+import type { ElectricalFeatureId } from '#graphics/metadata/electrical-manifest.js';
+import { electricalFeatureNet } from '#graphics/metadata/electrical-inspect.js';
+import type { ElectricalNetId, TauElectricalPayload } from '@taucad/electrical';
 import type {
   ModelInteractionContext,
   ModelInteractionSource,
+  ModelInteractionUnitState,
   ViewerHoverSuppressionReason,
 } from '#machines/model-interaction.machine.js';
 import { kinematicsMachine } from '#machines/kinematics.machine.js';
@@ -487,6 +496,10 @@ export interface GraphicsContext {
    * origin. It is the pane's, so it outlives a redrawn view of the same pane (a flip to the other side).
    */
   svgOrigin: readonly [number, number] | undefined;
+  /** This view's key among the drawing manifests of a shared model interaction (`GraphicsInput.drawingOfferKey`). */
+  drawingOfferKey: string;
+  /** The manifest this view's PCB drawing offered the unit (charter D11), until the drawing, its unit or the view goes. */
+  drawingOffer: Readonly<{ unitId: string; offerKey: string }> | undefined;
   /** The presented glTF scene's kinematics adapter, while the scene is attached. */
   kinematicsScene: Readonly<{ sceneId: string; ref: AnyActor }> | undefined;
   /**
@@ -636,6 +649,12 @@ export type GraphicsEvent =
   | { type: 'svgPointerMoved'; pointer: SvgPointerReadout }
   /** Moves the pane's coordinate origin to a board point in metres; `undefined` restores the board's origin. */
   | { type: 'setSvgOrigin'; point: readonly [number, number] | undefined }
+  /**
+   * The SVG view read its drawing: the electrical document admitted from its metadata block, or `undefined`. Graphics
+   * offers the unit a manifest built from it, used while no GLB or field manifest is loaded (charter D11). `content`
+   * names the drawing, so a read of a replaced one is ignored.
+   */
+  | { type: 'svgElectricalRead'; content: string; electrical: TauElectricalPayload | undefined }
   /** A presented glTF scene hands graphics its kinematics adapter; it replaces any other. */
   | { type: 'kinematicsSceneAttached'; sceneId: string; adapter: KinematicsSceneAdapterLogic }
   /** The scene left, or another presentation replaced it. A stale id is ignored. */
@@ -829,6 +848,22 @@ export type GraphicsEvent =
       type: 'setHoveredModelComponent';
       unitId: string;
       componentId: string | undefined;
+      /** In a board view, the pad, trace, via or pour under the pointer. */
+      featureId?: ElectricalFeatureId;
+      source?: ModelInteractionSource;
+    }
+  /** Selects a pad, trace, via or pour of the unit's electrical document, or clears that selection. */
+  | {
+      type: 'selectModelFeature';
+      unitId: string;
+      featureId: ElectricalFeatureId | undefined;
+      source?: ModelInteractionSource;
+    }
+  /** Replaces the unit's highlighted nets (emphasis, not selection). */
+  | {
+      type: 'setHighlightedModelNets';
+      unitId: string;
+      netIds: readonly ElectricalNetId[];
       source?: ModelInteractionSource;
     }
   | {
@@ -945,6 +980,7 @@ export const graphicsEventTypes = [
   'svgBoardChanged',
   'svgPointerMoved',
   'setSvgOrigin',
+  'svgElectricalRead',
   'kinematicsSceneAttached',
   'kinematicsSceneDetached',
   'viewportGizmoAttached',
@@ -1018,6 +1054,8 @@ export const graphicsEventTypes = [
   'loadModelComponentManifest',
   'clearModelComponentManifest',
   'setHoveredModelComponent',
+  'selectModelFeature',
+  'setHighlightedModelNets',
   'toggleModelComponentSelection',
   'selectModelComponent',
   'clearModelComponentSelection',
@@ -1094,7 +1132,8 @@ export type ViewerShortcut =
   | 'grid'
   | 'projection'
   | 'escape'
-  | 'removeCut';
+  | 'removeCut'
+  | 'highlightNet';
 
 /**
  * What a viewer shortcut did.
@@ -1118,7 +1157,10 @@ export type ViewerShortcutOutcome =
   | 'perspective'
   | 'orthographic'
   | 'pointCancelled'
-  | 'cutRemoved';
+  | 'cutRemoved'
+  | 'netHighlighted'
+  | 'netHighlightCleared'
+  | 'selectionCleared';
 
 /**
  * The camera child's view at a shortcut press: Section cuts away the side `direction` faces, and P switches between
@@ -1143,6 +1185,11 @@ export interface GraphicsInput extends Partial<GraphicsOwnedSettings> {
   camera?: Partial<CameraOwnedSettings>;
   measureSnapDistance?: number; // Default 10px for a fine pointer
   modelInteractionRef?: ModelInteractionRef;
+  /**
+   * The key this view offers a PCB drawing's manifest under in a shared model interaction, such as the host's view id,
+   * so the host can withdraw it when it stops the view (a stopping actor sends nothing). Default: a random key.
+   */
+  drawingOfferKey?: string;
   /** Draw the soft ground shadow. Session-scoped, not persisted: defaults to on. */
   enableShadows?: boolean;
 }
@@ -1269,6 +1316,8 @@ type ViewerShortcutDecision = Readonly<{
   /** Raised on graphics, so the shortcut takes the same transition as its control. */
   event?: GraphicsEvent;
   camera?: Extract<CameraMachineEvent, { type: 'setVerticalFieldOfView' }>;
+  /** Sent to the model interaction: a board's net highlight or selection. */
+  interaction?: ModelInteractionMessage;
 }>;
 
 type ViewerShortcutPressedEvent = Extract<GraphicsEvent, { type: 'viewerShortcutPressed' }>;
@@ -1320,10 +1369,83 @@ const decideToolToggle = (
     : { outcome: 'measureNeedsModel' };
 };
 
-/** Escape steps back: a half-placed point, then Comment, then Measure, then Section. */
+/** The presented unit's interaction state, when the unit carries an electrical document; else nothing. */
+const selectElectricalUnit = (
+  context: GraphicsContext,
+): Readonly<{ unitId: string; unit: ModelInteractionUnitState; document: TauElectricalPayload }> | undefined => {
+  const unitId = context.modelInteractionUnitId;
+  if (unitId === undefined) {
+    return undefined;
+  }
+  const unit = getModelInteractionUnitState(context.modelInteractionRef.getSnapshot().context, unitId);
+  const document = electricalDocument(unit.manifest);
+  return document === undefined ? undefined : { unitId, unit, document };
+};
+
+/**
+ * On a board, Escape clears the net highlight, then the selection, one level per press (charter, Escape row).
+ *
+ * @param context - The graphics context.
+ * @returns The decision, or nothing when the unit has no board or nothing to clear.
+ */
+const decideElectricalEscape = (context: GraphicsContext): ViewerShortcutDecision | undefined => {
+  const board = selectElectricalUnit(context);
+  if (board === undefined) {
+    return undefined;
+  }
+  const { unitId, unit } = board;
+  if ((unit.highlightedNetIds?.length ?? 0) > 0) {
+    return {
+      outcome: 'netHighlightCleared',
+      interaction: { type: 'setHighlightedNets', unitId, netIds: [], source: 'viewer' },
+    };
+  }
+  return unit.selectedComponentIds.length > 0 || unit.selectedFeatureId !== undefined
+    ? { outcome: 'selectionCleared', interaction: { type: 'clearSelection', unitId, source: 'viewer' } }
+    : undefined;
+};
+
+/**
+ * The backtick toggles the highlight of the net under the pointer, else of the selected feature's net; with neither,
+ * it clears a highlight that is on.
+ *
+ * @param context - The graphics context.
+ * @returns The decision, or nothing when there is no net to toggle.
+ */
+const decideHighlightNet = (context: GraphicsContext): ViewerShortcutDecision | undefined => {
+  const board = selectElectricalUnit(context);
+  if (board === undefined) {
+    return undefined;
+  }
+  const { unitId, unit, document } = board;
+  const featureId = unit.hoveredFeatureId ?? unit.selectedFeatureId;
+  const netId = featureId === undefined ? undefined : electricalFeatureNet(document, featureId);
+  const highlighted = unit.highlightedNetIds ?? [];
+  if (netId === undefined || highlighted.includes(netId)) {
+    return highlighted.length === 0
+      ? undefined
+      : {
+          outcome: 'netHighlightCleared',
+          interaction: { type: 'setHighlightedNets', unitId, netIds: [], source: 'viewer' },
+        };
+  }
+  return {
+    outcome: 'netHighlighted',
+    interaction: { type: 'setHighlightedNets', unitId, netIds: [netId], source: 'viewer' },
+  };
+};
+
+/**
+ * Escape steps back: a half-placed point, then a board's net highlight and selection, then Comment, then Measure,
+ * then Section.
+ */
 const decideEscape = (context: GraphicsContext): ViewerShortcutDecision | undefined => {
   if (context.currentMeasurementStart) {
     return { outcome: 'pointCancelled', event: { type: 'cancelCurrentMeasurement' } };
+  }
+  const electrical = decideElectricalEscape(context);
+  if (electrical) {
+    return electrical;
   }
   if (context.isCommentActive) {
     return commentOffDecision;
@@ -1382,6 +1504,9 @@ const decideViewerShortcut = (
     case 'removeCut': {
       return decideRemoveCut(context, cutId);
     }
+    case 'highlightNet': {
+      return decideHighlightNet(context);
+    }
   }
 };
 
@@ -1426,6 +1551,25 @@ const forwardToModelInteraction = (
   message: ModelInteractionMessage,
 ): void => {
   enq.sendTo(context.modelInteractionRef, message);
+};
+
+/**
+ * Withdraws the drawing manifest this view offered, when it offered one.
+ *
+ * @param context - The graphics context.
+ * @param enq - The enqueue of the running action.
+ * @returns The patch clearing the offer, or nothing to change.
+ */
+const withdrawDrawingManifest = (context: GraphicsContext, enq: GraphicsEnqueue): GraphicsPatch => {
+  if (context.drawingOffer === undefined) {
+    return {};
+  }
+  forwardToModelInteraction(context, enq, {
+    type: 'clearDrawingManifest',
+    ...context.drawingOffer,
+    source: 'viewer',
+  });
+  return { drawingOffer: undefined };
 };
 
 const clearViewerHover = (context: GraphicsContext, enq: GraphicsEnqueue, source: ModelInteractionSource): void => {
@@ -1841,6 +1985,8 @@ const graphicsMachineDefinition = setup({
       svgBoard: undefined,
       svgPointer: undefined,
       svgOrigin: undefined,
+      drawingOfferKey: input.drawingOfferKey ?? randomUuid(),
+      drawingOffer: undefined,
       kinematicsScene: undefined,
       kinematicsUnitId: undefined,
       cameraPresented: false,
@@ -1971,6 +2117,9 @@ const graphicsMachineDefinition = setup({
           }
           if (decision.camera) {
             enq.sendTo(context.cameraRef, decision.camera);
+          }
+          if (decision.interaction) {
+            forwardToModelInteraction(context, enq, decision.interaction);
           }
           enq.emit({ type: 'viewerShortcutApplied', pressId: event.pressId, outcome: decision.outcome });
           return {};
@@ -2167,6 +2316,28 @@ const graphicsMachineDefinition = setup({
         svgPointerMoved: ({ event }) => ({ context: { svgPointer: event.pointer } }),
         setSvgOrigin: ({ context, event }) =>
           context.svgOrigin === event.point ? {} : { context: { svgOrigin: event.point } },
+        svgElectricalRead: ({ context, event }, enq) => {
+          const unitId = context.modelInteractionUnitId;
+          if (context.artifact?.mimeType !== 'image/svg+xml' || context.artifact.content !== event.content) {
+            return {};
+          }
+          if (event.electrical === undefined || unitId === undefined) {
+            const patch = withdrawDrawingManifest(context, enq);
+            return Object.keys(patch).length === 0 ? {} : { context: patch };
+          }
+          const withdrawn = context.drawingOffer?.unitId === unitId ? {} : withdrawDrawingManifest(context, enq);
+          forwardToModelInteraction(context, enq, {
+            type: 'loadDrawingManifest',
+            unitId,
+            offerKey: context.drawingOfferKey,
+            manifest: createElectricalComponentManifest(event.electrical, {
+              ...(context.artifactSourceFile === undefined ? {} : { sourceFile: context.artifactSourceFile }),
+              geometryHash: context.artifactKey,
+            }),
+            source: 'viewer',
+          });
+          return { context: { ...withdrawn, drawingOffer: { unitId, offerKey: context.drawingOfferKey } } };
+        },
         kinematicsSceneAttached: ({ context, event }, enq) => {
           if (context.kinematicsScene?.sceneId === event.sceneId) {
             return {};
@@ -2333,6 +2504,7 @@ const graphicsMachineDefinition = setup({
           emitPresentedUnitChange(context, enq, { unitId: undefined, mediaType: undefined });
           return {
             context: {
+              ...withdrawDrawingManifest(context, enq),
               kinematicsUnitId: undefined,
               artifact: undefined,
               artifactKey: '',
@@ -2355,7 +2527,18 @@ const graphicsMachineDefinition = setup({
           // Two artifacts with no source file are not known to be one model.
           const isSameSource = event.sourceFile !== undefined && event.sourceFile === context.artifactSourceFile;
           const isSameField = isField && context.artifact?.mimeType === 'model/vnd.tau.field+json' && isSameSource;
-          if (context.ownsModelInteractionRef && event.artifact.mimeType !== 'model/gltf-binary' && !isSameField) {
+          // A new drawing of the file on screen keeps its selection too: the read of the new drawing reconciles it
+          // against the new document, dropping only what that document no longer has (I11).
+          const isSameDrawing =
+            event.artifact.mimeType === 'image/svg+xml' &&
+            context.artifact?.mimeType === 'image/svg+xml' &&
+            isSameSource;
+          if (
+            context.ownsModelInteractionRef &&
+            event.artifact.mimeType !== 'model/gltf-binary' &&
+            !isSameField &&
+            !isSameDrawing
+          ) {
             const incomingUnitId = event.sourceFile
               ? deriveModelInteractionUnitId({ sourceFile: event.sourceFile })
               : undefined;
@@ -2398,12 +2581,18 @@ const graphicsMachineDefinition = setup({
           if (!isGltf) {
             clearLoadedMechanism(context, enq);
           }
+          // A drawing keeps its offer until its successor is read; anything else, or another unit, withdraws it.
+          const drawingPatch =
+            event.artifact.mimeType === 'image/svg+xml' && modelInteractionUnitId === context.drawingOffer?.unitId
+              ? {}
+              : withdrawDrawingManifest(context, enq);
           // Nothing plays until asked: a different model's clock starts stopped, whatever the last one was doing.
           if (!isField || !isSameSource) {
             enq.sendTo(context.fieldClockRef, { type: 'declare', time: undefined });
           }
           return {
             context: {
+              ...drawingPatch,
               kinematicsUnitId: isGltf ? context.kinematicsUnitId : undefined,
               artifact: event.artifact,
               artifactKey: event.hash,
@@ -2642,6 +2831,25 @@ const graphicsMachineDefinition = setup({
             type: 'setHoveredComponent',
             unitId: event.unitId,
             componentId: event.componentId,
+            ...(event.featureId === undefined ? {} : { featureId: event.featureId }),
+            source: event.source,
+          });
+          return {};
+        },
+        selectModelFeature: ({ context, event }, enq) => {
+          forwardToModelInteraction(context, enq, {
+            type: 'selectFeature',
+            unitId: event.unitId,
+            featureId: event.featureId,
+            source: event.source,
+          });
+          return {};
+        },
+        setHighlightedModelNets: ({ context, event }, enq) => {
+          forwardToModelInteraction(context, enq, {
+            type: 'setHighlightedNets',
+            unitId: event.unitId,
+            netIds: event.netIds,
             source: event.source,
           });
           return {};

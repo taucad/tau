@@ -11,6 +11,7 @@
 import type { ContentDigest } from '@taucad/cache-core';
 import type { backendProviders, kernelProviders } from '@taucad/types/constants';
 import type { ExportFidelity, ExportFile } from '@taucad/types';
+import type { ExportOffer, ViewOffer } from '#client/runtime-document.types.js';
 import type { JSONSchema7 } from '@taucad/json-schema';
 import type { ParameterDeclaration, ParameterManifest } from '@taucad/parameters';
 import type {
@@ -378,6 +379,69 @@ type RuntimeCapabilityRegistrationCommon = {
   readonly permissions?: RuntimePluginPermissions;
 };
 
+/**
+ * One transcoded route a kernel export feeds: `document.export(targetFormat)` writes the export, then the transcoder
+ * converts it. The route's option and content forms stay on {@link CapabilitiesManifest.routes}.
+ * @public
+ */
+export type DeclaredExportRoute = Readonly<{
+  targetFormat: string;
+  transcoderId: NonNullable<ExportRoute['transcoderId']>;
+  fidelity: ExportFidelity;
+}>;
+
+/** A view a kernel declares: its ID, title and media type, known before the kernel loads. @public */
+export type DeclaredView<Id extends string = string, Mime extends string = string> = Readonly<
+  Pick<ViewOffer<Id>, 'id' | 'title'> & { mimeType: Mime }
+>;
+
+/**
+ * An export a kernel declares, with its file shape (media type and extension) and the transcoded routes it feeds.
+ * `routes` lists the formats `document.export(targetFormat)` makes from this export through a transcoder; it is absent
+ * when the export serves none, such as when another export writes that format directly.
+ * @public
+ */
+export type DeclaredExport<
+  Id extends string = string,
+  Mime extends string = string,
+  Extension extends string = string,
+> = Readonly<
+  Pick<ExportOffer<Id>, 'id' | 'title'> & {
+    mimeType: Mime;
+    extension: Extension;
+    routes?: readonly DeclaredExportRoute[];
+  }
+>;
+
+type MimeOf<Declaration> = Declaration extends { readonly mimeType: infer Mime extends string } ? Mime : string;
+type ExtensionOf<Declaration> = Declaration extends { readonly extension: infer Extension extends string }
+  ? Extension
+  : string;
+
+// oxlint-disable @typescript-eslint/no-explicit-any -- infer requires existential plugin slots, as `KernelViews` does.
+/** The declared views of one kernel plugin, narrowed to its view IDs when its type carries them. */
+type DeclaredViewsOf<Kernel> =
+  Kernel extends KernelPlugin<any, any, any, any, any, any, any, infer Views>
+    ? unknown extends Views
+      ? DeclaredView
+      : string extends keyof Views
+        ? DeclaredView
+        : { [Id in keyof Views & string]: DeclaredView<Id, MimeOf<Views[Id]>> }[keyof Views & string]
+    : DeclaredView;
+
+/** The declared exports of one kernel plugin, narrowed to its export IDs when its type carries them. */
+type DeclaredExportsOf<Kernel> =
+  Kernel extends KernelPlugin<any, any, any, any, any, any, any, any, infer Exports>
+    ? unknown extends Exports
+      ? DeclaredExport
+      : string extends keyof Exports
+        ? DeclaredExport
+        : {
+            [Id in keyof Exports & string]: DeclaredExport<Id, MimeOf<Exports[Id]>, ExtensionOf<Exports[Id]>>;
+          }[keyof Exports & string]
+    : DeclaredExport;
+// oxlint-enable @typescript-eslint/no-explicit-any
+
 type RuntimeKernelRegistration<Kernel> = Kernel extends {
   readonly id: infer Id extends string;
   readonly extensions: infer Extensions extends readonly string[];
@@ -388,6 +452,16 @@ type RuntimeKernelRegistration<Kernel> = Kernel extends {
       readonly extensions: Extensions;
       /** The kernel's {@link KernelPlugin.builtinDependencies}. */
       readonly builtinDependencies?: Readonly<Record<string, string>>;
+      /**
+       * Every view the kernel declares, in declaration order (the first is its default view). An evaluation can offer
+       * fewer: `evaluation.views` is the list for one model. Absent from a worker that predates the field.
+       */
+      readonly views?: ReadonlyArray<DeclaredViewsOf<Kernel>>;
+      /**
+       * Every export the kernel declares, with its file shape and the transcoded routes it feeds. An evaluation can
+       * offer fewer: `evaluation.exports` is the list for one model. Absent from a worker that predates the field.
+       */
+      readonly exports?: ReadonlyArray<DeclaredExportsOf<Kernel>>;
     }
   : never;
 

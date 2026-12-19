@@ -389,32 +389,6 @@ BlueprintSketcher: export declare class BlueprintSketcher extends BaseSketcher2d
   // BlueprintSketcher.closeWithCustomCorner (method)
   closeWithCustomCorner(radius: number, mode?: "fillet" | "chamfer" | "dogbone"): Blueprint;
 
-BoundingBox: export declare class BoundingBox extends WrappingObj<Bnd_Box>
-
-  // BoundingBox.constructor (constructor)
-  constructor(wrapped?: Bnd_Box);
-
-  // BoundingBox.fromBounds (method)
-  static fromBounds(min: Point, max: Point): BoundingBox;
-
-  readonly repr: string
-
-  readonly bounds: [SimplePoint, SimplePoint]
-
-  readonly center: SimplePoint
-
-  readonly width: number
-
-  readonly height: number
-
-  readonly depth: number
-
-  // BoundingBox.add (method)
-  add(other: BoundingBox): void;
-
-  // BoundingBox.isOut (method)
-  isOut(other: BoundingBox): boolean;
-
 BoundingBox2d: export declare class BoundingBox2d extends WrappingObj<Bnd_Box2d>
 
   // BoundingBox2d.constructor (constructor)
@@ -441,6 +415,32 @@ BoundingBox2d: export declare class BoundingBox2d extends WrappingObj<Bnd_Box2d>
 
   // BoundingBox2d.containsPoint (method)
   containsPoint(other: Point2D): boolean;
+
+BoundingBox: export declare class BoundingBox extends WrappingObj<Bnd_Box>
+
+  // BoundingBox.constructor (constructor)
+  constructor(wrapped?: Bnd_Box);
+
+  // BoundingBox.fromBounds (method)
+  static fromBounds(min: Point, max: Point): BoundingBox;
+
+  readonly repr: string
+
+  readonly bounds: [SimplePoint, SimplePoint]
+
+  readonly center: SimplePoint
+
+  readonly width: number
+
+  readonly height: number
+
+  readonly depth: number
+
+  // BoundingBox.add (method)
+  add(other: BoundingBox): void;
+
+  // BoundingBox.isOut (method)
+  isOut(other: BoundingBox): boolean;
 
 Compound: export declare class Compound extends _3DShape<TopoDS_Compound>
 
@@ -592,28 +592,6 @@ CornerFinder: export declare class CornerFinder extends Finder<Corner, Blueprint
   // CornerFinder.applyFilter (method)
   protected applyFilter(blueprint: Blueprint): Corner[];
 
-Curve: export declare class Curve extends WrappingObj<CurveLike>
-
-  readonly repr: string
-
-  readonly curveType: CurveType
-
-  readonly startPoint: Vector
-
-  readonly endPoint: Vector
-
-  // Curve.pointAt (method)
-  pointAt(position?: number): Vector;
-
-  // Curve.tangentAt (method)
-  tangentAt(position?: number): Vector;
-
-  readonly isClosed: boolean
-
-  readonly isPeriodic: boolean
-
-  readonly period: number
-
 Curve2D: export declare class Curve2D extends WrappingObj<Geom2d_Curve>
 
   // Curve2D.constructor (constructor)
@@ -667,6 +645,28 @@ Curve2D: export declare class Curve2D extends WrappingObj<Geom2d_Curve>
 
   // Curve2D.splitAt (method)
   splitAt(points: Point2D[] | number[], precision?: number): Curve2D[];
+
+Curve: export declare class Curve extends WrappingObj<CurveLike>
+
+  readonly repr: string
+
+  readonly curveType: CurveType
+
+  readonly startPoint: Vector
+
+  readonly endPoint: Vector
+
+  // Curve.pointAt (method)
+  pointAt(position?: number): Vector;
+
+  // Curve.tangentAt (method)
+  tangentAt(position?: number): Vector;
+
+  readonly isClosed: boolean
+
+  readonly isPeriodic: boolean
+
+  readonly period: number
 
 DistanceQuery: export declare class DistanceQuery extends WrappingObj<BRepExtrema_DistShapeShape>
 

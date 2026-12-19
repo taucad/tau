@@ -10,35 +10,8 @@ import {
 } from '@taucad/ui/components/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
 import { cn } from '@taucad/ui/utils/cn';
+import { formatReadoutLength, readoutDecimals } from '#cad/readout-length.js';
 import { useGraphics, useGraphicsSelector } from '#hooks/use-graphics.jsx';
-
-/** A displayed length resolves one micrometre, whatever the unit: 3 decimals in mm, 1 in mil, 4 in inches. */
-const resolutionMeters = 1e-6;
-
-/**
- * Decimals that resolve one micrometre in a unit.
- *
- * @param metersPerUnit - Metres per display unit.
- * @returns The number of decimals, at least 0.
- */
-export const readoutDecimals = (metersPerUnit: number): number =>
-  Math.max(0, Math.round(Math.log10(metersPerUnit / resolutionMeters)));
-
-/**
- * Formats a length in the display unit with a typographic minus, as the bar shows it.
- *
- * @param meters - The length in metres.
- * @param unit - Metres per display unit and the decimals to show.
- * @returns The formatted number, without the unit symbol.
- */
-export const formatReadoutLength = (
-  meters: number,
-  unit: Readonly<{ metersPerUnit: number; decimals: number }>,
-): string => {
-  const text = (meters / unit.metersPerUnit).toFixed(unit.decimals);
-  // Negative zero prints as `-0.000`; it reads as zero.
-  return Number(text) === 0 ? text.replace('-', '') : text.replace('-', '\u2212');
-};
 
 /**
  * The board readout in the viewer bar, for a drawing that declares a board frame: the pointer's board X and Y relative

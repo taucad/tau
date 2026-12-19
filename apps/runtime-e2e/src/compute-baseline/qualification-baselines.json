@@ -5412,7 +5412,7 @@
           },
           {
             "token": "scrub:boreRadius",
-            "sha256": "df8849c6ec740b2d658a85bf9c170229b5eebc59732445b92bf211a21ace6b28"
+            "sha256": "88f192f4e6c7cf4e8de09814b573984c9615a515f507d2fb30074522abebb078"
           },
           {
             "token": "base",
@@ -5420,7 +5420,7 @@
           },
           {
             "token": "transient:boreRadius",
-            "sha256": "52fa223da6a2b49147b327c164f4988fcedce635f3927f52fcdab21bb91169b9"
+            "sha256": "13acf318c823d399dce5de8506ab1d8faa5a979637e8b9b612fc11fa5ddfd62a"
           }
         ]
       },
@@ -10768,7 +10768,7 @@
           },
           {
             "token": "scrub:holeRadius",
-            "sha256": "e64243fd719f0a4d70284fac1a048194d9c1b03a837123d37be0406bfe156973"
+            "sha256": "ab7148e0de81e8bc02330c285c72173fe26b971e0f85d9944ed7340e4f6fb941"
           },
           {
             "token": "base",
@@ -10776,7 +10776,7 @@
           },
           {
             "token": "transient:holeRadius",
-            "sha256": "42b0fe041962822ba53a817f751c47e31e914f70c38ddd7d5dd45bf82522e8ce"
+            "sha256": "2db01c11c8243b7817edf17432382c791955b0c2e6190a1e1ef6f11839ed27e2"
           }
         ]
       },

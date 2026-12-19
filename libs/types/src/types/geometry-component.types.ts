@@ -168,7 +168,8 @@ export type GeometryComponentNode = {
 /**
  * The admitted `TAU_electrical` document a manifest carries: `TauElectricalPayload` of `@taucad/electrical`, declared
  * here by its version and units alone. That package is held from npm until its name is reserved, so published
- * declarations may not name it; read the whole document through the viewer, which admitted it. When the package is
+ * declarations may not name it; read the whole document with `electricalDocument` of
+ * `@taucad/viewer/graphics/metadata/electrical-manifest`, which admitted it. When the package is
  * published, this type becomes an import of `TauElectricalPayload`, as {@link Mechanism} is.
  * @public
  */

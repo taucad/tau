@@ -3,10 +3,14 @@
  *
  * Reads KiCad's S-expression footprint format (the `footprint` form and the older `module` form) and keeps what
  * places a part: its pads, numbered as KiCad numbers them so `pin1`… and `1`… port hints connect, its unplated
- * holes and its silkscreen lines. Text, arcs, polygons, fabrication and courtyard graphics, and the footprint's own
- * 3D model reference are not read. KiCad's Y axis points down and tscircuit's up, so every Y is negated; KiCad pad
- * angles are counter-clockwise as drawn, as tscircuit's are.
+ * holes and its silkscreen lines, arcs and circles. Text, polygons, fabrication and courtyard graphics, and the
+ * footprint's own 3D model reference are not read. KiCad's Y axis points down and tscircuit's up, so every Y is negated;
+ * KiCad pad angles are counter-clockwise as drawn, as tscircuit's are. A silkscreen arc becomes a path traced through
+ * points on it ({@link arcPoints}); a circle stays a circle.
  */
+
+import { arcPoints } from '#engine/arcs.js';
+import type { ArcPoint } from '#engine/arcs.js';
 
 type Expression = string | Expression[];
 
@@ -241,31 +245,146 @@ const throughHolePad = (pad: Pad, id: string, portHints: string[]): KicadFootpri
   };
 };
 
-const silkscreenLine = (form: Expression[], id: string): KicadFootprintElement | undefined => {
+/**
+ * A silkscreen graphic's side and stroke width.
+ * @param form - The graphic's form.
+ * @returns Its side and stroke width; `undefined` off the silkscreen.
+ */
+const silkscreenStroke = (form: Expression[]): { layer: 'top' | 'bottom'; width: number } | undefined => {
   const layer = atoms(child(form, 'layer'))[0];
   if (layer !== 'F.SilkS' && layer !== 'B.SilkS') {
     return undefined;
   }
+  const stroke = child(form, 'stroke');
+  return { layer: layer === 'F.SilkS' ? 'top' : 'bottom', width: numbers(child(stroke ?? form, 'width'))[0] ?? 0.12 };
+};
+
+/**
+ * A point of a form's child, Y flipped up.
+ * @param form - The form.
+ * @param name - The child holding the point.
+ * @returns The point; `undefined` without one.
+ */
+const pointOf = (form: Expression[], name: string): ArcPoint | undefined => {
+  const [x, y] = numbers(child(form, name));
+  return x === undefined || y === undefined ? undefined : { x, y: -y };
+};
+
+/**
+ * The angle of a point about a centre.
+ * @param center - The centre.
+ * @param point - The point.
+ * @returns The angle in radians, counter-clockwise from +x.
+ */
+const angleAbout = (center: ArcPoint, point: ArcPoint): number => Math.atan2(point.y - center.y, point.x - center.x);
+
+/**
+ * The arc of an `fp_arc`, Y flipped up: from its start through its mid point to its end (KiCad 6 and later), or about
+ * its centre `start` from its `end` by `angle` degrees, clockwise as drawn (KiCad 5 and earlier).
+ * @param form - The `fp_arc` form.
+ * @returns The arc's start and its points after it; `undefined` when it is unreadable or degenerate.
+ */
+const arcOf = (form: Expression[]): ArcPoint[] | undefined => {
+  const [start, mid, end] = [pointOf(form, 'start'), pointOf(form, 'mid'), pointOf(form, 'end')];
+  if (!start || !end) {
+    return undefined;
+  }
+  if (!mid) {
+    const angle = numbers(child(form, 'angle'))[0];
+    if (angle === undefined) {
+      return undefined;
+    }
+    // KiCad 5: `start` is the centre and `end` the arc's start; clockwise as drawn is negative with Y up.
+    const radius = Math.hypot(end.x - start.x, end.y - start.y);
+    const sweep = (-angle * Math.PI) / 180;
+    return radius > 0 && sweep !== 0
+      ? [end, ...arcPoints({ center: start, radius, start: angleAbout(start, end), sweep })]
+      : undefined;
+  }
+  // The centre of the circle through the three points.
+  const d = 2 * (start.x * (mid.y - end.y) + mid.x * (end.y - start.y) + end.x * (start.y - mid.y));
+  if (Math.abs(d) < 1e-12) {
+    return undefined;
+  }
+  const squares = [start, mid, end].map(({ x, y }) => x * x + y * y) as [number, number, number];
+  const center = {
+    x: (squares[0] * (mid.y - end.y) + squares[1] * (end.y - start.y) + squares[2] * (start.y - mid.y)) / d,
+    y: (squares[0] * (end.x - mid.x) + squares[1] * (start.x - end.x) + squares[2] * (mid.x - start.x)) / d,
+  };
+  const turn = 2 * Math.PI;
+  const from = angleAbout(center, start);
+  const counterClockwise = (to: number): number => (((to - from) % turn) + turn) % turn;
+  const sweep = counterClockwise(angleAbout(center, end));
+  // Counter-clockwise when the mid point comes before the end that way round, else clockwise.
+  const signed = counterClockwise(angleAbout(center, mid)) < sweep ? sweep : sweep - turn;
+  return [
+    start,
+    ...arcPoints({ center, radius: Math.hypot(start.x - center.x, start.y - center.y), start: from, sweep: signed }),
+  ];
+};
+
+const silkscreenLine = (form: Expression[], id: string): KicadFootprintElement | undefined => {
+  const stroke = silkscreenStroke(form);
+  if (!stroke) {
+    return undefined;
+  }
   const [x1 = 0, y1 = 0] = numbers(child(form, 'start'));
   const [x2 = 0, y2 = 0] = numbers(child(form, 'end'));
-  const stroke = child(form, 'stroke');
-  const width = numbers(child(stroke ?? form, 'width'))[0] ?? 0.12;
   return {
     type: 'pcb_silkscreen_path',
     pcb_silkscreen_path_id: id,
-    layer: layer === 'F.SilkS' ? 'top' : 'bottom',
+    layer: stroke.layer,
     route: [
       { x: round(x1), y: round(-y1) },
       { x: round(x2), y: round(-y2) },
     ],
-    stroke_width: width,
+    stroke_width: stroke.width,
   };
+};
+
+const silkscreenArc = (form: Expression[], id: string): KicadFootprintElement | undefined => {
+  const stroke = silkscreenStroke(form);
+  const points = stroke ? arcOf(form) : undefined;
+  return stroke && points
+    ? {
+        type: 'pcb_silkscreen_path',
+        pcb_silkscreen_path_id: id,
+        layer: stroke.layer,
+        route: points.map(({ x, y }) => ({ x: round(x), y: round(y) })),
+        stroke_width: stroke.width,
+      }
+    : undefined;
+};
+
+const silkscreenCircle = (form: Expression[], id: string): KicadFootprintElement | undefined => {
+  const stroke = silkscreenStroke(form);
+  const [center, end] = [pointOf(form, 'center'), pointOf(form, 'end')];
+  if (!stroke || !center || !end) {
+    return undefined;
+  }
+  const fill = atoms(child(form, 'fill'))[0];
+  return {
+    type: 'pcb_silkscreen_circle',
+    pcb_silkscreen_circle_id: id,
+    layer: stroke.layer,
+    center: { x: round(center.x), y: round(center.y) },
+    radius: round(Math.hypot(end.x - center.x, end.y - center.y)),
+    stroke_width: stroke.width,
+    ...(fill === 'solid' || fill === 'yes' ? { is_filled: true } : {}),
+  };
+};
+
+/** The readers of the silkscreen graphics kept, by form. */
+const silkscreenReaders: Record<string, (form: Expression[], id: string) => KicadFootprintElement | undefined> = {
+  fp_line: silkscreenLine,
+  fp_arc: silkscreenArc,
+  fp_circle: silkscreenCircle,
 };
 
 /**
  * The footprint circuit JSON of a `.kicad_mod` file.
  * @param text - The file's text.
- * @returns Pads, plated and unplated holes and silkscreen lines, each with its own id.
+ * @returns Pads, plated and unplated holes and silkscreen lines, arcs and circles, each with its own id.
  * @throws {SyntaxError} When the text is not a KiCad footprint.
  */
 export const parseKicadFootprint = (text: string): KicadFootprintElement[] => {
@@ -281,10 +400,11 @@ export const parseKicadFootprint = (text: string): KicadFootprintElement[] => {
       continue;
     }
     const id = `kicad_mod_${index++}`;
-    if (head(form) === 'fp_line') {
-      const line = silkscreenLine(form, id);
-      if (line) {
-        elements.push(line);
+    const silkscreen = silkscreenReaders[head(form) ?? ''];
+    if (silkscreen) {
+      const graphic = silkscreen(form, id);
+      if (graphic) {
+        elements.push(graphic);
       }
       continue;
     }

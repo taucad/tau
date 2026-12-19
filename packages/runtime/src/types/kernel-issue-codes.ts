@@ -43,6 +43,9 @@ export const kernelIssueCodeValues = [
   // A `brep-table` artifact whose content is not bytes of at least 16 starting with the prefix `TFT1` or `TPA0`, prefix
   // version 1; producers and consumers report table rules (`@taucad/brep-table-core`) with this code.
   'BREP_TABLE_INVALID',
+  // A kernel could not write one of a build's faces in any `brep-table` record kind (a fatal face: no record, or a trim
+  // or wire dropped), so it refuses the `brep` view before a table exists, naming the first such face; the mesh view stays.
+  'BREP_FACE_UNSUPPORTED',
   // WGSL a field kernel refused: a link, contract or validation error located in the author's file.
   'SHADER_INVALID',
   // A field kernel's GPU work (the mesher): no WebGPU device on the host, or the device refused the job or was lost.

@@ -107,7 +107,7 @@ describe('Esbuild runtime adapter', () => {
       { vm },
     );
 
-    expect(vm.bundle).toHaveBeenCalledWith('project/model.ts', expect.any(AbortSignal), ['geospec']);
+    expect(vm.bundle).toHaveBeenCalledWith('project/model.ts', expect.any(AbortSignal), { globals: ['geospec'] });
     expect(result).toEqual({
       success: false,
       code: '',

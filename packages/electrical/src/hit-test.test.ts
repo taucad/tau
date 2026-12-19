@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { admitElectrical } from '#admission.js';
-import { createElectricalHitIndex } from '#hit-test.js';
+import { createElectricalHitIndex, createGrid, maxCellsPerEntry } from '#hit-test.js';
 import type { ElectricalHit } from '#hit-test.js';
 import { boardFixture } from '#testing/payload.fixture.js';
 import { electricalLayerIdSchema } from '#types.js';
@@ -227,5 +227,61 @@ describe('createElectricalHitIndex', () => {
         .map(({ id }) => id);
       expect(ids(index.hitTest(point, { side: 'top' })).sort()).toEqual([...expected].sort());
     }
+  });
+  it('lists board-wide entries once, so the grid stays bounded, and still finds them in order', () => {
+    // Thousands of small traces size the grid finely; board-wide diagonals would each span every cell of it.
+    const small = Array.from({ length: 4000 }, (_, index) => ({
+      id: `trace:${index}`,
+      layer: 'layer:top',
+      width: 0.2,
+      points: [
+        (index % 80) / 2 - 20,
+        Math.floor(index / 80) / 2 - 20,
+        (index % 80) / 2 - 19.8,
+        Math.floor(index / 80) / 2 - 19.8,
+      ],
+    }));
+    const broad = Array.from({ length: 2000 }, (_, index) => ({
+      id: `trace:${4000 + index}`,
+      layer: 'layer:top',
+      width: 0.2,
+      points: [-20, -20, 20, 20],
+    }));
+    const payload = admit({ traces: [...small, ...broad] });
+    const bounds = payload.traces.map(({ points: [x0 = 0, y0 = 0, x1 = 0, y1 = 0] }) => ({
+      bounds: [Math.min(x0, x1) - 0.1, Math.min(y0, y1) - 0.1, Math.max(x0, x1) + 0.1, Math.max(y0, y1) + 0.1] as const,
+    }));
+
+    const grid = createGrid(bounds);
+    const references = grid.cells.reduce((total, cell) => total + cell.length, 0);
+    expect(grid.broad).toHaveLength(broad.length);
+    expect(references).toBeLessThanOrEqual(maxCellsPerEntry * payload.traces.length);
+    // Replicated across every cell, the diagonals alone would hold millions of references.
+    expect(references).toBeLessThan(broad.length * grid.columns);
+
+    const hits = ids(createElectricalHitIndex(payload).hitTest([5, 5], { side: 'top' }));
+    // Every diagonal passes through (5, 5), the later in the document first.
+    expect(hits).toEqual(broad.map(({ id }) => id).reverse());
+  });
+
+  it('hits every edge of a polygon pad and pour at zero tolerance', () => {
+    const square = [0, 0, 2, 0, 2, 2, 0, 2];
+    const payload = admit({
+      pads: [pad('pad:u1.1', { type: 'polygon', rings: [square] })],
+      pours: [{ id: 'pour:0', net: 'net:GND', layer: 'layer:bottom', rings: [square.map((value) => value + 10)] }],
+    });
+    const index = createElectricalHitIndex(payload);
+
+    for (const point of [
+      [0, 1],
+      [2, 1],
+      [1, 0],
+      [1, 2],
+      [2, 2],
+    ] as const) {
+      expect(ids(index.hitTest(point, { side: 'top' }))).toEqual(['pad:u1.1']);
+      expect(ids(index.hitTest([point[0] + 10, point[1] + 10], { side: 'bottom' }))).toEqual(['pour:0']);
+    }
+    expect(ids(index.hitTest([2.01, 1], { side: 'top' }))).toEqual([]);
   });
 });

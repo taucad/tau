@@ -495,6 +495,9 @@ catalogs:
     '@xyflow/react':
       specifier: ^12.11.0
       version: 12.12.0
+    acorn:
+      specifier: 8.19.0
+      version: 8.19.0
     ai:
       specifier: 6.0.304
       version: 6.0.304
@@ -7483,6 +7486,9 @@ importers:
       '@taucad/bundler-core':
         specifier: workspace:*
         version: link:../../core/bundler
+      acorn:
+        specifier: 'catalog:'
+        version: 8.19.0
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -7905,6 +7911,9 @@ importers:
       '@gltf-transform/extensions':
         specifier: 'catalog:'
         version: 4.5.1
+      '@taucad/brep-table-core':
+        specifier: workspace:*
+        version: link:../../core/brep-table
       '@taucad/cache-core':
         specifier: workspace:*
         version: link:../../core/cache
@@ -7920,6 +7929,9 @@ importers:
       '@taucad/parameters':
         specifier: workspace:*
         version: link:../../parameters
+      '@taucad/scalar-core':
+        specifier: workspace:*
+        version: link:../../core/scalar
       culori:
         specifier: 'catalog:'
         version: 4.0.2
@@ -7936,9 +7948,6 @@ importers:
       '@msgpack/msgpack':
         specifier: 'catalog:'
         version: 3.1.3
-      '@taucad/brep-table-core':
-        specifier: workspace:*
-        version: link:../../core/brep-table
       '@taucad/esbuild':
         specifier: workspace:*
         version: link:../esbuild
@@ -28009,6 +28018,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   type-check@0.4.0:
     resolution: {integrity: sha512-XleUoc9uwGXqjWwXaUTZAmzMcFZ5858QA2vvx1Ur5xIcixXIP+8LnFDgRplU30us6teqdlskFfu+ae4K79Ooew==}

@@ -1576,6 +1576,82 @@ describe('live operation tier', () => {
     });
   });
 
+  describe('release-3: a field a setter fills, and a log read for an opaque call', () => {
+    const box = () => replicad.makeBaseBox(30, 20, 10);
+    const outcome = (run: () => unknown): string => {
+      try {
+        return JSON.stringify(run());
+      } catch (error) {
+        return `threw ${(error as Error).constructor.name}: ${(error as Error).message}`;
+      }
+    };
+
+    // `new Sketches` is a routed constructor only on a seam with `libraryVersion`: on an older one the list is opaque.
+    it.runIf('libraryVersion' in replicad)(
+      'should not take a base face set on a held sketch as a lazy fill (X1)',
+      () => {
+        const model = (setBase: boolean) => {
+          const sketch = replicad.drawRectangle(10, 10).sketchOnPlane() as replicad.Sketch;
+          const sketches = new replicad.Sketches([sketch]);
+          if (setBase) {
+            // `_baseFace` goes from `null` to a library object: not a field the library fills lazily.
+            sketch.baseFace = replicad.makeCylinder(20, 30, [0, 0, -15], [1, 0, 0]).faces[0];
+          }
+          const faces = sketches.faces() as unknown as Shape3D;
+          return {
+            types: faces.faces.map((face) => face.geomType),
+            area: Math.round(replicad.measureArea(faces) * 1e6) / 1e6,
+          };
+        };
+        const reference = [false, true].map((setBase) => outcome(() => model(setBase)));
+        expect(reference[0]).not.toBe(reference[1]);
+        const tier = tierWith();
+        const results = [false, true].map((setBase) =>
+          outcome(() => buildWith(tier, () => model(setBase), 'delivered')),
+        );
+        expect(results).toStrictEqual(reference);
+        tier.dispose();
+      },
+    );
+
+    it.runIf('releaseFinderClauseLog' in replicad)(
+      'should take back every finder log it read for a call that then runs opaque (S2)',
+      () => {
+        const seam = library as unknown as {
+          finderClauseLog: (finder: unknown) => unknown;
+          releaseFinderClauseLog: (finder: unknown) => void;
+        };
+        const read: unknown[] = [];
+        const released: unknown[] = [];
+        const counting = {
+          ...library,
+          finderClauseLog: (finder: unknown) => {
+            read.push(finder);
+            return seam.finderClauseLog(finder);
+          },
+          releaseFinderClauseLog: (finder: unknown) => {
+            released.push(finder);
+            seam.releaseFinderClauseLog(finder);
+          },
+        };
+        const tier = createOperationTier({ library: counting as unknown as typeof library });
+        // A proven finder, then one with a predicate: the first log is read before the second turns the call opaque.
+        const model = () =>
+          box().fillet({
+            filter: new replicad.EdgeFinder().inDirection('Z'),
+            radius: 1,
+            other: new replicad.EdgeFinder().when(() => true),
+          } as unknown as Parameters<Shape3D['fillet']>[0]);
+        const reference = outcome(() => replicad.measureArea(model()));
+        expect(outcome(() => buildWith(tier, () => replicad.measureArea(model()), 'delivered'))).toBe(reference);
+        expect(tier.stats().opaqueReasons).toMatchObject({ 'Shape.fillet: finder not declarative': 1 });
+        expect(read.length).toBeGreaterThan(0);
+        expect(released).toStrictEqual(read);
+        tier.dispose();
+      },
+    );
+  });
+
   describe('installation', () => {
     it('should leave every routed member original once a build ends', async () => {
       const members = Object.fromEntries(

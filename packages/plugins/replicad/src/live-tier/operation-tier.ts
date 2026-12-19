@@ -73,6 +73,11 @@ type LibrarySeam = {
    * every array a pen or a sketch list keeps (Replicad 1.2.1-taulabs.3 and later).
    */
   readonly libraryVersion: (value: unknown) => number;
+  /**
+   * Takes back a log `finderClauseLog` returned for a call the tier then runs opaque, so that the finder refreshes
+   * what its clauses keep before it selects, as with reuse off (Replicad 1.2.1-taulabs.3 and later).
+   */
+  readonly releaseFinderClauseLog: (finder: unknown) => void;
 };
 
 /** A finder callback as the library calls it: the finder, then the shape it searches. */
@@ -571,9 +576,11 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     snapshots.set(value, nodes);
   };
   /**
-   * Whether an identified object, and all it holds, still holds what it held when it got its identity. A field the
-   * library fills lazily (`null` before, an object the library made now, such as a blueprint's bounding box) is taken
-   * in.
+   * Whether an identified object, and all it holds, still holds what it held when it got its identity. The one field
+   * the library fills lazily, `_boundingBox` (of a curve or a blueprint: `null` before, an object the library made
+   * now), is taken in. Any other field that changed, `null` before or not, is a change: a routed setter such as
+   * `Sketch.baseFace` replaces a field that starts `null` with a library object, and also counts the change (seam
+   * `libraryVersion`).
    */
   const intact = (value: AnyObject): boolean => {
     const snapshot = snapshots.get(value);
@@ -596,7 +603,7 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
         if (now === before) {
           continue;
         }
-        if (before === null && isLibraryObject?.(now) === true) {
+        if (before === null && key === '_boundingBox' && isLibraryObject?.(now) === true) {
           filled = true;
           continue;
         }
@@ -859,6 +866,14 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   let sawFinder = false;
   /** While set, `describeFinder` checks a finder without reading its log (see `operationIn`). */
   let probing = false;
+  /** While set, the finders whose logs `describeFinder` read, to take back if the call runs opaque. */
+  let logsRead: AnyObject[] | undefined;
+  /** Takes back the logs read for a call that runs opaque: no served log outlives a call the tier did not key. */
+  const releaseLogs = (read: readonly AnyObject[]): void => {
+    for (const finder of read) {
+      seam.releaseFinderClauseLog?.(finder);
+    }
+  };
   const captureVector = (value: AnyObject): unknown => {
     const coordinates = coordinatesOf(value);
     const vector = internal(() => new library.Vector([...coordinates]));
@@ -1181,6 +1196,7 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       return `finder:${kind}`;
     }
     const clauses = finderClauseLog(value);
+    logsRead?.push(value);
     if (clauses === undefined) {
       reason = 'finder not declarative';
       return opaqueFinder;
@@ -1550,14 +1566,20 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     // Step 2: a finder callback runs once, here, as the library would run it; its error is the operation's.
     const plan = finderPlans.get(request.op);
     if (plan !== undefined && finderClauseLog !== undefined && receiver !== undefined && plan.calls(copies)) {
-      for (const index of request.finderArgs ?? []) {
-        const callback = copies[index];
-        if (typeof callback === 'function') {
-          const done = runFinderCallback(plan, callback as FinderCallback, receiver);
-          frame.created.push(done.finder);
-          ran.set(index, done);
-          copies[index] = () => done.returned;
+      try {
+        for (const index of request.finderArgs ?? []) {
+          const callback = copies[index];
+          if (typeof callback === 'function') {
+            const done = runFinderCallback(plan, callback as FinderCallback, receiver);
+            frame.created.push(done.finder);
+            ran.set(index, done);
+            copies[index] = () => done.returned;
+          }
         }
+      } catch (error) {
+        // The operation fails with the callback's error: the library never gets the copies.
+        frame.created.push(...argumentsMade);
+        throw error;
       }
     }
     return { copies, state, ran, made: argumentsMade };
@@ -1580,8 +1602,10 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
      * stack keeps the caller's frames.
      */
     const handing = { handed: false };
+    const read: AnyObject[] = [];
     try {
       // Step 3: identities and logs, with no user code running.
+      logsRead = read;
       referenced = frame.parents;
       const { touched } = frame;
       let opaque = unread;
@@ -1663,7 +1687,9 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
           resolved[index] = copies?.[index];
         }
       }
+      logsRead = undefined;
       if (opaque !== undefined) {
+        releaseLogs(read);
         noteOpaque(`${request.op}: ${opaque}`);
         if (replay) {
           replay.keys.push(`?${request.op}`);
@@ -1744,6 +1770,7 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       retake(touched);
       return result;
     } finally {
+      logsRead = undefined;
       if (!handing.handed) {
         frame.created.push(...argumentsMade);
       }
@@ -1788,6 +1815,8 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       }
       // A seam without the proof reads step values once into copies (see `stepKey`): only keyed, then deleted.
       made = frame.created;
+      const read: AnyObject[] = [];
+      logsRead = read;
       try {
         for (const value of values ?? []) {
           const part = stepKey(value, touched);
@@ -1799,8 +1828,10 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
         }
       } finally {
         made = [];
+        logsRead = undefined;
       }
       if (opaque !== undefined) {
+        releaseLogs(read);
         noteOpaque(`${request.op} step: ${opaque}`);
         if (replay) {
           refuse('parity-unavailable', `the step of ${request.op} cannot be keyed (${opaque})`);

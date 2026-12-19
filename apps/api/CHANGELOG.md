@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.20.0 (2026-12-19)
+
+### Features
+
+- feat(viewer): Choose PCB layers in a panel (charter W9) (#3888) (346f82f0a)
+- feat(replicad): offer the brep view, the build's face table (#3882) (ae640c0d3)
+- feat(replicad): Trace parameters by replaying the rewritten bundle against the operation tier (#3875) (4c53d3b03)
+- feat(viewer): Read the TAU_electrical document, hold feature selection and hit test the board (#3868) (985d1d945)
+- feat(runtime): List each kernel's views and exports, with file shapes and routes, in the capabilities manifest (#3878) (75c453564)
+- feat(runtime): Admit the brep-table kind and a GPU-presented predicate (#3853) (882f5b1ca)
+- feat(electrical): publish the package (#3873) (cde28ebe4)
+- feat(tscircuit): add the assembly view (#3866) (3107795b6)
+- feat(electrical): Apply the second review of the TAU_electrical contract (#3865) (a2f372b90)
+- feat(www): Rebuild the homepage around the drone project (#3830) (3495af7a5)
+- feat(electrical): Add the TAU_electrical version 1 contract (#3863) (630c75e1a)
+- feat(tau-examples): Add the Wren 85 micro drone, buildable at home (#3829) (5e9210b1c)
+
+### Fixes
+
+- fix(viewer,electrical): Address the W4 reader review (#3886) (3a8a13029)
+- fix(host): Serve each export on an available route with its own content and options (#3871) (bd57f3631)
+- fix(field-core): Refuse a field program whose hashes do not match its content (#3854) (ebd086b74)
+
+### Other changes
+
+- chore(root): Release the npm packages as v0.1.0-beta.12 (#3894) (47d1deece)
+- test(field-core): Share the thin-shell ear fixture and hold the viewer's march to it (#3855) (daf3525a1)
+- test(revisions): Quarantine 1 flaky test (#3837) (4bf675419)
+- chore(root): Release the npm packages as v0.1.0-beta.11 (#3818) (bff7be873)
+
 ## 0.19.0 (2026-12-17)
 
 ### Features

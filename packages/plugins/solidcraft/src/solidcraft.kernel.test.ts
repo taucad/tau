@@ -96,7 +96,17 @@ const stlVolume = (bytes: Uint8Array<ArrayBuffer>): number => {
   for (let i = 0; i < count; i++) {
     const base = 84 + i * 50 + 12;
     const p = Array.from({ length: 9 }, (_, k) => view.getFloat32(base + k * 4, true));
-    const [ax, ay, az, bx, by, bz, cx, cy, cz] = p as [number, number, number, number, number, number, number, number, number];
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = p as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
     volume += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
   }
   return Math.abs(volume);

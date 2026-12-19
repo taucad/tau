@@ -26,7 +26,7 @@ export const params = defineParams({ size: { type: 'number', default: 40, unit: 
 
 export default function Plate({ size }: ParamValues<typeof params>) {
   return (
-    <part name="plate" material="Aluminum">
+    <part name='plate' material='Aluminum'>
       <difference>
         <fillet radius={4} edges={edges.vertical()}>
           <box size={[size, size, 6]} center={[true, true, false]} />

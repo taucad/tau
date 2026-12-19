@@ -97,7 +97,11 @@ const vec2 = (node: Node, key: string): [number, number] | undefined => {
 /** `at` plus `x`, `y`, `z`. */
 const placement = (node: Node): Vec3 => {
   const at = vec3(node, 'at') ?? [0, 0, 0];
-  return [at[0] + (numberProperty(node, 'x') ?? 0), at[1] + (numberProperty(node, 'y') ?? 0), at[2] + (numberProperty(node, 'z') ?? 0)];
+  return [
+    at[0] + (numberProperty(node, 'x') ?? 0),
+    at[1] + (numberProperty(node, 'y') ?? 0),
+    at[2] + (numberProperty(node, 'z') ?? 0),
+  ];
 };
 
 const isZero = (v: Vec3): boolean => v[0] === 0 && v[1] === 0 && v[2] === 0;
@@ -214,8 +218,11 @@ const revolveProfile = (context: Context, points: ReadonlyArray<[number, number]
 };
 
 function cone(node: Node, context: Context): Solid {
-  const r1 = numberProperty(node, 'r1') ?? (numberProperty(node, 'd1') === undefined ? undefined : numberProperty(node, 'd1')! / 2);
-  const r2 = numberProperty(node, 'r2') ?? (numberProperty(node, 'd2') === undefined ? 0 : numberProperty(node, 'd2')! / 2);
+  const r1 =
+    numberProperty(node, 'r1') ??
+    (numberProperty(node, 'd1') === undefined ? undefined : numberProperty(node, 'd1')! / 2);
+  const r2 =
+    numberProperty(node, 'r2') ?? (numberProperty(node, 'd2') === undefined ? 0 : numberProperty(node, 'd2')! / 2);
   if (r1 === undefined) {
     fail(node, 'r1 or d1 is required.');
   }
@@ -481,7 +488,11 @@ function finish(node: Node, context: Context, kind: 'fillet' | 'chamfer'): Lower
 
 function linearPattern(node: Node, context: Context): Lowered {
   const count = Math.round(required(node, 'count', 'count'));
-  const step = vec3(node, 'step') ?? [numberProperty(node, 'dx') ?? 0, numberProperty(node, 'dy') ?? 0, numberProperty(node, 'dz') ?? 0];
+  const step = vec3(node, 'step') ?? [
+    numberProperty(node, 'dx') ?? 0,
+    numberProperty(node, 'dy') ?? 0,
+    numberProperty(node, 'dz') ?? 0,
+  ];
   const count2 = Math.round(numberProperty(node, 'count2') ?? 1);
   const step2 = vec3(node, 'step2') ?? [0, 0, 0];
   if (count < 1 || count2 < 1) {
@@ -503,11 +514,7 @@ function linearPattern(node: Node, context: Context): Lowered {
       if (skipFirst && i === 0 && j === 0) {
         continue;
       }
-      const offset: Vec3 = [
-        step[0] * i + step2[0] * j,
-        step[1] * i + step2[1] * j,
-        step[2] * i + step2[2] * j,
-      ];
+      const offset: Vec3 = [step[0] * i + step2[0] * j, step[1] * i + step2[1] * j, step[2] * i + step2[2] * j];
       copies.push({
         solids: base.solids.map((solid) => moved(solid.clone(), offset)),
         tools: base.tools.map((tool) => movedTool(tool, offset)),
@@ -571,7 +578,11 @@ function rotate(node: Node, context: Context): Lowered {
     turn(angle, axisVector(node, node.props['axis']));
     return lowered;
   }
-  const by = vec3(node, 'by') ?? [numberProperty(node, 'x') ?? 0, numberProperty(node, 'y') ?? 0, numberProperty(node, 'z') ?? 0];
+  const by = vec3(node, 'by') ?? [
+    numberProperty(node, 'x') ?? 0,
+    numberProperty(node, 'y') ?? 0,
+    numberProperty(node, 'z') ?? 0,
+  ];
   turn(by[0], [1, 0, 0]);
   turn(by[1], [0, 1, 0]);
   turn(by[2], [0, 0, 1]);

@@ -12,7 +12,7 @@ export const params = defineParams({
 
 export default function MotorMount({ thickness: t, size }: ParamValues<typeof params>) {
   return (
-    <part name="mount" material="PETG">
+    <part name='mount' material='PETG'>
       <difference>
         <fillet radius={6} edges={edges.vertical()}>
           <box size={[size, size, t]} center={[true, true, false]} />

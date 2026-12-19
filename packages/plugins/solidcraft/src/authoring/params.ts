@@ -146,7 +146,15 @@ export type ParameterDescription = Readonly<{
 }>;
 
 /** SolidCraft units as UCUM codes. */
-const ucum: Readonly<Record<string, string>> = { mm: 'mm', cm: 'cm', m: 'm', in: '[in_i]', deg: 'deg', '°': 'deg', rad: 'rad' };
+const ucum: Readonly<Record<string, string>> = {
+  mm: 'mm',
+  cm: 'cm',
+  m: 'm',
+  in: '[in_i]',
+  deg: 'deg',
+  '°': 'deg',
+  rad: 'rad',
+};
 
 /**
  * Describe a schema for Tau's parameter panel.

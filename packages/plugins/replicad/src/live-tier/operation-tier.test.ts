@@ -644,7 +644,8 @@ describe('live operation tier', () => {
   describe('finder instances keyed by a clause log', () => {
     /** Opaque reasons of one fillet by `new EdgeFinder().inDirection('Z')`, with a seam that logs `log` for it. */
     const reasonsOf = async (log: ReadonlyArray<readonly [string, readonly unknown[], number?]>) => {
-      const seam = { ...library, finderClauseLog: () => log };
+      // Cast: a Replicad that declares `finderClauseLog` types each clause's count as required.
+      const seam = { ...library, finderClauseLog: () => log } as unknown as typeof library;
       const tier = createOperationTier({ library: seam });
       const endBuild = installOperationTier(seam, tier);
       try {

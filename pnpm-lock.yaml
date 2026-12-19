@@ -1061,7 +1061,7 @@ overrides:
   nx@24.1.0>smol-toml: 1.9.1
   oxfmt@0.39.0>tinypool: 2.1.2
   rehype-katex>katex: 0.18.2
-  replicad: npm:@taulabs/replicad@1.2.1-taulabs.2
+  replicad: npm:@taulabs/replicad@1.2.1-taulabs.3
   replicad-opencascadejs: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
   sockjs@0.3.24>uuid: 11.1.1
   vitest: 5.1.2
@@ -1456,8 +1456,8 @@ importers:
         specifier: 'catalog:'
         version: 11.1.2
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.2
-        version: '@taulabs/replicad@1.2.1-taulabs.2'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
+        version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
         specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
         version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4'
@@ -4907,8 +4907,8 @@ importers:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.2
-        version: '@taulabs/replicad@1.2.1-taulabs.2'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
+        version: '@taulabs/replicad@1.2.1-taulabs.3'
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.1)(jsdom@26.0.0(canvas@3.2.3))(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -6376,8 +6376,8 @@ importers:
         specifier: 'catalog:'
         version: 0.4.0(three@0.184.0(patch_hash=af087b72c23b826620361e1c3c3306a1d300d1beb27cf44f99232c55c907f358))
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.2
-        version: '@taulabs/replicad@1.2.1-taulabs.2'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
+        version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
         specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
         version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4'
@@ -7939,8 +7939,8 @@ importers:
         specifier: 'catalog:'
         version: 4.0.2
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.2
-        version: '@taulabs/replicad@1.2.1-taulabs.2'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
+        version: '@taulabs/replicad@1.2.1-taulabs.3'
       replicad-opencascadejs:
         specifier: npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.4
         version: '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4'
@@ -8001,8 +8001,8 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(playwright@1.64.0)(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.2)
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.2
-        version: '@taulabs/replicad@1.2.1-taulabs.2'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
+        version: '@taulabs/replicad@1.2.1-taulabs.3'
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.0.15)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.1)(jsdom@26.0.0(canvas@3.2.3))(vite@8.0.16(@types/node@24.0.15)(esbuild@0.28.2)(jiti@2.7.0)(less@4.5.1)(sass-embedded@1.105.1)(sass@1.105.1)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -8997,8 +8997,8 @@ importers:
         specifier: 'catalog:'
         version: 0.7.1(vitest@5.1.2)
       replicad:
-        specifier: npm:@taulabs/replicad@1.2.1-taulabs.2
-        version: '@taulabs/replicad@1.2.1-taulabs.2'
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.3
+        version: '@taulabs/replicad@1.2.1-taulabs.3'
 
   packages/workbench:
     dependencies:
@@ -16718,8 +16718,8 @@ packages:
   '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4':
     resolution: {integrity: sha512-+g+EbW6p/4p3Q7yWBKvq9DR3rM/iIJ3pW5lfG99SSZAYsykNuYDY6EmudzSy/kyTIF8hfuC+Dk/fBg2CgirNkQ==}
 
-  '@taulabs/replicad@1.2.1-taulabs.2':
-    resolution: {integrity: sha512-6XA1ltuCfC7xwzmW7gZucC7DU6Un2m0Zv0Vsb8If/ZAHid01Nz5GflfIPI22fk9+s8KK2Q9lUzyvyTLbuD6ykQ==}
+  '@taulabs/replicad@1.2.1-taulabs.3':
+    resolution: {integrity: sha512-coElute6i/dAy/ex2hwIfeR2ZgJqSe4/C8du2WFztHulZhdc0KKnr/OX4OWMY1wywdSKjb8QTHcE6g6gbTbGpg==}
 
   '@taulabs/three-viewport-gizmo@3.0.1':
     resolution: {integrity: sha512-BKCFB/aNxhdcQ6N0YsIJvAHVd7P8uT8iobKKgEP5+27LWkDHi0WtRssQR3Ut/QEPSsOOgRVMr18LinASdLCnAA==}
@@ -37368,7 +37368,7 @@ snapshots:
 
   '@taulabs/replicad-opencascadejs@1.2.1-taulabs.4': {}
 
-  '@taulabs/replicad@1.2.1-taulabs.2':
+  '@taulabs/replicad@1.2.1-taulabs.3':
     dependencies:
       '@types/opentype.js': 1.3.10
       flatbush: 4.6.2

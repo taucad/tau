@@ -45,6 +45,7 @@ import { defaultGraphicsSettings } from '@taucad/viewer/graphics/graphics-settin
 import type { ViewCameraSeed } from '@taucad/viewer/graphics/graphics-camera';
 import { ViewerIssues } from '#routes/w.$workspace.$project/chat-stack-trace.js';
 import { ChatViewerStatus } from '#routes/w.$workspace.$project/chat-viewer-status.js';
+import { ParameterActivityPill } from '#routes/w.$workspace.$project/parameter-activity.js';
 import { ChatViewerControls } from '#routes/w.$workspace.$project/chat-viewer-controls.js';
 import { useViewerCameraInput } from '#routes/w.$workspace.$project/use-viewer-camera-input.js';
 import { ViewerKernelSettings } from '#routes/w.$workspace.$project/chat-viewer-kernel-settings.js';
@@ -1305,6 +1306,7 @@ const ViewerContent = memo(function ({
         isWaiting={isRunningViewerWait(wait) || (wait === undefined && graphicsActor === undefined)}
         statusExtra={
           <>
+            <ParameterActivityPill />
             <StageWaitStatus wait={wait} />
             {unavailable && profile !== 'editor' ? (
               <div role='alert' className='rounded-md border border-border bg-background/95 p-3 text-sm shadow-sm'>

@@ -83,6 +83,8 @@ type ParametersNumberProps = {
   readonly disabled?: boolean;
   readonly enableContinualOnChange?: boolean;
   readonly className?: string;
+  /** The field's shown name, which the viewer prints beside a dragged value. */
+  readonly name?: string;
   readonly 'aria-label'?: string;
   readonly onFocus?: () => void;
   readonly onBlur?: () => void;
@@ -167,6 +169,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
   disabled,
   enableContinualOnChange = false,
   className,
+  name,
   'aria-label': ariaLabel,
   onFocus,
   onBlur,
@@ -265,9 +268,18 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       send();
     }),
   );
+  /* A row can leave mid-drag (the pane turns to another model): no release or cancel will come, so the row ends
+   * its own gesture, taking its value off the viewer and its preview off the model. */
+  const gesture = React.useRef<ParameterCommit | undefined>(undefined);
   React.useEffect(
     () => () => {
       continualChange.cancel();
+      const interrupted = gesture.current;
+      gesture.current = undefined;
+      if (interrupted !== undefined) {
+        interrupted.announce?.(undefined);
+        void interrupted.endScrub?.();
+      }
     },
     [continualChange],
   );
@@ -432,17 +444,21 @@ export const ParametersNumber = React.memo(function ParametersNumber({
 
   const committedDisplayValue = displayValue(authorityValue, binding, displayUnit);
   // Rounding follows what the row shows, so a drag reports its own value rather than the last commit.
-  const roundedDisplayValue = Number(draftValue.toPrecision(4));
-  const isApproximation =
-    binding.nativeUnit !== undefined &&
-    displayUnit !== undefined &&
-    binding.nativeUnit !== displayUnit &&
-    Math.abs(roundedDisplayValue - draftValue) > Number.EPSILON * Math.max(1, Math.abs(draftValue)) * 8;
-  const formattedValue = formatDisplayValue(
-    isApproximation ? roundedDisplayValue : Number(draftValue.toPrecision(12)),
-    binding,
-    displayUnit,
-  );
+  const isConverted =
+    binding.nativeUnit !== undefined && displayUnit !== undefined && binding.nativeUnit !== displayUnit;
+  /** A shown number as the row writes it: four significant digits for an inexact conversion, twelve otherwise. */
+  const shownNumber = (value: number): Readonly<{ text: string; isApproximation: boolean }> => {
+    if (Number.isInteger(value)) {
+      return { text: formatDisplayValue(value, binding, displayUnit), isApproximation: false };
+    }
+    const rounded = Number(value.toPrecision(4));
+    const isInexact = isConverted && Math.abs(rounded - value) > Number.EPSILON * Math.max(1, Math.abs(value)) * 8;
+    return {
+      text: formatDisplayValue(isInexact ? rounded : Number(value.toPrecision(12)), binding, displayUnit),
+      isApproximation: isInexact,
+    };
+  };
+  const { text: formattedValue, isApproximation } = shownNumber(draftValue);
 
   return (
     <ParametersNumberField
@@ -465,6 +481,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       hasMinimum={min !== undefined}
       hasMaximum={max !== undefined}
       step={currentStep}
+      marker={displayDefault}
       id={id}
       shouldAutoFocus={autoFocus}
       isReadOnly={readOnly}
@@ -473,17 +490,31 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       aria-label={ariaLabel}
       onSliderChange={(next) => {
         const native = toNative(next);
-        setLocalValue({ value: displayValue(native, binding, displayUnit), authorityValue });
+        const shownValue = displayValue(native, binding, displayUnit);
+        setLocalValue({ value: shownValue, authorityValue });
         if (validateParameterInputValue(binding, native) !== undefined) {
           return;
         }
         /* The scrub lane owns coalescing. A source-unit claim travels as the row's unit-bearing
          * display text; every other drag value remains a native number. */
-        if (commit?.scrub !== undefined) {
-          commit.scrub({
+        const sample = {
+          pointer: instancePointer,
+          value: sourceUnit === undefined ? native : `${String(Number(next.toPrecision(12)))} ${sourceUnit}`,
+        };
+        if (commit !== undefined) {
+          gesture.current = commit;
+          /* The viewer shows the dragged value over the model, in the row's own words. */
+          const shownText = shownNumber(shownValue).text;
+          commit.announce?.({
             pointer: instancePointer,
-            value: sourceUnit === undefined ? native : `${String(Number(next.toPrecision(12)))} ${sourceUnit}`,
+            label: name ?? ariaLabel ?? instancePointer,
+            valueText:
+              fieldProjection.adornment === undefined ? shownText : `${shownText} ${fieldProjection.adornment}`,
+            isLive: commit.scrub !== undefined && commit.followsScrub?.(sample) !== false,
           });
+        }
+        if (commit?.scrub !== undefined) {
+          commit.scrub(sample);
         } else if (commit === undefined && enableContinualOnChange) {
           continualChange.schedule(() => {
             onChange(native);
@@ -491,6 +522,8 @@ export const ParametersNumber = React.memo(function ParametersNumber({
         }
       }}
       onSliderRelease={(next) => {
+        gesture.current = undefined;
+        commit?.announce?.(undefined);
         continualChange.flush();
         const final = commitValue(next);
         if (final === undefined) {
@@ -500,6 +533,8 @@ export const ParametersNumber = React.memo(function ParametersNumber({
         }
       }}
       onSliderCancel={() => {
+        gesture.current = undefined;
+        commit?.announce?.(undefined);
         continualChange.cancel();
         void commit?.endScrub?.();
         revert();

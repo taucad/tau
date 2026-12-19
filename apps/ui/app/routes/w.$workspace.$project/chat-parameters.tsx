@@ -14,11 +14,7 @@ import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { ParametersPane } from '@taucad/workbench-panes/parameters/parameters-pane';
 import { PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-slots';
 import { renderPaneTitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
-import type {
-  ParametersEntryState,
-  ParametersPaneviewPersistence,
-  ParametersSource,
-} from '@taucad/workbench-panes/parameters/parameters-source';
+import type { ParametersEntryState, ParametersSource } from '@taucad/workbench-panes/parameters/parameters-source';
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
 import type { ParameterCommit } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
@@ -27,7 +23,7 @@ import type { ParameterManifest } from '@taucad/parameters';
 import type { FileParameterEntry, JSONValue } from '@taucad/types';
 import type { ParameterSetService } from '@taucad/ui-core/services/parameter-set-service';
 import { withPointerValue } from '@taucad/ui-core/services/parameter-set-service';
-import { usePaneviewPersistence } from '#routes/w.$workspace.$project/use-chat-interface-state.js';
+import { parameterActivityOf } from '#routes/w.$workspace.$project/parameter-activity.js';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
 import { ProjectWorkbenchPanesHost } from '#routes/w.$workspace.$project/workbench-panes-host.js';
 import type { parameterSetMachine } from '@taucad/parameters/set-machine';
@@ -151,6 +147,24 @@ function useLastRenderWithinBudget(cadRef: ActorRefFrom<typeof cadMachine> | und
   return isWithinBudget;
 }
 
+/** Each model's count of parameter drags, which outlives the lanes that scrub it. */
+const scrubGenerations = new WeakMap<WeakKey, { current: number }>();
+
+/**
+ * A model's count of parameter drags.
+ *
+ * @param unit - The model's CAD unit.
+ * @returns The counter every scrub lane of that model shares.
+ */
+const scrubGenerationOf = (unit: WeakKey): { current: number } => {
+  let generation = scrubGenerations.get(unit);
+  if (generation === undefined) {
+    generation = { current: 0 };
+    scrubGenerations.set(unit, generation);
+  }
+  return generation;
+};
+
 /**
  * Drag-time dispatch for one geometry unit (D2).
  *
@@ -170,7 +184,7 @@ function useLastRenderWithinBudget(cadRef: ActorRefFrom<typeof cadMachine> | und
  */
 function useScrubDispatch(
   cadRef: ActorRefFrom<typeof cadMachine> | undefined,
-): Pick<ParameterCommit, 'scrub' | 'endScrub'> {
+): Pick<ParameterCommit, 'scrub' | 'endScrub' | 'followsScrub'> {
   const isCooperative = useSelector(cadRef, (state) => {
     const kernelId = state?.context.activeKernelId;
     return (
@@ -185,14 +199,21 @@ function useScrubDispatch(
   const isKernelLive = isCooperative || isLastRenderWithinBudget;
 
   const pending = useRef<
-    Readonly<{ generation: number; parameters: Record<string, unknown>; isUniformOnly: boolean }> | undefined
+    | Readonly<{
+        generation: number;
+        parameters: Record<string, unknown>;
+        isUniformOnly: boolean;
+      }>
+    | undefined
   >(undefined);
   const frame = useRef<number | undefined>(undefined);
-  const latestGeneration = useRef(0);
   const activeGeneration = useRef<Readonly<{ generation: number; sent: boolean }> | undefined>(undefined);
 
   const lane = useMemo(() => {
     const unit = cadRef;
+    /* The model's own count of drags, shared by every lane it has had: a lane that went with its release still
+       pending must see a later lane's drag as newer, or its late restore would clear that drag's preview. */
+    const latestGeneration = unit === undefined ? { current: 0 } : scrubGenerationOf(unit);
     const clearPending = (): void => {
       pending.current = undefined;
       if (frame.current !== undefined) {
@@ -252,8 +273,14 @@ function useScrubDispatch(
         }
       },
       dispose(): void {
+        /* A lane that goes while its drag is live (the pane turned to another model) gets no release: the samples it
+           sent would stay on the model, so it takes them back itself. */
+        const interrupted = activeGeneration.current;
         activeGeneration.current = undefined;
         clearPending();
+        if (interrupted?.sent === true) {
+          unit?.send({ type: 'restoreParameters' });
+        }
       },
     };
   }, [cadRef]);
@@ -280,6 +307,7 @@ function useScrubDispatch(
           lane.scrub(field, { isUniformOnly: true });
         }
       },
+      followsScrub: (field) => isUniformFieldSample(fieldRendering, withPointerValue({}, field.pointer, field.value)),
       endScrub: lane.stop,
     };
   }, [cadRef, fieldRendering, isKernelLive, lane]);
@@ -317,10 +345,6 @@ function useProjectParameterScrub(entryPath: string): Pick<ParameterCommit, 'scr
   return useScrubDispatch(geometryUnits.get(entryPath));
 }
 
-function useParametersPaneviewPersistence(): ParametersPaneviewPersistence {
-  return usePaneviewPersistence('parametersPaneview');
-}
-
 /**
  * The Parameters pane source over the project: its geometry units, their parameter-set actors and the project's
  * parameter, viewer and editor actions.
@@ -332,6 +356,7 @@ function useProjectParametersSource(): ParametersSource {
     parameterService,
     projectRef,
     editorRef,
+    geometryUnits,
     setGeometryUnitParameters,
     editGeometryUnitParameters,
     switchParameterGroup,
@@ -396,10 +421,16 @@ function useProjectParametersSource(): ParametersSource {
       closeEntry: (entryPath) => {
         projectRef.send({ type: 'destroyGeometryUnit', entryPath });
       },
+      reportActivity: (entryPath, activity) => {
+        const unit = geometryUnits.get(entryPath);
+        if (unit !== undefined) {
+          parameterActivityOf(unit).set(activity);
+        }
+      },
       ManifestWait: ParametersManifestWait,
-      usePaneviewPersistence: useParametersPaneviewPersistence,
     }),
     [
+      geometryUnits,
       createParameterGroup,
       deleteParameterGroup,
       editorRef,

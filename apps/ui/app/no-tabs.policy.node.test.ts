@@ -135,10 +135,6 @@ const reviewed: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ],
   // Hosted-guarded panes.
   [
-    'packages/workbench-panes/src/parameters/parameters-pane.tsx',
-    { reason: 'hosted-guarded', why: 'Parameters: the shared hosted-unit pane under a hosted header' },
-  ],
-  [
     'packages/workbench-panes/src/model/model-pane.tsx',
     {
       reason: 'hosted-guarded',

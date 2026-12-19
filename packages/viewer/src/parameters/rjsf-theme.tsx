@@ -37,13 +37,16 @@ import { paneFieldGroupSpacingClassName } from '@taucad/ui/components/pane-spaci
 import {
   ParameterGroupCard,
   ParameterInfo,
+  ParameterPage,
   ParameterPageSections,
   ParameterPushGroup,
   ParameterSection,
   useCanPushParameterPages,
 } from '#parameters/parameter-group-card.jsx';
 import { drawerGroupCardClass } from '@taucad/ui/components/drawer';
-import { FieldLabelContext, ParametersWidget, useFieldLabel } from '#parameters/parameters-widget.jsx';
+import { FieldLabelContext, ParametersWidget, projectRowField, useFieldLabel } from '#parameters/parameters-widget.jsx';
+import { toDisplayValue } from '#parameters/parameters-number.jsx';
+import { descriptionRestatesName, parameterFacts } from '#parameters/parameter-facts.js';
 import {
   isSchemaMatchingSearch,
   getFieldDefaultValue,
@@ -340,7 +343,7 @@ const pushGroupRowClassName = cn('flex flex-col', phoneFieldRowClassName);
 // Custom Field Template with Reset Button and Search Filtering
 // oxlint-disable-next-line complexity -- consider refactoring.
 function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSchema, RJSFContext>): React.ReactNode {
-  const { label, help, required, description, errors, children, schema, formData, id, registry } = props;
+  const { label, help, description, errors, children, schema, formData, id, registry } = props;
   const { formContext } = registry;
   const layoutContext = useRjsfLayoutContext();
   const renderedField = useRenderedFieldPath();
@@ -352,6 +355,8 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   const isPushNesting = useIsPushNesting();
   /* The viewport the row's `max-md:` classes follow: a phone's row holds its description in its text column. */
   const isPhoneRow = useIsMobile();
+  /* A phone's row pushes the parameter's own page (Parameter Presentation Policy, rule 9). */
+  const [isPageOpen, setIsPageOpen] = useState(false);
   /* Every field template re-renders on each filter keystroke; the projection depends on none of it.
    * A group's pointer has no binding, so projecting it returns at once. */
   const fieldProjection = useMemo(
@@ -447,13 +452,20 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
 
   // Always call hooks at the very top level
   const prettyLabel = formatFieldLabel(label, schema.title);
-  const descriptionText = typeof schema.description === 'string' ? schema.description : '';
+  const authoredDescription = typeof schema.description === 'string' ? schema.description : '';
+  /* A description that only repeats the name does no work as a second line (Parameter Presentation Policy, rule 4);
+   * the filter still matches the authored text. The groups above the field name it too: "Blade thickness." says
+   * nothing under Blades, Thickness. */
+  const namedBy = [...(fieldPath?.slice(0, -1).map((segment) => formatDisplayLabel(segment)) ?? []), prettyLabel].join(
+    ' ',
+  );
+  const descriptionText = descriptionRestatesName(authoredDescription, namedBy) ? '' : authoredDescription;
 
   // Check if we need to filter this field
   if (formContext.searchTerm) {
     // Check if this field matches the search
     const labelMatches = formContext.shouldShowField(prettyLabel);
-    const descriptionMatches = descriptionText && formContext.shouldShowField(descriptionText);
+    const descriptionMatches = authoredDescription && formContext.shouldShowField(authoredDescription);
 
     const shouldShow = labelMatches || descriptionMatches || ancestorMatches;
 
@@ -537,7 +549,8 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
   const fieldName = (
     <span
       className={cn(
-        'min-w-0 truncate text-sm',
+        /* A phone's name wraps to a second line before it is cut: the name is what the row is. */
+        'min-w-0 truncate text-sm max-md:line-clamp-2 max-md:break-words max-md:whitespace-normal',
         fieldHasValue ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
         /* OP16 (adopted by OP42): a leaf field's name is regular weight at phone width; only the group label is strong. */
         'max-md:font-normal',
@@ -548,7 +561,6 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
       aria-label={`Parameter: ${prettyLabel}`}
     >
       <HighlightText text={prettyLabel} searchTerm={formContext.searchTerm} />
-      {required ? <span className='text-feature/50'>*</span> : null}
     </span>
   );
 
@@ -558,6 +570,19 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
       isPhoneRow && (isSwitchRow || (isPushNesting && registry.schemaUtils.isSelect(schema))) ? 'compact' : 'field'
     ];
   const padding = phoneRowPadding[isPhoneRow && descriptionText ? 'described' : 'plain'];
+  const fieldDescription = descriptionText ? (
+    <HighlightText text={descriptionText} searchTerm={formContext.searchTerm} />
+  ) : undefined;
+  /* On a phone inside a drawer every field has its own page; a control that needs room moves to it while it is open,
+   * and a switch or a select's value stays in its row. */
+  const hasPage =
+    formContext.hasFieldPages === true &&
+    isPhoneRow &&
+    isPushNesting &&
+    instancePointer !== undefined &&
+    fieldProjection !== undefined;
+  const movesToPage = hasPage && anatomy === fieldRowAnatomy.field && isPageOpen;
+  const control = <FieldLabelContext.Provider value={prettyLabel}>{children}</FieldLabelContext.Provider>;
   const fieldNameLine = (
     <>
       <span className='flex min-w-0 items-center gap-0.5'>
@@ -568,13 +593,34 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
         ) : (
           fieldName
         )}
-        {inferredHint ? (
+        {hasPage ? (
+          <ParameterPage
+            name={prettyLabel}
+            isOpen={isPageOpen}
+            control={movesToPage ? control : undefined}
+            description={fieldDescription}
+            facts={rowFacts({ formContext, instancePointer, defaultValue })}
+            note={inferredHint === undefined ? undefined : inferredHintText(inferredHint, prettyLabel)}
+            isChanged={fieldHasValue}
+            onReset={canReset ? handleReset : undefined}
+            onOpenChange={setIsPageOpen}
+          />
+        ) : inferredHint ? (
           <ParameterInfo label={`${inferredHint} for ${prettyLabel}`} title={inferredHint}>
             {inferredHintText(inferredHint, prettyLabel)}
           </ParameterInfo>
         ) : null}
       </span>
-      {fieldHasValue && canReset ? (
+      {fieldHasValue && hasPage ? (
+        /* A phone's changed row carries the mark alone: its page holds Reset, so the row keeps its height and one
+         * glyph. */
+        <span
+          role='img'
+          aria-label='Changed from default'
+          data-slot='parameter-changed'
+          className='size-1.5 shrink-0 rounded-full bg-warning'
+        />
+      ) : fieldHasValue && canReset ? (
         <ModifiedIndicator
           onReset={handleReset}
           tooltip={`Reset ${prettyLabel}`}
@@ -584,9 +630,10 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
       ) : null}
     </>
   );
-  const fieldDescription = descriptionText ? (
-    <HighlightText text={descriptionText} searchTerm={formContext.searchTerm} />
-  ) : undefined;
+  const facts =
+    formContext.isShowingDetails === true && !hasPage && instancePointer !== undefined && fieldProjection !== undefined
+      ? rowFacts({ formContext, instancePointer, defaultValue })
+      : undefined;
 
   return (
     <div
@@ -626,18 +673,66 @@ function FieldTemplate(props: FieldTemplateProps<Record<string, unknown>, RJSFSc
             isPhoneRow && isSwitchRow && 'min-w-10',
           )}
         >
-          <FieldLabelContext.Provider value={prettyLabel}>{children}</FieldLabelContext.Provider>
+          {movesToPage ? null : control}
         </div>
       </div>
       {fieldDescription === undefined ? (
-        description
+        authoredDescription ? null : (
+          description
+        )
       ) : isPhoneRow ? null : (
         <div className='text-xs text-muted-foreground'>{fieldDescription}</div>
+      )}
+      {facts === undefined || facts.length === 0 ? null : (
+        <ul
+          data-slot='parameter-facts'
+          aria-label={`Details for ${prettyLabel}`}
+          className='flex flex-wrap gap-x-1.5 text-xs text-muted-foreground tabular-nums'
+        >
+          {facts.map((fact, index) => (
+            <li key={`${fact.label ?? ''}:${fact.value}`} className='flex min-w-0 items-baseline gap-x-1.5'>
+              <span className='min-w-0 break-words'>
+                {fact.label === undefined ? null : `${fact.label} `}
+                {fact.isCode === true ? <code className='font-mono'>{fact.value}</code> : fact.value}
+              </span>
+              {/* The separator trails its fact, so a wrapped line never starts with one. */}
+              {index < facts.length - 1 ? <span aria-hidden>·</span> : null}
+            </li>
+          ))}
+        </ul>
       )}
       {help}
       {errors}
     </div>
   );
+}
+
+/**
+ * The facts a row's Details line prints, in the unit the row shows.
+ *
+ * @param input - The form context, the field's pointer and its default.
+ * @returns The facts.
+ */
+function rowFacts({
+  formContext,
+  instancePointer,
+  defaultValue,
+}: {
+  readonly formContext: RJSFContext;
+  readonly instancePointer: string;
+  readonly defaultValue: unknown;
+}): ReturnType<typeof parameterFacts> {
+  const projection = projectRowField({
+    parameterManifest: formContext.parameterManifest,
+    instancePointer,
+    lengthSymbol: formContext.units.length.displaySymbol,
+    parameterGroup: formContext.parameterGroup,
+  });
+  return parameterFacts({
+    projection,
+    defaultValue,
+    toDisplay: (value) => toDisplayValue(projection, value),
+  });
 }
 
 // Custom Object Field Template with Collapsible and Search Filtering

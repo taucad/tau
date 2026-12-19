@@ -140,6 +140,7 @@ describe('Parameters theme computed styles', () => {
                 units={{ length: { displaySymbol: 'mm' } }}
                 parameterManifest={emptyManifest}
                 parameterEdit={{ kind: 'transient' }}
+                hasFieldPages
                 enableSearch={false}
                 onParametersChange={vi.fn()}
               />
@@ -272,6 +273,7 @@ describe('Parameters theme computed styles', () => {
               units={{ length: { displaySymbol: 'mm' } }}
               parameterManifest={inferredWidthManifest}
               parameterEdit={{ kind: 'transient' }}
+              hasFieldPages
               enableSearch={false}
               onParametersChange={vi.fn()}
             />
@@ -286,7 +288,7 @@ describe('Parameters theme computed styles', () => {
     await page.viewport(390, 844);
     try {
       render(<PhoneDrawer />);
-      const glyph = screen.getByRole('button', { name: 'Inferred unit for Width' });
+      const glyph = screen.getByRole('button', { name: 'About Width' });
       const title = glyph.closest('[data-slot=row-label-title]') ?? glyph.parentElement!;
       const glyphBox = glyph.getBoundingClientRect();
       // Drawn inside the 20px name line, so the row stays the 44px touch row.
@@ -337,7 +339,7 @@ describe('Parameters theme computed styles', () => {
     await page.viewport(390, 844);
     try {
       render(<PhoneDrawer />);
-      const glyph = screen.getByRole('button', { name: 'Inferred unit for Width' });
+      const glyph = screen.getByRole('button', { name: 'About Width' });
       const title = glyph.closest('[data-slot=row-label-title]') ?? glyph.parentElement!;
       const row = screen
         .getByRole('group', { name: 'Parameter: Width' })

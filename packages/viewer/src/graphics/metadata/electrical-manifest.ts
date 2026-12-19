@@ -7,6 +7,8 @@ import {
   serializeElectrical,
 } from '@taucad/electrical';
 import type {
+  ElectricalBoardBinding,
+  ElectricalBoardId,
   ElectricalNetId,
   ElectricalPadId,
   ElectricalPourId,
@@ -86,8 +88,71 @@ export const readGltfElectrical = (gltf: {
     console.warn(`Ignoring the GLB's electrical document: ${tauElectricalExtension} names no bufferView of this GLB.`);
     return undefined;
   }
-  return admit(gltf.bin.subarray(start, start + view.byteLength), 'GLB');
+  const document = admit(gltf.bin.subarray(start, start + view.byteLength), 'GLB');
+  if (document !== undefined) {
+    boardBindings.set(
+      document,
+      readBoardBindings(document, (definition as Readonly<Record<string, unknown>>)['boards']),
+    );
+  }
+  return document;
 };
+
+/** The board bindings each GLB-admitted document came with: board frame to its node's local space (charter D1). */
+const boardBindings = new WeakMap<TauElectricalPayload, ReadonlyMap<ElectricalBoardId, ElectricalBoardBinding>>();
+
+/**
+ * The well-formed board bindings of a `TAU_electrical` definition, for the document's own boards. The JSON chunk is
+ * untrusted: an entry that names no node index or lacks a matrix of 16 finite numbers is left out, so that board has
+ * no 3D frame and is not resolved.
+ *
+ * @param document - The admitted document.
+ * @param boards - The definition's `boards` member.
+ * @returns The bindings by board id.
+ */
+const readBoardBindings = (
+  document: TauElectricalPayload,
+  boards: unknown,
+): ReadonlyMap<ElectricalBoardId, ElectricalBoardBinding> => {
+  const bindings = new Map<ElectricalBoardId, ElectricalBoardBinding>();
+  if (typeof boards !== 'object' || boards === null || Array.isArray(boards)) {
+    return bindings;
+  }
+  for (const { id } of document.boards) {
+    const binding: unknown = Object.hasOwn(boards, id) ? Reflect.get(boards, id) : undefined;
+    if (typeof binding !== 'object' || binding === null) {
+      continue;
+    }
+    const node: unknown = Reflect.get(binding, 'node');
+    const matrix: unknown = Reflect.get(binding, 'matrix');
+    if (
+      typeof node === 'number' &&
+      Number.isSafeInteger(node) &&
+      node >= 0 &&
+      Array.isArray(matrix) &&
+      matrix.length === 16 &&
+      matrix.every((value) => Number.isFinite(value))
+    ) {
+      bindings.set(id, { node, matrix: matrix.map(Number) });
+    }
+  }
+  return bindings;
+};
+
+/**
+ * Where a board of a GLB's electrical document sits in the file: the node it is bound to, and the column-major matrix
+ * from the board frame (millimetres, z up from the board) to that node's local space. A document admitted from an SVG
+ * has no bindings.
+ *
+ * @param document - An admitted document.
+ * @param board - The board; the document's first board by default.
+ * @returns The binding, or `undefined` when the carrier declared none for the board.
+ * @public
+ */
+export const electricalBoardBinding = (
+  document: TauElectricalPayload,
+  board: ElectricalBoardId | undefined = document.boards[0]?.id,
+): ElectricalBoardBinding | undefined => (board === undefined ? undefined : boardBindings.get(document)?.get(board));
 
 const metadataSelector = `metadata[${electricalSvgAttributes.electrical}="${electricalSvgMetadataType}"]`;
 const metadataOpenTag = /<metadata\b[^>]*\bdata-tau-electrical\s*=\s*["']application\/json["'][^>]*>/u;

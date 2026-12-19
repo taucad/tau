@@ -38,6 +38,7 @@ export default defineConfig({
       'src/graphics/three/utils/measurement-features-worker-client.browser.test.ts',
       'src/graphics/three/utils/bvh-worker-client.browser.test.ts',
       'src/graphics/three/utils/model-gpu-pick.browser.test.ts',
+      'src/graphics/three/electrical-board-pick.browser.test.ts',
       'src/graphics/three/utils/model-gpu-pick-region.browser.test.ts',
       'src/graphics/three/utils/model-gpu-pick-benchmark.browser.test.ts',
       'src/graphics/three/utils/section-stencil-caps.browser.test.ts',

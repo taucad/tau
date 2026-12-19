@@ -17,7 +17,7 @@ export const replicadPackage = { name: '@taulabs/replicad', version: '1.2.1-taul
 /** The npm packages behind Replicad's builtin modules, shared by every Replicad-backed kernel. @public */
 export const replicadBuiltinPackages = {
   replicad: replicadPackage,
-  'replicad-opencascadejs': { name: '@taulabs/replicad-opencascadejs', version: '1.2.1-taulabs.3' },
+  'replicad-opencascadejs': { name: '@taulabs/replicad-opencascadejs', version: '1.2.1-taulabs.4' },
 } as const;
 
 /** The views every Replicad-backed kernel offers. @public */

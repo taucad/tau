@@ -57,6 +57,7 @@
     "./graphics/graphics-backend": "./src/graphics/graphics-backend.ts",
     "./graphics/graphics-camera": "./src/graphics/graphics-camera.ts",
     "./graphics/graphics-settings": "./src/graphics/graphics-settings.ts",
+    "./graphics/metadata/electrical-manifest": "./src/graphics/metadata/electrical-manifest.ts",
     "./graphics/metadata/geometry-component-reference": "./src/graphics/metadata/geometry-component-reference.ts",
     "./graphics/metadata/gltf-component-manifest": "./src/graphics/metadata/gltf-component-manifest.ts",
     "./graphics/metadata/gltf-component-visibility": "./src/graphics/metadata/gltf-component-visibility.ts",
@@ -246,6 +247,11 @@
         "types": "./dist/graphics/graphics-settings.d.mts",
         "import": "./dist/graphics/graphics-settings.mjs",
         "default": "./dist/graphics/graphics-settings.mjs"
+      },
+      "./graphics/metadata/electrical-manifest": {
+        "types": "./dist/graphics/metadata/electrical-manifest.d.mts",
+        "import": "./dist/graphics/metadata/electrical-manifest.mjs",
+        "default": "./dist/graphics/metadata/electrical-manifest.mjs"
       },
       "./graphics/metadata/geometry-component-reference": {
         "types": "./dist/graphics/metadata/geometry-component-reference.d.mts",
@@ -641,6 +647,7 @@
     "@rjsf/validator-ajv8": "6.11.0",
     "@taucad/brep-table-core": "workspace:*",
     "@taucad/camera": "workspace:*",
+    "@taucad/electrical": "workspace:*",
     "@taucad/field-core": "workspace:*",
     "@taucad/geometry-core": "workspace:*",
     "@taucad/kinematics": "workspace:*",
@@ -676,6 +683,7 @@
     "@react-three/fiber": "^9.6.1",
     "@taucad/assimp": "workspace:*",
     "@taucad/events": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/image": "workspace:*",
     "@taucad/nx": "workspace:*",
     "@taucad/runtime": "workspace:*",

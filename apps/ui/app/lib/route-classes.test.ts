@@ -501,8 +501,8 @@ type OfflineAnswer = 'document' | 'shell' | 'notice';
  * render reads no parameter; or Tau's own static notice, for a page that needs what the device cannot reach.
  * `machines.$hostId.$machineId` takes the notice: its server render writes the route's ids into the desktop link, so one
  * sentinel document cannot hydrate as each machine, and in a browser the page only hands the machine to Tau desktop.
- * `convert` takes the notice: its route module imports the CAD viewer, so three.js, statically, and the precache holds
- * no heavy family (shell invariant 8, `check-critical-budget.mts`).
+ * `convert` opens as its own document: its route module imports the CAD viewer, so three.js, statically, and a heavy
+ * family enters the boot tier only through an `offline` page (progressive loading rule 12, offline PWA blueprint OW5).
  */
 const offlineAnswers: Readonly<Record<string, OfflineAnswer>> = {
   $: 'notice',
@@ -510,7 +510,7 @@ const offlineAnswers: Readonly<Record<string, OfflineAnswer>> = {
   'auth.desktop': 'notice',
   community: 'document',
   'connect.github-gist': 'notice',
-  convert: 'notice',
+  convert: 'document',
   files: 'document',
   'github.complete': 'notice',
   'import.$': 'notice',

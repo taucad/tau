@@ -8,9 +8,10 @@
  * - The kill switch (`TAU_SERVICE_WORKER_KILL_SWITCH=true`, `apps/ui/build-environment.ts`): one deploy whose
  *   `/service-worker.js` is the retiring worker, built here by the build's own `buildServiceWorker`, retires an
  *   installed worker. The first open after the deploy is the last one the old worker answers and fetches the retiring
- *   worker, which activates once the old worker is idle (here, when that project page unloads); from the next page load
- *   the browser holds no worker cache and no registration, and documents are the network's, cross-origin isolated. The
- *   next deploy's pages here are the ordinary build's, made to register nothing as a kill switch build's do
+ *   worker, which skips waiting and so activates, with the page still open, once the old worker is idle (here the row
+ *   stops the old worker through DevTools once the retiring worker waits); from the next page load the browser holds
+ *   no worker cache and no registration, and documents are the network's, cross-origin isolated. The next deploy's
+ *   pages here are the ordinary build's, made to register nothing as a kill switch build's do
  *   (`killSwitchPageScript`, `offline-shell.test.tsx`).
  * - The retired `/usage` worker (`/offline-shell-worker.js`, scope `/`, ui@0.3.0 and earlier): every PL7 build ships
  *   the retiring worker at its URL. After one deploy of an ordinary build the registration holds the web app's worker
@@ -45,9 +46,11 @@ import {
   readFillTraffic,
   readVersionWhole,
   readWaitingInstalled,
+  saveDataPageScript,
   startDeployServer,
   waitForControllingWorker,
   waitForWhole,
+  withSaveDataWorker,
 } from './support/two-deploys.ts';
 import type { Deploy, DeployServer, Deploys } from './support/two-deploys.ts';
 import { linkProfiles, startLinkEmulator } from './support/link-emulator.ts';
@@ -65,8 +68,16 @@ import {
 } from './support/slow-link.ts';
 import type { VersionTimeline } from './support/slow-link.ts';
 // oxlint-enable no-restricted-imports
-// oxlint-disable-next-line no-restricted-imports -- the app's own offline copy: the row reads the words the page shows.
-import { codeNotOnDeviceCopy } from '../../ui/app/lib/offline-copy.ts'; // eslint-disable-line @nx/enforce-module-boundaries -- as above
+/* oxlint-disable no-restricted-imports -- the app's own offline copy: the rows read the words the page shows. */
+/* eslint-disable @nx/enforce-module-boundaries -- as above */
+import {
+  codeNotOnDeviceCopy,
+  offlineAvailabilityTitle,
+  offlineAvailableCopy,
+  offlineNotYetCopy,
+} from '../../ui/app/lib/offline-copy.ts';
+/* eslint-enable @nx/enforce-module-boundaries -- the imports above only */
+/* oxlint-enable no-restricted-imports -- the imports above only */
 
 /** A chunk of Settings' closure (`workerHeldRoots`): in the boot tier, so precached, and loaded by no page here. */
 const settingsChunk = /^\/assets\/settings-content-[\w-]+\.js$/u;
@@ -317,25 +328,49 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     live.deploy();
 
     // The last open the old worker answers: its update check installs the retiring worker, which asks to activate at
-    // once. Chrome lets it only when the old worker has no event in flight, which a project page keeps it from, so it
-    // waits until that page unloads.
+    // once. Chrome lets it once the old worker has no event in flight (the open's own requests and the copies they
+    // start), so it takes the open page, deletes the caches and unregisters while that page is open.
     // Committed is enough: once the retiring worker deletes the caches, the page may reload itself into the live deploy.
     const last = await page.goto(`${live.origin}/w/home/bracket-v2`, { waitUntil: 'commit' });
     expect(last?.fromServiceWorker()).toBe(true);
-    const retiringFetched = async (): Promise<boolean> => {
-      try {
-        return await page.evaluate(async () => {
-          const registration = await navigator.serviceWorker.getRegistration();
-          return registration === undefined || registration.waiting !== null;
-        });
-      } catch {
-        return false;
+    /*
+     * The row navigates only once the registration is retired. A navigation in flight when the old worker's last event
+     * ends, so that it stops and the retiring worker activates, never commits while DevTools holds the service workers
+     * (Playwright attaches to each with `waitForDebuggerOnStart`), in Chromium 158 and 161 alike; without that
+     * attachment it commits (the row's flake, 2026-12-18). Chromium before 161 stops an idle old worker at once, and a
+     * page request in that stop (the build check's `/health/build`) restarts it without its "terminate as soon as idle"
+     * mark, so with DevTools attached it never idles out. So once the retiring worker waits, each poll stops the old
+     * worker through the DevTools protocol (`ServiceWorker.stopWorker`), as idling out would. It never sets the skip
+     * waiting flag: the open page is the old worker's, so the retiring worker activates only because it skips waiting
+     * by itself (`activateRetirement`).
+     */
+    const cdp = await (context ?? expect.fail('no context')).newCDPSession(page);
+    /** Every worker version's latest status and running status. */
+    const versions = new Map<string, { readonly status: string; readonly runningStatus: string }>();
+    cdp.on('ServiceWorker.workerVersionUpdated', ({ versions: updated }) => {
+      for (const version of updated) {
+        versions.set(version.versionId, { status: version.status, runningStatus: version.runningStatus });
       }
+    });
+    await cdp.send('ServiceWorker.enable');
+    const retired = async (): Promise<boolean> => {
+      const all = [...versions];
+      const waiting = all.some(([, version]) => version.status === 'installed');
+      const active = all.find(([, version]) => version.status === 'activated' && version.runningStatus !== 'stopped');
+      if (waiting && active !== undefined) {
+        // Refused once the version is gone.
+        await cdp.send('ServiceWorker.stopWorker', { versionId: active[0] }).catch(() => undefined);
+      }
+      const state = await readWorkerState(page);
+      return state?.registered === false && state.caches.length === 0;
     };
-    await expect.poll(retiringFetched, { timeout: 60_000, interval: 250 }).toBe(true);
+    try {
+      await expect.poll(retired, { timeout: 60_000, interval: 250 }).toBe(true);
+    } finally {
+      await cdp.detach();
+    }
 
-    // The next page load: the old worker is let go, and the retiring one takes the page, deletes the caches and
-    // unregisters.
+    // The next page load is the network's.
     await page.goto(`${live.origin}/projects`, { waitUntil: 'commit' });
     await expect
       .poll(async () => readWorkerState(page), { timeout: 60_000, interval: 250 })
@@ -373,14 +408,22 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
    * re-arms nothing (Chromium keeps the first `skipWaiting()` pending); the protocol's call re-runs
    * `ActivateWaitingVersionWhenReady`, which marks the restarted worker again. Without DevTools the restarted worker
    * idles out after 30 s or a navigation activates the new one, so the app is unchanged; Chromium 161 keeps the mark.
+   *
+   * With `recorded`, the controller to replace is the one {@link recordController} kept before the deploy, so an update
+   * the app's own rule already activated counts as taken over.
    */
-  const activateNextWorker = async (page: Page): Promise<void> => {
-    const scopeURL = await page.evaluate(async () => {
-      (globalThis as { __previousController?: unknown }).__previousController = navigator.serviceWorker.controller;
+  const activateNextWorker = async (
+    page: Page,
+    { recorded = false }: Readonly<{ recorded?: boolean }> = {},
+  ): Promise<void> => {
+    const scopeURL = await page.evaluate(async (keep) => {
+      if (!keep) {
+        (globalThis as { __previousController?: unknown }).__previousController = navigator.serviceWorker.controller;
+      }
       const registration = await navigator.serviceWorker.getRegistration();
       await registration?.update();
       return registration?.scope;
-    });
+    }, recorded);
     if (scopeURL === undefined) {
       expect.fail('the page has no worker registration');
     }
@@ -406,6 +449,13 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     } finally {
       await cdp.detach();
     }
+  };
+
+  /** Keep the page's controller now, the one {@link activateNextWorker} with `recorded` waits to see replaced. */
+  const recordController = async (page: Page): Promise<void> => {
+    await page.evaluate(() => {
+      (globalThis as { __previousController?: unknown }).__previousController = navigator.serviceWorker.controller;
+    });
   };
 
   /* Offline PWA blueprint OW2, row K1 (H2): activation keeps the previous activated version's files, so an open page of
@@ -587,7 +637,17 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
   const openFilled = async (
     name: string,
     pattern: RegExp,
-    { scripts = [] }: Readonly<{ scripts?: readonly string[] }> = {},
+    {
+      scripts = [],
+      saveDataWorker = false,
+      beforeFill,
+    }: Readonly<{
+      scripts?: readonly string[];
+      /** Both deploys' workers read `Save-Data` on, as the pages' `saveDataPageScript` makes them (OW4). */
+      saveDataWorker?: boolean;
+      /** Runs on the controlled page before the wait for whole (OW4: the switch turned on under `Save-Data`). */
+      beforeFill?: (page: Page, origin: string) => Promise<void>;
+    }> = {},
   ): Promise<{ readonly page: Page; readonly live: DeployServer; readonly renamed: Deploys }> => {
     if (browser === undefined) {
       expect.fail('the browser did not start');
@@ -599,7 +659,16 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     // recovery's reload in the middle of the row.
     const live = await startDeployServer(
       renamed.builds,
-      { shells: renamed.shells, workers: renamed.workers.scripts, clientRoots: renamed.clientRoots },
+      {
+        shells: renamed.shells,
+        workers: saveDataWorker
+          ? {
+              previous: withSaveDataWorker(renamed.workers.scripts.previous),
+              next: withSaveDataWorker(renamed.workers.scripts.next),
+            }
+          : renamed.workers.scripts,
+        clientRoots: renamed.clientRoots,
+      },
       { hold: false, retain: true },
     );
     server = live;
@@ -616,6 +685,7 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     const page = await context.newPage();
     await page.goto(`${live.origin}/projects`, { waitUntil: 'load' });
     await waitForControllingWorker(page);
+    await beforeFill?.(page, live.origin);
     await waitForWhole(page);
     return { page, live, renamed };
   };
@@ -750,6 +820,183 @@ describe('the web app’s service worker across a deploy (PL7)', () => {
     expect(
       live.requests.filter((request) => request.path === chunk && request.fault === undefined && !request.credentialed),
     ).toHaveLength(1);
+  }, 600_000);
+
+  /** Settings → Filesystem's "Make Tau available offline" row on the page's own origin (OW4). */
+  const openOfflineRow = async (page: Page, origin: string): Promise<ReturnType<Page['getByRole']>> => {
+    await page.goto(`${origin}/projects?settings=filesystem`, { waitUntil: 'load' });
+    const row = page.getByRole('group', { name: offlineAvailabilityTitle, exact: true });
+    // The status line shows once the row has read the request and the worker's whole record; the switch is disabled before.
+    await row.getByRole('status').waitFor({ timeout: 60_000 });
+    return row;
+  };
+
+  /** The row's switch, and its status line's state (`whole`, `not-whole`, or the line itself), as the person reads them. */
+  const readOfflineRow = async (row: ReturnType<Page['getByRole']>): Promise<{ on: boolean; status: string }> => {
+    const checked = await row
+      .getByRole('switch', { name: offlineAvailabilityTitle, exact: true })
+      .getAttribute('aria-checked');
+    const line = (await row.getByRole('status').textContent()) ?? '';
+    return {
+      on: checked === 'true',
+      status: line.includes(offlineAvailableCopy) ? 'whole' : line.includes(offlineNotYetCopy) ? 'not-whole' : line,
+    };
+  };
+
+  /** Turn the row's switch to `on`, and wait until it reads so. */
+  const setOfflineSwitch = async (page: Page, origin: string, on: boolean): Promise<void> => {
+    const row = await openOfflineRow(page, origin);
+    const toggle = row.getByRole('switch', { name: offlineAvailabilityTitle, exact: true });
+    if ((await toggle.getAttribute('aria-checked')) !== String(on)) {
+      await toggle.click();
+    }
+    await expect.poll(async () => toggle.getAttribute('aria-checked')).toBe(String(on));
+  };
+
+  /**
+   * Worker fetches (no destination) of deploy 2's renamed files outside its boot tier, while deploy 2 is live: the diff
+   * batch's, which every install's boot tier never makes.
+   */
+  const diffFetches = (live: DeployServer, renamed: Deploys): number => {
+    const renamedTo = new Set([...renamed.renamed].flatMap(([from, to]) => (groupOf(from) === 'boot' ? [] : [to])));
+    return live.requests.filter(
+      (request) => request.live === 'next' && request.destination === 'empty' && renamedTo.has(request.path),
+    ).length;
+  };
+
+  /* OW4, the update after opting in (offline PWA blueprint revision 6, Two phases; Triggered): under `Save-Data`, the
+   * switch turned on fills deploy 1 to whole, and the switch still reads on. Deploy 2 renames chunks: its install runs
+   * its diff batch (the test server counts the renamed files the worker fetched while no page asked for a batch: the
+   * page waits on the publication viewer, off the fill's allowlist, and the worker reads `Save-Data` too:
+   * `withSaveDataWorker`), the version reads whole again with the switch on,
+   * and offline a renamed S1 chunk outside the boot tier resolves. Turned off before the next deploy, the same steps
+   * fetch no renamed file, no page asks for a batch, and the new version stays not whole, as the row then reads. The
+   * harness serves two deploys, so the second half runs on a fresh pair in a fresh context: deploy 3 of the blueprint's
+   * words is that pair's deploy 2. Before OW4 there was no switch to turn on or off. */
+  it('OW4: should keep an opted-in device whole across an update under Save-Data, and leave the next update alone once the switch is off', async () => {
+    const optIn = async (page: Page, origin: string): Promise<void> => {
+      await setOfflineSwitch(page, origin, true);
+    };
+    const scripts = [saveDataPageScript, fillLogPageScript];
+    const on = await openFilled('service-worker-ow4-on', viewerChunk, {
+      scripts,
+      saveDataWorker: true,
+      beforeFill: optIn,
+    });
+    expect(await readOfflineRow(await openOfflineRow(on.page, on.live.origin))).toStrictEqual({
+      on: true,
+      status: 'whole',
+    });
+    const { to: chunk } = renamedOne(on.renamed, viewerChunk);
+    expect(groupOf(renamedOne(on.renamed, viewerChunk).from)).toBe('S1');
+    await on.page.goto(`${on.live.origin}${publicationPage}`, { waitUntil: 'load' });
+    on.live.deploy();
+    await activateNextWorker(on.page);
+    const onTraffic = await readFillTraffic(on.page);
+    const onInstall = { diff: diffFetches(on.live, on.renamed), asked: onTraffic.asked };
+    expect(onInstall.asked, 'no page asked for a batch during the update').toBe(0);
+    expect(onInstall.diff, 'the installing worker ran its diff batch').toBeGreaterThan(0);
+    // The version reads whole again, from the diff batch or the fill the page resumes, and the switch still reads on.
+    const onRow = await openOfflineRow(on.page, on.live.origin);
+    await waitForWhole(on.page, 120_000);
+    await expect
+      .poll(async () => onRow.getByRole('status').textContent(), { timeout: 30_000 })
+      .toContain(offlineAvailableCopy);
+    expect(await readOfflineRow(onRow)).toStrictEqual({ on: true, status: 'whole' });
+    await goOfflineOnPrecache(on.page);
+    let resolved: string;
+    try {
+      await on.page.goto(`${on.live.origin}/projects`, { waitUntil: 'load' });
+      expect(await readBuildIdOf(on.page)).toBe(String(on.renamed.nextBuildId));
+      resolved = await on.page.evaluate<string>(
+        `import(${JSON.stringify(chunk)}).then(() => 'resolved', (error) => String(error))`,
+      );
+    } finally {
+      await context?.setOffline(false);
+    }
+    expect(resolved).toBe('resolved');
+    await context?.close();
+    await server?.close();
+    context = undefined;
+    server = undefined;
+
+    // Turned off before the next deploy: the same steps leave it not whole, and no batch is asked for.
+    const off = await openFilled('service-worker-ow4-off', viewerChunk, {
+      scripts,
+      saveDataWorker: true,
+      beforeFill: optIn,
+    });
+    await setOfflineSwitch(off.page, off.live.origin, false);
+    await off.page.goto(`${off.live.origin}${publicationPage}`, { waitUntil: 'load' });
+    off.live.deploy();
+    await activateNextWorker(off.page);
+    const offTraffic = await readFillTraffic(off.page);
+    const offInstall = { diff: diffFetches(off.live, off.renamed), asked: offTraffic.asked };
+    // An app page that would ask, given the request: it asks for none.
+    const offRow = await openOfflineRow(off.page, off.live.origin);
+    expect(await readBuildIdOf(off.page)).toBe(String(off.renamed.nextBuildId));
+    await off.page.waitForTimeout(5000);
+    const afterTraffic = await readFillTraffic(off.page);
+    expect({
+      install: offInstall,
+      asked: afterTraffic.asked,
+      whole: await readVersionWhole(off.page),
+      row: await readOfflineRow(offRow),
+    }).toStrictEqual({
+      install: { diff: 0, asked: 0 },
+      asked: 0,
+      whole: false,
+      row: { on: false, status: 'not-whole' },
+    });
+  }, 900_000);
+
+  /** Counts the version-state questions the page posts while its registration has a waiting worker. */
+  const versionStateWhileWaitingPageScript = `(() => {
+  const log = [];
+  globalThis.__tauVersionStateWhileWaiting = log;
+  let registration;
+  navigator.serviceWorker.ready.then((ready) => { registration = ready; });
+  const post = ServiceWorker.prototype.postMessage;
+  ServiceWorker.prototype.postMessage = function (message, ...rest) {
+    if (registration && registration.waiting !== null && message && message.type === 'tau-version-state') {
+      log.push({ at: performance.now(), to: this.state });
+    }
+    return post.call(this, message, ...rest);
+  };
+})();`;
+
+  /* OW4, review round 1 (K1 on Settings): Settings → Filesystem's offline row reads its state every 2 s. Its bytes came
+   * from a version-state question to the active worker, and K1 found that any message to it after a waiting worker's
+   * `skipWaiting()` can keep the update waiting past 200 s. With the row open and no `Save-Data`, deploy 2's worker
+   * takes control within `activateNextWorker`'s bound, and the row asked no version-state question while it waited. */
+  it('OW4: should let an update activate while Settings → Filesystem’s offline row stays open (K1)', async () => {
+    const { page, live } = await openFilled('service-worker-ow4-k1', viewerChunk, {
+      scripts: [versionStateWhileWaitingPageScript],
+    });
+    await openOfflineRow(page, live.origin);
+    await recordController(page);
+    live.deploy();
+    await checkForUpdate(page);
+    // Deploy 2's worker installs and waits (or the update rule already let it take control); the row reads twice more
+    // (`offlineAvailabilityRefresh`, 2 s), and the new worker must then control the page within the bound.
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(async () => {
+            const registration = await navigator.serviceWorker.getRegistration();
+            const before = (globalThis as { __previousController?: unknown }).__previousController;
+            return (registration?.waiting ?? null) !== null || navigator.serviceWorker.controller !== before;
+          }),
+        { timeout: 60_000 },
+      )
+      .toBe(true);
+    await page.waitForTimeout(5000);
+    await activateNextWorker(page, { recorded: true });
+    expect(
+      await page.evaluate(
+        () => (globalThis as { __tauVersionStateWhileWaiting?: unknown }).__tauVersionStateWhileWaiting,
+      ),
+    ).toStrictEqual([]);
   }, 600_000);
 
   /* OW3, row F8 (H3): an update's install stopped during its diff batch, after its boot tier, is no failed install.

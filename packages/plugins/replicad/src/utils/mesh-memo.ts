@@ -19,6 +19,7 @@
  * @internal
  */
 import type { Bnd_Box, OpenCascadeInstance, TopoDS_Shape } from 'replicad-opencascadejs';
+import type { Tfn2Part } from '@taucad/occt-core';
 import type { GeometryReplicad } from '#replicad.types.js';
 import { createReplicadPackFacts } from '#utils/replicad-to-gltf.js';
 import type { ReplicadPackFacts } from '#utils/replicad-to-gltf.js';
@@ -41,6 +42,8 @@ type Partner = {
   bytes: number;
   readonly meshes: Map<string, MemoMesh | readonly MemoMesh[]>;
   readonly boxes: Map<string, Bnd_Box>;
+  /** Decoded face-table parts of its occurrences (the `brep` view), with their bytes. */
+  readonly tables: Map<string, Readonly<{ part: Tfn2Part; bytes: number }>>;
 };
 
 /** Counters of the memo's current render and its size. @internal */
@@ -51,6 +54,10 @@ export type ReplicadMeshMemoStats = {
   misses: number;
   boxHits: number;
   boxMisses: number;
+  /** Face-table parts delivered from the memo (the `brep` view). */
+  tableHits: number;
+  /** Face-table parts extracted because none was kept. */
+  tableMisses: number;
   evicted: number;
   partners: number;
   bytes: number;
@@ -84,6 +91,10 @@ export type ReplicadMeshMemo = {
   ): MemoMesh | undefined;
   /** Keeps an occurrence's mesh under a key. */
   store(info: ReplicadShapeOccurrenceInfo, key: string, mesh: MemoMesh): void;
+  /** The decoded face-table part kept for an occurrence under a key, counting a table hit or miss. */
+  lookupTable(info: ReplicadShapeOccurrenceInfo, key: string): Tfn2Part | undefined;
+  /** Keeps an occurrence's decoded face-table part under a key; its `bytes` count against the byte cap. */
+  storeTable(info: ReplicadShapeOccurrenceInfo, key: string, entry: Readonly<{ part: Tfn2Part; bytes: number }>): void;
   /**
    * The meshes kept for an instanced group of `instances` led by a prototype occurrence, if every one is kept and
    * `usable` accepts them. Counts `instances` hits for meshes it returns; on a miss the prototype lookup that follows
@@ -119,6 +130,8 @@ const freshStats = (): ReplicadMeshMemoStats => ({
   misses: 0,
   boxHits: 0,
   boxMisses: 0,
+  tableHits: 0,
+  tableMisses: 0,
   evicted: 0,
   partners: 0,
   bytes: 0,
@@ -191,7 +204,7 @@ export function createReplicadMeshMemo({
     }
     let partner = partners.get(info.partnerKey);
     if (!partner) {
-      partner = { lastUsed: render, bytes: 0, meshes: new Map(), boxes: new Map() };
+      partner = { lastUsed: render, bytes: 0, meshes: new Map(), boxes: new Map(), tables: new Map() };
       partners.set(info.partnerKey, partner);
     }
     // An export neither advances nor refreshes the display decay clock.
@@ -257,7 +270,12 @@ export function createReplicadMeshMemo({
     const named = new Set([...exportSlot.values()].map(({ partnerKey }) => partnerKey));
     for (const { partnerKey } of slot.values()) {
       const partner = partners.get(partnerKey);
-      if (partner?.meshes.size === 0 && partner.boxes.size === 0 && !named.has(partnerKey)) {
+      if (
+        partner?.meshes.size === 0 &&
+        partner.boxes.size === 0 &&
+        partner.tables.size === 0 &&
+        !named.has(partnerKey)
+      ) {
         evict(partnerKey);
       }
     }
@@ -301,6 +319,7 @@ export function createReplicadMeshMemo({
     }
     partner.boxes.clear();
     partner.meshes.clear();
+    partner.tables.clear();
     table.forget(key);
     counters.evicted++;
   };
@@ -357,6 +376,25 @@ export function createReplicadMeshMemo({
     },
     store(info, key, mesh) {
       keepFor(info, key, mesh);
+    },
+    lookupTable(info, key) {
+      const kept = partnerOf(info)?.tables.get(key);
+      if (kept) {
+        counters.tableHits++;
+        return kept.part;
+      }
+      counters.tableMisses++;
+      return undefined;
+    },
+    storeTable(info, key, entry) {
+      const partner = partnerOf(info);
+      if (!partner) {
+        return;
+      }
+      const delta = entry.bytes - (partner.tables.get(key)?.bytes ?? 0);
+      partner.tables.set(key, entry);
+      partner.bytes += delta;
+      totalBytes += delta;
     },
     lookupGroup(prototype, key, { instances, usable }) {
       const meshes = kept(prototype, key, (value) => {

@@ -10,6 +10,7 @@ import type { SectionEntry } from '#header.js';
 import type { TableIssueCode } from '#issues.js';
 import {
   booleansInput,
+  booleansTwoTreesInput,
   cubeFaces,
   cubeIdsSkippingFace2,
   cubePart,
@@ -68,7 +69,12 @@ const sphereWith = (faces: FaceSpec[]): Uint8Array<ArrayBuffer> => encode(tableI
 
 /** The valid fixtures of G2 ruling 4's frozen tier and the boolean control. */
 export const positiveCorpus: readonly CorpusEntry[] = [
-  { name: 'cube', description: 'Six trimmed planes with edges', bytes: plain, code: undefined },
+  {
+    name: 'cube',
+    description: 'Six trimmed planes with edges',
+    bytes: plain,
+    code: undefined,
+  },
   {
     name: 'posed-instance',
     description: 'Two instances of one cube part; the second turned 90° about z and moved 30 mm along x',
@@ -91,6 +97,13 @@ export const positiveCorpus: readonly CorpusEntry[] = [
     name: 'booleans-control',
     description: 'A result cube at rest and a display tree cutting a sphere operand from a cube operand',
     bytes: () => encode(booleansInput()),
+    code: undefined,
+  },
+  {
+    name: 'booleans-two-trees',
+    description:
+      'Two trees with replaces of lengths 1 and 2, header leaves out of instance order with differing provenances (the third signature vector, PA-2)',
+    bytes: () => encode(booleansTwoTreesInput()),
     code: undefined,
   },
 ];
@@ -243,7 +256,9 @@ export const negativeCorpus: readonly CorpusEntry[] = [
     code: 'TABLE_LOOP_OPEN',
     bytes: () =>
       cube((faces) => {
-        withFace(faces, 0, { loops: [squareLoop(10), [{ type: 'line', from: [2, 2], to: [8, 8] }]] });
+        withFace(faces, 0, {
+          loops: [squareLoop(10), [{ type: 'line', from: [2, 2], to: [8, 8] }]],
+        });
       }),
   },
   {
@@ -330,7 +345,12 @@ export const negativeCorpus: readonly CorpusEntry[] = [
     code: 'TABLE_SURFACE_RECORD_INVALID',
     bytes: () => {
       const [face] = sphereFaces();
-      return sphereWith([{ ...face!, surface: [...(face!.surface as number[]).slice(0, 12), -1] }]);
+      return sphereWith([
+        {
+          ...face!,
+          surface: [...(face!.surface as number[]).slice(0, 12), -1],
+        },
+      ]);
     },
   },
   {
@@ -395,6 +415,28 @@ export const negativeCorpus: readonly CorpusEntry[] = [
       }),
   },
   {
+    name: 'arc-sweep-over-turn',
+    description: 'Face 0 has a hole of one arc swept 4π, two turns (PA-2: |sweep| ≤ fround(2π))',
+    code: 'TABLE_CURVE_INVALID',
+    bytes: () =>
+      cube((faces) => {
+        withFace(faces, 0, {
+          loops: [
+            squareLoop(10),
+            [
+              {
+                type: 'arc',
+                centre: [5, 5],
+                radius: 2,
+                start: 0,
+                sweep: 4 * Math.PI,
+              },
+            ],
+          ],
+        });
+      }),
+  },
+  {
     name: 'build-missing',
     description: 'build.kernel is empty',
     code: 'TABLE_BUILD_MISSING',
@@ -413,7 +455,12 @@ export const negativeCorpus: readonly CorpusEntry[] = [
     name: 'instance-invalid',
     description: 'Instance 0 names part 5 of 1',
     code: 'TABLE_INSTANCE_INVALID',
-    bytes: () => encode(tableInput(undefined, { instances: [{ part: 5, transform: identityTransform }] })),
+    bytes: () =>
+      encode(
+        tableInput(undefined, {
+          instances: [{ part: 5, transform: identityTransform }],
+        }),
+      ),
   },
   {
     name: 'material-invalid',

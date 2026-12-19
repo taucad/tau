@@ -607,8 +607,15 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
     if (!kernel) {
       return [];
     }
-    return (offers?.exports ?? Object.keys(kernel.definition.exports)).map((id) => {
+    const declared = Object.entries(kernel.definition.exports).map(([id, { extension }]) => ({ id, extension }));
+    const ids = offers?.exports ?? Object.keys(kernel.definition.exports);
+    const routesById = this.exportRoutes(
+      declared,
+      ids.map((id) => ({ id, extension: kernel.definition.exports[id]!.extension })),
+    );
+    return ids.map((id) => {
       const declaration = kernel.definition.exports[id]!;
+      const routes = routesById.get(id) ?? [];
       const content = this.buildContentCapability(
         'export',
         this.getExportContentKeys(owner, declaration.extension, id),
@@ -622,6 +629,7 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
           ? { options: this.deriveJsonSchema(declaration.optionsSchema, `export:${kernel.entry.id}:${id}`) }
           : {}),
         ...(content ? { content } : {}),
+        ...(routes.length > 0 ? { routes } : {}),
       };
     });
   }

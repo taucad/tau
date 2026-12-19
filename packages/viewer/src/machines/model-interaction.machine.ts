@@ -1,6 +1,9 @@
 import { setup, types } from 'xstate';
 import { eventSchemas } from '#machines/machine-schemas.js';
 import type { GeometryComponentManifest } from '@taucad/types';
+import type { ElectricalNetId } from '@taucad/electrical';
+import { keepsElectricalId } from '#graphics/metadata/electrical-manifest.js';
+import type { ElectricalFeatureId } from '#graphics/metadata/electrical-manifest.js';
 import type {
   PersistedModelComponentDisplayState,
   PersistedModelComponentDisplayUnitState,
@@ -29,7 +32,21 @@ export type ViewerHoverSuppressionReason =
  * @public
  */
 export type ModelInteractionUnitState = {
+  /** The manifest in use: the model's (a GLB or a field) when one is loaded, else a drawing's (charter D11). */
   readonly manifest?: GeometryComponentManifest;
+  /** The manifest a GLB or field view loaded; it takes precedence over every drawing's. */
+  readonly modelManifest?: GeometryComponentManifest;
+  /** Manifests PCB drawings built from their electrical document, by the offering view; the latest is the fallback. */
+  readonly drawingManifests?: Readonly<Record<string, GeometryComponentManifest>>;
+  /**
+   * The keys of `drawingManifests` in the order they were offered, oldest first. Kept apart because an object lists
+   * integer-like keys (`"1"`, `"2"`) numerically, whatever order they arrived in.
+   */
+  readonly drawingOfferOrder?: readonly string[];
+  /** The selected pad, trace, via or pour, beside the component selection; transient, never persisted. */
+  readonly selectedFeatureId?: ElectricalFeatureId;
+  /** Nets drawn highlighted (emphasis, not selection); transient, never persisted. */
+  readonly highlightedNetIds?: readonly ElectricalNetId[];
   readonly hoveredComponentId?: string;
   readonly selectedComponentIds: readonly string[];
   readonly focusedComponentId?: string;
@@ -66,7 +83,40 @@ export type ModelInteractionInput = {
  */
 export type ModelInteractionEvent =
   | { type: 'loadManifest'; unitId: string; manifest: GeometryComponentManifest; source?: ModelInteractionSource }
-  | { type: 'clearManifest'; unitId: string; source?: ModelInteractionSource }
+  | {
+      type: 'clearManifest';
+      unitId: string;
+      /**
+       * The model manifest's last view left: when no drawing manifest is left to fall back to, the selection, feature
+       * selection, net highlight and focus go too. A fallback keeps every id it still has (charter D11).
+       */
+      releasesSelection?: boolean;
+      source?: ModelInteractionSource;
+    }
+  /** A PCB drawing view offers the manifest it built from its electrical document; used while no model manifest is loaded. */
+  | {
+      type: 'loadDrawingManifest';
+      unitId: string;
+      offerKey: string;
+      manifest: GeometryComponentManifest;
+      source?: ModelInteractionSource;
+    }
+  /** The drawing view withdraws its manifest: it closed, or its drawing has no electrical document any more. */
+  | { type: 'clearDrawingManifest'; unitId: string; offerKey: string; source?: ModelInteractionSource }
+  /** Selects a pad, trace, via or pour of the unit's electrical document, or clears that selection. */
+  | {
+      type: 'selectFeature';
+      unitId: string;
+      featureId: ElectricalFeatureId | undefined;
+      source?: ModelInteractionSource;
+    }
+  /** Replaces the highlighted nets; ids the unit's electrical document lacks are dropped. */
+  | {
+      type: 'setHighlightedNets';
+      unitId: string;
+      netIds: readonly ElectricalNetId[];
+      source?: ModelInteractionSource;
+    }
   | { type: 'restoreComponentDisplay'; componentDisplay?: PersistedModelComponentDisplayState }
   | { type: 'rekeySourceUnits'; oldPath: string; newPath: string }
   | { type: 'pruneSourceUnits'; path: string }
@@ -94,6 +144,11 @@ const clampOpacity = (opacity: number): number => Math.min(1, Math.max(0, opacit
 
 const createEmptyUnitState = (): ModelInteractionUnitState => ({
   manifest: undefined,
+  modelManifest: undefined,
+  drawingManifests: {},
+  drawingOfferOrder: [],
+  selectedFeatureId: undefined,
+  highlightedNetIds: [],
   hoveredComponentId: undefined,
   selectedComponentIds: [],
   focusedComponentId: undefined,
@@ -108,6 +163,9 @@ const createEmptyUnitState = (): ModelInteractionUnitState => ({
 // into a fresh object and never mutates it in place.
 const emptyUnitState: ModelInteractionUnitState = Object.freeze({
   ...createEmptyUnitState(),
+  drawingManifests: Object.freeze({}),
+  drawingOfferOrder: Object.freeze([]),
+  highlightedNetIds: Object.freeze([]),
   selectedComponentIds: Object.freeze([]),
   hiddenComponentIds: Object.freeze([]),
   isolatedComponentIds: Object.freeze([]),
@@ -209,6 +267,17 @@ function hasComponent(unit: ModelInteractionUnitState, componentId: string | und
   return Boolean(unit.manifest?.nodesById[componentId]);
 }
 
+/**
+ * Whether the unit's electrical document has an object with this id.
+ *
+ * @param unit - The unit.
+ * @param id - A feature or net id.
+ * @returns `true` when the manifest in use carries an admitted document that has it.
+ */
+function hasElectricalObject(unit: ModelInteractionUnitState, id: ElectricalFeatureId | ElectricalNetId): boolean {
+  return unit.manifest !== undefined && keepsElectricalId(id, { previous: unit.manifest, next: unit.manifest });
+}
+
 const withRevision = ({
   context,
   source,
@@ -234,11 +303,28 @@ const pruneOpacityForManifest = (
     Object.entries(opacityByComponentId).filter(([componentId]) => Boolean(manifest.nodesById[componentId])),
   );
 
+/**
+ * The unit moved to another manifest: component ids are pruned to the new manifest; a feature or net id is kept only
+ * when the new document has it and it is durable, or the new document is the same evaluation (I11).
+ *
+ * @param unit - The unit before the change.
+ * @param manifest - The manifest now in use.
+ * @returns The unit with every held id reconciled.
+ */
 const reconcileUnitForManifest = (
   unit: ModelInteractionUnitState,
   manifest: GeometryComponentManifest,
 ): ModelInteractionUnitState => ({
+  ...unit,
   manifest,
+  selectedFeatureId:
+    unit.selectedFeatureId !== undefined &&
+    keepsElectricalId(unit.selectedFeatureId, { previous: unit.manifest, next: manifest })
+      ? unit.selectedFeatureId
+      : undefined,
+  highlightedNetIds: (unit.highlightedNetIds ?? []).filter((id) =>
+    keepsElectricalId(id, { previous: unit.manifest, next: manifest }),
+  ),
   hoveredComponentId: undefined,
   selectedComponentIds: pruneIdsForManifest(manifest, unit.selectedComponentIds),
   focusedComponentId:
@@ -247,6 +333,58 @@ const reconcileUnitForManifest = (
   isolatedComponentIds: pruneIdsForManifest(manifest, unit.isolatedComponentIds),
   opacityByComponentId: pruneOpacityForManifest(manifest, unit.opacityByComponentId),
 });
+
+/**
+ * The manifest a unit uses: its model manifest, else the drawing manifest offered last.
+ *
+ * @param unit - The unit, with its model and drawing manifests updated.
+ * @returns The manifest to use, or `undefined` when the unit has none.
+ */
+const manifestInUse = (
+  unit: Pick<ModelInteractionUnitState, 'modelManifest' | 'drawingManifests' | 'drawingOfferOrder'>,
+): GeometryComponentManifest | undefined => {
+  if (unit.modelManifest !== undefined) {
+    return unit.modelManifest;
+  }
+  const latest = unit.drawingOfferOrder?.findLast((key) => unit.drawingManifests?.[key] !== undefined);
+  return latest === undefined ? undefined : unit.drawingManifests?.[latest];
+};
+
+/**
+ * Applies a change of the unit's model or drawing manifests: the unit moves to the manifest now in use, reconciling
+ * every held id, or, when none is left, keeps its selection for the next manifest as `clearManifest` always has.
+ *
+ * @param unit - The unit with its model and drawing manifests already changed.
+ * @returns The unit using the resolved manifest.
+ */
+const resolveUnitManifest = (unit: ModelInteractionUnitState): ModelInteractionUnitState => {
+  const next = manifestInUse(unit);
+  if (next === undefined) {
+    return { ...unit, manifest: undefined, hoveredComponentId: undefined };
+  }
+  return manifestsMatch(unit.manifest, next) ? { ...unit, manifest: next } : reconcileUnitForManifest(unit, next);
+};
+
+/**
+ * Clears a unit's selection, net highlight and focus when asked and no manifest is left to hold them.
+ *
+ * @param unit - The unit after its manifest changed.
+ * @param releases - Whether the change asked for the selection to go with the last manifest.
+ * @returns The unit, released or unchanged.
+ */
+const releaseUnitSelection = (
+  unit: ModelInteractionUnitState,
+  releases: boolean | undefined,
+): ModelInteractionUnitState =>
+  releases === true && unit.manifest === undefined
+    ? {
+        ...unit,
+        selectedComponentIds: [],
+        selectedFeatureId: undefined,
+        highlightedNetIds: [],
+        focusedComponentId: undefined,
+      }
+    : unit;
 
 function arraysEqual(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);
@@ -349,6 +487,15 @@ function mergeUnitStates(
   }
   return {
     manifest: moved.manifest ?? existing.manifest,
+    modelManifest: moved.modelManifest ?? existing.modelManifest,
+    drawingManifests: { ...existing.drawingManifests, ...moved.drawingManifests },
+    // The moved unit's offers are the later ones; an offer both hold keeps its moved place.
+    drawingOfferOrder: [
+      ...(existing.drawingOfferOrder ?? []).filter((key) => !moved.drawingOfferOrder?.includes(key)),
+      ...(moved.drawingOfferOrder ?? []),
+    ],
+    selectedFeatureId: moved.selectedFeatureId ?? existing.selectedFeatureId,
+    highlightedNetIds: [...new Set([...(existing.highlightedNetIds ?? []), ...(moved.highlightedNetIds ?? [])])],
     hoveredComponentId: moved.hoveredComponentId ?? existing.hoveredComponentId,
     selectedComponentIds: [...new Set([...existing.selectedComponentIds, ...moved.selectedComponentIds])],
     focusedComponentId: moved.focusedComponentId ?? existing.focusedComponentId,
@@ -437,32 +584,110 @@ export const modelInteractionMachine = setup({
   on: {
     loadManifest: ({ context, event }) => {
       const unit = getModelInteractionUnitState(context, event.unitId);
-      if (manifestsMatch(unit.manifest, event.manifest)) {
+      if (manifestsMatch(unit.manifest, event.manifest) && unit.modelManifest !== undefined) {
         return {};
       }
       return {
         context: assignUnit({
           context,
           unitId: event.unitId,
-          unit: reconcileUnitForManifest(unit, event.manifest),
+          unit: resolveUnitManifest({ ...unit, modelManifest: event.manifest }),
           source: event.source,
         }),
       };
     },
     clearManifest: ({ context, event }) => {
       const unit = getModelInteractionUnitState(context, event.unitId);
-      if (unit.manifest === undefined && unit.hoveredComponentId === undefined) {
+      const holdsSelection =
+        unit.selectedComponentIds.length > 0 ||
+        unit.selectedFeatureId !== undefined ||
+        (unit.highlightedNetIds?.length ?? 0) > 0 ||
+        unit.focusedComponentId !== undefined;
+      if (
+        unit.manifest === undefined &&
+        unit.modelManifest === undefined &&
+        unit.hoveredComponentId === undefined &&
+        !(event.releasesSelection === true && holdsSelection)
+      ) {
         return {};
       }
       return {
         context: assignUnit({
           context,
           unitId: event.unitId,
-          unit: {
+          unit: releaseUnitSelection(
+            resolveUnitManifest({ ...unit, modelManifest: undefined }),
+            event.releasesSelection,
+          ),
+          source: event.source,
+        }),
+      };
+    },
+    loadDrawingManifest: ({ context, event }) => {
+      const unit = getModelInteractionUnitState(context, event.unitId);
+      if (unit.drawingManifests?.[event.offerKey] === event.manifest) {
+        return {};
+      }
+      const drawingManifests = { ...unit.drawingManifests, [event.offerKey]: event.manifest };
+      const drawingOfferOrder = [
+        ...(unit.drawingOfferOrder ?? []).filter((key) => key !== event.offerKey),
+        event.offerKey,
+      ];
+      return {
+        context: assignUnit({
+          context,
+          unitId: event.unitId,
+          unit: resolveUnitManifest({ ...unit, drawingManifests, drawingOfferOrder }),
+          source: event.source,
+        }),
+      };
+    },
+    clearDrawingManifest: ({ context, event }) => {
+      const unit = getModelInteractionUnitState(context, event.unitId);
+      if (unit.drawingManifests?.[event.offerKey] === undefined) {
+        return {};
+      }
+      return {
+        context: assignUnit({
+          context,
+          unitId: event.unitId,
+          unit: resolveUnitManifest({
             ...unit,
-            manifest: undefined,
-            hoveredComponentId: undefined,
-          },
+            drawingManifests: omitRecordKey(unit.drawingManifests, event.offerKey),
+            drawingOfferOrder: (unit.drawingOfferOrder ?? []).filter((key) => key !== event.offerKey),
+          }),
+          source: event.source,
+        }),
+      };
+    },
+    selectFeature: ({ context, event }) => {
+      const unit = getModelInteractionUnitState(context, event.unitId);
+      const featureId =
+        event.featureId !== undefined && hasElectricalObject(unit, event.featureId) ? event.featureId : undefined;
+      if (featureId === unit.selectedFeatureId || (event.featureId !== undefined && featureId === undefined)) {
+        return {};
+      }
+      return {
+        context: assignUnit({
+          context,
+          unitId: event.unitId,
+          unit: { ...unit, selectedFeatureId: featureId },
+          source: event.source,
+          displayChanged: false,
+        }),
+      };
+    },
+    setHighlightedNets: ({ context, event }) => {
+      const unit = getModelInteractionUnitState(context, event.unitId);
+      const highlightedNetIds = [...new Set(event.netIds)].filter((id) => hasElectricalObject(unit, id));
+      if (arraysEqual(unit.highlightedNetIds ?? [], highlightedNetIds)) {
+        return {};
+      }
+      return {
+        context: assignUnit({
+          context,
+          unitId: event.unitId,
+          unit: { ...unit, highlightedNetIds },
           source: event.source,
           displayChanged: false,
         }),
@@ -602,7 +827,7 @@ export const modelInteractionMachine = setup({
     },
     clearSelection: ({ context, event }) => {
       const unit = getModelInteractionUnitState(context, event.unitId);
-      if (unit.selectedComponentIds.length === 0) {
+      if (unit.selectedComponentIds.length === 0 && unit.selectedFeatureId === undefined) {
         return {};
       }
       return {
@@ -612,6 +837,7 @@ export const modelInteractionMachine = setup({
           unit: {
             ...unit,
             selectedComponentIds: [],
+            selectedFeatureId: undefined,
           },
           source: event.source,
           displayChanged: false,

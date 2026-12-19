@@ -19,6 +19,9 @@ import type {
   GetParametersResult,
   KernelIssue,
   CapabilitiesManifest,
+  DeclaredExport,
+  DeclaredExportRoute,
+  DeclaredView,
   ExportRoute,
   RuntimeCapabilityRegistration,
   SourceRevision,
@@ -183,7 +186,7 @@ import { finalizeExportArtifactSet } from '#framework/export-artifact-finalizer.
 import { isNotFoundError } from '#filesystem/filesystem-errors.js';
 import { loadWasmBinary } from '#framework/wasm-loader.js';
 import { realmResources } from '#framework/realm-resources.js';
-import { portableKernelModuleCode, releaseKernelModuleScope } from '#kernels/kernel-module-helpers.js';
+import { isRecordObject, portableKernelModuleCode, releaseKernelModuleScope } from '#kernels/kernel-module-helpers.js';
 
 type FileSystemProxy = WorkerFileSystemProxy;
 
@@ -7081,12 +7084,13 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
 
     const registrations: CapabilitiesManifest['registrations'] = [
       ...this.manifestKernelPlugins.map<RuntimeCapabilityRegistration>(
-        ({ id, extensions, permissions, builtinDependencies }) => ({
+        ({ id, extensions, permissions, builtinDependencies, ...declared }) => ({
           kind: 'kernel',
           id,
           extensions,
           ...(permissions === undefined ? {} : { permissions }),
           ...(builtinDependencies === undefined ? {} : { builtinDependencies }),
+          ...this.declaredKernelOffers(declared),
         }),
       ),
       ...this.middlewarePlugins.map<RuntimeCapabilityRegistration>(({ id, permissions }) => ({
@@ -7107,6 +7111,92 @@ export abstract class KernelWorker<Options extends Record<string, unknown> = Rec
     ];
 
     return { registrations, routes, renderCapabilities };
+  }
+
+  /**
+   * The transcoded routes `document.export(targetFormat)` takes from each export, keyed by export ID, in manifest
+   * order. It resolves a target as the worker does: an offered export of that extension serves it directly, else the
+   * first transcoder edge to it from one of the kernel's export extensions, when exactly one offered export has that
+   * edge's source extension. A target no export serves this way is listed under none.
+   *
+   * @param declared - Every export the kernel declares, whose extensions order the manifest's transcoded routes.
+   * @param offered - The exports a target can resolve to: all declared ones for a registration, an evaluation's offers.
+   * @returns Each offered export's routes; an export that feeds none is absent.
+   */
+  protected exportRoutes(
+    declared: ReadonlyArray<Pick<DeclaredExport, 'id' | 'extension'>>,
+    offered: ReadonlyArray<Pick<DeclaredExport, 'id' | 'extension'>>,
+  ): Map<string, DeclaredExportRoute[]> {
+    const extensions = new Set(declared.map(({ extension }) => extension));
+    // A declared export ID resolves before any route, and an extension two declared exports share is refused as
+    // ambiguous before a route is planned, so neither is a target a route serves.
+    const direct = new Set([
+      ...offered.map(({ extension }) => extension),
+      ...declared.map(({ id }) => id),
+      ...declared
+        .filter(({ extension }, index) => declared.findIndex((item) => item.extension === extension) !== index)
+        .map(({ extension }) => extension),
+    ]);
+    const seen = new Set<string>();
+    const routes = new Map<string, DeclaredExportRoute[]>();
+    for (const transcoder of this.loadedTranscoders.values()) {
+      for (const { from, to } of transcoder.edges) {
+        if (!extensions.has(from) || seen.has(to)) {
+          continue;
+        }
+        seen.add(to);
+        const sources = offered.filter(({ extension }) => extension === from);
+        if (direct.has(to) || sources.length !== 1) {
+          continue;
+        }
+        const { id } = sources[0]!;
+        routes.set(id, [
+          ...(routes.get(id) ?? []),
+          {
+            targetFormat: to,
+            transcoderId: transcoder.id,
+            fidelity: lookupExportFidelity(from) === 'brep' && lookupExportFidelity(to) === 'brep' ? 'brep' : 'mesh',
+          },
+        ]);
+      }
+    }
+    return routes;
+  }
+
+  /**
+   * The views and exports a kernel plugin declares, with each export's file shape and the transcoded routes it
+   * feeds, read from the plugin's serializable metadata so the manifest lists them before the kernel loads. The wire
+   * schema's kernel branch admits both fields through its catch-all.
+   *
+   * @param declared - The kernel plugin's remaining registration fields.
+   * @returns The `views` and `exports` registration fields; each is absent when the plugin carries no declaration.
+   */
+  private declaredKernelOffers({ views, exports }: Readonly<Record<string, unknown>>): {
+    views?: DeclaredView[];
+    exports?: DeclaredExport[];
+  } {
+    const offers: { views?: DeclaredView[]; exports?: DeclaredExport[] } = {};
+    if (isRecordObject(views)) {
+      offers.views = Object.entries(views as Record<string, DeclaredView>).map(([id, { title, mimeType }]) => ({
+        id,
+        title,
+        mimeType,
+      }));
+    }
+    if (isRecordObject(exports)) {
+      const declarations = Object.entries(exports as Record<string, Partial<DeclaredExport>>).flatMap(
+        ([id, { title, mimeType, extension }]) =>
+          typeof title === 'string' && typeof mimeType === 'string' && typeof extension === 'string'
+            ? [{ id, title, mimeType, extension }]
+            : [],
+      );
+      const routes = this.exportRoutes(declarations, declarations);
+      offers.exports = declarations.map((output) => {
+        const fed = routes.get(output.id);
+        return fed ? { ...output, routes: fed } : output;
+      });
+    }
+    return offers;
   }
 
   protected buildContentCapability(

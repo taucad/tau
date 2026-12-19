@@ -313,7 +313,7 @@ export type ElectricalIssue = {
 
 /** Bounds admission applies before and after parsing. @public */
 export type ElectricalLimits = {
-  /** Largest accepted document, in bytes (characters for a string). Default 8 MiB. */
+  /** Largest accepted document, in UTF-8 bytes (a string is measured as it encodes). Default 8 MiB. */
   readonly maxBytes?: number;
   /** Most entries across all collections, board layers and marker refs included. Default 200,000. */
   readonly maxObjects?: number;

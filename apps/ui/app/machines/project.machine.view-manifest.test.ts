@@ -235,6 +235,34 @@ describe('project view manifest reconciliation (G11b)', () => {
       project.stop();
     }
   });
+  it('should fall back to a PCB drawing manifest when the GLB view closes, keeping the selection (charter D11)', () => {
+    const project = createProjectActor().start();
+    try {
+      const unitId = deriveModelInteractionUnitId({ sourceFile: 'main.ts' });
+      presentInView(project, 'v1', unitId);
+      project.send({ type: 'createViewGraphics', viewId: 'v2' });
+      const v2 = project.getSnapshot().context.viewGraphics.get('v2')!;
+      v2.send({
+        type: 'updateArtifact',
+        artifact: { mimeType: 'image/svg+xml', content: '<svg/>' },
+        hash: 'svg',
+        sourceFile: 'main.ts',
+      });
+      // What the PCB view's graphics offers once its drawing's electrical document is read.
+      const drawing: GeometryComponentManifest = { ...manifest, geometryHash: 'svg' };
+      const { modelInteractionRef } = project.getSnapshot().context;
+      modelInteractionRef.send({ type: 'loadDrawingManifest', unitId, offerKey: 'v2', manifest: drawing });
+      expect(heldFor(project, unitId)).toEqual(kept);
+
+      project.send({ type: 'destroyViewGraphics', viewId: 'v1' });
+      expect(heldFor(project, unitId)).toEqual({ ...kept, manifest: drawing });
+
+      project.send({ type: 'destroyViewGraphics', viewId: 'v2' });
+      expect(heldFor(project, unitId)).toEqual(released);
+    } finally {
+      project.stop();
+    }
+  });
   it('should keep the manifest of a unit whose view failed to present a replacement', () => {
     const project = createProjectActor().start();
     try {

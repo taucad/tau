@@ -46,6 +46,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 /* eslint-disable @nx/enforce-module-boundaries -- as above */
 import {
   codeNotOnDeviceCopy,
+  offlineAvailabilityTitle,
+  offlineAvailableCopy,
+  offlineNotYetCopy,
   pageNeedsConnectionCopy,
   settingsNeedConnectionCopy,
 } from '../../ui/app/lib/offline-copy.ts';
@@ -555,8 +558,9 @@ describe('the web app’s service worker on a built app (PL7)', () => {
 
       await fresh.setOffline(true);
       const page = await fresh.newPage();
-      // A sentinel shell's path is opened at a real URL of its page (a project preview).
-      for (const path of offlineDocumentPaths.map((prerendered) =>
+      // A sentinel shell's path is opened at a real URL of its page (a project preview). `/convert` is named: its
+      // three.js closure enters the boot tier through its `offline` page (OW5).
+      for (const path of [...new Set([...offlineDocumentPaths, '/convert'])].map((prerendered) =>
         prerendered.replaceAll(shellSentinel, 'offline-sample'),
       )) {
         // oxlint-disable-next-line no-await-in-loop -- one page, opened at each path in turn.
@@ -566,6 +570,8 @@ describe('the web app’s service worker on a built app (PL7)', () => {
         await page.getByRole('main').waitFor({ timeout: 60_000 });
         // oxlint-disable-next-line no-await-in-loop -- as above.
         expect(await page.getByRole('heading', { name: 'Something went wrong' }).count(), path).toBe(0);
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        expect(await page.getByRole('heading', { level: 1, name: pageNeedsConnectionCopy[0] }).count(), path).toBe(0);
       }
       // Pages that need the server, and any URL no page claims: Tau's own notice, never the browser's error page.
       // `/` and `/?website` too: this context sets no `tau-entry`, so they are marketing, which the notice stands for offline.
@@ -940,6 +946,112 @@ describe('the web app’s service worker on a built app (PL7)', () => {
       await fresh.close();
     }
   }, 300_000);
+
+  /*
+   * OW4, "Make Tau available offline" (offline PWA blueprint revision 6, Q3 B's `Save-Data` path): under `Save-Data` the
+   * page declines the fill, and Settings → Filesystem's row reads not whole, its switch off. Turning the switch on
+   * stores the person's request, and the page asks for batches; Settings is closed after the first batch, before the
+   * version is whole, and the page keeps asking until it is. The row then reads whole, its switch still on, and offline a
+   * route this device never opened loads with no failed module and no failed same-origin request but the API's. Before
+   * OW4 Settings had no such switch, and nothing asked for the fill under `Save-Data`.
+   */
+  it('OW4: should fill to whole under Save-Data once the switch is on, with Settings closed mid-fill, and open a never-visited route offline', async () => {
+    const fresh = await freshContext([saveDataPageScript, fillLogPageScript]);
+    try {
+      const online = await fresh.newPage();
+      await online.goto(`${origin()}/projects?settings=filesystem`);
+      await waitForControllingWorker(online);
+      const row = online.getByRole('group', { name: offlineAvailabilityTitle, exact: true });
+      const toggle = row.getByRole('switch', { name: offlineAvailabilityTitle, exact: true });
+      await row.getByRole('status').waitFor({ timeout: 60_000 });
+      // Long enough for an idle page to ask: it does not under Save-Data without the request.
+      await online.waitForTimeout(5000);
+      const declined = {
+        checked: await toggle.getAttribute('aria-checked'),
+        notWhole: ((await row.getByRole('status').textContent()) ?? '').includes(offlineNotYetCopy),
+        traffic: await readFillTraffic(online),
+        whole: await readVersionWhole(online),
+      };
+      expect(declined).toStrictEqual({
+        checked: 'false',
+        notWhole: true,
+        traffic: { asked: 0, answers: [] },
+        whole: false,
+      });
+
+      await toggle.click();
+      await expect.poll(async () => toggle.getAttribute('aria-checked')).toBe('true');
+      // Mid-fill: the first batch has stored something, and the version is not whole yet. Then Settings closes.
+      await expect
+        .poll(async () => readFillTraffic(online).then(({ answers }) => answers.includes('stored')), {
+          timeout: 120_000,
+        })
+        .toBe(true);
+      const wholeAtClose = await readVersionWhole(online);
+      await online.getByRole('button', { name: 'Close settings', exact: true }).click();
+      await online.getByRole('dialog').waitFor({ state: 'detached', timeout: 30_000 });
+      expect(wholeAtClose, 'Settings closed before the version was whole').toBe(false);
+      await waitForWhole(online);
+      const filled = await readFillTraffic(online);
+      expect(filled.answers.at(-1)).toBe('whole');
+
+      // The row reads the worker's whole record: whole, and the request still stands.
+      await online.goto(`${origin()}/projects?settings=filesystem`);
+      const reopened = online.getByRole('group', { name: offlineAvailabilityTitle, exact: true });
+      await expect
+        .poll(async () => reopened.getByRole('status').textContent(), { timeout: 30_000 })
+        .toContain(offlineAvailableCopy);
+      expect(
+        await reopened
+          .getByRole('switch', { name: offlineAvailabilityTitle, exact: true })
+          .getAttribute('aria-checked'),
+      ).toBe('true');
+      await keepOnlyPrecache(fresh, online);
+      await online.close();
+
+      await fresh.setOffline(true);
+      const page = await fresh.newPage();
+      const failed: string[] = [];
+      const moduleErrors: string[] = [];
+      page.on('requestfailed', (request) => {
+        const url = new URL(request.url());
+        if (url.origin === origin() && request.failure()?.errorText !== 'net::ERR_ABORTED') {
+          failed.push(url.pathname);
+        }
+      });
+      page.on('console', (message) => {
+        if (
+          /Failed to fetch dynamically imported module|error loading dynamically imported module/iu.test(message.text())
+        ) {
+          moduleErrors.push(message.text());
+        }
+      });
+      const neverVisited = offlineDocumentPaths.find((path) => !['/projects', '/projects/new', '/'].includes(path));
+      if (neverVisited === undefined) {
+        expect.fail('the registry names no other offline page');
+      }
+      const route = await readOpen(page, await page.goto(`${origin()}${neverVisited}`));
+      await page.getByRole('main').waitFor({ timeout: 30_000 });
+      await page.waitForLoadState('networkidle');
+      expect({
+        route: { status: route.status, fromServiceWorker: route.fromServiceWorker },
+        error: await page.getByRole('heading', { name: 'Something went wrong' }).count(),
+        moduleErrors,
+        unexpected: [...new Set(failed)].filter(
+          (path) => !/^\/(?:v1|api|auth|health)\//u.test(path) && !path.endsWith('.data') && !path.endsWith('.map'),
+        ),
+      }).toStrictEqual({
+        route: { status: 200, fromServiceWorker: true },
+        error: 0,
+        moduleErrors: [],
+        unexpected: [],
+      });
+      await page.close();
+    } finally {
+      await fresh.setOffline(false).catch(() => undefined);
+      await fresh.close();
+    }
+  }, 600_000);
 
   /*
    * F6, the page side on a real build (OW3, Triggered): a page sends no fill request offline, under `Save-Data` without

@@ -26,6 +26,7 @@ import { describe, expect, it } from 'vitest';
 import { createActor, createAsyncLogic, createCallbackLogic, matchesState, transition } from 'xstate';
 import type { AnyMachineSnapshot, StateValue } from 'xstate';
 import { getShortestPaths } from 'xstate/graph';
+import { electricalLayerIdSchema } from '@taucad/electrical';
 import type { GeometryComponentManifest } from '@taucad/types';
 import type { MeasurementAnchor, MeasurementRecord } from '#constants/measurement.types.js';
 import { graphicsEventTypes, graphicsIgnoredEvents, graphicsMachine } from '#machines/graphics.machine.js';
@@ -140,6 +141,11 @@ const samples: Samples = {
   svgPointerMoved: [{ type: 'svgPointerMoved', pointer: { point: [0.005, -0.008], isOver: true } }],
   setSvgOrigin: [{ type: 'setSvgOrigin', point: [0.005, -0.008] }],
   svgElectricalRead: [{ type: 'svgElectricalRead', content: '<svg/>', electrical: undefined }],
+  svgLayersRead: [{ type: 'svgLayersRead', content: '<svg/>', side: 'top', layers: [] }],
+  setSvgLayerView: [
+    { type: 'setSvgLayerView', view: { hidden: [electricalLayerIdSchema.parse('layer:top')], dim: false } },
+  ],
+  adoptSvgLayerView: [{ type: 'adoptSvgLayerView', view: { hidden: [], dim: false } }],
   kinematicsSceneAttached: [
     { type: 'kinematicsSceneAttached', sceneId: 's', adapter: createCallbackLogic(() => undefined) },
   ],
@@ -585,6 +591,8 @@ describe('graphics machine totality baseline', () => {
       'sectionInputDetached',
       'svgViewDetached',
       'svgElectricalRead',
+      'svgLayersRead',
+      'adoptSvgLayerView',
       'kinematicsSceneDetached',
       'viewportGizmoDetached',
       'adoptSectionView',
@@ -598,7 +606,7 @@ describe('graphics machine totality baseline', () => {
       'fieldPresented',
       'fieldPreviewSampled',
     ];
-    const withSelectSectionCut = [...everywhere.slice(0, 11), 'selectSectionCut', ...everywhere.slice(11)];
+    const withSelectSectionCut = [...everywhere.slice(0, 13), 'selectSectionCut', ...everywhere.slice(13)];
     // While the cuts are being edited, adopting the sampled section is a change (it differs from the edited cuts).
     const whileEditing = everywhere.filter((type) => type !== 'adoptSectionView');
     expect(silent).toEqual([

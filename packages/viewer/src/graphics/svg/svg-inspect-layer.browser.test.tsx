@@ -4,7 +4,8 @@ import DOMPurify from 'dompurify';
 import { createActor, createAsyncLogic } from 'xstate';
 import type { Actor } from 'xstate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { electricalNetIdSchema, electricalPadIdSchema } from '@taucad/electrical';
+import { commands } from 'vitest/browser';
+import { electricalLayerIdSchema, electricalNetIdSchema, electricalPadIdSchema } from '@taucad/electrical';
 import { SvgViewer } from '#graphics/svg/svg-viewer.jsx';
 import { GraphicsProvider } from '#hooks/use-graphics.jsx';
 import { graphicsMachine } from '#machines/graphics.machine.js';
@@ -15,6 +16,15 @@ import drawing from '#graphics/svg/fixtures/pcb-electrical.svg?raw';
  * as the sanitiser returned it, and stays so while a part is hovered, a pad selected and a net highlighted. A drawing
  * without a board document (a replicad drawing) mounts no inspect layer at all.
  */
+
+type MouseOptions = { x?: number; y?: number; button?: 'left' | 'right'; deltaY?: number; pinch?: boolean };
+
+declare module 'vitest/internal/browser' {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- Augments the installed browser command registry.
+  interface BrowserCommands {
+    svgMouse(action: 'move' | 'down' | 'up' | 'wheel', options?: MouseOptions): Promise<void>;
+  }
+}
 
 type Graphics = Actor<typeof graphicsMachine>;
 
@@ -114,5 +124,52 @@ describe('SVG inspect layer (charter W5)', () => {
     expect(
       graphicsRef.getSnapshot().context.modelInteractionRef.getSnapshot().context.unitsById[unitId]?.manifest,
     ).toBeUndefined();
+  });
+
+  it('finds nothing on a layer the Layers section hides: hover and click pass over its copper (W9 with W5)', async () => {
+    const { graphicsRef, root } = await mount(drawing);
+    await vi.waitFor(() => {
+      expect(graphicsRef.getSnapshot().context.svgLayers?.layers.length).toBeGreaterThan(0);
+    });
+    const unit = () => graphicsRef.getSnapshot().context.modelInteractionRef.getSnapshot().context.unitsById[unitId];
+    // C_3V3's first pad: top copper only, at board (-9.825, 9) mm, inside the part's body.
+    const pad = electricalPadIdSchema.parse('pad:c-3v3.1');
+    // The drawing's declared board-to-user matrix, as `matrix(a,b,c,d,e,f)`.
+    const realToScreen = new DOMMatrix(
+      /data-real-to-screen-transform="matrix\(([^)]+)\)"/u.exec(drawing)![1]!.split(',').map(Number),
+    );
+    const geometry = root.querySelector<SVGGElement>('[data-slot="geometry"]')!;
+    const padPoint = () => {
+      const user = new DOMPoint(-9.825, 9).matrixTransform(realToScreen);
+      const client = user.matrixTransform(geometry.getScreenCTM()!);
+      return { x: client.x, y: client.y };
+    };
+    const offBoard = { x: 2, y: 2 };
+
+    await commands.svgMouse('move', padPoint());
+    await vi.waitFor(() => {
+      expect(unit()?.hoveredFeatureId).toBe(pad);
+    });
+
+    act(() => {
+      graphicsRef.send({
+        type: 'setSvgLayerView',
+        view: { hidden: [electricalLayerIdSchema.parse('layer:top')], dim: false },
+      });
+    });
+    await commands.svgMouse('move', offBoard);
+    await commands.svgMouse('move', padPoint());
+    // The part's body is still there; its hidden copper is not.
+    await vi.waitFor(() => {
+      expect(unit()?.hoveredComponentId).toBe('component:c-3v3');
+    });
+    expect(unit()?.hoveredFeatureId).not.toBe(pad);
+
+    await commands.svgMouse('down');
+    await commands.svgMouse('up');
+    await vi.waitFor(() => {
+      expect(unit()?.selectedComponentIds).toEqual(['component:c-3v3']);
+    });
+    expect(unit()?.selectedFeatureId).not.toBe(pad);
   });
 });

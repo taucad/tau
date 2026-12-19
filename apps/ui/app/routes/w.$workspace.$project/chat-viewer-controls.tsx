@@ -21,6 +21,8 @@ type ChatViewerControlsProps = Readonly<{
   aboveControls?: React.ReactNode;
   /** The view's commands (`useViewerViewFieldCommands`): per-view controls write the view record through them. */
   viewFields?: ViewerViewFields;
+  /** Flips a PCB picture to its other side through the view's board-side option; absent when it has none. */
+  onFlipBoard?: () => void;
 }>;
 
 /**
@@ -35,6 +37,7 @@ export function ChatViewerControls({
   leading,
   aboveControls,
   viewFields,
+  onFlipBoard,
 }: ChatViewerControlsProps): React.JSX.Element {
   const cadRef = useCad();
   const operationTimeoutValue = useCadSelector(selectCadOperationTimeout, defaultOperationTimeout);
@@ -57,6 +60,7 @@ export function ChatViewerControls({
       leading={leading}
       aboveControls={aboveControls}
       viewFields={viewFields}
+      onFlipBoard={onFlipBoard}
       navigationKeys
     />
   );

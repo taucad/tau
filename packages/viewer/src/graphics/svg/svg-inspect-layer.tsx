@@ -9,6 +9,7 @@ import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { createElectricalHitIndex } from '@taucad/electrical';
 import type {
   ElectricalHit,
+  ElectricalLayerId,
   ElectricalNetId,
   ElectricalPad,
   ElectricalPoint,
@@ -29,8 +30,9 @@ import {
 import type { ElectricalInspectTarget, ElectricalLookup } from '#graphics/metadata/electrical-inspect.js';
 import { applyAffine, invertAffine } from '#graphics/svg/svg-board-frame.js';
 import type { AffineMatrix } from '#graphics/svg/svg-board-frame.js';
-import { useGraphics, useModelInteractionSelector } from '#hooks/use-graphics.jsx';
+import { useGraphics, useGraphicsSelector, useModelInteractionSelector } from '#hooks/use-graphics.jsx';
 import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
+import { visibleSvgLayers } from '#graphics/svg/svg-layer-style.js';
 import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
 
 /** How far from a shape the pointer still finds it, in CSS pixels. */
@@ -73,14 +75,17 @@ const candidatesAt = ({
   point,
   side,
   tolerance,
+  visibleLayers,
 }: Readonly<{
   document: TauElectricalPayload;
   hitTest: ReturnType<typeof createElectricalHitIndex>['hitTest'];
   point: ElectricalPoint;
   side: 'top' | 'bottom';
   tolerance: number;
+  /** The layers the pane shows; a hidden layer's copper is never found. `undefined` searches every layer. */
+  visibleLayers: readonly ElectricalLayerId[] | undefined;
 }>): readonly InspectCandidate[] => {
-  const hits = hitTest(point, { side, tolerance });
+  const hits = hitTest(point, { side, tolerance, ...(visibleLayers === undefined ? {} : { visibleLayers }) });
   const copper = hits.filter(({ kind }) => kind !== 'pour').map((hit) => candidateOfHit(hit));
   const body = electricalComponentAt(document, { point, side });
   const pours = hits.filter(({ kind }) => kind === 'pour').map((hit) => candidateOfHit(hit));
@@ -158,6 +163,15 @@ export function useSvgInspectPointer({
     return createElectricalHitIndex(document, board === undefined ? {} : { board });
   }, [document, frame.board]);
   const screenToReal = useMemo(() => invertAffine(frame.realToScreen), [frame.realToScreen]);
+  // The Layers section's ticks change what the pointer can find: a hidden layer's copper is never hit (W9). The same
+  // layers as `selectSvgVisibleLayers`, from the two context values that change only when the pane's layers do.
+  const drawnLayers = useGraphicsSelector((state) => state.context.svgLayers?.layers);
+  const layerView = useGraphicsSelector((state) => state.context.svgLayerView);
+  const visibleLayers = useMemo(
+    () =>
+      drawnLayers === undefined || drawnLayers.length === 0 ? undefined : visibleSvgLayers(drawnLayers, layerView),
+    [drawnLayers, layerView],
+  );
   const hovered = useRef<InspectCandidate | undefined>(undefined);
   const press = useRef<Readonly<{ pointerId: number; clientX: number; clientY: number }> | undefined>(undefined);
   const lastClick = useRef<Readonly<{ key: string; step: number }> | undefined>(undefined);
@@ -177,9 +191,10 @@ export function useSvgInspectPointer({
             point: located.point,
             side: frame.side,
             tolerance: located.millimetersPerPixel * pointerSlackPx,
+            visibleLayers,
           });
     },
-    [document, frame.side, index, screenToReal],
+    [document, frame.side, index, screenToReal, visibleLayers],
   );
 
   const hover = useCallback(

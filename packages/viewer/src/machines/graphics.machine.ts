@@ -56,10 +56,18 @@ import {
 import { createElectricalComponentManifest, electricalDocument } from '#graphics/metadata/electrical-manifest.js';
 import type { ElectricalFeatureId } from '#graphics/metadata/electrical-manifest.js';
 import { electricalFeatureNet, electricalLookup } from '#graphics/metadata/electrical-inspect.js';
-import { electricalSelectionRect } from '#graphics/metadata/electrical-selection-bounds.js';
+import { issueMarkerIdSchema } from '#graphics/metadata/issue-marker.js';
+import type { IssueMarkerId } from '#graphics/metadata/issue-marker.js';
+import { electricalMarkerRect, electricalSelectionRect } from '#graphics/metadata/electrical-selection-bounds.js';
 import type { ElectricalBoardRect } from '#graphics/metadata/electrical-selection-bounds.js';
 import { electricalLayerIdSchema } from '@taucad/electrical';
-import type { ElectricalLayerId, ElectricalNetId, TauElectricalPayload } from '@taucad/electrical';
+import type {
+  ElectricalLayerId,
+  ElectricalMarker,
+  ElectricalMarkerId,
+  ElectricalNetId,
+  TauElectricalPayload,
+} from '@taucad/electrical';
 import { defaultSvgLayerView, isSameSvgLayerView, visibleSvgLayers } from '#graphics/svg/svg-layer-style.js';
 import type { SvgDrawnLayer, SvgLayerView } from '#graphics/svg/svg-layer-style.js';
 import type {
@@ -355,12 +363,13 @@ const removeSuppressionReason = <T extends string>(reasons: readonly T[], reason
  *   by decision: `displayUnits.length` (the grid unit symbol, session-scoped by ruling E4),
  *   `isGridSizeLocked`, `isLightsOn`, `enableShadows` (the ground shadow, on by default), `isMeasureActive`, `isCommentActive`, the unpinned half of `measurements`,
  *   `currentMeasurementStart`, `modelInteractionUnitId`, `selectedSectionCutId`, `svgOrigin` (the pane's own
- *   coordinate origin on a board) and `svgMeasurement` (the board measurement while Measure is on).
+ *   coordinate origin on a board), `svgMeasurement` (the board measurement while Measure is on) and `isSvgMarkersShown`
+ *   (whether the pane draws a board's check markers).
  * - **ephemeral** -- derived from geometry, the canvas or a pointer on every mount, never seeded:
  *   `gridSizes`, `gridSizesComputed`, `hasLightSources`, `cadUnits`, `cameraVisibleSpan`, `geometryRadius`,
  *   `geometryCenter`, `modelFrameAt`, `resolvedGraphicsBackend`, `canvas`, `webGpuAvailable`, `hoveredSectionCutId`,
  *   `committedSectionCuts` (what the caps last committed),
- *   `hoveredMeasurementId`, `measureSnapDistance`, `svgBoard`, `svgPointer` and `svgLayers` (the SVG view's board readouts and layers), every
+ *   `hoveredMeasurementId`, `measureSnapDistance`, `svgBoard`, `svgPointer`, `svgLayers`, `svgMarkers` and `revealedSvgMarkerId` (the SVG view's board readouts, layers and check markers), every
  *   suppression and interaction flag, `pickableMeshesVersion`, `geometry`, `geometryKey` and
  *   `gltfPresentation`; `presentationRef`, `framedFocusComponentId` and `presentedManifest`, the manifest of the
  *   scene this view last committed; `poseRevision`, folded from the kinematics
@@ -532,6 +541,15 @@ export interface GraphicsContext {
   svgLayers: Readonly<{ side: 'top' | 'bottom'; layers: readonly SvgDrawnLayer[] }> | undefined;
   /** The pane's choice of layers (charter W9, D12): hidden layers, the active layer and "Dim others". */
   svgLayerView: SvgLayerView;
+  /**
+   * The check markers of the mounted SVG view's electrical document (charter W6), empty without one; cleared when the
+   * view changes, since marker ids hold for one evaluation.
+   */
+  svgMarkers: readonly ElectricalMarker[];
+  /** Whether the pane draws its check markers: the Layers section's Check markers switch. */
+  isSvgMarkersShown: boolean;
+  /** The marker an issue's "Show on board" framed and marked, until the view changes or another is shown. */
+  revealedSvgMarkerId: ElectricalMarkerId | undefined;
   /** This view's key among the drawing manifests of a shared model interaction (`GraphicsInput.drawingOfferKey`). */
   drawingOfferKey: string;
   /** The manifest this view's PCB drawing offered the unit (charter D11), until the drawing, its unit or the view goes. */
@@ -724,6 +742,13 @@ export type GraphicsEvent =
   | { type: 'setSvgLayerView'; view: SvgLayerView }
   /** The pane's view record holds another choice of layers; it is adopted as is. */
   | { type: 'adoptSvgLayerView'; view: SvgLayerView }
+  /** Shows or hides the pane's check markers (charter W6). A marker an issue revealed stays drawn. */
+  | { type: 'setSvgMarkersShown'; isShown: boolean }
+  /**
+   * An issue's "Show on board": frames the marker its `details.marker` names in the mounted board drawing and marks it.
+   * A marker the drawing does not hold is ignored.
+   */
+  | { type: 'revealSvgMarker'; markerId: IssueMarkerId }
   /** A presented glTF scene hands graphics its kinematics adapter; it replaces any other. */
   | { type: 'kinematicsSceneAttached'; sceneId: string; adapter: KinematicsSceneAdapterLogic }
   /** The scene left, or another presentation replaced it. A stale id is ignored. */
@@ -1056,6 +1081,8 @@ export const graphicsEventTypes = [
   'svgLayersRead',
   'setSvgLayerView',
   'adoptSvgLayerView',
+  'setSvgMarkersShown',
+  'revealSvgMarker',
   'kinematicsSceneAttached',
   'kinematicsSceneDetached',
   'viewportGizmoAttached',
@@ -2172,6 +2199,9 @@ const graphicsMachineDefinition = setup({
       svgMeasurement: undefined,
       svgLayers: undefined,
       svgLayerView: defaultSvgLayerView,
+      svgMarkers: [],
+      isSvgMarkersShown: true,
+      revealedSvgMarkerId: undefined,
       drawingOfferKey: input.drawingOfferKey ?? randomUuid(),
       drawingOffer: undefined,
       kinematicsScene: undefined,
@@ -2504,6 +2534,8 @@ const graphicsMachineDefinition = setup({
               svgBoard: undefined,
               svgPointer: undefined,
               svgLayers: undefined,
+              svgMarkers: [],
+              revealedSvgMarkerId: undefined,
             },
           };
         },
@@ -2513,7 +2545,16 @@ const graphicsMachineDefinition = setup({
             return {};
           }
           enq.stop(context.svgView.ref);
-          return { context: { svgView: undefined, svgBoard: undefined, svgPointer: undefined, svgLayers: undefined } };
+          return {
+            context: {
+              svgView: undefined,
+              svgBoard: undefined,
+              svgPointer: undefined,
+              svgLayers: undefined,
+              svgMarkers: [],
+              revealedSvgMarkerId: undefined,
+            },
+          };
         },
         svgBoardChanged: ({ event }) => ({ context: { svgBoard: event.board } }),
         svgPointerMoved: ({ event }) => ({ context: { svgPointer: event.pointer } }),
@@ -2526,8 +2567,13 @@ const graphicsMachineDefinition = setup({
           }
           // The drawing is attached and read: a "Show in ‹view›" that switched this view here frames its selection now.
           const selectionFrame = framePendingSelection(context, enq);
+          const nextMarkers = event.electrical?.markers ?? [];
+          const markers =
+            nextMarkers === context.svgMarkers || (nextMarkers.length === 0 && context.svgMarkers.length === 0)
+              ? {}
+              : { svgMarkers: nextMarkers };
           if (event.electrical === undefined || unitId === undefined) {
-            const patch = { ...withdrawDrawingManifest(context, enq), ...selectionFrame };
+            const patch = { ...withdrawDrawingManifest(context, enq), ...selectionFrame, ...markers };
             return Object.keys(patch).length === 0 ? {} : { context: patch };
           }
           const withdrawn = context.drawingOffer?.unitId === unitId ? {} : withdrawDrawingManifest(context, enq);
@@ -2542,7 +2588,12 @@ const graphicsMachineDefinition = setup({
             source: 'viewer',
           });
           return {
-            context: { ...withdrawn, ...selectionFrame, drawingOffer: { unitId, offerKey: context.drawingOfferKey } },
+            context: {
+              ...withdrawn,
+              ...selectionFrame,
+              ...markers,
+              drawingOffer: { unitId, offerKey: context.drawingOfferKey },
+            },
           };
         },
         svgLayersRead: ({ context, event }) => {
@@ -2561,6 +2612,18 @@ const graphicsMachineDefinition = setup({
         },
         adoptSvgLayerView: ({ context, event }) =>
           isSameSvgLayerView(context.svgLayerView, event.view) ? {} : { context: { svgLayerView: event.view } },
+        setSvgMarkersShown: ({ context, event }) =>
+          context.isSvgMarkersShown === event.isShown ? {} : { context: { isSvgMarkersShown: event.isShown } },
+        revealSvgMarker: ({ context, event }, enq) => {
+          // The issue's id and the document's are the same string in two vocabularies.
+          const wanted: string = event.markerId;
+          const marker = context.svgMarkers.find(({ id }) => id === wanted);
+          if (marker === undefined || context.svgView === undefined) {
+            return {};
+          }
+          enq.sendTo(context.svgView.ref, { type: 'frameBoard', rect: electricalMarkerRect(marker) });
+          return { context: { revealedSvgMarkerId: marker.id } };
+        },
         kinematicsSceneAttached: ({ context, event }, enq) => {
           if (context.kinematicsScene?.sceneId === event.sceneId) {
             return {};
@@ -3906,6 +3969,41 @@ export const selectGraphicsFramingIdentity = (snapshot: GraphicsSnapshot): strin
  */
 export const selectGraphicsViewportGizmoLocked = (snapshot: GraphicsSnapshot): boolean =>
   selectViewportGizmoInteractionLocked(snapshot.context.viewportGizmo?.ref);
+
+/**
+ * The check markers the mounted SVG view draws (charter W6).
+ *
+ * @param snapshot - The graphics snapshot.
+ * @returns The markers, the same array until the drawing changes; empty while no board drawing with markers is mounted.
+ * @public
+ */
+export const selectSvgMarkers = (snapshot: GraphicsSnapshot): readonly ElectricalMarker[] =>
+  snapshot.context.svgMarkers;
+
+const markerIdSets = new WeakMap<readonly ElectricalMarker[], ReadonlySet<IssueMarkerId>>();
+
+/**
+ * The ids of the check markers the mounted SVG view draws, as issues name them, for a host's issues dock to offer
+ * "Show on board" on the issues that name one (`ViewerIssues`' `markerIds`).
+ *
+ * @param snapshot - The graphics snapshot.
+ * @returns The ids, the same set until the drawing changes.
+ * @public
+ */
+export const selectSvgMarkerIds = (snapshot: GraphicsSnapshot): ReadonlySet<IssueMarkerId> => {
+  const markers = snapshot.context.svgMarkers;
+  let ids = markerIdSets.get(markers);
+  if (ids === undefined) {
+    ids = new Set(
+      markers.flatMap(({ id }) => {
+        const parsed = issueMarkerIdSchema.safeParse(id);
+        return parsed.success ? [parsed.data] : [];
+      }),
+    );
+    markerIdSets.set(markers, ids);
+  }
+  return ids;
+};
 
 /**
  * The layers the mounted SVG view draws and its pane shows, for a hit test's `visibleLayers` (charter W9): a hidden

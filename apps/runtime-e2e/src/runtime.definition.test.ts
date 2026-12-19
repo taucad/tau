@@ -16,7 +16,6 @@ describe('runtime-e2e runtime', () => {
         build123d: 'native: the e2e runtime is portable; the CLI, GeoSpec and desktop runtimes list build123d()',
         smlibpy: 'native: the e2e runtime is portable; the CLI, GeoSpec and desktop runtimes list smlibpy()',
         picogk: 'native: the e2e runtime is portable; the CLI, GeoSpec and desktop runtimes list picogk()',
-        solidcraft: 'beta: SolidCraft Code runs in the UI and desktop runtimes only until it leaves beta',
         wgsl: 'field: a WGSL field cannot export, mesh, make a thumbnail or run GeoSpec until WP-11 and WP-12; the UI runtime lists wgsl()',
       },
     });

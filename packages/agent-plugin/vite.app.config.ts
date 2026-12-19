@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, normalizePath } from 'vite';
 import type { Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
@@ -73,6 +74,30 @@ const inlineWorkers = (): Plugin => ({
 });
 
 /**
+ * Build the viewer without its BRep table presenter. Agent captures and thumbnails read the mesh view of a build
+ * (charter D25, W60), so this page never draws a table: the viewer's mesh-only module stands in for the presenter's,
+ * keeping its WGSL and the table validator out of the page, and `CadViewer` sends a table to the Model view.
+ *
+ * @returns The resolver plugin.
+ */
+const meshOnlyViewer = (): Plugin => {
+  const tableMesh = '#graphics/three/react/brep-table-mesh.jsx';
+  const viewerSource = normalizePath(fileURLToPath(new URL('../viewer/src/', import.meta.url)));
+  const meshOnly = fileURLToPath(
+    new URL('../viewer/src/graphics/three/react/brep-table-mesh.mesh-only.tsx', import.meta.url),
+  );
+  return {
+    name: 'tau-mesh-only-viewer',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      return source === tableMesh && importer !== undefined && normalizePath(importer).startsWith(viewerSource)
+        ? meshOnly
+        : undefined;
+    },
+  };
+};
+
+/**
  * Name the page `app.html` (what `launch.ts` and `tau mcp --viewer-page`
  * read), and fail the build when anything was left outside it.
  */
@@ -101,7 +126,14 @@ export default defineConfig({
   // The package folder is the plugin root that hosts load or copy: keep Vite's cache out of it.
   cacheDir: '../../../node_modules/.vite/packages/agent-plugin-app',
   base: './',
-  plugins: [react(), tailwindcss(), inlineWorkers(), viteSingleFile({ removeViteModuleLoader: true }), renamePage()],
+  plugins: [
+    meshOnlyViewer(),
+    react(),
+    tailwindcss(),
+    inlineWorkers(),
+    viteSingleFile({ removeViteModuleLoader: true }),
+    renamePage(),
+  ],
   build: {
     outDir: '../dist-app',
     emptyOutDir: true,

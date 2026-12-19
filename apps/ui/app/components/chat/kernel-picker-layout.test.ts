@@ -14,6 +14,7 @@ const webKernels = new Set<KernelId>([
   'zoo',
   'manifold',
   'jscad',
+  'solidcraft',
 ]);
 const everyKernel = new Set<KernelId>(kernelConfigurations.map(({ id }) => id));
 const ids = (groups: readonly KernelPickerGroup[]): string[] =>
@@ -37,6 +38,7 @@ describe('kernelPickerLayout', () => {
       'zoo',
       'build123d',
       'smlibpy',
+      'solidcraft',
       'manifold',
       'jscad',
       'picogk',
@@ -70,7 +72,7 @@ describe('kernelPickerLayout', () => {
       'picogk',
       'tscircuit',
     ]);
-    expect(ids(more)).toEqual(['opencascadejs', 'smlib', 'zoo', 'manifold', 'jscad', 'wgsl']);
+    expect(ids(more)).toEqual(['opencascadejs', 'smlib', 'zoo', 'solidcraft', 'manifold', 'jscad', 'wgsl']);
   });
 
   it('should keep a kernel that cannot run here, with its reason', () => {

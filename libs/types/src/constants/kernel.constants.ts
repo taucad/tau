@@ -393,6 +393,34 @@ export default function main(p = defaultParams) {}
     exactGeometry: false,
   },
   {
+    id: 'solidcraft',
+    name: 'SolidCraft Code (Beta)',
+    dimensions: [3],
+    language: 'tsx',
+    ecosystem: 'npm',
+    description: 'SolidCraft parts written as TSX (beta)',
+    mainFile: 'main.tsx',
+    backendProvider: 'opencascade',
+    longDescription: 'SolidCraft Code TSX parts with typed parameters and PBR materials, built on OpenCascade (beta).',
+    emptyCode: `import { defineParams, type ParamValues } from 'solidcraft';
+
+export const params = defineParams({ size: { type: 'number', default: 40, unit: 'mm' } });
+
+export default function Part({ size }: ParamValues<typeof params>) {
+  return (
+    <part material="Aluminum">
+      <box size={[size, size, 6]} />
+    </part>
+  );
+}
+`,
+    recommended: 'SolidCraft Parts in TSX',
+    tags: ['SolidCraft', 'TSX', 'Beta'],
+    features: ['TSX parts', 'PBR materials'],
+    representation: 'brep',
+    exactGeometry: true,
+  },
+  {
     id: 'wgsl',
     name: 'WGSL',
     dimensions: [3],

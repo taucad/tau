@@ -136,12 +136,13 @@ const createDesktopRuntimeImplementation = (options: DesktopRuntimeOptions = {})
           smlibpy({ kernels: { default: desktopNativeBounds } }),
           build123d({ kernels: { default: desktopNativeBounds } }),
           picogk({ kernels: { default: desktopNativeBounds } }),
+          /* With SolidCraft Code (beta), whose kernel follows Replicad's and claims `.tsx` files that import
+           * `solidcraft` ahead of tscircuit. */
           replicad({
+            preset: 'withSolidcraft',
             kernels: {
-              default: {
-                wasm: 'auto',
-                withSourceMapping: options.withSourceMapping === true,
-              },
+              default: { wasm: 'auto', withSourceMapping: options.withSourceMapping === true },
+              solidcraft: { wasm: 'auto', withSourceMapping: options.withSourceMapping === true },
             },
           }),
           /* Tau's proxy authenticates the upgrade; the kernel utility puts its

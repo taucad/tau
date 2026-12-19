@@ -7935,6 +7935,9 @@ importers:
       '@taucad/scalar-core':
         specifier: workspace:*
         version: link:../../core/scalar
+      '@taucad/solidcraft':
+        specifier: workspace:*
+        version: link:../solidcraft
       culori:
         specifier: 'catalog:'
         version: 4.0.2
@@ -8127,6 +8130,19 @@ importers:
       '@taucad/utils':
         specifier: workspace:*
         version: link:../../../libs/utils
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
+
+  packages/plugins/solidcraft:
+    dependencies:
+      replicad:
+        specifier: npm:@taulabs/replicad@1.2.1-taulabs.2
+        version: '@taulabs/replicad@1.2.1-taulabs.2'
+    devDependencies:
+      '@taucad/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
@@ -8651,6 +8667,9 @@ importers:
       '@taucad/smlibpy':
         specifier: workspace:*
         version: link:../plugins/smlibpy
+      '@taucad/solidcraft':
+        specifier: workspace:*
+        version: link:../plugins/solidcraft
       '@taucad/tscircuit':
         specifier: workspace:*
         version: link:../plugins/tscircuit

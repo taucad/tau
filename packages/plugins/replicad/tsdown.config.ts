@@ -4,7 +4,7 @@ import { defineConfig } from 'tsdown';
 import type { UserConfig } from 'tsdown';
 
 const baseConfig: UserConfig = {
-  entry: ['src/index.ts', 'src/annotations/index.ts', 'src/model.ts'],
+  entry: ['src/index.ts', 'src/annotations/index.ts', 'src/model.ts', 'src/replicad-dialect.ts'],
   sourcemap: false,
   clean: true,
   dts: { eager: true },

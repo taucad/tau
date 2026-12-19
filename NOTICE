@@ -85,6 +85,14 @@ tscircuit (@tscircuit/core, @tscircuit/props, @tscircuit/footprinter)
   `@tscircuit/footprinter` declare ISC; their LICENSE files grant the MIT
   License, which this attribution follows.
 
+SolidCraft (solidcraft TypeScript client)
+  Copyright (c) 2026 SolidCraft contributors
+  Licensed under the MIT License or the Apache License, Version 2.0, at your option.
+  https://github.com/tangency-labs/solidcraft
+  Ported source: the element model, parameter declarations and edge selector
+  terms of `typescript/src/{element,params,select}.ts`, adapted in
+  `packages/plugins/solidcraft/src/authoring/`.
+
 picovoxel
   Copyright (c) 2025-2026 the picovoxel contributors
   Licensed under the Apache License, Version 2.0.

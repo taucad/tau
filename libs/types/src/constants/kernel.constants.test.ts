@@ -130,6 +130,7 @@ describe('kernel configuration identity', () => {
       opencascadejs: 'npm',
       smlib: 'npm',
       tscircuit: 'npm',
+      solidcraft: 'npm',
       wgsl: 'none',
     });
     for (const { language, ecosystem } of kernelConfigurations) {

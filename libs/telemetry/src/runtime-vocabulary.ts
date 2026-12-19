@@ -17,6 +17,7 @@ export const runtimeKernelIds = [
   'replicad',
   'smlib',
   'smlibpy',
+  'solidcraft',
   'tscircuit',
   'wgsl',
   'zoo',

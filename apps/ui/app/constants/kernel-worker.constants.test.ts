@@ -55,6 +55,7 @@ describe('kernel-worker constants', () => {
       'cadmpeg',
       'assimp',
       'replicad',
+      'solidcraft',
       'zoo',
       'tscircuit',
       'wgsl',

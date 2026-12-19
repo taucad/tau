@@ -34,7 +34,8 @@ const runtime = defineRuntime({ plugins: [esbuild(), tscircuit()] });
 
 A `.tsx` or `.jsx` file default-exports a board; the kernel evaluates it once with `@tscircuit/core` and keeps
 the settled circuit JSON. Its declared views are `board` (GLB, default),
-`schematic` (SVG, one selectable instance per sheet), `pcb` (SVG, with a `pinNumbers` option) and `assembly` (SVG):
+`schematic` (SVG, one selectable instance per sheet), `pcb` (SVG, with a `pinNumbers` option), `assembly` (SVG) and
+`breadboard` (SVG):
 
 ```tsx
 export default () => (
@@ -118,6 +119,20 @@ each part's outline and pin-1 mark from circuit-to-svg's assembly drawing, with 
 schematic's, else the manufacturer part number) over it. It is drawn in the `pcb` view's fabrication colours, on its
 surround and at its declared scale, so the viewer's grid and board readout work as on the `pcb` view; labels take the
 silkscreen colour when it reaches 4.5:1 against the mask, else a darker or lighter ink, haloed in the mask colour.
+The `breadboard` view, offered for any circuit with parts (board or not), builds the circuit's through-hole twin on
+solderless breadboards and draws it from above at true size: a BusBoard BB830 (830 tie points, 165.1 × 54.6 mm), or
+its 400-point half when the circuit fits, stacking more BB830s for a bigger circuit. Each part takes its breadboard form
+whatever its footprint (an 0402 resistor is a quarter-watt axial resistor with its IEC 60062 colour code, a chip of up
+to 40 pins is a DIP straddling the channel, a bigger one sits on a breakout board), every leg goes in a hole on the
+2.54 mm grid (an LED, disc or electrolytic capacitor or crystal is bent over beside its legs, so both legs show in
+their holes), and a jumper wire joins each net's strips and rails (power red, ground black). Wires are routed like
+tidy jumpers: straight runs along rows and columns with rounded bends, around bodies, never over a leg or another
+wire's end, and never along another wire, so two wires only ever cross at right angles. A battery or supply
+stays beside the board and feeds the rails; without one, a ground net and a power net take them by name. The layout
+is read back as a netlist and checked against the circuit's own, so a mismatch (or a part with no breadboard form)
+is reported as an issue rather than drawn as if right. `labels` (on by default) puts each part's designator and value
+beside it and each rail's net at its end. The view declares its scale as the `pcb` view does, so the viewer's grid
+and readout measure the real board.
 Exports are named `board` (`glb`), `bom` (`csv`), `netlist` (`txt`), and `circuit` (`json`). A board also exports
 `gerber` (`zip`): Gerber and Excellon drill files from tscircuit's `circuit-json-to-gerber`, named as KiCad writes them
 with Protel extensions (`board-F_Cu.gtl`, `board-In1_Cu.g1`, `board-F_Silkscreen.gto`, `board-Edge_Cuts.gm1`,
